@@ -1,0 +1,155 @@
+{
+  "version": "1.0",
+  "components": {
+    "midi1": {
+      "type": "MIDISource",
+      "params": {
+        "channel": 0
+      },
+      "x": 34,
+      "y": 31,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "fshift1": {
+      "type": "FreqShift",
+      "params": {
+        "cents": 400
+      },
+      "x": 38,
+      "y": 29,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "fshift2": {
+      "type": "FreqShift",
+      "params": {
+        "cents": 700
+      },
+      "x": 38,
+      "y": 33,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "osc1": {
+      "type": "Oscillator",
+      "params": {
+        "type": "sine"
+      },
+      "x": 41,
+      "y": 29,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "osc2": {
+      "type": "Oscillator",
+      "params": {
+        "type": "sine"
+      },
+      "x": 41,
+      "y": 31,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "osc3": {
+      "type": "Oscillator",
+      "params": {
+        "type": "sine"
+      },
+      "x": 41,
+      "y": 33,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "mix1": {
+      "type": "Mixer",
+      "x": 45,
+      "y": 31,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "env1": {
+      "type": "ADSREnvelope",
+      "x": 48,
+      "y": 31,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    },
+    "sink1": {
+      "type": "AudioSink",
+      "x": 51,
+      "y": 31,
+      "width": 3,
+      "height": 2,
+      "inputs": [],
+      "outputs": []
+    }
+  },
+  "connections": [
+    [
+      "midi1.freq",
+      "fshift1.freq"
+    ],
+    [
+      "midi1.freq",
+      "osc2.freq"
+    ],
+    [
+      "midi1.freq",
+      "fshift2.freq"
+    ],
+    [
+      "fshift1.freq",
+      "osc1.freq"
+    ],
+    [
+      "fshift2.freq",
+      "osc3.freq"
+    ],
+    [
+      "osc1.audio",
+      "mix1.audio"
+    ],
+    [
+      "osc2.audio",
+      "mix1.audio"
+    ],
+    [
+      "osc3.audio",
+      "mix1.audio"
+    ],
+    [
+      "midi1.gate",
+      "env1.gate"
+    ],
+    [
+      "mix1.audio",
+      "env1.audio"
+    ],
+    [
+      "env1.audio",
+      "sink1.audio"
+    ]
+  ],
+  "settings": {
+    "gridSize": 80,
+    "snapToGrid": true,
+    "theme": "dark"
+  }
+}
