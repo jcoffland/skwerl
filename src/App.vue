@@ -6,6 +6,9 @@ import SettingsDialog from './components/SettingsDialog.vue'
 import AudioEngine    from './AudioEngine.js'
 
 
+let connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
+
+
 export default {
   name: 'App',
 
@@ -20,8 +23,6 @@ export default {
     return {
       filename:      'unnamed',
       engine:        null,
-      ctrls:         {},
-      response:      {},
 
       active:        false,
       statusMessage: 'Ready',
@@ -50,20 +51,7 @@ export default {
         this.engine = new AudioEngine()
         await this.engine.init()
 
-        this.engine.onmessage = event => {
-          const {type, data} = event.data
-
-          switch (type) {
-          case 'graph':
-            this.graph = data
-            this.$nextTick(() => this.$refs.grid.fitToView())
-            break
-
-          case 'response':
-            this.response[data.path] = data.value
-            break
-          }
-        }
+        this.engine.onMessage = this.onMessage
 
         try {
           const midi = await navigator.requestMIDIAccess()
@@ -80,24 +68,21 @@ export default {
     },
 
 
-    query() {
-      for (let [id, config] of Object.entries(this.graph.components || {}))
-        if (config.type == 'Oscillator')
-          this.engine.getValue(`${id}.snapshot`)
+    onMessage(event) {
+      const {type, data} = event.data
 
-      setTimeout(() => {if (this.active) this.query()}, 500)
+      switch (type) {
+      case 'graph':
+        this.graph = data
+        this.$nextTick(() => this.$refs.grid.fitToView())
+        break
+      }
     },
 
 
     async toggleAudio() {
-      if (this.active) {
-        this.engine.kill()
-        this.ctrls = {}
-
-      } else {
-        this.engine.play()
-        this.query()
-      }
+      if (this.active) this.engine.stop()
+      else this.engine.play()
 
       this.active = !this.active
       this.setStatusMessage(
@@ -170,15 +155,6 @@ export default {
       if (project.settings)
         this.settings = {...this.settings, ...project.settings}
 
-      for (let comp of Object.values(project.components)) {
-        comp.x       = comp.x       || 0
-        comp.y       = comp.y       || 0
-        comp.width   = comp.width   || 3
-        comp.height  = comp.height  || 2
-        comp.inputs  = comp.inputs  || {}
-        comp.outputs = comp.outputs || {}
-      }
-
       this.engine.load(project)
     },
 
@@ -189,6 +165,12 @@ export default {
     updateSettings(newSettings) {
       this.settings = {...this.settings, ...newSettings}
       this.setStatusMessage('Settings updated')
+    },
+
+
+    command(cmd, data) {
+      this.engine.sendCommand(cmd, data)
+      // TODO add to history
     },
 
 
@@ -214,27 +196,25 @@ export default {
     },
 
 
-    addConnection(connection) {
-      // TODO: Validate connection
-      if (this.validateConnection(connection)) {
-        this.graph.connections.push(connection)
-        return true
+    haveConnection(con) {
+      return this.graph.connections.some(c => connectionEq(con, c))
+    },
+
+
+    addConnection(con) {
+      // TODO check for cycles in the graph
+
+      if (!this.haveConnection(con)) {
+        this.command('add-conn', con)
+        this.graph.connections.push(con)
       }
-
-      return false
     },
 
 
-    removeConnection(conn) {
-      this.graph.connections = this.graph.connections.filter(c => c == conn)
-      // TODO: Implement actual connection removal
-    },
-
-
-    validateConnection(connection) {
-      // TODO: Implement connection validation logic
-      // Check if port types are compatible, etc.
-      return true
+    removeConnection(con) {
+      this.graph.connections =
+        this.graph.connections.filter(c => connectionEq(con, c))
+      this.command('del-con', con)
     },
 
 

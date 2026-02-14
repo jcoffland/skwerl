@@ -8,7 +8,7 @@
  */
 
 
-const SIZE_ELEMENT = 5
+const ELEMENT_SIZE = 6
 
 
 export default class ParameterQueue {
@@ -17,23 +17,25 @@ export default class ParameterQueue {
       throw new TypeError('Requires Uint8Array ring buffer')
 
     this.ringbuf = ringbuf
-    this.mem     = new ArrayBuffer(SIZE_ELEMENT)
+    this.mem     = new ArrayBuffer(ELEMENT_SIZE)
     this.array   = new Uint8Array(this.mem)
     this.view    = new DataView(this.mem)
   }
 
 
-  full()  {return this.ringbuf.space() < SIZE_ELEMENT}
-  empty() {return this.ringbuf.fill()  < SIZE_ELEMENT}
+  full()  {return this.ringbuf.space() < ELEMENT_SIZE}
+  empty() {return this.ringbuf.fill()  < ELEMENT_SIZE}
 
 
   push(index, value) {
     if (this.full()) return false
 
-    this.view.setUint8(0, index)
-    this.view.setFloat32(1, value)
+    if (1 << 16 < index) throw TypeError('Index out of range')
 
-    return this.ringbuf.push(this.array) === SIZE_ELEMENT
+    this.view.setUint16(0, index)
+    this.view.setFloat32(2, value)
+
+    return this.ringbuf.push(this.array) === ELEMENT_SIZE
   }
 
 
@@ -41,8 +43,8 @@ export default class ParameterQueue {
     if (this.empty()) return false
 
     this.ringbuf.pop(this.array)
-    const index = this.view.getUint8(0)
-    const value = this.view.getFloat32(1)
+    const index = this.view.getUint16(0)
+    const value = this.view.getFloat32(2)
 
     return {index, value}
   }

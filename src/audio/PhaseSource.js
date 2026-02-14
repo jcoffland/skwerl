@@ -1,8 +1,8 @@
-class PhaseSource {
-  constructor() {
-    this.phase   = 0
-    this.inputs  = {freq: {}}
-    this.outputs = {phase: {}}
+export default class PhaseSource {
+  constructor(config) {
+    this.phase     = 0
+    config.inputs  = {freq: {}}
+    config.outputs = {phase: {}}
   }
 
 
@@ -16,6 +16,3 @@ class PhaseSource {
     }
   }
 }
-
-
-export default PhaseSource

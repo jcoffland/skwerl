@@ -1,13 +1,10 @@
-import format from '../format.js'
-
-
-class ADSREnvelope {
-  constructor(data) {
+export default class ADSREnvelope {
+  constructor(config) {
     this.stage    = 'idle'
     this.level    = 0
     this.lastGate = 0
 
-    this.inputs = {
+    config.inputs = {
       audio:   {kind: 'audio'},
       gate:    {},
       attack:  {
@@ -46,7 +43,8 @@ class ADSREnvelope {
         format:   'duration',
       },
     }
-    this.outputs = {audio: {kind: 'audio'}}
+
+    config.outputs = {audio: {kind: 'audio'}}
   }
 
 
@@ -98,6 +96,3 @@ class ADSREnvelope {
     }
   }
 }
-
-
-export default ADSREnvelope

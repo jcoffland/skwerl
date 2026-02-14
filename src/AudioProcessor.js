@@ -1,6 +1,7 @@
 import AudioGraph     from './AudioGraph.js'
 import ParameterMap   from './ParameterMap.js'
 import ParameterQueue from './ParameterQueue.js'
+import BlockQueue     from './BlockQueue.js'
 import RingBuffer     from './RingBuffer.js'
 
 
@@ -8,11 +9,15 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {paramBuf} = options.processorOptions
+    const {paramBuf, stateBuf} = options.processorOptions
 
     this.playing  = false
-    this.pmap     = new ParameterMap
-    this.paramQ   = new ParameterQueue(new RingBuffer(paramBuf, Uint8Array))
+    this.paramQ   = new ParameterQueue(new RingBuffer(paramBuf))
+    this.stateQ   = new BlockQueue(new RingBuffer(stateBuf))
+
+    this.ctx = {
+      rate: 0, update: (...args) => this._update(...args)
+    }
 
     this.port.onmessage = event => {
       const {type, data} = event.data
@@ -20,9 +25,9 @@ class AudioProcessor extends AudioWorkletProcessor {
       switch (type) {
       case 'init':  return this.init(data)
       case 'play':  return this.playing = true
-      case 'kill':  return this.playing = false
+      case 'stop':  return this.playing = false
       case 'midi':  return this.graph.handleMIDI(data)
-      case 'get':   return this.getValue(data)
+      case 'cmd':   return this.graph.command(data.cmd, data.data)
       }
     }
   }
@@ -32,19 +37,18 @@ class AudioProcessor extends AudioWorkletProcessor {
 
 
   init(data) {
+    this.pmap  = new ParameterMap
     this.graph = new AudioGraph(data, this.pmap)
     this.post('graph', data)
   }
 
 
-  getValue(path) {
-    const value = this.graph.getValue(path)
-    this.post('response', {path, value})
-  }
+  _update(index, block, length) {this.stateQ.push(index, block, length)}
 
 
   process(inputs, outputs) {
-    while (!this.paramQ.empty()) {
+    // Read parameter changes
+    while (this.pmap != undefined && !this.paramQ.empty()) {
       const {index, value} = this.paramQ.pop()
       const ref = this.pmap.get(index)
 
@@ -54,9 +58,10 @@ class AudioProcessor extends AudioWorkletProcessor {
       }
     }
 
+    // Play audio
     if (this.playing) {
-      let ctx = {rate: sampleRate}
-      this.graph.process(inputs, outputs, ctx)
+      this.ctx.rate = sampleRate
+      this.graph.process(inputs, outputs, this.ctx)
 
     } else
       for (let output of outputs[0])

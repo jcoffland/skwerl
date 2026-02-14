@@ -6,36 +6,80 @@
       "params": {
         "channel": 0
       },
-      "x": 34,
+      "x": 37,
       "y": 31,
-      "width": 3,
-      "height": 2,
+      "width": 1,
+      "height": 1,
       "inputs": [],
-      "outputs": []
+      "outputs": {
+        "freq": {
+          "kind": "control"
+        },
+        "gate": {
+          "kind": "control"
+        }
+      },
+      "state": {}
     },
     "fshift1": {
       "type": "FreqShift",
       "params": {
         "cents": 400
       },
-      "x": 38,
-      "y": 29,
-      "width": 3,
-      "height": 2,
-      "inputs": [],
-      "outputs": []
+      "x": 39,
+      "y": 30,
+      "width": 1,
+      "height": 1,
+      "inputs": {
+        "freq": {},
+        "cents": {
+          "kind": "control",
+          "label": "F",
+          "min": -4800,
+          "max": 4800,
+          "step": 1,
+          "default": 0,
+          "format": "int",
+          "value": 400,
+          "index": 1
+        }
+      },
+      "outputs": {
+        "freq": {
+          "kind": "control"
+        }
+      },
+      "state": {}
     },
     "fshift2": {
       "type": "FreqShift",
       "params": {
         "cents": 700
       },
-      "x": 38,
+      "x": 39,
       "y": 33,
-      "width": 3,
-      "height": 2,
-      "inputs": [],
-      "outputs": []
+      "width": 1,
+      "height": 1,
+      "inputs": {
+        "freq": {},
+        "cents": {
+          "kind": "control",
+          "label": "F",
+          "min": -4800,
+          "max": 4800,
+          "step": 1,
+          "default": 0,
+          "format": "int",
+          "value": 700,
+          "index": 2
+        }
+      },
+      "outputs": {
+        "freq": {
+          "kind": "control"
+        }
+      },
+      "state": {}
     },
     "osc1": {
       "type": "Oscillator",
@@ -46,8 +90,36 @@
       "y": 29,
       "width": 3,
       "height": 2,
-      "inputs": [],
-      "outputs": []
+      "inputs": {
+        "freq": {},
+        "phase": {},
+        "gate": {},
+        "type": {
+          "kind": "enum",
+          "choices": [
+            "sine",
+            "saw",
+            "square",
+            "triangle",
+            "esaw",
+            "psine"
+          ],
+          "default": "sine",
+          "value": "sine",
+          "index": 3
+        }
+      },
+      "outputs": {
+        "audio": {
+          "kind": "audio"
+        }
+      },
+      "state": {
+        "signal": {
+          "kind": "signal",
+          "index": 4
+        }
+      }
     },
     "osc2": {
       "type": "Oscillator",
@@ -58,8 +130,36 @@
       "y": 31,
       "width": 3,
       "height": 2,
-      "inputs": [],
-      "outputs": []
+      "inputs": {
+        "freq": {},
+        "phase": {},
+        "gate": {},
+        "type": {
+          "kind": "enum",
+          "choices": [
+            "sine",
+            "saw",
+            "square",
+            "triangle",
+            "esaw",
+            "psine"
+          ],
+          "default": "sine",
+          "value": "sine",
+          "index": 5
+        }
+      },
+      "outputs": {
+        "audio": {
+          "kind": "audio"
+        }
+      },
+      "state": {
+        "signal": {
+          "kind": "signal",
+          "index": 6
+        }
+      }
     },
     "osc3": {
       "type": "Oscillator",
@@ -70,38 +170,159 @@
       "y": 33,
       "width": 3,
       "height": 2,
-      "inputs": [],
-      "outputs": []
+      "inputs": {
+        "freq": {},
+        "phase": {},
+        "gate": {},
+        "type": {
+          "kind": "enum",
+          "choices": [
+            "sine",
+            "saw",
+            "square",
+            "triangle",
+            "esaw",
+            "psine"
+          ],
+          "default": "sine",
+          "value": "sine",
+          "index": 7
+        }
+      },
+      "outputs": {
+        "audio": {
+          "kind": "audio"
+        }
+      },
+      "state": {
+        "signal": {
+          "kind": "signal",
+          "index": 8
+        }
+      }
     },
     "mix1": {
       "type": "Mixer",
       "x": 45,
       "y": 31,
-      "width": 3,
-      "height": 2,
-      "inputs": [],
-      "outputs": []
+      "width": 1,
+      "height": 1,
+      "inputs": {
+        "audio": {
+          "kind": "audio",
+          "mix": true
+        }
+      },
+      "outputs": {
+        "audio": {
+          "kind": "audio"
+        }
+      },
+      "state": {}
     },
     "env1": {
       "type": "ADSREnvelope",
-      "x": 48,
+      "x": 47,
       "y": 31,
       "width": 3,
       "height": 2,
-      "inputs": [],
-      "outputs": []
+      "inputs": {
+        "audio": {
+          "kind": "audio"
+        },
+        "gate": {},
+        "attack": {
+          "kind": "control",
+          "type": "log",
+          "label": "A",
+          "min": 0,
+          "max": 8,
+          "default": 0.2,
+          "format": "duration",
+          "value": 0.2,
+          "index": 9
+        },
+        "decay": {
+          "kind": "control",
+          "type": "log",
+          "label": "D",
+          "min": 0,
+          "max": 8,
+          "default": 0.7,
+          "format": "duration",
+          "value": 0.7,
+          "index": 10
+        },
+        "sustain": {
+          "kind": "control",
+          "label": "S",
+          "min": 0,
+          "max": 1,
+          "default": 0.7,
+          "format": "percent",
+          "value": 0.7,
+          "index": 11
+        },
+        "release": {
+          "kind": "control",
+          "type": "log",
+          "label": "R",
+          "min": 0,
+          "max": 8,
+          "default": 0.3,
+          "format": "duration",
+          "value": 0.3,
+          "index": 12
+        }
+      },
+      "outputs": {
+        "audio": {
+          "kind": "audio"
+        }
+      },
+      "state": {}
     },
     "sink1": {
       "type": "AudioSink",
       "x": 51,
       "y": 31,
-      "width": 3,
-      "height": 2,
-      "inputs": [],
-      "outputs": []
+      "width": 1,
+      "height": 1,
+      "inputs": {
+        "audio": {
+          "kind": "audio",
+          "mix": true
+        }
+      },
+      "outputs": [],
+      "state": {}
+    },
+    "spec1": {
+      "type": "FFTAnalyzer",
+      "x": 53,
+      "y": 30,
+      "width": 4,
+      "height": 3,
+      "inputs": {
+        "audio": {
+          "kind": "audio",
+          "mix": true
+        }
+      },
+      "outputs": {},
+      "state": {
+        "fft": {
+          "kind": "fft",
+          "index": 13
+        }
+      }
     }
   },
   "connections": [
+    [
+      "env1.audio",
+      "spec1.audio"
+    ],
     [
       "midi1.freq",
       "fshift1.freq"

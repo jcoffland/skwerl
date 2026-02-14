@@ -1,6 +1,8 @@
-class FreqShift {
-  constructor() {
-    this.inputs  = {
+export default class FreqShift {
+  constructor(config) {
+    config.width   = 1
+    config.height  = 1
+    config.inputs  = {
       freq: {},
       cents: {
         kind:    'control',
@@ -13,7 +15,7 @@ class FreqShift {
       }
     }
 
-    this.outputs = {freq: {kind: 'control'}}
+    config.outputs = {freq: {kind: 'control'}}
   }
 
 
@@ -22,6 +24,3 @@ class FreqShift {
       outputs.freq[i] = inputs.freq[i] * Math.pow(2, inputs.cents[i] / 1200)
   }
 }
-
-
-export default FreqShift

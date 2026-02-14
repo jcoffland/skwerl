@@ -15,13 +15,13 @@ const copy = (input, inoff, output, outoff, size) => {
 
 
 export default class RingBuffer {
-  static allocate(size, type = Float32Array) {
+  static allocate(size, type = Uint8Array) {
     if (!type.BYTES_PER_ELEMENT) throw TypeError('Pass an ArrayBuffer subclass')
     return new SharedArrayBuffer(8 + (size + 1) * type.BYTES_PER_ELEMENT)
   }
 
 
-  constructor(sab, type = Float32Array) {
+  constructor(sab, type = Uint8Array) {
     if (!type.BYTES_PER_ELEMENT) throw TypeError('Pass an ArrayBuffer subclass')
 
     this.size = Math.floor((sab.byteLength - 8) / type.BYTES_PER_ELEMENT)
@@ -81,6 +81,6 @@ export default class RingBuffer {
 
   _mod(index)    {return index % this.size}
   _full(rd, wr)  {return this._mod(wr + 1) === rd}
-  _fill(rd, wr)  {return this._mod(wr + this.size - rd)}
+  _fill(rd, wr)  {return this._mod(wr - rd + this.size)}
   _space(rd, wr) {return this.size - 1 - this._fill(rd, wr)}
 }

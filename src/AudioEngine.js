@@ -1,6 +1,7 @@
-import ParameterQueue    from './ParameterQueue.js'
-import RingBuffer        from './RingBuffer.js'
 import AudioProcessorURL from './AudioProcessor.js?worker&url'
+import ParameterQueue    from './ParameterQueue.js'
+import BlockQueue        from './BlockQueue.js'
+import RingBuffer        from './RingBuffer.js'
 
 
 class AudioEngine {
@@ -8,14 +9,17 @@ class AudioEngine {
     this.ctx         = null
     this.node        = null
     this.initialized = false
+    this.state       = {}
   }
 
 
   async init() {
     if (this.initialized) return
 
-    const paramBuf = RingBuffer.allocate(1024, Uint8Array)
-    this.paramQ    = new ParameterQueue(new RingBuffer(paramBuf, Uint8Array))
+    const stateBuf = RingBuffer.allocate(1 << 16)
+    const paramBuf = RingBuffer.allocate(1024)
+    this.stateQ    = new BlockQueue(new RingBuffer(stateBuf))
+    this.paramQ    = new ParameterQueue(new RingBuffer(paramBuf))
 
     this.ctx = new AudioContext()
     await this.ctx.audioWorklet.addModule(AudioProcessorURL)
@@ -24,18 +28,59 @@ class AudioEngine {
       numberOfInputs:     1,
       numberOfOutputs:    1,
       outputChannelCount: [2],
-      processorOptions:   {paramBuf}
+      processorOptions:   {paramBuf, stateBuf}
     }
 
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
     this.node.connect(this.ctx.destination)
-    this.node.port.onmessage = event => this.onmessage(event)
+    this.node.port.onmessage = event => this.onMessage(event)
+
+    this.block = new Uint8Array(1 << 14)
+    this.readState()
 
     this.initialized = true
   }
 
 
-  onmessage(data) {}
+  addStateListener(index, cb) {
+    if (this.state[index] == undefined) this.state[index] = {listeners: []}
+    const state = this.state[index]
+
+    state.listeners.push(cb)
+    if (state.data != undefined) cb(index, state.data)
+  }
+
+
+  removeStateListener(index, cb) {
+    const state = this.state[index]
+    if (state == undefined) return
+
+    const i = state.listeners.indexOf(cb)
+    if (i != -1) state.listeners.splice(i, 1)
+  }
+
+
+  readState() {
+    while (true) {
+      const {index, length} = this.stateQ.pop(this.block)
+      if (index == undefined) break
+
+      const data = new Float32Array(this.block.buffer, 0, length / 4)
+      //console.log('block', index, length / 4, data)
+
+      if (this.state[index] == undefined) this.state[index] = {listeners: []}
+      const state = this.state[index]
+      state.data = data
+
+      for (let listener of state.listeners)
+        listener(index, data)
+    }
+
+    this.aid = requestAnimationFrame(() => this.readState())
+  }
+
+
+  onMessage(data) {}
 
 
   post(type, data) {
@@ -53,10 +98,10 @@ class AudioEngine {
   }
 
 
-  kill()                  {this.post('kill')}
-  sendMIDI(data)          {this.post('midi',  data)}
+  stop()                  {this.post('stop')}
+  sendMIDI(data)          {this.post('midi', data)}
   sendValue(index, value) {this.paramQ.push(index, value)}
-  getValue(path)          {this.post('get',   path)}
+  sendCommand(cmd, data)  {this.post('cmd', {cmd, data})}
 }
 
 

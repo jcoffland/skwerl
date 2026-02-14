@@ -1,7 +1,10 @@
 <script>
 export default {
   name: 'AudioKnob',
-  props: {config: {type: Object, default: {}}},
+
+  props: {
+    config: {type: Object, default: {}},
+  },
 
 
   data() {
@@ -10,7 +13,9 @@ export default {
       dragging:    false,
       startY:      0,
       startP:      0,
-      sensitivity: 200
+      sensitivity: 200,
+      size:        36,
+      arcAngle:    270,
     }
   },
 
@@ -34,23 +39,16 @@ export default {
     },
 
 
-    rotation() {return (this.percent * 270) - 135},
-
-
-    knobStyles() {
-      return {
-        transform: `rotate(${this.rotation}deg)`,
-        transition: this.dragging ? 'none' : 'transform 0.2s ease-out'
-      }
+    indicatorTransform() {
+      const rotation = -135 + (this.arcAngle * this.percent)
+      return `rotate(${rotation} 100 100)`
     },
 
 
-    ringStrokeStyle() {
-      const circ = 2 * Math.PI * 45
-      return {
-        strokeDasharray: `${circ * this.percent * 0.75} ${circ}`,
-        transition: this.dragging ? 'none' : 'stroke-dasharray 0.2s ease-out'
-      }
+    ringStyle() {
+      const circ  = 2 * Math.PI * (100 - 4)
+      const start = circ * this.percent * this.arcAngle / 360
+      return {strokeDasharray: `${start} ${circ}`}
     }
   },
 
@@ -111,91 +109,48 @@ export default {
 
 
 <template lang="pug">
-.knob-container(@mousedown="startDrag", @touchstart.prevent="startDrag",
-  @dblclick="reset")
-  .knob-wrapper
-    .knob-body(:style="knobStyles")
-      .knob-marker
+.knob-container(ref="knob", @mousedown.stop="startDrag",
+  @touchstart.prevent="startDrag", @selectstart.prevent, @click.stop,
+  @dblclick.stop="reset",
+  :style="{width: `${size}px`, height: `${size}px`}")
 
-    svg.knob-ring(viewBox="0 0 100 100")
-      circle.ring-bg(cx="50", cy="50", r="45")
-      circle.ring-value(cx="50", cy="50", r="45", :style="ringStrokeStyle")
-
-    .knob-value {{display}}
-
-  label.knob-label(v-if="config.label") {{config.label}}
+  svg.knob-svg(viewBox="0 0 200 200")
+    circle.knob-body(cx="100", cy="100", r="96")
+    circle.progress-ring(cx="100", cy="100", r="96", :style="ringStyle")
+    rect.knob-indicator(x="96", y="4", width="6", height="25",
+      :transform="indicatorTransform")
+    text.knob-value(x="100", y="100") {{display}}
 </template>
 
 
 <style lang="stylus" scoped>
-// Variables
-$knob-color = #00ffcc
-$bg-dark = #222
-$bg-light = #333
-
 .knob-container
-  display flex
-  flex-direction column
-  align-items center
+  position relative
+  cursor pointer
   user-select none
-  cursor ns-resize
-  scale 60%
-  height 80px
-  width 40px
 
-.knob-wrapper
-  position relative
-  width 60px
-  height 60px
-  scale 80%
+  .knob-body
+    fill #444
+    stroke #888
+    stroke-width 5
 
-.knob-value
-  position absolute
-  top 50%
-  left 50%
-  transform translate(-50%, -50%)
-  color #bbb
-  font-size 80%
+  .progress-ring
+    fill none
+    stroke #00ff88
+    stroke-width 6
+    stroke-linecap round
+    filter drop-shadow(0 0 8px rgba(0, 255, 136, 0.6))
+    transform-origin 50% 50%
+    transform rotate(135deg)
 
-.knob-body
-  width 100%
-  height 100%
-  border-radius 50%
-  background linear-gradient(145deg, $bg-light, $bg-dark)
-  box-shadow 0 4px 8px rgba(0,0,0,0.4)
-  position relative
-  display flex
-  justify-content center
+  .knob-value
+    fill #00ff88
+    font-size 40px
+    font-weight 600
+    text-anchor middle
+    dominant-baseline middle
+    pointer-events none
 
-.knob-marker
-  width 4px
-  height 12px
-  background $knob-color
-  margin-top 6px
-  border-radius 2px
-  box-shadow 0 0 8px $knob-color
-
-.knob-ring
-  position absolute
-  top -5px
-  left -5px
-  width 70px
-  height 70px
-  transform rotate(135deg)
-  pointer-events none
-
-.ring-bg
-  fill none
-  stroke #444
-  stroke-width 5
-
-.ring-value
-  fill none
-  stroke $knob-color
-  stroke-width 5
-  stroke-linecap round
-
-.knob-label
-  font-size 12px
-  color #ccc
+  .knob-indicator
+    fill #00ff88
 </style>

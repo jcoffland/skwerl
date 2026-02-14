@@ -4,9 +4,9 @@ export default {
 
 
   props: {
-    signal:    {type: Array,  default: () => []},
-    width:     {type: Number, default: 100},
-    height:    {type: Number, default: 62},
+    config:    {type: Object, required: true},
+    width:     {type: Number, default: 64},
+    height:    {type: Number, default: 64},
     lineColor: {type: String, default: '#00ccff'},
     lineWidth: {type: Number, default: 1.5}
   },
@@ -15,7 +15,8 @@ export default {
   computed: {
     containerStyles() {
       return {
-        width: `${this.width}px`,
+        signal: undefined,
+        width:  `${this.width }px`,
         height: `${this.height}px`,
         backgroundColor: '#111'
       }
@@ -23,15 +24,24 @@ export default {
   },
 
 
-  watch: {
-    signal: {handler: 'draw', deep: false}
+  mounted() {
+    this.$root.engine.addStateListener(this.config.index, this.onState)
+    this.draw()
   },
 
 
-  mounted() {this.draw()},
+  unmounted() {
+    this.$root.engine.removeStateListener(this.config.index, this.onState)
+  },
 
 
   methods: {
+    onState(index, data) {
+      this.signal = data
+      this.draw()
+    },
+
+
     draw() {
       const canvas = this.$refs.canvas
       if (!canvas) return
@@ -44,6 +54,29 @@ export default {
       // Clear Canvas
       ctx.clearRect(0, 0, w, h)
 
+      // Draw grid
+      ctx.strokeStyle = '#666'
+
+      // Rows
+      for (let i = 0; i < 7; i++) {
+        let y = (i + 1) * h / 8
+        ctx.beginPath()
+        ctx.lineWidth = i == 3 ? 0.6 : 0.2
+        ctx.moveTo(0, y)
+        ctx.lineTo(w, y)
+        ctx.stroke()
+      }
+
+      // Columns
+      for (let i = 0; i < 7; i++) {
+        let x = (i + 1) * w / 8
+        ctx.beginPath()
+        ctx.lineWidth = i == 3 ? 0.6 : 0.2
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, h)
+        ctx.stroke()
+      }
+
       if (!this.signal || !this.signal.length) return
 
       // Setup Styling
@@ -52,32 +85,21 @@ export default {
       ctx.lineWidth   = this.lineWidth
       ctx.lineJoin    = 'round'
 
-      // Shadow for "Electric" glow effect
-      ctx.shadowBlur  = 8
-      ctx.shadowColor = this.lineColor
+      const step = w / (this.signal.length + 1)
 
-      const step = w / (this.signal.length - 1)
-
-      let firstPoint = true
+      const conv = (val, i) => {
+        val = Math.max(-1, Math.min(1, val))
+        return [i * step + 0.5, midY - (val * (midY - 1))]
+      }
 
       for (let i = 0; i < this.signal.length; i++) {
-        const val = this.signal[i]
-        if (val === null) continue
-
-        // Clamp value between -1 and 1
-        const clamped = Math.max(-1, Math.min(1, val))
-
-        // Map to Canvas Coordinates
-        // Inverted Y: -1 is bottom, 1 is top
-        const x = i * step
-        const y = midY - (clamped * midY * 0.8); // 0.8 scale to provide padding
-
-        if (firstPoint) {
-          ctx.moveTo(x, y)
-          firstPoint = false
-
-        } else ctx.lineTo(x, y)
+        let [x, y] = conv(this.signal[i], i)
+        if (i) ctx.lineTo(x, y)
+        else ctx.moveTo(x, y)
       }
+
+      let [x, y] = conv(this.signal[0], this.signal.length - 1)
+      ctx.lineTo(x, y)
 
       ctx.stroke()
     }
@@ -93,12 +115,7 @@ export default {
 <style lang="stylus" scoped>
 .signal-plot
   border 1px solid #333
-  border-radius 4px
-  overflow hidden
   display flex
-  align-items center
-  justify-content center
-  box-shadow inset 0 0 10px rgba(0, 0, 0, 0.5)
 
   canvas
     display block

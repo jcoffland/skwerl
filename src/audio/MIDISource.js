@@ -1,15 +1,16 @@
-class MIDISource {
-  constructor(data) {
-    this.ch     = data.params?.channel || 0
+export default class MIDISource {
+  constructor(config) {
+    this.ch     = config.params?.channel || 0
     this.freq   = 0
     this.gate   = 0
     this.pulse  = false
     this.notes  = {}
 
-    this.inputs  = {}
-    this.outputs = {
-      freq: {kind: 'control'},
-      gate: {kind: 'control'}
+    config.width   = 1
+    config.height  = 1
+    config.outputs = {
+      freq: {},
+      gate: {}
     }
   }
 
@@ -43,5 +44,3 @@ class MIDISource {
     }
   }
 }
-
-export default MIDISource

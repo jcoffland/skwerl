@@ -1,7 +1,9 @@
-class Mixer {
-  constructor() {
-    this.inputs  = {audio: {kind: 'audio', mix: true}}
-    this.outputs = {audio: {kind: 'audio'}}
+export default class Mixer {
+  constructor(config) {
+    config.width   = 1
+    config.height  = 1
+    config.inputs  = {audio: {kind: 'audio', mix: true}}
+    config.outputs = {audio: {kind: 'audio'}}
   }
 
 
@@ -10,6 +12,3 @@ class Mixer {
       outputs.audio[i].set(inputs.audio[i])
   }
 }
-
-
-export default Mixer

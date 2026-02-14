@@ -3,9 +3,18 @@ import ComponentRegistry from './ComponentRegistry.js'
 
 class AudioComponent {
   constructor(id, config, pmap) {
-    this.id   = id
-    this.type = config.type
-    this.deps = {}
+    this.id     = id
+    this.config = config
+    this.deps   = {}
+
+    // Config defaults
+    config.x       = config.x       || 0
+    config.y       = config.y       || 0
+    config.width   = config.width   || 3
+    config.height  = config.height  || 2
+    config.inputs  = config.inputs  || {}
+    config.outputs = config.outputs || {}
+    config.state   = config.state   || {}
 
     // Instantiate component
     const klass = ComponentRegistry[config.type]
@@ -13,18 +22,24 @@ class AudioComponent {
     this.comp = new klass(config)
 
     // Allocate buffers
-    this.inputs  = this.allocateBuffers(this.comp.inputs)
-    this.outputs = this.allocateBuffers(this.comp.outputs)
+    this.inputs  = this.allocateBuffers(config.inputs)
+    this.outputs = this.allocateBuffers(config.outputs)
     this.sources = Object.fromEntries(
-      Object.keys(this.comp.inputs).map(key => [key, {}]))
+      Object.keys(config.inputs).map(key => [key, {}]))
 
     // Set parameters
     for (const [key, value] of Object.entries(config.params || {}))
-      if (this.comp.inputs[key] != undefined)
-        this.comp.inputs[key].value = value
+      if (config.inputs[key] != undefined)
+        config.inputs[key].value = value
 
-    // Map Controls
-    for (const [port, config] of Object.entries(this.comp.inputs)) {
+    // Configure controls & state
+    this.configControls(pmap, config.inputs)
+    this.indexPorts(pmap, config.state)
+  }
+
+
+  configControls(pmap, ports) {
+    for (const [name, config] of Object.entries(ports)) {
       switch (config.kind) {
       case 'control':
         if (config.value == undefined) config.value = config.default || 0
@@ -38,8 +53,14 @@ class AudioComponent {
       default: continue
       }
 
-      config.index = pmap.add(`${id}.${port}`, config)
+      config.index = pmap.add(`${this.id}.input.${name}`, config)
     }
+  }
+
+
+  indexPorts(pmap, ports) {
+    for (const [name, config] of Object.entries(ports))
+      config.index = pmap.add(`${this.id}.state.${name}`, config)
   }
 
 
@@ -56,6 +77,19 @@ class AudioComponent {
 
     portSources[comp.id][srcPort] = comp.outputs[srcPort]
     this.deps[comp.id] = comp
+  }
+
+
+  disconect(port, comp, srcPort) {
+    let portSources = this.sources[port]
+    if (portSources[comp.id] == undefined) return
+
+    delete portSources[comp.id][srcPort]
+
+    if (!Object.keys(portSources[comp.id]).length) {
+      delete portSources[comp.id]
+      delete this.deps[comp.id]
+    }
   }
 
 
@@ -83,7 +117,12 @@ class AudioComponent {
 
 
   handleMIDI(data) {this.comp.handleMIDI(data)}
-  getValue(key) {return this.comp[key]}
+
+
+  update(ctx) {
+    if (this.comp.update == undefined) return false
+    return this.comp.update(ctx)
+  }
 
 
   process(ctx) {
@@ -107,14 +146,14 @@ class AudioComponent {
         }
 
       // Mix inputs
-      if (this.comp.inputs[port].kind == 'audio' && 1 < nSources)
+      if (this.config.inputs[port].kind == 'audio' && 1 < nSources)
         for (let input of inputs)
           for (let i = 0; i < input.length; i++)
             input[i] /= nSources
     }
 
     // Set input buffer values
-    for (let [port, spec] of Object.entries(this.comp.inputs))
+    for (let [port, spec] of Object.entries(this.config.inputs))
       if (Number.isFinite(spec.value))
         this.inputs[port].fill(spec.value)
 

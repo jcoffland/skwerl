@@ -1,9 +1,14 @@
-class Oscillator {
-  constructor() {
+export default class Oscillator {
+  constructor(config) {
+    this.config   = config
     this.phase    = 0
     this.lastGate = 0
+    this.lastType = undefined
 
-    this.inputs = {
+    this.signal   = new Float32Array(128)
+    this.sigBytes = new Uint8Array(this.signal.buffer)
+
+    config.inputs = {
       freq:  {},
       phase: {},
       gate:  {},
@@ -13,22 +18,24 @@ class Oscillator {
         default: 'sine'
       }
     }
-    this.outputs = {audio: {kind: 'audio'}}
 
-    this.analyze()
+    config.outputs = {audio:  {kind: 'audio'}}
+    config.state   = {signal: {kind: 'signal'}}
+
+    this.type = config.inputs.type
   }
 
 
   sample(phase) {
-    switch (this.inputs.type.value) {
+    switch (this.type.value) {
     case 'sine':     return Math.sin(2 * Math.PI * phase)
-    case 'saw':      return 1 - 2 * phase
+    case 'saw':      return 2 * phase - 1
     case 'square':   return 0.5 < phase ? 1 : -1
     case 'triangle': return 1 - 4 * Math.abs(0.5 - phase)
 
     case 'esaw':
       const curve = 3
-      return 1 - (Math.exp(curve * phase) - 1) / (Math.exp(curve) - 1) * 2
+      return (Math.exp(curve * phase) - 1) / (Math.exp(curve) - 1) * 2 - 1
 
     case 'psine':
       const x = (phase * 2) - 1
@@ -39,15 +46,15 @@ class Oscillator {
   }
 
 
-  analyze() {
-    if (this.analysis != undefined) {
-      this.snapshot = this.analysis.map(values => {
-        if (!values.length) return null
-        return values.reduce((s, v) => s + v, 0) / values.length
-      })
-    }
+  update(ctx) {
+    if (this.lastType != this.type.value) {
+      this.lastType = this.type.value
 
-    this.analysis = Array.from({length: 128}, () => [])
+      for (let i = 0; i < this.signal.length; i++)
+        this.signal[i] = this.sample(i / (this.signal.length - 1))
+
+      ctx.update(this.config.state.signal.index, this.sigBytes)
+    }
   }
 
 
@@ -63,20 +70,11 @@ class Oscillator {
 
       // Update phase
       this.phase += inputs.freq[i] / ctx.rate
-      if (1 <= this.phase) {
-        this.phase %= 1
-        this.analyze()
-      }
+      if (1 <= this.phase) this.phase %= 1
 
       // Sample
       const sample = this.sample(phase)
       for (let out of outputs.audio) out[i] = sample
-
-      // Analyze
-      this.analysis[Math.min(Math.floor(this.phase * 128), 127)].push(sample)
     }
   }
 }
-
-
-export default Oscillator
