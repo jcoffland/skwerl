@@ -6,7 +6,15 @@ import SettingsDialog from './components/SettingsDialog.vue'
 import AudioEngine    from './AudioEngine.js'
 
 
-let connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
+const deepRaw = o => JSON.parse(JSON.stringify(o))
+
+
+const connectedTo = (con, id) => {
+  return con[0].startsWith(`${id}.`) || con[1].startsWith(`${id}.`)
+}
+
+
+const connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
 
 
 export default {
@@ -21,12 +29,13 @@ export default {
 
   data() {
     return {
-      filename:      'unnamed',
-      engine:        null,
+      filename:       'unnamed',
+      engine:         null,
 
-      active:        false,
-      statusMessage: 'Ready',
-      showSettings:  false,
+      active:         false,
+      statusMessage:  'Ready',
+      showSettings:   false,
+      componentTypes: [],
 
       graph: {
        components:  [],
@@ -49,9 +58,10 @@ export default {
     async init() {
       try {
         this.engine = new AudioEngine()
+        this.componentTypes = this.engine.components
         await this.engine.init()
-
         this.engine.onMessage = this.onMessage
+        this.reset()
 
         try {
           const midi = await navigator.requestMIDIAccess()
@@ -72,8 +82,32 @@ export default {
       const {type, data} = event.data
 
       switch (type) {
-      case 'graph':
-        this.graph = data
+      case 'reset':
+        this.graph.components  = {}
+        this.graph.connections = []
+        break
+
+      case 'add-comp':
+        this.graph.components[data.id] = data.config
+        break
+
+      case 'del-comp':
+        const id = data
+        delete this.graph.components[id]
+        this.graph.connections =
+          this.graph.connections.filter(con => !connectedTo(con, id))
+        break
+
+      case 'add-con':
+        this.graph.connections.push(data)
+        break
+
+      case 'del-con':
+        this.graph.connections =
+          this.graph.connections.filter(c => !connectionEq(data, c))
+        break
+
+      case 'loaded':
         this.$nextTick(() => this.$refs.grid.fitToView())
         break
       }
@@ -85,15 +119,20 @@ export default {
       else this.engine.play()
 
       this.active = !this.active
-      this.setStatusMessage(
-        `Audio engine ${this.active ? 'started' : 'stopped'}`)
+      this.setMessage(`Audio engine ${this.active ? 'started' : 'stopped'}`)
+    },
+
+
+    reset() {
+      this.filename = 'unnamed'
+      this.loadProject({components: {}, connections: []})
     },
 
 
     newProject() {
       if (confirm('Create new project? Unsaved changes will be lost.')) {
-        this.graph = {components: [], connections: []}
-        this.setStatusMessage('New project created')
+        this.reset()
+        this.setMessage('New project created')
       }
     },
 
@@ -114,10 +153,10 @@ export default {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
               this.filename = file.name
-              this.setStatusMessage(`Opened ${file.name}`)
+              this.setMessage(`Opened ${file.name}`)
 
-            } catch (error) {
-              this.setStatusMessage(`Error loading project: ${error.message}`)
+            } catch (err) {
+              this.setMessage(`Error loading project: ${err.message}`)
             }
           }
           reader.readAsText(file)
@@ -145,17 +184,15 @@ export default {
       a.click()
       URL.revokeObjectURL(url)
 
-      this.setStatusMessage('Project saved')
+      this.setMessage('Project saved')
     },
 
 
     loadProject(project) {
-      this.graph.components  = {}
-      this.graph.connections = []
       if (project.settings)
         this.settings = {...this.settings, ...project.settings}
 
-      this.engine.load(project)
+      this.command('load', project)
     },
 
 
@@ -164,61 +201,14 @@ export default {
 
     updateSettings(newSettings) {
       this.settings = {...this.settings, ...newSettings}
-      this.setStatusMessage('Settings updated')
+      this.setMessage('Settings updated')
     },
 
 
-    command(cmd, data) {
-      this.engine.sendCommand(cmd, data)
-      // TODO add to history
-    },
+    command(cmd, data) {this.engine.sendCommand(cmd, deepRaw(data))},
 
 
-    addComponent(id, component) {
-      this.graph.components[id] = component
-      // TODO: Implement actual component addition
-    },
-
-
-    removeComponent(id) {
-      delete this.graph.components[id]
-
-      this.graph.connections = this.graph.connections.filter(
-        conn => !(conn[0].startsWith(`${id}.`) || conn[1].startsWith(`${id}.`)))
-      // TODO: Implement actual component removal
-    },
-
-
-    updateComponent(id, updates) {
-      const component = this.graph.components[id]
-      if (component) Object.assign(component, updates)
-      // TODO: Implement actual component update
-    },
-
-
-    haveConnection(con) {
-      return this.graph.connections.some(c => connectionEq(con, c))
-    },
-
-
-    addConnection(con) {
-      // TODO check for cycles in the graph
-
-      if (!this.haveConnection(con)) {
-        this.command('add-conn', con)
-        this.graph.connections.push(con)
-      }
-    },
-
-
-    removeConnection(con) {
-      this.graph.connections =
-        this.graph.connections.filter(c => connectionEq(con, c))
-      this.command('del-con', con)
-    },
-
-
-    setStatusMessage(message) {
+    setMessage(message) {
       this.statusMessage = message
 
       setTimeout(() => {
@@ -236,11 +226,8 @@ export default {
     @save-project="saveProject", @open-settings="openSettings",
     :filename="filename")
 
-  ModularGrid(ref="grid", :components="graph.components",
-    :connections="graph.connections", @add-component="addComponent",
-    @remove-component="removeComponent", @update-component="updateComponent",
-    @add-connection="addConnection", @remove-connection="removeConnection",
-    @status-message="setStatusMessage")
+  ModularGrid(ref="grid", :componentTypes="componentTypes",
+    :graph="graph", @cmd="command", @msg="setMessage")
 
   StatusBar(:message="statusMessage")
 

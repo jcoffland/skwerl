@@ -2,6 +2,8 @@ import AudioProcessorURL from './AudioProcessor.js?worker&url'
 import ParameterQueue    from './ParameterQueue.js'
 import BlockQueue        from './BlockQueue.js'
 import RingBuffer        from './RingBuffer.js'
+import AudioComponent    from './AudioComponent.js'
+import ComponentRegistry from './ComponentRegistry.js'
 
 
 class AudioEngine {
@@ -10,17 +12,24 @@ class AudioEngine {
     this.node        = null
     this.initialized = false
     this.state       = {}
+    this.components  = []
+
+    // Load component types
+    for (const name of Object.keys(ComponentRegistry))
+      this.components.push((new AudioComponent(name, {type: name})).config)
   }
 
 
   async init() {
     if (this.initialized) return
 
+    // Allocate buffers/queues
     const stateBuf = RingBuffer.allocate(1 << 16)
     const paramBuf = RingBuffer.allocate(1024)
     this.stateQ    = new BlockQueue(new RingBuffer(stateBuf))
     this.paramQ    = new ParameterQueue(new RingBuffer(paramBuf))
 
+    // Create audio context
     this.ctx = new AudioContext()
     await this.ctx.audioWorklet.addModule(AudioProcessorURL)
 
@@ -66,7 +75,6 @@ class AudioEngine {
       if (index == undefined) break
 
       const data = new Float32Array(this.block.buffer, 0, length / 4)
-      //console.log('block', index, length / 4, data)
 
       if (this.state[index] == undefined) this.state[index] = {listeners: []}
       const state = this.state[index]
@@ -87,9 +95,6 @@ class AudioEngine {
     if (!this.initialized) throw new Error('Engine not initialized')
     this.node.port.postMessage({type, data})
   }
-
-
-  load(data) {this.post('init', data)}
 
 
   play() {

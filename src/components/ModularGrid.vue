@@ -1,6 +1,7 @@
 <script>
-import ComponentPalette from './ComponentPalette.vue'
-import GridComponent    from './GridComponent.vue'
+import {toRaw}           from 'vue'
+import ComponentPalette  from './ComponentPalette.vue'
+import GridComponent     from './GridComponent.vue'
 
 
 const parsePath = path => {
@@ -14,6 +15,9 @@ const parseConnection = conn => {
 }
 
 
+const connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
+
+
 
 export default {
   name: 'ModularGrid',
@@ -23,95 +27,30 @@ export default {
 
 
   props: {
-    gridSize:    {type: Number, default: 80},
-    components:  {type: Object, default: () => {}},
-    connections: {type: Array,  default: () => []}
+    gridSize:       {type: Number, default: 80},
+    graph:          {type: Object, default: () => {}},
+    componentTypes: {type: Array,  default: () => []},
   },
 
 
   data() {
     return {
-      width:       96 * this.gridSize,
-      height:      64 * this.gridSize,
-      zoom:        1,
-      dragging:    null,
-      preview:     null,
-      moving:      null,
-      connecting:  null,
-      selection:   [],
-      selecting:   null,
-      panning:     null,
-      availableComponentTypes: [
-        {
-          type: 'oscillator',
-          width: 4,
-          height: 3,
-          label: 'Oscillator',
-          inputs: [
-            {id: 'freq', type: 'cv', label: 'Frequency'},
-            {id: 'pwm', type: 'cv', label: 'PWM'}
-          ],
-          outputs: [
-            {id: 'out', type: 'audio', label: 'Output'}
-          ]
-        },
-        {
-          type: 'filter',
-          width: 3,
-          height: 3,
-          label: 'Filter',
-          inputs: [
-            {id: 'in', type: 'audio', label: 'Input'},
-            {id: 'cutoff', type: 'cv', label: 'Cutoff'},
-            {id: 'res', type: 'cv', label: 'Resonance'}
-          ],
-          outputs: [
-            {id: 'out', type: 'audio', label: 'Output'}
-          ]
-        },
-        {
-          type: 'envelope',
-          width: 3,
-          height: 2,
-          label: 'Envelope',
-          inputs: [
-            {id: 'gate', type: 'trigger', label: 'Gate'}
-          ],
-          outputs: [
-            {id: 'out', type: 'cv', label: 'Output'}
-          ]
-        },
-        {
-          type: 'mixer',
-          width: 4,
-          height: 4,
-          label: 'Mixer',
-          inputs: [
-            {id: 'in1', type: 'audio', label: 'Input 1'},
-            {id: 'in2', type: 'audio', label: 'Input 2'},
-            {id: 'in3', type: 'audio', label: 'Input 3'},
-            {id: 'in4', type: 'audio', label: 'Input 4'}
-          ],
-          outputs: [
-            {id: 'out', type: 'audio', label: 'Mix Out'}
-          ]
-        },
-        {
-          type: 'output',
-          width: 2,
-          height: 2,
-          label: 'Output',
-          inputs: [
-            {id: 'left', type: 'audio', label: 'Left'},
-            {id: 'right', type: 'audio', label: 'Right'}
-          ],
-          outputs: []
-        }
-      ]
+      width:            96 * this.gridSize,
+      height:           64 * this.gridSize,
+      zoom:             1,
+      dragging:         null,
+      moving:           null,
+      connecting:       null,
+      activeConnection: null,
+      selection:        [],
+      selecting:        null,
+      panning:          null,
     }
   },
 
   computed: {
+    components()     {return this.graph.components  || []},
+    connections()    {return this.graph.connections || []},
     scaledGridSize() {return this.gridSize * this.zoom},
 
 
@@ -119,18 +58,6 @@ export default {
       return {
         width:  `${this.width  * this.zoom}px`,
         height: `${this.height * this.zoom}px`
-      }
-    },
-
-
-    previewStyle() {
-      if (!this.preview) return {}
-
-      return {
-        left:   `${this.preview.x      * this.zoom}px`,
-        top:    `${this.preview.y      * this.zoom}px`,
-        width:  `${this.preview.width  * this.scaledGridSize}px`,
-        height: `${this.preview.height * this.scaledGridSize}px`
       }
     },
 
@@ -214,18 +141,31 @@ export default {
     },
 
 
+    haveConnection(con) {
+      return this.connections.some(c => connectionEq(con, c))
+    },
+
+
     onKeyDown(e) {
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (this.activeConnection) {
+          e.preventDefault()
+          this.$emit('cmd', 'del-con', this.activeConnection)
+          this.$emit('msg', 'Connection deleted')
+          this.activeConnection = null
+          return
+        }
+
         const notInInput = document.activeElement.tagName !== 'INPUT'
 
         if (this.selection.length && notInInput) {
           e.preventDefault()
 
           for (const id of this.selection)
-            this.$emit('remove-component', id)
+            this.$emit('cmd', 'del-comp', id)
 
           this.selection = []
-          this.$emit('status-message', 'Deleted selected components')
+          this.$emit('msg', 'Deleted selected components')
         }
       }
     },
@@ -256,7 +196,20 @@ export default {
     },
 
 
-    startComponentDrag(componentType) {this.dragging = componentType},
+    startComponentDrag(compType) {
+      let comp = structuredClone(toRaw(compType))
+
+      let id
+      for (let i = 0; i < 1000; i++) {
+        id = `${compType.type}-${i}`
+        if (!this.components[id]) break
+      }
+
+      if (this.components[id]) id = `${compType.type}-${Date.now()}`
+
+      comp.id = id
+      this.dragging = comp
+    },
 
 
     onComponentMouseDown(id, e) {
@@ -270,6 +223,10 @@ export default {
       } else if (!this.selection.includes(id))
         this.selection = [id]
     },
+
+
+    onConnectionMouseEnter(con) {this.activeConnection = con},
+    onConnectionMouseLeave()    {this.activeConnection = null},
 
 
     onCanvasMouseDown(e) {
@@ -311,28 +268,15 @@ export default {
 
         this.updateSelectionFromBox()
 
-      } else if (this.dragging) {
-        const rect = this.$refs.gridCanvas.getBoundingClientRect()
-        const x    = (e.clientX - rect.left) / this.zoom
-        const y    = (e.clientY - rect.top)  / this.zoom
-
-        this.preview = {
-          x: Math.floor(x / this.gridSize) * this.gridSize,
-          y: Math.floor(y / this.gridSize) * this.gridSize,
-          width:  this.dragging.width,
-          height: this.dragging.height
-        }
-
       } else if (this.moving) {
         const {x: sx, y: sy} = this.moving.start
         const dx = (e.clientX - sx) / this.scaledGridSize
         const dy = (e.clientY - sy) / this.scaledGridSize
 
         for (const [id, pos] of Object.entries(this.moving.comps)) {
-          const x = Math.round(pos.x + dx)
-          const y = Math.round(pos.y + dy)
-
-          this.$emit('update-component', id, {x, y})
+          const comp = this.components[id]
+          comp.x = Math.round(pos.x + dx)
+          comp.y = Math.round(pos.y + dy)
         }
 
       } else if (this.connecting) {
@@ -353,41 +297,55 @@ export default {
       else if (this.selecting) {
         this.updateSelectionFromBox()
         this.selecting = null
-
-      } else if (this.dragging && this.preview) {
-        if (this.canPlaceComponent(this.preview)) {
-          const id = `comp_${Date.now()}`
-          const newComponent = {
-            id,
-            type:    this.dragging.type,
-            x:       this.preview.x / this.gridSize,
-            y:       this.preview.y / this.gridSize,
-            width:   this.dragging.width,
-            height:  this.dragging.height,
-            inputs:  this.dragging.inputs  || {},
-            outputs: this.dragging.outputs || {},
-          }
-
-          this.$emit('add-component', id, newComponent)
-          this.$emit('status-message', `Added ${this.dragging.label}`)
-
-        } else this.$emit('status-message', 'Cannot place component here')
-
-        this.dragging = null
-        this.preview      = null
       }
 
-      this.moving = this.connecting = null
+      this.moving = this.connecting = this.dragging = null
     },
 
 
-    canPlaceComponent(preview) {
-      const x = preview.x / this.gridSize
-      const y = preview.y / this.gridSize
+    onDragOver(e) {
+      e.preventDefault()
 
-      for (const comp of Object.values(this.components))
-        if (this.rectanglesOverlap(x, y, preview.width, preview.height,
-          comp.x, comp.y, comp.width, comp.height))
+      if (!this.dragging) {
+        const compType = this.pendingComp
+        this.pendingComp = null
+        if (!compType) return
+
+        let comp = structuredClone(toRaw(compType))
+
+        let id
+        for (let i = 0; i < 1000; i++) {
+          id = `${compType.type}-${i}`
+          if (!this.components[id]) break
+        }
+
+        if (this.components[id]) id = `${compType.type}-${Date.now()}`
+
+        comp.id = id
+        this.dragging = comp
+      }
+
+      let {x, y} = this.getRelativeCoords(e)
+      this.dragging.x = Math.round(x / this.scaledGridSize)
+      this.dragging.y = Math.round(y / this.scaledGridSize)
+    },
+
+
+    onDrop(e) {
+      if (this.canPlaceComponent(this.dragging)) {
+        let comp = this.dragging
+        this.$emit('cmd', 'add-comp', {id: comp.id, config: comp})
+        this.$emit('msg', `Added ${comp.id}`)
+      }
+
+      this.dragging = null
+    },
+
+
+    canPlaceComponent(comp) {
+      for (const c of Object.values(this.components))
+        if (this.rectanglesOverlap(comp.x, comp.y, comp.width, comp.height,
+            c.x, c.y, c.width, c.height))
           return false
 
       return true
@@ -452,8 +410,14 @@ export default {
         let portB = `${id}.${port}`
         const con = out ? [portB, portA] : [portA, portB]
 
-        this.$emit('add-connection', con)
-        this.$emit('status-message', 'Connection created')
+        if (!this.haveConnection(con)) {
+          // TODO check for cycles in the graph
+          this.$emit('cmd', 'add-con', con)
+          this.$emit('msg', 'Connection created')
+          return
+        }
+
+        this.$emit('msg', 'Invalid connection')
       }
 
       this.connecting = null
@@ -497,14 +461,14 @@ export default {
 <template lang="pug">
 .modular-grid
   .grid-controls
-    ComponentPalette(:components="availableComponentTypes",
-      @start-drag="startComponentDrag")
+    ComponentPalette(:components="componentTypes",
+      @start-drag="pendingComp = $event")
     button.fit-view-button(@click="fitToView") Fit to View
 
   .grid-container(ref="gridContainer", @wheel="onWheel")
     .grid-canvas(ref="gridCanvas", :style="canvasStyle",
       @mousedown="onCanvasMouseDown", @mousemove="onCanvasMouseMove",
-      @mouseup="onCanvasMouseUp")
+      @mouseup="onCanvasMouseUp", @dragover="onDragOver", @drop="onDrop")
       svg.grid-lines(:style="canvasStyle")
         defs
           pattern(id="grid", :width="scaledGridSize", :height="scaledGridSize",
@@ -525,9 +489,11 @@ export default {
             refX="0", refY="2", orient="auto")
             polygon(points="0 0, 4 2, 0 4", fill="rgba(74, 158, 255, 0.8)")
 
-        path(v-for="conn in connections", :key="conn.id",
-          :d="getConnectionPath(conn)", stroke="rgba(74, 158, 255, 0.3)",
-          stroke-width="2", fill="none", marker-end="url(#arrowhead)")
+        path(v-for="con in connections", :key="con.id",
+          :d="getConnectionPath(con)", stroke="rgba(74, 158, 255, 0.3)",
+          stroke-width="2", fill="none", marker-end="url(#arrowhead)",
+          @mouseenter="onConnectionMouseEnter(con)",
+          @mouseleave="onConnectionMouseLeave(con)")
 
         path(v-if="this.connecting", :d="connecting.path",
           stroke="rgba(74, 158, 255, 0.6)", stroke-width="2",
@@ -542,7 +508,9 @@ export default {
         @start-move="startComponentMove", @start-port="startPortConnection",
         @end-port="endPortConnection")
 
-      .component-preview(v-if="preview", :style="previewStyle")
+      GridComponent.component-preview(
+        v-if="dragging", :id="dragging.id", :comp="dragging",
+        :gridSize="scaledGridSize", :zoom="zoom")
 </template>
 
 
@@ -606,6 +574,14 @@ export default {
         pointer-events none
         z-index 80
 
+        path
+          pointer-events stroke
+          cursor pointer
+
+          &:hover
+            stroke #5aafff
+            stroke-width 3
+
       .selection-box
         position absolute
         border 2px solid #4a9eff
@@ -616,11 +592,4 @@ export default {
       .grid-component
         &.selected
           z-index 90
-
-      .component-preview
-        position absolute
-        background rgba(74, 158, 255, 0.3)
-        border 2px dashed #4a9eff
-        border-radius 4px
-        pointer-events none
 </style>

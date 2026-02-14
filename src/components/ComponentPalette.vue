@@ -1,4 +1,10 @@
 <script>
+
+const transparentImg = new Image()
+transparentImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///' +
+  'yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+
 export default {
   name: 'ComponentPalette',
 
@@ -7,8 +13,11 @@ export default {
   },
 
   methods: {
-    startDrag(component, event) {
-      this.$emit('start-drag', component)
+    onDragStart(comp, e) {
+      this.$emit('start-drag', comp)
+      e.dataTransfer.setDragImage(transparentImg, 0, 0)
+      e.dataTransfer.setData('comp', comp.type)
+      e.dataTransfer.effectAllowed = 'move'
     }
   }
 }
@@ -19,10 +28,8 @@ export default {
 .component-palette
   .palette-items
     .palette-item(v-for="comp in components", :key="comp.type",
-      draggable="true", @dragstart="startDrag(comp, $event)")
-      .component-icon
-        .size-indicator {{comp.width}}×{{comp.height}}
-      .component-label {{comp.label}}
+      draggable="true", @dragstart="onDragStart(comp, $event)")
+      .component-label {{comp.type}}
 </template>
 
 

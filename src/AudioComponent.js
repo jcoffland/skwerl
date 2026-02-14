@@ -32,35 +32,37 @@ class AudioComponent {
       if (config.inputs[key] != undefined)
         config.inputs[key].value = value
 
-    // Configure controls & state
-    this.configControls(pmap, config.inputs)
-    this.indexPorts(pmap, config.state)
-  }
+    // Configure defaults
+    this.configDefaults(config.inputs)
 
-
-  configControls(pmap, ports) {
-    for (const [name, config] of Object.entries(ports)) {
-      switch (config.kind) {
-      case 'control':
-        if (config.value == undefined) config.value = config.default || 0
-        break
-
-      case 'enum':
-        if (config.value == undefined)
-          config.value = config.default || config.choices[0]
-        break
-
-      default: continue
-      }
-
-      config.index = pmap.add(`${this.id}.input.${name}`, config)
+    // Index variables
+    if (pmap) {
+      this.indexPorts(pmap, config.inputs, 'input')
+      this.indexPorts(pmap, config.state,  'state')
     }
   }
 
 
-  indexPorts(pmap, ports) {
+  configDefaults(ports) {
+    for (const [name, config] of Object.entries(ports)) {
+      switch (config.kind) {
+      case 'control':
+        config.value = config.value || config.default || 0
+        break
+
+      case 'enum':
+        config.value = config.value || config.default || config.choices[0]
+        break
+
+      default: continue
+      }
+    }
+  }
+
+
+  indexPorts(pmap, ports, key) {
     for (const [name, config] of Object.entries(ports))
-      config.index = pmap.add(`${this.id}.state.${name}`, config)
+      config.index = pmap.add(`${this.id}.${key}.${name}`, config)
   }
 
 
@@ -80,16 +82,29 @@ class AudioComponent {
   }
 
 
-  disconect(port, comp, srcPort) {
+  disconnect(port, id, srcPort) {
     let portSources = this.sources[port]
-    if (portSources[comp.id] == undefined) return
+    if (portSources[id] == undefined) return
 
-    delete portSources[comp.id][srcPort]
+    delete portSources[id][srcPort]
 
-    if (!Object.keys(portSources[comp.id]).length) {
-      delete portSources[comp.id]
-      delete this.deps[comp.id]
+    if (!Object.keys(portSources[id]).length) {
+      delete portSources[id]
+      delete this.deps[id]
     }
+  }
+
+
+  disconnectComp(id) {
+    let remove = []
+
+    for (const [port, portSources] of Object.entries(this.sources))
+      if (portSources[id])
+        for (const srcPort of Object.keys(portSources[id] || {}))
+          remove.push([port, id, srcPort])
+
+    for (const [port, id, srcPort] of remove)
+      this.disconnect(port, id, srcPort)
   }
 
 
