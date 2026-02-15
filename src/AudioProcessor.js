@@ -21,7 +21,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     this.pmap  = new ParameterMap
     this.graph = new AudioGraph(this.pmap)
-    this.graph.onCommand = (cmd, data) => this.post(cmd, data)
+    this.graph.addListener((cmd, data) => this.port.postMessage({cmd, data}))
 
     this.port.onmessage = event => {
       const {type, data} = event.data
@@ -30,13 +30,13 @@ class AudioProcessor extends AudioWorkletProcessor {
       case 'play':  return this.playing = true
       case 'stop':  return this.playing = false
       case 'midi':  return this.graph.handleMIDI(data)
-      case 'cmd':   return this.graph.command(data.cmd, data.data)
+      case 'cmd':
+        if (data.cmd == 'reset' || data.cmd == 'load') this.pmap.reset()
+        return this.graph.command(data.cmd, data.data)
       }
     }
   }
 
-
-  post(type, data) {this.port.postMessage({type, data})}
 
   _update(index, block, length) {this.stateQ.push(index, block, length)}
 

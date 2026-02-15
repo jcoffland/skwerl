@@ -42,7 +42,7 @@ class AudioEngine {
 
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
     this.node.connect(this.ctx.destination)
-    this.node.port.onmessage = event => this.onMessage(event)
+    this.node.port.onmessage = e => this.onCommand(e.data.cmd, e.data.data)
 
     this.block = new Uint8Array(1 << 14)
     this.readState()
@@ -88,7 +88,7 @@ class AudioEngine {
   }
 
 
-  onMessage(data) {}
+  onCommand(cmd, data) {}
 
 
   post(type, data) {

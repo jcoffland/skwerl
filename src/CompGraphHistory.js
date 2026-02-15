@@ -1,0 +1,146 @@
+import ComponentGraph from './ComponentGraph.js'
+
+const deepCopy = o => JSON.parse(JSON.stringify(o))
+
+
+export default class CompGraphHistory extends ComponentGraph {
+  constructor(graph = {}) {
+    super(graph)
+    this._inLoad = false
+    this._inUndo = false
+    this._inRedo = false
+    this._undo   = []
+    this._redo   = []
+  }
+
+
+  _push(cmd, data, desc) {
+    if (this._inLoad) return
+
+    //console.log('push', this._inUndo ? 'redo' : 'undo', cmd, desc)
+    const entry = [cmd, data, desc]
+
+    if (this._inUndo) this._redo.push(entry)
+    else {
+      this._undo.push(entry)
+      if (!this._inRedo) this._redo.length = 0
+    }
+  }
+
+
+  setHistory(undo, redo) {
+    this._undo = undo
+    this._redo = redo
+  }
+
+
+  onCommand(cmd, data) {
+    super.onCommand(cmd, data)
+
+    switch (cmd) {
+    case 'begin-load':  this._inLoad = true;       break
+    case 'end-load':    this._inLoad = false;      break
+    case 'begin-undo':  this._inUndo = true;       break
+    case 'end-undo':    this._inUndo = false;      break
+    case 'begin-redo':  this._inRedo = true;       break
+    case 'end-redo':    this._inRedo = false;      break
+    case 'begin-block': this._push('end-block');   break
+    case 'end-block':   this._push('begin-block'); break
+    }
+  }
+
+
+  onReset(oldComps, oldCons) {
+    const graph = {
+      components:  deepCopy(oldComps),
+      connections: deepCopy(oldCons)
+    }
+    this._push('load', graph, 'load project')
+  }
+
+
+  onAddComponent(id, config) {this._push('del-comp', id, config.type)}
+
+
+  onDelComponent(id, oldComp) {
+    const config = deepCopy(oldComp)
+    this._push('add-comp', {id, config}, oldComp.type)
+  }
+
+
+  onMovComponents(data) {
+    const revData = {}
+    for (const [id, pos] of Object.entries(data))
+      revData[id] = {
+        startX: pos.endX,
+        startY: pos.endY,
+        endX: pos.startX,
+        endY: pos.startY,
+      }
+
+    this._push('mov-comps', revData)
+  }
+
+
+  onAddConnection(con) {this._push('del-con', con, con.join('->'))}
+  onDelConnection(con) {this._push('add-con', con, con.join('->'))}
+
+
+  _do(cb, stack) {
+    if (!stack.length) return
+
+    let depth = 0
+
+    do {
+      const [cmd, data] = stack.pop()
+
+      switch (cmd) {
+      case 'begin-block': depth++; break
+      case 'end-block':   depth--; break
+      }
+
+      cb(cmd, data)
+    } while (stack.length && depth)
+  }
+
+
+  undo(cb = this.command) {
+    if (!this._undo.length) throw TypeError('Undo stack empty')
+    cb('begin-undo')
+    this._do(cb, this._undo)
+    cb('end-undo')
+  }
+
+
+  redo(cb = this.command) {
+    if (!this._redo.length) throw TypeError('Redo stack empty')
+    cb('begin-redo')
+    this._do(cb, this._redo)
+    cb('end-redo')
+  }
+
+
+  _getDesc(undo) {
+    const stack = undo ? this._undo : this._redo
+    if (!stack.length) return ''
+
+    const [cmd, data, desc] = stack[stack.length - 1]
+    switch (cmd) {
+    case 'del-comp':  return `${undo ? 'add' : 'delete'} ${desc}`
+    case 'add-comp':  return `${undo ? 'delete' : 'add'} ${desc}`
+    case 'mov-comps': return 'move'
+    case 'add-con':   return `${undo ? 'delete' : 'add'} ${desc}`
+    case 'del-con':   return `${undo ? 'add' : 'delete'} ${desc}`
+    }
+  }
+
+
+  get undoState() {
+    return {
+      canUndo: !!this._undo.length,
+      canRedo: !!this._redo.length,
+      undoDesc: this._getDesc(true),
+      redoDesc: this._getDesc(false),
+    }
+  }
+}

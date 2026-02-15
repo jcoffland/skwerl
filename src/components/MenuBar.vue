@@ -4,42 +4,31 @@ export default {
 
 
   props: {
-    active:   {type: Boolean, default: false},
-    filename: {type: String,  default: ''},
+    active:    {type: Boolean, required: true},
+    undoState: {type: Object,  required: true},
+    filename:  {type: String,  required: true},
   },
 
 
   data() {
     return {
-      showFileMenu: false
+      show: {}
     }
   },
 
 
-  mounted() {
-    document.addEventListener('click', this.onClick)
-  },
-
-
-  beforeUnmount() {
-    document.removeEventListener('click', this.onClick)
-  },
+  mounted() {document.addEventListener('click', this.onClick)},
+  beforeUnmount() {document.removeEventListener('click', this.onClick)},
 
 
   methods: {
-    toggleFileMenu() {this.showFileMenu = !this.showFileMenu},
+    toggle(menu) {this.show[menu] = !this.show[menu]},
 
 
-    onMenu(action) {
-      this.showFileMenu = false
-      this.$emit(action)
-    },
-
-
-    onClick(event) {
-      if (this.showFileMenu &&
-        !this.$refs.fileMenuButton.contains(event.target))
-        this.showFileMenu = false
+    onClick(e) {
+      for (const menu of Object.keys(this.show))
+        if (!this.$refs[`${menu}Menu`].contains(e.target))
+          this.show[menu] = false
     }
   }
 }
@@ -48,26 +37,29 @@ export default {
 
 <template lang="pug">
 .menu-bar
-  .menu-item(@click="toggleFileMenu" ref="fileMenuButton")
+  .menu-item(@click="toggle('file')", ref="fileMenu")
     span File
-    .dropdown-menu(v-if="showFileMenu" @click.stop)
-      .menu-option(@click="onMenu('new-project')")
-        | New Project
-      .menu-option(@click="onMenu('open-project')")
-        | Open Project
-      .menu-option(@click="onMenu('save-project')")
-        | Save Project
+    .dropdown-menu(v-if="show.file")
+      .menu-option(@click="$emit('action', 'new-project')") New Project
+      .menu-option(@click="$emit('action', 'open-project')") Open Project
+      .menu-option(@click="$emit('action', 'save-project')") Save Project
       .menu-divider
-      .menu-option(@click="onMenu('open-settings')")
-        | Settings
+      .menu-option(@click="$emit('action', 'open-settings')") Settings
 
-  .audio-toggle(:class="{active: active}",
-    @click="$emit('toggle-audio')",
-    :title="active ? 'Stop Audio Engine' : 'Start Audio Engine'")
+  .audio-toggle(:class="{active}", @click="$emit('action', 'toggle-audio')",
+    :title="`${active ? 'Stop' : 'Start'} Audio Engine`")
     .toggle-icon
-      .toggle-slider(:class="{active: active}")
+      .toggle-slider(:class="{active}")
 
-    span {{active ? 'Audio: ON' : 'Audio: OFF'}}
+    span Audio: {{active ? 'ON' : 'OFF'}}
+
+  button.undo(@click="$emit('action', 'undo')",
+    :title="`Undo ${undoState.undoDesc || ''}`",
+    :disabled="!undoState.canUndo") ⟲
+
+  button.redo(@click="$emit('action', 'redo')",
+    :title="`Redo ${undoState.redoDesc || ''}`",
+    :disabled="!undoState.canRedo") ⟳
 
   .filename ({{filename}})
 </template>
@@ -119,7 +111,7 @@ export default {
         margin 4px 0
 
   .audio-toggle
-    margin-left 20px
+    margin 0 20px
     display flex
     align-items center
     gap 8px
@@ -161,6 +153,22 @@ export default {
 
     &.active .toggle-icon
       background #2a5a2a
+
+  button
+    background #444444
+    color #666
+    border-radius 3px
+    font-size 24px
+    margin 0 3px
+    border 0
+    padding 0 5px
+
+    &:not(:disabled)
+      color #eee
+      cursor pointer
+
+      &:hover
+        background #666
 
   .filename
     text-align right

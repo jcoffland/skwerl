@@ -1,20 +1,15 @@
 <script>
-import MenuBar        from './components/MenuBar.vue'
-import ModularGrid    from './components/ModularGrid.vue'
-import StatusBar      from './components/StatusBar.vue'
-import SettingsDialog from './components/SettingsDialog.vue'
-import AudioEngine    from './AudioEngine.js'
+import MenuBar          from './components/MenuBar.vue'
+import ModularGrid      from './components/ModularGrid.vue'
+import StatusBar        from './components/StatusBar.vue'
+import SettingsDialog   from './components/SettingsDialog.vue'
+import CompGraphHistory from './CompGraphHistory.js'
+import AudioEngine      from './AudioEngine.js'
 
 
-const deepRaw = o => JSON.parse(JSON.stringify(o))
-
-
-const connectedTo = (con, id) => {
-  return con[0].startsWith(`${id}.`) || con[1].startsWith(`${id}.`)
+const deepRaw = o => {
+  if (o !== undefined) return JSON.parse(JSON.stringify(o))
 }
-
-
-const connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
 
 
 export default {
@@ -36,11 +31,8 @@ export default {
       statusMessage:  'Ready',
       showSettings:   false,
       componentTypes: [],
-
-      graph: {
-       components:  [],
-       connections: [],
-      },
+      graph:          {components: {}, connections: []},
+      undoState:      {canUndo: false, canRedo: false},
 
       settings: {
         gridSize:   80,
@@ -57,11 +49,23 @@ export default {
   methods: {
     async init() {
       try {
+        this._graph = new CompGraphHistory(this.graph)
+        this._graph.addListener((cmd, data) => {
+          //console.log('Engine -> App', cmd, data)
+
+          if (cmd == 'end-load')
+            this.$nextTick(() => this.$refs.grid.fitToView())
+
+          this.undoState = this._graph.undoState
+        })
+
         this.engine = new AudioEngine()
         this.componentTypes = this.engine.components
         await this.engine.init()
-        this.engine.onMessage = this.onMessage
-        this.reset()
+        this.engine.onCommand = (cmd, data) => {
+          //console.log('App -> Engine', cmd, data)
+          this._graph.command(cmd, data)
+        }
 
         try {
           const midi = await navigator.requestMIDIAccess()
@@ -78,42 +82,6 @@ export default {
     },
 
 
-    onMessage(event) {
-      const {type, data} = event.data
-
-      switch (type) {
-      case 'reset':
-        this.graph.components  = {}
-        this.graph.connections = []
-        break
-
-      case 'add-comp':
-        this.graph.components[data.id] = data.config
-        break
-
-      case 'del-comp':
-        const id = data
-        delete this.graph.components[id]
-        this.graph.connections =
-          this.graph.connections.filter(con => !connectedTo(con, id))
-        break
-
-      case 'add-con':
-        this.graph.connections.push(data)
-        break
-
-      case 'del-con':
-        this.graph.connections =
-          this.graph.connections.filter(c => !connectionEq(data, c))
-        break
-
-      case 'loaded':
-        this.$nextTick(() => this.$refs.grid.fitToView())
-        break
-      }
-    },
-
-
     async toggleAudio() {
       if (this.active) this.engine.stop()
       else this.engine.play()
@@ -123,15 +91,10 @@ export default {
     },
 
 
-    reset() {
-      this.filename = 'unnamed'
-      this.loadProject({components: {}, connections: []})
-    },
-
-
     newProject() {
       if (confirm('Create new project? Unsaved changes will be lost.')) {
-        this.reset()
+        this.filename = 'unnamed'
+        this.loadProject({components: {}, connections: []})
         this.setMessage('New project created')
       }
     },
@@ -215,15 +178,31 @@ export default {
         if (this.statusMessage === message) this.statusMessage = 'Ready'
       }, 3000)
     },
+
+
+    undo() {this._graph.undo(this.command)},
+    redo() {this._graph.redo(this.command)},
+
+
+    action(action, data) {
+      switch (action) {
+      case 'toggle-audio':  return this.toggleAudio()
+      case 'new-project':   return this.newProject()
+      case 'open-project':  return this.openProject()
+      case 'save-project':  return this.saveProject()
+      case 'open-settings': return this.openSettings()
+      case 'undo':          return this.undo()
+      case 'redo':          return this.redo()
+      default: throw `Unknown action ${action}`
+      }
+    }
   }
 }
 </script>
 
 <template lang="pug">
 .app
-  MenuBar(:active="active", @toggle-audio="toggleAudio",
-    @new-project="newProject", @open-project="openProject",
-    @save-project="saveProject", @open-settings="openSettings",
+  MenuBar(:active="active", :undoState="undoState", @action="action",
     :filename="filename")
 
   ModularGrid(ref="grid", :componentTypes="componentTypes",

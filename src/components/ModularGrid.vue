@@ -275,8 +275,8 @@ export default {
 
         for (const [id, pos] of Object.entries(this.moving.comps)) {
           const comp = this.components[id]
-          comp.x = Math.round(pos.x + dx)
-          comp.y = Math.round(pos.y + dy)
+          comp.x = Math.round(pos.startX + dx)
+          comp.y = Math.round(pos.startY + dy)
         }
 
       } else if (this.connecting) {
@@ -297,9 +297,19 @@ export default {
       else if (this.selecting) {
         this.updateSelectionFromBox()
         this.selecting = null
+
+      } else if (this.moving) {
+        for (const [id, pos] of Object.entries(this.moving.comps)) {
+          const comp = this.components[id]
+          pos.endX = comp.x
+          pos.endY = comp.y
+        }
+
+        this.$emit('cmd', 'mov-comps', this.moving.comps)
+        this.moving = null
       }
 
-      this.moving = this.connecting = this.dragging = null
+      this.connecting = this.dragging = null
     },
 
 
@@ -391,8 +401,8 @@ export default {
         selection = selection.concat(this.selection)
 
       const comps = Object.fromEntries(selection.map(id => {
-        const {x, y} = this.components[id]
-        return [id, {x, y}]
+        const {x: startX, y: startY} = this.components[id]
+        return [id, {startX, startY}]
       }))
 
       this.moving = {start, comps}

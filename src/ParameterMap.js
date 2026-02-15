@@ -1,30 +1,33 @@
 export default class ParameterMap {
-  constructor() {
-    this.next   = 1
-    this.keys   = {}
-    this.values = {}
+  constructor() {this.reset()}
+
+
+  reset() {
+    this.next  = 1
+    this.keys  = new Set
+    this.index = new Map
   }
 
 
   add(key, ref) {
-    if (this.keys[key] != undefined)
+    if (this.keys.has(key))
       throw TypeError(`Parameter ${key} already exists`)
 
-    const index        = this.next++
-    this.keys[key]     = index
-    this.values[index] = ref
+    const index = this.next++
+    this.index.set(index, [key, ref])
+    this.keys.add(key)
 
     return index
   }
 
 
-  get(index) {return this.values[index]}
+  get(index) {return this.index.get(index)[1]}
 
 
-  del(key) {
-    if (this.keys[key] == undefined) return false
-    delete this.indices[this.keys[key]]
-    delete this.keys[key]
-    return true
+  del(index) {
+    const key = this.index.get(index)[0]
+    if (!key) throw TypeError(`Index ${index} not found`)
+    this.keys.delete(key)
+    this.index.delete(index)
   }
 }

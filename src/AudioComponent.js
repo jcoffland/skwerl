@@ -2,7 +2,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 
 
 class AudioComponent {
-  constructor(id, config, pmap) {
+  constructor(id, config) {
     this.id     = id
     this.config = config
     this.deps   = {}
@@ -34,12 +34,6 @@ class AudioComponent {
 
     // Configure defaults
     this.configDefaults(config.inputs)
-
-    // Index variables
-    if (pmap) {
-      this.indexPorts(pmap, config.inputs, 'input')
-      this.indexPorts(pmap, config.state,  'state')
-    }
   }
 
 
@@ -60,9 +54,29 @@ class AudioComponent {
   }
 
 
-  indexPorts(pmap, ports, key) {
+  _mapPortParams(pmap, ports, key) {
     for (const [name, config] of Object.entries(ports))
       config.index = pmap.add(`${this.id}.${key}.${name}`, config)
+  }
+
+
+  _unmapPortParams(pmap, ports) {
+    for (const config of Object.values(ports)) {
+      pmap.del(config.index)
+      delete config.index
+    }
+  }
+
+
+  mapParameters(pmap) {
+    this._mapPortParams(pmap, this.config.inputs, 'input')
+    this._mapPortParams(pmap, this.config.state,  'state')
+  }
+
+
+  unmapParameters(pmap) {
+    this._unmapPortParams(pmap, this.config.inputs)
+    this._unmapPortParams(pmap, this.config.state)
   }
 
 
