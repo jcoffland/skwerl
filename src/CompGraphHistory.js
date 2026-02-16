@@ -25,13 +25,21 @@ export default class CompGraphHistory extends ComponentGraph {
       this._undo.push(entry)
       if (!this._inRedo) this._redo.length = 0
     }
+
+    this.onHistoryChange()
   }
 
 
-  setHistory(undo, redo) {
-    this._undo = undo
-    this._redo = redo
+  onHistoryChange() {}
+
+
+  set history(hist) {
+    this._undo = hist.undo || []
+    this._redo = hist.redo || []
   }
+
+
+  get history() {return {undo: this._undo, redo: this._redo}}
 
 
   onCommand(cmd, data) {
@@ -86,6 +94,12 @@ export default class CompGraphHistory extends ComponentGraph {
   onDelConnection(con) {this._push('add-con', con, con.join('->'))}
 
 
+  onSetValue(id, port, newVal, oldVal) {
+    const data = {id, port, start: newVal, end: oldVal}
+    this._push('set-value', data, `${id}.${port}`)
+  }
+
+
   _do(cb, stack) {
     if (!stack.length) return
 
@@ -131,6 +145,7 @@ export default class CompGraphHistory extends ComponentGraph {
     case 'mov-comps': return 'move'
     case 'add-con':   return `${undo ? 'delete' : 'add'} ${desc}`
     case 'del-con':   return `${undo ? 'add' : 'delete'} ${desc}`
+    case 'set-value': return `set ${desc}`
     }
   }
 

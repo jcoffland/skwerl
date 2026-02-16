@@ -20,6 +20,11 @@ export default {
   },
 
 
+  watch: {
+    'config.value'(value) {this.value = value}
+  },
+
+
   computed: {
     min()  {return this.config.min  || 0},
     max()  {return this.config.max  || 1},
@@ -61,6 +66,7 @@ export default {
       this.dragging = true
       this.startY   = e.touches ? e.touches[0].clientY : e.clientY
       this.startP   = this.percent
+      this.startV   = this.value
 
       window.addEventListener('mousemove', this.onDrag)
       window.addEventListener('mouseup',   this.stopDrag)
@@ -89,6 +95,9 @@ export default {
 
 
     stopDrag() {
+      if (this.startV != this.value)
+        this.$emit('end-change', {start: this.startV, end: this.value})
+
       this.dragging = false
       window.removeEventListener('mousemove', this.onDrag)
       window.removeEventListener('mouseup',   this.stopDrag)

@@ -3,48 +3,53 @@ export default class ADSREnvelope {
     this.stage    = 'idle'
     this.level    = 0
     this.lastGate = 0
+  }
 
-    config.inputs = {
-      audio:   {kind: 'audio'},
-      gate:    {},
-      attack:  {
-        kind:     'control',
-        type:     'log',
-        label:    'A',
-        min:      0.0,
-        max:      8.0,
-        default:  0.2,
-        format:   'duration',
+
+  get config() {
+    return {
+      inputs: {
+        audio:   {kind: 'audio'},
+        gate:    {},
+        attack:  {
+          kind:     'control',
+          type:     'log',
+          label:    'A',
+          min:      0.0,
+          max:      8.0,
+          default:  0.2,
+          format:   'duration',
+        },
+        decay:   {
+          kind:     'control',
+          type:     'log',
+          label:    'D',
+          min:      0.0,
+          max:      8.0,
+          default:  0.7,
+          format:   'duration',
+        },
+        sustain:   {
+          kind:     'control',
+          label:    'S',
+          min:      0.0,
+          max:      1.0,
+          default:  0.7,
+          format:   'percent',
+        },
+        release:   {
+          kind:     'control',
+          type:     'log',
+          label:    'R',
+          min:      0.0,
+          max:      8.0,
+          default:  0.3,
+          format:   'duration',
+        },
       },
-      decay:   {
-        kind:     'control',
-        type:     'log',
-        label:    'D',
-        min:      0.0,
-        max:      8.0,
-        default:  0.7,
-        format:   'duration',
-      },
-      sustain:   {
-        kind:     'control',
-        label:    'S',
-        min:      0.0,
-        max:      1.0,
-        default:  0.7,
-        format:   'percent',
-      },
-      release:   {
-        kind:     'control',
-        type:     'log',
-        label:    'R',
-        min:      0.0,
-        max:      8.0,
-        default:  0.3,
-        format:   'duration',
-      },
+
+      outputs: {audio: {kind: 'audio'}}
     }
-
-    config.outputs = {audio: {kind: 'audio'}}
   }
 
 

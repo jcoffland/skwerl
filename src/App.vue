@@ -25,6 +25,7 @@ export default {
   data() {
     return {
       filename:       'unnamed',
+      modified:       false, // TODO
       engine:         null,
 
       active:         false,
@@ -53,11 +54,29 @@ export default {
         this._graph.addListener((cmd, data) => {
           //console.log('Engine -> App', cmd, data)
 
-          if (cmd == 'end-load')
-            this.$nextTick(() => this.$refs.grid.fitToView())
+          switch (cmd) {
+          case 'end-load':
+            this.$nextTick(() => this.action('snap'))
+            this.modified = false
+            break
 
-          this.undoState = this._graph.undoState
+          case 'set-value':
+            const comp = this.graph.components[data.id]
+            const spec = comp.inputs[data.port]
+            let value  = data.end
+            if (spec.kind == 'enum') value = spec.choices.indexOf(value)
+
+            this.engine.sendValue(spec.index, value)
+            break
+
+          default: this.modified = true; break
+          }
         })
+
+        this._graph.onHistoryChange = () => {
+          this.undoState = this._graph.undoState
+          this.storeProject()
+        }
 
         this.engine = new AudioEngine()
         this.componentTypes = this.engine.components
@@ -76,6 +95,8 @@ export default {
           console.error('MIDI denied:', e)
         }
 
+        this.restoreProject()
+
       } catch (error) {
         console.error('Failed to initialize engine:', error)
       }
@@ -91,12 +112,24 @@ export default {
     },
 
 
-    newProject() {
-      if (confirm('Create new project? Unsaved changes will be lost.')) {
-        this.filename = 'unnamed'
-        this.loadProject({components: {}, connections: []})
-        this.setMessage('New project created')
+    getProject() {
+      return {
+        version:     '1.0',
+        components:  this.graph.components,
+        connections: this.graph.connections,
+        settings:    this.settings,
+        history:     this._graph.history,
       }
+    },
+
+
+    newProject() {
+      if (this.modified &&
+        !confirm('Create new project? Unsaved changes will be lost.')) return
+
+      this.filename = 'unnamed'
+      this.loadProject({components: {}, connections: []})
+      this.setMessage('New project created')
     },
 
 
@@ -116,6 +149,7 @@ export default {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
               this.filename = file.name
+              this.storeProject()
               this.setMessage(`Opened ${file.name}`)
 
             } catch (err) {
@@ -130,14 +164,30 @@ export default {
     },
 
 
-    saveProject() {
-      const project = {
-        version:     '1.0',
-        components:  this.graph.components,
-        connections: this.graph.connections,
-        settings:    this.settings
+    storeProject() {
+      const data = {
+        project:  this.getProject(),
+        filename: this.filename,
+        modified: this.modified,
       }
 
+      localStorage.setItem('project', JSON.stringify(data))
+    },
+
+
+    restoreProject() {
+      let data = localStorage.getItem('project')
+      if (!data) return
+
+      data = JSON.parse(data)
+      this.filename = data.filename
+      this.modified = data.modified
+      this.loadProject(data.project)
+    },
+
+
+    saveProject() {
+      const project = this.getProject()
       const data = JSON.stringify(project, null, 2)
       const blob = new File([data], this.filename, {type: 'application/json'})
       const url  = URL.createObjectURL(blob)
@@ -154,6 +204,10 @@ export default {
     loadProject(project) {
       if (project.settings)
         this.settings = {...this.settings, ...project.settings}
+
+      if (project.history) this._graph.history = project.history
+      else this._graph.history = {}
+      this.undoState = this._graph.undoState
 
       this.command('load', project)
     },
@@ -193,6 +247,7 @@ export default {
       case 'open-settings': return this.openSettings()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
+      case 'snap':          return this.$refs.grid.snap()
       default: throw `Unknown action ${action}`
       }
     }
@@ -203,7 +258,7 @@ export default {
 <template lang="pug">
 .app
   MenuBar(:active="active", :undoState="undoState", @action="action",
-    :filename="filename")
+    :filename="filename", :modified="modified")
 
   ModularGrid(ref="grid", :componentTypes="componentTypes",
     :graph="graph", @cmd="command", @msg="setMessage")

@@ -2,23 +2,26 @@ import FFT from '../FFT.js'
 
 
 export default class FFTAnalyzer {
-  constructor(config) {
-    this.config = config
-    this.fft    = new FFT(4096, 2048, 0.85, -100, 0)
-    this.buf    = new Float32Array(128)
-
-    config.sink   = true
-    config.width  = 4
-    config.height = 3
-    config.inputs = {audio: {kind: 'audio', mix: true}}
-    config.state  = {fft: {kind: 'fft'}}
+  constructor() {
+    this.fft = new FFT(4096, 2048, 0.85, -100, 0)
+    this.buf = new Float32Array(128)
   }
 
 
-  update(ctx) {
-    const index = this.config.state.fft.index
-    const buf   = new Uint8Array(this.fft.bins.buffer)
-    ctx.update(index, buf)
+  get config() {
+    return {
+      sink:   true,
+      width:  4,
+      height: 3,
+      inputs: {audio: {kind: 'audio', mix: true}},
+      state:  {fft: {kind: 'fft'}},
+    }
+  }
+
+
+  update(config, ctx) {
+    const buf = new Uint8Array(this.fft.bins.buffer)
+    ctx.update(config.state.fft.index, buf)
   }
 
 

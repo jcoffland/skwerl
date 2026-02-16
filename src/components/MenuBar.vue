@@ -6,6 +6,7 @@ export default {
   props: {
     active:    {type: Boolean, required: true},
     undoState: {type: Object,  required: true},
+    modified:  {type: Boolean, required: true},
     filename:  {type: String,  required: true},
   },
 
@@ -61,7 +62,9 @@ export default {
     :title="`Redo ${undoState.redoDesc || ''}`",
     :disabled="!undoState.canRedo") ⟳
 
-  .filename ({{filename}})
+  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit") ⛶
+
+  .filename {{modified ? '● ' : ''}}{{filename}}
 </template>
 
 
@@ -111,6 +114,7 @@ export default {
         margin 4px 0
 
   .audio-toggle
+    width 10em
     margin 0 20px
     display flex
     align-items center
@@ -155,13 +159,14 @@ export default {
       background #2a5a2a
 
   button
+    display flex
     background #444444
     color #666
     border-radius 3px
     font-size 24px
     margin 0 3px
     border 0
-    padding 0 5px
+    padding 2px 8px
 
     &:not(:disabled)
       color #eee

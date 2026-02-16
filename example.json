@@ -3,45 +3,37 @@
   "components": {
     "midi1": {
       "type": "MIDISource",
-      "params": {
-        "channel": 0
-      },
       "x": 37,
       "y": 31,
       "width": 1,
       "height": 1,
       "inputs": [],
       "outputs": {
-        "freq": {
-          "kind": "control"
-        },
-        "gate": {
-          "kind": "control"
-        }
+        "freq": {},
+        "gate": {}
       },
       "state": {}
     },
     "fshift1": {
       "type": "FreqShift",
-      "params": {
-        "cents": 400
-      },
       "x": 39,
       "y": 30,
       "width": 1,
       "height": 1,
       "inputs": {
-        "freq": {},
+        "freq": {
+          "index": 1
+        },
         "cents": {
           "kind": "control",
           "label": "F",
           "min": -4800,
           "max": 4800,
           "step": 1,
-          "default": 0,
+          "default": 400,
           "format": "int",
           "value": 400,
-          "index": 1
+          "index": 2
         }
       },
       "outputs": {
@@ -53,25 +45,24 @@
     },
     "fshift2": {
       "type": "FreqShift",
-      "params": {
-        "cents": 700
-      },
       "x": 39,
       "y": 33,
       "width": 1,
       "height": 1,
       "inputs": {
-        "freq": {},
+        "freq": {
+          "index": 3
+        },
         "cents": {
           "kind": "control",
           "label": "F",
           "min": -4800,
           "max": 4800,
           "step": 1,
-          "default": 0,
+          "default": 700,
           "format": "int",
           "value": 700,
-          "index": 2
+          "index": 4
         }
       },
       "outputs": {
@@ -83,17 +74,20 @@
     },
     "osc1": {
       "type": "Oscillator",
-      "params": {
-        "type": "sine"
-      },
       "x": 41,
       "y": 29,
       "width": 3,
       "height": 2,
       "inputs": {
-        "freq": {},
-        "phase": {},
-        "gate": {},
+        "freq": {
+          "index": 5
+        },
+        "phase": {
+          "index": 6
+        },
+        "gate": {
+          "index": 7
+        },
         "type": {
           "kind": "enum",
           "choices": [
@@ -106,7 +100,7 @@
           ],
           "default": "sine",
           "value": "sine",
-          "index": 3
+          "index": 8
         }
       },
       "outputs": {
@@ -117,23 +111,26 @@
       "state": {
         "signal": {
           "kind": "signal",
-          "index": 4
+          "index": 9
         }
       }
     },
     "osc2": {
       "type": "Oscillator",
-      "params": {
-        "type": "sine"
-      },
       "x": 41,
       "y": 31,
       "width": 3,
       "height": 2,
       "inputs": {
-        "freq": {},
-        "phase": {},
-        "gate": {},
+        "freq": {
+          "index": 10
+        },
+        "phase": {
+          "index": 11
+        },
+        "gate": {
+          "index": 12
+        },
         "type": {
           "kind": "enum",
           "choices": [
@@ -146,7 +143,7 @@
           ],
           "default": "sine",
           "value": "sine",
-          "index": 5
+          "index": 13
         }
       },
       "outputs": {
@@ -157,23 +154,26 @@
       "state": {
         "signal": {
           "kind": "signal",
-          "index": 6
+          "index": 14
         }
       }
     },
     "osc3": {
       "type": "Oscillator",
-      "params": {
-        "type": "sine"
-      },
       "x": 41,
       "y": 33,
       "width": 3,
       "height": 2,
       "inputs": {
-        "freq": {},
-        "phase": {},
-        "gate": {},
+        "freq": {
+          "index": 15
+        },
+        "phase": {
+          "index": 16
+        },
+        "gate": {
+          "index": 17
+        },
         "type": {
           "kind": "enum",
           "choices": [
@@ -186,7 +186,7 @@
           ],
           "default": "sine",
           "value": "sine",
-          "index": 7
+          "index": 18
         }
       },
       "outputs": {
@@ -197,7 +197,7 @@
       "state": {
         "signal": {
           "kind": "signal",
-          "index": 8
+          "index": 19
         }
       }
     },
@@ -210,7 +210,8 @@
       "inputs": {
         "audio": {
           "kind": "audio",
-          "mix": true
+          "mix": true,
+          "index": 20
         }
       },
       "outputs": {
@@ -228,9 +229,12 @@
       "height": 2,
       "inputs": {
         "audio": {
-          "kind": "audio"
+          "kind": "audio",
+          "index": 21
         },
-        "gate": {},
+        "gate": {
+          "index": 22
+        },
         "attack": {
           "kind": "control",
           "type": "log",
@@ -240,7 +244,7 @@
           "default": 0.2,
           "format": "duration",
           "value": 0.2,
-          "index": 9
+          "index": 23
         },
         "decay": {
           "kind": "control",
@@ -251,7 +255,7 @@
           "default": 0.7,
           "format": "duration",
           "value": 0.7,
-          "index": 10
+          "index": 24
         },
         "sustain": {
           "kind": "control",
@@ -261,7 +265,7 @@
           "default": 0.7,
           "format": "percent",
           "value": 0.7,
-          "index": 11
+          "index": 25
         },
         "release": {
           "kind": "control",
@@ -272,7 +276,7 @@
           "default": 0.3,
           "format": "duration",
           "value": 0.3,
-          "index": 12
+          "index": 26
         }
       },
       "outputs": {
@@ -291,11 +295,13 @@
       "inputs": {
         "audio": {
           "kind": "audio",
-          "mix": true
+          "mix": true,
+          "index": 27
         }
       },
       "outputs": [],
-      "state": {}
+      "state": {},
+      "sink": true
     },
     "spec1": {
       "type": "FFTAnalyzer",
@@ -306,16 +312,18 @@
       "inputs": {
         "audio": {
           "kind": "audio",
-          "mix": true
+          "mix": true,
+          "index": 28
         }
       },
       "outputs": {},
       "state": {
         "fft": {
           "kind": "fft",
-          "index": 13
+          "index": 29
         }
-      }
+      },
+      "sink": true
     }
   },
   "connections": [

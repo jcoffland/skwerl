@@ -1,9 +1,11 @@
 export default class AudioSink {
-  constructor(config) {
-    config.sink   = true
-    config.width  = 1
-    config.height = 1
-    config.inputs = {audio: {kind: 'audio', mix: true}}
+  get config() {
+    return {
+      sink:   true,
+      width:  1,
+      height: 1,
+      inputs: {audio: {kind: 'audio', mix: true}}
+    }
   }
 
 

@@ -79,7 +79,7 @@ export default {
 
 
   mounted() {
-    this.fitToView()
+    this.snap()
     document.addEventListener('keydown', this.onKeyDown)
   },
 
@@ -90,7 +90,7 @@ export default {
 
 
   methods: {
-    fitToView() {
+    snap() {
       const cont = this.$refs.gridContainer
 
       let zoom    = 1
@@ -150,8 +150,8 @@ export default {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (this.activeConnection) {
           e.preventDefault()
-          this.$emit('cmd', 'del-con', this.activeConnection)
-          this.$emit('msg', 'Connection deleted')
+          this.command('del-con', this.activeConnection)
+          this.message('Connection deleted')
           this.activeConnection = null
           return
         }
@@ -162,10 +162,10 @@ export default {
           e.preventDefault()
 
           for (const id of this.selection)
-            this.$emit('cmd', 'del-comp', id)
+            this.command('del-comp', id)
 
           this.selection = []
-          this.$emit('msg', 'Deleted selected components')
+          this.message('Deleted selected components')
         }
       }
     },
@@ -299,13 +299,16 @@ export default {
         this.selecting = null
 
       } else if (this.moving) {
+        let moved = false
+
         for (const [id, pos] of Object.entries(this.moving.comps)) {
           const comp = this.components[id]
           pos.endX = comp.x
           pos.endY = comp.y
+          if (pos.startX != pos.endX || pos.startY != pos.endY) moved = true
         }
 
-        this.$emit('cmd', 'mov-comps', this.moving.comps)
+        if (moved) this.command('mov-comps', this.moving.comps)
         this.moving = null
       }
 
@@ -344,8 +347,8 @@ export default {
     onDrop(e) {
       if (this.canPlaceComponent(this.dragging)) {
         let comp = this.dragging
-        this.$emit('cmd', 'add-comp', {id: comp.id, config: comp})
-        this.$emit('msg', `Added ${comp.id}`)
+        this.command('add-comp', {id: comp.id, config: comp})
+        this.message(`Added ${comp.id}`)
       }
 
       this.dragging = null
@@ -422,12 +425,12 @@ export default {
 
         if (!this.haveConnection(con)) {
           // TODO check for cycles in the graph
-          this.$emit('cmd', 'add-con', con)
-          this.$emit('msg', 'Connection created')
+          this.command('add-con', con)
+          this.message('Connection created')
           return
         }
 
-        this.$emit('msg', 'Invalid connection')
+        this.message('Invalid connection')
       }
 
       this.connecting = null
@@ -443,9 +446,9 @@ export default {
       if (index < 0) return
 
       const x = comp.x + (out ? comp.width : 0)
-      const y = comp.y + (index + 1) / (ports.length + 1) * comp.height
+      const y = comp.y * this.scaledGridSize + (1 + index) * 16 + 4
 
-      return {x: x * this.scaledGridSize, y: y * this.scaledGridSize}
+      return {x: x * this.scaledGridSize, y: y}
     },
 
 
@@ -463,6 +466,10 @@ export default {
       const off = Math.abs(x2 - x1) * 0.5
       return `M ${x1} ${y1} C ${x1 + off} ${y1}, ${x2 - off} ${y2}, ${x2} ${y2}`
     },
+
+
+    command(cmd, data) {this.$emit('cmd', cmd, data)},
+    message(msg)       {this.$emit('msg', msg)},
   }
 }
 </script>
@@ -473,7 +480,6 @@ export default {
   .grid-controls
     ComponentPalette(:components="componentTypes",
       @start-drag="pendingComp = $event")
-    button.fit-view-button(@click="fitToView") Fit to View
 
   .grid-container(ref="gridContainer", @wheel="onWheel")
     .grid-canvas(ref="gridCanvas", :style="canvasStyle",
@@ -516,7 +522,7 @@ export default {
         :isSelected="selection.includes(id)",
         @mousedown.stop="onComponentMouseDown(id, $event)",
         @start-move="startComponentMove", @start-port="startPortConnection",
-        @end-port="endPortConnection")
+        @end-port="endPortConnection", @cmd="command")
 
       GridComponent.component-preview(
         v-if="dragging", :id="dragging.id", :comp="dragging",
@@ -536,20 +542,6 @@ export default {
     align-items stretch
     background #252525
     border-bottom 1px solid #3a3a3a
-
-    .fit-view-button
-      padding 12px 20px
-      background #2a2a2a
-      border none
-      border-left 1px solid #3a3a3a
-      color #e0e0e0
-      cursor pointer
-      font-size 12px
-      transition background 0.2s
-      white-space nowrap
-
-      &:hover
-        background #3a3a3a
 
   .grid-container
     flex 1

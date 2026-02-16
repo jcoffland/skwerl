@@ -25,7 +25,7 @@ export default {
         width:  `${this.comp.width  * this.gridSize}px`,
         height: `${this.comp.height * this.gridSize}px`
       }
-    }
+    },
   },
 
 
@@ -34,6 +34,26 @@ export default {
     startPort(port, out, e) {this.$emit('start-port', this.id, port, out, e)},
     endPort  (port, out, e) {this.$emit('end-port',   this.id, port, out, e)},
     send(index, value)      {this.$root.engine.sendValue(index, value)},
+    command(cmd, data)      {this.$emit('cmd', cmd, data)},
+
+
+    getPorts(ports) {
+      return Object.entries(ports).map(([id, config], index) => {
+        return [id, config, index]
+      })
+    },
+
+
+    endChange(port, change) {
+      if (change.start != change.end)
+        this.command('set-value', {id: this.id, port, ...change})
+    },
+
+
+    changeEnum(port, value) {
+      const start = this.comp.inputs[port].value
+      this.command('set-value', {id: this.id, port, start, end: value})
+    },
   }
 }
 </script>
@@ -46,8 +66,9 @@ export default {
 
     .component-body
       .ports-container.inputs
-        template(v-for="(port, id) in (comp.inputs || {})")
-          .port(:class="`port-${port.kind}`", :title="id",
+        template(v-for="[id, config, index] in getPorts(comp.inputs)")
+          .port(:class="`port-${config.kind}`", :title="id",
+            :style="{top: `${(index + 1) * 16}px`, left: '2px'}",
             @mousedown.stop="startPort(id, false, $event)",
             @mouseup.stop="endPort(id, false, $event)")
 
@@ -58,17 +79,19 @@ export default {
 
         template(v-for="(config, port) in (comp.inputs || {})")
           knob-ctrl(v-if="config.kind == 'control'", :config="config",
-            :title="port", @change="send(config.index, $event)")
+            :title="port", @change="send(config.index, $event)",
+            @end-change="endChange(port, $event)")
 
           div(v-if="config.kind == 'enum'")
-            select(@change="send(config.index, $event.target.value)",
+            select(@change="changeEnum(port, $event.target.value)",
               @mousedown.stop="")
-              option(v-for="(choice, index) in config.choices", :value="index",
+              option(v-for="(choice, index) in config.choices", :value="choice",
                 :selected="choice == config.value") {{choice}}
 
       .ports-container.outputs
-        template(v-for="(port, id) in (comp.outputs || {})")
-          .port(:class="`port-${port.kind}`", :title="id"
+        template(v-for="[id, config, index] in getPorts(comp.outputs)")
+          .port(:class="`port-${config.kind}`", :title="id"
+            :style="{top: `${(index + 1) * 16}px`, right: '2px'}",
             @mousedown.stop="startPort(id, true, $event)",
             @mouseup.stop="endPort(id, true, $event)")
 </template>
@@ -87,10 +110,10 @@ export default {
     flex-direction column
     overflow hidden
     cursor move
-    border-radius 6px
+    border-radius 4px
     background #2a2a2a
     border 1px solid #2a2a2a
-    transition border-color 0.2s
+    padding-bottom 8px
 
     .component-title
       text-align center
@@ -102,42 +125,31 @@ export default {
       flex 1
       display flex
       min-height 0
-      padding-bottom 8px
 
       .ports-container
-        display flex
-        flex-direction column
-        justify-content space-around
-        gap 2px
-
-        &.inputs
-          padding-left 0
-
-        &.outputs
-          padding-right 0
+        width 8px
+        height 100%
 
         .port
           width 8px
           height 8px
           border-radius 50%
-          background transparent
-          border 2px solid #666
+          border 2px solid #888
           cursor pointer
-          transition all 0.2s
-          position relative
-          z-index 10
-          opacity 0.8
+          opacity 0.7
+          background #111
+          position absolute
 
           &.port-audio
             border-color #4ade80
 
-          &.port-cv
+          &.port-control
             border-color #fbbf24
 
-          &.port-midi
+          &.port-phase
             border-color #f87171
 
-          &.port-trigger
+          &.port-gate
             border-color #a78bfa
 
           &:hover

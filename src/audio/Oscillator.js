@@ -1,33 +1,33 @@
 export default class Oscillator {
-  constructor(config) {
-    this.config   = config
+  constructor() {
     this.phase    = 0
     this.lastGate = 0
     this.lastType = undefined
-
     this.signal   = new Float32Array(128)
     this.sigBytes = new Uint8Array(this.signal.buffer)
-
-    config.inputs = {
-      freq:  {},
-      phase: {},
-      gate:  {},
-      type: {
-        kind:    'enum',
-        choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine'],
-        default: 'sine'
-      }
-    }
-
-    config.outputs = {audio:  {kind: 'audio'}}
-    config.state   = {signal: {kind: 'signal'}}
-
-    this.type = config.inputs.type
   }
 
 
-  sample(phase) {
-    switch (this.type.value) {
+  get config() {
+    return {
+      inputs: {
+        freq:  {kind: 'freq'},
+        phase: {kind: 'phase'},
+        gate:  {kind: 'gate'},
+        type: {
+          kind:    'enum',
+          choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine'],
+        }
+      },
+
+      outputs: {audio:  {kind: 'audio'}},
+      state:   {signal: {kind: 'signal'}},
+    }
+  }
+
+
+  sample(type, phase) {
+    switch (type) {
     case 'sine':     return Math.sin(2 * Math.PI * phase)
     case 'saw':      return 2 * phase - 1
     case 'square':   return 0.5 < phase ? 1 : -1
@@ -46,14 +46,16 @@ export default class Oscillator {
   }
 
 
-  update(ctx) {
-    if (this.lastType != this.type.value) {
-      this.lastType = this.type.value
+  update(config, ctx) {
+    const type = config.inputs.type.value
+
+    if (this.lastType != type) {
+      this.lastType = type
 
       for (let i = 0; i < this.signal.length; i++)
-        this.signal[i] = this.sample(i / (this.signal.length - 1))
+        this.signal[i] = this.sample(type, i / (this.signal.length - 1))
 
-      ctx.update(this.config.state.signal.index, this.sigBytes)
+      ctx.update(config.state.signal.index, this.sigBytes)
     }
   }
 
@@ -73,7 +75,7 @@ export default class Oscillator {
       if (1 <= this.phase) this.phase %= 1
 
       // Sample
-      const sample = this.sample(phase)
+      const sample = this.sample(inputs.type, phase)
       for (let out of outputs.audio) out[i] = sample
     }
   }
