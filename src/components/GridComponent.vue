@@ -2,18 +2,20 @@
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
+import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 
 export default {
   name: 'GridComponent',
-  components: {KnobCtrl, SignalPlot, SpectrumAnalyzer},
+  components: {KnobCtrl, SignalPlot, SpectrumAnalyzer, WaveformPlot},
 
 
   props: {
     id:         {type: String,  required: true},
     comp:       {type: Object,  required: true},
     gridSize:   {type: Number,  default:  80},
-    isSelected: {type: Boolean, default:  false}
+    isSelected: {type: Boolean, default:  false},
+    snapPort:   {type: Object,  default:  null}
   },
 
 
@@ -54,6 +56,12 @@ export default {
       const start = this.comp.inputs[port].value
       this.command('set-value', {id: this.id, port, start, end: value})
     },
+
+
+    isPortSnapped(portId, isOutput) {
+      if (!this.snapPort) return false
+      return this.snapPort.port === portId && this.snapPort.out === isOutput
+    },
   }
 }
 </script>
@@ -67,7 +75,7 @@ export default {
     .component-body
       .ports-container.inputs
         template(v-for="[id, config, index] in getPorts(comp.inputs)")
-          .port(:class="`port-${config.kind}`", :title="id",
+          .port(:class="['port-' + config.kind, {snapped: isPortSnapped(id, false)}]", :title="id",
             :style="{top: `${(index + 1) * 16}px`, left: '2px'}",
             @mousedown.stop="startPort(id, false, $event)",
             @mouseup.stop="endPort(id, false, $event)")
@@ -76,6 +84,7 @@ export default {
         template(v-for="(config, port) in (comp.state || {})")
           signal-plot(v-if="config.kind == 'signal'", :config="config")
           spectrum-analyzer(v-if="config.kind == 'fft'", :config="config")
+          waveform-plot(v-if="config.kind == 'waveform'", :config="config")
 
         template(v-for="(config, port) in (comp.inputs || {})")
           knob-ctrl(v-if="config.kind == 'control'", :config="config",
@@ -90,7 +99,7 @@ export default {
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
-          .port(:class="`port-${config.kind}`", :title="id"
+          .port(:class="['port-' + config.kind, {snapped: isPortSnapped(id, true)}]", :title="id"
             :style="{top: `${(index + 1) * 16}px`, right: '2px'}",
             @mousedown.stop="startPort(id, true, $event)",
             @mouseup.stop="endPort(id, true, $event)")
@@ -154,6 +163,13 @@ export default {
 
           &:hover
             opacity 1
+
+          &.snapped
+            opacity 1
+            background #ffd700
+            border-color #ffa500
+            transform scale(1.3)
+            box-shadow 0 0 8px #ffd700
 
       .component-content
         flex 1

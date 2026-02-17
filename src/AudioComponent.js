@@ -18,7 +18,7 @@ const configPort = (classPort = {}, port = {}) => {
   // the config for others
   for (const key of new Set([...Object.keys(classPort), ...Object.keys(port)]))
     if (['kind', 'type', 'choices'].indexOf(key) != -1)
-      classPort[key] = firstValid(classPort[key], port[key])
+      classPort[key] = classPort[key]
     else classPort[key] = firstValid(port[key], classPort[key])
 }
 
@@ -119,6 +119,10 @@ class AudioComponent {
 
   connect(port, comp, srcPort) {
     let portSources = this.sources[port]
+    if (portSources == undefined) {
+      console.log(`Port does not exist ${this.id}.${port}`)
+      return
+    }
     if (portSources[comp.id] == undefined)
       portSources[comp.id] = {}
 

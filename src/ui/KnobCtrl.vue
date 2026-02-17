@@ -32,7 +32,8 @@ export default {
 
 
     percent() {
-      let p = (this.value - this.min) / (this.max - this.min)
+      const v = Math.max(this.min, Math.min(this.max, this.value))
+      const p = (v - this.min) / (this.max - this.min)
       if (this.config.type == 'log') return Math.log10(99 * p + 1) / 2
       return p
     },

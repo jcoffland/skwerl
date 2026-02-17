@@ -4,7 +4,7 @@ export default class BlockQueue {
       throw new TypeError('Requires Uint8Array ring buffer')
 
     this.ringbuf = ringbuf
-    this.mem     = new ArrayBuffer(4)
+    this.mem     = new ArrayBuffer(8)
     this.hdr     = new Uint8Array(this.mem)
     this.hdrView = new DataView(this.mem)
     this.haveHdr = false
@@ -12,14 +12,14 @@ export default class BlockQueue {
 
 
   push(index, block, length = block.length) {
-    if (1 << 16 < index) throw TypeError('Index out of range')
-    if (1 << 16 < length)
+    if (1 << 30 < index) throw TypeError('Index out of range')
+    if (1 << 30 < length)
       throw TypeError(`Block size ${length} too large`)
 
     if (this.ringbuf.space() < this.hdr.length + length) return false
 
-    this.hdrView.setUint16(0, index)
-    this.hdrView.setUint16(2, length)
+    this.hdrView.setUint32(0, index)
+    this.hdrView.setUint32(4, length)
 
     return this.ringbuf.push(this.hdr) == this.hdr.length &&
       this.ringbuf.push(block, length) == block
@@ -35,8 +35,8 @@ export default class BlockQueue {
       this.haveHdr = true
     }
 
-    const index  = this.hdrView.getUint16(0)
-    const length = this.hdrView.getUint16(2)
+    const index  = this.hdrView.getUint32(0)
+    const length = this.hdrView.getUint32(4)
 
     if (!length) {
       this.haveHdr = false

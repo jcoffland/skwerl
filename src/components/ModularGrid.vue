@@ -2,6 +2,7 @@
 import {toRaw}           from 'vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
+import GridMinimap       from './GridMinimap.vue'
 
 
 const parsePath = path => {
@@ -23,7 +24,7 @@ export default {
   name: 'ModularGrid',
 
 
-  components: {ComponentPalette, GridComponent},
+  components: {ComponentPalette, GridComponent, GridMinimap},
 
 
   props: {
@@ -38,6 +39,8 @@ export default {
       width:            96 * this.gridSize,
       height:           64 * this.gridSize,
       zoom:             1,
+      panX:             0,
+      panY:             0,
       dragging:         null,
       moving:           null,
       connecting:       null,
@@ -56,8 +59,10 @@ export default {
 
     canvasStyle() {
       return {
-        width:  `${this.width  * this.zoom}px`,
-        height: `${this.height * this.zoom}px`
+        transform: `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`,
+        transformOrigin: '0 0',
+        width:  `${this.width}px`,
+        height: `${this.height}px`
       }
     },
 
@@ -92,6 +97,7 @@ export default {
   methods: {
     snap() {
       const cont = this.$refs.gridContainer
+      if (!cont) return
 
       let zoom    = 1
       let centerX = this.width  / 2
@@ -118,15 +124,14 @@ export default {
         zoom         = Math.min(xZoom, yZoom) * 0.9
 
         // Center
-        centerX = (minX + maxX) / 2 * this.gridSize * zoom
-        centerY = (minY + maxY) / 2 * this.gridSize * zoom
+        centerX = (minX + maxX) / 2 * this.gridSize
+        centerY = (minY + maxY) / 2 * this.gridSize
       }
 
-      this.zoom = zoom
-      this.$nextTick(() => {
-        cont.scrollLeft = centerX - cont.clientWidth  / 2
-        cont.scrollTop  = centerY - cont.clientHeight / 2
-      })
+      this.zoom  = zoom
+      this.panX  = cont.clientWidth  / 2 - centerX * zoom
+      this.panY  = cont.clientHeight / 2 - centerY * zoom
+      this.constrainPan()
     },
 
 
@@ -134,9 +139,12 @@ export default {
       const cont = this.$refs.gridContainer
       const rect = cont.getBoundingClientRect()
 
+      const screenX = e.clientX - rect.left
+      const screenY = e.clientY - rect.top
+
       return {
-        x: e.clientX - rect.left + cont.scrollLeft,
-        y: e.clientY - rect.top  + cont.scrollTop
+        x: (screenX - this.panX) / this.zoom,
+        y: (screenY - this.panY) / this.zoom
       }
     },
 
@@ -174,25 +182,45 @@ export default {
     onWheel(e) {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        const delta      = 0 < e.deltaY ? 0.9 : 1.1
-        const newZoom    = Math.max(0.25, Math.min(4, this.zoom * delta))
+        const delta    = 0 < e.deltaY ? 0.9 : 1.1
+        const newZoom  = Math.max(0.25, Math.min(4, this.zoom * delta))
 
-        const con        = this.$refs.gridContainer
-        const rect       = con.getBoundingClientRect()
-        const mouseX     = e.clientX - rect.left
-        const mouseY     = e.clientY - rect.top
+        const cont     = this.$refs.gridContainer
+        const rect     = cont.getBoundingClientRect()
+        const vpCtrX   = e.clientX - rect.left
+        const vpCtrY   = e.clientY - rect.top
 
-        const scrollX    = con.scrollLeft
-        const scrollY    = con.scrollTop
+        const oldZoom  = this.zoom
+        const worldX   = (vpCtrX - this.panX) / oldZoom
+        const worldY   = (vpCtrY - this.panY) / oldZoom
 
-        const zoomPointX = (scrollX + mouseX) / this.zoom
-        const zoomPointY = (scrollY + mouseY) / this.zoom
+        this.zoom      = newZoom
+        this.panX      = vpCtrX - worldX * newZoom
+        this.panY      = vpCtrY - worldY * newZoom
 
-        this.zoom        = newZoom
-
-        con.scrollLeft = zoomPointX * this.zoom - mouseX
-        con.scrollTop  = zoomPointY * this.zoom - mouseY
+        this.constrainPan()
       }
+    },
+
+
+    constrainPan() {
+      const cont    = this.$refs.gridContainer
+      if (!cont) return
+
+      const vpW     = cont.clientWidth
+      const vpH     = cont.clientHeight
+      const scaledW = this.width  * this.zoom
+      const scaledH = this.height * this.zoom
+      const maxPanX = 0
+      const maxPanY = 0
+      const minPanX = vpW - scaledW
+      const minPanY = vpH - scaledH
+
+      if (scaledW < vpW) this.panX = (vpW - scaledW) / 2
+      else this.panX = Math.max(minPanX, Math.min(maxPanX, this.panX))
+
+      if (scaledH < vpH) this.panY = (vpH - scaledH) / 2
+      else this.panY = Math.max(minPanY, Math.min(maxPanY, this.panY))
     },
 
 
@@ -225,23 +253,29 @@ export default {
     },
 
 
-    onConnectionMouseEnter(con) {this.activeConnection = con},
-    onConnectionMouseLeave()    {this.activeConnection = null},
+    onConnectionMouseEnter(con) {
+      if (this.connecting) return
+      this.activeConnection = con
+    },
+
+    onConnectionMouseLeave() {
+      if (this.connecting) return
+      this.activeConnection = null
+    },
 
 
     onCanvasMouseDown(e) {
       if (e.shiftKey) {
-        const cont = this.$refs.gridContainer
-        this.panning = {
-          x: e.clientX + cont.scrollLeft,
-          y: e.clientY + cont.scrollTop
-        }
+        this.panning = {x: e.clientX, y: e.clientY}
         e.preventDefault()
 
       } else if (!this.dragging && !this.moving && !this.connecting) {
         if (!e.ctrlKey && !e.metaKey) this.selection = []
-        const {x, y} = this.getRelativeCoords(e)
-        this.selecting = {start: {x, y}, box: {x, y, width: 0, height: 0}}
+        const world = this.getRelativeCoords(e)
+        this.selecting = {
+          start: world,
+          box:   {x: world.x, y: world.y, width: 0, height: 0}
+        }
       }
     },
 
@@ -250,23 +284,31 @@ export default {
       if (e.buttons != 1) return this.onCanvasMouseUp()
 
       if (this.panning) {
-        const cont      = this.$refs.gridContainer
-        cont.scrollLeft = this.panning.x - e.clientX
-        cont.scrollTop  = this.panning.y - e.clientY
+        const dx   = e.clientX - this.panning.x
+        const dy   = e.clientY - this.panning.y
+        this.panX += dx
+        this.panY += dy
+        this.panning.x = e.clientX
+        this.panning.y = e.clientY
+        this.constrainPan()
 
       } else if (this.selecting) {
-        let {x, y} = this.getRelativeCoords(e)
+        const {x, y} = this.getRelativeCoords(e)
+        const start  = this.selecting.start
 
-        const start = this.selecting.start
-        const minX  = Math.min(start.x, x)
-        const minY  = Math.min(start.y, y)
-        const maxX  = Math.max(start.x, x)
-        const maxY  = Math.max(start.y, y)
+        const minX = Math.min(start.x, x)
+        const minY = Math.min(start.y, y)
+        const maxX = Math.max(start.x, x)
+        const maxY = Math.max(start.y, y)
 
-        this.selecting.box =
-          {x: minX, y: minY, width: maxX - minX, height: maxY - minY}
+        this.selecting.box = {
+          x:      minX,
+          y:      minY,
+          width:  maxX - minX,
+          height: maxY - minY
+        }
 
-        this.updateSelectionFromBox()
+        this.updateSelectionFromBox(minX, minY, maxX, maxY)
 
       } else if (this.moving) {
         const {x: sx, y: sy} = this.moving.start
@@ -280,8 +322,38 @@ export default {
         }
 
       } else if (this.connecting) {
+        const {x, y} = this.getRelativeCoords(e)
+        
+        // Try to snap to nearby port
+        let snapPos = null
+        let snapPort = null
+        const snapDist = 20 / this.zoom  // 20 pixels in screen space
+        
+        for (const [id, comp] of Object.entries(this.components)) {
+          const ports = this.connecting.out ? comp.inputs : comp.outputs
+          if (!ports) continue
+          
+          for (const [portName, portConfig] of Object.entries(ports)) {
+            const portPos = this.getPortPosition(id, portName, !this.connecting.out)
+            if (!portPos) continue
+            
+            const dx = portPos.x - x
+            const dy = portPos.y - y
+            const dist = Math.sqrt(dx * dx + dy * dy)
+            
+            if (dist < snapDist) {
+              snapPos = portPos
+              snapPort = {id, port: portName, out: !this.connecting.out}
+              break
+            }
+          }
+          if (snapPos) break
+        }
+        
+        this.connecting.snapPort = snapPort
+        
         const a = this.connecting.start
-        const b = this.getRelativeCoords(e)
+        const b = snapPos || {x, y}
 
         const start = this.connecting.out ? a : b
         const end   = this.connecting.out ? b : a
@@ -294,11 +366,9 @@ export default {
     onCanvasMouseUp(e) {
       if (this.panning) this.panning = null
 
-      else if (this.selecting) {
-        this.updateSelectionFromBox()
-        this.selecting = null
+      else if (this.selecting) this.selecting = null
 
-      } else if (this.moving) {
+      else if (this.moving) {
         let moved = false
 
         for (const [id, pos] of Object.entries(this.moving.comps)) {
@@ -312,7 +382,25 @@ export default {
         this.moving = null
       }
 
-      this.connecting = this.dragging = null
+      else if (this.connecting) {
+        // If snapped to a port, create the connection
+        if (this.connecting.snapPort) {
+          const {id, port, out} = this.connecting.snapPort
+          let portA = `${this.connecting.id}.${this.connecting.port}`
+          let portB = `${id}.${port}`
+          const con = out ? [portB, portA] : [portA, portB]
+
+          if (!this.haveConnection(con)) {
+            this.command('add-con', con)
+            this.message('Connection created')
+          } else {
+            this.message('Invalid connection')
+          }
+        }
+        this.connecting = null
+      }
+
+      this.dragging = null
     },
 
 
@@ -339,8 +427,8 @@ export default {
       }
 
       let {x, y} = this.getRelativeCoords(e)
-      this.dragging.x = Math.round(x / this.scaledGridSize)
-      this.dragging.y = Math.round(y / this.scaledGridSize)
+      this.dragging.x = Math.round(x / this.gridSize)
+      this.dragging.y = Math.round(y / this.gridSize)
     },
 
 
@@ -370,14 +458,8 @@ export default {
     },
 
 
-    updateSelectionFromBox() {
+    updateSelectionFromBox(minX, minY, maxX, maxY) {
       if (!this.selecting) return
-      const {x, y, width, height} = this.selecting.box
-
-      const bl = x / this.zoom
-      const bt = y / this.zoom
-      const br = bl + width  / this.zoom
-      const bb = bt + height / this.zoom
 
       const selected = []
       for (const [id, comp] of Object.entries(this.components)) {
@@ -386,7 +468,7 @@ export default {
         const cr = cl + comp.width  * this.gridSize
         const cb = ct + comp.height * this.gridSize
 
-        if (!(br < cl || cr < bl || bb < ct || cb < bt))
+        if (!(maxX < cl || cr < minX || maxY < ct || cb < minY))
           selected.push(id)
       }
 
@@ -413,12 +495,20 @@ export default {
 
 
     startPortConnection(id, port, out, e) {
+      this.activeConnection = null
       this.connecting = {id, out, port, start: this.getRelativeCoords(e)}
     },
 
 
     endPortConnection(id, port, out, e) {
       if (this.connecting && this.connecting.out != out) {
+        // Use snapped port if available, otherwise use the port under mouse
+        if (this.connecting.snapPort) {
+          id   = this.connecting.snapPort.id
+          port = this.connecting.snapPort.port
+          out  = this.connecting.snapPort.out
+        }
+        
         let portA = `${this.connecting.id}.${this.connecting.port}`
         let portB = `${id}.${port}`
         const con = out ? [portB, portA] : [portA, portB]
@@ -445,10 +535,10 @@ export default {
       const index = ports.indexOf(port)
       if (index < 0) return
 
-      const x = comp.x + (out ? comp.width : 0)
-      const y = comp.y * this.scaledGridSize + (1 + index) * 16 + 4
+      const x = (comp.x + (out ? comp.width : 0)) * this.gridSize
+      const y = comp.y * this.gridSize + (1 + index) * 16 + 4
 
-      return {x: x * this.scaledGridSize, y: y}
+      return {x, y}
     },
 
 
@@ -470,6 +560,14 @@ export default {
 
     command(cmd, data) {this.$emit('cmd', cmd, data)},
     message(msg)       {this.$emit('msg', msg)},
+
+
+    onMinimapNavigate({worldX, worldY}) {
+      const cont = this.$refs.gridContainer
+      this.panX  = cont.clientWidth  / 2 - worldX * this.zoom
+      this.panY  = cont.clientHeight / 2 - worldY * this.zoom
+      this.constrainPan()
+    },
   }
 }
 </script>
@@ -481,25 +579,32 @@ export default {
     ComponentPalette(:components="componentTypes",
       @start-drag="pendingComp = $event")
 
+  GridMinimap(:width="width", :height="height", :gridSize="gridSize",
+    :components="components", :panX="panX", :panY="panY", :zoom="zoom",
+    :containerRef="$refs.gridContainer", @navigate="onMinimapNavigate")
+
   .grid-container(ref="gridContainer", @wheel="onWheel")
     .grid-canvas(ref="gridCanvas", :style="canvasStyle",
       @mousedown="onCanvasMouseDown", @mousemove="onCanvasMouseMove",
       @mouseup="onCanvasMouseUp", @dragover="onDragOver", @drop="onDrop")
-      svg.grid-lines(:style="canvasStyle")
+      svg.grid-lines(:viewBox="`0 0 ${width} ${height}`",
+        :style="{width: `${width}px`, height: `${height}px`}")
         defs
-          pattern(id="grid", :width="scaledGridSize", :height="scaledGridSize",
+          pattern(id="grid", :width="gridSize", :height="gridSize",
             patternUnits="userSpaceOnUse")
-            path(:d="`M ${scaledGridSize} 0 L 0 0 0 ${scaledGridSize}`",
+            path(:d="`M ${gridSize} 0 L 0 0 0 ${gridSize}`",
               fill="none", stroke="#333", stroke-width="0.5")
         rect(width="100%", height="100%", fill="url(#grid)")
         line(stroke="#343434", stroke-width="1" x1="50%", x2="50%",
-          :y1="(height / 2 - gridSize) * zoom",
-          :y2="(height / 2 + gridSize) * zoom")
+          :y1="(height / 2 - gridSize)",
+          :y2="(height / 2 + gridSize)")
         line(stroke="#343434", stroke-width="1" y1="50%", y2="50%",
-          :x1="(width / 2 - gridSize) * zoom",
-          :x2="(width / 2 + gridSize) * zoom")
+          :x1="(width / 2 - gridSize)",
+          :x2="(width / 2 + gridSize)")
 
-      svg.connections-layer(:style="canvasStyle")
+      svg.connections-layer(:viewBox="`0 0 ${width} ${height}`",
+        :style="{width: `${width}px`, height: `${height}px`}",
+        :class="{connecting: connecting}")
         defs
           marker(id="arrowhead", markerWidth="4", markerHeight="4",
             refX="0", refY="2", orient="auto")
@@ -518,15 +623,16 @@ export default {
       .selection-box(v-if="selecting", :style="selectBoxStyle")
 
       GridComponent(v-for="(comp, id) in components", :id="id",
-        :comp="comp", :gridSize="scaledGridSize", :zoom="zoom",
+        :comp="comp", :gridSize="gridSize",
         :isSelected="selection.includes(id)",
+        :snapPort="connecting && connecting.snapPort && connecting.snapPort.id === id ? connecting.snapPort : null",
         @mousedown.stop="onComponentMouseDown(id, $event)",
         @start-move="startComponentMove", @start-port="startPortConnection",
         @end-port="endPortConnection", @cmd="command")
 
       GridComponent.component-preview(
         v-if="dragging", :id="dragging.id", :comp="dragging",
-        :gridSize="scaledGridSize", :zoom="zoom")
+        :gridSize="gridSize")
 </template>
 
 
@@ -545,15 +651,9 @@ export default {
 
   .grid-container
     flex 1
-    overflow auto
+    overflow hidden
     background #0e0e0e
     position relative
-
-    scrollbar-width none
-    -ms-overflow-style none
-
-    &::-webkit-scrollbar
-      display none
 
     .grid-canvas
       position relative
@@ -583,6 +683,9 @@ export default {
           &:hover
             stroke #5aafff
             stroke-width 3
+
+        &.connecting path
+          pointer-events none
 
       .selection-box
         position absolute

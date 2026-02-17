@@ -7,7 +7,7 @@
       "y": 31,
       "width": 1,
       "height": 1,
-      "inputs": [],
+      "inputs": {},
       "outputs": {
         "freq": {},
         "gate": {}
@@ -80,12 +80,15 @@
       "height": 2,
       "inputs": {
         "freq": {
+          "kind": "freq",
           "index": 5
         },
         "phase": {
+          "kind": "phase",
           "index": 6
         },
         "gate": {
+          "kind": "gate",
           "index": 7
         },
         "type": {
@@ -123,12 +126,15 @@
       "height": 2,
       "inputs": {
         "freq": {
+          "kind": "freq",
           "index": 10
         },
         "phase": {
+          "kind": "phase",
           "index": 11
         },
         "gate": {
+          "kind": "gate",
           "index": 12
         },
         "type": {
@@ -166,12 +172,15 @@
       "height": 2,
       "inputs": {
         "freq": {
+          "kind": "freq",
           "index": 15
         },
         "phase": {
+          "kind": "phase",
           "index": 16
         },
         "gate": {
+          "kind": "gate",
           "index": 17
         },
         "type": {
@@ -299,7 +308,7 @@
           "index": 27
         }
       },
-      "outputs": [],
+      "outputs": {},
       "state": {},
       "sink": true
     },
@@ -324,6 +333,52 @@
         }
       },
       "sink": true
+    },
+    "Oscilloscope-0": {
+      "type": "Oscilloscope",
+      "sink": true,
+      "width": 5,
+      "height": 3,
+      "inputs": {
+        "trigger": {
+          "index": 30
+        },
+        "audio0": {
+          "kind": "audio",
+          "index": 31
+        },
+        "audio1": {
+          "kind": "audio",
+          "index": 32
+        },
+        "audio2": {
+          "kind": "audio",
+          "index": 33
+        },
+        "audio3": {
+          "kind": "audio",
+          "index": 34
+        },
+        "time": {
+          "kind": "control",
+          "format": "duration",
+          "type": "log",
+          "min": 0.001,
+          "max": 1,
+          "value": 0.12231299999999999,
+          "index": 35
+        }
+      },
+      "state": {
+        "waveform": {
+          "kind": "waveform",
+          "index": 36
+        }
+      },
+      "x": 53,
+      "y": 27,
+      "outputs": {},
+      "id": "Oscilloscope-0"
     }
   },
   "connections": [
@@ -374,11 +429,81 @@
     [
       "env1.audio",
       "sink1.audio"
+    ],
+    [
+      "osc1.audio",
+      "Oscilloscope-0.trigger"
+    ],
+    [
+      "env1.audio",
+      "Oscilloscope-0.audio0"
     ]
   ],
   "settings": {
     "gridSize": 80,
     "snapToGrid": true,
     "theme": "dark"
+  },
+  "history": {
+    "undo": [
+      [
+        "del-comp",
+        "Oscilloscope-0",
+        "Oscilloscope"
+      ],
+      [
+        "del-con",
+        [
+          "osc1.audio",
+          "Oscilloscope-0.trigger"
+        ],
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        [
+          "env1.audio",
+          "Oscilloscope-0.audio0"
+        ],
+        "env1.audio->Oscilloscope-0.audio0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001,
+          "end": 0
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "del-con",
+        [
+          "osc1.audio",
+          "Oscilloscope-0.audio1"
+        ],
+        "osc1.audio->Oscilloscope-0.audio1"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.12231299999999999,
+          "end": 0
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "add-con",
+        [
+          "osc1.audio",
+          "Oscilloscope-0.audio1"
+        ],
+        "osc1.audio->Oscilloscope-0.audio1"
+      ]
+    ],
+    "redo": []
   }
 }

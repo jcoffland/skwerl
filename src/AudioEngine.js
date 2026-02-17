@@ -24,7 +24,7 @@ class AudioEngine {
     if (this.initialized) return
 
     // Allocate buffers/queues
-    const stateBuf = RingBuffer.allocate(1 << 16)
+    const stateBuf = RingBuffer.allocate(1 << 24)
     const paramBuf = RingBuffer.allocate(1024)
     this.stateQ    = new BlockQueue(new RingBuffer(stateBuf))
     this.paramQ    = new ParameterQueue(new RingBuffer(paramBuf))
@@ -44,7 +44,7 @@ class AudioEngine {
     this.node.connect(this.ctx.destination)
     this.node.port.onmessage = e => this.onCommand(e.data.cmd, e.data.data)
 
-    this.block = new Uint8Array(1 << 14)
+    this.block = new Uint8Array(1 << 20)
     this.readState()
 
     this.initialized = true
