@@ -14,7 +14,6 @@ export default {
       startY:      0,
       startP:      0,
       sensitivity: 200,
-      size:        36,
       arcAngle:    270,
     }
   },
@@ -26,6 +25,7 @@ export default {
 
 
   computed: {
+    size() {return this.config.large ? 72 : 36},
     min()  {return this.config.min  || 0},
     max()  {return this.config.max  || 1},
     step() {return this.config.step || 0.000001},
@@ -112,7 +112,15 @@ export default {
     },
 
 
-    reset() {this.update(this.config.default || 0)}
+    reset() {
+      const start = this.value
+      const end   = this.config.default || 0
+
+      if (start != end) {
+        this.$emit('change', this.value = end)
+        this.$emit('end-change', {start, end})
+      }
+    }
   }
 }
 </script>
