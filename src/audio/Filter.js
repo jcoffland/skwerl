@@ -1,9 +1,9 @@
-import VAFilter from '../VAFilter.js'
+import BiquadFilter from '../BiquadFilter.js'
 
 
 export default class Filter {
   constructor() {
-    this.filter = new VAFilter
+    this.filter = new BiquadFilter
     this.cfg    = {}
   }
 
