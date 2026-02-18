@@ -70,12 +70,16 @@ class AudioEngine {
 
 
   readState() {
+    const stateMsgs = new Map
+
     while (true) {
       const {index, length} = this.stateQ.pop(this.block)
       if (index == undefined) break
-
       const data = new Float32Array(this.block.buffer, 0, length / 4)
+      stateMsgs.set(index, new Float32Array(data)) // Store a copy
+    }
 
+    for (const [index, data] of stateMsgs) {
       if (this.state[index] == undefined) this.state[index] = {listeners: []}
       const state = this.state[index]
       state.data = data

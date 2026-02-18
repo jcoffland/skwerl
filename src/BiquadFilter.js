@@ -7,9 +7,8 @@ export default class BiquadFilter {
     this.stages = new Float32Array(this.chs * 16)
     this.fir    = new Float32Array(this.chs * 2)
 
-    const cfg = {
-      type: 'lp12', freq: 1000, res: 1, drive: 1, rate: 44100, width: 0}
-    this.configure(cfg)
+    this.configure({type: 'lp12', freq: 1000, res: 1, drive: 1, rate: 44100,
+      width: 0, gain: 0})
   }
 
 
@@ -57,7 +56,9 @@ export default class BiquadFilter {
 
 
   process(input, output) {
-    if (this.cfg.type == 'bypass') {
+    const base = this.cfg.base
+
+    if (base == 'bypass') {
       for (let ch = 0; ch < this.chs; ch++)
         output[ch].set(input[ch])
       return
@@ -88,11 +89,10 @@ export default class BiquadFilter {
       const comp = 1 + (res * 0.1 * this.nStages)
 
       // Calculate coefficients once per sample
-      const A  = Math.pow(10, this.cfg.gain / 40)
       const w  = (2 * Math.PI * this.cfg.freq) / osRate
       const cw = Math.cos(w)
       const sw = Math.sin(w)
-      const base = this.cfg.base
+      const A  = Math.pow(10, this.cfg.gain / 40)
 
       if (base == 'ls' || base == 'hs') {
         const sqrtA = Math.sqrt(A)
@@ -187,6 +187,12 @@ export default class BiquadFilter {
           this.fir[ch * 2 + 1] = sat
         }
       }
+    }
+
+    // Check for NaN
+    if (isNaN(output[0][0])) {
+      this.stages.fill(0)
+      this.fir.fill(0)
     }
   }
 }
