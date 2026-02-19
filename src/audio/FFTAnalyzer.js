@@ -1,4 +1,4 @@
-import FFT from '../FFT.js'
+import FFT from '../algo/FFT.js'
 
 
 export default class FFTAnalyzer {

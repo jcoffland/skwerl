@@ -133,7 +133,7 @@ class AudioComponent {
 
   disconnect(port, id, srcPort) {
     let portSources = this.sources[port]
-    if (portSources[id] == undefined) return
+    if (!portSources || !portSources[id]) return
 
     delete portSources[id][srcPort]
 

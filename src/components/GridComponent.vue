@@ -174,6 +174,7 @@ export default {
       .component-content
         flex 1
         display flex
+        flex-wrap wrap
         padding 8px
         overflow hidden
         align-items center

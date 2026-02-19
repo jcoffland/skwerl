@@ -1,5 +1,4 @@
-import BiquadFilter from '../BiquadFilter.js'
-import ZDFFilter    from '../ZDFFilter.js'
+import BiquadFilter from '../algo/BiquadFilter.js'
 
 
 export default class Filter {
@@ -21,7 +20,8 @@ export default class Filter {
           max:     20000,
           type:    'log',
           default: 1000,
-          large:   true
+          large:   true,
+          format:  'freq',
         },
         res:  {
           kind:    'control',

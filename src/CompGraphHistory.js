@@ -18,13 +18,16 @@ export default class CompGraphHistory extends ComponentGraph {
     if (this._inLoad) return
 
     //console.log('push', this._inUndo ? 'redo' : 'undo', cmd, desc)
-    const entry = [cmd, data, desc]
 
-    if (this._inUndo) this._redo.push(entry)
-    else {
-      this._undo.push(entry)
-      if (!this._inRedo) this._redo.length = 0
-    }
+    // Store it
+    const stack = this._inUndo ? this._redo : this._undo
+    stack.push([cmd, data, desc])
+
+    // Clear redo if we've moved on
+    if (!this._inUndo && !this._inRedo) this._redo.length = 0
+
+    // Limit size
+    if (600 < stack.length) stack.splice(0, 100)
 
     this.onHistoryChange()
   }

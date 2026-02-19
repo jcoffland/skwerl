@@ -25,7 +25,7 @@ export default {
 
 
   computed: {
-    size() {return this.config.large ? 72 : 36},
+    size() {return this.config.large ? 80 : 42},
     min()  {return this.config.min  || 0},
     max()  {return this.config.max  || 1},
     step() {return this.config.step || 0.000001},
@@ -45,14 +45,11 @@ export default {
     },
 
 
-    indicatorTransform() {
-      const rotation = -135 + (this.arcAngle * this.percent)
-      return `rotate(${rotation} 100 100)`
-    },
+    rotation() {return 45 + (this.arcAngle * this.percent)},
 
 
     ringStyle() {
-      const circ  = 2 * Math.PI * (100 - 4)
+      const circ  = 2 * Math.PI * 92
       const start = circ * this.percent * this.arcAngle / 360
       return {strokeDasharray: `${start} ${circ}`}
     }
@@ -132,12 +129,13 @@ export default {
   @dblclick.stop="reset",
   :style="{width: `${size}px`, height: `${size}px`}")
 
-  svg.knob-svg(viewBox="0 0 200 200")
-    circle.knob-body(cx="100", cy="100", r="96")
-    circle.progress-ring(cx="100", cy="100", r="96", :style="ringStyle")
-    rect.knob-indicator(x="96", y="4", width="6", height="25",
-      :transform="indicatorTransform")
-    text.knob-value(x="100", y="100") {{display}}
+  svg.knob-svg(viewBox="-100 -100 200 200")
+    circle.knob-body(r="84")
+    circle.progress-ring(r="92", :style="ringStyle")
+    g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
+      line(x1="0", y1="70", x2="0", y2="100")
+    text.knob-value(:style="{'font-size': `${config.large ? 26 : 32}pt`}")
+      | {{display}}
 </template>
 
 
@@ -148,27 +146,24 @@ export default {
   user-select none
 
   .knob-body
-    fill #444
-    stroke #888
-    stroke-width 5
+    fill #ccc
 
   .progress-ring
     fill none
-    stroke #00ff88
+    stroke #cf0f76
     stroke-width 6
-    stroke-linecap round
-    filter drop-shadow(0 0 8px rgba(0, 255, 136, 0.6))
-    transform-origin 50% 50%
+    filter drop-shadow(0 0 2px #cf0f76)
     transform rotate(135deg)
 
   .knob-value
-    fill #00ff88
-    font-size 40px
+    fill #333
+    font-size 36px
     font-weight 600
     text-anchor middle
     dominant-baseline middle
     pointer-events none
 
   .knob-indicator
-    fill #00ff88
+    stroke #2a2a2a
+    stroke-width 12
 </style>
