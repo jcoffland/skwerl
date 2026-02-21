@@ -21,7 +21,7 @@ const connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
 
 
 export default {
-  name: 'ModularGrid',
+  name: 'Grid',
 
 
   components: {ComponentPalette, GridComponent, GridMinimap},
@@ -36,18 +36,18 @@ export default {
 
   data() {
     return {
-      width:            96 * this.gridSize,
-      height:           64 * this.gridSize,
-      zoom:             1,
-      panX:             0,
-      panY:             0,
-      dragging:         null,
-      moving:           null,
-      connecting:       null,
-      activeConnection: null,
-      selection:        [],
-      selecting:        null,
-      panning:          null,
+      width:      96 * this.gridSize,
+      height:     64 * this.gridSize,
+      zoom:       1,
+      panX:       0,
+      panY:       0,
+      dragging:   null,
+      moving:     null,
+      connecting: null,
+      selection:  [],
+      selecting:  null,
+      panning:    null,
+      snapPort:   null,
     }
   },
 
@@ -59,8 +59,9 @@ export default {
 
     canvasStyle() {
       return {
-        transform: `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`,
         transformOrigin: '0 0',
+        transform:
+          `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`,
         width:  `${this.width}px`,
         height: `${this.height}px`
       }
@@ -154,16 +155,32 @@ export default {
     },
 
 
-    onKeyDown(e) {
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (this.activeConnection) {
-          e.preventDefault()
-          this.command('del-con', this.activeConnection)
-          this.message('Connection deleted')
-          this.activeConnection = null
-          return
-        }
+    getInputConnections(port) {
+      return this.connections.filter(c => port == c[1])
+    },
 
+
+    inputPortInUse(port) {return this.getInputConnections(port).length},
+
+
+    portCanSnap(targetPort) {
+      if (!targetPort) return false
+
+      if (this.connecting) {
+        // TODO check for cycles in the graph
+
+        if (this.connecting.out == targetPort.out) return false
+
+        const port = `${targetPort.id}.${targetPort.port}`
+        if (!targetPort.out && this.inputPortInUse(port)) return false
+      }
+
+      return true
+    },
+
+
+    onKeyDown(e) {
+      if (e.key == 'Delete' || e.key == 'Backspace') {
         const notInInput = document.activeElement.tagName !== 'INPUT'
 
         if (this.selection.length && notInInput) {
@@ -245,22 +262,14 @@ export default {
         e.stopPropagation()
         const index = this.selection.indexOf(id)
 
-        if (index >= 0) this.selection.splice(index, 1)
+        if (0 <= index) this.selection.splice(index, 1)
         else this.selection.push(id)
 
-      } else if (!this.selection.includes(id))
-        this.selection = [id]
-    },
-
-
-    onConnectionMouseEnter(con) {
-      if (this.connecting) return
-      this.activeConnection = con
-    },
-
-    onConnectionMouseLeave() {
-      if (this.connecting) return
-      this.activeConnection = null
+      } else if (this.snapPort) this.startPortConnection()
+      else {
+        if (!this.selection.includes(id)) this.selection = [id]
+        this.startComponentMove(id, e)
+      }
     },
 
 
@@ -271,16 +280,27 @@ export default {
 
       } else if (!this.dragging && !this.moving && !this.connecting) {
         if (!e.ctrlKey && !e.metaKey) this.selection = []
-        const world = this.getRelativeCoords(e)
-        this.selecting = {
-          start: world,
-          box:   {x: world.x, y: world.y, width: 0, height: 0}
+        const pos = this.getRelativeCoords(e)
+
+        if (this.snapPort) this.startPortConnection()
+        else {
+          const box = {x: pos.x, y: pos.y, width: 0, height: 0}
+          this.selecting = {start: pos, box}
         }
       }
     },
 
 
     onCanvasMouseMove(e) {
+      let pos = this.getRelativeCoords(e)
+
+      // Try to snap to nearby port
+      if (!this.panning && !this.selecting && !this.moving) {
+        this.snapPort = this.findNearByPort(pos.x, pos.y)
+        if (!this.portCanSnap(this.snapPort)) this.snapPort = null
+
+      } else this.snapPort = null
+
       if (e.buttons != 1) return this.onCanvasMouseUp()
 
       if (this.panning) {
@@ -293,13 +313,12 @@ export default {
         this.constrainPan()
 
       } else if (this.selecting) {
-        const {x, y} = this.getRelativeCoords(e)
         const start  = this.selecting.start
 
-        const minX = Math.min(start.x, x)
-        const minY = Math.min(start.y, y)
-        const maxX = Math.max(start.x, x)
-        const maxY = Math.max(start.y, y)
+        const minX = Math.min(start.x, pos.x)
+        const minY = Math.min(start.y, pos.y)
+        const maxX = Math.max(start.x, pos.x)
+        const maxY = Math.max(start.y, pos.y)
 
         this.selecting.box = {
           x:      minX,
@@ -322,41 +341,15 @@ export default {
         }
 
       } else if (this.connecting) {
-        const {x, y} = this.getRelativeCoords(e)
-        
-        // Try to snap to nearby port
-        let snapPos = null
-        let snapPort = null
-        const snapDist = 20 / this.zoom  // 20 pixels in screen space
-        
-        for (const [id, comp] of Object.entries(this.components)) {
-          const ports = this.connecting.out ? comp.inputs : comp.outputs
-          if (!ports) continue
-          
-          for (const [portName, portConfig] of Object.entries(ports)) {
-            const portPos = this.getPortPosition(id, portName, !this.connecting.out)
-            if (!portPos) continue
-            
-            const dx = portPos.x - x
-            const dy = portPos.y - y
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            
-            if (dist < snapDist) {
-              snapPos = portPos
-              snapPort = {id, port: portName, out: !this.connecting.out}
-              break
-            }
-          }
-          if (snapPos) break
-        }
-        
-        this.connecting.snapPort = snapPort
-        
-        const a = this.connecting.start
-        const b = snapPos || {x, y}
+        let out = this.connecting.out
 
-        const start = this.connecting.out ? a : b
-        const end   = this.connecting.out ? b : a
+        if (this.snapPort && this.snapPort.out != out)
+          pos = this.snapPort.pos
+
+        const a     = this.connecting.pos
+        const b     = pos
+        const start = out ? a : b
+        const end   = out ? b : a
 
         this.connecting.path = this.createPath(start, end)
       }
@@ -365,7 +358,6 @@ export default {
 
     onCanvasMouseUp(e) {
       if (this.panning) this.panning = null
-
       else if (this.selecting) this.selecting = null
 
       else if (this.moving) {
@@ -380,23 +372,9 @@ export default {
 
         if (moved) this.command('mov-comps', this.moving.comps)
         this.moving = null
-      }
 
-      else if (this.connecting) {
-        // If snapped to a port, create the connection
-        if (this.connecting.snapPort) {
-          const {id, port, out} = this.connecting.snapPort
-          let portA = `${this.connecting.id}.${this.connecting.port}`
-          let portB = `${id}.${port}`
-          const con = out ? [portB, portA] : [portA, portB]
-
-          if (!this.haveConnection(con)) {
-            this.command('add-con', con)
-            this.message('Connection created')
-          } else {
-            this.message('Invalid connection')
-          }
-        }
+      } else if (this.connecting) {
+        this.endPortConnection()
         this.connecting = null
       }
 
@@ -427,8 +405,8 @@ export default {
       }
 
       let {x, y} = this.getRelativeCoords(e)
-      this.dragging.x = Math.round(x / this.gridSize)
-      this.dragging.y = Math.round(y / this.gridSize)
+      this.dragging.x = Math.round(x / this.gridSize) - this.dragging.width  / 2
+      this.dragging.y = Math.round(y / this.gridSize) - this.dragging.height / 2
     },
 
 
@@ -477,7 +455,7 @@ export default {
 
 
     startComponentMove(id, e) {
-      if (e.ctrlKey || e.metaKey) return
+      if (e.ctrlKey || e.metaKey || this.snapPort) return
 
       const start   = {x: e.clientX, y: e.clientY}
       let selection = [id]
@@ -494,51 +472,87 @@ export default {
     },
 
 
-    startPortConnection(id, port, out, e) {
-      this.activeConnection = null
-      this.connecting = {id, out, port, start: this.getRelativeCoords(e)}
+    startPortConnection() {
+      const {id, port, out} = this.snapPort
+
+      if (!out) {
+        const cons = this.getInputConnections(`${id}.${port}`)
+        if (cons.length) {
+          const [outID, outPort] = parsePath(cons[0][0])
+          const pos = this.getPortPosition(outID, outPort, true)
+          this.connecting =
+            {id: outID, port: outPort, out: true, pos, oldCon: cons[0]}
+          this.command('del-con', cons[0])
+        }
+
+      } else this.connecting = this.snapPort
     },
 
 
-    endPortConnection(id, port, out, e) {
-      if (this.connecting && this.connecting.out != out) {
-        // Use snapped port if available, otherwise use the port under mouse
-        if (this.connecting.snapPort) {
-          id   = this.connecting.snapPort.id
-          port = this.connecting.snapPort.port
-          out  = this.connecting.snapPort.out
-        }
-        
-        let portA = `${this.connecting.id}.${this.connecting.port}`
-        let portB = `${id}.${port}`
-        const con = out ? [portB, portA] : [portA, portB]
+    endPortConnection() {
+      if (!this.snapPort) return
+      const {id, port, out} = this.snapPort
 
-        if (!this.haveConnection(con)) {
-          // TODO check for cycles in the graph
-          this.command('add-con', con)
-          this.message('Connection created')
-          return
-        }
+      let portA = `${this.connecting.id}.${this.connecting.port}`
+      let portB = `${id}.${port}`
+      const con = out ? [portB, portA] : [portA, portB]
 
-        this.message('Invalid connection')
+      if (this.connecting.oldCon && connectionEq(con, this.connecting.oldCon))
+        this.$emit('action', 'undo')
+
+      else {
+        this.command('add-con', con)
+        this.message('Connection created')
       }
-
-      this.connecting = null
     },
 
 
-    getPortPosition(id, port, out) {
+    getCompPortPosition(comp, index, isOut) {
+      return {
+        x: (comp.x + (isOut ? comp.width : 0)) * this.gridSize,
+        y: comp.y * this.gridSize + (1 + index) * 16 + 4
+      }
+    },
+
+
+    getPortPosition(id, port, isOut) {
       const comp = this.components[id]
       if (!comp) return
 
-      const ports = Object.keys((out ? comp.outputs : comp.inputs) || {})
+      const ports = Object.keys((isOut ? comp.outputs : comp.inputs) || {})
       const index = ports.indexOf(port)
-      if (index < 0) return
 
-      const x = (comp.x + (out ? comp.width : 0)) * this.gridSize
-      const y = comp.y * this.gridSize + (1 + index) * 16 + 4
+      if (0 <= index) return this.getCompPortPosition(comp, index, isOut)
+    },
 
-      return {x, y}
+
+    findNearByPort(x, y, minDist = 20) {
+      let nearestPort
+      let nearestDist = minDist
+
+      for (const [id, comp] of Object.entries(this.components)) {
+        for (let out = 0; out < 2; out++) {
+          const ports = Object.keys(comp[out ? 'outputs' : 'inputs'])
+          if (!ports) continue
+
+          for (let i = 0; i < ports.length; i++) {
+            const name = ports[i]
+            const pos  = this.getCompPortPosition(comp, i, out)
+
+            const dx = pos.x - x
+            const dy = pos.y - y
+            if (minDist < Math.abs(dx) || minDist < Math.abs(dy)) continue
+
+            const dist = Math.sqrt(dx * dx + dy * dy)
+            if (dist < nearestDist) {
+              nearestPort = {id, port: name, out, pos}
+              nearestDist = dist
+            }
+          }
+        }
+      }
+
+      return nearestPort
     },
 
 
@@ -575,9 +589,8 @@ export default {
 
 <template lang="pug">
 .modular-grid
-  .grid-controls
-    ComponentPalette(:components="componentTypes",
-      @start-drag="pendingComp = $event")
+  ComponentPalette(:components="componentTypes",
+    @start-drag="pendingComp = $event")
 
   GridMinimap(:width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
@@ -612,9 +625,7 @@ export default {
 
         path(v-for="con in connections", :key="con.id",
           :d="getConnectionPath(con)", stroke="rgba(74, 158, 255, 0.3)",
-          stroke-width="2", fill="none", marker-end="url(#arrowhead)",
-          @mouseenter="onConnectionMouseEnter(con)",
-          @mouseleave="onConnectionMouseLeave(con)")
+          stroke-width="2", fill="none", marker-end="url(#arrowhead)")
 
         path(v-if="this.connecting", :d="connecting.path",
           stroke="rgba(74, 158, 255, 0.6)", stroke-width="2",
@@ -622,13 +633,10 @@ export default {
 
       .selection-box(v-if="selecting", :style="selectBoxStyle")
 
-      GridComponent(v-for="(comp, id) in components", :id="id",
-        :comp="comp", :gridSize="gridSize",
-        :isSelected="selection.includes(id)",
-        :snapPort="connecting && connecting.snapPort && connecting.snapPort.id === id ? connecting.snapPort : null",
-        @mousedown.stop="onComponentMouseDown(id, $event)",
-        @start-move="startComponentMove", @start-port="startPortConnection",
-        @end-port="endPortConnection", @cmd="command")
+      GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
+        :gridSize="gridSize", :isSelected="selection.includes(id)",
+        :snapPort="snapPort",
+        @mousedown.stop="onComponentMouseDown(id, $event)", @cmd="command")
 
       GridComponent.component-preview(
         v-if="dragging", :id="dragging.id", :comp="dragging",
@@ -643,10 +651,7 @@ export default {
   flex-direction column
   overflow hidden
 
-  .grid-controls
-    display flex
-    align-items stretch
-    background #252525
+  .component-palette
     border-bottom 1px solid #3a3a3a
 
   .grid-container
@@ -675,14 +680,6 @@ export default {
         left 0
         pointer-events none
         z-index 80
-
-        path
-          pointer-events stroke
-          cursor pointer
-
-          &:hover
-            stroke #5aafff
-            stroke-width 3
 
         &.connecting path
           pointer-events none

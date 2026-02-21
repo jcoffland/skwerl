@@ -4,28 +4,22 @@ const makeF32Arrays =
 
 export default class MultiDelay {
   constructor(maxDelay, rate, chs = 2, taps = 3) {
-    this.rate = rate                     // Sample rate
-    this.chs  = chs                      // Channel count
-    this.taps = taps                     // Read heads
+    this.rate    = rate                     // Sample rate
+    this.chs     = chs                      // Channel count
+    this.taps    = taps                     // Read heads
 
-    const len = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
-    this.buf  = makeF32Arrays(chs, len)  // Audio
-    this.sDly = new Float32Array(taps)   // Slew-limited delay times
-    this.last = makeF32Arrays(taps, chs) // Allpass state
-    this.mask = len - 1                  // Fast wrap mask
-    this.wIdx = 0                        // Write head pointer
-  }
+    const len    = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
+    this.buf     = makeF32Arrays(chs, len)  // Audio
+    this.sDly    = makeF32Arrays(taps, chs) // Slew-limited delay times
+    this.fbkSums = new Float32Array(chs)    // Feedback sums
+    this.last    = makeF32Arrays(taps, chs) // Allpass state
+    this.mask    = len - 1                  // Fast wrap mask
+    this.wr      = 0                        // Write head pointer
 
-
-  reset() {
-    for (let c = 0; c < this.chs; c++) {
-      this.buf[c].fill(0)
-
-      for (let t = 0; t < this.taps; t++)
-        this.last[t][c] = 0
-    }
-
-    this.sDly.fill(0)
+    this.lutSize = 1024
+    this.sqrtLut = new Float32Array(this.lutSize + 1)
+    for (let i = 0; i <= this.lutSize; i++)
+      this.sqrtLut[i] = Math.sqrt(i / this.lutSize)
   }
 
 
@@ -76,35 +70,69 @@ export default class MultiDelay {
   }
 
 
-  process(inputs, outputs, delays, mode = 'cubic', smooth = 0.5) {
+  reset() {
+    for (let ch = 0; ch < this.chs; ch++) {
+      this.buf[ch].fill(0)
+      this.fbkSums[ch] = 0
+
+      for (let tap = 0; tap < this.taps; tap++) {
+        this.last[tap][ch] = 0
+        this.sDly[tap][ch] = 0
+      }
+    }
+  }
+
+
+  process(inputs, outputs, delays, feedbacks, pongs = [], mode = 'cubic',
+      smooth = 0.5) {
     const mask = this.mask
-    const w    = this.wIdx
-    const len  = mask + 1
+    const wr   = this.wr
     const f    = Math.pow(10, -2 + (smooth * -3))
 
     for (let s = 0; s < 128; s++) {
-      const currW = (w + s) & mask
+      const curWr = (wr + s) & mask
 
-      // Record input (plus denormal protection)
-      for (let ch = 0; ch < this.chs; ch++)
-        this.buf[ch][currW] = inputs[ch][s] + 1e-18
+      // Record input, feedback and denormal protection
+      for (let ch = 0; ch < this.chs; ch++) {
+        this.buf[ch][curWr] = inputs[ch][s] + this.fbkSums[ch] + 1e-18
+        this.fbkSums[ch] = 0
+      }
 
       // Sample-accurate tap reconstruction
-      for (let tap = 0; tap < this.taps; tap++) {
-        const target = delays[tap][s] * this.rate
-        const diff   = target - this.sDly[tap]
+      for (let tap = 0; tap < this.taps; tap++)  {
+        // Initialize gains per tap
+        let same = 1, cross = 0
+        const tapPong = pongs[tap]
 
-        // Limit read head movement speed
-        this.sDly[tap] += diff * f
+        if (tapPong) {
+          const p   = tapPong[s]
+          const idx = (p * this.lutSize) | 0
+          same  = this.sqrtLut[this.lutSize - idx]
+          cross = this.sqrtLut[idx]
+        }
 
-        // Output
-        const p = currW - this.sDly[tap]
-        const readPos = (Math.floor(p) & mask) + (p - Math.floor(p))
-        for (let ch = 0; ch < this.chs; ch++)
-          outputs[tap][ch][s] = this._read(ch, tap, readPos, mode)
+        for (let ch = 0; ch < this.chs; ch++) {
+          const target = delays[tap][ch][s] * this.rate
+          const diff   = target - this.sDly[tap][ch]
+
+          // Limit read head movement speed
+          this.sDly[tap][ch] += diff * f
+
+          // Output
+          const p   = curWr - this.sDly[tap][ch]
+          const rd  = (Math.floor(p) & mask) + (p - Math.floor(p))
+          const sig = this._read(ch, tap, rd, mode)
+          outputs[tap][ch][s] = sig
+
+          // Accumulate feedback with pong crossfade
+          const fbk     = feedbacks[tap][ch][s] * sig
+          const otherCh = ch == this.chs - 1 ? 0 : (ch + 1)
+          this.fbkSums[ch]      += fbk * same
+          this.fbkSums[otherCh] += fbk * cross
+        }
       }
     }
 
-    this.wIdx = (w + 128) & mask
+    this.wr = (wr + 128) & mask
   }
 }

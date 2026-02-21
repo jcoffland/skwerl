@@ -12,18 +12,6 @@ export default {
   },
 
 
-  computed: {
-    containerStyles() {
-      return {
-        signal: undefined,
-        width:  `${this.width }px`,
-        height: `${this.height}px`,
-        backgroundColor: '#111'
-      }
-    }
-  },
-
-
   mounted() {
     this.$root.engine.addStateListener(this.config.index, this.onState)
     this.draw()
@@ -108,15 +96,20 @@ export default {
 </script>
 
 <template lang="pug">
-.signal-plot(:style="containerStyles")
+.signal-plot()
   canvas(ref="canvas", :width="width", :height="height")
 </template>
 
 <style lang="stylus" scoped>
 .signal-plot
+  background #111
   border 1px solid #333
   display flex
+  max-width  72px
+  max-height 72px
 
   canvas
+    width  72px
+    height 72px
     display block
 </style>

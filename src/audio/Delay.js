@@ -4,7 +4,7 @@ import MultiDelay from '../algo/MultiDelay.js'
 export default class Delay {
   get config() {
     return {
-      width:   3,
+      width:   4,
       height:  2,
       inputs:  {
         audio: {kind: 'audio'},
@@ -13,7 +13,7 @@ export default class Delay {
           choices: ['cubic', 'lagrange', 'allpass', 'linear'],
           default: 'cubic',
         },
-        delay: {
+        delayL: {
           kind:    'control',
           large:   true,
           type:    'log',
@@ -21,6 +21,27 @@ export default class Delay {
           max:     8,
           default: 0,
           format:  'duration',
+        },
+        delayR: {
+          kind:    'control',
+          large:   true,
+          type:    'log',
+          min:     0,
+          max:     8,
+          default: 0,
+          format:  'duration',
+        },
+        feedback: {
+          kind:    'control',
+          min:     0,
+          max:     1,
+          default: 0,
+        },
+        pong: {
+          kind:    'control',
+          min:     0,
+          max:     1,
+          default: 0,
         },
         smooth: {
           kind:    'control',
@@ -47,7 +68,12 @@ export default class Delay {
   process(inputs, outputs, ctx) {
     if (!this.mdelay) return
 
-    this.mdelay.process(inputs.audio, [outputs.audio], [inputs.delay],
-      this.mode, this.smooth)
+    const dlyL = inputs.delayL
+    const dlyR = inputs.delayR
+    const fbk  = inputs.feedback
+    const pong = inputs.pong
+
+    this.mdelay.process(inputs.audio, [outputs.audio], [[dlyL, dlyR]],
+      [[fbk, fbk]], [pong], this.mode, this.smooth)
   }
 }

@@ -1,10 +1,10 @@
 <script>
 import MenuBar          from './components/MenuBar.vue'
-import ModularGrid      from './components/ModularGrid.vue'
+import Grid             from './components/Grid.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
-import CompGraphHistory from './CompGraphHistory.js'
-import AudioEngine      from './AudioEngine.js'
+import CompGraphHistory from './engine/CompGraphHistory.js'
+import AudioEngine      from './engine/AudioEngine.js'
 
 
 const deepRaw = o => {
@@ -17,7 +17,7 @@ export default {
 
   components: {
     MenuBar,
-    ModularGrid,
+    Grid,
     StatusBar,
     SettingsDialog
   },
@@ -44,7 +44,15 @@ export default {
   },
 
 
-  mounted() {this.init()},
+  mounted() {
+    this.init()
+    document.addEventListener('keydown', this.onKeyDown)
+  },
+
+
+  beforeUnmount() {
+    document.removeEventListener('keydown', this.onKeyDown)
+  },
 
 
   methods: {
@@ -222,6 +230,24 @@ export default {
     },
 
 
+    onKeyDown(e) {
+      if (e.ctrlKey || e.metaKey) {
+        let match = true
+
+        switch (e.key) {
+        case 'z': this.undo();        break
+        case 'y': this.redo();        break
+        case 's': this.saveProject(); break
+        case 'n': this.newProject();  break
+        case 'o': this.openProject(); break
+        default: match = false
+        }
+
+        if (match) e.preventDefault()
+      }
+    },
+
+
     command(cmd, data) {this.engine.sendCommand(cmd, deepRaw(data))},
 
 
@@ -260,8 +286,8 @@ export default {
   MenuBar(:active="active", :undoState="undoState", @action="action",
     :filename="filename", :modified="modified")
 
-  ModularGrid(ref="grid", :componentTypes="componentTypes",
-    :graph="graph", @cmd="command", @msg="setMessage")
+  Grid(ref="grid", :componentTypes="componentTypes", :graph="graph",
+    @cmd="command", @action="action", @msg="setMessage")
 
   StatusBar(:message="statusMessage")
 

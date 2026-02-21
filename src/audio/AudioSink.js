@@ -4,7 +4,7 @@ export default class AudioSink {
       sink:   true,
       width:  1,
       height: 1,
-      inputs: {audio: {kind: 'audio', mix: true}}
+      inputs: {audio: {kind: 'audio'}}
     }
   }
 

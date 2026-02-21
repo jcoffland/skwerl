@@ -11,7 +11,7 @@ export default {
 
 
   props: {
-    id:         {type: String,  required: true},
+    id:         {type: String,  default:  ''},
     comp:       {type: Object,  required: true},
     gridSize:   {type: Number,  default:  80},
     isSelected: {type: Boolean, default:  false},
@@ -21,20 +21,23 @@ export default {
 
   computed: {
     style() {
-      return {
-        left:   `${this.comp.x      * this.gridSize}px`,
-        top:    `${this.comp.y      * this.gridSize}px`,
+      const style = {
         width:  `${this.comp.width  * this.gridSize}px`,
         height: `${this.comp.height * this.gridSize}px`
       }
+
+      if (this.id) {
+        style.left     = `${this.comp.x * this.gridSize}px`
+        style.top      = `${this.comp.y * this.gridSize}px`
+        style.position = 'absolute'
+      }
+
+      return style
     },
   },
 
 
   methods: {
-    startMove(e)            {this.$emit('start-move', this.id, e)},
-    startPort(port, out, e) {this.$emit('start-port', this.id, port, out, e)},
-    endPort  (port, out, e) {this.$emit('end-port',   this.id, port, out, e)},
     send(index, value)      {this.$root.engine.sendValue(index, value)},
     command(cmd, data)      {this.$emit('cmd', cmd, data)},
 
@@ -59,8 +62,14 @@ export default {
 
 
     isPortSnapped(portId, isOutput) {
-      if (!this.snapPort) return false
-      return this.snapPort.port === portId && this.snapPort.out === isOutput
+      if (!this.snapPort || this.snapPort.id != this.id) return false
+      return this.snapPort.port == portId && this.snapPort.out == isOutput
+    },
+
+
+    getPortClass(id, config, isOut) {
+      const snapped = this.isPortSnapped(id, isOut)
+      return ['port-' + config.kind, {snapped}]
     },
   }
 }
@@ -69,16 +78,14 @@ export default {
 
 <template lang="pug">
 .grid-component(:style="style", :class="{selected: isSelected}")
-  .component-wrapper(@mousedown="startMove")
+  .component-wrapper
     .component-title {{comp.type}}
 
     .component-body
       .ports-container.inputs
         template(v-for="[id, config, index] in getPorts(comp.inputs)")
-          .port(:class="['port-' + config.kind, {snapped: isPortSnapped(id, false)}]", :title="id",
-            :style="{top: `${(index + 1) * 16}px`, left: '2px'}",
-            @mousedown.stop="startPort(id, false, $event)",
-            @mouseup.stop="endPort(id, false, $event)")
+          .port(:class="getPortClass(id, config, false)", :title="id"
+            :style="{top: `${(index + 1) * 16}px`, left: '4px'}")
 
       .component-content
         template(v-for="(config, port) in (comp.state || {})")
@@ -99,19 +106,17 @@ export default {
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
-          .port(:class="['port-' + config.kind, {snapped: isPortSnapped(id, true)}]", :title="id"
-            :style="{top: `${(index + 1) * 16}px`, right: '2px'}",
-            @mousedown.stop="startPort(id, true, $event)",
-            @mouseup.stop="endPort(id, true, $event)")
+          .port(:class="getPortClass(id, config, true)", :title="id"
+            :style="{top: `${(index + 1) * 16}px`, right: '4px'}")
 </template>
 
 
 <style lang="stylus">
 .grid-component
-  position absolute
   display flex
   overflow hidden
   padding 2px
+  min-height 0
 
   .component-wrapper
     display flex
@@ -123,6 +128,7 @@ export default {
     background #2a2a2a
     border 1px solid #2a2a2a
     padding-bottom 8px
+    min-height 0
 
     .component-title
       text-align center
@@ -175,11 +181,14 @@ export default {
         flex 1
         display flex
         flex-wrap wrap
-        padding 8px
+        padding 4px
         overflow hidden
-        align-items center
+        align-items begin
         justify-content space-between
-        gap 4px
+        gap 2px
+
+        > .signal-plot, > .waveform-plot, > .spectrum-analyzer
+          flex 1
 
   &.selected .component-wrapper
     border-color #4a9eff

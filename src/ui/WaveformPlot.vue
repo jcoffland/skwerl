@@ -1,9 +1,3 @@
-<template>
-  <div class="waveform">
-    <canvas ref="canvas"></canvas>
-  </div>
-</template>
-
 <script>
 export default {
   name: 'WaveformPlot',
@@ -47,7 +41,7 @@ export default {
       ctx.clearRect(0, 0, w, h)
 
       // grid
-      ctx.strokeStyle = '#222'
+      ctx.strokeStyle = '#1a1a1a'
       ctx.lineWidth = 1
 
       for (let i = 1; i < 8; i++) {
@@ -86,18 +80,20 @@ export default {
 }
 </script>
 
-<style scoped>
-.waveform {
-  width: 100%;
-  height: 100%;
-  background: #0e0e0e;
-  border-radius: 8px;
-  overflow: hidden;
-}
 
-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
+<template lang="pug">
+.waveform-plot
+  canvas(ref="canvas")
+</template>
+
+
+<style lang="stylus" scoped>
+.waveform-plot
+  display flex
+  background #000
+  overflow hidden
+  flex 1
+
+  canvas
+    display block
 </style>

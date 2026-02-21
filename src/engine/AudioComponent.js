@@ -56,6 +56,9 @@ class AudioComponent {
     config.outputs = configPorts(classConfig.outputs, config.outputs)
     config.state   = configPorts(classConfig.state,   config.state)
 
+    if (config.width  < classConfig.width)  config.width  = classConfig.width
+    if (config.height < classConfig.height) config.height = classConfig.height
+
     // Allocate buffers
     this.inputs  = this.allocateBuffers(config.inputs)
     this.outputs = this.allocateBuffers(config.outputs)

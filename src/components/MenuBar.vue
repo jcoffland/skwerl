@@ -39,13 +39,24 @@ export default {
 <template lang="pug">
 .menu-bar
   .menu-item(@click="toggle('file')", ref="fileMenu")
-    span File
+    span Project
     .dropdown-menu(v-if="show.file")
-      .menu-option(@click="$emit('action', 'new-project')") New Project
-      .menu-option(@click="$emit('action', 'open-project')") Open Project
-      .menu-option(@click="$emit('action', 'save-project')") Save Project
+      .menu-option(@click="$emit('action', 'new-project')")
+        .fa.fa-file
+        label New
+        .hotkey Ctrl-N
+      .menu-option(@click="$emit('action', 'open-project')")
+        .fa.fa-folder-open
+        label Open
+        .hotkey Ctrl-O
+      .menu-option(@click="$emit('action', 'save-project')")
+        .fa.fa-save
+        label Save
+        .hotkey Ctrl-S
       .menu-divider
-      .menu-option(@click="$emit('action', 'open-settings')") Settings
+      .menu-option(@click="$emit('action', 'open-settings')")
+        .fa.fa-cog
+        label Settings
 
   .audio-toggle(:class="{active}", @click="$emit('action', 'toggle-audio')",
     :title="`${active ? 'Stop' : 'Start'} Audio Engine`")
@@ -56,13 +67,20 @@ export default {
 
   button.undo(@click="$emit('action', 'undo')",
     :title="`Undo ${undoState.undoDesc || ''}`",
-    :disabled="!undoState.canUndo") ⟲
+    :disabled="!undoState.canUndo")
+    .fa.fa-undo
 
   button.redo(@click="$emit('action', 'redo')",
     :title="`Redo ${undoState.redoDesc || ''}`",
-    :disabled="!undoState.canRedo") ⟳
+    :disabled="!undoState.canRedo")
+    .fa.fa-repeat
 
-  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit") ⛶
+  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit")
+    .fa.fa-plus-square-o
+
+  .spacer
+  img.logo(src='/images/skwerl-logo-64x128.png')
+  .spacer
 
   .filename {{modified ? '● ' : ''}}{{filename}}
 </template>
@@ -70,7 +88,6 @@ export default {
 
 <style lang="stylus">
 .menu-bar
-  height 40px
   background #2a2a2a
   display flex
   align-items center
@@ -101,12 +118,21 @@ export default {
       z-index 1000
 
       .menu-option
+        display flex
+        gap 0.5em
         padding 8px 16px
         cursor pointer
         transition background 0.2s
 
         &:hover
           background #3a3a3a
+
+        label
+          flex 1
+
+        .hotkey
+          font-size 80%
+          color #888
 
       .menu-divider
         height 1px
@@ -163,10 +189,10 @@ export default {
     background #444444
     color #666
     border-radius 3px
-    font-size 24px
+    font-size 20px
     margin 0 3px
     border 0
-    padding 2px 8px
+    padding 6px
 
     &:not(:disabled)
       color #eee
@@ -175,7 +201,9 @@ export default {
       &:hover
         background #666
 
+  .spacer
+    flex 1
+
   .filename
     text-align right
-    flex 1
 </style>
