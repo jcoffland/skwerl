@@ -10,9 +10,13 @@ export default class FFTAnalyzer {
 
   get config() {
     return {
-      sink:   true,
-      width:  5,
-      height: 3,
+      sink:      true,
+      width:     5,
+      height:    3,
+      dims: {
+        width:  {min: 2, max: 20, default: 5},
+        height: {min: 2, max: 12, default: 3},
+      },
       inputs: {audio: {kind: 'audio'}},
       state:  {fft: {kind: 'fft'}},
     }

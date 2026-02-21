@@ -28,6 +28,10 @@ export default class Oscilloscope {
       sink:   true,
       width:  5,
       height: 3,
+      dims: {
+        width:  {min: 2, max: 20, default: 5},
+        height: {min: 2, max: 12, default: 3},
+      },
 
       inputs: {
         trigger: {},

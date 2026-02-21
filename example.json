@@ -101,7 +101,7 @@
             "esaw",
             "psine"
           ],
-          "value": "sine",
+          "value": "saw",
           "index": 8
         }
       },
@@ -146,7 +146,7 @@
             "esaw",
             "psine"
           ],
-          "value": "square",
+          "value": "saw",
           "index": 13
         }
       },
@@ -191,7 +191,7 @@
             "esaw",
             "psine"
           ],
-          "value": "sine",
+          "value": "saw",
           "index": 18
         }
       },
@@ -299,14 +299,15 @@
       "outputs": {
         "audio": {
           "kind": "audio"
-        }
+        },
+        "env": {}
       },
       "state": {}
     },
     "sink1": {
       "type": "AudioSink",
-      "x": 55,
-      "y": 31,
+      "x": 53,
+      "y": 29,
       "width": 1,
       "height": 1,
       "inputs": {
@@ -323,9 +324,8 @@
     "spec1": {
       "type": "FFTAnalyzer",
       "x": 55,
-      "y": 28,
-      "width": 5,
-      "height": 3,
+      "y": 29,
+      "height": 5,
       "inputs": {
         "audio": {
           "kind": "audio",
@@ -340,13 +340,26 @@
           "index": 32
         }
       },
-      "sink": true
+      "sink": true,
+      "dims": {
+        "width": {
+          "min": 2,
+          "max": 20,
+          "default": 5
+        },
+        "height": {
+          "min": 2,
+          "max": 12,
+          "default": 3
+        }
+      },
+      "width": 6
     },
     "Oscilloscope-0": {
       "type": "Oscilloscope",
       "sink": true,
-      "width": 5,
-      "height": 3,
+      "width": 6,
+      "height": 5,
       "inputs": {
         "trigger": {
           "index": 33
@@ -373,7 +386,7 @@
           "type": "log",
           "min": 0.0001,
           "max": 1,
-          "value": 0.053725999999999996,
+          "value": 0.07596399999999999,
           "index": 38
         }
       },
@@ -384,9 +397,21 @@
         }
       },
       "x": 55,
-      "y": 25,
+      "y": 24,
       "outputs": {},
-      "id": "Oscilloscope-0"
+      "id": "Oscilloscope-0",
+      "dims": {
+        "width": {
+          "min": 2,
+          "max": 20,
+          "default": 5
+        },
+        "height": {
+          "min": 2,
+          "max": 12,
+          "default": 3
+        }
+      }
     },
     "Filter-0": {
       "type": "Filter",
@@ -405,7 +430,7 @@
           "default": 1000,
           "large": true,
           "format": "freq",
-          "value": 20000,
+          "value": 8627.864979,
           "index": 41
         },
         "res": {
@@ -414,7 +439,7 @@
           "min": 0.1,
           "max": 10,
           "default": 1,
-          "value": 1,
+          "value": 1.9498449999999998,
           "index": 42
         },
         "drive": {
@@ -431,7 +456,7 @@
           "min": -24,
           "max": 24,
           "default": 0,
-          "value": 0,
+          "value": 8.879999999999999,
           "index": 44
         },
         "type": {
@@ -456,7 +481,7 @@
             "bypass"
           ],
           "default": "lp12",
-          "value": "lp12",
+          "value": "bell",
           "index": 45
         }
       },
@@ -510,7 +535,7 @@
           "max": 8,
           "default": 0,
           "format": "duration",
-          "value": 0.960204,
+          "value": 1.142272,
           "index": 49
         },
         "feedback": {
@@ -518,7 +543,7 @@
           "min": 0,
           "max": 1,
           "default": 0,
-          "value": 0.595,
+          "value": 0.32,
           "index": 50
         },
         "pong": {
@@ -534,8 +559,18 @@
           "min": 0,
           "max": 1,
           "default": 0.5,
-          "value": 1,
+          "value": 0.5,
           "index": 52
+        },
+        "damp": {
+          "kind": "control",
+          "type": "log",
+          "min": 200,
+          "max": 20000,
+          "default": 15000,
+          "format": "freq",
+          "value": 10377.464564,
+          "index": 53
         }
       },
       "outputs": {
@@ -625,6 +660,10 @@
     [
       "osc3.audio",
       "mix1.audio2"
+    ],
+    [
+      "env1.env",
+      "Filter-0.freq"
     ]
   ],
   "settings": {
@@ -634,1006 +673,6 @@
   },
   "history": {
     "undo": [
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 735.5647739999999,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 735.5647739999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "ls",
-          "end": "peak"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 358.37695099999996,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -18.48,
-          "end": 0
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 218.63400199999998,
-          "end": 358.37695099999996
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "hs",
-          "end": "ls"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 191.905541,
-          "end": 218.63400199999998
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 6618.8356109999995,
-          "end": 191.905541
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "peak",
-          "end": "hs"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1526.428817,
-          "end": 6618.8356109999995
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "peak"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 599.001346,
-          "end": 1526.428817
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 0,
-          "end": -18.48
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1691.2374049999999,
-          "end": 599.001346
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -8.4,
-          "end": 0
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 5.04,
-          "end": -8.4
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 617.1889689999999,
-          "end": 1691.2374049999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1.171319,
-          "end": 1
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1,
-          "end": 1.171319
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1.0964779999999998,
-          "end": 1
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 1.0964779999999998
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bypass",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "peak",
-          "end": "bypass"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 4632.675999,
-          "end": 617.1889689999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 5.370318,
-          "end": 1
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1340.658557,
-          "end": 4632.675999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1.6982439999999999,
-          "end": 5.370318
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 0,
-          "end": 5.04
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 257.268906,
-          "end": 1340.658557
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 0.758578,
-          "end": 1.6982439999999999
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 2122.543612,
-          "end": 257.268906
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp24",
-          "end": "peak"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "bp24"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp24",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp12",
-          "end": "bp24"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "bp12"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp24",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp12",
-          "end": "bp24"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "hp24",
-          "end": "bp12"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "hp24"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 2231.1448379999997,
-          "end": 2122.543612
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -11.04,
-          "end": 0
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1449.545036,
-          "end": 2231.1448379999997
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1412.410676,
-          "end": 1449.545036
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "hp24",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1526.4288159999999,
-          "end": 1412.410676
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 735.564772,
-          "end": 1526.4288159999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -11.28,
-          "end": -11.04
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -11.52,
-          "end": -11.28
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 0,
-          "end": -11.52
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1.0327039999999998,
-          "end": 1
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1,
-          "end": 1.0327039999999998
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 0.758578
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 4415.988066,
-          "end": 735.564772
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20,
-          "end": 4415.988066
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "notch",
-          "end": "hp24"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "notch"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -4.8,
-          "end": 0
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -4.319999999999999,
-          "end": -4.8
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 0,
-          "end": -4.319999999999999
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": -1.44,
-          "end": 0
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp12",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 66.472425,
-          "end": 20
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "bp12"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp18",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "bp18"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 603.345657,
-          "end": 66.472425
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 427.662984,
-          "end": 603.345657
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bp18",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "bell",
-          "end": "bp18"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 2668.93941,
-          "end": 427.662984
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "type",
-          "start": "lp24",
-          "end": "bell"
-        },
-        "Filter-0.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1182.6401879999999,
-          "end": 2668.93941
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 0.936808,
-          "end": 1
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1,
-          "end": 0.936808
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "gain",
-          "start": 0,
-          "end": -1.44
-        },
-        "Filter-0.gain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 2735.3420859999997,
-          "end": 1182.6401879999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1658.785514,
-          "end": 2735.3420859999997
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1790.424212,
-          "end": 1658.785514
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 4.464284999999999,
-          "end": 1
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1458.6215889999999,
-          "end": 1790.424212
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20,
-          "end": 1458.6215889999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1.318257,
-          "end": 1
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 1.318257
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20000,
-          "end": 20
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 10,
-          "end": 1
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 10
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 20000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 0.60256,
-          "end": 1
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 0.60256
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 4859.576131,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 5097.169725,
-          "end": 4859.576131
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 5741.303669999999,
-          "end": 5097.169725
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 5741.303669999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 103.257577,
-          "end": 20
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20,
-          "end": 103.257577
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20000,
-          "end": 20
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20,
-          "end": 20000
-        },
-        "Filter-0.freq"
-      ],
       [
         "set-value",
         {
@@ -6429,6 +5468,861 @@
           "mix1.audio2"
         ],
         "osc3.audio->mix1.audio2"
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 44,
+            "startY": 31,
+            "endX": 45,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 45,
+            "startY": 31,
+            "endX": 44,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "sink1": {
+            "startX": 53,
+            "startY": 29,
+            "endX": 55,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 55,
+            "startY": 23,
+            "endX": 55,
+            "endY": 25
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 5,
+          "height": 3,
+          "oldWidth": 6,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 55,
+            "startY": 30,
+            "endX": 55,
+            "endY": 28
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 55,
+            "startY": 25,
+            "endX": 55,
+            "endY": 23
+          }
+        },
+        null
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 361.382479,
+          "end": 20000
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "del-con",
+        [
+          "env1.env",
+          "Filter-0.freq"
+        ],
+        "env1.env->Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1280.2253019999998,
+          "end": 361.382479
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damping",
+          "start": 200,
+          "end": 15000
+        },
+        "Delay-0.damping"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damping",
+          "start": 3556.5588199999997,
+          "end": 200
+        },
+        "Delay-0.damping"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 200,
+          "end": 15000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 20000,
+          "end": 200
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 13213.86896,
+          "end": 20000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 15000,
+          "end": 13213.86896
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 20000,
+          "end": 15000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 15000,
+          "end": 20000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.07596399999999999,
+          "end": 0.053725999999999996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 20000,
+          "end": 1280.2253019999998
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 200,
+          "end": 15000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 20000,
+          "end": 200
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 15000,
+          "end": 20000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.87,
+          "end": 0.595
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.825,
+          "end": 0.87
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.645,
+          "end": 0.825
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 10377.464564,
+          "end": 15000
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.5449999999999999,
+          "end": 0.645
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0,
+          "end": 0.5449999999999999
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.24,
+          "end": 0
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.295,
+          "end": 0.24
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.32,
+          "end": 0.295
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5,
+          "end": 1
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 5.773232999999999,
+          "end": 0.960204
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0.003809,
+          "end": 5.773232999999999
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 1.1999229999999999,
+          "end": 0.003809
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 1,
+          "end": 0.5
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5,
+          "end": 1
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 3.136243,
+          "end": 1.1999229999999999
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 1,
+          "end": 0.5
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 2.595018,
+          "end": 3.136243
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 2.657346,
+          "end": 2.595018
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0,
+          "end": 2.657346
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0.673337,
+          "end": 0
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 1.142272,
+          "end": 0.673337
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5,
+          "end": 1
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5599999999999999,
+          "end": 0.5
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.57,
+          "end": 0.5599999999999999
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.565,
+          "end": 0.57
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5,
+          "end": 0.565
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "saw",
+          "end": "square"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 6815.961891,
+          "end": 20000
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 4659.4628,
+          "end": 6815.961891
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 3576.2122209999998,
+          "end": 4659.4628
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 6501.009905999999,
+          "end": 3576.2122209999998
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "hp24",
+          "end": "lp12"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1280.225301,
+          "end": 6501.009905999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "lp24",
+          "end": "hp24"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 5638.6817599999995,
+          "end": 1280.225301
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 0.09999999999999999,
+          "end": 1
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2478.663599,
+          "end": 5638.6817599999995
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 8.128305,
+          "end": 0.09999999999999999
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 1.9498449999999998,
+          "end": 8.128305
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2803.2914739999997,
+          "end": 2478.663599
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 6.96,
+          "end": 0
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 7.199999999999999,
+          "end": 6.96
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0,
+          "end": 7.199999999999999
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": -14.16,
+          "end": 0
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": -13.68,
+          "end": -14.16
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0,
+          "end": -13.68
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "bell",
+          "end": "lp24"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 8.879999999999999,
+          "end": 0
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1616.8882569999998,
+          "end": 2803.2914739999997
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 3938.7802159999997,
+          "end": 1616.8882569999998
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 12848.658077999999,
+          "end": 3938.7802159999997
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 13152.176861,
+          "end": 12848.658077999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 7852.708352,
+          "end": 13152.176861
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 3576.2122219999997,
+          "end": 7852.708352
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2478.6636,
+          "end": 3576.2122219999997
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 8627.864979,
+          "end": 2478.6636
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 55,
+            "startY": 24,
+            "endX": 55,
+            "endY": 25
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 55,
+            "startY": 29,
+            "endX": 55,
+            "endY": 30
+          }
+        },
+        null
       ]
     ],
     "redo": []

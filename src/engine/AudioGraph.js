@@ -86,15 +86,10 @@ class AudioGraph extends ComponentGraph {
 
       if (sink.config.type != 'AudioSink') continue
 
-      for (let out of outputs) {
-        let audio = sink.inputs.audio
-        let len = Math.min(out.length, audio.length)
-
-        for (let i = 0; i < len; i++) {
-          for (let j = 0; j < out[i].length; j++)
-            out[i][j] += audio[i][j]
-        }
-      }
+      const audio = sink.inputs.audio
+      for (let ch = 0; ch < audio.length; ch++)
+        for (let i = 0; i < 128; i++)
+          outputs[0][ch][i] += audio[ch][i]
     }
   }
 }

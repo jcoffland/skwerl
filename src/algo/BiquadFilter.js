@@ -1,104 +1,69 @@
 export default class BiquadFilter {
   constructor(chs = 2) {
     this.chs    = chs
-    this.cfg    = {}
-    this.tgt    = {}
     this.lastIn = new Float32Array(chs)
     this.stages = new Float32Array(this.chs * 16)
     this.fir    = new Float32Array(this.chs * 2)
-
-    this.configure({type: 'lp12', freq: 1000, res: 1, drive: 1, rate: 44100,
-      width: 0, gain: 0})
+    this.first  = true
   }
 
 
-  parseType(type) {
-    switch (type) {
-      case 'lp6':    return ['lp',     1]
-      case 'lp12':   return ['lp',     2]
-      case 'lp18':   return ['lp',     3]
-      case 'lp24':   return ['lp',     4]
-      case 'hp6':    return ['hp',     1]
-      case 'hp12':   return ['hp',     2]
-      case 'hp18':   return ['hp',     3]
-      case 'hp24':   return ['hp',     4]
-      case 'bp6':    return ['bp',     1]
-      case 'bp12':   return ['bp',     2]
-      case 'bp18':   return ['bp',     3]
-      case 'bp24':   return ['bp',     4]
-      case 'notch':  return ['notch',  2]
-      case 'ls':     return ['ls',     2]
-      case 'hs':     return ['hs',     2]
-      case 'bell':   return ['bell',   2]
-      case 'bypass': return ['bypass', 0]
-      default: throw TypeError(`Invalid filter type ${type}`)
+  reset() {
+    this.lastIn.fill(0)
+    this.stages.fill(0)
+    this.fir.fill(0)
+    this.first = true
+  }
+
+
+  process(input, output, mode, poles, freq, res, drive, gain, rate) {
+    if (this.first) {
+      this.first = false
+      this.freq  = freq[0]
+      this.drive = drive[0]
+      this.res   = res[0]
+      this.gain  = gain[0]
     }
-  }
 
-
-  configure(cfg) {
-    for (const key of ['freq', 'res', 'drive', 'gain'])
-      if (cfg[key] != undefined) {
-        this.tgt[key] = cfg[key]
-        if (this.cfg[key] == undefined) this.cfg[key] = cfg[key]
-      }
-
-    this.cfg.rate = cfg.rate
-
-    if (cfg.type != this.cfg.type) {
-      const [base, poles] = this.parseType(cfg.type)
-      this.cfg.type  = cfg.type
-      this.cfg.base  = base
-      this.cfg.poles = poles
-      this.nStages   = Math.ceil(this.cfg.poles / 2)
-    }
-  }
-
-
-  process(input, output) {
-    const base = this.cfg.base
-
-    if (base == 'bypass') {
+    if (mode == 'bypass') {
       for (let ch = 0; ch < this.chs; ch++)
         output[ch].set(input[ch])
       return
     }
 
     let a0, a1, a2, b0, b1, b2, alpha, x
-    const osRate = this.cfg.rate * 2
-    const isOnePole = this.cfg.poles & 1
+    const osRate    = rate * 2
+    const isOnePole = poles & 1
+    const nStages   = Math.ceil(poles / 2)
 
+    // Process samples
     for (let i = 0; i < 128; i++) {
       // Interpolate parameters, log slew for freq
-      const slew = 0.0005
-      const fRatio = this.tgt.freq / this.cfg.freq
-      if (1 + slew < fRatio)      this.cfg.freq *= 1 + slew // Glide up
-      else if (fRatio < 1 - slew) this.cfg.freq *= 1 - slew // Glide down
-      else                        this.cfg.freq = this.tgt.freq
+      const slew   = 0.0005
+      const fRatio = freq[i] / this.freq
+      if (1 + slew < fRatio)      this.freq *= 1 + slew // Glide up
+      else if (fRatio < 1 - slew) this.freq *= 1 - slew // Glide down
+      else                        this.freq = freq[i]
 
       const r = 0.99
-      const drive = this.cfg.drive * r + this.tgt.drive * (1 - r)
-      const gain  = this.cfg.gain  * r + this.tgt.gain  * (1 - r)
-      const res   = Math.max(0.01, this.cfg.res * r + this.tgt.res * (1 - r))
-
-      this.cfg.drive = drive
-      this.cfg.res   = res
-      this.cfg.gain  = gain
+      this.drive = this.drive * r + drive[i] * (1 - r)
+      this.res   = Math.max(0.01, this.res * r + res[i] * (1 - r))
+      this.gain  = this.gain  * r + gain[i]  * (1 - r)
 
       // Gain compensation: boosts signal as poles/resonance increase
-      const comp = 1 + (res * 0.1 * this.nStages)
+      const comp = 1 + (this.res * 0.1 * nStages)
 
       // Calculate coefficients once per sample
-      const w  = (2 * Math.PI * this.cfg.freq) / osRate
+      const w  = (2 * Math.PI * this.freq) / osRate
       const cw = Math.cos(w)
       const sw = Math.sin(w)
-      const A  = Math.pow(10, this.cfg.gain / 40)
+      const A  = Math.pow(10, this.gain / 40)
 
-      if (base == 'ls' || base == 'hs') {
+      if (mode == 'ls' || mode == 'hs') {
         const sqrtA = Math.sqrt(A)
-        alpha = (sw / 2) * Math.sqrt((A + 1 / A) * (1 / res - 1) + 2)
+        alpha = (sw / 2) * Math.sqrt((A + 1 / A) * (1 / this.res - 1) + 2)
 
-        switch (base) {
+        switch (mode) {
         case 'ls':
           b0 = A * ((A + 1) - (A - 1) * cw + 2 * sqrtA * alpha)
           b1 = 2 * A * ((A - 1) - (A + 1) * cw)
@@ -120,12 +85,12 @@ export default class BiquadFilter {
 
       } else { // Not a shelf or bell
         if (isOnePole) x = Math.exp(-w)
-        alpha = sw / (2 * res)
+        alpha = sw / (2 * this.res)
         a0    = 1 + alpha
         a1    = -2 * cw
         a2    = 1 - alpha
 
-        switch (base) {
+        switch (mode) {
         case 'lp': b0 = (1 - cw) / 2; b1 = 1 - cw;  b2 = (1 - cw) / 2; break
         case 'hp': b0 = (1 + cw) / 2; b1 = -1 - cw; b2 = (1 + cw) / 2; break
         case 'bp': b0 = alpha;        b1 = 0;       b2 = -alpha;       break
@@ -137,6 +102,7 @@ export default class BiquadFilter {
         }
       }
 
+      // Process channels
       for (let ch = 0; ch < this.chs; ch++) {
         const curIn = input[ch][i]
         const midIn = (curIn + this.lastIn[ch]) * 0.5 // midpoint sample
@@ -146,17 +112,17 @@ export default class BiquadFilter {
 
         // Oversample
         for (let sIdx = 0; sIdx < 2; sIdx++) {
-          let sample = samples[sIdx] * drive * comp
+          let sample = samples[sIdx] * this.drive * comp
 
           // Compute stages
-          for (let stage = 0; stage < this.nStages; stage++) {
-            const off = (ch * this.nStages + stage) * 4
+          for (let stage = 0; stage < nStages; stage++) {
+            const off = (ch * nStages + stage) * 4
             let y     = 0
 
-            if (isOnePole && stage == this.nStages - 1) {
+            if (isOnePole && stage == nStages - 1) {
               const lp = (1 - x) * sample + x * this.stages[off]
               this.stages[off] = lp
-              y = this.cfg.base == 'hp' ? sample - lp : lp
+              y = mode == 'hp' ? sample - lp : lp
 
             } else {
               y  = (
@@ -176,7 +142,7 @@ export default class BiquadFilter {
             sample = y
           }
 
-          // FIR Decimation (3-tap Half-band)
+          // FIR decimation (3-tap half-band)
           const sat = Math.tanh(sample)
           const f0  = this.fir[ch * 2]
           const f1  = this.fir[ch * 2 + 1]
@@ -190,9 +156,6 @@ export default class BiquadFilter {
     }
 
     // Check for NaN
-    if (isNaN(output[0][0])) {
-      this.stages.fill(0)
-      this.fir.fill(0)
-    }
+    if (isNaN(output[0][0])) this.reset()
   }
 }

@@ -65,6 +65,7 @@ export default {
           switch (cmd) {
           case 'end-load':
             this.$nextTick(() => this.action('snap'))
+            this.storeProject()
             this.modified = false
             break
 
@@ -116,7 +117,7 @@ export default {
       else this.engine.play()
 
       this.active = !this.active
-      this.setMessage(`Audio engine ${this.active ? 'started' : 'stopped'}`)
+      this.message(`Audio engine ${this.active ? 'started' : 'stopped'}`)
     },
 
 
@@ -137,7 +138,7 @@ export default {
 
       this.filename = 'unnamed'
       this.loadProject({components: {}, connections: []})
-      this.setMessage('New project created')
+      this.message('New project created')
     },
 
 
@@ -157,11 +158,10 @@ export default {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
               this.filename = file.name
-              this.storeProject()
-              this.setMessage(`Opened ${file.name}`)
+              this.message(`Opened ${file.name}`)
 
             } catch (err) {
-              this.setMessage(`Error loading project: ${err.message}`)
+              this.message(`Error loading project: ${err.message}`)
             }
           }
           reader.readAsText(file)
@@ -205,7 +205,7 @@ export default {
       a.click()
       URL.revokeObjectURL(url)
 
-      this.setMessage('Project saved')
+      this.message('Project saved')
     },
 
 
@@ -226,7 +226,7 @@ export default {
 
     updateSettings(newSettings) {
       this.settings = {...this.settings, ...newSettings}
-      this.setMessage('Settings updated')
+      this.message('Settings updated')
     },
 
 
@@ -251,7 +251,7 @@ export default {
     command(cmd, data) {this.engine.sendCommand(cmd, deepRaw(data))},
 
 
-    setMessage(message) {
+    message(message) {
       this.statusMessage = message
 
       setTimeout(() => {
@@ -284,10 +284,10 @@ export default {
 <template lang="pug">
 .app
   MenuBar(:active="active", :undoState="undoState", @action="action",
-    :filename="filename", :modified="modified")
+    @msg="message", :filename="filename", :modified="modified")
 
   Grid(ref="grid", :componentTypes="componentTypes", :graph="graph",
-    @cmd="command", @action="action", @msg="setMessage")
+    @cmd="command", @action="action", @msg="message")
 
   StatusBar(:message="statusMessage")
 

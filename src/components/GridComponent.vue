@@ -71,6 +71,10 @@ export default {
       const snapped = this.isPortSnapped(id, isOut)
       return ['port-' + config.kind, {snapped}]
     },
+
+
+    canResize()    {return this.comp.dims != undefined},
+    startResize(e) {this.$emit('start-resize', this.id, e)},
   }
 }
 </script>
@@ -80,6 +84,7 @@ export default {
 .grid-component(:style="style", :class="{selected: isSelected}")
   .component-wrapper
     .component-title {{comp.type}}
+    .component-resize-grip(v-if="canResize()", @mousedown.stop="startResize")
 
     .component-body
       .ports-container.inputs
@@ -129,6 +134,20 @@ export default {
     border 1px solid #2a2a2a
     padding-bottom 8px
     min-height 0
+
+    .component-resize-grip
+      content ""
+      position absolute
+      bottom 1px
+      right 1px
+      width 16px
+      height 16px
+      cursor se-resize
+      border-radius 3px
+      border 3px solid #4a4a4a
+      border-left none
+      border-top none
+      clip-path polygon(100% 15%, 100% 100%, 15% 100%)
 
     .component-title
       text-align center

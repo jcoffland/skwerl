@@ -58,27 +58,34 @@ export default class Filter {
   }
 
 
-  update(config, ctx) {
-    let update = false
-    for (const key of ['type', 'freq', 'res', 'drive', 'gain']) {
-      const value = config.inputs[key].value
-
-      if (this.cfg[key] != value) {
-        update = true
-        this.cfg[key] = value
-      }
+  parseType(type) {
+    switch (type) {
+      case 'lp6':    return ['lp',     1]
+      case 'lp12':   return ['lp',     2]
+      case 'lp18':   return ['lp',     3]
+      case 'lp24':   return ['lp',     4]
+      case 'hp6':    return ['hp',     1]
+      case 'hp12':   return ['hp',     2]
+      case 'hp18':   return ['hp',     3]
+      case 'hp24':   return ['hp',     4]
+      case 'bp6':    return ['bp',     1]
+      case 'bp12':   return ['bp',     2]
+      case 'bp18':   return ['bp',     3]
+      case 'bp24':   return ['bp',     4]
+      case 'notch':  return ['notch',  2]
+      case 'ls':     return ['ls',     2]
+      case 'hs':     return ['hs',     2]
+      case 'bell':   return ['bell',   2]
+      case 'bypass': return ['bypass', 0]
+      default: throw TypeError(`Invalid filter type ${type}`)
     }
-
-    if (this.cfg.rate != ctx.rate) {
-      this.cfg.rate = ctx.rate
-      update = true
-    }
-
-    if (update) this.filter.configure(this.cfg)
   }
 
 
   process(inputs, outputs, ctx) {
-    this.filter.process(inputs.audio, outputs.audio)
+    const [mode, poles] = this.parseType(inputs.type)
+
+    this.filter.process(inputs.audio, outputs.audio, mode, poles, inputs.freq,
+      inputs.res, inputs.drive, inputs.gain, ctx.rate)
   }
 }

@@ -12,9 +12,12 @@ export default class MultiDelay {
     this.buf     = makeF32Arrays(chs, len)  // Audio
     this.sDly    = makeF32Arrays(taps, chs) // Slew-limited delay times
     this.fbkSums = new Float32Array(chs)    // Feedback sums
+    this.lpf     = new Float32Array(chs)    // Feedback low-pass
+    this.dc      = new Float32Array(chs)    // Feedback DC offset removal
     this.last    = makeF32Arrays(taps, chs) // Allpass state
     this.mask    = len - 1                  // Fast wrap mask
     this.wr      = 0                        // Write head pointer
+    this.first   = true
 
     this.lutSize = 1024
     this.sqrtLut = new Float32Array(this.lutSize + 1)
@@ -80,21 +83,47 @@ export default class MultiDelay {
         this.sDly[tap][ch] = 0
       }
     }
+
+    this.first = true
   }
 
 
   process(inputs, outputs, delays, feedbacks, pongs = [], mode = 'cubic',
-      smooth = 0.5) {
+      smooth = 0.5, damp = 15000, fbFX = true) {
     const mask = this.mask
     const wr   = this.wr
-    const f    = Math.pow(10, -2 + (smooth * -3))
+    let   sF   = Math.pow(10, -2 + (smooth * -3))
+    const dF   = 1 - Math.exp(-6.28318530718 * (damp / this.rate))
+
+    if (this.first) {
+      this.first = false
+      sF = 1.0
+    }
 
     for (let s = 0; s < 128; s++) {
       const curWr = (wr + s) & mask
 
       // Record input, feedback and denormal protection
       for (let ch = 0; ch < this.chs; ch++) {
-        this.buf[ch][curWr] = inputs[ch][s] + this.fbkSums[ch] + 1e-18
+        let fb = this.fbkSums[ch]
+
+        // Per-sample feedback conditioning
+        if (fbFX) {
+          // One-pole Low Pass (Damping)
+          this.lpf[ch] += (fb - this.lpf[ch]) * dF
+          fb = this.lpf[ch]
+
+          // Soft Clip (Saturation)
+          if (1 < fb) fb = 1
+          else if (fb < -1) fb = -1
+          else fb -= (fb * fb * fb) * 0.333
+
+          // DC offset removal
+          fb -= this.dc[ch]
+          this.dc[ch] += fb * 0.001
+        }
+
+        this.buf[ch][curWr] = inputs[ch][s] + fb + 1e-18
         this.fbkSums[ch] = 0
       }
 
@@ -116,7 +145,7 @@ export default class MultiDelay {
           const diff   = target - this.sDly[tap][ch]
 
           // Limit read head movement speed
-          this.sDly[tap][ch] += diff * f
+          this.sDly[tap][ch] += diff * sF
 
           // Output
           const p   = curWr - this.sDly[tap][ch]

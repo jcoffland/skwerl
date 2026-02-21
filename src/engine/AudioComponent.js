@@ -36,7 +36,6 @@ class AudioComponent {
   constructor(id, config) {
     this.id     = id
     this.config = config
-    this.deps   = {}
 
     // Instantiate component
     const klass = ComponentRegistry[config.type]
@@ -55,6 +54,7 @@ class AudioComponent {
     config.inputs  = configPorts(classConfig.inputs,  config.inputs)
     config.outputs = configPorts(classConfig.outputs, config.outputs)
     config.state   = configPorts(classConfig.state,   config.state)
+    config.dims    = classConfig.dims
 
     if (config.width  < classConfig.width)  config.width  = classConfig.width
     if (config.height < classConfig.height) config.height = classConfig.height
@@ -62,8 +62,7 @@ class AudioComponent {
     // Allocate buffers
     this.inputs  = this.allocateBuffers(config.inputs)
     this.outputs = this.allocateBuffers(config.outputs)
-    this.sources = Object.fromEntries(
-      Object.keys(config.inputs).map(key => [key, {}]))
+    this.sources = {}
 
     // Configure defaults
     this.configDefaults(config.inputs)
@@ -115,48 +114,26 @@ class AudioComponent {
 
 
   visitDeps(visit) {
-    for (let dep of Object.values(this.deps))
+    for (let [dep, buf] of Object.values(this.sources))
       visit(dep)
   }
 
 
   connect(port, comp, srcPort) {
-    let portSources = this.sources[port]
-    if (portSources == undefined) {
+    if (!this.config.inputs[port]) {
       console.log(`Port does not exist ${this.id}.${port}`)
       return
     }
-    if (portSources[comp.id] == undefined)
-      portSources[comp.id] = {}
-
-    portSources[comp.id][srcPort] = comp.outputs[srcPort]
-    this.deps[comp.id] = comp
+    this.sources[port] = [comp, comp.outputs[srcPort]]
   }
 
 
-  disconnect(port, id, srcPort) {
-    let portSources = this.sources[port]
-    if (!portSources || !portSources[id]) return
-
-    delete portSources[id][srcPort]
-
-    if (!Object.keys(portSources[id]).length) {
-      delete portSources[id]
-      delete this.deps[id]
-    }
-  }
+  disconnect(port, id, srcPort) {delete this.sources[port]}
 
 
   disconnectComp(id) {
-    let remove = []
-
-    for (const [port, portSources] of Object.entries(this.sources))
-      if (portSources[id])
-        for (const srcPort of Object.keys(portSources[id] || {}))
-          remove.push([port, id, srcPort])
-
-    for (const [port, id, srcPort] of remove)
-      this.disconnect(port, id, srcPort)
+    for (const [port, [comp, buf]] of Object.entries(this.sources))
+      if (comp.id == id) delete this.sources[port]
   }
 
 
@@ -170,7 +147,7 @@ class AudioComponent {
   createBuffer(spec) {
     switch (spec.kind) {
     case 'audio': return [this._createBuffer(spec), this._createBuffer(spec)]
-    case 'enum': return spec.value || spec.default
+    case 'enum':  return spec.value || spec.default
     default: return this._createBuffer(spec)
     }
   }
@@ -187,51 +164,40 @@ class AudioComponent {
 
 
   handleMIDI(data) {this.comp.handleMIDI(data)}
-
-
   update(ctx) {this.comp.update(this.config, ctx)}
 
 
   process(ctx) {
-    // Sum inputs
-    for (let [port, sources] of Object.entries(this.sources)) {
+    // Set input buffer values
+    for (let [port, spec] of Object.entries(this.config.inputs)) {
+      let input = this.inputs[port]
+
+      if (Number.isFinite(spec.value)) input.fill(spec.value)
+      else if (spec.kind != 'enum') {
+        if (!Array.isArray(input)) input = [input]
+        for (let ch = 0; ch < input.length; ch++)
+          input[ch].fill(0)
+      }
+    }
+
+    // Add source inputs
+    for (let [port, [comp, output]] of Object.entries(this.sources)) {
       let config = this.config.inputs[port]
-      let inputs = this.inputs[port]
+      let input  = this.inputs[port]
 
       // Special case for enum input
-      // TODO handle incoming connections
       if (config.kind == 'enum') {
         this.inputs[port] = config.value
         continue
       }
 
-      if (!Array.isArray(inputs)) inputs = [inputs]
+      if (!Array.isArray(input))  input  = [input]
+      if (!Array.isArray(output)) output = [output]
 
-      for (let i = 0; i < inputs.length; i++)
-        inputs[i].fill(0)
-
-      let nSources = 0
-      for (let buffers of Object.values(sources))
-        for (let buf of Object.values(buffers)) {
-          if (!Array.isArray(buf)) buf = [buf]
-
-          nSources++
-          for (let i = 0; i < buf.length && i < inputs.length; i++)
-            for (let j = 0; j < buf[i].length; j++)
-              inputs[i][j] += buf[i][j]
-        }
-
-      // Mix inputs
-      if (config.kind == 'audio' && 1 < nSources)
-        for (let input of inputs)
-          for (let i = 0; i < input.length; i++)
-            input[i] /= nSources
+      for (let ch = 0; ch < output.length && ch < input.length; ch++)
+        for (let i = 0; i < 128; i++)
+          input[ch][i] += output[ch][i]
     }
-
-    // Set input buffer values
-    for (let [port, spec] of Object.entries(this.config.inputs))
-      if (Number.isFinite(spec.value))
-        this.inputs[port].fill(spec.value)
 
     this.comp.process(this.inputs, this.outputs, ctx)
   }

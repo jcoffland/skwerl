@@ -48,7 +48,10 @@ export default class ADSREnvelope {
         },
       },
 
-      outputs: {audio: {kind: 'audio'}}
+      outputs: {
+        audio: {kind: 'audio'},
+        env:   {},
+      }
     }
   }
 
@@ -96,8 +99,10 @@ export default class ADSREnvelope {
       default: this.level = 0
       }
 
-      for (let j = 0; j < outputs.audio.length && j < inputs.audio.length; j++)
-        outputs.audio[j][i] = inputs.audio[j][i] * this.level
+      for (let ch = 0; ch < inputs.audio.length; ch++)
+        outputs.audio[ch][i] = inputs.audio[ch][i] * this.level
+
+      outputs.env[i] = this.level
     }
   }
 }

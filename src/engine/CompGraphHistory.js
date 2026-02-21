@@ -79,14 +79,27 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
+  onRszComponent(id, width, height, oldWidth, oldHeight) {
+    const desc = this.graph.components[id].type
+    const data = {
+      id,
+      width:     oldWidth,
+      height:    oldHeight,
+      oldWidth:  width,
+      oldHeight: height,
+    }
+    this._push('rsz-comp', data, desc)
+  }
+
+
   onMovComponents(data) {
     const revData = {}
     for (const [id, pos] of Object.entries(data))
       revData[id] = {
         startX: pos.endX,
         startY: pos.endY,
-        endX: pos.startX,
-        endY: pos.startY,
+        endX:   pos.startX,
+        endY:   pos.startY,
       }
 
     this._push('mov-comps', revData)
@@ -145,6 +158,7 @@ export default class CompGraphHistory extends ComponentGraph {
     switch (cmd) {
     case 'del-comp':  return `${undo ? 'add' : 'delete'} ${desc}`
     case 'add-comp':  return `${undo ? 'delete' : 'add'} ${desc}`
+    case 'rsz-comp':  return `resize ${desc}`
     case 'mov-comps': return 'move'
     case 'add-con':   return `${undo ? 'delete' : 'add'} ${desc}`
     case 'del-con':   return `${undo ? 'add' : 'delete'} ${desc}`

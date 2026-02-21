@@ -1,6 +1,10 @@
 <script>
+import Recorder from './Recorder.vue'
+
+
 export default {
   name: 'MenuBar',
+  components: {Recorder},
 
 
   props: {
@@ -64,6 +68,9 @@ export default {
       .toggle-slider(:class="{active}")
 
     span Audio: {{active ? 'ON' : 'OFF'}}
+
+  Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
+    :filename="filename", :active="active", @msg="$emit('msg', $event)")
 
   button.undo(@click="$emit('action', 'undo')",
     :title="`Undo ${undoState.undoDesc || ''}`",
@@ -203,6 +210,9 @@ export default {
 
   .spacer
     flex 1
+
+  .logo
+    height 48px
 
   .filename
     text-align right

@@ -46,6 +46,7 @@ export default {
       connecting: null,
       selection:  [],
       selecting:  null,
+      resizing:   null,
       panning:    null,
       snapPort:   null,
     }
@@ -122,7 +123,7 @@ export default {
 
         const xZoom  = cont.clientWidth  / width
         const yZoom  = cont.clientHeight / height
-        zoom         = Math.min(xZoom, yZoom) * 0.9
+        zoom         = Math.min(xZoom, yZoom) * 0.95
 
         // Center
         centerX = (minX + maxX) / 2 * this.gridSize
@@ -241,6 +242,13 @@ export default {
     },
 
 
+    startComponentResize(id, e) {
+      const comp  = this.components[id]
+      const start = {x: e.clientX, y: e.clientY, w: comp.width, h: comp.height}
+      this.resizing = {id, start}
+    },
+
+
     startComponentDrag(compType) {
       let comp = structuredClone(toRaw(compType))
 
@@ -258,6 +266,8 @@ export default {
 
 
     onComponentMouseDown(id, e) {
+      if (e.buttons != 1) return
+
       if (e.ctrlKey || e.metaKey) {
         e.stopPropagation()
         const index = this.selection.indexOf(id)
@@ -274,6 +284,8 @@ export default {
 
 
     onCanvasMouseDown(e) {
+      if (e.buttons != 1) return
+
       if (e.shiftKey) {
         this.panning = {x: e.clientX, y: e.clientY}
         e.preventDefault()
@@ -295,7 +307,7 @@ export default {
       let pos = this.getRelativeCoords(e)
 
       // Try to snap to nearby port
-      if (!this.panning && !this.selecting && !this.moving) {
+      if (!this.panning && !this.selecting && !this.moving && !this.resizing) {
         this.snapPort = this.findNearByPort(pos.x, pos.y)
         if (!this.portCanSnap(this.snapPort)) this.snapPort = null
 
@@ -303,7 +315,27 @@ export default {
 
       if (e.buttons != 1) return this.onCanvasMouseUp()
 
-      if (this.panning) {
+      if (this.resizing) {
+        const {x, y, w, h} = this.resizing.start
+        const newW = Math.round((e.clientX - x) / this.scaledGridSize + w)
+        const newH = Math.round((e.clientY - y) / this.scaledGridSize + h)
+
+        const comp   = this.components[this.resizing.id]
+        const wDims  = comp.dims.width
+        const hDims  = comp.dims.height
+        const bounds = {
+          x:      comp.x,
+          y:      comp.y,
+          width:  Math.max(wDims.min, Math.min(wDims.max, newW)),
+          height: Math.max(hDims.min, Math.min(hDims.max, newH)),
+        }
+
+        if (this.canPlaceComponent(bounds, this.resizing.id)) {
+          comp.width  = bounds.width
+          comp.height = bounds.height
+        }
+
+      } if (this.panning) {
         const dx   = e.clientX - this.panning.x
         const dy   = e.clientY - this.panning.y
         this.panX += dx
@@ -357,7 +389,26 @@ export default {
 
 
     onCanvasMouseUp(e) {
-      if (this.panning) this.panning = null
+      if (this.resizing) {
+        const id   = this.resizing.id
+        const comp = this.components[id]
+        const dw   = comp.width  - this.resizing.start.w
+        const dh   = comp.height - this.resizing.start.h
+
+        if (dh || dw) {
+          const data = {
+            id,
+            width:     comp.width,
+            height:    comp.height,
+            oldWidth:  this.resizing.start.w,
+            oldHeight: this.resizing.start.h,
+          }
+          this.command('rsz-comp', data)
+        }
+
+        this.resizing = null
+
+      } else if (this.panning) this.panning = null
       else if (this.selecting) this.selecting = null
 
       else if (this.moving) {
@@ -405,8 +456,8 @@ export default {
       }
 
       let {x, y} = this.getRelativeCoords(e)
-      this.dragging.x = Math.round(x / this.gridSize) - this.dragging.width  / 2
-      this.dragging.y = Math.round(y / this.gridSize) - this.dragging.height / 2
+      this.dragging.x = Math.round(x / this.gridSize - this.dragging.width  / 2)
+      this.dragging.y = Math.round(y / this.gridSize - this.dragging.height / 2)
     },
 
 
@@ -421,11 +472,13 @@ export default {
     },
 
 
-    canPlaceComponent(comp) {
-      for (const c of Object.values(this.components))
-        if (this.rectanglesOverlap(comp.x, comp.y, comp.width, comp.height,
+    canPlaceComponent(bb, id) {
+      for (const [cID, c] of Object.entries(this.components)) {
+        if (id == cID) continue
+        if (this.rectanglesOverlap(bb.x, bb.y, bb.width, bb.height,
             c.x, c.y, c.width, c.height))
           return false
+      }
 
       return true
     },
@@ -636,7 +689,8 @@ export default {
       GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
         :gridSize="gridSize", :isSelected="selection.includes(id)",
         :snapPort="snapPort",
-        @mousedown.stop="onComponentMouseDown(id, $event)", @cmd="command")
+        @mousedown.stop="onComponentMouseDown(id, $event)",
+        @start-resize="startComponentResize", @cmd="command")
 
       GridComponent.component-preview(
         v-if="dragging", :id="dragging.id", :comp="dragging",

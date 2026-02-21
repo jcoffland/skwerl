@@ -43,6 +43,7 @@ export default class ComponentGraph {
   onReset(oldComponents, oldConnections) {}
   onAddComponent(id, config) {}
   onDelComponent(id, oldComp) {}
+  onRszComponent(id, width, height, oldWidth, oldHeight) {}
   onMovComponents(id, newPos, oldPos) {}
   onAddConnection(con) {}
   onDelConnection(oldCon) {}
@@ -101,6 +102,16 @@ export default class ComponentGraph {
   }
 
 
+  rszComponent(data) {
+    const {id, width, height, oldWidth, oldHeight} = data
+    const comp  = this.graph.components[id]
+    comp.width  = width
+    comp.height = height
+    this.onRszComponent(id, width, height, oldWidth, oldHeight)
+    this.onCommand('rsz-comp', data)
+  }
+
+
   movComponents(data) {
     for (const [id, pos] of Object.entries(data)) {
       const comp = this.graph.components[id]
@@ -152,6 +163,7 @@ export default class ComponentGraph {
     case 'load':        this.load(data);           break
     case 'add-comp':    this.addComponent(data);   break
     case 'del-comp':    this.delComponent(data);   break
+    case 'rsz-comp':    this.rszComponent(data);   break
     case 'mov-comps':   this.movComponents(data);  break
     case 'add-con':     this.addConnection(data);  break
     case 'del-con':     this.delConnection(data);  break

@@ -48,7 +48,15 @@ export default class Delay {
           min:     0,
           max:     1,
           default: 0.5,
-        }
+        },
+        damp: {
+          kind:    'control',
+          type:    'log',
+          min:     200,      // Very dark, muffled
+          max:     20000,    // Fully transparent (Nyquist)
+          default: 15000,    // Slight "air" reduction
+          format:  'freq'
+        },
       },
       outputs: {
         audio: {kind:  'audio'}
@@ -58,7 +66,7 @@ export default class Delay {
 
 
   update(config, ctx) {
-    for (const key of ['mode', 'smooth'])
+    for (const key of ['mode', 'smooth', 'damp'])
       this[key] = config.inputs[key].value
 
     if (!this.mdelay) this.mdelay = new MultiDelay(8, ctx.rate, 2, 1)
@@ -74,6 +82,6 @@ export default class Delay {
     const pong = inputs.pong
 
     this.mdelay.process(inputs.audio, [outputs.audio], [[dlyL, dlyR]],
-      [[fbk, fbk]], [pong], this.mode, this.smooth)
+      [[fbk, fbk]], [pong], this.mode, this.smooth, this.damp)
   }
 }
