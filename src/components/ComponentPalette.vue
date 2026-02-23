@@ -81,5 +81,5 @@ export default {
 
     .palette-label
       font-size 8pt
-      color #888
+      color #ccc
 </style>

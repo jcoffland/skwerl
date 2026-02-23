@@ -40,17 +40,12 @@ class AudioGraph extends ComponentGraph {
 
 
   onAddConnection(con) {
-    const [srcId, srcPort, dstId, dstPort] =
-      this.constructor.parseConnection(con)
-    this.components[dstId].connect(dstPort, this.components[srcId], srcPort)
+    const srcComp = this.components[con.srcID]
+    this.components[con.dstID].connect(con.dstPort, srcComp, con.srcPort)
   }
 
 
-  onDelConnection(con) {
-    const [srcId, srcPort, dstId, dstPort] =
-      this.constructor.parseConnection(con)
-    this.components[dstId].disconnect(dstPort, srcId, srcPort)
-  }
+  onDelConnection(con) {this.components[con.dstID].disconnect(con.dstPort)}
 
 
   handleMIDI(data) {

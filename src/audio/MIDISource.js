@@ -10,7 +10,7 @@ export default class MIDISource {
 
   get config() {
     return {
-      width:  1,
+      width:   1,
       height:  1,
       outputs: {
         freq: {},

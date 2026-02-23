@@ -1,9 +1,4 @@
-const connectedTo = (con, id) => {
-  return con[0].startsWith(`${id}.`) || con[1].startsWith(`${id}.`)
-}
-
-
-const conEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
+import Connection from './Connection.js'
 
 
 export default class ComponentGraph {
@@ -20,18 +15,6 @@ export default class ComponentGraph {
 
 
   addListener(listener) {this.listeners.push(listener)}
-
-
-  static parsePath(path) {
-    const [id, ...rest] = path.split('.')
-    return [id, rest.join('.')]
-  }
-
-
-  static parseConnection(con) {
-    return ComponentGraph.parsePath(
-      con[0]).concat(ComponentGraph.parsePath(con[1]))
-  }
 
 
   onCommand(cmd, data) {
@@ -89,7 +72,8 @@ export default class ComponentGraph {
 
 
   delComponent(id) {
-    const remove = this.graph.connections.filter(con => connectedTo(con, id))
+    const remove = this.graph.connections.filter(
+      con => Connection.connectedTo(con, id))
     if (remove.length) this.onCommand('begin-block')
     for (const con of remove) this.delConnection(con)
 
@@ -127,6 +111,12 @@ export default class ComponentGraph {
 
 
   addConnection(con) {
+    if (!Connection.valid(con) || !this.graph.components[con.srcID] ||
+      !this.graph.components[con.dstID] ||
+      !this.graph.components[con.srcID].outputs[con.srcPort] ||
+      !this.graph.components[con.dstID].inputs[con.dstPort])
+      return console.log('Attempt to add invalid connection', con)
+
     this.graph.connections.push(con)
     this.onAddConnection(con)
     this.onCommand('add-con', con)
@@ -134,7 +124,11 @@ export default class ComponentGraph {
 
 
   delConnection(con) {
-    this.graph.connections = this.graph.connections.filter(c => !conEq(c, con))
+    if (!Connection.valid(con))
+      return console.log('Attempt to delete invalid connection', con)
+
+    this.graph.connections =
+      this.graph.connections.filter(c => !Connection.equals(c, con))
     this.onDelConnection(con)
     this.onCommand('del-con', con)
   }

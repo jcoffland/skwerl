@@ -1,10 +1,11 @@
 <script>
 import Recorder from './Recorder.vue'
+import Toggle   from './Toggle.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {Recorder},
+  components: {Recorder, Toggle},
 
 
   props: {
@@ -42,8 +43,10 @@ export default {
 
 <template lang="pug">
 .menu-bar
+  img.logo(src='/images/skwerl-logo-64x128.png')
+
   .menu-item(@click="toggle('file')", ref="fileMenu")
-    span Project
+    span #[.fa.fa-file-o] File
     .dropdown-menu(v-if="show.file")
       .menu-option(@click="$emit('action', 'new-project')")
         .fa.fa-file
@@ -62,12 +65,11 @@ export default {
         .fa.fa-cog
         label Settings
 
-  .audio-toggle(:class="{active}", @click="$emit('action', 'toggle-audio')",
-    :title="`${active ? 'Stop' : 'Start'} Audio Engine`")
-    .toggle-icon
-      .toggle-slider(:class="{active}")
+  .audio-toggle(:title="`${active ? 'Stop' : 'Start'} Audio Engine`",
+    @click="$emit('action', 'toggle-audio')")
+    Toggle(:modelValue="active")
 
-    span Audio: {{active ? 'ON' : 'OFF'}}
+    .audio-status(:class="{active}") Audio: {{active ? 'ON' : 'OFF'}}
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
     :filename="filename", :active="active", @msg="$emit('msg', $event)")
@@ -86,8 +88,6 @@ export default {
     .fa.fa-plus-square-o
 
   .spacer
-  img.logo(src='/images/skwerl-logo-64x128.png')
-  .spacer
 
   .filename {{modified ? '● ' : ''}}{{filename}}
 </template>
@@ -95,9 +95,10 @@ export default {
 
 <style lang="stylus">
 .menu-bar
-  background #2a2a2a
   display flex
+  gap 5px
   align-items center
+  background #111
   padding 0 10px
   border-bottom 1px solid #3a3a3a
   user-select none
@@ -147,49 +148,21 @@ export default {
         margin 4px 0
 
   .audio-toggle
-    width 10em
-    margin 0 20px
     display flex
-    align-items center
-    gap 8px
-    padding 6px 12px
-    border-radius 4px
+    gap 5px
     cursor pointer
-    transition background 0.2s
+    height 100%
+    align-items center
+    padding 0 5px
 
     &:hover
-      background #3a3a3a
+      background #222
 
-    &.active
-      background #1a4d1a
+    .audio-status
+      width 5.5em
 
-      &:hover
-        background #225522
-
-    .toggle-icon
-      width 36px
-      height 20px
-      background #444
-      border-radius 10px
-      position relative
-      transition background 0.3s
-
-      .toggle-slider
-        position absolute
-        width 16px
-        height 16px
-        background #999
-        border-radius 50%
-        top 2px
-        left 2px
-        transition all 0.3s
-
-        &.active
-          left 18px
-          background #4ade80
-
-    &.active .toggle-icon
-      background #2a5a2a
+      &.active
+        color #5ccacb
 
   button
     display flex

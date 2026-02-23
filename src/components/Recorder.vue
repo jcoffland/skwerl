@@ -290,9 +290,11 @@ export default {
         width 8px
 
   .rec-progress
-    background #071010
     height 10px
+    margin-top -10px
     font-size 10px
+    border-radius 3px
+    background #181818
 
     .bar
       background #00f7ff

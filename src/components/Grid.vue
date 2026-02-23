@@ -3,21 +3,7 @@ import {toRaw}           from 'vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
 import GridMinimap       from './GridMinimap.vue'
-
-
-const parsePath = path => {
-  const [id, ...rest] = path.split('.')
-  return [id, rest.join('.')]
-}
-
-
-const parseConnection = conn => {
-  return parsePath(conn[0]).concat(parsePath(conn[1]))
-}
-
-
-const connectionEq = (a, b) => {return a[0] == b[0] && a[1] == b[1]}
-
+import Connection        from '../engine/Connection.js'
 
 
 export default {
@@ -152,16 +138,16 @@ export default {
 
 
     haveConnection(con) {
-      return this.connections.some(c => connectionEq(con, c))
+      return this.connections.some(c => Connection.equals(con, c))
     },
 
 
-    getInputConnections(port) {
-      return this.connections.filter(c => port == c[1])
+    getInputConnections(id, port) {
+      return this.connections.filter(c => id == c.dstID && port == c.dstPort)
     },
 
 
-    inputPortInUse(port) {return this.getInputConnections(port).length},
+    inputPortInUse(id, port) {return this.getInputConnections(id, port).length},
 
 
     portCanSnap(targetPort) {
@@ -172,8 +158,8 @@ export default {
 
         if (this.connecting.out == targetPort.out) return false
 
-        const port = `${targetPort.id}.${targetPort.port}`
-        if (!targetPort.out && this.inputPortInUse(port)) return false
+        const {id, port} = targetPort.id
+        if (!targetPort.out && this.inputPortInUse(id, port)) return false
       }
 
       return true
@@ -529,12 +515,12 @@ export default {
       const {id, port, out} = this.snapPort
 
       if (!out) {
-        const cons = this.getInputConnections(`${id}.${port}`)
+        const cons = this.getInputConnections(id, port)
         if (cons.length) {
-          const [outID, outPort] = parsePath(cons[0][0])
-          const pos = this.getPortPosition(outID, outPort, true)
+          const {srcID, srcPort} = cons[0]
+          const pos = this.getPortPosition(srcID, srcPort, true)
           this.connecting =
-            {id: outID, port: outPort, out: true, pos, oldCon: cons[0]}
+            {id: srcID, port: srcPort, out: true, pos, oldCon: cons[0]}
           this.command('del-con', cons[0])
         }
 
@@ -544,13 +530,14 @@ export default {
 
     endPortConnection() {
       if (!this.snapPort) return
-      const {id, port, out} = this.snapPort
+      const {id: dstID, port: dstPort, out} = this.snapPort
+      const {id: srcID, port: srcPort}      = this.connecting
 
-      let portA = `${this.connecting.id}.${this.connecting.port}`
-      let portB = `${id}.${port}`
-      const con = out ? [portB, portA] : [portA, portB]
+      const con = Connection.create(srcID, srcPort, dstID, dstPort)
+      if (out) Connection.flip(con)
 
-      if (this.connecting.oldCon && connectionEq(con, this.connecting.oldCon))
+      if (this.connecting.oldCon &&
+        Connection.equals(con, this.connecting.oldCon))
         this.$emit('action', 'undo')
 
       else {
@@ -570,12 +557,13 @@ export default {
 
     getPortPosition(id, port, isOut) {
       const comp = this.components[id]
-      if (!comp) return
+      if (!comp) return console.log('Component not found', id, port, isOut)
 
       const ports = Object.keys((isOut ? comp.outputs : comp.inputs) || {})
       const index = ports.indexOf(port)
 
       if (0 <= index) return this.getCompPortPosition(comp, index, isOut)
+      else console.log(`${isOut ? 'Out' : 'In'} port ${id}.${port} not found`)
     },
 
 
@@ -609,10 +597,9 @@ export default {
     },
 
 
-    getConnectionPath(conn) {
-      const [srcID, srcPort, dstID, dstPort] = parseConnection(conn)
-      const start = this.getPortPosition(srcID, srcPort, true)
-      const end   = this.getPortPosition(dstID, dstPort, false)
+    getConnectionPath(con) {
+      const start = this.getPortPosition(con.srcID, con.srcPort, true)
+      const end   = this.getPortPosition(con.dstID, con.dstPort, false)
       if (start && end) return this.createPath(start, end)
     },
 

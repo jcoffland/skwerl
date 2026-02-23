@@ -63,8 +63,7 @@ export default {
         for (let i = 0; i < samples; i++) {
           const x = (i / samples) * w
           const v = this.data[c * samples + i]
-          //const y = offsetY - v * sliceH * 0.4
-          const y = h / 2 + v * h * 0.48
+          const y = h / 2 - v * h * 0.48
 
           if (i) ctx.lineTo(x, y)
           else ctx.moveTo(x, y)

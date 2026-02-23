@@ -8,7 +8,7 @@ const SEND    = 2
 export default class Oscilloscope {
   constructor() {
     this.channels   = 4
-    this.maxSamples = 1 << 16
+    this.maxSamples = 1 << 18
     this.samples    = 0
     this.outLength  = 256
     this.state      = TRIGGER
@@ -35,16 +35,16 @@ export default class Oscilloscope {
 
       inputs: {
         trigger: {},
-        audio0:  {kind: 'audio'},
-        audio1:  {kind: 'audio'},
-        audio2:  {kind: 'audio'},
-        audio3:  {kind: 'audio'},
+        input0:  {},
+        input1:  {},
+        input2:  {},
+        input3:  {},
         time:    {
           kind:   'control',
           format: 'duration',
           type:   'log',
           min:    0.0001,
-          max:    1,
+          max:    10,
         }
       },
 
@@ -118,10 +118,11 @@ export default class Oscilloscope {
 
         // store channels
         for (let c = 0; c < this.channels; c++)
-          this.buffers[c][index] = inputs[`audio${c}`][0][i]
+          this.buffers[c][index] = inputs[`input${c}`][i]
       }
 
       this.last = trigger[i]
     }
+
   }
 }

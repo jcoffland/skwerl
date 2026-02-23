@@ -119,16 +119,15 @@ class AudioComponent {
   }
 
 
-  connect(port, comp, srcPort) {
-    if (!this.config.inputs[port]) {
-      console.log(`Port does not exist ${this.id}.${port}`)
-      return
-    }
-    this.sources[port] = [comp, comp.outputs[srcPort]]
+  connect(port, srcComp, srcPort) {
+    if (!this.config.inputs[port])
+      return console.log(`Input port does not exist ${this.id}.${port}`)
+
+    this.sources[port] = [srcComp, srcComp.outputs[srcPort]]
   }
 
 
-  disconnect(port, id, srcPort) {delete this.sources[port]}
+  disconnect(port) {delete this.sources[port]}
 
 
   disconnectComp(id) {

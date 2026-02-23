@@ -1,4 +1,5 @@
 import ComponentGraph from './ComponentGraph.js'
+import Connection     from './Connection.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
 
@@ -106,8 +107,8 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
-  onAddConnection(con) {this._push('del-con', con, con.join('->'))}
-  onDelConnection(con) {this._push('add-con', con, con.join('->'))}
+  onAddConnection(con) {this._push('del-con', con, Connection.toString(con))}
+  onDelConnection(con) {this._push('add-con', con, Connection.toString(con))}
 
 
   onSetValue(id, port, newVal, oldVal) {

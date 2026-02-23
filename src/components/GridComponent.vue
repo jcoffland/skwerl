@@ -61,9 +61,9 @@ export default {
     },
 
 
-    isPortSnapped(portId, isOutput) {
+    isPortSnapped(portID, isOutput) {
       if (!this.snapPort || this.snapPort.id != this.id) return false
-      return this.snapPort.port == portId && this.snapPort.out == isOutput
+      return this.snapPort.port == portID && this.snapPort.out == isOutput
     },
 
 
