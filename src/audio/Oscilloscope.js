@@ -6,6 +6,7 @@ export default class Oscilloscope {
     this.samples    = 0
     this.size       = 1024
     this.sample     = false
+    this.armed      = false
     this.index      = 0
     this.last       = 0
     this.output     = new Float32Array(this.channels * this.size)
@@ -14,6 +15,7 @@ export default class Oscilloscope {
     this.mins       = new Float32Array(this.channels)
     this.maxs       = new Float32Array(this.channels)
     this.prevValues = new Float32Array(this.channels)
+    this.prevInputs = new Float32Array(this.channels)
   }
 
   get config() {
@@ -56,8 +58,13 @@ export default class Oscilloscope {
       const samples = Math.round(time * ctx.rate)
       if (2 * samples < this.samples) this.sample = false
 
-      if (!this.sample && this.last <= 0 && 0 < trigger[i]) {
+      // Hysteresis: Arm when signal is clearly negative
+      this.armed = !this.sample && !this.armed && trigger[i] < -0.01
+
+      // Rising edge trigger (only if armed)
+      if (!this.sample && this.armed && this.last <= 0 && 0 < trigger[i]) {
         this.sample  = true
+        this.armed   = false
         const deltaT = (0 - this.last) / (trigger[i] - this.last)
         this.index   = 1 - deltaT
         this.samples = Math.min(1 << 19, Math.max(8, samples))
@@ -66,13 +73,15 @@ export default class Oscilloscope {
         for (let c = 0; c < this.channels; c++) {
           this.mins[c] =  1.0
           this.maxs[c] = -1.0
-          this.prevValues[c] = inputs[`input${c}`][i]
+          // Stabilize the start point by interpolating at the 0V crossing
+          const cur = inputs[`input${c}`][i]
+          this.prevValues[c] = this.prevInputs[c] * (1 - deltaT) + cur * deltaT
         }
       }
 
       if (this.sample) {
         const p0 = Math.floor(this.index++ / this.spp)
-        const p1 = Math.floor(this.index / this.spp)
+        const p1 = Math.floor(this.index   / this.spp)
         const downsample = 1 <= this.spp
 
         for (let c = 0; c < this.channels; c++) {
@@ -104,6 +113,10 @@ export default class Oscilloscope {
 
         if (this.samples <= this.index) this.sample = false
       }
+
+      // Preserve current inputs for the next iteration/block
+      for (let c = 0; c < this.channels; c++)
+        this.prevInputs[c] = inputs[`input${c}`][i]
 
       this.last = trigger[i]
     }
