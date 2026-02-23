@@ -4,7 +4,7 @@ export default class Oscilloscope {
   constructor() {
     this.channels   = 4
     this.samples    = 0
-    this.size       = 1024
+    this.size       = 256
     this.sample     = false
     this.armed      = false
     this.index      = 0
@@ -59,7 +59,7 @@ export default class Oscilloscope {
       if (2 * samples < this.samples) this.sample = false
 
       // Hysteresis: Arm when signal is clearly negative
-      this.armed = !this.sample && !this.armed && trigger[i] < -0.01
+      if (!this.armed) this.armed = !this.sample && trigger[i] < -0.01
 
       // Rising edge trigger (only if armed)
       if (!this.sample && this.armed && this.last <= 0 && 0 < trigger[i]) {
