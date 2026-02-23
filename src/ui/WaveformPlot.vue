@@ -42,7 +42,7 @@ export default {
 
       // grid
       ctx.strokeStyle = '#1a1a1a'
-      ctx.lineWidth = 1
+      ctx.lineWidth   = 1
 
       for (let i = 1; i < 8; i++) {
         const y = (i / 8) * h
@@ -70,8 +70,9 @@ export default {
         }
 
         // multi-channel coloring
-        ctx.strokeStyle = `hsl(${120 + c * 60}, 70%, 60%)`
-        ctx.lineWidth   = 1
+        const color = `hsl(${120 + c * 60}, 70%, 60%)`
+        ctx.strokeStyle = color
+        ctx.lineWidth   = 1.5
         ctx.stroke()
       }
     }
