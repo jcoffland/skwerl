@@ -6,7 +6,6 @@ export default class Oscilloscope {
     this.samples    = 0
     this.size       = 256
     this.sample     = false
-    this.armed      = false
     this.index      = 0
     this.last       = 0
     this.output     = new Float32Array(this.channels * this.size)
@@ -58,13 +57,9 @@ export default class Oscilloscope {
       const samples = Math.round(time * ctx.rate)
       if (2 * samples < this.samples) this.sample = false
 
-      // Hysteresis: Arm when signal is clearly negative
-      if (!this.armed) this.armed = !this.sample && trigger[i] < -0.01
-
-      // Rising edge trigger (only if armed)
-      if (!this.sample && this.armed && this.last <= 0 && 0 < trigger[i]) {
+      // Rising edge trigger
+      if (!this.sample && this.last <= 0 && 0 < trigger[i]) {
         this.sample  = true
-        this.armed   = false
         const deltaT = (0 - this.last) / (trigger[i] - this.last)
         this.index   = 1 - deltaT
         this.samples = Math.min(1 << 19, Math.max(8, samples))
