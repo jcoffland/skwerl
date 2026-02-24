@@ -105,7 +105,10 @@ export default {
 
 
     update(newVal) {
-      if (newVal != this.value) this.$emit('change', this.value = newVal)
+      if (newVal != this.value) {
+        this.$emit('change', this.value = newVal)
+        this.config.value = newVal
+      }
     },
 
 

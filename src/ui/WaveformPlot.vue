@@ -4,6 +4,7 @@ export default {
 
   props: {
     config: {type: Object, required: true},
+    marker: {},
   },
 
   data() {
@@ -35,8 +36,8 @@ export default {
       const canvas = this.$refs.canvas
       const ctx    = canvas.getContext('2d')
 
-      const w = canvas.width
-      const h = canvas.height
+      const w = canvas.width  = canvas.clientWidth
+      const h = canvas.height = canvas.clientHeight
 
       ctx.clearRect(0, 0, w, h)
 
@@ -75,6 +76,16 @@ export default {
         ctx.lineWidth   = 1.5
         ctx.stroke()
       }
+
+      if (this.marker) {
+        ctx.beginPath()
+        const x = Math.round(w * this.marker)
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, h)
+        ctx.strokeStyle = '#eee'
+        ctx.lineWidth   = 1
+        ctx.stroke()
+      }
     }
   }
 }
@@ -92,8 +103,13 @@ export default {
   display flex
   background #000
   overflow hidden
+  min-height 0
   flex 1
+  height 100%
 
   canvas
+    flex 1
+    min-height 0
+    width 100%
     display block
 </style>

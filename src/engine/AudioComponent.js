@@ -172,7 +172,8 @@ class AudioComponent {
       let input = this.inputs[port]
 
       if (Number.isFinite(spec.value)) input.fill(spec.value)
-      else if (spec.kind != 'enum') {
+      else if (spec.kind == 'enum') this.inputs[port] = spec.value
+      else {
         if (!Array.isArray(input)) input = [input]
         for (let ch = 0; ch < input.length; ch++)
           input[ch].fill(0)

@@ -75,6 +75,9 @@ export default {
 
     canResize()    {return this.comp.dims != undefined},
     startResize(e) {this.$emit('start-resize', this.id, e)},
+
+
+    getMarker(comp) {return comp.inputs.pretrig?.value || 0}
   }
 }
 </script>
@@ -96,7 +99,8 @@ export default {
         template(v-for="(config, port) in (comp.state || {})")
           signal-plot(v-if="config.kind == 'signal'", :config="config")
           spectrum-analyzer(v-if="config.kind == 'fft'", :config="config")
-          waveform-plot(v-if="config.kind == 'waveform'", :config="config")
+          waveform-plot(v-if="config.kind == 'waveform'", :config="config",
+            :marker="getMarker(comp)")
 
         template(v-for="(config, port) in (comp.inputs || {})")
           knob-ctrl(v-if="config.kind == 'control'", :config="config",

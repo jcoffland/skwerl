@@ -47,6 +47,8 @@ export default {
 
 
     _clear(canvas) {
+      canvas.width  = canvas.clientWidth
+      canvas.height = canvas.clientHeight
       const ctx = canvas.getContext('2d')
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -97,15 +99,19 @@ export default {
       this._clear(canvas)
 
       // Draw spectrum bar with static gradient
-      intensities.forEach((intensity, i) => {
-        const w = Math.round(barW)
-        const h = intensity * height
-        const x = Math.round(i * barW)
-        const y = height - h
+      ctx.fillStyle = grad
+      ctx.beginPath()
+      ctx.moveTo(0, height)
 
-        ctx.fillStyle = grad
-        ctx.fillRect(x, y, w, h)
+      intensities.forEach((intensity, i) => {
+        const x = (i + 0.5) * barW
+        const y = (1 - intensity) * height
+        ctx.lineTo(x, y)
       })
+
+      ctx.lineTo(width, height)
+      ctx.closePath()
+      ctx.fill()
     },
 
 

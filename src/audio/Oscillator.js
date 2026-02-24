@@ -72,7 +72,7 @@ export default class Oscillator {
 
       // Update phase
       this.phase += inputs.freq[i] / ctx.rate
-      if (1 <= this.phase) this.phase %= 1
+      while (1 <= this.phase) this.phase -= 1
 
       // Sample
       const sample = this.sample(inputs.type, phase)

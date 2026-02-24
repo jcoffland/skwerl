@@ -48,6 +48,11 @@ class AudioGraph extends ComponentGraph {
   onDelConnection(con) {this.components[con.dstID].disconnect(con.dstPort)}
 
 
+  onSetValue(id, port, end, start) {
+    this.components[id].config.inputs[port].value = end
+  }
+
+
   handleMIDI(data) {
     for (let comp of this.midiSrcs)
       comp.handleMIDI(data)
