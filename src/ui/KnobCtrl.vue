@@ -3,13 +3,15 @@ export default {
   name: 'AudioKnob',
 
   props: {
-    config: {type: Object, default: {}},
+    config: {type: Object,  default: {}},
+    mod:    {type: Boolean, default: false},
   },
 
 
   data() {
     return {
       value:       0,
+      modPercent:  0,
       dragging:    false,
       startY:      0,
       startP:      0,
@@ -25,7 +27,7 @@ export default {
 
 
   computed: {
-    size() {return this.config.large ? 80 : 42},
+    size() {return this.config.large ? 70 : 42},
     min()  {return this.config.min  || 0},
     max()  {return this.config.max  || 1},
     step() {return this.config.step || 0.000001},
@@ -45,14 +47,21 @@ export default {
     },
 
 
-    rotation() {return 45 + (this.arcAngle * this.percent)},
+    rotation()       {return 45 + (this.arcAngle * this.percent)},
+    setRingStyle()   {return this.getRingStyle(this.percent, 92)},
 
 
-    ringStyle() {
-      const circ  = 2 * Math.PI * 92
-      const start = circ * this.percent * this.arcAngle / 360
-      return {strokeDasharray: `${start} ${circ}`}
-    }
+    valueRingStyle() {return this.getRingStyle(0, 92, this.percent)}, // TODO
+
+
+    modRotation()  {
+      return 45 + (this.arcAngle * (this.modPercent + this.percent))
+    },
+
+
+    modRingStyle() {
+      return this.getRingStyle(this.modPercent, 80, this.percent)
+    },
   },
 
 
@@ -60,10 +69,24 @@ export default {
 
 
   methods: {
+    getRingStyle(percent, radius, offset = 0) {
+      const circ = 2 * Math.PI * radius // c = 2πr
+      const len  = Math.abs(percent) * circ * this.arcAngle / 360
+      const rot  = 135 + (offset + Math.min(percent, 0)) * this.arcAngle
+
+      return {
+        transform:       `rotate(${rot}deg)`,
+        strokeDasharray: `${len} ${circ}`
+      }
+    },
+
+
     startDrag(e) {
+      if (e.buttons != 1) return
+
       this.dragging = true
       this.startY   = e.touches ? e.touches[0].clientY : e.clientY
-      this.startP   = this.percent
+      this.startP   = this.mod ? this.modPercent : this.percent
       this.startV   = this.value
 
       window.addEventListener('mousemove', this.onDrag)
@@ -80,23 +103,31 @@ export default {
       const delta = this.startY - y
 
       let percent = this.startP + delta / this.sensitivity
-      percent = Math.max(0, Math.min(1, percent))
+      percent = Math.max(this.mod ? -1 : 0, Math.min(1, percent))
 
-      if (this.config.type == 'log')
-        percent = (Math.pow(100, percent) - 1) / 99
+      if (this.mod) this.modPercent = percent
+      else {
+        if (this.config.type == 'log')
+          percent = (Math.pow(100, percent) - 1) / 99
 
-      let newVal = percent * (this.max - this.min) + this.min
-      newVal = Math.round(newVal / this.step) * this.step
+        let newVal = percent * (this.max - this.min) + this.min
+        newVal = Math.round(newVal / this.step) * this.step
 
-      this.update(newVal)
+        this.update(newVal)
+      }
     },
 
 
     stopDrag() {
-      if (this.startV != this.value)
+      if (!this.dragging) return
+      this.dragging = false
+
+      if (this.mod) {
+       // TODO
+
+      } else if (this.startV != this.value)
         this.$emit('end-change', {start: this.startV, end: this.value})
 
-      this.dragging = false
       window.removeEventListener('mousemove', this.onDrag)
       window.removeEventListener('mouseup',   this.stopDrag)
       window.removeEventListener('touchmove', this.onDrag)
@@ -113,12 +144,15 @@ export default {
 
 
     reset() {
-      const start = this.value
-      const end   = this.config.default || 0
+      if (this.mod) this.modPercent = 0
+      else {
+        const start = this.value
+        const end   = this.config.default || 0
 
-      if (start != end) {
-        this.$emit('change', this.value = end)
-        this.$emit('end-change', {start, end})
+        if (start != end) {
+          this.$emit('change', this.value = end)
+          this.$emit('end-change', {start, end})
+        }
       }
     }
   }
@@ -129,44 +163,71 @@ export default {
 <template lang="pug">
 .knob-container(ref="knob", @mousedown.stop="startDrag",
   @touchstart.prevent="startDrag", @selectstart.prevent, @click.stop,
-  @dblclick.stop="reset",
-  :style="{width: `${size}px`, height: `${size}px`}")
+  @dblclick.stop="reset")
 
-  svg.knob-svg(viewBox="-100 -100 200 200")
+  svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
+    viewBox="-100 -100 200 200")
     circle.knob-body(r="84")
-    circle.progress-ring(r="92", :style="ringStyle")
+
     g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
-      line(x1="0", y1="70", x2="0", y2="100")
-    text.knob-value(:style="{'font-size': `${config.large ? 26 : 32}pt`}")
+      line(x1="0", y1="65", x2="0", y2="100")
+    circle.set-ring(r="92", :style="setRingStyle")
+
+    circle.value-ring(r="92", :style="valueRingStyle")
+
+    g.modulation(v-if="mod")
+      circle.mod-circle(r="84")
+      g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
+        line(x1="0", y1="0", x2="0", y2="85")
+      circle.mod-ring(r="80", :style="modRingStyle")
+
+    text.knob-value(:style="{'font-size': `${config.large ? 26 : 28}pt`}")
       | {{display}}
+
+  .knob-label {{config.label}}
 </template>
 
 
 <style lang="stylus" scoped>
 .knob-container
-  position relative
+  display flex
+  flex-direction column
   cursor pointer
   user-select none
 
   .knob-body
     fill #ccc
 
-  .progress-ring
+  .set-ring, .value-ring, .mod-ring
     fill none
     stroke #cf0f76
-    stroke-width 6
-    filter drop-shadow(0 0 2px #cf0f76)
-    transform rotate(135deg)
+    stroke-width 10
+
+  .value-ring
+    stroke rgba(#fff, 0.6)
+
+  .knob-indicator, .mod-indicator
+    stroke #2a2a2a
+    stroke-width 12
+
+  .modulation
+    .mod-circle
+      fill rgba(#00aaff, 0.4)
+
+    .mod-ring
+      stroke #0066ff
+
+    .mod-indicator
+      stroke #0066ff
 
   .knob-value
     fill #333
-    font-size 36px
     font-weight 600
     text-anchor middle
     dominant-baseline middle
     pointer-events none
 
-  .knob-indicator
-    stroke #2a2a2a
-    stroke-width 12
+  .knob-label
+    font-size 8pt
+    text-align center
 </style>

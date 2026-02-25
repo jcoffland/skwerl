@@ -22,6 +22,7 @@ export default class Filter {
           default: 1000,
           large:   true,
           format:  'freq',
+          label:   'Freq',
         },
         res:  {
           kind:    'control',
@@ -29,6 +30,7 @@ export default class Filter {
           min:     0.1,
           max:     10.0,
           default: 1.0,
+          label:   'Res',
         },
         drive:  {
           kind:    'control',
@@ -36,12 +38,14 @@ export default class Filter {
           min:     0.1,
           max:     50.0,
           default: 1.0,
+          label:   'Drive',
         },
         gain:  {
           kind:    'control',
           min:     -24,
           max:     24,
           default: 0,
+          label:   'Gain',
         },
         type: {
           kind:    'enum',

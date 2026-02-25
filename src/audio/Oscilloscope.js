@@ -1,19 +1,18 @@
-// Oscilloscope.js
-
 export default class Oscilloscope {
   constructor() {
+    this.trigtype  = 'rising'
     this.channels  = 4
     this.size      = 1024
-    this.osSize    = this.size * 4             // Circular oversample buffer depth per channel
-    this.osIndex   = 0                         // Circular write-head, advances every sample
-    this.last      = 0
+    this.osSize    = this.size * 4
+    this.osIndex   = 0
     this.output    = new Float32Array(this.channels * this.size)
     this.outbuf    = new Uint8Array(this.output.buffer)
     this.osBuf     = new Float32Array(this.channels * this.osSize)
-    this.spp       = 0                         // osBuf samples per output pixel
-    this.countdown = 0                         // Samples remaining until post-trigger capture is complete
-    this.startPos  = 0                         // Unwrapped osBuf position for output pixel 0
+    this.spp       = 0
+    this.countdown = 0
+    this.startPos  = 0
   }
+
 
   get config() {
     return {
@@ -30,6 +29,10 @@ export default class Oscilloscope {
         input1:  {},
         input2:  {},
         input3:  {},
+        trigtype: {
+          kind:    'enum',
+          choices: ['rising', 'falling', 'edge', 'free'],
+        },
         time: {
           kind:    'control',
           format:  'duration',
@@ -37,6 +40,12 @@ export default class Oscilloscope {
           min:     0.0001,
           max:     8,
           default: 0.5,
+        },
+        level: {
+          kind:    'control',
+          min:     -1,
+          max:     1,
+          default: 0,
         },
         pretrig: {
           kind:    'control',
@@ -51,11 +60,14 @@ export default class Oscilloscope {
     }
   }
 
+
   update(config, ctx) {
+    this.trigtype = config.inputs.trigtype.value
     ctx.update(config.state.waveform.index, this.outbuf)
   }
 
-  // Linear interpolation from the circular osBuf at a fractional unwrapped position
+
+  // Linear interpolation from osBuf at fractional unwrapped position
   _osRead(c, absPos) {
     const size = this.osSize
     const i0   = ((Math.floor(absPos) % size) + size) % size
@@ -65,41 +77,56 @@ export default class Oscilloscope {
            this.osBuf[c * size + i1] * t
   }
 
+
   // Render the entire output buffer from osBuf, starting at startPos
   _render() {
     const downsample = 1 <= this.spp
 
-    for (let c = 0; c < this.channels; c++) {
+    for (let c = 0; c < this.channels; c++)
       for (let p = 0; p < this.size; p++) {
         const outIdx   = c * this.size + p
         const posStart = this.startPos + p       * this.spp
         const posEnd   = this.startPos + (p + 1) * this.spp
 
         if (downsample) {
-          let mn = this._osRead(c, posStart)
-          let mx = mn
+          let min = this._osRead(c, posStart)
+          let max = min
 
           for (let s = Math.ceil(posStart); s < Math.ceil(posEnd); s++) {
-            const v = this.osBuf[c * this.osSize + ((s % this.osSize + this.osSize) % this.osSize)]
-            if (v < mn) mn = v
-            if (mx < v) mx = v
+            const index = c * this.osSize + (s + this.osSize % this.osSize)
+            const v     = this.osBuf[index]
+            if (v < min) min = v
+            if (max < v) max = v
           }
 
           const vEnd = this._osRead(c, posEnd)
-          if (vEnd < mn) mn = vEnd
-          if (mx < vEnd) mx = vEnd
+          if (vEnd < min) min = vEnd
+          if (max < vEnd) max = vEnd
 
-          this.output[outIdx] = Math.abs(mn) < Math.abs(mx) ? mx : mn
+          // Output extreme value
+          this.output[outIdx] = Math.abs(min) < Math.abs(max) ? max : min
 
-        } else {
-          this.output[outIdx] = this._osRead(c, posStart)
-        }
+        } else this.output[outIdx] = this._osRead(c, posStart)
       }
+  }
+
+
+  _trigger(trigger, level) {
+    if (this.last == undefined) return false
+
+    switch (this.trigtype) {
+    case 'rising':  return this.last <= level && level < trigger
+    case 'falling': return level <= this.last && trigger < level
+    case 'edge':    return (this.last <= level && level < trigger) ||
+      (level <= this.last && trigger < level)
+    case 'free':    return true
     }
   }
 
+
   process(inputs, outputs, ctx) {
     const trigger = inputs.trigger
+    const level   = inputs.level
 
     for (let i = 0; i < 128; i++) {
       const time    = Math.max(0.0001, inputs.time[0])
@@ -114,27 +141,28 @@ export default class Oscilloscope {
         this.osBuf[c * this.osSize + this.osIndex] = inputs[`input${c}`][i]
 
       // Rising-edge trigger: arm a new capture
-      if (this.countdown <= 0 && this.last <= 0 && 0 < trigger[i]) {
-        const deltaT    = (0 - this.last) / (trigger[i] - this.last)
-        const prePixels = Math.floor(this.size * Math.min(0.9999, Math.max(0, inputs.pretrig[0])))
+      if (this.countdown <= 0) {
+        if (this.trigtype == 'free') this.countdown = this.size
+        else if (this._trigger(trigger[i], level[i])) {
+          const deltaT    = (level[i] - this.last) / (trigger[i] - this.last)
+          const prePixels = Math.floor(this.size * Math.min(0.9999, Math.max(0, inputs.pretrig[0])))
 
-        this.spp       = spp
-        // The zero crossing is at osIndex - (1 - deltaT).
-        // Subtract the pre-trigger look-back to get pixel 0's osBuf position.
-        this.startPos  = this.osIndex - (1 - deltaT) - prePixels * this.spp
-        // Count down until all size pixels worth of osBuf samples are written.
-        // startPos is prePixels*spp before the trigger, so only the post-trigger
-        // portion remains. Add 1 to ensure posEnd of the last pixel is committed.
-        this.countdown = Math.ceil((this.size - prePixels) * this.spp) + 1
+          this.spp       = spp
+          // Trigger is at osIndex - (1 - deltaT)
+          // Subtract pre-trigger to get osBuf position
+          this.startPos  = this.osIndex - (1 - deltaT) - prePixels * this.spp
+          // Count down until all osBuf samples are written
+          this.countdown = Math.ceil((this.size - prePixels) * this.spp) + 1
+        }
       }
 
-      // Advance the write-head after the trigger check so osIndex matches what we stored
+      // Advance write-head
       this.osIndex = (this.osIndex + 1) % this.osSize
 
-      // Count down; when done, render the whole frame from osBuf in one pass
-      if (this.countdown > 0) {
+      // Render whole frame from osBuf in one pass
+      if (0 < this.countdown) {
         this.countdown--
-        if (this.countdown === 0) this._render()
+        if (!this.countdown) this._render()
       }
 
       this.last = trigger[i]

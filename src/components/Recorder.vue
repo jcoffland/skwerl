@@ -116,7 +116,7 @@ export default {
         this.sec    = parseDuration(this.duration)
 
         if (this.fmt == 'wav') await this.recordWav()
-        else await this.recordOther(mime)
+        else await this.recordMediaStream(mime)
 
       } catch (e) {
         console.log(e)
@@ -166,14 +166,14 @@ export default {
     },
 
 
-    async recordOther(mime) {
+    async recordMediaStream(mime) {
       const dest = this.audioCtx.createMediaStreamDestination()
       this.audioNode.connect(dest)
       this.recorder = new MediaRecorder(dest.stream, {mimeType: mime})
 
       this.recorder.ondataavailable = async e => {
         if (0 < e.data.size) await this.stream.write(e.data)
-        if (this.addBytes(e.data.size)) this.stopOther()
+        if (this.addBytes(e.data.size)) this.stop()
       }
 
       this.recorder.onstop = async () => {
@@ -181,11 +181,11 @@ export default {
         this.message('Audio saved')
       }
 
-      this.recorder.start(1000) // ms
+      this.recorder.start(250) // ms
     },
 
 
-    stopOther() {if (this.recorder) this.recorder.stop()},
+    stopMediaStream() {if (this.recorder) this.recorder.stop()},
 
 
     async stop() {
@@ -194,7 +194,7 @@ export default {
       this.sec = 0
       this.message('Saving audio')
       if (this.fmt == 'wav') await this.stopWav()
-      else this.stopOther()
+      else this.stopMediaStream()
     },
 
 
@@ -223,7 +223,7 @@ export default {
       .dot
       span {{rec ? 'STOP' : 'REC'}}
 
-  .rec-progress
+  .rec-progress(v-if="rec")
     .bar(:style="{width: progress + '%'}")
 </template>
 
@@ -293,7 +293,6 @@ export default {
     height 10px
     margin-top -10px
     font-size 10px
-    border-radius 3px
     background #181818
 
     .bar

@@ -11,11 +11,10 @@ export default {
 
 
   props: {
-    id:         {type: String,  default:  ''},
-    comp:       {type: Object,  required: true},
-    gridSize:   {type: Number,  default:  80},
-    isSelected: {type: Boolean, default:  false},
-    snapPort:   {type: Object,  default:  null}
+    id:           {type: String,   default:  ''},
+    comp:         {type: Object,   required: true},
+    gridSize:     {type: Number,   default:  80},
+    isSelected:   {type: Boolean,  default:  false},
   },
 
 
@@ -61,22 +60,20 @@ export default {
     },
 
 
-    isPortSnapped(portID, isOutput) {
-      if (!this.snapPort || this.snapPort.id != this.id) return false
-      return this.snapPort.port == portID && this.snapPort.out == isOutput
+    isPortActive(port, out) {
+      const fn = this.$parent.isPortActive
+      if (fn) return fn({id: this.id, port, out})
     },
 
 
-    getPortClass(id, config, isOut) {
-      const snapped = this.isPortSnapped(id, isOut)
-      return ['port-' + config.kind, {snapped}]
+    getPortClass(port, config, out) {
+      const active = this.isPortActive(port, out)
+      return ['port-' + config.kind, {active: active}]
     },
 
 
-    canResize()    {return this.comp.dims != undefined},
-    startResize(e) {this.$emit('start-resize', this.id, e)},
-
-
+    canResize()     {return this.comp.dims != undefined},
+    startResize(e)  {this.$emit('start-resize', this.id, e)},
     getMarker(comp) {return comp.inputs.pretrig?.value || 0}
   }
 }
@@ -96,22 +93,25 @@ export default {
             :style="{top: `${(index + 1) * 16}px`, left: '4px'}")
 
       .component-content
-        template(v-for="(config, port) in (comp.state || {})")
-          signal-plot(v-if="config.kind == 'signal'", :config="config")
-          spectrum-analyzer(v-if="config.kind == 'fft'", :config="config")
-          waveform-plot(v-if="config.kind == 'waveform'", :config="config",
-            :marker="getMarker(comp)")
+        .component-views
+          template(v-for="(config, port) in (comp.state || {})")
+            signal-plot(v-if="config.kind == 'signal'", :config="config")
+            spectrum-analyzer(v-if="config.kind == 'fft'", :config="config")
+            waveform-plot(v-if="config.kind == 'waveform'", :config="config",
+              :marker="getMarker(comp)")
 
-        template(v-for="(config, port) in (comp.inputs || {})")
-          knob-ctrl(v-if="config.kind == 'control'", :config="config",
-            :title="port", @change="send(config.index, $event)",
-            @end-change="endChange(port, $event)")
+        .component-ctrls
+          template(v-for="(config, port) in (comp.inputs || {})")
+            knob-ctrl(v-if="config.kind == 'control'", :config="config",
+              :mod="isPortActive(port, false)", :title="port",
+              @change="send(config.index, $event)",
+              @end-change="endChange(port, $event)")
 
-          div(v-if="config.kind == 'enum'")
-            select(@change="changeEnum(port, $event.target.value)",
-              @mousedown.stop="")
-              option(v-for="(choice, index) in config.choices", :value="choice",
-                :selected="choice == config.value") {{choice}}
+            div(v-if="config.kind == 'enum'")
+              select(@change="changeEnum(port, $event.target.value)",
+                @mousedown.stop="")
+                option(v-for="(choice, index) in config.choices", :value="choice",
+                  :selected="choice == config.value") {{choice}}
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
@@ -155,7 +155,7 @@ export default {
 
     .component-title
       text-align center
-      font-size 11px
+      font-size 12px
       font-weight 600
       color #bbb
 
@@ -193,7 +193,7 @@ export default {
           &:hover
             opacity 1
 
-          &.snapped
+          &.active
             opacity 1
             background #ffd700
             border-color #ffa500
@@ -210,10 +210,31 @@ export default {
         justify-content space-between
         gap 2px
 
-        > .signal-plot, > .waveform-plot, > .spectrum-analyzer
+        .component-views
+          flex 1
+          display flex
+          min-height 0
+          height 100%
+
+          &:empty
+            display none
+
+        .component-ctrls
+          display flex
+          flex-wrap wrap
+          flex-direction column
+          align-items center
+          gap 5px
+
+          > *
+            flex 0 0 auto
+            min-height 0
+
+        .component-views:empty ~ .component-ctrls
+          flex-direction row
+          justify-content center
           flex 1
 
   &.selected .component-wrapper
-    border-color #4a9eff
-    box-shadow 0 0 0 2px rgba(74, 158, 255, 0.5)
+    box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
 </style>

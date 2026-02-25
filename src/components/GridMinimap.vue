@@ -28,18 +28,18 @@ export default {
 
 
     minimapWidth() {
-      if (this.aspectRatio > 1) return this.size
+      if (1 < this.aspectRatio) return this.size
       return this.size * this.aspectRatio
     },
 
 
     minimapHeight() {
-      if (this.aspectRatio > 1) return this.size / this.aspectRatio
+      if (1 < this.aspectRatio) return this.size / this.aspectRatio
       return this.size
     },
 
 
-    minimapScale() {return this.minimapWidth / this.width},
+    minimapScale() {return (this.minimapWidth - 3) / this.width},
 
 
     viewportStyle() {
@@ -64,15 +64,15 @@ export default {
 
   mounted() {
     document.addEventListener('mousemove', this.onMouseMove)
-    document.addEventListener('mouseup', this.onMouseUp)
-    this.$el.addEventListener('wheel', this.onWheel, {passive: false})
+    document.addEventListener('mouseup',   this.onMouseUp)
+    this.$el.addEventListener('wheel',     this.onWheel, {passive: false})
   },
 
 
   beforeUnmount() {
     document.removeEventListener('mousemove', this.onMouseMove)
-    document.removeEventListener('mouseup', this.onMouseUp)
-    this.$el.removeEventListener('wheel', this.onWheel)
+    document.removeEventListener('mouseup',   this.onMouseUp)
+    this.$el.removeEventListener('wheel',     this.onWheel)
   },
 
 
@@ -101,14 +101,8 @@ export default {
     },
 
 
-    onMouseUp() {
-      this.dragging = false
-    },
-
-
-    onWheel(e) {
-      e.preventDefault()
-    },
+    onMouseUp() {this.dragging = false},
+    onWheel(e)  {e.preventDefault()},
 
 
     getCompStyle(comp) {
@@ -140,7 +134,7 @@ export default {
   right 20px
   background rgba(0, 0, 0, 0.1)
   border 2px solid rgba(255, 255, 255, 0.2)
-  border-radius 8px
+  border-radius 4px
   z-index 1000
   backdrop-filter blur(3px)
   overflow hidden
@@ -156,6 +150,7 @@ export default {
   .minimap-viewport
     position absolute
     border 2px solid rgba(74, 158, 255, 0.5)
+    border-radius 3px
     background rgba(74, 158, 255, 0.05)
     pointer-events none
     box-shadow 0 0 8px rgba(74, 158, 255, 0.3)

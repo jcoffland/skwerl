@@ -8,11 +8,6 @@ export default class Delay {
       height:  2,
       inputs:  {
         audio: {kind: 'audio'},
-        mode: {
-          kind:    'enum',
-          choices: ['cubic', 'lagrange', 'allpass', 'linear'],
-          default: 'cubic',
-        },
         delayL: {
           kind:    'control',
           large:   true,
@@ -21,6 +16,7 @@ export default class Delay {
           max:     8,
           default: 0,
           format:  'duration',
+          label:   'Left Delay',
         },
         delayR: {
           kind:    'control',
@@ -30,24 +26,28 @@ export default class Delay {
           max:     8,
           default: 0,
           format:  'duration',
+          label:   'Right Delay',
         },
         feedback: {
           kind:    'control',
           min:     0,
           max:     1,
           default: 0,
+          label:   'Feedback',
         },
         pong: {
           kind:    'control',
           min:     0,
           max:     1,
           default: 0,
+          label:   'Pong',
         },
         smooth: {
           kind:    'control',
           min:     0,
           max:     1,
           default: 0.5,
+          label:   'Smooth',
         },
         damp: {
           kind:    'control',
@@ -55,7 +55,13 @@ export default class Delay {
           min:     200,      // Very dark, muffled
           max:     20000,    // Fully transparent (Nyquist)
           default: 15000,    // Slight "air" reduction
-          format:  'freq'
+          format:  'freq',
+          label:   'Damp',
+        },
+        mode: {
+          kind:    'enum',
+          choices: ['cubic', 'lagrange', 'allpass', 'linear'],
+          default: 'cubic',
         },
       },
       outputs: {

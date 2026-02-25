@@ -1,4 +1,7 @@
 <script>
+import Canvas from './Canvas.js'
+
+
 export default {
   name: 'SignalPlot',
 
@@ -31,39 +34,14 @@ export default {
 
 
     draw() {
-      const canvas = this.$refs.canvas
-      if (!canvas) return
-
-      const ctx  = canvas.getContext('2d')
-      const w    = this.width
-      const h    = this.height
+      const canvas = new Canvas(this.$refs.canvas)
+      const ctx  = canvas.ctx
+      const w    = canvas.w
+      const h    = canvas.h
       const midY = h / 2
 
-      // Clear Canvas
-      ctx.clearRect(0, 0, w, h)
-
-      // Draw grid
-      ctx.strokeStyle = '#666'
-
-      // Rows
-      for (let i = 0; i < 7; i++) {
-        let y = (i + 1) * h / 8
-        ctx.beginPath()
-        ctx.lineWidth = i == 3 ? 0.6 : 0.2
-        ctx.moveTo(0, y)
-        ctx.lineTo(w, y)
-        ctx.stroke()
-      }
-
-      // Columns
-      for (let i = 0; i < 7; i++) {
-        let x = (i + 1) * w / 8
-        ctx.beginPath()
-        ctx.lineWidth = i == 3 ? 0.6 : 0.2
-        ctx.moveTo(x, 0)
-        ctx.lineTo(x, h)
-        ctx.stroke()
-      }
+      canvas.clear()
+      canvas.drawGrid(7, 7)
 
       if (!this.signal || !this.signal.length) return
 
@@ -96,20 +74,22 @@ export default {
 </script>
 
 <template lang="pug">
-.signal-plot()
-  canvas(ref="canvas", :width="width", :height="height")
+.signal-plot
+  canvas(ref="canvas")
 </template>
 
 <style lang="stylus" scoped>
 .signal-plot
-  background #111
-  border 1px solid #333
   display flex
-  max-width  72px
-  max-height 72px
+  background #000
+  overflow hidden
+  min-height 0
+  flex 1
+  height 100%
 
   canvas
-    width  72px
-    height 72px
+    flex 1
+    min-height 0
+    width 100%
     display block
 </style>

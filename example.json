@@ -3,8 +3,8 @@
   "components": {
     "midi1": {
       "type": "MIDISource",
-      "x": 37,
-      "y": 31,
+      "x": 38,
+      "y": 27,
       "width": 1,
       "height": 1,
       "inputs": {},
@@ -17,7 +17,7 @@
     "fshift1": {
       "type": "FreqShift",
       "x": 39,
-      "y": 30,
+      "y": 25,
       "width": 1,
       "height": 1,
       "inputs": {
@@ -46,7 +46,7 @@
     "fshift2": {
       "type": "FreqShift",
       "x": 39,
-      "y": 33,
+      "y": 29,
       "width": 1,
       "height": 1,
       "inputs": {
@@ -74,8 +74,8 @@
     },
     "osc1": {
       "type": "Oscillator",
-      "x": 41,
-      "y": 29,
+      "x": 40,
+      "y": 25,
       "width": 3,
       "height": 2,
       "inputs": {
@@ -101,7 +101,7 @@
             "esaw",
             "psine"
           ],
-          "value": "saw",
+          "value": "triangle",
           "index": 8
         }
       },
@@ -119,8 +119,8 @@
     },
     "osc2": {
       "type": "Oscillator",
-      "x": 41,
-      "y": 31,
+      "x": 40,
+      "y": 27,
       "width": 3,
       "height": 2,
       "inputs": {
@@ -146,7 +146,7 @@
             "esaw",
             "psine"
           ],
-          "value": "saw",
+          "value": "sine",
           "index": 13
         }
       },
@@ -164,8 +164,8 @@
     },
     "osc3": {
       "type": "Oscillator",
-      "x": 41,
-      "y": 33,
+      "x": 40,
+      "y": 29,
       "width": 3,
       "height": 2,
       "inputs": {
@@ -191,7 +191,7 @@
             "esaw",
             "psine"
           ],
-          "value": "saw",
+          "value": "square",
           "index": 18
         }
       },
@@ -209,8 +209,8 @@
     },
     "mix1": {
       "type": "Mixer",
-      "x": 45,
-      "y": 31,
+      "x": 43,
+      "y": 27,
       "width": 1,
       "height": 1,
       "inputs": {
@@ -240,8 +240,8 @@
     },
     "env1": {
       "type": "ADSREnvelope",
-      "x": 47,
-      "y": 31,
+      "x": 44,
+      "y": 27,
       "width": 3,
       "height": 2,
       "inputs": {
@@ -260,7 +260,7 @@
           "max": 8,
           "default": 0.2,
           "format": "duration",
-          "value": 0.2,
+          "value": 0.047264,
           "index": 26
         },
         "decay": {
@@ -271,7 +271,7 @@
           "max": 8,
           "default": 0.7,
           "format": "duration",
-          "value": 0.7,
+          "value": 0.615088,
           "index": 27
         },
         "sustain": {
@@ -281,7 +281,7 @@
           "max": 1,
           "default": 0.7,
           "format": "percent",
-          "value": 0.7,
+          "value": 0.385,
           "index": 28
         },
         "release": {
@@ -292,7 +292,7 @@
           "max": 8,
           "default": 0.3,
           "format": "duration",
-          "value": 0.3,
+          "value": 0.05962,
           "index": 29
         }
       },
@@ -306,8 +306,8 @@
     },
     "sink1": {
       "type": "AudioSink",
-      "x": 53,
-      "y": 29,
+      "x": 54,
+      "y": 27,
       "width": 1,
       "height": 1,
       "inputs": {
@@ -323,9 +323,9 @@
     },
     "spec1": {
       "type": "FFTAnalyzer",
-      "x": 55,
+      "x": 47,
       "y": 29,
-      "height": 5,
+      "height": 4,
       "inputs": {
         "audio": {
           "kind": "audio",
@@ -353,65 +353,7 @@
           "default": 3
         }
       },
-      "width": 6
-    },
-    "Oscilloscope-0": {
-      "type": "Oscilloscope",
-      "sink": true,
-      "width": 6,
-      "height": 5,
-      "inputs": {
-        "trigger": {
-          "index": 33
-        },
-        "audio0": {
-          "kind": "audio",
-          "index": 34
-        },
-        "audio1": {
-          "kind": "audio",
-          "index": 35
-        },
-        "audio2": {
-          "kind": "audio",
-          "index": 36
-        },
-        "audio3": {
-          "kind": "audio",
-          "index": 37
-        },
-        "time": {
-          "kind": "control",
-          "format": "duration",
-          "type": "log",
-          "min": 0.0001,
-          "max": 1,
-          "value": 0.07596399999999999,
-          "index": 38
-        }
-      },
-      "state": {
-        "waveform": {
-          "kind": "waveform",
-          "index": 39
-        }
-      },
-      "x": 55,
-      "y": 24,
-      "outputs": {},
-      "id": "Oscilloscope-0",
-      "dims": {
-        "width": {
-          "min": 2,
-          "max": 20,
-          "default": 5
-        },
-        "height": {
-          "min": 2,
-          "max": 12,
-          "default": 3
-        }
-      }
+      "width": 7
     },
     "Filter-0": {
       "type": "Filter",
@@ -420,7 +362,7 @@
       "inputs": {
         "audio": {
           "kind": "audio",
-          "index": 40
+          "index": 33
         },
         "freq": {
           "kind": "control",
@@ -430,8 +372,9 @@
           "default": 1000,
           "large": true,
           "format": "freq",
-          "value": 8627.864979,
-          "index": 41
+          "label": "Freq",
+          "value": 1575.944702,
+          "index": 34
         },
         "res": {
           "kind": "control",
@@ -439,8 +382,9 @@
           "min": 0.1,
           "max": 10,
           "default": 1,
-          "value": 1.9498449999999998,
-          "index": 42
+          "label": "Res",
+          "value": 0.17782799999999999,
+          "index": 35
         },
         "drive": {
           "kind": "control",
@@ -448,16 +392,18 @@
           "min": 0.1,
           "max": 50,
           "default": 1,
-          "value": 1,
-          "index": 43
+          "label": "Drive",
+          "value": 2.887352,
+          "index": 36
         },
         "gain": {
           "kind": "control",
           "min": -24,
           "max": 24,
           "default": 0,
-          "value": 8.879999999999999,
-          "index": 44
+          "label": "Gain",
+          "value": 0,
+          "index": 37
         },
         "type": {
           "kind": "enum",
@@ -481,8 +427,8 @@
             "bypass"
           ],
           "default": "lp12",
-          "value": "bell",
-          "index": 45
+          "value": "lp24",
+          "index": 38
         }
       },
       "outputs": {
@@ -490,10 +436,95 @@
           "kind": "audio"
         }
       },
-      "x": 51,
-      "y": 31,
+      "x": 47,
+      "y": 27,
       "state": {},
       "id": "Filter-0"
+    },
+    "Oscilloscope-0": {
+      "type": "Oscilloscope",
+      "sink": true,
+      "width": 7,
+      "height": 4,
+      "dims": {
+        "width": {
+          "min": 2,
+          "max": 20,
+          "default": 5
+        },
+        "height": {
+          "min": 2,
+          "max": 12,
+          "default": 3
+        }
+      },
+      "inputs": {
+        "trigger": {
+          "index": 39,
+          "value": "rising"
+        },
+        "input0": {
+          "index": 40
+        },
+        "input1": {
+          "index": 41
+        },
+        "input2": {
+          "index": 42
+        },
+        "input3": {
+          "index": 43
+        },
+        "trigtype": {
+          "kind": "enum",
+          "choices": [
+            "rising",
+            "falling",
+            "edge",
+            "free"
+          ],
+          "value": "falling",
+          "index": 44
+        },
+        "time": {
+          "kind": "control",
+          "format": "duration",
+          "type": "log",
+          "min": 0.0001,
+          "max": 8,
+          "default": 0.5,
+          "value": 0.005879,
+          "index": 45
+        },
+        "level": {
+          "kind": "control",
+          "min": -1,
+          "max": 1,
+          "default": 0,
+          "value": 0,
+          "index": 46
+        },
+        "pretrig": {
+          "kind": "control",
+          "format": "percent",
+          "type": "linear",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "value": 0,
+          "index": 47
+        }
+      },
+      "state": {
+        "waveform": {
+          "kind": "waveform",
+          "index": 48
+        }
+      },
+      "x": 47,
+      "y": 23,
+      "outputs": {},
+      "id": "Oscilloscope-0"
     },
     "Delay-0": {
       "type": "Delay",
@@ -502,7 +533,69 @@
       "inputs": {
         "audio": {
           "kind": "audio",
-          "index": 46
+          "index": 57
+        },
+        "delayL": {
+          "kind": "control",
+          "large": true,
+          "type": "log",
+          "min": 0,
+          "max": 8,
+          "default": 0,
+          "format": "duration",
+          "label": "Left Delay",
+          "value": 0,
+          "index": 58
+        },
+        "delayR": {
+          "kind": "control",
+          "large": true,
+          "type": "log",
+          "min": 0,
+          "max": 8,
+          "default": 0,
+          "format": "duration",
+          "label": "Right Delay",
+          "value": 0,
+          "index": 59
+        },
+        "feedback": {
+          "kind": "control",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "label": "Feedback",
+          "value": 0,
+          "index": 60
+        },
+        "pong": {
+          "kind": "control",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "label": "Pong",
+          "value": 0,
+          "index": 61
+        },
+        "smooth": {
+          "kind": "control",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "label": "Smooth",
+          "value": 0.5,
+          "index": 62
+        },
+        "damp": {
+          "kind": "control",
+          "type": "log",
+          "min": 200,
+          "max": 20000,
+          "default": 15000,
+          "format": "freq",
+          "label": "Damp",
+          "value": 15000,
+          "index": 63
         },
         "mode": {
           "kind": "enum",
@@ -513,64 +606,8 @@
             "linear"
           ],
           "default": "cubic",
-          "value": "lagrange",
-          "index": 47
-        },
-        "delayL": {
-          "kind": "control",
-          "large": true,
-          "type": "log",
-          "min": 0,
-          "max": 8,
-          "default": 0,
-          "format": "duration",
-          "value": 0.16322799999999998,
-          "index": 48
-        },
-        "delayR": {
-          "kind": "control",
-          "large": true,
-          "type": "log",
-          "min": 0,
-          "max": 8,
-          "default": 0,
-          "format": "duration",
-          "value": 1.142272,
-          "index": 49
-        },
-        "feedback": {
-          "kind": "control",
-          "min": 0,
-          "max": 1,
-          "default": 0,
-          "value": 0.32,
-          "index": 50
-        },
-        "pong": {
-          "kind": "control",
-          "min": 0,
-          "max": 1,
-          "default": 0,
-          "value": 0.8099999999999999,
-          "index": 51
-        },
-        "smooth": {
-          "kind": "control",
-          "min": 0,
-          "max": 1,
-          "default": 0.5,
-          "value": 0.5,
-          "index": 52
-        },
-        "damp": {
-          "kind": "control",
-          "type": "log",
-          "min": 200,
-          "max": 20000,
-          "default": 15000,
-          "format": "freq",
-          "value": 10377.464564,
-          "index": 53
+          "value": "cubic",
+          "index": 64
         }
       },
       "outputs": {
@@ -585,90 +622,5940 @@
     }
   },
   "connections": [
-    [
-      "midi1.freq",
-      "fshift1.freq"
-    ],
-    [
-      "midi1.freq",
-      "osc2.freq"
-    ],
-    [
-      "midi1.freq",
-      "fshift2.freq"
-    ],
-    [
-      "fshift1.freq",
-      "osc1.freq"
-    ],
-    [
-      "fshift2.freq",
-      "osc3.freq"
-    ],
-    [
-      "osc2.audio",
-      "mix1.audio"
-    ],
-    [
-      "osc3.audio",
-      "mix1.audio"
-    ],
-    [
-      "midi1.gate",
-      "env1.gate"
-    ],
-    [
-      "mix1.audio",
-      "env1.audio"
-    ],
-    [
-      "env1.audio",
-      "Filter-0.audio"
-    ],
-    [
-      "Delay-0.audio",
-      "spec1.audio"
-    ],
-    [
-      "Filter-0.audio",
-      "Delay-0.audio"
-    ],
-    [
-      "Delay-0.audio",
-      "sink1.audio"
-    ],
-    [
-      "Delay-0.audio",
-      "Oscilloscope-0.audio0"
-    ],
-    [
-      "osc1.audio",
-      "Oscilloscope-0.trigger"
-    ],
-    [
-      "osc1.audio",
-      "mix1.audio"
-    ],
-    [
-      "osc1.audio",
-      "mix1.audio0"
-    ],
-    [
-      "osc2.audio",
-      "mix1.audio1"
-    ],
-    [
-      "osc3.audio",
-      "mix1.audio2"
-    ],
-    [
-      "env1.env",
-      "Filter-0.freq"
-    ]
+    {
+      "srcID": "midi1",
+      "srcPort": "freq",
+      "dstID": "fshift1",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "midi1",
+      "srcPort": "freq",
+      "dstID": "fshift2",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "fshift1",
+      "srcPort": "freq",
+      "dstID": "osc1",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "midi1",
+      "srcPort": "freq",
+      "dstID": "osc2",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "fshift2",
+      "srcPort": "freq",
+      "dstID": "osc3",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "osc1",
+      "srcPort": "audio",
+      "dstID": "mix1",
+      "dstPort": "audio0"
+    },
+    {
+      "srcID": "osc2",
+      "srcPort": "audio",
+      "dstID": "mix1",
+      "dstPort": "audio1"
+    },
+    {
+      "srcID": "osc3",
+      "srcPort": "audio",
+      "dstID": "mix1",
+      "dstPort": "audio2"
+    },
+    {
+      "srcID": "mix1",
+      "srcPort": "audio",
+      "dstID": "env1",
+      "dstPort": "audio"
+    },
+    {
+      "srcID": "env1",
+      "srcPort": "audio",
+      "dstID": "Filter-0",
+      "dstPort": "audio"
+    },
+    {
+      "srcID": "midi1",
+      "srcPort": "gate",
+      "dstID": "env1",
+      "dstPort": "gate"
+    },
+    {
+      "srcID": "osc1",
+      "srcPort": "audio",
+      "dstID": "Oscilloscope-0",
+      "dstPort": "trigger"
+    },
+    {
+      "srcID": "osc1",
+      "srcPort": "audio",
+      "dstID": "Oscilloscope-0",
+      "dstPort": "input0"
+    },
+    {
+      "srcID": "Filter-0",
+      "srcPort": "audio",
+      "dstID": "Delay-0",
+      "dstPort": "audio"
+    },
+    {
+      "srcID": "Delay-0",
+      "srcPort": "audio",
+      "dstID": "sink1",
+      "dstPort": "audio"
+    },
+    {
+      "srcID": "Delay-0",
+      "srcPort": "audio",
+      "dstID": "Oscilloscope-0",
+      "dstPort": "input1"
+    },
+    {
+      "srcID": "Delay-0",
+      "srcPort": "audio",
+      "dstID": "spec1",
+      "dstPort": "audio"
+    }
   ],
   "settings": {
     "gridSize": 80,
     "snapToGrid": true,
     "theme": "dark"
+  },
+  "history": {
+    "undo": [
+      [
+        "del-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input1"
+        },
+        "env1.env->Oscilloscope-0.input1"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "Delay-0.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.153797,
+          "end": 0.039466
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.392074,
+          "end": 0.153797
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1,
+          "end": 0.392074
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input1"
+        },
+        "env1.env->Oscilloscope-0.input1"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Oscilloscope-0",
+          "config": {
+            "type": "Oscilloscope",
+            "sink": true,
+            "width": 6,
+            "height": 5,
+            "inputs": {
+              "trigger": {
+                "index": 33
+              },
+              "input0": {
+                "index": 34
+              },
+              "input1": {
+                "index": 35
+              },
+              "input2": {
+                "index": 36
+              },
+              "input3": {
+                "index": 37
+              },
+              "time": {
+                "kind": "control",
+                "format": "duration",
+                "type": "log",
+                "min": 0.0001,
+                "max": 1,
+                "value": 1,
+                "index": 38
+              }
+            },
+            "state": {
+              "waveform": {
+                "kind": "waveform",
+                "index": 39
+              }
+            },
+            "x": 55,
+            "y": 24,
+            "outputs": {},
+            "id": "Oscilloscope-0",
+            "dims": {
+              "width": {
+                "min": 2,
+                "max": 20,
+                "default": 5
+              },
+              "height": {
+                "min": 2,
+                "max": 12,
+                "default": 3
+              }
+            }
+          }
+        },
+        "Oscilloscope"
+      ],
+      [
+        "begin-block",
+        null,
+        null
+      ],
+      [
+        "del-comp",
+        "Oscilloscope-0",
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 5,
+          "height": 3,
+          "oldWidth": 6,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "release",
+          "start": 8,
+          "end": 0.081637
+        },
+        "env1.release"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "env1.env->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "release",
+          "start": 0.152245,
+          "end": 8
+        },
+        "env1.release"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 2.8800809999999997,
+          "end": 0
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 2.8800809999999997
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.5754249999999999,
+          "end": 10
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.868612,
+          "end": 1.5754249999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 2.617787,
+          "end": 1.868612
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 2.617787
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 9.111229,
+          "end": 10
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 9.111229
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.630837,
+          "end": 10
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.799335,
+          "end": 0.630837
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.293404,
+          "end": 0.799335
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "env1.env->Oscilloscope-0.input0"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "Filter-0.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 1.293404
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.55126,
+          "end": 10
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "release",
+          "start": 0,
+          "end": 0.152245
+        },
+        "env1.release"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.8686099999999999,
+          "end": 0.55126
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 1.8686099999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.868611,
+          "end": 10
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.350282,
+          "end": 1.868611
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.886189,
+          "end": 0.350282
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 10,
+          "end": 0.886189
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "Filter-0.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Oscilloscope-0",
+          "config": {
+            "type": "Oscilloscope",
+            "sink": true,
+            "width": 6,
+            "height": 5,
+            "dims": {
+              "width": {
+                "min": 2,
+                "max": 20,
+                "default": 5
+              },
+              "height": {
+                "min": 2,
+                "max": 12,
+                "default": 3
+              }
+            },
+            "inputs": {
+              "trigger": {
+                "index": 47
+              },
+              "input0": {
+                "index": 48
+              },
+              "input1": {
+                "index": 49
+              },
+              "input2": {
+                "index": 50
+              },
+              "input3": {
+                "index": 51
+              },
+              "time": {
+                "kind": "control",
+                "format": "duration",
+                "type": "log",
+                "min": 0.0001,
+                "max": 10,
+                "value": 10,
+                "index": 52
+              }
+            },
+            "state": {
+              "waveform": {
+                "kind": "waveform",
+                "index": 53
+              }
+            },
+            "x": 55,
+            "y": 24,
+            "outputs": {},
+            "id": "Oscilloscope-0"
+          }
+        },
+        "Oscilloscope"
+      ],
+      [
+        "begin-block",
+        null,
+        null
+      ],
+      [
+        "del-comp",
+        "Oscilloscope-0",
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 5,
+          "height": 3,
+          "oldWidth": 6,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "Filter-0.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 8,
+          "end": 0
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 7.636308,
+          "end": 8
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5,
+          "end": 7.636308
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.037857999999999996,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00132,
+          "end": 0.037857999999999996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "attack",
+          "start": 0,
+          "end": 0.2
+        },
+        "env1.attack"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003231,
+          "end": 0.00132
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.11158399999999999,
+          "end": 0.003231
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.086771,
+          "end": 0.11158399999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.370066,
+          "end": 0.086771
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "attack",
+          "start": 0.056423999999999995,
+          "end": 0
+        },
+        "env1.attack"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "env1",
+          "srcPort": "env",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "env1.env->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "Filter-0.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.011328999999999999,
+          "end": 0.370066
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.020208,
+          "end": 0.011328999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00132,
+          "end": 0.020208
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.024964,
+          "end": 0.00132
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.005186,
+          "end": 0.024964
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.005186
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003908,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.018706999999999998,
+          "end": 0.003908
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.005879,
+          "end": 0.018706999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 0.005879
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.007896,
+          "end": 0.00996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.016444,
+          "end": 0.007896
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5,
+          "end": 0.016444
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.155862,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.020208,
+          "end": 0.155862
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.007186,
+          "end": 0.020208
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.007186
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.021023,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.023393,
+          "end": 0.021023
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.023393
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003908,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.003908
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.030837,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.030837
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.021023,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.021023
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.018706999999999998,
+          "end": 0.00996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 0.018706999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.441025,
+          "end": 0.018706999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.219518,
+          "end": 0.441025
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.080523,
+          "end": 0.219518
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.07685299999999999,
+          "end": 0.080523
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.025817,
+          "end": 0.07685299999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.025817
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.005879,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.005879
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.005879,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.005879
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.007896,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.007896
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.007896,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.113135,
+          "end": 0.007896
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.018706999999999998,
+          "end": 0.113135
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.193102,
+          "end": 0.018706999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.193102
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 7.460648,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 7.460648
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.012072,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.012072
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.012072,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.012072
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 2.595067,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 2.595067
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.012072,
+          "end": 0.00996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.030837999999999997,
+          "end": 0.012072
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.030837999999999997
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.016444,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.016444
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.012072,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.080524,
+          "end": 0.012072
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.13183699999999998,
+          "end": 0.080524
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.13183699999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.001982,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 6,
+          "height": 5,
+          "oldWidth": 10,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 49,
+            "startY": 20,
+            "endX": 55,
+            "endY": 24
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 10,
+          "height": 5,
+          "oldWidth": 12,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 53,
+            "startY": 20,
+            "endX": 49,
+            "endY": 20
+          }
+        },
+        null
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.030837,
+          "end": 0.001982
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.012071,
+          "end": 0.030837
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.036094,
+          "end": 0.012071
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003908,
+          "end": 0.036094
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.25
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 1,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Oscilloscope-0",
+          "config": {
+            "type": "Oscilloscope",
+            "sink": true,
+            "width": 12,
+            "height": 6,
+            "dims": {
+              "width": {
+                "min": 2,
+                "max": 20,
+                "default": 5
+              },
+              "height": {
+                "min": 2,
+                "max": 12,
+                "default": 3
+              }
+            },
+            "inputs": {
+              "trigger": {
+                "index": 47
+              },
+              "input0": {
+                "index": 48
+              },
+              "input1": {
+                "index": 49
+              },
+              "input2": {
+                "index": 50
+              },
+              "input3": {
+                "index": 51
+              },
+              "time": {
+                "kind": "control",
+                "format": "duration",
+                "type": "log",
+                "min": 0.0001,
+                "max": 8,
+                "default": 0.5,
+                "value": 0.003908,
+                "index": 52
+              },
+              "pretrig": {
+                "kind": "control",
+                "format": "percent",
+                "type": "linear",
+                "min": 0,
+                "max": 1,
+                "default": 0.25,
+                "value": 1,
+                "index": 53
+              }
+            },
+            "state": {
+              "waveform": {
+                "kind": "waveform",
+                "index": 54
+              }
+            },
+            "x": 53,
+            "y": 20,
+            "outputs": {},
+            "id": "Oscilloscope-0"
+          }
+        },
+        "Oscilloscope"
+      ],
+      [
+        "begin-block",
+        null,
+        null
+      ],
+      [
+        "del-comp",
+        "Oscilloscope-0",
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 5,
+          "height": 3,
+          "oldWidth": 12,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 53,
+            "startY": 21,
+            "endX": 54,
+            "endY": 21
+          }
+        },
+        null
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.020208,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.5499999999999999,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.013472,
+          "end": 0.020208
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": -0.62,
+          "end": 0.5499999999999999
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.42,
+          "end": -0.62
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.42
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Oscilloscope-0",
+          "config": {
+            "type": "Oscilloscope",
+            "sink": true,
+            "width": 12,
+            "height": 6,
+            "dims": {
+              "width": {
+                "min": 2,
+                "max": 20,
+                "default": 5
+              },
+              "height": {
+                "min": 2,
+                "max": 12,
+                "default": 3
+              }
+            },
+            "inputs": {
+              "trigger": {
+                "index": 47
+              },
+              "input0": {
+                "index": 48
+              },
+              "input1": {
+                "index": 49
+              },
+              "input2": {
+                "index": 50
+              },
+              "input3": {
+                "index": 51
+              },
+              "time": {
+                "kind": "control",
+                "format": "duration",
+                "type": "log",
+                "min": 0.0001,
+                "max": 8,
+                "default": 0.5,
+                "value": 0.013472,
+                "index": 52
+              },
+              "pretrig": {
+                "kind": "control",
+                "format": "percent",
+                "type": "linear",
+                "min": -1,
+                "max": 1,
+                "default": 0,
+                "value": 0,
+                "index": 53
+              }
+            },
+            "state": {
+              "waveform": {
+                "kind": "waveform",
+                "index": 54
+              }
+            },
+            "x": 53,
+            "y": 21,
+            "outputs": {},
+            "id": "Oscilloscope-0"
+          }
+        },
+        "Oscilloscope"
+      ],
+      [
+        "begin-block",
+        null,
+        null
+      ],
+      [
+        "del-comp",
+        "Oscilloscope-0",
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 5,
+          "height": 3,
+          "oldWidth": 10,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 10,
+          "height": 6,
+          "oldWidth": 12,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "trigger"
+        },
+        "osc1.audio->Oscilloscope-0.trigger"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.015666,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.009234,
+          "end": 0.015666
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.16999999999999998,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.037857999999999996,
+          "end": 0.009234
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5,
+          "end": 0.037857999999999996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.16999999999999998
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.979719,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 4.9770389999999995,
+          "end": 1.979719
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.1325619999999998,
+          "end": 4.9770389999999995
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.285694,
+          "end": 1.1325619999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.032521999999999995,
+          "end": 0.285694
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.032521999999999995
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.152343,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.08499999999999999,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.033436,
+          "end": 0.152343
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.08499999999999999
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.005,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.02,
+          "end": 0.005
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.034999999999999996,
+          "end": 0.02
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.028298999999999998,
+          "end": 0.033436
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.315,
+          "end": 0.034999999999999996
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.22,
+          "end": 0.315
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.41,
+          "end": 0.22
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.59,
+          "end": 0.41
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.49,
+          "end": 0.59
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.375,
+          "end": 0.49
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.27999999999999997,
+          "end": 0.375
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.355,
+          "end": 0.27999999999999997
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.46499999999999997,
+          "end": 0.355
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.43,
+          "end": 0.46499999999999997
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.27499999999999997,
+          "end": 0.43
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.35,
+          "end": 0.27499999999999997
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.215,
+          "end": 0.35
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.44,
+          "end": 0.215
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.39999999999999997,
+          "end": 0.44
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.35,
+          "end": 0.39999999999999997
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.745,
+          "end": 0.35
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.62,
+          "end": 0.745
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.007896,
+          "end": 0.028298999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.49,
+          "end": 0.62
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.5399999999999999,
+          "end": 0.49
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 0.007896
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.265,
+          "end": 0.5399999999999999
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.44,
+          "end": 0.265
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003908,
+          "end": 0.00996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.44
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.02,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.02
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.305,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.305
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.016444,
+          "end": 0.003908
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5,
+          "end": 0.016444
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.009234,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 54,
+            "startY": 27,
+            "endX": 55,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 52,
+            "startY": 21,
+            "endX": 53,
+            "endY": 21
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 12,
+          "height": 6,
+          "oldWidth": 8,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.13499999999999998,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 8,
+          "height": 5,
+          "oldWidth": 9,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 9,
+          "height": 6,
+          "oldWidth": 12,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 12,
+          "height": 6,
+          "oldWidth": 13,
+          "oldHeight": 6
+        },
+        "Oscilloscope"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.032521999999999995,
+          "end": 0.009234
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 13,
+          "height": 6,
+          "oldWidth": 12,
+          "oldHeight": 4
+        },
+        "Oscilloscope"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.020208,
+          "end": 0.032521999999999995
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.125,
+          "end": 0.13499999999999998
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.09,
+          "end": 0.125
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.013472,
+          "end": 0.020208
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.024964,
+          "end": 0.013472
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 12,
+          "height": 4,
+          "oldWidth": 7,
+          "oldHeight": 4
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 54,
+            "startY": 22,
+            "endX": 52,
+            "endY": 21
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 7,
+          "height": 4,
+          "oldWidth": 8,
+          "oldHeight": 5
+        },
+        "Oscilloscope"
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "spec1",
+          "width": 6,
+          "height": 5,
+          "oldWidth": 8,
+          "oldHeight": 5
+        },
+        "FFTAnalyzer"
+      ],
+      [
+        "mov-comps",
+        {
+          "Delay-0": {
+            "startX": 49,
+            "startY": 27,
+            "endX": 50,
+            "endY": 27
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "sink1": {
+            "startX": 52,
+            "startY": 29,
+            "endX": 53,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "sink1": {
+            "startX": 53,
+            "startY": 29,
+            "endX": 52,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Delay-0": {
+            "startX": 48,
+            "startY": 27,
+            "endX": 49,
+            "endY": 27
+          }
+        },
+        null
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input1"
+        },
+        "Delay-0.audio->Oscilloscope-0.input1"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.061839,
+          "end": 0.024964
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 1.48228,
+          "end": 0.061839
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.3,
+          "end": 0.09
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5415289999999999,
+          "end": 1.48228
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.261237,
+          "end": 0.5415289999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.17868399999999998,
+          "end": 0.261237
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "square",
+          "end": "saw"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "sine",
+          "end": "saw"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc3.type"
+      ],
+      [
+        "mov-comps",
+        {
+          "Filter-0": {
+            "startX": 50,
+            "startY": 31,
+            "endX": 51,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "attack",
+          "start": 0,
+          "end": 0.056423999999999995
+        },
+        "env1.attack"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "sustain",
+          "start": 0,
+          "end": 0.7
+        },
+        "env1.sustain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "decay",
+          "start": 0.44708299999999995,
+          "end": 0.7
+        },
+        "env1.decay"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "attack",
+          "start": 0.047264,
+          "end": 0
+        },
+        "env1.attack"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "decay",
+          "start": 0.615088,
+          "end": 0.44708299999999995
+        },
+        "env1.decay"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "release",
+          "start": 0.05962,
+          "end": 0
+        },
+        "env1.release"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc1",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input0"
+        },
+        "osc1.audio->Oscilloscope-0.input0"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.011328,
+          "end": 0.17868399999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "psine",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "esaw",
+          "end": "psine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "esaw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "esaw",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "esaw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.022557999999999998,
+          "end": 0.011328
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.3
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.020207,
+          "end": 0.022557999999999998
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "psine",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "esaw",
+          "end": "psine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.0071849999999999995,
+          "end": 0.020207
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "psine",
+          "end": "triangle"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "esaw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "psine",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "esaw",
+          "end": "psine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "esaw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.013470999999999999,
+          "end": 0.0071849999999999995
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.125,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.39499999999999996,
+          "end": 0.125
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 1,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.013470999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.39499999999999996
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.69,
+          "end": 1
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.88,
+          "end": 0.69
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00996,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.09999999999999999,
+          "end": 0.88
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": 0.09999999999999999
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.005,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.005
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.19999999999999998,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.21,
+          "end": 0.19999999999999998
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": 0.21
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.145,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.00996
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.5,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.003231,
+          "end": 0.5
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.15,
+          "end": 0.145
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.15
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.015667,
+          "end": 0.003231
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.013472999999999999,
+          "end": 0.015667
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.015667,
+          "end": 0.013472999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.3,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.285,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.04,
+          "end": -0.3
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.44,
+          "end": 0.285
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.38999999999999996,
+          "end": 0.04
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.00009999999999999999,
+          "end": 0.015667
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.13,
+          "end": 0.38999999999999996
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.37,
+          "end": 0.44
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.37
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "time",
+          "start": 0.005879,
+          "end": 0.00009999999999999999
+        },
+        "Oscilloscope-0.time"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.255,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.27999999999999997,
+          "end": -0.13
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": -0.27999999999999997
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "free",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "edge",
+          "end": "free"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "edge"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.37,
+          "end": 0.255
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.13,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.32999999999999996,
+          "end": 0.13
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "edge",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.5499999999999999,
+          "end": -0.32999999999999996
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.37
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0.265,
+          "end": 0
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": -0.5499999999999999
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "edge"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "free",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "square",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "free"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "free",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "edge",
+          "end": "free"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "edge"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "edge",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "square"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "edge"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 1,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "pretrig",
+          "start": 0,
+          "end": 0.265
+        },
+        "Oscilloscope-0.pretrig"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.98,
+          "end": 1
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 1,
+          "end": 0.98
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "esaw",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "esaw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0.33999999999999997,
+          "end": 1
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.25,
+          "end": 0.33999999999999997
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.22999999999999998,
+          "end": -0.25
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.21,
+          "end": -0.22999999999999998
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": -0.21
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -1,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.99,
+          "end": -1
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": -0.99
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.19,
+          "end": 0
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": -0.18,
+          "end": -0.19
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "level",
+          "start": 0,
+          "end": -0.18
+        },
+        "Oscilloscope-0.level"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc2",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input2"
+        },
+        "osc2.audio->Oscilloscope-0.input2"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "osc3",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "osc3.audio->Oscilloscope-0.input3"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "square",
+          "end": "psine"
+        },
+        "osc3.type"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc3",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "osc3.audio->Oscilloscope-0.input3"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "osc2",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input2"
+        },
+        "osc2.audio->Oscilloscope-0.input2"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "sustain",
+          "start": 0.175,
+          "end": 0
+        },
+        "env1.sustain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "env1",
+          "port": "sustain",
+          "start": 0.385,
+          "end": 0.175
+        },
+        "env1.sustain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0.64,
+          "end": 0.16499999999999998
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 8833.068861,
+          "end": 8627.864979
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 4659.462801,
+          "end": 8833.068861
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "lp24",
+          "end": "bell"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 6815.961891999999,
+          "end": 4659.462801
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0,
+          "end": 8.879999999999999
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 5.6234139999999995,
+          "end": 1.9498449999999998
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 5774.258621999999,
+          "end": 6815.961891999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2735.342083,
+          "end": 5774.258621999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 927.255218,
+          "end": 2735.342083
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2478.663599,
+          "end": 927.255218
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "sine",
+          "end": "square"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 20000,
+          "end": 2478.663599
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 2135.3645819999997,
+          "end": 20000
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 5638.681762,
+          "end": 2135.3645819999997
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "square",
+          "end": "sine"
+        },
+        "osc3.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 486.46462699999995,
+          "end": 5638.681762
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 2924.7669,
+          "end": 10619.186765999999
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 968.4813439999999,
+          "end": 2924.7669
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 597.160756,
+          "end": 968.4813439999999
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 343.63014799999996,
+          "end": 597.160756
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 20000,
+          "end": 486.46462699999995
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1701.65868,
+          "end": 20000
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 1.009263,
+          "end": 1.142272
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.47,
+          "end": 0.5
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.35,
+          "end": 0.47
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0.21942199999999998,
+          "end": 1.009263
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.27999999999999997,
+          "end": 0.35
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.7949999999999999,
+          "end": 0.27999999999999997
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0.212588,
+          "end": 0.21942199999999998
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 1,
+          "end": 0.7949999999999999
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 0.305963,
+          "end": 0.212588
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.24,
+          "end": 1
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "start": 1.0606339999999999,
+          "end": 0.305963
+        },
+        "Delay-0.delayR"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.49,
+          "end": 0.24
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1384.789636,
+          "end": 1701.65868
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "notch",
+          "end": "lp24"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 8231.363924,
+          "end": 1384.789636
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 16.56,
+          "end": 0
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 640.349288,
+          "end": 8231.363924
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0.48,
+          "end": 16.56
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "bell",
+          "end": "notch"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 4659.462801,
+          "end": 640.349288
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "drive",
+          "start": 3.12275,
+          "end": 1
+        },
+        "Filter-0.drive"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 806.6445269999999,
+          "end": 4659.462801
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "drive",
+          "start": 2.964018,
+          "end": 3.12275
+        },
+        "Filter-0.drive"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "drive",
+          "start": 1,
+          "end": 2.964018
+        },
+        "Filter-0.drive"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 1,
+          "end": 5.6234139999999995
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 4659.462802999999,
+          "end": 806.6445269999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 12,
+          "end": 0.48
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 762.156377,
+          "end": 4659.462802999999
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "notch",
+          "end": "bell"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 953.088857,
+          "end": 762.156377
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 24,
+          "end": 12
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1421.28062,
+          "end": 953.088857
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 15.84,
+          "end": 24
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "ls",
+          "end": "notch"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 517.959826,
+          "end": 1421.28062
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 15.36,
+          "end": 15.84
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "hs",
+          "end": "ls"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 12.479999999999999,
+          "end": 15.36
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1883.3731309999998,
+          "end": 517.959826
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "hp24",
+          "end": "hs"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 3490.669008,
+          "end": 1883.3731309999998
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "drive",
+          "start": 2.887352,
+          "end": 1
+        },
+        "Filter-0.drive"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1883.3731309999998,
+          "end": 3490.669008
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0,
+          "end": 12.479999999999999
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 2.041738,
+          "end": 1
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 1.9054609999999998,
+          "end": 2.041738
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1458.621588,
+          "end": 1883.3731309999998
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "ls",
+          "end": "hp24"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1701.658681,
+          "end": 1458.621588
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayL",
+          "start": 0.141755,
+          "end": 0.16322799999999998
+        },
+        "Delay-0.delayL"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 1137.8663629999999,
+          "end": 343.63014799999996
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 1061.918677,
+          "end": 1137.8663629999999
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5599999999999999,
+          "end": 0.49
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 863.159906,
+          "end": 1061.918677
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "smooth",
+          "start": 0.5,
+          "end": 0.5599999999999999
+        },
+        "Delay-0.smooth"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "pong",
+          "start": 0,
+          "end": 0.8099999999999999
+        },
+        "Delay-0.pong"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "pong",
+          "start": 1,
+          "end": 0
+        },
+        "Delay-0.pong"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 1,
+          "end": 0.64
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1091.56846,
+          "end": 1701.658681
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "type",
+          "start": "lp24",
+          "end": "ls"
+        },
+        "Filter-0.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 400.231813,
+          "end": 1091.56846
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "damp",
+          "start": 200,
+          "end": 863.159906
+        },
+        "Delay-0.damp"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1883.373132,
+          "end": 400.231813
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "res",
+          "start": 0.17782799999999999,
+          "end": 1.9054609999999998
+        },
+        "Filter-0.res"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 3167.529944,
+          "end": 1883.373132
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "start": 1575.944702,
+          "end": 3167.529944
+        },
+        "Filter-0.freq"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 2.88,
+          "end": 0
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "gain",
+          "start": 0,
+          "end": 2.88
+        },
+        "Filter-0.gain"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "feedback",
+          "start": 0,
+          "end": 1
+        },
+        "Delay-0.feedback"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 44,
+            "startY": 31,
+            "endX": 45,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 45,
+            "startY": 31,
+            "endX": 44,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 44,
+            "startY": 31,
+            "endX": 45,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "rising",
+          "end": "falling"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Oscilloscope-0",
+          "port": "trigtype",
+          "start": "falling",
+          "end": "rising"
+        },
+        "Oscilloscope-0.trigtype"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "triangle"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "sine",
+          "end": "saw"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "triangle",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "mov-comps",
+        {
+          "fshift2": {
+            "startX": 40,
+            "startY": 33,
+            "endX": 39,
+            "endY": 33
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "fshift1": {
+            "startX": 40,
+            "startY": 29,
+            "endX": 39,
+            "endY": 30
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "midi1": {
+            "startX": 39,
+            "startY": 31,
+            "endX": 37,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "osc3": {
+            "startX": 40,
+            "startY": 29,
+            "endX": 41,
+            "endY": 33
+          },
+          "midi1": {
+            "startX": 38,
+            "startY": 27,
+            "endX": 39,
+            "endY": 31
+          },
+          "fshift1": {
+            "startX": 39,
+            "startY": 25,
+            "endX": 40,
+            "endY": 29
+          },
+          "fshift2": {
+            "startX": 39,
+            "startY": 29,
+            "endX": 40,
+            "endY": 33
+          },
+          "osc1": {
+            "startX": 40,
+            "startY": 25,
+            "endX": 41,
+            "endY": 29
+          },
+          "osc2": {
+            "startX": 40,
+            "startY": 27,
+            "endX": 41,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "mix1": {
+            "startX": 43,
+            "startY": 27,
+            "endX": 44,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "env1": {
+            "startX": 44,
+            "startY": 27,
+            "endX": 47,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Delay-0": {
+            "startX": 49,
+            "startY": 25,
+            "endX": 48,
+            "endY": 27
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Filter-0": {
+            "startX": 47,
+            "startY": 27,
+            "endX": 50,
+            "endY": 31
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Delay-0": {
+            "startX": 50,
+            "startY": 27,
+            "endX": 49,
+            "endY": 25
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 46,
+            "startY": 22,
+            "endX": 54,
+            "endY": 22
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 45,
+            "startY": 29,
+            "endX": 54,
+            "endY": 27
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "sink1": {
+            "startX": 54,
+            "startY": 27,
+            "endX": 53,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 46,
+            "startY": 29,
+            "endX": 45,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "Oscilloscope-0",
+          "width": 8,
+          "height": 5,
+          "oldWidth": 7,
+          "oldHeight": 4
+        },
+        "Oscilloscope"
+      ],
+      [
+        "mov-comps",
+        {
+          "Oscilloscope-0": {
+            "startX": 47,
+            "startY": 23,
+            "endX": 46,
+            "endY": 22
+          }
+        },
+        null
+      ],
+      [
+        "rsz-comp",
+        {
+          "id": "spec1",
+          "width": 8,
+          "height": 5,
+          "oldWidth": 7,
+          "oldHeight": 4
+        },
+        "FFTAnalyzer"
+      ],
+      [
+        "mov-comps",
+        {
+          "spec1": {
+            "startX": 47,
+            "startY": 29,
+            "endX": 46,
+            "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Delay-0",
+          "dstPort": "audio"
+        },
+        "Filter-0.audio->Delay-0.audio"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "spec1",
+          "dstPort": "audio"
+        },
+        "Delay-0.audio->spec1.audio"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "sink1",
+          "dstPort": "audio"
+        },
+        "Delay-0.audio->sink1.audio"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input1"
+        },
+        "Delay-0.audio->Oscilloscope-0.input1"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Delay-0",
+          "config": {
+            "type": "Delay",
+            "width": 4,
+            "height": 2,
+            "inputs": {
+              "audio": {
+                "kind": "audio",
+                "index": 39
+              },
+              "delayL": {
+                "kind": "control",
+                "large": true,
+                "type": "log",
+                "min": 0,
+                "max": 8,
+                "default": 0,
+                "format": "duration",
+                "label": "Left Delay",
+                "value": 0.141755,
+                "index": 40
+              },
+              "delayR": {
+                "kind": "control",
+                "large": true,
+                "type": "log",
+                "min": 0,
+                "max": 8,
+                "default": 0,
+                "format": "duration",
+                "label": "Right Delay",
+                "value": 1.0606339999999999,
+                "index": 41
+              },
+              "feedback": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0,
+                "label": "Feedback",
+                "value": 0,
+                "index": 42
+              },
+              "pong": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0,
+                "label": "Pong",
+                "value": 1,
+                "index": 43
+              },
+              "smooth": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0.5,
+                "label": "Smoothing",
+                "value": 0.5,
+                "index": 44
+              },
+              "damp": {
+                "kind": "control",
+                "type": "log",
+                "min": 200,
+                "max": 20000,
+                "default": 15000,
+                "format": "freq",
+                "label": "Dampening",
+                "value": 200,
+                "index": 45
+              },
+              "mode": {
+                "kind": "enum",
+                "choices": [
+                  "cubic",
+                  "lagrange",
+                  "allpass",
+                  "linear"
+                ],
+                "default": "cubic",
+                "value": "lagrange",
+                "index": 46
+              }
+            },
+            "outputs": {
+              "audio": {
+                "kind": "audio"
+              }
+            },
+            "x": 50,
+            "y": 27,
+            "state": {},
+            "id": "Delay-0"
+          }
+        },
+        "Delay"
+      ],
+      [
+        "begin-block",
+        null,
+        null
+      ],
+      [
+        "del-comp",
+        "Delay-0",
+        "Delay"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "Delay-0",
+          "config": {
+            "type": "Delay",
+            "width": 4,
+            "height": 2,
+            "inputs": {
+              "audio": {
+                "kind": "audio",
+                "index": 49
+              },
+              "delayL": {
+                "kind": "control",
+                "large": true,
+                "type": "log",
+                "min": 0,
+                "max": 8,
+                "default": 0,
+                "format": "duration",
+                "label": "Left Delay",
+                "value": 0,
+                "index": 50
+              },
+              "delayR": {
+                "kind": "control",
+                "large": true,
+                "type": "log",
+                "min": 0,
+                "max": 8,
+                "default": 0,
+                "format": "duration",
+                "label": "Right Delay",
+                "value": 0,
+                "index": 51
+              },
+              "feedback": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0,
+                "label": "Feedback",
+                "value": 0,
+                "index": 52
+              },
+              "pong": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0,
+                "label": "Pong",
+                "value": 0,
+                "index": 53
+              },
+              "smooth": {
+                "kind": "control",
+                "min": 0,
+                "max": 1,
+                "default": 0.5,
+                "label": "Smooth",
+                "value": 0.5,
+                "index": 54
+              },
+              "damp": {
+                "kind": "control",
+                "type": "log",
+                "min": 200,
+                "max": 20000,
+                "default": 15000,
+                "format": "freq",
+                "label": "Dampen",
+                "value": 15000,
+                "index": 55
+              },
+              "mode": {
+                "kind": "enum",
+                "choices": [
+                  "cubic",
+                  "lagrange",
+                  "allpass",
+                  "linear"
+                ],
+                "default": "cubic",
+                "value": "cubic",
+                "index": 56
+              }
+            },
+            "outputs": {
+              "audio": {
+                "kind": "audio"
+              }
+            },
+            "x": 50,
+            "y": 27,
+            "state": {},
+            "id": "Delay-0"
+          }
+        },
+        "Delay"
+      ],
+      [
+        "del-comp",
+        "Delay-0",
+        "Delay"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Filter-0",
+          "srcPort": "audio",
+          "dstID": "Delay-0",
+          "dstPort": "audio"
+        },
+        "Filter-0.audio->Delay-0.audio"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "sink1",
+          "dstPort": "audio"
+        },
+        "Delay-0.audio->sink1.audio"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input1"
+        },
+        "Delay-0.audio->Oscilloscope-0.input1"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "Delay-0",
+          "srcPort": "audio",
+          "dstID": "spec1",
+          "dstPort": "audio"
+        },
+        "Delay-0.audio->spec1.audio"
+      ]
+    ],
+    "redo": []
   }
 }

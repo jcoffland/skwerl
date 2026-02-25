@@ -1,4 +1,7 @@
 <script>
+import Canvas from './Canvas.js'
+
+
 export default {
   name: 'WaveformPlot',
 
@@ -33,13 +36,13 @@ export default {
 
 
     draw() {
-      const canvas = this.$refs.canvas
-      const ctx    = canvas.getContext('2d')
+      const canvas = new Canvas(this.$refs.canvas)
+      const ctx  = canvas.ctx
+      const w    = canvas.w
+      const h    = canvas.h
 
-      const w = canvas.width  = canvas.clientWidth
-      const h = canvas.height = canvas.clientHeight
-
-      ctx.clearRect(0, 0, w, h)
+      canvas.clear()
+      canvas.drawGrid(7, 7)
 
       // grid
       ctx.strokeStyle = '#1a1a1a'
