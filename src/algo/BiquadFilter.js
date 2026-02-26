@@ -25,12 +25,6 @@ export default class BiquadFilter {
       this.gain  = gain[0]
     }
 
-    if (mode == 'bypass') {
-      for (let ch = 0; ch < this.chs; ch++)
-        output[ch].set(input[ch])
-      return
-    }
-
     let a0, a1, a2, b0, b1, b2, alpha, x
     const osRate    = rate * 2
     const isOnePole = poles & 1

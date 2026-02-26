@@ -1,6 +1,5 @@
 export default class Oscilloscope {
   constructor() {
-    this.trigtype  = 'rising'
     this.channels  = 4
     this.size      = 1024
     this.osSize    = this.size * 4
@@ -14,57 +13,51 @@ export default class Oscilloscope {
   }
 
 
-  get config() {
+  static get config() {
     return {
       sink:   true,
       width:  5,
       height: 3,
-      dims: {
-        width:  {min: 2, max: 20, default: 5},
-        height: {min: 2, max: 12, default: 3},
-      },
+      resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
       inputs: {
-        trigger: {},
-        input0:  {},
-        input1:  {},
-        input2:  {},
-        input3:  {},
+        trigger: {type: 'signal'},
+        input0:  {type: 'signal'},
+        input1:  {type: 'signal'},
+        input2:  {type: 'signal'},
+        input3:  {type: 'signal'},
         trigtype: {
-          kind:    'enum',
+          type:    'enum',
           choices: ['rising', 'falling', 'edge', 'free'],
         },
         time: {
-          kind:    'control',
+          ui:      'knob',
           format:  'duration',
-          type:    'log',
+          scale:   'log',
           min:     0.0001,
           max:     8,
           default: 0.5,
         },
         level: {
-          kind:    'control',
+          ui:      'knob',
           min:     -1,
           max:     1,
           default: 0,
         },
         pretrig: {
-          kind:    'control',
+          ui:      'knob',
           format:  'percent',
-          type:    'linear',
+          scale:   'linear',
           min:     0,
           max:     1,
           default: 0,
         }
       },
-      state: {waveform: {kind: 'waveform'}}
+      state: {waveform: {ui: 'waveform'}}
     }
   }
 
 
-  update(config, ctx) {
-    this.trigtype = config.inputs.trigtype.value
-    ctx.update(config.state.waveform.index, this.outbuf)
-  }
+  update(config, ctx) {ctx.update(config.state.waveform.index, this.outbuf)}
 
 
   // Linear interpolation from osBuf at fractional unwrapped position
@@ -111,10 +104,10 @@ export default class Oscilloscope {
   }
 
 
-  _trigger(trigger, level) {
+  _trigger(type, trigger, level) {
     if (this.last == undefined) return false
 
-    switch (this.trigtype) {
+    switch (type) {
     case 'rising':  return this.last <= level && level < trigger
     case 'falling': return level <= this.last && trigger < level
     case 'edge':    return (this.last <= level && level < trigger) ||
@@ -125,8 +118,11 @@ export default class Oscilloscope {
 
 
   process(inputs, outputs, ctx) {
-    const trigger = inputs.trigger
-    const level   = inputs.level
+    // Only look at the first voice
+    const type    = inputs.trigtype
+    const trigger = inputs.trigger[0]
+    const level   = inputs.level[0]
+    const pretrig = inputs.pretrig[0]
 
     for (let i = 0; i < 128; i++) {
       const time    = Math.max(0.0001, inputs.time[0])
@@ -138,14 +134,15 @@ export default class Oscilloscope {
 
       // Always write into the circular oversample buffer
       for (let c = 0; c < this.channels; c++)
-        this.osBuf[c * this.osSize + this.osIndex] = inputs[`input${c}`][i]
+        this.osBuf[c * this.osSize + this.osIndex] = inputs[`input${c}`][0][i]
 
       // Rising-edge trigger: arm a new capture
       if (this.countdown <= 0) {
-        if (this.trigtype == 'free') this.countdown = this.size
-        else if (this._trigger(trigger[i], level[i])) {
-          const deltaT    = (level[i] - this.last) / (trigger[i] - this.last)
-          const prePixels = Math.floor(this.size * Math.min(0.9999, Math.max(0, inputs.pretrig[0])))
+        if (type == 'free') this.countdown = this.size
+        else if (this._trigger(type, trigger[i], level)) {
+          const deltaT    = (level - this.last) / (trigger[i] - this.last)
+          const prePixels = Math.floor(
+            this.size * Math.min(0.9999, Math.max(0, pretrig)))
 
           this.spp       = spp
           // Trigger is at osIndex - (1 - deltaT)

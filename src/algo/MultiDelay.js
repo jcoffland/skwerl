@@ -89,7 +89,7 @@ export default class MultiDelay {
 
 
   process(inputs, outputs, delays, feedbacks, pongs = [], mode = 'cubic',
-      smooth = 0.5, damp = 15000, fbFX = true) {
+      smooth = 0.5, damp = 15000, fbFX = true, sat = 'softclip') {
     const mask = this.mask
     const wr   = this.wr
     let   sF   = Math.pow(10, -2 + (smooth * -3))
@@ -113,10 +113,14 @@ export default class MultiDelay {
           this.lpf[ch] += (fb - this.lpf[ch]) * dF
           fb = this.lpf[ch]
 
-          // Soft Clip (Saturation)
-          if (1 < fb) fb = 1
-          else if (fb < -1) fb = -1
-          else fb -= (fb * fb * fb) * 0.333
+          // Saturation
+          if (sat == 'softclip') {
+            fb = 1 < fb ? 1 : (fb < -1 ? -1 : fb)
+            fb -= (fb * fb * fb) * 0.333
+
+          } else if (sat == 'softsign') fb = fb / (1 + Math.abs(fb))
+          else if (sat == 'tanh')
+            fb *= (27 + fb * fb) / (27 + 9 * fb * fb) // approx
 
           // DC offset removal
           fb -= this.dc[ch]

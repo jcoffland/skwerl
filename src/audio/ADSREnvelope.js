@@ -1,19 +1,20 @@
 export default class ADSREnvelope {
-  constructor(config) {
-    this.stage    = 'idle'
-    this.level    = 0
-    this.lastGate = 0
+  constructor(ctx) {
+    this.state = new Array(ctx.voices)
+
+    for (let vo = 0; vo < ctx.voices; vo++)
+      this.state[vo] = {stage: 'idle', level: 0, lastGate: 0}
   }
 
 
-  get config() {
+  static get config() {
     return {
       inputs: {
-        audio:   {kind: 'audio'},
-        gate:    {},
+        audio:   {type: 'audio'},
+        gate:    {type: 'signal'},
         attack:  {
-          kind:     'control',
-          type:     'log',
+          ui:       'knob',
+          scale:    'log',
           label:    'A',
           min:      0.0,
           max:      8.0,
@@ -21,8 +22,8 @@ export default class ADSREnvelope {
           format:   'duration',
         },
         decay:   {
-          kind:     'control',
-          type:     'log',
+          ui:       'knob',
+          scale:    'log',
           label:    'D',
           min:      0.0,
           max:      8.0,
@@ -30,7 +31,7 @@ export default class ADSREnvelope {
           format:   'duration',
         },
         sustain:   {
-          kind:     'control',
+          ui:       'knob',
           label:    'S',
           min:      0.0,
           max:      1.0,
@@ -38,8 +39,8 @@ export default class ADSREnvelope {
           format:   'percent',
         },
         release:   {
-          kind:     'control',
-          type:     'log',
+          ui:       'knob',
+          scale:    'log',
           label:    'R',
           min:      0.0,
           max:      8.0,
@@ -49,7 +50,7 @@ export default class ADSREnvelope {
       },
 
       outputs: {
-        audio: {kind: 'audio'},
+        audio: {type: 'audio'},
         env:   {},
       }
     }
@@ -57,52 +58,55 @@ export default class ADSREnvelope {
 
 
   process(inputs, outputs, ctx) {
-    const attack  = Math.max(0.001, inputs.attack[0])
-    const decay   = Math.max(0.001, inputs.decay[0])
-    const sustain = Math.max(0, Math.min(1, inputs.sustain[0]))
-    const release = Math.max(0.001, inputs.release[0])
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      const state   = this.state[vo]
+      const attack  = Math.max(0.001, inputs.attack[vo])
+      const decay   = Math.max(0.001, inputs.decay[vo])
+      const sustain = Math.max(0, Math.min(1, inputs.sustain[vo]))
+      const release = Math.max(0.001, inputs.release[vo])
 
-    for (let i = 0; i < outputs.audio[0].length; i++) {
-      const gate = inputs.gate[i]
-      if (gate && !this.lastGate)      this.stage = 'attack'
-      else if (!gate && this.lastGate) this.stage = 'release'
-      this.lastGate = gate
+      for (let i = 0; i < 128; i++) {
+        const gate = inputs.gate[vo][i]
+        if (gate && !state.lastGate)      state.stage = 'attack'
+        else if (!gate && state.lastGate) state.stage = 'release'
+        state.lastGate = gate
 
-      switch (this.stage) {
-      case 'attack':
-        this.level += 1 / (attack * ctx.rate)
-        if (1 <= this.level) {
-          this.level = 1
-          this.stage = 'decay'
-        }
+        switch (state.stage) {
+        case 'attack':
+          state.level += 1 / (attack * ctx.rate)
+          if (1 <= state.level) {
+            state.level = 1
+            state.stage = 'decay'
+          }
+          break
+
+        case 'decay':
+          state.level -= (1 - sustain) / (decay * ctx.rate)
+          if (state.level <= sustain) {
+            state.level = sustain
+            state.stage = 'sustain'
+          }
         break
 
-      case 'decay':
-        this.level -= (1 - sustain) / (decay * ctx.rate)
-        if (this.level <= sustain) {
-          this.level = sustain
-          this.stage = 'sustain'
+        case 'sustain': state.level = sustain; break
+
+        case 'release':
+          state.level -= state.level / (release * ctx.rate)
+
+          if (state.level < 0.0001) {
+            state.level = 0
+            state.stage = 'idle'
+          }
+          break
+
+        default: state.level = 0
         }
-      break
 
-      case 'sustain': this.level = sustain; break
+        for (let ch = 0; ch < ctx.channels; ch++)
+          outputs.audio[vo][ch][i] = inputs.audio[vo][ch][i] * state.level
 
-      case 'release':
-        this.level -= this.level / (release * ctx.rate)
-
-        if (this.level < 0.0001) {
-          this.level = 0
-          this.stage = 'idle'
-        }
-        break
-
-      default: this.level = 0
+        outputs.env[vo][i] = state.level
       }
-
-      for (let ch = 0; ch < inputs.audio.length; ch++)
-        outputs.audio[ch][i] = inputs.audio[ch][i] * this.level
-
-      outputs.env[i] = this.level
     }
   }
 }

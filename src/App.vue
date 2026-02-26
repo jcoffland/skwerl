@@ -73,7 +73,7 @@ export default {
             const comp = this.graph.components[data.id]
             const spec = comp.inputs[data.port]
             let value  = data.end
-            if (spec.kind == 'enum') value = spec.choices.indexOf(value)
+            if (spec.type == 'enum') value = spec.choices.indexOf(value)
 
             this.engine.sendValue(spec.index, value)
             break

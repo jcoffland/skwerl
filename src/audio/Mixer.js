@@ -1,37 +1,41 @@
 export default class Mixer {
-  get config() {
+  static get config() {
     return {
       width:   1,
       height:  1,
       inputs:  {
-        audio0: {kind: 'audio'},
-        audio1: {kind: 'audio'},
-        audio2: {kind: 'audio'},
-        audio3: {kind: 'audio'},
+        audio0: {type: 'audio'},
+        audio1: {type: 'audio'},
+        audio2: {type: 'audio'},
+        audio3: {type: 'audio'},
       },
-      outputs: {audio: {kind: 'audio'}},
+      outputs: {audio: {type: 'audio'}},
     }
   }
 
 
   process(inputs, outputs, ctx) {
-    for (let ch = 0; ch < outputs.audio.length; ch++)
-      outputs.audio[ch].fill(0)
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      const output = outputs.audio[vo]
 
-    let count = 0
-    for (let i = 0; i < 4; i++) {
-      const input = inputs[`audio${i}`]
-      if (!input) continue
-      count++
+      for (let ch = 0; ch < ctx.channels; ch++)
+        output[ch].fill(0)
 
-      for (let ch = 0; ch < input.length; ch++)
-        for (let s = 0; s < input[ch].length; s++)
-          outputs.audio[ch][s] += input[ch][s]
+      let count = 0
+      for (let i = 0; i < 4; i++) {
+        const input = inputs[`audio${i}`]
+        if (!input.connected) continue
+        count++
+
+        for (let ch = 0; ch < ctx.channels; ch++)
+          for (let s = 0; s < 128; s++)
+            output[ch][s] += input[vo][ch][s]
+      }
+
+      if (1 < count)
+        for (let ch = 0; ch < ctx.channels; ch++)
+          for (let s = 0; s < 128; s++)
+            output[ch][s] /= count
     }
-
-    if (1 < count)
-      for (let ch = 0; ch < outputs.audio.length; ch++)
-        for (let s = 0; s < outputs.audio[ch].length; s++)
-          outputs.audio[ch][s] /= count
   }
 }

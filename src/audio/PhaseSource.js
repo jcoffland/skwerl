@@ -4,7 +4,7 @@ export default class PhaseSource {
   }
 
 
-  get config() {
+  static get config() {
     return {
       inputs:  {freq:  {}},
       outputs: {phase: {}},

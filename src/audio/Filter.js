@@ -2,62 +2,68 @@ import BiquadFilter from '../algo/BiquadFilter.js'
 
 
 export default class Filter {
-  constructor() {
-    this.filter = new BiquadFilter
-    this.cfg    = {}
+  constructor(ctx) {
+    this.filter = new Array(ctx.voices)
+
+    for (let vo = 0; vo < ctx.voices; vo++)
+      this.filter[vo] = new BiquadFilter(ctx.channels)
   }
 
 
-  get config() {
+  static get config() {
     return {
       width:   3,
       height:  2,
       inputs:  {
-        audio: {kind: 'audio'},
+        audio: {type: 'audio'},
         freq:  {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           min:     20,
           max:     20000,
-          type:    'log',
+          scale:   'log',
           default: 1000,
           large:   true,
           format:  'freq',
           label:   'Freq',
         },
         res:  {
-          kind:    'control',
-          type:    'log',
+          type:    'signal',
+          ui:      'knob',
+          scale:   'log',
           min:     0.1,
           max:     10.0,
           default: 1.0,
           label:   'Res',
         },
         drive:  {
-          kind:    'control',
-          type:    'log',
+          type:    'signal',
+          ui:      'knob',
+          scale:   'log',
           min:     0.1,
           max:     50.0,
           default: 1.0,
           label:   'Drive',
         },
         gain:  {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           min:     -24,
           max:     24,
           default: 0,
           label:   'Gain',
         },
         type: {
-          kind:    'enum',
+          type:    'enum',
           choices: [
             'lp6', 'lp12', 'lp18', 'lp24', 'ls',
             'hp6', 'hp12', 'hp18', 'hp24', 'hs',
             'bp6', 'bp12', 'bp18', 'bp24',
-            'notch', 'bell', 'bypass'],
+            'notch', 'bell'],
           default: 'lp12',
         }
       },
-      outputs: {audio: {kind: 'audio'}},
+      outputs: {audio: {type: 'audio'}},
     }
   }
 
@@ -80,7 +86,6 @@ export default class Filter {
       case 'ls':     return ['ls',     2]
       case 'hs':     return ['hs',     2]
       case 'bell':   return ['bell',   2]
-      case 'bypass': return ['bypass', 0]
       default: throw TypeError(`Invalid filter type ${type}`)
     }
   }
@@ -89,7 +94,9 @@ export default class Filter {
   process(inputs, outputs, ctx) {
     const [mode, poles] = this.parseType(inputs.type)
 
-    this.filter.process(inputs.audio, outputs.audio, mode, poles, inputs.freq,
-      inputs.res, inputs.drive, inputs.gain, ctx.rate)
+    for (let vo = 0; vo < ctx.voices; vo++)
+      this.filter[vo].process(inputs.audio[vo], outputs.audio[vo], mode, poles,
+        inputs.freq[vo], inputs.res[vo], inputs.drive[vo], inputs.gain[vo],
+        ctx.rate)
   }
 }

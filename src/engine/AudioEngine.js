@@ -15,8 +15,8 @@ class AudioEngine {
     this.components  = []
 
     // Load component types
-    for (const name of Object.keys(ComponentRegistry))
-      this.components.push((new AudioComponent(name, {type: name})).config)
+    for (const type of Object.keys(ComponentRegistry))
+      this.components.push(AudioComponent.getConfig(type))
   }
 
 

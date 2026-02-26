@@ -1,10 +1,10 @@
 export default class AudioSink {
-  get config() {
+  static get config() {
     return {
       sink:   true,
       width:  1,
       height: 1,
-      inputs: {audio: {kind: 'audio'}}
+      inputs: {audio: {type: 'audio'}}
     }
   }
 

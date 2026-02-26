@@ -42,7 +42,7 @@ export default {
 
 
     getPorts(ports) {
-      return Object.entries(ports).map(([id, config], index) => {
+      return Object.entries(ports || {}).map(([id, config], index) => {
         return [id, config, index]
       })
     },
@@ -68,13 +68,27 @@ export default {
 
     getPortClass(port, config, out) {
       const active = this.isPortActive(port, out)
-      return ['port-' + config.kind, {active: active}]
+      return ['port-' + config.type, {active: active}]
     },
 
 
-    canResize()     {return this.comp.dims != undefined},
+    canResize()     {return this.comp.resize != undefined},
     startResize(e)  {this.$emit('start-resize', this.id, e)},
-    getMarker(comp) {return comp.inputs.pretrig?.value || 0}
+
+
+    getMarkers(comp) {
+      const markers = []
+      const pretrig = comp.inputs.pretrig?.value
+      const level   = comp.inputs.level?.value
+
+      if (pretrig) markers.push({vertical: true,  value: pretrig})
+      if (level) {
+        const value = level * 0.5 + 0.5
+        markers.push({vertical: false, value})
+      }
+
+      return markers
+    }
   }
 }
 </script>
@@ -95,19 +109,19 @@ export default {
       .component-content
         .component-views
           template(v-for="(config, port) in (comp.state || {})")
-            signal-plot(v-if="config.kind == 'signal'", :config="config")
-            spectrum-analyzer(v-if="config.kind == 'fft'", :config="config")
-            waveform-plot(v-if="config.kind == 'waveform'", :config="config",
-              :marker="getMarker(comp)")
+            signal-plot(v-if="config.ui == 'sigplot'", :config="config")
+            spectrum-analyzer(v-if="config.ui == 'fft'", :config="config")
+            waveform-plot(v-if="config.ui == 'waveform'", :config="config",
+              :markers="getMarkers(comp)")
 
         .component-ctrls
           template(v-for="(config, port) in (comp.inputs || {})")
-            knob-ctrl(v-if="config.kind == 'control'", :config="config",
+            knob-ctrl(v-if="config.ui == 'knob'", :config="config",
               :mod="isPortActive(port, false)", :title="port",
               @change="send(config.index, $event)",
               @end-change="endChange(port, $event)")
 
-            div(v-if="config.kind == 'enum'")
+            div(v-if="config.type == 'enum'")
               select(@change="changeEnum(port, $event.target.value)",
                 @mousedown.stop="")
                 option(v-for="(choice, index) in config.choices", :value="choice",

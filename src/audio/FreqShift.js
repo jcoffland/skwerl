@@ -1,12 +1,12 @@
 export default class FreqShift {
-  get config() {
+  static get config() {
     return {
       width:   1,
       height:  1,
       inputs:  {
         freq: {},
         cents: {
-          kind:    'control',
+          ui:      'knob',
           label:   'F',
           min:     -4 * 1200,
           max:      4 * 1200,
@@ -15,13 +15,16 @@ export default class FreqShift {
           format:  'int'
         }
       },
-      outputs: {freq: {kind: 'control'}},
+      outputs: {freq: {ui: 'knob'}},
     }
   }
 
 
   process(inputs, outputs, ctx) {
-    for (let i = 0; i < outputs.freq.length; i++)
-      outputs.freq[i] = inputs.freq[i] * Math.pow(2, inputs.cents[i] / 1200)
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      const f = Math.pow(2, inputs.cents[vo] / 1200)
+      for (let i = 0; i < outputs.freq[vo].length; i++)
+        outputs.freq[vo][i] = inputs.freq[vo][i] * f
+    }
   }
 }

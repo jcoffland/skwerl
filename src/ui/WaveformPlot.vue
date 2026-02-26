@@ -6,8 +6,8 @@ export default {
   name: 'WaveformPlot',
 
   props: {
-    config: {type: Object, required: true},
-    marker: {},
+    config:  {type: Object, required: true},
+    markers: {type: Array,  default: []},
   },
 
   data() {
@@ -56,6 +56,27 @@ export default {
         ctx.stroke()
       }
 
+      // Markers
+      for (let marker of this.markers) {
+        ctx.beginPath()
+        ctx.strokeStyle = marker.color || '#bbbb00'
+        ctx.lineWidth   = marker.width || 1
+
+        if (marker.vertical) {
+          const x = Math.round(w * marker.value)
+          ctx.moveTo(x, 0)
+          ctx.lineTo(x, h)
+
+        } else {
+          const y = h - Math.round(h * marker.value)
+          ctx.moveTo(0, y)
+          ctx.lineTo(w, y)
+        }
+
+        ctx.stroke()
+      }
+
+      // Signal
       const samples = this.data.length / this.channels
       const sliceH  = h / this.channels
 
@@ -77,16 +98,6 @@ export default {
         const color = `hsl(${120 + c * 60}, 70%, 60%)`
         ctx.strokeStyle = color
         ctx.lineWidth   = 1.5
-        ctx.stroke()
-      }
-
-      if (this.marker) {
-        ctx.beginPath()
-        const x = Math.round(w * this.marker)
-        ctx.moveTo(x, 0)
-        ctx.lineTo(x, h)
-        ctx.strokeStyle = '#eee'
-        ctx.lineWidth   = 1
         ctx.stroke()
       }
     }

@@ -9,18 +9,21 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {paramBuf, stateBuf} = options.processorOptions
+    const {paramBuf, stateBuf, voices = 4, channels = 2} =
+      options.processorOptions
+
+    this.ctx = {
+      debug: true,
+      rate: sampleRate, voices, channels,
+      update: (...args) => this._update(...args)
+    }
 
     this.playing = false
     this.paramQ  = new ParameterQueue(new RingBuffer(paramBuf))
     this.stateQ  = new BlockQueue(new RingBuffer(stateBuf))
 
-    this.ctx = {
-      rate: 0, update: (...args) => this._update(...args)
-    }
-
     this.pmap  = new ParameterMap
-    this.graph = new AudioGraph(this.pmap)
+    this.graph = new AudioGraph(this.pmap, this.ctx)
     this.graph.addListener((cmd, data) => this.port.postMessage({cmd, data}))
 
     this.port.onmessage = event => {
@@ -29,7 +32,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       switch (type) {
       case 'play':  return this.playing = true
       case 'stop':  return this.playing = false
-      case 'midi':  return this.graph.handleMIDI(data)
+      case 'midi':  return this.graph.handleMIDI(data, this.ctx)
       case 'cmd':
         if (data.cmd == 'reset' || data.cmd == 'load') this.pmap.reset()
         return this.graph.command(data.cmd, data.data)
@@ -47,10 +50,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       const {index, value} = this.paramQ.pop()
       const ref = this.pmap.get(index)
 
-      switch (ref.kind) {
-      case 'control': ref.value = value; break
-      case 'enum':    ref.value = ref.choices[value]; break
-      }
+      if (ref.type == 'enum') ref.value = ref.choices[value]
+      else ref.value = value
     }
 
     // Play audio

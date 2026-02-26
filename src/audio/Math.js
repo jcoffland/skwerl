@@ -1,5 +1,5 @@
 export default class Math {
-  get config() {
+  static get config() {
     return {
       width:  1,
       height: 1,
@@ -7,7 +7,7 @@ export default class Math {
         x: {},
         y: {},
         op: {
-          kind:    'enum',
+          type:    'enum',
           choices: ['+', '-', 'x', '÷', 'log', 'pow'],
           default: '+',
         }

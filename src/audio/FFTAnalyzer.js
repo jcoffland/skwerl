@@ -8,17 +8,14 @@ export default class FFTAnalyzer {
   }
 
 
-  get config() {
+  static get config() {
     return {
-      sink:      true,
-      width:     5,
-      height:    3,
-      dims: {
-        width:  {min: 2, max: 20, default: 5},
-        height: {min: 2, max: 12, default: 3},
-      },
-      inputs: {audio: {kind: 'audio'}},
-      state:  {fft: {kind: 'fft'}},
+      sink:   true,
+      width:  5,
+      height: 3,
+      resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
+      inputs: {audio: {type: 'audio'}},
+      state:  {fft:   {ui:   'fft'}},
     }
   }
 
@@ -30,14 +27,17 @@ export default class FFTAnalyzer {
 
 
   process(inputs, outputs, ctx) {
+    // Only look at the first voice
+    const audio = inputs.audio[0]
+
     this.buf.fill(0)
 
-    for (let i = 0; i < inputs.audio.length; i++)
-      for (let j = 0; j < this.buf.length; j++)
-        this.buf[j] += inputs.audio[i][j]
+    for (let ch = 0; ch < ctx.channels; ch++)
+      for (let s = 0; s < 128; s++)
+        this.buf[s] += audio[ch][s]
 
-    for (let i = 0; i < this.buf.length; i++)
-      this.buf[i] /= inputs.audio.length
+    for (let s = 0; s < 128; s++)
+      this.buf[s] /= ctx.channels
 
     this.fft.add(this.buf)
   }

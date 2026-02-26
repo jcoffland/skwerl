@@ -1,27 +1,29 @@
 export default class Oscillator {
-  constructor() {
-    this.phase    = 0
-    this.lastGate = 0
+  constructor(ctx) {
+    this.phase    = new Float32Array(ctx.voices)
+    this.lastGate = new Float32Array(ctx.voices)
     this.lastType = undefined
     this.signal   = new Float32Array(128)
     this.sigBytes = new Uint8Array(this.signal.buffer)
   }
 
 
-  get config() {
+  static get config() {
     return {
+      width:  2,
+      height: 1,
       inputs: {
-        freq:  {kind: 'freq'},
-        phase: {kind: 'phase'},
-        gate:  {kind: 'gate'},
-        type: {
-          kind:    'enum',
+        freq:  {type: 'signal'},
+        phase: {type: 'signal'},
+        gate:  {type: 'signal'},
+        type:  {
+          type: 'enum',
           choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine'],
         }
       },
 
-      outputs: {audio:  {kind: 'audio'}},
-      state:   {signal: {kind: 'signal'}},
+      outputs: {audio:  {type: 'audio'}},
+      state:   {signal: {ui:   'sigplot'}},
     }
   }
 
@@ -47,13 +49,11 @@ export default class Oscillator {
 
 
   update(config, ctx) {
-    const type = config.inputs.type.value
-
-    if (this.lastType != type) {
-      this.lastType = type
+    if (this.lastType != this.type) {
+      this.lastType = this.type
 
       for (let i = 0; i < this.signal.length; i++)
-        this.signal[i] = this.sample(type, i / (this.signal.length - 1))
+        this.signal[i] = this.sample(this.type, i / (this.signal.length - 1))
 
       ctx.update(config.state.signal.index, this.sigBytes)
     }
@@ -61,22 +61,25 @@ export default class Oscillator {
 
 
   process(inputs, outputs, ctx) {
-    for (let i = 0; i < inputs.phase.length; i++) {
-      // Reset phase on rising gate
-      const gate = inputs.gate[i]
-      if (gate && !this.lastGate) this.phase = 0
-      this.lastGate = gate
+    this.type = inputs.type
 
-      // Current phase
-      let phase = this.phase + inputs.phase[i]
+    for (let vo = 0; vo < ctx.voices; vo++)
+      for (let i = 0; i < inputs.freq[vo].length; i++) {
+        // Reset phase on rising gate
+        const gate = inputs.gate[vo][i]
+        if (gate && !this.lastGate[vo]) this.phase[vo] = 0
+        this.lastGate[vo] = gate
 
-      // Update phase
-      this.phase += inputs.freq[i] / ctx.rate
-      while (1 <= this.phase) this.phase -= 1
+        // Current phase
+        let phase = this.phase[vo] + inputs.phase[vo][i]
 
-      // Sample
-      const sample = this.sample(inputs.type, phase)
-      for (let out of outputs.audio) out[i] = sample
-    }
+        // Update phase
+        this.phase[vo] += inputs.freq[vo][i] / ctx.rate
+        while (1 <= this.phase[vo]) this.phase[vo] -= 1
+
+        // Sample
+        const sample = this.sample(inputs.type, phase)
+        for (let out of outputs.audio[vo]) out[i] = sample
+      }
   }
 }

@@ -27,18 +27,11 @@ export default {
 
 
   computed: {
-    size() {return this.config.large ? 70 : 42},
-    min()  {return this.config.min  || 0},
-    max()  {return this.config.max  || 1},
-    step() {return this.config.step || 0.000001},
-
-
-    percent() {
-      const v = Math.max(this.min, Math.min(this.max, this.value))
-      const p = (v - this.min) / (this.max - this.min)
-      if (this.config.type == 'log') return Math.log10(99 * p + 1) / 2
-      return p
-    },
+    size()    {return this.config.large ? 70 : 42},
+    min()     {return this.config.min  || 0},
+    max()     {return this.config.max  || 1},
+    step()    {return this.config.step || 0.000001},
+    percent() {return this.getScaledValue(this.value)},
 
 
     display() {
@@ -47,10 +40,13 @@ export default {
     },
 
 
+    markerRotation() {
+      return 45 + (this.arcAngle * this.getScaledValue(this.config.marker))
+    },
+
+
     rotation()       {return 45 + (this.arcAngle * this.percent)},
     setRingStyle()   {return this.getRingStyle(this.percent, 92)},
-
-
     valueRingStyle() {return this.getRingStyle(0, 92, this.percent)}, // TODO
 
 
@@ -62,6 +58,12 @@ export default {
     modRingStyle() {
       return this.getRingStyle(this.modPercent, 80, this.percent)
     },
+
+
+    markerStyle() {
+      const color = this.value < this.config.marker ? '#2a2a2a' : '#cf0f76'
+      return {fill: color}
+    },
   },
 
 
@@ -69,6 +71,14 @@ export default {
 
 
   methods: {
+    getScaledValue(value) {
+      const v = Math.max(this.min, Math.min(this.max, value))
+      const p = (v - this.min) / (this.max - this.min)
+      if (this.config.scale == 'log') return Math.log10(99 * p + 1) / 2
+      return p
+    },
+
+
     getRingStyle(percent, radius, offset = 0) {
       const circ = 2 * Math.PI * radius // c = 2πr
       const len  = Math.abs(percent) * circ * this.arcAngle / 360
@@ -107,7 +117,7 @@ export default {
 
       if (this.mod) this.modPercent = percent
       else {
-        if (this.config.type == 'log')
+        if (this.config.scale == 'log')
           percent = (Math.pow(100, percent) - 1) / 99
 
         let newVal = percent * (this.max - this.min) + this.min
@@ -168,6 +178,10 @@ export default {
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
     viewBox="-100 -100 200 200")
     circle.knob-body(r="84")
+
+    polygon.knob-marker(v-if="config.marker != undefined",
+      :transform="`rotate(${markerRotation} 0 0)`",
+      points="0,84 -15,60, 15,60", :style="markerStyle")
 
     g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
       line(x1="0", y1="65", x2="0", y2="100")

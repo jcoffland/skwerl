@@ -1,38 +1,47 @@
 import ComponentGraph from './ComponentGraph.js'
 import AudioComponent from './AudioComponent.js'
+import BufferEngine   from './BufferEngine.js'
 
 
 class AudioGraph extends ComponentGraph {
-  constructor(pmap) {
+  constructor(pmap, ctx) {
     super()
     this.pmap       = pmap
+    this.ctx        = ctx
     this.lastUpdate = 0
     this.onReset()
   }
 
 
   onReset() {
-    this.components = {}
+    this.components = new Map()
     this.sinks      = []
     this.midiSrcs   = []
     this.updaters   = []
+    this.bufEngine  = new BufferEngine(this.ctx.voices, this.ctx.channels)
   }
 
 
   onAddComponent(id, config) {
-    let comp = new AudioComponent(id, config)
-    comp.mapParameters(this.pmap)
-    this.components[id] = comp
+    const comp = new AudioComponent(id, config, this.ctx)
 
-    if (config.sink)          this.sinks.push(comp)
+    // Replace config
+    for (const key in config) delete config[key]
+    Object.assign(config, comp.config)
+
+    comp.mapParameters(this.pmap)
+    this.components.set(id, comp)
+
+    if (comp.config.sink)     this.sinks.push(comp)
     if (comp.comp.handleMIDI) this.midiSrcs.push(comp)
     if (comp.comp.update)     this.updaters.push(comp)
   }
 
 
   onDelComponent(id) {
-    this.components[id].unmapParameters(this.pmap)
-    delete this.components[id]
+    const comp = this.components.get(id)
+    comp.unmapParameters(this.pmap)
+    this.components.delete(id)
     this.sinks    = this.sinks   .filter(c => c.id != id)
     this.midiSrcs = this.midiSrcs.filter(c => c.id != id)
     this.updaters = this.updaters.filter(c => c.id != id)
@@ -40,22 +49,24 @@ class AudioGraph extends ComponentGraph {
 
 
   onAddConnection(con) {
-    const srcComp = this.components[con.srcID]
-    this.components[con.dstID].connect(con.dstPort, srcComp, con.srcPort)
+    const comp   = this.components.get(con.srcID)
+    const outBuf = comp.outputs[con.srcPort]
+    const outCfg = comp.config.outputs[con.srcPort]
+    this.components.get(con.dstID).connect(con.dstPort, {con, outBuf, outCfg})
   }
 
 
-  onDelConnection(con) {this.components[con.dstID].disconnect(con.dstPort)}
+  onDelConnection(con) {this.components.get(con.dstID).disconnect(con.dstPort)}
 
 
   onSetValue(id, port, end, start) {
-    this.components[id].config.inputs[port].value = end
+    this.components.get(id).config.inputs[port].value = end
   }
 
 
-  handleMIDI(data) {
-    for (let comp of this.midiSrcs)
-      comp.handleMIDI(data)
+  handleMIDI(data, ctx) {
+    for (const comp of this.midiSrcs)
+      comp.handleMIDI(data, ctx)
   }
 
 
@@ -63,33 +74,21 @@ class AudioGraph extends ComponentGraph {
     // Update state
     if (1 / 30 < currentTime - this.lastUpdate) {
       this.lastUpdate = currentTime
-      for (let updater of this.updaters) updater.update(ctx)
+      for (const comp of this.updaters) comp.update(ctx)
     }
 
-    // Clear outputs
-    for (let output of outputs[0]) output.fill(0)
+    for (const ch of outputs[0]) ch.fill(0)
 
-    // Process components in order
-    const visited = new Set()
+    this.bufEngine.process(this.sinks, this.components, ctx)
 
-    const visit = comp => {
-      if (visited.has(comp.id)) return
-      visited.add(comp.id)
-
-      comp.visitDeps(visit)
-      comp.process(ctx)
-    }
-
-    // Mix sink inputs
-    for (let sink of this.sinks) {
-      visit(sink)
-
+    for (const sink of this.sinks) {
       if (sink.config.type != 'AudioSink') continue
 
       const audio = sink.inputs.audio
-      for (let ch = 0; ch < audio.length; ch++)
-        for (let i = 0; i < 128; i++)
-          outputs[0][ch][i] += audio[ch][i]
+      for (let vo = 0; vo < ctx.voices; vo++)
+        for (let ch = 0; ch < ctx.channels; ch++)
+          for (let i = 0; i < 128; i++)
+            outputs[0][ch][i] += audio[vo][ch][i] / ctx.voices
     }
   }
 }

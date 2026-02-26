@@ -2,16 +2,25 @@ import MultiDelay from '../algo/MultiDelay.js'
 
 
 export default class Delay {
-  get config() {
+  constructor(ctx) {
+    this.mdelay = new Array(ctx.voices)
+
+    for (let vo = 0; vo < ctx.voices; vo++)
+      this.mdelay[vo] = new MultiDelay(8, ctx.rate, ctx.channels, 1)
+  }
+
+
+  static get config() {
     return {
       width:   4,
       height:  2,
       inputs:  {
-        audio: {kind: 'audio'},
+        audio: {type: 'audio'},
         delayL: {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           large:   true,
-          type:    'log',
+          scale:   'log',
           min:     0,
           max:     8,
           default: 0,
@@ -19,9 +28,10 @@ export default class Delay {
           label:   'Left Delay',
         },
         delayR: {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           large:   true,
-          type:    'log',
+          scale:   'log',
           min:     0,
           max:     8,
           default: 0,
@@ -29,29 +39,32 @@ export default class Delay {
           label:   'Right Delay',
         },
         feedback: {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           min:     0,
-          max:     1,
+          max:     1.5,
+          marker:  1,
           default: 0,
           label:   'Feedback',
         },
         pong: {
-          kind:    'control',
+          type:    'signal',
+          ui:      'knob',
           min:     0,
           max:     1,
           default: 0,
           label:   'Pong',
         },
         smooth: {
-          kind:    'control',
+          ui:      'knob',
           min:     0,
           max:     1,
           default: 0.5,
           label:   'Smooth',
         },
         damp: {
-          kind:    'control',
-          type:    'log',
+          ui:      'knob',
+          scale:   'log',
           min:     200,      // Very dark, muffled
           max:     20000,    // Fully transparent (Nyquist)
           default: 15000,    // Slight "air" reduction
@@ -59,35 +72,29 @@ export default class Delay {
           label:   'Damp',
         },
         mode: {
-          kind:    'enum',
+          type:    'enum',
+          ui:      'select',
           choices: ['cubic', 'lagrange', 'allpass', 'linear'],
           default: 'cubic',
         },
       },
       outputs: {
-        audio: {kind:  'audio'}
+        audio: {type: 'audio'}
       },
     }
   }
 
 
-  update(config, ctx) {
-    for (const key of ['mode', 'smooth', 'damp'])
-      this[key] = config.inputs[key].value
-
-    if (!this.mdelay) this.mdelay = new MultiDelay(8, ctx.rate, 2, 1)
-  }
-
-
   process(inputs, outputs, ctx) {
-    if (!this.mdelay) return
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      const dlyL = inputs.delayL[vo]
+      const dlyR = inputs.delayR[vo]
+      const fbk  = inputs.feedback[vo]
+      const pong = inputs.pong[vo]
 
-    const dlyL = inputs.delayL
-    const dlyR = inputs.delayR
-    const fbk  = inputs.feedback
-    const pong = inputs.pong
-
-    this.mdelay.process(inputs.audio, [outputs.audio], [[dlyL, dlyR]],
-      [[fbk, fbk]], [pong], this.mode, this.smooth, this.damp)
+      this.mdelay[vo].process(inputs.audio[vo], [outputs.audio[vo]],
+        [[dlyL, dlyR]], [[fbk, fbk]], [pong], inputs.mode,
+        inputs.smooth[vo], inputs.damp[vo])
+    }
   }
 }

@@ -280,7 +280,6 @@ export default {
       } else if (this.snapPort) this.startPortAction()
       else {
         this.setActivePort(null)
-        this.selection  = new Set([id])
         this.startComponentMove(id, e)
       }
     },
@@ -326,13 +325,12 @@ export default {
         const newH = Math.round((e.clientY - y) / this.scaledGridSize + h)
 
         const comp   = this.components[this.resizing.id]
-        const wDims  = comp.dims.width
-        const hDims  = comp.dims.height
+        const resize = comp.resize
         const bounds = {
           x:      comp.x,
           y:      comp.y,
-          width:  Math.max(wDims.min, Math.min(wDims.max, newW)),
-          height: Math.max(hDims.min, Math.min(hDims.max, newH)),
+          width:  Math.max(resize.minX, Math.min(resize.maxX, newW)),
+          height: Math.max(resize.minY, Math.min(resize.maxY, newH)),
         }
 
         if (this.canPlaceComponent(bounds, this.resizing.id)) {
@@ -529,8 +527,6 @@ export default {
 
 
     startComponentMove(id, e) {
-      if (e.ctrlKey || e.metaKey || this.snapPort) return
-
       const start = {x: e.clientX, y: e.clientY}
 
       this.selection.add(id)
@@ -544,25 +540,8 @@ export default {
     },
 
 
-
-    setPortActive(_port, active) {
-    },
-
-
-    setSnapPort(port) {
-      if (this.portsEqual(this.snapPort, port)) return
-      if (this.snapPort) this.setPortActive(this.snapPort, false)
-      this.snapPort = port
-      if (port) this.setPortActive(port, true)
-    },
-
-
-    setActivePort(port) {
-      if (this.portsEqual(this.activePort, port)) return
-      if (this.activePort) this.setPortActive(this.activePort, false)
-      this.activePort = port
-      if (port) this.setPortActive(port, true)
-    },
+    setSnapPort(port)   {this.snapPort   = port},
+    setActivePort(port) {this.activePort = port},
 
 
     startPortAction() {

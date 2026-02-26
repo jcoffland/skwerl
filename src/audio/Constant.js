@@ -1,17 +1,17 @@
 export default class Constant {
-  get config() {
+  static get config() {
     return {
       width:   1,
       height:  1,
       inputs:  {
         value: {
-          kind: 'control',
+          ui:      'knob',
           default: 1,
-          min: -10000,
-          max: 10000
+          min:     -10000,
+          max:     10000
         }
       },
-      outputs: {value: {kind: 'control'}}
+      outputs: {value: {ui: 'knob'}}
     }
   }
 
