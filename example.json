@@ -125,7 +125,7 @@
             "esaw",
             "psine"
           ],
-          "value": "sine",
+          "value": "saw",
           "index": 9
         }
       },
@@ -173,7 +173,7 @@
             "esaw",
             "psine"
           ],
-          "value": "sine",
+          "value": "saw",
           "index": 14
         }
       },
@@ -221,7 +221,7 @@
             "esaw",
             "psine"
           ],
-          "value": "sine",
+          "value": "saw",
           "index": 19
         }
       },
@@ -362,7 +362,7 @@
         }
       },
       "type": "AudioSink",
-      "x": 54,
+      "x": 53,
       "y": 27,
       "outputs": {},
       "state": {}
@@ -574,7 +574,7 @@
       "outputs": {}
     },
     "Delay-0": {
-      "width": 4,
+      "width": 3,
       "height": 2,
       "inputs": {
         "audio": {
@@ -6945,6 +6945,48 @@
             "startY": 28,
             "endX": 41,
             "endY": 29
+          }
+        },
+        null
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc1",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc1.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc2",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc2.type"
+      ],
+      [
+        "set-value",
+        {
+          "id": "osc3",
+          "port": "type",
+          "start": "saw",
+          "end": "sine"
+        },
+        "osc3.type"
+      ],
+      [
+        "mov-comps",
+        {
+          "sink1": {
+            "startX": 53,
+            "startY": 27,
+            "endX": 54,
+            "endY": 27
           }
         },
         null

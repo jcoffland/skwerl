@@ -1,3 +1,6 @@
+import LogScaler    from './LogScaler.js'
+import LinearScaler from './LinearScaler.js'
+
 const BLOCK = 128
 
 
@@ -5,6 +8,8 @@ export default class BufferEngine {
   constructor(voices, channels) {
     this.voices   = voices
     this.channels = channels
+    this.log      = new LogScaler
+    this.lin      = new LinearScaler
   }
 
 
@@ -30,11 +35,11 @@ export default class BufferEngine {
       case 'enum': return typeof buf != 'string'
 
       case 'scalar':
-        if (!isFinite(buf[vo])) return false
+        if (!isFinite(buf[vo])) return true
         break
 
       case 'signal':
-        if (!isFinite(buf?.[vo][0])) return false
+        if (!isFinite(buf?.[vo][0])) return true
         break
 
       case 'audio':
@@ -67,14 +72,8 @@ export default class BufferEngine {
 
       if (inCfg.type == 'enum') ins[port] = this._enumIn(con, inCfg)
       else {
+        this._acc(inBuf, inCfg, outBuf, outCfg?.type)
         ins[port].connected = con != null
-
-        let val = inCfg.value ?? inCfg.default ?? 0
-        if (!isFinite(val)) val = 0
-
-        if (con) this._acc(inBuf, inCfg, outBuf, outCfg.type, con.mod, val)
-        else this._fill(inBuf, inCfg, val)
-
         ins[port] = inBuf
       }
 
@@ -108,47 +107,28 @@ export default class BufferEngine {
   }
 
 
-  _fill(buf, cfg, val) {
-    const {voices, channels} = this
-    const min = cfg.min ?? -Infinity
-    const max = cfg.max ?? Infinity
-    const v   = val < min ? min : max < val ? max : val
+  _fill(buf, cfg) {
+    const val = cfg.value ?? cfg.default ?? 0
 
     if (cfg.type == 'audio')
-      for (let vo = 0; vo < voices; vo++)
-        for (let ch = 0; ch < channels; ch++)
-          buf[vo][ch].fill(v)
+      for (let vo = 0; vo < this.voices; vo++)
+        for (let ch = 0; ch < this.channels; ch++)
+          buf[vo][ch].fill(val)
 
     else if (cfg.type == 'signal')
-      for (let vo = 0; vo < voices; vo++)
-        buf[vo].fill(v)
+      for (let vo = 0; vo < this.voices; vo++)
+        buf[vo].fill(val)
 
-    else buf.fill(v)
+    else buf.fill(val)
   }
 
 
-  _acc(dst, cfg, src, srcType, mod, val) {
-    if (!src) return this._fill(dst, cfg, val)
+  _acc(dst, cfg, src, srcType) {
+    if (!src) return this._fill(dst, cfg)
 
-    const {type: dstType, min: _min, max: _max} = cfg
-    const min   = _min ?? -Infinity
-    const max   = _max ?? Infinity
-    const clamp = _min != null || _max != null
-
-    if (dstType == 'audio') this._accAudio(dst, src, srcType)
-    else if (dstType == 'signal')
-      this._accSignal(dst, src, srcType, mod, val, min, max, clamp)
-    else this._accScalar(dst, src, srcType, mod, val, min, max, clamp)
-  }
-
-
-  _clamp(x, min, max) {return x = x < min ? min : max < x ? max : x}
-
-
-  _modClampVal(x, mod, clamp, min, max, val) {
-    if (mod != undefined) x = this._clamp(x, -1, 1) * mod
-    if (clamp) x = this._clamp(x, min, max)
-    return x + val
+    if      (cfg.type == 'audio')  this._accAudio (dst, src, srcType)
+    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg)
+    else                           this._accScalar(dst, src, srcType, cfg)
   }
 
 
@@ -161,28 +141,35 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, mod, val, min, max, clamp) {
-    for (let vo = 0; vo < this.voices; vo++)
-      if (srcType == 'scalar')
-        dst[vo].fill(this._modClampVal(src[vo], mod, clamp, min, max, val))
+  _scale(x, cfg) {
+    if (cfg.ui != 'knob') return x
 
+    const value = (cfg.value - cfg.min) / (cfg.max - cfg.min)
+
+    if (cfg.scale == 'log') return this.log.scale(
+      x, value, cfg.mod ?? 0, cfg.min, cfg.max, cfg._octaves) + 1
+    return this.lin.scale(x, value, cfg.mod ?? 0, cfg.min, cfg.max)
+  }
+
+
+  _accSignal(dst, src, srcType, cfg) {
+    for (let vo = 0; vo < this.voices; vo++)
+      if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
       else
         for (let i = 0; i < BLOCK; i++) {
           let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
-          dst[vo][i] = this._modClampVal(x, mod, clamp, min, max, val)
+          dst[vo][i] = this._scale(x, cfg)
         }
   }
 
 
-  _accScalar(dst, src, srcType, mod, val, min, max, clamp) {
+  _accScalar(dst, src, srcType, cfg) {
     for (let vo = 0; vo < this.voices; vo++) {
       let x
       if      (srcType == 'audio')  x = src[vo][0][0]
       else if (srcType == 'signal') x = src[vo][0]
       else                          x = src[vo]
-
-      x = this._modulate(x, mod) + val
-      dst[vo] = this._modClampVal(x, mod, clamp, min, max, val)
+      dst[vo] = this._scale(x, cfg)
     }
   }
 }

@@ -16,13 +16,13 @@ export default {
 
 
   mounted() {
-    this.$root.engine.addStateListener(this.config.index, this.onState)
+    this.$root.engine.addStateListener(this.config._index, this.onState)
     this.draw()
   },
 
 
   unmounted() {
-    this.$root.engine.removeStateListener(this.config.index, this.onState)
+    this.$root.engine.removeStateListener(this.config._index, this.onState)
   },
 
 

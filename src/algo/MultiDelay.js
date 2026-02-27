@@ -92,12 +92,21 @@ export default class MultiDelay {
       smooth = 0.5, damp = 15000, fbFX = true, sat = 'softclip') {
     const mask = this.mask
     const wr   = this.wr
-    let   sF   = Math.pow(10, -2 + (smooth * -3))
-    const dF   = 1 - Math.exp(-6.28318530718 * (damp / this.rate))
+
+    if (this.smooth !== smooth) {
+      this.smooth = smooth
+      this.sF = Math.pow(10, -2 + (smooth * -3))
+    }
+
+    if (this.damp !== damp) {
+      this.damp = damp
+      this.dF = 1 - Math.exp(-6.28318530718 * (damp / this.rate))
+    }
 
     if (this.first) {
-      this.first = false
-      sF = 1.0
+      this.first  = false
+      this.smooth = undefined
+      this.sF = 1.0
     }
 
     for (let s = 0; s < 128; s++) {
@@ -110,7 +119,7 @@ export default class MultiDelay {
         // Per-sample feedback conditioning
         if (fbFX) {
           // One-pole Low Pass (Damping)
-          this.lpf[ch] += (fb - this.lpf[ch]) * dF
+          this.lpf[ch] += (fb - this.lpf[ch]) * this.dF
           fb = this.lpf[ch]
 
           // Saturation
@@ -149,7 +158,7 @@ export default class MultiDelay {
           const diff   = target - this.sDly[tap][ch]
 
           // Limit read head movement speed
-          this.sDly[tap][ch] += diff * sF
+          this.sDly[tap][ch] += diff * this.sF
 
           // Output
           const p   = curWr - this.sDly[tap][ch]

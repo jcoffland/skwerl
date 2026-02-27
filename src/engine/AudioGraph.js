@@ -59,8 +59,8 @@ class AudioGraph extends ComponentGraph {
   onDelConnection(con) {this.components.get(con.dstID).disconnect(con.dstPort)}
 
 
-  onSetValue(id, port, end, start) {
-    this.components.get(id).config.inputs[port].value = end
+  onSetValue(id, port, key, end, start) {
+    this.components.get(id).setValue(port, key, end)
   }
 
 
@@ -84,11 +84,17 @@ class AudioGraph extends ComponentGraph {
     for (const sink of this.sinks) {
       if (sink.config.type != 'AudioSink') continue
 
+      // Mix outputs
       const audio = sink.inputs.audio
       for (let vo = 0; vo < ctx.voices; vo++)
         for (let ch = 0; ch < ctx.channels; ch++)
           for (let i = 0; i < 128; i++)
-            outputs[0][ch][i] += audio[vo][ch][i] / ctx.voices
+            outputs[0][ch][i] += audio[vo][ch][i]
+
+      const scale = 1 / Math.sqrt(ctx.voices)
+      for (let ch = 0; ch < ctx.channels; ch++)
+        for (let i = 0; i < 128; i++)
+          outputs[0][ch][i] *= scale
     }
   }
 }

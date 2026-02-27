@@ -12,7 +12,7 @@ export default class Delay {
 
   static get config() {
     return {
-      width:   4,
+      width:   3,
       height:  2,
       inputs:  {
         audio: {type: 'audio'},
@@ -94,7 +94,7 @@ export default class Delay {
 
       this.mdelay[vo].process(inputs.audio[vo], [outputs.audio[vo]],
         [[dlyL, dlyR]], [[fbk, fbk]], [pong], inputs.mode,
-        inputs.smooth[vo], inputs.damp[vo])
+        inputs.smooth[vo] ?? 0, inputs.damp[vo] ?? 0)
     }
   }
 }

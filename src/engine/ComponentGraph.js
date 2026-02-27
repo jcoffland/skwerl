@@ -30,7 +30,7 @@ export default class ComponentGraph {
   onMovComponents(id, newPos, oldPos) {}
   onAddConnection(con) {}
   onDelConnection(oldCon) {}
-  onSetValue(id, port, newVal, oldVal) {}
+  onSetValue(id, port, key, newVal, oldVal) {}
 
 
   reset() {
@@ -135,18 +135,22 @@ export default class ComponentGraph {
 
 
   setValue(data) {
-    const {id, port, start, end} = data
+    const {id, port, key = 'value', start, end} = data
 
     const comp = this.graph.components[id]
     if (!comp) throw `Component ${id} not found`
 
-    const p = comp.inputs[port]
-    if (!p) throw `Input ${port} on component ${id} not found`
+    if (port != undefined) {
+      const p = comp.inputs[port]
+      if (!p) throw `Input ${port} on component ${id} not found`
 
-    p.value = end
-    //console.log(`Set ${id}.inputs.${port}.value=${end}`)
+      p[key] = end
 
-    this.onSetValue(id, port, end, start)
+    } else comp[key] = end
+
+    //console.log(`Set ${id}.inputs.${port}.${value}=${end}`)
+
+    this.onSetValue(id, port, key, end, start)
     this.onCommand('set-value', data)
   }
 

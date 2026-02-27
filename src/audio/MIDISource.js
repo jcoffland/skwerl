@@ -17,6 +17,7 @@ export default class MIDISource {
       inputs: {
         channel: {
           ui:      'knob',
+          label:   'Channel',
           min:     0,
           max:     255,
           step:    1,

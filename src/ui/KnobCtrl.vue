@@ -3,20 +3,22 @@ export default {
   name: 'AudioKnob',
 
   props: {
-    config: {type: Object,  default: {}},
-    mod:    {type: Boolean, default: false},
+    config:  {type: Object,  default: {}},
+    showMod: {type: Boolean, default: false},
   },
 
 
   data() {
     return {
       value:       0,
-      modPercent:  0,
+      modValue:    undefined,
+      mod:         false,
       dragging:    false,
       startY:      0,
       startP:      0,
       sensitivity: 200,
       arcAngle:    270,
+      lastClick:   0,
     }
   },
 
@@ -27,11 +29,11 @@ export default {
 
 
   computed: {
-    size()    {return this.config.large ? 70 : 42},
-    min()     {return this.config.min  || 0},
-    max()     {return this.config.max  || 1},
-    step()    {return this.config.step || 0.000001},
-    percent() {return this.getScaledValue(this.value)},
+    size()       {return this.config.large ? 70 : 42},
+    min()        {return this.config.min  || 0},
+    max()        {return this.config.max  || 1},
+    step()       {return this.config.step || 0.000001},
+    percent()    {return this.getScaledValue(this.value)},
 
 
     display() {
@@ -51,13 +53,11 @@ export default {
 
 
     modRotation()  {
-      return 45 + (this.arcAngle * (this.modPercent + this.percent))
+      return 45 + (this.arcAngle * (this.modValue + this.percent))
     },
 
 
-    modRingStyle() {
-      return this.getRingStyle(this.modPercent, 80, this.percent)
-    },
+    modRingStyle() {return this.getRingStyle(this.modValue, 84, this.percent)},
 
 
     markerStyle() {
@@ -67,15 +67,27 @@ export default {
   },
 
 
-  mounted() {this.value = this.config.value || 0},
+  mounted() {
+    this.value    = this.config.value || 0
+    this.modValue = this.config.mod
+  },
 
 
   methods: {
     getScaledValue(value) {
-      const v = Math.max(this.min, Math.min(this.max, value))
-      const p = (v - this.min) / (this.max - this.min)
+      value = Math.max(this.min, Math.min(this.max, value))
+      const p = (value - this.min) / (this.max - this.min)
       if (this.config.scale == 'log') return Math.log10(99 * p + 1) / 2
       return p
+    },
+
+
+    getUnscaledValue(percent) {
+      if (this.config.scale == 'log')
+        percent = (Math.pow(100, percent) - 1) / 99
+
+      let value = percent * (this.max - this.min) + this.min
+      return Math.round(value / this.step) * this.step
     },
 
 
@@ -91,13 +103,49 @@ export default {
     },
 
 
+    onDblClick(e) {
+      if (e.shiftKey) {
+        if (!this.modValue) return
+        this.$emit('mod-change', 0)
+        this.$emit('end-mod-change', {start: this.modValue})
+        this.modValue   = 0
+        this.config.mod = 0
+
+      } else {
+        const start = this.value
+        const end   = this.config.default || 0
+
+        if (start != end) {
+          this.$emit('change', this.value = end)
+          this.$emit('end-change', {start, end})
+          this.config.value = end
+        }
+      }
+    },
+
+
     startDrag(e) {
       if (e.buttons != 1) return
 
+      // Detect dblclick
+      const now  = new Date().getTime()
+      const last = this.lastClick
+      this.lastClick = now
+      if (now - last < 400) return this.onDblClick(e)
+
       this.dragging = true
+      this.mod      = e.shiftKey
       this.startY   = e.touches ? e.touches[0].clientY : e.clientY
-      this.startP   = this.mod ? this.modPercent : this.percent
-      this.startV   = this.value
+
+      if (this.mod) {
+        this.modValue = this.modValue || 0
+        this.startP   = this.modValue
+        this.startV   = this.modValue
+
+      } else {
+        this.startP = this.percent
+        this.startV = this.value
+      }
 
       window.addEventListener('mousemove', this.onDrag)
       window.addEventListener('mouseup',   this.stopDrag)
@@ -110,20 +158,24 @@ export default {
       if (!this.dragging) return
 
       const y     = e.touches ? e.touches[0].clientY : e.clientY
-      const delta = this.startY - y
+      let percent = this.startP + (this.startY - y) / this.sensitivity
 
-      let percent = this.startP + delta / this.sensitivity
-      percent = Math.max(this.mod ? -1 : 0, Math.min(1, percent))
+      if (this.mod) {
+        const newVal = Math.max(-1, Math.min(1, percent))
 
-      if (this.mod) this.modPercent = percent
-      else {
-        if (this.config.scale == 'log')
-          percent = (Math.pow(100, percent) - 1) / 99
+        if (newVal != this.modValue) {
+          this.$emit('mod-change', this.modValue = newVal)
+          this.config.mod = newVal
+        }
 
-        let newVal = percent * (this.max - this.min) + this.min
-        newVal = Math.round(newVal / this.step) * this.step
+      } else {
+        percent = Math.max(0, Math.min(1, percent))
+        const newVal = this.getUnscaledValue(percent)
 
-        this.update(newVal)
+        if (newVal != this.value) {
+          this.$emit('change', this.value = newVal)
+          this.config.value = newVal
+        }
       }
     },
 
@@ -133,7 +185,9 @@ export default {
       this.dragging = false
 
       if (this.mod) {
-       // TODO
+        this.mod = false
+        if (this.startV != this.modValue)
+          this.$emit('end-mod-change', {start: this.startV, end: this.modValue})
 
       } else if (this.startV != this.value)
         this.$emit('end-change', {start: this.startV, end: this.value})
@@ -143,28 +197,6 @@ export default {
       window.removeEventListener('touchmove', this.onDrag)
       window.removeEventListener('touchend',  this.stopDrag)
     },
-
-
-    update(newVal) {
-      if (newVal != this.value) {
-        this.$emit('change', this.value = newVal)
-        this.config.value = newVal
-      }
-    },
-
-
-    reset() {
-      if (this.mod) this.modPercent = 0
-      else {
-        const start = this.value
-        const end   = this.config.default || 0
-
-        if (start != end) {
-          this.$emit('change', this.value = end)
-          this.$emit('end-change', {start, end})
-        }
-      }
-    }
   }
 }
 </script>
@@ -172,28 +204,27 @@ export default {
 
 <template lang="pug">
 .knob-container(ref="knob", @mousedown.stop="startDrag",
-  @touchstart.prevent="startDrag", @selectstart.prevent, @click.stop,
-  @dblclick.stop="reset")
+  @touchstart.prevent="startDrag", @selectstart.prevent)
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
     viewBox="-100 -100 200 200")
     circle.knob-body(r="84")
 
-    polygon.knob-marker(v-if="config.marker != undefined",
+    polygon.knob-marker(v-if="isFinite(config.marker)",
       :transform="`rotate(${markerRotation} 0 0)`",
       points="0,84 -15,60, 15,60", :style="markerStyle")
 
-    g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
-      line(x1="0", y1="65", x2="0", y2="100")
     circle.set-ring(r="92", :style="setRingStyle")
-
     circle.value-ring(r="92", :style="valueRingStyle")
 
-    g.modulation(v-if="mod")
-      circle.mod-circle(r="84")
+    g.modulation(v-if="this.modValue ?? 0")
+      //- circle.mod-circle(r="84")
       g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
-        line(x1="0", y1="0", x2="0", y2="85")
-      circle.mod-ring(r="80", :style="modRingStyle")
+        line(x1="0", y1="60", x2="0", y2="87")
+      circle.mod-ring(r="84", :style="modRingStyle")
+
+    g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
+      line(x1="0", y1="65", x2="0", y2="100")
 
     text.knob-value(:style="{'font-size': `${config.large ? 26 : 28}pt`}")
       | {{display}}
@@ -230,9 +261,11 @@ export default {
 
     .mod-ring
       stroke #0066ff
+      stroke-width 6
 
     .mod-indicator
       stroke #0066ff
+      stroke-width 6
 
   .knob-value
     fill #333

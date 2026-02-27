@@ -12,19 +12,18 @@ export default {
 
   data() {
     return {
-      data:     null,
-      channels: 4,
+      data: null,
     }
   },
 
 
   mounted() {
-    this.$root.engine.addStateListener(this.config.index, this.onState)
+    this.$root.engine.addStateListener(this.config._index, this.onState)
   },
 
 
   unmounted() {
-    this.$root.engine.removeStateListener(this.config.index, this.onState)
+    this.$root.engine.removeStateListener(this.config._index, this.onState)
   },
 
 
@@ -42,7 +41,7 @@ export default {
       const h    = canvas.h
 
       canvas.clear()
-      canvas.drawGrid(7, 7)
+      canvas.drawGrid(9, 9)
 
       // grid
       ctx.strokeStyle = '#1a1a1a'
@@ -77,10 +76,11 @@ export default {
       }
 
       // Signal
-      const samples = this.data.length / this.channels
-      const sliceH  = h / this.channels
+      const channels = this.config.channels || 2
+      const samples  = this.data.length / channels
+      const sliceH   = h / channels
 
-      for (let c = 0; c < this.channels; c++) {
+      for (let c = 0; c < channels; c++) {
         const offsetY = c * sliceH + sliceH / 2
 
         ctx.beginPath()
@@ -95,8 +95,7 @@ export default {
         }
 
         // multi-channel coloring
-        const color = `hsl(${120 + c * 60}, 70%, 60%)`
-        ctx.strokeStyle = color
+        ctx.strokeStyle = `hsl(${240 + c * 60}, 70%, 60%)`
         ctx.lineWidth   = 1.5
         ctx.stroke()
       }

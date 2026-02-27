@@ -1,5 +1,6 @@
 <script>
 import KnobCtrl         from '../ui/KnobCtrl.vue'
+import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
@@ -7,7 +8,8 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 export default {
   name: 'GridComponent',
-  components: {KnobCtrl, SignalPlot, SpectrumAnalyzer, WaveformPlot},
+  components: {
+    KnobCtrl, ButtonCtrl, SignalPlot, SpectrumAnalyzer, WaveformPlot},
 
 
   props: {
@@ -54,7 +56,13 @@ export default {
     },
 
 
-    changeEnum(port, value) {
+    endModChange(port, change) {
+      if (change.start != change.end)
+        this.command('set-value', {id: this.id, port, key: 'mod', ...change})
+    },
+
+
+    enumChange(port, value) {
       const start = this.comp.inputs[port].value
       this.command('set-value', {id: this.id, port, start, end: value})
     },
@@ -69,6 +77,15 @@ export default {
     getPortClass(port, config, out) {
       const active = this.isPortActive(port, out)
       return ['port-' + config.type, {active: active}]
+    },
+
+
+    getPortStyle(config, index, out) {
+      return {
+        top: `${(index + 1) * 16}px`,
+        [out ? 'right' : 'left']: '4px',
+        borderColor: config.color
+      }
     },
 
 
@@ -88,6 +105,13 @@ export default {
       }
 
       return markers
+    },
+
+
+    buttonChange(config, port, value) {
+      const start = value ? 0 : 1
+      const end   = value
+      this.command('set-value', {id: this.id, port, start, end})
     }
   }
 }
@@ -104,7 +128,7 @@ export default {
       .ports-container.inputs
         template(v-for="[id, config, index] in getPorts(comp.inputs)")
           .port(:class="getPortClass(id, config, false)", :title="id"
-            :style="{top: `${(index + 1) * 16}px`, left: '4px'}")
+            :style="getPortStyle(config, index, false)")
 
       .component-content
         .component-views
@@ -117,20 +141,25 @@ export default {
         .component-ctrls
           template(v-for="(config, port) in (comp.inputs || {})")
             knob-ctrl(v-if="config.ui == 'knob'", :config="config",
-              :mod="isPortActive(port, false)", :title="port",
-              @change="send(config.index, $event)",
-              @end-change="endChange(port, $event)")
+              :title="port", :showMod="isPortActive(port, false)",
+              @change="send(config._index, $event)",
+              @end-change="endChange(port, $event)",
+              @mod-change="send(config._modIndex, $event)",
+              @end-mod-change="endModChange(port, $event)")
 
-            div(v-if="config.type == 'enum'")
-              select(@change="changeEnum(port, $event.target.value)",
+            button-ctrl(v-if="config.ui == 'button'", :config="config",
+              @change="buttonChange(config, port, $event)")
+
+            div(v-if="config.ui == 'select'")
+              select(@change="enumChange(port, $event.target.value)",
                 @mousedown.stop="")
                 option(v-for="(choice, index) in config.choices", :value="choice",
                   :selected="choice == config.value") {{choice}}
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
-          .port(:class="getPortClass(id, config, true)", :title="id"
-            :style="{top: `${(index + 1) * 16}px`, right: '4px'}")
+          .port(:class="getPortClass(id, config, true)", :title="id",
+            :style="getPortStyle(config, index, true)")
 </template>
 
 
@@ -210,7 +239,6 @@ export default {
           &.active
             opacity 1
             background #ffd700
-            border-color #ffa500
             transform scale(1.3)
             box-shadow 0 0 8px #ffd700
 

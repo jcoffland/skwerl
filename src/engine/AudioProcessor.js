@@ -50,7 +50,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       const {index, value} = this.paramQ.pop()
       const ref = this.pmap.get(index)
 
-      if (ref.type == 'enum') ref.value = ref.choices[value]
+      if (ref.key == 'mod') ref.cfg.mod = value
+      else if (ref.type == 'enum') ref.value = ref.choices[value]
       else ref.value = value
     }
 

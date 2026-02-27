@@ -18,21 +18,22 @@ export default class Math {
 
 
   process(inputs, outputs, ctx) {
-    for (let i = 0; i < 128; i++) {
-      let r = 0
-      const x = inputs.x[i]
-      const y = inputs.y[i]
+    for (let vo = 0; vo < ctx.voices; vo++)
+      for (let i = 0; i < 128; i++) {
+        let r = 0
+        const x = inputs.x[vo][i]
+        const y = inputs.y[vo][i]
 
-      switch (inputs.op) {
-      case '+':   r = x + y; break
-      case '-':   r = x - y; break
-      case 'x':   r = x * y; break
-      case '÷':   r = x / y; break
-      case 'log': r = Math.log(x) / Math.log(y); break
-      case 'pow': r = Math.pow(x, y);            break
+        switch (inputs.op) {
+        case '+':   r = x + y; break
+        case '-':   r = x - y; break
+        case 'x':   r = x * y; break
+        case '÷':   r = x / y; break
+        case 'log': r = Math.log(x) / Math.log(y); break
+        case 'pow': r = Math.pow(x, y);            break
+        }
+
+        outputs.signal[vo][i] = r
       }
-
-      outputs.signal[i] = r
-    }
   }
 }

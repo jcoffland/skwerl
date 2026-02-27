@@ -15,7 +15,7 @@ export default class ADSREnvelope {
         attack:  {
           ui:       'knob',
           scale:    'log',
-          label:    'A',
+          label:    'Attack',
           min:      0.0,
           max:      8.0,
           default:  0.2,
@@ -24,7 +24,7 @@ export default class ADSREnvelope {
         decay:   {
           ui:       'knob',
           scale:    'log',
-          label:    'D',
+          label:    'Decay',
           min:      0.0,
           max:      8.0,
           default:  0.7,
@@ -32,7 +32,7 @@ export default class ADSREnvelope {
         },
         sustain:   {
           ui:       'knob',
-          label:    'S',
+          label:    'Sustain',
           min:      0.0,
           max:      1.0,
           default:  0.7,
@@ -41,7 +41,7 @@ export default class ADSREnvelope {
         release:   {
           ui:       'knob',
           scale:    'log',
-          label:    'R',
+          label:    'Release',
           min:      0.0,
           max:      8.0,
           default:  0.3,

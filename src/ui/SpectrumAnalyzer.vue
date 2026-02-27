@@ -33,12 +33,12 @@ export default {
       }
     })
 
-    this.$root.engine.addStateListener(this.config.index, this.onState)
+    this.$root.engine.addStateListener(this.config._index, this.onState)
   },
 
 
   unmounted() {
-    this.$root.engine.removeStateListener(this.config.index, this.onState)
+    this.$root.engine.removeStateListener(this.config._index, this.onState)
   },
 
 

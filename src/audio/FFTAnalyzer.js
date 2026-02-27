@@ -22,7 +22,7 @@ export default class FFTAnalyzer {
 
   update(config, ctx) {
     const buf = new Uint8Array(this.fft.bins.buffer)
-    ctx.update(config.state.fft.index, buf)
+    ctx.update(config.state.fft._index, buf)
   }
 
 

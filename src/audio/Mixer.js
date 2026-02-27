@@ -32,10 +32,12 @@ export default class Mixer {
             output[ch][s] += input[vo][ch][s]
       }
 
-      if (1 < count)
+      if (1 < count) {
+        let scale = 1 / Math.sqrt(count)
         for (let ch = 0; ch < ctx.channels; ch++)
           for (let s = 0; s < 128; s++)
-            output[ch][s] /= count
+            output[ch][s] *= scale
+      }
     }
   }
 }

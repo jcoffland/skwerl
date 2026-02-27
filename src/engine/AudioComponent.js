@@ -4,12 +4,19 @@ const BLOCK = 128
 
 
 const normalizePorts = ports => {
-  for (const cfg of Object.values(ports))
-    if (!cfg.type) {
-      if (cfg.min != undefined || cfg.max != undefined ||
-        cfg.default != undefined) cfg.type = 'scalar'
-      else cfg.type = 'signal'
+  for (const cfg of Object.values(ports)) {
+    if (cfg.min != undefined || cfg.max != undefined ||
+        cfg.default != undefined) {
+      if (!cfg.type) cfg.type = 'scalar'
+      cfg.min     = cfg.min ?? 0
+      cfg.max     = cfg.max ?? 1
+      cfg.default = cfg.default ?? cfg.min
     }
+
+    if (!cfg.type) cfg.type = 'signal'
+
+    if (!cfg.ui && cfg.type == 'enum') cfg.ui = 'select'
+  }
 }
 
 
@@ -47,12 +54,34 @@ class AudioComponent {
     this.comp    = new klass(ctx)
     this.config  = AudioComponent.getConfig(config.type)
 
-    this.config.x = config.x || 0
-    this.config.y = config.y || 0
+    this.config.x      = config.x      || 0
+    this.config.y      = config.y      || 0
+    this.config.width  = config.width  || 0
+    this.config.height = config.height || 0
 
-    // Copy config values
-    for (const [port, cfg] of Object.entries(this.config.inputs))
+    // Setup input ports
+    for (const [port, cfg] of Object.entries(this.config.inputs)) {
+      // Copy set value and mod
       cfg.value = config.inputs[port]?.value
+      cfg.mod   = config.inputs[port]?.mod
+
+      // Normalize value
+      cfg.value = cfg.value ?? cfg.default ?? 0
+      if (cfg.min != undefined) {
+        if (cfg.value < cfg.min) cfg.value = cfg.min
+        if (cfg.max < cfg.value) cfg.value = cfg.max
+      }
+
+      if (cfg.type == 'enum') {
+        if (cfg.choices.indexOf(cfg.value) == -1)
+          cfg.value = cfg.default ?? cfg.choices[0]
+
+      } else if (!isFinite(cfg.value)) cfg.value = 0
+
+      // Precalculate log scale octaves
+      if (cfg.scale == 'log')
+        cfg._octaves = Math.log2((1 + cfg.max) / (1 + cfg.min))
+    }
 
     // Allocate buffers
     for (const [port, cfg] of Object.entries(this.config.inputs))
@@ -82,15 +111,19 @@ class AudioComponent {
 
 
   _mapPortParams(pmap, ports, key) {
-    for (const [name, cfg] of Object.entries(ports))
-      cfg.index = pmap.add(`${this.id}.${key}.${name}`, cfg)
+    for (const [name, cfg] of Object.entries(ports)) {
+      cfg._index = pmap.add(`${this.id}.${key}.${name}`, cfg)
+
+      if (key == 'input' && cfg.ui == 'knob')
+        cfg._modIndex = pmap.add(`${this.id}.mod.${name}`, {cfg, key: 'mod'})
+    }
   }
 
 
   _unmapPortParams(pmap, ports) {
     for (const cfg of Object.values(ports)) {
-      pmap.del(cfg.index)
-      delete cfg.index
+      pmap.del(cfg._index)
+      delete cfg._index
     }
   }
 
@@ -110,6 +143,12 @@ class AudioComponent {
   visitDeps(visit) {
     for (const src of this.sources.values())
       visit(src.con.srcID)
+  }
+
+
+  setValue(port, key, value) {
+    if (port == undefined) this.config[key] = value
+    else this.config.inputs[port][key] = value
   }
 
 

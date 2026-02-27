@@ -7,7 +7,7 @@ export default class FreqShift {
         freq: {},
         cents: {
           ui:      'knob',
-          label:   'F',
+          label:   'Freq',
           min:     -4 * 1200,
           max:      4 * 1200,
           step:    1,

@@ -111,9 +111,9 @@ export default class CompGraphHistory extends ComponentGraph {
   onDelConnection(con) {this._push('add-con', con, Connection.toString(con))}
 
 
-  onSetValue(id, port, newVal, oldVal) {
-    const data = {id, port, start: newVal, end: oldVal}
-    this._push('set-value', data, `${id}.${port}`)
+  onSetValue(id, port, key, newVal, oldVal) {
+    const data = {id, port, key, start: newVal, end: oldVal}
+    this._push('set-value', data, `${id}.${port}.${key}`)
   }
 
 

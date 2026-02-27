@@ -70,12 +70,13 @@ export default {
             break
 
           case 'set-value':
-            const comp = this.graph.components[data.id]
-            const spec = comp.inputs[data.port]
-            let value  = data.end
+            const comp  = this.graph.components[data.id]
+            const spec  = comp.inputs[data.port]
+            const index = data.key == 'mod' ? spec._modIndex : spec._index
+            let value   = data.end
             if (spec.type == 'enum') value = spec.choices.indexOf(value)
 
-            this.engine.sendValue(spec.index, value)
+            this.engine.sendValue(index, value)
             break
 
           default: this.modified = true; break
