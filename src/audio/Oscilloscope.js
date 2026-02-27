@@ -10,6 +10,15 @@ export default class Oscilloscope {
     this.spp       = 0
     this.countdown = 0
     this.startPos  = 0
+    this.osSpp     = 4             // osBuf samples per output pixel
+    this.osWritten = 0             // osBuf samples written since capture start
+    this.rendered  = 0             // output pixels rendered so far
+
+    // Decimation state
+    this.decRate   = 1             // Input samples per osBuf sample (spp / 4)
+    this.decCount  = 0             // Input samples accumulated so far
+    this.decMin    = new Float32Array(this.channels)
+    this.decMax    = new Float32Array(this.channels)
   }
 
 
@@ -90,15 +99,16 @@ export default class Oscilloscope {
   }
 
 
-  // Render the entire output buffer from osBuf, starting at startPos
-  _render() {
-    const downsample = 1 <= this.spp
+  // Render output pixels [from, to) from osBuf
+  _render(from, to) {
+    const osSpp    = this.osSpp
+    const downsample = 1 <= osSpp
 
     for (let ch = 0; ch < this.channels; ch++)
-      for (let p = 0; p < this.size; p++) {
+      for (let p = from; p < to; p++) {
         const outIdx   = ch * this.size + p
-        const posStart = this.startPos + p       * this.spp
-        const posEnd   = this.startPos + (p + 1) * this.spp
+        const posStart = this.startPos + p       * osSpp
+        const posEnd   = this.startPos + (p + 1) * osSpp
 
         if (downsample) {
           let min = this._osRead(ch, posStart)
@@ -136,6 +146,19 @@ export default class Oscilloscope {
   }
 
 
+  // Write the current decimation window into osBuf
+  _decWrite() {
+    for (let ch = 0; ch < this.channels; ch++) {
+      const less = Math.abs(this.decMin[ch]) < Math.abs(this.decMax[ch])
+      const v    = less ? this.decMax[ch] : this.decMin[ch]
+      this.osBuf[ch * this.osSize + this.osIndex] = v
+    }
+
+    this.osIndex  = (this.osIndex + 1) % this.osSize
+    this.decCount = 0
+  }
+
+
   process(inputs, outputs, ctx) {
     // Only look at the first voice
     const type    = inputs.trigtype
@@ -147,41 +170,90 @@ export default class Oscilloscope {
       const time    = Math.max(0.0001, inputs.time[0])
       const samples = Math.round(time * ctx.rate)
       const spp     = Math.min(1 << 19, Math.max(8, samples)) / this.size
+      const decRate = Math.max(1, Math.floor(spp / 4))
 
       // Abort a running capture if the time-base changed dramatically
       if (spp < this.spp / 2) this.countdown = 0
 
-      // Always write into the circular oversample buffer
-      for (let ch = 0; ch < this.channels; ch++) {
-        const aCh = ch % ctx.channels // Rotate audio channels based on input
-        this.osBuf[ch * this.osSize + this.osIndex] =
-          inputs[`input${ch}`][0][aCh][i]
+      // If decimation rate changed, reset the accumulation window
+      if (decRate != this.decRate) {
+        this.decRate  = decRate
+        this.decCount = 0
       }
 
-      // Rising-edge trigger: arm a new capture
+      // Accumulate this input sample
+      for (let ch = 0; ch < this.channels; ch++) {
+        const aCh = ch % ctx.channels
+        const v   = inputs[`input${ch}`][0][aCh][i]
+
+        if (!this.decCount) {
+          this.decMin[ch] = v
+          this.decMax[ch] = v
+
+        } else {
+          if (v < this.decMin[ch]) this.decMin[ch] = v
+          if (v > this.decMax[ch]) this.decMax[ch] = v
+        }
+      }
+      this.decCount++
+
+      // When we've accumulated decRate input samples, write to osBuf
+      let wrote = false
+      if (this.decCount >= decRate) {
+        this._decWrite()
+        wrote = true
+      }
+
+      // Trigger detection runs at the full sample rate
       if (this.countdown <= 0) {
-        if (type == 'free') this.countdown = this.size
-        else if (this._trigger(type, trigger[i], level)) {
+        this.spp       = spp
+        this.osSpp     = spp / decRate
+        this.rendered  = 0
+
+        if (type == 'free') {
+          this.startPos  = 0
+          this.osWritten = 0
+          this.countdown = Math.ceil(this.size * this.osSpp) + 1
+
+        } else if (this._trigger(type, trigger[i], level)) {
           const deltaT    = (level - this.last) / (trigger[i] - this.last)
           const prePixels = Math.floor(
             this.size * Math.min(0.9999, Math.max(0, pretrig)))
 
-          this.spp       = spp
-          // Trigger is at osIndex - (1 - deltaT)
-          // Subtract pre-trigger to get osBuf position
-          this.startPos  = this.osIndex - (1 - deltaT) - prePixels * this.spp
-          // Count down until all osBuf samples are written
-          this.countdown = Math.ceil((this.size - prePixels) * this.spp) + 1
+          const trigPos  = this.osIndex - 1 + deltaT / decRate
+          this.startPos  = trigPos - prePixels * this.osSpp
+
+          // Pre-trigger pixels can be rendered immediately
+          this.osWritten = prePixels * this.osSpp
+          this.countdown = Math.ceil((this.size - prePixels) * this.osSpp) + 1
+
+          // Render pre-trigger region now
+          if (0 < prePixels) {
+            this._render(0, prePixels)
+            this.rendered = prePixels
+          }
         }
       }
 
-      // Advance write-head
-      this.osIndex = (this.osIndex + 1) % this.osSize
-
-      // Render whole frame from osBuf in one pass
-      if (0 < this.countdown) {
+      // Progressive render: render newly complete pixels
+      if (0 < this.countdown && wrote) {
         this.countdown--
-        if (!this.countdown) this._render()
+        this.osWritten++
+
+        // How many output pixels are now fully captured?
+        const pixelsDone = Math.min(this.size,
+          Math.floor(this.osWritten / this.osSpp))
+
+        if (pixelsDone > this.rendered) {
+          this._render(this.rendered, pixelsDone)
+          this.rendered = pixelsDone
+        }
+
+        // End of capture: render any remaining pixels
+        if (!this.countdown && this.rendered < this.size) {
+          this._render(this.rendered, this.size)
+          this.rendered = this.size
+        }
       }
 
       this.last = trigger[i]
