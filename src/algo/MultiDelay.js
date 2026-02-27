@@ -55,8 +55,10 @@ export default class MultiDelay {
       }
 
       case 'lagrange': { // 4th-order, no modulation noise
-        const i0 = (i1 - 1) & mask, i3 = (i2 + 1) & mask
-        const s0 = b[i0], s3 = b[i3]
+        const i0 = (i1 - 1) & mask
+        const i3 = (i2 + 1) & mask
+        const s0 = b[i0]
+        const s3 = b[i3]
         const f1 = frac - 1
         const f2 = frac - 2
         const f3 = frac + 1

@@ -78,11 +78,8 @@ export default {
       // Signal
       const channels = this.config.channels || 2
       const samples  = this.data.length / channels
-      const sliceH   = h / channels
 
       for (let c = 0; c < channels; c++) {
-        const offsetY = c * sliceH + sliceH / 2
-
         ctx.beginPath()
 
         for (let i = 0; i < samples; i++) {
@@ -95,7 +92,7 @@ export default {
         }
 
         // multi-channel coloring
-        ctx.strokeStyle = `hsl(${240 + c * 60}, 70%, 60%)`
+        ctx.strokeStyle = `hsl(${300 + c * 60}, 70%, 60%)`
         ctx.lineWidth   = 1.5
         ctx.stroke()
       }

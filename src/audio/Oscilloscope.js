@@ -1,12 +1,12 @@
 export default class Oscilloscope {
   constructor() {
-    els  = 4
-    this.size      = 1024
+    this.channels  = 4
+    this.size      = 1024           // Must be power of 2
     this.osSize    = this.size * 4
     this.osIndex   = 0
-    this.output    = new Float32Array(els * this.size)
+    this.output    = new Float32Array(this.channels * this.size)
     this.outbuf    = new Uint8Array(this.output.buffer)
-    this.osBuf     = new Float32Array(els * this.osSize)
+    this.osBuf     = new Float32Array(this.channels * this.osSize)
     this.spp       = 0
     this.countdown = 0
     this.startPos  = 0
@@ -81,8 +81,9 @@ export default class Oscilloscope {
   // Linear interpolation from osBuf at fractional unwrapped position
   _osRead(ch, absPos) {
     const size = this.osSize
-    const i0   = ((Math.floor(absPos) % size) + size) % size
-    const i1   = (i0 + 1) % size
+    const mask = size - 1
+    const i0   = Math.floor(absPos) & mask
+    const i1   = (i0 + 1) & mask
     const t    = absPos - Math.floor(absPos)
     return this.osBuf[ch * size + i0] * (1 - t) +
            this.osBuf[ch * size + i1] * t
@@ -93,7 +94,7 @@ export default class Oscilloscope {
   _render() {
     const downsample = 1 <= this.spp
 
-    for (let ch = 0; ch < els; ch++)
+    for (let ch = 0; ch < this.channels; ch++)
       for (let p = 0; p < this.size; p++) {
         const outIdx   = ch * this.size + p
         const posStart = this.startPos + p       * this.spp
@@ -103,9 +104,9 @@ export default class Oscilloscope {
           let min = this._osRead(ch, posStart)
           let max = min
 
+          const mask = this.osSize - 1
           for (let s = Math.ceil(posStart); s < Math.ceil(posEnd); s++) {
-            const index = ch * this.osSize + (s + this.osSize % this.osSize)
-            const v     = this.osBuf[index]
+            const v = this.osBuf[ch * this.osSize + (s & mask)]
             if (v < min) min = v
             if (max < v) max = v
           }
@@ -151,7 +152,7 @@ export default class Oscilloscope {
       if (spp < this.spp / 2) this.countdown = 0
 
       // Always write into the circular oversample buffer
-      for (let ch = 0; ch < els; ch++) {
+      for (let ch = 0; ch < this.channels; ch++) {
         const aCh = ch % ctx.channels // Rotate audio channels based on input
         this.osBuf[ch * this.osSize + this.osIndex] =
           inputs[`input${ch}`][0][aCh][i]

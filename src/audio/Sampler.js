@@ -167,17 +167,21 @@ export default class Sampler {
   lagrange4(buf, offset) {
     const mask = this.mask
     const frac = offset - Math.floor(offset)
+
     const i1   = Math.floor(offset) & mask
     const i2   = (i1 + 1) & mask
     const i0   = (i1 - 1) & mask
     const i3   = (i2 + 1) & mask
+
     const s1   = buf[i1]
     const s2   = buf[i2]
     const s0   = buf[i0]
     const s3   = buf[i3]
+
     const f1   = frac - 1
     const f2   = frac - 2
     const f3   = frac + 1
+
     const l0   = frac * f1    * f2 / -6
     const l1   = f3   * f1    * f2 /  2
     const l2   = f3   * frac  * f2 / -2
@@ -187,7 +191,7 @@ export default class Sampler {
   }
 
 
-  lagrange(buf, offset) {return this.lagrange6(buf, offset)}
+  lagrange(buf, offset) {return this.lagrange4(buf, offset)}
 
 
   repitch(voice, out, speed, pos, _start, _end, trigger, freeze) {
