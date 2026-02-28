@@ -1,35 +1,45 @@
-import FastResample from '../algo/FastResample.js'
-
-
 export default class Oscilloscope {
-  constructor() {
-    this.channels  = 4
-    this.size      = 1024           // Must be power of 2
-    this.osSize    = this.size * 4
-    this.osIndex   = 0
-    this.osMask    = this.osSize - 1
-    this.osResamp  = new FastResample(this.osSize)
-    this.output    = new Float32Array(this.channels * this.size)
-    this.outbuf    = new Uint8Array(this.output.buffer)
-    this.osBuf     = new Float32Array(this.channels * this.osSize)
-    this.spp       = 0
-    this.countdown = 0
-    this.startPos  = 0
-    this.osSpp     = 4             // osBuf samples per output pixel
-    this.osWritten = 0             // osBuf samples written since capture start
-    this.rendered  = 0             // output pixels rendered so far
+  constructor(ctx) {
+    const CH = 4
+    const OUT = 1024
+    const IBUF = OUT * 4
 
-    // Decimation state (spp >= 4: multiple input samples per osBuf sample)
-    this.decRate   = 1             // Input samples per osBuf sample (spp / 4)
-    this.decCount  = 0             // Input samples accumulated so far
-    this.decMin    = new Float32Array(this.channels)
-    this.decMax    = new Float32Array(this.channels)
+    this.CH = CH
+    this.OUT = OUT
+    this.IBUF = IBUF
+    this.IMASK = IBUF - 1
 
-    // Upsampling state (spp < 4: multiple osBuf samples per input sample)
-    this.upRate    = 0             // osBuf samples per input sample (4 / spp)
-    this.upAccum   = 0             // Fractional osBuf position accumulator
-    this.prevSample = new Float32Array(this.channels)
-    this.upsample  = false         // true when upsampling path is active
+    // Intermediate circular buffer: CH channels interleaved
+    this.ibuf = new Float32Array(IBUF * CH)
+    this.iwr = 0;            // intermediate write position
+
+    // Output buffer: CH channels × OUT samples
+    this.outbuf = new Float32Array(OUT * CH)
+    this.output = new Uint8Array(this.outbuf.buffer)
+
+    // Rate conversion state
+    this.acc = 0;            // fractional accumulator
+    this.ratio = 1;          // input-to-intermediate ratio
+    this.prevIn = new Float32Array(CH)
+    this.peakVal = new Float32Array(CH)
+    this.peakAbs = new Float32Array(CH)
+
+    // Trigger state
+    this.prevTrig = 0
+    this.armed = true
+    this.trigPos = -1;       // intermediate pos of trigger
+    this.trigFrac = 0;       // fractional trigger offset
+
+    // Renderer state
+    this.rendering = false
+    this.renderStart = 0;    // intermediate read start
+    this.renderPos = 0;      // current intermediate read pos
+    this.pixelIdx = 0;       // current output pixel
+    this.pixelAcc = 0;       // samples accumulated for pixel
+    this.pixelPeak = new Float32Array(CH)
+    this.pixelPeakAbs = new Float32Array(CH)
+
+    this.sampleRate = ctx.sampleRate || 44100
   }
 
 
@@ -95,230 +105,194 @@ export default class Oscilloscope {
   }
 
 
-  update(config, ctx) {ctx.update(config.state.waveform._index, this.outbuf)}
+  update(config, ctx) {ctx.update(config.state.waveform._index, this.output)}
 
 
-  // Linear interpolation from osBuf at fractional unwrapped position
-  _osRead(ch, absPos) {
-    const size = this.osSize
-    const mask = size - 1
-    const i0 = Math.floor(absPos) & mask
-    const i1 = (i0 + 1) & mask
-    const t  = absPos - Math.floor(absPos)
-    return this.osBuf[ch * size + i0] * (1 - t) +
-           this.osBuf[ch * size + i1] * t
+  _startRender(pretrig) {
+    const OUT = this.OUT
+    const preSamples = (pretrig * OUT * 4) | 0
+    // Start reading from preSamples before current write
+    this.renderStart = this.iwr - preSamples
+    this.renderPos = this.renderStart
+    this.pixelIdx = 0
+    this.pixelAcc = 0
+    this.rendering = true
+    for (let c = 0; c < this.CH; c++) {
+      this.pixelPeak[c] = 0
+      this.pixelPeakAbs[c] = 0
+    }
   }
 
 
-  // Render output pixels [from, to) from osBuf
-  _render(from, to) {
-    const osSpp      = this.osSpp
-    const downsample = 1 <= osSpp
+  _advanceRender() {
+    if (!this.rendering) return
 
-    for (let ch = 0; ch < this.channels; ch++)
-      for (let p = from; p < to; p++) {
-        const outIdx   = ch * this.size + p
-        const posStart = this.startPos + p       * osSpp
-        const posEnd   = this.startPos + (p + 1) * osSpp
+    const CH = this.CH
+    const OUT = this.OUT
+    const IMASK = this.IMASK
+    const ibuf = this.ibuf
+    const outbuf = this.outbuf
 
-        if (downsample) {
+    // Process available intermediate samples
+    while (this.renderPos < this.iwr
+           && this.pixelIdx < OUT) {
+      const rp = this.renderPos & IMASK
+      const off = rp * CH
 
-          let min = this._osRead(ch, posStart)
-          let max = min
-
-          const mask = this.osSize - 1
-          for (let s = Math.ceil(posStart); s < Math.ceil(posEnd); s++) {
-            const v = this.osBuf[ch * this.osSize + (s & mask)]
-            if (v < min) min = v
-            if (max < v) max = v
-          }
-
-          const vEnd = this._osRead(ch, posEnd)
-          if (vEnd < min) min = vEnd
-          if (max < vEnd) max = vEnd
-
-          // Output extreme value
-          this.output[outIdx] = Math.abs(min) < Math.abs(max) ? max : min
-
-        } else this.output[outIdx] = this._osRead(ch, posStart)
+      for (let c = 0; c < CH; c++) {
+        const v = ibuf[off + c]
+        const a = v < 0 ? -v : v
+        if (this.pixelPeakAbs[c] < a) {
+          this.pixelPeak[c] = v
+          this.pixelPeakAbs[c] = a
+        }
       }
-  }
 
+      this.renderPos++
+      this.pixelAcc++
 
-  _trigger(type, trigger, level) {
-    if (this.last == undefined) return false
-
-    switch (type) {
-    case 'rising':  return this.last <= level && level < trigger
-    case 'falling': return level <= this.last && trigger < level
-    case 'edge':    return (this.last <= level && level < trigger) ||
-      (level <= this.last && trigger < level)
-    case 'free':    return true
-    }
-  }
-
-
-  // Write the current decimation window into osBuf
-  _decWrite() {
-    for (let ch = 0; ch < this.channels; ch++) {
-      const less = Math.abs(this.decMin[ch]) < Math.abs(this.decMax[ch])
-      const v    = less ? this.decMax[ch] : this.decMin[ch]
-      this.osBuf[ch * this.osSize + this.osIndex] = v
-    }
-
-    this.osIndex = (this.osIndex + 1) & (this.osSize - 1)
-    this.decCount = 0
-  }
-
-
-  // Upsample: write interpolated osBuf samples between prev and current input
-  // Returns number of osBuf samples written
-  _upWrite(curSamples) {
-    const prevAccum = this.upAccum
-    this.upAccum += this.upRate
-    const count = Math.floor(this.upAccum) - Math.floor(prevAccum)
-
-    for (let n = 0; n < count; n++) {
-      // t: fractional position within this input sample interval [0, 1)
-      const osPos = Math.floor(prevAccum) + n + 1
-      const t = (osPos - prevAccum) / this.upRate
-
-      for (let ch = 0; ch < this.channels; ch++) {
-        const v = this.prevSample[ch] * (1 - t) + curSamples[ch] * t
-        this.osBuf[ch * this.osSize + this.osIndex] = v
+      if (4 <= this.pixelAcc) {
+        const px = this.pixelIdx
+        for (let c = 0; c < CH; c++) {
+          outbuf[c * OUT + px] = this.pixelPeak[c]
+          this.pixelPeak[c] = 0
+          this.pixelPeakAbs[c] = 0
+        }
+        this.pixelIdx++
+        this.pixelAcc = 0
       }
-      this.osIndex = (this.osIndex + 1) & (this.osSize - 1)
     }
 
-    // Store current samples as prev for next iteration
-    for (let ch = 0; ch < this.channels; ch++)
-      this.prevSample[ch] = curSamples[ch]
-
-    return count
+    // Frame complete
+    if (OUT <= this.pixelIdx) {
+      this.rendering = false
+      this.armed = true
+    }
   }
 
 
   process(inputs, outputs, ctx) {
-    // Only look at the first voice
-    const type    = inputs.trigtype
     const trigger = inputs.trigger[0]
-    const level   = inputs.level[0]
+    const ins = [inputs.input0[0][0], inputs.input1[0][1],
+                 inputs.input2[0][0], inputs.input3[0][1]]
+    const trigtype = inputs.trigtype | 0
+    const level = inputs.level[0]
+    const time = inputs.time[0]
     const pretrig = inputs.pretrig[0]
+    const sr = this.sampleRate
+    const CH = this.CH
+    const OUT = this.OUT
+    const IMASK = this.IMASK
+    const ibuf = this.ibuf
+    const blockSize = trigger ? trigger.length : 128
 
-    const time    = Math.max(0.0001, inputs.time[0])
-    const samples = Math.round(time * ctx.rate)
-    const spp     = Math.min(1 << 19, Math.max(8, samples)) / this.size
-    const upsample = spp < 4
-    const decRate  = upsample ? 1 : Math.max(1, Math.floor(spp / 4))
-    const upRate   = upsample ? 4 / spp : 0
+    // Compute rate ratio: how many input samples per
+    // intermediate sample. intermediate buffer = 4 * OUT
+    // samples spanning `time` seconds of input.
+    const inputSamples = time * sr
+    const ratio = inputSamples / (OUT * 4)
+    this.ratio = ratio
 
-    // Abort a running capture if the time-base changed dramatically
-    if (spp < this.spp / 2) this.countdown = 0
+    for (let i = 0; i < blockSize; i++) {
+      const tv = trigger ? trigger[i] : 0
+      const ch0 = ins[0] ? ins[0][i] : 0
+      const ch1 = ins[1] ? ins[1][i] : 0
+      const ch2 = ins[2] ? ins[2][i] : 0
+      const ch3 = ins[3] ? ins[3][i] : 0
 
-    // If decimation rate changed, reset the accumulation window
-    if (decRate != this.decRate) {
-      this.decRate  = decRate
-      this.decCount = 0
-    }
+      if (1 <= ratio) {
+        // Decimation: many inputs per intermediate sample.
+        // Track peak (max abs) across the window.
+        const a0 = ch0 < 0 ? -ch0 : ch0
+        const a1 = ch1 < 0 ? -ch1 : ch1
+        const a2 = ch2 < 0 ? -ch2 : ch2
+        const a3 = ch3 < 0 ? -ch3 : ch3
+        if (this.peakAbs[0] < a0)
+          { this.peakVal[0] = ch0; this.peakAbs[0] = a0; }
+        if (this.peakAbs[1] < a1)
+          { this.peakVal[1] = ch1; this.peakAbs[1] = a1; }
+        if (this.peakAbs[2] < a2)
+          { this.peakVal[2] = ch2; this.peakAbs[2] = a2; }
+        if (this.peakAbs[3] < a3)
+          { this.peakVal[3] = ch3; this.peakAbs[3] = a3; }
 
-    // If switching between upsample/decimate modes, reset state
-    if (upsample != this.upsample) {
-      this.upsample = upsample
-      this.upAccum  = 0
-    }
-    this.upRate = upRate
+        this.acc += 1
+        if (ratio <= this.acc) {
+          const wp = this.iwr & IMASK
+          const off = wp * CH
+          ibuf[off]     = this.peakVal[0]
+          ibuf[off + 1] = this.peakVal[1]
+          ibuf[off + 2] = this.peakVal[2]
+          ibuf[off + 3] = this.peakVal[3]
+          this.iwr++
+          this.acc -= ratio
+          this.peakVal[0] = 0; this.peakAbs[0] = 0
+          this.peakVal[1] = 0; this.peakAbs[1] = 0
+          this.peakVal[2] = 0; this.peakAbs[2] = 0
+          this.peakVal[3] = 0; this.peakAbs[3] = 0
 
-    // Temp buffer for current sample values (used in upsample path)
-    const curSamples = upsample ? new Float32Array(this.channels) : null
-
-    // Accumulate this input sample
-    for (let i = 0; i < 128; i++) {
-
-      let wrote = 0  // Number of osBuf samples written this input tick
-
-      if (upsample) {
-        // Upsampling path: interpolate multiple osBuf samples per input sample
-        for (let ch = 0; ch < this.channels; ch++) {
-          const aCh = ch % ctx.channels
-          curSamples[ch] = inputs[`input${ch}`][0][aCh][i]
+          this._advanceRender()
         }
-        wrote = this._upWrite(curSamples)
-
       } else {
-        // Decimation path: accumulate input samples, write one osBuf sample
-        for (let ch = 0; ch < this.channels; ch++) {
-          const aCh = ch % ctx.channels
-          const v   = inputs[`input${ch}`][0][aCh][i]
+        // Interpolation: one input produces multiple
+        // intermediate samples.
+        const step = ratio;  // < 1
+        while (this.acc < 1) {
+          const t = this.acc
+          const wp = this.iwr & IMASK
+          const off = wp * CH
+          ibuf[off]     = this.prevIn[0]
+            + (ch0 - this.prevIn[0]) * t
+          ibuf[off + 1] = this.prevIn[1]
+            + (ch1 - this.prevIn[1]) * t
+          ibuf[off + 2] = this.prevIn[2]
+            + (ch2 - this.prevIn[2]) * t
+          ibuf[off + 3] = this.prevIn[3]
+            + (ch3 - this.prevIn[3]) * t
+          this.iwr++
+          this.acc += step
 
-          if (!this.decCount) this.decMin[ch] = this.decMax[ch] = v
-          else {
-            if (v < this.decMin[ch]) this.decMin[ch] = v
-            if (this.decMax[ch] < v) this.decMax[ch] = v
+          this._advanceRender()
+        }
+        this.acc -= 1
+        this.prevIn[0] = ch0
+        this.prevIn[1] = ch1
+        this.prevIn[2] = ch2
+        this.prevIn[3] = ch3
+      }
+
+      // --- Trigger detection at full input rate ---
+      if (this.armed) {
+        let fired = false
+        // trigtype: 0=rising, 1=falling, 2=edge, 3=free
+        if (trigtype === 3) {
+          // Free-run: trigger immediately
+          fired = true
+        } else {
+          const prev = this.prevTrig
+          const rising = prev < level && level <= tv
+          const falling = level < prev && tv <= level
+          if (trigtype === 0)
+            fired = rising
+          else if (trigtype === 1)
+            fired = falling
+          else
+            fired = rising || falling
+
+          if (fired) {
+            // Sub-sample fractional crossing position
+            const denom = tv - prev
+            this.trigFrac = denom !== 0
+              ? (level - prev) / denom : 0
           }
         }
-        this.decCount++
 
-        if (decRate <= this.decCount) {
-          this._decWrite()
-          wrote = 1
+        if (fired) {
+          this.armed = false
+          this._startRender(pretrig)
         }
       }
-
-      // Trigger detection runs at the full sample rate
-      if (this.countdown <= 0) {
-        this.spp      = spp
-        this.osSpp    = upsample ? 4 : spp / decRate
-        this.rendered = 0
-
-        if (type == 'free') {
-          this.startPos  = this.osIndex - 1
-          this.osWritten = 0
-          this.countdown = Math.ceil(this.size * this.osSpp) + 1
-
-        } else if (this._trigger(type, trigger[i], level)) {
-          const deltaT    = (level - this.last) / (trigger[i] - this.last)
-          const prePixels = Math.floor(
-            this.size * Math.min(0.9999, Math.max(0, pretrig)))
-
-          const trigDelta = upsample ? deltaT * upRate : deltaT / decRate
-          const trigPos   = this.osIndex - 1 + trigDelta
-          this.startPos   = trigPos - prePixels * this.osSpp
-
-          // Pre-trigger pixels can be rendered immediately
-          this.osWritten = prePixels * this.osSpp
-          this.countdown = Math.ceil((this.size - prePixels) * this.osSpp) + 1
-
-          // Render pre-trigger region now
-          if (0 < prePixels) {
-            this._render(0, prePixels)
-            this.rendered = prePixels
-          }
-        }
-      }
-
-      // Progressive render: render newly complete pixels
-      if (0 < this.countdown && wrote) {
-        this.countdown  -= wrote
-        this.osWritten  += wrote
-        if (this.countdown < 0) this.countdown = 0
-
-        // How many output pixels are now fully captured?
-        const pixelsDone = Math.min(this.size,
-          Math.floor(this.osWritten / this.osSpp))
-
-        if (pixelsDone > this.rendered) {
-          this._render(this.rendered, pixelsDone)
-          this.rendered = pixelsDone
-        }
-
-        // End of capture: render any remaining pixels
-        if (!this.countdown && this.rendered < this.size) {
-          this._render(this.rendered, this.size)
-          this.rendered = this.size
-        }
-      }
-
-      this.last = trigger[i]
+      this.prevTrig = tv
     }
   }
 }
