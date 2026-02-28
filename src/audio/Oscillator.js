@@ -1,10 +1,11 @@
 export default class Oscillator {
   constructor(ctx) {
-    this.phase    = new Float32Array(ctx.voices)
-    this.lastGate = new Float32Array(ctx.voices)
-    this.lastType = undefined
-    this.signal   = new Float32Array(128)
-    this.sigBytes = new Uint8Array(this.signal.buffer)
+    this.phase       = new Float32Array(ctx.voices)
+    this.lastGate    = new Float32Array(ctx.voices)
+    this.lastType    = undefined
+    this.lastBipolar = undefined
+    this.signal      = new Float32Array(128)
+    this.sigBytes    = new Uint8Array(this.signal.buffer)
   }
 
 
@@ -19,6 +20,14 @@ export default class Oscillator {
         type:  {
           type: 'enum',
           choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine'],
+        },
+        bipolar: {
+          ui:      'button',
+          label:   '+/-',
+          type:    'scalar',
+          min:     0,
+          max:     1,
+          default: 1,
         }
       },
 
@@ -28,7 +37,7 @@ export default class Oscillator {
   }
 
 
-  sample(type, phase) {
+  _sample(type, phase) {
     switch (type) {
     case 'sine':     return Math.sin(2 * Math.PI * phase)
     case 'saw':      return 2 * phase - 1
@@ -48,9 +57,16 @@ export default class Oscillator {
   }
 
 
+  sample(type, phase) {
+    const sample = this._sample(type, phase)
+    return this.bipolar ? sample : (sample * 0.5 + 0.5)
+  }
+
+
   update(config, ctx) {
-    if (this.lastType != this.type) {
-      this.lastType = this.type
+    if (this.lastType != this.type || this.lastBipolar != this.bipolar) {
+      this.lastType    = this.type
+      this.lastBipolar = this.bipolar
 
       for (let i = 0; i < this.signal.length; i++)
         this.signal[i] = this.sample(this.type, i / (this.signal.length - 1))
@@ -61,7 +77,8 @@ export default class Oscillator {
 
 
   process(inputs, outputs, ctx) {
-    this.type = inputs.type
+    this.type    = inputs.type
+    this.bipolar = inputs.bipolar[0]
 
     for (let vo = 0; vo < ctx.voices; vo++)
       for (let i = 0; i < inputs.freq[vo].length; i++) {
@@ -78,7 +95,7 @@ export default class Oscillator {
         while (1 <= this.phase[vo]) this.phase[vo] -= 1
 
         // Sample
-        const sample = this.sample(inputs.type, phase)
+        let sample = this.sample(inputs.type, phase)
         for (let out of outputs.audio[vo]) out[i] = sample
       }
   }

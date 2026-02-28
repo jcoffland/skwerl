@@ -13,6 +13,7 @@ class AudioEngine {
     this.initialized = false
     this.state       = {}
     this.components  = []
+    this.midiMap     = new Map
 
     // Load component types
     for (const type of Object.keys(ComponentRegistry))
@@ -43,6 +44,11 @@ class AudioEngine {
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
     this.node.connect(this.ctx.destination)
     this.node.port.onmessage = e => this.onCommand(e.data.cmd, e.data.data)
+
+    // Get mic access and connect
+    const micStream = await navigator.mediaDevices.getUserMedia({audio: true})
+    const micSource = this.ctx.createMediaStreamSource(micStream)
+    micSource.connect(this.node)
 
     this.block = new Uint8Array(1 << 20)
     this.readState()
@@ -107,8 +113,37 @@ class AudioEngine {
   }
 
 
+  addMIDIListener(ctrl, listener) {
+    const listeners = this.midiMap.get(ctrl) || []
+    listeners.push(listener)
+    this.midiMap.set(ctrl, listeners)
+  }
+
+
+  removeMIDIListener(ctrl, listener) {
+    const listeners = this.midiMap.get(ctrl) || []
+    this.midiMap.set(ctrl, listeners.filter(l => l !== listener))
+  }
+
+
+  sendMIDI(data) {
+    const [status, ctrl, value] = data
+    const type    = status & 0xf0
+    const channel = status & 0x0f
+
+    if (type == 0xb0) {
+      this.lastMIDICtrl = ctrl
+
+      const listeners = this.midiMap.get(ctrl)
+      for (let listener of (listeners || []))
+        listener(ctrl, value / 127)
+    }
+
+    this.post('midi', data)
+  }
+
+
   stop()                  {this.post('stop')}
-  sendMIDI(data)          {this.post('midi', data)}
   sendValue(index, value) {this.paramQ.push(index, value)}
   sendCommand(cmd, data)  {this.post('cmd', {cmd, data})}
 }

@@ -57,7 +57,8 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     // Play audio
     if (this.playing) {
-      this.ctx.rate = sampleRate
+      this.ctx.rate   = sampleRate
+      this.ctx.inputs = inputs
       this.graph.process(inputs, outputs, this.ctx)
 
     } else

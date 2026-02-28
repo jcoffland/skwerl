@@ -1,0 +1,15 @@
+export default class MicInput {
+  static get config() {
+    return {
+      width:   1,
+      height:  1,
+      outputs: {audio: {type: 'audio'}},
+    }
+  }
+
+
+  process(inputs, outputs, ctx) {
+    for (let ch = 0; ch < ctx.channels; ch++)
+      outputs.audio[0][ch].set(ctx.inputs[0][ch])
+  }
+}

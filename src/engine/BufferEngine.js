@@ -44,7 +44,7 @@ export default class BufferEngine {
 
       case 'audio':
         for (let ch = 0; ch < this.channels; ch++)
-          if (!isFinite(buf?.[vo]?.[ch][0])) return true
+          if (!isFinite(buf?.[vo]?.[ch]?.[0])) return true
         break
 
       default: return true

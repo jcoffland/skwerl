@@ -211,7 +211,7 @@ export default class Oscilloscope {
         this.rendered  = 0
 
         if (type == 'free') {
-          this.startPos  = 0
+          this.startPos  = this.osIndex - 1
           this.osWritten = 0
           this.countdown = Math.ceil(this.size * this.osSpp) + 1
 

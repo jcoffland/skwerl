@@ -275,8 +275,10 @@ export default {
       if (e.ctrlKey || e.metaKey) {
         e.stopPropagation()
         if (this.selection.has(id)) this.selection.delete(id)
-        else this.selection.add(id)
-
+        else {
+          this.selection.add(id)
+          this.startComponentMove(id, e)
+        }
       } else if (this.snapPort) this.startPortAction()
       else {
         this.setActivePort(null)
@@ -528,6 +530,9 @@ export default {
 
     startComponentMove(id, e) {
       const start = {x: e.clientX, y: e.clientY}
+
+      if (!this.selection.has(id) || this.selection.size == 1)
+        this.selection.clear()
 
       this.selection.add(id)
 

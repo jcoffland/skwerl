@@ -3,20 +3,27 @@ export default class Sampler {
     this.len     = length                        // buffer length
     this.mask    = length - 1
     this.chs     = ctx.channels
+    this.nVoices = ctx.voices
     this.overlap = 8                             // max grain overlap
     this.rate    = ctx.rate                      // sample rate
     this.vizRes  = 1024                          // viz resolution
     this.xfade   = Math.floor(this.rate * 0.005) // crossfade ms
-    this.recHead = 0                             // record head
-    this.recLen  = 0                             // max record length
 
     // allocate buffers
     this.buf  = Array.from({length: this.chs}, () => new Float32Array(this.len))
     this.viz  = new Float32Array(this.vizRes * this.chs)
     this.vout = new Uint8Array(this.viz.buffer)
 
+    this.init()
+  }
+
+
+  init() {
+    this.recHead = 0 // record head
+    this.recLen  = 0  // total recorded length
+
     // voice state objects
-    this.voices = Array.from({length: ctx.voices}, () => ({
+    this.voices = Array.from({length: this.nVoices}, () => ({
       pos:   0,
       tgt:   0,      // target
       lp:    0,      // low-pass, filters play head changes
@@ -38,6 +45,16 @@ export default class Sampler {
   }
 
 
+  reset() {
+    for (let ch = 0; ch < this.chs; ch++)
+      this.buf[ch].fill(0)
+
+    this.viz.fill(0)
+
+    this.init()
+  }
+
+
   static get config() {
     return {
       sink:   true,
@@ -48,6 +65,8 @@ export default class Sampler {
       inputs: {
         audio:    {type: 'audio'},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
+        sampler:  {type: 'enum',
+          choices: ['cubic', 'lagrange4', 'lagrange6', 'linear', 'raw']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', ui: 'knob', min: -4,   max: 4, default: 1},
         position: {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
@@ -62,6 +81,7 @@ export default class Sampler {
         rec:      {type: 'signal'}, // audio-rate record gate
         dub:      {type: 'signal'}, // audio-rate dub gate
         freeze:   {type: 'signal'}, // enabled position input instead of speed
+        reset:    {type: 'scalar'},
       },
 
       outputs: {audio: {type: 'audio'}},
@@ -87,49 +107,21 @@ export default class Sampler {
     for (let s = 0; s < 128; s++) {
       if (rec[s] <= 0) continue
 
-      const rh = this.recHead++
+      const rh = this.recHead
       for (let ch = 0; ch < this.chs; ch++) {
         const ic = inputs.audio[0][ch]
         const bc = this.buf[ch]
         bc[rh]   = 0 < dub[s] ? bc[rh] + ic[s] : ic[s]
       }
 
+      this.recHead++
       if (this.len <= this.recHead) this.recHead = 0
-      this.recLen = Math.max(this.recLen, this.recHead)
-      if (this.len <= this.recLen) this.recLen = this.len
+
+      // Track total recorded length (capped at buffer size)
+      if (this.recLen < this.len) this.recLen++
     }
   }
 
-
-  /*lagrange6(buf, offset) {
-    const i   = Math.floor(offset)
-    const f   = offset - i + 1e-18
-    const i0  = (i - 2 + this.len) % this.len
-    const i1  = (i - 1 + this.len) % this.len
-    const i2  = i % this.len, i3 = (i + 1) % this.len
-    const i4  = (i + 2) % this.len
-    const i5  = (i + 3) % this.len
-    const y0  = buf[i0]
-    const y1  = buf[i1]
-    const y2  = buf[i2]
-    const y3  = buf[i3]
-    const y4  = buf[i4]
-    const y5  = buf[i5]
-    const f1  = f - 1
-    const f2  = f - 2
-    const f3  = f - 3
-    const f4  = f - 4
-    const f_1 = f + 1
-    const p   = f * f1 * f2 * f3 * f4
-    const c0  = -p / (120 * f)
-    const c1  =  (f_1 * f1 * f2 * f3 * f4) * 0.041666666
-    const c2  = -(f_1 * f  * f2 * f3 * f4) * 0.083333333
-    const c3  =  (f_1 * f  * f1 * f3 * f4) * 0.083333333
-    const c4  = -(f_1 * f  * f1 * f2 * f4) * 0.041666666
-    const c5  =  (f_1 * f  * f1 * f2 * f3) * 0.008333333
-
-    return y0 * c0 + y1 * c1 + y2 * c2 + y3 * c3 + y4 * c4 + y5 * c5
-  }*/
 
   lagrange6(buf, offset) {
     const i    = Math.floor(offset)
@@ -169,13 +161,13 @@ export default class Sampler {
     const frac = offset - Math.floor(offset)
 
     const i1   = Math.floor(offset) & mask
-    const i2   = (i1 + 1) & mask
     const i0   = (i1 - 1) & mask
+    const i2   = (i1 + 1) & mask
     const i3   = (i2 + 1) & mask
 
+    const s0   = buf[i0]
     const s1   = buf[i1]
     const s2   = buf[i2]
-    const s0   = buf[i0]
     const s3   = buf[i3]
 
     const f1   = frac - 1
@@ -191,14 +183,80 @@ export default class Sampler {
   }
 
 
-  lagrange(buf, offset) {return this.lagrange4(buf, offset)}
+  cubic(buf, offset) {
+    const mask = this.mask
+    const frac = offset - Math.floor(offset)
+
+    const i1 = Math.floor(offset) & mask
+    const i0 = (i1 - 1) & mask
+    const i2 = (i1 + 1) & mask
+    const i3 = (i2 + 1) & mask
+
+    const s0 = buf[i0]
+    const s1 = buf[i1]
+    const s2 = buf[i2]
+    const s3 = buf[i3]
+
+    const v1 = 0.5 * (s2 - s0)
+    const v2 = s0 - 2.5 * s1 + 2 * s2 - 0.5 * s3
+    const v3 = 0.5 * (s3 - s0) + 1.5 * (s1 - s2)
+
+    return ((v3 * frac + v2) * frac + v1) * frac + s1
+  }
+
+
+  linear(buf, offset) {
+    const mask = this.mask
+    const frac = offset - Math.floor(offset)
+
+    const i1 = Math.floor(offset) & mask
+    const i2 = (i1 + 1) & mask
+
+    const s1 = buf[i1]
+    const s2 = buf[i2]
+
+    return s1 + frac * (s2 - s1)
+  }
+
+
+  raw(buf, offset) {return buf[Math.floor(offset) & this.mask]}
+
+
+  sampler(buf, offset) {return this.lagrange4(buf, offset)}
+
+
+  _get_sampler(mode) {
+    switch (mode) {
+    case 'lagrange4': return this.lagrange4
+    case 'lagrange6': return this.lagrange6
+    case 'cubic':     return this.cubic
+    case 'linear':    return this.linear
+    case 'raw':       return this.raw
+    default: throw TypeError(`Unknown sampler mode ${mode}`)
+    }
+  }
+
+
+  _set_sampler(mode) {this.sampler = this._get_sampler(mode)}
+
+
+
+  // Wrap position into [start, start+len) range robustly
+  wrapPos(pos, start, len) {
+    if (len <= 0) return start
+    pos = ((pos - start) % len)
+    if (pos < 0) pos += len
+    return start + pos
+  }
 
 
   repitch(voice, out, speed, pos, _start, _end, trigger, freeze) {
     for (let s = 0; s < 128; s++) {
-      const start = Math.min(_start[s] * this.len, this.recLen)
-      const end   = Math.min(_end[s]   * this.len, this.recLen)
-      const len   = Math.max(1, end - start)
+      const start = _start[s] * this.recLen
+      const end   = Math.max(_end[s] * this.recLen, start)
+      const len   = Math.max(0, end - start)
+
+      if (!len) continue
 
       // Advance the play head
       if (freeze[s]) voice.pos = start + pos[s] * len
@@ -208,34 +266,29 @@ export default class Sampler {
           voice.xfade.pos = voice.pos
           voice.xfade.val = 1
           voice.xfade.act = true
-          voice.pos       = start + pos[s] * len
+          voice.pos       = start
         }
 
         voice.trig = trigger[s]
-        voice.tgt += (pos[s] - voice.tgt) * 0.05
-
-        if (0.001 < Math.abs(voice.tgt - voice.lp))
-          voice.pos = start + voice.tgt * len
-        else voice.pos += speed[s]
-        if (end <= voice.pos)  voice.pos -= len
-        if (voice.pos < start) voice.pos += len
-
-        voice.lp = voice.tgt
+        voice.pos += speed[s]
+        voice.pos = this.wrapPos(voice.pos, start, len)
       }
 
       for (let ch = 0; ch < this.chs; ch++) {
-        let sample = this.lagrange(this.buf[ch], voice.pos)
+        let sample = this.sampler(this.buf[ch], voice.pos)
+
+
         const dist = end - voice.pos
 
         if (dist < this.xfade && 0 < dist) { // blend loop wrap
           const w = dist / this.xfade
           sample  = sample * w +
-            this.lagrange(this.buf[ch], start + (this.xfade - dist)) * (1 - w)
+            this.sampler(this.buf[ch], start + (this.xfade - dist)) * (1 - w)
         }
 
         if (voice.xfade.act) { // smoothing jump
           sample = sample * (1 - voice.xfade.val) +
-            this.lagrange(this.buf[ch], voice.xfade.pos) * voice.xfade.val
+            this.sampler(this.buf[ch], voice.xfade.pos) * voice.xfade.val
 
           if (ch === this.chs - 1) voice.xfade.val -= 0.0078125
           if (voice.xfade.val <= 0)  voice.xfade.act = false
@@ -264,8 +317,7 @@ export default class Sampler {
       if (freeze[s]) voice.pos = start + pos[s] * len
       else {
         voice.pos += speed[s]
-        if (end <= voice.pos)  voice.pos -= len
-        if (voice.pos < start) voice.pos += len
+        voice.pos = this.wrapPos(voice.pos, start, len)
       }
 
       // Voice trigger
@@ -276,6 +328,9 @@ export default class Sampler {
       const grsize  = Math.abs(_grsize[s] * this.rate)
       const step    = grsize / this.overlap
       const grcount = Math.max(1, Math.floor(density[s] * this.overlap))
+
+      // Count active grains for amplitude normalization
+      let activeCount = 0
 
       for (let j = 0; j < this.overlap; j++) {
         const grain = voice.grain[j]
@@ -302,25 +357,35 @@ export default class Sampler {
           if (spread[s]) grain.pan += (Math.random() * 2 - 1) * spread[s] * 0.5
           if (jitter[s]) grain.pos += (Math.random() * 2 - 1) * jitter[s] * len
 
-          if (end <= grain.pos)  grain.pos -= len
-          if (grain.pos < start) grain.pos += len
+          grain.pos = this.wrapPos(grain.pos, start, len)
         }
 
-        // Compute grain sample position
+        if (!grain.act) continue
+
+        // Compute grain sample position with robust wrapping
         let gpos = grain.pos + grain.off * grain.dir * grain.speed
-        if (end <= gpos)  gpos -= len
-        if (gpos < start) gpos += len
+        gpos = this.wrapPos(gpos, start, len)
 
         // Sample the grain
         const w = this.window(grain.off / grsize, win)
 
         for (let ch = 0; ch < this.chs; ch++) {
-          const sample = this.lagrange(this.buf[ch], gpos)
-          out[ch][s]  += sample * w * (ch & 1 ? grain.pan : 1 - grain.pan)
+          const sample = this.sampler(this.buf[ch], gpos)
+          out[ch][s]  += sample * w
         }
+
+        activeCount++
 
         // Advance the grain
         grain.off += gran ? 1 : Math.abs(speed[s])
+      }
+
+      // Normalize by active grain count to prevent amplitude blow-up
+      // Use sqrt scaling: full density should be roughly unity gain
+      if (1 < activeCount) {
+        const gain = 1 / Math.sqrt(activeCount)
+        for (let ch = 0; ch < this.chs; ch++)
+          out[ch][s] *= gain
       }
     }
   }
@@ -348,12 +413,24 @@ export default class Sampler {
 
 
   process(inputs, outputs, ctx) {
+    if (inputs.reset[0]) {
+      for (let vo = 0; vo < ctx.voices; vo++)
+        for (let ch = 0; ch < this.chs; ch++)
+          outputs.audio[vo][ch].fill(0)
+
+      return this.reset()
+    }
+
     const mode   = inputs.mode
     const win    = inputs.window
+
+    this._set_sampler(inputs.sampler)
 
     this.record(inputs)
 
     for (let vo = 0; vo < ctx.voices; vo++) {
+      if (0 < vo) continue
+
       const voice    = this.voices[vo]
       const outs     = outputs.audio[vo]
       const speed    = inputs.speed[vo]

@@ -15,7 +15,7 @@ export default class FreqShift {
           format:  'int'
         }
       },
-      outputs: {freq: {ui: 'knob'}},
+      outputs: {freq: {}},
     }
   }
 

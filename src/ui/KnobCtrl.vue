@@ -127,6 +127,27 @@ export default {
     startDrag(e) {
       if (e.buttons != 1) return
 
+      // Map to MIDI
+      if (e.ctrlKey || e.metaKey) {
+        if (this.midiListener)
+          this.$root.engine.removeMIDIListener(this.midiCtrl, this.midiListener)
+
+        const ctrl = this.$root.engine.lastMIDICtrl
+
+        if (ctrl != undefined) {
+          this.midiCtrl = ctrl
+
+          this.midiListener = (ctrl, value) => {
+            const sValue = this.getUnscaledValue(value)
+            this.$emit('change', this.value = sValue)
+          }
+
+          this.$root.engine.addMIDIListener(ctrl, this.midiListener)
+        }
+
+        return
+      }
+
       // Detect dblclick
       const now  = new Date().getTime()
       const last = this.lastClick
