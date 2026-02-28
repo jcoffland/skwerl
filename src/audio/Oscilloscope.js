@@ -19,11 +19,17 @@ export default class Oscilloscope {
     this.osWritten = 0             // osBuf samples written since capture start
     this.rendered  = 0             // output pixels rendered so far
 
-    // Decimation state
+    // Decimation state (spp >= 4: multiple input samples per osBuf sample)
     this.decRate   = 1             // Input samples per osBuf sample (spp / 4)
     this.decCount  = 0             // Input samples accumulated so far
     this.decMin    = new Float32Array(this.channels)
     this.decMax    = new Float32Array(this.channels)
+
+    // Upsampling state (spp < 4: multiple osBuf samples per input sample)
+    this.upRate    = 0             // osBuf samples per input sample (4 / spp)
+    this.upAccum   = 0             // Fractional osBuf position accumulator
+    this.prevSample = new Float32Array(this.channels)
+    this.upsample  = false         // true when upsampling path is active
   }
 
 
@@ -165,6 +171,33 @@ export default class Oscilloscope {
   }
 
 
+  // Upsample: write interpolated osBuf samples between prev and current input
+  // Returns number of osBuf samples written
+  _upWrite(curSamples) {
+    const prevAccum = this.upAccum
+    this.upAccum += this.upRate
+    const count = Math.floor(this.upAccum) - Math.floor(prevAccum)
+
+    for (let n = 0; n < count; n++) {
+      // t: fractional position within this input sample interval [0, 1)
+      const osPos = Math.floor(prevAccum) + n + 1
+      const t = (osPos - prevAccum) / this.upRate
+
+      for (let ch = 0; ch < this.channels; ch++) {
+        const v = this.prevSample[ch] * (1 - t) + curSamples[ch] * t
+        this.osBuf[ch * this.osSize + this.osIndex] = v
+      }
+      this.osIndex = (this.osIndex + 1) & (this.osSize - 1)
+    }
+
+    // Store current samples as prev for next iteration
+    for (let ch = 0; ch < this.channels; ch++)
+      this.prevSample[ch] = curSamples[ch]
+
+    return count
+  }
+
+
   process(inputs, outputs, ctx) {
     // Only look at the first voice
     const type    = inputs.trigtype
@@ -175,7 +208,9 @@ export default class Oscilloscope {
     const time    = Math.max(0.0001, inputs.time[0])
     const samples = Math.round(time * ctx.rate)
     const spp     = Math.min(1 << 19, Math.max(8, samples)) / this.size
-    const decRate = Math.max(1, Math.floor(spp / 4))
+    const upsample = spp < 4
+    const decRate  = upsample ? 1 : Math.max(1, Math.floor(spp / 4))
+    const upRate   = upsample ? 4 / spp : 0
 
     // Abort a running capture if the time-base changed dramatically
     if (spp < this.spp / 2) this.countdown = 0
@@ -186,31 +221,53 @@ export default class Oscilloscope {
       this.decCount = 0
     }
 
+    // If switching between upsample/decimate modes, reset state
+    if (upsample != this.upsample) {
+      this.upsample = upsample
+      this.upAccum  = 0
+    }
+    this.upRate = upRate
+
+    // Temp buffer for current sample values (used in upsample path)
+    const curSamples = upsample ? new Float32Array(this.channels) : null
+
     // Accumulate this input sample
     for (let i = 0; i < 128; i++) {
-      for (let ch = 0; ch < this.channels; ch++) {
-        const aCh = ch % ctx.channels // Rotate channels
-        const v   = inputs[`input${ch}`][0][aCh][i]
 
-        if (!this.decCount) this.decMin[ch] = this.decMax[ch] = v
-        else {
-          if (v < this.decMin[ch]) this.decMin[ch] = v
-          if (this.decMax[ch] < v) this.decMax[ch] = v
+      let wrote = 0  // Number of osBuf samples written this input tick
+
+      if (upsample) {
+        // Upsampling path: interpolate multiple osBuf samples per input sample
+        for (let ch = 0; ch < this.channels; ch++) {
+          const aCh = ch % ctx.channels
+          curSamples[ch] = inputs[`input${ch}`][0][aCh][i]
         }
-      }
-      this.decCount++
+        wrote = this._upWrite(curSamples)
 
-      // When we've accumulated decRate input samples, write to osBuf
-      let wrote = false
-      if (decRate <= this.decCount) {
-        this._decWrite()
-        wrote = true
+      } else {
+        // Decimation path: accumulate input samples, write one osBuf sample
+        for (let ch = 0; ch < this.channels; ch++) {
+          const aCh = ch % ctx.channels
+          const v   = inputs[`input${ch}`][0][aCh][i]
+
+          if (!this.decCount) this.decMin[ch] = this.decMax[ch] = v
+          else {
+            if (v < this.decMin[ch]) this.decMin[ch] = v
+            if (this.decMax[ch] < v) this.decMax[ch] = v
+          }
+        }
+        this.decCount++
+
+        if (decRate <= this.decCount) {
+          this._decWrite()
+          wrote = 1
+        }
       }
 
       // Trigger detection runs at the full sample rate
       if (this.countdown <= 0) {
         this.spp      = spp
-        this.osSpp    = spp / decRate
+        this.osSpp    = upsample ? 4 : spp / decRate
         this.rendered = 0
 
         if (type == 'free') {
@@ -223,8 +280,9 @@ export default class Oscilloscope {
           const prePixels = Math.floor(
             this.size * Math.min(0.9999, Math.max(0, pretrig)))
 
-          const trigPos  = this.osIndex - 1 + deltaT / decRate
-          this.startPos  = trigPos - prePixels * this.osSpp
+          const trigDelta = upsample ? deltaT * upRate : deltaT / decRate
+          const trigPos   = this.osIndex - 1 + trigDelta
+          this.startPos   = trigPos - prePixels * this.osSpp
 
           // Pre-trigger pixels can be rendered immediately
           this.osWritten = prePixels * this.osSpp
@@ -240,8 +298,9 @@ export default class Oscilloscope {
 
       // Progressive render: render newly complete pixels
       if (0 < this.countdown && wrote) {
-        this.countdown--
-        this.osWritten++
+        this.countdown  -= wrote
+        this.osWritten  += wrote
+        if (this.countdown < 0) this.countdown = 0
 
         // How many output pixels are now fully captured?
         const pixelsDone = Math.min(this.size,
