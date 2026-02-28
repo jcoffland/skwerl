@@ -366,9 +366,10 @@ export default class Sampler {
         let gpos = grain.pos + grain.off * grain.dir * grain.speed
         gpos = this.wrapPos(gpos, start, len)
 
-        // Sample the grain
+        // Grain envelop window
         const w = this.window(grain.off / grsize, win)
 
+        // Sample the grain
         for (let ch = 0; ch < this.chs; ch++) {
           const sample = this.sampler(this.buf[ch], gpos)
           out[ch][s]  += sample * w

@@ -1,9 +1,14 @@
+import FastResample from '../algo/FastResample.js'
+
+
 export default class Oscilloscope {
   constructor() {
     this.channels  = 4
     this.size      = 1024           // Must be power of 2
     this.osSize    = this.size * 4
     this.osIndex   = 0
+    this.osMask    = this.osSize - 1
+    this.osResamp  = new FastResample(this.osSize)
     this.output    = new Float32Array(this.channels * this.size)
     this.outbuf    = new Uint8Array(this.output.buffer)
     this.osBuf     = new Float32Array(this.channels * this.osSize)
@@ -91,9 +96,9 @@ export default class Oscilloscope {
   _osRead(ch, absPos) {
     const size = this.osSize
     const mask = size - 1
-    const i0   = Math.floor(absPos) & mask
-    const i1   = (i0 + 1) & mask
-    const t    = absPos - Math.floor(absPos)
+    const i0 = Math.floor(absPos) & mask
+    const i1 = (i0 + 1) & mask
+    const t  = absPos - Math.floor(absPos)
     return this.osBuf[ch * size + i0] * (1 - t) +
            this.osBuf[ch * size + i1] * t
   }
@@ -101,7 +106,7 @@ export default class Oscilloscope {
 
   // Render output pixels [from, to) from osBuf
   _render(from, to) {
-    const osSpp    = this.osSpp
+    const osSpp      = this.osSpp
     const downsample = 1 <= osSpp
 
     for (let ch = 0; ch < this.channels; ch++)
@@ -111,6 +116,7 @@ export default class Oscilloscope {
         const posEnd   = this.startPos + (p + 1) * osSpp
 
         if (downsample) {
+
           let min = this._osRead(ch, posStart)
           let max = min
 
@@ -154,7 +160,7 @@ export default class Oscilloscope {
       this.osBuf[ch * this.osSize + this.osIndex] = v
     }
 
-    this.osIndex  = (this.osIndex + 1) % this.osSize
+    this.osIndex = (this.osIndex + 1) & (this.osSize - 1)
     this.decCount = 0
   }
 
@@ -166,49 +172,46 @@ export default class Oscilloscope {
     const level   = inputs.level[0]
     const pretrig = inputs.pretrig[0]
 
+    const time    = Math.max(0.0001, inputs.time[0])
+    const samples = Math.round(time * ctx.rate)
+    const spp     = Math.min(1 << 19, Math.max(8, samples)) / this.size
+    const decRate = Math.max(1, Math.floor(spp / 4))
+
+    // Abort a running capture if the time-base changed dramatically
+    if (spp < this.spp / 2) this.countdown = 0
+
+    // If decimation rate changed, reset the accumulation window
+    if (decRate != this.decRate) {
+      this.decRate  = decRate
+      this.decCount = 0
+    }
+
+    // Accumulate this input sample
     for (let i = 0; i < 128; i++) {
-      const time    = Math.max(0.0001, inputs.time[0])
-      const samples = Math.round(time * ctx.rate)
-      const spp     = Math.min(1 << 19, Math.max(8, samples)) / this.size
-      const decRate = Math.max(1, Math.floor(spp / 4))
-
-      // Abort a running capture if the time-base changed dramatically
-      if (spp < this.spp / 2) this.countdown = 0
-
-      // If decimation rate changed, reset the accumulation window
-      if (decRate != this.decRate) {
-        this.decRate  = decRate
-        this.decCount = 0
-      }
-
-      // Accumulate this input sample
       for (let ch = 0; ch < this.channels; ch++) {
-        const aCh = ch % ctx.channels
+        const aCh = ch % ctx.channels // Rotate channels
         const v   = inputs[`input${ch}`][0][aCh][i]
 
-        if (!this.decCount) {
-          this.decMin[ch] = v
-          this.decMax[ch] = v
-
-        } else {
+        if (!this.decCount) this.decMin[ch] = this.decMax[ch] = v
+        else {
           if (v < this.decMin[ch]) this.decMin[ch] = v
-          if (v > this.decMax[ch]) this.decMax[ch] = v
+          if (this.decMax[ch] < v) this.decMax[ch] = v
         }
       }
       this.decCount++
 
       // When we've accumulated decRate input samples, write to osBuf
       let wrote = false
-      if (this.decCount >= decRate) {
+      if (decRate <= this.decCount) {
         this._decWrite()
         wrote = true
       }
 
       // Trigger detection runs at the full sample rate
       if (this.countdown <= 0) {
-        this.spp       = spp
-        this.osSpp     = spp / decRate
-        this.rendered  = 0
+        this.spp      = spp
+        this.osSpp    = spp / decRate
+        this.rendered = 0
 
         if (type == 'free') {
           this.startPos  = this.osIndex - 1

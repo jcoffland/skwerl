@@ -124,6 +124,8 @@ class AudioComponent {
     for (const cfg of Object.values(ports)) {
       pmap.del(cfg._index)
       delete cfg._index
+      pmap.del(cfg._modIndex)
+      delete cfg._modIndex
     }
   }
 
