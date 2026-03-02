@@ -39,8 +39,7 @@ export default {
 
 
   methods: {
-    send(index, value)      {this.$root.engine.sendValue(index, value)},
-    command(cmd, data)      {this.$emit('cmd', cmd, data)},
+    command(cmd, data) {this.$emit('cmd', cmd, data)},
 
 
     getPorts(ports) {
@@ -50,13 +49,13 @@ export default {
     },
 
 
-    endChange(port, change) {
+    valueChange(port, change) {
       if (change.start != change.end)
         this.command('set-value', {id: this.id, port, ...change})
     },
 
 
-    endModChange(port, change) {
+    modChange(port, change) {
       if (change.start != change.end)
         this.command('set-value', {id: this.id, port, key: 'mod', ...change})
     },
@@ -142,10 +141,8 @@ export default {
           template(v-for="(config, port) in (comp.inputs || {})")
             knob-ctrl(v-if="config.ui == 'knob'", :config="config",
               :title="port", :showMod="isPortActive(port, false)",
-              @change="send(config._index, $event)",
-              @end-change="endChange(port, $event)",
-              @mod-change="send(config._modIndex, $event)",
-              @end-mod-change="endModChange(port, $event)")
+              @change="valueChange(port, $event)",
+              @mod-change="modChange(port, $event)")
 
             button-ctrl(v-if="config.ui == 'button'", :config="config",
               @change="buttonChange(config, port, $event)")

@@ -1,5 +1,5 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas  from './Canvas.js'
 
 
 export default {
@@ -16,19 +16,19 @@ export default {
 
 
   mounted() {
-    this.$root.engine.addStateListener(this.config._index, this.onState)
+    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
     this.draw()
   },
 
 
   unmounted() {
-    this.$root.engine.removeStateListener(this.config._index, this.onState)
+    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
   },
 
 
   methods: {
-    onState(index, data) {
-      this.signal = data
+    onMessage(msg) {
+      this.signal = msg.data
       this.draw()
     },
 

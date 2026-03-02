@@ -110,35 +110,53 @@ class AudioComponent {
   }
 
 
-  _mapPortParams(pmap, ports, key) {
-    for (const [name, cfg] of Object.entries(ports)) {
-      cfg._index = pmap.add(`${this.id}.${key}.${name}`, cfg)
+  _mapInputParams(msgIdx) {
+    for (const [name, cfg] of Object.entries(this.config.inputs)) {
+      const key = `in:${this.id}.${name}`
 
-      if (key == 'input' && cfg.ui == 'knob')
-        cfg._modIndex = pmap.add(`${this.id}.mod.${name}`, {cfg, key: 'mod'})
+      cfg._index = msgIdx.add(key, msg => {
+        if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
+        else cfg.value = msg.data
+      })
+
+      if (cfg.ui == 'knob') {
+        const key = `mod:${this.id}.${name}`
+        cfg._modIndex = msgIdx.add(key, msg => cfg.mod = msg.data)
+      }
     }
   }
 
 
-  _unmapPortParams(pmap, ports) {
+  _mapStateParams(msgIdx) {
+    for (const [name, cfg] of Object.entries(this.config.state))
+      cfg._index = msgIdx.add(`state:${this.id}.${name}`)
+  }
+
+
+  _unmapPortParams(msgIdx, ports) {
     for (const cfg of Object.values(ports)) {
-      pmap.del(cfg._index)
+      msgIdx.del(cfg._index)
       delete cfg._index
-      pmap.del(cfg._modIndex)
-      delete cfg._modIndex
+
+      if (cfg._modIndex != undefined) {
+        msgIdx.del(cfg._modIndex)
+        delete cfg._modIndex
+      }
     }
   }
 
 
-  mapParameters(pmap) {
-    this._mapPortParams(pmap, this.config.inputs, 'input')
-    this._mapPortParams(pmap, this.config.state,  'state')
+  mapParameters(msgIdx) {
+    this._mapInputParams(msgIdx)
+    this._mapStateParams(msgIdx)
+    this.config._index = msgIdx.add(`comp:${this.id}`, this.config)
   }
 
 
-  unmapParameters(pmap) {
-    this._unmapPortParams(pmap, this.config.inputs)
-    this._unmapPortParams(pmap, this.config.state)
+  unmapParameters(msgIdx) {
+    this._unmapPortParams(msgIdx, this.config.inputs)
+    this._unmapPortParams(msgIdx, this.config.state)
+    msgIdx.del(this.config._index)
   }
 
 

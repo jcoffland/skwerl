@@ -1,4 +1,7 @@
 <script>
+import MsgType from '../engine/MsgType.js'
+
+
 export default {
   name: 'AudioKnob',
 
@@ -74,6 +77,14 @@ export default {
 
 
   methods: {
+    sendMsg(index, value) {
+      this.$root.engine.sendMsg(MsgType.VALUE, index, value)
+    },
+
+    sendValue(value) {this.sendMsg(this.config._index,    value)},
+    sendMod(value)   {this.sendMsg(this.config._modIndex, value)},
+
+
     getScaledValue(value) {
       value = Math.max(this.min, Math.min(this.max, value))
       const p = (value - this.min) / (this.max - this.min)
@@ -106,8 +117,8 @@ export default {
     onDblClick(e) {
       if (e.shiftKey) {
         if (!this.modValue) return
-        this.$emit('mod-change', 0)
-        this.$emit('end-mod-change', {start: this.modValue})
+        this.sendMod(0)
+        this.$emit('mod-change', {start: this.modValue})
         this.modValue   = 0
         this.config.mod = 0
 
@@ -116,8 +127,8 @@ export default {
         const end   = this.config.default || 0
 
         if (start != end) {
-          this.$emit('change', this.value = end)
-          this.$emit('end-change', {start, end})
+          this.sendValue(this.value = end)
+          this.$emit('change', {start, end})
           this.config.value = end
         }
       }
@@ -139,7 +150,7 @@ export default {
 
           this.midiListener = (ctrl, value) => {
             const sValue = this.getUnscaledValue(value)
-            this.$emit('change', this.value = sValue)
+            this.sendValue(this.value = sValue)
           }
 
           this.$root.engine.addMIDIListener(ctrl, this.midiListener)
@@ -185,7 +196,7 @@ export default {
         const newVal = Math.max(-1, Math.min(1, percent))
 
         if (newVal != this.modValue) {
-          this.$emit('mod-change', this.modValue = newVal)
+          this.sendMod(this.modValue = newVal)
           this.config.mod = newVal
         }
 
@@ -194,7 +205,7 @@ export default {
         const newVal = this.getUnscaledValue(percent)
 
         if (newVal != this.value) {
-          this.$emit('change', this.value = newVal)
+          this.sendValue(this.value = newVal)
           this.config.value = newVal
         }
       }
@@ -208,10 +219,10 @@ export default {
       if (this.mod) {
         this.mod = false
         if (this.startV != this.modValue)
-          this.$emit('end-mod-change', {start: this.startV, end: this.modValue})
+          this.$emit('mod-change', {start: this.startV, end: this.modValue})
 
       } else if (this.startV != this.value)
-        this.$emit('end-change', {start: this.startV, end: this.value})
+        this.$emit('change', {start: this.startV, end: this.value})
 
       window.removeEventListener('mousemove', this.onDrag)
       window.removeEventListener('mouseup',   this.stopDrag)

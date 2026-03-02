@@ -1,7 +1,7 @@
 import AudioGraph     from './AudioGraph.js'
-import ParameterMap   from './ParameterMap.js'
-import ParameterQueue from './ParameterQueue.js'
-import BlockQueue     from './BlockQueue.js'
+import MsgIndexMap    from './MsgIndexMap.js'
+import MsgQueue       from './MsgQueue.js'
+import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 
 
@@ -9,50 +9,66 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {paramBuf, stateBuf, voices = 4, channels = 2} =
+    const {readBuf, writeBuf, voices = 32, channels = 2} =
       options.processorOptions
 
     this.ctx = {
       debug: true,
       rate: sampleRate, voices, channels,
-      update: (...args) => this._update(...args)
+      update: (...args) => this.onStateUpdate(...args)
     }
 
     this.playing = false
-    this.paramQ  = new ParameterQueue(new RingBuffer(paramBuf))
-    this.stateQ  = new BlockQueue(new RingBuffer(stateBuf))
+    this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
+    this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
 
-    this.pmap  = new ParameterMap
-    this.graph = new AudioGraph(this.pmap, this.ctx)
-    this.graph.addListener((cmd, data) => this.port.postMessage({cmd, data}))
+    this.msgIdx  = new MsgIndexMap
+    this.graph   = new AudioGraph(this.msgIdx, this.ctx)
+    this.graph.addListener((cmd, data) => this.onGraphCommand(cmd, data))
 
-    this.port.onmessage = event => {
-      const {type, data} = event.data
+    this.port.onmessage = e => this.onPortMessage(e)
 
-      switch (type) {
-      case 'play':  return this.playing = true
-      case 'stop':  return this.playing = false
-      case 'midi':  return this.graph.handleMIDI(data, this.ctx)
-      case 'cmd':
-        if (data.cmd == 'reset' || data.cmd == 'load') this.pmap.reset()
-        return this.graph.command(data.cmd, data.data)
-      }
+    // Timing
+    this.timings  = 0
+    this.totalMs  = 0
+    this.statsIdx = this.msgIdx.add('sys:stats')
+    this.postPortMessage('stats', this.statsIdx)
+  }
+
+
+  postPortMessage(type, data) {this.port.postMessage({type, data})}
+  onGraphCommand(cmd, data) {this.postPortMessage('cmd', {cmd, data})}
+
+
+  onStateUpdate(index, block, length) {
+    this.writeQ.push(MsgType.BLOCK, index, block, length)
+  }
+
+
+  onPortMessage(e) {
+    const {type, data} = e.data
+
+    switch (type) {
+    case 'play': return this.playing = true
+    case 'stop': return this.playing = false
+    case 'midi': return this.graph.handleMIDI(data, this.ctx)
+    case 'cmd':
+      if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
+      return this.graph.command(data.cmd, data.data)
     }
   }
 
 
-  _update(index, block, length) {this.stateQ.push(index, block, length)}
-
-
   process(inputs, outputs) {
-    // Read parameter changes
-    while (this.pmap != undefined && !this.paramQ.empty()) {
-      const {index, value} = this.paramQ.pop()
-      const ref = this.pmap.get(index)
+    const start = Date.now()
 
-      if (ref.key == 'mod') ref.cfg.mod = value
-      else if (ref.type == 'enum') ref.value = ref.choices[value]
-      else ref.value = value
+    // Read messages
+    while (this.msgIdx != undefined) {
+      const msg = this.readQ.pop()
+      if (!msg) break
+
+      const cb = this.msgIdx.get(msg.index)
+      if (typeof cb == 'function') cb(msg)
     }
 
     // Play audio
@@ -64,6 +80,16 @@ class AudioProcessor extends AudioWorkletProcessor {
     } else
       for (let output of outputs[0])
         output.fill(0)
+
+    const end = Date.now()
+    this.totalMs += end - start
+    if (++this.timings == 256) {
+      const avgMs  = this.totalMs / 256
+      const usage  = avgMs * sampleRate / 128000
+      this.timings = 0
+      this.totalMs = 0
+      this.writeQ.push(MsgType.VALUE, this.statsIdx, usage)
+    }
 
     return true
   }

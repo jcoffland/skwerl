@@ -10,5 +10,7 @@ async function main() {
   app.mount('#app')
 }
 
+if (self.crossOriginIsolated)
+  console.log('High-precision timers and SharedArrayBuffer enabled')
 
 main()

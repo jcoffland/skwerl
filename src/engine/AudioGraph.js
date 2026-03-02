@@ -4,9 +4,9 @@ import BufferEngine   from './BufferEngine.js'
 
 
 class AudioGraph extends ComponentGraph {
-  constructor(pmap, ctx) {
+  constructor(msgIdx, ctx) {
     super()
-    this.pmap       = pmap
+    this.msgIdx     = msgIdx
     this.ctx        = ctx
     this.lastUpdate = 0
     this.onReset()
@@ -29,7 +29,7 @@ class AudioGraph extends ComponentGraph {
     for (const key in config) delete config[key]
     Object.assign(config, comp.config)
 
-    comp.mapParameters(this.pmap)
+    comp.mapParameters(this.msgIdx)
     this.components.set(id, comp)
 
     if (comp.config.sink)     this.sinks.push(comp)
@@ -40,7 +40,7 @@ class AudioGraph extends ComponentGraph {
 
   onDelComponent(id) {
     const comp = this.components.get(id)
-    comp.unmapParameters(this.pmap)
+    comp.unmapParameters(this.msgIdx)
     this.components.delete(id)
     this.sinks    = this.sinks   .filter(c => c.id != id)
     this.midiSrcs = this.midiSrcs.filter(c => c.id != id)

@@ -1,11 +1,12 @@
 <script>
-import Recorder from './Recorder.vue'
-import Toggle   from './Toggle.vue'
+import Recorder   from './Recorder.vue'
+import Toggle     from './Toggle.vue'
+import LevelMeter from '../ui/LevelMeter.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {Recorder, Toggle},
+  components: {Recorder, Toggle, LevelMeter},
 
 
   props: {
@@ -70,6 +71,8 @@ export default {
     Toggle(:modelValue="active")
 
     .audio-status(:class="{active}") Audio: {{active ? 'ON' : 'OFF'}}
+
+  LevelMeter(:value="$root.stats.usage")
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
     :filename="filename", :active="active", @msg="$emit('msg', $event)")
@@ -180,6 +183,10 @@ export default {
 
       &:hover
         background #666
+
+  .level-meter
+    width 20px
+    height 24px
 
   .spacer
     flex 1

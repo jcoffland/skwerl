@@ -729,8 +729,8 @@ export default {
           defs
             //- Shared gradient definition for the fade circles
             radialGradient(:id="'grad-' + con.id" cx="50%" cy="50%" r="50%")
-              stop(offset="0%" stop-color="white" stop-opacity="1")
-              stop(offset="100%" stop-color="white" stop-opacity="0")
+              stop(offset="0%" stop-color="#eee" stop-opacity="1")
+              stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
             //- The Mask using absolute coordinates
             mask(:id="'mask-' + con.id" maskUnits="userSpaceOnUse")

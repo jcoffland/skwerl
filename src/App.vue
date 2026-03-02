@@ -5,6 +5,7 @@ import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
+import MsgType          from './engine/MsgType.js'
 
 
 const deepRaw = o => {
@@ -22,6 +23,7 @@ export default {
     SettingsDialog
   },
 
+
   data() {
     return {
       filename:       'unnamed',
@@ -34,6 +36,7 @@ export default {
       componentTypes: [],
       graph:          {components: {}, connections: []},
       undoState:      {canUndo: false, canRedo: false},
+      stats:          {},
 
       settings: {
         gridSize:   80,
@@ -59,57 +62,67 @@ export default {
     async init() {
       try {
         this._graph = new CompGraphHistory(this.graph)
-        this._graph.addListener((cmd, data) => {
-          //console.log('Engine -> App', cmd, data)
-
-          switch (cmd) {
-          case 'end-load':
-            this.$nextTick(() => this.action('snap'))
-            this.storeProject()
-            this.modified = false
-            break
-
-          case 'set-value':
-            const comp  = this.graph.components[data.id]
-            const spec  = comp.inputs[data.port]
-            const index = data.key == 'mod' ? spec._modIndex : spec._index
-            let value   = data.end
-            if (spec.type == 'enum') value = spec.choices.indexOf(value)
-
-            this.engine.sendValue(index, value)
-            break
-
-          default: this.modified = true; break
-          }
-        })
-
-        this._graph.onHistoryChange = () => {
-          this.undoState = this._graph.undoState
-          this.storeProject()
-        }
+        this._graph.addListener(this.onGraphCommand)
+        this._graph.onHistoryChange = this.onGraphHistoryChange
 
         this.engine = new AudioEngine()
         this.componentTypes = this.engine.components
         await this.engine.init()
-        this.engine.onCommand = (cmd, data) => {
-          //console.log('App -> Engine', cmd, data)
-          this._graph.command(cmd, data)
-        }
+        this.engine.onCommand = this.onEngineCommand
+        this.engine.onStats   = msg => this.stats.usage = msg.data
 
         try {
           const midi = await navigator.requestMIDIAccess()
           for (const input of midi.inputs.values())
             input.onmidimessage = e => this.engine.sendMIDI(e.data)
 
-        } catch (e) {
-          console.error('MIDI denied:', e)
-        }
+        } catch (e) {console.error('MIDI denied:', e)}
 
         this.restoreProject()
 
-      } catch (error) {
-        console.error('Failed to initialize engine:', error)
+      } catch (error) {console.error('Failed to initialize engine:', error)}
+    },
+
+
+    onGraphCommand(cmd, data) {
+      //console.log('Engine -> App', cmd, data)
+
+      switch (cmd) {
+      case 'end-load':
+        this.$nextTick(() => this.action('snap'))
+        this.storeProject()
+        this.modified = false
+        break
+
+      case 'set-value':
+        const comp  = this.graph.components[data.id]
+        const spec  = comp.inputs[data.port]
+
+        // Convert to message
+        if (data.key == 'mod')
+          this.engine.sendMsg(MsgType.VALUE, spec._modIndex, spec.modValue)
+
+        else if (spec.type == 'enum') {
+          const value = spec.choices.indexOf(spec.value)
+          this.engine.sendMsg(MsgType.VALUE, spec._index, value)
+
+        } else this.engine.sendMsg(MsgType.VALUE, spec._index, spec.value)
+        break
+
+      default: this.modified = true; break
       }
+    },
+
+
+    onGraphHistoryChange() {
+      this.undoState = this._graph.undoState
+      this.storeProject()
+    },
+
+
+    onEngineCommand(cmd, data) {
+      //console.log('App -> Engine', cmd, data)
+      this._graph.command(cmd, data)
     },
 
 

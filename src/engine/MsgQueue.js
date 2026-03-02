@@ -1,0 +1,83 @@
+import MsgType from './MsgType.js'
+
+
+export default class MsgQueue {
+  constructor(ringbuf, read = true) {
+    if (ringbuf.type() !== 'Uint8Array')
+      throw new TypeError('Requires Uint8Array ring buffer')
+
+    this.read    = read
+    this.ringbuf = ringbuf
+    this.mem     = new ArrayBuffer(9)
+    this.hdr     = new Uint8Array(this.mem)
+    this.hdrView = new DataView(this.mem)
+    this.haveHdr = false
+  }
+
+
+  push(type, index, data, length = data.length) {
+    if (this.read) throw TypeError('Cannot write to read end of queue')
+    if (type < 0 || 1 << 8 < type) throw TypeError('Message type out of range')
+    if (1 << 30 < index) throw TypeError('Message index out of range')
+
+    const isBlock  = type == MsgType.BLOCK
+    const totalLen = 9 + (isBlock ? length : 0)
+
+    if (1 << 30 < totalLen)
+      throw TypeError(`Message size ${totalLen} too large`)
+
+    if (this.ringbuf.space() < totalLen) return false
+
+    this.hdrView.setUint8( 0, type)
+    this.hdrView.setUint32(1, index)
+
+    if (isBlock) this.hdrView.setUint32(5, length)
+    else this.hdrView.setFloat32(5, data)
+
+    this.ringbuf.push(this.hdr)
+    if (isBlock) this.ringbuf.push(data, length)
+
+    return true
+  }
+
+
+  pop(block) {
+    if (!this.read) throw TypeError('Cannot read from write end of queue')
+
+    if (!this.haveHdr) {
+      if (this.ringbuf.fill() < this.hdr.length) return
+
+      this.ringbuf.pop(this.hdr)
+      this.haveHdr = true
+    }
+
+    const type    = this.hdrView.getUint8(0)
+    const index   = this.hdrView.getUint32(1)
+
+    if (type == MsgType.BLOCK) {
+      const length = this.hdrView.getUint32(5)
+
+      if (!length) {
+        this.haveHdr = false
+        return {type, index, length}
+      }
+
+      if (this.ringbuf.fill() < length) return
+
+      if (block == undefined || block.length == undefined)
+        throw TypeError('Read block required')
+
+      if (block.length < length)
+        throw TypeError(`Read block size ${block.length} too small`)
+
+      this.haveHdr = false
+      if (this.ringbuf.pop(block, length) != length)
+        throw TypeError('Failed to read block')
+
+      return {type, index, length}
+    }
+
+    this.haveHdr = false
+    return {type, index, data: this.hdrView.getFloat32(5)}
+  }
+}

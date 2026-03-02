@@ -1,4 +1,4 @@
-export default class ParameterMap {
+export default class MsgIndexMap {
   constructor() {this.reset()}
 
 
@@ -9,9 +9,9 @@ export default class ParameterMap {
   }
 
 
-  add(key, ref) {
+  add(key, ref = {}) {
     if (this.keys.has(key))
-      throw TypeError(`Parameter ${key} already exists`)
+      throw TypeError(`Message index ${key} already exists`)
 
     const index = this.next++
     this.index.set(index, [key, ref])
@@ -25,7 +25,7 @@ export default class ParameterMap {
 
 
   del(index) {
-    const key = this.index.get(index)[0]
+    const key = this.index.get(index)?.[0]
     if (!key) throw TypeError(`Index ${index} not found`)
     this.keys.delete(key)
     this.index.delete(index)

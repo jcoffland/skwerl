@@ -1,6 +1,6 @@
 import AudioProcessorURL from './AudioProcessor.js?worker&url'
-import ParameterQueue    from './ParameterQueue.js'
-import BlockQueue        from './BlockQueue.js'
+import MsgQueue          from './MsgQueue.js'
+import MsgType           from './MsgType.js'
 import RingBuffer        from './RingBuffer.js'
 import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
@@ -11,7 +11,7 @@ class AudioEngine {
     this.ctx         = null
     this.node        = null
     this.initialized = false
-    this.state       = {}
+    this.msgs        = {}
     this.components  = []
     this.midiMap     = new Map
 
@@ -25,10 +25,10 @@ class AudioEngine {
     if (this.initialized) return
 
     // Allocate buffers/queues
-    const stateBuf = RingBuffer.allocate(1 << 24)
-    const paramBuf = RingBuffer.allocate(1024)
-    this.stateQ    = new BlockQueue(new RingBuffer(stateBuf))
-    this.paramQ    = new ParameterQueue(new RingBuffer(paramBuf))
+    const readBuf  = RingBuffer.allocate(1 << 24)
+    const writeBuf = RingBuffer.allocate(1 << 16)
+    this.readQ     = new MsgQueue(new RingBuffer(readBuf),  true)
+    this.writeQ    = new MsgQueue(new RingBuffer(writeBuf), false)
 
     // Create audio context
     this.ctx = new AudioContext()
@@ -38,12 +38,12 @@ class AudioEngine {
       numberOfInputs:     1,
       numberOfOutputs:    1,
       outputChannelCount: [2],
-      processorOptions:   {paramBuf, stateBuf}
+      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf}
     }
 
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
     this.node.connect(this.ctx.destination)
-    this.node.port.onmessage = e => this.onCommand(e.data.cmd, e.data.data)
+    this.node.port.onmessage = e => this.onPortMessage(e)
 
     // Get mic access and connect
     const micStream = await navigator.mediaDevices.getUserMedia({audio: true})
@@ -51,54 +51,77 @@ class AudioEngine {
     micSource.connect(this.node)
 
     this.block = new Uint8Array(1 << 20)
-    this.readState()
+    this.readMsgQueue()
 
     this.initialized = true
   }
 
 
-  addStateListener(index, cb) {
-    if (this.state[index] == undefined) this.state[index] = {listeners: []}
-    const state = this.state[index]
+  addMsgListener(index, cb) {
+    if (this.msgs[index] == undefined) this.msgs[index] = {listeners: []}
+    const mailbox = this.msgs[index]
 
-    state.listeners.push(cb)
-    if (state.data != undefined) cb(index, state.data)
+    mailbox.listeners.push(cb)
+    if (mailbox.data != undefined) cb(mailbox.data)
   }
 
 
-  removeStateListener(index, cb) {
-    const state = this.state[index]
-    if (state == undefined) return
+  removeMsgListener(index, cb) {
+    const mailbox = this.msgs[index]
+    if (mailbox == undefined) return
 
-    const i = state.listeners.indexOf(cb)
-    if (i != -1) state.listeners.splice(i, 1)
+    const i = mailbox.listeners.indexOf(cb)
+    if (i != -1) mailbox.listeners.splice(i, 1)
   }
 
 
-  readState() {
-    const stateMsgs = new Map
+  readMsgQueue() {
+    const msgs = new Map
 
+    // Read messages
     while (true) {
-      const {index, length} = this.stateQ.pop(this.block)
-      if (index == undefined) break
-      const data = new Float32Array(this.block.buffer, 0, length / 4)
-      stateMsgs.set(index, new Float32Array(data)) // Store a copy
+      const msg = this.readQ.pop(this.block)
+      if (!msg) break
+
+      if (msg.type == MsgType.BLOCK) {
+        const data = new Float32Array(this.block.buffer, 0, msg.length / 4)
+        msg.data   = new Float32Array(data) // Store a copy
+      }
+
+      msgs.set(msg.index, msg)
     }
 
-    for (const [index, data] of stateMsgs) {
-      if (this.state[index] == undefined) this.state[index] = {listeners: []}
-      const state = this.state[index]
-      state.data = data
+    // Add messages and notify listeners
+    for (const [index, msg] of msgs) {
+      if (this.msgs[index] == undefined) this.msgs[index] = {listeners: []}
+      const mailbox = this.msgs[index]
+      mailbox.msg   = msg
 
-      for (let listener of state.listeners)
-        listener(index, data)
+      for (let listener of mailbox.listeners)
+        listener(msg)
     }
 
-    this.aid = requestAnimationFrame(() => this.readState())
+    this.aid = requestAnimationFrame(() => this.readMsgQueue())
   }
 
 
   onCommand(cmd, data) {}
+  onStats(msg) {}
+
+
+  onPortMessage(e) {
+    const {type, data} = e.data
+
+    switch (type) {
+    case 'cmd':
+      this.onCommand(data.cmd, data.data)
+      break
+
+    case 'stats':
+      this.addMsgListener(data, stats => this.onStats(stats))
+      break
+    }
+  }
 
 
   post(type, data) {
@@ -143,9 +166,9 @@ class AudioEngine {
   }
 
 
-  stop()                  {this.post('stop')}
-  sendValue(index, value) {this.paramQ.push(index, value)}
-  sendCommand(cmd, data)  {this.post('cmd', {cmd, data})}
+  stop()                      {this.post('stop')}
+  sendCommand(cmd, data)      {this.post('cmd', {cmd, data})}
+  sendMsg(type, index, value) {this.writeQ.push(type, index, value)}
 }
 
 
