@@ -14,7 +14,11 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     this.ctx = {
       debug: true,
-      rate: sampleRate, voices, channels,
+      voices,
+      channels,
+      rate: sampleRate,
+      tempo: new Float32Array(128),
+      phase: new Float32Array(128),
       update: (...args) => this.onStateUpdate(...args)
     }
 
@@ -73,7 +77,8 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     // Play audio
     if (this.playing) {
-      this.ctx.rate   = sampleRate
+      this.ctx.frame  = currentFrame
+      this.ctx.time   = currentTime
       this.ctx.inputs = inputs
       this.graph.process(inputs, outputs, this.ctx)
 

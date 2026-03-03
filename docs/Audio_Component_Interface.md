@@ -1,26 +1,109 @@
-## I. Generic Audio Component Interface & Global Context
+# Audio Component Interface
 
-This standard defines the communication protocol between the **Global Engine** and its **Modular Components**. It is designed for sample-accurate performance and polyphonic voice management within a 128-sample block render quantum.
+Defines a JavaScript Audio Component and it's interface with the Audio Engine.
 
-### 1. The Global Context (`ctx`)
-The `ctx` object is passed to every `process()` call. It provides the "Source of Truth" for time and synchronization:
- *   **`sampleRate`**: The hardware sampling rate (e.g., 44100).
- *   **`samplePos`**: A 64-bit integer (`BigInt`) representing the absolute sample count since the engine started.
- *   **`bpm`**: A `Float32Array(128)` providing the tempo for every sample in the current block, allowing for audio-rate tempo modulation.
- *   **`phase`**: A `Float32Array(128)` "Master Phasor" (0.0 to 1.0) representing the current musical bar or loop position.
+## Global Context
 
-### 2. Interface Structure
+The `ctx` object contains the following:
 
-Every component is a JavaScript class following this schema:
- *   **`static config()`**: Returns a JSON object describing inputs and outputs.
-  *   **Types**:
-    *   `audio`: 2D array `[voices][channels][128]`.
-    *   `signal`: 2D array `[voices][128]`.
-    *   `scalar`: 1D array `[voices]` (one value per block).
-    *   `enum`: A single string value per block chosen from a list of "choices" in the config.
+ - `voices`: size of the voice array in audio and signal buffers
+ - `channels`: size of the channel array in audio buffers
+ - `rate`: audio sample rate
+ - `frame`: Current audio frame
+ - `time`: Audio time at start of frame
+ - `tempo`: f32 array providing the tempo for each sample
+ - `phase`: f32 array (0.0 to 1.0)
+ - `update(index, buffer)`: Callback from the component `update()` function.
 
-  *   **`constructor()`**: Initializes persistent state (e.g., phase accumulators, filter memories, or wavetable buffers).
+## Class Methods
 
-  *   **`update()`**: Called ~30Hz. It must populate a `1024` $f32$ buffer with one "ideal" (unmodulated) cycle of the current signal for UI visualization.
+ - `static config()`: Return a JSON config object.
+   - Data types:
+     - `audio`: `[voices][channels][128]`
+     - `signal`: `[voices][128]`
+     - `scalar`: `[voices]` one value per block
+     - `enum`: One string per block
 
-  *   **`process(inputs, outputs, ctx)`**: The high-priority DSP loop. Logic must be sample-accurate, iterating through the 128-sample buffers for all active voices.
+ - `constructor(ctx)`: Initialize state.  All allocations should be done here.
+ - `reset()`: A function which resets the component state.
+ - `update(ctx)`: Called ~30Hz. Populate `state` buffers for UI visualization.
+ - `process(inputs, outputs, ctx)`: The high-priority DSP loop.
+
+ ## Example
+
+```js
+export default class ADSREnvelope {
+  constructor(ctx) {
+    this.state  = new Array(ctx.voices)
+    this.visual = new Float32Array(1024)
+    this.vbuf   = new Uint8Array(this.visual.buffer)
+    ...
+  }
+
+
+  static get config() {
+    return {
+      inputs: {
+        audio:   {type: 'audio'},
+        gate:    {type: 'signal'},
+        type:  {
+          type: 'enum',
+          choices: ['adsr', 'ad', 'ar', 'pluck'],
+        },
+        attack:  {
+          type:     'scalar',
+          ui:       'knob',
+          scale:    'log',
+          label:    'Attack',
+          min:      0.0,
+          max:      8.0,
+          default:  0.2,
+          format:   'duration',
+        },
+        ...
+      },
+
+      outputs: {
+        audio: {type: 'audio'},
+        env:   {type: 'signal'},
+      },
+
+      state: {visual: {ui: 'adsr'}}
+    }
+  }
+
+
+  update(config, ctx) {
+    if (this.changed) {
+      this.changed = false
+
+      // Update visual
+      ...
+
+      // Send visual bytes using engine supplied state index
+      ctx.update(config.state.visual._index, this.vbytes)
+    }
+  }
+
+
+  process(inputs, outputs, ctx) {
+    const type = inputs.type
+
+    if (type != this.lastType) this.changed = true
+
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      const state  = this.state[vo]
+      const attack = Math.max(0.001, inputs.attack[vo])
+      ...
+      for (let s = 0; s < 128; s++) {
+        const gate = inputs.gate[vo][s]
+        ...
+        for (let ch = 0; ch < ctx.channels; ch++)
+          outputs.audio[vo][ch][s] = inputs.audio[vo][ch][s] * state.level
+
+        outputs.env[vo][s] = state.level
+      }
+    }
+  }
+}
+```
