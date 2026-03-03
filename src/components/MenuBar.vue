@@ -185,8 +185,9 @@ export default {
         background #666
 
   .level-meter
-    width 20px
-    height 24px
+    width 26px
+    height 36px
+    padding 2px
 
   .spacer
     flex 1

@@ -9,7 +9,7 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, voices = 32, channels = 2} =
+    const {readBuf, writeBuf, voices = 4, channels = 2} =
       options.processorOptions
 
     this.ctx = {
