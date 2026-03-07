@@ -88,12 +88,12 @@ class AudioGraph extends ComponentGraph {
       const audio = sink.inputs.audio
       for (let vo = 0; vo < ctx.voices; vo++)
         for (let ch = 0; ch < ctx.channels; ch++)
-          for (let i = 0; i < 128; i++)
+          for (let i = 0; i < _BLOCK_; i++)
             outputs[0][ch][i] += audio[vo][ch][i]
 
       const scale = 1 / Math.sqrt(ctx.voices)
       for (let ch = 0; ch < ctx.channels; ch++)
-        for (let i = 0; i < 128; i++)
+        for (let i = 0; i < _BLOCK_; i++)
           outputs[0][ch][i] *= scale
     }
   }

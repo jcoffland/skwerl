@@ -1,0 +1,83 @@
+<script>
+import KnobCtrl         from '../ui/KnobCtrl.vue'
+import ButtonCtrl       from '../ui/ButtonCtrl.vue'
+import SelectCtrl       from '../ui/SelectCtrl.vue'
+import SignalPlot       from '../ui/SignalPlot.vue'
+import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
+import WaveformPlot     from '../ui/WaveformPlot.vue'
+
+
+export default {
+  name: 'UIView',
+  components: {
+    KnobCtrl, ButtonCtrl,  SelectCtrl,
+    SignalPlot, SpectrumAnalyzer, WaveformPlot
+  },
+
+
+  props: {
+    id:    {type: String},
+    comp:  {type: Object},
+    ui:    {type: Object},
+    block: {type: Number},
+  },
+
+
+  data() {
+    return {
+      uis: {
+        sigplot:  'SignalPlot',
+        fft:      'SpectrumAnalyzer',
+        waveform: 'WaveformPlot',
+        knob:     'KnobCtrl',
+        button:   'ButtonCtrl',
+        select:   'SelectCtrl',
+      }
+    }
+  },
+
+
+  computed: {
+    port() {return this.ui.state || this.ui.input},
+
+
+    config() {
+      return this.comp?.state?.[this.port] ?? this.comp?.inputs?.[this.port]
+    },
+
+
+    style() {
+      const style = {}
+      const {x, y, w = 1, h = 1} = this.ui
+      const block = this.block
+
+      if (x < 0) style.right = `${(-x - 1) * block}px`
+      else style.left = `${x * block}px`
+
+      if (y < 0) style.bottom = `${(-y - 1) * block}px`
+      else style.top = `${y * block}px`
+
+      style.width  = `${(w <= 0 ? this.comp.width  + w : w) * block}px`
+      style.height = `${(h <= 0 ? this.comp.height + h : h) * block}px`
+
+      return style
+    }
+  }
+}
+</script>
+
+
+<template lang="pug">
+.ui-view(:style="style")
+  component(:is="uis[ui.ui]", :compID="id", :port="port", :config="config",
+    :ui="ui", :title="port")
+</template>
+
+
+<style lang="stylus" scoped>
+.ui-view
+  display flex
+  position absolute
+  align-items center
+  justify-content center
+</style>

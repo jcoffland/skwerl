@@ -4,7 +4,7 @@ export default class Oscillator {
     this.lastGate    = new Float32Array(ctx.voices)
     this.lastType    = undefined
     this.lastBipolar = undefined
-    this.signal      = new Float32Array(128)
+    this.signal      = new Float32Array(_BLOCK_)
     this.sigBytes    = new Uint8Array(this.signal.buffer)
   }
 
@@ -12,7 +12,7 @@ export default class Oscillator {
   static get config() {
     return {
       width:  2,
-      height: 1,
+      height: 2,
       inputs: {
         freq:  {type: 'signal'},
         phase: {type: 'signal'},
@@ -22,8 +22,6 @@ export default class Oscillator {
           choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine'],
         },
         bipolar: {
-          ui:      'button',
-          label:   '+/-',
           type:    'scalar',
           min:     0,
           max:     1,
@@ -32,7 +30,13 @@ export default class Oscillator {
       },
 
       outputs: {audio:  {type: 'audio'}},
-      state:   {signal: {ui:   'sigplot'}},
+      state:   {signal: {}},
+
+      ui: [
+        {state: 'signal',  ui: 'sigplot', x: 0, y: 0, w: 2, h: 1.5},
+        {input: 'type',    ui: 'select',  x: 0, y: 1.5, h: 0.5},
+        {input: 'bipolar', ui: 'button',  label: '+/-', x: 1, y: 1.5, h: 0.5},
+      ]
     }
   }
 

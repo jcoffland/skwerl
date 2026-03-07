@@ -5,17 +5,15 @@ export default class FreqKnob {
       height:  1,
       inputs:  {
         freq: {
-          ui:      'knob',
-          label:   'Freq',
           scale:   'log',
           type:    'signal',
           min:     0.1,
           max:     20000,
           default: 4,
-          format:  'freq'
         }
       },
       outputs: {freq: {}},
+      ui: [{input: 'freq', ui: 'knob', format: 'freq'}],
     }
   }
 

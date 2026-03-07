@@ -23,7 +23,8 @@ export default class Math {
           default: '+',
         }
       },
-      outputs: {signal: {}}
+      outputs: {signal: {}},
+      ui: [{input: 'op', ui: 'select'}],
     }
   }
 
@@ -76,7 +77,7 @@ export default class Math {
 
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices; vo++)
-      for (let i = 0; i < 128; i++)
+      for (let i = 0; i < _BLOCK_; i++)
         outputs.signal[vo][i] = this.op(inputs.x[vo][i], inputs.y[vo][i])
   }
 }

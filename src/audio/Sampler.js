@@ -59,37 +59,61 @@ export default class Sampler {
     return {
       sink:   true,
       width:  6,
-      height: 3,
-      resize: {minX: 4, maxX: 20, minY: 2, maxY: 12},
+      height: 5,
+      resize: {minX: 6, maxX: 20, minY: 5, maxY: 12},
 
       inputs: {
         audio:    {type: 'audio'},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         sampler:  {type: 'enum',
-          choices: ['cubic', 'lagrange4', 'lagrange6', 'linear', 'raw']},
+          choices: ['cubic', 'lagrange', 'linear', 'raw']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
-        speed:    {type: 'signal', ui: 'knob', min: -4,   max: 4, default: 1},
-        position: {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
-        grsize:   {type: 'signal', ui: 'knob', min: 0.01, max: 1, default: 0.1},
-        density:  {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 1},
-        start:    {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
-        end:      {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 1},
-        jitter:   {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
-        pitchjit: {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
-        spread:   {type: 'signal', ui: 'knob', min: 0,    max: 1, default: 0},
+        speed:    {type: 'signal', min: -4,   max: 4, default: 1},
+        position: {type: 'signal', min: 0,    max: 1, default: 0},
+        grsize:   {type: 'signal', min: 0.01, max: 1, default: 0.1},
+        density:  {type: 'signal', min: 0,    max: 1, default: 1},
+        start:    {type: 'signal', min: 0,    max: 1, default: 0},
+        end:      {type: 'signal', min: 0,    max: 1, default: 1},
+        jitter:   {type: 'signal', min: 0,    max: 1, default: 0},
+        pitchjit: {type: 'signal', min: 0,    max: 1, default: 0},
+        spread:   {type: 'signal', min: 0,    max: 1, default: 0},
         trigger:  {type: 'signal'},
-        rec:      {type: 'signal'}, // audio-rate record gate
-        dub:      {type: 'signal'}, // audio-rate dub gate
-        freeze:   {type: 'signal'}, // enabled position input instead of speed
+        rec:      {type: 'signal'},
+        dub:      {type: 'signal'},
+        freeze:   {type: 'signal'},
         reset:    {type: 'scalar'},
       },
 
       outputs: {audio: {type: 'audio'}},
 
-
       state:   {
         waveform: {ui: 'waveform', channels: 2}
       },
+
+      ui: [
+        // Main display
+        {ui: "waveform", state: "waveform", x: 1, y: 0, w: -2, h: -0.5},
+
+        // Left column
+        {ui: "select",   input: "mode",     x: 0, y: 0},
+        {ui: "knob",     input: "speed",    x: 0, y: 1},
+        {ui: "knob",     input: "position", x: 0, y: 2},
+        {ui: "knob",     input: "start",    x: 0, y: 3},
+        {ui: "knob",     input: "end",      x: 0, y: 4},
+
+        // Right column
+        {ui: "knob",     input: "grsize",   x: -1, y: 0},
+        {ui: "knob",     input: "density",  x: -1, y: 1},
+        {ui: "knob",     input: "jitter",   x: -1, y: 2},
+        {ui: "knob",     input: "pitchjit", x: -1, y: 3},
+        {ui: "knob",     input: "spread",   x: -1, y: 4},
+
+        // Bottom row
+        {ui: "button",   input: "rec",      x: 1,  y: -1, h: 0.5},
+        {ui: "button",   input: "dub",      x: 2,  y: -1, h: 0.5},
+        {ui: "button",   input: "freeze",   x: 3,  y: -1, h: 0.5},
+        {ui: "button",   input: "reset",    x: 4,  y: -1, h: 0.5},
+      ],
     }
   }
 
@@ -104,7 +128,7 @@ export default class Sampler {
     const rec = inputs.rec[0]
     const dub = inputs.dub[0]
 
-    for (let s = 0; s < 128; s++) {
+    for (let s = 0; s < _BLOCK_; s++) {
       if (rec[s] <= 0) continue
 
       const rh = this.recHead
@@ -227,11 +251,10 @@ export default class Sampler {
 
   _get_sampler(mode) {
     switch (mode) {
-    case 'lagrange4': return this.lagrange4
-    case 'lagrange6': return this.lagrange6
-    case 'cubic':     return this.cubic
-    case 'linear':    return this.linear
-    case 'raw':       return this.raw
+    case 'lagrange': return this.lagrange4
+    case 'cubic':    return this.cubic
+    case 'linear':   return this.linear
+    case 'raw':      return this.raw
     default: throw TypeError(`Unknown sampler mode ${mode}`)
     }
   }
@@ -251,7 +274,7 @@ export default class Sampler {
 
 
   repitch(voice, out, speed, pos, _start, _end, trigger, freeze) {
-    for (let s = 0; s < 128; s++) {
+    for (let s = 0; s < _BLOCK_; s++) {
       const start = _start[s] * this.recLen
       const end   = Math.max(_end[s] * this.recLen, start)
       const len   = Math.max(0, end - start)
@@ -306,7 +329,7 @@ export default class Sampler {
     for (let ch = 0; ch < this.chs; ch++)
       out[ch].fill(0)
 
-    for (let s = 0; s < 128; s++) {
+    for (let s = 0; s < _BLOCK_; s++) {
       const start = _start[s] * this.recLen
       const end   = Math.max(_end[s] * this.recLen, start)
       const len   = Math.max(0, end - start)

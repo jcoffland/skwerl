@@ -1,6 +1,8 @@
 <script>
+import UIView           from './UIView.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
+import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
@@ -9,7 +11,9 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 export default {
   name: 'GridComponent',
   components: {
-    KnobCtrl, ButtonCtrl, SignalPlot, SpectrumAnalyzer, WaveformPlot},
+    UIView, KnobCtrl, ButtonCtrl,  SelectCtrl,
+    SignalPlot, SpectrumAnalyzer, WaveformPlot
+  },
 
 
   props: {
@@ -35,6 +39,21 @@ export default {
 
       return style
     },
+
+
+    uiStyle() {
+      return {
+        width:  `${this.uiBlock * this.comp.width}px`,
+        height: `${this.uiBlock * this.comp.height}px`,
+      }
+    },
+
+
+    uiBlock() {
+      const w = (this.comp.width  * this.gridSize - 16) / this.comp.width
+      const h = (this.comp.height * this.gridSize - 28) / this.comp.height
+      return Math.min(w, h)
+    }
   },
 
 
@@ -46,24 +65,6 @@ export default {
       return Object.entries(ports || {}).map(([id, config], index) => {
         return [id, config, index]
       })
-    },
-
-
-    valueChange(port, change) {
-      if (change.start != change.end)
-        this.command('set-value', {id: this.id, port, ...change})
-    },
-
-
-    modChange(port, change) {
-      if (change.start != change.end)
-        this.command('set-value', {id: this.id, port, key: 'mod', ...change})
-    },
-
-
-    enumChange(port, value) {
-      const start = this.comp.inputs[port].value
-      this.command('set-value', {id: this.id, port, start, end: value})
     },
 
 
@@ -88,8 +89,8 @@ export default {
     },
 
 
-    canResize()     {return this.comp.resize != undefined},
-    startResize(e)  {this.$emit('start-resize', this.id, e)},
+    canResize()    {return this.comp.resize != undefined},
+    startResize(e) {this.$emit('start-resize', this.id, e)},
 
 
     getMarkers(comp) {
@@ -105,13 +106,6 @@ export default {
 
       return markers
     },
-
-
-    buttonChange(config, port, value) {
-      const start = value ? 0 : 1
-      const end   = value
-      this.command('set-value', {id: this.id, port, start, end})
-    }
   }
 }
 </script>
@@ -129,7 +123,12 @@ export default {
           .port(:class="getPortClass(id, config, false)", :title="id"
             :style="getPortStyle(config, index, false)")
 
-      .component-content
+      .component-ui(v-if="comp.ui", ref="ui")
+        .component-ui-wrapper(:style="uiStyle")
+          UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
+            :block="uiBlock")
+
+      .component-content(v-else)
         .component-views
           template(v-for="(config, port) in (comp.state || {})")
             signal-plot(v-if="config.ui == 'sigplot'", :config="config")
@@ -140,18 +139,13 @@ export default {
         .component-ctrls
           template(v-for="(config, port) in (comp.inputs || {})")
             knob-ctrl(v-if="config.ui == 'knob'", :config="config",
-              :title="port", :showMod="isPortActive(port, false)",
-              @change="valueChange(port, $event)",
-              @mod-change="modChange(port, $event)")
+              :port="port", :compID="id")
 
-            button-ctrl(v-if="config.ui == 'button'", :config="config",
-              @change="buttonChange(config, port, $event)")
+            button-ctrl(v-if="config.ui == 'button'", :port="port",
+              :config="config", :compID="comp.id")
 
-            div(v-if="config.ui == 'select'")
-              select(@change="enumChange(port, $event.target.value)",
-                @mousedown.stop="")
-                option(v-for="(choice, index) in config.choices", :value="choice",
-                  :selected="choice == config.value") {{choice}}
+            select-ctrl(v-if="config.ui == 'select'", :compID="id",
+              :port="port", :config="config")
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
@@ -198,6 +192,7 @@ export default {
       font-size 12px
       font-weight 600
       color #bbb
+      height 16px
 
     .component-body
       flex 1
@@ -238,6 +233,19 @@ export default {
             background #ffd700
             transform scale(1.3)
             box-shadow 0 0 8px #ffd700
+
+      .component-ui
+        flex 1
+        min-width 0
+        min-height 0
+        display flex
+        align-items center
+        justify-content center
+
+        .component-ui-wrapper
+          position relative
+          overflow hidden
+          display flex
 
       .component-content
         flex 1

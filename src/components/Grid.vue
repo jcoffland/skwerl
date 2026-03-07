@@ -8,13 +8,11 @@ import Connection        from '../engine/Connection.js'
 
 export default {
   name: 'Grid',
-
-
   components: {ComponentPalette, GridComponent, GridMinimap},
 
 
   props: {
-    gridSize:       {type: Number, default: 90},
+    gridSize:       {type: Number, default: 85},
     graph:          {type: Object, default: () => {}},
     componentTypes: {type: Array,  default: () => []},
   },

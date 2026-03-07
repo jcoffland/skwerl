@@ -31,8 +31,8 @@ export default class UniversalOscillator {
 
   static get config() {
     return {
-      width:  3,
-      height: 5,
+      width:  4,
+      height: 3,
       inputs: {
         mode: {
           type:    'enum',
@@ -41,21 +41,16 @@ export default class UniversalOscillator {
 
         freq: {
           type:    'scalar',
-          ui:      'knob',
           scale:   'log',
-          label:   'Frequency',
           min:     0.01,
           max:     32000,
           default: 440,
-          format:  'freq',
         },
 
         // Tempo sync ratio (0 = free-run, >0 = multiplier of global phase)
         sync: {
           type:    'scalar',
-          ui:      'knob',
           scale:   'linear',
-          label:   'Sync Ratio',
           min:     0,
           max:     64,
           default: 0,
@@ -65,8 +60,6 @@ export default class UniversalOscillator {
 
         bipolar: {
           type:    'scalar',
-          ui:      'button',
-          label:   'Bipolar',
           min:     0,
           max:     1,
           default: 1,
@@ -75,9 +68,7 @@ export default class UniversalOscillator {
         // L/R channel phase offset [-1, 1]
         stereo: {
           type:    'scalar',
-          ui:      'knob',
           scale:   'linear',
-          label:   'Stereo',
           min:     -1,
           max:     1,
           default: 0,
@@ -85,9 +76,7 @@ export default class UniversalOscillator {
 
         pw: {
           type:    'scalar',
-          ui:      'knob',
           scale:   'linear',
-          label:   'Pulse Width',
           min:     0.01,
           max:     0.99,
           default: 0.5,
@@ -98,9 +87,7 @@ export default class UniversalOscillator {
         // 0 = linear FM, 1 = exponential FM
         fmMode: {
           type:    'scalar',
-          ui:      'knob',
           scale:   'linear',
-          label:   'FM Mode',
           min:     0,
           max:     1,
           default: 0,
@@ -108,10 +95,8 @@ export default class UniversalOscillator {
 
         pm: {type: 'signal'},
 
-        polyblep: {
+        smooth: {
           type:    'scalar',
-          ui:      'button',
-          label:   'PolyBLEP',
           min:     0,
           max:     1,
           default: 1,
@@ -123,6 +108,18 @@ export default class UniversalOscillator {
       },
 
       state: {signal: {ui: 'sigplot'}},
+
+      ui: [
+        {state: 'signal',  ui: 'sigplot', x: 0, y: 0, w: 2, h: 2},
+        {input: 'freq',    ui: 'knob',    x: -2, y: 0, format: 'freq'},
+        {input: 'sync',    ui: 'knob',    x: -2, y: 1},
+        {input: 'stereo',  ui: 'knob',    x: -1, y: 2},
+        {input: 'pw',      ui: 'knob',    x: -1, y: 0},
+        {input: 'fmMode',  ui: 'knob',    x: -1, y: 1},
+        {input: 'mode',    ui: 'select',  x: 0.1, y: -1},
+        {input: 'smooth',  ui: 'button',  x: 1.25, y: -1},
+        {input: 'bipolar', ui: 'button', label: '+/-', x: 2.1, y: -1},
+      ]
     }
   }
 
@@ -198,14 +195,14 @@ export default class UniversalOscillator {
       const stereoTg = inputs.stereo[vo] * 0.5 // Target stereo offset
       const pw       = inputs.pw[vo]
       const fmMode   = inputs.fmMode[vo]
-      const blepOn   = inputs.polyblep[vo] >= 0.5
+      const blepOn   = inputs.smooth[vo] >= 0.5
 
       let ph = this.phase[vo]
       let lt = this.lastTrig[vo]
       let ls = this.lastSync[vo]
       let ss = this.smoothStereo[vo]
 
-      for (let s = 0; s < 128; s++) {
+      for (let s = 0; s < _BLOCK_; s++) {
         const trig = inputs.trigger[vo][s]
 
         // Edge detect: phase reset on ≤0 → >0

@@ -17,8 +17,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       voices,
       channels,
       rate: sampleRate,
-      tempo: new Float32Array(128),
-      phase: new Float32Array(128),
+      tempo: new Float32Array(_BLOCK_),
+      phase: new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
     }
 
@@ -90,7 +90,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.totalMs += end - start
     if (++this.timings == 256) {
       const avgMs  = this.totalMs / 256
-      const usage  = avgMs * sampleRate / 128000
+      const usage  = avgMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0
       this.writeQ.push(MsgType.VALUE, this.statsIdx, usage)

@@ -1,8 +1,6 @@
 import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
 
-const BLOCK = 128
-
 
 export default class BufferEngine {
   constructor(voices, channels) {
@@ -142,13 +140,14 @@ export default class BufferEngine {
 
 
   _scale(x, cfg) {
-    if (cfg.ui != 'knob') return x
+    if (cfg.value == undefined) return x
 
     const value = (cfg.value - cfg.min) / (cfg.max - cfg.min)
+    const mod   = cfg.mod ?? 0
 
-    if (cfg.scale == 'log') return this.log.scale(
-      x, value, cfg.mod ?? 0, cfg.min, cfg.max, cfg._octaves) + 1
-    return this.lin.scale(x, value, cfg.mod ?? 0, cfg.min, cfg.max)
+    if (cfg.scale == 'log')
+      return this.log.scale(x, value, mod, cfg.min, cfg.max, cfg._octaves) + 1
+    return this.lin.scale(x, value, mod, cfg.min, cfg.max)
   }
 
 
@@ -156,7 +155,7 @@ export default class BufferEngine {
     for (let vo = 0; vo < this.voices; vo++)
       if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
       else
-        for (let i = 0; i < BLOCK; i++) {
+        for (let i = 0; i < _BLOCK_; i++) {
           let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
           dst[vo][i] = this._scale(x, cfg)
         }

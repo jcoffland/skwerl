@@ -111,7 +111,7 @@ export default class MultiDelay {
       this.sF = 1.0
     }
 
-    for (let s = 0; s < 128; s++) {
+    for (let s = 0; s < _BLOCK_; s++) {
       const curWr = (wr + s) & mask
 
       // Record input, feedback and denormal protection
@@ -177,6 +177,6 @@ export default class MultiDelay {
       }
     }
 
-    this.wr = (wr + 128) & mask
+    this.wr = (wr + _BLOCK_) & mask
   }
 }

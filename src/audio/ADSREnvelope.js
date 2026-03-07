@@ -9,11 +9,12 @@ export default class ADSREnvelope {
 
   static get config() {
     return {
+      width:  2,
+      height: 2,
       inputs: {
         audio:   {type: 'audio'},
         gate:    {type: 'signal'},
         attack:  {
-          ui:       'knob',
           scale:    'log',
           label:    'Attack',
           min:      0.0,
@@ -22,7 +23,6 @@ export default class ADSREnvelope {
           format:   'duration',
         },
         decay:   {
-          ui:       'knob',
           scale:    'log',
           label:    'Decay',
           min:      0.0,
@@ -31,7 +31,6 @@ export default class ADSREnvelope {
           format:   'duration',
         },
         sustain:   {
-          ui:       'knob',
           label:    'Sustain',
           min:      0.0,
           max:      1.0,
@@ -39,7 +38,6 @@ export default class ADSREnvelope {
           format:   'percent',
         },
         release:   {
-          ui:       'knob',
           scale:    'log',
           label:    'Release',
           min:      0.0,
@@ -52,7 +50,14 @@ export default class ADSREnvelope {
       outputs: {
         audio: {type: 'audio'},
         env:   {},
-      }
+      },
+
+      ui: [
+        {ui: 'knob', input: 'attack',  x: 0, y: 0},
+        {ui: 'knob', input: 'decay',   x: 1, y: 0},
+        {ui: 'knob', input: 'sustain', x: 0, y: 1},
+        {ui: 'knob', input: 'release', x: 1, y: 1},
+      ]
     }
   }
 
@@ -65,7 +70,7 @@ export default class ADSREnvelope {
       const sustain = Math.max(0, Math.min(1, inputs.sustain[vo]))
       const release = Math.max(0.001, inputs.release[vo])
 
-      for (let i = 0; i < 128; i++) {
+      for (let i = 0; i < _BLOCK_; i++) {
         const gate = inputs.gate[vo][i]
         if (gate && !state.lastGate)      state.stage = 'attack'
         else if (!gate && state.lastGate) state.stage = 'release'

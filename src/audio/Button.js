@@ -5,14 +5,14 @@ export default class Button {
       height: 1,
       inputs: {
         button: {
-          ui:      'button',
           type:    'scalar',
           min:     0,
           max:     1,
           default: 0,
         }
       },
-      outputs: {signal: {}}
+      outputs: {signal: {}},
+      ui: [{ui: 'button', input: 'button'}]
     }
   }
 

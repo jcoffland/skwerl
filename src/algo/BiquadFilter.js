@@ -31,7 +31,7 @@ export default class BiquadFilter {
     const nStages   = Math.ceil(poles / 2)
 
     // Process samples
-    for (let i = 0; i < 128; i++) {
+    for (let i = 0; i < _BLOCK_; i++) {
       // Interpolate parameters, log slew for freq
       const slew   = 0.0005
       const fRatio = freq[i] / this.freq

@@ -4,7 +4,7 @@ import FFT from '../algo/FFT.js'
 export default class FFTAnalyzer {
   constructor() {
     this.fft = new FFT(4096, 2048, 0.85, -100, 0)
-    this.buf = new Float32Array(128)
+    this.buf = new Float32Array(_BLOCK_)
   }
 
 
@@ -15,7 +15,10 @@ export default class FFTAnalyzer {
       height: 3,
       resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
       inputs: {audio: {type: 'audio'}},
-      state:  {fft:   {ui:   'fft'}},
+      state:  {fft: {}},
+      ui: [
+        {state: 'fft', ui: 'fft', x: 0, y: 0, w: 0, h: 0}
+      ]
     }
   }
 
@@ -33,10 +36,10 @@ export default class FFTAnalyzer {
     this.buf.fill(0)
 
     for (let ch = 0; ch < ctx.channels; ch++)
-      for (let s = 0; s < 128; s++)
+      for (let s = 0; s < _BLOCK_; s++)
         this.buf[s] += audio[ch][s]
 
-    for (let s = 0; s < 128; s++)
+    for (let s = 0; s < _BLOCK_; s++)
       this.buf[s] /= ctx.channels
 
     this.fft.add(this.buf)

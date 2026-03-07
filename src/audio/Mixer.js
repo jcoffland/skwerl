@@ -28,14 +28,14 @@ export default class Mixer {
         count++
 
         for (let ch = 0; ch < ctx.channels; ch++)
-          for (let s = 0; s < 128; s++)
+          for (let s = 0; s < _BLOCK_; s++)
             output[ch][s] += input[vo][ch][s]
       }
 
       if (1 < count) {
         let scale = 1 / Math.sqrt(count)
         for (let ch = 0; ch < ctx.channels; ch++)
-          for (let s = 0; s < 128; s++)
+          for (let s = 0; s < _BLOCK_; s++)
             output[ch][s] *= scale
       }
     }

@@ -48,6 +48,7 @@ class AudioEngine {
     // Get mic access and connect
     const micStream = await navigator.mediaDevices.getUserMedia({audio: true})
     const micSource = this.ctx.createMediaStreamSource(micStream)
+    console.log('mic', micStream, micSource)
     micSource.connect(this.node)
 
     this.block = new Uint8Array(1 << 20)

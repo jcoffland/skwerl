@@ -6,16 +6,14 @@ export default class FreqShift {
       inputs:  {
         freq: {},
         cents: {
-          ui:      'knob',
-          label:   'Freq',
           min:     -4 * 1200,
           max:      4 * 1200,
           step:    1,
           default: 0,
-          format:  'int'
         }
       },
       outputs: {freq: {}},
+      ui: [{input: 'cents', ui: 'knob', format: 'int'}],
     }
   }
 

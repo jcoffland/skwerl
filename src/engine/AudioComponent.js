@@ -1,7 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
 
-const BLOCK = 128
-
 
 const normalizePorts = ports => {
   for (const cfg of Object.values(ports)) {
@@ -29,12 +27,12 @@ const allocBuf = (type, ctx) => {
   let buf = new Array(voices)
 
   for (let vo = 0; vo < voices; vo++)
-    if (type == 'signal') buf[vo] = new Float32Array(BLOCK)
+    if (type == 'signal') buf[vo] = new Float32Array(_BLOCK_)
     else if (type == 'audio') {
       buf[vo] = new Array(channels)
 
       for (let ch = 0; ch < channels; ch++)
-        buf[vo][ch] = new Float32Array(BLOCK)
+        buf[vo][ch] = new Float32Array(_BLOCK_)
 
     } else throw `Unknown port type ${type}`
 
@@ -54,13 +52,23 @@ class AudioComponent {
     this.comp    = new klass(ctx)
     this.config  = AudioComponent.getConfig(config.type)
 
-    this.config.x      = config.x      || 0
-    this.config.y      = config.y      || 0
-    this.config.width  = config.width  || 0
-    this.config.height = config.height || 0
+    const resize = this.config.resize
+    if (resize) {
+      const {minX, minY, maxX, maxY} = resize
+      this.config.width  = Math.max(minX, Math.min(maxX, config.width  || 0))
+      this.config.height = Math.max(minY, Math.min(maxY, config.height || 0))
+    }
+
+    this.config.x = config.x || 0
+    this.config.y = config.y || 0
 
     // Setup input ports
     for (const [port, cfg] of Object.entries(this.config.inputs)) {
+      if (cfg.default == undefined) {
+        cfg.value = cfg.mod = undefined
+        continue
+      }
+
       // Copy set value and mod
       cfg.value = config.inputs[port]?.value
       cfg.mod   = config.inputs[port]?.mod
@@ -119,7 +127,7 @@ class AudioComponent {
         else cfg.value = msg.data
       })
 
-      if (cfg.ui == 'knob') {
+      if (cfg.value != undefined) {
         const key = `mod:${this.id}.${name}`
         cfg._modIndex = msgIdx.add(key, msg => cfg.mod = msg.data)
       }

@@ -37,7 +37,7 @@ export default class LogScaler {
   /**
    * Processes a block of modulation data.
    * @param {Float32Array} output - The array to write results into
-   * @param {Float32Array} modSignal - The -1 to 1 input signal (128 samples)
+   * @param {Float32Array} modSignal - The -1 to 1 input signal
    * @param {number} val - The base knob value (0 to 1)
    * @param {number} mod - The modulation depth (-1 to 1)
    * @param {number} min - The range minimum (e.g., 20 or 0.001)
@@ -46,7 +46,7 @@ export default class LogScaler {
   process(output, modSignal, val, mod, min, max,
       octaves = Math.log2(max / min)) {
 
-    for (let i = 0; i < 128; i++)
+    for (let i = 0; i < _BLOCK_; i++)
       output[i] = this.scale(modSignal[i], val, mod, min, max, octaves)
   }
 }

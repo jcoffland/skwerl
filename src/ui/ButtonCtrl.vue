@@ -1,11 +1,14 @@
 <script>
 export default {
-  name: 'ButtonKnob',
+  name: 'ButtonCtrl',
   emits: ['change'],
 
 
   props: {
+    compID: {type: String},
+    port:   {type: String},
     config: {type: Object,  default: {}},
+    ui:     {type: Object,  default: {}},
   },
 
 
@@ -26,8 +29,11 @@ export default {
 
   methods: {
     toggle() {
-      this.value = this.value ? 0 : 1
-      this.$emit('change', this.value)
+      const start = this.value
+      this.value  = this.value ? 0 : 1
+      const end   = this.value
+      const data  = {id: this.compID, port: this.port, start, end}
+      this.$root.command('set-value', data)
     }
   }
 }
@@ -36,8 +42,8 @@ export default {
 
 <template lang="pug">
 button.button-ctrl(@click.stop="toggle()", :class="{active: value}")
-  span(v-if="config.label") {{config.label}}
-  .fa(v-if="config.icon", :class="`fa-${config.icon}`")
+  span(v-if="ui.label || !ui.icon") {{ui.label || port}}
+  .fa(v-if="ui.icon", :class="`fa-${ui.icon}`")
 </template>
 
 

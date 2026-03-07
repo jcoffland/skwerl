@@ -5,13 +5,13 @@ export default class Constant {
       height:  1,
       inputs:  {
         value: {
-          ui:      'knob',
           default: 1,
           min:     -10000,
           max:     10000
         }
       },
-      outputs: {value: {ui: 'knob'}}
+      outputs: {value: {ui: 'knob'}},
+      ui: [{ui: 'knob', input: 'value'}]
     }
   }
 

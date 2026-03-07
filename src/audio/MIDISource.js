@@ -16,19 +16,17 @@ export default class MIDISource {
       height:  1,
       inputs: {
         channel: {
-          ui:      'knob',
-          label:   'Channel',
           min:     0,
           max:     255,
           step:    1,
           default: 0,
-          format:  'int',
         }
       },
       outputs: {
         freq: {type: 'scalar'},
         gate: {type: 'signal'},
-      }
+      },
+      ui: [{input: 'channel', ui: 'knob', format: 'int'}],
     }
   }
 

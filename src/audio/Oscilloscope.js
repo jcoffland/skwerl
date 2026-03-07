@@ -139,7 +139,15 @@ export default class Oscilloscope {
 
       state: {
         waveform: {ui: 'waveform', channels: 4}
-      }
+      },
+
+      ui: [
+        {state: 'waveform', ui: 'waveform', x: 0,  y: 0, h: 0, w: -1},
+        {input: 'trigtype', ui: 'select',   x: -1, y: 0, h: 0.5},
+        {input: 'time',     ui: 'knob',     x: -1, y: 0.5},
+        {input: 'level',    ui: 'knob',     x: -1, y: 1.5},
+        {input: 'pretrig',  ui: 'knob',     x: -1, y: 2.5},
+      ]
     }
   }
 
@@ -238,7 +246,7 @@ export default class Oscilloscope {
     const ratio        = inputSamples / (OUT * 4)
     this.ratio         = ratio
 
-    for (let i = 0; i < 128; i++) {
+    for (let i = 0; i < _BLOCK_; i++) {
       const tv = trigger ? trigger[i] : 0
 
       if (1 <= ratio) { // Downsample: many inputs per intermediate sample

@@ -13,74 +13,110 @@ export default class Delay {
   static get config() {
     return {
       width:   3,
-      height:  2,
+      height:  3,
       inputs:  {
         audio: {type: 'audio'},
         delayL: {
           type:    'signal',
-          ui:      'knob',
-          large:   true,
           scale:   'log',
           min:     0,
           max:     8,
           default: 0,
-          format:  'duration',
-          label:   'Left Delay',
         },
         delayR: {
           type:    'signal',
-          ui:      'knob',
-          large:   true,
           scale:   'log',
           min:     0,
           max:     8,
           default: 0,
-          format:  'duration',
-          label:   'Right Delay',
         },
         feedback: {
           type:    'signal',
-          ui:      'knob',
           min:     0,
           max:     1.5,
-          marker:  1,
           default: 0,
-          label:   'Feedback',
         },
         pong: {
           type:    'signal',
-          ui:      'knob',
           min:     0,
           max:     1,
           default: 0,
-          label:   'Pong',
         },
         smooth: {
-          ui:      'knob',
           min:     0,
           max:     1,
           default: 0.5,
-          label:   'Smooth',
         },
         damp: {
-          ui:      'knob',
           scale:   'log',
           min:     200,      // Very dark, muffled
           max:     20000,    // Fully transparent (Nyquist)
           default: 15000,    // Slight "air" reduction
-          format:  'freq',
-          label:   'Damp',
         },
         mode: {
           type:    'enum',
-          ui:      'select',
           choices: ['cubic', 'lagrange', 'allpass', 'linear'],
           default: 'cubic',
         },
       },
+
       outputs: {
         audio: {type: 'audio'}
       },
+
+      ui: [
+        {
+          input:  'mode',
+          ui:     'select',
+          x:       0.25,
+          y:       0,
+          h:       0.5
+        },
+        {
+          input:  'delayL',
+          ui:     'knob',
+          large:  true,
+          format: 'duration',
+          label:  'Left Delay',
+          x:      0.1,
+          y:      0.7
+        },
+        {
+          input:  'delayR',
+          ui:     'knob',
+          large:  true,
+          format: 'duration',
+          label:  'Right Delay',
+          x:      1.2,
+          y:      0.7
+        },
+        {
+          input:  'feedback',
+          ui:     'knob',
+          marker: 1,
+          x:      2.1,
+          y:      0
+        },
+        {
+          input:  'pong',
+          ui:     'knob',
+          x:      0,
+          y:      2
+        },
+        {
+          input:  'smooth',
+          ui:     'knob',
+          x:      1,
+          y:      2
+        },
+        {
+          input:  'damp',
+          ui:     'knob',
+          format: 'freq',
+          x:      2,
+          y:      2
+        },
+      ]
     }
   }
 

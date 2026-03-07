@@ -9,7 +9,9 @@ export default class MicInput {
 
 
   process(inputs, outputs, ctx) {
-    for (let ch = 0; ch < ctx.channels; ch++)
-      outputs.audio[0][ch].set(ctx.inputs[0][ch])
+    for (let ch = 0; ch < ctx.channels; ch++) {
+      const buf = ctx.inputs[0][ch]
+      if (buf) outputs.audio[0][ch].set(buf)
+    }
   }
 }

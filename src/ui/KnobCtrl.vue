@@ -6,8 +6,10 @@ export default {
   name: 'AudioKnob',
 
   props: {
+    compID:  {type: String},
+    port:    {type: String},
     config:  {type: Object,  default: {}},
-    showMod: {type: Boolean, default: false},
+    ui:      {type: Object,  default: {}},
   },
 
 
@@ -32,7 +34,7 @@ export default {
 
 
   computed: {
-    size()       {return this.config.large ? 70 : 42},
+    size()       {return this.ui.large ? 80 : 44},
     min()        {return this.config.min  || 0},
     max()        {return this.config.max  || 1},
     step()       {return this.config.step || 0.000001},
@@ -40,13 +42,13 @@ export default {
 
 
     display() {
-      let format = this.config.format || 'string'
+      let format = this.ui.format || 'string'
       return this.$fmt[format](this.value)
     },
 
 
     markerRotation() {
-      return 45 + (this.arcAngle * this.getScaledValue(this.config.marker))
+      return 45 + (this.arcAngle * this.getScaledValue(this.ui.marker))
     },
 
 
@@ -64,7 +66,7 @@ export default {
 
 
     markerStyle() {
-      const color = this.value < this.config.marker ? '#2a2a2a' : '#cf0f76'
+      const color = this.value < this.ui.marker ? '#2a2a2a' : '#cf0f76'
       return {fill: color}
     },
   },
@@ -118,7 +120,7 @@ export default {
       if (e.shiftKey) {
         if (!this.modValue) return
         this.sendMod(0)
-        this.$emit('mod-change', {start: this.modValue})
+        this.modChange({start: this.modValue})
         this.modValue   = 0
         this.config.mod = 0
 
@@ -128,7 +130,7 @@ export default {
 
         if (start != end) {
           this.sendValue(this.value = end)
-          this.$emit('change', {start, end})
+          this.valueChange({start, end})
           this.config.value = end
         }
       }
@@ -219,15 +221,29 @@ export default {
       if (this.mod) {
         this.mod = false
         if (this.startV != this.modValue)
-          this.$emit('mod-change', {start: this.startV, end: this.modValue})
+          this.modChange({start: this.startV, end: this.modValue})
 
       } else if (this.startV != this.value)
-        this.$emit('change', {start: this.startV, end: this.value})
+        this.valueChange({start: this.startV, end: this.value})
 
       window.removeEventListener('mousemove', this.onDrag)
       window.removeEventListener('mouseup',   this.stopDrag)
       window.removeEventListener('touchmove', this.onDrag)
       window.removeEventListener('touchend',  this.stopDrag)
+    },
+
+
+    valueChange(change) {
+      if (change.start == change.end) return
+      const data = {id: this.compID, port: this.port, ...change}
+      this.$root.command('set-value', data)
+    },
+
+
+    modChange(change) {
+      if (change.start == change.end) return
+      const data = {id: this.compID, port: this.port, key: 'mod', ...change}
+      this.$root.command('set-value', data)
     },
   }
 }
@@ -242,7 +258,7 @@ export default {
     viewBox="-100 -100 200 200")
     circle.knob-body(r="84")
 
-    polygon.knob-marker(v-if="isFinite(config.marker)",
+    polygon.knob-marker(v-if="isFinite(ui.marker)",
       :transform="`rotate(${markerRotation} 0 0)`",
       points="0,84 -15,60, 15,60", :style="markerStyle")
 
@@ -258,10 +274,10 @@ export default {
     g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
       line(x1="0", y1="65", x2="0", y2="100")
 
-    text.knob-value(:style="{'font-size': `${config.large ? 26 : 28}pt`}")
+    text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}")
       | {{display}}
 
-  .knob-label {{config.label}}
+  .knob-label {{ui.label || port}}
 </template>
 
 
@@ -307,6 +323,8 @@ export default {
     pointer-events none
 
   .knob-label
-    font-size 8pt
+    font-size 11pt
     text-align center
+    white-space nowrap
+    margin-top -6px
 </style>

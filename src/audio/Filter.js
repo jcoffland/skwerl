@@ -18,40 +18,30 @@ export default class Filter {
         audio: {type: 'audio'},
         freq:  {
           type:    'signal',
-          ui:      'knob',
           min:     20,
           max:     20000,
           scale:   'log',
           default: 1000,
-          large:   true,
-          format:  'freq',
-          label:   'Freq',
         },
         res:  {
           type:    'signal',
-          ui:      'knob',
           scale:   'log',
           min:     0.1,
           max:     10.0,
           default: 1.0,
-          label:   'Res',
         },
         drive:  {
           type:    'signal',
-          ui:      'knob',
           scale:   'log',
           min:     0.1,
           max:     50.0,
           default: 1.0,
-          label:   'Drive',
         },
         gain:  {
           type:    'signal',
-          ui:      'knob',
           min:     -24,
           max:     24,
           default: 0,
-          label:   'Gain',
         },
         type: {
           type:    'enum',
@@ -63,7 +53,45 @@ export default class Filter {
           default: 'lp12',
         }
       },
+
       outputs: {audio: {type: 'audio'}},
+
+      ui: [
+        {
+          input:  'freq',
+          ui:     'knob',
+          large:  true,
+          format: 'freq',
+          x:      0.2,
+          y:      0.8,
+        },
+        {
+          input:  'res',
+          ui:     'knob',
+          x:      1.2,
+          y:      0.5,
+        },
+        {
+          input:  'drive',
+          ui:     'knob',
+          x:      2.1,
+          y:      0,
+        },
+        {
+          input:  'gain',
+          ui:     'knob',
+          format: 'freq',
+          x:      2.1,
+          y:      1,
+        },
+        {
+          input:  'type',
+          ui:     'select',
+          x:      0,
+          y:      0,
+          h:      0.5,
+        },
+      ]
     }
   }
 

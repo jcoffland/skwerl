@@ -55,7 +55,7 @@ export default class ZDFFilter {
     const rate   = this.cfg.rate * 2 // Internal 2x rate
     const isOneP = this.cfg.poles & 1
 
-    for (let i = 0; i < 128; i++) {
+    for (let i = 0; i < _BLOCK_; i++) {
       // Smooth parameters
       this.cfg.freq  = this.cfg.freq  * 0.99 + this.tgt.freq  * 0.01
       this.cfg.res   = this.cfg.res   * 0.99 + this.tgt.res   * 0.01
