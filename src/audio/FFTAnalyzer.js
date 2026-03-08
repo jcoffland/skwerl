@@ -11,8 +11,8 @@ export default class FFTAnalyzer {
   static get config() {
     return {
       sink:   true,
-      width:  5,
-      height: 3,
+      width:  2,
+      height: 2,
       resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
       inputs: {audio: {type: 'audio'}},
       state:  {fft: {}},
@@ -35,12 +35,12 @@ export default class FFTAnalyzer {
 
     this.buf.fill(0)
 
-    for (let ch = 0; ch < ctx.channels; ch++)
+    for (let ch = 0; ch < _CHS_; ch++)
       for (let s = 0; s < _BLOCK_; s++)
         this.buf[s] += audio[ch][s]
 
     for (let s = 0; s < _BLOCK_; s++)
-      this.buf[s] /= ctx.channels
+      this.buf[s] /= _CHS_
 
     this.fft.add(this.buf)
   }

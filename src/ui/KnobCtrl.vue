@@ -83,6 +83,7 @@ export default {
       this.$root.engine.sendMsg(MsgType.VALUE, index, value)
     },
 
+
     sendValue(value) {this.sendMsg(this.config._index,    value)},
     sendMod(value)   {this.sendMsg(this.config._modIndex, value)},
 
@@ -285,6 +286,7 @@ export default {
 .knob-container
   display flex
   flex-direction column
+  align-items center
   cursor pointer
   user-select none
 

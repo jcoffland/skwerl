@@ -6,13 +6,30 @@ export default {
   name: 'WaveformPlot',
 
   props: {
-    config:  {type: Object, required: true},
-    markers: {type: Array,  default: []},
-  },
+    ui:     {type: Object},
+    config: {type: Object},
+    comp:   {type: Object},
+ },
 
 
   watch: {
     markers: {handler() {this.draw()}, deep: true}
+  },
+
+
+  computed: {
+    markers() {
+      const l = []
+
+      for (let marker of this.ui.markers || []) {
+        const m = Object.assign({}, marker)
+        if (m.input) m.port = this.comp.inputs[m.input]
+        else if (m.state) m.port = this.comp.state[m.state]
+        l.push(m)
+      }
+
+      return l
+    }
   },
 
 
@@ -26,18 +43,38 @@ export default {
   mounted() {
     this.draw()
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
+
+    for (let marker of this.markers)
+      if (marker.state)
+        this.$root.engine.addMsgListener(marker.port._index, this.onMessage)
   },
 
 
   unmounted() {
     this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
+
+    for (let marker of this.markers)
+      if (marker.state)
+        this.$root.engine.removeMsgListener(marker.port._index, this.onMessage)
   },
 
 
   methods: {
     onMessage(msg) {
-      this.data = msg.data
+      if (msg.index == this.config._index) this.data = msg.data
+      else for (let marker of this.markers)
+        if (msg.index == marker.port._index)
+          marker.port.value = msg.data
+
       this.draw()
+    },
+
+
+    getMarkerValue(marker) {
+      const value = marker.port.value
+      const min   = marker.port.min || 0
+      const max   = marker.port.max || 1
+      return (value - min) / (max - min)
     },
 
 
@@ -68,13 +105,14 @@ export default {
         ctx.strokeStyle = marker.color || '#bbbb00'
         ctx.lineWidth   = marker.width || 1
 
+        const value = this.getMarkerValue(marker)
         if (marker.vertical) {
-          const x = Math.round(w * marker.value)
+          const x = Math.round(w * value)
           ctx.moveTo(x, 0)
           ctx.lineTo(x, h)
 
         } else {
-          const y = h - Math.round(h * marker.value)
+          const y = h - Math.round(h * value)
           ctx.moveTo(0, y)
           ctx.lineTo(w, y)
         }
@@ -88,12 +126,12 @@ export default {
       const channels = this.config.channels || 2
       const samples  = this.data.length / channels
 
-      for (let c = 0; c < channels; c++) {
+      for (let ch = 0; ch < channels; ch++) {
         ctx.beginPath()
 
         for (let i = 0; i < samples; i++) {
           const x = (i / samples) * w
-          const v = this.data[c * samples + i]
+          const v = this.data[ch * samples + i]
           const y = h / 2 - v * h * 0.48
 
           if (i) ctx.lineTo(x, y)
@@ -101,7 +139,7 @@ export default {
         }
 
         // multi-channel coloring
-        ctx.strokeStyle = `hsl(${300 + c * 60}, 70%, 60%)`
+        ctx.strokeStyle = `hsl(${300 + ch * 60}, 70%, 60%)`
         ctx.lineWidth   = 1.5
         ctx.stroke()
       }

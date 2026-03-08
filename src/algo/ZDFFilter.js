@@ -1,6 +1,6 @@
 export default class ZDFFilter {
   constructor(chs = 2) {
-    this.chs    = chs
+    _CHS_    = chs
     this.cfg    = {}
     this.tgt    = {}
     this.s1     = new Float32Array(chs * 4)
@@ -71,7 +71,7 @@ export default class ZDFFilter {
       // Automatic Gain Compensation
       const agc = Math.pow(0.33, this.cfg.poles)
 
-      for (let ch = 0; ch < this.chs; ch++) {
+      for (let ch = 0; ch < _CHS_; ch++) {
         const curIn = input[ch][i] * this.cfg.drive * agc
         const midIn = (curIn + this.lastIn[ch]) * 0.5
         let outSum  = 0

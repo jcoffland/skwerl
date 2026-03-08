@@ -3,11 +3,10 @@ import LinearScaler from './LinearScaler.js'
 
 
 export default class BufferEngine {
-  constructor(voices, channels) {
-    this.voices   = voices
-    this.channels = channels
-    this.log      = new LogScaler
-    this.lin      = new LinearScaler
+  constructor(voices) {
+    this.voices = voices
+    this.log    = new LogScaler
+    this.lin    = new LinearScaler
   }
 
 
@@ -41,7 +40,7 @@ export default class BufferEngine {
         break
 
       case 'audio':
-        for (let ch = 0; ch < this.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           if (!isFinite(buf?.[vo]?.[ch]?.[0])) return true
         break
 
@@ -110,7 +109,7 @@ export default class BufferEngine {
 
     if (cfg.type == 'audio')
       for (let vo = 0; vo < this.voices; vo++)
-        for (let ch = 0; ch < this.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           buf[vo][ch].fill(val)
 
     else if (cfg.type == 'signal')
@@ -132,7 +131,7 @@ export default class BufferEngine {
 
   _accAudio(dst, src, srcType) {
     for (let vo = 0; vo < this.voices; vo++)
-      for (let ch = 0; ch < this.channels; ch++)
+      for (let ch = 0; ch < _CHS_; ch++)
         if      (srcType == 'scalar') dst[vo][ch].fill(src[vo])
         else if (srcType == 'signal') dst[vo][ch].set(src[vo])
         else                          dst[vo][ch].set(src[vo][ch])

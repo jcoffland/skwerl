@@ -241,7 +241,7 @@ export default class UniversalOscillator {
         // Smooth stereo offset to avoid clicks
         ss += (stereoTg - ss) * smoothCoef
 
-        for (let ch = 0; ch < ctx.channels; ch++) {
+        for (let ch = 0; ch < _CHS_; ch++) {
           // Apply stereo offset per channel
           // ch0 gets -offset, ch1 gets +offset
           const chOff = ch <= 0 ? -ss : ss

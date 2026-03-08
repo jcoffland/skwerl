@@ -18,7 +18,7 @@ export default class Mixer {
     for (let vo = 0; vo < ctx.voices; vo++) {
       const output = outputs.audio[vo]
 
-      for (let ch = 0; ch < ctx.channels; ch++)
+      for (let ch = 0; ch < _CHS_; ch++)
         output[ch].fill(0)
 
       let count = 0
@@ -27,14 +27,14 @@ export default class Mixer {
         if (!input.connected) continue
         count++
 
-        for (let ch = 0; ch < ctx.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           for (let s = 0; s < _BLOCK_; s++)
             output[ch][s] += input[vo][ch][s]
       }
 
       if (1 < count) {
         let scale = 1 / Math.sqrt(count)
-        for (let ch = 0; ch < ctx.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           for (let s = 0; s < _BLOCK_; s++)
             output[ch][s] *= scale
       }

@@ -128,25 +128,6 @@ export default {
           UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
             :block="uiBlock")
 
-      .component-content(v-else)
-        .component-views
-          template(v-for="(config, port) in (comp.state || {})")
-            signal-plot(v-if="config.ui == 'sigplot'", :config="config")
-            spectrum-analyzer(v-if="config.ui == 'fft'", :config="config")
-            waveform-plot(v-if="config.ui == 'waveform'", :config="config",
-              :markers="getMarkers(comp)")
-
-        .component-ctrls
-          template(v-for="(config, port) in (comp.inputs || {})")
-            knob-ctrl(v-if="config.ui == 'knob'", :config="config",
-              :port="port", :compID="id")
-
-            button-ctrl(v-if="config.ui == 'button'", :port="port",
-              :config="config", :compID="comp.id")
-
-            select-ctrl(v-if="config.ui == 'select'", :compID="id",
-              :port="port", :config="config")
-
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
           .port(:class="getPortClass(id, config, true)", :title="id",

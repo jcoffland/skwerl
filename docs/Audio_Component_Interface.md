@@ -98,7 +98,7 @@ export default class ADSREnvelope {
       for (let s = 0; s < 128; s++) {
         const gate = inputs.gate[vo][s]
         ...
-        for (let ch = 0; ch < ctx.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           outputs.audio[vo][ch][s] = inputs.audio[vo][ch][s] * state.level
 
         outputs.env[vo][s] = state.level

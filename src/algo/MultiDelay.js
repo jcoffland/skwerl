@@ -5,7 +5,7 @@ const makeF32Arrays =
 export default class MultiDelay {
   constructor(maxDelay, rate, chs = 2, taps = 3) {
     this.rate    = rate                     // Sample rate
-    this.chs     = chs                      // Channel count
+    _CHS_     = chs                      // Channel count
     this.taps    = taps                     // Read heads
 
     const len    = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
@@ -76,7 +76,7 @@ export default class MultiDelay {
 
 
   reset() {
-    for (let ch = 0; ch < this.chs; ch++) {
+    for (let ch = 0; ch < _CHS_; ch++) {
       this.buf[ch].fill(0)
       this.fbkSums[ch] = 0
 
@@ -115,7 +115,7 @@ export default class MultiDelay {
       const curWr = (wr + s) & mask
 
       // Record input, feedback and denormal protection
-      for (let ch = 0; ch < this.chs; ch++) {
+      for (let ch = 0; ch < _CHS_; ch++) {
         let fb = this.fbkSums[ch]
 
         // Per-sample feedback conditioning
@@ -155,7 +155,7 @@ export default class MultiDelay {
           cross = this.sqrtLut[idx]
         }
 
-        for (let ch = 0; ch < this.chs; ch++) {
+        for (let ch = 0; ch < _CHS_; ch++) {
           const target = delays[tap][ch][s] * this.rate
           const diff   = target - this.sDly[tap][ch]
 
@@ -170,7 +170,7 @@ export default class MultiDelay {
 
           // Accumulate feedback with pong crossfade
           const fbk     = feedbacks[tap][ch][s] * sig
-          const otherCh = ch == this.chs - 1 ? 0 : (ch + 1)
+          const otherCh = ch == _CHS_ - 1 ? 0 : (ch + 1)
           this.fbkSums[ch]      += fbk * same
           this.fbkSums[otherCh] += fbk * cross
         }

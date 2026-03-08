@@ -1,9 +1,9 @@
 export default class BiquadFilter {
   constructor(chs = 2) {
-    this.chs    = chs
+    _CHS_    = chs
     this.lastIn = new Float32Array(chs)
-    this.stages = new Float32Array(this.chs * 16)
-    this.fir    = new Float32Array(this.chs * 2)
+    this.stages = new Float32Array(_CHS_ * 16)
+    this.fir    = new Float32Array(_CHS_ * 2)
     this.first  = true
   }
 
@@ -97,7 +97,7 @@ export default class BiquadFilter {
       }
 
       // Process channels
-      for (let ch = 0; ch < this.chs; ch++) {
+      for (let ch = 0; ch < _CHS_; ch++) {
         const curIn = input[ch][i]
         const midIn = (curIn + this.lastIn[ch]) * 0.5 // midpoint sample
         this.lastIn[ch] = curIn

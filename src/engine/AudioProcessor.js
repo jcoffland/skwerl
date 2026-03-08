@@ -9,13 +9,11 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, voices = 4, channels = 2} =
-      options.processorOptions
+    const {readBuf, writeBuf, voices = 4} = options.processorOptions
 
     this.ctx = {
       debug: true,
       voices,
-      channels,
       rate: sampleRate,
       tempo: new Float32Array(_BLOCK_),
       phase: new Float32Array(_BLOCK_),
@@ -44,8 +42,10 @@ class AudioProcessor extends AudioWorkletProcessor {
   onGraphCommand(cmd, data) {this.postPortMessage('cmd', {cmd, data})}
 
 
-  onStateUpdate(index, block, length) {
-    this.writeQ.push(MsgType.BLOCK, index, block, length)
+  onStateUpdate(index, data, length) {
+    if (data instanceof Uint8Array)
+      this.writeQ.push(MsgType.BLOCK, index, data, length)
+    else this.writeQ.push(MsgType.VALUE, index, data)
   }
 
 
@@ -86,6 +86,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       for (let output of outputs[0])
         output.fill(0)
 
+    // Compute usage
     const end = Date.now()
     this.totalMs += end - start
     if (++this.timings == 256) {

@@ -2,7 +2,7 @@ export default class Sampler {
   constructor(ctx, length = 1 << 22) {
     this.len     = length                        // buffer length
     this.mask    = length - 1
-    this.chs     = ctx.channels
+    _CHS_     = _CHS_
     this.nVoices = ctx.voices
     this.overlap = 8                             // max grain overlap
     this.rate    = ctx.rate                      // sample rate
@@ -10,8 +10,8 @@ export default class Sampler {
     this.xfade   = Math.floor(this.rate * 0.005) // crossfade ms
 
     // allocate buffers
-    this.buf  = Array.from({length: this.chs}, () => new Float32Array(this.len))
-    this.viz  = new Float32Array(this.vizRes * this.chs)
+    this.buf  = Array.from({length: _CHS_}, () => new Float32Array(this.len))
+    this.viz  = new Float32Array(this.vizRes * _CHS_)
     this.vout = new Uint8Array(this.viz.buffer)
 
     this.init()
@@ -20,11 +20,12 @@ export default class Sampler {
 
   init() {
     this.recHead = 0 // record head
-    this.recLen  = 0  // total recorded length
+    this.recLen  = 0 // total recorded length
 
     // voice state objects
     this.voices = Array.from({length: this.nVoices}, () => ({
       pos:   0,
+      last:  undefined,
       tgt:   0,      // target
       lp:    0,      // low-pass, filters play head changes
       trig:  1,
@@ -46,7 +47,7 @@ export default class Sampler {
 
 
   reset() {
-    for (let ch = 0; ch < this.chs; ch++)
+    for (let ch = 0; ch < _CHS_; ch++)
       this.buf[ch].fill(0)
 
     this.viz.fill(0)
@@ -59,8 +60,8 @@ export default class Sampler {
     return {
       sink:   true,
       width:  6,
-      height: 5,
-      resize: {minX: 6, maxX: 20, minY: 5, maxY: 12},
+      height: 4,
+      resize: {minX: 6, maxX: 20, minY: 4, maxY: 12},
 
       inputs: {
         audio:    {type: 'audio'},
@@ -87,32 +88,42 @@ export default class Sampler {
       outputs: {audio: {type: 'audio'}},
 
       state:   {
-        waveform: {ui: 'waveform', channels: 2}
+        waveform: {ui: 'waveform', channels: 2},
+        position: {},
       },
 
       ui: [
         // Main display
-        {ui: "waveform", state: "waveform", x: 1, y: 0, w: -2, h: -0.5},
+        {
+          ui:    'waveform',
+          state: 'waveform',
+          markers: [
+            {input: 'start',    vertical: true, color: '#0f0'},
+            {input: 'end',      vertical: true, color: '#f00'},
+            {state: 'position', vertical: true, color: '#fff'},
+          ],
+          x: 1, y: 0, w: -2, h: -0.5
+        },
 
         // Left column
-        {ui: "select",   input: "mode",     x: 0, y: 0},
-        {ui: "knob",     input: "speed",    x: 0, y: 1},
-        {ui: "knob",     input: "position", x: 0, y: 2},
-        {ui: "knob",     input: "start",    x: 0, y: 3},
-        {ui: "knob",     input: "end",      x: 0, y: 4},
+        {ui: 'select',   input: 'mode',     x: 0, y: 0, h: 0.5},
+        {ui: 'knob',     input: 'speed',    x: 0, y: 0.75},
+        {ui: 'knob',     input: 'position', x: 0, y: 1.5},
+        {ui: 'knob',     input: 'start',    x: 0, y: 2.25},
+        {ui: 'knob',     input: 'end',      x: 0, y: 3},
 
         // Right column
-        {ui: "knob",     input: "grsize",   x: -1, y: 0},
-        {ui: "knob",     input: "density",  x: -1, y: 1},
-        {ui: "knob",     input: "jitter",   x: -1, y: 2},
-        {ui: "knob",     input: "pitchjit", x: -1, y: 3},
-        {ui: "knob",     input: "spread",   x: -1, y: 4},
+        {ui: 'knob',     input: 'grsize',   x: -1, y: 0},
+        {ui: 'knob',     input: 'density',  x: -1, y: 0.75},
+        {ui: 'knob',     input: 'jitter',   x: -1, y: 1.5},
+        {ui: 'knob',     input: 'pitchjit', x: -1, y: 2.25},
+        {ui: 'knob',     input: 'spread',   x: -1, y: 3},
 
         // Bottom row
-        {ui: "button",   input: "rec",      x: 1,  y: -1, h: 0.5},
-        {ui: "button",   input: "dub",      x: 2,  y: -1, h: 0.5},
-        {ui: "button",   input: "freeze",   x: 3,  y: -1, h: 0.5},
-        {ui: "button",   input: "reset",    x: 4,  y: -1, h: 0.5},
+        {ui: 'button',   input: 'rec',      x: 1,  y: -1, h: 0.5},
+        {ui: 'button',   input: 'dub',      x: 2,  y: -1, h: 0.5},
+        {ui: 'button',   input: 'freeze',   x: 3,  y: -1, h: 0.5},
+        {ui: 'button',   input: 'reset',    x: 4,  y: -1, h: 0.5},
       ],
     }
   }
@@ -132,7 +143,7 @@ export default class Sampler {
       if (rec[s] <= 0) continue
 
       const rh = this.recHead
-      for (let ch = 0; ch < this.chs; ch++) {
+      for (let ch = 0; ch < _CHS_; ch++) {
         const ic = inputs.audio[0][ch]
         const bc = this.buf[ch]
         bc[rh]   = 0 < dub[s] ? bc[rh] + ic[s] : ic[s]
@@ -297,9 +308,8 @@ export default class Sampler {
         voice.pos = this.wrapPos(voice.pos, start, len)
       }
 
-      for (let ch = 0; ch < this.chs; ch++) {
+      for (let ch = 0; ch < _CHS_; ch++) {
         let sample = this.sampler(this.buf[ch], voice.pos)
-
 
         const dist = end - voice.pos
 
@@ -313,7 +323,7 @@ export default class Sampler {
           sample = sample * (1 - voice.xfade.val) +
             this.sampler(this.buf[ch], voice.xfade.pos) * voice.xfade.val
 
-          if (ch === this.chs - 1) voice.xfade.val -= 0.0078125
+          if (ch === _CHS_ - 1) voice.xfade.val -= 0.0078125
           if (voice.xfade.val <= 0)  voice.xfade.act = false
         }
 
@@ -326,7 +336,7 @@ export default class Sampler {
   granular(voice, gran, out, speed, pos, _grsize, density, _start, _end,
       win, jitter, pitchjit, spread, trigger, freeze) {
 
-    for (let ch = 0; ch < this.chs; ch++)
+    for (let ch = 0; ch < _CHS_; ch++)
       out[ch].fill(0)
 
     for (let s = 0; s < _BLOCK_; s++) {
@@ -393,7 +403,7 @@ export default class Sampler {
         const w = this.window(grain.off / grsize, win)
 
         // Sample the grain
-        for (let ch = 0; ch < this.chs; ch++) {
+        for (let ch = 0; ch < _CHS_; ch++) {
           const sample = this.sampler(this.buf[ch], gpos)
           out[ch][s]  += sample * w
         }
@@ -408,7 +418,7 @@ export default class Sampler {
       // Use sqrt scaling: full density should be roughly unity gain
       if (1 < activeCount) {
         const gain = 1 / Math.sqrt(activeCount)
-        for (let ch = 0; ch < this.chs; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           out[ch][s] *= gain
       }
     }
@@ -418,7 +428,7 @@ export default class Sampler {
   update(config, ctx) {
     const step = Math.max(1, Math.floor(this.recLen / this.vizRes))
 
-    for (let ch = 0; ch < this.chs; ch++)
+    for (let ch = 0; ch < _CHS_; ch++)
       for (let i = 0; i < this.vizRes; i++) {
         const start = i * step
         const end   = start + step
@@ -433,13 +443,19 @@ export default class Sampler {
       }
 
     ctx.update(config.state.waveform._index, this.vout)
+
+    const voice = this.voices[0]
+    if (voice.pos != voice.last) {
+      voice.last = voice.pos
+      ctx.update(config.state.position._index, voice.pos / this.recLen)
+    }
   }
 
 
   process(inputs, outputs, ctx) {
     if (inputs.reset[0]) {
       for (let vo = 0; vo < ctx.voices; vo++)
-        for (let ch = 0; ch < this.chs; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           outputs.audio[vo][ch].fill(0)
 
       return this.reset()

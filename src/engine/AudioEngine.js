@@ -63,7 +63,7 @@ class AudioEngine {
     const mailbox = this.msgs[index]
 
     mailbox.listeners.push(cb)
-    if (mailbox.data != undefined) cb(mailbox.data)
+    if (mailbox.data != undefined) cb(mailbox.data, index)
   }
 
 
@@ -99,7 +99,7 @@ class AudioEngine {
       mailbox.msg   = msg
 
       for (let listener of mailbox.listeners)
-        listener(msg)
+        listener(msg, index)
     }
 
     this.aid = requestAnimationFrame(() => this.readMsgQueue())

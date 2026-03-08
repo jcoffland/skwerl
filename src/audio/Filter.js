@@ -6,7 +6,7 @@ export default class Filter {
     this.filter = new Array(ctx.voices)
 
     for (let vo = 0; vo < ctx.voices; vo++)
-      this.filter[vo] = new BiquadFilter(ctx.channels)
+      this.filter[vo] = new BiquadFilter(_CHS_)
   }
 
 

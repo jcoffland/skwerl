@@ -18,7 +18,7 @@ class AudioGraph extends ComponentGraph {
     this.sinks      = []
     this.midiSrcs   = []
     this.updaters   = []
-    this.bufEngine  = new BufferEngine(this.ctx.voices, this.ctx.channels)
+    this.bufEngine  = new BufferEngine(this.ctx.voices, _CHS_)
   }
 
 
@@ -87,12 +87,12 @@ class AudioGraph extends ComponentGraph {
       // Mix outputs
       const audio = sink.inputs.audio
       for (let vo = 0; vo < ctx.voices; vo++)
-        for (let ch = 0; ch < ctx.channels; ch++)
+        for (let ch = 0; ch < _CHS_; ch++)
           for (let i = 0; i < _BLOCK_; i++)
             outputs[0][ch][i] += audio[vo][ch][i]
 
       const scale = 1 / Math.sqrt(ctx.voices)
-      for (let ch = 0; ch < ctx.channels; ch++)
+      for (let ch = 0; ch < _CHS_; ch++)
         for (let i = 0; i < _BLOCK_; i++)
           outputs[0][ch][i] *= scale
     }

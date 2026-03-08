@@ -42,7 +42,8 @@ export default {
 
 
     config() {
-      return this.comp?.state?.[this.port] ?? this.comp?.inputs?.[this.port]
+      const type = this.ui.state ? this.comp?.state : this.comp?.inputs
+      return type?.[this.port]
     },
 
 
@@ -69,8 +70,8 @@ export default {
 
 <template lang="pug">
 .ui-view(:style="style")
-  component(:is="uis[ui.ui]", :compID="id", :port="port", :config="config",
-    :ui="ui", :title="port")
+  component(:is="uis[ui.ui]", :compID="id", :comp="comp", :port="port",
+    :config="config", :ui="ui", :title="port")
 </template>
 
 

@@ -19,7 +19,7 @@ const normalizePorts = ports => {
 
 
 const allocBuf = (type, ctx) => {
-  const {voices, channels} = ctx
+  const {voices} = ctx
 
   if (type == 'enum')   return
   if (type == 'scalar') return new Float32Array(voices)
@@ -29,9 +29,9 @@ const allocBuf = (type, ctx) => {
   for (let vo = 0; vo < voices; vo++)
     if (type == 'signal') buf[vo] = new Float32Array(_BLOCK_)
     else if (type == 'audio') {
-      buf[vo] = new Array(channels)
+      buf[vo] = new Array(_CHS_)
 
-      for (let ch = 0; ch < channels; ch++)
+      for (let ch = 0; ch < _CHS_; ch++)
         buf[vo][ch] = new Float32Array(_BLOCK_)
 
     } else throw `Unknown port type ${type}`

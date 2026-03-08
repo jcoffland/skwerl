@@ -87,7 +87,7 @@ export default class Oscilloscope {
       sink:   true,
       width:  5,
       height: 3,
-      resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
+      resize: {minX: 2, maxX: 20, minY: 3, maxY: 12},
       inputs: {
         trigger: {type: 'signal'},
         input0:  {
@@ -111,25 +111,17 @@ export default class Oscilloscope {
           choices: ['rising', 'falling', 'edge', 'free'],
         },
         time: {
-          ui:      'knob',
-          label:   'Time',
-          format:  'duration',
           scale:   'log',
           min:     0.0001,
           max:     8,
           default: 0.5,
         },
         level: {
-          ui:      'knob',
-          label:   'Level',
           min:     -1,
           max:     1,
           default: 0,
         },
         pretrig: {
-          ui:      'knob',
-          label:   'Pretrig',
-          format:  'percent',
           scale:   'linear',
           min:     0,
           max:     1,
@@ -142,11 +134,37 @@ export default class Oscilloscope {
       },
 
       ui: [
-        {state: 'waveform', ui: 'waveform', x: 0,  y: 0, h: 0, w: -1},
-        {input: 'trigtype', ui: 'select',   x: -1, y: 0, h: 0.5},
-        {input: 'time',     ui: 'knob',     x: -1, y: 0.5},
-        {input: 'level',    ui: 'knob',     x: -1, y: 1.5},
-        {input: 'pretrig',  ui: 'knob',     x: -1, y: 2.5},
+        {
+          state:  'waveform',
+          ui:     'waveform',
+          markers: [
+            {input: 'level',   vertical: false},
+            {input: 'pretrig', vertical: true},
+          ],
+          x: 0,  y: 0, h: 0, w: -1
+        },
+        {
+          input:  'trigtype',
+          ui:     'select',
+          x: -1, y: 0, h: 0.5
+        },
+        {
+          input:  'time',
+          ui:     'knob',
+          format: 'duration',
+          x: -1, y: 0.5,
+        },
+        {
+          input:  'level',
+          ui:     'knob',
+          x: -1, y: 1.25
+        },
+        {
+          input:  'pretrig',
+          ui:     'knob',
+          format: 'percent',
+          x: -1, y: 2,
+        },
       ]
     }
   }
