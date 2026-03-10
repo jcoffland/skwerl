@@ -10,6 +10,7 @@ export default class FFTAnalyzer {
 
   static get config() {
     return {
+      name:   'Analyzer',
       sink:   true,
       width:  2,
       height: 2,

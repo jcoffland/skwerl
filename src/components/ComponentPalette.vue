@@ -44,7 +44,7 @@ export default {
       draggable="true",  @dragstart="onDragStart(comp, $event)")
      .palette-component(:style="getComponentStyle(comp)")
       GridComponent(:comp="comp", inert)
-     label.palette-label {{comp.type}}
+     label.palette-label {{comp.name ?? comp.type}}
 </template>
 
 
@@ -55,9 +55,13 @@ export default {
   gap 6px
   background #0e0e0e
   padding 12px
+  user-select none
+  -webkit-user-select none
   overflow-x auto
   overflow-y hidden
-  user-select none
+  scrollbar-width none
+  &::-webkit-scrollbar
+    display none
 
   .palette-item
     display flex

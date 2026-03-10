@@ -6,10 +6,12 @@ export default class PhaseSource {
 
   static get config() {
     return {
+      name:    'Phase',
       width:   1,
       height:  1,
       inputs:  {freq:  {}},
       outputs: {phase: {}},
+      ui: [{ui: 'icon', name: 'Ban'}],
     }
   }
 

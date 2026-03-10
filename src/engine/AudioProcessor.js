@@ -12,11 +12,14 @@ class AudioProcessor extends AudioWorkletProcessor {
     const {readBuf, writeBuf, voices = 4} = options.processorOptions
 
     this.ctx = {
-      debug: true,
+      debug:     true,
       voices,
-      rate: sampleRate,
-      tempo: new Float32Array(_BLOCK_),
-      phase: new Float32Array(_BLOCK_),
+      rate:      sampleRate,
+      bpm:       120,
+      sigTop:    4,
+      sigBottom: 4,
+      tempo:     new Float32Array(_BLOCK_),
+      phase:     new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
     }
 

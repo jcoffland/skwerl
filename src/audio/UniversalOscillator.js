@@ -31,6 +31,7 @@ export default class UniversalOscillator {
 
   static get config() {
     return {
+      name:   'Osc',
       width:  4,
       height: 3,
       inputs: {
@@ -117,8 +118,8 @@ export default class UniversalOscillator {
         {input: 'pw',      ui: 'knob',    x: -1, y: 0},
         {input: 'fmMode',  ui: 'knob',    x: -1, y: 1},
         {input: 'mode',    ui: 'select',  x: 0.1, y: -1},
-        {input: 'smooth',  ui: 'button',  x: 1.25, y: -1},
-        {input: 'bipolar', ui: 'button', label: '+/-', x: 2.1, y: -1},
+        {input: 'smooth',  ui: 'button', icon: 'Smooth',  x: 1.25, y: -1},
+        {input: 'bipolar', ui: 'button', icon: 'Bipolar', x: 2.1,  y: -1},
       ]
     }
   }
@@ -283,9 +284,9 @@ export default class UniversalOscillator {
         }
       }
 
-      this.phase[vo]       = ph
-      this.lastTrig[vo]    = lt
-      this.lastSync[vo]    = ls
+      this.phase[vo]        = ph
+      this.lastTrig[vo]     = lt
+      this.lastSync[vo]     = ls
       this.smoothStereo[vo] = ss
     }
   }

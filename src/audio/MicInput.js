@@ -4,6 +4,7 @@ export default class MicInput {
       width:   1,
       height:  1,
       outputs: {audio: {type: 'audio'}},
+      ui: [{ui: 'icon', name: 'Mic'}],
     }
   }
 

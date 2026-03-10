@@ -3,20 +3,19 @@ const makeF32Arrays =
 
 
 export default class MultiDelay {
-  constructor(maxDelay, rate, chs = 2, taps = 3) {
-    this.rate    = rate                     // Sample rate
-    _CHS_     = chs                      // Channel count
-    this.taps    = taps                     // Read heads
+  constructor(maxDelay, rate, taps = 3) {
+    this.rate    = rate                       // Sample rate
+    this.taps    = taps                       // Read heads
 
     const len    = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
-    this.buf     = makeF32Arrays(chs, len)  // Audio
-    this.sDly    = makeF32Arrays(taps, chs) // Slew-limited delay times
-    this.fbkSums = new Float32Array(chs)    // Feedback sums
-    this.lpf     = new Float32Array(chs)    // Feedback low-pass
-    this.dc      = new Float32Array(chs)    // Feedback DC offset removal
-    this.last    = makeF32Arrays(taps, chs) // Allpass state
-    this.mask    = len - 1                  // Fast wrap mask
-    this.wr      = 0                        // Write head pointer
+    this.buf     = makeF32Arrays(_CHS_, len)  // Audio
+    this.sDly    = makeF32Arrays(taps, _CHS_) // Slew-limited delay times
+    this.fbkSums = new Float32Array(_CHS_)    // Feedback sums
+    this.lpf     = new Float32Array(_CHS_)    // Feedback low-pass
+    this.dc      = new Float32Array(_CHS_)    // Feedback DC offset removal
+    this.last    = makeF32Arrays(taps, _CHS_) // Allpass state
+    this.mask    = len - 1                    // Fast wrap mask
+    this.wr      = 0                          // Write head pointer
     this.first   = true
 
     this.lutSize = 1024

@@ -1,4 +1,7 @@
 <script>
+import MsgType from '../engine/MsgType.js'
+
+
 export default {
   name: 'ButtonCtrl',
   emits: ['change'],
@@ -28,12 +31,19 @@ export default {
 
 
   methods: {
-    toggle() {
-      const start = this.value
-      this.value  = this.value ? 0 : 1
-      const end   = this.value
-      const data  = {id: this.compID, port: this.port, start, end}
-      this.$root.command('set-value', data)
+    click() {
+      if (this.ui.momentary) {
+        this.$root.engine.sendMsg(MsgType.PULSE, this.config._index, 1)
+        this.value = 1
+        setTimeout(() => {this.value = 0}, 250)
+
+      } else {
+        const start = this.value
+        this.value  = this.value ? 0 : 1
+        const end   = this.value
+        const data  = {id: this.compID, port: this.port, start, end}
+        this.$root.command('set-value', data)
+      }
     }
   }
 }
@@ -41,24 +51,27 @@ export default {
 
 
 <template lang="pug">
-button.button-ctrl(@click.stop="toggle()", :class="{active: value}")
-  span(v-if="ui.label || !ui.icon") {{ui.label || port}}
-  .fa(v-if="ui.icon", :class="`fa-${ui.icon}`")
+.button-ctrl(@click.stop="click", :class="{active: value}")
+  component(v-if="ui.icon", :is="`${ui.icon}Icon`")
+  span(v-if="!ui.icon || ui.label") {{ui.label || port}}
 </template>
 
 
 <style lang="stylus" scoped>
 .button-ctrl
+  display flex
+  align-items center
+  justify-content center
+  gap 4px
   cursor pointer
   min-width  30px
   min-height 30px
   height 30px
-  border 3px outset #eee
-
-  &.active
-    border 3px inset #cf0f76
-    background #cf0f76
+  color #888
 
   &:hover
-    opacity 0.8
+    color #fff
+
+  &.active
+    color #cf0f76
 </style>

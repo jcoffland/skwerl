@@ -1,4 +1,5 @@
 <script>
+import Icon             from '../ui/Icon.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
@@ -10,6 +11,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 export default {
   name: 'UIView',
   components: {
+    Icon,
     KnobCtrl, ButtonCtrl,  SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot
   },
@@ -32,6 +34,7 @@ export default {
         knob:     'KnobCtrl',
         button:   'ButtonCtrl',
         select:   'SelectCtrl',
+        icon:     'Icon',
       }
     }
   },

@@ -1,4 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
+import MsgType           from './MsgType.js'
 
 
 const normalizePorts = ports => {
@@ -125,6 +126,8 @@ class AudioComponent {
       cfg._index = msgIdx.add(key, msg => {
         if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
         else cfg.value = msg.data
+
+        if (msg.type == MsgType.PULSE) cfg._pulse = true
       })
 
       if (cfg.value != undefined) {

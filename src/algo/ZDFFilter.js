@@ -1,11 +1,10 @@
 export default class ZDFFilter {
-  constructor(chs = 2) {
-    _CHS_    = chs
+  constructor() {
     this.cfg    = {}
     this.tgt    = {}
-    this.s1     = new Float32Array(chs * 4)
-    this.s2     = new Float32Array(chs * 4)
-    this.lastIn = new Float32Array(chs)
+    this.s1     = new Float32Array(_CHS_ * 4)
+    this.s2     = new Float32Array(_CHS_ * 4)
+    this.lastIn = new Float32Array(_CHS_)
 
     this.configure({type: 'lp12', freq: 1000, res: 1, drive: 1, rate: 44100})
   }

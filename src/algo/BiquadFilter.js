@@ -1,7 +1,6 @@
 export default class BiquadFilter {
-  constructor(chs = 2) {
-    _CHS_    = chs
-    this.lastIn = new Float32Array(chs)
+  constructor() {
+    this.lastIn = new Float32Array(_CHS_)
     this.stages = new Float32Array(_CHS_ * 16)
     this.fir    = new Float32Array(_CHS_ * 2)
     this.first  = true

@@ -67,11 +67,16 @@ export default class BufferEngine {
       const {con, outBuf, outCfg} = comp.sources.get(port) || {}
       const inCfg = comp.config.inputs[port]
 
-      if (inCfg.type == 'enum') ins[port] = this._enumIn(con, inCfg)
+      if (inCfg.type == 'enum') ins[port] = this._enumIn(comp, con, inCfg)
       else {
         this._acc(inBuf, inCfg, outBuf, outCfg?.type)
         ins[port].connected = con != null
         ins[port] = inBuf
+      }
+
+      if (inCfg._pulse) {
+        inCfg._pulse = false
+        inCfg.value = 0
       }
 
       if (ctx.debug)
@@ -88,7 +93,7 @@ export default class BufferEngine {
   }
 
 
-  _enumIn(con, cfg) {
+  _enumIn(comp, con, cfg) {
     if (con) {
       const {buf: outBuf, cfg: outCfg} = comp.outputs[con.srcPort]
 

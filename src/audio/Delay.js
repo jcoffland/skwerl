@@ -6,7 +6,7 @@ export default class Delay {
     this.mdelay = new Array(ctx.voices)
 
     for (let vo = 0; vo < ctx.voices; vo++)
-      this.mdelay[vo] = new MultiDelay(8, ctx.rate, _CHS_, 1)
+      this.mdelay[vo] = new MultiDelay(8, ctx.rate, 1)
   }
 
 

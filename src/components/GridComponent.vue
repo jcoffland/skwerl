@@ -114,7 +114,7 @@ export default {
 <template lang="pug">
 .grid-component(:style="style", :class="{selected: isSelected}")
   .component-wrapper
-    .component-title {{comp.type}}
+    .component-title {{comp.name ?? comp.type}}
     .component-resize-grip(v-if="canResize()", @mousedown.stop="startResize")
 
     .component-body

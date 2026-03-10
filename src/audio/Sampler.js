@@ -2,7 +2,6 @@ export default class Sampler {
   constructor(ctx, length = 1 << 22) {
     this.len     = length                        // buffer length
     this.mask    = length - 1
-    _CHS_     = _CHS_
     this.nVoices = ctx.voices
     this.overlap = 8                             // max grain overlap
     this.rate    = ctx.rate                      // sample rate
@@ -120,10 +119,33 @@ export default class Sampler {
         {ui: 'knob',     input: 'spread',   x: -1, y: 3},
 
         // Bottom row
-        {ui: 'button',   input: 'rec',      x: 1,  y: -1, h: 0.5},
-        {ui: 'button',   input: 'dub',      x: 2,  y: -1, h: 0.5},
-        {ui: 'button',   input: 'freeze',   x: 3,  y: -1, h: 0.5},
-        {ui: 'button',   input: 'reset',    x: 4,  y: -1, h: 0.5},
+        {
+          ui:    'button',
+          input: 'rec',
+          icon:  'record',
+          label: 'REC',
+          x: 1, y: -1, h: 0.5
+        },
+        {
+          ui:    'button',
+          input: 'dub',
+          icon:  'dub',
+          label: 'DUB',
+          x: 2, y: -1, h: 0.5
+        },
+        {
+          ui:    'button',
+          input: 'freeze',
+          icon:  'snowflake',
+          x: 3,  y: -1, h: 0.5
+        },
+        {
+          ui:    'button',
+          input: 'reset',
+          icon:  'RotateCcw',
+          momentary: true,
+          x: 4, y: -1, h: 0.5
+        },
       ],
     }
   }

@@ -783,8 +783,6 @@ export default {
       cursor crosshair
       user-select none
       -webkit-user-select none
-      -moz-user-select none
-      -ms-user-select none
 
       .grid-lines
         position absolute

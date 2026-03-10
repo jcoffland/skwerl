@@ -10,6 +10,7 @@ export default class Mixer {
         audio3: {type: 'audio'},
       },
       outputs: {audio: {type: 'audio'}},
+      ui: [{ui: 'icon', name: 'Merge'}],
     }
   }
 
