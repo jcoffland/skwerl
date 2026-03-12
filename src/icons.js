@@ -1,7 +1,8 @@
 import * as lucide from 'lucide-vue-next'
 const icons = import.meta.glob('./icons/*.vue', {eager: true})
 
-const lucideIcons = 'ArrowUp10 Volume2 Mic Ban Merge Snowflake RotateCcw Check'
+const lucideIcons =
+  'ArrowUp10 Volume Volume2 VolumeOff Mic Ban Merge Snowflake RotateCcw Check'
 
 
 export default app => {

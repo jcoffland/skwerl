@@ -64,10 +64,12 @@ export default class ComponentGraph {
     const {id, config} = data
 
     if (this.graph.components[id]) throw `Component ${id} exists.`
-    this.graph.components[id] = config
 
-    this.onAddComponent(id, config)
-    this.onCommand('add-comp', data)
+    try {
+      this.onAddComponent(id, config)
+      this.graph.components[id] = config
+      this.onCommand('add-comp', data)
+    } catch (e) {console.log('Failed to add component', id, config, e)}
   }
 
 
@@ -117,9 +119,11 @@ export default class ComponentGraph {
       !this.graph.components[con.dstID].inputs[con.dstPort])
       return console.log('Attempt to add invalid connection', con)
 
-    this.graph.connections.push(con)
-    this.onAddConnection(con)
-    this.onCommand('add-con', con)
+    try {
+      this.onAddConnection(con)
+      this.graph.connections.push(con)
+      this.onCommand('add-con', con)
+    } catch (e) {console.log('Failed to add connection', con, e)}
   }
 
 

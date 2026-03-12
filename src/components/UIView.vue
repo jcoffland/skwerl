@@ -22,7 +22,7 @@ export default {
     id:    {type: String},
     comp:  {type: Object},
     ui:    {type: Object},
-    block: {type: Number},
+    block: {type: Object},
   },
 
 
@@ -56,14 +56,14 @@ export default {
       const {x, y, w = 1, h = 1} = this.ui
       const block = this.block
 
-      if (x < 0) style.right = `${(-x - 1) * block}px`
-      else style.left = `${x * block}px`
+      if (x < 0) style.right = `${(-x - 1) * block.w}px`
+      else style.left = `${x * block.w}px`
 
-      if (y < 0) style.bottom = `${(-y - 1) * block}px`
-      else style.top = `${y * block}px`
+      if (y < 0) style.bottom = `${(-y - 1) * block.h}px`
+      else style.top = `${y * block.h}px`
 
-      style.width  = `${(w <= 0 ? this.comp.width  + w : w) * block}px`
-      style.height = `${(h <= 0 ? this.comp.height + h : h) * block}px`
+      style.width  = `${(w <= 0 ? this.comp.width  + w : w) * block.w}px`
+      style.height = `${(h <= 0 ? this.comp.height + h : h) * block.h}px`
 
       return style
     }

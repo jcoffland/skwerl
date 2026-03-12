@@ -58,8 +58,8 @@ export default {
 
     uiStyle() {
       return {
-        width:  `${this.uiBlock * this.comp.width}px`,
-        height: `${this.uiBlock * this.comp.height}px`,
+        width:  `${this.uiBlock.w * this.comp.width}px`,
+        height: `${this.uiBlock.h * this.comp.height}px`,
       }
     },
 
@@ -67,7 +67,7 @@ export default {
     uiBlock() {
       const w = (this.comp.width  * this.gridSize - 28) / this.comp.width
       const h = (this.comp.height * this.gridSize - 22) / this.comp.height
-      return Math.min(w, h)
+      return {w, h}
     }
   },
 
