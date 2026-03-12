@@ -62,10 +62,11 @@ class AudioComponent {
 
     this.config.x = config.x || 0
     this.config.y = config.y || 0
+    this.config.disabled = !!config.disabled
 
     // Setup input ports
     for (const [port, cfg] of Object.entries(this.config.inputs)) {
-      if (cfg.default == undefined) {
+      if (cfg.default == undefined && cfg.type != 'enum') {
         cfg.value = cfg.mod = undefined
         continue
       }
@@ -117,6 +118,9 @@ class AudioComponent {
 
     return config
   }
+
+
+  get disabled() {return !!this.config.disabled}
 
 
   _mapInputParams(msgIdx) {
@@ -172,8 +176,14 @@ class AudioComponent {
 
 
   visitDeps(visit) {
-    for (const src of this.sources.values())
+    for (const src of this.sources.values()) {
+      if (this.disabled) {
+        const port = this.config.inputs[src.con.dstPort]
+        if (!port.bypass) continue
+      }
+
       visit(src.con.srcID)
+    }
   }
 
 

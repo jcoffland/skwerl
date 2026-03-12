@@ -252,8 +252,8 @@ export default {
 
 
 <template lang="pug">
-.knob-container(ref="knob", @mousedown.stop="startDrag",
-  @touchstart.prevent="startDrag", @selectstart.prevent)
+.knob-container(ref="knob", @mousedown.passive.stop="startDrag",
+  @touchstart.passive="startDrag", @selectstart.passive)
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
     viewBox="-100 -100 200 200")

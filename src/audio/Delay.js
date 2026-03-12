@@ -14,8 +14,9 @@ export default class Delay {
     return {
       width:   3,
       height:  3,
+
       inputs:  {
-        audio: {type: 'audio'},
+        audio: {type: 'audio', bypass: 'audio'},
         delayL: {
           type:    'signal',
           scale:   'log',

@@ -1,10 +1,7 @@
 <script>
 export default {
   name: 'BipolarIcon',
-
-  props: {
-    size: {type: [Number, String], default: 24},
-  }
+  props: {size: {type: [Number, String], default: 24}}
 }
 </script>
 

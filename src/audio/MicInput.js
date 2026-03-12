@@ -1,6 +1,7 @@
 export default class MicInput {
   static get config() {
     return {
+      name:    'Mic',
       width:   1,
       height:  1,
       outputs: {audio: {type: 'audio'}},

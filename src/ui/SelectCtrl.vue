@@ -1,7 +1,6 @@
 <script>
 export default {
   name: 'SelectCtrl',
-  emits: ['change'],
 
 
   props: {

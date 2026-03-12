@@ -14,8 +14,9 @@ export default class Filter {
     return {
       width:   3,
       height:  2,
+
       inputs:  {
-        audio: {type: 'audio'},
+        audio: {type: 'audio', bypass: 'audio'},
         freq:  {
           type:    'signal',
           min:     20,
@@ -90,6 +91,25 @@ export default class Filter {
           x:      0,
           y:      0,
           h:      0.5,
+          w:      2,
+          labels: {
+            lp6:   'Low-pass 6dB',
+            lp12:  'Low-pass 12dB',
+            lp18:  'Low-pass 18dB',
+            lp24:  'Low-pass 24dB',
+            ls:    'Low-shelf',
+            hp6:   'High-pass 6dB',
+            hp12:  'High-pass 12dB',
+            hp18:  'High-pass 18dB',
+            hp24:  'High-pass 24dB',
+            hs:    'High-shelf',
+            bp6:   'Band-pass 6dB',
+            bp12:  'Band-pass 12dB',
+            bp18:  'Band-pass 18dB',
+            bp24:  'Band-pass 24dB',
+            notch: 'Notch',
+            bell:  'Bell',
+          }
         },
       ]
     }

@@ -39,7 +39,7 @@ export default {
 
   computed: {
     scaledGridSize() {return this.gridSize * this.zoom},
-    components()     {return this.graph.components || []},
+    components()     {return this.graph.components || {}},
 
 
     connections() {
@@ -135,18 +135,18 @@ export default {
     },
 
 
-    getRelativeCoords(e) {
+    mapScreenCoords(x, y) {
       const cont = this.$refs.gridContainer
       const rect = cont.getBoundingClientRect()
 
-      const screenX = e.clientX - rect.left
-      const screenY = e.clientY - rect.top
-
       return {
-        x: (screenX - this.panX) / this.zoom,
-        y: (screenY - this.panY) / this.zoom
+        x: (x - this.panX - rect.left) / this.zoom,
+        y: (y - this.panY - rect.top)  / this.zoom
       }
     },
+
+
+    getRelativeCoords(e) {return this.mapScreenCoords(e.clientX, e.clientY)},
 
 
     haveConnection(con) {
@@ -200,8 +200,6 @@ export default {
 
     onWheel(e) {
       if (e.ctrlKey || e.metaKey) {
-        e.preventDefault()
-
         const cont     = this.$refs.gridContainer
         const vpW      = cont.clientWidth
         const vpH      = cont.clientHeight
@@ -509,6 +507,9 @@ export default {
     },
 
 
+    selectAll() {this.selection = new Set(Object.keys(this.components))},
+
+
     canPlaceComponent(bb, id) {
       for (const [cID, c] of Object.entries(this.components)) {
         if (id == cID) continue
@@ -684,7 +685,7 @@ export default {
 
 
 <template lang="pug">
-.modular-grid
+.modular-grid(@contextmenu.prevent="")
   ComponentPalette(:components="componentTypes",
     @start-drag="pendingComp = $event")
 
@@ -692,7 +693,7 @@ export default {
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
     :containerRef="$refs.gridContainer", @navigate="onMinimapNavigate")
 
-  .grid-container(ref="gridContainer", @wheel="onWheel")
+  .grid-container(ref="gridContainer", @wheel.passive="onWheel")
     .grid-canvas(ref="gridCanvas", :style="canvasStyle",
       @mousedown="onCanvasMouseDown", @mousemove="onCanvasMouseMove",
       @mouseup="onCanvasMouseUp", @dragover="onDragOver", @drop="onDrop")
@@ -752,9 +753,10 @@ export default {
       .selection-box(v-if="selecting", :style="selectBoxStyle")
 
       GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
-        :gridSize="gridSize", :isSelected="selection.has(id)",
+        :gridSize="gridSize", :mapCoords="mapScreenCoords",
+        :isSelected="selection.has(id)",
         @mousedown.stop="onComponentMouseDown(id, $event)",
-        @start-resize="startComponentResize", @cmd="command")
+        @start-resize="startComponentResize")
 
       GridComponent.component-preview(
         v-if="dragging", :id="dragging.id", :comp="dragging",

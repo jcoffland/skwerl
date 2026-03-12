@@ -63,7 +63,7 @@ export default class Sampler {
       resize: {minX: 6, maxX: 20, minY: 4, maxY: 12},
 
       inputs: {
-        audio:    {type: 'audio'},
+        audio:    {type: 'audio', bypass: 'audio'},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         sampler:  {type: 'enum',
           choices: ['cubic', 'lagrange', 'linear', 'raw']},

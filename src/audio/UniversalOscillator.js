@@ -104,10 +104,7 @@ export default class UniversalOscillator {
         },
       },
 
-      outputs: {
-        audio: {type: 'audio'},
-      },
-
+      outputs: {audio: {type: 'audio'}},
       state: {signal: {ui: 'sigplot'}},
 
       ui: [

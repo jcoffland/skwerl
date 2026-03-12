@@ -67,6 +67,7 @@ export default class Oscilloscope {
     this.armed        = true
     this.trigPos      = -1         // intermediate pos of trigger
     this.trigFrac     = 0          // fractional trigger offset
+    this.hold         = 0          // hold count down
 
     // Renderer state
     this.rendering    = false
@@ -86,8 +87,8 @@ export default class Oscilloscope {
     return {
       sink:   true,
       width:  5,
-      height: 3,
-      resize: {minX: 2, maxX: 20, minY: 3, maxY: 12},
+      height: 4,
+      resize: {minX: 2, maxX: 20, minY: 4, maxY: 12},
       inputs: {
         trigger: {type: 'signal'},
         input0:  {
@@ -112,9 +113,15 @@ export default class Oscilloscope {
         },
         time: {
           scale:   'log',
-          min:     0.0001,
+          min:     0.001,
           max:     8,
           default: 0.5,
+        },
+        hold: {
+          scale:   'log',
+          min:     0,
+          max:     8,
+          default: 0,
         },
         level: {
           min:     -1,
@@ -122,9 +129,14 @@ export default class Oscilloscope {
           default: 0,
         },
         pretrig: {
-          scale:   'linear',
           min:     0,
           max:     1,
+          default: 0,
+        },
+        voice: {
+          min:     0,
+          max:     32,
+          step:    1,
           default: 0,
         }
       },
@@ -146,24 +158,36 @@ export default class Oscilloscope {
         {
           input:  'trigtype',
           ui:     'select',
-          x: -1, y: 0, h: 0.5
+          x: -1, y: 0, h: 0.3
         },
         {
           input:  'time',
           ui:     'knob',
           format: 'duration',
-          x: -1, y: 0.5,
+          x: -1, y: 0.2,
+        },
+        {
+          input:  'hold',
+          ui:     'knob',
+          format: 'duration',
+          x: -1, y: 0.95,
         },
         {
           input:  'level',
           ui:     'knob',
-          x: -1, y: 1.25
+          x: -1, y: 1.7
         },
         {
           input:  'pretrig',
           ui:     'knob',
           format: 'percent',
-          x: -1, y: 2,
+          x: -1, y: 2.45,
+        },
+        {
+          input:  'voice',
+          ui:     'knob',
+          format: 'int',
+          x: -1, y: 3.2,
         },
       ]
     }
@@ -178,15 +202,15 @@ export default class Oscilloscope {
 
   _startRender(pretrig, trigIbufFrac) {
     // Render window starts preSamples before trigger
-    const preSamples  = pretrig * this.OUT * 4
-    const startFrac   = trigIbufFrac - preSamples
-    const startInt    = Math.floor(startFrac)
+    const preSamples = pretrig * this.OUT * 4
+    const startFrac  = trigIbufFrac - preSamples
+    const startInt   = Math.floor(startFrac)
 
-    this.renderStart  = startInt
-    this.renderPos    = startInt
-    this.pixelIdx     = 0
-    this.pixelAcc     = startFrac - startInt // Start with fractional residue
-    this.rendering    = true
+    this.renderStart = startInt
+    this.renderPos   = startInt
+    this.pixelIdx    = 0
+    this.pixelAcc    = startFrac - startInt // Start with fractional residue
+    this.rendering   = true
 
     this.pixelPeak.fill(0)
     this.pixelPeakAbs.fill(0)
@@ -236,21 +260,20 @@ export default class Oscilloscope {
     }
 
     // Frame complete
-    if (OUT <= this.pixelIdx) {
-      this.rendering = false
-      this.armed     = true
-    }
+    if (OUT <= this.pixelIdx) this.rendering = false
   }
 
 
   process(inputs, outputs, ctx) {
-    const trigger   = inputs.trigger[0]
-    const ins       = [inputs.input0[0][0], inputs.input1[0][1],
-      inputs.input2[0][0], inputs.input3[0][1]]
+    const vo        = inputs.voice[0] % ctx.voices
+    const trigger   = inputs.trigger[vo]
+    const ins       = [inputs.input0[vo][0], inputs.input1[vo][1],
+      inputs.input2[vo][0], inputs.input3[vo][1]]
     const trigtype  = inputs.trigtype
-    const level     = inputs.level[0]
-    const time      = inputs.time[0]
-    const pretrig   = inputs.pretrig[0]
+    const level     = inputs.level[vo]
+    const time      = inputs.time[vo]
+    const hold      = inputs.hold[vo]
+    const pretrig   = inputs.pretrig[vo]
 
     const CH        = this.CH
     const OUT       = this.OUT
@@ -263,6 +286,7 @@ export default class Oscilloscope {
     const inputSamples = time * ctx.rate
     const ratio        = inputSamples / (OUT * 4)
     this.ratio         = ratio
+    const holdSamples  = (hold * ctx.rate) | 0
 
     for (let i = 0; i < _BLOCK_; i++) {
       const tv = trigger ? trigger[i] : 0
@@ -321,6 +345,10 @@ export default class Oscilloscope {
           this.prevIn[ch] = ins[ch][i]
       }
 
+      if (this.hold) this.hold--
+      if (holdSamples < this.hold) this.hold = holdSamples
+      if (!this.rendering && !this.hold) this.armed = true
+
       // Trigger detection at full input rate
       if (this.armed) {
         let fired = false
@@ -344,6 +372,7 @@ export default class Oscilloscope {
 
         if (fired) {
           this.armed = false
+          this.hold  = holdSamples
 
           // Compute trigger position in ibuf space.
           // trigFrac is [0,1) within current input sample.

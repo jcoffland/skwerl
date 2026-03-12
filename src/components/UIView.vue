@@ -3,6 +3,7 @@ import Icon             from '../ui/Icon.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
+import BetterSelect     from '../ui/BetterSelect.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
@@ -12,7 +13,7 @@ export default {
   name: 'UIView',
   components: {
     Icon,
-    KnobCtrl, ButtonCtrl,  SelectCtrl,
+    KnobCtrl, ButtonCtrl,  SelectCtrl, BetterSelect,
     SignalPlot, SpectrumAnalyzer, WaveformPlot
   },
 
@@ -33,7 +34,7 @@ export default {
         waveform: 'WaveformPlot',
         knob:     'KnobCtrl',
         button:   'ButtonCtrl',
-        select:   'SelectCtrl',
+        select:   'BetterSelect',
         icon:     'Icon',
       }
     }

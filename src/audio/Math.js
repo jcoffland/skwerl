@@ -3,8 +3,9 @@ export default class Math {
     return {
       width:  1,
       height: 1,
+
       inputs: {
-        x: {},
+        x: {bypass: 'signal'},
         y: {},
         op: {
           type:    'enum',

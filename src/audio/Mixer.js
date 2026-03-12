@@ -4,13 +4,13 @@ export default class Mixer {
       width:   1,
       height:  1,
       inputs:  {
-        audio0: {type: 'audio'},
+        audio0: {type: 'audio', bypass: 'audio'},
         audio1: {type: 'audio'},
         audio2: {type: 'audio'},
         audio3: {type: 'audio'},
       },
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', name: 'Merge'}],
+      ui: [{ui: 'icon', name: 'Mix4'}],
     }
   }
 

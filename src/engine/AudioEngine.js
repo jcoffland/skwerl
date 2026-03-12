@@ -46,10 +46,19 @@ class AudioEngine {
     this.node.port.onmessage = e => this.onPortMessage(e)
 
     // Get mic access and connect
-    const micStream = await navigator.mediaDevices.getUserMedia({audio: true})
-    const micSource = this.ctx.createMediaStreamSource(micStream)
-    console.log('mic', micStream, micSource)
-    micSource.connect(this.node)
+    try {
+      const micStr = await navigator.mediaDevices.getUserMedia({audio: true})
+      this.micSrc = this.ctx.createMediaStreamSource(micStr)
+      this.micSrc.connect(this.node)
+
+    } catch (e) {console.log('Could not access mic input', e)}
+
+    // Get MIDI access
+    try {
+      const midi = await navigator.requestMIDIAccess()
+      for (const input of midi.inputs.values())
+        input.onmidimessage = e => this.sendMIDI(e.data)
+    } catch (e) {console.error('MIDI denied:', e)}
 
     this.block = new Uint8Array(1 << 20)
     this.readMsgQueue()

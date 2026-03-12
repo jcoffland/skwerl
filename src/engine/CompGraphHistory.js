@@ -112,8 +112,9 @@ export default class CompGraphHistory extends ComponentGraph {
 
 
   onSetValue(id, port, key, newVal, oldVal) {
+    const desc = id + (port ? `.${port}` : '') + `.${key}`
     const data = {id, port, key, start: newVal, end: oldVal}
-    this._push('set-value', data, `${id}.${port}.${key}`)
+    this._push('set-value', data, desc)
   }
 
 

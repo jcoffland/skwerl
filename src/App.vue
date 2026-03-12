@@ -60,27 +60,17 @@ export default {
 
   methods: {
     async init() {
-      try {
-        this._graph = new CompGraphHistory(this.graph)
-        this._graph.addListener(this.onGraphCommand)
-        this._graph.onHistoryChange = this.onGraphHistoryChange
+      this._graph = new CompGraphHistory(this.graph)
+      this._graph.addListener(this.onGraphCommand)
+      this._graph.onHistoryChange = this.onGraphHistoryChange
 
-        this.engine = new AudioEngine()
-        this.componentTypes = this.engine.components
-        await this.engine.init()
-        this.engine.onCommand = this.onEngineCommand
-        this.engine.onStats   = msg => this.stats.usage = msg.data
+      this.engine = new AudioEngine()
+      this.componentTypes = this.engine.components
+      await this.engine.init()
+      this.engine.onCommand = this.onEngineCommand
+      this.engine.onStats   = msg => this.stats.usage = msg.data
 
-        try {
-          const midi = await navigator.requestMIDIAccess()
-          for (const input of midi.inputs.values())
-            input.onmidimessage = e => this.engine.sendMIDI(e.data)
-
-        } catch (e) {console.error('MIDI denied:', e)}
-
-        this.restoreProject()
-
-      } catch (error) {console.error('Failed to initialize engine:', error)}
+      this.restoreProject()
     },
 
 
@@ -94,21 +84,7 @@ export default {
         this.modified = false
         break
 
-      case 'set-value':
-        const comp  = this.graph.components[data.id]
-        const spec  = comp.inputs[data.port]
-
-        // Convert to message
-        if (data.key == 'mod')
-          this.engine.sendMsg(MsgType.VALUE, spec._modIndex, spec.modValue)
-
-        else if (spec.type == 'enum') {
-          const value = spec.choices.indexOf(spec.value)
-          this.engine.sendMsg(MsgType.VALUE, spec._index, value)
-
-        } else this.engine.sendMsg(MsgType.VALUE, spec._index, spec.value)
-        break
-
+      case 'reset': case 'load': break
       default: this.modified = true; break
       }
     },
@@ -249,6 +225,7 @@ export default {
         let match = true
 
         switch (e.key) {
+        case 'a': this.$refs.grid.selectAll(); break
         case 'z': this.undo();        break
         case 'y': this.redo();        break
         case 's': this.saveProject(); break
@@ -319,4 +296,5 @@ export default {
   flex-direction column
   background #1a1a1a
   color #e0e0e0
+  touch-action none
 </style>

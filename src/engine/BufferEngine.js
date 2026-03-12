@@ -22,7 +22,8 @@ export default class BufferEngine {
       this._comp(comp, ctx)
     }
 
-    for (const comp of startNodes) visit(comp)
+    for (const comp of startNodes)
+      if (!comp.disabled) visit(comp)
   }
 
 
@@ -63,27 +64,39 @@ export default class BufferEngine {
     const ins  = comp.inputs
     const outs = comp.outputs
 
-    for (const [port, inBuf] of Object.entries(comp.inputs)) {
-      const {con, outBuf, outCfg} = comp.sources.get(port) || {}
-      const inCfg = comp.config.inputs[port]
-
-      if (inCfg.type == 'enum') ins[port] = this._enumIn(comp, con, inCfg)
-      else {
-        this._acc(inBuf, inCfg, outBuf, outCfg?.type)
-        ins[port].connected = con != null
-        ins[port] = inBuf
+    if (comp.disabled)
+      for (let [port, buf] of Object.entries(outs)) {
+        const cfg = comp.config.outputs[port]
+        this._fill(buf, cfg)
       }
 
-      if (inCfg._pulse) {
-        inCfg._pulse = false
-        inCfg.value = 0
+    for (let [port, dst] of Object.entries(ins)) {
+      let dstCfg = comp.config.inputs[port]
+      const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
+
+      if (comp.disabled) {
+        if (!dstCfg.bypass) continue
+        dst    = comp.outputs[dstCfg.bypass]
+        dstCfg = comp.config.outputs[dstCfg.bypass]
+      }
+
+      if (dstCfg.type == 'enum') dst = {}
+
+      dst.connected = con != null
+      this._acc(dst, dstCfg, src, srcCfg?.type)
+
+      if (dstCfg.type == 'enum') ins[port] = dst.value
+
+      if (dstCfg._pulse) {
+        dstCfg._pulse = false
+        dstCfg.value  = 0
       }
 
       if (ctx.debug)
-        this._checkBuffer(comp.id, port, 'input', inCfg, ins[port])
+        this._checkBuffer(comp.id, port, 'input', dstCfg, ins[port])
     }
 
-    comp.process(ins, outs, ctx)
+    if (!comp.disabled) comp.process(ins, outs, ctx)
 
     if (ctx.debug)
       for (const [port, buf] of Object.entries(outs)) {
@@ -93,26 +106,12 @@ export default class BufferEngine {
   }
 
 
-  _enumIn(comp, con, cfg) {
-    if (con) {
-      const {buf: outBuf, cfg: outCfg} = comp.outputs[con.srcPort]
-
-      if (outCfg.type == 'enum') return outBuf.value
-
-      const n   = (cfg.choices ?? []).length
-      const s   = outBuf[0] // voice 0, sample 0 (or voice 0 for scalar)
-      const idx = Math.max(0, Math.min(n - 1, Math.floor(s * n)))
-      return cfg.choices[idx] ?? null
-    }
-
-    return cfg.value ?? cfg.default ?? cfg.choices[0]
-  }
-
-
   _fill(buf, cfg) {
     const val = cfg.value ?? cfg.default ?? 0
 
-    if (cfg.type == 'audio')
+    if (cfg.type == 'enum') buf.value = val || cfg.choices[0]
+
+    else if (cfg.type == 'audio')
       for (let vo = 0; vo < this.voices; vo++)
         for (let ch = 0; ch < _CHS_; ch++)
           buf[vo][ch].fill(val)
@@ -128,9 +127,24 @@ export default class BufferEngine {
   _acc(dst, cfg, src, srcType) {
     if (!src) return this._fill(dst, cfg)
 
-    if      (cfg.type == 'audio')  this._accAudio (dst, src, srcType)
+    if      (cfg.type == 'enum')   this._accEnum  (dst, src, srcType, cfg)
+    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType)
     else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg)
     else                           this._accScalar(dst, src, srcType, cfg)
+  }
+
+
+  _accEnum(dst, src, srcType, cfg) {
+    if (srcType == 'enum') return dst.value = src
+
+    let s
+    if      (srcType == 'scalar') s = src[0]
+    else if (srcType == 'signal') s = src[0][0]
+    else if (srcType == 'audio')  s = src[0][0][0]
+
+    const n   = cfg.choices.length
+    const idx = Math.max(0, Math.min(n - 1, Math.floor(s * n)))
+    dst.value = cfg.choices[idx] ?? null
   }
 
 

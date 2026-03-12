@@ -1,4 +1,5 @@
 <script>
+import PopupMenu        from './PopupMenu.vue'
 import UIView           from './UIView.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
@@ -11,20 +12,34 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 export default {
   name: 'GridComponent',
   components: {
-    UIView, KnobCtrl, ButtonCtrl,  SelectCtrl,
+    PopupMenu, UIView,
+    KnobCtrl, ButtonCtrl,  SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot
   },
 
 
   props: {
-    id:           {type: String,   default:  ''},
-    comp:         {type: Object,   required: true},
-    gridSize:     {type: Number,   default:  80},
-    isSelected:   {type: Boolean,  default:  false},
+    id:         {type: String,   default:  ''},
+    comp:       {type: Object,   required: true},
+    gridSize:   {type: Number,   default:  80},
+    isSelected: {type: Boolean,  default:  false},
+    mapCoords:  {type: Function},
   },
 
 
   computed: {
+    menu() {
+      return [
+        {
+          name: 'active',
+          label: 'Active',
+          type: 'check',
+          active: !this.comp.disabled,
+        },
+      ]
+    },
+
+
     style() {
       const style = {
         width:  `${this.comp.width  * this.gridSize}px`,
@@ -50,17 +65,14 @@ export default {
 
 
     uiBlock() {
-      const w = (this.comp.width  * this.gridSize - 16) / this.comp.width
-      const h = (this.comp.height * this.gridSize - 28) / this.comp.height
+      const w = (this.comp.width  * this.gridSize - 28) / this.comp.width
+      const h = (this.comp.height * this.gridSize - 22) / this.comp.height
       return Math.min(w, h)
     }
   },
 
 
   methods: {
-    command(cmd, data) {this.$emit('cmd', cmd, data)},
-
-
     getPorts(ports) {
       return Object.entries(ports || {}).map(([id, config], index) => {
         return [id, config, index]
@@ -93,27 +105,33 @@ export default {
     startResize(e) {this.$emit('start-resize', this.id, e)},
 
 
-    getMarkers(comp) {
-      const markers = []
-      const pretrig = comp.inputs.pretrig?.value
-      const level   = comp.inputs.level?.value
-
-      if (pretrig) markers.push({vertical: true,  value: pretrig})
-      if (level) {
-        const value = level * 0.5 + 0.5
-        markers.push({vertical: false, value})
-      }
-
-      return markers
+    onContextMenu(e) {
+      const {x, y} = this.mapCoords(e.clientX, e.clientY)
+      this.$refs.menu.open(x, y)
     },
+
+
+    onMenu(item) {
+      switch (item.name) {
+      case 'active':
+        const start = this.comp.disabled
+        const data = {id: this.id, key: 'disabled', start, end: !start}
+        this.$root.command('set-value', data)
+        break
+      }
+    }
   }
 }
 </script>
 
 
 <template lang="pug">
-.grid-component(:style="style", :class="{selected: isSelected}")
-  .component-wrapper
+.grid-component(:style="style", :class="{selected: isSelected}",
+  @contextmenu.prevent="onContextMenu")
+  PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
+    @select="onMenu")
+
+  .component-wrapper(:inert="comp.disabled")
     .component-title {{comp.name ?? comp.type}}
     .component-resize-grip(v-if="canResize()", @mousedown.stop="startResize")
 
@@ -138,7 +156,6 @@ export default {
 <style lang="stylus">
 .grid-component
   display flex
-  overflow hidden
   padding 2px
   min-height 0
 
@@ -146,13 +163,15 @@ export default {
     display flex
     flex 1
     flex-direction column
-    overflow hidden
     cursor move
     border-radius 4px
     background #2a2a2a
     border 1px solid #2a2a2a
-    padding-bottom 8px
     min-height 0
+
+    &[inert]
+      > *
+        filter grayscale(100%) contrast(0.6) brightness(0.5)
 
     .component-resize-grip
       content ""
@@ -170,7 +189,7 @@ export default {
 
     .component-title
       text-align center
-      font-size 12px
+      font-size 10pt
       font-weight 600
       color #bbb
       height 16px
@@ -181,7 +200,7 @@ export default {
       min-height 0
 
       .ports-container
-        width 8px
+        width 12px
         height 100%
 
         .port
@@ -225,7 +244,6 @@ export default {
 
         .component-ui-wrapper
           position relative
-          overflow hidden
           display flex
 
       .component-content
@@ -233,7 +251,6 @@ export default {
         display flex
         flex-wrap wrap
         padding 4px
-        overflow hidden
         align-items begin
         justify-content space-between
         gap 2px

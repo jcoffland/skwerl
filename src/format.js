@@ -21,6 +21,12 @@ export default {
   },
 
 
+  db(value) {
+    const plus = 0 < value ? '+' : ''
+    return value <= -60 ? 'off' : `${plus}${value.toFixed(1)}dB`
+  },
+
+
   percent(value) {return `${(100 * value).toFixed(0)}%`},
   string(value)  {return value.toFixed(2)},
   int(value)     {return value.toFixed(0)},

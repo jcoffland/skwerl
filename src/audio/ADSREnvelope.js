@@ -12,8 +12,9 @@ export default class ADSREnvelope {
       name: 'ADSR',
       width:  2,
       height: 2,
+
       inputs: {
-        audio:   {type: 'audio'},
+        audio:   {type: 'audio', bypass: 'audio'},
         gate:    {type: 'signal'},
         attack:  {
           scale:    'log',
@@ -73,8 +74,8 @@ export default class ADSREnvelope {
 
       for (let i = 0; i < _BLOCK_; i++) {
         const gate = inputs.gate[vo][i]
-        if (gate && !state.lastGate)      state.stage = 'attack'
-        else if (!gate && state.lastGate) state.stage = 'release'
+        if (0 < gate && state.lastGate <= 0)      state.stage = 'attack'
+        else if (gate <= 0 && 0 < state.lastGate) state.stage = 'release'
         state.lastGate = gate
 
         switch (state.stage) {
