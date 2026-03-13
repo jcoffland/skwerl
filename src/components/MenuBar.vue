@@ -1,7 +1,7 @@
 <script>
 import Recorder   from './Recorder.vue'
 import Toggle     from './Toggle.vue'
-import LevelMeter from '../ui/LevelMeter.vue'
+import LevelMeter from './LevelMeter.vue'
 
 
 export default {

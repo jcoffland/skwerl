@@ -1,11 +1,7 @@
 <script>
 export default {
   name: 'Icon',
-
-
-  props: {
-    ui: {type: Object,  default: {}},
-  }
+  props: {ui: {type: Object,  default: {}}}
 }
 </script>
 

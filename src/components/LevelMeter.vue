@@ -1,5 +1,5 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas from '../ui/Canvas.js'
 
 
 export default {

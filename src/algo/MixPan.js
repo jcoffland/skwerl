@@ -1,6 +1,12 @@
 import LUT from '../algo/LUT.js'
 
 
+const smooth = (value, target, r, min = 0.01) => {
+  if (target - min < value && value < target + min) return target
+  return value * r + target * (1 - r)
+}
+
+
 export default n => {
   const INPUTS = n
 
@@ -85,19 +91,19 @@ export default n => {
 
           const enable = inputs[`enable${i}`][vo]
           const solo   = 1 < INPUTS ? inputs[`solo${i}`][vo] : false
-          if (!solo && (!enable || isSolo)) continue
+          const off    = !solo && (!enable || isSolo)
 
           const input  = inputs[`audio${i}`][vo]
           const gainIn = inputs[`gain${i}`][vo]
           const panIn  = inputs[`pan${i}`][vo]
 
           for (let s = 0; s < _BLOCK_; s++) {
-            const gainTgt = this.dbLUT.get(gainIn[s])
+            const gainTgt = off ? 0 : this.dbLUT.get(gainIn[s])
             const panTgt  = (panIn[s] + 1) * 0.5
 
             const vi      = INPUTS * vo + i
-            this.gain[vi] = this.gain[vi] * this.r + gainTgt * (1 - this.r)
-            this.pan[vi]  = this.pan[vi]  * this.r + panTgt  * (1 - this.r)
+            this.gain[vi] = smooth(this.gain[vi], gainTgt, this.r)
+            this.pan[vi]  = smooth(this.pan[vi],  panTgt,  this.r)
             const gain    = this.gain[vi]
             const pan     = this.pan[vi]
 

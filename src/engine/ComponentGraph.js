@@ -120,8 +120,8 @@ export default class ComponentGraph {
       return console.log('Attempt to add invalid connection', con)
 
     try {
-      this.onAddConnection(con)
       this.graph.connections.push(con)
+      this.onAddConnection(con)
       this.onCommand('add-con', con)
     } catch (e) {console.log('Failed to add connection', con, e)}
   }

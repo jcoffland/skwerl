@@ -87,7 +87,7 @@ export default class Sampler {
       outputs: {audio: {type: 'audio'}},
 
       state:   {
-        waveform: {ui: 'waveform', channels: 2},
+        waveform: {channels: 2},
         position: {},
       },
 
