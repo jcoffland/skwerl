@@ -38,27 +38,25 @@ export default n => {
         ins[`enable${i}`] = {type: 'scalar', default: 1}
         if (1 < INPUTS) ins[`solo${i}`] = {type: 'scalar', default: 0}
 
-        ui.push(...[
-          {
-            ui:     'knob',
-            input:  `gain${i}`,
-            format: 'db',
-            marker: 0,
-            x: 0, y: i,
-          },
-          {
-            ui:     'knob',
-            input:  `pan${i}`,
-            format: 'percent',
-            x: 1, y: i,
-          },
-          {
-            ui:    'button',
-            input: `enable${i}`,
-            icon:  'Volume',
-            x: 0.58, y: i + 0.15, h: 0.25
-          },
-        ])
+        ui.push(...[{
+          ui:     'knob',
+          input:  `gain${i}`,
+          format: 'db',
+          marker: 0,
+          x: 0, y: i,
+
+        }, {
+          ui:     'knob',
+          input:  `pan${i}`,
+          format: 'percent',
+          x: 1, y: i,
+
+        }, {
+          ui:    'button',
+          input: `enable${i}`,
+          icon:  'Volume',
+          x: 0.58, y: i + 0.15, h: 0.25
+        }])
 
         if (1 < INPUTS)
           ui.push({

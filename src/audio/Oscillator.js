@@ -72,8 +72,8 @@ export default class Oscillator {
       this.lastType    = this.type
       this.lastBipolar = this.bipolar
 
-      for (let i = 0; i < this.signal.length; i++)
-        this.signal[i] = this.sample(this.type, i / (this.signal.length - 1))
+      for (let i = 0; i < _BLOCK_; i++)
+        this.signal[i] = this.sample(this.type, i / (_BLOCK_ - 1))
 
       ctx.update(config.state.signal._index, this.sigBytes)
     }

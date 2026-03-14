@@ -110,17 +110,17 @@ export default class BufferEngine {
     const val = cfg.value ?? cfg.default ?? 0
 
     if (cfg.type == 'enum') buf.value = val || cfg.choices[0]
+    else
+      for (let vo = 0; vo < this.voices; vo++) {
+        if (cfg.type == 'audio')
+          for (let ch = 0; ch < _CHS_; ch++)
+            buf[vo][ch].fill(val)
 
-    else if (cfg.type == 'audio')
-      for (let vo = 0; vo < this.voices; vo++)
-        for (let ch = 0; ch < _CHS_; ch++)
-          buf[vo][ch].fill(val)
+        else if (cfg.type == 'signal') buf[vo].fill(val)
+        else buf[vo] = val
+      }
 
-    else if (cfg.type == 'signal')
-      for (let vo = 0; vo < this.voices; vo++)
-        buf[vo].fill(val)
-
-    else buf.fill(val)
+    if (cfg._subscribed) cfg._max = val
   }
 
 
@@ -170,13 +170,28 @@ export default class BufferEngine {
 
 
   _accSignal(dst, src, srcType, cfg) {
+    let max
+    let sign
+
     for (let vo = 0; vo < this.voices; vo++)
       if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
       else
         for (let i = 0; i < _BLOCK_; i++) {
           let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
-          dst[vo][i] = this._scale(x, cfg)
+          const s = dst[vo][i] = this._scale(x, cfg)
+
+          if (max == undefined || max < Math.abs(s)) {
+            max  = Math.abs(s)
+            sign = Math.sign(s)
+          }
         }
+
+    if (cfg._subscribed && max != undefined) {
+      max *= sign
+      // 1-pole low-pass at ~10Hz
+      if (cfg._max != undefined) max = cfg._max + 0.15 * (max - cfg._max)
+      cfg._max = max
+    }
   }
 
 
@@ -188,5 +203,7 @@ export default class BufferEngine {
       else                          x = src[vo]
       dst[vo] = this._scale(x, cfg)
     }
+
+    if (cfg._subscribed) cfg._max = dst[0]
   }
 }

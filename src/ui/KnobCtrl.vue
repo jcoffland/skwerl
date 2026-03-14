@@ -1,9 +1,12 @@
 <script>
+import Input   from '../components/Input.vue'
 import MsgType from '../engine/MsgType.js'
 
 
 export default {
   name: 'AudioKnob',
+  components: {Input},
+
 
   props: {
     compID:  {type: String},
@@ -17,6 +20,7 @@ export default {
     return {
       value:       0,
       modValue:    undefined,
+      actualValue: undefined,
       mod:         false,
       dragging:    false,
       startY:      0,
@@ -24,12 +28,22 @@ export default {
       sensitivity: 200,
       arcAngle:    270,
       lastClick:   0,
+      edit:        false,
+      editValue:   '',
     }
   },
 
 
   watch: {
-    'config.value'(value) {this.value = value}
+    'config.value'(value) {this.value = value},
+
+
+    modEnabled(enabled) {
+      if (enabled)
+        this.$root.engine.subscribe(this.config._index, this.onValueMsg)
+      else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
+      delete this.actualValue
+    }
   },
 
 
@@ -39,12 +53,8 @@ export default {
     max()        {return this.config.max  || 1},
     step()       {return this.config.step || 0.000001},
     percent()    {return this.getScaledValue(this.value)},
-
-
-    display() {
-      let format = this.ui.format || 'string'
-      return this.$fmt[format](this.value)
-    },
+    format()     {return this.ui.format || 'string'},
+    display()    {return this.$format[this.format](this.value)},
 
 
     markerRotation() {
@@ -54,7 +64,12 @@ export default {
 
     rotation()       {return 45 + (this.arcAngle * this.percent)},
     setRingStyle()   {return this.getRingStyle(this.percent, 92)},
-    valueRingStyle() {return this.getRingStyle(0, 92, this.percent)}, // TODO
+
+
+    valueRingStyle() {
+      const diff = this.getScaledValue(this.actualValue) - this.percent
+      return this.getRingStyle(diff, 92, this.percent)
+    },
 
 
     modRotation()  {
@@ -63,6 +78,7 @@ export default {
 
 
     modRingStyle() {return this.getRingStyle(this.modValue, 84, this.percent)},
+    modEnabled() {return !!this.modValue},
 
 
     markerStyle() {
@@ -73,8 +89,14 @@ export default {
 
 
   mounted() {
-    this.value    = this.config.value || 0
+    this.value    = this.clamp(this.config.value || 0)
     this.modValue = this.config.mod
+  },
+
+
+  beforeUnmount() {
+    this.stopDrag()
+    this.endEdit()
   },
 
 
@@ -84,8 +106,9 @@ export default {
     },
 
 
-    sendValue(value) {this.sendMsg(this.config._index,    value)},
-    sendMod(value)   {this.sendMsg(this.config._modIndex, value)},
+    onValueMsg(msg)   {this.actualValue = msg.data},
+    sendValue(value)  {this.sendMsg(this.config._index,    value)},
+    sendMod(value)    {this.sendMsg(this.config._modIndex, value)},
 
 
     getScaledValue(value) {
@@ -96,12 +119,22 @@ export default {
     },
 
 
+    round(value) {
+      if (this.config.step == undefined) return value
+      return Math.round(value / this.step) * this.step
+    },
+
+
+    clamp(value) {
+      return this.round(Math.max(this.min, Math.min(this.max, value ?? 0)))
+    },
+
+
     getUnscaledValue(percent) {
       if (this.config.scale == 'log')
         percent = (Math.pow(100, percent) - 1) / 99
 
-      let value = percent * (this.max - this.min) + this.min
-      return Math.round(value / this.step) * this.step
+      return this.round(percent * (this.max - this.min) + this.min)
     },
 
 
@@ -138,9 +171,14 @@ export default {
     },
 
 
-    startDrag(e) {
+    onMouseDown(e) {
       if (e.buttons != 1) return
+      if (e.ctrlKey || e.metaKey) this.startEdit()
+      else this.startDrag(e)
+    },
 
+
+    startDrag(e) {
       // Map to MIDI
       if (e.ctrlKey || e.metaKey) {
         if (this.midiListener)
@@ -246,17 +284,43 @@ export default {
       const data = {id: this.compID, port: this.port, key: 'mod', ...change}
       this.$root.command('set-value', data)
     },
+
+
+    startEdit() {
+      this.editValue = this.display
+      this.edit      = true
+      this.$nextTick(() => this.$refs.edit.focus())
+      window.addEventListener('click', this.endEdit)
+    },
+
+
+    endEdit(e) {
+      if (e && this.$el.contains(e.target)) return
+      this.edit = false
+      window.removeEventListener('click', this.endEdit)
+    },
+
+
+    editChange(value) {
+      this.endEdit()
+      value = this.clamp(this.$parse[this.format](value))
+      this.valueChange({start: this.value, end: value})
+    }
   }
 }
 </script>
 
 
 <template lang="pug">
-.knob-container(ref="knob", @mousedown.passive.stop="startDrag",
+.knob-container(ref="knob", @mousedown.prevent.stop="onMouseDown",
   @touchstart.passive="startDrag", @selectstart.passive)
+
+  Input.knob-edit(ref="edit", v-if="edit", v-model="editValue",
+    @change="editChange")
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
     viewBox="-100 -100 200 200")
+    circle.knob-shadow(r="86")
     circle.knob-body(r="84")
 
     polygon.knob-marker(v-if="isFinite(ui.marker)",
@@ -264,7 +328,8 @@ export default {
       points="0,84 -15,60, 15,60", :style="markerStyle")
 
     circle.set-ring(r="92", :style="setRingStyle")
-    circle.value-ring(r="92", :style="valueRingStyle")
+    circle.value-ring(r="92", :style="valueRingStyle",
+      v-if="actualValue != undefined")
 
     g.modulation(v-if="this.modValue ?? 0")
       //- circle.mod-circle(r="84")
@@ -289,6 +354,20 @@ export default {
   align-items center
   cursor pointer
   user-select none
+  position relative
+
+  .knob-edit
+    position absolute
+    width 6em
+    height 2em
+    left 50%
+    top 50%
+    transform translate(-50%, -50%)
+    z-index 1000
+
+  .knob-shadow
+    fill #000
+    filter blur(6px)
 
   .knob-body
     fill #ccc
@@ -300,6 +379,7 @@ export default {
 
   .value-ring
     stroke rgba(#fff, 0.6)
+    stroke-width 14
 
   .knob-indicator, .mod-indicator
     stroke #2a2a2a

@@ -85,6 +85,18 @@ class AudioEngine {
   }
 
 
+  subscribe(index, cb) {
+    if (this.msgs[index] == undefined) this.sendMsg(MsgType.SUB, index)
+    this.addMsgListener(index, cb)
+  }
+
+
+  unsubscribe(index, cb) {
+    this.removeMsgListener(index, cb)
+    if (this.msgs[index] == undefined) this.sendMsg(MsgType.UNSUB, index)
+  }
+
+
   readMsgQueue() {
     const msgs = new Map
 

@@ -5,6 +5,7 @@
 
 const TAU = Math.PI * 2
 const WAVETABLE_SIZE = 2048
+const SIGNAL_SIZE    = 1024
 
 
 export default class UniversalOscillator {
@@ -19,7 +20,7 @@ export default class UniversalOscillator {
     this.wavetable = new Float32Array(WAVETABLE_SIZE)
 
     // Signal visualization buffer
-    this.signal   = new Float32Array(1024)
+    this.signal   = new Float32Array(SIGNAL_SIZE)
     this.sigBytes = new Uint8Array(this.signal.buffer)
 
     // Cached state for change detection
@@ -105,7 +106,7 @@ export default class UniversalOscillator {
       },
 
       outputs: {audio: {type: 'audio'}},
-      state: {signal: {ui: 'sigplot'}},
+      state: {signal: {}},
 
       ui: [
         {state: 'signal',  ui: 'sigplot', x: 0, y: 0, w: 2, h: 2},
@@ -135,15 +136,13 @@ export default class UniversalOscillator {
     const bp   = this.currentBipolar
     const pw   = this.currentPw
 
-    if (this.lastMode != mode || this.lastBipolar != bp
-      || this.lastPw != pw) {
+    if (this.lastMode != mode || this.lastBipolar != bp || this.lastPw != pw) {
       this.lastMode    = mode
       this.lastBipolar = bp
       this.lastPw      = pw
 
-      for (let i = 0; i < this.signal.length; i++)
-        this.signal[i] = this.sample(mode, i / (this.signal.length - 1),
-          bp, pw)
+      for (let i = 0; i < SIGNAL_SIZE; i++)
+        this.signal[i] = this.sample(mode, i / (SIGNAL_SIZE - 1), bp, pw)
 
       ctx.update(config.state.signal._index, this.sigBytes)
     }
@@ -154,17 +153,19 @@ export default class UniversalOscillator {
   sample(mode, p, bp, pw) {
     let out = 0
 
-    if (mode === 'sine')          out = Math.sin(p * TAU)
-    else if (mode === 'triangle') out = 4 * Math.abs(p - 0.5) - 1
-    else if (mode === 'saw')      out = 2 * p - 1
-    else if (mode === 'pulse')    out = p < pw ? 1 : -1
-    else if (mode === 'wavetable') {
+    if (mode == 'sine')          out = Math.sin(p * TAU)
+    else if (mode == 'triangle') out = 4 * Math.abs(p - 0.5) - 1
+    else if (mode == 'saw')      out = 2 * p - 1
+    else if (mode == 'pulse')    out = p < pw ? 1 : -1
+
+    else if (mode == 'wavetable') {
       const pos  = p * WAVETABLE_SIZE
       const idx  = pos | 0
       const frac = pos - idx
       const wt   = this.wavetable
-      out = wt[idx & (WAVETABLE_SIZE - 1)] * (1 - frac)
-          + wt[(idx + 1) & (WAVETABLE_SIZE - 1)] * frac
+
+      out = wt[idx & (WAVETABLE_SIZE - 1)] * (1 - frac) +
+        wt[(idx + 1) & (WAVETABLE_SIZE - 1)] * frac
     }
 
     if (!bp) out = out * 0.5 + 0.5
@@ -173,27 +174,27 @@ export default class UniversalOscillator {
 
 
   process(inputs, outputs, ctx) {
-    const mode      = inputs.mode
-    const invRate   = 1 / ctx.rate
-    const wt        = this.wavetable
-    const wtMask    = WAVETABLE_SIZE - 1
+    const mode    = inputs.mode
+    const invRate = 1 / ctx.rate
+    const wt      = this.wavetable
+    const wtMask  = WAVETABLE_SIZE - 1
 
     // ~5ms smoothing time constant
     const smoothCoef = 1 - Math.exp(-invRate / 0.005)
 
     // Cache for update() change detection
     this.currentMode    = mode
-    this.currentBipolar = inputs.bipolar[0] >= 0.5
+    this.currentBipolar = 0 < inputs.bipolar[0]
     this.currentPw      = inputs.pw[0]
 
     for (let vo = 0; vo < ctx.voices; vo++) {
       const freq     = inputs.freq[vo]
       const syncR    = inputs.sync[vo]
-      const bp       = inputs.bipolar[vo] >= 0.5
+      const bp       = 0 < inputs.bipolar[vo]
       const stereoTg = inputs.stereo[vo] * 0.5 // Target stereo offset
       const pw       = inputs.pw[vo]
       const fmMode   = inputs.fmMode[vo]
-      const blepOn   = inputs.smooth[vo] >= 0.5
+      const blepOn   = 0 < inputs.smooth[vo]
 
       let ph = this.phase[vo]
       let lt = this.lastTrig[vo]
@@ -204,7 +205,7 @@ export default class UniversalOscillator {
         const trig = inputs.trigger[vo][s]
 
         // Edge detect: phase reset on ≤0 → >0
-        if (trig > 0 && lt <= 0) ph = 0
+        if (0 < trig && lt <= 0) ph = 0
         lt = trig
 
         // Compute instantaneous frequency with FM
@@ -217,18 +218,17 @@ export default class UniversalOscillator {
         const dp = instF * invRate
 
         // Tempo sync: blend toward global phase * ratio
-        if (syncR > 0) {
-          const gp      = ctx.phase[s]
-          const target  = (gp * syncR) % 1
-          const gpPrev  = ls
+        if (0 < syncR) {
+          const gp     = ctx.phase[s]
+          const target = (gp * syncR) % 1
+          const gpPrev = ls
           ls = gp
 
           // On global phase wrap, hard-align
           if (gp < gpPrev) ph = target
           else             ph += dp
-        } else {
-          ph += dp
-        }
+
+        } else ph += dp
 
         // Wrap phase to [0, 1)
         ph -= Math.floor(ph)
@@ -241,37 +241,34 @@ export default class UniversalOscillator {
 
         for (let ch = 0; ch < _CHS_; ch++) {
           // Apply stereo offset per channel
-          // ch0 gets -offset, ch1 gets +offset
           const chOff = ch <= 0 ? -ss : ss
           let p = (ph + pmSig + chOff) % 1
           if (p < 0) p += 1
 
           let out = 0
 
-          if (mode === 'sine') {
-            out = Math.sin(p * TAU)
-
-          } else if (mode === 'triangle') {
-            out = 4 * Math.abs(p - 0.5) - 1
-
-          } else if (mode === 'saw') {
+          if      (mode == 'sine')     out = Math.sin(p * TAU)
+          else if (mode == 'triangle') out = 4 * Math.abs(p - 0.5) - 1
+          else if (mode == 'saw') {
             out = 2 * p - 1
             if (blepOn) out -= polyBlep(p, dp)
 
-          } else if (mode === 'pulse') {
+          } else if (mode == 'pulse') {
             out = p < pw ? 1 : -1
+
             if (blepOn) {
               out += polyBlep(p, dp)
               out -= polyBlep((p - pw + 1) % 1, dp)
             }
 
-          } else if (mode === 'wavetable') {
+          } else if (mode == 'wavetable') {
             // Linear interpolation through wavetable
             const pos  = p * WAVETABLE_SIZE
             const idx  = pos | 0
             const frac = pos - idx
-            out = wt[idx & wtMask] * (1 - frac)
-                + wt[(idx + 1) & wtMask] * frac
+
+            out = wt[idx & wtMask] * (1 - frac) +
+              wt[(idx + 1) & wtMask] * frac
           }
 
           // Unipolar: map [-1,1] → [0,1]
@@ -299,7 +296,7 @@ function polyBlep(t, dt) {
     return n + n - n * n - 1
   }
 
-  if (t > 1 - dt) {
+  if (1 - dt < t) {
     const n = (t - 1) / dt
     return n * n + n + n + 1
   }

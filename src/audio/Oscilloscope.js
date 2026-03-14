@@ -141,9 +141,7 @@ export default class Oscilloscope {
         }
       },
 
-      state: {
-        waveform: {ui: 'waveform', channels: 4}
-      },
+      state: {waveform: {channels: 4}},
 
       ui: [
         {

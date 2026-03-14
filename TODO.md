@@ -2,43 +2,44 @@
 - Global MIDI, BPM, audio in/out
 - Voice stacking
 - Reset components after engine restart
+- WASM
 
 # Sampler
 - Save sampled data
 - Load samples
 - Trigger samples by note
 - PSOLA
+- Grain spatial effects (3D reverb, etc.)
 
 # UI
 - Compound components
-- Dynamic components (i.e. ports can change)
-- Value editing
+- Dynamic components (e.g. ports can change, disable knobs, change size)
+* Value editing
 - Organize component pallet
 - Component and project library
 - Save to cloud
-- slider
-- stereo width visualization
-* show modulated value on knob
+- Slider
+- Wavetable
+- Stereo width visualization
 * Envelope visualization
-- Adding connection replaces old one
+* Adding connection replaces old one
 
 # Audio Components
-- Pitch shifter
-- Chorus
-- Sampler w/ granular
 - Comment box
-- Compressor
-- Reverb
-- Clipper
-- Wavetable
 - Noise
 - Random LFO
-- Signal shaper
 - Frame delay
 - Signal selector
 - Signal switch
 - Value knob
 - Gain knob
+
+- Compressor
+- Reverb
+- Pitch shifter
+- Chorus
+- Clipper hard/soft
+- Signal shaper
 - Amp Mod / Ring Mod
 - Quantizer
 - Comb filter

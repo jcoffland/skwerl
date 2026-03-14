@@ -1,4 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
+import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 
 
@@ -25,7 +26,7 @@ const allocBuf = (type, ctx) => {
   if (type == 'enum')   return
   if (type == 'scalar') return new Float32Array(voices)
 
-  let buf = new Array(voices)
+  const buf = new Array(voices)
 
   for (let vo = 0; vo < voices; vo++)
     if (type == 'signal') buf[vo] = new Float32Array(_BLOCK_)
@@ -43,10 +44,11 @@ const allocBuf = (type, ctx) => {
 
 class AudioComponent {
   constructor(id, config, ctx) {
-    this.id      = id
-    this.inputs  = {}
-    this.outputs = {}
-    this.sources = new Map()
+    this.id       = id
+    this.inputs   = {}
+    this.outputs  = {}
+    this.sources  = new Map()
+    this.updaters = new Map()
 
     const klass  = ComponentRegistry[config.type]
     if (!klass) throw new Error(`Unknown component: ${config.type}`)
@@ -99,6 +101,12 @@ class AudioComponent {
 
     for (const [port, cfg] of Object.entries(this.config.outputs))
       this.outputs[port] = allocBuf(cfg.type, ctx)
+
+    // Updates
+    if (this.comp.update) {
+      const cb = ctx => this.comp.update(this.config, ctx)
+      this.updaters.set('_', new Updater(cb))
+    }
   }
 
 
@@ -128,10 +136,28 @@ class AudioComponent {
       const key = `in:${this.id}.${name}`
 
       cfg._index = msgIdx.add(key, msg => {
-        if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
-        else cfg.value = msg.data
+        switch (msg.type) {
+        case MsgType.VALUE:
+          if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
+          else cfg.value = msg.data
+          break
 
-        if (msg.type == MsgType.PULSE) cfg._pulse = true
+        case MsgType.PULSE:
+          cfg.value  = 1
+          cfg._pulse = true
+          break
+
+        case MsgType.SUB:
+          const cb = ctx => ctx.update(cfg._index, cfg._max)
+          this.updaters.set(key, new Updater(cb))
+          cfg._subscribed = true
+          break
+
+        case MsgType.UNSUB:
+          this.updaters.del(key)
+          delete cfg._subscribed
+          break
+        }
       })
 
       if (cfg.value != undefined) {
@@ -201,10 +227,16 @@ class AudioComponent {
   }
 
 
-  disconnect(port)        {this.sources.delete(port)}
-  handleMIDI(data, ctx)   {this.comp.handleMIDI(data, ctx)}
-  update(ctx)             {this.comp.update(this.config, ctx)}
-  process(ins, outs, ctx) {this.comp.process(ins, outs, ctx)}
+  disconnect(port)      {this.sources.delete(port)}
+  handleMIDI(data, ctx) {this.comp.handleMIDI(data, ctx)}
+
+
+  process(ins, outs, ctx) {
+    for (let updater of this.updaters.values())
+      updater.update(ctx)
+
+    this.comp.process(ins, outs, ctx)
+  }
 }
 
 

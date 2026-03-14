@@ -113,7 +113,7 @@ export default {
       if (!intensities.length) return
 
       // Shift
-      ctx.drawImage(canvas, 0, 0, width, height, 0, 0.5, width, height)
+      ctx.drawImage(canvas, 0, 0, width, height, 0, 1, width, height)
 
       // Draw scanlines
       intensities.forEach((intensity, i) => {
@@ -165,5 +165,4 @@ export default {
     min-height 0
     width 100%
     display block
-    image-rendering pixelated
 </style>

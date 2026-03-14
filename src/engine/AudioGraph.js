@@ -17,7 +17,6 @@ class AudioGraph extends ComponentGraph {
     this.components = new Map()
     this.sinks      = []
     this.midiSrcs   = []
-    this.updaters   = []
     this.bufEngine  = new BufferEngine(this.ctx.voices, _CHS_)
   }
 
@@ -34,7 +33,6 @@ class AudioGraph extends ComponentGraph {
 
     if (comp.config.sink)     this.sinks.push(comp)
     if (comp.comp.handleMIDI) this.midiSrcs.push(comp)
-    if (comp.comp.update)     this.updaters.push(comp)
   }
 
 
@@ -44,7 +42,6 @@ class AudioGraph extends ComponentGraph {
     this.components.delete(id)
     this.sinks    = this.sinks   .filter(c => c.id != id)
     this.midiSrcs = this.midiSrcs.filter(c => c.id != id)
-    this.updaters = this.updaters.filter(c => c.id != id)
   }
 
 
@@ -71,12 +68,6 @@ class AudioGraph extends ComponentGraph {
 
 
   process(inputs, outputs, ctx) {
-    // Update state
-    if (1 / 30 < currentTime - this.lastUpdate) {
-      this.lastUpdate = currentTime
-      for (const comp of this.updaters) comp.update(ctx)
-    }
-
     for (const ch of outputs[0]) ch.fill(0)
 
     this.bufEngine.process(this.sinks, this.components, ctx)

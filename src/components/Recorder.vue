@@ -1,4 +1,7 @@
 <script>
+import Select from './Select.vue'
+import Input  from './Input.vue'
+
 
 const mimeTypes = {
   ogg:  'audio/ogg',
@@ -25,6 +28,8 @@ const parseDuration = str => {
 
 export default {
   props: ['audioCtx', 'audioNode', 'filename', 'active'],
+  components: {Select, Input},
+
 
   data() {
     return {
@@ -198,10 +203,9 @@ export default {
     },
 
 
-    changeFormat() {
+    changeFormat(fmt) {
       if (this.rec) return
-      const index = (this.fmts.indexOf(this.fmt) + 1) % this.fmts.length
-      this.fmt = this.fmts[index]
+      this.fmt = fmt
     },
 
 
@@ -214,9 +218,9 @@ export default {
 <template lang="pug">
 .recorder(:class="{recording: rec, active}", :inert="!active")
   .rec-main
-    input(v-model="duration", :disabled="rec", :pattern="durationPat")
-
-    .audio-fmt(@click="changeFormat") {{fmt}}
+    Input(v-model="duration", :disabled="rec", :pattern="durationPat")
+    Select.audio-fmt(v-model="fmt", :choices="fmts", @change="changeFormat",
+      :disabled="rec")
 
     button(@click="rec ? stop() : start()",
         :disabled="!durationValid || !active")
@@ -248,21 +252,14 @@ export default {
     flex-direction row
     gap 4px
 
-    > input
-      background #111
-      color #5ccacb
+    > .input
       font-size 18px
       font-weight bold
       height 100%
-      border none
-      outline none
-      padding 4px
-      text-align right
       width 4em
 
     .audio-fmt
       display flex
-      background #111
       color #5ccacb
       font-size 14px
       align-items center

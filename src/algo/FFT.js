@@ -1,5 +1,8 @@
 // FFT processor with Hanning window, overlapping buffers and dB output
 
+import LUT from './LUT.js'
+
+
 const notes = [
   'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
@@ -19,8 +22,6 @@ export default class FFT {
     this.imag   = new Float32Array(size)     // Imaginary component
     this.mag    = new Float32Array(size / 2) // Magnitude
     this.bitrev = new Int32Array(size)       // Bit-reversal map
-    this.sin    = new Float32Array(size / 2) // Sine lookup
-    this.cos    = new Float32Array(size / 2) // Cosine lookup
     this.win    = new Float32Array(size)     // Window coefficients
 
     this.mag.fill(min) // Zero the output
@@ -34,14 +35,10 @@ export default class FFT {
 
       this.bitrev[i] = rev
       this.win[i]    = 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)))
-
-      // Init trig lookup tables
-      if (i < size / 2) {
-        let a = -2 * Math.PI * i / size
-        this.sin[i] = Math.sin(a)
-        this.cos[i] = Math.cos(a)
-      }
     }
+
+    this.sin = new LUT(x => Math.sin(-2 * Math.PI * x), 0, 1, size)
+    this.cos = new LUT(x => Math.cos(-2 * Math.PI * x), 0, 1, size)
   }
 
 
@@ -60,7 +57,7 @@ export default class FFT {
 
   // Execute in-place Cooley-Tukey FFT and calculate magnitude
   run() {
-     // Hanning window input and reorder by bit-reversed indices
+    // Hanning window input and reorder by bit-reversed indices
     for (let i = 0; i < this.size; i++) {
       let index    = this.bitrev[i]
       this.real[i] = this.buf[index] * this.win[index]
@@ -69,13 +66,13 @@ export default class FFT {
 
     // Butterfly stages
     for (let s = 2; s <= this.size; s <<= 1) {
-      let step = this.size / s // For trig lookup
+      let step = 1 / s // For trig lookup
 
       for (let j = 0; j < this.size; j += s)
-        for (let k = 0; k < s / 2; k++) {
-          let wReal = this.cos[k * step] // Phase real
-          let wImag = this.sin[k * step] // Phase imag
-          let off   = j + k + s / 2      // Offset
+        for (let k = 0; k < s >> 1; k++) {
+          let wReal = this.cos.get(k * step) // Phase real
+          let wImag = this.sin.get(k * step) // Phase imag
+          let off   = j + k + (s >> 1)       // Offset
           let tReal = this.real[off] * wReal - this.imag[off] * wImag // Temp
           let tImag = this.real[off] * wImag + this.imag[off] * wReal // Temp
 
@@ -87,7 +84,7 @@ export default class FFT {
     }
 
     // Convert to magnitude and logarithmic decibels
-    for (let i = 0; i < this.size / 2; i++) {
+    for (let i = 0; i < this.size >> 1; i++) {
       let real = this.real[i]
       let imag = this.imag[i]
       let mag  = Math.sqrt(real * real + imag * imag) / this.size

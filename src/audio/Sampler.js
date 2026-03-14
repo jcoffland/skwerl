@@ -483,8 +483,8 @@ export default class Sampler {
       return this.reset()
     }
 
-    const mode   = inputs.mode
-    const win    = inputs.window
+    const mode = inputs.mode
+    const win  = inputs.window
 
     this._set_sampler(inputs.sampler)
 

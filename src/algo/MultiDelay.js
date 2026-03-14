@@ -1,3 +1,5 @@
+import LUT from './LUT.js'
+
 const makeF32Arrays =
   (count, size) => Array.from({length: count}, () => new Float32Array(size))
 
@@ -17,11 +19,7 @@ export default class MultiDelay {
     this.mask    = len - 1                    // Fast wrap mask
     this.wr      = 0                          // Write head pointer
     this.first   = true
-
-    this.lutSize = 1024
-    this.sqrtLut = new Float32Array(this.lutSize + 1)
-    for (let i = 0; i <= this.lutSize; i++)
-      this.sqrtLut[i] = Math.sqrt(i / this.lutSize)
+    this.pongLUT = new LUT(Math.sqrt)
   }
 
 
@@ -148,10 +146,9 @@ export default class MultiDelay {
         const tapPong = pongs[tap]
 
         if (tapPong) {
-          const p   = tapPong[s]
-          const idx = (p * this.lutSize) | 0
-          same  = this.sqrtLut[this.lutSize - idx]
-          cross = this.sqrtLut[idx]
+          const p = tapPong[s]
+          same    = this.pongLUT.get(1 - p)
+          cross   = this.pongLUT.get(p)
         }
 
         for (let ch = 0; ch < _CHS_; ch++) {
