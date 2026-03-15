@@ -33,7 +33,6 @@ export default {
       resizing:   null,
       panning:    null,
       snapPort:   null,
-      activePort: null,
     }
   },
 
@@ -276,10 +275,7 @@ export default {
           this.startComponentMove(id, e)
         }
       } else if (this.snapPort) this.startPortAction()
-      else {
-        this.setActivePort(null)
-        this.startComponentMove(id, e)
-      }
+      else this.startComponentMove(id, e)
     },
 
 
@@ -292,7 +288,6 @@ export default {
 
       } else if (!this.dragging && !this.moving && !this.connecting) {
         if (!e.ctrlKey && !e.metaKey) this.selection.clear()
-        this.setActivePort(null)
 
         if (this.snapPort) this.startPortAction()
         else {
@@ -544,13 +539,11 @@ export default {
     },
 
 
-    setSnapPort(port)   {this.snapPort   = port},
-    setActivePort(port) {this.activePort = port},
+    setSnapPort(port) {this.snapPort = port},
 
 
     startPortAction() {
       const {id, port, out} = this.snapPort
-      this.setActivePort(null)
 
       if (!out) {
         // Remove connection
@@ -561,7 +554,7 @@ export default {
           this.connecting =
             {id: srcID, port: srcPort, out: true, pos, oldCon: cons[0]}
 
-        } else this.setActivePort(this.snapPort)
+        }
       } else this.connecting = this.snapPort
     },
 
@@ -578,13 +571,9 @@ export default {
         Connection.equals(con, this.connecting.oldCon)) {
 
         if (this.connecting.oldDeleted) this.$emit('action', 'undo')
-        else this.setActivePort(this.snapPort)
 
       } else {
-        if (srcID == dstID) {
-          if (srcPort == dstPort) this.setActivePort(this.snapPort)
-          return // Cannot connect on same component
-        }
+        if (srcID == dstID) return // Cannot connect on same component
 
         this.command('add-con', con)
         this.message('Connection created')
@@ -648,10 +637,7 @@ export default {
     },
 
 
-    isPortActive(port) {
-      return this.portsEqual(port, this.snapPort) ||
-        this.portsEqual(port, this.activePort)
-    },
+    isPortActive(port) {return this.portsEqual(port, this.snapPort)},
 
 
     getConnectionPath(con) {
@@ -693,7 +679,7 @@ export default {
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
     :containerRef="$refs.gridContainer", @navigate="onMinimapNavigate")
 
-  .grid-container(ref="gridContainer", @wheel.passive="onWheel")
+  .grid-container(ref="gridContainer", @wheel.prevent="onWheel")
     .grid-canvas(ref="gridCanvas", :style="canvasStyle",
       @mousedown="onCanvasMouseDown", @mousemove="onCanvasMouseMove",
       @mouseup="onCanvasMouseUp", @dragover="onDragOver", @drop="onDrop")

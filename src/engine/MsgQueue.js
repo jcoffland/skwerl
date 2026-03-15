@@ -15,7 +15,7 @@ export default class MsgQueue {
   }
 
 
-  push(type, index, data = 0, length = data.length) {
+  push(type, index, data, length = data?.length) {
     if (this.read) throw TypeError('Cannot write to read end of queue')
     if (type < 0 || 1 << 8 < type) throw TypeError('Message type out of range')
     if (1 << 30 < index) throw TypeError('Message index out of range')

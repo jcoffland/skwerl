@@ -81,7 +81,7 @@ export default class Filter {
         {
           input:  'gain',
           ui:     'knob',
-          format: 'freq',
+          format: 'db',
           x:      2.1,
           y:      1,
         },

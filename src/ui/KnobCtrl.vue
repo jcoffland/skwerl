@@ -35,14 +35,15 @@ export default {
 
 
   watch: {
-    'config.value'(value) {this.value = value},
+    'config.value'(value) {this.value    = value},
+    'config.mod'(mod)     {this.modValue = mod},
 
 
     modEnabled(enabled) {
       if (enabled)
         this.$root.engine.subscribe(this.config._index, this.onValueMsg)
       else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
-      delete this.actualValue
+      this.actualValue = undefined
     }
   },
 
@@ -78,7 +79,7 @@ export default {
 
 
     modRingStyle() {return this.getRingStyle(this.modValue, 84, this.percent)},
-    modEnabled() {return !!this.modValue},
+    modEnabled()   {return !!this.modValue},
 
 
     markerStyle() {
@@ -153,34 +154,34 @@ export default {
     onDblClick(e) {
       if (e.shiftKey) {
         if (!this.modValue) return
-        this.sendMod(0)
         this.modChange({start: this.modValue})
-        this.modValue   = 0
-        this.config.mod = 0
+        this.modValue = undefined
 
       } else {
         const start = this.value
         const end   = this.config.default || 0
-
-        if (start != end) {
-          this.sendValue(this.value = end)
-          this.valueChange({start, end})
-          this.config.value = end
-        }
+        if (start != end) this.valueChange({start, end})
       }
     },
 
 
     onMouseDown(e) {
-      if (e.buttons != 1) return
+      if (e.buttons != 1 || e.button != 0) return
       if (e.ctrlKey || e.metaKey) this.startEdit()
       else this.startDrag(e)
     },
 
 
+    onClick(e) {
+      if (!this.$el.contains(e.target)) this.endEdit()
+    },
+
+
     startDrag(e) {
+      if (this.edit) return
+
       // Map to MIDI
-      if (e.ctrlKey || e.metaKey) {
+      if (e.altKey) {
         if (this.midiListener)
           this.$root.engine.removeMIDIListener(this.midiCtrl, this.midiListener)
 
@@ -220,10 +221,10 @@ export default {
         this.startV = this.value
       }
 
-      window.addEventListener('mousemove', this.onDrag)
-      window.addEventListener('mouseup',   this.stopDrag)
-      window.addEventListener('touchmove', this.onDrag, {passive: false})
-      window.addEventListener('touchend',  this.stopDrag)
+      document.addEventListener('mousemove', this.onDrag)
+      document.addEventListener('mouseup',   this.stopDrag)
+      document.addEventListener('touchmove', this.onDrag, {passive: false})
+      document.addEventListener('touchend',  this.stopDrag)
     },
 
 
@@ -265,10 +266,10 @@ export default {
       } else if (this.startV != this.value)
         this.valueChange({start: this.startV, end: this.value})
 
-      window.removeEventListener('mousemove', this.onDrag)
-      window.removeEventListener('mouseup',   this.stopDrag)
-      window.removeEventListener('touchmove', this.onDrag)
-      window.removeEventListener('touchend',  this.stopDrag)
+      document.removeEventListener('mousemove', this.onDrag)
+      document.removeEventListener('mouseup',   this.stopDrag)
+      document.removeEventListener('touchmove', this.onDrag)
+      document.removeEventListener('touchend',  this.stopDrag)
     },
 
 
@@ -290,14 +291,13 @@ export default {
       this.editValue = this.display
       this.edit      = true
       this.$nextTick(() => this.$refs.edit.focus())
-      window.addEventListener('click', this.endEdit)
+      document.addEventListener('click', this.onClick)
     },
 
 
     endEdit(e) {
-      if (e && this.$el.contains(e.target)) return
       this.edit = false
-      window.removeEventListener('click', this.endEdit)
+      document.removeEventListener('click', this.onClick)
     },
 
 
@@ -315,30 +315,51 @@ export default {
 .knob-container(ref="knob", @mousedown.prevent.stop="onMouseDown",
   @touchstart.passive="startDrag", @selectstart.passive)
 
-  Input.knob-edit(ref="edit", v-if="edit", v-model="editValue",
-    @change="editChange")
+  .knob-edit(v-if="edit", @click="endEdit")
+    Input.knob-edit(ref="edit", v-model="editValue", @change="editChange",
+      @keyup.esc="endEdit")
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
-    viewBox="-100 -100 200 200")
-    circle.knob-shadow(r="86")
-    circle.knob-body(r="84")
+      viewBox="-100 -100 200 200")
+    defs
+      filter(id="bevel", primitiveUnits="userSpaceOnUse")
+        feGaussianBlur(in="SourceAlpha", stdDeviation="20", result="blur")
 
-    polygon.knob-marker(v-if="isFinite(ui.marker)",
-      :transform="`rotate(${markerRotation} 0 0)`",
-      points="0,84 -15,60, 15,60", :style="markerStyle")
+        feDiffuseLighting(in="blur", lighting-color="#ccc", surfaceScale="4")
+          fePointLight(x="0", y="0", z="120")
+        feComposite(in2="SourceAlpha", operator="in", result="diffuse-look")
+
+        feSpecularLighting(in="blur", surfaceScale="5", specularConstant="1.5",
+            specularExponent="5", lighting-color="#fff", result="spec-shine")
+          fePointLight(x="-25", y="-50", z="50")
+        feComposite(in="spec-shine", in2="SourceAlpha", operator="in",
+          result="spec-overlay")
+
+        feMerge
+          feMergeNode(in="diffuse-look")
+          feMergeNode(in="spec-overlay")
+
+      mask(:id="`indicator-${rotation}`")
+        rect(x="-100", y="-100", width="200", height="200", fill="#fff")
+        g(:transform="`rotate(${rotation} 0 0)`")
+          line(x1="0", y1="65", x2="0", y2="100", stroke="#000",
+            stroke-width="12")
+
+    g(:mask="`url(#indicator-${rotation})`")
+      circle.knob-body(r="84", filter="url(#bevel)")
+
+      polygon.knob-marker(v-if="isFinite(ui.marker)",
+        :transform="`rotate(${markerRotation} 0 0)`",
+        points="0,84 -15,60, 15,60", :style="markerStyle")
 
     circle.set-ring(r="92", :style="setRingStyle")
     circle.value-ring(r="92", :style="valueRingStyle",
       v-if="actualValue != undefined")
 
     g.modulation(v-if="this.modValue ?? 0")
-      //- circle.mod-circle(r="84")
       g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
-        line(x1="0", y1="60", x2="0", y2="87")
+        line(x1="0", y1="65", x2="0", y2="87")
       circle.mod-ring(r="84", :style="modRingStyle")
-
-    g.knob-indicator(:transform="`rotate(${rotation} 0 0)`")
-      line(x1="0", y1="65", x2="0", y2="100")
 
     text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}")
       | {{display}}
@@ -358,19 +379,18 @@ export default {
 
   .knob-edit
     position absolute
-    width 6em
-    height 2em
-    left 50%
-    top 50%
-    transform translate(-50%, -50%)
-    z-index 1000
+    z-index 1001
+    cursor auto
+    display grid
+    place-items center
+    width 100%
+    height 100%
 
-  .knob-shadow
-    fill #000
-    filter blur(6px)
-
-  .knob-body
-    fill #ccc
+    .input
+      user-select text
+      pointer-events auto
+      width 6em
+      height 2em
 
   .set-ring, .value-ring, .mod-ring
     fill none
@@ -381,19 +401,10 @@ export default {
     stroke rgba(#fff, 0.6)
     stroke-width 14
 
-  .knob-indicator, .mod-indicator
-    stroke #2a2a2a
-    stroke-width 12
-
   .modulation
-    .mod-circle
-      fill rgba(#00aaff, 0.4)
+    filter drop-shadow(0 0 1px #222)
 
-    .mod-ring
-      stroke #0066ff
-      stroke-width 6
-
-    .mod-indicator
+    .mod-ring, .mod-indicator
       stroke #0066ff
       stroke-width 6
 

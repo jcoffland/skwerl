@@ -19,10 +19,11 @@ export default {
 
 
   props: {
-    id:    {type: String},
-    comp:  {type: Object},
-    ui:    {type: Object},
-    block: {type: Object},
+    id:        {type: String},
+    comp:      {type: Object},
+    ui:        {type: Object},
+    block:     {type: Object},
+    highlight: {type: Boolean},
   },
 
 
@@ -76,7 +77,7 @@ export default {
 <template lang="pug">
 .ui-view(:style="style")
   component(:is="uis[ui.ui]", :compID="id", :comp="comp", :port="port",
-    :config="config", :ui="ui", :title="port")
+    :config="config", :ui="ui", :title="port", :class="{highlight}")
 </template>
 
 
@@ -86,4 +87,8 @@ export default {
   position absolute
   align-items center
   justify-content center
+
+  .highlight
+    filter drop-shadow(0 0 4px #ffd700)
+    transform translateZ(0)
 </style>

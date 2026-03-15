@@ -44,3 +44,9 @@
 - Quantizer
 - Comb filter
 - Bit crush
+
+
+# Near-term
+- Log modulation is wrong.
+- MIDI knob value should sync
+- Higher res MIDI?

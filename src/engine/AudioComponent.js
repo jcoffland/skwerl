@@ -131,34 +131,36 @@ class AudioComponent {
   get disabled() {return !!this.config.disabled}
 
 
+  onInputMsg(msg, port, cfg) {
+    switch (msg.type) {
+    case MsgType.VALUE:
+      if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
+      else cfg.value = msg.data
+      break
+
+    case MsgType.PULSE:
+      cfg.value  = 1
+      cfg._pulse = true
+      break
+
+    case MsgType.SUB:
+      const cb = ctx => ctx.update(cfg._index, cfg._max)
+      this.updaters.set(`in:${port}`, new Updater(cb))
+      cfg._subscribed = true
+      break
+
+    case MsgType.UNSUB:
+      this.updaters.del(`in:${port}`)
+      delete cfg._subscribed
+      break
+    }
+  }
+
+
   _mapInputParams(msgIdx) {
     for (const [name, cfg] of Object.entries(this.config.inputs)) {
       const key = `in:${this.id}.${name}`
-
-      cfg._index = msgIdx.add(key, msg => {
-        switch (msg.type) {
-        case MsgType.VALUE:
-          if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
-          else cfg.value = msg.data
-          break
-
-        case MsgType.PULSE:
-          cfg.value  = 1
-          cfg._pulse = true
-          break
-
-        case MsgType.SUB:
-          const cb = ctx => ctx.update(cfg._index, cfg._max)
-          this.updaters.set(key, new Updater(cb))
-          cfg._subscribed = true
-          break
-
-        case MsgType.UNSUB:
-          this.updaters.del(key)
-          delete cfg._subscribed
-          break
-        }
-      })
+      cfg._index = msgIdx.add(key, msg => this.onInputMsg(msg, name, cfg))
 
       if (cfg.value != undefined) {
         const key = `mod:${this.id}.${name}`

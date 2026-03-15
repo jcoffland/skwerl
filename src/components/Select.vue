@@ -78,6 +78,7 @@ $text    = #e0e0e0
   .control
     background $surface
     border 1px solid #3d3d3d
+    border-radius 3px
     padding 0 4px
     color $text
     cursor pointer
@@ -89,9 +90,6 @@ $text    = #e0e0e0
 
     &:hover
       border-color #555
-
-    &.active
-      border-color $accent
 
     .arrow
       margin-left 4px

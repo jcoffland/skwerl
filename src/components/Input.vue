@@ -30,7 +30,7 @@ export default {
 
 <template lang="pug">
 input.input(:value="modelValue", @change="onChange", :disabled="disabled",
-  :pattern="pattern")
+  :pattern="pattern", @click.stop, @mousedown.stop)
 </template>
 
 <style lang="stylus" scoped>

@@ -80,7 +80,7 @@ export default {
     },
 
 
-    isPortActive(port, out) {
+    isPortActive(port, out = false) {
       const fn = this.$parent.isPortActive
       if (fn) return fn({id: this.id, port, out})
     },
@@ -144,7 +144,7 @@ export default {
       .component-ui(v-if="comp.ui", ref="ui")
         .component-ui-wrapper(:style="uiStyle")
           UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
-            :block="uiBlock")
+            :block="uiBlock", :highlight="isPortActive(ui.input)")
 
       .ports-container.outputs
         template(v-for="[id, config, index] in getPorts(comp.outputs)")
