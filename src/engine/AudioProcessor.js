@@ -58,7 +58,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     switch (type) {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
-    case 'midi': return this.graph.handleMIDI(data, this.ctx)
+    case 'midi': return this.graph.onMIDI(data, this.ctx)
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
       return this.graph.command(data.cmd, data.data)
@@ -93,7 +93,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     const end = Date.now()
     this.totalMs += end - start
     if (++this.timings == 256) {
-      const avgMs  = this.totalMs / 256
+      const avgMs  = this.playing ? this.totalMs / 256 : 0
       const usage  = avgMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0

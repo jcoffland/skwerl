@@ -7,11 +7,12 @@ const deepCopy = o => JSON.parse(JSON.stringify(o))
 export default class CompGraphHistory extends ComponentGraph {
   constructor(graph = {}) {
     super(graph)
-    this._inLoad = false
-    this._inUndo = false
-    this._inRedo = false
-    this._undo   = []
-    this._redo   = []
+    this._inLoad    = false
+    this._inUndo    = false
+    this._inRedo    = false
+    this._undo      = []
+    this._redo      = []
+    this._blockDesc = []
   }
 
 
@@ -56,8 +57,15 @@ export default class CompGraphHistory extends ComponentGraph {
     case 'end-undo':    this._inUndo = false;      break
     case 'begin-redo':  this._inRedo = true;       break
     case 'end-redo':    this._inRedo = false;      break
-    case 'begin-block': this._push('end-block');   break
-    case 'end-block':   this._push('begin-block'); break
+
+    case 'begin-block':
+      this._push('end-block')
+      this._blockDesc.push(data)
+      break
+
+    case 'end-block':
+      this._push('begin-block', this._blockDesc.pop())
+      break
     }
   }
 
@@ -158,13 +166,14 @@ export default class CompGraphHistory extends ComponentGraph {
 
     const [cmd, data, desc] = stack[stack.length - 1]
     switch (cmd) {
-    case 'del-comp':  return `${undo ? 'add' : 'delete'} ${desc}`
-    case 'add-comp':  return `${undo ? 'delete' : 'add'} ${desc}`
-    case 'rsz-comp':  return `resize ${desc}`
-    case 'mov-comps': return 'move'
-    case 'add-con':   return `${undo ? 'delete' : 'add'} ${desc}`
-    case 'del-con':   return `${undo ? 'add' : 'delete'} ${desc}`
-    case 'set-value': return `set ${desc}`
+    case 'del-comp':    return `${undo ? 'add' : 'delete'} ${desc}`
+    case 'add-comp':    return `${undo ? 'delete' : 'add'} ${desc}`
+    case 'rsz-comp':    return `resize ${desc}`
+    case 'mov-comps':   return 'move'
+    case 'add-con':     return `${undo ? 'delete' : 'add'} ${desc}`
+    case 'del-con':     return `${undo ? 'add' : 'delete'} ${desc}`
+    case 'set-value':   return `set ${desc}`
+    case 'begin-block': return data
     }
   }
 

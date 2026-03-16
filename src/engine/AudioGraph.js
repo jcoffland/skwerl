@@ -15,9 +15,9 @@ class AudioGraph extends ComponentGraph {
 
   onReset() {
     this.components = new Map()
-    this.sinks      = []
-    this.midiSrcs   = []
-    this.bufEngine  = new BufferEngine(this.ctx.voices, _CHS_)
+    this.sinks     = []
+    this.midi      = []
+    this.bufEngine = new BufferEngine(this.ctx.voices, _CHS_)
   }
 
 
@@ -31,8 +31,8 @@ class AudioGraph extends ComponentGraph {
     comp.mapParameters(this.msgIdx)
     this.components.set(id, comp)
 
-    if (comp.config.sink)     this.sinks.push(comp)
-    if (comp.comp.handleMIDI) this.midiSrcs.push(comp)
+    if (comp.config.sink) this.sinks.push(comp)
+    if (comp.comp.onMIDI) this.midi.push(comp)
   }
 
 
@@ -40,8 +40,8 @@ class AudioGraph extends ComponentGraph {
     const comp = this.components.get(id)
     comp.unmapParameters(this.msgIdx)
     this.components.delete(id)
-    this.sinks    = this.sinks   .filter(c => c.id != id)
-    this.midiSrcs = this.midiSrcs.filter(c => c.id != id)
+    this.sinks = this.sinks.filter(c => c.id != id)
+    this.midi  = this.midi .filter(c => c.id != id)
   }
 
 
@@ -61,9 +61,9 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  handleMIDI(data, ctx) {
-    for (const comp of this.midiSrcs)
-      comp.handleMIDI(data, ctx)
+  onMIDI(data, ctx) {
+    for (const comp of this.midi)
+      comp.onMIDI(data, ctx)
   }
 
 

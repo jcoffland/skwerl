@@ -49,21 +49,19 @@ export default class MIDISource {
   }
 
 
-  handleMIDI(data, ctx) {
-    const [status, note, velocity] = data
-    const type    = status & 0xf0
-    const channel = status & 0x0f
+  onMIDI(data, ctx) {
+    const {channel, note, velocity, isOn} = data
 
     if (channel != this.ch) return
 
     // Note off
-    if ((type == 0x80 || velocity <= 0) && this.notes[note] != undefined) {
+    if (!isOn && this.notes[note] != undefined) {
       this.notes[note].gate = 0
       delete this.notes[note]
     }
 
     // Note on
-    if (type == 0x90 && this.notes[note] == undefined) {
+    if (isOn && this.notes[note] == undefined) {
       const voice = this.notes[note] = this._nextVoice()
       voice.freq  = 440 * Math.pow(2, (note - 69) / 12)
       voice.pulse = true

@@ -1,7 +1,7 @@
 # Engine
 - Global MIDI, BPM, audio in/out
 - Voice stacking
-- Reset components after engine restart
+- Kill function resets all components
 - WASM
 
 # Sampler
@@ -14,21 +14,19 @@
 # UI
 - Compound components
 - Dynamic components (e.g. ports can change, disable knobs, change size)
-* Value editing
 - Organize component pallet
 - Component and project library
 - Save to cloud
 - Slider
 - Wavetable
-- Stereo width visualization
 * Envelope visualization
-* Adding connection replaces old one
+- MIDI mapping (inputs/outputs) and knob mode override in settings
+- Prevent Select and comp menu from going off screen
 
 # Audio Components
 - Comment box
 - Noise
 - Random LFO
-- Frame delay
 - Signal selector
 - Signal switch
 - Value knob
@@ -44,9 +42,7 @@
 - Quantizer
 - Comb filter
 - Bit crush
-
+- Stereo width visualization
 
 # Near-term
-- Log modulation is wrong.
-- MIDI knob value should sync
-- Higher res MIDI?
+- Log modulation is wrong

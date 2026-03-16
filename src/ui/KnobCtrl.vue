@@ -35,8 +35,15 @@ export default {
 
 
   watch: {
-    'config.value'(value) {this.value    = value},
-    'config.mod'(mod)     {this.modValue = mod},
+    'config.value'(value) {
+      this.value = value
+
+      if (this.midiMapping)
+        this.$nextTick(() => this.midiMapping.set(this.percent))
+    },
+
+
+    'config.mod'(mod) {this.modValue = mod},
 
 
     modEnabled(enabled) {
@@ -92,6 +99,7 @@ export default {
   mounted() {
     this.value    = this.clamp(this.config.value || 0)
     this.modValue = this.config.mod
+    if (this.config.midi) this.mapMIDI(this.config.midi)
   },
 
 
@@ -107,9 +115,18 @@ export default {
     },
 
 
-    onValueMsg(msg)   {this.actualValue = msg.data},
-    sendValue(value)  {this.sendMsg(this.config._index,    value)},
-    sendMod(value)    {this.sendMsg(this.config._modIndex, value)},
+    setValue(key, start, end) {
+      if (start == end) return
+      const data = {id: this.compID, port: this.port, key, start, end}
+      this.$root.command('set-value', data)
+    },
+
+
+    onValueMsg(msg)      {this.actualValue = msg.data},
+    sendValue(value)     {this.sendMsg(this.config._index,    value)},
+    sendMod(value)       {this.sendMsg(this.config._modIndex, value)},
+    valueChange(...args) {this.setValue('value', ...args)},
+    modChange(...args)   {this.setValue('mod',   ...args)},
 
 
     getScaledValue(value) {
@@ -154,20 +171,21 @@ export default {
     onDblClick(e) {
       if (e.shiftKey) {
         if (!this.modValue) return
-        this.modChange({start: this.modValue})
+        this.modChange(this.modValue, undefined)
         this.modValue = undefined
 
       } else {
         const start = this.value
         const end   = this.config.default || 0
-        if (start != end) this.valueChange({start, end})
+        if (start != end) this.valueChange(start, end)
       }
     },
 
 
     onMouseDown(e) {
-      if (e.buttons != 1 || e.button != 0) return
+      if (e.buttons != 1 || e.button != 0 || this.edit) return
       if (e.ctrlKey || e.metaKey) this.startEdit()
+      else if (e.altKey) this.mapMIDI()
       else this.startDrag(e)
     },
 
@@ -177,29 +195,45 @@ export default {
     },
 
 
+    onMIDIChangeTimeout() {
+      this.valueChange(this.midiStartValue, this.value)
+      this.midiTimer = undefined
+    },
+
+
+    onMIDIChange(value) {
+      if (this.midiTimer == undefined) this.midiStartValue = this.value
+
+      this.value = this.getUnscaledValue(value)
+      this.sendValue(this.value)
+
+      clearTimeout(this.midiTimer)
+      this.midiTimer = setTimeout(() => this.onMIDIChangeTimeout(), 1000)
+    },
+
+
+    unmapMIDI() {
+      if (!this.midiMapping) return
+      this.setValue('midi', this.midiMapping.state, undefined)
+      this.midiMapping.unmap()
+      this.midiMapping = undefined
+    },
+
+
+    mapMIDI(id) {
+      const mapping = this.$root.engine.mapMIDI(id, this.onMIDIChange)
+      if (mapping) {
+        mapping.set(this.percent)
+
+        if (this.midiMapping) this.midiMapping.unmap()
+        this.setValue('midi', this.midiMapping?.state, mapping.state)
+        this.midiMapping = mapping
+      }
+    },
+
+
     startDrag(e) {
       if (this.edit) return
-
-      // Map to MIDI
-      if (e.altKey) {
-        if (this.midiListener)
-          this.$root.engine.removeMIDIListener(this.midiCtrl, this.midiListener)
-
-        const ctrl = this.$root.engine.lastMIDICtrl
-
-        if (ctrl != undefined) {
-          this.midiCtrl = ctrl
-
-          this.midiListener = (ctrl, value) => {
-            const sValue = this.getUnscaledValue(value)
-            this.sendValue(this.value = sValue)
-          }
-
-          this.$root.engine.addMIDIListener(ctrl, this.midiListener)
-        }
-
-        return
-      }
 
       // Detect dblclick
       const now  = new Date().getTime()
@@ -261,10 +295,10 @@ export default {
       if (this.mod) {
         this.mod = false
         if (this.startV != this.modValue)
-          this.modChange({start: this.startV, end: this.modValue})
+          this.modChange(this.startV, this.modValue)
 
       } else if (this.startV != this.value)
-        this.valueChange({start: this.startV, end: this.value})
+        this.valueChange(this.startV, this.value)
 
       document.removeEventListener('mousemove', this.onDrag)
       document.removeEventListener('mouseup',   this.stopDrag)
@@ -273,21 +307,8 @@ export default {
     },
 
 
-    valueChange(change) {
-      if (change.start == change.end) return
-      const data = {id: this.compID, port: this.port, ...change}
-      this.$root.command('set-value', data)
-    },
-
-
-    modChange(change) {
-      if (change.start == change.end) return
-      const data = {id: this.compID, port: this.port, key: 'mod', ...change}
-      this.$root.command('set-value', data)
-    },
-
-
     startEdit() {
+      if (this.edit) return
       this.editValue = this.display
       this.edit      = true
       this.$nextTick(() => this.$refs.edit.focus())
@@ -296,6 +317,7 @@ export default {
 
 
     endEdit(e) {
+      if (!this.edit) return
       this.edit = false
       document.removeEventListener('click', this.onClick)
     },
@@ -304,7 +326,7 @@ export default {
     editChange(value) {
       this.endEdit()
       value = this.clamp(this.$parse[this.format](value))
-      this.valueChange({start: this.value, end: value})
+      this.valueChange(this.value, value)
     }
   }
 }

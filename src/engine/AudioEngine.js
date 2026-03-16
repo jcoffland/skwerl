@@ -4,16 +4,17 @@ import MsgType           from './MsgType.js'
 import RingBuffer        from './RingBuffer.js'
 import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
+import MIDIHandler       from './MIDIHandler.js'
 
 
-class AudioEngine {
+export default class AudioEngine {
   constructor() {
     this.ctx         = null
     this.node        = null
     this.initialized = false
     this.msgs        = {}
     this.components  = []
-    this.midiMap     = new Map
+    this.midiHandler = new MIDIHandler
 
     // Load component types
     for (const type of Object.keys(ComponentRegistry))
@@ -54,12 +55,10 @@ class AudioEngine {
     } catch (e) {console.log('Could not access mic input', e)}
 
     // Get MIDI access
-    try {
-      const midi = await navigator.requestMIDIAccess()
-      for (const input of midi.inputs.values())
-        input.onmidimessage = e => this.sendMIDI(e.data)
-    } catch (e) {console.error('MIDI denied:', e)}
+    this.midiHandler.init()
+    this.midiHandler.on('note', data => this.post('midi', data))
 
+    // Start message queue
     this.block = new Uint8Array(1 << 20)
     this.readMsgQueue()
 
@@ -158,40 +157,8 @@ class AudioEngine {
   }
 
 
-  addMIDIListener(ctrl, listener) {
-    const listeners = this.midiMap.get(ctrl) || []
-    listeners.push(listener)
-    this.midiMap.set(ctrl, listeners)
-  }
-
-
-  removeMIDIListener(ctrl, listener) {
-    const listeners = this.midiMap.get(ctrl) || []
-    this.midiMap.set(ctrl, listeners.filter(l => l !== listener))
-  }
-
-
-  sendMIDI(data) {
-    const [status, ctrl, value] = data
-    const type    = status & 0xf0
-    const channel = status & 0x0f
-
-    if (type == 0xb0) {
-      this.lastMIDICtrl = ctrl
-
-      const listeners = this.midiMap.get(ctrl)
-      for (let listener of (listeners || []))
-        listener(ctrl, value / 127)
-    }
-
-    this.post('midi', data)
-  }
-
-
+  mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   stop()                      {this.post('stop')}
   sendCommand(cmd, data)      {this.post('cmd', {cmd, data})}
   sendMsg(type, index, value) {this.writeQ.push(type, index, value)}
 }
-
-
-export default AudioEngine

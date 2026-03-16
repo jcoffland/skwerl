@@ -160,21 +160,11 @@ export default {
     },
 
 
-    inputPortInUse(id, port) {return this.getInputConnections(id, port).length},
-
-
     portCanSnap(targetPort) {
       if (!targetPort) return false
 
-      if (this.connecting) {
-        // TODO check for cycles in the graph
-
-        if (this.connecting.id  == targetPort.id)  return false
-        if (this.connecting.out == targetPort.out) return false
-
-        const {id, port} = targetPort.id
-        if (!targetPort.out && this.inputPortInUse(id, port)) return false
-      }
+      if (this.connecting && this.connecting.out == targetPort.out)
+        return false
 
       return true
     },
@@ -187,8 +177,13 @@ export default {
         if (this.selection.size && notInInput) {
           e.preventDefault()
 
+          if (1 < this.selection.size)
+            this.command('begin-block', 'delete components')
+
           for (const id of this.selection)
             this.command('del-comp', id)
+
+          if (1 < this.selection.size) this.command('end-block')
 
           this.selection.clear()
           this.message('Deleted selected components')
@@ -553,8 +548,8 @@ export default {
           const pos = this.getPortPosition(srcID, srcPort, true)
           this.connecting =
             {id: srcID, port: srcPort, out: true, pos, oldCon: cons[0]}
-
         }
+
       } else this.connecting = this.snapPort
     },
 
@@ -573,9 +568,13 @@ export default {
         if (this.connecting.oldDeleted) this.$emit('action', 'undo')
 
       } else {
-        if (srcID == dstID) return // Cannot connect on same component
+        // Replace connection
+        const cons = this.getInputConnections(dstID, dstPort)
+        if (cons.length) this.command('begin-block', 'replace connection')
+        for (let con of cons) this.command('del-con', con)
 
         this.command('add-con', con)
+        if (cons.length) this.command('end-block')
         this.message('Connection created')
       }
     },

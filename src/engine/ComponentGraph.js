@@ -74,12 +74,13 @@ export default class ComponentGraph {
 
 
   delComponent(id) {
+    const comp = this.graph.components[id]
+
     const remove = this.graph.connections.filter(
       con => Connection.connectedTo(con, id))
-    if (remove.length) this.onCommand('begin-block')
+    if (remove.length) this.onCommand('begin-block', `delete ${comp.type}`)
     for (const con of remove) this.delConnection(con)
 
-    const comp = this.graph.components[id]
     delete this.graph.components[id]
 
     this.onDelComponent(id, comp)

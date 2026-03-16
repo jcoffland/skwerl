@@ -73,9 +73,9 @@ class AudioComponent {
         continue
       }
 
-      // Copy set value and mod
-      cfg.value = config.inputs[port]?.value
-      cfg.mod   = config.inputs[port]?.mod
+      // Copy user set keys
+      for (let key of ['value', 'mod', 'midi'])
+        cfg[key] = config.inputs[port]?.[key]
 
       // Normalize value
       cfg.value = cfg.value ?? cfg.default ?? 0
@@ -229,8 +229,8 @@ class AudioComponent {
   }
 
 
-  disconnect(port)      {this.sources.delete(port)}
-  handleMIDI(data, ctx) {this.comp.handleMIDI(data, ctx)}
+  disconnect(port)  {this.sources.delete(port)}
+  onMIDI(data, ctx) {this.comp.onMIDI(data, ctx)}
 
 
   process(ins, outs, ctx) {
