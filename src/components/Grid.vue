@@ -704,6 +704,8 @@ export default {
           marker(id="start", markerWidth="4", markerHeight="4",
             refX="4", refY="2", orient="auto")
             circle(cx="2", cy="2", r="1", fill="#4a9Eff")
+            line(x1="2", y1="2", x2="4", y2="2", stroke-width="1",
+              stroke="#4a9Eff")
 
           marker(id="arrowhead", markerWidth="4", markerHeight="4",
             refX="1", refY="2", orient="auto")
@@ -762,7 +764,7 @@ export default {
   .grid-container
     flex 1
     overflow hidden
-    background #0e0e0e
+    background #0d0d0d
     position relative
 
     .grid-canvas

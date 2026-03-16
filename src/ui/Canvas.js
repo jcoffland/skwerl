@@ -7,8 +7,11 @@ export default class Canvas {
   }
 
 
-  clear() {
-    this.ctx.clearRect(0, 0, this.w, this.h)
+  clear(color = '#000') {
+    this.ctx.save()
+    this.ctx.fillStyle = color
+    this.ctx.fillRect(0, 0, this.w, this.h)
+    this.ctx.restore()
   }
 
 

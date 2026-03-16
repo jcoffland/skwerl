@@ -64,7 +64,7 @@ export default {
 
 <style lang="stylus" scoped>
 $bg      = #1a1a1a
-$surface = #2d2d2d
+$surface = #2e2e2e
 $accent  = #00ff9f
 $text    = #e0e0e0
 

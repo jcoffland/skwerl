@@ -84,7 +84,7 @@ export default {
   z-index 2000
 
   .settings-dialog
-    background #2a2a2a
+    background #2e2e2e
     border 1px solid #3a3a3a
     border-radius 8px
     width 90%

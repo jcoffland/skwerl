@@ -7,6 +7,7 @@ import BetterSelect     from '../ui/BetterSelect.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
+import Envelope         from '../ui/Envelope.vue'
 
 
 export default {
@@ -14,7 +15,8 @@ export default {
   components: {
     Icon,
     KnobCtrl, ButtonCtrl,  Meter, BetterSelect,
-    SignalPlot, SpectrumAnalyzer, WaveformPlot
+    SignalPlot, SpectrumAnalyzer, WaveformPlot,
+    Envelope
   },
 
 
@@ -38,6 +40,7 @@ export default {
         select:   'BetterSelect',
         meter:    'Meter',
         icon:     'Icon',
+        envelope: 'Envelope',
       }
     }
   },

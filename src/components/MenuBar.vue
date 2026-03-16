@@ -121,7 +121,7 @@ export default {
       top 100%
       left 0
       margin-top 4px
-      background #2a2a2a
+      background #2e2e2e
       border 1px solid #3a3a3a
       border-radius 4px
       min-width 180px

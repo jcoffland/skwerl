@@ -23,7 +23,7 @@ export default {
 
   db(value) {
     const plus = 0 < value ? '+' : ''
-    return value <= -60 ? 'off' : `${plus}${value.toFixed(1)}dB`
+    return value <= -60 ? 'off' : `${plus}${value.toFixed(1)} dB`
   },
 
 

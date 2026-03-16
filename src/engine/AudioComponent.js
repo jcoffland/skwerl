@@ -89,10 +89,6 @@ class AudioComponent {
           cfg.value = cfg.default ?? cfg.choices[0]
 
       } else if (!isFinite(cfg.value)) cfg.value = 0
-
-      // Precalculate log scale octaves
-      if (cfg.scale == 'log')
-        cfg._octaves = Math.log2((1 + cfg.max) / (1 + cfg.min))
     }
 
     // Allocate buffers
@@ -144,7 +140,7 @@ class AudioComponent {
       break
 
     case MsgType.SUB:
-      const cb = ctx => ctx.update(cfg._index, cfg._max)
+      const cb = ctx => ctx.update(cfg._index, cfg._actual)
       this.updaters.set(`in:${port}`, new Updater(cb))
       cfg._subscribed = true
       break

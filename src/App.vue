@@ -13,6 +13,13 @@ const deepRaw = o => {
 }
 
 
+const serializeProject = (data, indent) => {
+  return JSON.stringify(data, (key, value) => {
+    return key.startsWith('_') ? undefined : value
+  }, indent)
+}
+
+
 export default {
   name: 'App',
 
@@ -169,7 +176,7 @@ export default {
         modified: this.modified,
       }
 
-      localStorage.setItem('project', JSON.stringify(data))
+      localStorage.setItem('project', serializeProject(data))
     },
 
 
@@ -186,7 +193,7 @@ export default {
 
     saveProject() {
       const project = this.getProject()
-      const data = JSON.stringify(project, null, 2)
+      const data = serializeProject(project, 2)
       const blob = new File([data], this.filename, {type: 'application/json'})
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')

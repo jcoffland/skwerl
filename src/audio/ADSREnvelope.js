@@ -1,22 +1,32 @@
+const IDLE    = 0
+const ATTACK  = 1
+const DECAY   = 2
+const SUSTAIN = 3
+const RELEASE = 4
+
+
 export default class ADSREnvelope {
   constructor(ctx) {
-    this.state = new Array(ctx.voices)
+    this.state  = new Array(ctx.voices)
+    this.voices = new Float32Array(ctx.voices * 2)
+    this.bytes  = new Uint8Array(this.voices.buffer)
 
     for (let vo = 0; vo < ctx.voices; vo++)
-      this.state[vo] = {stage: 'idle', level: 0, lastGate: 0}
+      this.state[vo] = {stage: IDLE, level: 0, lastGate: 0}
   }
 
 
   static get config() {
     return {
       name: 'ADSR',
-      width:  2,
+      width:  3,
       height: 2,
 
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate:    {type: 'signal'},
         attack:  {
+          type:    'signal',
           scale:   'log',
           label:   'Attack',
           min:     0.0,
@@ -25,6 +35,7 @@ export default class ADSREnvelope {
           format:  'duration',
         },
         decay:   {
+          type:    'signal',
           scale:   'log',
           label:   'Decay',
           min:     0.0,
@@ -33,6 +44,7 @@ export default class ADSREnvelope {
           format:  'duration',
         },
         sustain: {
+          type:    'signal',
           label:   'Sustain',
           min:     0.0,
           max:     1.0,
@@ -40,6 +52,7 @@ export default class ADSREnvelope {
           format:  'percent',
         },
         release: {
+          type:    'signal',
           scale:   'log',
           label:   'Release',
           min:     0.0,
@@ -49,60 +62,74 @@ export default class ADSREnvelope {
         },
       },
 
+      state: {env: {}},
+
       outputs: {
         audio: {type: 'audio'},
-        env:   {},
+        env:   {type: 'signal'},
       },
 
       ui: [
-        {ui: 'knob', input: 'attack',  x: 0, y: 0},
-        {ui: 'knob', input: 'decay',   x: 1, y: 0},
-        {ui: 'knob', input: 'sustain', x: 0, y: 1},
-        {ui: 'knob', input: 'release', x: 1, y: 1},
+        {ui: 'envelope', state: 'env', x: 0, y: 0, w: 3, h: 1.25},
+        {ui: 'knob', input: 'attack',  x: 0.00, y: 1.25, w: 0.75, h: 0.75},
+        {ui: 'knob', input: 'decay',   x: 0.75, y: 1.25, w: 0.75, h: 0.75},
+        {ui: 'knob', input: 'sustain', x: 1.50, y: 1.25, w: 0.75, h: 0.75},
+        {ui: 'knob', input: 'release', x: 2.25, y: 1.25, w: 0.75, h: 0.75},
       ]
     }
   }
 
 
+  update(config, ctx) {
+    for (let vo = 0; vo < ctx.voices; vo++) {
+      this.voices[vo * 2 + 0] = this.state[vo].stage
+      this.voices[vo * 2 + 1] = this.state[vo].level
+    }
+
+    ctx.update(config.state.env._index, this.bytes)
+  }
+
+
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices; vo++) {
-      const state   = this.state[vo]
-      const attack  = Math.max(0.001, inputs.attack[vo])
-      const decay   = Math.max(0.001, inputs.decay[vo])
-      const sustain = Math.max(0, Math.min(1, inputs.sustain[vo]))
-      const release = Math.max(0.001, inputs.release[vo])
+      const state = this.state[vo]
 
       for (let i = 0; i < _BLOCK_; i++) {
-        const gate = inputs.gate[vo][i]
-        if (0 < gate && state.lastGate <= 0)      state.stage = 'attack'
-        else if (gate <= 0 && 0 < state.lastGate) state.stage = 'release'
+        const attack  = Math.max(1e-9, inputs.attack[vo][i])
+        const decay   = Math.max(1e-9, inputs.decay[vo][i])
+        const sustain = Math.max(0, Math.min(1, inputs.sustain[vo][i]))
+        const release = Math.max(1e-9, inputs.release[vo][i])
+        const gate    = inputs.gate[vo][i]
+
+        if (0 < gate && state.lastGate <= 0)      state.stage = ATTACK
+        else if (gate <= 0 && 0 < state.lastGate) state.stage = RELEASE
         state.lastGate = gate
 
         switch (state.stage) {
-        case 'attack':
+        case ATTACK:
           state.level += 1 / (attack * ctx.rate)
           if (1 <= state.level) {
             state.level = 1
-            state.stage = 'decay'
+            state.stage = DECAY
           }
           break
 
-        case 'decay':
+        case DECAY:
           state.level -= (1 - sustain) / (decay * ctx.rate)
           if (state.level <= sustain) {
             state.level = sustain
-            state.stage = 'sustain'
+            state.stage = SUSTAIN
           }
         break
 
-        case 'sustain': state.level = sustain; break
+        case SUSTAIN: state.level = sustain; break
 
-        case 'release':
-          state.level -= state.level / (release * ctx.rate)
+        case RELEASE:
+          state.level -= sustain / (release * ctx.rate)
 
           if (state.level < 0.0001) {
             state.level = 0
-            state.stage = 'idle'
+            state.stage = IDLE
           }
           break
 

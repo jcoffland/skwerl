@@ -156,18 +156,18 @@ export default {
 <style lang="stylus">
 .grid-component
   display flex
-  padding 2px
+  padding 1px
   min-height 0
 
   .component-wrapper
     display flex
     flex 1
     flex-direction column
+    min-height 0
     cursor move
     border-radius 4px
-    background #2a2a2a
-    border 1px solid #2a2a2a
-    min-height 0
+    background linear-gradient(to bottom, #282828 0, #2e2e2e 20px,
+      #2e2e2e calc(100% - 20px), #262626 100%)
 
     &[inert]
       > *

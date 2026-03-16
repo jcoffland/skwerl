@@ -19,7 +19,7 @@ export default {
 <style lang="stylus">
 .status-bar
   height 24px
-  background #2a2a2a
+  background #2e2e2e
   border-top 1px solid #3a3a3a
   display flex
   align-items center

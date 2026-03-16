@@ -17,7 +17,7 @@ export default class LogScaler {
 
     // Map to total octave shift
     const totalOctaves = combined * octaves
-    const octFloor     = totalOctaves | 0; // Fast integer cast
+    const octFloor     = totalOctaves | 0
     const fraction     = totalOctaves - octFloor
 
     // Table Lookup with Linear Interpolation

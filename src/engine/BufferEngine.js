@@ -120,7 +120,7 @@ export default class BufferEngine {
         else buf[vo] = val
       }
 
-    if (cfg._subscribed) cfg._max = val
+    if (cfg._subscribed) cfg._actual = val
   }
 
 
@@ -160,37 +160,45 @@ export default class BufferEngine {
   _scale(x, cfg) {
     if (cfg.value == undefined) return x
 
-    const value = (cfg.value - cfg.min) / (cfg.max - cfg.min)
-    const mod   = cfg.mod ?? 0
+    x = Math.max(-1, Math.min(1, x))
+    const mod = cfg.mod ?? 0
 
-    if (cfg.scale == 'log')
-      return this.log.scale(x, value, mod, cfg.min, cfg.max, cfg._octaves) + 1
+    if (cfg.scale == 'log') {
+      // Cache logValue
+      if (cfg._lastValue != cfg.value) {
+        cfg._lastValue = cfg.value
+        cfg._logValue  = (Math.log2(cfg.value + 1) - Math.log2(cfg.min + 1)) /
+          Math.log2((cfg.max + 1) / (cfg.min + 1))
+      }
+
+      // Cache octaves
+      if (cfg._octaves == undefined)
+        cfg._octaves = Math.log2((1 + cfg.max) / (1 + cfg.min))
+
+      return this.log.scale(
+        x, cfg._logValue, mod, cfg.min + 1, cfg.max + 1, cfg._octaves) - 1
+    }
+
+    const value = (cfg.value - cfg.min) / (cfg.max - cfg.min)
     return this.lin.scale(x, value, mod, cfg.min, cfg.max)
   }
 
 
   _accSignal(dst, src, srcType, cfg) {
-    let max
-    let sign
-
     for (let vo = 0; vo < this.voices; vo++)
       if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
       else
         for (let i = 0; i < _BLOCK_; i++) {
           let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
-          const s = dst[vo][i] = this._scale(x, cfg)
-
-          if (max == undefined || max < Math.abs(s)) {
-            max  = Math.abs(s)
-            sign = Math.sign(s)
-          }
+          dst[vo][i] = this._scale(x, cfg)
         }
 
-    if (cfg._subscribed && max != undefined) {
-      max *= sign
+    if (cfg._subscribed) {
+      let s = dst[0][0]
+
       // 1-pole low-pass at ~10Hz
-      if (cfg._max != undefined) max = cfg._max + 0.15 * (max - cfg._max)
-      cfg._max = max
+      if (cfg._actual != undefined) s = cfg._actual + 0.15 * (s - cfg._actual)
+      cfg._actual = s
     }
   }
 
@@ -204,6 +212,6 @@ export default class BufferEngine {
       dst[vo] = this._scale(x, cfg)
     }
 
-    if (cfg._subscribed) cfg._max = dst[0]
+    if (cfg._subscribed) cfg._actual = dst[0]
   }
 }

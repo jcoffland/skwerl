@@ -90,7 +90,7 @@ export default {
 
 
     markerStyle() {
-      const color = this.value < this.ui.marker ? '#2a2a2a' : '#cf0f76'
+      const color = this.value < this.ui.marker ? '#2e2e2e' : '#cf0f76'
       return {fill: color}
     },
   },
@@ -129,14 +129,6 @@ export default {
     modChange(...args)   {this.setValue('mod',   ...args)},
 
 
-    getScaledValue(value) {
-      value = Math.max(this.min, Math.min(this.max, value))
-      const p = (value - this.min) / (this.max - this.min)
-      if (this.config.scale == 'log') return Math.log10(99 * p + 1) / 2
-      return p
-    },
-
-
     round(value) {
       if (this.config.step == undefined) return value
       return Math.round(value / this.step) * this.step
@@ -148,11 +140,34 @@ export default {
     },
 
 
-    getUnscaledValue(percent) {
-      if (this.config.scale == 'log')
-        percent = (Math.pow(100, percent) - 1) / 99
+    getScaledValue(value) {
+      value = Math.max(this.min, Math.min(this.max, value))
 
-      return this.round(percent * (this.max - this.min) + this.min)
+      if (this.config.scale == 'log') {
+        const sMin = this.min + 1
+        const sMax = this.max + 1
+
+        return (Math.log2(value + 1) - Math.log2(sMin))
+          / Math.log2(sMax / sMin)
+      }
+
+      return (value - this.min) / (this.max - this.min)
+    },
+
+
+    getUnscaledValue(percent) {
+      let value
+
+      if (this.config.scale == 'log') {
+        const sMin = this.min + 1
+        const sMax = this.max + 1
+        const octaves = Math.log2(sMax / sMin)
+
+        value = (sMin * Math.pow(2, percent * octaves)) - 1
+
+      } else value = percent * (this.max - this.min) + this.min
+
+      return this.clamp(value)
     },
 
 
@@ -344,31 +359,29 @@ export default {
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
       viewBox="-100 -100 200 200")
     defs
-      filter(id="bevel", primitiveUnits="userSpaceOnUse")
-        feGaussianBlur(in="SourceAlpha", stdDeviation="20", result="blur")
+      radialGradient#radgrad(cx="0", cy="0", r="84",
+        gradientUnits="userSpaceOnUse")
+        stop(offset="90%", stop-color="#fff")
+        stop(offset="100%", stop-color="#eee")
 
-        feDiffuseLighting(in="blur", lighting-color="#ccc", surfaceScale="4")
-          fePointLight(x="0", y="0", z="120")
-        feComposite(in2="SourceAlpha", operator="in", result="diffuse-look")
+      linearGradient#shadow(x1="0", y1="-84", x2="0", y2="84",
+          gradientUnits="userSpaceOnUse")
+        stop(offset="0%" stop-color="#000" stop-opacity="0")
+        stop(offset="100%" stop-color="#000" stop-opacity="0.25")
 
-        feSpecularLighting(in="blur", surfaceScale="5", specularConstant="1.5",
-            specularExponent="5", lighting-color="#fff", result="spec-shine")
-          fePointLight(x="-25", y="-50", z="50")
-        feComposite(in="spec-shine", in2="SourceAlpha", operator="in",
-          result="spec-overlay")
-
-        feMerge
-          feMergeNode(in="diffuse-look")
-          feMergeNode(in="spec-overlay")
-
-      mask(:id="`indicator-${rotation}`")
+      mask(:id="`indicator-${display.replaceAll(' ', '-')}`")
         rect(x="-100", y="-100", width="200", height="200", fill="#fff")
+
         g(:transform="`rotate(${rotation} 0 0)`")
           line(x1="0", y1="65", x2="0", y2="100", stroke="#000",
             stroke-width="12")
 
-    g(:mask="`url(#indicator-${rotation})`")
-      circle.knob-body(r="84", filter="url(#bevel)")
+        text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}",
+          fill="#222") {{display}}
+
+    g(:mask="`url(#indicator-${display.replaceAll(' ', '-')})`")
+      circle.knob-body(r="84", fill="url(#radgrad)")
+      circle.knob-shadow(r="84", fill="url(#shadow)")
 
       polygon.knob-marker(v-if="isFinite(ui.marker)",
         :transform="`rotate(${markerRotation} 0 0)`",
@@ -382,9 +395,6 @@ export default {
       g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
         line(x1="0", y1="65", x2="0", y2="87")
       circle.mod-ring(r="84", :style="modRingStyle")
-
-    text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}")
-      | {{display}}
 
   .knob-label {{ui.label || port}}
 </template>
@@ -431,7 +441,6 @@ export default {
       stroke-width 6
 
   .knob-value
-    fill #333
     font-weight 600
     text-anchor middle
     dominant-baseline middle

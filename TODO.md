@@ -1,15 +1,9 @@
 # Engine
 - Global MIDI, BPM, audio in/out
 - Voice stacking
+- Better voice handling
 - Kill function resets all components
 - WASM
-
-# Sampler
-- Save sampled data
-- Load samples
-- Trigger samples by note
-- PSOLA
-- Grain spatial effects (3D reverb, etc.)
 
 # UI
 - Compound components
@@ -20,8 +14,14 @@
 - Slider
 - Wavetable
 * Envelope visualization
-- MIDI mapping (inputs/outputs) and knob mode override in settings
-- Prevent Select and comp menu from going off screen
+- Prevent Select and comp popups from going off screen
+- About dialog
+
+# Settings dialog
+- Project name
+- MIDI in/out
+- MIDI knob mode override
+- Audio in/out
 
 # Audio Components
 - Comment box
@@ -31,12 +31,12 @@
 - Signal switch
 - Value knob
 - Gain knob
+- Clipper hard/soft
 
 - Compressor
 - Reverb
 - Pitch shifter
 - Chorus
-- Clipper hard/soft
 - Signal shaper
 - Amp Mod / Ring Mod
 - Quantizer
@@ -44,5 +44,9 @@
 - Bit crush
 - Stereo width visualization
 
-# Near-term
-- Log modulation is wrong
+# Sampler
+- Save sampled data
+- Load samples
+- Trigger samples by note
+- PSOLA
+- Grain spatial effects (3D reverb, etc.)

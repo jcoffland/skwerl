@@ -12,9 +12,7 @@
           "step": 1,
           "default": 0,
           "type": "scalar",
-          "value": 0,
-          "_index": 1,
-          "_modIndex": 2
+          "value": 0
         }
       },
       "outputs": {
@@ -43,8 +41,7 @@
       "height": 1,
       "inputs": {
         "freq": {
-          "type": "signal",
-          "_index": 4
+          "type": "signal"
         },
         "cents": {
           "min": -4800,
@@ -52,9 +49,7 @@
           "step": 1,
           "default": 0,
           "type": "scalar",
-          "value": 400,
-          "_index": 5,
-          "_modIndex": 6
+          "value": 400
         }
       },
       "outputs": {
@@ -80,8 +75,7 @@
       "height": 1,
       "inputs": {
         "freq": {
-          "type": "signal",
-          "_index": 8
+          "type": "signal"
         },
         "cents": {
           "min": -4800,
@@ -89,9 +83,7 @@
           "step": 1,
           "default": 0,
           "type": "scalar",
-          "value": 700,
-          "_index": 9,
-          "_modIndex": 10
+          "value": 700
         }
       },
       "outputs": {
@@ -117,16 +109,13 @@
       "height": 2,
       "inputs": {
         "freq": {
-          "type": "signal",
-          "_index": 12
+          "type": "signal"
         },
         "phase": {
-          "type": "signal",
-          "_index": 13
+          "type": "signal"
         },
         "gate": {
-          "type": "signal",
-          "_index": 14
+          "type": "signal"
         },
         "type": {
           "type": "enum",
@@ -139,18 +128,14 @@
             "psine"
           ],
           "ui": "select",
-          "value": "sine",
-          "_index": 15,
-          "_modIndex": 16
+          "value": "sine"
         },
         "bipolar": {
           "type": "scalar",
           "min": 0,
           "max": 1,
           "default": 1,
-          "value": 1,
-          "_index": 17,
-          "_modIndex": 18
+          "value": 1
         }
       },
       "outputs": {
@@ -159,9 +144,7 @@
         }
       },
       "state": {
-        "signal": {
-          "_index": 19
-        }
+        "signal": {}
       },
       "ui": [
         {
@@ -198,16 +181,13 @@
       "height": 2,
       "inputs": {
         "freq": {
-          "type": "signal",
-          "_index": 21
+          "type": "signal"
         },
         "phase": {
-          "type": "signal",
-          "_index": 22
+          "type": "signal"
         },
         "gate": {
-          "type": "signal",
-          "_index": 23
+          "type": "signal"
         },
         "type": {
           "type": "enum",
@@ -220,18 +200,14 @@
             "psine"
           ],
           "ui": "select",
-          "value": "square",
-          "_index": 24,
-          "_modIndex": 25
+          "value": "square"
         },
         "bipolar": {
           "type": "scalar",
           "min": 0,
           "max": 1,
           "default": 1,
-          "value": 1,
-          "_index": 26,
-          "_modIndex": 27
+          "value": 1
         }
       },
       "outputs": {
@@ -240,9 +216,7 @@
         }
       },
       "state": {
-        "signal": {
-          "_index": 28
-        }
+        "signal": {}
       },
       "ui": [
         {
@@ -281,12 +255,10 @@
       "inputs": {
         "audio": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 30
+          "bypass": "audio"
         },
         "gate": {
-          "type": "signal",
-          "_index": 31
+          "type": "signal"
         },
         "attack": {
           "scale": "log",
@@ -296,10 +268,7 @@
           "default": 0.2,
           "format": "duration",
           "type": "scalar",
-          "value": 0.1,
-          "_octaves": 3.169925001442312,
-          "_index": 32,
-          "_modIndex": 33
+          "value": 0.1
         },
         "decay": {
           "scale": "log",
@@ -309,10 +278,7 @@
           "default": 0.7,
           "format": "duration",
           "type": "scalar",
-          "value": 0.5,
-          "_octaves": 3.169925001442312,
-          "_index": 34,
-          "_modIndex": 35
+          "value": 0.5
         },
         "sustain": {
           "label": "Sustain",
@@ -321,9 +287,7 @@
           "default": 0.7,
           "format": "percent",
           "type": "scalar",
-          "value": 0.4,
-          "_index": 36,
-          "_modIndex": 37
+          "value": 0.4
         },
         "release": {
           "scale": "log",
@@ -333,10 +297,7 @@
           "default": 0.3,
           "format": "duration",
           "type": "scalar",
-          "value": 0,
-          "_octaves": 3.169925001442312,
-          "_index": 38,
-          "_modIndex": 39
+          "value": 0
         }
       },
       "outputs": {
@@ -386,8 +347,7 @@
       "height": 1,
       "inputs": {
         "audio": {
-          "type": "audio",
-          "_index": 41
+          "type": "audio"
         }
       },
       "ui": [
@@ -416,14 +376,11 @@
       },
       "inputs": {
         "audio": {
-          "type": "audio",
-          "_index": 43
+          "type": "audio"
         }
       },
       "state": {
-        "fft": {
-          "_index": 44
-        }
+        "fft": {}
       },
       "ui": [
         {
@@ -447,8 +404,7 @@
       "inputs": {
         "audio": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 46
+          "bypass": "audio"
         },
         "freq": {
           "type": "signal",
@@ -456,10 +412,12 @@
           "max": 20000,
           "scale": "log",
           "default": 1000,
-          "value": 15955.276141422248,
-          "_octaves": 9.895467089719425,
-          "_index": 47,
-          "_modIndex": 48
+          "value": 2151.440598441573,
+          "mod": -0.3,
+          "midi": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
         },
         "res": {
           "type": "signal",
@@ -467,10 +425,7 @@
           "min": 0.1,
           "max": 10,
           "default": 1,
-          "value": 1,
-          "_octaves": 3.321928094887362,
-          "_index": 49,
-          "_modIndex": 50
+          "value": 1
         },
         "drive": {
           "type": "signal",
@@ -478,19 +433,14 @@
           "min": 0.1,
           "max": 50,
           "default": 1,
-          "value": 1,
-          "_octaves": 5.5349218182215605,
-          "_index": 51,
-          "_modIndex": 52
+          "value": 1
         },
         "gain": {
           "type": "signal",
           "min": -24,
           "max": 24,
           "default": 0,
-          "value": 0,
-          "_index": 53,
-          "_modIndex": 54
+          "value": 0
         },
         "type": {
           "type": "enum",
@@ -516,9 +466,7 @@
           "min": 0,
           "max": 1,
           "ui": "select",
-          "value": "lp12",
-          "_index": 55,
-          "_modIndex": 56
+          "value": "lp12"
         }
       },
       "outputs": {
@@ -593,8 +541,7 @@
       "inputs": {
         "audio": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 58
+          "bypass": "audio"
         },
         "delayL": {
           "type": "signal",
@@ -602,10 +549,7 @@
           "min": 0,
           "max": 8,
           "default": 0,
-          "value": 0.01,
-          "_octaves": 3.169925001442312,
-          "_index": 59,
-          "_modIndex": 60
+          "value": 0.01
         },
         "delayR": {
           "type": "signal",
@@ -613,37 +557,28 @@
           "min": 0,
           "max": 8,
           "default": 0,
-          "value": 0.5,
-          "_octaves": 3.169925001442312,
-          "_index": 61,
-          "_modIndex": 62
+          "value": 0.5333231199177155
         },
         "feedback": {
           "type": "signal",
           "min": 0,
           "max": 1.5,
           "default": 0,
-          "value": 0.95,
-          "_index": 63,
-          "_modIndex": 64
+          "value": 0.95
         },
         "pong": {
           "type": "signal",
           "min": 0,
           "max": 1,
           "default": 0,
-          "value": 1,
-          "_index": 65,
-          "_modIndex": 66
+          "value": 1
         },
         "smooth": {
           "min": 0,
           "max": 1,
           "default": 0.5,
           "type": "scalar",
-          "value": 0.5,
-          "_index": 67,
-          "_modIndex": 68
+          "value": 0.5
         },
         "damp": {
           "scale": "log",
@@ -651,10 +586,7 @@
           "max": 20000,
           "default": 15000,
           "type": "scalar",
-          "value": 10000,
-          "_octaves": 6.6367328213192565,
-          "_index": 69,
-          "_modIndex": 70
+          "value": 10000
         },
         "mode": {
           "type": "enum",
@@ -668,9 +600,7 @@
           "min": 0,
           "max": 1,
           "ui": "select",
-          "value": "lagrange",
-          "_index": 71,
-          "_modIndex": 72
+          "value": "lagrange"
         }
       },
       "outputs": {
@@ -743,167 +673,131 @@
       "inputs": {
         "audio0": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 74
+          "bypass": "audio"
         },
         "gain0": {
           "type": "signal",
           "min": -60,
           "max": 20,
           "default": 0,
-          "value": -6,
-          "_index": 75,
-          "_modIndex": 76
+          "value": -6
         },
         "pan0": {
           "type": "signal",
           "min": -1,
           "max": 1,
           "default": 0,
-          "value": -0.19999999999999996,
-          "_index": 77,
-          "_modIndex": 78
+          "value": -0.19999999999999996
         },
         "enable0": {
           "type": "scalar",
           "default": 1,
           "min": 0,
           "max": 1,
-          "value": 1,
-          "_index": 79,
-          "_modIndex": 80
+          "value": 1
         },
         "solo0": {
           "type": "scalar",
           "default": 0,
           "min": 0,
           "max": 1,
-          "value": 0,
-          "_index": 81,
-          "_modIndex": 82
+          "value": 0
         },
         "audio1": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 83
+          "bypass": "audio"
         },
         "gain1": {
           "type": "signal",
           "min": -60,
           "max": 20,
           "default": 0,
-          "value": -6,
-          "_index": 84,
-          "_modIndex": 85
+          "value": -6
         },
         "pan1": {
           "type": "signal",
           "min": -1,
           "max": 1,
           "default": 0,
-          "value": 0,
-          "_index": 86,
-          "_modIndex": 87
+          "value": 0
         },
         "enable1": {
           "type": "scalar",
           "default": 1,
           "min": 0,
           "max": 1,
-          "value": 1,
-          "_index": 88,
-          "_modIndex": 89
+          "value": 1
         },
         "solo1": {
           "type": "scalar",
           "default": 0,
           "min": 0,
           "max": 1,
-          "value": 0,
-          "_index": 90,
-          "_modIndex": 91
+          "value": 0
         },
         "audio2": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 92
+          "bypass": "audio"
         },
         "gain2": {
           "type": "signal",
           "min": -60,
           "max": 20,
           "default": 0,
-          "value": -6,
-          "_index": 93,
-          "_modIndex": 94
+          "value": -6
         },
         "pan2": {
           "type": "signal",
           "min": -1,
           "max": 1,
           "default": 0,
-          "value": 0.20000000000000018,
-          "_index": 95,
-          "_modIndex": 96
+          "value": 0.20000000000000018
         },
         "enable2": {
           "type": "scalar",
           "default": 1,
           "min": 0,
           "max": 1,
-          "value": 1,
-          "_index": 97,
-          "_modIndex": 98
+          "value": 1
         },
         "solo2": {
           "type": "scalar",
           "default": 0,
           "min": 0,
           "max": 1,
-          "value": 0,
-          "_index": 99,
-          "_modIndex": 100
+          "value": 0
         },
         "audio3": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 101
+          "bypass": "audio"
         },
         "gain3": {
           "type": "signal",
           "min": -60,
           "max": 20,
           "default": 0,
-          "value": 0,
-          "_index": 102,
-          "_modIndex": 103
+          "value": 0
         },
         "pan3": {
           "type": "signal",
           "min": -1,
           "max": 1,
           "default": 0,
-          "value": 0,
-          "_index": 104,
-          "_modIndex": 105
+          "value": 0
         },
         "enable3": {
           "type": "scalar",
           "default": 1,
           "min": 0,
           "max": 1,
-          "value": 1,
-          "_index": 106,
-          "_modIndex": 107
+          "value": 1
         },
         "solo3": {
           "type": "scalar",
           "default": 0,
           "min": 0,
           "max": 1,
-          "value": 0,
-          "_index": 108,
-          "_modIndex": 109
+          "value": 0
         }
       },
       "outputs": {
@@ -1048,16 +942,13 @@
       "height": 2,
       "inputs": {
         "freq": {
-          "type": "signal",
-          "_index": 111
+          "type": "signal"
         },
         "phase": {
-          "type": "signal",
-          "_index": 112
+          "type": "signal"
         },
         "gate": {
-          "type": "signal",
-          "_index": 113
+          "type": "signal"
         },
         "type": {
           "type": "enum",
@@ -1070,18 +961,14 @@
             "psine"
           ],
           "ui": "select",
-          "value": "saw",
-          "_index": 114,
-          "_modIndex": 115
+          "value": "saw"
         },
         "bipolar": {
           "type": "scalar",
           "min": 0,
           "max": 1,
           "default": 1,
-          "value": 1,
-          "_index": 116,
-          "_modIndex": 117
+          "value": 1
         }
       },
       "outputs": {
@@ -1090,9 +977,7 @@
         }
       },
       "state": {
-        "signal": {
-          "_index": 118
-        }
+        "signal": {}
       },
       "ui": [
         {
@@ -1130,20 +1015,16 @@
       "inputs": {
         "audio0": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 202
+          "bypass": "audio"
         },
         "audio1": {
-          "type": "audio",
-          "_index": 203
+          "type": "audio"
         },
         "audio2": {
-          "type": "audio",
-          "_index": 204
+          "type": "audio"
         },
         "audio3": {
-          "type": "audio",
-          "_index": 205
+          "type": "audio"
         }
       },
       "outputs": {
@@ -1175,28 +1056,23 @@
       },
       "inputs": {
         "trigger": {
-          "type": "signal",
-          "_index": 207
+          "type": "signal"
         },
         "input0": {
           "type": "audio",
-          "color": "hsl(300, 70%, 60%)",
-          "_index": 208
+          "color": "hsl(300, 70%, 60%)"
         },
         "input1": {
           "type": "audio",
-          "color": "hsl(0, 70%, 60%)",
-          "_index": 209
+          "color": "hsl(0, 70%, 60%)"
         },
         "input2": {
           "type": "audio",
-          "color": "hsl(60, 70%, 60%)",
-          "_index": 210
+          "color": "hsl(60, 70%, 60%)"
         },
         "input3": {
           "type": "audio",
-          "color": "hsl(120, 70%, 60%)",
-          "_index": 211
+          "color": "hsl(120, 70%, 60%)"
         },
         "trigtype": {
           "type": "enum",
@@ -1207,9 +1083,7 @@
             "free"
           ],
           "ui": "select",
-          "value": "rising",
-          "_index": 212,
-          "_modIndex": 213
+          "value": "rising"
         },
         "time": {
           "scale": "log",
@@ -1217,10 +1091,7 @@
           "max": 8,
           "default": 0.5,
           "type": "scalar",
-          "value": 0.05,
-          "_octaves": 3.168483027268406,
-          "_index": 214,
-          "_modIndex": 215
+          "value": 0.05
         },
         "hold": {
           "scale": "log",
@@ -1228,28 +1099,21 @@
           "max": 8,
           "default": 0,
           "type": "scalar",
-          "value": 0,
-          "_octaves": 3.169925001442312,
-          "_index": 216,
-          "_modIndex": 217
+          "value": 0
         },
         "level": {
           "min": -1,
           "max": 1,
           "default": 0,
           "type": "scalar",
-          "value": 0,
-          "_index": 218,
-          "_modIndex": 219
+          "value": 0
         },
         "pretrig": {
           "min": 0,
           "max": 1,
           "default": 0,
           "type": "scalar",
-          "value": 0.5,
-          "_index": 220,
-          "_modIndex": 221
+          "value": 0.5
         },
         "voice": {
           "min": 0,
@@ -1257,15 +1121,12 @@
           "step": 1,
           "default": 0,
           "type": "scalar",
-          "value": 0,
-          "_index": 222,
-          "_modIndex": 223
+          "value": 0
         }
       },
       "state": {
         "waveform": {
-          "channels": 4,
-          "_index": 224
+          "channels": 4
         }
       },
       "ui": [
@@ -1347,8 +1208,7 @@
       "inputs": {
         "audio": {
           "type": "audio",
-          "bypass": "audio",
-          "_index": 226
+          "bypass": "audio"
         }
       },
       "outputs": {
@@ -1357,9 +1217,7 @@
         }
       },
       "state": {
-        "levels": {
-          "_index": 227
-        }
+        "levels": {}
       },
       "ui": [
         {
@@ -1546,3232 +1404,6 @@
   },
   "history": {
     "undo": [
-      [
-        "mov-comps",
-        {
-          "mix1": {
-            "startX": 44,
-            "startY": 31,
-            "endX": 45,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "trigtype",
-          "start": "rising",
-          "end": "falling"
-        },
-        "Oscilloscope-0.trigtype"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "trigtype",
-          "start": "falling",
-          "end": "rising"
-        },
-        "Oscilloscope-0.trigtype"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "triangle"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "triangle",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "saw",
-          "end": "triangle"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "saw"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "triangle",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "mov-comps",
-        {
-          "fshift2": {
-            "startX": 40,
-            "startY": 33,
-            "endX": 39,
-            "endY": 33
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "fshift1": {
-            "startX": 40,
-            "startY": 29,
-            "endX": 39,
-            "endY": 30
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "midi1": {
-            "startX": 39,
-            "startY": 31,
-            "endX": 37,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "osc3": {
-            "startX": 40,
-            "startY": 29,
-            "endX": 41,
-            "endY": 33
-          },
-          "midi1": {
-            "startX": 38,
-            "startY": 27,
-            "endX": 39,
-            "endY": 31
-          },
-          "fshift1": {
-            "startX": 39,
-            "startY": 25,
-            "endX": 40,
-            "endY": 29
-          },
-          "fshift2": {
-            "startX": 39,
-            "startY": 29,
-            "endX": 40,
-            "endY": 33
-          },
-          "osc1": {
-            "startX": 40,
-            "startY": 25,
-            "endX": 41,
-            "endY": 29
-          },
-          "osc2": {
-            "startX": 40,
-            "startY": 27,
-            "endX": 41,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "mix1": {
-            "startX": 43,
-            "startY": 27,
-            "endX": 44,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "env1": {
-            "startX": 44,
-            "startY": 27,
-            "endX": 47,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "Delay-0": {
-            "startX": 49,
-            "startY": 25,
-            "endX": 48,
-            "endY": 27
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "Filter-0": {
-            "startX": 47,
-            "startY": 27,
-            "endX": 50,
-            "endY": 31
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "Delay-0": {
-            "startX": 50,
-            "startY": 27,
-            "endX": 49,
-            "endY": 25
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "Oscilloscope-0": {
-            "startX": 46,
-            "startY": 22,
-            "endX": 54,
-            "endY": 22
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "spec1": {
-            "startX": 45,
-            "startY": 29,
-            "endX": 54,
-            "endY": 27
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "sink1": {
-            "startX": 54,
-            "startY": 27,
-            "endX": 53,
-            "endY": 29
-          }
-        },
-        null
-      ],
-      [
-        "mov-comps",
-        {
-          "spec1": {
-            "startX": 46,
-            "startY": 29,
-            "endX": 45,
-            "endY": 29
-          }
-        },
-        null
-      ],
-      [
-        "rsz-comp",
-        {
-          "id": "Oscilloscope-0",
-          "width": 8,
-          "height": 5,
-          "oldWidth": 7,
-          "oldHeight": 4
-        },
-        "Oscilloscope"
-      ],
-      [
-        "mov-comps",
-        {
-          "Oscilloscope-0": {
-            "startX": 47,
-            "startY": 23,
-            "endX": 46,
-            "endY": 22
-          }
-        },
-        null
-      ],
-      [
-        "rsz-comp",
-        {
-          "id": "spec1",
-          "width": 8,
-          "height": 5,
-          "oldWidth": 7,
-          "oldHeight": 4
-        },
-        "FFTAnalyzer"
-      ],
-      [
-        "mov-comps",
-        {
-          "spec1": {
-            "startX": 47,
-            "startY": 29,
-            "endX": 46,
-            "endY": 29
-          }
-        },
-        null
-      ],
-      [
-        "end-block",
-        null,
-        null
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "Filter-0",
-          "srcPort": "audio",
-          "dstID": "Delay-0",
-          "dstPort": "audio"
-        },
-        "Filter-0.audio->Delay-0.audio"
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "spec1",
-          "dstPort": "audio"
-        },
-        "Delay-0.audio->spec1.audio"
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "sink1",
-          "dstPort": "audio"
-        },
-        "Delay-0.audio->sink1.audio"
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "input1"
-        },
-        "Delay-0.audio->Oscilloscope-0.input1"
-      ],
-      [
-        "add-comp",
-        {
-          "id": "Delay-0",
-          "config": {
-            "type": "Delay",
-            "width": 4,
-            "height": 2,
-            "inputs": {
-              "audio": {
-                "kind": "audio",
-                "index": 39
-              },
-              "delayL": {
-                "kind": "control",
-                "large": true,
-                "type": "log",
-                "min": 0,
-                "max": 8,
-                "default": 0,
-                "format": "duration",
-                "label": "Left Delay",
-                "value": 0.141755,
-                "index": 40
-              },
-              "delayR": {
-                "kind": "control",
-                "large": true,
-                "type": "log",
-                "min": 0,
-                "max": 8,
-                "default": 0,
-                "format": "duration",
-                "label": "Right Delay",
-                "value": 1.0606339999999999,
-                "index": 41
-              },
-              "feedback": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0,
-                "label": "Feedback",
-                "value": 0,
-                "index": 42
-              },
-              "pong": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0,
-                "label": "Pong",
-                "value": 1,
-                "index": 43
-              },
-              "smooth": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0.5,
-                "label": "Smoothing",
-                "value": 0.5,
-                "index": 44
-              },
-              "damp": {
-                "kind": "control",
-                "type": "log",
-                "min": 200,
-                "max": 20000,
-                "default": 15000,
-                "format": "freq",
-                "label": "Dampening",
-                "value": 200,
-                "index": 45
-              },
-              "mode": {
-                "kind": "enum",
-                "choices": [
-                  "cubic",
-                  "lagrange",
-                  "allpass",
-                  "linear"
-                ],
-                "default": "cubic",
-                "value": "lagrange",
-                "index": 46
-              }
-            },
-            "outputs": {
-              "audio": {
-                "kind": "audio"
-              }
-            },
-            "x": 50,
-            "y": 27,
-            "state": {},
-            "id": "Delay-0"
-          }
-        },
-        "Delay"
-      ],
-      [
-        "begin-block",
-        null,
-        null
-      ],
-      [
-        "del-comp",
-        "Delay-0",
-        "Delay"
-      ],
-      [
-        "add-comp",
-        {
-          "id": "Delay-0",
-          "config": {
-            "type": "Delay",
-            "width": 4,
-            "height": 2,
-            "inputs": {
-              "audio": {
-                "kind": "audio",
-                "index": 49
-              },
-              "delayL": {
-                "kind": "control",
-                "large": true,
-                "type": "log",
-                "min": 0,
-                "max": 8,
-                "default": 0,
-                "format": "duration",
-                "label": "Left Delay",
-                "value": 0,
-                "index": 50
-              },
-              "delayR": {
-                "kind": "control",
-                "large": true,
-                "type": "log",
-                "min": 0,
-                "max": 8,
-                "default": 0,
-                "format": "duration",
-                "label": "Right Delay",
-                "value": 0,
-                "index": 51
-              },
-              "feedback": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0,
-                "label": "Feedback",
-                "value": 0,
-                "index": 52
-              },
-              "pong": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0,
-                "label": "Pong",
-                "value": 0,
-                "index": 53
-              },
-              "smooth": {
-                "kind": "control",
-                "min": 0,
-                "max": 1,
-                "default": 0.5,
-                "label": "Smooth",
-                "value": 0.5,
-                "index": 54
-              },
-              "damp": {
-                "kind": "control",
-                "type": "log",
-                "min": 200,
-                "max": 20000,
-                "default": 15000,
-                "format": "freq",
-                "label": "Dampen",
-                "value": 15000,
-                "index": 55
-              },
-              "mode": {
-                "kind": "enum",
-                "choices": [
-                  "cubic",
-                  "lagrange",
-                  "allpass",
-                  "linear"
-                ],
-                "default": "cubic",
-                "value": "cubic",
-                "index": 56
-              }
-            },
-            "outputs": {
-              "audio": {
-                "kind": "audio"
-              }
-            },
-            "x": 50,
-            "y": 27,
-            "state": {},
-            "id": "Delay-0"
-          }
-        },
-        "Delay"
-      ],
-      [
-        "del-comp",
-        "Delay-0",
-        "Delay"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Filter-0",
-          "srcPort": "audio",
-          "dstID": "Delay-0",
-          "dstPort": "audio"
-        },
-        "Filter-0.audio->Delay-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "sink1",
-          "dstPort": "audio"
-        },
-        "Delay-0.audio->sink1.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "input1"
-        },
-        "Delay-0.audio->Oscilloscope-0.input1"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "spec1",
-          "dstPort": "audio"
-        },
-        "Delay-0.audio->spec1.audio"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.314973,
-          "end": 0
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.060636,
-          "end": 0
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 13368.764072,
-          "end": 15000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 15000,
-          "end": 13368.764072
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.142271,
-          "end": 1.060636
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.060636,
-          "end": 1.142271
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "env",
-          "dstID": "Filter-0",
-          "dstPort": "freq"
-        },
-        "env1.env->Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1091.5684609999998,
-          "end": 1575.944702
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "osc1",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "trigger"
-        },
-        "osc1.audio->Oscilloscope-0.trigger"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "audio",
-          "dstID": "Filter-0",
-          "dstPort": "audio"
-        },
-        "env1.audio->Filter-0.audio"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "env1",
-          "srcPort": "env",
-          "dstID": "Filter-0",
-          "dstPort": "freq"
-        },
-        "env1.env->Filter-0.freq"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "input1"
-        },
-        "Delay-0.audio->Oscilloscope-0.input1"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "decay",
-          "start": 0.775331,
-          "end": 0.615088
-        },
-        "env1.decay"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "decay",
-          "start": 0.7,
-          "end": 0.775331
-        },
-        "env1.decay"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 1091.5684609999998
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 8379.69771,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 247.27406499999998,
-          "end": 8379.69771
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 896.0128109999999,
-          "end": 247.27406499999998
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 0.22908699999999999,
-          "end": 0.17782799999999999
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 0.09999999999999999,
-          "end": 0.22908699999999999
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 257.268907,
-          "end": 896.0128109999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 801.1753659999999,
-          "end": 257.268907
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20000,
-          "end": 801.1753659999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 4233.48255,
-          "end": 20000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.825874,
-          "end": 0.314973
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.532184,
-          "end": 0.825874
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.6393949999999999,
-          "end": 0.532184
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 4.8124649999999995,
-          "end": 2.887352
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1836.3636359999998,
-          "end": 4233.48255
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "esaw",
-          "end": "triangle"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.01,
-          "end": 0
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.9845339999999999,
-          "end": 0.005879
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.016444,
-          "end": 0.9845339999999999
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.16,
-          "end": 0
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0,
-          "end": 0.16
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0,
-          "end": 0.01
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.00009999999999999999,
-          "end": 0.016444
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.38999999999999996,
-          "end": 0
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.5,
-          "end": 0.38999999999999996
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.001982,
-          "end": 0.00009999999999999999
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.615,
-          "end": 0.5
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0,
-          "end": 0.615
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.5,
-          "end": 0.001982
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "time",
-          "start": 0.015666,
-          "end": 0.5
-        },
-        "Oscilloscope-0.time"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "saw",
-          "end": "esaw"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "psine",
-          "end": "saw"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "psine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "psine",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "psine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "psine",
-          "end": "square"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "square",
-          "end": "psine"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "psine",
-          "end": "sine"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "square",
-          "end": "psine"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1883.37313,
-          "end": 1836.3636359999998
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 11702.117408999999,
-          "end": 1883.37313
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 5.1855459999999995,
-          "end": 4.8124649999999995
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "drive",
-          "start": 1,
-          "end": 5.1855459999999995
-        },
-        "Filter-0.drive"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20000,
-          "end": 11702.117408999999
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 532.2200839999999,
-          "end": 15000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.645,
-          "end": 0
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.85,
-          "end": 0.645
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 1037.746457,
-          "end": 532.2200839999999
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 1,
-          "end": 0.85
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 1037.746457
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.29716,
-          "end": 0.6393949999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.152245,
-          "end": 0.29716
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.7850659999999999,
-          "end": 1.060636
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.08418099999999999,
-          "end": 0.7850659999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.353157,
-          "end": 0.08418099999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.100099,
-          "end": 0.152245
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.22641599999999998,
-          "end": 0.353157
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.13669,
-          "end": 0.100099
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.18068199999999998,
-          "end": 0.13669
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.05962,
-          "end": 0.22641599999999998
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.131739,
-          "end": 0.18068199999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 3027.122497,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.594994,
-          "end": 0.05962
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.141756,
-          "end": 0.131739
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 3027.122497
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.16891299999999998,
-          "end": 0.141756
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.009261,
-          "end": 2.594994
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.561072,
-          "end": 1.009261
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.314972,
-          "end": 0.561072
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.196669,
-          "end": 0.314972
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.033336,
-          "end": 0.16891299999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.815,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.985,
-          "end": 0.815
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0.985
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.080425,
-          "end": 0.033336
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.594994,
-          "end": 2.196669
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.657321,
-          "end": 2.594994
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.05962,
-          "end": 0.080425
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "mode",
-          "start": "allpass",
-          "end": "cubic"
-        },
-        "Delay-0.mode"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.080425,
-          "end": 0.05962
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.26027,
-          "end": 2.657321
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0,
-          "end": 0.080425
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.020923,
-          "end": 0
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.08802299999999999,
-          "end": 0.020923
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 12331.900037,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 12331.900037
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.146939,
-          "end": 0.08802299999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.144828,
-          "end": 1.26027
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.9027919999999998,
-          "end": 2.144828
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.805234,
-          "end": 1.9027919999999998
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.062891,
-          "end": 0.146939
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "mode",
-          "start": "lagrange",
-          "end": "allpass"
-        },
-        "Delay-0.mode"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.0092619999999999,
-          "end": 0.805234
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.40610799999999997,
-          "end": 0.062891
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.63,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 1177.687311,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0.63
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 1177.687311
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.142271,
-          "end": 1.0092619999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.51823,
-          "end": 0.40610799999999997
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 6324.5553199999995,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 1,
-          "end": 0.5
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.6468369999999999,
-          "end": 1.142271
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.280148,
-          "end": 0.51823
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.995,
-          "end": 1
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.5,
-          "end": 0.995
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0,
-          "end": 0.5
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.15767299999999998,
-          "end": 0.280148
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.5,
-          "end": 0
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.14694,
-          "end": 1.6468369999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.44093299999999996,
-          "end": 0.14694
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.007796,
-          "end": 0.15767299999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.936506,
-          "end": 0.44093299999999996
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.060637,
-          "end": 0.936506
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.009859999999999999,
-          "end": 0.007796
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.8907189999999999,
-          "end": 1.060637
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.5690819999999999,
-          "end": 0.8907189999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.868605,
-          "end": 1.5690819999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.16891299999999998,
-          "end": 0.009859999999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 1.6468399999999999,
-          "end": 0.16891299999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 4.160064,
-          "end": 0.868605
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.6649999999999999,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 1824.021679,
-          "end": 6324.5553199999995
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0.6649999999999999
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.5464629999999999,
-          "end": 1.6468399999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 1.260274,
-          "end": 0.5464629999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.3,
-          "end": 0.5
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.37361,
-          "end": 1.260274
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.84,
-          "end": 0.3
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.690905,
-          "end": 0.37361
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.53,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 3639.4017179999996,
-          "end": 1824.021679
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.35315799999999997,
-          "end": 0.690905
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 6934.737010999999,
-          "end": 3639.4017179999996
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0.53
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.146941,
-          "end": 0.35315799999999997
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0,
-          "end": 1
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.5,
-          "end": 0
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0.495,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 1,
-          "end": 0.5
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 6934.737010999999
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.15767399999999998,
-          "end": 0.146941
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 6622.622429999999,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.047264,
-          "end": 0.15767399999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0.495
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.505,
-          "end": 0.84
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.06623799999999999,
-          "end": 0.047264
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.069663,
-          "end": 0.06623799999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.056422999999999994,
-          "end": 0.069663
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.023292,
-          "end": 0.056422999999999994
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.359559,
-          "end": 4.160064
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.1999149999999998,
-          "end": 2.359559
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.845,
-          "end": 1
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "trigtype",
-          "start": "free",
-          "end": "falling"
-        },
-        "Oscilloscope-0.trigtype"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "trigtype",
-          "start": "rising",
-          "end": "free"
-        },
-        "Oscilloscope-0.trigtype"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.62,
-          "end": 0.845
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 9592.62243,
-          "end": 6622.622429999999
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 1,
-          "end": 0.62
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 4543.622429999999,
-          "end": 9592.62243
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.303292,
-          "end": 0.023292
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.9599149999999999,
-          "end": 1.1999149999999998
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 2.279915,
-          "end": 1.9599149999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 1.2632919999999999,
-          "end": 0.303292
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.12736799999999998,
-          "end": 1.2632919999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.3416679999999999,
-          "end": 2.279915
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 4339.125734,
-          "end": 4543.622429999999
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.09637899999999999,
-          "end": 0.12736799999999998
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.175305,
-          "end": 0.09637899999999999
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "square",
-          "end": "sine"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 1894.097081,
-          "end": 4339.125734
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.29801099999999997,
-          "end": 0.175305
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "attack",
-          "start": 0,
-          "end": 0.047264
-        },
-        "env1.attack"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "decay",
-          "start": 0.525292,
-          "end": 0.7
-        },
-        "env1.decay"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "sustain",
-          "start": 0,
-          "end": 0.385
-        },
-        "env1.sustain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "release",
-          "start": 0,
-          "end": 0.05962
-        },
-        "env1.release"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 2330.2484879999997,
-          "end": 1894.097081
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 2933.6090369999997,
-          "end": 2330.2484879999997
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "saw",
-          "end": "square"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "saw",
-          "end": "square"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "saw",
-          "end": "square"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 1894.097081,
-          "end": 2933.6090369999997
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayL",
-          "start": 0.315864,
-          "end": 0.29801099999999997
-        },
-        "Delay-0.delayL"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 0.8809039999999999,
-          "end": 1.3416679999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "delayR",
-          "start": 1.102356,
-          "end": 0.8809039999999999
-        },
-        "Delay-0.delayR"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "res",
-          "start": 1,
-          "end": 0.09999999999999999
-        },
-        "Filter-0.res"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 603.345656,
-          "end": 20000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 603.345656
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 20000,
-          "end": 1000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Filter-0",
-          "port": "freq",
-          "start": 1000,
-          "end": 20000
-        },
-        "Filter-0.freq"
-      ],
-      [
-        "set-value",
-        {
-          "id": "env1",
-          "port": "sustain",
-          "start": 0.38999999999999996,
-          "end": 0
-        },
-        "env1.sustain"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc1",
-          "port": "type",
-          "start": "sine",
-          "end": "saw"
-        },
-        "osc1.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "square",
-          "end": "saw"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc2",
-          "port": "type",
-          "start": "sine",
-          "end": "square"
-        },
-        "osc2.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "osc3",
-          "port": "type",
-          "start": "sine",
-          "end": "saw"
-        },
-        "osc3.type"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 656.753256,
-          "end": 1894.097081
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 509.802821,
-          "end": 656.753256
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 15000,
-          "end": 509.802821
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 20000,
-          "end": 15000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 0.9049999999999999,
-          "end": 1
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 5768.063005999999,
-          "end": 20000
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "mode",
-          "start": "allpass",
-          "end": "lagrange"
-        },
-        "Delay-0.mode"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 2143.03861,
-          "end": 5768.063005999999
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "feedback",
-          "start": 1,
-          "end": 0.9049999999999999
-        },
-        "Delay-0.feedback"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 0,
-          "end": 1
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "mode",
-          "start": "lagrange",
-          "end": "allpass"
-        },
-        "Delay-0.mode"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "damp",
-          "start": 2760.768529,
-          "end": 2143.03861
-        },
-        "Delay-0.damp"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "smooth",
-          "start": 0.5,
-          "end": 0.505
-        },
-        "Delay-0.smooth"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Delay-0",
-          "port": "pong",
-          "start": 1,
-          "end": 0
-        },
-        "Delay-0.pong"
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "osc1",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "trigger"
-        },
-        "osc1.audio->Oscilloscope-0.trigger"
-      ],
-      [
-        "add-con",
-        {
-          "srcID": "osc1",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "input0"
-        },
-        "osc1.audio->Oscilloscope-0.input0"
-      ],
-      [
-        "del-con",
-        {
-          "srcID": "Delay-0",
-          "srcPort": "audio",
-          "dstID": "Oscilloscope-0",
-          "dstPort": "trigger"
-        },
-        "Delay-0.audio->Oscilloscope-0.trigger"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.89,
-          "end": 0
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.175,
-          "end": 0
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0,
-          "end": 0.175
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.495,
-          "end": 0
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.065,
-          "end": 0.495
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.06999999999999999,
-          "end": 0.065
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0,
-          "end": 0.06999999999999999
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": -0.24,
-          "end": 0.89
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": -0.72,
-          "end": -0.24
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": -0.7899999999999999,
-          "end": -0.72
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0.045,
-          "end": 0
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "pretrig",
-          "start": 0,
-          "end": 0.045
-        },
-        "Oscilloscope-0.pretrig"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.09999999999999999,
-          "end": -0.7899999999999999
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.06999999999999999,
-          "end": 0.09999999999999999
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": -0.11,
-          "end": 0.06999999999999999
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.08,
-          "end": -0.11
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": -0.45999999999999996,
-          "end": 0.08
-        },
-        "Oscilloscope-0.level"
-      ],
-      [
-        "set-value",
-        {
-          "id": "Oscilloscope-0",
-          "port": "level",
-          "start": 0.95,
-          "end": -0.45999999999999996
-        },
-        "Oscilloscope-0.level"
-      ],
       [
         "set-value",
         {
@@ -6181,20 +2813,16 @@
             "inputs": {
               "audio0": {
                 "type": "audio",
-                "bypass": "audio",
-                "_index": 39
+                "bypass": "audio"
               },
               "audio1": {
-                "type": "audio",
-                "_index": 40
+                "type": "audio"
               },
               "audio2": {
-                "type": "audio",
-                "_index": 41
+                "type": "audio"
               },
               "audio3": {
-                "type": "audio",
-                "_index": 42
+                "type": "audio"
               }
             },
             "outputs": {
@@ -7163,6 +3791,4028 @@
           "end": "saw"
         },
         "osc3.type.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": "Arturia-Minilab3 MIDI-0-16"
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": "Arturia-Minilab3 MIDI-0-16"
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": "Arturia-Minilab3 MIDI-0-16"
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": "Arturia-Minilab3 MIDI-0-16"
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2893.041751682049,
+          "end": 15955.276141422248
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 12059.419697922749,
+          "end": 2893.041751682049
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1849.7216297864952,
+          "end": 12059.419697922749
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20000,
+          "end": 1849.7216297864952
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 784.1443681420518,
+          "end": 15127.65651422534
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1214.4225049454867,
+          "end": 784.1443681420518
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6054.959872891049,
+          "end": 1214.4225049454867
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 13780.588685818531,
+          "end": 6054.959872891049
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 829.6687805932195,
+          "end": 13780.588685818531
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 8427.332106723032,
+          "end": 829.6687805932195
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1034.2566191682467,
+          "end": 8427.332106723032
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 679.0968470359398,
+          "end": 6348.89016712521
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3663.7479944349116,
+          "end": 679.0968470359398
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 10908.915817853873,
+          "end": 3663.7479944349116
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 15127.65651422534,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 10908.915817853873,
+          "end": 15127.65651422534
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4336.328116019737,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 10908.915817853873
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4034.7612822690553,
+          "end": 4336.328116019737
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3167.5299404648895,
+          "end": 4034.7612822690553
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6815.961890951086,
+          "end": 3167.5299404648895
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 10908.915817853866,
+          "end": 6815.961890951086
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 11431.606008077155,
+          "end": 10908.915817853866
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4549.261790918385,
+          "end": 11431.606008077155
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 10409.750561404495,
+          "end": 4549.261790918385
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 621.6344714806937,
+          "end": 10409.750561404495
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.45,
+          "end": 0
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 8627.864977937888,
+          "end": 621.6344714806937
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 5912.9934720840665,
+          "end": 8627.864977937888
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 8627.864977937888,
+          "end": 5912.9934720840665
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 4441.569262858593,
+          "end": 8627.864977937888
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2803.2914743031074,
+          "end": 4441.569262858593
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1349.1292877861697,
+          "end": 2803.2914743031074
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 374.03524740097504,
+          "end": 1349.1292877861697
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1000,
+          "end": 374.03524740097504
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1000,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 581.2277252227748,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 346.0806089056836,
+          "end": 581.2277252227748
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 346.0806089056836
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1182.6401867001814,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1246.9451284843515,
+          "end": 1182.6401867001814
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 621.6344714806946,
+          "end": 1246.9451284843515
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1701.6586797902912,
+          "end": 621.6344714806946
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1745.5304917887167,
+          "end": 1701.6586797902912
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1980.7025978431695,
+          "end": 1745.5304917887167
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2031.0741776707919,
+          "end": 1980.7025978431695
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 62.96061603259733,
+          "end": 2031.0741776707919
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 572.2706660738303,
+          "end": 62.96061603259733
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 572.2706660738303
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 979.5242371713531,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 790.4505408961545,
+          "end": 979.5242371713531
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 790.4505408961545
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 603.3456562611844,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 322353527.92258924,
+          "end": 603.3456562611844
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": null,
+          "end": 20000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": null,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Delay-0",
+          "port": "delayR",
+          "key": "value",
+          "start": 0.5333231199177155,
+          "end": 0.5
+        },
+        "Delay-0.delayR.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "end": 0.45
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 455.3864601942472,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1000,
+          "end": 455.3864601942472
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.355,
+          "end": 0
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 281.3673529020449,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "end": -0.355
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 281.3673529020449
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 192.6326992798797,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 192.6326992798797
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 156.62087250586487,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 156.62087250586487
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 28.36295675499054,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 192.6326992798797
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 192.6326992798797
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 345.88015528465576,
+          "end": 28.36295675499054
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 345.88015528465576,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 20,
+          "end": 345.88015528465576
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 215.28296561296764,
+          "end": 20
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3854.9547628327628,
+          "end": 215.28296561296764
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 15200.918967743848,
+          "end": 3854.9547628327628
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1285.8227900683166,
+          "end": 15200.918967743848
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.4,
+          "end": 0
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1875.525743001769,
+          "end": 1285.8227900683166
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1242.4392777090543,
+          "end": 1875.525743001769
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 881.4354790839889,
+          "end": 1242.4392777090543
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1526.5293170609064,
+          "end": 881.4354790839889
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.11499999999999999,
+          "end": 0.4
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2384.6880829192364,
+          "end": 1526.5293170609064
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.26,
+          "end": -0.11499999999999999
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1046.4993721893266,
+          "end": 2384.6880829192364
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2467.924578891405,
+          "end": 1046.4993721893266
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.535,
+          "end": 0.26
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2467.9245788914036,
+          "end": 2467.924578891405
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1000,
+          "end": 2467.9245788914036
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 19999.999999999996,
+          "end": 1000
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 15200.918967743848,
+          "end": 19999.999999999996
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 647.0902714900132,
+          "end": 15200.918967743848
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 97.27806298142491,
+          "end": 647.0902714900132
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1377.183569298963,
+          "end": 97.27806298142491
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 238.72029424406577,
+          "end": 1377.183569298963
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3989.4887638965656,
+          "end": 238.72029424406577
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 373.39402492931566,
+          "end": 3989.4887638965656
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 693.1028481028225,
+          "end": 373.39402492931566
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 3360.6715748368783,
+          "end": 693.1028481028225
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1579.8247116924383,
+          "end": 3360.6715748368783
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.385,
+          "end": 0.535
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 6231.326530641355,
+          "end": 1579.8247116924383
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 13714.635247819786,
+          "end": 6231.326530641355
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1425.2683008848646,
+          "end": 13714.635247819786
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.17500000000000004,
+          "end": -0.385
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.14499999999999996,
+          "end": 0.17500000000000004
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1475.0307055059106,
+          "end": 1425.2683008848646
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1242.439277709053,
+          "end": 1475.0307055059106
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.11500000000000005,
+          "end": -0.14499999999999996
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.08000000000000004,
+          "end": 0.11500000000000005
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.14499999999999996,
+          "end": 0.08000000000000004
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.26000000000000006,
+          "end": -0.14499999999999996
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.11999999999999994,
+          "end": 0.26000000000000006
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.18000000000000005,
+          "end": -0.11999999999999994
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.17499999999999993,
+          "end": 0.18000000000000005
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 625.240773237333,
+          "end": 1242.439277709053
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1425.2683008848646,
+          "end": 625.240773237333
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 1579.8247116924335,
+          "end": 1425.2683008848646
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.10000000000000009,
+          "end": -0.17499999999999993
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.2799999999999999,
+          "end": 0.10000000000000009
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.21500000000000008,
+          "end": -0.2799999999999999
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.345,
+          "end": 0.21500000000000008
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.245,
+          "end": -0.345
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.16999999999999998,
+          "end": 0.245
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.15,
+          "end": 0.16999999999999998
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 647.0902714900104,
+          "end": 1579.8247116924335
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.24000000000000002,
+          "end": 0.15
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 7397.113837062001,
+          "end": 647.0902714900104
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.23999999999999996,
+          "end": -0.24000000000000002
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.19000000000000003,
+          "end": 0.23999999999999996
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.20500000000000002,
+          "end": -0.19000000000000003
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.11499999999999999,
+          "end": -0.20500000000000002
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.28,
+          "end": 0.11499999999999999
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.16999999999999998,
+          "end": -0.28
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "value",
+          "start": 2151.440598441573,
+          "end": 7397.113837062001
+        },
+        "Filter-0.freq.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.21500000000000002,
+          "end": 0.16999999999999998
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.25,
+          "end": -0.21500000000000002
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.21999999999999997,
+          "end": 0.25
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": 0.22500000000000003,
+          "end": -0.21999999999999997
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "mod",
+          "start": -0.3,
+          "end": 0.22500000000000003
+        },
+        "Filter-0.freq.mod"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "port": "freq",
+          "key": "midi",
+          "start": {
+            "id": "Arturia-Minilab3 MIDI-0-16",
+            "mode": "rel1"
+          }
+        },
+        "Filter-0.freq.midi"
       ]
     ],
     "redo": []
