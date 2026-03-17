@@ -33,16 +33,21 @@ export default {
 
   data() {
     return {
-      filename:       'unnamed',
-      modified:       false, // TODO
       engine:         null,
 
-      active:         false,
+      global: {
+        active:     false,
+        filename:   'unnamed',
+        modified:   false, // TODO
+        undoState:  {canUndo: false, canRedo: false},
+        bpm:        120,
+        timeSig:    '4/4',
+      },
+
       statusMessage:  'Ready',
       showSettings:   false,
       componentTypes: [],
       graph:          {components: {}, connections: []},
-      undoState:      {canUndo: false, canRedo: false},
       stats:          {},
 
       settings: {
@@ -88,17 +93,17 @@ export default {
       case 'end-load':
         this.$nextTick(() => this.action('snap'))
         this.storeProject()
-        this.modified = false
+        this.global.modified = false
         break
 
       case 'reset': case 'load': break
-      default: this.modified = true; break
+      default: this.global.modified = true; break
       }
     },
 
 
     onGraphHistoryChange() {
-      this.undoState = this._graph.undoState
+      this.global.undoState = this._graph.undoState
       this.storeProject()
     },
 
@@ -110,11 +115,11 @@ export default {
 
 
     async toggleAudio() {
-      if (this.active) this.engine.stop()
+      if (this.global.active) this.engine.stop()
       else this.engine.play()
 
-      this.active = !this.active
-      this.message(`Audio engine ${this.active ? 'started' : 'stopped'}`)
+      this.global.active = !this.global.active
+      this.message(`Audio engine ${this.global.active ? 'started' : 'stopped'}`)
     },
 
 
@@ -130,10 +135,10 @@ export default {
 
 
     newProject() {
-      if (this.modified &&
+      if (this.global.modified &&
         !confirm('Create new project? Unsaved changes will be lost.')) return
 
-      this.filename = 'unnamed'
+      this.global.filename = 'unnamed'
       this.loadProject({components: {}, connections: []})
       this.message('New project created')
     },
@@ -154,7 +159,7 @@ export default {
             try {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
-              this.filename = file.name
+              this.global.filename = file.name
               this.message(`Opened ${file.name}`)
 
             } catch (err) {
@@ -172,8 +177,8 @@ export default {
     storeProject() {
       const data = {
         project:  this.getProject(),
-        filename: this.filename,
-        modified: this.modified,
+        filename: this.global.filename,
+        modified: this.global.modified,
       }
 
       localStorage.setItem('project', serializeProject(data))
@@ -185,20 +190,21 @@ export default {
       if (!data) return
 
       data = JSON.parse(data)
-      this.filename = data.filename
-      this.modified = data.modified
+      this.global.filename = data.filename
+      this.global.modified = data.modified
       this.loadProject(data.project)
     },
 
 
     saveProject() {
-      const project = this.getProject()
+      const filename = this.global.filename
+      const project  = this.getProject()
       const data = serializeProject(project, 2)
-      const blob = new File([data], this.filename, {type: 'application/json'})
+      const blob = new File([data], filename, {type: 'application/json'})
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
       a.href     = url
-      a.download = this.filename
+      a.download = filename
       a.click()
       URL.revokeObjectURL(url)
 
@@ -212,7 +218,7 @@ export default {
 
       if (project.history) this._graph.history = project.history
       else this._graph.history = {}
-      this.undoState = this._graph.undoState
+      this.global.undoState = this._graph.undoState
 
       this.command('load', project)
     },
@@ -228,6 +234,8 @@ export default {
 
 
     onKeyDown(e) {
+      if (e.target.tagName == 'INPUT') return
+
       if (e.ctrlKey || e.metaKey) {
         let match = true
 
@@ -281,8 +289,7 @@ export default {
 
 <template lang="pug">
 .app
-  MenuBar(:active="active", :undoState="undoState", @action="action",
-    @msg="message", :filename="filename", :modified="modified")
+  MenuBar(:global="global", @action="action", @msg="message")
 
   Grid(ref="grid", :componentTypes="componentTypes", :graph="graph",
     @cmd="command", @action="action", @msg="message")

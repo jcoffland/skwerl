@@ -125,7 +125,7 @@ export default {
 
     .search
       SearchIcon.icon
-      Input(v-model="search", @keyup.esc="search = ''")
+      Input(v-model="search", @keyup.esc="search = ''", :immediate="true")
       XIcon.icon.clear-search(@click="search = ''")
 
   .items-container

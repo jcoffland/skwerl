@@ -65,8 +65,8 @@ export default {
     max()        {return this.config.max  || 1},
     step()       {return this.config.step || 0.000001},
     percent()    {return this.getScaledValue(this.value)},
-    format()     {return this.ui.format || 'string'},
-    display()    {return this.$format[this.format](this.value)},
+    formatter()  {return this.$fmts[this.ui.format || 'float']},
+    display()    {return this.formatter.format(this.value)},
 
 
     markerRotation() {
@@ -344,7 +344,7 @@ export default {
 
     editChange(value) {
       this.endEdit()
-      value = this.clamp(this.$parse[this.format](value))
+      value = this.clamp(this.formatter.parse(value))
       this.valueChange(this.value, value)
     }
   }
@@ -358,7 +358,7 @@ export default {
 
   .knob-edit(v-if="edit", @click="endEdit")
     Input.knob-edit(ref="edit", v-model="editValue", @change="editChange",
-      @keyup.esc="endEdit")
+      @keyup.esc="endEdit", @click.stop, @mousedown.stop)
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
       viewBox="-100 -100 200 200")
@@ -451,9 +451,9 @@ export default {
     pointer-events none
 
   .knob-label
-    font-size 10pt
+    font-size 9pt
     text-align center
     white-space nowrap
-    margin-top -6px
+    margin-top -4px
     text-transform capitalize
 </style>

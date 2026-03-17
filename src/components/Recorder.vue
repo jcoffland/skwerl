@@ -217,22 +217,24 @@ export default {
 
 <template lang="pug">
 .recorder(:class="{recording: rec, active}", :inert="!active")
-  .rec-main
-    Input(v-model="duration", :disabled="rec", :pattern="durationPat")
+  .rec-left
+    button(@click="rec ? stop() : start()",
+        :disabled="!durationValid || !active")
+      span {{rec ? 'STOP' : 'REC'}}
+      .dot
+
     Select.audio-fmt(v-model="fmt", :choices="fmts", @change="changeFormat",
       :disabled="rec")
 
-    button(@click="rec ? stop() : start()",
-        :disabled="!durationValid || !active")
-      .dot
-      span {{rec ? 'STOP' : 'REC'}}
+  .rec-right
+    Input(v-model="duration", :disabled="rec", :pattern="durationPat")
 
-  .rec-progress(v-if="rec")
-    .bar(:style="{width: progress + '%'}")
+    .rec-progress(v-if="rec")
+      .bar(:style="{width: progress + '%'}")
 </template>
 
 
-<style lang="stylus" scoped>
+<style lang="stylus">
 @keyframes rec-blink
   0%, 100%
     background #f00
@@ -241,65 +243,96 @@ export default {
 
 .recorder
   display flex
-  flex-direction column
-  background #111
+  flex-direction row
   font-family 'Courier New', monospace
-  height 100%
+  background #111
+  border-radius 4px
+  height 40px
 
-  .rec-main
+  .rec-left, .rec-right
     flex 1
     display flex
-    flex-direction row
-    gap 4px
+    flex-direction column
+    height 100%
 
-    > .input
-      font-size 18px
-      font-weight bold
-      height 100%
-      width 4em
+  .rec-left
+    gap 0
 
-    .audio-fmt
-      display flex
-      color #5ccacb
-      font-size 14px
-      align-items center
-      width 3em
-      justify-content center
-      text-transform uppercase
+    > *
+      font-size 8pt
+      height 50%
+      border 0
+      margin 0
 
     > button
+      display flex
       background #111
       color #eee
       cursor pointer
-      font-size 11px
-      padding 8px
       width 6em
       margin 0
-      border-radius 0
       align-items center
+      justify-content right
+      border-radius 0
+      border-top-left-radius 4px
 
       .dot
         background #f00
         border-radius 50%
         display inline-block
         height 8px
-        margin-right 6px
+        margin-left 6px
+        margin-right 1px
         width 8px
 
-  .rec-progress
-    height 10px
-    margin-top -10px
-    font-size 10px
-    background #181818
+    .audio-fmt
+      flex 1
+      display flex
+      color #5ccacb
+      font-size 10pt
+      align-items center
+      justify-content center
+      text-transform uppercase
 
-    .bar
-      background #00f7ff
-      box-shadow 0 0 10px #00f7ff
-      height 100%
+      .control
+        flex 1
+        width 5em
+        border 0
+        border-radius 0
+        border-bottom-left-radius 4px
+        background #111
+        justify-content right
+
+        &:hover
+          background #666
+
+        .arrow
+          height 24px
+          margin-top -4px
+
+  .rec-right
+    > .input
+      flex 1
+      font-size 12pt
+      font-weight bold
+      width 4.5em
+      background #000
+      text-align center
+      border-top-right-radius 4px
+      border-bottom-right-radius 4px
+
+    .rec-progress
+      height 4px
+      margin-top -4px
+      background #181818
+      border-bottom-right-radius 4px
+      overflow hidden
+
+      .bar
+        background #00f7ff
+        box-shadow 0 0 10px #00f7ff
+        height 100%
 
   &.recording .dot
     animation rec-blink 0.5s steps(1) infinite
-
-  &:not(.active) > *
-    opacity 0.4
 </style>

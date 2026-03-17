@@ -2,18 +2,16 @@
 import Recorder   from './Recorder.vue'
 import Toggle     from './Toggle.vue'
 import LevelMeter from './LevelMeter.vue'
+import Input      from './Input.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {Recorder, Toggle, LevelMeter},
+  components: {Recorder, Toggle, LevelMeter, Input},
 
 
   props: {
-    active:    {type: Boolean, required: true},
-    undoState: {type: Object,  required: true},
-    modified:  {type: Boolean, required: true},
-    filename:  {type: String,  required: true},
+    global: {type: Object, required: true},
   },
 
 
@@ -43,7 +41,7 @@ export default {
 
 
 <template lang="pug">
-.menu-bar
+.menu-bar(:class="{active: global.active}")
   img.logo(src='/images/skwerl-logo-64x128.png')
 
   .menu-item(@click="toggle('file')", ref="fileMenu")
@@ -66,25 +64,32 @@ export default {
         .fa.fa-cog
         label Settings
 
-  .audio-toggle(:title="`${active ? 'Stop' : 'Start'} Audio Engine`",
-    @click="$emit('action', 'toggle-audio')")
-    Toggle(:modelValue="active")
+  .audio-toggle(:title="`${global.active ? 'Stop' : 'Start'} Audio Engine`",
+      @click="$emit('action', 'toggle-audio')")
+    Toggle(:modelValue="global.active")
 
-    .audio-status(:class="{active}") Audio: {{active ? 'ON' : 'OFF'}}
+    .audio-status(:class="{active: global.active}")
+      | Audio: {{global.active ? 'ON' : 'OFF'}}
 
   LevelMeter(:value="$root.stats.usage")
 
+  .tempo(:inert="!global.active")
+    Input.bpm(v-model="global.bpm", format="bpm",
+      pattern="(\\d+(\\.\\d+)?)\\s*(?:BPM)?")
+    Input.time-sig(v-model="global.timeSig")
+
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
-    :filename="filename", :active="active", @msg="$emit('msg', $event)")
+    :filename="global.filename", :active="global.active",
+    @msg="$emit('msg', $event)")
 
   button.undo(@click="$emit('action', 'undo')",
-    :title="`Undo ${undoState.undoDesc || ''}`",
-    :disabled="!undoState.canUndo")
+    :title="`Undo ${global.undoState.undoDesc || ''}`",
+    :disabled="!global.undoState.canUndo")
     .fa.fa-undo
 
   button.redo(@click="$emit('action', 'redo')",
-    :title="`Redo ${undoState.redoDesc || ''}`",
-    :disabled="!undoState.canRedo")
+    :title="`Redo ${global.undoState.redoDesc || ''}`",
+    :disabled="!global.undoState.canRedo")
     .fa.fa-repeat
 
   button.snap(@click="$emit('action', 'snap')", title="Zoom to fit")
@@ -92,7 +97,7 @@ export default {
 
   .spacer
 
-  .filename {{modified ? '● ' : ''}}{{filename}}
+  .filename {{global.modified ? '● ' : ''}}{{global.filename}}
 </template>
 
 
@@ -101,10 +106,17 @@ export default {
   display flex
   gap 5px
   align-items center
-  background #111
+  background #333
   padding 0 10px
   border-bottom 1px solid #3a3a3a
   user-select none
+
+  > *
+    height 40px
+
+  &:not(.active)
+    .tempo, .recorder, .level-meter
+      opacity 0.4
 
   .menu-item
     position relative
@@ -114,7 +126,7 @@ export default {
     transition background 0.2s
 
     &:hover
-      background #3a3a3a
+      background #666
 
     .dropdown-menu
       position absolute
@@ -136,7 +148,7 @@ export default {
         transition background 0.2s
 
         &:hover
-          background #3a3a3a
+          background #666
 
         label
           flex 1
@@ -154,18 +166,33 @@ export default {
     display flex
     gap 5px
     cursor pointer
-    height 100%
     align-items center
     padding 0 5px
+    border-radius 4px
 
     &:hover
-      background #222
+      background #666
 
     .audio-status
       width 5.5em
 
       &.active
         color #5ccacb
+
+  .tempo
+    display flex
+    flex-direction column
+    height 40px
+    border-radius 4px
+    overflow hidden
+
+    .input
+      height 50%
+      width 6em
+      text-align center
+
+      &:first-child
+        border-bottom 1px solid #3a3a3a
 
   button
     display flex
@@ -176,6 +203,7 @@ export default {
     margin 0 3px
     border 0
     padding 6px
+    align-items center
 
     &:not(:disabled)
       color #eee
@@ -186,7 +214,8 @@ export default {
 
   .level-meter
     width 26px
-    height 36px
+    height 40px
+    border-radius 4px
     padding 2px
 
   .spacer
@@ -196,5 +225,7 @@ export default {
     height 48px
 
   .filename
+    display flex
     text-align right
+    align-items center
 </style>

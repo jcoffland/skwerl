@@ -62,7 +62,7 @@ export default {
       | {{getLabel(choice)}}
 </template>
 
-<style lang="stylus" scoped>
+<style lang="stylus">
 $bg      = #1a1a1a
 $surface = #2e2e2e
 $accent  = #00ff9f

@@ -65,9 +65,10 @@ export default {
 
 
     uiBlock() {
-      const w = (this.comp.width  * this.gridSize - 28) / this.comp.width
-      const h = (this.comp.height * this.gridSize - 22) / this.comp.height
-      return {w, h}
+      return {
+        w: (this.comp.width  * this.gridSize - 28) / this.comp.width,
+        h: (this.comp.height * this.gridSize - 26) / this.comp.height
+      }
     }
   },
 
@@ -156,7 +157,7 @@ export default {
 <style lang="stylus">
 .grid-component
   display flex
-  padding 1px
+  padding 1.5px
   min-height 0
 
   .component-wrapper
@@ -164,6 +165,7 @@ export default {
     flex 1
     flex-direction column
     min-height 0
+    padding-bottom 4px
     cursor move
     border-radius 4px
     background linear-gradient(to bottom, #282828 0, #2e2e2e 20px,
