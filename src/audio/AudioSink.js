@@ -2,6 +2,7 @@ export default class AudioSink {
   static get config() {
     return {
       name:   'Sink',
+      cat:    'i/o',
       sink:   true,
       width:  1,
       height: 1,

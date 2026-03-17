@@ -8,12 +8,10 @@
 # UI
 - Compound components
 - Dynamic components (e.g. ports can change, disable knobs, change size)
-- Organize component pallet
 - Component and project library
 - Save to cloud
 - Slider
 - Wavetable
-* Envelope visualization
 - Prevent Select and comp popups from going off screen
 - About dialog
 

@@ -11,6 +11,7 @@ export default class FFTAnalyzer {
 
   static get config() {
     return {
+      cat:    'display',
       name:   'Analyzer',
       sink:   true,
       width:  2,

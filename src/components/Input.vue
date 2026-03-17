@@ -17,20 +17,21 @@ export default {
     focus() {this.$el.focus()},
 
 
-    onChange(e) {
+    onInput(e) {
       const value = e.target.value
-      if (value != this.modelValue) {
+      if (value != this.modelValue)
         this.$emit('update:modelValue', value)
-        this.$emit('change', value)
-      }
-    }
+    },
+
+
+    onChange(e) {this.$emit('change', e.target.value)}
   }
 }
 </script>
 
 <template lang="pug">
-input.input(:value="modelValue", @change="onChange", :disabled="disabled",
-  :pattern="pattern", @click.stop, @mousedown.stop)
+input.input(:value="modelValue", @change="onChange", @input="onInput",
+  :disabled="disabled", :pattern="pattern", @click.stop, @mousedown.stop)
 </template>
 
 <style lang="stylus" scoped>

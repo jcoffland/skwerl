@@ -11,6 +11,7 @@ export default class Oscillator {
 
   static get config() {
     return {
+      cat:    'oscillator',
       width:  2,
       height: 2,
       inputs: {

@@ -7,6 +7,7 @@ export default class PhaseSource {
   static get config() {
     return {
       name:    'Phase',
+      cat:     'i/o',
       width:   1,
       height:  1,
       inputs:  {freq:  {}},

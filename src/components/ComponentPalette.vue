@@ -1,5 +1,6 @@
 <script>
-import GridComponent     from './GridComponent.vue'
+import GridComponent from './GridComponent.vue'
+import Input         from './Input.vue'
 
 
 const transparentImg = new Image()
@@ -9,16 +10,82 @@ transparentImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///' +
 
 export default {
   name: 'ComponentPalette',
-  components: {GridComponent},
+  components: {GridComponent, Input},
   props: {components: {type: Array, default: () => []}},
 
 
   computed: {
-    scale() {return 80 / 4},
+    categories() {
+      const cats  = {}
+      const regex = this.search ? new RegExp(this.search, 'i') : undefined
+
+      for (let comp of this.components) {
+        if (regex && !regex.test(comp.name ?? comp.type)) continue
+
+        if (!cats[comp.cat]) cats[comp.cat] = []
+        cats[comp.cat].push(comp)
+      }
+
+      this.updateScrollArrows()
+
+      return cats
+    },
+
+
+    categoryNames() {
+      const cats = new Set
+
+      for (let comp of this.components)
+        cats.add(comp.cat)
+
+      return [...cats].sort()
+    },
   },
 
 
+  data() {
+    return {
+      active:      'all',
+      scrollLeft:  false,
+      scrollRight: false,
+      search:      '',
+    }
+  },
+
+
+  mounted() {this.$nextTick(this.updateScrollArrows)},
+
+
   methods: {
+    updateScrollArrows() {
+      if (!this.$refs.items) return
+      const {scrollLeft, scrollWidth, clientWidth} = this.$refs.items
+      this.scrollLeft  = 0 < scrollLeft
+      this.scrollRight = scrollLeft + clientWidth < scrollWidth - 1
+    },
+
+
+    scroll(amount) {
+      this.$refs.items.scrollLeft += amount
+      this.updateScrollArrows()
+    },
+
+
+    onWheel(e) {this.scroll(e.deltaY + e.deltaX)},
+
+
+    showCategory(cat) {
+      if (!this.categories[cat]?.length) return false
+      return cat == this.active || this.active == 'all' || this.search
+    },
+
+
+    setCategory(cat) {
+      this.active = cat
+      this.$nextTick(this.updateScrollArrows)
+    },
+
+
     onDragStart(comp, e) {
       this.$emit('start-drag', comp)
       e.dataTransfer.setDragImage(transparentImg, 0, 0)
@@ -27,10 +94,20 @@ export default {
     },
 
 
+    getComponentScale(comp) {
+      const {width: w, height: h} = comp
+      if (h == 1) return 0.4
+      const targetH = h * 80
+      return 60 / targetH
+    },
+
+
     getComponentStyle(comp) {
+      const scale = this.getComponentScale(comp) * 80
+
       return {
-        width:  `${comp.width  * this.scale}px`,
-        height: `${comp.height * this.scale}px`,
+        width:  `${comp.width  * scale}px`,
+        height: `${comp.height * scale}px`,
       }
     }
   }
@@ -38,52 +115,161 @@ export default {
 </script>
 
 
-<template lang="pug">
+<template lang="pug", scoped>
 .component-palette
-  .palette-item(v-for="comp in components", :key="comp.type",
-      draggable="true",  @dragstart="onDragStart(comp, $event)")
-     .palette-component(:style="getComponentStyle(comp)")
-      GridComponent(:comp="comp", inert)
-     label.palette-label {{comp.name ?? comp.type}}
+  .categories-container
+    .categories
+      .category(v-for="cat in categoryNames.concat(['all'])",
+        :class="{active: cat == active && !search}",
+        @click="setCategory(cat)") {{cat}}
+
+    .search
+      SearchIcon.icon
+      Input(v-model="search", @keyup.esc="search = ''")
+      XIcon.icon.clear-search(@click="search = ''")
+
+  .items-container
+    ChevronLeftIcon.icon-left(v-if="scrollLeft", @click="scroll(-200)")
+    ChevronRightIcon.icon-right(v-if="scrollRight", @click="scroll(200)")
+
+    .items(ref="items", @wheel.prevent="onWheel")
+      template(v-for="cat in categoryNames")
+        .category(v-if="showCategory(cat)")
+          .palette-item(v-for="comp in categories[cat]", draggable="true",
+              @dragstart="onDragStart(comp, $event)")
+
+            .palette-component(:style="getComponentStyle(comp)")
+              GridComponent(:comp="comp", inert, :gridSize="80",
+                :style="{scale: getComponentScale(comp)}")
+
+            label.palette-label {{comp.name ?? comp.type}}
 </template>
 
 
 <style lang="stylus">
 .component-palette
   display flex
-  position relative
-  gap 6px
+  height 90px
+  gap 4px
   background #0e0e0e
-  padding 12px
   user-select none
   -webkit-user-select none
-  overflow-x auto
-  overflow-y hidden
-  scrollbar-width none
-  &::-webkit-scrollbar
-    display none
 
-  .palette-item
+  .categories-container
     display flex
-    text-align center
-    align-items center
     flex-direction column
-    justify-content end
-    gap 5px
-    cursor grab
-    min-width 50px
+    border-right 1px solid #3a3a3a
+    min-width max-content
+    flex-shrink 0
 
-    &:hover
-      border-color #4a9eff
-
-    &:active
-      cursor grabbing
-
-    .grid-component
-      transform-origin top left
-      scale 0.25
-
-    .palette-label
+    .categories
+      flex 1
+      display grid
+      grid-template-rows repeat(3, 1fr)
+      grid-auto-flow column
+      grid-auto-columns 1fr
+      column-gap 8px
+      align-items end
       font-size 8pt
-      color #ccc
+      padding 4px
+
+      .category
+        cursor pointer
+        border-bottom 2px solid rgba(#000, 0)
+        text-align center
+        text-transform capitalize
+
+        &:hover
+          color #fff
+          border-color #fff
+
+        &.active
+          color #5ccacb
+          border-color #5ccacb
+
+    .search
+      display flex
+      gap 2px
+      align-items center
+      background #000
+
+      > .icon
+        height 12px
+        width 12px
+
+      > .input
+        grid 1
+        background #000
+        text-align left
+
+      > .clear-search
+        cursor pointer
+
+  .items-container
+    display flex
+    position relative
+    padding 0 6px
+    overflow hidden
+
+    > .icon-left, > .icon-right
+      position absolute
+      font-size 16pt
+      color #bbb
+      z-index 100
+      top 50%
+      transform translate(0, -50%)
+      cursor pointer
+
+      &:hover
+        font-weight bold
+        color #fff
+
+      &.icon-left
+        left 2px
+
+      &.icon-right
+        right 2px
+
+    .items
+      flex 1
+      display flex
+      position relative
+      overflow-x auto
+      overflow-y hidden
+      scrollbar-width none
+      &::-webkit-scrollbar
+        display none
+
+      .category
+        display flex
+        gap 10px
+        padding 4px
+
+        &:not(:last-child)
+          border-right 1px solid #3a3a3a
+          margin-right 20px
+          padding-right 20px
+
+        .palette-item
+          display flex
+          text-align center
+          align-items center
+          flex-direction column
+          justify-content end
+          gap 5px
+          cursor grab
+          border 1px solid rgba(#000, 0)
+
+          &:hover
+            border-color #4a9eff
+
+          &:active
+            cursor grabbing
+
+          .grid-component
+            transform-origin top left
+
+          .palette-label
+            font-size 7pt
+            color #ccc
 </style>

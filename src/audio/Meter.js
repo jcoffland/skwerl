@@ -7,6 +7,7 @@ export default class Meter {
 
   static get config() {
     return {
+      cat:    'display',
       width:   1,
       height:  2,
       resize:  {minX: 1, maxX: 4, minY: 1, maxY: 6},

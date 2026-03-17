@@ -22,6 +22,7 @@ export default n => {
 
     static get config() {
       const config = {
+        cat:     'mix',
         width:   2,
         height:  INPUTS,
         inputs:  {},

@@ -1,6 +1,7 @@
 export default class Mixer {
   static get config() {
     return {
+      cat:     'mix',
       width:   1,
       height:  1,
       inputs:  {

@@ -57,6 +57,7 @@ export default class Sampler {
 
   static get config() {
     return {
+      cat:     'fx',
       sink:   true,
       width:  6,
       height: 4,

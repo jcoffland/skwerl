@@ -13,6 +13,7 @@ export default class MIDISource {
   static get config() {
     return {
       name:    'MIDI',
+      cat:     'i/o',
       width:   1,
       height:  1,
       inputs: {

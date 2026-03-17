@@ -12,6 +12,7 @@ export default class Filter {
 
   static get config() {
     return {
+      cat:     'fx',
       width:   3,
       height:  2,
 
@@ -63,35 +64,28 @@ export default class Filter {
           ui:     'knob',
           large:  true,
           format: 'freq',
-          x:      0.2,
-          y:      0.8,
+          x: 0.2, y: 0.2,
         },
         {
           input:  'res',
           ui:     'knob',
-          x:      1.2,
-          y:      0.5,
+          x: 1.5, y: 0.25,
         },
         {
           input:  'drive',
           ui:     'knob',
-          x:      2.1,
-          y:      0,
+          x: 1, y: 1.25, h: 0.75
         },
         {
           input:  'gain',
           ui:     'knob',
           format: 'db',
-          x:      2.1,
-          y:      1,
+          x: 2, y: 1.25, h: 0.75
         },
         {
           input:  'type',
           ui:     'select',
-          x:      0,
-          y:      0,
-          h:      0.5,
-          w:      2,
+          x: 2, y: 0, h: 0.25,
           labels: {
             lp6:   'Low-pass 6dB',
             lp12:  'Low-pass 12dB',

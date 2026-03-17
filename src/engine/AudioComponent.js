@@ -11,6 +11,7 @@ const normalizePorts = ports => {
       cfg.min     = cfg.min ?? 0
       cfg.max     = cfg.max ?? 1
       cfg.default = cfg.default ?? cfg.min
+      cfg.value   = cfg.default
     }
 
     if (!cfg.type) cfg.type = 'signal'
@@ -109,6 +110,7 @@ class AudioComponent {
   static getConfig(type) {
     const config   = ComponentRegistry[type].config
     config.type    = type
+    config.cat     = config.cat ?? 'utility'
     config.x       = 0
     config.y       = 0
     config.width   = config.width   || 3

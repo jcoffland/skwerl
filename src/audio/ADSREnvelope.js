@@ -18,7 +18,8 @@ export default class ADSREnvelope {
 
   static get config() {
     return {
-      name: 'ADSR',
+      name:   'ADSR',
+      cat:    'envelope',
       width:  3,
       height: 2,
 

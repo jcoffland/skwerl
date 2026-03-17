@@ -33,6 +33,7 @@ export default class UniversalOscillator {
   static get config() {
     return {
       name:   'Osc',
+      cat:    'oscillator',
       width:  4,
       height: 3,
       inputs: {

@@ -85,6 +85,7 @@ export default class Oscilloscope {
 
   static get config() {
     return {
+      cat:    'display',
       sink:   true,
       width:  5,
       height: 4,
@@ -156,36 +157,36 @@ export default class Oscilloscope {
         {
           input:  'trigtype',
           ui:     'select',
-          x: -1, y: 0, h: 0.3
+          x: -1, y: 0, h: 0.25
         },
         {
           input:  'time',
           ui:     'knob',
           format: 'duration',
-          x: -1, y: 0.2,
+          x: -1, y: 0.15,
         },
         {
           input:  'hold',
           ui:     'knob',
           format: 'duration',
-          x: -1, y: 0.95,
+          x: -1, y: 0.9,
         },
         {
           input:  'level',
           ui:     'knob',
-          x: -1, y: 1.7
+          x: -1, y: 1.65
         },
         {
           input:  'pretrig',
           ui:     'knob',
           format: 'percent',
-          x: -1, y: 2.45,
+          x: -1, y: 2.4,
         },
         {
           input:  'voice',
           ui:     'knob',
           format: 'int',
-          x: -1, y: 3.2,
+          x: -1, y: 3.15,
         },
       ]
     }

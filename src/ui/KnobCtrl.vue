@@ -3,6 +3,9 @@ import Input   from '../components/Input.vue'
 import MsgType from '../engine/MsgType.js'
 
 
+let knobID = 0
+
+
 export default {
   name: 'AudioKnob',
   components: {Input},
@@ -18,6 +21,7 @@ export default {
 
   data() {
     return {
+      kid:         knobID++,
       value:       0,
       modValue:    undefined,
       actualValue: undefined,
@@ -369,7 +373,7 @@ export default {
         stop(offset="0%" stop-color="#000" stop-opacity="0")
         stop(offset="100%" stop-color="#000" stop-opacity="0.25")
 
-      mask(:id="`indicator-${display.replaceAll(' ', '-')}`")
+      mask(:id="`mask-${kid}-${rotation}`")
         rect(x="-100", y="-100", width="200", height="200", fill="#fff")
 
         g(:transform="`rotate(${rotation} 0 0)`")
@@ -379,7 +383,7 @@ export default {
         text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}",
           fill="#222") {{display}}
 
-    g(:mask="`url(#indicator-${display.replaceAll(' ', '-')})`")
+    g(:mask="`url(#mask-${kid}-${rotation}`")
       circle.knob-body(r="84", fill="url(#radgrad)")
       circle.knob-shadow(r="84", fill="url(#shadow)")
 
@@ -447,8 +451,9 @@ export default {
     pointer-events none
 
   .knob-label
-    font-size 11pt
+    font-size 10pt
     text-align center
     white-space nowrap
     margin-top -6px
+    text-transform capitalize
 </style>
