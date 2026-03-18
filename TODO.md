@@ -1,7 +1,7 @@
 # Engine
-- Global MIDI, BPM, audio in/out
+* Global MIDI, BPM, audio in/out
 - Voice stacking
-- Better voice handling
+* Better voice handling
 - Kill function resets all components
 - WASM
 
@@ -12,24 +12,23 @@
 - Save to cloud
 - Slider
 - Wavetable
-- Prevent Select and comp popups from going off screen
-- About dialog
+* Prevent Select and comp popups from going off screen
+* About dialog
 
 # Settings dialog
-- Project name
-- MIDI in/out
-- MIDI knob mode override
-- Audio in/out
+* Project name
+* MIDI in/out
+* MIDI knob mode override
+* Audio in/out
 
 # Audio Components
 - Comment box
-- Noise
-- Random LFO
+* Noise
+* Random LFO
 - Signal selector
 - Signal switch
 - Value knob
-- Gain knob
-- Clipper hard/soft
+* Clipper hard/soft
 
 - Compressor
 - Reverb
@@ -43,8 +42,8 @@
 - Stereo width visualization
 
 # Sampler
-- Save sampled data
-- Load samples
-- Trigger samples by note
+* Save sampled data
+* Load samples
+* Trigger samples by note
 - PSOLA
 - Grain spatial effects (3D reverb, etc.)

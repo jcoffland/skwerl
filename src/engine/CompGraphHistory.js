@@ -83,6 +83,7 @@ export default class CompGraphHistory extends ComponentGraph {
 
 
   onDelComponent(id, oldComp) {
+    if (!oldComp) return
     const config = deepCopy(oldComp)
     this._push('add-comp', {id, config}, oldComp.type)
   }

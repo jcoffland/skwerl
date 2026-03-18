@@ -1,7 +1,7 @@
-export default class MicInput {
+export default class AudioIn {
   static get config() {
     return {
-      name:    'Mic',
+      name:    'Audio In',
       cat:     'i/o',
       width:   1,
       height:  1,

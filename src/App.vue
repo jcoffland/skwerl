@@ -246,6 +246,7 @@ export default {
         case 's': this.saveProject(); break
         case 'n': this.newProject();  break
         case 'o': this.openProject(); break
+        case '0': this.snap();        break
         default: match = false
         }
 
@@ -266,6 +267,7 @@ export default {
     },
 
 
+    snap() {this.$refs.grid.snap()},
     undo() {this._graph.undo(this.command)},
     redo() {this._graph.redo(this.command)},
 
@@ -279,7 +281,7 @@ export default {
       case 'open-settings': return this.openSettings()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
-      case 'snap':          return this.$refs.grid.snap()
+      case 'snap':          return this.snap()
       default: throw `Unknown action ${action}`
       }
     }

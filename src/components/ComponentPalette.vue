@@ -150,7 +150,6 @@ export default {
 .component-palette
   display flex
   height 90px
-  gap 4px
   background #0e0e0e
   user-select none
   -webkit-user-select none
@@ -171,7 +170,7 @@ export default {
       column-gap 8px
       align-items end
       font-size 8pt
-      padding 4px
+      padding 2px
 
       .category
         cursor pointer
@@ -192,6 +191,7 @@ export default {
       gap 2px
       align-items center
       background #000
+      padding 0 2px
 
       > .icon
         height 12px
@@ -208,16 +208,14 @@ export default {
   .items-container
     display flex
     position relative
-    padding 0 6px
     overflow hidden
 
     > .icon-left, > .icon-right
       position absolute
-      font-size 16pt
       color #bbb
       z-index 100
       top 50%
-      transform translate(0, -50%)
+      transform translate(0, -50%) scale(1.5)
       cursor pointer
 
       &:hover
@@ -234,6 +232,7 @@ export default {
       flex 1
       display flex
       position relative
+      padding 0 6px
       overflow-x auto
       overflow-y hidden
       scrollbar-width none
@@ -260,7 +259,7 @@ export default {
           cursor grab
           border 1px solid rgba(#000, 0)
 
-          &:hover
+          &:hover > .component-wrapper
             border-color #4a9eff
 
           &:active

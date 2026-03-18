@@ -5,6 +5,10 @@ import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 
 
+const MIN_BPM = 1
+const MAX_BPM = 1000000
+
+
 class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
@@ -15,14 +19,19 @@ class AudioProcessor extends AudioWorkletProcessor {
       debug:     true,
       voices,
       rate:      sampleRate,
-      bpm:       120,
+      invRate:   1 / sampleRate,
       sigTop:    4,
       sigBottom: 4,
-      tempo:     new Float32Array(_BLOCK_),
+      bps:       new Float32Array(_BLOCK_),
+      bpm:       new Float32Array(_BLOCK_),
+      bpmOut:    new Float32Array(_BLOCK_),
       phase:     new Float32Array(_BLOCK_),
+      grooveOut: new Float32Array(_BLOCK_),
+      groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
     }
 
+    this.phase   = 0
     this.playing = false
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
@@ -66,10 +75,7 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
-  process(inputs, outputs) {
-    const start = Date.now()
-
-    // Read messages
+  readMessages() {
     while (this.msgIdx != undefined) {
       const msg = this.readQ.pop()
       if (!msg) break
@@ -77,27 +83,62 @@ class AudioProcessor extends AudioWorkletProcessor {
       const cb = this.msgIdx.get(msg.index)
       if (typeof cb == 'function') cb(msg)
     }
+  }
 
-    // Play audio
-    if (this.playing) {
-      this.ctx.frame  = currentFrame
-      this.ctx.time   = currentTime
-      this.ctx.inputs = inputs
-      this.graph.process(inputs, outputs, this.ctx)
 
-    } else
-      for (let output of outputs[0])
-        output.fill(0)
-
-    // Compute usage
-    const end = Date.now()
+  computeStats(start, end) {
     this.totalMs += end - start
+
     if (++this.timings == 256) {
       const avgMs  = this.playing ? this.totalMs / 256 : 0
       const usage  = avgMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0
       this.writeQ.push(MsgType.VALUE, this.statsIdx, usage)
+    }
+  }
+
+
+  computeBlockCtx(inputs, outputs, ctx) {
+    ctx.inputs  = inputs
+    ctx.outputs = outputs
+    ctx.frame   = currentFrame
+    ctx.time    = currentTime
+
+    // Compute BPM, phase & groove
+    const inv60SR = 1 / (60 * sampleRate)
+
+    for (let i = 0; i < 128; i++) {
+      // BPM
+      const bpm  = Math.min(Math.max(ctx.bpmOut[i], MIN_BPM), MAX_BPM)
+      ctx.bpm[i] = bpm
+      ctx.bps[i] = bpm * inv60SR
+
+      // Phase
+      this.phase += ctx.bps[i]
+      if (1 <= this.phase) this.phase -= 1
+      ctx.phase[i] = this.phase
+
+      // Groove
+      let phase = (this.phase + ctx.grooveOut[i]) % 1
+      if (phase < 0) phase += 1.0
+      ctx.groove[i] = phase
+    }
+  }
+
+
+  process(inputs, outputs) {
+    const start = Date.now()
+
+    this.readMessages()
+
+    // Zero outputs
+    for (const ch of outputs[0]) ch.fill(0)
+
+    if (this.playing) {
+      this.computeBlockCtx(inputs, outputs, this.ctx)
+      this.graph.process(this.ctx)
+      this.computeStats(start, Date.now())
     }
 
     return true

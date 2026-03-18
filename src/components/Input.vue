@@ -9,7 +9,6 @@ export default {
     immediate:  {type: Boolean, default: false},
     disabled:   {type: Boolean, default: false},
     format:     {type: String,  default: 'null'},
-    pattern:    {type: String,  default: '.*'},
   },
 
 
@@ -19,9 +18,8 @@ export default {
 
 
   computed: {
-    pat()       {return new RegExp(`^\\s*${this.pattern}\\s*$`, 'i')},
-    valid()     {return this.pat.test(this.value)},
     formatter() {return this.$fmts[this.format]},
+    isValid()   {return this.valid(this.value)},
   },
 
 
@@ -32,15 +30,14 @@ export default {
 
 
   methods: {
-    focus() {this.$el.focus()},
-
-
-    fmt(value) {return this.formatter.format(value)},
-    parse(s) {return this.formatter.parse(s)},
+    focus()      {this.$el.focus()},
+    valid(value) {return this.formatter.valid(value)},
+    fmt(value)   {return this.formatter.format(value)},
+    parse(s)     {return this.formatter.parse(s)},
 
 
     commit(value) {
-      if (!this.pat.test(value)) {
+      if (!this.valid(value)) {
         this.$el.value = this.value = this.fmt(this.modelValue)
         return
       }
@@ -56,7 +53,7 @@ export default {
 
 
     onInput(e) {
-      if (!this.immediate || !this.pat.test(e.target.value)) return
+      if (!this.immediate || !this.valid(e.target.value)) return
 
       const value = this.parse(e.target.value)
       if (value != this.modelValue)
@@ -72,15 +69,19 @@ export default {
 
 <template lang="pug">
 input.input(:value="value", @change="onChange", @input="onInput",
-  @blur="onBlur", :disabled="disabled", :pattern="pattern")
+  @blur="onBlur", :disabled="disabled", :class="{valid: isValid}")
 </template>
 
 <style lang="stylus" scoped>
 .input
   background #111
   color #5ccacb
-  border none
+  border 1px solid rgba(#000, 0)
   outline none
   padding 4px
   text-align right
+
+  &:not(.valid)
+    border 1px solid #ff4444
+    background #2a1111
 </style>

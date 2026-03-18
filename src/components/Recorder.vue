@@ -290,6 +290,7 @@ export default {
       display flex
       color #5ccacb
       font-size 10pt
+      font-weight bold
       align-items center
       justify-content center
       text-transform uppercase

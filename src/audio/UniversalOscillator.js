@@ -176,7 +176,7 @@ export default class UniversalOscillator {
 
   process(inputs, outputs, ctx) {
     const mode    = inputs.mode
-    const invRate = 1 / ctx.rate
+    const invRate = ctx.invRate
     const wt      = this.wavetable
     const wtMask  = WAVETABLE_SIZE - 1
 

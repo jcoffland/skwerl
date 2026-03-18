@@ -52,7 +52,7 @@ export default {
 
 <template lang="pug">
 .select(:inert="disabled")
-  .control(@click="toggle", :class="{active: isOpen}")
+  .control(@click.stop="toggle", @mousedown.stop, :class="{active: isOpen}")
     span.current {{getLabel(modelValue)}}
     span.arrow(v-html="isOpen ? '&#9652;' : '&#9662;'")
 
@@ -63,10 +63,8 @@ export default {
 </template>
 
 <style lang="stylus">
-$bg      = #1a1a1a
-$surface = #2e2e2e
-$accent  = #00ff9f
-$text    = #e0e0e0
+$accent = #00ff9f
+$text   = #e0e0e0
 
 .select
   position relative
@@ -76,7 +74,7 @@ $text    = #e0e0e0
     opacity 0.4
 
   .control
-    background $surface
+    background #2e2e2e
     border 1px solid #3d3d3d
     border-radius 3px
     padding 0 4px
@@ -103,10 +101,11 @@ $text    = #e0e0e0
     right 0
     min-width 100%
     width max-content
-    background $surface
+    background #111
     padding 0
     list-style none
     z-index 100
+    border 1px solid #3d3d3d
     box-shadow 0 4px 12px rgba(0,0,0,0.5)
 
     .item

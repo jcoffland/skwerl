@@ -283,5 +283,6 @@ export default {
           flex 1
 
   &.selected .component-wrapper
+    z-index 100
     box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
 </style>

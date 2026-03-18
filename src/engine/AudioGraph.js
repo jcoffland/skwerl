@@ -38,6 +38,7 @@ class AudioGraph extends ComponentGraph {
 
   onDelComponent(id) {
     const comp = this.components.get(id)
+    if (!comp) return
     comp.unmapParameters(this.msgIdx)
     this.components.delete(id)
     this.sinks = this.sinks.filter(c => c.id != id)
@@ -67,27 +68,7 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  process(inputs, outputs, ctx) {
-    for (const ch of outputs[0]) ch.fill(0)
-
-    this.bufEngine.process(this.sinks, this.components, ctx)
-
-    for (const sink of this.sinks) {
-      if (sink.config.type != 'AudioSink') continue
-
-      // Mix outputs
-      const audio = sink.inputs.audio
-      for (let vo = 0; vo < ctx.voices; vo++)
-        for (let ch = 0; ch < _CHS_; ch++)
-          for (let i = 0; i < _BLOCK_; i++)
-            outputs[0][ch][i] += audio[vo][ch][i]
-
-      const scale = 1 / Math.sqrt(ctx.voices)
-      for (let ch = 0; ch < _CHS_; ch++)
-        for (let i = 0; i < _BLOCK_; i++)
-          outputs[0][ch][i] *= scale
-    }
-  }
+  process(ctx) {this.bufEngine.process(this.sinks, this.components, ctx)}
 }
 
 

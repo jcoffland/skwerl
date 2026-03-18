@@ -7,7 +7,7 @@ export default {
 
 
 <template lang="pug">
-component.ui-icon(:is="`${ui.name}Icon`")
+component.ui-icon(:is="`${ui.name}Icon`", :size="ui.size ?? 36")
 </template>
 
 

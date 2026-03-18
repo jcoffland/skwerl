@@ -46,20 +46,25 @@ export default {
 
   .menu-item(@click="toggle('file')", ref="fileMenu")
     span #[.fa.fa-file-o] File
+
     .dropdown-menu(v-if="show.file")
       .menu-option(@click="$emit('action', 'new-project')")
         .fa.fa-file
         label New
         .hotkey Ctrl-N
+
       .menu-option(@click="$emit('action', 'open-project')")
         .fa.fa-folder-open
         label Open
         .hotkey Ctrl-O
+
       .menu-option(@click="$emit('action', 'save-project')")
         .fa.fa-save
         label Save
         .hotkey Ctrl-S
+
       .menu-divider
+
       .menu-option(@click="$emit('action', 'open-settings')")
         .fa.fa-cog
         label Settings
@@ -71,28 +76,27 @@ export default {
     .audio-status(:class="{active: global.active}")
       | Audio: {{global.active ? 'ON' : 'OFF'}}
 
-  LevelMeter(:value="$root.stats.usage")
+  LevelMeter(:value="global.active ? $root.stats.usage : 0")
 
   .tempo(:inert="!global.active")
-    Input.bpm(v-model="global.bpm", format="bpm",
-      pattern="(\\d+(\\.\\d+)?)\\s*(?:BPM)?")
-    Input.time-sig(v-model="global.timeSig")
+    Input.bpm(v-model="global.bpm", format="bpm")
+    Input.time-sig(v-model="global.timeSig", format="timesig")
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
     :filename="global.filename", :active="global.active",
     @msg="$emit('msg', $event)")
 
   button.undo(@click="$emit('action', 'undo')",
-    :title="`Undo ${global.undoState.undoDesc || ''}`",
+    :title="`Undo ${global.undoState.undoDesc || ''} (Ctrl-Z)`",
     :disabled="!global.undoState.canUndo")
     .fa.fa-undo
 
   button.redo(@click="$emit('action', 'redo')",
-    :title="`Redo ${global.undoState.redoDesc || ''}`",
+    :title="`Redo ${global.undoState.redoDesc || ''} (Ctrl-Y)`",
     :disabled="!global.undoState.canRedo")
     .fa.fa-repeat
 
-  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit")
+  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit (Ctrl-0)")
     .fa.fa-plus-square-o
 
   .spacer
@@ -112,6 +116,7 @@ export default {
   user-select none
 
   > *
+    transition background 0.2s
     height 40px
 
   &:not(.active)
@@ -123,7 +128,6 @@ export default {
     padding 8px 16px
     cursor pointer
     border-radius 4px
-    transition background 0.2s
 
     &:hover
       background #666
@@ -188,7 +192,7 @@ export default {
 
     .input
       height 50%
-      width 6em
+      width 6.5em
       text-align center
 
       &:first-child
@@ -196,14 +200,14 @@ export default {
 
   button
     display flex
-    background #444444
-    color #666
+    background transparent
     border-radius 3px
     font-size 20px
-    margin 0 3px
     border 0
     padding 6px
     align-items center
+    color #222
+    outline none
 
     &:not(:disabled)
       color #eee
