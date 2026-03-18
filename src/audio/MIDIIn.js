@@ -1,4 +1,4 @@
-export default class MIDISource {
+export default class MIDIIn {
   constructor(ctx) {
     this.ch     = 0
     this.voices = new Array(ctx.voices)
@@ -28,7 +28,7 @@ export default class MIDISource {
         freq: {type: 'scalar'},
         gate: {type: 'signal'},
       },
-      ui: [{input: 'channel', ui: 'knob', format: 'int'}],
+      ui: [{input: 'channel', ui: 'knob', format: 'uint'}],
     }
   }
 

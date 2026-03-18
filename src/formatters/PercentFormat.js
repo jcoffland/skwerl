@@ -1,16 +1,8 @@
-import Formatter from './Formatter.js'
+import NumberFormat from './NumberFormat.js'
 
 
-export default class PercentFormat extends Formatter {
+export default class PercentFormat extends NumberFormat {
+  constructor() {super(true, true, '%')}
   format(value) {return `${(100 * value).toFixed(0)}%`}
-
-
-  parse(s) {
-    const value = parseFloat(s.trim())
-    if (s.endsWith('%')) return value * 0.01
-    return value
-  }
-
-
-  valid(s) {return Formatter.signedRe.test(this.strip(s, '%'))}
+  parse(s) {return (s.endsWith('%') ? 0.01 : 1) * super.parse(s)}
 }

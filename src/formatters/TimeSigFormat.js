@@ -6,5 +6,5 @@ export default class TimeSigFormat extends Formatter {
 
   format(value) {return value}
   parse(s)      {return s}
-  valid(s)      {return TimeSigFormat.re.test(this.strip(s))}
+  valid(s)      {return TimeSigFormat.re.test(String(s).trim())}
 }

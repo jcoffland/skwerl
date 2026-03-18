@@ -31,7 +31,7 @@
           "format": "int"
         }
       ],
-      "type": "MIDISource",
+      "type": "MIDIIn",
       "x": 38,
       "y": 27,
       "state": {},

@@ -8,7 +8,7 @@ export default class VoiceSelect {
         voice: {type: 'scalar', default: 0, min: 0, max: 32, step: 1},
       },
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'knob', input: 'voice', format: 'int'}]
+      ui: [{ui: 'knob', input: 'voice', format: 'uint'}]
     }
   }
 

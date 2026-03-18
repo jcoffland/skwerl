@@ -185,7 +185,7 @@ export default class Oscilloscope {
         {
           input:  'voice',
           ui:     'knob',
-          format: 'int',
+          format: 'uint',
           x: -1, y: 3.15,
         },
       ]
