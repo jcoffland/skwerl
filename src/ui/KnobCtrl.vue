@@ -7,15 +7,15 @@ let knobID = 0
 
 
 export default {
-  name: 'AudioKnob',
+  name: 'KnobCtrl',
   components: {Input},
 
 
   props: {
     compID:  {type: String},
     port:    {type: String},
-    config:  {type: Object,  default: {}},
-    ui:      {type: Object,  default: {}},
+    config:  {type: Object, default: {}},
+    ui:      {type: Object, default: {}},
   },
 
 
@@ -201,7 +201,8 @@ export default {
     },
 
 
-    onMouseDown(e) {
+    onPointerDown(e) {
+      this.$el.setPointerCapture(e.pointerId)
       if (e.buttons != 1 || e.button != 0 || this.edit) return
       if (e.ctrlKey || e.metaKey) this.startEdit()
       else if (e.altKey) this.mapMIDI()
@@ -262,7 +263,7 @@ export default {
 
       this.dragging = true
       this.mod      = e.shiftKey
-      this.startY   = e.touches ? e.touches[0].clientY : e.clientY
+      this.startY   = e.clientY
 
       if (this.mod) {
         this.modValue = this.modValue || 0
@@ -273,18 +274,13 @@ export default {
         this.startP = this.percent
         this.startV = this.value
       }
-
-      document.addEventListener('mousemove', this.onDrag)
-      document.addEventListener('mouseup',   this.stopDrag)
-      document.addEventListener('touchmove', this.onDrag, {passive: false})
-      document.addEventListener('touchend',  this.stopDrag)
     },
 
 
     onDrag(e) {
       if (!this.dragging) return
 
-      const y     = e.touches ? e.touches[0].clientY : e.clientY
+      const y     = e.clientY
       let percent = this.startP + (this.startY - y) / this.sensitivity
 
       if (this.mod) {
@@ -318,11 +314,6 @@ export default {
 
       } else if (this.startV != this.value)
         this.valueChange(this.startV, this.value)
-
-      document.removeEventListener('mousemove', this.onDrag)
-      document.removeEventListener('mouseup',   this.stopDrag)
-      document.removeEventListener('touchmove', this.onDrag)
-      document.removeEventListener('touchend',  this.stopDrag)
     },
 
 
@@ -353,12 +344,12 @@ export default {
 
 
 <template lang="pug">
-.knob-container(ref="knob", @mousedown.prevent.stop="onMouseDown",
-  @touchstart.passive="startDrag", @selectstart.passive)
+.knob-container(@pointerdown.prevent.stop="onPointerDown",
+  @pointermove="onDrag", @pointerup="stopDrag", @pointercancel="stopDrag")
 
   .knob-edit(v-if="edit", @click="endEdit")
-    Input.knob-edit(ref="edit", v-model="editValue", @change="editChange",
-      @keyup.esc="endEdit", @click.stop, @mousedown.stop)
+    Input(ref="edit", v-model="editValue", @change="editChange",
+      @keyup.esc="endEdit", @click.stop, @pointerdown.stop)
 
   svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
       viewBox="-100 -100 200 200")
@@ -419,13 +410,10 @@ export default {
     cursor auto
     display grid
     place-items center
-    width 100%
     height 100%
 
     .input
-      user-select text
-      pointer-events auto
-      width 6em
+      width 5em
       height 2em
 
   .set-ring, .value-ring, .mod-ring
