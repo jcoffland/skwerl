@@ -10,12 +10,18 @@ export default class BPMOut {
         bpm: {
           type:    'signal',
           scale:   'log',
+          format:  'number',
           min:     1,
           max:     1e6,
           default: 120,
         }
       },
-      ui: [{ui: 'knob', input: 'bpm'}]
+      ui: [{
+        ui:     'knob',
+        input:  'bpm',
+        label:  'BPM',
+        format: 'number',
+      }]
     }
   }
 

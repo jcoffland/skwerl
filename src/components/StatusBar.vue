@@ -26,7 +26,6 @@ export default {
   padding 0 12px
   font-size 12px
   color #aaa
-  user-select none
 
   .status-message
     flex 1

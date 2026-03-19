@@ -86,12 +86,15 @@ export default {
     },
 
 
-    onDragStart(comp, e) {
+    onDragStart(e, comp) {
       this.$emit('start-drag', comp)
       e.dataTransfer.setDragImage(transparentImg, 0, 0)
       e.dataTransfer.setData('comp', comp.type)
       e.dataTransfer.effectAllowed = 'move'
     },
+
+
+    onDragEnd(e) {this.$emit('end-drag', e)},
 
 
     getComponentScale(comp) {
@@ -136,7 +139,7 @@ export default {
       template(v-for="cat in categoryNames")
         .category(v-if="showCategory(cat)")
           .palette-item(v-for="comp in categories[cat]", draggable="true",
-              @dragstart="onDragStart(comp, $event)")
+              @dragstart="onDragStart($event, comp)", @dragend="onDragEnd")
 
             .palette-component(:style="getComponentStyle(comp)")
               GridComponent(:comp="comp", inert, :gridSize="80",
@@ -151,8 +154,6 @@ export default {
   display flex
   height 90px
   background #0e0e0e
-  user-select none
-  -webkit-user-select none
 
   .categories-container
     display flex

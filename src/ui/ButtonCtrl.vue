@@ -31,7 +31,7 @@ export default {
 
 
   methods: {
-    click() {
+    onClick() {
       if (this.ui.momentary) {
         this.$root.engine.sendMsg(MsgType.PULSE, this.config._index, 1)
         this.value = 1
@@ -51,7 +51,8 @@ export default {
 
 
 <template lang="pug">
-.button-ctrl(@click.stop="click", :class="{active: value}")
+.button-ctrl(@click.stop="onClick", @pointerdown.prevent.stop,
+  :class="{active: value}")
   component(v-if="ui.icon", :is="`${ui.icon}Icon`")
   span(v-if="!ui.icon || ui.label") {{ui.label || port}}
 </template>
@@ -64,6 +65,7 @@ export default {
   justify-content center
   gap 4px
   cursor pointer
+  pointer-events auto
   min-width  30px
   min-height 30px
   height 30px

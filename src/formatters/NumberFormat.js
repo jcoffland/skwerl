@@ -6,29 +6,38 @@ export default class NumberFormat extends Formatter {
     super()
     this.signed   = signed
     this.float    = float
-    this.suf      = suffix
+    this.suffix   = suffix
 
     let pat = '((\\d+(\\.\\d+)?)|(\\.\\d+))'
     if (signed) pat = '[+-]?' + pat
     pat += '\\s*[mkMGT]?' + (suffix ? `(${suffix})?` : '')
 
     this.regex = new RegExp(pat, 'i')
+
+    // Threshold, Multiplier, Label, Precision
+    this._scales = [
+      [1e0  - 5e-4, 1e3,   'm', 0],
+      [1e1  - (float ? 5e-2 : 5e-1), 1e0, '', float ? 1 : 0],
+      [1e3  - 5e-1, 1e0,   '',  0],
+      [1e5  - 5e1,  1e-3,  'k', 1],
+      [1e6  - 5e2,  1e-3,  'k', 0],
+      [1e8  - 5e4,  1e-6,  'M', 1],
+      [1e9  - 5e5,  1e-6,  'M', 0],
+      [1e11 - 5e7,  1e-9,  'G', 1],
+      [1e12 - 5e8,  1e-9,  'G', 0],
+      [1e14 - 5e10, 1e-12, 'T', 1],
+      [Infinity,    1e-12, 'T', 0],
+    ]
   }
 
 
   _format(value) {
-    if (value == 0) return [0, '']
-    if (this.float && value < 1) return [(value * 1e3).toFixed(0), 'm']
-    if (value < 1e1)  return [value.toFixed(this.float ? 1 : 0), '']
-    if (value < 1e3)  return [value.toFixed(0), '']
-    if (value < 1e5)  return [(value / 1e3).toFixed(1), 'k']
-    if (value < 1e6)  return [(value / 1e3).toFixed(0), 'k']
-    if (value < 1e8)  return [(value / 1e6).toFixed(1), 'M']
-    if (value < 1e9)  return [(value / 1e6).toFixed(0), 'M']
-    if (value < 1e11) return [(value / 1e9).toFixed(1), 'G']
-    if (value < 1e12) return [(value / 1e9).toFixed(0), 'G']
-    if (value < 1e14) return [(value / 1e12).toFixed(1), 'T']
-    return [(value / 1e12).toFixed(0), 'T']
+    if (!this.float) value = Math.round(value)
+    if (!value) return [0, '']
+
+    for (let scale of this._scales)
+      if (value < scale[0])
+        return [(value * scale[1]).toFixed(scale[3]), scale[2]]
   }
 
 
@@ -37,7 +46,7 @@ export default class NumberFormat extends Formatter {
     let [str, suffix] = this._format(sign < 0 ? -value : value)
     if (sign < 0) str = '-' + str
 
-    suffix += this.suf
+    suffix += this.suffix
     if (suffix) str += ' ' + suffix
 
     return str

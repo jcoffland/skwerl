@@ -1,4 +1,5 @@
 <script>
+import GridPort         from './GridPort.vue'
 import PopupMenu        from './PopupMenu.vue'
 import UIView           from './UIView.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
@@ -12,6 +13,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 export default {
   name: 'GridComponent',
   components: {
+    GridPort,
     PopupMenu, UIView,
     KnobCtrl, ButtonCtrl,  SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot
@@ -23,7 +25,7 @@ export default {
     comp:       {type: Object,   required: true},
     gridSize:   {type: Number,   default:  80},
     isSelected: {type: Boolean,  default:  false},
-    mapCoords:  {type: Function},
+    getRelativeCoords: {type: Function},
   },
 
 
@@ -74,40 +76,18 @@ export default {
 
 
   methods: {
-    getPorts(ports) {
-      return Object.entries(ports || {}).map(([id, config], index) => {
-        return [id, config, index]
-      })
-    },
-
-
     isPortActive(port, out = false) {
       const fn = this.$parent.isPortActive
       if (fn) return fn({id: this.id, port, out})
     },
 
 
-    getPortClass(port, config, out) {
-      const active = this.isPortActive(port, out)
-      return ['port-' + config.type, {active: active}]
-    },
-
-
-    getPortStyle(config, index, out) {
-      return {
-        top: `${(index + 1) * 16}px`,
-        [out ? 'right' : 'left']: '4px',
-        borderColor: config.color
-      }
-    },
-
-
     canResize()    {return this.comp.resize != undefined},
-    startResize(e) {this.$emit('start-resize', this.id, e)},
+    startResize(e) {this.$emit('start-resize', e, this.id)},
 
 
     onContextMenu(e) {
-      const {x, y} = this.mapCoords(e.clientX, e.clientY)
+      const {x, y} = this.getRelativeCoords(e)
       this.$refs.menu.open(x, y)
     },
 
@@ -134,13 +114,13 @@ export default {
 
   .component-wrapper(:inert="comp.disabled")
     .component-title {{comp.name ?? comp.type}}
-    .component-resize-grip(v-if="canResize()", @mousedown.stop="startResize")
+    .component-resize-grip(v-if="canResize()", @pointerdown.stop="startResize")
 
     .component-body
       .ports-container.inputs
-        template(v-for="[id, config, index] in getPorts(comp.inputs)")
-          .port(:class="getPortClass(id, config, false)", :title="id"
-            :style="getPortStyle(config, index, false)")
+        template(v-for="(config, port) in comp.inputs")
+          GridPort(:id="port", :config="config",
+            :active="isPortActive(port, false)")
 
       .component-ui(v-if="comp.ui", ref="ui")
         .component-ui-wrapper(:style="uiStyle")
@@ -148,9 +128,9 @@ export default {
             :block="uiBlock", :highlight="isPortActive(ui.input)")
 
       .ports-container.outputs
-        template(v-for="[id, config, index] in getPorts(comp.outputs)")
-          .port(:class="getPortClass(id, config, true)", :title="id",
-            :style="getPortStyle(config, index, true)")
+        template(v-for="(config, port) in comp.outputs")
+          GridPort(:id="port", :config="config",
+            :active="isPortActive(port, true)")
 </template>
 
 
@@ -202,39 +182,17 @@ export default {
       min-height 0
 
       .ports-container
-        width 12px
+        display flex
+        flex-direction column
+        gap 8px
+        width 8px
         height 100%
 
-        .port
-          width 8px
-          height 8px
-          border-radius 50%
-          border 2px solid #888
-          cursor pointer
-          opacity 0.7
-          background #111
-          position absolute
+        &.outputs
+          margin-right 2.5px
 
-          &.port-audio
-            border-color #4ade80
-
-          &.port-control
-            border-color #fbbf24
-
-          &.port-phase
-            border-color #f87171
-
-          &.port-gate
-            border-color #a78bfa
-
-          &:hover
-            opacity 1
-
-          &.active
-            opacity 1
-            background #ffd700
-            transform scale(1.3)
-            box-shadow 0 0 8px #ffd700
+        &.inputs
+          margin-left 2.5px
 
       .component-ui
         flex 1
@@ -283,6 +241,6 @@ export default {
           flex 1
 
   &.selected .component-wrapper
-    z-index 100
+    z-index 50
     box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
 </style>

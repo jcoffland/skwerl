@@ -63,7 +63,7 @@ export default class MIDIHandler {
       if (this.detected.has(id)) {
         const ctrl = this.detected.get(id)
         let delta  = 0
-        const sens = 0.01
+        const sens = 0.0025
 
         switch (ctrl.mode) {
         case 'rel1': delta = data2 - 64;                         break

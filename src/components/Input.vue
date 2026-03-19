@@ -80,6 +80,8 @@ input.input(:value="value", @change="onChange", @input="onInput",
   outline none
   padding 4px
   text-align right
+  user-select text
+  pointer-events auto
 
   &:not(.valid)
     border 1px solid #ff4444

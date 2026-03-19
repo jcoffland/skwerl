@@ -62,20 +62,6 @@ export default {
   },
 
 
-  mounted() {
-    document.addEventListener('mousemove', this.onMouseMove)
-    document.addEventListener('mouseup',   this.onMouseUp)
-    this.$el.addEventListener('wheel',     this.onWheel, {passive: false})
-  },
-
-
-  beforeUnmount() {
-    document.removeEventListener('mousemove', this.onMouseMove)
-    document.removeEventListener('mouseup',   this.onMouseUp)
-    this.$el.removeEventListener('wheel',     this.onWheel)
-  },
-
-
   methods: {
     navigateTo(e) {
       const rect  = this.$el.getBoundingClientRect()
@@ -88,21 +74,21 @@ export default {
     },
 
 
-    onMouseDown(e) {
+    onPointerDown(e) {
+      this.$el.setPointerCapture(e.pointerId)
       this.dragging = true
       this.navigateTo(e)
       e.preventDefault()
     },
 
 
-    onMouseMove(e) {
+    onPointerMove(e) {
       if (!this.dragging) return
       this.navigateTo(e)
     },
 
 
-    onMouseUp() {this.dragging = false},
-    onWheel(e)  {e.preventDefault()},
+    endDrag() {this.dragging = false},
 
 
     getCompStyle(comp) {
@@ -119,7 +105,8 @@ export default {
 
 
 <template lang="pug">
-.grid-minimap(@mousedown="onMouseDown",
+.grid-minimap(@pointerdown="onPointerDown", @pointermove="onPointerMove",
+  @pointerup="endDrag", @pontercancel="endDrag",
   :style="{width: `${minimapWidth}px`, height: `${minimapHeight}px`}")
   .minimap-component(v-for="(comp, id) in components", :key="id",
     :style="getCompStyle(comp)")
@@ -139,7 +126,6 @@ export default {
   backdrop-filter blur(3px)
   overflow hidden
   cursor pointer
-  user-select none
 
   .minimap-component
     position absolute

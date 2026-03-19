@@ -44,7 +44,7 @@ export default {
 
 <template lang="pug">
 .select-ctrl
-  select(@change="onChange", @mousedown.stop="")
+  select(@change="onChange", @pointerdown.stop)
     option(v-for="(choice, index) in config.choices", :value="choice",
       :selected="choice == config.value") {{choice}}
 </template>

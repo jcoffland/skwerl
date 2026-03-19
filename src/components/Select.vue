@@ -52,7 +52,7 @@ export default {
 
 <template lang="pug">
 .select(:inert="disabled")
-  .control(@click.stop="toggle", @mousedown.stop, :class="{active: isOpen}")
+  .control(@click.stop="toggle", @pointerdown.stop, :class="{active: isOpen}")
     span.current {{getLabel(modelValue)}}
     span.arrow(v-html="isOpen ? '&#9652;' : '&#9662;'")
 

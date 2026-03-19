@@ -9,10 +9,10 @@ const BaseCtrl = {
 
 
   props: {
-    compID:  {type: String},
-    port:    {type: String},
-    config:  {type: Object,  default: {}},
-    ui:      {type: Object,  default: {}},
+    compID: {type: String},
+    port:   {type: String},
+    config: {type: Object,  default: {}},
+    ui:     {type: Object,  default: {}},
   },
 
 
@@ -33,26 +33,6 @@ const BaseCtrl = {
     percent()   {return this.getScaledValue(this.value)},
     formatter() {return this.$fmts[this.ui.format || 'float']},
     display()   {return this.formatter.format(this.value)},
-
-
-    _events() {
-      return {
-        pointerdown:   this.onPointerDown,
-        pointermove:   this.onPointerMove,
-        pointerup:     this.onPointerUp,
-        pointercancel: this.onPointerUp,
-      }
-    },
-
-
-    _editEvents() {
-      return {
-        //change:        this.onEditChange,
-        keyup:         this.onEditKeyUp,
-        click(e)       {e.stopPropagation()},
-        pointerdown(e) {e.stopPropagation()},
-      }
-    }
   },
 
 
@@ -71,24 +51,29 @@ const BaseCtrl = {
   },
 
 
+  beforeMount() {
+    if (this.$options.name == 'BaseCtrl') return // Don't insert child slot
+
+    const render = this.$.render
+    this.$._baseCache = []
+
+    this.$.render = (proxy, cache, ...args) => {
+      this.$.slots.default = () => [render.call(proxy, proxy, cache, ...args)]
+      // NOTE: render functions must have different cache arguments
+      return BaseCtrl.render.call(proxy, proxy, this.$._baseCache, ...args)
+    }
+  },
+
+
   mounted() {
     this.value = this.clamp(this.config.value || 0)
     if (this.config.midi) this.mapMIDI(this.config.midi)
-
-    this._edit   = this.$refs.tmpl.$refs.edit
-    this._editEl = this._edit.$el.parentElement
-    this._editEl.style.display = 'none'
-
-    this.addEvents(this.$el, this._events)
-    this.addEvents(this._edit.$el, this._editEvents)
   },
 
 
   beforeUnmount() {
     this.onPointerUp()
     this.endEdit()
-    this.removeEvents(this.$el, this._events)
-    this.removeEvents(this._edit.$el, this._editEvents)
   },
 
 
@@ -279,9 +264,8 @@ const BaseCtrl = {
       if (this.edit) return
       this.editValue = this.display
       this.edit      = true
-      this._editEl.style.display = 'grid'
 
-      this.$nextTick(() => this._edit.focus())
+      this.$nextTick(() => this.$refs.edit.focus())
       document.addEventListener('click', this.onClick)
     },
 
@@ -289,7 +273,6 @@ const BaseCtrl = {
     endEdit() {
       if (!this.edit) return
       this.edit = false
-      this._editEl.style.display = 'none'
       document.removeEventListener('click', this.onClick)
     },
 
@@ -300,9 +283,6 @@ const BaseCtrl = {
       value = this.clamp(this.formatter.parse(value))
       this.valueChange(this.value, value)
     },
-
-
-    onEditKeyUp(e) {if (e.key == 'Escape') this.endEdit()},
   }
 }
 
@@ -311,11 +291,17 @@ export default BaseCtrl
 
 
 <template lang="pug">
-.base-ctrl
-  | {{display}}
+.base-ctrl.knob-container(@pointerdown="onPointerDown",
+  @pointermove="onPointerMove", @pointerup="onPointerUp",
+  @pointercancel="onPointerUp")
+
+  slot {{display}}
 
   .base-ctrl-edit(v-if="edit")
-    Input(ref="edit", v-model="editValue", @change="onEditChange")
+    Input(ref="edit", v-model="editValue", @change="onEditChange",
+      @keyup.esc="endEdit", @click.stop="true", @pointerdown.stop="true")
+
+  .base-ctrl-label {{ui.label || port}}
 </template>
 
 
@@ -327,7 +313,7 @@ export default BaseCtrl
     position absolute
     z-index 1001
     cursor auto
-    display none
+    display grid
     place-items center
     height 100%
 

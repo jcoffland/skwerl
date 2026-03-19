@@ -1,6 +1,5 @@
 <script>
-import BaseCtrl     from './BaseCtrl.vue'
-import BaseCtrlTmpl from './BaseCtrlTmpl.vue'
+import BaseCtrl from './BaseCtrl.vue'
 
 
 let knobID = 0
@@ -9,7 +8,6 @@ let knobID = 0
 export default {
   name:    'KnobCtrl',
   extends: BaseCtrl,
-  components: {BaseCtrlTmpl},
 
 
   data() {
@@ -144,48 +142,45 @@ export default {
 
 
 <template lang="pug">
-BaseCtrlTmpl.knob-container(ref="tmpl", v-bind="$props", v-model="editValue",
-  @change="onEditChange")
+svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
+    viewBox="-100 -100 200 200")
+  defs
+    radialGradient#radgrad(cx="0", cy="0", r="84",
+      gradientUnits="userSpaceOnUse")
+      stop(offset="90%", stop-color="#fff")
+      stop(offset="100%", stop-color="#eee")
 
-  svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
-      viewBox="-100 -100 200 200")
-    defs
-      radialGradient#radgrad(cx="0", cy="0", r="84",
+    linearGradient#shadow(x1="0", y1="-84", x2="0", y2="84",
         gradientUnits="userSpaceOnUse")
-        stop(offset="90%", stop-color="#fff")
-        stop(offset="100%", stop-color="#eee")
+      stop(offset="0%" stop-color="#000" stop-opacity="0")
+      stop(offset="100%" stop-color="#000" stop-opacity="0.25")
 
-      linearGradient#shadow(x1="0", y1="-84", x2="0", y2="84",
-          gradientUnits="userSpaceOnUse")
-        stop(offset="0%" stop-color="#000" stop-opacity="0")
-        stop(offset="100%" stop-color="#000" stop-opacity="0.25")
+    mask(:id="`mask-${kid}-${rotation}`")
+      rect(x="-100", y="-100", width="200", height="200", fill="#fff")
 
-      mask(:id="`mask-${kid}-${rotation}`")
-        rect(x="-100", y="-100", width="200", height="200", fill="#fff")
+      g(:transform="`rotate(${rotation} 0 0)`")
+        line(x1="0", y1="65", x2="0", y2="100", stroke="#000",
+          stroke-width="12")
 
-        g(:transform="`rotate(${rotation} 0 0)`")
-          line(x1="0", y1="65", x2="0", y2="100", stroke="#000",
-            stroke-width="12")
+      text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}",
+        fill="#222") {{display}}
 
-        text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}",
-          fill="#222") {{display}}
+  g(:mask="`url(#mask-${kid}-${rotation}`")
+    circle.knob-body(r="84", fill="url(#radgrad)")
+    circle.knob-shadow(r="84", fill="url(#shadow)")
 
-    g(:mask="`url(#mask-${kid}-${rotation}`")
-      circle.knob-body(r="84", fill="url(#radgrad)")
-      circle.knob-shadow(r="84", fill="url(#shadow)")
+    polygon.knob-marker(v-if="isFinite(ui.marker)",
+      :transform="`rotate(${markerRotation} 0 0)`",
+      points="0,84 -15,60, 15,60", :style="markerStyle")
 
-      polygon.knob-marker(v-if="isFinite(ui.marker)",
-        :transform="`rotate(${markerRotation} 0 0)`",
-        points="0,84 -15,60, 15,60", :style="markerStyle")
+  circle.set-ring(r="92", :style="setRingStyle")
+  circle.value-ring(r="92", :style="valueRingStyle",
+    v-if="actualValue != undefined")
 
-    circle.set-ring(r="92", :style="setRingStyle")
-    circle.value-ring(r="92", :style="valueRingStyle",
-      v-if="actualValue != undefined")
-
-    g.modulation(v-if="this.modValue ?? 0")
-      g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
-        line(x1="0", y1="65", x2="0", y2="87")
-      circle.mod-ring(r="84", :style="modRingStyle")
+  g.modulation(v-if="this.modValue ?? 0")
+    g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
+      line(x1="0", y1="65", x2="0", y2="87")
+    circle.mod-ring(r="84", :style="modRingStyle")
 </template>
 
 
