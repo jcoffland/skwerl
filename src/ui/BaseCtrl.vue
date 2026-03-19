@@ -1,0 +1,344 @@
+<script>
+import Input   from '../components/Input.vue'
+import MsgType from '../engine/MsgType.js'
+
+
+const BaseCtrl = {
+  name: 'BaseCtrl',
+  components: {Input},
+
+
+  props: {
+    compID:  {type: String},
+    port:    {type: String},
+    config:  {type: Object,  default: {}},
+    ui:      {type: Object,  default: {}},
+  },
+
+
+  watch: {
+    'config.value'(value) {
+      this.value = value
+
+      if (this.midiMapping)
+        this.$nextTick(() => this.midiMapping.set(this.percent))
+    },
+  },
+
+
+  computed: {
+    min()       {return this.config.min  || 0},
+    max()       {return this.config.max  || 1},
+    step()      {return this.config.step || 0.000001},
+    percent()   {return this.getScaledValue(this.value)},
+    formatter() {return this.$fmts[this.ui.format || 'float']},
+    display()   {return this.formatter.format(this.value)},
+
+
+    _events() {
+      return {
+        pointerdown:   this.onPointerDown,
+        pointermove:   this.onPointerMove,
+        pointerup:     this.onPointerUp,
+        pointercancel: this.onPointerUp,
+      }
+    },
+
+
+    _editEvents() {
+      return {
+        //change:        this.onEditChange,
+        keyup:         this.onEditKeyUp,
+        click(e)       {e.stopPropagation()},
+        pointerdown(e) {e.stopPropagation()},
+      }
+    }
+  },
+
+
+  data() {
+    return {
+      value:       0,
+      actualValue: undefined,
+      dragging:    false,
+      startY:      0,
+      startP:      0,
+      sensitivity: 200,
+      lastClick:   0,
+      edit:        false,
+      editValue:   '',
+    }
+  },
+
+
+  mounted() {
+    this.value = this.clamp(this.config.value || 0)
+    if (this.config.midi) this.mapMIDI(this.config.midi)
+
+    this._edit   = this.$refs.tmpl.$refs.edit
+    this._editEl = this._edit.$el.parentElement
+    this._editEl.style.display = 'none'
+
+    this.addEvents(this.$el, this._events)
+    this.addEvents(this._edit.$el, this._editEvents)
+  },
+
+
+  beforeUnmount() {
+    this.onPointerUp()
+    this.endEdit()
+    this.removeEvents(this.$el, this._events)
+    this.removeEvents(this._edit.$el, this._editEvents)
+  },
+
+
+  methods: {
+    $super(method, ...args) {
+      return BaseCtrl.methods[method].call(this, ...args)
+    },
+
+
+    addEvents(target, events) {
+      Object.entries(events).forEach(([name, handler]) => {
+        target.addEventListener(name, handler)
+      })
+    },
+
+
+    removeEvents(target, events) {
+      Object.entries(events).forEach(([name, handler]) => {
+        target.removeEventListener(name, handler)
+      })
+    },
+
+
+    round(value) {
+      if (this.config.step == undefined) return value
+      return Math.round(value / this.step) * this.step
+    },
+
+
+    clamp(value) {
+      return this.round(Math.max(this.min, Math.min(this.max, value ?? 0)))
+    },
+
+
+    getScaledValue(value) {
+      value = Math.max(this.min, Math.min(this.max, value))
+
+      if (this.config.scale == 'log') {
+        const sMin = this.min + 1
+        const sMax = this.max + 1
+
+        return (Math.log2(value + 1) - Math.log2(sMin))
+          / Math.log2(sMax / sMin)
+      }
+
+      return (value - this.min) / (this.max - this.min)
+    },
+
+
+    getUnscaledValue(percent) {
+      let value
+
+      if (this.config.scale == 'log') {
+        const sMin = this.min + 1
+        const sMax = this.max + 1
+        const octaves = Math.log2(sMax / sMin)
+
+        value = (sMin * Math.pow(2, percent * octaves)) - 1
+
+      } else value = percent * (this.max - this.min) + this.min
+
+      return this.clamp(value)
+    },
+
+
+    sendMsg(index, value) {
+      this.$root.engine.sendMsg(MsgType.VALUE, index, value)
+    },
+
+
+    setValue(key, start, end) {
+      if (start == end) return
+      const data = {id: this.compID, port: this.port, key, start, end}
+      this.$root.command('set-value', data)
+    },
+
+
+    onValueMsg(msg)      {this.actualValue = msg.data},
+    sendValue(value)     {this.sendMsg(this.config._index, value)},
+    valueChange(...args) {this.setValue('value', ...args)},
+
+
+    onDblClick(e) {
+      if (e.altKey) this.unmapMIDI()
+      else if (!e.ctrlKey && !e.metaKey) {
+        const start = this.value
+        const end   = this.config.default || 0
+        if (start != end) this.valueChange(start, end)
+      }
+    },
+
+
+    onClick(e) {
+      if (!this.$el.contains(e.target)) {
+        e.preventDefault()
+        e.stopPropagation()
+        this.endEdit()
+      }
+    },
+
+
+    onPointerDown(e) {
+      e.preventDefault()
+      e.stopPropagation()
+
+      this.$el.setPointerCapture(e.pointerId)
+      if (e.buttons != 1 || e.button != 0 || this.edit) return
+
+      // Detect dblclick
+      const now  = new Date().getTime()
+      const last = this.lastClick
+      this.lastClick = now
+      if (now - last < 400) return this.onDblClick(e)
+
+      if (e.ctrlKey || e.metaKey) return this.startEdit()
+      if (e.altKey) return this.mapMIDI()
+
+      // Start drag
+      this.dragging = true
+      this.startY   = e.clientY
+      this.startP   = this.percent
+      this.startV   = this.value
+    },
+
+
+    onPointerMove(e) {
+      if (!this.dragging) return
+
+      const y     = e.clientY
+      let percent = this.startP + (this.startY - y) / this.sensitivity
+
+      percent = Math.max(0, Math.min(1, percent))
+      const newVal = this.getUnscaledValue(percent)
+
+      if (newVal != this.value) {
+        this.sendValue(this.value = newVal)
+        this.config.value = newVal
+      }
+    },
+
+
+    onPointerUp() {
+      if (!this.dragging) return
+      this.dragging = false
+      this.valueChange(this.startV, this.value)
+    },
+
+
+    onMIDIChangeTimeout() {
+      this.valueChange(this.midiStartValue, this.value)
+      this.midiTimer = undefined
+    },
+
+
+    onMIDIChange(value) {
+      if (this.midiTimer == undefined) this.midiStartValue = this.value
+
+      this.value = this.getUnscaledValue(value)
+      this.sendValue(this.value)
+
+      clearTimeout(this.midiTimer)
+      this.midiTimer = setTimeout(() => this.onMIDIChangeTimeout(), 1000)
+    },
+
+
+    unmapMIDI() {
+      if (!this.midiMapping) return
+      this.setValue('midi', this.midiMapping.state, undefined)
+      this.midiMapping.unmap()
+      this.midiMapping = undefined
+    },
+
+
+    mapMIDI(id) {
+      const mapping = this.$root.engine.mapMIDI(id, this.onMIDIChange)
+
+      if (mapping) {
+        mapping.set(this.percent)
+
+        if (this.midiMapping) this.midiMapping.unmap()
+        this.setValue('midi', this.midiMapping?.state, mapping.state)
+        this.midiMapping = mapping
+      }
+    },
+
+
+    startEdit() {
+      if (this.edit) return
+      this.editValue = this.display
+      this.edit      = true
+      this._editEl.style.display = 'grid'
+
+      this.$nextTick(() => this._edit.focus())
+      document.addEventListener('click', this.onClick)
+    },
+
+
+    endEdit() {
+      if (!this.edit) return
+      this.edit = false
+      this._editEl.style.display = 'none'
+      document.removeEventListener('click', this.onClick)
+    },
+
+
+    onEditChange(value) {
+      if (!this.edit) return
+      this.endEdit()
+      value = this.clamp(this.formatter.parse(value))
+      this.valueChange(this.value, value)
+    },
+
+
+    onEditKeyUp(e) {if (e.key == 'Escape') this.endEdit()},
+  }
+}
+
+export default BaseCtrl
+</script>
+
+
+<template lang="pug">
+.base-ctrl
+  | {{display}}
+
+  .base-ctrl-edit(v-if="edit")
+    Input(ref="edit", v-model="editValue", @change="onEditChange")
+</template>
+
+
+<style lang="stylus">
+.base-ctrl
+  display flex
+
+  .base-ctrl-edit
+    position absolute
+    z-index 1001
+    cursor auto
+    display none
+    place-items center
+    height 100%
+
+    .input
+      width 5em
+      height 2em
+
+  .base-ctrl-label
+    font-size 9pt
+    text-align center
+    white-space nowrap
+    margin-top -4px
+    text-transform capitalize
+</style>
