@@ -29,7 +29,12 @@ export default {
 
 
   methods: {
-    open(x, y) {
+    open(x, y, e) {
+      if (e) {
+        e.stopPropagation()
+        this.$el.setPointerCapture(e.pointerId)
+      }
+
       this.left = x
       this.top  = y
       this.show = true
@@ -62,7 +67,7 @@ export default {
 </script>
 
 <template lang="pug">
-ul.popup-menu(v-if="show", :style="style")
+ul.popup-menu(v-show="show", :style="style", @pointerdown.stop="")
   li.menu-title(v-if="label") {{label}}
 
   template(v-for="item in menu")

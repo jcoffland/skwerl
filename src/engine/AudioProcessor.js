@@ -24,6 +24,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       sigTop:    4,
       sigBottom: 4,
       midiCH:    0,
+      seed:      Math.random(),
       bps:       new Float32Array(_BLOCK_),
       bpm:       new Float32Array(_BLOCK_),
       bpmOut:    new Float32Array(_BLOCK_),

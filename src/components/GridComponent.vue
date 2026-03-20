@@ -82,13 +82,17 @@ export default {
     },
 
 
-    canResize()    {return this.comp.resize != undefined},
-    startResize(e) {this.$emit('start-resize', e, this.id)},
+    canResize() {return this.comp.resize != undefined},
+
+
+    startResize(e) {
+      if (e.buttons == 1) this.$emit('start-resize', e, this.id)
+    },
 
 
     onContextMenu(e) {
       const {x, y} = this.getRelativeCoords(e)
-      this.$refs.menu.open(x, y)
+      this.$refs.menu.open(x, y, e)
     },
 
 

@@ -266,9 +266,9 @@ export default {
 
 
     onComponentPointerDown(id, e) {
-      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
-
       if (e.buttons != 1) return
+
+      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
 
       if (e.ctrlKey || e.metaKey) {
         e.stopPropagation()
@@ -283,10 +283,10 @@ export default {
 
 
     onPointerDown(e) {
+      if (e.buttons != 1) return
+
       this.$refs.gridCanvas.setPointerCapture(e.pointerId)
       this.activePtrs.set(e.pointerId, e)
-
-      if (e.buttons != 1) return
 
       if (e.shiftKey) {
         this.panning = {x: e.clientX, y: e.clientY}
@@ -782,7 +782,7 @@ export default {
       GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
         :gridSize="gridSize", :getRelativeCoords="getRelativeCoords",
         :isSelected="selection.has(id)",
-        @pointerdown.stop="onComponentPointerDown(id, $event)",
+        @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
 
       GridComponent.component-preview(
