@@ -14,11 +14,14 @@ export default class VoiceSelect {
 
 
   process(inputs, outputs, ctx) {
-    const voice = inputs.voice[0] % ctx.voices
+    const voice = inputs.voice[0] % ctx.voices.length
 
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       for (let ch = 0; ch < _CHS_; ch++)
         if (vo == voice) outputs.audio[vo][ch].set(inputs.audio[vo][ch])
         else outputs.audio[vo][ch].set(0)
+    }
   }
 }

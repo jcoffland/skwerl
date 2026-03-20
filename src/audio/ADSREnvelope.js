@@ -7,11 +7,11 @@ const RELEASE = 4
 
 export default class ADSREnvelope {
   constructor(ctx) {
-    this.state  = new Array(ctx.voices)
-    this.voices = new Float32Array(ctx.voices * 2)
+    this.state  = new Array(ctx.voices.length)
+    this.voices = new Float32Array(ctx.voices.length * 2)
     this.bytes  = new Uint8Array(this.voices.buffer)
 
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++)
       this.state[vo] = {stage: IDLE, level: 0, lastGate: 0}
   }
 
@@ -103,9 +103,10 @@ export default class ADSREnvelope {
 
 
   update(config, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
-      this.voices[vo * 2 + 0] = this.state[vo].stage
-      this.voices[vo * 2 + 1] = this.state[vo].level
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      const active = ctx.voices[vo].active
+      this.voices[vo * 2 + 0] = active ? this.state[vo].stage : IDLE
+      this.voices[vo * 2 + 1] = active ? this.state[vo].level : 0
     }
 
     ctx.update(config.state.env._index, this.bytes)
@@ -113,7 +114,8 @@ export default class ADSREnvelope {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
       const state = this.state[vo]
 
       for (let i = 0; i < _BLOCK_; i++) {
@@ -163,6 +165,8 @@ export default class ADSREnvelope {
 
         outputs.env[vo][i] = state.level
       }
+
+      if (state.stage != IDLE) ctx.voices[vo].live = true
     }
   }
 }

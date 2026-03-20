@@ -73,6 +73,8 @@ export default class MultiDelay {
 
 
   reset() {
+    if (this.first) return
+
     for (let ch = 0; ch < _CHS_; ch++) {
       this.buf[ch].fill(0)
       this.fbkSums[ch] = 0

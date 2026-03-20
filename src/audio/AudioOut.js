@@ -15,12 +15,25 @@ export default class AudioOut {
   process(inputs, outputs, ctx) {
     const audio = inputs.audio
 
-    for (let vo = 0; vo < ctx.voices; vo++)
-      for (let ch = 0; ch < _CHS_; ch++)
-        for (let i = 0; i < _BLOCK_; i++)
-          ctx.outputs[0][ch][i] += audio[vo][ch][i]
+    let active = 0
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+      active++
 
-    const scale = 1 / Math.sqrt(ctx.voices)
+      let sum = 0
+      for (let ch = 0; ch < _CHS_; ch++)
+        for (let i = 0; i < _BLOCK_; i++) {
+          const s = audio[vo][ch][i]
+          ctx.outputs[0][ch][i] += s
+          sum += s * s * 0.707
+        }
+
+      // Keep voice alive if RMS output is high enough
+      const rms = Math.sqrt(sum / _BLOCK_)
+      if (1 / 60 < rms) ctx.voices[vo].live = true
+    }
+
+    const scale = 1 / Math.sqrt(ctx.voices.length)
     for (let ch = 0; ch < _CHS_; ch++)
       for (let i = 0; i < _BLOCK_; i++)
         ctx.outputs[0][ch][i] *= scale

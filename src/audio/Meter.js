@@ -1,6 +1,6 @@
 export default class Meter {
   constructor(ctx) {
-    this.levels = new Float32Array(ctx.voices * _CHS_)
+    this.levels = new Float32Array(ctx.voices.length * _CHS_)
     this.outbuf = new Uint8Array(this.levels.buffer)
   }
 
@@ -23,7 +23,11 @@ export default class Meter {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++)
+    this.levels.fill(0)
+
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       for (let ch = 0; ch < _CHS_; ch++) {
         const block = inputs.audio[vo][ch]
         outputs.audio[vo][ch].set(block)
@@ -32,8 +36,12 @@ export default class Meter {
         for (let i = 0; i < _BLOCK_; i++)
           sum += block[i] * block[i]
 
-        const rms = Math.sqrt(sum / _BLOCK_)
-        this.levels[vo * ctx.voices + ch] = rms
+        this.levels[ch] += Math.sqrt(sum / _BLOCK_)
       }
+    }
+
+    const scale = 1 / Math.sqrt(ctx.voices.length)
+    for (let ch = 0; ch < _CHS_; ch++)
+      this.levels[ch] *= scale
   }
 }

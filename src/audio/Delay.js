@@ -3,9 +3,9 @@ import MultiDelay from '../algo/MultiDelay.js'
 
 export default class Delay {
   constructor(ctx) {
-    this.mdelay = new Array(ctx.voices)
+    this.mdelay = new Array(ctx.voices.length)
 
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++)
       this.mdelay[vo] = new MultiDelay(8, ctx.rate, 1)
   }
 
@@ -116,7 +116,12 @@ export default class Delay {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) {
+        this.mdelay[vo].reset()
+        continue
+      }
+
       const dlyL = inputs.delayL[vo]
       const dlyR = inputs.delayR[vo]
       const fbk  = inputs.feedback[vo]

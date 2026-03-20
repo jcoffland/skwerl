@@ -10,11 +10,11 @@ const pWrap = p => p - Math.floor(p)
 
 export default class UniversalOscillator {
   constructor(ctx) {
-    this.phase    = new Float64Array(ctx.voices)  // Internal phase per voice
-    this.lastTrig = new Float32Array(ctx.voices)  // Previous trigger sample
-    this.lastSync = new Float64Array(ctx.voices)  // Previous global phase
+    this.phase    = new Float64Array(ctx.voices.length)  // Internal phase per voice
+    this.lastTrig = new Float32Array(ctx.voices.length)  // Previous trigger sample
+    this.lastSync = new Float64Array(ctx.voices.length)  // Previous global phase
 
-    this.smoothStereo = new Float64Array(ctx.voices) // Smoothed stereo offset
+    this.smoothStereo = new Float64Array(ctx.voices.length) // Smoothed stereo offset
 
     // Placeholder wavetable — populated externally
     this.wavetable = new Float32Array(WAVETABLE_SIZE)
@@ -236,7 +236,9 @@ export default class UniversalOscillator {
     this.currentPw      = inputs.pw[0]
     this.currentBlepOn  = 0 < inputs.smooth[0]
 
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       const freq     = inputs.freq[vo]
       const syncR    = inputs.sync[vo]
       const bp       = 0 < inputs.bipolar[vo]

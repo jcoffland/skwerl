@@ -77,8 +77,11 @@ export default class Math {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       for (let i = 0; i < _BLOCK_; i++)
         outputs.signal[vo][i] = this.op(inputs.x[vo][i], inputs.y[vo][i])
+    }
   }
 }

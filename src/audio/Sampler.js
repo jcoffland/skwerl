@@ -2,7 +2,7 @@ export default class Sampler {
   constructor(ctx, length = 1 << 22) {
     this.len     = length                        // buffer length
     this.mask    = length - 1
-    this.nVoices = ctx.voices
+    this.nVoices = ctx.voices.length
     this.overlap = 8                             // max grain overlap
     this.rate    = ctx.rate                      // sample rate
     this.vizRes  = 1024                          // viz resolution
@@ -477,7 +477,7 @@ export default class Sampler {
 
   process(inputs, outputs, ctx) {
     if (inputs.reset[0]) {
-      for (let vo = 0; vo < ctx.voices; vo++)
+      for (let vo = 0; vo < ctx.voices.length; vo++)
         for (let ch = 0; ch < _CHS_; ch++)
           outputs.audio[vo][ch].fill(0)
 
@@ -491,8 +491,8 @@ export default class Sampler {
 
     this.record(inputs)
 
-    for (let vo = 0; vo < ctx.voices; vo++) {
-      if (0 < vo) continue
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (0 < vo) continue // TODO Only voice 0
 
       const voice    = this.voices[vo]
       const outs     = outputs.audio[vo]

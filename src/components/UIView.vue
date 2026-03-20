@@ -11,6 +11,7 @@ import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import Envelope         from '../ui/Envelope.vue'
 import Ratio            from '../ui/Ratio.vue'
+import ValueDisplay     from '../ui/ValueDisplay.vue'
 
 
 export default {
@@ -18,7 +19,7 @@ export default {
   components: {
     Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, SelectCtrl,
-    SignalPlot, SpectrumAnalyzer, WaveformPlot,
+    SignalPlot, SpectrumAnalyzer, WaveformPlot, ValueDisplay,
     Envelope, Ratio
   },
 
@@ -47,6 +48,7 @@ export default {
         label:    'Label',
         envelope: 'Envelope',
         ratio:    'Ratio',
+        value:    'ValueDisplay',
       }
     }
   },

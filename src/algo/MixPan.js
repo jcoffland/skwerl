@@ -14,8 +14,8 @@ export default n => {
     constructor(ctx) {
       this.sinLUT = new LUT(x => Math.sin(x * Math.PI / 2))
       this.dbLUT  = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
-      this.pan    = new Float32Array(ctx.voices * INPUTS)
-      this.gain   = new Float32Array(ctx.voices * INPUTS)
+      this.pan    = new Float32Array(ctx.voices.length * INPUTS)
+      this.gain   = new Float32Array(ctx.voices.length * INPUTS)
       this.r      = Math.exp(-1 / (0.01 * ctx.rate)) // 10ms smoothing time
     }
 
@@ -79,7 +79,7 @@ export default n => {
       for (let i = 0; i < INPUTS; i++)
         if (1 < INPUTS && inputs[`solo${i}`][0]) isSolo = true
 
-      for (let vo = 0; vo < ctx.voices; vo++) {
+      for (let vo = 0; vo < ctx.voices.length; vo++) {
         const output = outputs.audio[vo]
 
         for (let ch = 0; ch < _CHS_; ch++)

@@ -28,17 +28,21 @@ export default class FFTAnalyzer {
 
 
   process(inputs, outputs, ctx) {
-    // Only look at the first voice
-    const audio = inputs.audio[0]
-
     this.buf.fill(0)
 
-    for (let ch = 0; ch < _CHS_; ch++)
-      for (let s = 0; s < _BLOCK_; s++)
-        this.buf[s] += audio[ch][s]
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
 
+      const audio = inputs.audio[vo]
+
+      for (let ch = 0; ch < _CHS_; ch++)
+        for (let s = 0; s < _BLOCK_; s++)
+          this.buf[s] += audio[ch][s]
+    }
+
+    const scale = 1 / Math.sqrt(_CHS_ * ctx.voices.length)
     for (let s = 0; s < _BLOCK_; s++)
-      this.buf[s] /= _CHS_
+      this.buf[s] *= scale
 
     this.fft.add(this.buf)
   }

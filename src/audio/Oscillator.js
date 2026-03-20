@@ -1,7 +1,7 @@
 export default class Oscillator {
   constructor(ctx) {
-    this.phase       = new Float32Array(ctx.voices)
-    this.lastGate    = new Float32Array(ctx.voices)
+    this.phase       = new Float32Array(ctx.voices.length)
+    this.lastGate    = new Float32Array(ctx.voices.length)
     this.lastType    = undefined
     this.lastBipolar = undefined
     this.signal      = new Float32Array(_BLOCK_)
@@ -85,7 +85,9 @@ export default class Oscillator {
     this.type    = inputs.type
     this.bipolar = inputs.bipolar[0]
 
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       for (let i = 0; i < inputs.freq[vo].length; i++) {
         // Reset phase on rising gate
         const gate = inputs.gate[vo][i]
@@ -97,11 +99,12 @@ export default class Oscillator {
 
         // Update phase
         this.phase[vo] += inputs.freq[vo][i] / ctx.rate
-        while (1 <= this.phase[vo]) this.phase[vo] -= 1
+        this.phase[vo] -= Math.floor(this.phase[vo])
 
         // Sample
         let sample = this.sample(inputs.type, phase)
         for (let out of outputs.audio[vo]) out[i] = sample
       }
+    }
   }
 }

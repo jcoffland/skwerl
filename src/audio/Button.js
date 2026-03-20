@@ -18,7 +18,8 @@ export default class Button {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++)
-      outputs.signal[vo].fill(inputs.button[vo])
+    for (let vo = 0; vo < ctx.voices.length; vo++)
+      if (ctx.voices[vo].active)
+        outputs.signal[vo].fill(inputs.button[vo])
   }
 }

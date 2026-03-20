@@ -15,14 +15,12 @@ const normalizePorts = ports => {
     }
 
     if (!cfg.type) cfg.type = 'signal'
-
-    if (!cfg.ui && cfg.type == 'enum') cfg.ui = 'select'
   }
 }
 
 
 const allocBuf = (type, ctx) => {
-  const {voices} = ctx
+  const voices = ctx.voices.length
 
   if (type == 'enum')   return
   if (type == 'scalar') return new Float32Array(voices)

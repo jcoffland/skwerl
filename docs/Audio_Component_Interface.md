@@ -34,7 +34,7 @@ The `ctx` object contains the following:
 ```js
 export default class ADSREnvelope {
   constructor(ctx) {
-    this.state  = new Array(ctx.voices)
+    this.state  = new Array(ctx.voices.length)
     this.visual = new Float32Array(1024)
     this.vbuf   = new Uint8Array(this.visual.buffer)
     ...
@@ -91,7 +91,7 @@ export default class ADSREnvelope {
 
     if (type != this.lastType) this.changed = true
 
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
       const state  = this.state[vo]
       const attack = Math.max(0.001, inputs.attack[vo])
       ...

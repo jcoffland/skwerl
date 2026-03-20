@@ -17,7 +17,9 @@ export default class Mixer {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       const output = outputs.audio[vo]
 
       for (let ch = 0; ch < _CHS_; ch++)

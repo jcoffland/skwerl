@@ -12,7 +12,8 @@ export default class BPMIn {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++)
-      outputs.bpm[vo].set(ctx.bpm[0])
+    for (let vo = 0; vo < ctx.voices.length; vo++)
+      if (ctx.voices[vo].active)
+        outputs.bpm[vo].set(ctx.bpm[0])
   }
 }

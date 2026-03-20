@@ -3,7 +3,11 @@ const icons = import.meta.glob('./icons/*.vue', {eager: true})
 
 const lucideIcons =
   'ArrowUp10 Volume Volume2 VolumeOff Mic Ban Merge Snowflake RotateCcw ' +
-  'Check ChevronLeft ChevronRight Search X'
+  'Check ChevronLeft ChevronRight Search X KeyboardMusic'
+
+const aliases = {
+  midi: 'KeyboardMusic'
+}
 
 
 export default app => {
@@ -14,4 +18,7 @@ export default app => {
     const name = path.split('/').pop().replace('.vue', '')
     app.component(name, icons[path].default)
   }
+
+  for (const [alias, name] of Object.entries(aliases))
+    app.component(`${alias}Icon`, app.component(`${name}Icon`))
 }

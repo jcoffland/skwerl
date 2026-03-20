@@ -3,8 +3,8 @@ import LinearScaler from './LinearScaler.js'
 
 
 export default class BufferEngine {
-  constructor(voices) {
-    this.voices = voices
+  constructor(ctx) {
+    this.voices = ctx.voices
     this.log    = new LogScaler
     this.lin    = new LinearScaler
   }
@@ -28,7 +28,9 @@ export default class BufferEngine {
 
 
   _isBadBuffer(cfg, buf) {
-    for (let vo = 0; vo < this.voices; vo++)
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+
       switch (cfg.type) {
       case 'enum': return typeof buf != 'string'
 
@@ -47,6 +49,7 @@ export default class BufferEngine {
 
       default: return true
       }
+    }
 
     return false
   }
@@ -111,7 +114,9 @@ export default class BufferEngine {
 
     if (cfg.type == 'enum') buf.value = val || cfg.choices[0]
     else
-      for (let vo = 0; vo < this.voices; vo++) {
+      for (let vo = 0; vo < this.voices.length; vo++) {
+        if (!this.voices[vo].active) continue
+
         if (cfg.type == 'audio')
           for (let ch = 0; ch < _CHS_; ch++)
             buf[vo][ch].fill(val)
@@ -149,11 +154,14 @@ export default class BufferEngine {
 
 
   _accAudio(dst, src, srcType) {
-    for (let vo = 0; vo < this.voices; vo++)
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+
       for (let ch = 0; ch < _CHS_; ch++)
         if      (srcType == 'scalar') dst[vo][ch].fill(src[vo])
         else if (srcType == 'signal') dst[vo][ch].set(src[vo])
         else                          dst[vo][ch].set(src[vo][ch])
+    }
   }
 
 
@@ -185,13 +193,16 @@ export default class BufferEngine {
 
 
   _accSignal(dst, src, srcType, cfg) {
-    for (let vo = 0; vo < this.voices; vo++)
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+
       if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
       else
         for (let i = 0; i < _BLOCK_; i++) {
           let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
           dst[vo][i] = this._scale(x, cfg)
         }
+    }
 
     if (cfg._subscribed) {
       let s = dst[0][0]
@@ -204,7 +215,9 @@ export default class BufferEngine {
 
 
   _accScalar(dst, src, srcType, cfg) {
-    for (let vo = 0; vo < this.voices; vo++) {
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+
       let x
       if      (srcType == 'audio')  x = src[vo][0][0]
       else if (srcType == 'signal') x = src[vo][0]

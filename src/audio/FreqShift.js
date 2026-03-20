@@ -19,7 +19,9 @@ export default class FreqShift {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
       const f = Math.pow(2, inputs.cents[vo] / 1200)
       for (let i = 0; i < outputs.freq[vo].length; i++)
         outputs.freq[vo][i] = inputs.freq[vo][i] * f

@@ -3,9 +3,9 @@ import BiquadFilter from '../algo/BiquadFilter.js'
 
 export default class Filter {
   constructor(ctx) {
-    this.filter = new Array(ctx.voices)
+    this.filter = new Array(ctx.voices.length)
 
-    for (let vo = 0; vo < ctx.voices; vo++)
+    for (let vo = 0; vo < ctx.voices.length; vo++)
       this.filter[vo] = new BiquadFilter(_CHS_)
   }
 
@@ -136,9 +136,10 @@ export default class Filter {
   process(inputs, outputs, ctx) {
     const [mode, poles] = this.parseType(inputs.type)
 
-    for (let vo = 0; vo < ctx.voices; vo++)
-      this.filter[vo].process(inputs.audio[vo], outputs.audio[vo], mode, poles,
-        inputs.freq[vo], inputs.res[vo], inputs.drive[vo], inputs.gain[vo],
-        ctx.rate)
+    for (let vo = 0; vo < ctx.voices.length; vo++)
+      if (ctx.voices[vo].active)
+        this.filter[vo].process(inputs.audio[vo], outputs.audio[vo], mode,
+          poles, inputs.freq[vo], inputs.res[vo], inputs.drive[vo],
+          inputs.gain[vo], ctx.rate)
   }
 }

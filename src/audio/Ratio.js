@@ -35,9 +35,10 @@ export default class Ratio {
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices; vo++) {
-      const scale = inputs.numer[vo] / inputs.denom[vo]
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
 
+      const scale = inputs.numer[vo] / inputs.denom[vo]
       for (let s = 0; s < _BLOCK_; s++)
         outputs.signal[vo][s] = inputs.signal[vo][s] * scale
     }

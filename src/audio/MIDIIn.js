@@ -1,89 +1,29 @@
 export default class MIDIIn {
-  constructor(ctx) {
-    this.ch     = 0
-    this.voices = new Array(ctx.voices)
-    this.count  = 0
-    this.notes  = {}
-
-    for (let vo = 0; vo < ctx.voices; vo++)
-      this.voices[vo] = {gate: 0, freq: 0, pulse: false}
-  }
-
-
   static get config() {
     return {
       name:    'MIDI In',
       cat:     'i/o',
       width:   1,
       height:  1,
-      inputs: {
-        channel: {
-          min:     0,
-          max:     255,
-          step:    1,
-          default: 0,
-        }
-      },
       outputs: {
-        freq: {type: 'scalar'},
         gate: {type: 'signal'},
+        freq: {type: 'scalar'},
+        note: {type: 'scalar'},
+        vel:  {type: 'scalar'},
       },
-      ui: [{input: 'channel', ui: 'knob', format: 'uint'}],
-    }
-  }
-
-
-  _nextVoice() {
-    let lruVoice
-    let minCount = Infinity
-
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      const voice = this.voices[vo]
-      if (!voice.gate) return voice
-      if (voice.count < minCount) {
-        minCount = voice.count
-        lruVoice = voice
-      }
-    }
-
-    return lruVoice
-  }
-
-
-  onMIDI(data, ctx) {
-    const {channel, note, velocity, isOn} = data
-
-    if (channel != this.ch) return
-
-    // Note off
-    if (!isOn && this.notes[note] != undefined) {
-      this.notes[note].gate = 0
-      delete this.notes[note]
-    }
-
-    // Note on
-    if (isOn && this.notes[note] == undefined) {
-      const voice = this.notes[note] = this._nextVoice()
-      voice.freq  = 440 * Math.pow(2, (note - 69) / 12)
-      voice.pulse = true
-      voice.gate  = 1
-      voice.count = this.count++
-
-      if (++this.voice == ctx.voices) this.voice = 0
+      ui: [{ui: 'icon', name: 'midi'}],
     }
   }
 
 
   process(inputs, outputs, ctx) {
-    this.ch = inputs.channel[0]
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      const voice = ctx.voices[vo]
 
-    for (let vo = 0; vo < ctx.voices; vo++) {
-      const voice = this.voices[vo]
+      outputs.gate[vo].set(voice.gate)
       outputs.freq[vo] = voice.freq
-      outputs.gate[vo].fill(voice.gate)
-
-      if (voice.pulse) outputs.gate[vo][0] = 0
-      voice.pulse = false
+      outputs.note[vo] = voice.note
+      outputs.vel[vo]  = voice.vel
     }
   }
 }

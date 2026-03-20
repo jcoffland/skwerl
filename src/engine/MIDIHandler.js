@@ -97,6 +97,7 @@ export default class MIDIHandler {
     const channel = status & 0x0f
     const id      = `${deviceId}-${channel}-${data1}`
 
+    // Control messages
     if (cmd === 0xb0 && data1 < 32) {
       if (this.detected.has(id)) {
         const mode = this.detected.get(id)
@@ -119,6 +120,7 @@ export default class MIDIHandler {
       }
     }
 
+    // Note messages
     if (cmd === 0x90 || cmd === 0x80) {
       const note     = data1
       const velocity = data2

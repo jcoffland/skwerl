@@ -3,6 +3,7 @@ import MsgIndexMap    from './MsgIndexMap.js'
 import MsgQueue       from './MsgQueue.js'
 import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
+import VoiceManager   from './VoiceManager.js'
 
 
 const MIN_BPM = 1
@@ -13,15 +14,16 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, voices = 4} = options.processorOptions
+    const {readBuf, writeBuf, nVoices = 4} = options.processorOptions
 
     this.ctx = {
       debug:     true,
-      voices,
+      nVoices,
       rate:      sampleRate,
       invRate:   1 / sampleRate,
       sigTop:    4,
       sigBottom: 4,
+      midiCH:    0,
       bps:       new Float32Array(_BLOCK_),
       bpm:       new Float32Array(_BLOCK_),
       bpmOut:    new Float32Array(_BLOCK_),
@@ -30,6 +32,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
     }
+
+    this.voiceMan = new VoiceManager(this.ctx)
 
     this.phase   = 0
     this.playing = false
@@ -67,7 +71,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     switch (type) {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
-    case 'midi': return this.graph.onMIDI(data, this.ctx)
+    case 'midi': return this.voiceMan.onMIDI(data, this.ctx)
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
       return this.graph.command(data.cmd, data.data)
@@ -137,6 +141,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     if (this.playing) {
       this.computeBlockCtx(inputs, outputs, this.ctx)
+      this.voiceMan.process(this.ctx)
       this.graph.process(this.ctx)
       this.computeStats(start, Date.now())
     }

@@ -264,7 +264,9 @@ export default class Oscilloscope {
 
 
   process(inputs, outputs, ctx) {
-    const vo        = inputs.voice[0] % ctx.voices
+    const vo = inputs.voice[0] % ctx.voices.length
+    if (!ctx.voices[vo].active) return
+
     const trigger   = inputs.trigger[vo]
     const ins       = [inputs.input0[vo][0], inputs.input1[vo][1],
       inputs.input2[vo][0], inputs.input3[vo][1]]
@@ -282,7 +284,7 @@ export default class Oscilloscope {
     // Compute rate ratio: how many input samples per
     // intermediate sample. intermediate buffer = 4 * OUT
     // samples spanning `time` seconds of input.
-    const inputSamples = time * ctx.rate
+    const inputSamples = time * ctx.rate || 1
     const ratio        = inputSamples / (OUT * 4)
     this.ratio         = ratio
     const holdSamples  = (hold * ctx.rate) | 0
