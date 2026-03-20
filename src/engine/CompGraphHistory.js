@@ -161,6 +161,12 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
+  clearHistory() {
+    this._undo.length = this._redo.length = 0
+    this.onHistoryChange()
+  }
+
+
   _getDesc(undo) {
     const stack = undo ? this._undo : this._redo
     if (!stack.length) return ''

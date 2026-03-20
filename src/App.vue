@@ -5,7 +5,6 @@ import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
-import MsgType          from './engine/MsgType.js'
 
 
 const deepRaw = o => {
@@ -270,6 +269,7 @@ export default {
     snap() {this.$refs.grid.snap()},
     undo() {this._graph.undo(this.command)},
     redo() {this._graph.redo(this.command)},
+    clearHistory() {this._graph.clearHistory()},
 
 
     action(action, data) {
@@ -281,6 +281,7 @@ export default {
       case 'open-settings': return this.openSettings()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
+      case 'clear-history': return this.clearHistory()
       case 'snap':          return this.snap()
       default: throw `Unknown action ${action}`
       }

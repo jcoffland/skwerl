@@ -23,6 +23,12 @@ const BaseCtrl = {
       if (this.midiMapping)
         this.$nextTick(() => this.midiMapping.set(this.percent))
     },
+
+
+    'config.midi'(id) {
+      if (id) this.mapMIDI(id)
+      else this.unmapMIDI()
+    },
   },
 
 
@@ -248,14 +254,16 @@ const BaseCtrl = {
     },
 
 
-    mapMIDI(id) {
-      const mapping = this.$root.engine.mapMIDI(id, this.onMIDIChange)
+    mapMIDI(state) {
+      if (state && this.midiMapping?.state?.id == state?.id) return
+      const mapping = this.$root.engine.mapMIDI(state, this.onMIDIChange)
 
       if (mapping) {
         mapping.set(this.percent)
 
         if (this.midiMapping) this.midiMapping.unmap()
-        this.setValue('midi', this.midiMapping?.state, mapping.state)
+        if (mapping.matches(this.config.midi))
+          this.setValue('midi', this.midiMapping?.state, mapping.state)
         this.midiMapping = mapping
       }
     },

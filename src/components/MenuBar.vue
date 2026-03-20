@@ -69,6 +69,13 @@ export default {
         .fa.fa-cog
         label Settings
 
+      .menu-divider
+
+      .menu-option(@click="$emit('action', 'clear-history')",
+        :inert="!global.undoState.canRedo && !global.undoState.canUndo")
+        .fa.fa-eraser
+        label Wipe history
+
   .audio-toggle(:title="`${global.active ? 'Stop' : 'Start'} Audio Engine`",
       @click="$emit('action', 'toggle-audio')")
     Toggle(:modelValue="global.active")
@@ -143,6 +150,7 @@ export default {
       min-width 180px
       box-shadow 0 4px 12px rgba(0, 0, 0, 0.5)
       z-index 1000
+      cursor default
 
       .menu-option
         display flex
@@ -150,12 +158,17 @@ export default {
         padding 8px 16px
         cursor pointer
         transition background 0.2s
+        align-items center
 
         &:hover
           background #666
 
+        &[inert]
+          opacity 0.5
+
         label
           flex 1
+          cursor inherit
 
         .hotkey
           font-size 80%

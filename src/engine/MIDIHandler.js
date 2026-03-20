@@ -1,3 +1,41 @@
+class MIDIMapping {
+  constructor(id, mode, cb, handler) {
+    this.id      = id
+    this.mode    = mode
+    this.cb      = cb
+    this.handler = handler
+    this.value   = 0
+    this.sens    = 0.0025
+  }
+
+
+  get state() {return {id: this.id, mode: this.mode, sens: this.sens}}
+
+
+  update(data) {
+    let delta
+    let value = this.value
+
+    switch (this.mode) {
+    case 'rel1': delta = data - 64;                       break
+    case 'rel2': delta = 64 < data ? data - 128 : data;   break
+    case 'rel3': delta = data < 64 ? data : -(data - 64); break
+    case 'abs':  value = data / 127;                 break
+    }
+
+    if (delta) value = Math.max(0, Math.min(1, value + delta * this.sens))
+
+    if (value !== this.value) this.cb(this.value = value)
+  }
+
+
+  set(value) {this.value = value}
+  unmap() {this.handler.unmap(this.id, this.cb)}
+  matches(state) {return JSON.stringify(this.state) == JSON.stringify(state)}
+  equal(o) {return this.matches(o.state)}
+}
+
+
 export default class MIDIHandler {
   constructor() {
     this.midi      = null
@@ -61,33 +99,22 @@ export default class MIDIHandler {
 
     if (cmd === 0xb0 && data1 < 32) {
       if (this.detected.has(id)) {
-        const ctrl = this.detected.get(id)
-        let delta  = 0
-        const sens = 0.0025
-
-        switch (ctrl.mode) {
-        case 'rel1': delta = data2 - 64;                         break
-        case 'rel2': delta = 64 < data2 ? data2 - 128 : data2;   break
-        case 'rel3': delta = data2 < 64 ? data2 : -(data2 - 64); break
-        case 'abs':  ctrl.value = data2 / 127;                   break
-        }
-
-        if (delta)
-          ctrl.value = Math.max(0, Math.min(1, ctrl.value + delta * sens))
+        const mode = this.detected.get(id)
+        this.lastMoved = {id, mode}
 
         // Notify global and targeted subscribers
-        this.listeners.control.forEach(cb => cb(id, ctrl.value))
+        this.listeners.control.forEach(cb => cb(id, mode, data1, data2))
         if (this.mapped.has(id))
-          this.mapped.get(id).forEach(cb => cb(ctrl.value))
+          this.mapped.get(id).forEach(mapping => mapping.update(data2))
 
       } else {
         if (this.active.id !== id) this.active = {id, vals: []}
 
         this.active.vals.push(data2)
         if (this.active.vals.length === 3) {
-          this.lastMoved = id
           const mode     = this.detect(this.active.vals)
-          this.detected.set(id, {mode, value: 0})
+          this.lastMoved = {id, mode}
+          this.detected.set(id, mode)
         }
       }
     }
@@ -111,20 +138,17 @@ export default class MIDIHandler {
 
 
   map(state, callback) {
-    const id = state?.id ?? this.lastMoved
-    if (!id) return
+    let {id, mode} = state ?? this.lastMoved ?? {}
+    if (typeof id != 'string' || typeof mode != 'string') return
 
-    if (!this.mapped.has(id)) this.mapped.set(id, new Set())
-    this.mapped.get(id).add(callback)
+    const mapping = new MIDIMapping(id, mode, callback, this)
 
-    if (state) this.detected.set(id, {mode: state.mode, value: 0})
-    const ctrl = this.detected.get(id)
+    if (!this.mapped.has(id)) this.mapped.set(id, new Map())
+    this.mapped.get(id).set(callback, mapping)
 
-    return {
-      state: {id, mode: ctrl.mode},
-      set: value => ctrl.value = value,
-      unmap: () => this.unmap(id, callback)
-    }
+    if (!this.detected.has(id)) this.detected.set(id, mode)
+
+    return mapping
   }
 
 

@@ -4,6 +4,13 @@
 * Better voice handling
 - Kill function resets all components
 - WASM
+- Voice lifetime tracking
+
+# Settings dialog
+* Project name
+* MIDI in/out
+* MIDI knob mode override
+* Audio in/out
 
 # UI
 - Compound components
@@ -14,12 +21,6 @@
 - Wavetable
 * Prevent Select and comp popups from going off screen
 * About dialog
-
-# Settings dialog
-* Project name
-* MIDI in/out
-* MIDI knob mode override
-* Audio in/out
 
 # Audio Components
 - Comment box
