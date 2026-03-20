@@ -1,18 +1,21 @@
 <script>
+import Select from '../components/Select.vue'
+
+
 export default {
   name: 'SelectCtrl',
+  components: {Select},
 
 
   props: {
     compID: {type: String},
     port:   {type: String},
-    config: {type: Object,  default: {}},
+    config: {type: Object, default: {}},
+    ui:     {type: Object, default: {}},
   },
 
 
-  data() {
-    return {value: this.defaultChoice}
-  },
+  data() {return {value: ''}},
 
 
   watch: {
@@ -21,7 +24,8 @@ export default {
 
 
   computed: {
-    defaultChoice() {return this.config?.choices?.[0]}
+    choices()       {return this.config.choices ?? []},
+    defaultChoice() {return this.choices[0]}
   },
 
 
@@ -31,26 +35,22 @@ export default {
 
 
   methods: {
-    onChange(e) {
-      const start = this.config.value
-      const end   = e.target.value
-      const data  = {id: this.compID, port: this.port, start, end}
-      this.$root.command('set-value', data)
+    onChange(value) {
+      const start = this.value
+      const end   = value
+
+      if (start != end) {
+        const data = {id: this.compID, port: this.port, start, end}
+        this.$root.command('set-value', data)
+      }
     }
   }
 }
 </script>
 
-
 <template lang="pug">
-.select-ctrl
-  select(@change="onChange", @pointerdown.stop)
-    option(v-for="(choice, index) in config.choices", :value="choice",
-      :selected="choice == config.value") {{choice}}
+Select(:modelValue="value", :choices="choices", @change="onChange")
 </template>
 
-
 <style lang="stylus" scoped>
-.select-ctrl
-  visibility visible
 </style>

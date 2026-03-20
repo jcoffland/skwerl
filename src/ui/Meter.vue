@@ -65,6 +65,8 @@ export default {
   display flex
   height 100%
   min-height 0
+  gap 1px
+  background #000
 
   .level-meter
     flex 1

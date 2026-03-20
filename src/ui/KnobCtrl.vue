@@ -12,6 +12,7 @@ export default {
 
   data() {
     return {
+      klass:    'knob-ctrl',
       kid:      knobID++,
       modValue: undefined,
       mod:      false,
@@ -185,7 +186,7 @@ svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
 
 
 <style lang="stylus" scoped>
-.knob-container
+.knob-ctrl
   display flex
   flex-direction column
   align-items center

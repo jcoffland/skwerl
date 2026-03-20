@@ -58,7 +58,8 @@ export default {
 
   ul.menu(v-if="isOpen")
     li.item(v-for="choice in choices", :key="choice",
-      :class="{selected: choice == modelValue}", @click="onChange(choice)")
+        :class="{selected: choice == modelValue}",
+        @pointerdown.stop="onChange(choice)")
       | {{getLabel(choice)}}
 </template>
 
@@ -69,6 +70,7 @@ $text   = #e0e0e0
 .select
   position relative
   user-select none
+  pointer-events auto
 
   &[inert] .control
     opacity 0.4

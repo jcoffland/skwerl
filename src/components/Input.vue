@@ -74,7 +74,7 @@ input.input(:value="value", @change="onChange", @input="onInput",
 
 <style lang="stylus" scoped>
 .input
-  background #111
+  background #141414
   color #5ccacb
   border 1px solid rgba(#000, 0)
   outline none

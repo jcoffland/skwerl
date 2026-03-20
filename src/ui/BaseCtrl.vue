@@ -38,6 +38,7 @@ const BaseCtrl = {
 
   data() {
     return {
+      klass:       '',
       value:       0,
       actualValue: undefined,
       dragging:    false,
@@ -291,7 +292,7 @@ export default BaseCtrl
 
 
 <template lang="pug">
-.base-ctrl.knob-container(@pointerdown="onPointerDown",
+.base-ctrl(:class="klass", @pointerdown="onPointerDown",
   @pointermove="onPointerMove", @pointerup="onPointerUp",
   @pointercancel="onPointerUp")
 
@@ -307,7 +308,9 @@ export default BaseCtrl
 
 <style lang="stylus">
 .base-ctrl
+  flex 1
   display flex
+  position relative
 
   .base-ctrl-edit
     position absolute
@@ -320,6 +323,8 @@ export default BaseCtrl
     .input
       width 5em
       height 2em
+      border-radius 3px
+      box-shadow 0 4px 8px rgba(#000, 0.6)
 
   .base-ctrl-label
     font-size 9pt

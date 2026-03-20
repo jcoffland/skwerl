@@ -1,22 +1,25 @@
 <script>
 import Icon             from '../ui/Icon.vue'
+import Label            from '../ui/Label.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
+import NumberCtrl       from '../ui/NumberCtrl.vue'
 import Meter            from '../ui/Meter.vue'
-import BetterSelect     from '../ui/BetterSelect.vue'
+import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import Envelope         from '../ui/Envelope.vue'
+import Ratio            from '../ui/Ratio.vue'
 
 
 export default {
   name: 'UIView',
   components: {
-    Icon,
-    KnobCtrl, ButtonCtrl,  Meter, BetterSelect,
+    Icon, Label,
+    KnobCtrl, ButtonCtrl, NumberCtrl, Meter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot,
-    Envelope
+    Envelope, Ratio
   },
 
 
@@ -36,11 +39,14 @@ export default {
         fft:      'SpectrumAnalyzer',
         waveform: 'WaveformPlot',
         knob:     'KnobCtrl',
+        number:   'NumberCtrl',
         button:   'ButtonCtrl',
-        select:   'BetterSelect',
+        select:   'SelectCtrl',
         meter:    'Meter',
         icon:     'Icon',
+        label:    'Label',
         envelope: 'Envelope',
+        ratio:    'Ratio',
       }
     }
   },

@@ -57,7 +57,7 @@ export default class FreqSelect {
 
 
   process(inputs, outputs, ctx) {
-    const hz = this.getHz(inputs.mode, ctx.bpm, ctx.sigTop)
+    const hz = this.getHz(inputs.mode, ctx.bpm[0], ctx.sigTop)
 
     for (let vo = 0; vo < ctx.voices; vo++)
       for (let i = 0; i < _BLOCK_; i++)
