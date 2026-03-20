@@ -1,14 +1,18 @@
 export default class Noise {
   constructor(ctx) {
-    this.seeds = new Uint32Array(ctx.voices.length * 2)
-
+    this.seeds = new Uint32Array(ctx.voices.length * _CHS_)
     for (let i = 0; i < this.seeds.length; i++)
       this.seeds[i] = (ctx.seed + i) >>> 0
 
-    // Pink noise state: 7-tiered poles for Voss-McCartney approximation
-    // Stored as [voice][channel][pole]
-    this.pinkState = Array.from({length: ctx.voices.length},
-      () => [new Float32Array(7), new Float32Array(7)])
+    // Pink noise 7-tiered poles for Voss-McCartney approximation
+    this.pinkState = []
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      const chs = []
+      this.pinkState.push(chs)
+
+      for (let ch = 0; ch < _CHS_; ch++)
+        chs.push(new Float32Array(7))
+    }
   }
 
 
@@ -50,9 +54,9 @@ export default class Noise {
   }
 
 
-  // Polynomial PRNG (LCG)
   _step(vo, ch) {
-    const idx = vo * 2 + ch
+    // Polynomial PRNG (LCG)
+    const idx = vo * _CHS_ + ch
     this.seeds[idx] = (this.seeds[idx] * 1664525 + 1013904223) >>> 0
     return (this.seeds[idx] / 0xFFFFFFFF) * 2 - 1
   }
@@ -80,22 +84,19 @@ export default class Noise {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const outL = outputs.audio[vo][0]
-      const outR = outputs.audio[vo][1]
+      const audio = outputs.audio[vo]
 
-      for (let i = 0; i < outL.length; i++) {
-        let whiteL = this._step(vo, 0)
-        let whiteR = stereo ? this._step(vo, 1) : whiteL
+      // White noise
+      for (let s = 0; s < _BLOCK_; s++)
+        for (let ch = 0; ch < _CHS_; ch++)
+          if (!stereo && (ch & 1)) audio[ch][s] = audio[ch & ~1][s]
+          else audio[ch][s] = this._step(vo, ch)
 
-        if (isPink) {
-          outL[i] = this._pink(whiteL, this.pinkState[vo][0])
-          outR[i] = this._pink(whiteR, this.pinkState[vo][1])
-
-        } else {
-          outL[i] = whiteL
-          outR[i] = whiteR
-        }
-      }
+      // Pink noise
+      if (isPink)
+        for (let ch = 0; ch < _CHS_; ch++)
+          for (let s = 0; s < _BLOCK_; s++)
+            audio[ch][s] = this._pink(audio[ch][s], this.pinkState[vo][ch])
     }
   }
 }
