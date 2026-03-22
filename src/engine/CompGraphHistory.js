@@ -30,12 +30,7 @@ export default class CompGraphHistory extends ComponentGraph {
 
     // Limit size
     if (600 < stack.length) stack.splice(0, 100)
-
-    this.onHistoryChange()
   }
-
-
-  onHistoryChange() {}
 
 
   set history(hist) {
@@ -48,8 +43,6 @@ export default class CompGraphHistory extends ComponentGraph {
 
 
   onCommand(cmd, data) {
-    super.onCommand(cmd, data)
-
     switch (cmd) {
     case 'begin-load':  this._inLoad = true;       break
     case 'end-load':    this._inLoad = false;      break
@@ -67,6 +60,8 @@ export default class CompGraphHistory extends ComponentGraph {
       this._push('begin-block', this._blockDesc.pop())
       break
     }
+
+    super.onCommand(cmd, data)
   }
 
 
@@ -161,10 +156,7 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
-  clearHistory() {
-    this._undo.length = this._redo.length = 0
-    this.onHistoryChange()
-  }
+  clearHistory() {this._undo.length = this._redo.length = 0}
 
 
   _getDesc(undo) {

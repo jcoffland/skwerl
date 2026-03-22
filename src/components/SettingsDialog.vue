@@ -5,6 +5,7 @@ export default {
 
   data() {
     return {
+      config:   {audio: {}, midi: {}},
       settings: {audio: {}, midi: {}},
       resolve:  null
     }
@@ -13,20 +14,22 @@ export default {
 
   computed: {
     audioEnabled() {
-      return this.$root.audio?.inputs?.length ||
-        this.$root.audio?.outputs?.length
+      return this.config.audio?.inputs?.length ||
+        this.config.audio?.outputs?.length
     },
 
 
     midiEnabled() {
-      return this.$root.midi?.inputs?.length ||
-        this.$root.midi?.outputs?.length
+      return this.config.midi?.inputs?.length ||
+        this.config.midi?.outputs?.length
     }
   },
 
 
   methods: {
-    open(settings) {
+    open(settings, config) {
+      console.log(config)
+      this.config   = config
       this.settings = {...settings}
       this.$refs.dialog.showModal()
       return new Promise((resolve) => {this.resolve = resolve})
@@ -80,20 +83,20 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
         label Input Device
 
         select(v-model="settings.audio.input")
-          option(v-if="!$root.audio?.inputs?.length", disabled)
+          option(v-if="!config.audio?.inputs?.length", disabled)
             | No audio inputs found
 
-          option(v-for="input in ($root.audio?.inputs ?? [])",
+          option(v-for="input in (config.audio?.inputs ?? [])",
             :key="input.deviceId", :value="input.deviceId") {{input.label}}
 
       .setting-subgroup
         label Output Device
 
         select(v-model="settings.audio.output")
-          option(v-if="!$root.audio?.outputs?.length", disabled)
+          option(v-if="!config.audio?.outputs?.length", disabled)
             | No audio outputs found
 
-          option(v-for="output in ($root.audio?.outputs ?? [])",
+          option(v-for="output in (config.audio?.outputs ?? [])",
             :key="output.deviceId", :value="output.deviceId") {{output.label}}
 
     .setting-group(:inert="!midiEnabled")
@@ -105,21 +108,21 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
         label Input
 
         select(v-model="settings.midi.input")
-          option(v-if="!$root.midi?.inputs?.length", disabled)
+          option(v-if="!config.midi?.inputs?.length", disabled)
             | No MIDI inputs found
 
-          option(v-for="device in ($root.midi?.inputs ?? [])",
-            :key="device.id", :value="device.id") {{device.name}}
+          option(v-for="device in (config.midi?.inputs ?? [])",
+            :key="device.deviceId", :value="device.deviceId") {{device.name}}
 
       .setting-subgroup
         label Output
 
         select(v-model="settings.midi.output")
-          option(v-if="!$root.midi?.outputs?.length", disabled)
+          option(v-if="!config.midi?.outputs?.length", disabled)
             | No MIDI outputs found
 
-          option(v-for="device in ($root.midi?.outputs ?? [])",
-            :key="device.id", :value="device.id") {{device.name}}
+          option(v-for="device in (config.midi?.outputs ?? [])",
+            :key="device.deviceId", :value="device.deviceId") {{device.name}}
 
   .settings-footer
     button.cancel-button(@click="close(false)")

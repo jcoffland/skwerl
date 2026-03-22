@@ -37,12 +37,10 @@ export default {
     return {
       engine:    null,
       active:    false,
-      modified:  false, // TODO
+      modified:  false,
       undoState: {canUndo: false, canRedo: false},
       bpm:       120,
       timeSig:   '4/4',
-      audio:     {inputs: [], outputs: []},
-      midi:      {inputs: [], outputs: []},
 
       statusMessage:  'Ready',
       componentTypes: [],
@@ -52,7 +50,7 @@ export default {
       settings: {
         project: 'unnamed',
         author:  '',
-        audio:   {input: '', output: ''},
+        audio:   {input: 'Default', output: 'Default'},
         midi:    {input: '', output: ''},
       },
     }
@@ -74,7 +72,6 @@ export default {
     async init() {
       this._graph = new CompGraphHistory(this.graph)
       this._graph.addListener(this.onGraphCommand)
-      this._graph.onHistoryChange = this.onGraphHistoryChange
 
       this.engine = new AudioEngine()
       this.componentTypes = this.engine.components
@@ -92,20 +89,25 @@ export default {
       switch (cmd) {
       case 'end-load':
         this.$nextTick(() => this.action('snap'))
-        this.storeProject()
-        this.modified = false
+
+        if (this.restoring) this.restoring = false
+        else this.storeProject()
         break
 
       case 'reset': case 'load': break
-      default: this.modified = true; break
+
+      default:
+        if (!this._graph._inLoad) {
+          this.undoState = this._graph.undoState
+          this.modified = true
+          this.storeProject()
+        }
+        break
       }
     },
 
 
-    onGraphHistoryChange() {
-      this.undoState = this._graph.undoState
-      this.storeProject()
-    },
+    onGraphHistoryChange() {},
 
 
     onEngineCommand(cmd, data) {
@@ -139,6 +141,7 @@ export default {
         !confirm('Create new project? Unsaved changes will be lost.')) return
 
       this.settings.project = 'unnamed'
+      this.modified = false
       this.loadProject({components: {}, connections: []})
       this.message('New project created')
     },
@@ -147,7 +150,7 @@ export default {
     openProject() {
       const input  = document.createElement('input')
       input.type   = 'file'
-      input.accept = '.json,.skwerl'
+      input.accept = '.skwerl'
 
       input.onchange = (e) => {
         const file = e.target.files[0]
@@ -160,6 +163,7 @@ export default {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
               this.settings.project = removeExt(file.name)
+              this.modified = false
               this.message(`Opened ${file.name}`)
 
             } catch (err) {
@@ -189,7 +193,8 @@ export default {
       if (!data) return
 
       data = JSON.parse(data)
-      this.modified = data.modified
+      this.modified  = data.modified
+      this.restoring = true
       this.loadProject(data.project)
     },
 
@@ -205,6 +210,9 @@ export default {
       a.download = filename
       a.click()
       URL.revokeObjectURL(url)
+
+      this.modified = false
+      this.storeProject() // Save modified state
 
       this.message('Project saved')
     },
@@ -223,7 +231,12 @@ export default {
 
 
     async openSettings() {
-      const settings = await this.$refs.settingsDialog.open(this.settings)
+      const config   = {
+        audio: this.engine.audioHandler.devices,
+        midi:  this.engine.midiHandler.devices,
+      }
+      const dialog   = this.$refs.settingsDialog
+      const settings = await dialog.open(this.settings, config)
 
       if (settings) {
         this.settings = settings
@@ -269,7 +282,13 @@ export default {
     snap() {this.$refs.grid.snap()},
     undo() {this._graph.undo(this.command)},
     redo() {this._graph.redo(this.command)},
-    clearHistory() {this._graph.clearHistory()},
+
+
+    clearHistory() {
+      this._graph.clearHistory()
+      this.undoState = this._graph.undoState
+      this.storeProject()
+    },
 
 
     action(action) {

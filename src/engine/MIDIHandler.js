@@ -59,6 +59,14 @@ export default class MIDIHandler {
   }
 
 
+  get devices() {
+    return {
+      inputs:  [...this.inputs.values()],
+      outputs: [...this.outputs.values()],
+    }
+  }
+
+
   scan() {
     // TODO This mapping could fail if two MIDI devices have the same `id`
     for (const input of this.midi.inputs.values()) {

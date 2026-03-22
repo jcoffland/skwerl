@@ -5,16 +5,18 @@ import RingBuffer        from './RingBuffer.js'
 import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
+import AudioHandler      from './AudioHandler.js'
 
 
 export default class AudioEngine {
   constructor() {
-    this.ctx         = null
-    this.node        = null
-    this.initialized = false
-    this.msgs        = {}
-    this.components  = []
-    this.midiHandler = new MIDIHandler
+    this.ctx          = null
+    this.node         = null
+    this.initialized  = false
+    this.msgs         = {}
+    this.components   = []
+    this.midiHandler  = new MIDIHandler
+    this.audioHandler = new AudioHandler
 
     // Load component types
     for (const type of Object.keys(ComponentRegistry))
@@ -46,16 +48,17 @@ export default class AudioEngine {
     this.node.connect(this.ctx.destination)
     this.node.port.onmessage = e => this.onPortMessage(e)
 
-    // Get mic access and connect
+    // Get audio access and connect
+    await this.audioHandler.init()
     try {
-      const micStr = await navigator.mediaDevices.getUserMedia({audio: true})
-      this.micSrc = this.ctx.createMediaStreamSource(micStr)
-      this.micSrc.connect(this.node)
+      const stream = await navigator.mediaDevices.getUserMedia({audio: true})
+      this.audioIn = this.ctx.createMediaStreamSource(stream)
+      this.audioIn.connect(this.node)
 
-    } catch (e) {console.log('Could not access mic input', e)}
+    } catch (e) {console.log('Could not access audio input', e)}
 
     // Get MIDI access
-    this.midiHandler.init()
+    await this.midiHandler.init()
     this.midiHandler.on('note', data => this.post('midi', data))
 
     // Start message queue
