@@ -47,6 +47,9 @@ export default class Oscilloscope {
     this.IBUF         = IBUF
     this.IMASK        = IBUF - 1
 
+    this.trigger      = new Float32Array(_BLOCK_)
+    this.signals      = ctx.util.arrayOfF32Array(CH, _BLOCK_)
+
     // Intermediate circular buffer: CH channels interleaved
     this.ibuf         = new Float32Array(IBUF * CH)
     this.iwr          = 0          // intermediate write position
@@ -134,12 +137,11 @@ export default class Oscilloscope {
           max:     1,
           default: 0,
         },
-        voice: {
+        sum: {
           min:     0,
-          max:     32,
-          step:    1,
+          max:     1,
           default: 0,
-        }
+        },
       },
 
       state: {waveform: {channels: 4}},
@@ -152,41 +154,41 @@ export default class Oscilloscope {
             {input: 'level',   vertical: false},
             {input: 'pretrig', vertical: true},
           ],
-          x: 0,  y: 0, h: 0, w: -1
+          x: 0,  y: 0, h: 0, w: -0.7
         },
         {
           input:  'trigtype',
           ui:     'select',
-          x: -1, y: 0, h: 0.25
+          x: -0.9, y: 0, h: 0.25, w: 0.75,
         },
         {
           input:  'time',
           ui:     'knob',
           format: 'duration',
-          x: -1, y: 0.15,
+          x: -0.9, y: 0.3, h: 0.75, w: 0.75,
         },
         {
           input:  'hold',
           ui:     'knob',
           format: 'duration',
-          x: -1, y: 0.9,
+          x: -0.9, y: 1.05, h: 0.75, w: 0.75,
         },
         {
           input:  'level',
           ui:     'knob',
-          x: -1, y: 1.65
+          x: -0.9, y: 1.8, h: 0.75, w: 0.75,
         },
         {
           input:  'pretrig',
           ui:     'knob',
           format: 'percent',
-          x: -1, y: 2.4,
+          x: -0.9, y: 2.55, h: 0.75, w: 0.75,
         },
         {
-          input:  'voice',
-          ui:     'knob',
-          format: 'uint',
-          x: -1, y: 3.15,
+          input:  'sum',
+          ui:     'button',
+          icon:   'sum',
+          x: -0.9, y: 3.25, h: 0.75, w: 0.75,
         },
       ]
     }
@@ -264,22 +266,39 @@ export default class Oscilloscope {
 
 
   process(inputs, outputs, ctx) {
-    const vo = inputs.voice[0] % ctx.voices.length
-    if (!ctx.voices[vo].active) return
-
-    const trigger   = inputs.trigger[vo]
-    const ins       = [inputs.input0[vo][0], inputs.input1[vo][1],
-      inputs.input2[vo][0], inputs.input3[vo][1]]
     const trigtype  = inputs.trigtype
-    const level     = inputs.level[vo]
-    const time      = inputs.time[vo]
-    const hold      = inputs.hold[vo]
-    const pretrig   = inputs.pretrig[vo]
+    const level     = inputs.level[0]
+    const time      = inputs.time[0]
+    const hold      = inputs.hold[0]
+    const pretrig   = inputs.pretrig[0]
 
     const CH        = this.CH
     const OUT       = this.OUT
     const IMASK     = this.IMASK
     const ibuf      = this.ibuf
+
+    const trigger   = this.trigger
+    const signals   = this.signals
+
+    // Either sum active voices or choose most recent voice
+    const sumVoices = inputs.sum[0]
+    if (sumVoices) ctx.util.sumSignals(trigger, inputs.trigger, false)
+    else trigger.set(inputs.trigger[ctx.lastVoice])
+
+    for (let i = 0; i < CH; i++) {
+      const input = inputs[`input${i}`]
+
+      if (sumVoices) {
+        for (let vo = 0; vo < ctx.voices.length; vo++) {
+          if (!vo) signals[i].fill(0)
+
+          if (ctx.voices[vo].active)
+            for (let s = 0; s < _BLOCK_; s++)
+              signals[i][s] += input[vo][i & 1][s]
+        }
+
+      } else signals[i].set(input[ctx.lastVoice][i & 1])
+    }
 
     // Compute rate ratio: how many input samples per
     // intermediate sample. intermediate buffer = 4 * OUT
@@ -295,7 +314,7 @@ export default class Oscilloscope {
       if (1 <= ratio) { // Downsample: many inputs per intermediate sample
         // Find peak samples
         for (let ch = 0; ch < CH; ch++) {
-          const s   = ins[ch][i]
+          const s   = signals[ch][i]
           const abs = s < 0 ? -s : s
 
           if (this.peakAbs[ch] < abs) {
@@ -329,7 +348,7 @@ export default class Oscilloscope {
           const off = (this.iwr & IMASK) * CH
 
           for (let ch = 0; ch < CH; ch++) {
-            const cur  = ins[ch][i]
+            const cur  = signals[ch][i]
             const prev = this.prevIn[ch]
             ibuf[off + ch] = prev + (cur - prev) * this.acc
           }
@@ -343,7 +362,7 @@ export default class Oscilloscope {
         this.acc--
 
         for (let ch = 0; ch < CH; ch++)
-          this.prevIn[ch] = ins[ch][i]
+          this.prevIn[ch] = signals[ch][i]
       }
 
       if (this.hold) this.hold--

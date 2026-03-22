@@ -28,6 +28,7 @@ export default class VoiceManager {
       this.voices.push(new Voice)
 
     this.voices[0].keep = true
+    ctx.lastVoice = 0
   }
 
 
@@ -66,15 +67,16 @@ export default class VoiceManager {
 
     // Note on
     if (isOn && this.notes[note] == undefined) {
-      const vo     = this._nextVoice()
-      const voice  = this.notes[note] = this.voices[vo]
-      voice.note   = note
-      voice.vel    = velocity
-      voice.freq   = this.noteToFreq(note)
-      voice.on     = true
-      voice.state  = NEW
-      voice.live   = true
-      voice.count  = this.count++
+      const vo      = this._nextVoice()
+      ctx.lastVoice = vo
+      const voice   = this.notes[note] = this.voices[vo]
+      voice.note    = note
+      voice.vel     = velocity
+      voice.freq    = this.noteToFreq(note)
+      voice.on      = true
+      voice.state   = NEW
+      voice.live    = true
+      voice.count   = this.count++
     }
   }
 
@@ -103,6 +105,16 @@ export default class VoiceManager {
         if (voice.last + 0.05 < ctx.time) {
           voice.on    = false
           voice.state = IDLE
+
+          // Find last voice
+          let last = -1
+          for (let vo = 0; vo < this.voices.length; vo++) {
+            const voice = this.voices[vo]
+            if (voice.active && last < voice.count) {
+              ctx.lastVoice = vo
+              last = voice.count
+            }
+          }
         }
         break
       }

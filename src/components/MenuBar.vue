@@ -10,11 +10,6 @@ export default {
   components: {Recorder, Toggle, LevelMeter, Input},
 
 
-  props: {
-    global: {type: Object, required: true},
-  },
-
-
   data() {
     return {
       show: {}
@@ -41,7 +36,7 @@ export default {
 
 
 <template lang="pug">
-.menu-bar(:class="{active: global.active}")
+.menu-bar(:class="{active: $root.active}")
   img.logo(src='/images/skwerl-logo-64x128.png')
 
   .menu-item(@click="toggle('file')", ref="fileMenu")
@@ -72,35 +67,35 @@ export default {
       .menu-divider
 
       .menu-option(@click="$emit('action', 'clear-history')",
-        :inert="!global.undoState.canRedo && !global.undoState.canUndo")
+        :inert="!$root.undoState.canRedo && !$root.undoState.canUndo")
         .fa.fa-eraser
         label Wipe history
 
-  .audio-toggle(:title="`${global.active ? 'Stop' : 'Start'} Audio Engine`",
+  .audio-toggle(:title="`${$root.active ? 'Stop' : 'Start'} Audio Engine`",
       @click="$emit('action', 'toggle-audio')")
-    Toggle(:modelValue="global.active")
+    Toggle(:modelValue="$root.active")
 
-    .audio-status(:class="{active: global.active}")
-      | Audio: {{global.active ? 'ON' : 'OFF'}}
+    .audio-status(:class="{active: $root.active}")
+      | Audio: {{$root.active ? 'ON' : 'OFF'}}
 
-  LevelMeter(:value="global.active ? $root.stats.usage : 0")
+  LevelMeter(:value="$root.active ? $root.stats.usage : 0")
 
-  .tempo(:inert="!global.active")
-    Input.bpm(v-model="global.bpm", format="bpm")
-    Input.time-sig(v-model="global.timeSig", format="timesig")
+  .tempo(:inert="!$root.active")
+    Input.bpm(v-model="$root.bpm", format="bpm")
+    Input.time-sig(v-model="$root.timeSig", format="timesig")
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
-    :filename="global.filename", :active="global.active",
+    :project="$root.settings.project", :active="$root.active",
     @msg="$emit('msg', $event)")
 
   button.undo(@click="$emit('action', 'undo')",
-    :title="`Undo ${global.undoState.undoDesc || ''} (Ctrl-Z)`",
-    :disabled="!global.undoState.canUndo")
+    :title="`Undo ${$root.undoState.undoDesc || ''} (Ctrl-Z)`",
+    :disabled="!$root.undoState.canUndo")
     .fa.fa-undo
 
   button.redo(@click="$emit('action', 'redo')",
-    :title="`Redo ${global.undoState.redoDesc || ''} (Ctrl-Y)`",
-    :disabled="!global.undoState.canRedo")
+    :title="`Redo ${$root.undoState.redoDesc || ''} (Ctrl-Y)`",
+    :disabled="!$root.undoState.canRedo")
     .fa.fa-repeat
 
   button.snap(@click="$emit('action', 'snap')", title="Zoom to fit (Ctrl-0)")
@@ -108,7 +103,7 @@ export default {
 
   .spacer
 
-  .filename {{global.modified ? '● ' : ''}}{{global.filename}}
+  .project {{$root.modified ? '● ' : ''}}{{$root.settings.project}}
 </template>
 
 
@@ -241,7 +236,7 @@ export default {
   .logo
     height 48px
 
-  .filename
+  .project
     display flex
     text-align right
     align-items center

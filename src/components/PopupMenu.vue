@@ -67,7 +67,7 @@ export default {
 </script>
 
 <template lang="pug">
-ul.popup-menu(v-show="show", :style="style", @pointerdown.stop="")
+ul.popup-menu(v-show="show", :style="style", @pointerdown.stop)
   li.menu-title(v-if="label") {{label}}
 
   template(v-for="item in menu")

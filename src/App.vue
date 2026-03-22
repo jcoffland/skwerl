@@ -19,6 +19,9 @@ const serializeProject = (data, indent) => {
 }
 
 
+const removeExt = path => path.substring(0, path.lastIndexOf('.'))
+
+
 export default {
   name: 'App',
 
@@ -32,28 +35,26 @@ export default {
 
   data() {
     return {
-      engine:         null,
-
-      global: {
-        active:     false,
-        filename:   'unnamed',
-        modified:   false, // TODO
-        undoState:  {canUndo: false, canRedo: false},
-        bpm:        120,
-        timeSig:    '4/4',
-      },
+      engine:    null,
+      active:    false,
+      modified:  false, // TODO
+      undoState: {canUndo: false, canRedo: false},
+      bpm:       120,
+      timeSig:   '4/4',
+      audio:     {inputs: [], outputs: []},
+      midi:      {inputs: [], outputs: []},
 
       statusMessage:  'Ready',
-      showSettings:   false,
       componentTypes: [],
       graph:          {components: {}, connections: []},
       stats:          {},
 
       settings: {
-        gridSize:   80,
-        snapToGrid: true,
-        theme:      'dark'
-      }
+        project: 'unnamed',
+        author:  '',
+        audio:   {input: '', output: ''},
+        midi:    {input: '', output: ''},
+      },
     }
   },
 
@@ -92,17 +93,17 @@ export default {
       case 'end-load':
         this.$nextTick(() => this.action('snap'))
         this.storeProject()
-        this.global.modified = false
+        this.modified = false
         break
 
       case 'reset': case 'load': break
-      default: this.global.modified = true; break
+      default: this.modified = true; break
       }
     },
 
 
     onGraphHistoryChange() {
-      this.global.undoState = this._graph.undoState
+      this.undoState = this._graph.undoState
       this.storeProject()
     },
 
@@ -114,11 +115,11 @@ export default {
 
 
     async toggleAudio() {
-      if (this.global.active) this.engine.stop()
+      if (this.active) this.engine.stop()
       else this.engine.play()
 
-      this.global.active = !this.global.active
-      this.message(`Audio engine ${this.global.active ? 'started' : 'stopped'}`)
+      this.active = !this.active
+      this.message(`Audio engine ${this.active ? 'started' : 'stopped'}`)
     },
 
 
@@ -134,10 +135,10 @@ export default {
 
 
     newProject() {
-      if (this.global.modified &&
+      if (this.modified &&
         !confirm('Create new project? Unsaved changes will be lost.')) return
 
-      this.global.filename = 'unnamed'
+      this.settings.project = 'unnamed'
       this.loadProject({components: {}, connections: []})
       this.message('New project created')
     },
@@ -146,7 +147,7 @@ export default {
     openProject() {
       const input  = document.createElement('input')
       input.type   = 'file'
-      input.accept = '.json'
+      input.accept = '.json,.skwerl'
 
       input.onchange = (e) => {
         const file = e.target.files[0]
@@ -158,7 +159,7 @@ export default {
             try {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
-              this.global.filename = file.name
+              this.settings.project = removeExt(file.name)
               this.message(`Opened ${file.name}`)
 
             } catch (err) {
@@ -176,8 +177,7 @@ export default {
     storeProject() {
       const data = {
         project:  this.getProject(),
-        filename: this.global.filename,
-        modified: this.global.modified,
+        modified: this.modified,
       }
 
       localStorage.setItem('project', serializeProject(data))
@@ -189,14 +189,13 @@ export default {
       if (!data) return
 
       data = JSON.parse(data)
-      this.global.filename = data.filename
-      this.global.modified = data.modified
+      this.modified = data.modified
       this.loadProject(data.project)
     },
 
 
     saveProject() {
-      const filename = this.global.filename
+      const filename = this.settings.project + '.skwerl'
       const project  = this.getProject()
       const data = serializeProject(project, 2)
       const blob = new File([data], filename, {type: 'application/json'})
@@ -217,18 +216,19 @@ export default {
 
       if (project.history) this._graph.history = project.history
       else this._graph.history = {}
-      this.global.undoState = this._graph.undoState
+      this.undoState = this._graph.undoState
 
       this.command('load', project)
     },
 
 
-    openSettings() {this.showSettings = true},
+    async openSettings() {
+      const settings = await this.$refs.settingsDialog.open(this.settings)
 
-
-    updateSettings(newSettings) {
-      this.settings = {...this.settings, ...newSettings}
-      this.message('Settings updated')
+      if (settings) {
+        this.settings = settings
+        this.message('Settings updated')
+      }
     },
 
 
@@ -272,7 +272,7 @@ export default {
     clearHistory() {this._graph.clearHistory()},
 
 
-    action(action, data) {
+    action(action) {
       switch (action) {
       case 'toggle-audio':  return this.toggleAudio()
       case 'new-project':   return this.newProject()
@@ -292,15 +292,14 @@ export default {
 
 <template lang="pug">
 .app
-  MenuBar(:global="global", @action="action", @msg="message")
+  MenuBar(@action="action", @msg="message")
 
   Grid(ref="grid", :componentTypes="componentTypes", :graph="graph",
     @cmd="command", @action="action", @msg="message")
 
   StatusBar(:message="statusMessage")
 
-  SettingsDialog(v-if="showSettings", :settings="settings",
-    @close="showSettings = false", @update-settings="updateSettings")
+  SettingsDialog(ref="settingsDialog")
 </template>
 
 <style lang="stylus">

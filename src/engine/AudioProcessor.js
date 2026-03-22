@@ -4,6 +4,7 @@ import MsgQueue       from './MsgQueue.js'
 import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 import VoiceManager   from './VoiceManager.js'
+import AudioUtil      from './AudioUtil.js'
 
 
 const MIN_BPM = 1
@@ -14,7 +15,8 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, nVoices = 4} = options.processorOptions
+    const {readBuf, writeBuf, nVoices = 4, bpm = 120} =
+      options.processorOptions
 
     this.ctx = {
       debug:     true,
@@ -35,6 +37,8 @@ class AudioProcessor extends AudioWorkletProcessor {
     }
 
     this.voiceMan = new VoiceManager(this.ctx)
+    this.ctx.util = new AudioUtil(this.ctx)
+    this.ctx.bpmOut.fill(bpm)
 
     this.phase   = 0
     this.playing = false

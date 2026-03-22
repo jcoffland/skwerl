@@ -41,18 +41,6 @@ export default class Value {
 
 
   process(inputs, outputs, ctx) {
-    let lastCount = -1
-    let lastVoice = 0
-
-    // Find last voice
-    for (let vo = 0; vo < ctx.voices.length; vo++) {
-      const voice = ctx.voices[vo]
-      if (lastCount < voice.count) {
-        lastCount = voice.count
-        lastVoice = vo
-      }
-    }
-
-    this.value[0] = inputs.value[lastVoice][0]
+    this.value[0] = inputs.value[ctx.lastVoice][0]
   }
 }

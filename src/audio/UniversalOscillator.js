@@ -27,7 +27,7 @@ export default class UniversalOscillator {
     this.lastMode    = null
     this.lastBipolar = -1
     this.lastPw      = -1
-    this.lastBlepOn  = null
+    this.lastSmooth  = null
 
     // ~5ms smoothing time constant
     this.smoothCoef = 1 - Math.exp(-ctx.invRate / 0.005)
@@ -38,17 +38,17 @@ export default class UniversalOscillator {
     return {
       name:   'Osc',
       cat:    'oscillator',
-      width:  4,
-      height: 3,
+      width:  3,
+      height: 2,
       inputs: {
         freq: {},
 
-        // Tempo sync ratio (0 = free-run, >0 = multiplier of global phase)
+        // Tempo sync ratio (0 = free-run, 1 hard sync, (0, 1) sync w/ offset)
         sync: {
           type:    'scalar',
           scale:   'linear',
           min:     0,
-          max:     64,
+          max:     1,
           default: 0,
         },
 
@@ -109,47 +109,51 @@ export default class UniversalOscillator {
 
       ui: [
         {
-          input:  'sync',
-          ui:     'knob',
-          x: -2, y: 1
+          state:  'signal',
+          ui:     'sigplot',
+          x: 0, y: 0, w: 1.5, h: 1.5
         },
-        {
-          input:  'stereo',
-          ui:     'knob',
-          format: 'percent',
-          x: -1, y: 0
-        },
-        {
-          input:  'pw',
-          ui:     'knob',
-          x: -1, y: 1
-        },
-        {
-          input:  'fmMode',
-          ui:     'knob',
-          x: -1, y: 2
-        },
+
         {
           input:  'mode',
           ui:     'select',
-          x: 0.1, y: -1
+          x: 0.25, y: 1.65, w: 1, h: 0.25
         },
         {
           input:  'smooth',
           ui:     'button',
           icon:   'Smooth',
-          x: 1.25, y: -1
+          x: 1.5, y: 1.7, w: 0.75, h: 0.25
         },
         {
           input:  'bipolar',
           ui:     'button',
           icon:   'Bipolar',
-          x: 2.1, y: -1
+          x: 2.25, y: 1.7, w: 0.75, h: 0.25
+        },
+
+        {
+          input:  'sync',
+          ui:     'knob',
+          x: 1.5, y: 0, w: 0.75, h: 0.75,
         },
         {
-          state: 'signal',
-          ui: 'sigplot',
-          x: 0, y: 0, w: 2, h: 2
+          input:  'stereo',
+          ui:     'knob',
+          format: 'percent',
+          x: 1.5, y: 0.85, w: 0.75, h: 0.75,
+        },
+        {
+          input:  'pw',
+          ui:     'knob',
+          label:  'width',
+          x: 2.25, y: 0, w: 0.75, h: 0.75,
+        },
+        {
+          input:  'fmMode',
+          ui:     'knob',
+          label:  'lin/exp FM',
+          x: 2.25, y: 0.85, w: 0.75, h: 0.75,
         },
       ]
     }
@@ -168,25 +172,25 @@ export default class UniversalOscillator {
     const mode   = this.currentMode
     const bp     = this.currentBipolar
     const pw     = this.currentPw
-    const blepOn = this.currentBlepOn
+    const smooth = this.currentSmooth
 
     if (this.lastMode != mode || this.lastBipolar != bp || this.lastPw != pw ||
-        this.lastBlepOn != blepOn) {
+        this.lastSmooth != smooth) {
       this.lastMode    = mode
       this.lastBipolar = bp
       this.lastPw      = pw
-      this.lastBlepOn  = blepOn
+      this.lastSmooth  = smooth
 
       const step = 1 / (SIGNAL_SIZE - 1)
       for (let i = 0; i < SIGNAL_SIZE; i++)
-        this.signal[i] = this.sample(mode, i * step, bp, pw, blepOn, step)
+        this.signal[i] = this.sample(mode, i * step, bp, pw, smooth, step)
 
       ctx.update(config.state.signal._index, this.sigBytes)
     }
   }
 
 
-  _sample(mode, phase, width, blepOn, dt) {
+  _sample(mode, phase, width, smooth, dt) {
     switch (mode) {
     case 'sine':     return Math.sin(phase * TAU)
     case 'triangle': return 1 - 4 * Math.abs(phase - 0.5)
@@ -194,14 +198,14 @@ export default class UniversalOscillator {
 
     case 'saw': {
       let out = 2 * phase - 1
-      if (blepOn) out -= polyBlep(phase, dt)
+      if (smooth) out -= polyBlep(phase, dt)
       return out
     }
 
     case 'pulse': {
       let out = phase < width ? -1 : 1
 
-      if (blepOn) {
+      if (smooth) {
         out -= polyBlep(phase, dt)
         out += polyBlep(pWrap(phase - width + 1), dt)
       }
@@ -221,8 +225,8 @@ export default class UniversalOscillator {
   }
 
 
-  sample(mode, phase, bipolar, width, blepOn, dt) {
-    const s = this._sample(mode, phase, width, blepOn, dt)
+  sample(mode, phase, bipolar, width, smooth, dt) {
+    const s = this._sample(mode, phase, width, smooth, dt)
     return bipolar ? s : (s * 0.5 + 0.5)
   }
 
@@ -234,18 +238,18 @@ export default class UniversalOscillator {
     this.currentMode    = mode
     this.currentBipolar = 0 < inputs.bipolar[0]
     this.currentPw      = inputs.pw[0]
-    this.currentBlepOn  = 0 < inputs.smooth[0]
+    this.currentSmooth  = 0 < inputs.smooth[0]
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const freq     = inputs.freq[vo]
-      const syncR    = inputs.sync[vo]
-      const bp       = 0 < inputs.bipolar[vo]
-      const stereoTg = inputs.stereo[vo] * 0.5 // Target stereo offset
-      const pw       = inputs.pw[vo]
-      const fmMode   = inputs.fmMode[vo]
-      const blepOn   = 0 < inputs.smooth[vo]
+      const freq    = inputs.freq[vo]
+      const sync    = inputs.sync[vo]
+      const bipolar = 0 < inputs.bipolar[vo]
+      const stereo  = inputs.stereo[vo] * 0.5 // Target stereo offset
+      const pw      = inputs.pw[vo]
+      const fmMode  = inputs.fmMode[vo]
+      const smooth  = 0 < inputs.smooth[vo]
 
       let ph = this.phase[vo]
       let lt = this.lastTrig[vo]
@@ -255,7 +259,7 @@ export default class UniversalOscillator {
       for (let s = 0; s < _BLOCK_; s++) {
         const trig = inputs.trigger[vo][s]
 
-        // Edge detect: phase reset on ≤0 → >0
+        // Edge detect
         if (0 < trig && lt <= 0) ph = 0
         lt = trig
 
@@ -268,34 +272,34 @@ export default class UniversalOscillator {
         // Phase increment
         const dp = instF * ctx.invRate
 
-        // Tempo sync: blend toward global phase * ratio
-        if (0 < syncR) {
-          const gp     = ctx.phase[s]
-          const gpPrev = ls
-          ls = gp
-
-          // On global phase wrap, hard-align
-          if (gp < gpPrev) ph = pWrap(gp * syncR)
-          else             ph += dp
+        // Sync phase to global tempo
+        let phaseJump = 0
+        if (0 < sync && ctx.phase[s] < ls) {
+          if (smooth) phaseJump = sync - ph - dp
+          ph = sync
 
         } else ph += dp
+        ls = pWrap(ctx.phase[s])
 
-        // Wrap phase to [0, 1)
-        ph = pWrap(ph)
-
-        // PM: offset phase for waveform eval
-        const pmSig = inputs.pm[vo][s]
+        // Phase modulation
+        const pm = inputs.pm[vo][s]
 
         // Smooth stereo offset to avoid clicks
-        ss += (stereoTg - ss) * this.smoothCoef
+        ss += (stereo - ss) * this.smoothCoef
 
         for (let ch = 0; ch < _CHS_; ch++) {
           // Apply stereo phase offset
           const chOff = (ch & 1) ? -ss : ss
-          let p = pWrap(ph + pmSig + chOff)
-          if (p < 0) p += 1
+          let p = pWrap(ph + pm + chOff)
 
-          const out = this.sample(mode, p, bp, pw, blepOn, dp)
+          let out = this.sample(mode, p, bipolar, pw, smooth, dp)
+
+          if (phaseJump) {
+            p = pWrap(p - phaseJump)
+            const s = this.sample(mode, p, bipolar, pw, smooth, dp)
+            out = (out + s) / 2
+          }
+
           outputs.audio[vo][ch][s] = out
         }
       }

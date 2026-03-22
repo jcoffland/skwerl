@@ -98,10 +98,6 @@ $text   = #e0e0e0
 
   .menu
     position absolute
-    top 100%
-    left 0
-    right 0
-    min-width 100%
     width max-content
     background #111
     padding 0

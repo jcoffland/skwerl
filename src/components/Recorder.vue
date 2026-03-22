@@ -11,12 +11,6 @@ const mimeTypes = {
 }
 
 
-const swapExt = (name, ext) => {
-  const i = name.lastIndexOf('.')
-  return (i < 1 ? name : name.slice(0, i)) + '.' + ext
-}
-
-
 const parseDuration = str => {
   const p = str.split(':').map(Number).reverse()
   const s = p[0] || 0
@@ -27,7 +21,7 @@ const parseDuration = str => {
 
 
 export default {
-  props: ['audioCtx', 'audioNode', 'filename', 'active'],
+  props: ['audioCtx', 'audioNode', 'project', 'active'],
   components: {Select, Input},
 
 
@@ -104,7 +98,7 @@ export default {
       try {
         const mime = mimeTypes[this.fmt]
         this.file = await window.showSaveFilePicker({
-          suggestedName: swapExt(this.filename, this.fmt),
+          suggestedName: `${this.project}.${this.fmt}`,
           types: [{
             description: 'Audio',
             accept: {[mime]: [`.${this.fmt}`]}

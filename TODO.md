@@ -1,10 +1,8 @@
 # Engine
-* Global MIDI, BPM, audio in/out
+* Global BPM, time sig
 - Voice stacking
-* Better voice handling
 - Kill function resets all components
 - WASM
-- Voice lifetime tracking
 
 # Settings dialog
 * Project name
@@ -18,33 +16,34 @@
 - Component and project library
 - Save to cloud
 - Slider
-- Wavetable
 * Prevent Select and comp popups from going off screen
 * About dialog
 
 # Audio Components
-- Comment box
-* Noise
++ Comment box
 * Random LFO
 - Signal selector
 - Signal switch
 - Value knob
 * Clipper hard/soft
 
-- Compressor
-- Reverb
-- Pitch shifter
-- Chorus
-- Signal shaper
-- Amp Mod / Ring Mod
-- Quantizer
-- Comb filter
-- Bit crush
-- Stereo width visualization
++ Stereo width visualization
++ Compressor
++ Reverb
++ Pitch shifter
++ Chorus
++ Signal shaper
++ Amp Mod / Ring Mod
++ Quantizer
++ Comb filter
++ Bit crush
+
+# Oscillator
++ Wavetable
++ Unison
 
 # Sampler
-* Save sampled data
-* Load samples
+* Load/save samples
 * Trigger samples by note
 - PSOLA
 - Grain spatial effects (3D reverb, etc.)

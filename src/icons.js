@@ -3,10 +3,11 @@ const icons = import.meta.glob('./icons/*.vue', {eager: true})
 
 const lucideIcons =
   'ArrowUp10 Volume Volume2 VolumeOff Mic Ban Merge Snowflake RotateCcw ' +
-  'Check ChevronLeft ChevronRight Search X KeyboardMusic'
+  'Check ChevronLeft ChevronRight Search X KeyboardMusic Sigma'
 
 const aliases = {
-  midi: 'KeyboardMusic'
+  midi: 'KeyboardMusic',
+  sum:  'Sigma',
 }
 
 

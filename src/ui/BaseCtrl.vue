@@ -262,7 +262,7 @@ const BaseCtrl = {
         mapping.set(this.percent)
 
         if (this.midiMapping) this.midiMapping.unmap()
-        if (mapping.matches(this.config.midi))
+        if (!mapping.matches(this.config.midi))
           this.setValue('midi', this.midiMapping?.state, mapping.state)
         this.midiMapping = mapping
       }
