@@ -3,6 +3,7 @@ import MenuBar          from './components/MenuBar.vue'
 import Grid             from './components/Grid.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
+import AboutDialog      from './components/AboutDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 
@@ -29,7 +30,8 @@ export default {
     MenuBar,
     Grid,
     StatusBar,
-    SettingsDialog
+    SettingsDialog,
+    AboutDialog,
   },
 
 
@@ -261,6 +263,9 @@ export default {
     },
 
 
+    async openAbout() {await this.$refs.aboutDialog.open()},
+
+
     onKeyDown(e) {
       if (e.target.tagName == 'INPUT') return
 
@@ -314,6 +319,7 @@ export default {
       case 'open-project':  return this.openProject()
       case 'save-project':  return this.saveProject()
       case 'open-settings': return this.openSettings()
+      case 'open-about':    return this.openAbout()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
       case 'clear-history': return this.clearHistory()
@@ -333,8 +339,8 @@ export default {
     @cmd="command", @action="action", @msg="message")
 
   StatusBar(:message="statusMessage")
-
   SettingsDialog(ref="settingsDialog")
+  AboutDialog(ref="aboutDialog")
 </template>
 
 <style lang="stylus">

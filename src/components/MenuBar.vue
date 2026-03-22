@@ -1,4 +1,5 @@
 <script>
+import MainMenu   from './MainMenu.vue'
 import Recorder   from './Recorder.vue'
 import Toggle     from './Toggle.vue'
 import LevelMeter from './LevelMeter.vue'
@@ -7,69 +8,14 @@ import Input      from './Input.vue'
 
 export default {
   name: 'MenuBar',
-  components: {Recorder, Toggle, LevelMeter, Input},
-
-
-  data() {
-    return {
-      show: {}
-    }
-  },
-
-
-  mounted() {document.addEventListener('click', this.onClick)},
-  beforeUnmount() {document.removeEventListener('click', this.onClick)},
-
-
-  methods: {
-    toggle(menu) {this.show[menu] = !this.show[menu]},
-
-
-    onClick(e) {
-      for (const menu of Object.keys(this.show))
-        if (!this.$refs[`${menu}Menu`].contains(e.target))
-          this.show[menu] = false
-    }
-  }
+  components: {MainMenu, Recorder, Toggle, LevelMeter, Input},
 }
 </script>
 
 
 <template lang="pug">
 .menu-bar(:class="{active: $root.active}")
-  img.logo(src='/images/skwerl-logo-64x128.png')
-
-  .menu-item(@click="toggle('file')", ref="fileMenu")
-    span #[.fa.fa-file-o] File
-
-    .dropdown-menu(v-if="show.file")
-      .menu-option(@click="$emit('action', 'new-project')")
-        .fa.fa-file
-        label New
-        .hotkey Ctrl-N
-
-      .menu-option(@click="$emit('action', 'open-project')")
-        .fa.fa-folder-open
-        label Open
-        .hotkey Ctrl-O
-
-      .menu-option(@click="$emit('action', 'save-project')")
-        .fa.fa-save
-        label Save
-        .hotkey Ctrl-S
-
-      .menu-divider
-
-      .menu-option(@click="$emit('action', 'open-settings')")
-        .fa.fa-cog
-        label Settings
-
-      .menu-divider
-
-      .menu-option(@click="$emit('action', 'clear-history')",
-        :inert="!$root.undoState.canRedo && !$root.undoState.canUndo")
-        .fa.fa-eraser
-        label Wipe history
+  MainMenu(@action="$emit('action', $event)")
 
   .audio-toggle(:title="`${$root.active ? 'Stop' : 'Start'} Audio Engine`",
       @click="$emit('action', 'toggle-audio')")
@@ -103,7 +49,10 @@ export default {
 
   .spacer
 
-  .project {{$root.modified ? '● ' : ''}}{{$root.project}}
+  .project {{$root.project}} {{$root.modified ? '● ' : ''}}
+
+  img.logo(src='/images/skwerl-logo-64x128.png',
+    @click="$emit('action', 'open-about')")
 </template>
 
 
@@ -124,55 +73,6 @@ export default {
   &:not(.active)
     .tempo, .recorder, .level-meter
       opacity 0.4
-
-  .menu-item
-    position relative
-    padding 8px 16px
-    cursor pointer
-    border-radius 4px
-
-    &:hover
-      background #666
-
-    .dropdown-menu
-      position absolute
-      top 100%
-      left 0
-      margin-top 4px
-      background #2e2e2e
-      border 1px solid #3a3a3a
-      border-radius 4px
-      min-width 180px
-      box-shadow 0 4px 12px rgba(0, 0, 0, 0.5)
-      z-index 1000
-      cursor default
-
-      .menu-option
-        display flex
-        gap 0.5em
-        padding 8px 16px
-        cursor pointer
-        transition background 0.2s
-        align-items center
-
-        &:hover
-          background #666
-
-        &[inert]
-          opacity 0.5
-
-        label
-          flex 1
-          cursor inherit
-
-        .hotkey
-          font-size 80%
-          color #888
-
-      .menu-divider
-        height 1px
-        background #3a3a3a
-        margin 4px 0
 
   .audio-toggle
     display flex
@@ -234,7 +134,9 @@ export default {
     flex 1
 
   .logo
+    cursor pointer
     height 48px
+    margin-left 2em
 
   .project
     display flex

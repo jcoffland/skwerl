@@ -1,15 +1,19 @@
-# Skwerl Modular Audio Engine
+# About Skwerl Audio
 
-## Architecture
-### Core Principles
-### Components
-## Usage
-## JSON Format
-## Constraints
-## Extension Points
+Skwerl Audio is an open-source, polyphonic web-based modular synthesizer designed for musicians, sound designers, and experimenters. By providing a flexible, grid-based workspace, it allows users to build complex, arbitrary synthesis engines by simply dragging and connecting audio components.
 
-## AI Style prompt
+Whether you are performing live or designing intricate textures, Skwerl provides a professional-grade toolset directly in your browser.
 
-```
-Write JS: No ending ;. Concise, short but clear camelCase var names. No internal padding. 80-col limit! 2 blank lines between multiline fns. No {} for 1-line if/else/while. Space after kwds, none after fn names. Vertically align = in blocks. Flip >/>= to </<=. Use truthy/falsy (no == 0). 1-line if/else/while and 1-stmt fns on 1 line unless the child stmt is if/else/while.
-```
+## Key Features
+* **Modular:** Build anything from simple subtractive synths to complex generative patches using a library of oscillators, filters, samplers, delays and much more.
+
+* **Connectivity:** Integrated MIDI input and output for hardware integration, along with real-time audio input for processing external signals.
+
+* **Visualization:** High-resolution spectrum analyzers, oscilloscopes, and signal plots provide immediate visual feedback for your sound.
+
+* **Recording:** Built-in recording capabilities with support for multiple file formats allow you to export your audio for production.
+
+## The Project
+Skwerl Audio is an open-source initiative created by **Joseph Coffland**, a developer with a long history of building high-performance, distributed systems and Open-Source tools. The project aims to democratize professional audio synthesis by leveraging modern web technologies to deliver a seamless, installation-free experience.
+
+As a living project, Skwerl continues to evolve with the help of the open-source community, maintaining a commitment to transparency and accessible code while providing a foundation for audio development.

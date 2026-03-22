@@ -11,22 +11,21 @@
 - Save to cloud
 - Slider
 * Prevent Select and comp popups from going off screen
-* About dialog
 
 # Audio Components
 + Comment box
 * Random LFO
+* Clipper hard/soft
 - Signal selector
 - Signal switch
 - Value knob
-* Clipper hard/soft
 
 + Stereo width visualization
 + Compressor
 + Reverb
++ Signal shaper
 + Pitch shifter
 + Chorus
-+ Signal shaper
 + Amp Mod / Ring Mod
 + Quantizer
 + Comb filter

@@ -1,13 +1,16 @@
 <script>
+import Dialog from './Dialog.vue'
+
+
 export default {
   name: 'SettingsDialog',
+  components: {Dialog},
 
 
   data() {
     return {
       config:   {audio: {}, midi: {}},
       settings: {audio: {}, midi: {}},
-      resolve:  null
     }
   },
 
@@ -27,101 +30,84 @@ export default {
 
 
   methods: {
-    open(settings, config) {
+    async open(settings, config) {
       this.config   = config
       this.settings = {...settings}
-      this.$refs.dialog.showModal()
-      return new Promise((resolve) => {this.resolve = resolve})
+      return await this.$refs.dialog.open()
     },
 
 
-    close(save = false) {
-      this.$refs.dialog.close()
-
-      if (this.resolve) {
-        this.resolve(save ? {...this.settings} : null)
-        this.resolve = null
-      }
-    }
+    close(accept = false) {this.$refs.dialog.close(accept)},
   }
 }
 </script>
 
 
 <template lang="pug">
-dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
-  .settings-header
-    h2
-      .fa.fa-cog
-      span Settings
+Dialog.settings-dialog(ref="dialog", icon="cog", title="Settings")
+  .setting-group
+    label
+      .fa.fa-user-o
+      span Author Name
 
-    .close-button(@click="close(false)")
-      .fa.fa-times
+    input(type="text", v-model="settings.author")
 
-  .settings-content
-    .setting-group
-      label
-        .fa.fa-user-o
-        span Author Name
+  .setting-group(:inert="!audioEnabled")
+    label.section-label
+      .fa.fa-volume-up
+      span Audio Settings
 
-      input(type="text", v-model="settings.author")
+    .setting-subgroup
+      label Input Device
 
-    .setting-group(:inert="!audioEnabled")
-      label.section-label
-        .fa.fa-volume-up
-        span Audio Settings
+      select(v-model="settings.audio.input")
+        option(v-if="!config.audio?.inputs?.length", disabled)
+          | No audio inputs found
 
-      .setting-subgroup
-        label Input Device
+        option(v-for="dev in (config.audio?.inputs ?? [])",
+          :key="dev.id", :value="dev.id") {{dev.label}}
 
-        select(v-model="settings.audio.input")
-          option(v-if="!config.audio?.inputs?.length", disabled)
-            | No audio inputs found
+    .setting-subgroup
+      label Output Device
 
-          option(v-for="dev in (config.audio?.inputs ?? [])",
-            :key="dev.id", :value="dev.id") {{dev.label}}
+      select(v-model="settings.audio.output")
+        option(v-if="!config.audio?.outputs?.length", disabled)
+          | No audio outputs found
 
-      .setting-subgroup
-        label Output Device
+        option(v-for="dev in (config.audio?.outputs ?? [])",
+          :key="dev.id", :value="dev.id") {{dev.label}}
 
-        select(v-model="settings.audio.output")
-          option(v-if="!config.audio?.outputs?.length", disabled)
-            | No audio outputs found
+  .setting-group(:inert="!midiEnabled")
+    label.section-label
+      .fa.fa-keyboard-o
+      span MIDI Settings
 
-          option(v-for="dev in (config.audio?.outputs ?? [])",
-            :key="dev.id", :value="dev.id") {{dev.label}}
+    .setting-subgroup
+      label Input
 
-    .setting-group(:inert="!midiEnabled")
-      label.section-label
-        .fa.fa-keyboard-o
-        span MIDI Settings
+      select(v-model="settings.midi.input")
+        option(v-if="!config.midi?.inputs?.length", disabled)
+          | No MIDI inputs found
 
-      .setting-subgroup
-        label Input
+        option(v-for="dev in (config.midi?.inputs ?? [])",
+          :key="dev.id", :value="dev.id") {{dev.label}}
 
-        select(v-model="settings.midi.input")
-          option(v-if="!config.midi?.inputs?.length", disabled)
-            | No MIDI inputs found
+    .setting-subgroup
+      label Output
 
-          option(v-for="dev in (config.midi?.inputs ?? [])",
-            :key="dev.id", :value="dev.id") {{dev.label}}
+      select(v-model="settings.midi.output")
+        option(v-if="!config.midi?.outputs?.length", disabled)
+          | No MIDI outputs found
 
-      .setting-subgroup
-        label Output
+        option(v-for="dev in (config.midi?.outputs ?? [])",
+          :key="dev.id", :value="dev.id") {{dev.label}}
 
-        select(v-model="settings.midi.output")
-          option(v-if="!config.midi?.outputs?.length", disabled)
-            | No MIDI outputs found
-
-          option(v-for="dev in (config.midi?.outputs ?? [])",
-            :key="dev.id", :value="dev.id") {{dev.label}}
-
-  .settings-footer
+  template(#footer)
     button.cancel-button(@click="close(false)")
       .fa.fa-times
       label Cancel
 
-    button.save-button(@click="close(true)")
+    button.accept-button(@click="close(true)")
       .fa.fa-check
       label Save
 </template>
@@ -129,53 +115,7 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
 
 <style lang="stylus">
 .settings-dialog
-  background #2e2e2e
-  border 1px solid #3a3a3a
-  border-radius 8px
-  width 90%
-  max-width 600px
-  max-height 80vh
-  flex-direction column
-  box-shadow 0 8px 32px rgba(0, 0, 0, 0.5)
-  padding 0
-  color #e0e0e0
-  margin auto
-
-  &[open]
-    display flex
-
-  &::backdrop
-    backdrop-filter blur(1px)
-
-  .fa
-    margin-right 0.5em
-
-  .settings-header
-    display flex
-    justify-content space-between
-    align-items center
-    padding 16px 20px
-    border-bottom 1px solid #3a3a3a
-
-    h2
-      margin 0
-      font-size 20px
-      font-weight 600
-
-    .close-button
-      font-size 24px
-      line-height 1
-      cursor pointer
-      color #aaa
-      transition color 0.2s
-
-      .fa
-        margin 0
-
-      &:hover
-        color #fff
-
-  .settings-content
+  .dialog-content
     flex 1
     overflow-y auto
     padding 20px
@@ -220,33 +160,4 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
         &:focus
           outline none
           border-color #4a9eff
-
-  .settings-footer
-    display flex
-    justify-content flex-end
-    gap 12px
-    padding 16px 20px
-    border-top 1px solid #3a3a3a
-
-    button
-      padding 8px 12px
-      border none
-      border-radius 4px
-      cursor pointer
-      font-size 14px
-      transition all 0.2s
-
-      &.cancel-button
-        background #3a3a3a
-        color #e0e0e0
-
-        &:hover
-          background #4a4a4a
-
-      &.save-button
-        background #4a9eff
-        color #fff
-
-        &:hover
-          background #5aafff
 </style>
