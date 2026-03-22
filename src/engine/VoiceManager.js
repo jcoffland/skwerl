@@ -6,11 +6,11 @@ const GRACE  = 3
 
 class Voice {
   constructor() {
-    this.gate  = new Float32Array(_BLOCK_)
     this.state = IDLE
-    this.freq  = 0
-    this.vel   = 0
-    this.note  = 0
+    this.gate  = new Float32Array(_BLOCK_)
+    this.freq  = new Float32Array(_BLOCK_)
+    this.vel   = new Float32Array(_BLOCK_)
+    this.note  = new Float32Array(_BLOCK_)
   }
 
 
@@ -20,12 +20,16 @@ class Voice {
 
 export default class VoiceManager {
   constructor(ctx) {
-    this.count = 0
-    this.notes = {}
+    this.count     = 0
+    this.notes     = {}
+    this.listeners = new Set
 
     this.voices = ctx.voices = []
-    for (let vo = 0; vo < ctx.nVoices; vo++)
+    this.voicesOut = ctx.voicesOut = []
+    for (let vo = 0; vo < ctx.nVoices; vo++) {
       this.voices.push(new Voice)
+      this.voicesOut.push(new Voice)
+    }
 
     this.voices[0].keep = true
     ctx.lastVoice = 0
@@ -52,27 +56,38 @@ export default class VoiceManager {
 
 
   noteToFreq(note) {return 440 * Math.pow(2, (note - 69) / 12)}
+  freqToNote(freq) {return Math.round(69 + 12 * Math.log2(freq / 440))}
 
 
-  onMIDI(data, ctx) {
-    const {channel, note, velocity, isOn} = data
+  addNoteListener(listener) {this.listeners.add(listener)}
+  removeNoteListener(listener) {this.listeners.remove(listener)}
+
+
+  sendMIDINote(data) {
+    for (let listener of this.listeners)
+      listener(data)
+  }
+
+
+  onMIDINote(data, ctx) {
+    const {channel, note, velocity, on} = data
 
     if (channel != ctx.midiCH) return
 
     // Note off
-    if (!isOn && this.notes[note] != undefined) {
+    if (!on && this.notes[note] != undefined) {
       this.notes[note].on = false
       delete this.notes[note]
     }
 
     // Note on
-    if (isOn && this.notes[note] == undefined) {
+    if (on && this.notes[note] == undefined) {
       const vo      = this._nextVoice()
       ctx.lastVoice = vo
       const voice   = this.notes[note] = this.voices[vo]
-      voice.note    = note
-      voice.vel     = velocity
-      voice.freq    = this.noteToFreq(note)
+      voice.freq.fill(this.noteToFreq(note))
+      voice.note.fill(note)
+      voice.vel.fill(velocity)
       voice.on      = true
       voice.state   = NEW
       voice.live    = true
@@ -81,7 +96,31 @@ export default class VoiceManager {
   }
 
 
-  process(ctx) {
+  processOutputs(ctx) {
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      const voice = this.voicesOut[vo]
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        if (0 < voice.gate[s] && !voice.on) {
+          voice.on = true
+          const freq     = voice.freq[s]
+          const note     = freq ? this.freqToNote(freq) : voice.note[s]
+          const velocity = voice.vel[s] || 0.707
+          voice._note    = note
+          this.sendMIDINote({channel: 0, note, velocity, on: true})
+        }
+
+        if (voice.gate[s] <= 0 && voice.on) {
+          voice.on   = false
+          const note = voice._note
+          this.sendMIDINote({channel: 0, note, velocity: 0, on: false})
+        }
+      }
+    }
+  }
+
+
+  processInputs(ctx) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       const voice = this.voices[vo]
       if (voice.state == IDLE) continue
@@ -121,5 +160,11 @@ export default class VoiceManager {
 
       voice.live = false
     }
+  }
+
+
+  process(ctx) {
+    this.processInputs(ctx)
+    this.processOutputs(ctx)
   }
 }

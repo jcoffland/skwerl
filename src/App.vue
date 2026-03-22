@@ -12,7 +12,7 @@ const deepRaw = o => {
 }
 
 
-const serializeProject = (data, indent) => {
+const serializeJSON = (data, indent) => {
   return JSON.stringify(data, (key, value) => {
     return key.startsWith('_') ? undefined : value
   }, indent)
@@ -36,6 +36,7 @@ export default {
   data() {
     return {
       engine:    null,
+      project:   'unnamed',
       active:    false,
       modified:  false,
       undoState: {canUndo: false, canRedo: false},
@@ -48,7 +49,6 @@ export default {
       stats:          {},
 
       settings: {
-        project: 'unnamed',
         author:  '',
         audio:   {input: 'Default', output: 'Default'},
         midi:    {input: '', output: ''},
@@ -79,6 +79,7 @@ export default {
       this.engine.onCommand = this.onEngineCommand
       this.engine.onStats   = msg => this.stats.usage = msg.data
 
+      this.restoreSettings()
       this.restoreProject()
     },
 
@@ -107,9 +108,6 @@ export default {
     },
 
 
-    onGraphHistoryChange() {},
-
-
     onEngineCommand(cmd, data) {
       //console.log('App -> Engine', cmd, data)
       this._graph.command(cmd, data)
@@ -127,10 +125,11 @@ export default {
 
     getProject() {
       return {
+        project:     this.project,
         version:     '1.0',
+        author:      this.settings.author,
         components:  this.graph.components,
         connections: this.graph.connections,
-        settings:    this.settings,
         history:     this._graph.history,
       }
     },
@@ -140,7 +139,7 @@ export default {
       if (this.modified &&
         !confirm('Create new project? Unsaved changes will be lost.')) return
 
-      this.settings.project = 'unnamed'
+      this.project = 'unnamed'
       this.modified = false
       this.loadProject({components: {}, connections: []})
       this.message('New project created')
@@ -162,7 +161,7 @@ export default {
             try {
               const project = JSON.parse(event.target.result)
               this.loadProject(project)
-              this.settings.project = removeExt(file.name)
+              this.project = removeExt(file.name)
               this.modified = false
               this.message(`Opened ${file.name}`)
 
@@ -180,11 +179,12 @@ export default {
 
     storeProject() {
       const data = {
+        name:     this.project,
         project:  this.getProject(),
         modified: this.modified,
       }
 
-      localStorage.setItem('project', serializeProject(data))
+      localStorage.setItem('project', serializeJSON(data))
     },
 
 
@@ -193,6 +193,7 @@ export default {
       if (!data) return
 
       data = JSON.parse(data)
+      this.project   = data.name
       this.modified  = data.modified
       this.restoring = true
       this.loadProject(data.project)
@@ -200,9 +201,9 @@ export default {
 
 
     saveProject() {
-      const filename = this.settings.project + '.skwerl'
+      const filename = this.project + '.skwerl'
       const project  = this.getProject()
-      const data = serializeProject(project, 2)
+      const data = serializeJSON(project, 2)
       const blob = new File([data], filename, {type: 'application/json'})
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
@@ -219,14 +220,28 @@ export default {
 
 
     loadProject(project) {
-      if (project.settings)
-        this.settings = {...this.settings, ...project.settings}
-
       if (project.history) this._graph.history = project.history
       else this._graph.history = {}
       this.undoState = this._graph.undoState
 
       this.command('load', project)
+    },
+
+
+    updateSettings(settings) {
+      this.settings = settings
+      this.engine.setDevices(settings)
+    },
+
+
+    restoreSettings() {
+      const data = localStorage.getItem('settings')
+      if (data) this.updateSettings(JSON.parse(data))
+    },
+
+
+    storeSettings() {
+      localStorage.setItem('settings', serializeJSON(this.settings))
     },
 
 
@@ -239,7 +254,8 @@ export default {
       const settings = await dialog.open(this.settings, config)
 
       if (settings) {
-        this.settings = settings
+        this.updateSettings(settings)
+        this.storeSettings(settings)
         this.message('Settings updated')
       }
     },

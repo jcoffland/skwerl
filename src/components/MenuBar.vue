@@ -85,7 +85,7 @@ export default {
     Input.time-sig(v-model="$root.timeSig", format="timesig")
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
-    :project="$root.settings.project", :active="$root.active",
+    :project="$root.project", :active="$root.active",
     @msg="$emit('msg', $event)")
 
   button.undo(@click="$emit('action', 'undo')",
@@ -103,7 +103,7 @@ export default {
 
   .spacer
 
-  .project {{$root.modified ? '● ' : ''}}{{$root.settings.project}}
+  .project {{$root.modified ? '● ' : ''}}{{$root.project}}
 </template>
 
 

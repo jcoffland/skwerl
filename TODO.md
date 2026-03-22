@@ -4,12 +4,6 @@
 - Kill function resets all components
 - WASM
 
-# Settings dialog
-* Project name
-* MIDI in/out
-* MIDI knob mode override
-* Audio in/out
-
 # UI
 - Compound components
 - Dynamic components (e.g. ports can change, disable knobs, change size)

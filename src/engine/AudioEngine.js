@@ -50,22 +50,47 @@ export default class AudioEngine {
 
     // Get audio access and connect
     await this.audioHandler.init()
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({audio: true})
-      this.audioIn = this.ctx.createMediaStreamSource(stream)
-      this.audioIn.connect(this.node)
-
-    } catch (e) {console.log('Could not access audio input', e)}
+    await this.connectAudioInput()
 
     // Get MIDI access
     await this.midiHandler.init()
-    this.midiHandler.on('note', data => this.post('midi', data))
+    this.midiHandler.on('note', data => this.post('note', data))
 
     // Start message queue
     this.block = new Uint8Array(1 << 20)
     this.readMsgQueue()
 
     this.initialized = true
+  }
+
+
+  async connectAudioInput(id) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId:         id,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl:  false,
+        }
+      })
+
+      const source = this.ctx.createMediaStreamSource(stream)
+      source.connect(this.node)
+    } catch (e) {console.log('Could not access audio input', e)}
+  }
+
+
+  async connectAudioOutput(id = 'default') {await this.ctx.setSinkId(id)}
+  async connectMIDIInput(dev)  {this.midiHandler.setInput(dev)}
+  async connectMIDIOutput(dev) {this.midiHandler.setOutput(dev)}
+
+
+  async setDevices(settings) {
+    await this.connectAudioInput(settings.audio.input)
+    await this.connectAudioOutput(settings.audio.output)
+    this.connectMIDIInput(settings.midi.input)
+    this.connectMIDIOutput(settings.midi.output)
   }
 
 
@@ -143,6 +168,10 @@ export default class AudioEngine {
 
     case 'stats':
       this.addMsgListener(data, stats => this.onStats(stats))
+      break
+
+    case 'note':
+      this.midiHandler.sendNote(data)
       break
     }
   }

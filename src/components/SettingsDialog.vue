@@ -28,7 +28,6 @@ export default {
 
   methods: {
     open(settings, config) {
-      console.log(config)
       this.config   = config
       this.settings = {...settings}
       this.$refs.dialog.showModal()
@@ -62,13 +61,6 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
   .settings-content
     .setting-group
       label
-        .fa.fa-file-text-o
-        span Project Name
-
-      input(type="text", v-model="settings.project")
-
-    .setting-group
-      label
         .fa.fa-user-o
         span Author Name
 
@@ -86,8 +78,8 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
           option(v-if="!config.audio?.inputs?.length", disabled)
             | No audio inputs found
 
-          option(v-for="input in (config.audio?.inputs ?? [])",
-            :key="input.deviceId", :value="input.deviceId") {{input.label}}
+          option(v-for="dev in (config.audio?.inputs ?? [])",
+            :key="dev.id", :value="dev.id") {{dev.label}}
 
       .setting-subgroup
         label Output Device
@@ -96,8 +88,8 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
           option(v-if="!config.audio?.outputs?.length", disabled)
             | No audio outputs found
 
-          option(v-for="output in (config.audio?.outputs ?? [])",
-            :key="output.deviceId", :value="output.deviceId") {{output.label}}
+          option(v-for="dev in (config.audio?.outputs ?? [])",
+            :key="dev.id", :value="dev.id") {{dev.label}}
 
     .setting-group(:inert="!midiEnabled")
       label.section-label
@@ -111,8 +103,8 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
           option(v-if="!config.midi?.inputs?.length", disabled)
             | No MIDI inputs found
 
-          option(v-for="device in (config.midi?.inputs ?? [])",
-            :key="device.deviceId", :value="device.deviceId") {{device.name}}
+          option(v-for="dev in (config.midi?.inputs ?? [])",
+            :key="dev.id", :value="dev.id") {{dev.label}}
 
       .setting-subgroup
         label Output
@@ -121,8 +113,8 @@ dialog.settings-dialog(ref="dialog", @cancel.prevent="close(false)")
           option(v-if="!config.midi?.outputs?.length", disabled)
             | No MIDI outputs found
 
-          option(v-for="device in (config.midi?.outputs ?? [])",
-            :key="device.deviceId", :value="device.deviceId") {{device.name}}
+          option(v-for="dev in (config.midi?.outputs ?? [])",
+            :key="dev.id", :value="dev.id") {{dev.label}}
 
   .settings-footer
     button.cancel-button(@click="close(false)")

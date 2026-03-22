@@ -7,9 +7,9 @@ export default class MIDIIn {
       height:  1,
       outputs: {
         gate: {type: 'signal'},
-        freq: {type: 'scalar'},
-        note: {type: 'scalar'},
-        vel:  {type: 'scalar'},
+        freq: {type: 'signal'},
+        note: {type: 'signal'},
+        vel:  {type: 'signal'},
       },
       ui: [{ui: 'icon', name: 'midi'}],
     }
@@ -21,9 +21,9 @@ export default class MIDIIn {
       const voice = ctx.voices[vo]
 
       outputs.gate[vo].set(voice.gate)
-      outputs.freq[vo] = voice.freq
-      outputs.note[vo] = voice.note
-      outputs.vel[vo]  = voice.vel
+      outputs.freq[vo].set(voice.freq)
+      outputs.note[vo].set(voice.note)
+      outputs.vel[vo].set(voice.vel)
     }
   }
 }

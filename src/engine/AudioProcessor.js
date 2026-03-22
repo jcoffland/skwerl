@@ -37,6 +37,8 @@ class AudioProcessor extends AudioWorkletProcessor {
     }
 
     this.voiceMan = new VoiceManager(this.ctx)
+    this.voiceMan.addNoteListener(data => this.postPortMessage('note', data))
+
     this.ctx.util = new AudioUtil(this.ctx)
     this.ctx.bpmOut.fill(bpm)
 
@@ -76,7 +78,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     switch (type) {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
-    case 'midi': return this.voiceMan.onMIDI(data, this.ctx)
+    case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
       return this.graph.command(data.cmd, data.data)
