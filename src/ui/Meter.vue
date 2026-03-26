@@ -61,10 +61,6 @@ export default {
 
 <style lang="stylus">
 .meter-ui
-  flex 1
-  display flex
-  height 100%
-  min-height 0
   gap 1px
   background #000
 

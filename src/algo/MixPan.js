@@ -1,10 +1,5 @@
-import LUT from '../algo/LUT.js'
-
-
-const smooth = (value, target, r, min = 0.01) => {
-  if (target - min < value && value < target + min) return target
-  return value * r + target * (1 - r)
-}
+import LUT      from './LUT.js'
+import {smooth} from './util.js'
 
 
 export default n => {
@@ -12,11 +7,9 @@ export default n => {
 
   class MixPan {
     constructor(ctx) {
-      this.sinLUT = new LUT(x => Math.sin(x * Math.PI / 2))
-      this.dbLUT  = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
-      this.pan    = new Float32Array(ctx.voices.length * INPUTS)
-      this.gain   = new Float32Array(ctx.voices.length * INPUTS)
-      this.r      = Math.exp(-1 / (0.01 * ctx.rate)) // 10ms smoothing time
+      this.dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
+      this.pan   = new Float32Array(ctx.voices.length * INPUTS)
+      this.gain  = new Float32Array(ctx.voices.length * INPUTS)
     }
 
 
@@ -56,7 +49,7 @@ export default n => {
           ui:    'button',
           input: `enable${i}`,
           icon:  'Volume',
-          x: 0.58, y: i + 0.15, h: 0.25
+          x: 0.95, y: i + 0.15, h: 0.25, w: 0.25,
         }])
 
         if (1 < INPUTS)
@@ -64,7 +57,7 @@ export default n => {
             ui:    'button',
             input: `solo${i}`,
             label: 'S',
-            x: 0.5, y: i + 0.55, h: 0.25
+            x: 0.9, y: i + 0.55, h: 0.25, w: 0.25,
           })
       }
 
@@ -80,6 +73,8 @@ export default n => {
         if (1 < INPUTS && inputs[`solo${i}`][0]) isSolo = true
 
       for (let vo = 0; vo < ctx.voices.length; vo++) {
+        if (!ctx.voices[vo].active) continue
+
         const output = outputs.audio[vo]
 
         for (let ch = 0; ch < _CHS_; ch++)
@@ -98,17 +93,17 @@ export default n => {
 
           for (let s = 0; s < _BLOCK_; s++) {
             const gainTgt = off ? 0 : this.dbLUT.get(gainIn[s])
-            const panTgt  = (panIn[s] + 1) * 0.5
+            const panTgt  = panIn[s]
 
-            const vi      = INPUTS * vo + i
-            this.gain[vi] = smooth(this.gain[vi], gainTgt, this.r)
-            this.pan[vi]  = smooth(this.pan[vi],  panTgt,  this.r)
-            const gain    = this.gain[vi]
-            const pan     = this.pan[vi]
+            const vi    = INPUTS * vo + i
+            const gain  = this.gain[vi] = smooth(this.gain[vi], gainTgt)
+            const pan   = this.pan[vi]  = smooth(this.pan[vi],  panTgt)
+            const drop  = 1 - Math.abs(pan)
+            const curve = drop * drop
 
             for (let ch = 0; ch < _CHS_; ch++) {
-              const level = gain * this.sinLUT.get(ch ? pan : (1 - pan))
-              output[ch][s] += input[ch][s] * level
+              const balance = Math.min(1.0, ((ch & 1) == pan < 0)? curve : 1)
+              output[ch][s] += input[ch][s] * gain * balance
             }
           }
         }

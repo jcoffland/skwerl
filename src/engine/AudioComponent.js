@@ -6,7 +6,7 @@ import MsgType           from './MsgType.js'
 const normalizePorts = ports => {
   for (const cfg of Object.values(ports)) {
     if (cfg.min != undefined || cfg.max != undefined ||
-        cfg.default != undefined) {
+        cfg.default != undefined || cfg.type == 'scalar') {
       if (!cfg.type) cfg.type = 'scalar'
       cfg.min     = cfg.min ?? 0
       cfg.max     = cfg.max ?? 1

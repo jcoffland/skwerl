@@ -5,12 +5,13 @@
 - WASM
 
 # UI
++ Recording dialog
++ Show current play/record time
 - Compound components
 - Dynamic components (e.g. ports can change, disable knobs, change size)
 - Component and project library
 - Save to cloud
 - Slider
-* Prevent Select and comp popups from going off screen
 
 # Audio Components
 + Comment box

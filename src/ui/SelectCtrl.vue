@@ -49,7 +49,8 @@ export default {
 </script>
 
 <template lang="pug">
-Select(:modelValue="value", :choices="choices", @change="onChange")
+Select(:modelValue="value", :choices="choices", :labels="ui.labels",
+  @change="onChange")
 </template>
 
 <style lang="stylus" scoped>

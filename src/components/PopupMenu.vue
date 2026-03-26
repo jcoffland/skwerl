@@ -1,6 +1,10 @@
 <script>
+import Popup from './Popup.vue'
+
+
 export default {
   name: 'PopupMenu',
+  components: {Popup},
 
 
   props: {
@@ -9,53 +13,9 @@ export default {
   },
 
 
-  data() {
-    return {
-      show: false,
-      top:  0,
-      left: 0,
-    }
-  },
-
-
-  computed: {
-    style() {
-      return {
-        top:  `${this.top}px`,
-        left: `${this.left}px`,
-      }
-    }
-  },
-
-
   methods: {
-    open(x, y, e) {
-      if (e) {
-        e.stopPropagation()
-        this.$el.setPointerCapture(e.pointerId)
-      }
-
-      this.left = x
-      this.top  = y
-      this.show = true
-      document.addEventListener('click', this.onClick, true)
-      document.addEventListener('contextmenu', this.onClick, true)
-    },
-
-
-    close() {
-      this.show = false
-      document.removeEventListener('click', this.onClick)
-      document.removeEventListener('contextmenu', this.onClick)
-    },
-
-
-    onClick(e) {
-      if (!this.$el.contains(e.target)) {
-        e.preventDefault()
-        this.close()
-      }
-    },
+    async open(e) {return this.$refs.popup.open(e)},
+    close() {this.$refs.popup.close()},
 
 
     select(item) {
@@ -66,27 +26,24 @@ export default {
 }
 </script>
 
+
 <template lang="pug">
-ul.popup-menu(v-show="show", :style="style", @pointerdown.stop)
-  li.menu-title(v-if="label") {{label}}
+Popup.popup-menu(ref="popup")
+  .menu-title(v-if="label") {{label}}
 
   template(v-for="item in menu")
-    li.separator(v-if="item.type == 'separator'")
-    li.menu-item(v-else, @click="select(item)")
+    .separator(v-if="item.type == 'separator'")
+    .menu-item(v-else, @pointerdown.stop="select(item)")
       CheckIcon.icon(v-if="item.type == 'check' && item.active")
       label {{item.label}}
 </template>
 
-<style lang="stylus" scoped>
+
+<style lang="stylus">
 .popup-menu
-  position fixed
-  user-select none
-  width max-content
-  background #2d2d2d
   padding 4px 0
   list-style none
-  z-index 1000
-  box-shadow 0 4px 12px rgba(#000, 0.5)
+  color #bbb
 
   > .menu-title
     font-family 'Courier New', monospace

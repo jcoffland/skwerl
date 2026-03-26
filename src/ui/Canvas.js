@@ -1,7 +1,7 @@
 export default class Canvas {
-  constructor(canvas) {
+  constructor(canvas, alpha = false) {
     this.canvas = canvas
-    this.ctx    = canvas.getContext('2d')
+    this.ctx    = canvas.getContext('2d', {alpha})
     this.w      = canvas.width  = canvas.clientWidth
     this.h      = canvas.height = canvas.clientHeight
   }
@@ -17,6 +17,7 @@ export default class Canvas {
 
   drawGrid(rows, cols, color = '#444') {
     const ctx = this.ctx
+    ctx.save()
     ctx.strokeStyle = color
 
     // Rows
@@ -38,5 +39,7 @@ export default class Canvas {
       ctx.lineTo(x, this.h)
       ctx.stroke()
     }
+
+    ctx.restore()
   }
 }

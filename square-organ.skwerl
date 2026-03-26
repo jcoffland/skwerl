@@ -1,5 +1,7 @@
 {
+  "project": "square-organ",
   "version": "1.0",
+  "author": "Joseph Coffland",
   "components": {
     "UniversalOscillator-0": {
       "name": "Osc",
@@ -71,10 +73,10 @@
             "sine",
             "triangle",
             "saw",
-            "pulse",
+            "square",
             "wavetable"
           ],
-          "value": "pulse"
+          "value": "square"
         }
       },
       "outputs": {
@@ -307,13 +309,13 @@
           "type": "signal"
         },
         "freq": {
-          "type": "scalar"
+          "type": "signal"
         },
         "note": {
-          "type": "scalar"
+          "type": "signal"
         },
         "vel": {
-          "type": "scalar"
+          "type": "signal"
         }
       },
       "ui": [
@@ -706,10 +708,10 @@
             "sine",
             "triangle",
             "saw",
-            "pulse",
+            "square",
             "wavetable"
           ],
-          "value": "pulse"
+          "value": "square"
         }
       },
       "outputs": {
@@ -1139,7 +1141,7 @@
             "sine",
             "triangle",
             "saw",
-            "pulse",
+            "square",
             "wavetable"
           ],
           "value": "sine"
@@ -1724,6 +1726,39 @@
       "outputs": {},
       "state": {},
       "disabled": false
+    },
+    "MIDIOut-0": {
+      "name": "MIDI Out",
+      "sink": true,
+      "cat": "i/o",
+      "width": 1,
+      "height": 1,
+      "inputs": {
+        "gate": {
+          "type": "signal"
+        },
+        "freq": {
+          "type": "signal"
+        },
+        "note": {
+          "type": "signal"
+        },
+        "vel": {
+          "type": "signal"
+        }
+      },
+      "ui": [
+        {
+          "ui": "icon",
+          "name": "midi"
+        }
+      ],
+      "type": "MIDIOut",
+      "x": 39,
+      "y": 27,
+      "outputs": {},
+      "state": {},
+      "disabled": false
     }
   },
   "connections": [
@@ -1864,25 +1899,563 @@
       "srcPort": "audio",
       "dstID": "MixPan4-0",
       "dstPort": "audio3"
+    },
+    {
+      "srcID": "MIDIIn-0",
+      "srcPort": "freq",
+      "dstID": "MIDIOut-0",
+      "dstPort": "freq"
+    },
+    {
+      "srcID": "MIDIIn-0",
+      "srcPort": "note",
+      "dstID": "MIDIOut-0",
+      "dstPort": "note"
+    },
+    {
+      "srcID": "MIDIIn-0",
+      "srcPort": "vel",
+      "dstID": "MIDIOut-0",
+      "dstPort": "vel"
     }
   ],
-  "settings": {
-    "project": "square-organ",
-    "author": "",
-    "audio": {
-      "input": "",
-      "output": ""
-    },
-    "midi": {
-      "input": "",
-      "output": ""
-    },
-    "gridSize": 80,
-    "snapToGrid": true,
-    "theme": "dark"
-  },
   "history": {
-    "undo": [],
+    "undo": [
+      [
+        "del-comp",
+        "AudioIn-0",
+        "AudioIn"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "AudioIn-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "AudioIn-0.audio->Oscilloscope-0.input3"
+      ],
+      [
+        "del-comp",
+        "MIDIOut-0",
+        "MIDIOut"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "freq",
+          "dstID": "MIDIOut-0",
+          "dstPort": "freq"
+        },
+        "MIDIIn-0.freq->MIDIOut-0.freq"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "note",
+          "dstID": "MIDIOut-0",
+          "dstPort": "note"
+        },
+        "MIDIIn-0.note->MIDIOut-0.note"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "vel",
+          "dstID": "MIDIOut-0",
+          "dstPort": "vel"
+        },
+        "MIDIIn-0.vel->MIDIOut-0.vel"
+      ],
+      [
+        "mov-comps",
+        {
+          "MIDIOut-0": {
+            "startX": 39,
+            "startY": 27,
+            "endX": 37,
+            "endY": 28
+          }
+        },
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "AudioIn-0",
+          "srcPort": "audio",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "AudioIn-0.audio->Oscilloscope-0.input3"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "MIDIIn-0.gate->Oscilloscope-0.input3"
+      ],
+      [
+        "begin-block",
+        "replace connection",
+        null
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "begin-block",
+        "replace connection",
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "vel",
+          "dstID": "MIDIOut-0",
+          "dstPort": "vel"
+        },
+        "MIDIIn-0.vel->MIDIOut-0.vel"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "vel",
+          "dstID": "MIDIOut-0",
+          "dstPort": "vel"
+        },
+        "MIDIIn-0.vel->MIDIOut-0.vel"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "Oscilloscope-0",
+          "dstPort": "input3"
+        },
+        "MIDIIn-0.gate->Oscilloscope-0.input3"
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "begin-block",
+        "replace connection",
+        null
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "begin-block",
+        "replace connection",
+        null
+      ],
+      [
+        "end-block",
+        null,
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "UniversalOscillator-2",
+          "srcPort": "audio",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "UniversalOscillator-2.audio->MIDIOut-0.gate"
+      ],
+      [
+        "del-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "begin-block",
+        "replace connection",
+        null
+      ],
+      [
+        "add-con",
+        {
+          "srcID": "MIDIIn-0",
+          "srcPort": "gate",
+          "dstID": "MIDIOut-0",
+          "dstPort": "gate"
+        },
+        "MIDIIn-0.gate->MIDIOut-0.gate"
+      ],
+      [
+        "add-comp",
+        {
+          "id": "AudioIn-0",
+          "config": {
+            "name": "Audio In",
+            "cat": "i/o",
+            "width": 1,
+            "height": 1,
+            "outputs": {
+              "audio": {
+                "type": "audio"
+              }
+            },
+            "ui": [
+              {
+                "ui": "icon",
+                "name": "Mic"
+              }
+            ],
+            "type": "AudioIn",
+            "x": 43,
+            "y": 24,
+            "inputs": {},
+            "state": {},
+            "disabled": false
+          }
+        },
+        "AudioIn"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": true,
+          "end": false
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": false,
+          "end": true
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": true,
+          "end": false
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": false,
+          "end": true
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": true,
+          "end": false
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": false,
+          "end": true
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": true,
+          "end": false
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "Filter-0",
+          "key": "disabled",
+          "start": false,
+          "end": true
+        },
+        "Filter-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "FFTAnalyzer-0",
+          "key": "disabled",
+          "start": true,
+          "end": false
+        },
+        "FFTAnalyzer-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "FFTAnalyzer-0",
+          "key": "disabled",
+          "start": false,
+          "end": true
+        },
+        "FFTAnalyzer-0.disabled"
+      ],
+      [
+        "set-value",
+        {
+          "id": "UniversalOscillator-0",
+          "port": "mode",
+          "key": "value",
+          "start": "square",
+          "end": "sine"
+        },
+        "UniversalOscillator-0.mode.value"
+      ],
+      [
+        "set-value",
+        {
+          "id": "UniversalOscillator-1",
+          "port": "mode",
+          "key": "value",
+          "start": "square",
+          "end": "sine"
+        },
+        "UniversalOscillator-1.mode.value"
+      ]
+    ],
     "redo": []
   }
 }

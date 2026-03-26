@@ -149,20 +149,7 @@ export default {
 </template>
 
 
-<style lang="stylus" scoped>
+<style lang="stylus">
 .spectrum-analyzer
-  display flex
-  flex 1
   flex-direction column
-  background #000
-  overflow hidden
-  min-height 0
-  min-width 0
-  height 100%
-
-  canvas
-    flex 1
-    min-height 0
-    width 100%
-    display block
 </style>

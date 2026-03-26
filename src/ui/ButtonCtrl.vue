@@ -1,10 +1,12 @@
 <script>
+import Icon    from './Icon.vue'
 import MsgType from '../engine/MsgType.js'
 
 
 export default {
   name: 'ButtonCtrl',
   emits: ['change'],
+  components: {Icon},
 
 
   props: {
@@ -53,7 +55,7 @@ export default {
 <template lang="pug">
 .button-ctrl(@click.stop="onClick", @pointerdown.prevent.stop,
   :class="{active: value}")
-  component(v-if="ui.icon", :is="`${ui.icon}Icon`")
+  Icon(v-if="ui.icon", :ui="ui")
   span(v-if="!ui.icon || ui.label") {{ui.label || port}}
 </template>
 

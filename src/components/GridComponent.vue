@@ -90,10 +90,7 @@ export default {
     },
 
 
-    onContextMenu(e) {
-      const {x, y} = this.getRelativeCoords(e)
-      this.$refs.menu.open(x, y, e)
-    },
+    onContextMenu(e) {this.$refs.menu.open(e)},
 
 
     onMenu(item) {

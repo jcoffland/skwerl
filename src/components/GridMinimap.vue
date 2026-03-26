@@ -122,7 +122,7 @@ export default {
   background rgba(0, 0, 0, 0.1)
   border 2px solid rgba(255, 255, 255, 0.2)
   border-radius 4px
-  z-index 1000
+  z-index 100
   backdrop-filter blur(3px)
   overflow hidden
   cursor pointer

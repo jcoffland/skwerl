@@ -1,42 +1,43 @@
 <script>
+import Popup from './Popup.vue'
+
+
 export default {
   name: 'Select',
+  components: {Popup},
   emits: ['update:modelValue', 'change'],
+
 
   props: {
     modelValue: {type: String},
     choices:    {type: Array},
-    labels:     {type: Object, default: {}},
+    labels:     {type: Object},
     disabled:   {type: Boolean, default: false},
   },
 
 
-  data() {return {isOpen: false}},
+  computed: {
+    active() {return this.$refs.popup?.isOpen}
+  },
+
+
   beforeUnmount() {this.close()},
 
 
   methods: {
-    open() {
-      if (this.isOpen) return
-      this.isOpen = true
-      document.addEventListener('click', this.onClick)
+    async open(e) {
+      const rect = this.$refs.control.getBoundingClientRect()
+      const x = rect.left
+      const y = rect.bottom
+      return this.$refs.popup.open(e, x, y)
     },
 
 
-    close() {
-      if (!this.isOpen) return
-      this.isOpen = false
-      document.removeEventListener('click', this.onClick)
-    },
+    close() {this.$refs.popup.close()},
 
 
-    toggle() {return this.isOpen ? this.close() : this.open()},
+    toggle(e) {return this.active ? this.close() : this.open(e)},
     getLabel(choice) {return this.labels?.[choice] ?? choice},
-
-
-    onClick(e) {
-      if (!this.$el.contains(e.target)) this.isOpen = false
-    },
 
 
     onChange(value) {
@@ -52,12 +53,13 @@ export default {
 
 <template lang="pug">
 .select(:inert="disabled")
-  .control(@click.stop="toggle", @pointerdown.stop, :class="{active: isOpen}")
+  .control(ref="control", @click.stop="toggle", @pointerdown.stop,
+      :class="{active}")
     span.current {{getLabel(modelValue)}}
-    span.arrow(v-html="isOpen ? '&#9652;' : '&#9662;'")
+    span.arrow(v-html="active ? '&#9652;' : '&#9662;'")
 
-  ul.menu(v-if="isOpen")
-    li.item(v-for="choice in choices", :key="choice",
+  Popup.select-menu(ref="popup")
+    .item(v-for="choice in choices", :key="choice",
         :class="{selected: choice == modelValue}",
         @pointerdown.stop="onChange(choice)")
       | {{getLabel(choice)}}
@@ -68,25 +70,37 @@ $accent = #00ff9f
 $text   = #e0e0e0
 
 .select
+  display flex
   position relative
   user-select none
   pointer-events auto
+  width 100%
+  height 100%
 
   &[inert] .control
     opacity 0.4
 
   .control
+    flex 1
+    display flex
+    justify-content space-between
+    align-items center
     background #2e2e2e
     border 1px solid #3d3d3d
     border-radius 3px
     padding 0 4px
     color $text
     cursor pointer
-    display flex
-    justify-content space-between
-    align-items center
-    font-size 12px
+    font-size 9pt
     transition border-color 0.2s
+    white-space nowrap
+    width 100%
+
+    .current
+      flex 1
+      text-overflow ellipse
+      overflow hidden
+      width 100%
 
     &:hover
       border-color #555
@@ -96,26 +110,28 @@ $text   = #e0e0e0
       font-size 20px
       color alpha($text, 0.4)
 
-  .menu
-    position absolute
-    width max-content
-    background #111
-    padding 0
-    list-style none
-    z-index 100
-    border 1px solid #3d3d3d
-    box-shadow 0 4px 12px rgba(0,0,0,0.5)
+.select-menu
+  position absolute
+  width max-content
+  background #111
+  padding 0
+  list-style none
+  z-index 100
+  border 1px solid #3d3d3d
+  box-shadow 0 4px 12px rgba(0,0,0,0.5)
 
-    .item
-      padding 8px 10px
-      font-size 13px
-      color $text
-      cursor pointer
+  .item
+    padding 8px 10px
+    font-size 13px
+    color $text
+    cursor pointer
+    white-space nowrap
+    text-overflow ellipse
 
-      &:hover
-        background #383838
+    &:hover
+      background #383838
 
-      &.selected
-        color $accent
-        background alpha($accent, 0.1)
+    &.selected
+      color $accent
+      background alpha($accent, 0.1)
 </style>

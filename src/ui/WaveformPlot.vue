@@ -85,19 +85,7 @@ export default {
       const h    = canvas.h
 
       canvas.clear()
-      canvas.drawGrid(9, 9)
-
-      // grid
-      ctx.strokeStyle = '#1a1a1a'
-      ctx.lineWidth   = 1
-
-      for (let i = 1; i < 8; i++) {
-        const y = (i / 8) * h
-        ctx.beginPath()
-        ctx.moveTo(0, y)
-        ctx.lineTo(w, y)
-        ctx.stroke()
-      }
+      canvas.drawGrid(7, 7)
 
       // Markers
       for (let marker of this.markers) {
@@ -132,7 +120,7 @@ export default {
         for (let i = 0; i < samples; i++) {
           const x = (i / samples) * w
           const v = this.data[ch * samples + i]
-          const y = h / 2 - v * h * 0.48
+          const y = h / 2 - v * h * 0.5
 
           if (i) ctx.lineTo(x, y)
           else ctx.moveTo(x, y)
@@ -156,17 +144,4 @@ export default {
 
 
 <style lang="stylus" scoped>
-.waveform-plot
-  display flex
-  background #000
-  overflow hidden
-  min-height 0
-  flex 1
-  height 100%
-
-  canvas
-    flex 1
-    min-height 0
-    width 100%
-    display block
 </style>

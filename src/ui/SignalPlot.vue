@@ -7,11 +7,8 @@ export default {
 
 
   props: {
-    config:    {type: Object, required: true},
-    width:     {type: Number, default: 64},
-    height:    {type: Number, default: 64},
-    lineColor: {type: String, default: '#00ccff'},
-    lineWidth: {type: Number, default: 1.5}
+    config: {type: Object, required: true},
+    ui:     {type: Object, default: {}},
   },
 
 
@@ -47,8 +44,8 @@ export default {
 
       // Setup Styling
       ctx.beginPath()
-      ctx.strokeStyle = this.lineColor
-      ctx.lineWidth   = this.lineWidth
+      ctx.strokeStyle = this.ui.color     ?? '#00ccff'
+      ctx.lineWidth   = this.ui.lineWidth ?? 1.5
       ctx.lineJoin    = 'round'
 
       const step = w / (this.signal.length + 1)
@@ -64,9 +61,6 @@ export default {
         else ctx.moveTo(x, y)
       }
 
-      let [x, y] = conv(this.signal[0], this.signal.length - 1)
-      ctx.lineTo(x, y)
-
       ctx.stroke()
     }
   }
@@ -79,17 +73,4 @@ export default {
 </template>
 
 <style lang="stylus" scoped>
-.signal-plot
-  display flex
-  background #000
-  overflow hidden
-  min-height 0
-  flex 1
-  height 100%
-
-  canvas
-    flex 1
-    min-height 0
-    width 100%
-    display block
 </style>

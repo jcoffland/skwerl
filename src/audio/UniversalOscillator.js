@@ -100,7 +100,7 @@ export default class UniversalOscillator {
 
         mode: {
           type:    'enum',
-          choices: ['sine', 'triangle', 'saw', 'pulse', 'wavetable'],
+          choices: ['sine', 'triangle', 'saw', 'square', 'wavetable'],
         },
       },
 
@@ -202,7 +202,7 @@ export default class UniversalOscillator {
       return out
     }
 
-    case 'pulse': {
+    case 'square': {
       let out = phase < width ? -1 : 1
 
       if (smooth) {

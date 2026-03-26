@@ -9,9 +9,11 @@ import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
+import CompressorView   from '../ui/CompressorView.vue'
 import Envelope         from '../ui/Envelope.vue'
 import Ratio            from '../ui/Ratio.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
+import Missing          from '../ui/Missing.vue'
 
 
 export default {
@@ -19,8 +21,8 @@ export default {
   components: {
     Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, SelectCtrl,
-    SignalPlot, SpectrumAnalyzer, WaveformPlot, ValueDisplay,
-    Envelope, Ratio
+    SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
+    Envelope, Ratio, Missing
   },
 
 
@@ -36,26 +38,29 @@ export default {
   data() {
     return {
       uis: {
-        sigplot:  'SignalPlot',
-        fft:      'SpectrumAnalyzer',
-        waveform: 'WaveformPlot',
-        knob:     'KnobCtrl',
-        number:   'NumberCtrl',
-        button:   'ButtonCtrl',
-        select:   'SelectCtrl',
-        meter:    'Meter',
-        icon:     'Icon',
-        label:    'Label',
-        envelope: 'Envelope',
-        ratio:    'Ratio',
-        value:    'ValueDisplay',
+        sigplot:    'SignalPlot',
+        fft:        'SpectrumAnalyzer',
+        waveform:   'WaveformPlot',
+        compressor: 'CompressorView',
+        knob:       'KnobCtrl',
+        number:     'NumberCtrl',
+        button:     'ButtonCtrl',
+        select:     'SelectCtrl',
+        meter:      'Meter',
+        icon:       'Icon',
+        label:      'Label',
+        envelope:   'Envelope',
+        ratio:      'Ratio',
+        value:      'ValueDisplay',
       }
     }
   },
 
 
   computed: {
-    port() {return this.ui.state || this.ui.input},
+    uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
+    port()   {return this.ui.state ?? this.ui.input},
+    title()  {return this.ui.title ?? this.port},
 
 
     config() {
@@ -87,12 +92,12 @@ export default {
 
 <template lang="pug">
 .ui-view(:style="style")
-  component(:is="uis[ui.ui]", :compID="id", :comp="comp", :port="port",
-    :config="config", :ui="ui", :title="port", :class="{highlight}")
+  component(:is="uiComp", :compID="id", :comp="comp", :port="port",
+    :config="config", :ui="ui", :title="title", :class="{highlight}")
 </template>
 
 
-<style lang="stylus" scoped>
+<style lang="stylus">
 .ui-view
   display flex
   position absolute
@@ -102,4 +107,24 @@ export default {
   .highlight
     filter drop-shadow(0 0 4px #ffd700)
     transform translateZ(0)
+
+  > *
+    display flex
+    flex 1 1 auto
+    min-height 0
+    min-width 0
+    width 100%
+    height 100%
+    box-sizing border-box
+    align-items center
+    justify-content center
+    // border 1px solid #ff0
+
+    > canvas
+      flex 1
+      min-height 0
+      width 100%
+      height 100%
+      display block
+      background #00
 </style>
