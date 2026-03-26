@@ -146,7 +146,7 @@ class AudioComponent {
       break
 
     case MsgType.UNSUB:
-      this.updaters.del(`in:${port}`)
+      this.updaters.delete(`in:${port}`)
       delete cfg._subscribed
       break
     }
