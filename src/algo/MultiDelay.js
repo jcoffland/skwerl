@@ -1,70 +1,41 @@
-import LUT from './LUT.js'
+import LUT          from './LUT.js'
+import FastResample from './FastResample.js'
+import {makeVector} from './util.js'
 
-const makeF32Arrays =
-  (count, size) => Array.from({length: count}, () => new Float32Array(size))
+const pongLUT = new LUT(Math.sqrt)
 
 
 export default class MultiDelay {
   constructor(maxDelay, rate, taps = 3) {
-    this.rate    = rate                       // Sample rate
-    this.taps    = taps                       // Read heads
-
+    this.rate    = rate                    // Sample rate
+    this.taps    = taps                    // Read heads
     const len    = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
-    this.buf     = makeF32Arrays(_CHS_, len)  // Audio
-    this.sDly    = makeF32Arrays(taps, _CHS_) // Slew-limited delay times
-    this.fbkSums = new Float32Array(_CHS_)    // Feedback sums
-    this.lpf     = new Float32Array(_CHS_)    // Feedback low-pass
-    this.dc      = new Float32Array(_CHS_)    // Feedback DC offset removal
-    this.last    = makeF32Arrays(taps, _CHS_) // Allpass state
-    this.mask    = len - 1                    // Fast wrap mask
-    this.wr      = 0                          // Write head pointer
+    this.resamp  = new FastResample(len)
+    this.buf     = makeVector(_CHS_, len)  // Audio
+    this.sDly    = makeVector(taps, _CHS_) // Slew-limited delay times
+    this.fbkSums = new Float32Array(_CHS_) // Feedback sums
+    this.lpf     = new Float32Array(_CHS_) // Feedback low-pass
+    this.dc      = new Float32Array(_CHS_) // Feedback DC offset removal
+    this.last    = makeVector(taps, _CHS_) // Allpass state
+    this.mask    = len - 1                 // Fast wrap mask
+    this.wr      = 0                       // Write head pointer
     this.first   = true
-    this.pongLUT = new LUT(Math.sqrt)
+    this.invSqrTaps = 1 / Math.sqrt(this.taps)
   }
 
 
   _read(ch, tap, readPos, mode) {
-    const b    = this.buf[ch]
-    const mask = this.mask
-    const i1   = Math.floor(readPos) & mask
-    const i2   = (i1 + 1) & mask
-    const frac = readPos - Math.floor(readPos)
-    const s1   = b[i1]
-    const s2   = b[i2]
+    const buf = this.buf[ch]
 
     switch (mode) {
-      case 'linear': return s1 + frac * (s2 - s1)
+      case 'linear':   return this.resamp.linear   (buf, readPos)
+      case 'cubic':    return this.resamp.cubic    (buf, readPos)
+      case 'lagrange': return this.resamp.lagrange4(buf, readPos)
 
       case 'allpass': { // High-end energy preservation for feedback
-        const a   = (1 - frac) / (1 + frac)
-        const out = a * s2 + s1 - a * this.last[tap][ch]
+        const out = this.resamp.allpass(buf, readPos, this.last[tap][ch])
         this.last[tap][ch] = out
         return out
-      }
-
-      case 'cubic': { // 3rd-order Hermite reconstruction
-        const i0 = (i1 - 1) & mask
-        const i3 = (i2 + 1) & mask
-        const v1 = 0.5 * (s2 - b[i0])
-        const v2 = b[i0] - 2.5 * s1 + 2 * s2 - 0.5 * b[i3]
-        const v3 = 0.5 * (b[i3] - b[i0]) + 1.5 * (s1 - s2)
-        return ((v3 * frac + v2) * frac + v1) * frac + s1
-      }
-
-      case 'lagrange': { // 4th-order, no modulation noise
-        const i0 = (i1 - 1) & mask
-        const i3 = (i2 + 1) & mask
-        const s0 = b[i0]
-        const s3 = b[i3]
-        const f1 = frac - 1
-        const f2 = frac - 2
-        const f3 = frac + 1
-        const l0 = frac * f1    * f2 / -6
-        const l1 = f3   * f1    * f2 /  2
-        const l2 = f3   * frac  * f2 / -2
-        const l3 = f3   * frac  * f1 /  6
-
-        return s0 * l0 + s1 * l1 + s2 * l2 + s3 * l3
       }
 
       default: throw TypeError(`Invalid delay mode ${mode}`)
@@ -101,7 +72,7 @@ export default class MultiDelay {
 
     if (this.damp !== damp) {
       this.damp = damp
-      this.dF = 1 - Math.exp(-6.28318530718 * (damp / this.rate))
+      this.dF = 1 - Math.exp(-6.283 * (damp / this.rate))
     }
 
     if (this.first) {
@@ -115,7 +86,7 @@ export default class MultiDelay {
 
       // Record input, feedback and denormal protection
       for (let ch = 0; ch < _CHS_; ch++) {
-        let fb = this.fbkSums[ch]
+        let fb = this.fbkSums[ch] * this.invSqrTaps
 
         // Per-sample feedback conditioning
         if (fbFX) {
@@ -149,8 +120,8 @@ export default class MultiDelay {
 
         if (tapPong) {
           const p = tapPong[s]
-          same    = this.pongLUT.get(1 - p)
-          cross   = this.pongLUT.get(p)
+          same    = pongLUT.get(1 - p)
+          cross   = pongLUT.get(p)
         }
 
         for (let ch = 0; ch < _CHS_; ch++) {

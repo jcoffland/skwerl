@@ -1,5 +1,5 @@
 import LUT from '../algo/LUT.js'
-import {smooth, sinLUT} from '../algo/util.js'
+import {smooth, sinLUT, makeVector} from '../algo/util.js'
 
 
 // One-pole allpass function: preserves amplitude, shifts phase
@@ -29,7 +29,7 @@ export default class Phaser {
     for (let vo = 0; vo < ctx.voices.length; vo++)
       this.voices[vo] = {
         // 8 stages of filter state (z1) per channel
-        z: Array.from({length: _CHS_}, () => new Float32Array(8)),
+        z: makeVector(_CHS_, 8),
         lfo: 0,
         fbk: new Float32Array(_CHS_)
       }

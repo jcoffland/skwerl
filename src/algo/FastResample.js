@@ -107,5 +107,20 @@ export default class FastResample {
   }
 
 
+  allpass(buf, offset, last) {
+    const mask = this.mask
+    const frac = offset - Math.floor(offset)
+
+    const i1 = Math.floor(offset) & mask
+    const i2 = (i1 + 1) & mask
+
+    const s1 = buf[i1]
+    const s2 = buf[i2]
+
+    const a  = (1 - frac) / (1 + frac)
+    return a * s2 + s1 - a * last
+  }
+
+
   raw(buf, offset) {return buf[Math.floor(offset) & this.mask]}
 }

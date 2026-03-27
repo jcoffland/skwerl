@@ -21,4 +21,10 @@ export const sinLUT = new LUT(x => Math.sin(x), 0, 2 * Math.PI)
 export const cosLUT = new LUT(x => Math.cos(x), 0, 2 * Math.PI)
 
 
+export const makeVector = (...args) => {
+  if (args.length == 1) return new Float32Array(args[0])
+  return Array.from({length: args[0]}, () => makeVector(...args.slice(1)))
+}
+
+
 export {isPowerOfTwo}
