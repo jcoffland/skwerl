@@ -10,6 +10,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import CompressorView   from '../ui/CompressorView.vue'
+import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
 import Ratio            from '../ui/Ratio.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
@@ -22,7 +23,7 @@ export default {
     Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
-    Envelope, Ratio, Missing
+    Goniometer, Envelope, Ratio, Missing
   },
 
 
@@ -42,6 +43,7 @@ export default {
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
         compressor: 'CompressorView',
+        goniometer: 'Goniometer',
         knob:       'KnobCtrl',
         number:     'NumberCtrl',
         button:     'ButtonCtrl',

@@ -166,7 +166,7 @@ export default {
 </script>
 
 <template lang="pug">
-.compressor-vew
+.compressor-view
   canvas(ref="canvas")
 </template>
 
