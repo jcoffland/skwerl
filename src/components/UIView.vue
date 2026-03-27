@@ -5,6 +5,7 @@ import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import NumberCtrl       from '../ui/NumberCtrl.vue'
 import Meter            from '../ui/Meter.vue'
+import BarMeter         from '../ui/BarMeter.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
@@ -21,7 +22,7 @@ export default {
   name: 'UIView',
   components: {
     Icon, Label,
-    KnobCtrl, ButtonCtrl, NumberCtrl, Meter, SelectCtrl,
+    KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
     Goniometer, Envelope, Ratio, Missing
   },
@@ -49,6 +50,7 @@ export default {
         button:     'ButtonCtrl',
         select:     'SelectCtrl',
         meter:      'Meter',
+        barMeter:   'BarMeter',
         icon:       'Icon',
         label:      'Label',
         envelope:   'Envelope',
