@@ -1,6 +1,6 @@
 import FastResample from '../algo/FastResample.js'
 
-const subsamp = 8
+const subsamp = 4
 const resamp  = new FastResample(subsamp)
 
 
@@ -27,13 +27,13 @@ export default class StereoScope {
   static get config() {
     return {
       cat:    'display',
+      sink:   true,
       width:  2,
       height: 2,
       resize: {minX: 1, maxX: 20, minY: 1, maxY: 20},
 
       inputs:  {audio: {type: 'audio', bypass: 'audio'}},
       state:   {corr:  {}, audio: {}},
-      outputs: {audio: {type: 'audio'}},
 
       ui: [
         {
@@ -72,8 +72,8 @@ export default class StereoScope {
 
       for (let s = 0; s < _BLOCK_; s++) {
         for (let ch = 0; ch < _CHS_; ch++) {
-          // Copy audio
-          const val = outputs.audio[vo][ch][s] = inputs.audio[vo][ch][s]
+          // Get sample
+          const val = inputs.audio[vo][ch][s]
 
           // Downsample last voice for Lissajous display
           if (ctx.lastVoice == vo) {
