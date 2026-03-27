@@ -75,7 +75,6 @@ export default class Delay {
         {
           input:  'delayL',
           ui:     'knob',
-          large:  true,
           format: 'duration',
           label:  'Left Delay',
           x: 0, y: 0.1,
@@ -83,7 +82,6 @@ export default class Delay {
         {
           input:  'delayR',
           ui:     'knob',
-          large:  true,
           format: 'duration',
           label:  'Right Delay',
           x: 1.05, y: 0.1,

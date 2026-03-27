@@ -62,7 +62,6 @@ export default class Filter {
         {
           input:  'freq',
           ui:     'knob',
-          large:  true,
           format: 'freq',
           x: 0.2, y: 0.2,
         },

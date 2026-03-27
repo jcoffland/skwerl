@@ -35,9 +35,6 @@ export default {
 
 
   computed: {
-    size() {return this.ui.large ? 80 : 44},
-
-
     markerRotation() {
       return 45 + (this.arcAngle * this.getScaledValue(this.ui.marker))
     },
@@ -143,8 +140,7 @@ export default {
 
 
 <template lang="pug">
-svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
-    viewBox="-100 -100 200 200")
+svg.knob-svg(viewBox="-100 -100 200 200", width="100%", height="100%")
   defs
     radialGradient#radgrad(cx="0", cy="0", r="84",
       gradientUnits="userSpaceOnUse")
@@ -163,8 +159,7 @@ svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
         line(x1="0", y1="65", x2="0", y2="100", stroke="#000",
           stroke-width="12")
 
-      text.knob-value(:style="{'font-size': `${ui.large ? 26 : 28}pt`}",
-        fill="#222") {{display}}
+      text.knob-value(fill="#222") {{display}}
 
   g(:mask="`url(#mask-${kid}-${rotation}`")
     circle.knob-body(r="84", fill="url(#radgrad)")
@@ -187,32 +182,38 @@ svg.knob-svg(:style="{width: `${size}px`, height: `${size}px`}",
 
 <style lang="stylus" scoped>
 .knob-ctrl
-  display flex
   flex-direction column
   align-items center
-  cursor pointer
   user-select none
-  position relative
+  pointer-events none
 
-  .set-ring, .value-ring, .mod-ring
-    fill none
-    stroke #cf0f76
-    stroke-width 10
-
-  .value-ring
-    stroke rgba(#fff, 0.6)
-    stroke-width 14
-
-  .modulation
-    filter drop-shadow(0 0 1px #222)
-
-    .mod-ring, .mod-indicator
-      stroke #0066ff
-      stroke-width 6
-
-  .knob-value
-    font-weight 600
-    text-anchor middle
-    dominant-baseline middle
+  .knob-svg
     pointer-events none
+
+    > *
+      cursor pointer
+      pointer-events auto
+
+    .set-ring, .value-ring, .mod-ring
+      fill none
+      stroke #cf0f76
+      stroke-width 10
+
+    .value-ring
+      stroke rgba(#fff, 0.6)
+      stroke-width 14
+
+    .modulation
+      filter drop-shadow(0 0 1px #222)
+
+      .mod-ring, .mod-indicator
+        stroke #0066ff
+        stroke-width 6
+
+    .knob-value
+      font-size 26pt
+      font-weight 600
+      text-anchor middle
+      dominant-baseline middle
+      pointer-events none
 </style>
