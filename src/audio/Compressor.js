@@ -4,9 +4,9 @@ import {dbToLevel, levelToDB, smooth} from '../algo/util.js'
 
 
 const getMidSide = (ch, input, s) => {
-  const s0 = input[ch & ~1][s]
-  const s1 = input[ch |  1][s]
-  return ((ch & 1) ? (s0 - s1) : (s0 + s1)) * 0.5
+  const s0 = input[ch][s]
+  const s1 = input[ch ^ 1][s]
+  return (s1 + ((ch & 1) ? -s0 : s0)) * 0.5
 }
 
 
@@ -281,7 +281,7 @@ export default class Compressor {
 
           // (Un)linked?
           if (link && !(ch & 1)) continue
-          const firstCh = voice[ch & ~1]
+          const firstCh = voice[ch ^ 1]
 
           // Envelope
           let aHz = 1 / attack[s]
@@ -309,7 +309,7 @@ export default class Compressor {
             firstCh.env   = state.env
             firstCh.gr    = state.gr
             firstCh.level = state.level
-            output[ch & ~1][s] = this.mixChannel(firstCh, mix[s])
+            output[ch ^ 1][s] = this.mixChannel(firstCh, mix[s])
           }
         }
 

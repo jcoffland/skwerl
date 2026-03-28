@@ -1,22 +1,6 @@
-import LUT from '../algo/LUT.js'
+import LUT           from '../algo/LUT.js'
+import AllpassFilter from '../algo/AllpassFilter.js'
 import {smooth, sinLUT, makeVector} from '../algo/util.js'
-
-
-// One-pole allpass function: preserves amplitude, shifts phase
-const allpass = (x, z1, a) => {
-  const out   = a * x + z1
-  const nextZ = x - a * out
-  return [out, nextZ]
-}
-
-
-const aLUT = new LUT(oct => {
-  const f = Math.pow(2, oct)
-  // Clamp at 20kHz to stay safe from the 36kHz tan == -1 crash
-  const safeF = Math.min(f, 20000)
-  const tan = Math.tan((Math.PI * safeF) / 48000)
-  return (tan - 1) / (tan + 1)
-}, 4, 15) // Covers ~16Hz to 32kHz
 
 
 const logLUT = new LUT(f => Math.log2(f), 20, 20000)
@@ -28,8 +12,7 @@ export default class Phaser {
 
     for (let vo = 0; vo < ctx.voices.length; vo++)
       this.voices[vo] = {
-        // 8 stages of filter state (z1) per channel
-        z: makeVector(_CHS_, 8),
+        allpass: new AllpassFilter(8, true, ctx.rate),
         lfo: 0,
         fbk: new Float32Array(_CHS_)
       }
@@ -122,24 +105,17 @@ export default class Phaser {
         // Exponential LFO sweep
         const lfoVal = sinLUT.get(voice.lfo)
 
-        // Map frequency to all-pass coefficient 'a'
-        const oct = logLUT.get(voice.freq) + (lfoVal * voice.depth * 2)
-        const a   = aLUT.get(oct)
+        // Map frequency to all-pass coefficient
+        const octave = logLUT.get(voice.freq) + (lfoVal * voice.depth * 2)
 
         for (let ch = 0; ch < _CHS_; ch++) {
           const input = inputs.audio[vo][ch][s]
 
-          // Inject feedback
+          // Inject feedback & filter
           let curr = input + voice.fbk[ch] * fb
+          curr = voice.allpass.next(curr, octave)
 
-          // Process 8 stages
-          for (let i = 0; i < 8; i++) {
-            const [out, nextZ] = allpass(curr, voice.z[ch][i], a)
-            voice.z[ch][i] = nextZ
-            curr = out
-          }
-
-          // Update feedback history and mix
+          // Update feedback history & mix
           voice.fbk[ch] = curr
           outputs.audio[vo][ch][s] = input + (curr - input) * mix
         }

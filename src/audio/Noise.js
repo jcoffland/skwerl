@@ -133,7 +133,7 @@ export default class Noise {
       // White noise
       for (let s = 0; s < _BLOCK_; s++)
         for (let ch = 0; ch < _CHS_; ch++)
-          if (!stereo && (ch & 1)) audio[ch][s] = audio[ch & ~1][s]
+          if (!stereo && (ch & 1)) audio[ch][s] = audio[ch ^ 1][s]
           else audio[ch][s] = this._step(vo, ch)
 
       // Other distributions

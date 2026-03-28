@@ -6,7 +6,7 @@ const pongLUT = new LUT(Math.sqrt)
 
 
 export default class MultiDelay {
-  constructor(maxDelay, rate, taps = 3) {
+  constructor(maxDelay, taps = 3, rate = 48000) {
     this.rate    = rate                    // Sample rate
     this.taps    = taps                    // Read heads
     const len    = Math.pow(2, Math.ceil(Math.log2(maxDelay * rate)))
@@ -119,9 +119,8 @@ export default class MultiDelay {
         const tapPong = pongs[tap]
 
         if (tapPong) {
-          const p = tapPong[s]
-          same    = pongLUT.get(1 - p)
-          cross   = pongLUT.get(p)
+          same  = pongLUT.get(1 - tapPong[s])
+          cross = pongLUT.get(tapPong[s])
         }
 
         for (let ch = 0; ch < _CHS_; ch++) {
@@ -138,10 +137,9 @@ export default class MultiDelay {
           outputs[tap][ch][s] = sig
 
           // Accumulate feedback with pong crossfade
-          const fbk     = feedbacks[tap][ch][s] * sig
-          const otherCh = ch == _CHS_ - 1 ? 0 : (ch + 1)
-          this.fbkSums[ch]      += fbk * same
-          this.fbkSums[otherCh] += fbk * cross
+          const fbk             = feedbacks[tap][ch][s] * sig
+          this.fbkSums[ch]     += fbk * same
+          this.fbkSums[ch ^ 1] += fbk * cross
         }
       }
     }
