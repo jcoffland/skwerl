@@ -40,7 +40,7 @@ export default class MIDIHandler {
   constructor() {
     this.midi      = null
     this.lastMoved = null
-    this.inputDev  = 'All'
+    this.inputDev  = 'Any'
     this.inputs    = new Map()
     this.outputs   = new Map()
     this.active    = {id: null, vals: []}

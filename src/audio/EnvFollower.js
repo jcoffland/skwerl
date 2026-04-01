@@ -24,7 +24,7 @@ export default class EnvFollower {
 
   static get config() {
     return {
-      cat:    'util',
+      cat:    'envelope',
       width:   2,
       height:  1,
 

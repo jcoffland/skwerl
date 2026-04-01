@@ -37,13 +37,13 @@ export default n => {
           input:  `gain${i}`,
           format: 'db',
           marker: 0,
-          x: 0, y: i,
+          x: 0, y: i, h: 0.75
 
         }, {
           ui:     'knob',
           input:  `pan${i}`,
           format: 'percent',
-          x: 1, y: i,
+          x: 1, y: i, h: 0.75
 
         }, {
           ui:    'button',

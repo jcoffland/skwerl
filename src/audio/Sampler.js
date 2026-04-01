@@ -20,6 +20,7 @@ export default class Sampler {
   init() {
     this.recHead = 0 // record head
     this.recLen  = 0 // total recorded length
+    this.dirty   = true
 
     // voice state objects
     this.voices = Array.from({length: this.nVoices}, () => ({
@@ -59,9 +60,9 @@ export default class Sampler {
     return {
       cat:     'fx',
       sink:   true,
-      width:  6,
+      width:  5,
       height: 4,
-      resize: {minX: 6, maxX: 20, minY: 4, maxY: 12},
+      resize: {minX: 5, maxX: 20, minY: 4, maxY: 12},
 
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
@@ -102,50 +103,50 @@ export default class Sampler {
             {input: 'end',      vertical: true, color: '#f00'},
             {state: 'position', vertical: true, color: '#fff'},
           ],
-          x: 1, y: 0, w: -2, h: -0.5
+          x: 0.75, y: 0, w: -1.5, h: -0.5
         },
 
         // Left column
-        {ui: 'select',   input: 'mode',     x: 0, y: 0, h: 0.5},
-        {ui: 'knob',     input: 'speed',    x: 0, y: 0.75},
-        {ui: 'knob',     input: 'position', x: 0, y: 1.5},
-        {ui: 'knob',     input: 'start',    x: 0, y: 2.25},
-        {ui: 'knob',     input: 'end',      x: 0, y: 3},
+        {ui: 'knob',     input: 'speed',    x: 0, y: 0.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'position', x: 0, y: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'start',    x: 0, y: 1.50, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'end',      x: 0, y: 2.25, w: 0.75, h: 0.75},
 
         // Right column
-        {ui: 'knob',     input: 'grsize',   x: -1, y: 0},
-        {ui: 'knob',     input: 'density',  x: -1, y: 0.75},
-        {ui: 'knob',     input: 'jitter',   x: -1, y: 1.5},
-        {ui: 'knob',     input: 'pitchjit', x: -1, y: 2.25},
-        {ui: 'knob',     input: 'spread',   x: -1, y: 3},
+        {ui: 'knob',     input: 'grsize',   x: -1, y: 0.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'density',  x: -1, y: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'jitter',   x: -1, y: 1.50, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'pitchjit', x: -1, y: 2.25, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'spread',   x: -1, y: 3.00, w: 0.75, h: 0.75},
 
         // Bottom row
+        {ui: 'select',   input: 'mode',     x: 0, y: -1, h: 0.5},
         {
           ui:    'button',
           input: 'rec',
           icon:  'record',
           label: 'REC',
-          x: 1, y: -1, h: 0.5
+          x: 1.15, y: -1, h: 0.5
         },
         {
           ui:    'button',
           input: 'dub',
           icon:  'dub',
           label: 'DUB',
-          x: 2, y: -1, h: 0.5
+          x: 2.15, y: -1, h: 0.5
         },
         {
           ui:    'button',
           input: 'freeze',
           icon:  'snowflake',
-          x: 3,  y: -1, h: 0.5
+          x: 3.25, y: -1, w: 0.5, h: 0.5
         },
         {
           ui:    'button',
           input: 'reset',
           icon:  'RotateCcw',
           momentary: true,
-          x: 4, y: -1, h: 0.5
+          x: 3.75, y: -1, w: 0.5, h: 0.5
         },
       ],
     }
@@ -164,6 +165,7 @@ export default class Sampler {
 
     for (let s = 0; s < _BLOCK_; s++) {
       if (rec[s] <= 0) continue
+      this.dirty = true
 
       const rh = this.recHead
       for (let ch = 0; ch < _CHS_; ch++) {
@@ -449,23 +451,26 @@ export default class Sampler {
 
 
   update(config, ctx) {
-    const step = Math.max(1, Math.floor(this.recLen / this.vizRes))
+    if (this.dirty) {
+      this.dirty = false
+      const step = Math.max(1, Math.floor(this.recLen / this.vizRes))
 
-    for (let ch = 0; ch < _CHS_; ch++)
-      for (let i = 0; i < this.vizRes; i++) {
-        const start = i * step
-        const end   = start + step
-        let extreme = 0
+      for (let ch = 0; ch < _CHS_; ch++)
+        for (let i = 0; i < this.vizRes; i++) {
+          const start = i * step
+          const end   = start + step
+          let extreme = 0
 
-        for (let j = start; j < end; j++) {
-          const val = this.buf[ch][j]
-          if (Math.abs(extreme) < Math.abs(val)) extreme = val
+          for (let j = start; j < end; j++) {
+            const val = this.buf[ch][j]
+            if (Math.abs(extreme) < Math.abs(val)) extreme = val
+          }
+
+          this.viz[ch * this.vizRes + i] = extreme
         }
 
-        this.viz[ch * this.vizRes + i] = extreme
-      }
-
-    ctx.update(config.state.waveform._index, this.vout)
+      ctx.update(config.state.waveform._index, this.vout)
+    }
 
     const voice = this.voices[0]
     if (voice.pos != voice.last) {

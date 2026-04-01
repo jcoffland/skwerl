@@ -44,11 +44,12 @@ export default {
 
 
     connections() {
-      if (!this.graph?.connections) return []
+      let connections = this.graph?.connections ?? []
+      connections = connections.concat(this.dragging?.connections ?? [])
 
       let id = 0
 
-      return this.graph.connections.map(con => {
+      return connections.map(con => {
         const start = this.getPortPosition(con.srcID, con.srcPort, true)
         const end   = this.getPortPosition(con.dstID, con.dstPort, false)
         const path  = (start && end) ? this.createPath(start, end) : ''
@@ -272,6 +273,11 @@ export default {
 
       if (e.ctrlKey || e.metaKey) {
         e.stopPropagation()
+        this.selection.add(id)
+        this.dragging = this.copyComponents(e, this.selection)
+
+      } else if (e.shiftKey) {
+        e.stopPropagation()
         if (this.selection.has(id)) this.selection.delete(id)
         else {
           this.selection.add(id)
@@ -288,11 +294,12 @@ export default {
       this.$refs.gridCanvas.setPointerCapture(e.pointerId)
       this.activePtrs.set(e.pointerId, e)
 
-      if (e.shiftKey) {
-        this.panning = {x: e.clientX, y: e.clientY}
-        e.preventDefault()
+      if (!this.dragging && !this.moving && !this.connecting) {
+        if (e.shiftKey) {
+          this.panning = {x: e.clientX, y: e.clientY}
+          return e.preventDefault()
+        }
 
-      } else if (!this.dragging && !this.moving && !this.connecting) {
         if (!e.ctrlKey && !e.metaKey) this.selection.clear()
 
         if (this.snapPort) this.startPortAction()
@@ -428,7 +435,8 @@ export default {
         const end   = out ? b : a
 
         this.connecting.path = this.createPath(start, end)
-      }
+
+      } else if (this.dragging) this.updateDrag(e)
     },
 
 
@@ -484,9 +492,11 @@ export default {
       } else if (this.connecting) {
         this.endPortAction()
         this.connecting = null
-      }
 
-      this.dragging = null
+      } else if (this.dragging) {
+        this.placeComponents(this.dragging)
+        this.dragging = null
+      }
     },
 
 
@@ -497,45 +507,90 @@ export default {
       e.preventDefault()
 
       if (!this.dragging) {
-        const compType = this.pendingComp
+        const tmpl = this.pendingComp
         this.pendingComp = null
-        if (!compType) return
-
-        let comp = structuredClone(toRaw(compType))
-
-        let id
-        for (let i = 0; i < 1000; i++) {
-          id = `${compType.type}-${i}`
-          if (!this.components[id]) break
-        }
-
-        if (this.components[id]) id = `${compType.type}-${Date.now()}`
-
-        comp.id = id
-        this.dragging = comp
+        if (!tmpl) return
+        const comp = this.createComponent(tmpl)
+        comp._xOff = Math.round(-comp.width  / 2)
+        comp._yOff = Math.round(-comp.height / 2)
+        this.dragging = {components: {[comp.id]: comp}}
       }
 
-      let {x, y} = this.getRelativeCoords(e)
-      this.dragging.x = Math.round(x / this.gridSize - this.dragging.width  / 2)
-      this.dragging.y = Math.round(y / this.gridSize - this.dragging.height / 2)
+      this.updateDrag(e)
     },
 
 
     onDrop(e) {
-      if (this.canPlaceComponent(this.dragging)) {
-        let comp = this.dragging
-        this.command('add-comp', {id: comp.id, config: comp})
-        this.message(`Added ${comp.id}`)
-      }
-
+      if (!this.dragging) return
+      this.placeComponents(this.dragging)
       this.dragging = null
-    },
+     },
 
 
     onDragEnd() {this.dragging = null},
 
 
     selectAll() {this.selection = new Set(Object.keys(this.components))},
+
+
+    newCompID(type) {
+      for (let i = 0; i < 1000; i++) {
+        const id = `${type}-${i}`
+        if (!this.components[id]) return id
+      }
+
+      return `${type}-${Date.now()}`
+    },
+
+
+    copyComponents(e, ids) {
+      let {x, y} = this.getRelativeCoords(e)
+      x = Math.round(x / this.gridSize)
+      y = Math.round(y / this.gridSize)
+      const components  = {}
+      const connections = []
+
+      // Components
+      const idMap = new Map
+      for (const id of ids) {
+        const comp = this.createComponent(this.components[id])
+        comp._xOff = comp.x - x
+        comp._yOff = comp.y - y
+        components[comp.id] = comp
+        idMap.set(id, comp.id)
+      }
+
+      this.graph.connections.map(con => {
+        if (ids.has(con.srcID) && ids.has(con.dstID)) {
+          const newCon = structuredClone(toRaw(con))
+          newCon.srcID = idMap.get(con.srcID)
+          newCon.dstID = idMap.get(con.dstID)
+          connections.push(newCon)
+        }
+      })
+
+      return {components, connections}
+    },
+
+
+    updateDrag(e) {
+      let {x, y} = this.getRelativeCoords(e)
+
+      x = Math.round(x / this.gridSize)
+      y = Math.round(y / this.gridSize)
+
+      for (let comp of Object.values(this.dragging.components)) {
+        comp.x = x + comp._xOff
+        comp.y = y + comp._yOff
+      }
+    },
+
+
+    createComponent(tmpl) {
+      let comp = structuredClone(toRaw(tmpl))
+      comp.id = this.newCompID(tmpl.type)
+      return comp
+    },
 
 
     canPlaceComponent(bb, id) {
@@ -547,6 +602,33 @@ export default {
       }
 
       return true
+    },
+
+
+    placeComponents(graph) {
+      const comps = Object.values(graph.components)
+      if (!comps.length) return
+
+      for (let comp of comps)
+        if (!this.canPlaceComponent(comp))
+          return this.message('Cannot place component')
+
+      this.command('begin-block', 'copy components')
+
+      // Components
+      for (const comp of comps) {
+        delete comp._xOff
+        delete comp._yOff
+        this.command('add-comp', {id: comp.id, config: comp})
+      }
+
+      // Connections
+      for (let con of (graph.connections ?? []))
+        this.command('add-con', con)
+
+      this.command('end-block')
+
+      this.message('Added components')
     },
 
 
@@ -628,7 +710,8 @@ export default {
 
 
     getPortPosition(id, port, isOut) {
-      const comp = this.components[id]
+      let comp = this.components[id]
+      if (!comp && this.dragging) comp = this.dragging.components[id]
       if (!comp) return console.log('Component not found', id, port, isOut)
 
       const ports = Object.keys((isOut ? comp.outputs : comp.inputs) || {})
@@ -785,9 +868,9 @@ export default {
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
 
-      GridComponent.component-preview(
-        v-if="dragging", :id="dragging.id", :comp="dragging",
-        :gridSize="gridSize")
+      template(v-if="dragging")
+        GridComponent.component-preview(v-for="comp of dragging.components",
+          :id="comp.id", :comp="comp", :gridSize="gridSize")
 </template>
 
 
