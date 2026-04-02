@@ -117,6 +117,7 @@ export default {
       label
         flex 1
         cursor inherit
+        white-space nowrap
 
       .hotkey
         font-size 80%

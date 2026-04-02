@@ -25,9 +25,9 @@ export default class FastResample {
     const s5 = buf[(i + 3) & mask]
 
     // Pre-calculate offsets
-    const f1 = f - 1
-    const f2 = f - 2
-    const f3 = f - 3
+    const f1  = f - 1
+    const f2  = f - 2
+    const f3  = f - 3
     const f_1 = f + 1
     const f_2 = f + 2
 
@@ -123,4 +123,16 @@ export default class FastResample {
 
 
   raw(buf, offset) {return buf[Math.floor(offset) & this.mask]}
+
+
+  extreme(buf, offset, length) {
+    let extreme = 0
+
+    for (let i = 0; i < length; i++) {
+      const val = buf[(i + offset) & this.mask]
+      if (Math.abs(extreme) < Math.abs(val)) extreme = val
+    }
+
+    return extreme
+  }
 }

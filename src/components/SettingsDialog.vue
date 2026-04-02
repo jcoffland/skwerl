@@ -33,7 +33,8 @@ export default {
     async open(settings, config) {
       this.config   = config
       this.settings = {...settings}
-      return await this.$refs.dialog.open()
+      await this.$refs.dialog.open()
+      return this.settings
     },
 
 
