@@ -166,7 +166,11 @@ export default class BufferEngine {
 
 
   _scale(x, cfg) {
-    if (cfg.value == undefined) return x
+    if (cfg.mod == undefined) {
+      if (cfg.min != undefined) x = Math.max(cfg.min, x)
+      if (cfg.max != undefined) x = Math.min(cfg.max, x)
+      return x
+    }
 
     x = Math.max(-1, Math.min(1, x))
     const mod = cfg.mod ?? 0

@@ -3,11 +3,11 @@ import FastResample from '../algo/FastResample.js'
 
 export default class Sampler {
   constructor(ctx, length = 1 << 22) {
-    this.len       = length                        // buffer length
+    this.len       = length
     this.nVoices   = ctx.voices.length
     this.maxGrains = 8
-    this.rate      = ctx.rate                      // sample rate
-    this.vizRes    = 1024                          // viz resolution
+    this.rate      = ctx.rate
+    this.vizRes    = 1024
     this.resamp    = new FastResample(length)
 
     // allocate buffers
@@ -39,7 +39,6 @@ export default class Sampler {
         speed:  1,
         pan:    0.5,
         active: false,
-        kill:   false
       }))
     }))
   }
@@ -62,6 +61,8 @@ export default class Sampler {
 
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
+        pitch:    {type: 'signal', min: 0.125, max: 8, default: 1},
+        trigger:  {type: 'signal'},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1},
@@ -73,7 +74,6 @@ export default class Sampler {
         jitter:   {type: 'signal', min: 0,    max: 1, default: 0},
         pitchjit: {type: 'signal', min: 0,    max: 1, default: 0},
         spread:   {type: 'signal', min: 0,    max: 1, default: 0},
-        trigger:  {type: 'signal'},
         rec:      {type: 'signal'},
         dub:      {type: 'signal'},
         freeze:   {type: 'signal'},
@@ -156,8 +156,7 @@ export default class Sampler {
   sampler(ch, offset) {return this.resamp.lagrange4(this.buf[ch], offset)}
 
 
-  // Wrap position into [start, start+len) range robustly
-  wrapPos(pos, start, len) {
+  wrap(pos, start, len) {
     if (len <= 0) return start
     pos = ((pos - start) % len)
     if (pos < 0) pos += len
@@ -165,8 +164,8 @@ export default class Sampler {
   }
 
 
-  processGrains(voice, gran, out, speed, _grsize, density, start, len,
-      win, jitter, pitchjit, spread, trigger) {
+  processGrains(voice, s, gran, out, speed, _grsize, density, start, len,
+      win, jitter, pitchjit, spread) {
 
     const grsize  = Math.abs(_grsize[s] * this.rate)
     const step    = grsize / this.maxGrains
@@ -180,18 +179,17 @@ export default class Sampler {
 
     for (let j = 0; j < this.maxGrains; j++) {
       const grain = voice.grain[j]
-      grain.kill  = grcount <= j
+      const kill  = grcount <= j
 
       // Restart grains
       const newGrain = grsize <= grain.offset || !grain.active
-      if (newGrain || trigger) {
-        if (grain.kill) {
+      if (newGrain) {
+        if (kill) {
           grain.active = false
           continue
         }
 
         grain.active = true
-        grain.kill   = false
         grain.pos    = voice.pos + j * step
         grain.offset = newGrain ? 0 : grain.offset
         grain.speed  = gran ? Math.abs(speed[s]) : 1
@@ -203,14 +201,14 @@ export default class Sampler {
         if (spread[s]) grain.pan += (Math.random() * 2 - 1) * spread[s] * 0.5
         if (jitter[s]) grain.pos += (Math.random() * 2 - 1) * jitter[s] * len
 
-        grain.pos = this.wrapPos(grain.pos, start, len)
+        grain.pos = this.wrap(grain.pos, start, len)
       }
 
       if (!grain.active) continue
 
       // Compute grain sample position with robust wrapping
       let gpos = grain.pos + grain.offset * grain.dir * grain.speed
-      gpos = this.wrapPos(gpos, start, len)
+      gpos = this.wrap(gpos, start, len)
 
       // Grain envelop window
       const w = this.window(grain.offset / grsize, win)
@@ -272,11 +270,13 @@ export default class Sampler {
     const win  = inputs.window
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
-      if (0 < vo) continue // TODO Only voice 0
+      if (!ctx.voices[vo].active) continue
 
       const voice    = this.voices[vo]
       const outs     = outputs.audio[vo]
       const ins      = inputs.audio[vo]
+      const trigger  = inputs.trigger[vo]
+      const pitch    = inputs.pitch[vo]
       const rec      = inputs.rec[vo]
       const dub      = inputs.dub[vo]
       const speed    = inputs.speed[vo]
@@ -285,7 +285,6 @@ export default class Sampler {
       const jitter   = inputs.jitter[vo]
       const pitchjit = inputs.pitchjit[vo]
       const spread   = inputs.spread[vo]
-      const trigger  = inputs.trigger[vo]
       const density  = inputs.density[vo]
       const freeze   = inputs.freeze[vo]
 
@@ -320,17 +319,17 @@ export default class Sampler {
 
         // Advance play head
         if (freeze[s]) voice.pos = start + pos[s] * len
-        else if (trig) voice.pos = start
-        else voice.pos += speed[s]
-        voice.pos = this.wrapPos(voice.pos, start, len)
+        else if (trig) voice.pos = speed[s] < 0 ? end - 1 : start
+        else voice.pos += speed[s] * (inputs.pitch.connected ? pitch[s] : 1)
+        voice.pos = this.wrap(voice.pos, start, len)
 
         if (mode == 'repitch')
           for (let ch = 0; ch < _CHS_; ch++)
             outs[ch][s] = this.sampler(ch, voice.pos)
 
         else
-          this.processGrains(voice, mode == 'granular', outs, speed, grsize,
-            density, start, len, win, jitter, pitchjit, spread, trig)
+          this.processGrains(voice, s, mode == 'granular', outs, speed, grsize,
+            density, start, len, win, jitter, pitchjit, spread)
       }
     }
   }

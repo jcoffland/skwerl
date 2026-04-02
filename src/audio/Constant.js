@@ -10,13 +10,15 @@ export default class Constant {
           max:     10000
         }
       },
-      outputs: {value: {ui: 'knob'}},
+      outputs: {value: {type: 'scalar'}},
       ui: [{ui: 'knob', input: 'value'}]
     }
   }
 
 
   process(inputs, outputs, ctx) {
-    outputs.value.set(inputs.value)
+    for (let vo = 0; vo < ctx.voices.length; vo++)
+      if (ctx.voices[vo].active)
+        outputs.value[vo] = inputs.value[vo]
   }
 }

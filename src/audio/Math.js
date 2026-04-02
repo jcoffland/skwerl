@@ -30,8 +30,8 @@ export default class Math {
   }
 
 
-  op(x, y) {
-    switch (inputs.op) {
+  op(op, x, y) {
+    switch (op) {
     case '+':     return x + y
     case '-':     return x - y
     case 'x':     return x * y
@@ -80,8 +80,10 @@ export default class Math {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      for (let i = 0; i < _BLOCK_; i++)
-        outputs.signal[vo][i] = this.op(inputs.x[vo][i], inputs.y[vo][i])
+      for (let s = 0; s < _BLOCK_; s++) {
+        const v = this.op(inputs.op, inputs.x[vo][s], inputs.y[vo][s])
+        if (isFinite(v)) outputs.signal[vo][s] = v
+      }
     }
   }
 }
