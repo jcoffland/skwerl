@@ -20,7 +20,8 @@ import Missing          from '../ui/Missing.vue'
 
 
 export default {
-  name: 'UIView',
+  name:   'UIView',
+  inject: ['setPortLayout', 'delPortLayout'],
   components: {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
@@ -65,6 +66,8 @@ export default {
 
   computed: {
     uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
+    isIn()   {return !!this.ui.input},
+    isOut()  {return !!this.ui.output},
     port()   {return this.ui.state ?? this.ui.input ?? this.ui.output},
     title()  {return this.ui.title ?? this.port},
 
@@ -76,27 +79,57 @@ export default {
     },
 
 
+    layout() {
+      const comp = this.comp
+      let {r, l, t, b, w = 1, h = 1, units} = this.ui
+
+      const gridW  = this.block.w
+      const gridH  = this.block.h
+      const scaleX = units == 'px' ? 1 : gridW
+      const scaleY = units == 'px' ? 1 : gridH
+      const compW  = comp.width  * gridW
+      const compH  = comp.height * gridH
+
+      l *= scaleX
+      r *= scaleX
+      w *= scaleX
+      t *= scaleY
+      b *= scaleY
+      h *= scaleY
+
+      w = (isFinite(l) && isFinite(r)) ? compW - r - l : (isFinite(w) ? w : 1)
+      h = (isFinite(t) && isFinite(b)) ? compH - t - b : (isFinite(h) ? h : 1)
+      const x = isFinite(l) ? l : (isFinite(r) ? compW - r - w : 0)
+      const y = isFinite(t) ? t : (isFinite(b) ? compH - b - h : 0)
+
+      return {x, y, w, h}
+    },
+
+
     style() {
-      const style = {}
-      let {r, l, t, b, w = 1, h = 1} = this.ui
-
-      const scaleX = this.ui.units == 'px' ? 1 : this.block.w
-      const scaleY = this.ui.units == 'px' ? 1 : this.block.h
-
-      if (r != undefined) style.right  = `${r * scaleX}px`
-      if (l != undefined) style.left   = `${l * scaleX}px`
-      if (t != undefined) style.top    = `${t * scaleY}px`
-      if (b != undefined) style.bottom = `${b * scaleY}px`
-
-      if (l != undefined && r != undefined) w = this.comp.width  - r - l
-      if (t != undefined && b != undefined) h = this.comp.height - b - t
-
-      style.width  = `${w * scaleX}px`
-      style.height = `${h * scaleY}px`
-
-      return style
+      const {x, y, w, h} = this.layout
+      return {
+        left:   `${x}px`,
+        top:    `${y}px`,
+        width:  `${w}px`,
+        height: `${h}px`,
+      }
     }
-  }
+  },
+
+
+  watch: {
+    layout: {
+      immediate: true,
+      handler() {
+        if (this.isOut || this.isIn)
+          this.setPortLayout(this.port, this.isOut, this.layout)
+      },
+    }
+  },
+
+
+  beforeUnmount() {this.delPortLayout(this.port, this.isOut)},
 }
 </script>
 

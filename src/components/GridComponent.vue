@@ -11,7 +11,14 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 
 export default {
-  name: 'GridComponent',
+  name:   'GridComponent',
+  inject: {
+    parentSetPortLayout: {from: 'setPortLayout'},
+    parentDelPortLayout: {from: 'delPortLayout'},
+    delCompLayout: {},
+  },
+
+
   components: {
     GridPort,
     PopupMenu, UIView,
@@ -25,6 +32,28 @@ export default {
     comp:       {type: Object,   required: true},
     gridSize:   {type: Number,   default:  80},
     isSelected: {type: Boolean,  default:  false},
+  },
+
+
+  provide() {
+    return {
+      setPortLayout: (name, isOut, dims) => {
+        if (!this.id) return
+
+        const offsets = {
+          x: dims.x + dims.w / 2 + 14,
+          y: dims.y + dims.h / 2 + 17.5,
+        }
+
+        this.parentSetPortLayout(this.id, name, isOut, offsets)
+      },
+
+
+      delPortLayout: (name, isOut) => {
+        if (!this.id) return
+        this.parentDelPortLayout(this.id, name, isOut)
+      },
+    }
   },
 
 
@@ -68,7 +97,7 @@ export default {
     uiBlock() {
       return {
         w: (this.comp.width  * this.gridSize - 28) / this.comp.width,
-        h: (this.comp.height * this.gridSize - 26) / this.comp.height
+        h: (this.comp.height * this.gridSize - 23) / this.comp.height
       }
     },
 
@@ -78,6 +107,9 @@ export default {
         if (port.type != 'audio') return true
     }
   },
+
+
+  beforeUnmount() {this.delCompLayout(this.id)},
 
 
   methods: {

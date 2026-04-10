@@ -32,7 +32,27 @@ export default {
 
   data() {
     return {
-      action: null,
+      action:  null,
+      layouts: {},
+    }
+  },
+
+
+  provide() {
+    return {
+      setPortLayout: (id, name, isOut, offsets) => {
+        if (!this.layouts[id]) this.layouts[id] = {inputs: {}, outputs: {}}
+        this.layouts[id][isOut ? 'outputs' : 'inputs'][name] = offsets
+      },
+
+
+      delPortLayout: (id, name, isOut) => {
+        if (this.layouts[id])
+          delete this.layouts[id][isOut ? 'outputs' : 'inputs'][name]
+      },
+
+
+      delCompLayout: id => {delete this.layouts[id]},
     }
   },
 
@@ -49,27 +69,12 @@ export default {
       return connections.map(con => {
         const src   = `${con.srcID}:${con.srcPort}`
         const dst   = `${con.dstID}:${con.dstPort}`
-        const start = this.ports[con.srcID].outputs[con.srcPort]
-        const end   = this.ports[con.dstID].inputs[con.dstPort]
-        const path  = (start && end) ? this.createPath(start, end) : ''
+        const start = this.getPortPosition(con.srcID, con.srcPort, true)
+        const end   = this.getPortPosition(con.dstID, con.dstPort, false)
+        if (!start || !end) return
+        const path  = this.createPath(start, end)
         return {...con, start, end, path, id: `con-${src}-${dst}`}
-      })
-    },
-
-
-    ports() {
-      const ports = {}
-      let comps = Object.entries(this.components)
-      if (this.action?.type == 'drag')
-        comps = comps.concat(Object.entries(this.action.components ?? {}))
-
-      for (const [id, comp] of comps)
-        ports[id] = {
-          inputs:  this.getCompPortPositions(comp, comp.inputs,  false),
-          outputs: this.getCompPortPositions(comp, comp.outputs, true),
-        }
-
-      return ports
+      }).filter(con => con)
     },
 
 
@@ -186,64 +191,6 @@ export default {
     },
 
 
-    getCompPortPosition(comp, index, isOut) {
-      const x = (comp.x + (isOut ? comp.width : 0)) * this.gridSize
-      return {
-        x: x + (isOut ? -4 : 4),
-        y: comp.y * this.gridSize + (1 + index) * 16 + 5.5
-      }
-    },
-
-
-    getUIDims(comp, ui) {
-      let {r, l, t, b, w = 1, h = 1} = ui
-
-      const gridW  = (comp.width  * this.gridSize - 28) / comp.width
-      const gridH  = (comp.height * this.gridSize - 26) / comp.height
-      const scaleX = ui.units == 'px' ? 1 : gridW
-      const scaleY = ui.units == 'px' ? 1 : gridH
-      const compW  = comp.width  * gridW
-      const compH  = comp.height * gridH
-
-      l *= scaleX
-      r *= scaleX
-      w *= scaleX
-      t *= scaleY
-      b *= scaleY
-      h *= scaleY
-
-      const x = isFinite(l) ? l : (isFinite(r) ? compW - r : 0)
-      const y = isFinite(t) ? t : (isFinite(b) ? compH - b : 0)
-      w = (isFinite(l) && isFinite(r)) ? compW - r - l : (isFinite(w) ? w : 1)
-      h = (isFinite(t) && isFinite(b)) ? compW - t - b : (isFinite(h) ? h : 1)
-
-      return {x, y, w, h}
-    },
-
-
-    getPortUI(comp, port, isOut) {
-      for (let ui of comp.ui)
-        if (ui[isOut ? 'output' : 'input'] == port)
-          return ui
-    },
-
-
-    getCompPortPositions(comp, ports, isOut) {
-      return Object.fromEntries(
-        Object.keys(ports).map(port => {
-          const ui   = this.getPortUI(comp, port, isOut)
-          const dims = this.getUIDims(comp, ui)
-          const pos  = {
-            x: this.gridSize * comp.x + dims.x + dims.w / 2 + 10,
-            y: this.gridSize * comp.y + dims.y + dims.h / 2 + 19,
-          }
-
-          return [port, pos]
-        })
-      )
-    },
-
-
     canPlaceComponent(bb, id) {
       for (const [cID, c] of Object.entries(this.components)) {
         if (id == cID) continue
@@ -253,6 +200,21 @@ export default {
       }
 
       return true
+    },
+
+
+    getPortPosition(id, port, isOut) {
+      let comp = this.components[id]
+      if (!comp && this.action?.type == 'drag')
+        comp = this.action.components[id]
+
+      const offsets = this.layouts[id]?.[isOut ? 'outputs' : 'inputs']?.[port]
+      if (!comp || !offsets) return
+
+      return {
+        x: comp.x * this.gridSize + offsets.x,
+        y: comp.y * this.gridSize + offsets.y,
+      }
     },
 
 
@@ -305,17 +267,13 @@ export default {
         :style="{width: `${width}px`, height: `${height}px`}",
         :class="{connecting: action?.type == 'connect'}")
         defs
-          marker#start(markerWidth="4", markerHeight="4",
-            refX="4", refY="2", orient="auto")
-            circle(cx="2", cy="2", r="1.5", fill="#4a9Eff")
-            line(x1="2", y1="2", x2="4", y2="2", stroke-width="1",
-              stroke="#4a9Eff")
-
-          marker#arrowhead(markerWidth="6", markerHeight="4",
+          marker#con-start(markerWidth="4", markerHeight="4",
             refX="2", refY="2", orient="auto")
-            circle(cx="4", cy="2", r="1.5", fill="#4a9Eff")
-            line(x1="2", y1="2", x2="4", y2="2", stroke-width="1",
-              stroke="#4a9Eff")
+            circle(cx="2", cy="2", r="1.5", fill="#4a9Eff")
+
+          marker#con-end(markerWidth="4", markerHeight="4",
+            refX="2", refY="2", orient="auto")
+            circle(cx="2", cy="2", r="1.5", fill="#4a9Eff")
             //- polygon(points="0 0, 4 2, 0 4", fill="#4a9Eff")
 
           //- Shared gradient definition for the fade circles
@@ -336,13 +294,14 @@ export default {
               circle(:cx="con.end.x" :cy="con.end.y" r="40"
                 fill="url(#con-grad)")
 
-          path(:d="con.path", stroke="#4a9Eff",
+          path(:d="con.path", stroke="#4a9eff",
             stroke-width="2", fill="none", :mask="`url(#mask-${con.id})`",
-            marker-start="url(#start)", marker-end="url(#arrowhead)")
+            marker-start="url(#con-start)", marker-end="url(#con-end)")
 
         path(v-if="action?.type == 'connect'", :d="action.path",
-          stroke="rgba(74, 158, 255, 0.6)", stroke-width="2",
-          stroke-dasharray="5,5", fill="none", marker-end="url(#arrowhead)")
+          stroke="#4a9eff", stroke-width="1", fill="none",
+          stroke-dasharray="5,5", marker-start="url(#con-start)",
+          marker-end="url(#con-end)")
 
       .selection-box(v-if="action?.type == 'select'", :style="action.style")
 

@@ -23,7 +23,7 @@ export default {
         const pos  = this.getRelativeCoords(e)
         const port = this.findNearByPort(pos.x, pos.y)
 
-        if (port && (!this.action?.type == 'connect' || !port.out))
+        if (port && (this.action?.type != 'connect' || !port.out))
           this.snapPort = port
       }
     },
@@ -35,12 +35,12 @@ export default {
 
       for (const [id, comp] of Object.entries(this.components)) {
         for (let out = 0; out < 2; out++) {
-          const side  = out ? 'outputs' : 'inputs'
-          const ports = Object.keys(comp[side])
+          const ports = Object.keys(comp[out ? 'outputs' : 'inputs'])
 
           for (let i = 0; i < ports.length; i++) {
             const port = ports[i]
-            const pos  = this.ports[id][side][port]
+            const pos  = this.getPortPosition(id, port, out)
+            if (!pos) continue
 
             const dx = pos.x - x
             const dy = pos.y - y

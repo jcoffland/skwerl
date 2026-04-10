@@ -11,12 +11,13 @@ export default class ConnectGridAction extends GridAction {
     const {id, port, out} = grid.snapPort
 
     if (!out) {
-      // Remove connection
+      // Get existing connection
       const con = this.getInputConnection(id, port)
       if (con) {
         const {srcID, srcPort} = con
-        const pos = grid.ports[srcID].outputs[srcPort]
-        Object.assign(this, {id: srcID, port: srcPort, out, pos, oldCon: con})
+        const pos = grid.getPortPosition(srcID, srcPort, true)
+        Object.assign(this,
+          {id: srcID, port: srcPort, out: !out, pos, oldCon: con})
 
       } else grid.cancelAction()
 
