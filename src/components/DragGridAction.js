@@ -3,7 +3,9 @@ import GridAction from './GridAction.js'
 
 
 export default class DragGridAction extends GridAction {
-  type = 'drag'
+  type        = 'drag'
+  components  = {}
+  connections = []
 
 
   constructor(grid, isNew) {
@@ -14,17 +16,20 @@ export default class DragGridAction extends GridAction {
 
   onNew(tmpl) {
     if (!tmpl) return this.grid.cancelAction()
+
     const comp = this.createComponent(tmpl)
+    const id   = this.newCompID(comp.type)
     comp._xOff = Math.round(-comp.width  / 2)
     comp._yOff = Math.round(-comp.height / 2)
-    this.components = {[comp.id]: comp}
+
+    this.components = {[id]: comp}
   }
 
 
   compIDExists(id) {return !!this.grid.components[id]}
 
 
-  newCompID(type, idExists) {
+  newCompID(type, idExists = id => this.compIDExists(id)) {
     for (let i = 0; i < 10000; i++) {
       const id = `${type}-${i}`
       if (!idExists(id)) return id
@@ -34,11 +39,7 @@ export default class DragGridAction extends GridAction {
   }
 
 
-  createComponent(tmpl, idExists = id => this.compIDExists(id)) {
-    let comp = structuredClone(toRaw(tmpl))
-    comp.id = this.newCompID(tmpl.type, idExists)
-    return comp
-  }
+  createComponent(tmpl) {return structuredClone(toRaw(tmpl))}
 
 
   onCopy(e) {
@@ -47,30 +48,35 @@ export default class DragGridAction extends GridAction {
     let {x, y} = grid.getRelativeCoords(e)
     x = Math.round(x / grid.gridSize)
     y = Math.round(y / grid.gridSize)
-    this.components  = {}
-    this.connections = []
 
     // Components
-    const idMap    = new Map
-    const newIDs   = new Set
-    const idExists = id => this.compIDExists(id) || newIDs.has(id)
+    const components = {}
+    const idMap      = new Map
+    const newIDs     = new Set
+    const idExists   = id => this.compIDExists(id) || newIDs.has(id)
     for (const id of ids) {
-      const comp = this.createComponent(grid.components[id], idExists)
-      comp._xOff = comp.x - x
-      comp._yOff = comp.y - y
-      this.components[comp.id] = comp
-      idMap.set(id, comp.id)
-      newIDs.add(comp.id)
+      const comp  = this.createComponent(grid.components[id])
+      const newID = this.newCompID(comp.type, idExists)
+      comp._xOff  = comp.x - x
+      comp._yOff  = comp.y - y
+      components[newID] = comp
+      idMap.set(id, newID)
+      newIDs.add(newID)
     }
 
+    // Connections
+    const connections = []
     grid.graph.connections.map(con => {
       if (ids.has(con.srcID) && ids.has(con.dstID)) {
         const newCon = structuredClone(toRaw(con))
         newCon.srcID = idMap.get(con.srcID)
         newCon.dstID = idMap.get(con.dstID)
-        this.connections.push(newCon)
+        connections.push(newCon)
       }
     })
+
+    this.components  = components
+    this.connections = connections
   }
 
 
@@ -101,20 +107,20 @@ export default class DragGridAction extends GridAction {
 
   onEnd(e) {
     const grid  = this.grid
-    const comps = Object.values(this.components)
-    if (!comps.length) return
+    const comps = this.components
+    if (!Object.keys(comps).length) return
 
-    for (let comp of comps)
-      if (!grid.canPlaceComponent(comp))
+    for (let [id, comp] of Object.entries(comps))
+      if (!grid.canPlaceComponent(comp, id))
         return grid.message('Cannot place component')
 
     grid.command('begin-block', 'copy components')
 
     // Components
-    for (const comp of comps) {
+    for (const [id, comp] of Object.entries(comps)) {
       delete comp._xOff
       delete comp._yOff
-      grid.command('add-comp', {id: comp.id, config: comp})
+      grid.command('add-comp', {id, config: comp})
     }
 
     // Connections

@@ -41,12 +41,10 @@ export default class ConnectGridAction extends GridAction {
     let pos = grid.mapScreenCoords(grid.nearest(e))
     if (snapPort && snapPort.out != out) pos = snapPort.pos
 
-    const a     = this.pos
-    const b     = pos
-    const start = out ? a : b
-    const end   = out ? b : a
-
-    this.path = grid.createPath(start, end)
+    const a    = this.pos
+    const b    = pos
+    this.start = out ? a : b
+    this.end   = out ? b : a
   }
 
 

@@ -22,7 +22,7 @@ export default class SelectGridAction extends GridAction {
     const grid     = this.grid
     this.start     = grid.getRelativeCoords(e)
     this.box       = {x: this.start.x, y: this.start.y, width: 0, height: 0}
-    grid.selection = new Set([...grid.selection])
+    this.selection = new Set([...grid.selection])
   }
 
 
@@ -43,7 +43,7 @@ export default class SelectGridAction extends GridAction {
     }
 
     // Update selection from box bounds
-    const selection = new Set([...grid.selection])
+    const selection = new Set([...this.selection])
 
     for (const [id, comp] of Object.entries(grid.components)) {
       const cl = comp.x * grid.gridSize

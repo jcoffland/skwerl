@@ -4,6 +4,7 @@ import GridPortSnap      from './GridPortSnap.vue'
 import GridSelection     from './GridSelection.vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
+import GridConnection    from './GridConnection.vue'
 import GridMinimap       from './GridMinimap.vue'
 import ConnectGridAction from './ConnectGridAction.js'
 import MoveGridAction    from './MoveGridAction.js'
@@ -11,6 +12,7 @@ import ResizeGridAction  from './ResizeGridAction.js'
 import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
+import Connection        from '../engine/Connection.js'
 
 
 const rectanglesOverlap = (x1, y1, w1, h1, x2, y2, w2, h2) => {
@@ -21,7 +23,7 @@ const rectanglesOverlap = (x1, y1, w1, h1, x2, y2, w2, h2) => {
 export default {
   name: 'Grid',
   mixins: [GridPanZoom, GridPortSnap, GridSelection],
-  components: {ComponentPalette, GridComponent, GridMinimap},
+  components: {ComponentPalette, GridComponent, GridConnection, GridMinimap},
 
 
   props: {
@@ -58,29 +60,28 @@ export default {
 
 
   computed: {
-    components() {return this.graph.components || {}},
+    actionType() {return this.action?.type},
+
+
+    components() {
+      let comps = this.graph.components || {}
+      const dragComps = this.action?.components
+      if (this.actionType == 'drag') comps = {...comps, ...dragComps}
+      return comps
+    },
 
 
     connections() {
       let connections = this.graph?.connections ?? []
-      if (this.action?.type == 'drag')
+      if (this.actionType == 'drag')
         connections = connections.concat(this.action.connections ?? [])
 
-      return connections.map(con => {
-        const src   = `${con.srcID}:${con.srcPort}`
-        const dst   = `${con.dstID}:${con.dstPort}`
-        const start = this.getPortPosition(con.srcID, con.srcPort, true)
-        const end   = this.getPortPosition(con.dstID, con.dstPort, false)
-        if (!start || !end) return
-        const path  = this.createPath(start, end)
-        return {...con, start, end, path, id: `con-${src}-${dst}`}
-      }).filter(con => con)
+      return connections
     },
 
 
     contentBounds() {
       if (Object.keys(this.components).length) {
-        // Find component bounds
         let [minX, minY, maxX, maxY] =
           [Infinity, Infinity, -Infinity, -Infinity]
 
@@ -97,7 +98,7 @@ export default {
   },
 
 
-  mounted() {document.addEventListener('keydown', this.onKeyDown)},
+  mounted()       {document.addEventListener   ('keydown', this.onKeyDown)},
   beforeUnmount() {document.removeEventListener('keydown', this.onKeyDown)},
 
 
@@ -108,7 +109,7 @@ export default {
     startAction(action, e) {
       this.cancelAction()
       this.action = action
-      action.onStart(e)
+      this.action.onStart(e)  // Note, must call via this for reactivity
     },
 
 
@@ -181,7 +182,7 @@ export default {
     onDragOver(e) {
       e.preventDefault()
       if (!this.action) this.startAction(new DragGridAction(this, true), e)
-      if (this.action?.type == 'drag') this.action.onMove(e)
+      if (this.actionType == 'drag') this.action.onMove(e)
     },
 
 
@@ -205,9 +206,6 @@ export default {
 
     getPortPosition(id, port, isOut) {
       let comp = this.components[id]
-      if (!comp && this.action?.type == 'drag')
-        comp = this.action.components[id]
-
       const offsets = this.layouts[id]?.[isOut ? 'outputs' : 'inputs']?.[port]
       if (!comp || !offsets) return
 
@@ -218,12 +216,7 @@ export default {
     },
 
 
-    createPath(start, end) {
-      const {x: x1, y: y1} = start
-      const {x: x2, y: y2} = end
-      const off = Math.abs(x2 - x1) * 0.4 + 12
-      return `M ${x1} ${y1} C ${x1 + off} ${y1}, ${x2 - off} ${y2}, ${x2} ${y2}`
-    },
+    getConnectionID(con) {return Connection.toString(con)},
 
 
     command(cmd, data) {this.$emit('cmd', cmd, data)},
@@ -265,7 +258,7 @@ export default {
 
       svg.connections-layer(:viewBox="`0 0 ${width} ${height}`",
         :style="{width: `${width}px`, height: `${height}px`}",
-        :class="{connecting: action?.type == 'connect'}")
+        :class="{connecting: actionType == 'connect'}")
         defs
           marker#con-start(markerWidth="4", markerHeight="4",
             refX="2", refY="2", orient="auto")
@@ -281,38 +274,20 @@ export default {
             stop(offset="0%" stop-color="#eee" stop-opacity="1")
             stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
-        template(v-for="con in connections", :key="con.id")
-          defs
-            //- The Mask using absolute coordinates
-            mask(:id="'mask-' + con.id" maskUnits="userSpaceOnUse")
-              //- Base opacity for the middle (e.g., #333 = ~20% visible)
-              rect(x="-5000" y="-5000" width="10000" height="10000" fill="#333")
+        GridConnection(v-for="con in connections",
+          :key="getConnectionID(con)", :id="getConnectionID(con)",
+          :start="getPortPosition(con.srcID, con.srcPort, true)",
+          :end="getPortPosition(con.dstID, con.dstPort, false)")
 
-              //- Reveal start and end with absolute circles
-              circle(:cx="con.start.x" :cy="con.start.y" r="40"
-                fill="url(#con-grad)")
-              circle(:cx="con.end.x" :cy="con.end.y" r="40"
-                fill="url(#con-grad)")
+        GridConnection(v-if="actionType == 'connect'", id="live-con",
+          klass="live-connection", :start="action.start", :end="action.end")
 
-          path(:d="con.path", stroke="#4a9eff",
-            stroke-width="2", fill="none", :mask="`url(#mask-${con.id})`",
-            marker-start="url(#con-start)", marker-end="url(#con-end)")
-
-        path(v-if="action?.type == 'connect'", :d="action.path",
-          stroke="#4a9eff", stroke-width="1", fill="none",
-          stroke-dasharray="5,5", marker-start="url(#con-start)",
-          marker-end="url(#con-end)")
-
-      .selection-box(v-if="action?.type == 'select'", :style="action.style")
+      .selection-box(v-if="actionType == 'select'", :style="action.style")
 
       GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
         :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
-
-      template(v-if="action?.type == 'drag'")
-        GridComponent.component-preview(v-for="comp of action.components",
-          :id="comp.id", :comp="comp", :gridSize="gridSize")
 </template>
 
 
@@ -353,6 +328,10 @@ export default {
 
         &.connecting path
           pointer-events none
+
+        .live-connection
+          stroke-dasharray 5,5
+          stroke-width 3
 
       .selection-box
         position absolute
