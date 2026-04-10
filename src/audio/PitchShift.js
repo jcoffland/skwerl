@@ -42,7 +42,7 @@ export default class PitchShifter {
           input:  'pitch',
           ui:     'knob',
           format: 'semitones',
-          x: 0, y: 0
+          l: 0, t: 0
         },
       ]
     }

@@ -70,7 +70,7 @@ export default {
       const worldX = x / this.minimapScale
       const worldY = y / this.minimapScale
 
-      this.$emit('navigate', {worldX, worldY})
+      this.$emit('navigate', {x: worldX, y: worldY})
     },
 
 

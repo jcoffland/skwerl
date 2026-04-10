@@ -34,9 +34,9 @@ export default class Oscillator {
       state:   {signal: {}},
 
       ui: [
-        {state: 'signal',  ui: 'sigplot', x: 0, y: 0, w: 2, h: 1.5},
-        {input: 'type',    ui: 'select',  x: 0, y: 1.5, h: 0.5},
-        {input: 'bipolar', ui: 'button',  label: '+/-', x: 1, y: 1.5, h: 0.5},
+        {state: 'signal',  ui: 'sigplot', l: 0, t: 0, w: 2, h: 1.5},
+        {input: 'type',    ui: 'select',  l: 0, t: 1.5, h: 0.5},
+        {input: 'bipolar', ui: 'button',  label: '+/-', l: 1, t: 1.5, h: 0.5},
       ]
     }
   }

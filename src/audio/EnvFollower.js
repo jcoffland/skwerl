@@ -56,13 +56,13 @@ export default class EnvFollower {
           input:  'attack',
           ui:     'knob',
           format: 'duration',
-          x: 0, y: 0,
+          l: 0, t: 0,
         },
         {
           input:  'release',
           ui:     'knob',
           format: 'duration',
-          x: 1, y: 0,
+          l: 1, t: 0,
         }
       ]
     }

@@ -22,8 +22,8 @@ export default class FreqSelect {
       },
       outputs: {freq: {}},
       ui: [
-        {input: 'mode', ui: 'select', x: 0, y: 0},
-        {input: 'rate', ui: 'knob',   x: 1, y: 0},
+        {input: 'mode', ui: 'select', l: 0, t: 0},
+        {input: 'rate', ui: 'knob',   l: 1, t: 0},
       ],
     }
   }

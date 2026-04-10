@@ -97,50 +97,50 @@ export default class Sampler {
             {input: 'end',      vertical: true, color: '#f00'},
             {state: 'position', vertical: true, color: '#fff'},
           ],
-          x: 0.75, y: 0, w: -1.5, h: -0.5
+          l: 0.75, t: 0, r: 1.5, b: 0.5
         },
 
         // Left column
-        {ui: 'knob',     input: 'speed',    x: 0, y: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'position', x: 0, y: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'start',    x: 0, y: 1.50, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'end',      x: 0, y: 2.25, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'speed',    l: 0, t: 0.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'position', l: 0, t: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'start',    l: 0, t: 1.50, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'end',      l: 0, t: 2.25, w: 0.75, h: 0.75},
 
         // Right column
-        {ui: 'knob',     input: 'grsize',   x: -1, y: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'density',  x: -1, y: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'jitter',   x: -1, y: 1.50, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'pitchjit', x: -1, y: 2.25, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'spread',   x: -1, y: 3.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'grsize',   r: 0, t: 0.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'density',  r: 0, t: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'jitter',   r: 0, t: 1.50, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'pitchjit', r: 0, t: 2.25, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'spread',   r: 0, t: 3.00, w: 0.75, h: 0.75},
 
         // Bottom row
-        {ui: 'select',   input: 'mode',     x: 0, y: -1, h: 0.5},
+        {ui: 'select',   input: 'mode',     l: 0, b: 0, h: 0.5},
         {
           ui:    'button',
           input: 'rec',
           icon:  'record',
           label: 'REC',
-          x: 1.15, y: -1, h: 0.5
+          l: 1.15, b: 0, h: 0.5
         },
         {
           ui:    'button',
           input: 'dub',
           icon:  'dub',
           label: 'DUB',
-          x: 2.15, y: -1, h: 0.5
+          l: 2.15, b: 0, h: 0.5
         },
         {
           ui:    'button',
           input: 'freeze',
           icon:  'snowflake',
-          x: 3.25, y: -1, w: 0.5, h: 0.5
+          l: 3.25, b: 0, w: 0.5, h: 0.5
         },
         {
           ui:    'button',
           input: 'reset',
           icon:  'RotateCcw',
           momentary: true,
-          x: 3.75, y: -1, w: 0.5, h: 0.5
+          l: 3.75, b: 0, w: 0.5, h: 0.5
         },
       ],
     }

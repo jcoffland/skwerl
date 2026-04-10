@@ -88,35 +88,35 @@ export default class Compressor {
       outputs: {audio: {type: 'audio'}},
 
       ui: [
-        {ui: 'compressor', state: 'vis', x: 0, y: 0, w: 2.25, h: 1.25},
+        {ui: 'compressor', state: 'vis', l: 0, t: 0, w: 2.25, h: 1.25},
         {
           input:  'thresh',
           ui:     'knob',
           format: 'db',
-          x: 0, y: 1.5, w: 0.75, h: 0.75
+          l: 0, t: 1.5, w: 0.75, h: 0.75
         },
         {
           input:  'ratio',
           ui:     'knob',
-          x: 0.75, y: 1.5, w: 0.75, h: 0.75
+          l: 0.75, t: 1.5, w: 0.75, h: 0.75
         },
         {
           input:  'knee',
           ui:     'knob',
           format: 'db',
-          x: 1.5, y: 1.5, w: 0.75, h: 0.75
+          l: 1.5, t: 1.5, w: 0.75, h: 0.75
         },
 
         {
           input:  'makeup',
           ui:     'knob',
           format: 'db',
-          x: 2.25, y: 0, w: 0.6, h: 0.75, w: 0.75,
+          l: 2.25, t: 0, w: 0.6, h: 0.75, w: 0.75,
         },
         {
           input:  'mix',
           ui:     'knob',
-          x: 2.25, y: 0.75, h: 0.75, w: 0.75
+          l: 2.25, t: 0.75, h: 0.75, w: 0.75
         },
 
         {
@@ -124,47 +124,47 @@ export default class Compressor {
           ui:     'button',
           icon:   'stereo',
           title:  'Compress mid & side bands separately',
-          x: 0.1, y: 1.25, w: 0.5, h: 0.25
+          l: 0.1, t: 1.25, w: 0.5, h: 0.25
         },
         {
           input:  'link',
           ui:     'button',
           icon:   'link',
           title:  'Compress both L/R or M/S channels the same',
-          x: 0.6, y: 1.25, w: 0.5, h: 0.25
+          l: 0.6, t: 1.25, w: 0.5, h: 0.25
         },
         {
           input:  'feedback',
           ui:     'button',
           icon:   'undo',
           title:  'Use lookahead feedback',
-          x: 1, y: 1.25, w: 0.5, h: 0.25
+          l: 1, t: 1.25, w: 0.5, h: 0.25
         },
         {
           input:  'auto',
           ui:     'button',
           label:  'AutoR',
           title:  'Automatically adjust the release timing',
-          x: 1.6, y: 1.25, w: 0.5, h: 0.25
+          l: 1.6, t: 1.25, w: 0.5, h: 0.25
         },
 
         {
           input:  'attack',
           ui:     'knob',
           format: 'duration',
-          x: 0, y: 2.25, w: 0.75, h: 0.75
+          l: 0, t: 2.25, w: 0.75, h: 0.75
         },
         {
           input:  'hold',
           ui:     'knob',
           format: 'duration',
-          x: 0.75, y: 2.25, w: 0.75, h: 0.75
+          l: 0.75, t: 2.25, w: 0.75, h: 0.75
         },
         {
           input:  'release',
           ui:     'knob',
           format: 'duration',
-          x: 1.5, y: 2.25, w: 0.75, h: 0.75
+          l: 1.5, t: 2.25, w: 0.75, h: 0.75
         },
         {
           input:  'look',
@@ -172,7 +172,7 @@ export default class Compressor {
           label:  'Lookahead',
           title:  'Lookahead buffer',
           format: 'duration',
-          x: 2.25, y: 1.875, w: 0.75, h: 0.75
+          l: 2.25, t: 1.875, w: 0.75, h: 0.75
         },
       ]
     }

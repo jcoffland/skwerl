@@ -74,28 +74,28 @@ export default class ADSREnvelope {
         {
           ui:     'envelope',
           state:  'env',
-          x: 0, y: 0, w: 3, h: 1.25
+          l: 0, t: 0, w: 3, h: 1.25
         },
         {
           ui:     'knob',
           input:  'attack',
-          x: 0.00, y: 1.25, w: 0.75, h: 0.75
+          l: 0.00, t: 1.25, w: 0.75, h: 0.75
         },
         {
           ui:     'knob',
           input:  'decay',
-          x: 0.75, y: 1.25, w: 0.75, h: 0.75
+          l: 0.75, t: 1.25, w: 0.75, h: 0.75
         },
         {
           ui:     'knob',
           input:  'sustain',
           format: 'percent',
-          x: 1.50, y: 1.25, w: 0.75, h: 0.75
+          l: 1.50, t: 1.25, w: 0.75, h: 0.75
         },
         {
           ui:     'knob',
           input:  'release',
-          x: 2.25, y: 1.25, w: 0.75, h: 0.75
+          l: 2.25, t: 1.25, w: 0.75, h: 0.75
         },
       ]
     }

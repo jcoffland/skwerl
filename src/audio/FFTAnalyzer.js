@@ -19,7 +19,7 @@ export default class FFTAnalyzer {
       resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
       inputs: {audio: {type: 'audio'}},
       state:  {fft: {}},
-      ui: [{state: 'fft', ui: 'fft', x: 0, y: 0, w: 0, h: 0}]
+      ui: [{state: 'fft', ui: 'fft', l: 0, t: 0, r: 0, b: 0}]
     }
   }
 

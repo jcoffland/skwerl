@@ -33,23 +33,28 @@ export default n => {
         if (1 < INPUTS) ins[`solo${i}`] = {type: 'scalar', default: 0}
 
         ui.push(...[{
+          ui:     'port',
+          input:  `audio${i}`,
+          t: i * 16 * 5 + 5
+
+        }, {
           ui:     'knob',
           input:  `gain${i}`,
           format: 'db',
           marker: 0,
-          x: 0, y: i, h: 0.75
+          l: 0, t: i, h: 0.75
 
         }, {
           ui:     'knob',
           input:  `pan${i}`,
           format: 'percent',
-          x: 1, y: i, h: 0.75
+          l: 1, t: i, h: 0.75
 
         }, {
           ui:    'button',
           input: `enable${i}`,
           icon:  'Volume',
-          x: 0.95, y: i + 0.15, h: 0.25, w: 0.25,
+          l: 0.95, t: i + 0.15, h: 0.25, w: 0.25,
         }])
 
         if (1 < INPUTS)
@@ -57,7 +62,7 @@ export default n => {
             ui:    'button',
             input: `solo${i}`,
             label: 'S',
-            x: 0.9, y: i + 0.55, h: 0.25, w: 0.25,
+            l: 0.9, t: i + 0.55, h: 0.25, w: 0.25,
           })
       }
 

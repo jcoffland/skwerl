@@ -1,18 +1,30 @@
 <script>
-import {toRaw}           from 'vue'
+import GridPanZoom       from './GridPanZoom.vue'
+import GridPortSnap      from './GridPortSnap.vue'
+import GridSelection     from './GridSelection.vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
 import GridMinimap       from './GridMinimap.vue'
-import Connection        from '../engine/Connection.js'
+import ConnectGridAction from './ConnectGridAction.js'
+import MoveGridAction    from './MoveGridAction.js'
+import ResizeGridAction  from './ResizeGridAction.js'
+import PanGridAction     from './PanGridAction.js'
+import SelectGridAction  from './SelectGridAction.js'
+import DragGridAction    from './DragGridAction.js'
+
+
+const rectanglesOverlap = (x1, y1, w1, h1, x2, y2, w2, h2) => {
+  return !(x1 + w1 <= x2 || x2 + w2 <= x1 || y1 + h1 <= y2 || y2 + h2 <= y1)
+}
 
 
 export default {
   name: 'Grid',
+  mixins: [GridPanZoom, GridPortSnap, GridSelection],
   components: {ComponentPalette, GridComponent, GridMinimap},
 
 
   props: {
-    gridSize:       {type: Number, default: 85},
     graph:          {type: Object, default: () => {}},
     componentTypes: {type: Array,  default: () => []},
   },
@@ -20,249 +32,93 @@ export default {
 
   data() {
     return {
-      width:      96 * this.gridSize,
-      height:     64 * this.gridSize,
-      zoom:       1,
-      panX:       0,
-      panY:       0,
-      dragging:   null,
-      moving:     null,
-      connecting: null,
-      selection:  new Set,
-      selecting:  null,
-      resizing:   null,
-      panning:    null,
-      snapPort:   null,
-      activePtrs: new Map,
-      ptrDist:    0,
+      action: null,
     }
   },
 
+
   computed: {
-    scaledGridSize() {return this.gridSize * this.zoom},
-    components()     {return this.graph.components || {}},
+    components() {return this.graph.components || {}},
 
 
     connections() {
       let connections = this.graph?.connections ?? []
-      connections = connections.concat(this.dragging?.connections ?? [])
-
-      let id = 0
+      if (this.action?.type == 'drag')
+        connections = connections.concat(this.action.connections ?? [])
 
       return connections.map(con => {
-        const start = this.getPortPosition(con.srcID, con.srcPort, true)
-        const end   = this.getPortPosition(con.dstID, con.dstPort, false)
+        const src   = `${con.srcID}:${con.srcPort}`
+        const dst   = `${con.dstID}:${con.dstPort}`
+        const start = this.ports[con.srcID].outputs[con.srcPort]
+        const end   = this.ports[con.dstID].inputs[con.dstPort]
         const path  = (start && end) ? this.createPath(start, end) : ''
-        return {...con, start, end, path, id: `con-${id++}`}
+        return {...con, start, end, path, id: `con-${src}-${dst}`}
       })
     },
 
 
-    canvasStyle() {
-      return {
-        transformOrigin: '0 0',
-        transform:
-          `translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`,
-        width:  `${this.width}px`,
-        height: `${this.height}px`
-      }
+    ports() {
+      const ports = {}
+      let comps = Object.entries(this.components)
+      if (this.action?.type == 'drag')
+        comps = comps.concat(Object.entries(this.action.components ?? {}))
+
+      for (const [id, comp] of comps)
+        ports[id] = {
+          inputs:  this.getCompPortPositions(comp, comp.inputs,  false),
+          outputs: this.getCompPortPositions(comp, comp.outputs, true),
+        }
+
+      return ports
     },
 
 
-    selectBoxStyle() {
-      if (!this.selecting) return {}
-
-      const {x, y, width, height} = this.selecting.box
-      if (!width || !height) return {}
-
-      return {
-        left:   `${x}px`,
-        top:    `${y}px`,
-        width:  `${width}px`,
-        height: `${height}px`
-      }
-    }
-  },
-
-
-  mounted() {
-    this.snap()
-    document.addEventListener('keydown', this.onKeyDown)
-  },
-
-
-  beforeUnmount() {
-    document.removeEventListener('keydown', this.onKeyDown)
-  },
-
-
-  methods: {
-    snap() {
-      const cont = this.$refs.gridContainer
-      if (!cont) return
-
-      let zoom    = 1
-      let centerX = this.width  / 2
-      let centerY = this.height / 2
-
+    contentBounds() {
       if (Object.keys(this.components).length) {
         // Find component bounds
         let [minX, minY, maxX, maxY] =
           [Infinity, Infinity, -Infinity, -Infinity]
 
         for (const comp of Object.values(this.components)) {
-          minX = Math.min(minX, comp.x)
-          minY = Math.min(minY, comp.y)
-          maxX = Math.max(maxX, comp.x + comp.width)
-          maxY = Math.max(maxY, comp.y + comp.height)
+          minX = Math.min(minX, comp.x * this.gridSize)
+          minY = Math.min(minY, comp.y * this.gridSize)
+          maxX = Math.max(maxX, (comp.x + comp.width)  * this.gridSize)
+          maxY = Math.max(maxY, (comp.y + comp.height) * this.gridSize)
         }
 
-        // Adjust zoom
-        const width  = (maxX - minX) * this.gridSize
-        const height = (maxY - minY) * this.gridSize
-
-        const xZoom  = cont.clientWidth  / width
-        const yZoom  = cont.clientHeight / height
-        zoom         = Math.min(xZoom, yZoom) * 0.95
-
-        // Center
-        centerX = (minX + maxX) / 2 * this.gridSize
-        centerY = (minY + maxY) / 2 * this.gridSize
-      }
-
-      this.zoom  = Math.min(1, zoom)
-      this.panX  = cont.clientWidth  / 2 - centerX * this.zoom
-      this.panY  = cont.clientHeight / 2 - centerY * this.zoom
-      this.constrainPan()
-    },
-
-
-    getBounds() {return this.$refs.gridContainer.getBoundingClientRect()},
-
-
-    mapScreenCoords(p) {
-      const bb = this.getBounds()
-      return {
-        x: (p.x - this.panX - bb.left) / this.zoom,
-        y: (p.y - this.panY - bb.top)  / this.zoom
+        return {min: {x: minX, y: minY}, max: {x: maxX, y: maxY}}
       }
     },
+  },
 
 
-    getRelativeCoords(e) {
-      return this.mapScreenCoords({x: e.clientX, y: e.clientY})
+  mounted() {document.addEventListener('keydown', this.onKeyDown)},
+  beforeUnmount() {document.removeEventListener('keydown', this.onKeyDown)},
+
+
+  methods: {
+    cancelAction() {this.action = null},
+
+
+    startAction(action, e) {
+      this.cancelAction()
+      this.action = action
+      action.onStart(e)
     },
 
 
-    isInside(e) {
-      const bb = this.getBounds()
-      const {clientX: x, clientY: y} = e
-      return bb.left <= x && x <= bb.right && bb.top <= y && y <= bb.bottom
-    },
-
-
-    nearest(e) {
-      const bb = this.getBounds()
-      return {
-        x: Math.max(bb.left, Math.min(bb.right,  e.clientX)),
-        y: Math.max(bb.top,  Math.min(bb.bottom, e.clientY)),
-      }
-    },
-
-
-    haveConnection(con) {
-      return this.graph.connections.some(c => Connection.equals(con, c))
-    },
-
-
-    getInputConnections(id, port) {
-      return this.graph.connections.filter(c => {
-        return id == c.dstID && port == c.dstPort
-      })
-    },
-
-
-    portCanSnap(targetPort) {
-      if (!targetPort) return false
-
-      if (this.connecting && this.connecting.out == targetPort.out)
-        return false
-
-      return true
+    endAction(e) {
+      if (this.action) this.action.onEnd(e)
+      this.cancelAction()
     },
 
 
     onKeyDown(e) {
       if (e.key == 'Delete' || e.key == 'Backspace') {
-        const notInInput = document.activeElement.tagName !== 'INPUT'
-
-        if (this.selection.size && notInInput) {
-          e.preventDefault()
-
-          if (1 < this.selection.size)
-            this.command('begin-block', 'delete components')
-
-          for (const id of this.selection)
-            this.command('del-comp', id)
-
-          if (1 < this.selection.size) this.command('end-block')
-
-          this.selection.clear()
-          this.message('Deleted selected components')
-        }
+        if (document.activeElement.tagName == 'INPUT') return
+        e.preventDefault()
+        this.deleteSelection()
       }
-    },
-
-
-    onWheel(e) {
-      if (e.ctrlKey || e.metaKey) {
-        const ratio  = 0 < e.deltaY ? 0.9 : 1.1
-        const center = {x: e.clientX, y: e.clientY}
-        this.updateZoom(ratio, center)
-      }
-    },
-
-
-    updateZoom(ratio, center) {
-      const p       = this.mapScreenCoords(center)
-      const cont    = this.$refs.gridContainer
-      const vpW     = cont.clientWidth
-      const vpH     = cont.clientHeight
-      const minZoom = Math.max(vpW / this.width, vpH / this.height)
-      const newZoom = Math.max(minZoom, Math.min(4, this.zoom * ratio))
-      const bb      = this.getBounds()
-      this.zoom     = newZoom
-      this.panX     = center.x - bb.left - p.x * newZoom
-      this.panY     = center.y - bb.top  - p.y * newZoom
-
-      this.constrainPan()
-    },
-
-
-    constrainPan() {
-      const cont = this.$refs.gridContainer
-      if (!cont) return
-
-      const vpW     = cont.clientWidth
-      const vpH     = cont.clientHeight
-      const scaledW = this.width  * this.zoom
-      const scaledH = this.height * this.zoom
-      const minPanX = vpW - scaledW
-      const minPanY = vpH - scaledH
-
-      if (scaledW < vpW) this.panX = (vpW - scaledW) / 2
-      else this.panX = Math.max(minPanX, Math.min(0, this.panX))
-
-      if (scaledH < vpH) this.panY = (vpH - scaledH) / 2
-      else this.panY = Math.max(minPanY, Math.min(0, this.panY))
-    },
-
-
-    startComponentResize(e, id) {
-      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
-      const comp  = this.components[id]
-      const start = {x: e.clientX, y: e.clientY, w: comp.width, h: comp.height}
-      this.resizing = {id, start}
     },
 
 
@@ -272,19 +128,19 @@ export default {
       this.$refs.gridCanvas.setPointerCapture(e.pointerId)
 
       if (e.ctrlKey || e.metaKey) {
+        this.startAction(new DragGridAction(this), e)
         e.stopPropagation()
-        this.selection.add(id)
-        this.dragging = this.copyComponents(e, this.selection)
 
       } else if (e.shiftKey) {
         e.stopPropagation()
-        if (this.selection.has(id)) this.selection.delete(id)
-        else {
-          this.selection.add(id)
-          this.startComponentMove(id, e)
-        }
-      } else if (this.snapPort) this.startPortAction()
-      else this.startComponentMove(id, e)
+        this.toggleSelect(id)
+        if (this.isSelected(id)) this.startAction(new MoveGridAction(this), e)
+
+      } else if (this.snapPort) this.startAction(new ConnectGridAction(this), e)
+      else {
+        this.groupSelect(id)
+        this.startAction(new MoveGridAction(this), e)
+      }
     },
 
 
@@ -292,411 +148,41 @@ export default {
       if (e.buttons != 1) return
 
       this.$refs.gridCanvas.setPointerCapture(e.pointerId)
-      this.activePtrs.set(e.pointerId, e)
+      this.onPinchStart(e)
 
-      if (!this.dragging && !this.moving && !this.connecting) {
-        if (e.shiftKey) {
-          this.panning = {x: e.clientX, y: e.clientY}
-          return e.preventDefault()
-        }
+      if (this.action) return
 
-        if (!e.ctrlKey && !e.metaKey) this.selection.clear()
+      if (e.shiftKey) return this.startAction(new PanGridAction(this), e)
+      if (!e.ctrlKey && !e.metaKey) this.clearSelection()
 
-        if (this.snapPort) this.startPortAction()
-        else {
-          const pos = this.getRelativeCoords(e)
-          const box = {x: pos.x, y: pos.y, width: 0, height: 0}
-          const selection = new Set([...this.selection])
-          this.selecting = {start: pos, box, selection}
-        }
-      }
+      if (this.snapPort) this.startAction(new ConnectGridAction(this), e)
+      else this.startAction(new SelectGridAction(this), e)
     },
 
 
     onPointerMove(e) {
-      if (this.activePtrs.has(e.pointerId)) this.activePtrs.set(e.pointerId, e)
-
-      // Handle pinch zoom
-      if (this.activePtrs.size === 2) {
-        const [p1, p2] = Array.from(this.activePtrs.values())
-        const dist =
-          Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY)
-
-        if (0 < this.ptrDist) {
-          const ratio  = dist / this.ptrDist
-          const center = {
-            x: (p1.clientX + p2.clientX) / 2,
-            y: (p1.clientY + p2.clientY) / 2,
-          }
-
-          this.updateZoom(ratio, center)
-        }
-
-        this.ptrDist = dist
-      }
-
-      let pos = this.getRelativeCoords(e)
-
-      // Try to snap to nearby port
-      if (!this.panning && !this.selecting && !this.moving && !this.resizing) {
-        this.setSnapPort(this.findNearByPort(pos.x, pos.y))
-        if (!this.portCanSnap(this.snapPort)) this.setSnapPort(null)
-
-      } else this.setSnapPort(null)
-
-      if (this.resizing) {
-        const {x, y, w, h} = this.resizing.start
-        const newW = Math.round((e.clientX - x) / this.scaledGridSize + w)
-        const newH = Math.round((e.clientY - y) / this.scaledGridSize + h)
-
-        const comp   = this.components[this.resizing.id]
-        const resize = comp.resize
-        const bounds = {
-          x:      comp.x,
-          y:      comp.y,
-          width:  Math.max(resize.minX, Math.min(resize.maxX, newW)),
-          height: Math.max(resize.minY, Math.min(resize.maxY, newH)),
-        }
-
-        if (this.canPlaceComponent(bounds, this.resizing.id)) {
-          comp.width  = bounds.width
-          comp.height = bounds.height
-        }
-
-      } if (this.panning) {
-        const dx   = e.clientX - this.panning.x
-        const dy   = e.clientY - this.panning.y
-        this.panX += dx
-        this.panY += dy
-        this.panning.x = e.clientX
-        this.panning.y = e.clientY
-        this.constrainPan()
-
-      } else if (this.selecting) {
-        const start = this.selecting.start
-        const minX  = Math.min(start.x, pos.x)
-        const minY  = Math.min(start.y, pos.y)
-        const maxX  = Math.max(start.x, pos.x)
-        const maxY  = Math.max(start.y, pos.y)
-
-        this.selecting.box = {
-          x:      minX,
-          y:      minY,
-          width:  maxX - minX,
-          height: maxY - minY
-        }
-
-        // Update selection from box bounds
-        const selection = new Set([...this.selecting.selection])
-
-        for (const [id, comp] of Object.entries(this.components)) {
-          const cl = comp.x * this.gridSize
-          const ct = comp.y * this.gridSize
-          const cr = cl + comp.width  * this.gridSize
-          const cb = ct + comp.height * this.gridSize
-
-          if (!(maxX < cl || cr < minX || maxY < ct || cb < minY))
-            selection.add(id)
-        }
-
-        this.selection = selection
-
-      } else if (this.moving) {
-        const {x: mX, y: mY} = this.nearest(e)
-        const {x: sX, y: sY} = this.moving.start
-        const dX = (mX - sX) / this.scaledGridSize
-        const dY = (mY - sY) / this.scaledGridSize
-
-        for (const [id, pos] of Object.entries(this.moving.comps)) {
-          const comp = this.components[id]
-          comp.x = Math.round(pos.startX + dX)
-          comp.y = Math.round(pos.startY + dY)
-        }
-
-      } else if (this.connecting) {
-        pos = this.mapScreenCoords(this.nearest(e))
-        let out = this.connecting.out
-
-        // If we've moved far enough away, delete the old connection
-        const {oldCon, oldDeleted} = this.connecting
-        if (oldCon && !oldDeleted &&
-          (this.snapPort?.dstPort != oldCon.dstPort ||
-           this.snapPort?.dstID   != oldCon.dstID)) {
-          this.connecting.oldDeleted = true
-          this.command('del-con', oldCon)
-        }
-
-        if (this.snapPort && this.snapPort.out != out)
-          pos = this.snapPort.pos
-
-        const a     = this.connecting.pos
-        const b     = pos
-        const start = out ? a : b
-        const end   = out ? b : a
-
-        this.connecting.path = this.createPath(start, end)
-
-      } else if (this.dragging) this.updateDrag(e)
+      this.onPinchMove(e)
+      this.updateSnapPort(e)
+      if (this.action) this.action.onMove(e)
     },
 
 
-    onPointerUp(e) {
-      if (this.resizing) {
-        const id   = this.resizing.id
-        const comp = this.components[id]
-        const dw   = comp.width  - this.resizing.start.w
-        const dh   = comp.height - this.resizing.start.h
-
-        if (dh || dw) {
-          const data = {
-            id,
-            width:     comp.width,
-            height:    comp.height,
-            oldWidth:  this.resizing.start.w,
-            oldHeight: this.resizing.start.h,
-          }
-          this.command('rsz-comp', data)
-        }
-
-        this.resizing = null
-
-      } else if (this.panning) this.panning = null
-      else if (this.selecting) this.selecting = null
-
-      else if (this.moving) {
-        let moved  = false
-        let failed = false
-
-        for (const [id, pos] of Object.entries(this.moving.comps)) {
-          const comp = this.components[id]
-          pos.endX = comp.x
-          pos.endY = comp.y
-          if (pos.startX != pos.endX || pos.startY != pos.endY) moved = true
-
-          if (!this.canPlaceComponent(comp, id)) {
-            failed = true
-            break
-          }
-        }
-
-        if (failed)
-          for (const [id, pos] of Object.entries(this.moving.comps)) {
-            const comp = this.components[id]
-            comp.x = pos.startX
-            comp.y = pos.startY
-          }
-
-        else if (moved) this.command('mov-comps', this.moving.comps)
-        this.moving = null
-
-      } else if (this.connecting) {
-        this.endPortAction()
-        this.connecting = null
-
-      } else if (this.dragging) {
-        this.placeComponents(this.dragging)
-        this.dragging = null
-      }
-    },
-
-
-    onPointerCancel(e) {this.onPointerUp(e)},
+    onPointerUp(e)     {this.endAction(e)},
+    onPointerCancel(e) {this.endAction(e)},
+    onDrop(e)          {this.endAction(e)},
+    onDragEnd()        {this.cancelAction()},
 
 
     onDragOver(e) {
       e.preventDefault()
-
-      if (!this.dragging) {
-        const tmpl = this.pendingComp
-        this.pendingComp = null
-        if (!tmpl) return
-        const comp = this.createComponent(tmpl)
-        comp._xOff = Math.round(-comp.width  / 2)
-        comp._yOff = Math.round(-comp.height / 2)
-        this.dragging = {components: {[comp.id]: comp}}
-      }
-
-      this.updateDrag(e)
+      if (!this.action) this.startAction(new DragGridAction(this, true), e)
+      if (this.action?.type == 'drag') this.action.onMove(e)
     },
 
 
-    onDrop(e) {
-      if (!this.dragging) return
-      this.placeComponents(this.dragging)
-      this.dragging = null
-     },
-
-
-    onDragEnd() {this.dragging = null},
-
-
-    selectAll() {this.selection = new Set(Object.keys(this.components))},
-
-
-    newCompID(type) {
-      for (let i = 0; i < 1000; i++) {
-        const id = `${type}-${i}`
-        if (!this.components[id]) return id
-      }
-
-      return `${type}-${Date.now()}`
-    },
-
-
-    copyComponents(e, ids) {
-      let {x, y} = this.getRelativeCoords(e)
-      x = Math.round(x / this.gridSize)
-      y = Math.round(y / this.gridSize)
-      const components  = {}
-      const connections = []
-
-      // Components
-      const idMap = new Map
-      for (const id of ids) {
-        const comp = this.createComponent(this.components[id])
-        comp._xOff = comp.x - x
-        comp._yOff = comp.y - y
-        components[comp.id] = comp
-        idMap.set(id, comp.id)
-      }
-
-      this.graph.connections.map(con => {
-        if (ids.has(con.srcID) && ids.has(con.dstID)) {
-          const newCon = structuredClone(toRaw(con))
-          newCon.srcID = idMap.get(con.srcID)
-          newCon.dstID = idMap.get(con.dstID)
-          connections.push(newCon)
-        }
-      })
-
-      return {components, connections}
-    },
-
-
-    updateDrag(e) {
-      let {x, y} = this.getRelativeCoords(e)
-
-      x = Math.round(x / this.gridSize)
-      y = Math.round(y / this.gridSize)
-
-      for (let comp of Object.values(this.dragging.components)) {
-        comp.x = x + comp._xOff
-        comp.y = y + comp._yOff
-      }
-    },
-
-
-    createComponent(tmpl) {
-      let comp = structuredClone(toRaw(tmpl))
-      comp.id = this.newCompID(tmpl.type)
-      return comp
-    },
-
-
-    canPlaceComponent(bb, id) {
-      for (const [cID, c] of Object.entries(this.components)) {
-        if (id == cID) continue
-        if (this.rectanglesOverlap(bb.x, bb.y, bb.width, bb.height,
-            c.x, c.y, c.width, c.height))
-          return false
-      }
-
-      return true
-    },
-
-
-    placeComponents(graph) {
-      const comps = Object.values(graph.components)
-      if (!comps.length) return
-
-      for (let comp of comps)
-        if (!this.canPlaceComponent(comp))
-          return this.message('Cannot place component')
-
-      this.command('begin-block', 'copy components')
-
-      // Components
-      for (const comp of comps) {
-        delete comp._xOff
-        delete comp._yOff
-        this.command('add-comp', {id: comp.id, config: comp})
-      }
-
-      // Connections
-      for (let con of (graph.connections ?? []))
-        this.command('add-con', con)
-
-      this.command('end-block')
-
-      this.message('Added components')
-    },
-
-
-    rectanglesOverlap(x1, y1, w1, h1, x2, y2, w2, h2) {
-      return !(x1 + w1 <= x2 || x2 + w2 <= x1 || y1 + h1 <= y2 || y2 + h2 <= y1)
-    },
-
-
-    startComponentMove(id, e) {
-      const start = {x: e.clientX, y: e.clientY}
-
-      if (!this.selection.has(id) || this.selection.size == 1)
-        this.selection.clear()
-
-      this.selection.add(id)
-
-      const comps = Object.fromEntries(Array.from(this.selection, id => {
-        const {x: startX, y: startY} = this.components[id]
-        return [id, {startX, startY}]
-      }))
-
-      this.moving = {start, comps}
-    },
-
-
-    setSnapPort(port) {this.snapPort = port},
-
-
-    startPortAction() {
-      const {id, port, out} = this.snapPort
-
-      if (!out) {
-        // Remove connection
-        const cons = this.getInputConnections(id, port)
-        if (cons.length) {
-          const {srcID, srcPort} = cons[0]
-          const pos = this.getPortPosition(srcID, srcPort, true)
-          this.connecting =
-            {id: srcID, port: srcPort, out: true, pos, oldCon: cons[0]}
-        }
-
-      } else this.connecting = this.snapPort
-    },
-
-
-    endPortAction() {
-      if (!this.snapPort) return
-      const {id: dstID, port: dstPort, out} = this.snapPort
-      const {id: srcID, port: srcPort}      = this.connecting
-
-      const con = Connection.create(srcID, srcPort, dstID, dstPort)
-      if (out) Connection.flip(con)
-
-      if (this.connecting.oldCon &&
-        Connection.equals(con, this.connecting.oldCon)) {
-
-        if (this.connecting.oldDeleted) this.$emit('action', 'undo')
-
-      } else {
-        // Replace connection
-        const cons = this.getInputConnections(dstID, dstPort)
-        if (cons.length) this.command('begin-block', 'replace connection')
-        for (let con of cons) this.command('del-con', con)
-
-        this.command('add-con', con)
-        if (cons.length) this.command('end-block')
-        this.message('Connection created')
-      }
+    startComponentResize(e, id) {
+      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
+      this.startAction(new ResizeGridAction(this, id), e)
     },
 
 
@@ -709,61 +195,64 @@ export default {
     },
 
 
-    getPortPosition(id, port, isOut) {
-      let comp = this.components[id]
-      if (!comp && this.dragging) comp = this.dragging.components[id]
-      if (!comp) return console.log('Component not found', id, port, isOut)
+    getUIDims(comp, ui) {
+      let {r, l, t, b, w = 1, h = 1} = ui
 
-      const ports = Object.keys((isOut ? comp.outputs : comp.inputs) || {})
-      const index = ports.indexOf(port)
+      const gridW  = (comp.width  * this.gridSize - 28) / comp.width
+      const gridH  = (comp.height * this.gridSize - 26) / comp.height
+      const scaleX = ui.units == 'px' ? 1 : gridW
+      const scaleY = ui.units == 'px' ? 1 : gridH
+      const compW  = comp.width  * gridW
+      const compH  = comp.height * gridH
 
-      if (0 <= index) return this.getCompPortPosition(comp, index, isOut)
-      else console.log(`${isOut ? 'Out' : 'In'} port ${id}.${port} not found`)
+      l *= scaleX
+      r *= scaleX
+      w *= scaleX
+      t *= scaleY
+      b *= scaleY
+      h *= scaleY
+
+      const x = isFinite(l) ? l : (isFinite(r) ? compW - r : 0)
+      const y = isFinite(t) ? t : (isFinite(b) ? compH - b : 0)
+      w = (isFinite(l) && isFinite(r)) ? compW - r - l : (isFinite(w) ? w : 1)
+      h = (isFinite(t) && isFinite(b)) ? compW - t - b : (isFinite(h) ? h : 1)
+
+      return {x, y, w, h}
     },
 
 
-    findNearByPort(x, y, minDist = 20) {
-      let nearestPort
-      let nearestDist = minDist
+    getPortUI(comp, port, isOut) {
+      for (let ui of comp.ui)
+        if (ui[isOut ? 'output' : 'input'] == port)
+          return ui
+    },
 
-      for (const [id, comp] of Object.entries(this.components)) {
-        for (let out = 0; out < 2; out++) {
-          const ports = Object.keys(comp[out ? 'outputs' : 'inputs'])
-          if (!ports) continue
 
-          for (let i = 0; i < ports.length; i++) {
-            const port = ports[i]
-            const pos  = this.getCompPortPosition(comp, i, out)
-
-            const dx = pos.x - x
-            const dy = pos.y - y
-            if (minDist < Math.abs(dx) || minDist < Math.abs(dy)) continue
-
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            if (dist < nearestDist) {
-              nearestPort = {id, port, out, pos}
-              nearestDist = dist
-            }
+    getCompPortPositions(comp, ports, isOut) {
+      return Object.fromEntries(
+        Object.keys(ports).map(port => {
+          const ui   = this.getPortUI(comp, port, isOut)
+          const dims = this.getUIDims(comp, ui)
+          const pos  = {
+            x: this.gridSize * comp.x + dims.x + dims.w / 2 + 10,
+            y: this.gridSize * comp.y + dims.y + dims.h / 2 + 19,
           }
-        }
+
+          return [port, pos]
+        })
+      )
+    },
+
+
+    canPlaceComponent(bb, id) {
+      for (const [cID, c] of Object.entries(this.components)) {
+        if (id == cID) continue
+        if (rectanglesOverlap(bb.x, bb.y, bb.width, bb.height, c.x, c.y,
+            c.width, c.height))
+          return false
       }
 
-      return nearestPort
-    },
-
-
-    portsEqual(a, b) {
-      return a?.id == b?.id && a?.port == b?.port && a?.out == b?.out
-    },
-
-
-    isPortActive(port) {return this.portsEqual(port, this.snapPort)},
-
-
-    getConnectionPath(con) {
-      const start = this.getPortPosition(con.srcID, con.srcPort, true)
-      const end   = this.getPortPosition(con.dstID, con.dstPort, false)
-      if (start && end) return this.createPath(start, end)
+      return true
     },
 
 
@@ -777,14 +266,6 @@ export default {
 
     command(cmd, data) {this.$emit('cmd', cmd, data)},
     message(msg)       {this.$emit('msg', msg)},
-
-
-    onMinimapNavigate({worldX, worldY}) {
-      const cont = this.$refs.gridContainer
-      this.panX  = cont.clientWidth  / 2 - worldX * this.zoom
-      this.panY  = cont.clientHeight / 2 - worldY * this.zoom
-      this.constrainPan()
-    },
   }
 }
 </script>
@@ -797,7 +278,7 @@ export default {
 
   GridMinimap(:width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
-    :containerRef="$refs.gridContainer", @navigate="onMinimapNavigate",
+    :containerRef="$refs.gridContainer", @navigate="panTo",
     @wheel.prevent="onWheel")
 
   .grid-container(ref="gridContainer", @wheel.prevent="onWheel")
@@ -822,25 +303,28 @@ export default {
 
       svg.connections-layer(:viewBox="`0 0 ${width} ${height}`",
         :style="{width: `${width}px`, height: `${height}px`}",
-        :class="{connecting: connecting}")
+        :class="{connecting: action?.type == 'connect'}")
         defs
-          marker(id="start", markerWidth="4", markerHeight="4",
+          marker#start(markerWidth="4", markerHeight="4",
             refX="4", refY="2", orient="auto")
-            circle(cx="2", cy="2", r="1", fill="#4a9Eff")
+            circle(cx="2", cy="2", r="1.5", fill="#4a9Eff")
             line(x1="2", y1="2", x2="4", y2="2", stroke-width="1",
               stroke="#4a9Eff")
 
-          marker(id="arrowhead", markerWidth="4", markerHeight="4",
+          marker#arrowhead(markerWidth="6", markerHeight="4",
             refX="2", refY="2", orient="auto")
-            polygon(points="0 0, 4 2, 0 4", fill="#4a9Eff")
+            circle(cx="4", cy="2", r="1.5", fill="#4a9Eff")
+            line(x1="2", y1="2", x2="4", y2="2", stroke-width="1",
+              stroke="#4a9Eff")
+            //- polygon(points="0 0, 4 2, 0 4", fill="#4a9Eff")
+
+          //- Shared gradient definition for the fade circles
+          radialGradient#con-grad(cx="50%" cy="50%" r="50%")
+            stop(offset="0%" stop-color="#eee" stop-opacity="1")
+            stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
         template(v-for="con in connections", :key="con.id")
           defs
-            //- Shared gradient definition for the fade circles
-            radialGradient(:id="'grad-' + con.id" cx="50%" cy="50%" r="50%")
-              stop(offset="0%" stop-color="#eee" stop-opacity="1")
-              stop(offset="100%" stop-color="#eee" stop-opacity="0")
-
             //- The Mask using absolute coordinates
             mask(:id="'mask-' + con.id" maskUnits="userSpaceOnUse")
               //- Base opacity for the middle (e.g., #333 = ~20% visible)
@@ -848,28 +332,27 @@ export default {
 
               //- Reveal start and end with absolute circles
               circle(:cx="con.start.x" :cy="con.start.y" r="40"
-                :fill="`url(#grad-${con.id})`")
+                fill="url(#con-grad)")
               circle(:cx="con.end.x" :cy="con.end.y" r="40"
-                :fill="`url(#grad-${con.id})`")
+                fill="url(#con-grad)")
 
           path(:d="con.path", stroke="#4a9Eff",
             stroke-width="2", fill="none", :mask="`url(#mask-${con.id})`",
             marker-start="url(#start)", marker-end="url(#arrowhead)")
 
-        path(v-if="this.connecting", :d="connecting.path",
+        path(v-if="action?.type == 'connect'", :d="action.path",
           stroke="rgba(74, 158, 255, 0.6)", stroke-width="2",
           stroke-dasharray="5,5", fill="none", marker-end="url(#arrowhead)")
 
-      .selection-box(v-if="selecting", :style="selectBoxStyle")
+      .selection-box(v-if="action?.type == 'select'", :style="action.style")
 
       GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
-        :gridSize="gridSize", :getRelativeCoords="getRelativeCoords",
-        :isSelected="selection.has(id)",
+        :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
 
-      template(v-if="dragging")
-        GridComponent.component-preview(v-for="comp of dragging.components",
+      template(v-if="action?.type == 'drag'")
+        GridComponent.component-preview(v-for="comp of action.components",
           :id="comp.id", :comp="comp", :gridSize="gridSize")
 </template>
 

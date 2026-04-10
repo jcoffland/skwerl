@@ -56,23 +56,23 @@ export default class Shaper {
       state:   {signal: {}},
 
       ui: [
-        {state: 'signal', ui: 'sigplot', x: 0, y: 0, w: 1.25, h: 1.25},
+        {state: 'signal', ui: 'sigplot', l: 0, t: 0, w: 1.25, h: 1.25},
         {
           input:  'gain',
           ui:     'knob',
           format: 'db',
           marker: 0,
-          x: 1.3, y: 0, w: 0.75, h: 0.75,
+          l: 1.3, t: 0, w: 0.75, h: 0.75,
         },
         {
           input:  'mix',
           ui:     'knob',
-          x: 1.3, y: 1, w: 0.75, h: 0.75,
+          l: 1.3, t: 1, w: 0.75, h: 0.75,
         },
         {
           input:  'type',
           ui:     'select',
-          x: 0, y: 1.5, w: 1.25, h: 0.3,
+          l: 0, t: 1.5, w: 1.25, h: 0.3,
           labels: {
             tanh:      'Hyper Tan',
             erf:       'Err Function',

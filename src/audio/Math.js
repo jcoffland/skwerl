@@ -5,8 +5,8 @@ export default class Math {
       height: 1,
 
       inputs: {
-        x: {bypass: 'signal'},
-        y: {},
+        l: {bypass: 'signal'},
+        t: {},
         op: {
           type:    'enum',
           choices: [
@@ -82,7 +82,7 @@ export default class Math {
 
       for (let s = 0; s < _BLOCK_; s++) {
         const v = this.op(inputs.op, inputs.x[vo][s], inputs.y[vo][s])
-        if (isFinite(v)) outputs.signal[vo][s] = v
+        if (!isNaN(v)) outputs.signal[vo][s] = v
       }
     }
   }

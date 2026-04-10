@@ -3,18 +3,27 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 
 
-const normalizePorts = ports => {
-  for (const cfg of Object.values(ports)) {
-    if (cfg.min != undefined || cfg.max != undefined ||
-        cfg.default != undefined || cfg.type == 'scalar') {
-      if (!cfg.type) cfg.type = 'scalar'
-      cfg.min     = cfg.min ?? 0
-      cfg.max     = cfg.max ?? 1
-      cfg.default = cfg.default ?? cfg.min
-      cfg.value   = cfg.default
-    }
+const defaultPortColor = type => {
+  switch (type) {
+  case 'audio':   return '#4ade80'
+  case 'control': return '#fbbf24'
+  case 'phase':   return '#f87171'
+  case 'gate':    return '#a78bfa'
+  default:        return '#888'
+  }
+}
 
-    if (!cfg.type) cfg.type = 'signal'
+
+const defaultPortUI = (type, name, index, input) => {
+  return {
+    [input ? 'input' : 'output']: name,
+    ui:    'port',
+    color: defaultPortColor(type),
+    units: 'px',
+    w:     8,
+    h:     8,
+    t:     index * 16 + 5,
+    [input ? 'l' : 'r']: -10,
   }
 }
 
@@ -78,16 +87,14 @@ class AudioComponent {
 
       // Normalize value
       cfg.value = cfg.value ?? cfg.default ?? 0
-      if (cfg.min != undefined) {
-        if (cfg.value < cfg.min) cfg.value = cfg.min
-        if (cfg.max < cfg.value) cfg.value = cfg.max
-      }
+      if (cfg.min != undefined && cfg.value < cfg.min) cfg.value = cfg.min
+      if (cfg.max != undefined && cfg.max < cfg.value) cfg.value = cfg.max
 
       if (cfg.type == 'enum') {
-        if (cfg.choices.indexOf(cfg.value) == -1)
-          cfg.value = cfg.default ?? cfg.choices[0]
+        if (cfg.default == undefined) cfg.default = cfg.choices[0]
+        if (cfg.choices.indexOf(cfg.value) == -1) cfg.value = cfg.default
 
-      } else if (!isFinite(cfg.value)) cfg.value = 0
+      } else if (isNaN(cfg.value)) cfg.value = 0
     }
 
     // Allocate buffers
@@ -116,9 +123,45 @@ class AudioComponent {
     config.inputs  = config.inputs  || {}
     config.outputs = config.outputs || {}
     config.state   = config.state   || {}
+    config.ui      = config.ui      || []
 
-    normalizePorts(config.inputs)
-    normalizePorts(config.outputs)
+    // Find port UIs
+    const inputUI  = new Map
+    const outputUI = new Map
+    for (const ui of config.ui)
+      if (ui.input) inputUI.set(ui.input, ui)
+      else if (ui.output) outputUI.set(ui.output, ui)
+
+    // Normalize inputs
+    let index = 0
+    const normPortUI = (name, ui, type, input) => {
+      if (!ui || ui.ui == 'port') {
+        const defUI = defaultPortUI(type, name, index++, input)
+        if (ui) Object.assign(ui, {...defUI, ...ui})
+        else config.ui.push(defUI)
+      }
+    }
+
+    for (const [port, cfg] of Object.entries(config.inputs)) {
+      if (cfg.min != undefined || cfg.max != undefined ||
+          cfg.default != undefined || cfg.type == 'scalar') {
+        if (!cfg.type) cfg.type = 'scalar'
+        cfg.min     = cfg.min ?? 0
+        cfg.max     = cfg.max ?? 1
+        cfg.default = cfg.default ?? cfg.min
+        cfg.value   = cfg.default
+      }
+
+      if (!cfg.type) cfg.type = 'signal'
+      normPortUI(port, inputUI.get(port), cfg.type, true)
+    }
+
+    // Normalize outputs
+    index = 0
+    for (const [port, cfg] of Object.entries(config.outputs)) {
+      if (!cfg.type) cfg.type = 'signal'
+      normPortUI(port, outputUI.get(port), cfg.type, false)
+    }
 
     return config
   }

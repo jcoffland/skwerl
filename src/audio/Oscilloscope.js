@@ -154,41 +154,41 @@ export default class Oscilloscope {
             {input: 'level',   vertical: false},
             {input: 'pretrig', vertical: true},
           ],
-          x: 0,  y: 0, h: 0, w: -0.7
+          l: 0, t: 0, b: 0, r: 0.7
         },
         {
           input:  'trigtype',
           ui:     'select',
-          x: -0.9, y: 0, h: 0.25, w: 0.75,
+          r: -0.1, t: 0, h: 0.25, w: 0.75,
         },
         {
           input:  'time',
           ui:     'knob',
           format: 'duration',
-          x: -0.9, y: 0.3, h: 0.75, w: 0.75,
+          r: -0.1, t: 0.3, h: 0.75, w: 0.75,
         },
         {
           input:  'hold',
           ui:     'knob',
           format: 'duration',
-          x: -0.9, y: 1.05, h: 0.75, w: 0.75,
+          r: -0.1, t: 1.05, h: 0.75, w: 0.75,
         },
         {
           input:  'level',
           ui:     'knob',
-          x: -0.9, y: 1.8, h: 0.75, w: 0.75,
+          r: -0.1, t: 1.8, h: 0.75, w: 0.75,
         },
         {
           input:  'pretrig',
           ui:     'knob',
           format: 'percent',
-          x: -0.9, y: 2.55, h: 0.75, w: 0.75,
+          r: -0.1, t: 2.55, h: 0.75, w: 0.75,
         },
         {
           input:  'sum',
           ui:     'button',
           icon:   'sum',
-          x: -0.9, y: 3.25, h: 0.75, w: 0.75,
+          r: -0.1, t: 3.25, h: 0.75, w: 0.75,
         },
       ]
     }

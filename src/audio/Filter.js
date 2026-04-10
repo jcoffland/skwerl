@@ -63,28 +63,28 @@ export default class Filter {
           input:  'freq',
           ui:     'knob',
           format: 'freq',
-          x: 0.2, y: 0.2,
+          l: 0, t: 0.1, w: 1.5, h: 1.5
         },
         {
           input:  'res',
           ui:     'knob',
-          x: 1.5, y: 0.25,
+          r: 0, t: 0.1, w: 1, h: 1
         },
         {
           input:  'drive',
           ui:     'knob',
-          x: 1, y: 1.25, h: 0.75
+          r: 0.75, b: 0, w: 0.75, h: 0.75
         },
         {
           input:  'gain',
           ui:     'knob',
           format: 'db',
-          x: 2, y: 1.25, h: 0.75
+          r: 0, b: 0, w: 0.75, h: 0.75
         },
         {
           input:  'type',
           ui:     'select',
-          x: 2, y: 0, h: 0.25,
+          l: 0, b: 0.05, h: 0.25,
           labels: {
             lp6:   'Low-pass 6dB',
             lp12:  'Low-pass 12dB',

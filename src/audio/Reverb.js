@@ -51,24 +51,24 @@ export default class Reverb {
       outputs: {audio: {type: 'audio'}},
 
       ui: [
-        {input: 'mode',  ui: 'select', x: 1, y: 0, w: 1, h: 0.5},
-        {input: 'size',  ui: 'knob', x: 0, y: 0, w: 1, h: 1},
-        {input: 'decay', ui: 'knob', x: 0.75, y: 0.75, h: 0.66},
-        {input: 'mix',   ui: 'knob', x: 1.25, y: 0.75, h: 0.66},
+        {input: 'mode',  ui: 'select', l: 1, t: 0, w: 1, h: 0.5},
+        {input: 'size',  ui: 'knob', l: 0, t: 0, w: 1, h: 1},
+        {input: 'decay', ui: 'knob', l: 0.75, t: 0.75, h: 0.66},
+        {input: 'mix',   ui: 'knob', l: 1.25, t: 0.75, h: 0.66},
         {
           input:  'pre',
           ui:     'knob',
           format: 'duration',
-          x: 0, y: 1.4, w: 0.5, h: 0.66
+          l: 0, t: 1.4, w: 0.5, h: 0.66
         },
-        {input: 'mod',   ui: 'knob', x: 0.5, y: 1.4, w: 0.5, h: 0.66},
+        {input: 'mod',   ui: 'knob', l: 0.5, t: 1.4, w: 0.5, h: 0.66},
         {
           input:  'damp',
           ui:     'knob',
           format: 'freq',
-          x: 1, y: 1.4, w: 0.5, h: 0.66
+          l: 1, t: 1.4, w: 0.5, h: 0.66
         },
-        {input: 'diff',  ui: 'knob', x: 1.5, y: 1.4, w: 0.5, h: 0.66}
+        {input: 'diff',  ui: 'knob', l: 1.5, t: 1.4, w: 0.5, h: 0.66}
       ]
     }
   }

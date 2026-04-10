@@ -40,7 +40,7 @@ export default class StereoScope {
           ui:    'goniometer',
           state: 'audio',
           title: 'Stereo Lissajous plot',
-          x: 0, y: 0, w: 0, h: -0.25
+          l: 0, t: 0, r: 0, b: 0.25
         },
         {
           ui:    'barMeter',
@@ -48,7 +48,7 @@ export default class StereoScope {
           labels: ['-1', '0', '+1'],
           min: -1, max: 1,
           title: 'Stereo correlation',
-          x: 0, y: -1, w: 0, h: 0.25
+          l: 0, b: 0, r: 0, h: 0.25
         }
       ]
     }

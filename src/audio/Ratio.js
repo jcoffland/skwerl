@@ -27,7 +27,7 @@ export default class Ratio {
           numer:    'numer',
           denom:    'denom',
           format:   'uint',
-          x: 0.05, y: 0, w: 1.05
+          l: 0.05, t: 0, w: 1.05
         },
       ]
     }

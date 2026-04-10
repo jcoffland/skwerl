@@ -14,7 +14,7 @@ export default class Meter {
       inputs:  {audio: {type: 'audio', bypass: 'audio'}},
       outputs: {audio: {type: 'audio'}},
       state:   {levels: {}},
-      ui: [{ui: 'meter', state: 'levels', w: 0, h: 0}]
+      ui: [{ui: 'meter', state: 'levels', l: 0, t: 0, r: 0, b: 0}]
     }
   }
 

@@ -68,17 +68,17 @@ export default class Phaser {
           input:  'freq',
           ui:     'knob',
           format: 'freq',
-          x: 0, y: 0, w: 2, h: 1,
+          l: 0, t: 0, w: 2, h: 1,
         },
-        {input: 'feedback', ui: 'knob', x: 0, y: 0.75, h: 0.66},
-        {input: 'mix',      ui: 'knob', x: 1, y: 0.75, h: 0.66},
+        {input: 'feedback', ui: 'knob', l: 0, t: 0.75, h: 0.66},
+        {input: 'mix',      ui: 'knob', l: 1, t: 0.75, h: 0.66},
         {
           input:  'rate',
           ui:     'knob',
           format: 'freq',
-          x: 0, y: 1.4, h: 0.66
+          l: 0, t: 1.4, h: 0.66
         },
-        {input: 'depth',    ui: 'knob', x: 1, y: 1.4, h: 0.66}
+        {input: 'depth',    ui: 'knob', l: 1, t: 1.4, h: 0.66}
       ]
     }
   }

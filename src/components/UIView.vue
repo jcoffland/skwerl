@@ -1,4 +1,5 @@
 <script>
+import Port             from '../ui/Port.vue'
 import Icon             from '../ui/Icon.vue'
 import Label            from '../ui/Label.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
@@ -21,7 +22,7 @@ import Missing          from '../ui/Missing.vue'
 export default {
   name: 'UIView',
   components: {
-    Icon, Label,
+    Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
     Goniometer, Envelope, Ratio, Missing
@@ -40,6 +41,7 @@ export default {
   data() {
     return {
       uis: {
+        port:       'Port',
         sigplot:    'SignalPlot',
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
@@ -63,29 +65,34 @@ export default {
 
   computed: {
     uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
-    port()   {return this.ui.state ?? this.ui.input},
+    port()   {return this.ui.state ?? this.ui.input ?? this.ui.output},
     title()  {return this.ui.title ?? this.port},
 
 
     config() {
-      const type = this.ui.state ? this.comp?.state : this.comp?.inputs
-      return type?.[this.port]
+      if (this.ui.state)  return this.comp.state[this.port]
+      if (this.ui.input)  return this.comp.inputs[this.port]
+      if (this.ui.output) return this.comp.outputs[this.port]
     },
 
 
     style() {
       const style = {}
-      const {x, y, w = 1, h = 1} = this.ui
-      const block = this.block
+      let {r, l, t, b, w = 1, h = 1} = this.ui
 
-      if (x < 0) style.right = `${(-x - 1) * block.w}px`
-      else style.left = `${x * block.w}px`
+      const scaleX = this.ui.units == 'px' ? 1 : this.block.w
+      const scaleY = this.ui.units == 'px' ? 1 : this.block.h
 
-      if (y < 0) style.bottom = `${(-y - 1) * block.h}px`
-      else style.top = `${y * block.h}px`
+      if (r != undefined) style.right  = `${r * scaleX}px`
+      if (l != undefined) style.left   = `${l * scaleX}px`
+      if (t != undefined) style.top    = `${t * scaleY}px`
+      if (b != undefined) style.bottom = `${b * scaleY}px`
 
-      style.width  = `${(w <= 0 ? this.comp.width  + w : w) * block.w}px`
-      style.height = `${(h <= 0 ? this.comp.height + h : h) * block.h}px`
+      if (l != undefined && r != undefined) w = this.comp.width  - r - l
+      if (t != undefined && b != undefined) h = this.comp.height - b - t
+
+      style.width  = `${w * scaleX}px`
+      style.height = `${h * scaleY}px`
 
       return style
     }

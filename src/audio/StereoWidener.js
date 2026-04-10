@@ -30,9 +30,9 @@ export default class StereoWidener {
       },
       outputs: {audio: {type: 'audio'}},
       ui: [
-        {input: 'width', ui: 'knob', x: 0, y: 0, w: 0.66},
-        {input: 'comb',  ui: 'knob', x: 0.66, y: 0, w: 0.66},
-        {input: 'freq',  ui: 'knob', format: 'freq', x: 1.33, y: 0, w: 0.66}
+        {input: 'width', ui: 'knob', l: 0, t: 0, w: 0.66},
+        {input: 'comb',  ui: 'knob', l: 0.66, t: 0, w: 0.66},
+        {input: 'freq',  ui: 'knob', format: 'freq', l: 1.33, t: 0, w: 0.66}
       ]
     }
   }

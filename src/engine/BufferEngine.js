@@ -35,16 +35,16 @@ export default class BufferEngine {
       case 'enum': return typeof buf != 'string'
 
       case 'scalar':
-        if (!isFinite(buf[vo])) return true
+        if (isNaN(buf[vo])) return true
         break
 
       case 'signal':
-        if (!isFinite(buf?.[vo][0])) return true
+        if (isNaN(buf?.[vo][0])) return true
         break
 
       case 'audio':
         for (let ch = 0; ch < _CHS_; ch++)
-          if (!isFinite(buf?.[vo]?.[ch]?.[0])) return true
+          if (isNaN(buf?.[vo]?.[ch]?.[0])) return true
         break
 
       default: return true
@@ -112,7 +112,7 @@ export default class BufferEngine {
   _fill(buf, cfg) {
     const val = cfg.value ?? cfg.default ?? 0
 
-    if (cfg.type == 'enum') buf.value = val || cfg.choices[0]
+    if (cfg.type == 'enum') buf.value = val ?? cfg.default
     else
       for (let vo = 0; vo < this.voices.length; vo++) {
         if (!this.voices[vo].active) continue

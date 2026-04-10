@@ -49,18 +49,18 @@ export default class BitCrusher {
           input:  'rate',
           ui:     'knob',
           format: 'int',
-          x: 0, y: 0, w: 0.66,
+          l: 0, t: 0, w: 0.66,
         },
         {
           input:  'bits',
           ui:     'knob',
-          x: 0.66, y: 0, w: 0.66,
+          l: 0.66, t: 0, w: 0.66,
         },
         {
           input:  'mix',
           ui:     'knob',
           format: 'percent',
-          x: 1.33, y: 0, w: 0.66,
+          l: 1.33, t: 0, w: 0.66,
         }
       ]
     }

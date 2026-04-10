@@ -51,10 +51,10 @@ export default class CombFilter {
           input:  'freq',
           ui:     'knob',
           format: 'freq',
-          x: 0.00, y: 0, w: 0.66
+          l: 0.00, t: 0, w: 0.66
         },
-        {input: 'feed', ui: 'knob', x: 0.66, y: 0, w: 0.66},
-        {input: 'mix',  ui: 'knob', x: 1.33, y: 0, w: 0.66},
+        {input: 'feed', ui: 'knob', l: 0.66, t: 0, w: 0.66},
+        {input: 'mix',  ui: 'knob', l: 1.33, t: 0, w: 0.66},
       ]
     }
   }

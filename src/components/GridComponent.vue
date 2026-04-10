@@ -25,7 +25,6 @@ export default {
     comp:       {type: Object,   required: true},
     gridSize:   {type: Number,   default:  80},
     isSelected: {type: Boolean,  default:  false},
-    getRelativeCoords: {type: Function},
   },
 
 
@@ -33,9 +32,9 @@ export default {
     menu() {
       return [
         {
-          name: 'active',
+          name:  'active',
           label: 'Active',
-          type: 'check',
+          type:  'check',
           active: !this.comp.disabled,
         },
       ]
@@ -71,6 +70,12 @@ export default {
         w: (this.comp.width  * this.gridSize - 28) / this.comp.width,
         h: (this.comp.height * this.gridSize - 26) / this.comp.height
       }
+    },
+
+
+    modulation() {
+      for (let port of Object.values(this.comp.inputs))
+        if (port.type != 'audio') return true
     }
   },
 
@@ -101,7 +106,11 @@ export default {
         this.$root.command('set-value', data)
         break
       }
-    }
+    },
+
+
+    onModulation() {
+    },
   }
 }
 </script>
@@ -114,24 +123,18 @@ export default {
     @select="onMenu")
 
   .component-wrapper(:inert="comp.disabled")
-    .component-title {{comp.name ?? comp.type}}
-    .component-resize-grip(v-if="canResize()", @pointerdown.stop="startResize")
+    .component-header
+      AudioWaveformIcon.component-modulation(
+        v-if="modulation", @click.stop="onModulation")
+      .component-title {{comp.name ?? comp.type}}
 
     .component-body
-      .ports-container.inputs
-        template(v-for="(config, port) in comp.inputs")
-          GridPort(:id="port", :config="config",
-            :active="isPortActive(port, false)")
+      .component-ui(:style="uiStyle")
+        UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
+          :block="uiBlock",
+          :highlight="isPortActive(ui.input ?? ui.output, !!ui.output)")
 
-      .component-ui(v-if="comp.ui", ref="ui")
-        .component-ui-wrapper(:style="uiStyle")
-          UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
-            :block="uiBlock", :highlight="isPortActive(ui.input)")
-
-      .ports-container.outputs
-        template(v-for="(config, port) in comp.outputs")
-          GridPort(:id="port", :config="config",
-            :active="isPortActive(port, true)")
+    .component-resize-grip(v-if="canResize()", @pointerdown.stop="startResize")
 </template>
 
 
@@ -156,6 +159,47 @@ export default {
       > *
         filter grayscale(100%) contrast(0.6) brightness(0.5)
 
+    .component-header
+      display flex
+      height 16px
+      padding 0 2px
+
+      .component-modulation
+        width 16px
+        height 16px
+        color #888
+        cursor pointer
+        opacity 0.7
+
+        &:hover
+          opacity 1
+
+        &.active
+          opacity 1
+          background #ffd700
+          box-shadow 0 0 8px #ffd700
+
+      .component-title
+        padding 0 2px
+        font-size 10pt
+        font-weight 600
+        color #bbb
+        height 16px
+
+    .component-body
+      flex 1
+      display flex
+      min-width 0
+      min-height 0
+      align-items center
+      justify-content center
+
+      .component-ui
+        min-width 0
+        min-height 0
+        display flex
+        position relative
+
     .component-resize-grip
       content ""
       position absolute
@@ -169,77 +213,6 @@ export default {
       border-left none
       border-top none
       clip-path polygon(100% 15%, 100% 100%, 15% 100%)
-
-    .component-title
-      text-align center
-      font-size 10pt
-      font-weight 600
-      color #bbb
-      height 16px
-
-    .component-body
-      flex 1
-      display flex
-      min-height 0
-
-      .ports-container
-        display flex
-        flex-direction column
-        gap 8px
-        width 8px
-        height 100%
-
-        &.outputs
-          margin-right 2.5px
-
-        &.inputs
-          margin-left 2.5px
-
-      .component-ui
-        flex 1
-        min-width 0
-        min-height 0
-        display flex
-        align-items center
-        justify-content center
-
-        .component-ui-wrapper
-          position relative
-          display flex
-
-      .component-content
-        flex 1
-        display flex
-        flex-wrap wrap
-        padding 4px
-        align-items begin
-        justify-content space-between
-        gap 2px
-
-        .component-views
-          flex 1
-          display flex
-          min-height 0
-          height 100%
-
-          &:empty
-            display none
-
-        .component-ctrls
-          display flex
-          flex-wrap wrap
-          flex-direction column
-          align-items center
-          gap 5px
-
-          > *
-            flex 0 0 auto
-            min-height 0
-
-        .component-views:empty ~ .component-ctrls
-          flex-direction row
-          justify-content center
-          flex 1
 
   &.selected .component-wrapper
     z-index 50

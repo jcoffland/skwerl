@@ -40,13 +40,13 @@ export default class Noise {
         {
           input: 'type',
           ui:    'select',
-          x: 0, y: 0.5, w: 1, h: 0.5
+          l: 0, t: 0.5, w: 1, h: 0.5
         },
         {
           input: 'stereo',
           ui:    'button',
           icon:  'stereo',
-          x: 0, y: 0, w: 1, h: 0.5
+          l: 0, t: 0, w: 1, h: 0.5
         },
       ]
     }

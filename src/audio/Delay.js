@@ -70,43 +70,43 @@ export default class Delay {
         {
           input:  'mode',
           ui:     'select',
-          x: -1, y: 0, h: 0.25
+          r: 0, t: 0, h: 0.25
         },
         {
           input:  'delayL',
           ui:     'knob',
           format: 'duration',
           label:  'Left Delay',
-          x: 0, y: 0.1,
+          l: 0, t: 0.1,
         },
         {
           input:  'delayR',
           ui:     'knob',
           format: 'duration',
           label:  'Right Delay',
-          x: 1.05, y: 0.1,
+          l: 1.05, t: 0.1,
         },
         {
           input:  'pong',
           ui:     'knob',
-          x: 0, y: 1.25, h: 0.75,
+          l: 0, t: 1.25, h: 0.75,
         },
         {
           input:  'smooth',
           ui:     'knob',
-          x: 1, y: 1.25, h: 0.75,
+          l: 1, t: 1.25, h: 0.75,
         },
         {
           input:  'damp',
           ui:     'knob',
           format: 'freq',
-          x: 2, y: 1.25, h: 0.75,
+          l: 2, t: 1.25, h: 0.75,
         },
         {
           input:  'feedback',
           ui:     'knob',
           marker: 1,
-          x: 2.1, y: 0.4, h: 0.75,
+          l: 2.1, t: 0.4, h: 0.75,
         },
       ]
     }

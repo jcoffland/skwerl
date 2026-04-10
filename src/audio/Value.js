@@ -25,12 +25,12 @@ export default class Value {
           ui:    'value',
           state: 'value',
           fontSize: '10pt',
-          x: 0, y: 0, h: 0.66,
+          l: 0, t: 0, h: 0.66,
         },
         {
           ui:    'select',
           input: 'format',
-          x: 0, y: 0.66, h: 0.25
+          l: 0, t: 0.66, h: 0.25
         },
       ],
     }

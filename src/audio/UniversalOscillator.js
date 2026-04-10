@@ -41,26 +41,27 @@ export default class UniversalOscillator {
       width:  3,
       height: 2,
       inputs: {
-        freq: {},
+        freq:    {type: 'signal'},
+        trigger: {type: 'signal'},
+        pm:      {type: 'signal'},
+        fm:      {type: 'signal'},
 
-        // Tempo sync ratio (0 = free-run, 1 hard sync, (0, 1) sync w/ offset)
         sync: {
           type:    'scalar',
           scale:   'linear',
           min:     0,
           max:     1,
           default: 0,
+          help:    'Tempo sync: 0 free-run, 1 hard sync, (0, 1) offset sync'
         },
 
-        trigger: {type: 'signal'},
-
-        // L/R channel phase offset [-1, 1]
         stereo: {
           type:    'scalar',
           scale:   'linear',
           min:     -1,
           max:     1,
           default: 0,
+          help:    'L/R channel phase offset [-1, 1]'
         },
 
         pw: {
@@ -69,20 +70,17 @@ export default class UniversalOscillator {
           min:     0.01,
           max:     0.99,
           default: 0.5,
+          help:    'Pulse width',
         },
 
-        fm: {type: 'signal'},
-
-        // 0 = linear FM, 1 = exponential FM
         fmMode: {
           type:    'scalar',
           scale:   'linear',
           min:     0,
           max:     1,
           default: 0,
+          help:    '0 = linear FM, 1 = exponential FM'
         },
-
-        pm: {type: 'signal'},
 
         bipolar: {
           type:    'scalar',
@@ -105,55 +103,55 @@ export default class UniversalOscillator {
       },
 
       outputs: {audio: {type: 'audio'}},
-      state: {signal: {}},
+      state:   {signal: {}},
 
       ui: [
         {
           state:  'signal',
           ui:     'sigplot',
-          x: 0, y: 0, w: 1.5, h: 1.5
+          l: 0, t: 0, w: 1.5, h: 1.5
         },
 
         {
           input:  'mode',
           ui:     'select',
-          x: 0.25, y: 1.65, w: 1, h: 0.25
+          l: 0.25, t: 1.65, w: 1, h: 0.25
         },
         {
           input:  'smooth',
           ui:     'button',
           icon:   'Smooth',
-          x: 1.5, y: 1.7, w: 0.75, h: 0.25
+          l: 1.5, t: 1.7, w: 0.75, h: 0.25
         },
         {
           input:  'bipolar',
           ui:     'button',
           icon:   'Bipolar',
-          x: 2.25, y: 1.7, w: 0.75, h: 0.25
+          l: 2.25, t: 1.7, w: 0.75, h: 0.25
         },
 
         {
           input:  'sync',
           ui:     'knob',
-          x: 1.5, y: 0, w: 0.75, h: 0.75,
+          l: 1.5, t: 0, w: 0.75, h: 0.75,
         },
         {
           input:  'stereo',
           ui:     'knob',
           format: 'percent',
-          x: 1.5, y: 0.85, w: 0.75, h: 0.75,
+          l: 1.5, t: 0.85, w: 0.75, h: 0.75,
         },
         {
           input:  'pw',
           ui:     'knob',
           label:  'width',
-          x: 2.25, y: 0, w: 0.75, h: 0.75,
+          l: 2.25, t: 0, w: 0.75, h: 0.75,
         },
         {
           input:  'fmMode',
           ui:     'knob',
           label:  'lin/exp FM',
-          x: 2.25, y: 0.85, w: 0.75, h: 0.75,
+          l: 2.25, t: 0.85, w: 0.75, h: 0.75,
         },
       ]
     }
