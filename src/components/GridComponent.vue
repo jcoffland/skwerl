@@ -12,11 +12,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 export default {
   name:   'GridComponent',
-  inject: {
-    parentSetPortLayout: {from: 'setPortLayout'},
-    parentDelPortLayout: {from: 'delPortLayout'},
-    delCompLayout: {},
-  },
+  inject: ['setPortOffset', 'delPortOffset', 'delCompOffset'],
 
 
   components: {
@@ -37,7 +33,7 @@ export default {
 
   provide() {
     return {
-      setPortLayout: (name, isOut, dims) => {
+      setPortDims: (name, isOut, dims) => {
         if (!this.id) return
 
         const offsets = {
@@ -45,13 +41,13 @@ export default {
           y: dims.y + dims.h / 2 + 17.5,
         }
 
-        this.parentSetPortLayout(this.id, name, isOut, offsets)
+        this.setPortOffset(this.id, name, isOut, offsets)
       },
 
 
-      delPortLayout: (name, isOut) => {
+      delPortDims: (name, isOut) => {
         if (!this.id) return
-        this.parentDelPortLayout(this.id, name, isOut)
+        this.delPortOffset(this.id, name, isOut)
       },
     }
   },
@@ -109,7 +105,7 @@ export default {
   },
 
 
-  beforeUnmount() {this.delCompLayout(this.id)},
+  beforeUnmount() {this.delCompOffset(this.id)},
 
 
   methods: {

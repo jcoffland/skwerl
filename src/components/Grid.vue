@@ -35,26 +35,26 @@ export default {
   data() {
     return {
       action:  null,
-      layouts: {},
+      offsets: {},
     }
   },
 
 
   provide() {
     return {
-      setPortLayout: (id, name, isOut, offsets) => {
-        if (!this.layouts[id]) this.layouts[id] = {inputs: {}, outputs: {}}
-        this.layouts[id][isOut ? 'outputs' : 'inputs'][name] = offsets
+      setPortOffset: (id, name, isOut, offsets) => {
+        if (!this.offsets[id]) this.offsets[id] = {inputs: {}, outputs: {}}
+        this.offsets[id][isOut ? 'outputs' : 'inputs'][name] = offsets
       },
 
 
-      delPortLayout: (id, name, isOut) => {
-        if (this.layouts[id])
-          delete this.layouts[id][isOut ? 'outputs' : 'inputs'][name]
+      delPortOffset: (id, name, isOut) => {
+        if (this.offsets[id])
+          delete this.offsets[id][isOut ? 'outputs' : 'inputs'][name]
       },
 
 
-      delCompLayout: id => {delete this.layouts[id]},
+      delCompOffset: id => {delete this.offsets[id]},
     }
   },
 
@@ -206,7 +206,7 @@ export default {
 
     getPortPosition(id, port, isOut) {
       let comp = this.components[id]
-      const offsets = this.layouts[id]?.[isOut ? 'outputs' : 'inputs']?.[port]
+      const offsets = this.offsets[id]?.[isOut ? 'outputs' : 'inputs']?.[port]
       if (!comp || !offsets) return
 
       return {

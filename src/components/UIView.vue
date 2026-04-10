@@ -21,7 +21,7 @@ import Missing          from '../ui/Missing.vue'
 
 export default {
   name:   'UIView',
-  inject: ['setPortLayout', 'delPortLayout'],
+  inject: ['setPortDims', 'delPortDims'],
   components: {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
@@ -79,7 +79,7 @@ export default {
     },
 
 
-    layout() {
+    dims() {
       const comp = this.comp
       let {r, l, t, b, w = 1, h = 1, units} = this.ui
 
@@ -107,7 +107,7 @@ export default {
 
 
     style() {
-      const {x, y, w, h} = this.layout
+      const {x, y, w, h} = this.dims
       return {
         left:   `${x}px`,
         top:    `${y}px`,
@@ -119,17 +119,17 @@ export default {
 
 
   watch: {
-    layout: {
+    dims: {
       immediate: true,
       handler() {
         if (this.isOut || this.isIn)
-          this.setPortLayout(this.port, this.isOut, this.layout)
+          this.setPortDims(this.port, this.isOut, this.dims)
       },
     }
   },
 
 
-  beforeUnmount() {this.delPortLayout(this.port, this.isOut)},
+  beforeUnmount() {this.delPortDims(this.port, this.isOut)},
 }
 </script>
 
