@@ -1,6 +1,31 @@
 export default class GridPortMap {
   constructor() {
-    this.dims = {}
+    this.dims  = {}
+    this.dirty = true
+  }
+
+
+  get bounds() {
+    if (this.dirty) this.computeBounds()
+    return this._bounds
+  }
+
+
+  computeBounds() {
+    const bounds = this._bounds = {
+      min: {x:  Infinity, y:  Infinity},
+      max: {x: -Infinity, y: -Infinity}
+    }
+
+    for (const comp of Object.values(this.dims)) {
+      const dims = comp.dims
+      bounds.min.x = Math.min(bounds.min.x, dims.x)
+      bounds.min.y = Math.min(bounds.min.y, dims.y)
+      bounds.max.x = Math.max(bounds.max.x, dims.x + dims.w)
+      bounds.max.y = Math.max(bounds.max.y, dims.y + dims.h)
+    }
+
+    this.dirty = false
   }
 
 
@@ -23,10 +48,14 @@ export default class GridPortMap {
   setCompDims(id, dims) {
     this.addComp(id)
     this.dims[id].dims = dims
+    this.dirty = true
   }
 
 
-  delComp(id) {delete this.dims[id]}
+  delComp(id) {
+    delete this.dims[id]
+    this.dirty = true
+  }
 
 
   getPortPosition(id, name, isOut) {
@@ -46,7 +75,7 @@ export default class GridPortMap {
     let nearestPort
     let nearestDist = minDist
 
-    for (const [id, comp] of Object.entries(this.dims)) {
+    for (const [id, comp] of Object.entries(this.dims))
       for (let out = 0; out < 2; out++) {
         const ports = Object.keys(comp[out ? 'outputs' : 'inputs'])
 
@@ -66,7 +95,6 @@ export default class GridPortMap {
           }
         }
       }
-    }
 
     return nearestPort
   }

@@ -15,8 +15,9 @@ import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
 
 
-const rectanglesOverlap = (x1, y1, w1, h1, x2, y2, w2, h2) => {
-  return !(x1 + w1 <= x2 || x2 + w2 <= x1 || y1 + h1 <= y2 || y2 + h2 <= y1)
+const rectanglesOverlap = (a, b) => {
+  return !(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+    a.y + a.height <= b.y || b.y + b.height <= b.y)
 }
 
 
@@ -50,41 +51,25 @@ export default {
 
 
   computed: {
-    container()  {return this.$refs.container},
-    actionType() {return this.action?.type},
+    container()     {return this.$refs.container},
+    actionType()    {return this.action?.type},
+    contentBounds() {return this.portMap.bounds},
 
 
     components() {
       let comps = this.graph.components || {}
-      const dragComps = this.action?.components
-      if (this.actionType == 'drag') comps = {...comps, ...dragComps}
+      if (this.actionType == 'drag')
+        comps = {...comps, ...this.action.components}
       return comps
     },
 
 
     connections() {
-      let connections = this.graph?.connections ?? []
+      let cons = this.graph?.connections ?? []
       if (this.actionType == 'drag')
-        connections = connections.concat(this.action.connections ?? [])
+        cons = cons.concat(this.action.connections ?? [])
 
-      return connections
-    },
-
-
-    contentBounds() {
-      if (Object.keys(this.components).length) {
-        let [minX, minY, maxX, maxY] =
-          [Infinity, Infinity, -Infinity, -Infinity]
-
-        for (const comp of Object.values(this.components)) {
-          minX = Math.min(minX, comp.x * this.gridSize)
-          minY = Math.min(minY, comp.y * this.gridSize)
-          maxX = Math.max(maxX, (comp.x + comp.width)  * this.gridSize)
-          maxY = Math.max(maxY, (comp.y + comp.height) * this.gridSize)
-        }
-
-        return {min: {x: minX, y: minY}, max: {x: maxX, y: maxY}}
-      }
+      return cons
     },
   },
 
@@ -187,12 +172,8 @@ export default {
 
 
     canPlaceComponent(bb, id) {
-      for (const [cID, c] of Object.entries(this.components)) {
-        if (id == cID) continue
-        if (rectanglesOverlap(bb.x, bb.y, bb.width, bb.height, c.x, c.y,
-            c.width, c.height))
-          return false
-      }
+      for (const [cID, comp] of Object.entries(this.components))
+        if (id != cID && rectanglesOverlap(bb, comp)) return false
 
       return true
     },
