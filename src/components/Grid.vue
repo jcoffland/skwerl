@@ -50,6 +50,7 @@ export default {
 
 
   computed: {
+    container()  {return this.$refs.container},
     actionType() {return this.action?.type},
 
 
@@ -109,7 +110,7 @@ export default {
     },
 
 
-    capturePointer(e) {this.$refs.gridCanvas.setPointerCapture(e.pointerId)},
+    capturePointer(e) {this.$refs.canvas.setPointerCapture(e.pointerId)},
 
 
     onKeyDown(e) {
@@ -237,11 +238,11 @@ export default {
 
   GridMinimap(:width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
-    :containerRef="$refs.gridContainer", @navigate="panTo",
+    :containerRef="$refs.container", @navigate="panTo",
     @wheel.prevent="onWheel")
 
-  .grid-container(ref="gridContainer", @wheel.prevent="onWheel")
-    .grid-canvas(ref="gridCanvas", :style="canvasStyle",
+  .grid-container(ref="container", @wheel.prevent="onWheel")
+    .grid-canvas(ref="canvas", :style="canvasStyle",
       @pointerdown="onPointerDown", @pointermove="onPointerMove",
       @pointerup="onPointerUp", @pointercancel="onPointerCancel",
       @dragover="onDragOver", @drop="onDrop")

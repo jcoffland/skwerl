@@ -22,6 +22,7 @@ export default {
 
   computed: {
     contentBounds()  {},
+    bounds()         {return this.container.getBoundingClientRect()},
     scaledGridSize() {return this.gridSize * this.zoom},
 
 
@@ -42,7 +43,7 @@ export default {
 
   methods: {
     snap() {
-      const cont = this.$refs.gridContainer
+      const cont = this.container
       if (!cont) return
 
       let zoom    = 1
@@ -71,11 +72,8 @@ export default {
     },
 
 
-    getBounds() {return this.$refs.gridContainer.getBoundingClientRect()},
-
-
     mapScreenCoords(p) {
-      const bb = this.getBounds()
+      const bb = this.bounds
       return {
         x: (p.x - this.panX - bb.left) / this.zoom,
         y: (p.y - this.panY - bb.top)  / this.zoom
@@ -89,7 +87,7 @@ export default {
 
 
     nearest(e) {
-      const bb = this.getBounds()
+      const bb = this.bounds
       return {
         x: Math.max(bb.left, Math.min(bb.right,  e.clientX)),
         y: Math.max(bb.top,  Math.min(bb.bottom, e.clientY)),
@@ -108,12 +106,12 @@ export default {
 
     updateZoom(ratio, center) {
       const p       = this.mapScreenCoords(center)
-      const cont    = this.$refs.gridContainer
+      const cont    = this.container
       const vpW     = cont.clientWidth
       const vpH     = cont.clientHeight
       const minZoom = Math.max(vpW / this.width, vpH / this.height)
       const newZoom = Math.max(minZoom, Math.min(4, this.zoom * ratio))
-      const bb      = this.getBounds()
+      const bb      = this.bounds
       this.zoom     = newZoom
       this.panX     = center.x - bb.left - p.x * newZoom
       this.panY     = center.y - bb.top  - p.y * newZoom
@@ -123,7 +121,7 @@ export default {
 
 
     constrainPan() {
-      const cont = this.$refs.gridContainer
+      const cont = this.container
       if (!cont) return
 
       const vpW     = cont.clientWidth
@@ -169,7 +167,7 @@ export default {
 
 
     panTo(pos) {
-      const cont = this.$refs.gridContainer
+      const cont = this.container
       this.panX  = cont.clientWidth  / 2 - pos.x * this.zoom
       this.panY  = cont.clientHeight / 2 - pos.y * this.zoom
       this.constrainPan()
