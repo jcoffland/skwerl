@@ -12,7 +12,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 export default {
   name:   'GridComponent',
-  inject: ['setPortOffset', 'delPortOffset', 'delCompOffset'],
+  inject: ['portMap'],
 
 
   components: {
@@ -31,28 +31,6 @@ export default {
   },
 
 
-  provide() {
-    return {
-      setPortDims: (name, isOut, dims) => {
-        if (!this.id) return
-
-        const offsets = {
-          x: dims.x + dims.w / 2 + 14,
-          y: dims.y + dims.h / 2 + 17.5,
-        }
-
-        this.setPortOffset(this.id, name, isOut, offsets)
-      },
-
-
-      delPortDims: (name, isOut) => {
-        if (!this.id) return
-        this.delPortOffset(this.id, name, isOut)
-      },
-    }
-  },
-
-
   computed: {
     menu() {
       return [
@@ -66,15 +44,25 @@ export default {
     },
 
 
+    dims() {
+      return {
+        x: this.comp.x      * this.gridSize,
+        y: this.comp.y      * this.gridSize,
+        w: this.comp.width  * this.gridSize,
+        h: this.comp.height * this.gridSize,
+      }
+    },
+
+
     style() {
       const style = {
-        width:  `${this.comp.width  * this.gridSize}px`,
-        height: `${this.comp.height * this.gridSize}px`
+        width:  `${this.dims.w}px`,
+        height: `${this.dims.h}px`
       }
 
       if (this.id) {
-        style.left     = `${this.comp.x * this.gridSize}px`
-        style.top      = `${this.comp.y * this.gridSize}px`
+        style.left     = `${this.dims.x}px`
+        style.top      = `${this.dims.y}px`
         style.position = 'absolute'
       }
 
@@ -92,8 +80,8 @@ export default {
 
     uiBlock() {
       return {
-        w: (this.comp.width  * this.gridSize - 28) / this.comp.width,
-        h: (this.comp.height * this.gridSize - 23) / this.comp.height
+        w: (this.dims.w - 28) / this.comp.width,
+        h: (this.dims.h - 23) / this.comp.height
       }
     },
 
@@ -105,7 +93,17 @@ export default {
   },
 
 
-  beforeUnmount() {this.delCompOffset(this.id)},
+  watch: {
+    dims: {
+      immediate: true,
+      handler() {
+        if (this.id) this.portMap.setCompDims(this.id, this.dims)
+      },
+    }
+  },
+
+
+  beforeUnmount() {this.portMap.delComp(this.id)},
 
 
   methods: {

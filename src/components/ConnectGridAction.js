@@ -4,6 +4,7 @@ import Connection from '../engine/Connection.js'
 
 export default class ConnectGridAction extends GridAction {
   type = 'connect'
+  id   = 'live-connection'
 
 
   onStart(e) {
@@ -15,7 +16,7 @@ export default class ConnectGridAction extends GridAction {
       const con = this.getInputConnection(id, port)
       if (con) {
         const {srcID, srcPort} = con
-        const pos = grid.getPortPosition(srcID, srcPort, true)
+        const pos = grid.portMap.getPortPosition(srcID, srcPort, true)
         Object.assign(this,
           {id: srcID, port: srcPort, out: !out, pos, oldCon: con})
 

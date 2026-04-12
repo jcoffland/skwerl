@@ -1,6 +1,6 @@
 <script>
+import GridPortMap       from './GridPortMap.js'
 import GridPanZoom       from './GridPanZoom.vue'
-import GridPortSnap      from './GridPortSnap.vue'
 import GridSelection     from './GridSelection.vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
@@ -20,9 +20,14 @@ const rectanglesOverlap = (x1, y1, w1, h1, x2, y2, w2, h2) => {
 }
 
 
+const portsEqual = (a, b) => {
+  return a?.id == b?.id && a?.port == b?.port && a?.out == b?.out
+}
+
+
 export default {
   name: 'Grid',
-  mixins: [GridPanZoom, GridPortSnap, GridSelection],
+  mixins: [GridPanZoom, GridSelection],
   components: {ComponentPalette, GridComponent, GridConnection, GridMinimap},
 
 
@@ -34,29 +39,14 @@ export default {
 
   data() {
     return {
-      action:  null,
-      offsets: {},
+      action:   null,
+      snapPort: null,
+      portMap:  new GridPortMap
     }
   },
 
 
-  provide() {
-    return {
-      setPortOffset: (id, name, isOut, offsets) => {
-        if (!this.offsets[id]) this.offsets[id] = {inputs: {}, outputs: {}}
-        this.offsets[id][isOut ? 'outputs' : 'inputs'][name] = offsets
-      },
-
-
-      delPortOffset: (id, name, isOut) => {
-        if (this.offsets[id])
-          delete this.offsets[id][isOut ? 'outputs' : 'inputs'][name]
-      },
-
-
-      delCompOffset: id => {delete this.offsets[id]},
-    }
-  },
+  provide() {return {portMap: this.portMap}},
 
 
   computed: {
@@ -119,6 +109,9 @@ export default {
     },
 
 
+    capturePointer(e) {this.$refs.gridCanvas.setPointerCapture(e.pointerId)},
+
+
     onKeyDown(e) {
       if (e.key == 'Delete' || e.key == 'Backspace') {
         if (document.activeElement.tagName == 'INPUT') return
@@ -131,7 +124,7 @@ export default {
     onComponentPointerDown(id, e) {
       if (e.buttons != 1) return
 
-      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
+      this.capturePointer(e)
 
       if (e.ctrlKey || e.metaKey) {
         this.startAction(new DragGridAction(this), e)
@@ -153,7 +146,7 @@ export default {
     onPointerDown(e) {
       if (e.buttons != 1) return
 
-      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
+      this.capturePointer(e)
       this.onPinchStart(e)
 
       if (this.action) return
@@ -187,7 +180,7 @@ export default {
 
 
     startComponentResize(e, id) {
-      this.$refs.gridCanvas.setPointerCapture(e.pointerId)
+      this.capturePointer(e)
       this.startAction(new ResizeGridAction(this, id), e)
     },
 
@@ -204,19 +197,30 @@ export default {
     },
 
 
-    getPortPosition(id, port, isOut) {
-      let comp = this.components[id]
-      const offsets = this.offsets[id]?.[isOut ? 'outputs' : 'inputs']?.[port]
-      if (!comp || !offsets) return
+    isPortActive(port) {return portsEqual(port, this.snapPort)},
 
-      return {
-        x: comp.x * this.gridSize + offsets.x,
-        y: comp.y * this.gridSize + offsets.y,
+
+    updateSnapPort(e) {
+      this.snapPort = null
+
+      if (!this.action || this.actionType == 'connect') {
+        const inputOnly = this.actionType == 'connect'
+        const port = this.portMap.findNearByPort(this.getRelativeCoords(e))
+        if (port && (!inputOnly || !port.out)) this.snapPort = port
       }
     },
 
 
     getConnectionID(con) {return Connection.toString(con)},
+
+
+    getConnection(con) {
+      return {
+        id:    this.getConnectionID(con),
+        start: this.portMap.getPortPosition(con.srcID, con.srcPort, true),
+        end:   this.portMap.getPortPosition(con.dstID, con.dstPort, false),
+      }
+    },
 
 
     command(cmd, data) {this.$emit('cmd', cmd, data)},
@@ -275,12 +279,9 @@ export default {
             stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
         GridConnection(v-for="con in connections",
-          :key="getConnectionID(con)", :id="getConnectionID(con)",
-          :start="getPortPosition(con.srcID, con.srcPort, true)",
-          :end="getPortPosition(con.dstID, con.dstPort, false)")
+          :key="getConnectionID(con)", :con="getConnection(con)")
 
-        GridConnection(v-if="actionType == 'connect'", id="live-con",
-          klass="live-connection", :start="action.start", :end="action.end")
+        GridConnection(v-if="actionType == 'connect'", :con="action")
 
       .selection-box(v-if="actionType == 'select'", :style="action.style")
 

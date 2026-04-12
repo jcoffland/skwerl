@@ -21,7 +21,7 @@ import Missing          from '../ui/Missing.vue'
 
 export default {
   name:   'UIView',
-  inject: ['setPortDims', 'delPortDims'],
+  inject: ['portMap'],
   components: {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
@@ -122,14 +122,16 @@ export default {
     dims: {
       immediate: true,
       handler() {
-        if (this.isOut || this.isIn)
-          this.setPortDims(this.port, this.isOut, this.dims)
+        if (this.id && (this.isOut || this.isIn))
+          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims)
       },
     }
   },
 
 
-  beforeUnmount() {this.delPortDims(this.port, this.isOut)},
+  beforeUnmount() {
+    if (this.id) this.delPortDims(this.id, this.port, this.isOut)
+  },
 }
 </script>
 
