@@ -65,9 +65,9 @@ export default {
         centerY = (bb.min.y + bb.max.y) / 2
       }
 
-      this.zoom  = Math.min(1, zoom)
-      this.panX  = cont.clientWidth  / 2 - centerX * this.zoom
-      this.panY  = cont.clientHeight / 2 - centerY * this.zoom
+      this.zoom = Math.min(1, zoom)
+      this.panX = cont.clientWidth  / 2 - centerX * this.zoom
+      this.panY = cont.clientHeight / 2 - centerY * this.zoom
       this.constrainPan()
     },
 

@@ -12,6 +12,9 @@ export default class GridPortMap {
 
 
   computeBounds() {
+    this.dirty = false
+    if (!Object.keys(this.dims).length) return this._bounds = undefined
+
     const bounds = this._bounds = {
       min: {x:  Infinity, y:  Infinity},
       max: {x: -Infinity, y: -Infinity}
@@ -24,8 +27,6 @@ export default class GridPortMap {
       bounds.max.x = Math.max(bounds.max.x, dims.x + dims.w)
       bounds.max.y = Math.max(bounds.max.y, dims.y + dims.h)
     }
-
-    this.dirty = false
   }
 
 

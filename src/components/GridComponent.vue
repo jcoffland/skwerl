@@ -206,11 +206,14 @@ export default {
           box-shadow 0 0 8px #ffd700
 
       .component-title
+        flex 1
         padding 0 2px
-        font-size 10pt
+        font-size 8pt
         font-weight 600
         color #bbb
         height 16px
+        overflow hidden
+        text-overflow ellipsis
 
     .component-body
       flex 1

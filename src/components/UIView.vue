@@ -130,7 +130,7 @@ export default {
 
 
   beforeUnmount() {
-    if (this.id) this.delPortDims(this.id, this.port, this.isOut)
+    if (this.id) this.portMap.delPortDims(this.id, this.port, this.isOut)
   },
 }
 </script>

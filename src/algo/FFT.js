@@ -64,24 +64,7 @@ export default class FFT {
       this.imag[i] = 0
     }
 
-    // Butterfly stages
-    for (let s = 2; s <= this.size; s <<= 1) {
-      let step = 1 / s // For trig lookup
-
-      for (let j = 0; j < this.size; j += s)
-        for (let k = 0; k < s >> 1; k++) {
-          let wReal = this.cos.get(k * step) // Phase real
-          let wImag = this.sin.get(k * step) // Phase imag
-          let off   = j + k + (s >> 1)       // Offset
-          let tReal = this.real[off] * wReal - this.imag[off] * wImag // Temp
-          let tImag = this.real[off] * wImag + this.imag[off] * wReal // Temp
-
-          this.real[off]    = this.real[j + k] - tReal
-          this.imag[off]    = this.imag[j + k] - tImag
-          this.real[j + k] += tReal
-          this.imag[j + k] += tImag
-        }
-    }
+    this.butterfly()
 
     // Convert to magnitude and logarithmic decibels
     for (let i = 0; i < this.size >> 1; i++) {
@@ -94,6 +77,59 @@ export default class FFT {
       let clamp   = Math.max(this.min, Math.min(this.max, db))
       this.mag[i] = this.mag[i] * this.smooth + clamp * (1 - this.smooth)
     }
+  }
+
+
+  // Optimized butterfly execution with optional inversion for IFFT
+  butterfly(inverse = false) {
+    for (let s = 2; s <= this.size; s <<= 1) {
+      let step = 1 / s // For trig lookup
+
+      for (let j = 0; j < this.size; j += s)
+        for (let k = 0; k < s >> 1; k++) {
+          let wReal = this.cos.get(k * step) // Phase real
+          let wImag = this.sin.get(k * step) * (inverse ? -1 : 1) // Phase imag
+          let off   = j + k + (s >> 1)       // Offset
+          let tReal = this.real[off] * wReal - this.imag[off] * wImag // Temp
+          let tImag = this.real[off] * wImag + this.imag[off] * wReal // Temp
+
+          this.real[off]    = this.real[j + k] - tReal
+          this.imag[off]    = this.imag[j + k] - tImag
+          this.real[j + k] += tReal
+          this.imag[j + k] += tImag
+        }
+    }
+  }
+
+
+  // Compute autocorrelation via Wiener-Khinchin theorem
+  getAutocorrelation(frame) {
+    // Reorder by bit-reversed indices and apply window
+    for (let i = 0; i < this.size; i++) {
+      let index    = this.bitrev[i]
+      this.real[i] = (index < frame.length) ? frame[index] * this.win[index] : 0
+      this.imag[i] = 0
+    }
+
+    // Forward FFT
+    this.butterfly(false)
+
+    // Power spectrum: mag squared in-place
+    for (let i = 0; i < this.size; i++) {
+      let real = this.real[i]
+      let imag = this.imag[i]
+      this.real[i] = real * real + imag * imag
+      this.imag[i] = 0
+    }
+
+    // Inverse FFT to get r(tau)
+    this.butterfly(true)
+
+    // Normalize and return real component
+    for (let i = 0; i < this.size; i++)
+      this.real[i] /= this.size
+
+    return this.real
   }
 
 
