@@ -175,6 +175,7 @@ export default {
     flex 1
     flex-direction column
     min-height 0
+    min-width 0
     padding-bottom 4px
     cursor move
     border-radius 4px
@@ -212,6 +213,8 @@ export default {
         font-weight 600
         color #bbb
         height 16px
+        min-width 0
+        white-space nowrap
         overflow hidden
         text-overflow ellipsis
 
