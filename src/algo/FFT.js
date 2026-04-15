@@ -57,14 +57,7 @@ export default class FFT {
 
   // Execute in-place Cooley-Tukey FFT and calculate magnitude
   run() {
-    // Hanning window input and reorder by bit-reversed indices
-    for (let i = 0; i < this.size; i++) {
-      let index    = this.bitrev[i]
-      this.real[i] = this.buf[index] * this.win[index]
-      this.imag[i] = 0
-    }
-
-    this.butterfly()
+    this.fft(this.buf)
 
     // Convert to magnitude and logarithmic decibels
     for (let i = 0; i < this.size >> 1; i++) {
@@ -76,6 +69,39 @@ export default class FFT {
       // Clamp dB and apply exponential smoothing
       let clamp   = Math.max(this.min, Math.min(this.max, db))
       this.mag[i] = this.mag[i] * this.smooth + clamp * (1 - this.smooth)
+    }
+  }
+
+
+  fft(frame, window = true) {
+    // Hanning window input and reorder by bit-reversed indices
+    for (let i = 0; i < this.size; i++) {
+      const index  = this.bitrev[i]
+      const samp   = (index < frame.length) ? frame[index] : 0
+      this.real[i] = samp * (window ? this.win[index] : 1)
+      this.imag[i] = 0
+    }
+
+    // Forward FFT
+    this.butterfly(false)
+  }
+
+
+  ifft(real, imag) {
+    // Reorder by bit-reversed indices
+    for (let i = 0; i < this.size; i++) {
+      let index    = this.bitrev[i]
+      this.real[i] = real[index]
+      this.imag[i] = imag[index]
+    }
+
+    // Inverse FFT
+    this.butterfly(true)
+
+    // Normalize
+    for (let i = 0; i < this.size; i++) {
+      this.real[i] /= this.size
+      this.imag[i] /= this.size
     }
   }
 
@@ -104,30 +130,21 @@ export default class FFT {
 
   // Compute autocorrelation via Wiener-Khinchin theorem
   getAutocorrelation(frame) {
-    // Reorder by bit-reversed indices and apply window
-    for (let i = 0; i < this.size; i++) {
-      let index    = this.bitrev[i]
-      this.real[i] = (index < frame.length) ? frame[index] * this.win[index] : 0
-      this.imag[i] = 0
-    }
+    this.fft(frame, false)
 
-    // Forward FFT
-    this.butterfly(false)
+    // Power spectrum: mag squared into temp arrays
+    let tmpReal = new Float32Array(this.size)
+    let tmpImag = new Float32Array(this.size)
 
-    // Power spectrum: mag squared in-place
     for (let i = 0; i < this.size; i++) {
       let real = this.real[i]
       let imag = this.imag[i]
-      this.real[i] = real * real + imag * imag
-      this.imag[i] = 0
+      tmpReal[i]  = real * real + imag * imag
+      tmpImag[i]  = 0
     }
 
     // Inverse FFT to get r(tau)
-    this.butterfly(true)
-
-    // Normalize and return real component
-    for (let i = 0; i < this.size; i++)
-      this.real[i] /= this.size
+    this.ifft(tmpReal, tmpImag)
 
     return this.real
   }
