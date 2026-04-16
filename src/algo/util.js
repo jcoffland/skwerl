@@ -17,8 +17,8 @@ export const smooth = (value, target, r = rConst, min = 0.01) => {
 }
 
 
-export const sinLUT  = new LUT(x => Math.sin(x), 0, 2 * Math.PI)
-export const cosLUT  = new LUT(x => Math.cos(x), 0, 2 * Math.PI)
+export const sinLUT = new LUT(x => Math.sin(x), 0, 2 * Math.PI)
+export const cosLUT = new LUT(x => Math.cos(x), 0, 2 * Math.PI)
 
 
 export const makeVector = (...args) => {

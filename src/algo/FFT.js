@@ -73,58 +73,82 @@ export default class FFT {
   }
 
 
-  fft(frame, window = true) {
-    // Hanning window input and reorder by bit-reversed indices
-    for (let i = 0; i < this.size; i++) {
-      const index  = this.bitrev[i]
-      const samp   = (index < frame.length) ? frame[index] : 0
-      this.real[i] = samp * (window ? this.win[index] : 1)
-      this.imag[i] = 0
-    }
-
-    // Forward FFT
-    this.butterfly(false)
+  fft(frame, window = true, real = this.real, imag = this.imag) {
+    this.fftPre(frame, window, real, imag)
+    this.butterfly(false, real, imag)
   }
 
 
-  ifft(real, imag) {
-    // Reorder by bit-reversed indices
+  // Window input and reorder by bit-reversed indices
+  fftPre(frame, window = true, real = this.real, imag = this.imag) {
     for (let i = 0; i < this.size; i++) {
-      let index    = this.bitrev[i]
-      this.real[i] = real[index]
-      this.imag[i] = imag[index]
+      const index = this.bitrev[i]
+      const samp  = (index < frame.length) ? frame[index] : 0
+      real[i] = samp * (window ? this.win[index] : 1)
+      imag[i] = 0
     }
+  }
 
-    // Inverse FFT
-    this.butterfly(true)
 
-    // Normalize
+  ifft(real = this.real, imag = this.imag) {
+    this.ifftPre(real, imag)
+    this.butterfly(true, real, imag)
+    this.ifftPost(real, imag)
+  }
+
+
+  // In-place bit-reversal permutation
+  ifftPre(real = this.real, imag = this.imag) {
     for (let i = 0; i < this.size; i++) {
-      this.real[i] /= this.size
-      this.imag[i] /= this.size
+      let j = this.bitrev[i]
+
+      if (i < j) {
+        let tmpReal = real[i]
+        real[i] = real[j]
+        real[j] = tmpReal
+
+        let tmpImag = imag[i]
+        imag[i] = imag[j]
+        imag[j] = tmpImag
+      }
     }
+  }
+
+
+  // Normalize after inverse butterfly
+  ifftPost(real = this.real, imag = this.imag) {
+    for (let i = 0; i < this.size; i++) {
+      real[i] /= this.size
+      imag[i] /= this.size
+    }
+  }
+
+
+  // Execute a single butterfly stage
+  bflyStage(stage, inverse = false, real = this.real, imag = this.imag) {
+    let s    = 2 << stage
+    let step = 1 / s // For trig lookup
+
+    for (let j = 0; j < this.size; j += s)
+      for (let k = 0; k < s >> 1; k++) {
+        let wReal = this.cos.get(k * step) // Phase real
+        let wImag = this.sin.get(k * step) * (inverse ? -1 : 1) // Phase imag
+        let off   = j + k + (s >> 1)       // Offset
+        let tReal = real[off] * wReal - imag[off] * wImag // Temp
+        let tImag = real[off] * wImag + imag[off] * wReal // Temp
+
+        real[off]    = real[j + k] - tReal
+        imag[off]    = imag[j + k] - tImag
+        real[j + k] += tReal
+        imag[j + k] += tImag
+      }
   }
 
 
   // Optimized butterfly execution with optional inversion for IFFT
-  butterfly(inverse = false) {
-    for (let s = 2; s <= this.size; s <<= 1) {
-      let step = 1 / s // For trig lookup
-
-      for (let j = 0; j < this.size; j += s)
-        for (let k = 0; k < s >> 1; k++) {
-          let wReal = this.cos.get(k * step) // Phase real
-          let wImag = this.sin.get(k * step) * (inverse ? -1 : 1) // Phase imag
-          let off   = j + k + (s >> 1)       // Offset
-          let tReal = this.real[off] * wReal - this.imag[off] * wImag // Temp
-          let tImag = this.real[off] * wImag + this.imag[off] * wReal // Temp
-
-          this.real[off]    = this.real[j + k] - tReal
-          this.imag[off]    = this.imag[j + k] - tImag
-          this.real[j + k] += tReal
-          this.imag[j + k] += tImag
-        }
-    }
+  butterfly(inverse = false, real = this.real, imag = this.imag) {
+    for (let stage = 0; stage < this.stages; stage++)
+      this.bflyStage(stage, inverse, real, imag)
   }
 
 
@@ -133,20 +157,20 @@ export default class FFT {
     this.fft(frame, false)
 
     // Power spectrum: mag squared into temp arrays
-    let tmpReal = new Float32Array(this.size)
-    let tmpImag = new Float32Array(this.size)
+    let real = new Float32Array(this.size)
+    let imag = new Float32Array(this.size)
 
     for (let i = 0; i < this.size; i++) {
-      let real = this.real[i]
-      let imag = this.imag[i]
-      tmpReal[i]  = real * real + imag * imag
-      tmpImag[i]  = 0
+      let tmpReal = this.real[i]
+      let tmpImag = this.imag[i]
+      real[i] = tmpReal * tmpReal + tmpImag * tmpImag
+      imag[i] = 0
     }
 
     // Inverse FFT to get r(tau)
-    this.ifft(tmpReal, tmpImag)
+    this.ifft(real, imag)
 
-    return this.real
+    return real
   }
 
 
