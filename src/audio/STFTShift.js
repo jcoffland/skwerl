@@ -94,6 +94,9 @@ export default class PitchShifter {
       // Back end fractional read accumulator
       olaFrac: 0,
 
+      // OLA timing: counts down consumed samples until next OLA write
+      olaDue: 0,
+
       // Pipeline state
       factor:  1,
       hopS:    this.hop,
@@ -128,6 +131,8 @@ export default class PitchShifter {
 
 
   process(inputs, outputs, ctx) {
+    if (!this.dbg) this.dbg = {armed: false, delay: 0, blocks: 0, log: []}
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
@@ -143,6 +148,20 @@ export default class PitchShifter {
           : 1
         const backFact = factor / frontFact
 
+        // Debug: detect non-silent input, then wait 150 blocks (~400ms)
+        if (false && !this.dbg.armed && ch === 0) {
+          if (this.dbg.delay > 0) {
+            if (--this.dbg.delay <= 0) this.dbg.armed = true
+          } else {
+            for (let s = 0; s < _BLOCK_; s++) {
+              if (Math.abs(inputBuf[s]) > 0.01) {
+                this.dbg.delay = 150
+                break
+              }
+            }
+          }
+        }
+
         // ---- 1. FRONT END: accumulate raw input ----
         const rawBuf = voice.rawBuf
         let   rawLen = voice.rawLen
@@ -153,33 +172,30 @@ export default class PitchShifter {
         voice.rawLen = rawLen
 
         // ---- 2. FRONT END: trigger frame if ready ----
-        const needed = this.size * frontFact
+        const needed = (voice.anaFill < this.size)
+          ? (this.size - voice.anaFill) * frontFact  // Initial fill: need remaining decimated samples
+          : this.hop * frontFact                      // Steady state: just one hop
+        let triggered = false
 
         if (voice.rawLen >= needed && !voice.active) {
-          // Raw samples to consume: one hop + any excess beyond BLOCK
+          triggered = true
           const hopRaw = this.hop * frontFact
           let consume  = hopRaw
 
           if (voice.rawLen - consume > _BLOCK_)
             consume = voice.rawLen - _BLOCK_
 
-          // Downsample consume raw samples → exactly hop decimated samples
-          // into the tail of the analysis window
           this.resample(
             rawBuf, 0, consume,
             voice.anaBuf, this.size - this.hop, this.hop)
 
-          // Shift raw buffer — keep remainder
           const remain = voice.rawLen - consume
           if (remain > 0) rawBuf.copyWithin(0, consume, voice.rawLen)
           voice.rawLen = remain
 
-          // Track analysis fill
           if (voice.anaFill < this.size)
             voice.anaFill = Math.min(voice.anaFill + this.hop, this.size)
 
-          // Launch pipeline if analysis window is full
-          // (anaBuf slide happens inside analyze stage, after FFT reads it)
           if (voice.anaFill >= this.size) {
             voice.factor  = factor
             voice.hopS    = Math.round(this.hop * factor)
@@ -189,6 +205,8 @@ export default class PitchShifter {
         }
 
         // ---- 3. PIPELINE: spread work across blocks ----
+        let pipeDone = false
+
         if (voice.active) {
           const end = Math.min(
             voice.pipeIdx + this.stagesPerFrame, this.pipelineLen)
@@ -199,15 +217,52 @@ export default class PitchShifter {
           voice.pipeIdx = end
 
           if (voice.pipeIdx >= this.pipelineLen) {
-            // Pipeline complete: snapshot IFFT result into lastFrame
             voice.lastFrame.set(voice.fft.real)
             voice.frameReady = true
             voice.active     = false
+            pipeDone = true
           }
         }
 
         // ---- 4. BACK END: produce output block ----
+        const olaReadBefore  = voice.olaRead
+        const olaWriteBefore = voice.olaWrite
         this.readOutput(voice, backFact, outputBuf)
+
+        // Debug logging (ch 0 only)
+        if (this.dbg.armed && ch === 0) {
+          let inPeak = 0, outPeak = 0
+          for (let s = 0; s < _BLOCK_; s++) {
+            inPeak  = Math.max(inPeak, Math.abs(inputBuf[s]))
+            outPeak = Math.max(outPeak, Math.abs(outputBuf[s]))
+          }
+
+          let avail = voice.olaWrite - voice.olaRead
+          if (avail < 0) avail += voice.olaLen
+
+          this.dbg.log.push(
+            `b=${String(this.dbg.blocks).padStart(3)} ` +
+            `f=${factor.toFixed(2)} ` +
+            `raw=${String(voice.rawLen).padStart(5)} ` +
+            `fill=${voice.anaFill} ` +
+            `trig=${triggered ? 'Y' : ' '} ` +
+            `pipe=${voice.active ? String(voice.pipeIdx).padStart(2) : (pipeDone ? 'DN' : '  ')} ` +
+            `fRdy=${voice.frameReady ? 'Y' : ' '} ` +
+            `olaR=${String(olaReadBefore).padStart(6)}->${String(voice.olaRead).padStart(6)} ` +
+            `olaW=${String(olaWriteBefore).padStart(6)}->${String(voice.olaWrite).padStart(6)} ` +
+            `due=${String(Math.round(voice.olaDue)).padStart(5)} ` +
+            `hopS=${String(voice.hopS).padStart(5)} ` +
+            `in=${inPeak.toFixed(3)} ` +
+            `out=${outPeak.toFixed(3)}`
+          )
+
+          this.dbg.blocks++
+
+          if (this.dbg.blocks >= 80) {
+            for (const line of this.dbg.log) console.log(line)
+            throw new Error('Debug capture complete')
+          }
+        }
       }
     }
   }
@@ -405,8 +460,7 @@ export default class PitchShifter {
 
   /**
    * Read one output block from the OLA buffer with back-end resampling.
-   * If the OLA buffer doesn't have enough data, OLA lastFrame into it
-   * (demand-driven rendering). Repeats lastFrame if needed for starvation.
+   * OLA writes happen at exact hopS intervals based on consumption tracking.
    *
    * backFact > 1: decimate (upshift)
    * backFact < 1: interpolate (downshift)
@@ -415,13 +469,6 @@ export default class PitchShifter {
   readOutput(voice, backFact, outputBuf) {
     const olaBuf = voice.olaBuf
     const olaLen = voice.olaLen
-
-    // How many OLA samples must be ahead of the read position?
-    // The reader needs all 4 window contributions in place, which means
-    // olaWrite must be at least (size - hopS) ahead since the last OLA
-    // extends size samples from olaWrite - hopS.
-    // For the current block we also need BLOCK * backFact samples to read.
-    const olaNeeded = this.size + _BLOCK_ * backFact
 
     // New frame arrived — OLA it into the synthesis buffer
     if (voice.frameReady) {
@@ -433,11 +480,10 @@ export default class PitchShifter {
     let avail = voice.olaWrite - voice.olaRead
     if (avail < 0) avail += olaLen
 
-    // If not enough, repeat lastFrame to fill gaps (starvation / startup)
-    while (avail < olaNeeded) {
-      this.overlapAdd(voice)
-      avail = voice.olaWrite - voice.olaRead
-      if (avail < 0) avail += olaLen
+    if (avail < _BLOCK_ * backFact + 2) {
+      // Not enough data yet (startup) — output silence
+      outputBuf.fill(0)
+      return
     }
 
     // Read with interpolation and clear consumed samples
