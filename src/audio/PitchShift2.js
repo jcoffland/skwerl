@@ -53,7 +53,7 @@ export default class PitchShifter {
           outPh:     new Float32Array(n),          // Previous synthesis output phase
           tmpA:      new Float32Array(n),          // Scratch: mag
           tmpB:      new Float32Array(n),          // Scratch: phase
-          tmpI:      new Int32Array(n),             // Scratch: peak indices
+          tmpI:      new Int32Array(n),            // Scratch: peak indices
           factor:    1,
           stretch:   1,                            // Time-stretch factor (clamped)
           inResamp:  1,                            // Input resample ratio

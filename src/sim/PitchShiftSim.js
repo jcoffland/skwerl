@@ -14,10 +14,16 @@ class FrontEnd {
 
 
   getFrame(factor, frontFact, backFact) {
-    const needed = Math.ceil(SIZE / frontFact)
+    const needed = SIZE * frontFact
 
-    if (needed < this.samples) {
-      this.samples -= Math.ceil(HOP / frontFact)
+    if (needed <= this.samples) {
+      const hop     = HOP * frontFact
+      this.samples -= hop
+
+      // In the real implementation we would downsample the extra samples
+      // Here we discard them
+      this.samples  = Math.min(this.samples, needed - hop)
+
       return {factor, backFact}
     }
 
@@ -63,9 +69,9 @@ class BackEnd {
 
 
   render(frame) {
-    const hopS = Math.round(HOP * frame.factor)
+    const hopS       = HOP * frame.factor
     this.olaSamples += hopS
-    const samples = Math.floor(this.olaSamples / frame.backFact)
+    const samples    = this.olaSamples / frame.backFact
     this.olaSamples -= samples * frame.backFact
     this.outSamples += samples
   }
@@ -96,6 +102,9 @@ class BackEnd {
 
 
 class PitchShiftSim {
+  lastFrontFactor = null
+
+
   constructor(name) {
     this.name     = name
     this.frontEnd = new FrontEnd
@@ -106,14 +115,12 @@ class PitchShiftSim {
 
   computeFrontFact(factor) {
     if (factor <= 1) return 1
+    return Math.round(Math.sqrt(factor))
 
-    const samples = this.backEnd.getSamplesAvailable()
-    let blocks  = Math.floor(samples / BLOCK)
+    if (!this.lastFrontFactor || factor <= this.lastFrontFactor)
+      return this.lastFrontFactor = factor
 
-    if (blocks < PIPELINE_WAIT) return 1
-    blocks -= PIPELINE_WAIT
-
-    return Math.max(1, Math.min(factor, (blocks * BLOCK) / SIZE))
+    return this.lastFrontFactor = Math.min(this.lastFrontFactor + 0.017, factor)
   }
 
 
@@ -136,27 +143,26 @@ class PitchShiftSim {
       inputSamples += BLOCK
       const factor = schedule(inputSamples, RATE)
 
+      const frameOut = this.pipeline.dequeue()
+      if (frameOut) this.backEnd.add(frameOut)
+
       this.frontEnd.addBlock()
       const frontFact = this.computeFrontFact(factor)
       const backFact  = this.computeBackFact(factor)
       const frameIn   = this.frontEnd.getFrame(factor, frontFact, backFact)
 
-      const frameOut = this.pipeline.dequeue()
       if (frameIn) this.pipeline.enqueue(frameIn)
 
-      if (frameOut) this.backEnd.add(frameOut)
       if (this.backEnd.getBlock()) blocksProduced++
       else blocksStarved++
 
       if (!(blocks++ % 1)) {
-        const time       = inputSamples / RATE
-        const outBacklog = this.backEnd.getSamplesAvailable()
+        const time = inputSamples / RATE
 
-        console.log(`  b=${blocks} t=${time.toFixed(1)}s ` +
+        console.log(`  b=${blocks} t=${time.toFixed(2)}s ` +
          `f=${factor.toFixed(2)} ` +
          `front=${frontFact.toFixed(1)} back=${(backFact).toFixed(1)} ` +
-         `produced=${blocksProduced} starved=${blocksStarved} ` +
-         `outBacklog=${outBacklog}`)
+         `produced=${blocksProduced} starved=${blocksStarved}`)
       }
     }
 
