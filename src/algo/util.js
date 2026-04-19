@@ -21,6 +21,24 @@ export const sinLUT = new LUT(x => Math.sin(x), 0, 2 * Math.PI)
 export const cosLUT = new LUT(x => Math.cos(x), 0, 2 * Math.PI)
 
 
+const invTwoPi = 1 / (2 * Math.PI)
+export const mappedSinLUT = new LUT(x => Math.sin(x * 2 * Math.PI), 0, 1)
+export const mappedCosLUT = new LUT(x => Math.cos(x * 2 * Math.PI), 0, 1)
+
+
+export const fastSin = x => {
+  x *= invTwoPi
+  x -= Math.floor(x)
+  return mappedSinLUT.get(x)
+}
+
+export const fastCos = x => {
+  x *= invTwoPi
+  x -= Math.floor(x)
+  return mappedCosLUT.get(x)
+}
+
+
 export const makeVector = (...args) => {
   if (args.length == 1) return new Float32Array(args[0])
   return Array.from({length: args[0]}, () => makeVector(...args.slice(1)))
