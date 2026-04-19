@@ -13,10 +13,10 @@ import FFT from '../algo/FFT.js'
  * Pipeline:   FFT → phase vocoder → IFFT, spread across blocks. When
  *             complete, the IFFT result is copied into lastFrame.
  *
- * Back end:   Demand-driven OLA. When the output buffer needs more data,
- *             it OLAs lastFrame into the circular synthesis buffer. For
- *             upshift starvation, lastFrame is repeated to fill gaps.
- *             Reads from OLA buffer at backFact rate to produce output.
+ * Back end:   Demand-driven OLA. When a new frame is ready, it's OLA'd
+ *             into the circular synthesis buffer. For upshift starvation,
+ *             lastFrame can be repeated to fill gaps. Reads from OLA
+ *             buffer at backFact rate to produce output.
  *
  * Work is spread across blocks via a pipeline to avoid CPU spikes.
  */
@@ -79,7 +79,6 @@ export default class PitchShifter {
       magBuf:    new Float32Array(bins),
       tempPhase: new Float32Array(bins),
       peakBuf:   new Int32Array(bins),
-      peakCount: 0,
 
       // Completed IFFT frame (copied from fft.real when pipeline finishes)
       lastFrame:  new Float32Array(size),
@@ -87,15 +86,14 @@ export default class PitchShifter {
 
       // OLA synthesis buffer (circular)
       olaBuf:   new Float32Array(olaLen),
+      // Window accumulator: tracks sum of synthesis windows at each position
+      winAccum: new Float32Array(olaLen),
       olaLen,
       olaRead:  0,
       olaWrite: 0,
 
       // Back end fractional read accumulator
       olaFrac: 0,
-
-      // OLA timing: counts down consumed samples until next OLA write
-      olaDue: 0,
 
       // Pipeline state
       factor:  1,
@@ -131,8 +129,6 @@ export default class PitchShifter {
 
 
   process(inputs, outputs, ctx) {
-    if (!this.dbg) this.dbg = {armed: false, delay: 0, blocks: 0, log: []}
-
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
@@ -148,20 +144,6 @@ export default class PitchShifter {
           : 1
         const backFact = factor / frontFact
 
-        // Debug: detect non-silent input, then wait 150 blocks (~400ms)
-        if (false && !this.dbg.armed && ch === 0) {
-          if (this.dbg.delay > 0) {
-            if (--this.dbg.delay <= 0) this.dbg.armed = true
-          } else {
-            for (let s = 0; s < _BLOCK_; s++) {
-              if (Math.abs(inputBuf[s]) > 0.01) {
-                this.dbg.delay = 150
-                break
-              }
-            }
-          }
-        }
-
         // ---- 1. FRONT END: accumulate raw input ----
         const rawBuf = voice.rawBuf
         let   rawLen = voice.rawLen
@@ -172,30 +154,37 @@ export default class PitchShifter {
         voice.rawLen = rawLen
 
         // ---- 2. FRONT END: trigger frame if ready ----
+        // Initial fill: need enough raw samples to fill remaining analysis window
+        // Steady state: just one hop worth of raw samples
         const needed = (voice.anaFill < this.size)
-          ? (this.size - voice.anaFill) * frontFact  // Initial fill: need remaining decimated samples
-          : this.hop * frontFact                      // Steady state: just one hop
-        let triggered = false
+          ? (this.size - voice.anaFill) * frontFact
+          : this.hop * frontFact
 
         if (voice.rawLen >= needed && !voice.active) {
-          triggered = true
+          // Raw samples to consume: one hop + any excess beyond BLOCK
           const hopRaw = this.hop * frontFact
           let consume  = hopRaw
 
           if (voice.rawLen - consume > _BLOCK_)
             consume = voice.rawLen - _BLOCK_
 
+          // Downsample consume raw samples → exactly hop decimated samples
+          // into the tail of the analysis window
           this.resample(
             rawBuf, 0, consume,
             voice.anaBuf, this.size - this.hop, this.hop)
 
+          // Shift raw buffer — keep remainder
           const remain = voice.rawLen - consume
           if (remain > 0) rawBuf.copyWithin(0, consume, voice.rawLen)
           voice.rawLen = remain
 
+          // Track analysis fill
           if (voice.anaFill < this.size)
             voice.anaFill = Math.min(voice.anaFill + this.hop, this.size)
 
+          // Launch pipeline if analysis window is full
+          // (anaBuf slide happens inside analyze stage, after FFT reads it)
           if (voice.anaFill >= this.size) {
             voice.factor  = factor
             voice.hopS    = Math.round(this.hop * factor)
@@ -205,8 +194,6 @@ export default class PitchShifter {
         }
 
         // ---- 3. PIPELINE: spread work across blocks ----
-        let pipeDone = false
-
         if (voice.active) {
           const end = Math.min(
             voice.pipeIdx + this.stagesPerFrame, this.pipelineLen)
@@ -217,52 +204,15 @@ export default class PitchShifter {
           voice.pipeIdx = end
 
           if (voice.pipeIdx >= this.pipelineLen) {
+            // Pipeline complete: snapshot IFFT result into lastFrame
             voice.lastFrame.set(voice.fft.real)
             voice.frameReady = true
             voice.active     = false
-            pipeDone = true
           }
         }
 
         // ---- 4. BACK END: produce output block ----
-        const olaReadBefore  = voice.olaRead
-        const olaWriteBefore = voice.olaWrite
         this.readOutput(voice, backFact, outputBuf)
-
-        // Debug logging (ch 0 only)
-        if (this.dbg.armed && ch === 0) {
-          let inPeak = 0, outPeak = 0
-          for (let s = 0; s < _BLOCK_; s++) {
-            inPeak  = Math.max(inPeak, Math.abs(inputBuf[s]))
-            outPeak = Math.max(outPeak, Math.abs(outputBuf[s]))
-          }
-
-          let avail = voice.olaWrite - voice.olaRead
-          if (avail < 0) avail += voice.olaLen
-
-          this.dbg.log.push(
-            `b=${String(this.dbg.blocks).padStart(3)} ` +
-            `f=${factor.toFixed(2)} ` +
-            `raw=${String(voice.rawLen).padStart(5)} ` +
-            `fill=${voice.anaFill} ` +
-            `trig=${triggered ? 'Y' : ' '} ` +
-            `pipe=${voice.active ? String(voice.pipeIdx).padStart(2) : (pipeDone ? 'DN' : '  ')} ` +
-            `fRdy=${voice.frameReady ? 'Y' : ' '} ` +
-            `olaR=${String(olaReadBefore).padStart(6)}->${String(voice.olaRead).padStart(6)} ` +
-            `olaW=${String(olaWriteBefore).padStart(6)}->${String(voice.olaWrite).padStart(6)} ` +
-            `due=${String(Math.round(voice.olaDue)).padStart(5)} ` +
-            `hopS=${String(voice.hopS).padStart(5)} ` +
-            `in=${inPeak.toFixed(3)} ` +
-            `out=${outPeak.toFixed(3)}`
-          )
-
-          this.dbg.blocks++
-
-          if (this.dbg.blocks >= 80) {
-            for (const line of this.dbg.log) console.log(line)
-            throw new Error('Debug capture complete')
-          }
-        }
       }
     }
   }
@@ -373,17 +323,13 @@ export default class PitchShifter {
         const peak = peaks[peakIdx]
 
         if (i === peak) {
-          // Peak bin: use its own standard phase advance
           voice.cumPhase[i] = tempPhase[i]
         } else {
-          // Non-peak: inherit peak's phase, offset by analysis phase difference
-          // This preserves the inter-bin phase relationship from the analysis
           voice.cumPhase[i] = tempPhase[peak] +
             (voice.prevPhase[i] - voice.prevPhase[peak])
         }
       }
     } else {
-      // No peaks found: use standard advance for all bins
       for (let i = 0; i <= half; i++)
         voice.cumPhase[i] = tempPhase[i]
     }
@@ -407,28 +353,24 @@ export default class PitchShifter {
 
   /**
    * OLA lastFrame into the circular synthesis buffer at olaWrite.
-   * When hopS > size, repeats the windowed frame at hop spacing to fill.
-   * Advances olaWrite by hopS.
+   * Writes one windowed frame. Accumulates window sum into winAccum
+   * for normalization. Advances olaWrite by hopS.
    */
   overlapAdd(voice) {
-    const frame  = voice.lastFrame
-    const window = voice.fft.win
-    const olaBuf = voice.olaBuf
-    const olaLen = voice.olaLen
-    const size   = this.size
-    const hop    = this.hop
-    const hopS   = voice.hopS
-    const scale  = this.olaScale
+    const frame    = voice.lastFrame
+    const window   = voice.fft.win
+    const olaBuf   = voice.olaBuf
+    const winAccum = voice.winAccum
+    const olaLen   = voice.olaLen
+    const size     = this.size
+    const hopS     = voice.hopS
+    const base     = voice.olaWrite
 
-    const reps = Math.max(1, Math.ceil(hopS / size))
-
-    for (let rep = 0; rep < reps; rep++) {
-      const base = (voice.olaWrite + rep * hop) % olaLen
-
-      for (let i = 0; i < size; i++) {
-        const writeIdx = (base + i) % olaLen
-        olaBuf[writeIdx] += frame[i] * window[i] * scale
-      }
+    for (let i = 0; i < size; i++) {
+      const idx = (base + i) % olaLen
+      const win = window[i]
+      olaBuf[idx]   += frame[i] * win
+      winAccum[idx] += win * win
     }
 
     voice.olaWrite = (voice.olaWrite + hopS) % olaLen
@@ -460,7 +402,7 @@ export default class PitchShifter {
 
   /**
    * Read one output block from the OLA buffer with back-end resampling.
-   * OLA writes happen at exact hopS intervals based on consumption tracking.
+   * OLA writes happen when frameReady is set (one per pipeline completion).
    *
    * backFact > 1: decimate (upshift)
    * backFact < 1: interpolate (downshift)
@@ -469,33 +411,78 @@ export default class PitchShifter {
   readOutput(voice, backFact, outputBuf) {
     const olaBuf = voice.olaBuf
     const olaLen = voice.olaLen
+    const needed = _BLOCK_ * backFact + 2
 
     // New frame arrived — OLA it into the synthesis buffer
+    let olaCount = 0
     if (voice.frameReady) {
       this.overlapAdd(voice)
       voice.frameReady = false
+      olaCount++
     }
 
-    // Check available data
+    // If not enough data, repeat lastFrame at hop spacing to fill gaps
     let avail = voice.olaWrite - voice.olaRead
     if (avail < 0) avail += olaLen
+    let repeatCount = 0
 
-    if (avail < _BLOCK_ * backFact + 2) {
-      // Not enough data yet (startup) — output silence
-      outputBuf.fill(0)
-      return
+    while (avail < needed) {
+      this.overlapAdd(voice)
+      avail = voice.olaWrite - voice.olaRead
+      if (avail < 0) avail += olaLen
+      repeatCount++
+    }
+
+    // Debug: log when at non-zero shift, after signal detected + delay
+    if (this._dbgState === undefined) this._dbgState = {detected: false, delay: 0, count: 0}
+    const dbg = this._dbgState
+
+    if (!dbg.detected && backFact !== 1) {
+      // Check for non-silent input
+      for (let s = 0; s < _BLOCK_; s++) {
+        if (Math.abs(voice.olaBuf[(voice.olaRead + s) % olaLen]) > 0.001) {
+          dbg.detected = true
+          dbg.delay = 150  // ~400ms
+          break
+        }
+      }
+    }
+
+    if (dbg.detected && dbg.delay > 0) dbg.delay--
+
+    if (dbg.detected && dbg.delay <= 0 && dbg.count < 40) {
+      const rd = voice.olaRead
+      const s0 = olaBuf[rd % olaLen]
+      const s1 = olaBuf[(rd + 128) % olaLen]
+      const s2 = olaBuf[(rd + 256) % olaLen]
+      const s3 = olaBuf[(rd + 512) % olaLen]
+      console.log(
+        `rd=${rd} wr=${voice.olaWrite} avail=${avail} ` +
+        `ola=${olaCount} rep=${repeatCount} hopS=${voice.hopS} ` +
+        `bf=${backFact.toFixed(2)} ` +
+        `buf[0]=${s0.toFixed(4)} buf[128]=${s1.toFixed(4)} ` +
+        `buf[256]=${s2.toFixed(4)} buf[512]=${s3.toFixed(4)}`
+      )
+      dbg.count++
     }
 
     // Read with interpolation and clear consumed samples
     let frac    = voice.olaFrac
     let readPos = voice.olaRead
+    const winAccum = voice.winAccum
 
     for (let s = 0; s < _BLOCK_; s++) {
       const index = frac | 0
       const blend = frac - index
       const pos0  = (readPos + index) % olaLen
       const pos1  = (pos0 + 1) % olaLen
-      outputBuf[s] = olaBuf[pos0] + blend * (olaBuf[pos1] - olaBuf[pos0])
+
+      // Read and normalize by window accumulator
+      const w0 = winAccum[pos0] > 1e-8 ? winAccum[pos0] : 1
+      const w1 = winAccum[pos1] > 1e-8 ? winAccum[pos1] : 1
+      const v0 = olaBuf[pos0] / w0
+      const v1 = olaBuf[pos1] / w1
+      outputBuf[s] = v0 + blend * (v1 - v0)
 
       // Advance by backFact and clear consumed integer samples
       const nextFrac  = frac + backFact
@@ -504,7 +491,8 @@ export default class PitchShifter {
 
       for (let c = 0; c < advance; c++) {
         const clearIdx = (readPos + index + c) % olaLen
-        olaBuf[clearIdx] = 0
+        olaBuf[clearIdx]   = 0
+        winAccum[clearIdx] = 0
       }
 
       frac    = nextFrac - nextIndex
