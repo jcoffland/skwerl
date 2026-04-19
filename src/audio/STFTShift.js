@@ -71,7 +71,9 @@ export default class PitchShifter {
       olaBuf:   new Float32Array(this.olaLen),
       winAccum: new Float32Array(this.olaLen),
       olaRead:  0,
+      olaFrac:  0,
       olaWrite: 0,
+      olaMask:  this.olaLen - 1,
 
       factor:   1,
       hopS:     this.hop,
@@ -328,12 +330,12 @@ export default class PitchShifter {
     let readPos = voice.olaRead
     for (let s = 0; s < _BLOCK_; s++) {
       const pos    = readPos + backFact * s
-      const w      = this.olaResamp.cubic(winAccum, pos)
-      outputBuf[s] = this.olaResamp.cubic(olaBuf,   pos) / (1e-8 < w ? w : 1)
+      const w      = this.olaResamp.linear(winAccum, pos)
+      outputBuf[s] = this.olaResamp.linear(olaBuf,   pos) / (1e-8 < w ? w : 1)
     }
 
     // Zero consumed olaBuf and winAccum
-    for (let i = 0; i < needed; i++) {
+    for (let i = 0; i < needed | 0; i++) {
       const idx = (readPos + i) & mask
       olaBuf[idx] = winAccum[idx] = 0
     }
