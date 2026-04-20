@@ -1,5 +1,6 @@
 import LUT, {isPowerOfTwo} from './LUT.js'
 
+export {isPowerOfTwo}
 
 const dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 60)
 export const dbToLevel = db => dbLUT.get(db)
@@ -17,8 +18,8 @@ export const smooth = (value, target, r = rConst, min = 0.01) => {
 }
 
 
-export const sinLUT = new LUT(x => Math.sin(x), 0, 2 * Math.PI)
-export const cosLUT = new LUT(x => Math.cos(x), 0, 2 * Math.PI)
+export const sinLUT = new LUT(Math.sin, 0, 2 * Math.PI)
+export const cosLUT = new LUT(Math.cos, 0, 2 * Math.PI)
 
 
 const invTwoPi = 1 / (2 * Math.PI)
@@ -45,4 +46,11 @@ export const makeVector = (...args) => {
 }
 
 
-export {isPowerOfTwo}
+const f32 = new Float32Array(1)
+const u32 = new Uint32Array(f32.buffer)
+
+export const fastSqrt = x => {
+  f32[0] = x
+  u32[0] = (u32[0] >> 1) + 0x1fbb4000  // approximate
+  return f32[0]  // one Newton iteration to refine
+}

@@ -1,7 +1,7 @@
 import FFT                from '../algo/FFT.js'
 import FastResample       from '../algo/FastResample.js'
 import CircularBuffer     from '../algo/CircularBuffer.js'
-import {fastSin, fastCos} from '../algo/util.js'
+import {fastSin, fastCos, fastSqrt, fastATan2} from '../algo/util.js'
 
 
 /**
@@ -12,7 +12,7 @@ import {fastSin, fastCos} from '../algo/util.js'
  */
 export default class PitchShifter {
   constructor(ctx) {
-    const size     = 4096
+    const size     = 2048
     const hop      = size / 8
     this.size      = size
     this.hop       = hop
@@ -127,7 +127,7 @@ export default class PitchShifter {
   frontend(voice, pitch, input) {
     // Compute front and back resampling factors
     const factor    = Math.pow(2, pitch / 12)
-    const frontFact = 1 < factor ? Math.sqrt(factor) : 1
+    const frontFact = 1 < factor ? fastSqrt(factor) : 1
     const backFact  = factor / frontFact
 
     // Accumulate raw input
@@ -252,7 +252,7 @@ export default class PitchShifter {
       const real  = engine.real[i]
       const imag  = engine.imag[i]
       const phase = Math.atan2(imag, real)
-      mag[i]      = Math.sqrt(real * real + imag * imag)
+      mag[i]      = fastSqrt(real * real + imag * imag)
 
       let delta = phase - voice.prevPhase[i]
       voice.prevPhase[i] = phase
