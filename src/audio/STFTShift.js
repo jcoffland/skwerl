@@ -1,7 +1,7 @@
 import FFT                from '../algo/FFT.js'
 import FastResample       from '../algo/FastResample.js'
 import CircularBuffer     from '../algo/CircularBuffer.js'
-import {fastSin, fastCos, fastSqrt, fastATan2} from '../algo/util.js'
+import {fastSin, fastCos, fastSqrt} from '../algo/util.js'
 
 
 /**
