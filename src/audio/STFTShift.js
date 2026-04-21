@@ -15,8 +15,7 @@ export default class PitchShifter {
     const hop      = size / 8
     this.size      = size
     this.hop       = hop
-    this.expect    = 2 * Math.PI * hop / size
-    this.olaLen    = size * 16
+    this.olaLen    = size * 8
     this.olaMask   = this.olaLen - 1
     this.resamp    = new FastResample(size * 2)
     this.olaResamp = new FastResample(this.olaLen)
@@ -45,7 +44,6 @@ export default class PitchShifter {
 
       rawBuf:    new CircularBuffer(size * 2),
       anaBuf:    new Float32Array(size),
-      anaFill:   0,
 
       prevPhase: new Float32Array(bins),
       cumPhase:  new Float32Array(bins),
@@ -61,9 +59,8 @@ export default class PitchShifter {
       factor:    1,
       hopS:      this.hop,
       decHop:    this.hop,
-      expect:    this.expect,
-      backFact:  0,
-      pipeline:  [],
+      expect:    0,
+      backFact:  1,
       plIndex:   null,
     }
   }
@@ -100,15 +97,20 @@ export default class PitchShifter {
     const mask     = this.olaMask
     const size     = this.size
     const base     = voice.olaWrite
+    const clear    = size - voice.lastHopS - 1
 
     for (let i = 0; i < size; i++) {
-      const idx      = (base + i) & mask
-      const win      = window[i]
+      const idx = (base + i) & mask
+      const win = window[i]
+
+      if (clear <= i) olaBuf[idx] = winAccum[idx] = 0
       olaBuf[idx]   += frame[i] * win
       winAccum[idx] += win * win
     }
 
-    voice.olaWrite = (voice.olaWrite + voice.hopS) % this.olaLen
+    voice.lastHopS  = voice.hopS
+    voice.olaWrite += voice.hopS
+    if (this.olaLen <= voice.olaWrite) voice.olaWrite -= this.olaLen
   }
 
 
@@ -134,30 +136,26 @@ export default class PitchShifter {
     const rawFill = voice.rawBuf.fill
 
     // Trigger frame if ready
-    const decHop     = this.hop / frontFact
-    const decSamples = Math.round(decHop)
-
     if (this.hop < rawFill) {
-      // If there's more than one block of data, catch up
-      const maxFill = this.hop + _BLOCK_
-      const consume = maxFill < rawFill ? rawFill : this.hop
+      const decHop     = this.hop / frontFact
+      const decSamples = Math.round(decHop)
 
-      this.resample(voice.rawBuf.buf, voice.rawBuf.rptr, consume,
+      // Shift buffer
+      voice.anaBuf.copyWithin(0, decSamples)
+
+      // Resample raw buffer into analysis buffer
+      this.resample(voice.rawBuf.buf, voice.rawBuf.rptr, this.hop,
         voice.anaBuf, this.size - decSamples, decSamples)
 
-      voice.rawBuf.consume(consume)
+      voice.rawBuf.consume(this.hop)
 
-      voice.anaFill = Math.min(voice.anaFill + decSamples, this.size)
-
-      if (this.size <= voice.anaFill) {
-        voice.factor   = factor
-        voice.hopS     = this.hop * backFact
-        voice.decHop   = decHop
-        voice.expect   = 2 * Math.PI * decHop / this.size
-        voice.backFact = backFact
-        voice.plIndex  = 0
-
-      } else voice.anaBuf.copyWithin(0, decSamples)
+      // Trigger pipeline
+      voice.factor   = factor
+      voice.hopS     = this.hop * backFact
+      voice.decHop   = decHop
+      voice.expect   = 2 * Math.PI * decHop / this.size
+      voice.backFact = backFact
+      voice.plIndex  = 0
     }
   }
 
@@ -166,12 +164,11 @@ export default class PitchShifter {
     const backFact = voice.backFact
     const olaBuf   = voice.olaBuf
     const winAccum = voice.winAccum
-    const mask     = this.olaMask
 
     const needed = backFact * _BLOCK_
     let avail    = voice.olaWrite - voice.olaRead
     if (avail < 0) avail += this.olaLen
-    if (avail < needed + 2) return output.fill(0)
+    if (avail <= needed) return output.fill(0)
 
     // Resample
     let readPos = voice.olaRead
@@ -180,12 +177,6 @@ export default class PitchShifter {
       const w    = this.olaResamp.linear(winAccum, pos)
       const samp = this.olaResamp.linear(olaBuf,   pos)
       output[s]  = samp / (1e-8 < w ? w : 1)
-    }
-
-    // Zero consumed olaBuf and winAccum
-    for (let i = 0; i < needed | 0; i++) {
-      const idx = (readPos + i) & mask
-      olaBuf[idx] = winAccum[idx] = 0
     }
 
     // Update read offset
@@ -197,11 +188,7 @@ export default class PitchShifter {
   buildPipeline() {
     const pl = []
 
-    pl.push(voice => {
-      voice.fft.fft(voice.anaBuf)
-      voice.anaBuf.copyWithin(0, Math.round(voice.decHop))
-    })
-
+    pl.push(voice => voice.fft.fft(voice.anaBuf))
     pl.push(voice => this.phaseVocoder(voice))
     pl.push(voice => voice.fft.ifft())
 
@@ -219,16 +206,7 @@ export default class PitchShifter {
       for (let ch = 0; ch < _CHS_; ch++) {
         const voice = this.voices[vo][ch]
 
-        if (!ctx.voices[vo].active) {
-          voice.active = false
-          continue
-        }
-
-        // Clear buffers when voice reactivates
-        if (!voice.active) {
-          voice.anaFill = voice.olaRead = voice.olaWrite = 0
-          voice.prevPhase.set(0)
-        }
+        if (!ctx.voices[vo].active) continue
 
         this.frontend(voice, inputs.pitch[vo][0], inputs.audio[vo][ch])
         if (voice.plIndex != null) this.pipeline[voice.plIndex++](voice)
@@ -238,11 +216,11 @@ export default class PitchShifter {
 
 
   phaseVocoder(voice) {
-    const engine    = voice.fft
     const size      = this.size
+    const half      = size >> 1
+    const fft       = voice.fft
     const expect    = voice.expect
     const hopS      = voice.hopS
-    const half      = size >> 1
     const phaseStep = expect / voice.decHop
     const mag       = voice.magBuf
     const tempPhase = voice.tempPhase
@@ -252,8 +230,8 @@ export default class PitchShifter {
     // expected phase advance for each bin then find the instantaneous
     // frequency error and accumulate phase.
     for (let i = 0; i <= half; i++) {
-      const real  = engine.real[i]
-      const imag  = engine.imag[i]
+      const real  = fft.real[i]
+      const imag  = fft.imag[i]
       const phase = Math.atan2(imag, real)
       mag[i]      = fastSqrt(real * real + imag * imag)
 
@@ -305,12 +283,12 @@ export default class PitchShifter {
     for (let i = 0; i <= half; i++) {
       if (mag[i] < 1e-8) voice.cumPhase[i] = 0
 
-      engine.real[i] = mag[i] * fastCos(voice.cumPhase[i])
-      engine.imag[i] = mag[i] * fastSin(voice.cumPhase[i])
+      fft.real[i] = mag[i] * fastCos(voice.cumPhase[i])
+      fft.imag[i] = mag[i] * fastSin(voice.cumPhase[i])
 
       if (i && i < half) {
-        engine.real[size - i] =  engine.real[i]
-        engine.imag[size - i] = -engine.imag[i]
+        fft.real[size - i] =  fft.real[i]
+        fft.imag[size - i] = -fft.imag[i]
       }
     }
   }
