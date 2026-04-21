@@ -8,11 +8,10 @@ import {fastSin, fastCos, fastSqrt} from '../algo/util.js'
  * STFT Phase Vocoder Pitch Shifter
  *
  * Architecture: front-end decimation → time stretch → back-end resampling
- * Work is spread across blocks via a pipeline to reduce CPU spikes.
  */
 export default class PitchShifter {
   constructor(ctx) {
-    const size     = 2048
+    const size     = 4096
     const hop      = size / 8
     this.size      = size
     this.hop       = hop
@@ -21,8 +20,6 @@ export default class PitchShifter {
     this.olaMask   = this.olaLen - 1
     this.resamp    = new FastResample(size * 2)
     this.olaResamp = new FastResample(this.olaLen)
-
-    this.buildPipeline()
 
     this.voices = new Array(ctx.voices.length)
 
@@ -34,12 +31,14 @@ export default class PitchShifter {
 
       this.voices[vo] = channels
     }
+
+    this.buildPipeline()
   }
 
 
   createChannel() {
-    const size   = this.size
-    const bins   = size / 2 + 1
+    const size = this.size
+    const bins = size / 2 + 1
 
     return {
       fft:       new FFT(size, this.hop),
@@ -63,9 +62,9 @@ export default class PitchShifter {
       hopS:      this.hop,
       decHop:    this.hop,
       expect:    this.expect,
-      pipeIdx:   0,
-      active:    false,
       backFact:  0,
+      pipeline:  [],
+      plIndex:   null,
     }
   }
 
@@ -138,7 +137,7 @@ export default class PitchShifter {
     const decHop     = this.hop / frontFact
     const decSamples = Math.round(decHop)
 
-    if (this.hop < rawFill && !voice.active) {
+    if (this.hop < rawFill) {
       // If there's more than one block of data, catch up
       const maxFill = this.hop + _BLOCK_
       const consume = maxFill < rawFill ? rawFill : this.hop
@@ -155,9 +154,8 @@ export default class PitchShifter {
         voice.hopS     = this.hop * backFact
         voice.decHop   = decHop
         voice.expect   = 2 * Math.PI * decHop / this.size
-        voice.active   = true
-        voice.pipeIdx  = 0
         voice.backFact = backFact
+        voice.plIndex  = 0
 
       } else voice.anaBuf.copyWithin(0, decSamples)
     }
@@ -196,41 +194,46 @@ export default class PitchShifter {
   }
 
 
-  runPipeline(voice) {
-    if (!voice.active) return
+  buildPipeline() {
+    const pl = []
 
-    const end = Math.min(voice.pipeIdx + this.stagesPerFrame, this.pipelineLen)
+    pl.push(voice => {
+      voice.fft.fft(voice.anaBuf)
+      voice.anaBuf.copyWithin(0, Math.round(voice.decHop))
+    })
 
-    for (let stage = voice.pipeIdx; stage < end; stage++)
-      this.pipeline[stage](voice)
+    pl.push(voice => this.phaseVocoder(voice))
+    pl.push(voice => voice.fft.ifft())
 
-    voice.pipeIdx = end
-
-    if (this.pipelineLen <= voice.pipeIdx) {
-      voice.active = false
+    pl.push(voice => {
       this.overlapAdd(voice, voice.fft.real)
-    }
+      voice.plIndex = null
+    })
+
+    this.pipeline = pl
   }
 
 
   process(inputs, outputs, ctx) {
-    for (let vo = 0; vo < ctx.voices.length; vo++) {
-      if (!ctx.voices[vo].active) continue
-
+    for (let vo = 0; vo < ctx.voices.length; vo++)
       for (let ch = 0; ch < _CHS_; ch++) {
         const voice = this.voices[vo][ch]
 
+        if (!ctx.voices[vo].active) {
+          voice.active = false
+          continue
+        }
+
+        // Clear buffers when voice reactivates
+        if (!voice.active) {
+          voice.anaFill = voice.olaRead = voice.olaWrite = 0
+          voice.prevPhase.set(0)
+        }
+
         this.frontend(voice, inputs.pitch[vo][0], inputs.audio[vo][ch])
-        this.runPipeline(voice)
+        if (voice.plIndex != null) this.pipeline[voice.plIndex++](voice)
         this.backend(voice, outputs.audio[vo][ch])
       }
-    }
-  }
-
-
-  analyze(voice) {
-    voice.fft.fftPre(voice.anaBuf)
-    voice.anaBuf.copyWithin(0, Math.round(voice.decHop))
   }
 
 
@@ -310,27 +313,5 @@ export default class PitchShifter {
         engine.imag[size - i] = -engine.imag[i]
       }
     }
-  }
-
-
-  buildPipeline() {
-    const stages  = Math.log2(this.size)
-    this.pipeline = []
-
-    this.pipeline.push(voice => this.analyze(voice))
-
-    for (let s = 0; s < stages; s++)
-      this.pipeline.push(voice => voice.fft.bflyStage(s, false))
-
-    this.pipeline.push(voice => this.phaseVocoder(voice))
-    this.pipeline.push(voice => voice.fft.ifftPre())
-
-    for (let s = 0; s < stages; s++)
-      this.pipeline.push(voice => voice.fft.bflyStage(s, true))
-
-    this.pipeline.push(voice => voice.fft.ifftPost())
-
-    this.pipelineLen    = this.pipeline.length
-    this.stagesPerFrame = Math.ceil(this.pipelineLen / (this.hop / _BLOCK_))
   }
 }

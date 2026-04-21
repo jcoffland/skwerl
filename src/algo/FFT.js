@@ -1,6 +1,8 @@
-// FFT processor with Hanning window, overlapping buffers and dB output
+import pffftUrl from './pffft.wasm?url'
 
-import LUT from './LUT.js'
+
+// FFT processor with Hanning window, overlapping buffers and dB output
+// Requires pffft WASM — call FFT.attach() before constructing instances
 
 
 const notes = [
@@ -8,44 +10,104 @@ const notes = [
 
 
 export default class FFT {
-  constructor(size, hop = size / 2, smooth = 0.8, min = -100, max = 0) {
-    this.size   = size
-    this.hop    = hop
-    this.smooth = smooth                     // Smoothing factor
-    this.min    = min                        // dB floor
-    this.max    = max                        // dB ceiling
+  static module = null
 
-    this.i      = 0
-    this.stages = Math.log2(size)            // Stage count
-    this.buf    = new Float32Array(size)     // Input buffer
-    this.real   = new Float32Array(size)     // Real component
-    this.imag   = new Float32Array(size)     // Imaginary component
-    this.mag    = new Float32Array(size / 2) // Magnitude
-    this.bitrev = new Int32Array(size)       // Bit-reversal map
-    this.win    = new Float32Array(size)     // Window coefficients
 
-    this.mag.fill(min) // Zero the output
-
-    for (let i = 0; i < size; i++) {
-      // Init bit-reversal table and window coefficients
-      let rev = 0
-
-      for (let j = 0; j < this.stages; j++)
-        if (i & (1 << j)) rev |= 1 << (this.stages - 1 - j)
-
-      this.bitrev[i] = rev
-      this.win[i]    = 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)))
+  static async load() {
+    if (!FFT.module) {
+      const resp = await fetch(pffftUrl)
+      FFT.module = await WebAssembly.compile(await resp.arrayBuffer())
     }
 
-    this.sin = new LUT(x => Math.sin(-2 * Math.PI * x), 0, 1, size)
-    this.cos = new LUT(x => Math.cos(-2 * Math.PI * x), 0, 1, size)
+    return FFT.module
   }
 
 
-  // Fill internal buffer and trigger FFT when enough data is collected
+  static attach(module) {FFT.module = module}
+
+
+  _createWASM(size, real) {
+    if (!FFT.module) throw TypeError('FFT WASM module not loaded')
+
+    const self    = this
+    const imports = {a: {
+      a() {throw new Error('WASM assertion failed')},
+      c(dest, src, num) {self._bytes.copyWithin(dest, src, src + num)},
+
+      b(bytes) {
+        const pages = (bytes - self._memory.buffer.byteLength + 65535) >>> 16
+
+        try {
+          self._memory.grow(pages)
+          return 1
+        } catch (e) {return 0}
+      },
+    }}
+
+    const instance = new WebAssembly.Instance(FFT.module, imports)
+
+    this._exports  = instance.exports
+    this._memory   = this._exports.d  // Module's own memory
+    this._bytes    = new Uint8Array(this._memory.buffer)
+    this._exports.e()                 // __wasm_call_ctors
+
+    // pffft_new_setup(size, PFFFT_REAL=0)
+    this._setup    = this._exports.k(size, real ? 0 : 1)
+    this._inPtr    = this._exports.f(size * 4)
+    this._outPtr   = this._exports.f(size * 4)
+    this._workPtr  = this._exports.f(size * 4)
+
+    this._heap     = new Float32Array(this._memory.buffer)
+    const inOff    = this._inPtr  >> 2
+    const outOff   = this._outPtr >> 2
+    this._in       = this._heap.subarray(inOff,  inOff  + this.size)
+    this._out      = this._heap.subarray(outOff, outOff + this.size)
+  }
+
+
+  _transform_ordered(forward) {
+    // pffft_transform_ordered(setup, in, out, work, PFFFT_FORWARD=0)
+    this._exports.p(this._setup, this._inPtr, this._outPtr, this._workPtr,
+      forward ? 0 : 1)
+  }
+
+
+  constructor(
+      size, hop = size / 2, smooth = 0.8, min = -100, max = 0, real = true) {
+    this.size   = size
+    this.hop    = hop
+    this.smooth = smooth
+    this.min    = min
+    this.max    = max
+
+    this.i    = 0
+    this.buf  = new Float32Array(size)
+    this.real = new Float32Array(size)
+    this.imag = new Float32Array(size)
+    this.mag  = new Float32Array(size / 2)
+    this.win  = new Float32Array(size)
+
+    this.mag.fill(min)
+
+    for (let i = 0; i < size; i++)
+      this.win[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)))
+
+    this._createWASM(size, real)
+  }
+
+
+  destroy() {
+    if (this._inPtr)   this._exports.h(this._inPtr)
+    if (this._outPtr)  this._exports.h(this._outPtr)
+    if (this._workPtr) this._exports.h(this._workPtr)
+    if (this._setup)   this._exports.l(this._setup)
+  }
+
+
   add(data) {
     for (let val of data) {
       this.buf[this.i++] = val
+
       if (this.i < this.size) continue
 
       this.run()
@@ -55,122 +117,96 @@ export default class FFT {
   }
 
 
-  // Execute in-place Cooley-Tukey FFT and calculate magnitude
   run() {
     this.fft(this.buf)
 
-    // Convert to magnitude and logarithmic decibels
     for (let i = 0; i < this.size >> 1; i++) {
-      let real = this.real[i]
-      let imag = this.imag[i]
-      let mag  = Math.sqrt(real * real + imag * imag) / this.size
-      let db   = 20 * Math.log10(mag + 1e-9)
+      const real = this.real[i]
+      const imag = this.imag[i]
+      const mag  = Math.sqrt(real * real + imag * imag) / this.size
+      const db   = 20 * Math.log10(mag + 1e-9)
 
-      // Clamp dB and apply exponential smoothing
-      let clamp   = Math.max(this.min, Math.min(this.max, db))
+      const clamp = Math.max(this.min, Math.min(this.max, db))
       this.mag[i] = this.mag[i] * this.smooth + clamp * (1 - this.smooth)
     }
   }
 
 
-  fft(frame, window = true, real = this.real, imag = this.imag) {
-    this.fftPre(frame, window, real, imag)
-    this.butterfly(false, real, imag)
-  }
+  fft(frame, window = true) {
+    const size   = this.size
+    const half   = size >> 1
+    const inBuf  = this._in
+    const outBuf = this._out
 
+    for (let i = 0; i < size; i++)
+      inBuf[i] = (i < frame.length ? frame[i] : 0) * (window ? this.win[i] : 1)
 
-  // Window input and reorder by bit-reversed indices
-  fftPre(frame, window = true, real = this.real, imag = this.imag) {
-    for (let i = 0; i < this.size; i++) {
-      const index = this.bitrev[i]
-      const samp  = (index < frame.length) ? frame[index] : 0
-      real[i] = samp * (window ? this.win[index] : 1)
-      imag[i] = 0
+    this._transform_ordered(true)
+
+    // Unpack: [r0, r_N/2, r1, i1, r2, i2, ...]
+    this.real[0]    = outBuf[0]
+    this.imag[0]    = 0
+    this.real[half] = outBuf[1]
+    this.imag[half] = 0
+
+    for (let i = 1; i < half; i++) {
+      this.real[i] = outBuf[2 * i]
+      this.imag[i] = outBuf[2 * i + 1]
+    }
+
+    for (let i = 1; i < half; i++) {
+      this.real[size - i] =  this.real[i]
+      this.imag[size - i] = -this.imag[i]
     }
   }
 
 
-  ifft(real = this.real, imag = this.imag) {
-    this.ifftPre(real, imag)
-    this.butterfly(true, real, imag)
-    this.ifftPost(real, imag)
-  }
+  ifft() {
+    const size   = this.size
+    const half   = size >> 1
+    const inBuf  = this._in
+    const outBuf = this._out
 
+    // Pack: [r0, r_N/2, r1, i1, r2, i2, ...]
+    inBuf[0] = this.real[0]
+    inBuf[1] = this.real[half]
 
-  // In-place bit-reversal permutation
-  ifftPre(real = this.real, imag = this.imag) {
-    for (let i = 0; i < this.size; i++) {
-      let j = this.bitrev[i]
-
-      if (i < j) {
-        let tmpReal = real[i]
-        real[i] = real[j]
-        real[j] = tmpReal
-
-        let tmpImag = imag[i]
-        imag[i] = imag[j]
-        imag[j] = tmpImag
-      }
+    for (let i = 1; i < half; i++) {
+      inBuf[2 * i]     = this.real[i]
+      inBuf[2 * i + 1] = this.imag[i]
     }
+
+    this._transform_ordered(false)
+
+    const scale = 1 / size
+
+    for (let i = 0; i < size; i++)
+      this.real[i] = outBuf[i] * scale
+
+    this.imag.fill(0)
   }
 
 
-  // Normalize after inverse butterfly
-  ifftPost(real = this.real, imag = this.imag) {
-    for (let i = 0; i < this.size; i++) {
-      real[i] /= this.size
-      imag[i] /= this.size
-    }
-  }
-
-
-  // Execute a single butterfly stage
-  bflyStage(stage, inverse = false, real = this.real, imag = this.imag) {
-    let s    = 2 << stage
-    let step = 1 / s // For trig lookup
-
-    for (let j = 0; j < this.size; j += s)
-      for (let k = 0; k < s >> 1; k++) {
-        let wReal = this.cos.get(k * step) // Phase real
-        let wImag = this.sin.get(k * step) * (inverse ? -1 : 1) // Phase imag
-        let off   = j + k + (s >> 1)       // Offset
-        let tReal = real[off] * wReal - imag[off] * wImag // Temp
-        let tImag = real[off] * wImag + imag[off] * wReal // Temp
-
-        real[off]    = real[j + k] - tReal
-        imag[off]    = imag[j + k] - tImag
-        real[j + k] += tReal
-        imag[j + k] += tImag
-      }
-  }
-
-
-  // Optimized butterfly execution with optional inversion for IFFT
-  butterfly(inverse = false, real = this.real, imag = this.imag) {
-    for (let stage = 0; stage < this.stages; stage++)
-      this.bflyStage(stage, inverse, real, imag)
-  }
-
-
-  // Compute autocorrelation via Wiener-Khinchin theorem
   getAutocorrelation(frame) {
     this.fft(frame, false)
 
-    // Power spectrum: mag squared into temp arrays
-    let real = new Float32Array(this.size)
-    let imag = new Float32Array(this.size)
+    const half = this.size >> 1
 
-    for (let i = 0; i < this.size; i++) {
-      let tmpReal = this.real[i]
-      let tmpImag = this.imag[i]
-      real[i] = tmpReal * tmpReal + tmpImag * tmpImag
-      imag[i] = 0
+    for (let i = 0; i <= half; i++) {
+      const real   = this.real[i]
+      const imag   = this.imag[i]
+      this.real[i] = real * real + imag * imag
+      this.imag[i] = 0
     }
 
-    // Inverse FFT to get r(tau)
-    this.ifft(real, imag)
+    for (let i = 1; i < half; i++) {
+      this.real[this.size - i] = this.real[i]
+      this.imag[this.size - i] = 0
+    }
 
-    return real
+    this.ifft()
+
+    return this.real
   }
 
 
@@ -181,27 +217,24 @@ export default class FFT {
   }
 
 
-  // Map a specific bin index to its center frequency in Hz
   getFreq(i, rate) {return i * rate / this.size}
 
 
   getPeak(rate, low = 0, high = rate / 2, thresh = -60) {
     let max = -1
-    let l   = Math.max(0, Math.floor(low * this.size / rate))
-    let h   = Math.min(this.size / 2 - 1, Math.floor(high * this.size / rate))
+    const l = Math.max(0, Math.floor(low * this.size / rate))
+    const h = Math.min(this.size / 2 - 1, Math.floor(high * this.size / rate))
 
-    // Find peak
     for (let i = l; i <= h; i++)
       if (max < 0 || this.mag[max] < this.mag[i]) max = i
 
     if (max < 0 || this.mag[max] < thresh) return null
 
-    // Parabolic interpolation
     if (l < max && max < h) {
-      let magA = this.mag[max - 1]
-      let magB = this.mag[max]
-      let magC = this.mag[max + 1]
-      let off  = 0.5 * (magA - magC) / (magA - 2 * magB + magC)
+      const magA = this.mag[max - 1]
+      const magB = this.mag[max]
+      const magC = this.mag[max + 1]
+      const off  = 0.5 * (magA - magC) / (magA - 2 * magB + magC)
 
       return (max + off) * rate / this.size
     }
@@ -218,36 +251,11 @@ export default class FFT {
 
     return {
       name: notes[midi % 12] + (Math.floor(midi / 12) - 1),
-      midi, cents: Math.round((semi - midi) * 100)
+      midi,
+      cents: Math.round((semi - midi) * 100)
     }
   }
 
 
-  // Accessor for the most recent magnitude spectrum
   get bins() {return this.mag}
-
-
-  static test() {
-    const size = 2048
-    const rate = 44100 // Hz
-    const freq = 440   // A4 note
-    const fft  = new FFT(size, size / 2, 0) // No smoothing
-
-    // Generate sine wave data
-    const data = new Float32Array(size)
-    for (let i = 0; i < size; i++)
-      data[i] = Math.sin(2 * Math.PI * freq * i / rate)
-
-    fft.add(data)
-
-    const peak = fft.getPeak(rate)
-    const note = fft.getNote(peak)
-    const rms  = fft.getRMSEnergy()
-
-    // Output
-    console.log(`Target: ${freq}Hz`)
-    console.log(`Detected: ${peak.toFixed(2)}Hz`)
-    console.log(`Note: ${note.name} (MIDI: ${note.midi} Cents: ${note.cents})`)
-    console.log(`RMS Energy: ${rms.toFixed(4)}`)
-  }
 }

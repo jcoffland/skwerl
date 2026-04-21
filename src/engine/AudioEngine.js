@@ -6,6 +6,7 @@ import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
+import FFT               from '../algo/FFT.js'
 
 
 export default class AudioEngine {
@@ -33,6 +34,9 @@ export default class AudioEngine {
     this.readQ     = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ    = new MsgQueue(new RingBuffer(writeBuf), false)
 
+    // Load WASM
+    const fftWASM  = await FFT.load()
+
     // Create audio context
     this.ctx = new AudioContext()
     await this.ctx.audioWorklet.addModule(AudioProcessorURL)
@@ -41,7 +45,7 @@ export default class AudioEngine {
       numberOfInputs:     1,
       numberOfOutputs:    1,
       outputChannelCount: [2],
-      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf}
+      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, fftWASM}
     }
 
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)

@@ -5,6 +5,7 @@ import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 import VoiceManager   from './VoiceManager.js'
 import AudioUtil      from './AudioUtil.js'
+import FFT            from '../algo/FFT.js'
 
 
 const MIN_BPM = 1
@@ -15,7 +16,7 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, nVoices = 4, bpm = 120} =
+    const {readBuf, writeBuf, fftWASM, nVoices = 4, bpm = 120} =
       options.processorOptions
 
     this.ctx = {
@@ -35,6 +36,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
     }
+
+    FFT.attach(fftWASM)
 
     this.voiceMan = new VoiceManager(this.ctx)
     this.voiceMan.addNoteListener(data => this.postPortMessage('note', data))
@@ -56,6 +59,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     // Timing
     this.timings  = 0
     this.totalMs  = 0
+    this.peakMs   = 0
     this.statsIdx = this.msgIdx.add('sys:stats')
     this.postPortMessage('stats', this.statsIdx)
   }
@@ -98,13 +102,17 @@ class AudioProcessor extends AudioWorkletProcessor {
 
 
   computeStats(start, end) {
-    this.totalMs += end - start
+    const delta   = end - start
+    this.totalMs += delta
+    if (this.peakMs < delta) this.peakMs = delta
 
     if (++this.timings == 256) {
       const avgMs  = this.playing ? this.totalMs / 256 : 0
-      const usage  = avgMs * sampleRate / _BLOCK_ / 1000
+      const peakMs = this.playing ? this.peakMs : 0
+      const usage  = peakMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0
+      this.peakMs  = 0
       this.writeQ.push(MsgType.VALUE, this.statsIdx, usage)
     }
   }
