@@ -121,6 +121,7 @@ export default class PSOLAShift {
           const spacing = period ? period : (size / this.heads)
 
           let out = 0
+          let winSum = 0
           for (let h = 0; h < this.heads; h++) {
             let phase = voice.phase + h * spacing
             if (size <= phase) phase -= size
@@ -131,9 +132,10 @@ export default class PSOLAShift {
             const win  = this.winLUT.get(phase)
             const samp = this.resamp.cubic(voice.buf[ch], ptr)
             out       += win * samp
+            winSum    += win
           }
 
-          outputs.audio[vo][ch][s] = out
+          outputs.audio[vo][ch][s] = out / (1e-8 < winSum ? winSum : 1)
         }
 
         const pitch = inputs.pitch[vo][s]

@@ -8,7 +8,7 @@ export default class PitchShifter {
     const size   = 4096
     this.resamp  = new FastResample(size)
     this.voices  = new Array(ctx.voices.length)
-    this.heads   = 4
+    this.heads   = 8
     this.spacing = size / this.heads
     this.scale   = 1 / (this.heads * 0.5 - 0.5)
 
