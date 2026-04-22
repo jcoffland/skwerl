@@ -5,22 +5,24 @@ import LUT          from '../algo/LUT.js'
 
 export default class PitchShifter {
   constructor(ctx) {
-    const size  = 512
-    this.resamp = new FastResample(size)
-    this.voices = new Array(ctx.voices.length)
+    const size   = 4096
+    this.resamp  = new FastResample(size)
+    this.voices  = new Array(ctx.voices.length)
+    this.heads   = 4
+    this.spacing = size / this.heads
+    this.scale   = 1 / (this.heads * 0.5 - 0.5)
 
     this.winLUT = new LUT(
       x => 0.5 * (1 - Math.cos(x / size * 2 * Math.PI)), 0, size)
 
     for (let vo = 0; vo < ctx.voices.length; vo++)
       this.voices[vo] = {
-        buf:    makeVector(_CHS_, size),
-        ptr:    0,
-        // Dual-tap phase positions (0.0 to size)
-        phase1: 0,
-        phase2: size / 2,
+        buf:   makeVector(_CHS_, size),
+        ptr:   0,
+        phase: 0,
       }
   }
+
 
   static get config() {
     return {
@@ -32,8 +34,8 @@ export default class PitchShifter {
         audio: {type: 'audio', bypass: 'audio'},
         pitch: {
           type:    'signal',
-          min:     -96,
-          max:      96,
+          min:     -60,
+          max:      60,
           default:  0,
           label:   'Pitch'
         },
@@ -52,10 +54,10 @@ export default class PitchShifter {
     }
   }
 
+
   process(inputs, outputs, ctx) {
     const size = this.resamp.size
     const mask = this.resamp.mask
-    const rate = ctx.rate
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -63,30 +65,34 @@ export default class PitchShifter {
       const voice = this.voices[vo]
 
       for (let s = 0; s < _BLOCK_; s++) {
+        for (let ch = 0; ch < _CHS_; ch++) {
+          voice.buf[ch][voice.ptr] = inputs.audio[vo][ch][s]
+
+          // Sum heads
+          let out = 0
+          for (let h = 0; h < this.heads; h++) {
+            let phase = voice.phase + h * this.spacing
+            if (size <= phase) phase -= size
+
+            let ptr = voice.ptr - phase + size
+            if (size <= ptr) ptr -= size
+
+            const win  = this.winLUT.get(phase)
+            const samp = this.resamp.cubic(voice.buf[ch], ptr)
+            out       += win * samp
+          }
+
+          outputs.audio[vo][ch][s] = out * this.scale
+        }
+
         // Calculate playback rate from semitones relative to write head rate
         const pitch = inputs.pitch[vo][s]
         const rate  = 1 - Math.pow(2, pitch / 12)
 
-        // Calculate gain based on phase normalized to 0...1
-        // Using a simple triangle or sine window
-        const g1 = this.winLUT.get(voice.phase1)
-        const g2 = 1.0 - g1
-
-        for (let ch = 0; ch < _CHS_; ch++) {
-          voice.buf[ch][voice.ptr] = inputs.audio[vo][ch][s]
-
-          const ptr1 = (voice.ptr - voice.phase1 + size) % size
-          const ptr2 = (voice.ptr - voice.phase2 + size) % size
-          const out1 = this.resamp.cubic(voice.buf[ch], ptr1)
-          const out2 = this.resamp.cubic(voice.buf[ch], ptr2)
-
-          outputs.audio[vo][ch][s] = out1 * g1 + out2 * g2
-        }
-
         // Phase moves at the speed of the pitch shift difference
-        voice.phase1 = (voice.phase1 + rate + size) % size
-        voice.phase2 = (voice.phase1 + size * 0.5)  % size
-        voice.ptr    = (voice.ptr + 1) & mask
+        voice.phase += rate + size
+        while (size <= voice.phase) voice.phase -= size
+        voice.ptr = (voice.ptr + 1) & mask
       }
     }
   }

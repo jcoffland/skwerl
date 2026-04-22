@@ -116,7 +116,7 @@ export default class VoiceManager {
     if (on) this._noteOn(note, velocity)
     else this._noteOff(note)
 
-    // Turn off old voices if we have too many
+    // Turn off oldest voice if we have too many
     let nOn = 0
     let lruVoice
     let minCount = Infinity
@@ -199,7 +199,7 @@ export default class VoiceManager {
         break
       }
 
-      // An audio component will remark the voice "live" if it still is.
+      // An audio component will mark the voice "live" if it still is.
       voice.live = voice.on
     }
   }

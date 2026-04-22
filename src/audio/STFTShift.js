@@ -9,14 +9,15 @@ import {fastSin, fastCos, fastSqrt} from '../algo/util.js'
  *
  * Architecture: front-end decimation → time stretch → back-end resampling
  */
-export default class PitchShifter {
+export default class SFTFShift {
   constructor(ctx) {
-    const size     = 4096
+    const size     = 8192
     const hop      = size / 8
     this.size      = size
     this.hop       = hop
     this.olaLen    = size * 8
     this.olaMask   = this.olaLen - 1
+    this.phaseStep = Math.PI * 2 / size
     this.resamp    = new FastResample(size)
     this.olaResamp = new FastResample(this.olaLen)
 
@@ -32,6 +33,30 @@ export default class PitchShifter {
     }
 
     this.buildPipeline()
+  }
+
+
+  static get config() {
+    return {
+      cat:    'fx',
+      width:  1,
+      height: 1,
+
+      inputs: {
+        audio: {type: 'audio', bypass: 'audio'},
+        pitch: {
+          type:    'signal',
+          min:     -60,
+          max:      60,
+          default:  0,
+          label:   'Pitch'
+        },
+      },
+
+      outputs: {audio: {type: 'audio'}},
+
+      ui: [{input: 'pitch', ui: 'knob', format: 'semitones', l: 0, t: 0}]
+    }
   }
 
 
@@ -56,8 +81,8 @@ export default class PitchShifter {
       olaWrite:  0,
 
       factor:    1,
+      frames:    0,
       hopS:      this.hop,
-      decHop:    this.hop,
       expect:    0,
       backFact:  1,
       plIndex:   null,
@@ -65,26 +90,118 @@ export default class PitchShifter {
   }
 
 
-  static get config() {
-    return {
-      cat:    'fx',
-      width:  1,
-      height: 1,
+  resample(src, srcOff, srcLen, dst, dstOff, dstLen) {
+    const mask = this.resamp.mask
+    const step = srcLen / dstLen
 
-      inputs: {
-        audio: {type: 'audio', bypass: 'audio'},
-        pitch: {
-          type:    'signal',
-          min:     -60,
-          max:      60,
-          default:  0,
-          label:   'Pitch'
-        },
-      },
+    for (let i = 0; i < dstLen; i++) {
+      const samp = this.resamp.cubic(src, srcOff + i * step)
+      dst[(dstOff + i) & mask] = samp
+    }
+  }
 
-      outputs: {audio: {type: 'audio'}},
 
-      ui: [{input: 'pitch', ui: 'knob', format: 'semitones', l: 0, t: 0}]
+  frontend(voice, pitch, input) {
+    // Accumulate raw input
+    voice.rawBuf.write(input, _BLOCK_)
+
+    // Trigger frame if ready
+    if (this.hop <= voice.rawBuf.fill) {
+      // Compute front and back resampling factors
+      const factor    = Math.pow(2, pitch / 12)
+      const frontFact = 1 < factor ? fastSqrt(factor) : 1
+      const backFact  = factor / frontFact
+      const decHop    = Math.round(this.hop / frontFact)
+
+      // Shift buffer
+      voice.anaBuf.copyWithin(0, decHop)
+
+      // Resample raw buffer into analysis buffer
+      this.resample(voice.rawBuf.buf, voice.rawBuf.rptr, this.hop,
+        voice.anaBuf, this.size - decHop, decHop)
+
+      voice.rawBuf.consume(this.hop)
+
+      // Trigger pipeline
+      voice.factor   = factor
+      voice.hopS     = this.hop * backFact
+      voice.expect   = 2 * Math.PI * decHop / this.size
+      voice.backFact = backFact
+      voice.plIndex  = 0
+    }
+  }
+
+
+  phaseLock(voice) {
+    const size      = this.size
+    const bins      = (size >> 1) + 1
+    const mag       = voice.magBuf
+    const prevPhase = voice.prevPhase
+    const cumPhase  = voice.cumPhase
+    const peaks     = voice.peakBuf
+
+    // Find spectral peaks
+    let peakCount = 0
+    for (let i = 1; i < bins - 1; i++)
+      if (mag[i - 1] <= mag[i] && mag[i + 1] <= mag[i])
+        peaks[peakCount++] = i
+
+    // Non-peak bins inherit the nearest peak's phase, offset by the
+    // phase difference between the bin and its peak. This preserves the
+    // inter-bin phase relationships from the original signal.
+    if (peakCount) {
+      let peakIdx = 0
+
+      for (let i = 0; i < bins; i++) {
+        while (peakIdx < peakCount - 1) {
+          const peakA = peaks[peakIdx]
+          const peakB = peaks[peakIdx + 1]
+          if (Math.abs(i - peakA) <= Math.abs(i - peakB)) break
+          peakIdx++
+        }
+
+        const peak = peaks[peakIdx]
+
+        if (i != peak)
+         cumPhase[i] = cumPhase[peak] + (prevPhase[i] - prevPhase[peak])
+      }
+    }
+  }
+
+
+  phaseVocoder(voice) {
+    const size      = this.size
+    const bins      = (size >> 1) + 1
+    const fft       = voice.fft
+    const expect    = voice.expect
+    const hopS      = voice.hopS
+    const mag       = voice.magBuf
+    const prevPhase = voice.prevPhase
+    const cumPhase  = voice.cumPhase
+    const phaseStep = this.phaseStep
+
+    // Extract magnitude and phase from FFT output. Compute expected phase
+    // advance then find the instantaneous frequency error and accumulate.
+    for (let i = 0; i < bins; i++) {
+      const real   = fft.real[i]
+      const imag   = fft.imag[i]
+      const phase  = Math.atan2(imag, real)
+      mag[i]       = fastSqrt(real * real + imag * imag)
+      let delta    = phase - prevPhase[i]
+      delta       -= i * expect
+      delta       -= Math.round(delta / (2 * Math.PI)) * 2 * Math.PI
+      const err    = delta / expect
+      cumPhase[i] += hopS * (i + err) * phaseStep
+      prevPhase[i] = phase
+    }
+
+    this.phaseLock(voice)
+
+    // Reconstruct the complex spectrum from magnitude and phase
+    for (let i = 0; i < bins; i++) {
+      if (mag[i] < 1e-8) cumPhase[i] = 0 // Reset phase bin to prevent drift
+      fft.real[i] = mag[i] * fastCos(cumPhase[i])
+      fft.imag[i] = mag[i] * fastSin(cumPhase[i])
     }
   }
 
@@ -113,48 +230,19 @@ export default class PitchShifter {
   }
 
 
-  resample(src, srcOff, srcLen, dst, dstOff, dstLen) {
-    const mask = this.resamp.mask
-    const step = srcLen / dstLen
+  buildPipeline() {
+    const pl = []
 
-    for (let i = 0; i < dstLen; i++) {
-      const samp = this.resamp.cubic(src, srcOff + i * step)
-      dst[(dstOff + i) & mask] = samp
-    }
-  }
+    pl.push(voice => voice.fft.fft(voice.anaBuf))
+    pl.push(voice => this.phaseVocoder(voice))
+    pl.push(voice => voice.fft.ifft())
 
+    pl.push(voice => {
+      this.overlapAdd(voice, voice.fft.real)
+      voice.plIndex = null
+    })
 
-  frontend(voice, pitch, input) {
-    // Compute front and back resampling factors
-    const factor    = Math.pow(2, pitch / 12)
-    const frontFact = 1 < factor ? fastSqrt(factor) : 1
-    const backFact  = factor / frontFact
-
-    // Accumulate raw input
-    voice.rawBuf.write(input, _BLOCK_)
-
-    // Trigger frame if ready
-    if (this.hop < voice.rawBuf.fill) {
-      const decHop     = this.hop / frontFact
-      const decSamples = Math.round(decHop)
-
-      // Shift buffer
-      voice.anaBuf.copyWithin(0, decSamples)
-
-      // Resample raw buffer into analysis buffer
-      this.resample(voice.rawBuf.buf, voice.rawBuf.rptr, this.hop,
-        voice.anaBuf, this.size - decSamples, decSamples)
-
-      voice.rawBuf.consume(this.hop)
-
-      // Trigger pipeline
-      voice.factor   = factor
-      voice.hopS     = this.hop * backFact
-      voice.decHop   = decHop
-      voice.expect   = 2 * Math.PI * decHop / this.size
-      voice.backFact = backFact
-      voice.plIndex  = 0
-    }
+    this.pipeline = pl
   }
 
 
@@ -183,26 +271,10 @@ export default class PitchShifter {
   }
 
 
-  buildPipeline() {
-    const pl = []
-
-    pl.push(voice => voice.fft.fft(voice.anaBuf))
-    pl.push(voice => this.phaseVocoder(voice))
-    pl.push(voice => voice.fft.ifft())
-
-    pl.push(voice => {
-      this.overlapAdd(voice, voice.fft.real)
-      voice.plIndex = null
-    })
-
-    this.pipeline = pl
-  }
-
-
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++)
       for (let ch = 0; ch < _CHS_; ch++) {
-        const voice  = this.voices[vo][ch]
+        const voice = this.voices[vo][ch]
         if (!ctx.voices[vo].active) continue
 
         if (ctx.voices[vo].isNew) {
@@ -222,73 +294,5 @@ export default class PitchShifter {
         if (voice.plIndex != null) this.pipeline[voice.plIndex++](voice)
         this.backend(voice, outputs.audio[vo][ch])
       }
-  }
-
-
-  phaseVocoder(voice) {
-    const size      = this.size
-    const bins      = size >> 1 + 1
-    const fft       = voice.fft
-    const expect    = voice.expect
-    const hopS      = voice.hopS
-    const phaseStep = expect / voice.decHop
-    const mag       = voice.magBuf
-    const prevPhase = voice.prevPhase
-    const cumPhase  = voice.cumPhase
-    const peaks     = voice.peakBuf
-
-    // Pass 1: Extract magnitude and phase from FFT output. Compute the
-    // expected phase advance for each bin then find the instantaneous
-    // frequency error and accumulate phase.
-    for (let i = 0; i < bins; i++) {
-      const real   = fft.real[i]
-      const imag   = fft.imag[i]
-      const phase  = Math.atan2(imag, real)
-      let delta    = phase - prevPhase[i]
-      delta       -= i * expect
-      delta       -= Math.round(delta / (2 * Math.PI)) * 2 * Math.PI
-      const err    = delta / expect
-      cumPhase[i] += hopS * (i + err) * phaseStep
-      prevPhase[i] = phase
-      mag[i]       = fastSqrt(real * real + imag * imag)
-    }
-
-    if (false) {
-    // Pass 2: Find spectral peaks
-    let peakCount = 0
-    for (let i = 1; i < bins - 1; i++)
-      if (mag[i - 1] <= mag[i] && mag[i + 1] <= mag[i])
-        peaks[peakCount++] = i
-
-    // Pass 3: Phase locking. Peak bins use their own computed phase advance.
-    // Non-peak bins inherit the nearest peak's phase, offset by the analysis
-    // phase difference between the bin and its peak. This preserves the
-    // inter-bin phase relationships from the original signal.
-    if (peakCount) {
-      let peakIdx = 0
-
-      for (let i = 0; i < bins; i++) {
-        while (peakIdx < peakCount - 1) {
-          const peakA = peaks[peakIdx]
-          const peakB = peaks[peakIdx + 1]
-          if (Math.abs(i - peakA) <= Math.abs(i - peakB)) break
-          peakIdx++
-        }
-
-        const peak = peaks[peakIdx]
-
-        if (i != peak)
-         cumPhase[i] = cumPhase[peak] + (prevPhase[i] - prevPhase[peak])
-      }
-    }
-    }
-
-    // Pass 4: Reconstruct the complex spectrum from magnitude and locked
-    // phase. Reset phase accumulators for silent bins to prevent drift.
-    for (let i = 0; i < bins; i++) {
-      if (mag[i] < 1e-8) cumPhase[i] = 0
-      fft.real[i] = mag[i] * fastCos(cumPhase[i])
-      fft.imag[i] = mag[i] * fastSin(cumPhase[i])
-    }
   }
 }
