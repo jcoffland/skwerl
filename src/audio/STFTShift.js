@@ -17,7 +17,7 @@ export default class PitchShifter {
     this.hop       = hop
     this.olaLen    = size * 8
     this.olaMask   = this.olaLen - 1
-    this.resamp    = new FastResample(size * 2)
+    this.resamp    = new FastResample(size)
     this.olaResamp = new FastResample(this.olaLen)
 
     this.voices = new Array(ctx.voices.length)
@@ -42,13 +42,12 @@ export default class PitchShifter {
     return {
       fft:       new FFT(size, this.hop),
 
-      rawBuf:    new CircularBuffer(size * 2),
+      rawBuf:    new CircularBuffer(this.resamp.size),
       anaBuf:    new Float32Array(size),
 
       prevPhase: new Float32Array(bins),
       cumPhase:  new Float32Array(bins),
       magBuf:    new Float32Array(bins),
-      tempPhase: new Float32Array(bins),
       peakBuf:   new Int32Array(bins),
 
       olaBuf:    new Float32Array(this.olaLen),
@@ -103,7 +102,7 @@ export default class PitchShifter {
       const idx = (base + i) & mask
       const win = window[i]
 
-      if (clear <= i) olaBuf[idx] = winAccum[idx] = 0
+      if (clear < i) olaBuf[idx] = winAccum[idx] = 0
       olaBuf[idx]   += frame[i] * win
       winAccum[idx] += win * win
     }
@@ -133,10 +132,9 @@ export default class PitchShifter {
 
     // Accumulate raw input
     voice.rawBuf.write(input, _BLOCK_)
-    const rawFill = voice.rawBuf.fill
 
     // Trigger frame if ready
-    if (this.hop < rawFill) {
+    if (this.hop < voice.rawBuf.fill) {
       const decHop     = this.hop / frontFact
       const decSamples = Math.round(decHop)
 
@@ -204,9 +202,21 @@ export default class PitchShifter {
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++)
       for (let ch = 0; ch < _CHS_; ch++) {
-        const voice = this.voices[vo][ch]
-
+        const voice  = this.voices[vo][ch]
         if (!ctx.voices[vo].active) continue
+
+        if (ctx.voices[vo].isNew) {
+          // Align new incoming audio correctly to avoid a click
+          voice.rawBuf.clear()
+          voice.rawBuf.fillWith(0, this.hop)
+
+          // Clear buffers
+          voice.anaBuf.fill(0)
+          voice.prevPhase.fill(0)
+          voice.cumPhase.fill(0)
+          voice.olaBuf.fill(0)
+          voice.winAccum.fill(0)
+        }
 
         this.frontend(voice, inputs.pitch[vo][0], inputs.audio[vo][ch])
         if (voice.plIndex != null) this.pipeline[voice.plIndex++](voice)
@@ -217,37 +227,36 @@ export default class PitchShifter {
 
   phaseVocoder(voice) {
     const size      = this.size
-    const half      = size >> 1
+    const bins      = size >> 1 + 1
     const fft       = voice.fft
     const expect    = voice.expect
     const hopS      = voice.hopS
     const phaseStep = expect / voice.decHop
     const mag       = voice.magBuf
-    const tempPhase = voice.tempPhase
+    const prevPhase = voice.prevPhase
+    const cumPhase  = voice.cumPhase
     const peaks     = voice.peakBuf
 
     // Pass 1: Extract magnitude and phase from FFT output. Compute the
     // expected phase advance for each bin then find the instantaneous
     // frequency error and accumulate phase.
-    for (let i = 0; i <= half; i++) {
-      const real  = fft.real[i]
-      const imag  = fft.imag[i]
-      const phase = Math.atan2(imag, real)
-      mag[i]      = fastSqrt(real * real + imag * imag)
-
-      let delta = phase - voice.prevPhase[i]
-      voice.prevPhase[i] = phase
-      delta -= i * expect
-      delta -= Math.round(delta / (2 * Math.PI)) * 2 * Math.PI
-
-      const phaseErr = delta / expect
-      tempPhase[i] = voice.cumPhase[i] + hopS * (i + phaseErr) * phaseStep
+    for (let i = 0; i < bins; i++) {
+      const real   = fft.real[i]
+      const imag   = fft.imag[i]
+      const phase  = Math.atan2(imag, real)
+      let delta    = phase - prevPhase[i]
+      delta       -= i * expect
+      delta       -= Math.round(delta / (2 * Math.PI)) * 2 * Math.PI
+      const err    = delta / expect
+      cumPhase[i] += hopS * (i + err) * phaseStep
+      prevPhase[i] = phase
+      mag[i]       = fastSqrt(real * real + imag * imag)
     }
 
-    // Pass 2: Find spectral peaks — local maxima in the magnitude spectrum.
+    if (false) {
+    // Pass 2: Find spectral peaks
     let peakCount = 0
-
-    for (let i = 1; i < half; i++)
+    for (let i = 1; i < bins - 1; i++)
       if (mag[i - 1] <= mag[i] && mag[i + 1] <= mag[i])
         peaks[peakCount++] = i
 
@@ -258,7 +267,7 @@ export default class PitchShifter {
     if (peakCount) {
       let peakIdx = 0
 
-      for (let i = 0; i <= half; i++) {
+      for (let i = 0; i < bins; i++) {
         while (peakIdx < peakCount - 1) {
           const peakA = peaks[peakIdx]
           const peakB = peaks[peakIdx + 1]
@@ -268,28 +277,18 @@ export default class PitchShifter {
 
         const peak = peaks[peakIdx]
 
-        if (i === peak) voice.cumPhase[i] = tempPhase[i]
-        else voice.cumPhase[i] = tempPhase[peak] +
-          (voice.prevPhase[i] - voice.prevPhase[peak])
+        if (i != peak)
+         cumPhase[i] = cumPhase[peak] + (prevPhase[i] - prevPhase[peak])
       }
-
-    } else
-      for (let i = 0; i <= half; i++)
-        voice.cumPhase[i] = tempPhase[i]
+    }
+    }
 
     // Pass 4: Reconstruct the complex spectrum from magnitude and locked
     // phase. Reset phase accumulators for silent bins to prevent drift.
-    // Mirror conjugate symmetry for real-valued IFFT output.
-    for (let i = 0; i <= half; i++) {
-      if (mag[i] < 1e-8) voice.cumPhase[i] = 0
-
-      fft.real[i] = mag[i] * fastCos(voice.cumPhase[i])
-      fft.imag[i] = mag[i] * fastSin(voice.cumPhase[i])
-
-      if (i && i < half) {
-        fft.real[size - i] =  fft.real[i]
-        fft.imag[size - i] = -fft.imag[i]
-      }
+    for (let i = 0; i < bins; i++) {
+      if (mag[i] < 1e-8) cumPhase[i] = 0
+      fft.real[i] = mag[i] * fastCos(cumPhase[i])
+      fft.imag[i] = mag[i] * fastSin(cumPhase[i])
     }
   }
 }

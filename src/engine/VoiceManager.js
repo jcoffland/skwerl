@@ -20,13 +20,15 @@ class Voice {
 
 export default class VoiceManager {
   constructor(ctx) {
+    this.ctx       = ctx
     this.count     = 0
     this.notes     = {}
     this.listeners = new Set
+    this.nVoices   = ctx.nVoices
 
-    this.voices = ctx.voices = []
+    this.voices    = ctx.voices    = []
     this.voicesOut = ctx.voicesOut = []
-    for (let vo = 0; vo < ctx.nVoices; vo++) {
+    for (let vo = 0; vo < ctx.nVoices * 2; vo++) {
       this.voices.push(new Voice)
       this.voicesOut.push(new Voice)
     }
@@ -69,30 +71,67 @@ export default class VoiceManager {
   }
 
 
+  _voiceOff(voice) {
+    if (!voice.on) return
+    delete this.notes[voice.noteID]
+    voice.on     = false
+    voice.noteID = null
+  }
+
+
+  _voiceOn(voice, note, velocity) {
+    this._voiceOff(voice)
+    this.notes[note] = voice
+    voice.noteID     = note
+    voice.on         = true
+    voice.state      = NEW
+    voice.live       = true
+    voice.count      = this.count++
+    voice.freq.fill(this.noteToFreq(note))
+    voice.note.fill(note)
+    voice.vel.fill(velocity)
+  }
+
+
+  _noteOff(note) {
+    const voice = this.notes[note]
+    if (voice) this._voiceOff(voice)
+  }
+
+
+  _noteOn(note, velocity) {
+    if (this.notes[note]) return
+    const vo    = this._nextVoice()
+    const voice = this.voices[vo]
+    this._voiceOn(voice, note, velocity)
+    this.ctx.lastVoice = vo
+  }
+
+
   onMIDINote(data, ctx) {
     const {channel, note, velocity, on} = data
 
     if (channel != ctx.midiCH) return
 
-    // Note off
-    if (!on && this.notes[note] != undefined) {
-      this.notes[note].on = false
-      delete this.notes[note]
+    if (on) this._noteOn(note, velocity)
+    else this._noteOff(note)
+
+    // Turn off old voices if we have too many
+    let nOn = 0
+    let lruVoice
+    let minCount = Infinity
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      const voice = this.voices[vo]
+      if (voice.on) {
+        nOn++
+        if (voice.count < minCount) {
+          minCount = voice.count
+          lruVoice = vo
+        }
+      }
     }
 
-    // Note on
-    if (on && this.notes[note] == undefined) {
-      const vo      = this._nextVoice()
-      ctx.lastVoice = vo
-      const voice   = this.notes[note] = this.voices[vo]
-      voice.freq.fill(this.noteToFreq(note))
-      voice.note.fill(note)
-      voice.vel.fill(velocity)
-      voice.on      = true
-      voice.state   = NEW
-      voice.live    = true
-      voice.count   = this.count++
-    }
+    if (ctx.nVoices < nOn) this._voiceOff(this.voices[lruVoice])
   }
 
 
@@ -125,15 +164,17 @@ export default class VoiceManager {
       const voice = this.voices[vo]
       if (voice.state == IDLE) continue
 
-      voice.gate.fill(voice.on ? 1 : 0)
-
       switch (voice.state) {
       case NEW:
+        voice.gate.fill(1)
         voice.gate[0] = 0
+        voice.isNew   = true
         voice.state   = ACTIVE
         break
 
       case ACTIVE:
+        voice.gate.fill(voice.on ? 1 : 0)
+        voice.isNew   = false
         if (!voice.live) {
           voice.state = GRACE
           voice.last  = ctx.time
@@ -142,7 +183,7 @@ export default class VoiceManager {
 
       case GRACE:
         if (voice.last + 0.05 < ctx.time) {
-          voice.on    = false
+          voice.gate.fill(0)
           voice.state = IDLE
 
           // Find last voice
@@ -158,7 +199,8 @@ export default class VoiceManager {
         break
       }
 
-      voice.live = false
+      // An audio component will remark the voice "live" if it still is.
+      voice.live = voice.on
     }
   }
 

@@ -103,13 +103,13 @@ class AudioProcessor extends AudioWorkletProcessor {
 
   computeStats(start, end) {
     const delta   = end - start
-    this.totalMs += delta
+    this.totalMs += delta * delta
     if (this.peakMs < delta) this.peakMs = delta
 
     if (++this.timings == 256) {
-      const avgMs  = this.playing ? this.totalMs / 256 : 0
+      const rmsMs  = this.playing ? Math.sqrt(this.totalMs / 256) : 0
       const peakMs = this.playing ? this.peakMs : 0
-      const usage  = peakMs * sampleRate / _BLOCK_ / 1000
+      const usage  = rmsMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0
       this.peakMs  = 0

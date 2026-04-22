@@ -6,40 +6,57 @@ export default class CircularBuffer {
     this.size = nextPowerOf2(minSize)
     this.buf  = new type(this.size)
     this.mask = this.size - 1
-    this.buf.fill(0)
     this.clear()
   }
 
 
-  get empty() {return this.wptr == this.rptr}
-  get fill()  {return (this.wptr - this.rptr + this.size) & this.mask}
+  get full()  {return this.fill == this.size}
+  get empty() {return !this.fill}
   get space() {return this.size - this.fill}
-  get full()  {return this.rptr == (this.wptr + 1) & this.mask}
+  get rptr()  {return (this.wptr - this.fill + this.size) & this.mask}
 
 
-  clear() {this.rptr = this.wptr = 0}
+  clear() {this.fill = this.wptr = 0}
 
 
-  write(buf, size) {
-    for (let i = 0; i < size; i++) {
-      this.buf[this.wptr] = buf[i]
-      this.wptr = (this.wptr + 1) & this.mask
-
-      if (this.wptr == this.rptr)
-        this.rptr = (this.rptr + 1) & this.mask
+  write(buf, count) {
+    for (let i = 0; i < count; i++) {
+      this.buf[this.wptr++] = buf[i]
+      this.wptr &= this.mask
     }
+
+    this.fill = Math.min(this.size, this.fill + count)
   }
 
 
-  read(buf, size) {
-    for (let i = 0; i < size && !this.empty; i++) {
-      buf[i] = this.buf[this.rptr]
-      this.rptr = (this.rptr + 1) & this.mask
+  fillWith(value, count) {
+    for (let i = 0; i < count; i++) {
+      this.buf[this.wptr++] = value
+      this.wptr &= this.mask
     }
+
+    this.fill = Math.min(this.size, this.fill + count)
   }
 
 
-  consume(size) {
-    this.rptr = (this.rptr + Math.min(size, this.fill)) & this.mask
+  read(buf, count) {
+    count    = Math.min(count, this.fill)
+    let rptr = this.rptr
+
+    for (let i = 0; i < count; i++) {
+      buf[i] = this.buf[rptr++]
+      rptr  &= this.mask
+    }
+
+    this.fill -= count
+
+    return count
+  }
+
+
+  consume(count) {
+    count      = Math.min(count, this.fill)
+    this.fill -= count
+    return count
   }
 }

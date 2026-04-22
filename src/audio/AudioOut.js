@@ -1,3 +1,6 @@
+import {fastSqrt} from '../algo/util.js'
+
+
 export default class AudioOut {
   static get config() {
     return {
@@ -29,11 +32,11 @@ export default class AudioOut {
         }
 
       // Keep voice alive if RMS output is high enough
-      const rms = Math.sqrt(sum / _BLOCK_)
+      const rms = fastSqrt(sum / _BLOCK_)
       if (1 / 60 < rms) ctx.voices[vo].live = true
     }
 
-    const scale = 1 / Math.sqrt(ctx.voices.length)
+    const scale = 1 / fastSqrt(ctx.voices.length)
     for (let ch = 0; ch < _CHS_; ch++)
       for (let i = 0; i < _BLOCK_; i++)
         ctx.outputs[0][ch][i] *= scale

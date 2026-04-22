@@ -1,4 +1,5 @@
 import pffftUrl from './pffft.wasm?url'
+import {fastSqrt} from '../algo/util.js'
 
 
 // FFT processor with Hanning window, overlapping buffers and dB output
@@ -123,7 +124,7 @@ export default class FFT {
     for (let i = 0; i < this.size >> 1; i++) {
       const real = this.real[i]
       const imag = this.imag[i]
-      const mag  = Math.sqrt(real * real + imag * imag) / this.size
+      const mag  = fastSqrt(real * real + imag * imag) / this.size
       const db   = 20 * Math.log10(mag + 1e-9)
 
       const clamp = Math.max(this.min, Math.min(this.max, db))
@@ -213,7 +214,7 @@ export default class FFT {
   getRMSEnergy() {
     let s = 0
     for (let v of this.buf) s += v * v
-    return Math.sqrt(s / this.size)
+    return fastSqrt(s / this.size)
   }
 
 
