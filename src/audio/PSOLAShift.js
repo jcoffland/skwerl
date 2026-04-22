@@ -3,40 +3,30 @@ import {makeVector} from '../algo/util.js'
 import LUT          from '../algo/LUT.js'
 
 
-/**
- * PSOLA Time-Domain Pitch Shifter
- *
- * Uses autocorrelation pitch detection to find the signal period.
- * Two read heads spaced one period apart crossfade with a Hann window
- * sized to the period. When a read head wraps, it lands on a phase-
- * aligned copy of the waveform — no discontinuity.
- *
- * Falls back to a fixed period when no pitch is detected.
- */
 export default class PSOLAShift {
   constructor(ctx) {
     const size   = 4096
     this.size    = size
     this.resamp  = new FastResample(size)
     this.voices  = new Array(ctx.voices.length)
+    this.heads   = 4
 
     // Pitch detection
     this.anaSize   = 2048
-    this.anaHop    = 512
+    this.anaHop    = 256
     this.minPeriod = 48
     this.maxPeriod = 800
 
-    // Hann window LUT indexed 0..1
     this.winLUT = new LUT(
-      x => 0.5 * (1 - Math.cos(x * 2 * Math.PI)), 0, 1)
+      x => 0.5 * (1 - Math.cos(x / size * 2 * Math.PI)), 0, size)
 
     for (let vo = 0; vo < ctx.voices.length; vo++)
       this.voices[vo] = {
         buf:    makeVector(_CHS_, size),
         ptr:    0,
         phase:  0,
-        period: size >> 2,
-        anaBuf: new Float32Array(this.anaSize),
+        period: new Int32Array(_CHS_),
+        anaBuf: makeVector(_CHS_, this.anaSize),
         anaPtr: 0,
       }
   }
@@ -70,12 +60,10 @@ export default class PSOLAShift {
     const min = this.minPeriod
     const max = Math.min(this.maxPeriod, len >> 1)
 
-    // Energy at lag 0
     let r0 = 0
     for (let i = 0; i < len; i++) r0 += buf[i] * buf[i]
     if (r0 < 1e-8) return 0
 
-    // Find first strong peak after zero crossing
     let crossed = false
     let bestLag = 0
     let bestVal = 0
@@ -95,7 +83,6 @@ export default class PSOLAShift {
     }
 
     if (bestVal < r0 * 0.3) return 0
-
     return bestLag
   }
 
@@ -110,46 +97,50 @@ export default class PSOLAShift {
       const voice = this.voices[vo]
 
       for (let s = 0; s < _BLOCK_; s++) {
-        // Feed analysis buffer (mono, ch0)
-        voice.anaBuf[voice.anaPtr++] = inputs.audio[vo][0][s]
+        // Pitch detection per channel
+        for (let ch = 0; ch < _CHS_; ch++)
+          voice.anaBuf[ch][voice.anaPtr] = inputs.audio[vo][ch][s]
+
+        voice.anaPtr++
 
         if (voice.anaPtr >= this.anaSize) {
-          const detected = this.detectPeriod(voice.anaBuf, this.anaSize)
-          if (detected) voice.period = detected
+          for (let ch = 0; ch < _CHS_; ch++)
+            voice.period[ch] = this.detectPeriod(voice.anaBuf[ch], this.anaSize)
 
-          voice.anaBuf.copyWithin(0, this.anaHop)
+          for (let ch = 0; ch < _CHS_; ch++)
+            voice.anaBuf[ch].copyWithin(0, this.anaHop)
+
           voice.anaPtr = this.anaSize - this.anaHop
         }
-
-        const period = voice.period
-
-        // Crossfade gains from phase position within period
-        const g1 = this.winLUT.get((voice.phase / period) % 1)
-        const g2 = 1 - g1
 
         for (let ch = 0; ch < _CHS_; ch++) {
           voice.buf[ch][voice.ptr] = inputs.audio[vo][ch][s]
 
-          // Two read heads: phase offset and phase + period offset
-          const rd1 = (voice.ptr - voice.phase + size * 2) % size
-          const rd2 = (voice.ptr - voice.phase - period + size * 2) % size
+          // Use detected period for spacing, or fall back to fixed
+          const period  = voice.period[ch] || 0
+          const spacing = period ? period : (size / this.heads)
 
-          const out1 = this.resamp.cubic(voice.buf[ch], rd1)
-          const out2 = this.resamp.cubic(voice.buf[ch], rd2)
+          let out = 0
+          for (let h = 0; h < this.heads; h++) {
+            let phase = voice.phase + h * spacing
+            if (size <= phase) phase -= size
 
-          outputs.audio[vo][ch][s] = out1 * g1 + out2 * g2
+            let ptr = voice.ptr - phase + size
+            if (size <= ptr) ptr -= size
+
+            const win  = this.winLUT.get(phase)
+            const samp = this.resamp.cubic(voice.buf[ch], ptr)
+            out       += win * samp
+          }
+
+          outputs.audio[vo][ch][s] = out
         }
 
-        // Phase advances at the pitch shift rate
         const pitch = inputs.pitch[vo][s]
         const rate  = 1 - Math.pow(2, pitch / 12)
-        voice.phase += rate
 
-        // Wrap within two periods to keep read heads near write head
-        const wrap = period * 2
-        if (voice.phase >= wrap) voice.phase -= period
-        if (voice.phase < 0)    voice.phase += period
-
+        voice.phase += rate + size
+        while (size <= voice.phase) voice.phase -= size
         voice.ptr = (voice.ptr + 1) & mask
       }
     }
