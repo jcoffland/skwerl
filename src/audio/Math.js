@@ -1,17 +1,18 @@
-export default class Math {
+export default class MathComp {
   static get config() {
     return {
+      name:   'Math',
       width:  1,
       height: 1,
 
       inputs: {
-        l: {bypass: 'signal'},
-        t: {},
+        x:  {bypass: 'signal'},
+        y:  {},
         op: {
           type:    'enum',
           choices: [
             '+',     '-',     'x',    '÷',
-            'neg',   'abs',   'sine',
+            'neg',   'abs',   'sign',
             'min',   'max',
             'pow',   'sqrt',  'cbrt',
             'log',   'ln',    'log2', 'log10',
@@ -38,13 +39,13 @@ export default class Math {
     case '÷':     return x / y
 
     case 'neg':   return -x
-    case 'abs':   return Math.pow(x)
-    case 'sine':  return Math.sine(x)
+    case 'abs':   return Math.abs(x)
+    case 'sign':  return Math.sign(x)
 
     case 'min':   return Math.min(x, y)
     case 'max':   return Math.max(x, y)
 
-    case 'pow':   return Math.pow(x, y)
+    case 'pow':   return x ** y
     case 'sqrt':  return Math.sqrt(x)
     case 'cbrt':  return Math.cbrt(x)
 
