@@ -121,7 +121,7 @@ $text   = #e0e0e0
   box-shadow 0 4px 12px rgba(0,0,0,0.5)
 
   .item
-    padding 8px 10px
+    padding 4px 10px
     font-size 13px
     color $text
     cursor pointer
