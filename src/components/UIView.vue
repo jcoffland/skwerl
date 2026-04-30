@@ -150,10 +150,6 @@ export default {
   align-items center
   justify-content center
 
-  .highlight
-    filter drop-shadow(0 0 4px #ffd700)
-    transform translateZ(0)
-
   > *
     display flex
     flex 1 1 auto
