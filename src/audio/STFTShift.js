@@ -11,7 +11,7 @@ import {fastSin, fastCos, fastSqrt} from '../algo/util.js'
  */
 export default class SFTFShift {
   constructor(ctx) {
-    const size     = 8192
+    const size     = 4096
     const hop      = size / 8
     this.size      = size
     this.hop       = hop
@@ -132,76 +132,90 @@ export default class SFTFShift {
   }
 
 
-  phaseLock(voice) {
-    const size      = this.size
-    const bins      = (size >> 1) + 1
-    const mag       = voice.magBuf
-    const prevPhase = voice.prevPhase
-    const cumPhase  = voice.cumPhase
-    const peaks     = voice.peakBuf
-
-    // Find spectral peaks
-    let peakCount = 0
-    for (let i = 1; i < bins - 1; i++)
-      if (mag[i - 1] <= mag[i] && mag[i + 1] <= mag[i])
-        peaks[peakCount++] = i
-
-    // Non-peak bins inherit the nearest peak's phase, offset by the
-    // phase difference between the bin and its peak. This preserves the
-    // inter-bin phase relationships from the original signal.
-    if (peakCount) {
-      let peakIdx = 0
-
-      for (let i = 0; i < bins; i++) {
-        while (peakIdx < peakCount - 1) {
-          const peakA = peaks[peakIdx]
-          const peakB = peaks[peakIdx + 1]
-          if (Math.abs(i - peakA) <= Math.abs(i - peakB)) break
-          peakIdx++
-        }
-
-        const peak = peaks[peakIdx]
-
-        if (i != peak)
-         cumPhase[i] = cumPhase[peak] + (prevPhase[i] - prevPhase[peak])
-      }
-    }
-  }
-
-
   phaseVocoder(voice) {
     const size      = this.size
     const bins      = (size >> 1) + 1
     const fft       = voice.fft
     const expect    = voice.expect
     const hopS      = voice.hopS
-    const mag       = voice.magBuf
+    const mags      = voice.magBuf
     const prevPhase = voice.prevPhase
     const cumPhase  = voice.cumPhase
+    const peaks     = voice.peakBuf
     const phaseStep = this.phaseStep
 
-    // Extract magnitude and phase from FFT output. Compute expected phase
-    // advance then find the instantaneous frequency error and accumulate.
+    // Squared magnitude is sufficient for peak finding
     for (let i = 0; i < bins; i++) {
-      const real   = fft.real[i]
-      const imag   = fft.imag[i]
-      const phase  = Math.atan2(imag, real)
-      mag[i]       = fastSqrt(real * real + imag * imag)
-      let delta    = phase - prevPhase[i]
+      const real = fft.real[i]
+      const imag = fft.imag[i]
+      mags[i] = real * real + imag * imag
+    }
+
+    // Find spectral peaks (4-neighbor test)
+    let peakCount = 0
+    for (let i = 2; i < bins - 2; i++)
+      if (mags[i - 2] <= mags[i] && mags[i - 1] <= mags[i] &&
+          mags[i + 1] <= mags[i] && mags[i + 2] <= mags[i])
+        peaks[peakCount++] = i
+
+    if (!peakCount) {
+      for (let i = 0; i < bins; i++) fft.real[i] = fft.imag[i] = 0
+      return
+    }
+
+    // Pass 1: advance synthesis phase (eq. 1 + eq. 2) at peak bins only.
+    // Does not touch fft.real/imag so X_peak remains intact for pass 2.
+    for (let p = 0; p < peakCount; p++) {
+      const i      = peaks[p]
+      const phase  = Math.atan2(fft.imag[i], fft.real[i])
+      let   delta  = phase - prevPhase[i]
       delta       -= i * expect
       delta       -= Math.round(delta / (2 * Math.PI)) * 2 * Math.PI
       const err    = delta / expect
       cumPhase[i] += hopS * (i + err) * phaseStep
+      if (mags[i] < 1e-16) cumPhase[i] = 0 // Reset phase bin to prevent drift
       prevPhase[i] = phase
     }
 
-    this.phaseLock(voice)
+    // Pass 2: spectrum reconstruction. Walk bins; when entering a new
+    // peak's region of influence (nearest peak by bin distance), compute
+    // Z = Y_peak / X_peak as a local using the still-intact X_peak, then
+    // write Y_peak. Non-peaks in the region get Y[i] = Z * X[i].
+    let peakIdx     = 0
+    let zReal       = 0
+    let zImag       = 0
+    let regionReady = false
 
-    // Reconstruct the complex spectrum from magnitude and phase
     for (let i = 0; i < bins; i++) {
-      if (mag[i] < 1e-8) cumPhase[i] = 0 // Reset phase bin to prevent drift
-      fft.real[i] = mag[i] * fastCos(cumPhase[i])
-      fft.imag[i] = mag[i] * fastSin(cumPhase[i])
+      // Advance to the nearest peak for this bin
+      while (peakIdx < peakCount - 1 &&
+             Math.abs(i - peaks[peakIdx + 1]) < Math.abs(i - peaks[peakIdx])) {
+        peakIdx++
+        regionReady = false
+      }
+
+      // Entered a new region: compute Z and write Y_peak
+      if (!regionReady) {
+        const peak  = peaks[peakIdx]
+        const xReal = fft.real[peak]
+        const xImag = fft.imag[peak]
+        const mag   = fastSqrt(mags[peak])
+        const yReal = mag * fastCos(cumPhase[peak])
+        const yImag = mag * fastSin(cumPhase[peak])
+        const inv   = 1 / (xReal * xReal + xImag * xImag + 1e-20)
+        zReal = (yReal * xReal + yImag * xImag) * inv
+        zImag = (yImag * xReal - yReal * xImag) * inv
+        fft.real[peak] = yReal
+        fft.imag[peak] = yImag
+        regionReady = true
+      }
+
+      if (i == peaks[peakIdx]) continue
+
+      const xReal = fft.real[i]
+      const xImag = fft.imag[i]
+      fft.real[i] = zReal * xReal - zImag * xImag
+      fft.imag[i] = zReal * xImag + zImag * xReal
     }
   }
 
