@@ -1,6 +1,9 @@
+import {reactive} from 'vue'
+
+
 export default class GridPortMap {
   constructor() {
-    this.dims  = {}
+    this.dims  = reactive({})
     this.dirty = true
   }
 

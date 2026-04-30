@@ -267,8 +267,8 @@ export default {
 
       .selection-box(v-if="actionType == 'select'", :style="action.style")
 
-      GridComponent(v-for="(comp, id) in components", :id="id", :comp="comp",
-        :gridSize="gridSize", :isSelected="isSelected(id)",
+      GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
+        :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
 </template>
