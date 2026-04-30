@@ -1,7 +1,7 @@
-import LUT, {isPowerOfTwo} from './LUT.js'
+export const isPowerOfTwo = n => 0 < n && (n & (n - 1)) === 0
+export const nextPowerOf2 = n => (2 ** Math.ceil(Math.log2(n))) | 0
 
-export {isPowerOfTwo}
-
+import LUT from './LUT.js'
 const dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 60)
 export const dbToLevel = db => dbLUT.get(db)
 

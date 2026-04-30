@@ -5,14 +5,6 @@ export default class Util {
   }
 
 
-  arrayOfF32Array(n, m) {
-    const l = []
-    for (let i = 0; i < n; i++)
-      l.push(new Float32Array(m))
-    return l
-  }
-
-
   sumSignals(dst, src, scale = true) {
     dst.fill(0)
 

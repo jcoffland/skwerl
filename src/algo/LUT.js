@@ -1,4 +1,4 @@
-export const isPowerOfTwo = n => 0 < n && (n & (n - 1)) === 0
+import {isPowerOfTwo} from './util.js'
 
 
 export default class LUT {
