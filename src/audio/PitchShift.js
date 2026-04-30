@@ -8,9 +8,9 @@ export default class PitchShifter {
     const size   = 4096
     this.resamp  = new FastResample(size)
     this.voices  = new Array(ctx.voices.length)
-    this.heads   = 8
+    this.heads   = 2
     this.spacing = size / this.heads
-    this.scale   = 1 / (this.heads * 0.5 - 0.5)
+    this.scale   = 2 / this.heads
 
     this.winLUT = new LUT(
       x => 0.5 * (1 - Math.cos(x / size * 2 * Math.PI)), 0, size)
@@ -79,7 +79,7 @@ export default class PitchShifter {
 
             const win  = this.winLUT.get(phase)
             const samp = this.resamp.cubic(voice.buf[ch], ptr)
-            out       += win * samp
+            out       += samp * win
           }
 
           outputs.audio[vo][ch][s] = out * this.scale
