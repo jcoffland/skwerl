@@ -1,4 +1,4 @@
-import STFTPitchShift from '../algo/STFTPitchShift.js'
+import STFTPitch from '../algo/STFTPitch.js'
 
 
 export default class STFTShift {
@@ -15,7 +15,7 @@ export default class STFTShift {
 
       for (let ch = 0; ch < _CHS_; ch++) {
         const seed = ctx.seed + vo * _CHS_ + ch
-        channels[ch] = new STFTPitchShift(size, overlap, pv, win, seed)
+        channels[ch] = new STFTPitch(size, overlap, pv, win, seed)
       }
 
       this.voices[vo] = channels
