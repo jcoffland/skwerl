@@ -23,7 +23,7 @@ export default class STFTStretch {
   constructor(size, overlap, vc, win, seed = 1) {
     const hop     = size / overlap
     const winLen  = win == 'zerophase' ? size / 2 : size
-    const olaLen  = size * 2
+    const outLen  = size * 2
 
     this.size     = size
     this.hop      = hop
@@ -33,8 +33,8 @@ export default class STFTStretch {
     this.vocoder  = vc  == 'pvdr'      ? new PhaseVocoderDR(size, seed)
                                        : new IPLVocoder(size, seed)
     this.winBuf   = new Float32Array(size)
-    this.output   = new CircularBuffer(olaLen)
-    this.winAccum = new Float32Array(olaLen)
+    this.output   = new CircularBuffer(outLen)
+    this.winAccum = new Float32Array(outLen)
 
     this.reset()
     this.buildPipeline()
