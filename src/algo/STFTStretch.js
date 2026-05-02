@@ -71,6 +71,11 @@ export default class STFTStretch {
       if (clear < i) olaBuf[idx] = winAccum[idx] = 0
       olaBuf[idx]   += frame[i] * win
       winAccum[idx] += win * win
+
+      if (i < this.hopS) {
+        const winA   = winAccum[idx]
+        olaBuf[idx] /= (1e-8 < winA ? winA : 1)
+      }
     }
 
     this.lastHopS  = this.hopS

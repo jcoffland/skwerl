@@ -58,7 +58,7 @@ export default class STFTPitch {
       const factor    = Math.pow(2, pitch / 12)
       const frontFact = 1 < factor ? fastSqrt(factor) : 1
       const backFact  = factor / frontFact
-      const hopS      = this.hop * backFact
+      const hopS      = Math.round(this.hop * backFact)
       const decHop    = Math.round(this.hop / frontFact)
 
       this.anaBuf.copyWithin(0, decHop)
@@ -75,7 +75,6 @@ export default class STFTPitch {
   backend(output) {
     const backFact = this.backFact
     const olaBuf   = this.stretch.olaBuf
-    const winAccum = this.stretch.winAccum
     const olaWrite = this.stretch.olaWrite
     const olaLen   = this.stretch.olaLen
 
@@ -86,10 +85,8 @@ export default class STFTPitch {
 
     let readPos = this.olaRead
     for (let s = 0; s < _BLOCK_; s++) {
-      const pos  = readPos + backFact * s
-      const w    = this.resampOut.linear(winAccum, pos)
-      const samp = this.resampOut.linear(olaBuf,   pos)
-      output[s]  = samp / (1e-8 < w ? w : 1)
+      const pos = readPos + backFact * s
+      output[s] = this.resampOut.linear(olaBuf,   pos)
     }
 
     this.olaRead += needed
