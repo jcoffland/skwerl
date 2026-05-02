@@ -41,7 +41,7 @@ export default class PhaseVocoderDR {
     // Key layout (matches reference): k ∈ [0, bins) → prev-frame (time-prop
     // source), k ∈ [bins, 2*bins) → cur-frame (freq-prop source).
     // priority[k] gives the magnitude at that (frame, bin) coordinate.
-    const less = (a, b) => this.priority[b] < this.priority[a]
+    const less      = (a, b) => this.priority[b] < this.priority[a]
     this.heap       = new MinHeap(2 * bins, less)
     this.priority   = new Float32Array(2 * bins)
 
@@ -63,7 +63,6 @@ export default class PhaseVocoderDR {
   process(real, imag, hopA, hopS) {
     const bins    = this.bins
     const size    = this.size
-    const stretch = hopS / hopA
 
     // Roll analysis-state buffers left: N0 <- N1, N1 <- N2, N2 <- new
     const phaseN2 = this.phase[0]
@@ -86,24 +85,36 @@ export default class PhaseVocoderDR {
       phaseN2[i] = Math.atan2(imag[i], real[i])
     }
 
+    // Store hop values
+    const hopAPrev = this.hopAPrev
+    const hopSPrev = this.hopSPrev
+    this.hopAPrev  = hopA
+    this.hopSPrev  = hopS
+
     // Need 3 frames before we can compute centered tgrad
     if (++this.framesSeen < 3) return
 
-    // Centered tgrad at frame n-1 (paper eq. 15): average of backward
-    // (n-1 from n-2) and forward (n from n-1) heterodyned phase advances.
-    // Note: the C reference at libpv/rtpghi.c uses subtraction here, which
-    // appears to be a bug; the paper specifies a sum. Stationary signals
-    // are unaffected by either, but non-stationary tgrad differs.
+    // Centered tgrad at frame n-1. Backward difference uses prev-frame
+    // analysis hop (hopAPrev), forward uses current (hopA). Each principalArg
+    // is normalized by its analysis hop (giving per-sample phase deriv); the
+    // difference yields the gradient of phase deviation across time, scaled by
+    // hopS.
+    const expectPrev = 2 * Math.PI * hopAPrev / size
+    const expectNext = 2 * Math.PI * hopA     / size
+    const stationary = 2 * Math.PI * hopS     / size
+    const invPrev    = 1 / (2 * hopAPrev)
+    const invNext    = 1 / (2 * hopA)
+
     for (let i = 0; i < bins; i++) {
-      const expect = 2 * Math.PI * hopA * i / size
-      const dB     = principalArg(phaseN1[i] - phaseN0[i] - expect)
-      const dF     = principalArg(phaseN2[i] - phaseN1[i] - expect)
-      tgradN1[i]   = hopS * (0.5 * (dB + dF) + expect) / hopA
+      const dF = principalArg(phaseN2[i] - phaseN1[i] - expectNext * i)
+      const dB = principalArg(phaseN1[i] - phaseN0[i] - expectPrev * i)
+      tgradN1[i] = hopS * (dF * invNext - dB * invPrev) + stationary * i
     }
 
     // Interior bins use avg of forward and backward principalArgs
     // Boundaries use phase * stretch
-    const fgrad = this.fgrad
+    const stretch = hopSPrev / hopAPrev
+    const fgrad   = this.fgrad
     for (let i = 1; i < bins - 1; i++) {
       const dHi = principalArg(phaseN1[i + 1] - phaseN1[i - 0])
       const dLo = principalArg(phaseN1[i + 0] - phaseN1[i - 1])
@@ -118,14 +129,14 @@ export default class PhaseVocoderDR {
       if (maxMag < magN0[i]) maxMag = magN0[i]
       if (maxMag < magN1[i]) maxMag = magN1[i]
     }
-    const abstol = this.tolerance * maxMag
+    const magTol = this.tolerance * maxMag
 
     // Build I from frame n-1 magnitudes
     const inI      = this.inI
     const cumPhase = this.cumPhase
     let   inICount = 0
     for (let i = 0; i < bins; i++)
-      if (abstol < magN1[i]) {
+      if (magTol < magN1[i]) {
         inI[i] = 1
         inICount++
 
@@ -182,9 +193,8 @@ export default class PhaseVocoderDR {
 
     // Reconstruct output spectrum
     for (let i = 0; i < bins; i++) {
-      const mag = magN1[i]
-      real[i]   = mag * fastCos(cumPhase[i])
-      imag[i]   = mag * fastSin(cumPhase[i])
+      real[i] = magN1[i] * fastCos(cumPhase[i])
+      imag[i] = magN1[i] * fastSin(cumPhase[i])
     }
   }
 }
