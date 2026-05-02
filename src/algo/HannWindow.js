@@ -13,9 +13,8 @@ export default class HannWindow {
 
 
   apply(inBuf, outBuf) {
-    const win  = this.win
-    const size = this.size
-    for (let i = 0; i < size; i++) outBuf[i] = inBuf[i] * win[i]
+    for (let i = 0; i < this.size; i++)
+      outBuf[i] = inBuf[i] * this.win[i]
   }
 
 
