@@ -29,9 +29,9 @@ export default class STFTStretch {
     this.hop      = hop
     this.fft      = new FFT(size, hop)
     this.window   = win == 'zerophase' ? new ZeroPhaseWindow(size, winLen)
-                                        : new HannWindow(size)
+                                       : new HannWindow(size)
     this.vocoder  = vc  == 'pvdr'      ? new PhaseVocoderDR(size, seed)
-                                        : new IPLVocoder(size, seed)
+                                       : new IPLVocoder(size, seed)
     this.winBuf   = new Float32Array(size)
     this.output   = new CircularBuffer(olaLen)
     this.winAccum = new Float32Array(olaLen)
