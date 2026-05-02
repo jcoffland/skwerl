@@ -23,7 +23,7 @@ export default class STFTPitch {
     this.hop       = hop
     this.stretch   = new STFTStretch(size, overlap, vc, win, seed)
     this.resampIn  = new FastResample(size)
-    this.resampOut = new FastResample(this.stretch.olaLen)
+    this.resampOut = new FastResample(this.stretch.output.size)
     this.rawBuf    = new CircularBuffer(this.resampIn.size)
     this.anaBuf    = new Float32Array(size)
     this.backFact  = 1
@@ -36,7 +36,7 @@ export default class STFTPitch {
     this.rawBuf.fillWith(0, this.hop) // avoid click
     this.anaBuf.fill(0)
     this.stretch.reset()
-    this.olaRead = 0
+    this.rptr = 0
   }
 
 
@@ -73,24 +73,24 @@ export default class STFTPitch {
 
 
   backend(output) {
+    // Note: rptr is fractional, rounding would cause overtones
     const backFact = this.backFact
-    const olaBuf   = this.stretch.olaBuf
-    const olaWrite = this.stretch.olaWrite
-    const olaLen   = this.stretch.olaLen
+    const strBuf   = this.stretch.output
+    const needed   = backFact * _BLOCK_
 
-    const needed = backFact * _BLOCK_
-    let avail    = olaWrite - this.olaRead
-    if (avail < 0) avail += olaLen
-    if (avail <= needed) return output.fill(0)
+    if (strBuf.fill <= needed) return output.fill(0)
 
-    let readPos = this.olaRead
+    let readPos = this.rptr
     for (let s = 0; s < _BLOCK_; s++) {
       const pos = readPos + backFact * s
-      output[s] = this.resampOut.linear(olaBuf,   pos)
+      output[s] = this.resampOut.cubic(strBuf.buf, pos)
     }
 
-    this.olaRead += needed
-    if (olaLen <= this.olaRead) this.olaRead -= olaLen
+    this.rptr += needed
+    if (strBuf.size <= this.rptr) this.rptr -= strBuf.size
+
+    const bytes = (this.rptr - strBuf.rptr + strBuf.size) & strBuf.mask
+    strBuf.consume(bytes)
   }
 
 
