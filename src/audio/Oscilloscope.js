@@ -118,7 +118,7 @@ export default class Oscilloscope {
         scale: {
           scale:   'log',
           min:     0,
-          max:     100,
+          max:     100000,
           default: 1,
         },
         sum: {

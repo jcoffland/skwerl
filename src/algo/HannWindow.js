@@ -1,7 +1,7 @@
 // Natural Hann window: applied to buf[0, size), no shifting. For algorithms
 // (e.g. IPL phase vocoder) that don't need a special phase convention.
 
-export default class NaturalWindow {
+export default class HannWindow {
   constructor(size) {
     this.size   = size
     this.winLen = size

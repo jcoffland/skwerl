@@ -1,4 +1,5 @@
-import {fastSqrt} from './util.js'
+import {fastSqrt, fastSin, fastCos} from './util.js'
+import Random from './Random.js'
 
 
 /**
@@ -12,11 +13,12 @@ import {fastSqrt} from './util.js'
  * n-1 uses the centered tgrad at n-1 (computed from phases at n-2, n-1, n).
  */
 export default class PhaseVocoderDR {
-  constructor(size) {
+  constructor(size, seed = 1) {
     const bins      = (size >> 1) + 1
     this.size       = size
     this.bins       = bins
     this.tol        = 1e-6
+    this.rand       = new Random(seed)
 
     // Synthesis state
     this.cumPhase   = new Float32Array(bins) // synthesis phase at frame n-1
@@ -173,12 +175,15 @@ export default class PhaseVocoderDR {
     // Build I from frame n-1 magnitudes (the output frame).
     const inI      = this.inI
     const cumPhase = this.cumPhase
+    const rand     = this.rand
+    let   inICount = 0
     for (let i = 0; i < bins; i++) {
       if (magN1[i] > abstol) {
         inI[i] = 1
+        inICount++
       } else {
         inI[i] = 0
-        cumPhase[i] = Math.random() * 2 * Math.PI
+        cumPhase[i] = rand.angle()
       }
     }
 
@@ -195,8 +200,9 @@ export default class PhaseVocoderDR {
       if (inI[i]) this.heapPush(i)
 
     // Heap-driven flood fill. Key < bins → time prop. Key >= bins → freq.
+    // Quickbreak: exit as soon as all bins in I have been processed.
     const tgradN0 = this.tgradN0
-    while (this.heapSize > 0) {
+    while (this.heapSize > 0 && inICount > 0) {
       const key = this.heapPop()
 
       if (key < bins) {
@@ -204,6 +210,7 @@ export default class PhaseVocoderDR {
         if (inI[bin]) {
           cumPhase[bin] = cumPhase[bin] + 0.5 * (tgradN0[bin] + tgradN1[bin])
           inI[bin] = 0
+          inICount--
           this.heapPush(bin + bins)
         }
       } else {
@@ -211,11 +218,13 @@ export default class PhaseVocoderDR {
         if (bin + 1 < bins && inI[bin + 1]) {
           cumPhase[bin + 1] = cumPhase[bin] + 0.5 * (fgrad[bin] + fgrad[bin + 1])
           inI[bin + 1] = 0
+          inICount--
           this.heapPush(bin + 1 + bins)
         }
         if (bin > 0 && inI[bin - 1]) {
           cumPhase[bin - 1] = cumPhase[bin] - 0.5 * (fgrad[bin] + fgrad[bin - 1])
           inI[bin - 1] = 0
+          inICount--
           this.heapPush(bin - 1 + bins)
         }
       }
@@ -224,8 +233,8 @@ export default class PhaseVocoderDR {
     // Reconstruct output spectrum: magN1 (frame n-1 magnitudes) + cumPhase.
     for (let i = 0; i < bins; i++) {
       const m = magN1[i]
-      real[i] = m * Math.cos(cumPhase[i])
-      imag[i] = m * Math.sin(cumPhase[i])
+      real[i] = m * fastCos(cumPhase[i])
+      imag[i] = m * fastSin(cumPhase[i])
     }
   }
 }

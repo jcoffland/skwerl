@@ -20,12 +20,20 @@ export default class CircularBuffer {
 
 
   write(buf, count) {
+    let wptr = this.wptr
+
     for (let i = 0; i < count; i++) {
-      this.buf[this.wptr++] = buf[i]
-      this.wptr &= this.mask
+      this.buf[wptr++] = buf[i]
+      wptr &= this.mask
     }
 
-    this.fill = Math.min(this.size, this.fill + count)
+    this.advance(count)
+  }
+
+
+  advance(count) {
+    this.wptr = (this.wptr + count) & this.mask
+    return this.fill = Math.min(this.size, this.fill + count)
   }
 
 
@@ -35,7 +43,7 @@ export default class CircularBuffer {
       this.wptr &= this.mask
     }
 
-    this.fill = Math.min(this.size, this.fill + count)
+    this.advance(count)
   }
 
 
