@@ -40,9 +40,9 @@ export default class IPLVocoder {
 
     // Squared magnitude is sufficient for peak finding
     for (let i = 0; i < bins; i++) {
-      const re = real[i]
-      const im = imag[i]
-      mags[i] = re * re + im * im
+      const xReal = real[i]
+      const xImag = imag[i]
+      mags[i] = xReal * xReal + xImag * xImag
     }
 
     // Find spectral peaks (4-neighbor test)
@@ -82,7 +82,7 @@ export default class IPLVocoder {
     for (let i = 0; i < bins; i++) {
       // Advance to the nearest peak for this bin
       while (peakIdx < peakCount - 1 &&
-             Math.abs(i - peaks[peakIdx + 1]) < Math.abs(i - peaks[peakIdx])) {
+          Math.abs(i - peaks[peakIdx + 1]) < Math.abs(i - peaks[peakIdx])) {
         peakIdx++
         regionReady = false
       }
@@ -96,10 +96,10 @@ export default class IPLVocoder {
         const yReal = mag * fastCos(cumPhase[peak])
         const yImag = mag * fastSin(cumPhase[peak])
         const inv   = 1 / (xReal * xReal + xImag * xImag + 1e-20)
-        zReal = (yReal * xReal + yImag * xImag) * inv
-        zImag = (yImag * xReal - yReal * xImag) * inv
-        real[peak] = yReal
-        imag[peak] = yImag
+        zReal       = (yReal * xReal + yImag * xImag) * inv
+        zImag       = (yImag * xReal - yReal * xImag) * inv
+        real[peak]  = yReal
+        imag[peak]  = yImag
         regionReady = true
       }
 
@@ -107,8 +107,8 @@ export default class IPLVocoder {
 
       const xReal = real[i]
       const xImag = imag[i]
-      real[i] = zReal * xReal - zImag * xImag
-      imag[i] = zReal * xImag + zImag * xReal
+      real[i]     = zReal * xReal - zImag * xImag
+      imag[i]     = zReal * xImag + zImag * xReal
     }
   }
 }

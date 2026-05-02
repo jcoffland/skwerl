@@ -5,7 +5,7 @@ export default class STFTShift {
   constructor(ctx) {
     const size    = 8192
     const overlap = 16
-    const pv      = 'ipl'
+    const pv      = 'pvdr'
     const win     = 'zerophase'
 
     this.voices = new Array(ctx.voices.length)

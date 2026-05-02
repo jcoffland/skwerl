@@ -1,4 +1,4 @@
-import {fastSqrt, fastSin, fastCos} from './util.js'
+import {fastSqrt, fastSin, fastCos, makeVector} from './util.js'
 import Random  from './Random.js'
 import MinHeap from './MinHeap.js'
 
@@ -18,23 +18,18 @@ export default class PhaseVocoderDR {
     const bins      = (size >> 1) + 1
     this.size       = size
     this.bins       = bins
-    this.tol        = 1e-6
+    this.tolerance  = 1e-6
     this.rand       = new Random(seed)
 
     // Synthesis state
     this.cumPhase   = new Float32Array(bins) // synthesis phase at frame n-1
 
     // 3 frames of analysis state (rolling)
-    this.phaseN0    = new Float32Array(bins) // analysis phase at n-2
-    this.phaseN1    = new Float32Array(bins) // analysis phase at n-1
-    this.phaseN2    = new Float32Array(bins) // analysis phase at n
-    this.magN0      = new Float32Array(bins) // |X| at n-2
-    this.magN1      = new Float32Array(bins) // |X| at n-1
-    this.magN2      = new Float32Array(bins) // |X| at n
+    this.phase      = makeVector(3, bins)
+    this.mag        = makeVector(3, bins)
 
     // 2 frames of tgrad (rolling)
-    this.tgradN0    = new Float32Array(bins) // centered tgrad at n-2
-    this.tgradN1    = new Float32Array(bins) // centered tgrad at n-1
+    this.tgrad      = makeVector(2, bins)
 
     this.fgrad      = new Float32Array(bins) // fgrad at n-1
     this.inI        = new Uint8Array(bins)
@@ -43,9 +38,9 @@ export default class PhaseVocoderDR {
     // Key layout (matches reference): k ∈ [0, bins) → prev-frame (time-prop
     // source), k ∈ [bins, 2*bins) → cur-frame (freq-prop source).
     // priority[k] gives the magnitude at that (frame, bin) coordinate.
-    this.priority   = new Float32Array(2 * bins)
     const less = (a, b) => this.priority[b] < this.priority[a]
     this.heap       = new MinHeap(2 * bins, less)
+    this.priority   = new Float32Array(2 * bins)
 
     this.framesSeen = 0 // 0, 1: warmup. 2+: algorithm runs.
   }
@@ -53,14 +48,11 @@ export default class PhaseVocoderDR {
 
   reset() {
     this.cumPhase.fill(0)
-    this.phaseN0.fill(0)
-    this.phaseN1.fill(0)
-    this.phaseN2.fill(0)
-    this.magN0.fill(0)
-    this.magN1.fill(0)
-    this.magN2.fill(0)
-    this.tgradN0.fill(0)
-    this.tgradN1.fill(0)
+    for (let i = 0; i < 3; i++) {
+      this.phase[i].fill(0)
+      this.mag[i].fill(0)
+      if (i < 2) this.tgrad[i].fill(0)
+    }
     this.framesSeen = 0
   }
 
@@ -71,33 +63,21 @@ export default class PhaseVocoderDR {
     const stretch = hopS / hopA
 
     // Roll analysis-state buffers left: N0 <- N1, N1 <- N2, N2 <- new
-    const t0 = this.phaseN0
-    const t1 = this.phaseN1
-    const t2 = this.phaseN2
-    const m0 = this.magN0
-    const m1 = this.magN1
-    const m2 = this.magN2
-    this.phaseN0 = t1
-    this.phaseN1 = t2
-    this.phaseN2 = t0
-    this.magN0   = m1
-    this.magN1   = m2
-    this.magN2   = m0
+    const phaseN2 = this.phase[0]
+    const phaseN0 = this.phase[0] = this.phase[1]
+    const phaseN1 = this.phase[1] = this.phase[2]
+    this.phase[2] = phaseN2
+    const magN2   = this.mag[0]
+    const magN0   = this.mag[0]   = this.mag[1]
+    const magN1   = this.mag[1]   = this.mag[2]
+    this.mag[2]   = magN2
 
     // Roll tgrad buffers: N0 <- N1
-    const g0     = this.tgradN0
-    const g1     = this.tgradN1
-    this.tgradN0 = g1
-    this.tgradN1 = g0
+    const tgradN1 = this.tgrad[0]
+    const tgradN0 = this.tgrad[0] = this.tgrad[1]
+    this.tgrad[1] = tgradN1
 
-    // Read incoming spectrum into the new "n" slot
-    const phaseN0 = this.phaseN0
-    const phaseN1 = this.phaseN1
-    const phaseN2 = this.phaseN2
-    const magN0   = this.magN0
-    const magN1   = this.magN1
-    const magN2   = this.magN2
-
+    // Compute magnitudes and phases
     for (let i = 0; i < bins; i++) {
       magN2[i]   = fastSqrt(real[i] * real[i] + imag[i] * imag[i])
       phaseN2[i] = Math.atan2(imag[i], real[i])
@@ -111,7 +91,6 @@ export default class PhaseVocoderDR {
     // Note: the C reference at libpv/rtpghi.c uses subtraction here, which
     // appears to be a bug; the paper specifies a sum. Stationary signals
     // are unaffected by either, but non-stationary tgrad differs.
-    const tgradN1 = this.tgradN1
     for (let i = 0; i < bins; i++) {
       const expect = 2 * Math.PI * hopA * i / size
       let dB = phaseN1[i] - phaseN0[i] - expect
@@ -135,45 +114,41 @@ export default class PhaseVocoderDR {
     fgrad[0]        = phaseN1[0] * stretch
     fgrad[bins - 1] = phaseN1[bins - 1] * stretch
 
-    // Tolerance based on max of magN0 and magN1 (the two frames the heap
-    // priorities are taken from).
+    // Tolerance based on max of magN0 and magN1
     let maxMag = 0
     for (let i = 0; i < bins; i++) {
       if (maxMag < magN0[i]) maxMag = magN0[i]
       if (maxMag < magN1[i]) maxMag = magN1[i]
     }
-    const abstol = this.tol * maxMag
+    const abstol = this.tolerance * maxMag
 
-    // Build I from frame n-1 magnitudes (the output frame)
+    // Build I from frame n-1 magnitudes
     const inI      = this.inI
     const cumPhase = this.cumPhase
-    const rand     = this.rand
     let   inICount = 0
-    for (let i = 0; i < bins; i++) {
+    for (let i = 0; i < bins; i++)
       if (abstol < magN1[i]) {
         inI[i] = 1
         inICount++
 
       } else {
         inI[i]      = 0
-        cumPhase[i] = rand.angle()
+        cumPhase[i] = this.rand.angle()
       }
-    }
 
-    // Populate priority: keys [0, bins) → magN0 (prev), [bins, 2*bins) → magN1
+    // Populate priority
     for (let i = 0; i < bins; i++) {
       this.priority[i]        = magN0[i]
       this.priority[i + bins] = magN1[i]
     }
 
-    // Seed heap with prev-frame keys (time-prop sources). Keys < bins
+    // Seed heap with previous frame keys. keys < bins
     this.heap.clear()
     for (let i = 0; i < bins; i++)
       if (inI[i]) this.heap.push(i)
 
-    // Heap-driven flood fill. Key < bins → time prop. Key >= bins → freq
-    // Quickbreak: exit as soon as all bins in I have been processed
-    const tgradN0 = this.tgradN0
+    // Heap-driven flood fill. key < bins → time prop. bins <= key → freq
+    // Exit when all bins in I have been processed
     while (this.heap.fill && 0 < inICount) {
       const key = this.heap.pop()
 
@@ -207,11 +182,11 @@ export default class PhaseVocoderDR {
       }
     }
 
-    // Reconstruct output spectrum: magN1 (frame n-1 magnitudes) + cumPhase
+    // Reconstruct output spectrum
     for (let i = 0; i < bins; i++) {
-      const m = magN1[i]
-      real[i] = m * fastCos(cumPhase[i])
-      imag[i] = m * fastSin(cumPhase[i])
+      const mag = magN1[i]
+      real[i] = mag * fastCos(cumPhase[i])
+      imag[i] = mag * fastSin(cumPhase[i])
     }
   }
 }
