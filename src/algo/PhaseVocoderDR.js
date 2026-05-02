@@ -3,6 +3,9 @@ import Random  from './Random.js'
 import MinHeap from './MinHeap.js'
 
 
+const principalArg = x => x - 2 * Math.PI * Math.round(x / (2 * Math.PI))
+
+
 /**
  * Phase Vocoder Done Right (Průša & Holighaus, 2017)
  *
@@ -93,23 +96,18 @@ export default class PhaseVocoderDR {
     // are unaffected by either, but non-stationary tgrad differs.
     for (let i = 0; i < bins; i++) {
       const expect = 2 * Math.PI * hopA * i / size
-      let dB = phaseN1[i] - phaseN0[i] - expect
-      let dF = phaseN2[i] - phaseN1[i] - expect
-      dB -= Math.round(dB / (2 * Math.PI)) * 2 * Math.PI
-      dF -= Math.round(dF / (2 * Math.PI)) * 2 * Math.PI
-      tgradN1[i] = hopS * (0.5 * (dB + dF) + expect) / hopA
+      const dB     = principalArg(phaseN1[i] - phaseN0[i] - expect)
+      const dF     = principalArg(phaseN2[i] - phaseN1[i] - expect)
+      tgradN1[i]   = hopS * (0.5 * (dB + dF) + expect) / hopA
     }
 
-    // fgrad at n-1: matches reference. Interior bins use avg of forward
-    // and backward princargs. Boundaries use phase * stretch (matches
-    // reference; intent unclear but kept for fidelity).
+    // Interior bins use avg of forward and backward principalArgs
+    // Boundaries use phase * stretch
     const fgrad = this.fgrad
     for (let i = 1; i < bins - 1; i++) {
-      let dHi = phaseN1[i + 1] - phaseN1[i]
-      let dLo = phaseN1[i]     - phaseN1[i - 1]
-      dHi -= Math.round(dHi / (2 * Math.PI)) * 2 * Math.PI
-      dLo -= Math.round(dLo / (2 * Math.PI)) * 2 * Math.PI
-      fgrad[i] = (dHi + dLo) * 0.5 * stretch
+      const dHi = principalArg(phaseN1[i + 1] - phaseN1[i - 0])
+      const dLo = principalArg(phaseN1[i + 0] - phaseN1[i - 1])
+      fgrad[i]  = (dHi + dLo) * 0.5 * stretch
     }
     fgrad[0]        = phaseN1[0] * stretch
     fgrad[bins - 1] = phaseN1[bins - 1] * stretch
@@ -185,8 +183,8 @@ export default class PhaseVocoderDR {
     // Reconstruct output spectrum
     for (let i = 0; i < bins; i++) {
       const mag = magN1[i]
-      real[i] = mag * fastCos(cumPhase[i])
-      imag[i] = mag * fastSin(cumPhase[i])
+      real[i]   = mag * fastCos(cumPhase[i])
+      imag[i]   = mag * fastSin(cumPhase[i])
     }
   }
 }
