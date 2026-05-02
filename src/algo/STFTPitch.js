@@ -18,10 +18,9 @@ import {fastSqrt}      from './util.js'
  */
 export default class STFTPitch {
   constructor(size, overlap, vc, win, seed = 1) {
-    const hop      = size / overlap
     this.size      = size
-    this.hop       = hop
-    this.stretch   = new STFTStretch(size, overlap, vc, win, seed)
+    this.hop       = size / overlap
+    this.stretch   = new STFTStretch(size, vc, win, seed)
     this.resampIn  = new FastResample(size)
     this.resampOut = new FastResample(this.stretch.output.size)
     this.rawBuf    = new CircularBuffer(this.resampIn.size)
@@ -58,16 +57,16 @@ export default class STFTPitch {
       const factor    = Math.pow(2, pitch / 12)
       const frontFact = 1 < factor ? fastSqrt(factor) : 1
       const backFact  = factor / frontFact
+      const hopA      = Math.round(this.hop / frontFact)
       const hopS      = Math.round(this.hop * backFact)
-      const decHop    = Math.round(this.hop / frontFact)
 
-      this.anaBuf.copyWithin(0, decHop)
+      this.anaBuf.copyWithin(0, hopA)
       this.resample(this.rawBuf.buf, this.rawBuf.rptr, this.hop,
-        this.anaBuf, this.size - decHop, decHop)
+        this.anaBuf, this.size - hopA, hopA)
       this.rawBuf.consume(this.hop)
 
       this.backFact = backFact
-      this.stretch.start(this.anaBuf, decHop, hopS)
+      this.stretch.start(this.anaBuf, hopA, hopS)
     }
   }
 
@@ -96,7 +95,7 @@ export default class STFTPitch {
 
   process(input, output, pitch) {
     this.frontend(pitch, input)
-    this.stretch.step()
+    this.stretch.next()
     this.backend(output)
   }
 }

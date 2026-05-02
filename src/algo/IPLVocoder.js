@@ -29,9 +29,9 @@ export default class IPLVocoder {
   }
 
 
-  process(real, imag, decHop, hopS) {
+  process(real, imag, hopA, hopS) {
     const bins      = this.bins
-    const expect    = 2 * Math.PI * decHop / this.size
+    const expect    = 2 * Math.PI * hopA / this.size
     const mags      = this.mags
     const prevPhase = this.prevPhase
     const cumPhase  = this.cumPhase
