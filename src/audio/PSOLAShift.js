@@ -9,7 +9,7 @@ export default class PSOLAShift {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       this.voices[vo] = new Array(_CHS_)
       for (let ch = 0; ch < _CHS_; ch++)
-        this.voices[vo][ch] = new PSOLA(size, 4, 2048, 256)
+        this.voices[vo][ch] = new PSOLA(size, 2048, 256)
     }
   }
 
