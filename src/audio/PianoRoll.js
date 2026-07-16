@@ -25,9 +25,11 @@ export default class PianoRoll {
       resize:     {minX: 4, maxX: 24, minY: 3, maxY: 12},
 
       inputs: {
-        phase: {type: 'signal'},
-        start: {type: 'signal', min: 0, max: 1, default: 0},   // loop start
-        end:   {type: 'signal', min: 0, max: 1, default: 1},   // loop end
+        phase:     {type: 'signal'},
+        start:     {type: 'signal'},   // transport: rising edge = play from top
+        stop:      {type: 'signal'},   // transport: rising edge = halt
+        loopStart: {type: 'signal', min: 0, max: 1, default: 0},
+        loopEnd:   {type: 'signal', min: 0, max: 1, default: 1},
       },
 
       outputs: {
@@ -58,6 +60,9 @@ export default class PianoRoll {
     this.previewNote = -1
     this.previewReq  = -1
     this.previewVo   = 0
+    this.running     = true
+    this.startPrev   = 0
+    this.stopPrev    = 0
     this.playing     = new Array(this.maxVoices).fill(false)
     this.hold        = Array.from({length: this.maxVoices},
       () => ({freq: 0, note: 0, vel: 0}))
@@ -164,38 +169,54 @@ export default class PianoRoll {
 
     const phase   = inputs.phase
     const ext     = phase.connected
-    const start   = inputs.start
-    const end     = inputs.end
+    const loopA   = inputs.loopStart
+    const loopB   = inputs.loopEnd
+    const trigS   = inputs.start
+    const trigP   = inputs.stop
     const playing = this.playing
     playing.fill(false)
 
     for (let s = 0; s < _BLOCK_; s++) {
-      // Loop range [lo, hi) in beats, driven by the start/end inputs
-      const lo   = clamp01(start[0][s]) * len
-      const hi   = clamp01(end[0][s]) * len
+      // Loop range [lo, hi) in beats, from the loopStart/loopEnd inputs
+      const lo   = clamp01(loopA[0][s]) * len
+      const hi   = clamp01(loopB[0][s]) * len
       const span = hi - lo
 
-      if (ext) this.pos = lo + (((phase[0][s] % 1) + 1) % 1) * Math.max(0, span)
-      else if (span <= 0) this.pos = lo
-      else {
-        this.pos += ctx.bps[s]
-        if (this.pos < lo) this.pos = lo
-        else while (hi <= this.pos) this.pos -= span
+      // Transport triggers (rising edge): start plays from top, stop halts
+      const sVal = trigS[0][s]
+      const pVal = trigP[0][s]
+      if (this.startPrev <= 0 && 0 < sVal) {
+        this.running = true
+        this.pos     = lo
+      }
+      if (this.stopPrev <= 0 && 0 < pVal) this.running = false
+      this.startPrev = sVal
+      this.stopPrev  = pVal
+
+      // Advance the playhead only while running
+      if (this.running) {
+        if (ext) this.pos = lo + (((phase[0][s] % 1) + 1) % 1) * Math.max(0, span)
+        else if (span <= 0) this.pos = lo
+        else {
+          this.pos += ctx.bps[s]
+          if (this.pos < lo) this.pos = lo
+          else while (hi <= this.pos) this.pos -= span
+        }
       }
 
       for (let v = 0; v < nv; v++) {
         const slot = this.slots[v]
-        const ev   = slot ? this.activeAt(slot, this.pos) : null
+        const on   = this.running && slot ? this.activeAt(slot, this.pos) : null
         const hold = this.hold[v]
 
-        if (ev) {
-          hold.freq  = ev.freq
-          hold.note  = ev.note
-          hold.vel   = ev.vel
+        if (on) {
+          hold.freq  = on.freq
+          hold.note  = on.note
+          hold.vel   = on.vel
           playing[v] = true
         }
 
-        gate[v][s] = ev ? 1 : 0
+        gate[v][s] = on ? 1 : 0
         freq[v][s] = hold.freq
         note[v][s] = hold.note
         vel[v][s]  = hold.vel

@@ -1,5 +1,7 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas   from './Canvas.js'
+import MsgType  from '../engine/MsgType.js'
+import MIDIFile from '../algo/MIDIFile.js'
 
 const KEYW    = 44                          // key column width (px)
 const EDGE    = 6                           // resize-handle width (px)
@@ -31,6 +33,7 @@ export default {
       snap:      0.25,                       // grid, in beats
       selected:  new Set(),
       drag:      null,
+      importData: null,
     }
   },
 
@@ -43,8 +46,14 @@ export default {
 
 
     notesPath() {return ['data', 'patterns', this.comp.data.pattern, 'notes']},
-    loopStart() {return this.comp.inputs.start?.value ?? 0},
-    loopEnd()   {return this.comp.inputs.end?.value ?? 1},
+    loopStart() {return this.comp.inputs.loopStart?.value ?? 0},
+    loopEnd()   {return this.comp.inputs.loopEnd?.value ?? 1},
+
+
+    bankLabel() {
+      const d = this.comp.data
+      return `${d.pattern + 1}/${d.patterns.length}`
+    },
   },
 
 
@@ -157,9 +166,9 @@ export default {
       if (y < RULER) {                       // loop-marker handles
         const L = this.pattern.len || 1
         if (Math.abs(x - this.beatToX(this.loopEnd * L)) <= EDGE)
-          return this.startMarker('end')
+          return this.startMarker('loopEnd')
         if (Math.abs(x - this.beatToX(this.loopStart * L)) <= EDGE)
-          return this.startMarker('start')
+          return this.startMarker('loopStart')
       }
 
       const hit = this.hitTest(x, y)
@@ -214,7 +223,7 @@ export default {
       if (d.mode == 'marker') {
         const L = this.pattern.len || 1
         let frac = clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0, L) / L
-        if (d.port == 'start') frac = Math.min(frac, this.loopEnd)
+        if (d.port == 'loopStart') frac = Math.min(frac, this.loopEnd)
         else frac = Math.max(frac, this.loopStart)
         d.frac = frac
         this.draw()
@@ -264,7 +273,7 @@ export default {
       }
 
       if (d.mode == 'marker') {
-        const cur = d.port == 'start' ? this.loopStart : this.loopEnd
+        const cur = d.port == 'loopStart' ? this.loopStart : this.loopEnd
         if (d.frac != cur)
           this.$root.command('set-value', {id: this.compID, port: d.port,
             key: 'value', start: cur, end: d.frac})
@@ -414,12 +423,149 @@ export default {
     clearGridSelection() {this.$root.$refs.grid?.clearSelection?.()},
 
 
+    noop() {},
     sendPreview(note) {this.$root.engine.previewNote(this.compID, note)},
+
+
+    // Transport: pulse the start/stop trigger inputs (also patchable)
+    pulse(port) {
+      const idx = this.comp.inputs[port]?._index
+      if (idx != undefined) this.$root.engine.sendMsg(MsgType.PULSE, idx, 1)
+    },
+
+
+    setBank(i) {
+      const d = this.comp.data
+      i = clamp(i, 0, d.patterns.length - 1)
+      if (i == d.pattern) return
+      this.edit([['set', ['data', 'pattern'], i]],
+        [['set', ['data', 'pattern'], d.pattern]], 'switch bank')
+      this.selected = new Set()
+    },
+
+
+    addBank() {
+      const d = this.comp.data
+      const i = d.patterns.length
+      this.edit(
+        [['ins', ['data', 'patterns', i], {len: this.pattern.len, notes: []}],
+          ['set', ['data', 'pattern'], i]],
+        [['set', ['data', 'pattern'], d.pattern],
+          ['del', ['data', 'patterns', i]]], 'add bank')
+      this.selected = new Set()
+    },
+
+
+    dupBank() {
+      const d   = this.comp.data
+      const i   = d.patterns.length
+      const src = d.patterns[d.pattern]
+      const copy = {len: src.len, notes: src.notes.map(n => ({...n}))}
+      this.edit(
+        [['ins', ['data', 'patterns', i], copy], ['set', ['data', 'pattern'], i]],
+        [['set', ['data', 'pattern'], d.pattern],
+          ['del', ['data', 'patterns', i]]], 'duplicate bank')
+      this.selected = new Set()
+    },
+
+
+    delBank() {
+      const d = this.comp.data
+      if (d.patterns.length <= 1) return
+      const i       = d.pattern
+      const removed = d.patterns[i]
+      const active  = Math.min(i, d.patterns.length - 2)
+      this.edit(
+        [['del', ['data', 'patterns', i]], ['set', ['data', 'pattern'], active]],
+        [['ins', ['data', 'patterns', i], removed],
+          ['set', ['data', 'pattern'], i]], 'delete bank')
+      this.selected = new Set()
+    },
+
+
+    onSave() {
+      const bytes = MIDIFile.write(this.comp.data.patterns)
+      const url   = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}))
+      const a     = document.createElement('a')
+      a.href      = url
+      a.download  = (this.comp.name || 'piano-roll') + '.mid'
+      a.click()
+      URL.revokeObjectURL(url)
+    },
+
+
+    onLoad() {
+      const inp  = document.createElement('input')
+      inp.type   = 'file'
+      inp.accept = '.mid,.midi'
+      inp.onchange = () => {
+        const file = inp.files[0]
+        if (!file) return
+        file.arrayBuffer().then(buf => {
+          try {this.importData = MIDIFile.parse(buf)}
+          catch (e) {return console.log('MIDI parse failed', e)}
+          if (this.importData.tracks.length) this.$refs.importDlg.showModal()
+        })
+      }
+      inp.click()
+    },
+
+
+    closeImport() {
+      this.$refs.importDlg.close()
+      this.importData = null
+    },
+
+
+    importLen(notes) {
+      let m = 0
+      for (const n of notes) m = Math.max(m, n.t + n.dur)
+      return Math.max(4, Math.ceil(m / 4) * 4)   // round up to a bar
+    },
+
+
+    applyImport(mode) {
+      const tracks = this.importData?.tracks || []
+      this.$refs.importDlg.close()
+      this.importData = null
+      if (!tracks.length) return
+
+      const d    = this.comp.data
+      const path = ['data', 'patterns']
+
+      if (mode == 'replace') {
+        const notes = tracks.flatMap(t => t.notes)
+        const i     = d.pattern
+        this.edit([['set', [...path, i], {len: this.importLen(notes), notes}]],
+          [['set', [...path, i], d.patterns[i]]], 'import MIDI')
+
+      } else if (mode == 'merge') {
+        const notes = tracks.flatMap(t => t.notes)
+        const i     = d.patterns.length
+        this.edit(
+          [['ins', [...path, i], {len: this.importLen(notes), notes}],
+            ['set', ['data', 'pattern'], i]],
+          [['set', ['data', 'pattern'], d.pattern], ['del', [...path, i]]],
+          'import MIDI')
+
+      } else {                               // one bank per track
+        const base  = d.patterns.length
+        const patch = tracks.map((t, k) => ['ins', [...path, base + k],
+          {len: this.importLen(t.notes), notes: t.notes}])
+        patch.push(['set', ['data', 'pattern'], base])
+        const inv = [['set', ['data', 'pattern'], d.pattern]]
+        for (let k = tracks.length - 1; 0 <= k; k--)
+          inv.push(['del', [...path, base + k]])
+        this.edit(patch, inv, 'import MIDI')
+      }
+
+      this.selected = new Set()
+    },
 
 
     startMarker(port) {
       this.drag = {mode: 'marker', port,
-        frac: port == 'start' ? this.loopStart : this.loopEnd}
+        frac: port == 'loopStart' ? this.loopStart : this.loopEnd}
       this.$el.style.cursor = 'ew-resize'
       this.draw()
     },
@@ -428,7 +574,7 @@ export default {
     markerVal(port) {
       if (this.drag?.mode == 'marker' && this.drag.port == port)
         return this.drag.frac
-      return port == 'start' ? this.loopStart : this.loopEnd
+      return port == 'loopStart' ? this.loopStart : this.loopEnd
     },
 
 
@@ -575,8 +721,8 @@ export default {
       }
 
       // Loop markers (draggable + modulatable via the start/end inputs)
-      this.drawMarker(ctx, w, h, this.markerVal('start') * pat.len, '#2ecc71')
-      this.drawMarker(ctx, w, h, this.markerVal('end') * pat.len, '#e74c3c')
+      this.drawMarker(ctx, w, h, this.markerVal('loopStart') * pat.len, '#2ecc71')
+      this.drawMarker(ctx, w, h, this.markerVal('loopEnd') * pat.len, '#e74c3c')
 
       // Notes
       for (let i = 0; i < pat.notes.length; i++) this.drawNote(ctx, w, rowH,
@@ -694,37 +840,114 @@ export default {
   @contextmenu="onContextMenu",
   @keydown="onKeyDown"
 )
+  .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
+    button(@click="pulse('start')", title="Start") ▶
+    button(@click="pulse('stop')", title="Stop") ■
+    span.pr-sep
+    button(@click="setBank(comp.data.pattern - 1)", title="Previous bank") ‹
+    span.pr-bank {{bankLabel}}
+    button(@click="setBank(comp.data.pattern + 1)", title="Next bank") ›
+    button(@click="addBank", title="Add bank") +
+    button(@click="dupBank", title="Duplicate bank") ⧉
+    button(@click="delBank", title="Delete bank") ✕
+    span.pr-sep
+    button(@click="onLoad", title="Import MIDI file") Load
+    button(@click="onSave", title="Export MIDI file") Save
+    button(@click="fitToNotes", title="Fit view") Fit
   canvas(ref="canvas")
-  button.pr-fit(@pointerdown.stop.prevent="fitToNotes") Fit
+  dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
+    @pointerdown.stop="noop")
+    .pr-import-body
+      p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
+      button(@click="applyImport('bank')") One bank per track
+      button(@click="applyImport('merge')") One new merged bank
+      button(@click="applyImport('replace')") Replace current bank
+      button.pr-cancel(@click="closeImport") Cancel
 </template>
 
 
 <style lang="stylus">
 .piano-roll
   display flex
+  flex-direction column
   flex 1
   min-height 0
   overflow hidden
   background #1e1e1e
   outline none
   touch-action none
-  position relative
 
-  .pr-fit
-    position absolute
-    top 3px
-    right 3px
-    z-index 2
-    font-size 9px
-    padding 2px 6px
-    color #ccc
-    background #333
-    border 1px solid #555
-    border-radius 3px
-    cursor pointer
+  .pr-toolbar
+    display flex
+    align-items center
+    gap 2px
+    height 18px
+    padding 0 4px
+    background #262626
+    border-bottom 1px solid #111
 
-    &:hover
+    button
+      font-size 10px
+      line-height 1
+      padding 1px 5px
+      color #ccc
+      background #333
+      border 1px solid #555
+      border-radius 3px
+      cursor pointer
+
+      &:hover
+        background #444
+
+    .pr-bank
+      font-size 10px
+      color #ccc
+      min-width 30px
+      text-align center
+
+    .pr-sep
+      width 1px
+      height 12px
+      margin 0 3px
       background #444
+
+  .pr-import
+    padding 0
+    color #e0e0e0
+    background #2e2e2e
+    border 1px solid #3a3a3a
+    border-radius 6px
+
+    &::backdrop
+      background rgba(0, 0, 0, 0.4)
+
+    .pr-import-body
+      display flex
+      flex-direction column
+      gap 6px
+      padding 16px
+      min-width 200px
+
+      p
+        margin 0 0 4px 0
+        font-size 12px
+
+      button
+        font-size 12px
+        padding 6px 10px
+        text-align left
+        color #e0e0e0
+        background #3a3a3a
+        border none
+        border-radius 4px
+        cursor pointer
+
+        &:hover
+          background #4a4a4a
+
+      .pr-cancel
+        text-align center
+        margin-top 4px
 
   canvas
     flex 1
