@@ -31,6 +31,7 @@ export default class ComponentGraph {
   onAddConnection(con) {}
   onDelConnection(oldCon) {}
   onSetValue(id, port, key, newVal, oldVal) {}
+  onEdit(id, patch, inverse, desc) {}
 
 
   reset() {
@@ -160,6 +161,17 @@ export default class ComponentGraph {
   }
 
 
+  // Base does not apply the patch; each subclass applies it once to the
+  // config it owns (see onEdit) since patch ops are not idempotent.
+  applyEdit(data) {
+    const {id, patch, inverse} = data
+    if (!this.graph.components[id]) throw `Component ${id} not found`
+
+    this.onEdit(id, patch, inverse, data.desc)
+    this.onCommand('edit', data)
+  }
+
+
   command(cmd, data) {
     switch (cmd) {
     case 'reset':       this.reset();              break
@@ -171,6 +183,7 @@ export default class ComponentGraph {
     case 'add-con':     this.addConnection(data);  break
     case 'del-con':     this.delConnection(data);  break
     case 'set-value':   this.setValue(data);       break
+    case 'edit':        this.applyEdit(data);      break
     default:            this.onCommand(cmd, data); break
     }
   }

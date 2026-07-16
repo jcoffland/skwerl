@@ -83,6 +83,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
     case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
+    case 'comp-note': return this.graph.note(data.id, data.note)
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
       return this.graph.command(data.cmd, data.data)

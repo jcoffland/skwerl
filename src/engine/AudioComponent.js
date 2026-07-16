@@ -1,6 +1,7 @@
 import ComponentRegistry from './ComponentRegistry.js'
 import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
+import Patch             from './Patch.js'
 
 
 const defaultPortColor = type => {
@@ -109,6 +110,10 @@ class AudioComponent {
       const cb = ctx => this.comp.update(this.config, ctx)
       this.updaters.set('_', new Updater(cb))
     }
+
+    // Restore persistent data subtree, then build initial derived state
+    if (config.data != undefined) this.config.data = config.data
+    this.comp.onEdit?.(this.config)
   }
 
 
@@ -258,6 +263,15 @@ class AudioComponent {
     if (port == undefined) this.config[key] = value
     else this.config.inputs[port][key] = value
   }
+
+
+  onEdit(patch) {
+    Patch.apply(this.config, patch)
+    this.comp.onEdit?.(this.config)
+  }
+
+
+  onNote(v) {this.comp.onNote?.(v)}
 
 
   connect(port, con) {

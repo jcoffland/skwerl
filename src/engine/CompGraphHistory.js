@@ -1,5 +1,6 @@
 import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
+import Patch          from './Patch.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
 
@@ -122,6 +123,13 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
+  onEdit(id, patch, inverse, desc) {
+    Patch.apply(this.graph.components[id], patch)
+    desc = desc || `edit ${id}`
+    this._push('edit', {id, patch: inverse, inverse: patch, desc}, desc)
+  }
+
+
   _do(cb, stack) {
     if (!stack.length) return
 
@@ -172,6 +180,7 @@ export default class CompGraphHistory extends ComponentGraph {
     case 'add-con':     return `${undo ? 'delete' : 'add'} ${desc}`
     case 'del-con':     return `${undo ? 'add' : 'delete'} ${desc}`
     case 'set-value':   return `set ${desc}`
+    case 'edit':        return desc
     case 'begin-block': return data
     }
   }

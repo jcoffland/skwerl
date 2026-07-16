@@ -16,6 +16,7 @@ import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
 import Ratio            from '../ui/Ratio.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
+import PianoRoll        from '../ui/PianoRoll.vue'
 import Missing          from '../ui/Missing.vue'
 
 
@@ -26,7 +27,7 @@ export default {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
-    Goniometer, Envelope, Ratio, Missing
+    Goniometer, Envelope, Ratio, PianoRoll, Missing
   },
 
 
@@ -59,6 +60,7 @@ export default {
         envelope:   'Envelope',
         ratio:      'Ratio',
         value:      'ValueDisplay',
+        pianoroll:  'PianoRoll',
       }
     }
   },

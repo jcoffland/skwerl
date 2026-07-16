@@ -124,9 +124,13 @@ export default class ADSREnvelope {
         const sustain = Math.max(0, Math.min(1, inputs.sustain[vo][i]))
         const release = Math.max(1e-9, inputs.release[vo][i])
         const gate    = inputs.gate[vo][i]
+        let startRelease
 
-        if (0 < gate && state.lastGate <= 0)      state.stage = ATTACK
-        else if (gate <= 0 && 0 < state.lastGate) state.stage = RELEASE
+        if (0 < gate && state.lastGate <= 0) state.stage = ATTACK
+        else if (gate <= 0 && 0 < state.lastGate) {
+          state.stage    = RELEASE
+          state.startRel = state.level
+        }
         state.lastGate = gate
 
         switch (state.stage) {
@@ -149,7 +153,7 @@ export default class ADSREnvelope {
         case SUSTAIN: state.level = sustain; break
 
         case RELEASE:
-          state.level -= sustain / (release * ctx.rate)
+          state.level -= state.startRel / (release * ctx.rate)
 
           if (state.level < 0.0001) {
             state.level = 0

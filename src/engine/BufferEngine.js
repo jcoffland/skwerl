@@ -13,7 +13,8 @@ export default class BufferEngine {
   // startNodes: iterable of component objects to begin DFS from
   // components: Map<id, comp>
   process(startNodes, components, ctx) {
-    const visited = new Set()
+    const visited   = new Set()
+    this.components = components
 
     const visit = comp => {
       if (visited.has(comp.id)) return
@@ -67,6 +68,14 @@ export default class BufferEngine {
     const ins  = comp.inputs
     const outs = comp.outputs
 
+    // Scope processing to this component's voice domain
+    const pool    = comp.pool || ctx.pool
+    this.voices   = pool.voices
+    ctx.voices    = pool.voices
+    ctx.voicesOut = pool.voicesOut
+    ctx.lastVoice = pool.lastVoice
+    ctx.nVoices   = pool.nVoices
+
     if (comp.disabled)
       for (let [port, buf] of Object.entries(outs)) {
         const cfg = comp.config.outputs[port]
@@ -85,8 +94,11 @@ export default class BufferEngine {
 
       if (dstCfg.type == 'enum') dst = {}
 
+      const srcComp = con && this.components.get(con.srcID)
+      const srcMono = srcComp && srcComp.pool !== pool
+
       dst.connected = con != null
-      this._acc(dst, dstCfg, src, srcCfg?.type)
+      this._acc(dst, dstCfg, src, srcCfg?.type, srcMono)
 
       if (dstCfg.type == 'enum') ins[port] = dst.value
 
@@ -100,6 +112,7 @@ export default class BufferEngine {
     }
 
     if (!comp.disabled) comp.process(ins, outs, ctx)
+    pool.lastVoice = ctx.lastVoice
 
     if (ctx.debug)
       for (const [port, buf] of Object.entries(outs)) {
@@ -129,13 +142,13 @@ export default class BufferEngine {
   }
 
 
-  _acc(dst, cfg, src, srcType) {
+  _acc(dst, cfg, src, srcType, srcMono) {
     if (!src) return this._fill(dst, cfg)
 
     if      (cfg.type == 'enum')   this._accEnum  (dst, src, srcType, cfg)
-    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType)
-    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg)
-    else                           this._accScalar(dst, src, srcType, cfg)
+    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType, srcMono)
+    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg, srcMono)
+    else                           this._accScalar(dst, src, srcType, cfg, srcMono)
   }
 
 
@@ -153,14 +166,15 @@ export default class BufferEngine {
   }
 
 
-  _accAudio(dst, src, srcType) {
+  _accAudio(dst, src, srcType, srcMono) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
+      const sv = srcMono ? 0 : vo
 
       for (let ch = 0; ch < _CHS_; ch++)
-        if      (srcType == 'scalar') dst[vo][ch].fill(src[vo])
-        else if (srcType == 'signal') dst[vo][ch].set(src[vo])
-        else                          dst[vo][ch].set(src[vo][ch])
+        if      (srcType == 'scalar') dst[vo][ch].fill(src[sv])
+        else if (srcType == 'signal') dst[vo][ch].set(src[sv])
+        else                          dst[vo][ch].set(src[sv][ch])
     }
   }
 
@@ -196,14 +210,15 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, cfg) {
+  _accSignal(dst, src, srcType, cfg, srcMono) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
+      const sv = srcMono ? 0 : vo
 
-      if (srcType == 'scalar') dst[vo].fill(this._scale(src[vo], cfg))
+      if (srcType == 'scalar') dst[vo].fill(this._scale(src[sv], cfg))
       else
         for (let i = 0; i < _BLOCK_; i++) {
-          let x = (srcType == 'audio' ? src[vo][0][i] : src[vo][i])
+          let x = (srcType == 'audio' ? src[sv][0][i] : src[sv][i])
           dst[vo][i] = this._scale(x, cfg)
         }
     }
@@ -218,14 +233,15 @@ export default class BufferEngine {
   }
 
 
-  _accScalar(dst, src, srcType, cfg) {
+  _accScalar(dst, src, srcType, cfg, srcMono) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
+      const sv = srcMono ? 0 : vo
 
       let x
-      if      (srcType == 'audio')  x = src[vo][0][0]
-      else if (srcType == 'signal') x = src[vo][0]
-      else                          x = src[vo]
+      if      (srcType == 'audio')  x = src[sv][0][0]
+      else if (srcType == 'signal') x = src[sv][0]
+      else                          x = src[sv]
       dst[vo] = this._scale(x, cfg)
     }
 
