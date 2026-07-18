@@ -14,7 +14,7 @@ export default class NoteGate {
       height:   1,
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-        match: {type: 'scalar', default: 48, min: 0, max: 127, step: 1},
+        match: {type: 'scalar', default: 60, min: 0, max: 127, step: 1},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       ui: [

@@ -113,7 +113,11 @@ export default {
 
 
   mounted() {
-    this.ro = new ResizeObserver(() => this.draw())
+    this._fitPending = true                  // fit to notes on first sized draw
+    this.ro = new ResizeObserver(() => {     // keep the view in-range on resize
+      this.topNote = this.clampTop(this.topNote)
+      this.draw()
+    })
     this.ro.observe(this.$refs.canvas)
 
     // Non-passive so preventDefault() blocks page scroll / browser zoom
@@ -149,7 +153,7 @@ export default {
     beatToX(b)  {return KEYW + (b - this.scrollX) * this.pxPerBeat},
     noteToY(n)  {return (this.topNote - n) * this.rowH},
     xToBeat(x)  {return this.scrollX + (x - KEYW) / this.pxPerBeat},
-    yToNote(y)  {return this.topNote - Math.floor(y / this.rowH)},
+    yToNote(y)  {return Math.ceil(this.topNote - y / this.rowH)},
     // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
     // (pan/zoom), so the displayed rect differs from the drawing buffer.
     px(e) {
@@ -250,8 +254,8 @@ export default {
         this.selected.clear()
         const t = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.floor))
         this.drag = {mode: 'create',
-          note: {t, note: this.snapPitch(this.yToNote(y)), dur: this.snap,
-            vel: 0.8}}
+          note: {t, note: clamp(this.snapPitch(this.yToNote(y)), 0, 127),
+            dur: this.snap, vel: 0.8}}
         this.sendPreview(this.drag.note.note)   // audition while drawing
       }
 
@@ -1028,11 +1032,13 @@ export default {
         const f = Math.exp(-e.deltaY * 0.002)
         this.pxPerBeat = clamp(this.pxPerBeat * f, 8, 200)
         this.rowH      = clamp(this.rowH * f, 6, 32)
+        this.topNote   = this.clampTop(this.topNote)
 
       } else if (e.shiftKey)
         this.scrollX = Math.max(0, this.scrollX + e.deltaY / this.pxPerBeat)
 
-      else this.topNote = clamp(this.topNote - Math.sign(e.deltaY) * 2, 11, 127)
+      else this.topNote =
+        this.clampTop(Math.round(this.topNote - Math.sign(e.deltaY) * 2))
     },
 
 
@@ -1051,6 +1057,18 @@ export default {
       }
 
       return {t, note, dur, sel}
+    },
+
+
+    // Clamp the top-edge note so the visible window stays within MIDI 0-127
+    clampTop(top) {
+      const el   = this.$refs.canvas
+      const h    = el ? el.clientHeight : 0
+      const gh   = this.lane ? h - LANEH : h
+      // Lowest top-edge note that keeps C-1 (note 0) flush with the bottom;
+      // fractional, so the bottom row lands exactly (no partial strip)
+      const min = gh / this.rowH - 1
+      return clamp(top, Math.min(127, min), 127)
     },
 
 
@@ -1076,7 +1094,7 @@ export default {
       this.pxPerBeat = clamp((c.width - KEYW) / (beats * 1.1), 8, 200)
       this.rowH      = clamp((c.height - 8) / (semis + 4), 6, 32)
       this.scrollX   = Math.max(0, minB - 0.5)
-      this.topNote   = Math.min(127, maxN + 2)
+      this.topNote   = this.clampTop(maxN + 2)
     },
 
 
@@ -1103,6 +1121,11 @@ export default {
       if (!w || !h) return
       if (el.width  != w) el.width  = w
       if (el.height != h) el.height = h
+
+      if (this._fitPending) {                // one-time fit once the canvas sizes
+        this._fitPending = false
+        if (this.pattern.notes.length) return this.fitToNotes()
+      }
 
       let s = this.scene
       if (!s) s = this.scene = document.createElement('canvas')
@@ -1147,15 +1170,13 @@ export default {
       const ppb  = this.pxPerBeat
       const pat  = this.pattern
       const gh   = this.lane ? h - LANEH : h   // grid height above the lane
-      const rows = Math.ceil(gh / rowH) + 1
-
       ctx.fillStyle = '#1e1e1e'
       ctx.fillRect(0, 0, w, h)
 
-      // Pitch rows
-      for (let i = 0; i < rows; i++) {
-        const n = this.topNote - i
+      // Pitch rows, top-down from the topmost visible note to C-1
+      for (let n = Math.ceil(this.topNote); 0 <= n; n--) {
         const y = this.noteToY(n)
+        if (gh <= y) break
         ctx.fillStyle = isBlack(n) ? '#232323' : '#2a2a2a'
         ctx.fillRect(KEYW, y, w - KEYW, rowH)
         ctx.strokeStyle = n % 12 == 0 ? '#111' : '#191919'
@@ -1221,7 +1242,7 @@ export default {
         ctx.strokeRect(rx, ry, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0))
       }
 
-      this.drawKeys(ctx, gh, rows)
+      this.drawKeys(ctx, gh)
       if (this.lane) this.drawLane(ctx, w, h)
     },
 
@@ -1252,7 +1273,7 @@ export default {
     },
 
 
-    drawKeys(ctx, h, rows) {
+    drawKeys(ctx, h) {
       const rowH  = this.rowH
       const scale = this.scaleSet
 
@@ -1260,9 +1281,9 @@ export default {
       ctx.fillRect(0, 0, KEYW, h)
       ctx.textBaseline = 'middle'
 
-      for (let i = 0; i < rows; i++) {
-        const n = this.topNote - i
+      for (let n = Math.ceil(this.topNote); 0 <= n; n--) {
         const y = this.noteToY(n)
+        if (h <= y) break
         ctx.fillStyle = isBlack(n) ? '#1a1a1a' : '#e6e6e6'
         ctx.fillRect(0, y + 0.5, KEYW - 1, rowH - 1)
 
