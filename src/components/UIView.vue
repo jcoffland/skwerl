@@ -44,6 +44,7 @@ export default {
     return {
       uis: {
         port:       'Port',
+        group:      'Port',
         sigplot:    'SignalPlot',
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
@@ -75,6 +76,7 @@ export default {
 
 
     config() {
+      if (this.ui.ui == 'group') return {type: 'signal', color: this.ui.color}
       if (this.ui.state)  return this.comp.state[this.port]
       if (this.ui.input)  return this.comp.inputs[this.port]
       if (this.ui.output) return this.comp.outputs[this.port]

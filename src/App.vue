@@ -102,7 +102,7 @@ export default {
       case 'reset': case 'load': break
 
       default:
-        if (!this._graph._inLoad) {
+        if (!this._graph._inLoad && !this._graph._transient) {
           this.undoState = this._graph.undoState
           this.modified = true
           this.storeProject()

@@ -8,10 +8,13 @@ export default class MIDIIn {
       outputs: {
         gate: {type: 'signal'},
         freq: {type: 'signal'},
-        note: {type: 'signal'},
+        key:  {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [{ui: 'icon', name: 'midi'}],
+      ui: [
+        {ui: 'icon', name: 'midi'},
+        {ui: 'group', output: 'note', ports: ['gate', 'freq', 'key', 'vel']},
+      ],
     }
   }
 
@@ -22,7 +25,7 @@ export default class MIDIIn {
 
       outputs.gate[vo].set(voice.gate)
       outputs.freq[vo].set(voice.freq)
-      outputs.note[vo].set(voice.note)
+      outputs.key[vo].set(voice.note)
       outputs.vel[vo].set(voice.vel)
     }
   }

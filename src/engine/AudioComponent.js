@@ -137,6 +137,17 @@ class AudioComponent {
       if (ui.input) inputUI.set(ui.input, ui)
       else if (ui.output) outputUI.set(ui.output, ui)
 
+    // Port groups: a `ui:'group'` entry shows several ports as one dot and one
+    // wire.  Members get no dot of their own; the group takes the slot of its
+    // first member.
+    const memberGroup = new Map()
+    for (const ui of config.ui)
+      if (ui.ui == 'group') {
+        ui.color ??= '#c084fc'
+        for (const p of ui.ports)
+          memberGroup.set((ui.output ? 'out:' : 'in:') + p, ui)
+      }
+
     // Normalize inputs
     let index = 0
     const normPortUI = (name, ui, type, input) => {
@@ -145,6 +156,14 @@ class AudioComponent {
         if (ui) Object.assign(ui, {...defUI, ...ui})
         else config.ui.push(defUI)
       }
+    }
+
+    const placeGroup = (g, type, input) => {
+      if (g._placed) return
+      g._placed = true
+      const defUI = defaultPortUI(type, input ? g.input : g.output, index++,
+        input)
+      Object.assign(g, {...defUI, ...g, ui: 'group'})
     }
 
     for (const [port, cfg] of Object.entries(config.inputs)) {
@@ -158,14 +177,18 @@ class AudioComponent {
       }
 
       if (!cfg.type) cfg.type = 'signal'
-      normPortUI(port, inputUI.get(port), cfg.type, true)
+      const g = memberGroup.get('in:' + port)
+      if (g) placeGroup(g, cfg.type, true)
+      else normPortUI(port, inputUI.get(port), cfg.type, true)
     }
 
     // Normalize outputs
     index = 0
     for (const [port, cfg] of Object.entries(config.outputs)) {
       if (!cfg.type) cfg.type = 'signal'
-      normPortUI(port, outputUI.get(port), cfg.type, false)
+      const g = memberGroup.get('out:' + port)
+      if (g) placeGroup(g, cfg.type, false)
+      else normPortUI(port, outputUI.get(port), cfg.type, false)
     }
 
     return config

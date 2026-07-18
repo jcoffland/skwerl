@@ -18,7 +18,7 @@ export default class PianoRoll {
   static get config() {
     return {
       name:       'Piano Roll',
-      cat:        'i/o',
+      cat:        'note',
       polySource: true,
       width:      8,
       height:     4,
@@ -35,7 +35,7 @@ export default class PianoRoll {
       outputs: {
         gate:     {type: 'signal'},
         freq:     {type: 'signal'},
-        note:     {type: 'signal'},
+        key:      {type: 'signal'},
         vel:      {type: 'signal'},
         pressure: {type: 'signal'},
       },
@@ -54,7 +54,11 @@ export default class PianoRoll {
         channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
       },
 
-      ui: [{ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0}],
+      ui: [
+        {ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0},
+        {ui: 'group', output: 'note',
+          ports: ['gate', 'freq', 'key', 'vel', 'pressure']},
+      ],
     }
   }
 
@@ -162,7 +166,7 @@ export default class PianoRoll {
     const nv   = ctx.voices.length
     const gate = outputs.gate
     const freq = outputs.freq
-    const note = outputs.note
+    const note = outputs.key
     const vel  = outputs.vel
     const pres = outputs.pressure
     const len  = this.len
@@ -293,7 +297,7 @@ export default class PianoRoll {
     for (const [n, v] of pn) {
       outputs.gate[v].fill(1)
       outputs.freq[v].fill(this.noteFreq(n))
-      outputs.note[v].fill(n)
+      outputs.key[v].fill(n)
       outputs.vel[v].fill(0.8)
       outputs.pressure[v].fill(0)
       ctx.voices[v].state = ACTIVE

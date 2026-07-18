@@ -11,14 +11,18 @@ export default class CompGraphHistory extends ComponentGraph {
     this._inLoad    = false
     this._inUndo    = false
     this._inRedo    = false
+    this._transient = false
     this._undo      = []
     this._redo      = []
     this._blockDesc = []
   }
 
 
+  // Edits between begin/end-transient apply to the graph but are not recorded
+  // on the undo/redo stacks -- used for live, throwaway edits (e.g. a wire cut
+  // while dragging) so putting things back leaves no trace
   _push(cmd, data, desc) {
-    if (this._inLoad) return
+    if (this._inLoad || this._transient) return
 
     //console.log('push', this._inUndo ? 'redo' : 'undo', cmd, desc)
 
@@ -51,6 +55,8 @@ export default class CompGraphHistory extends ComponentGraph {
     case 'end-undo':    this._inUndo = false;      break
     case 'begin-redo':  this._inRedo = true;       break
     case 'end-redo':    this._inRedo = false;      break
+    case 'begin-transient': this._transient = true;  break
+    case 'end-transient':   this._transient = false; break
 
     case 'begin-block':
       this._push('end-block')
