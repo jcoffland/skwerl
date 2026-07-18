@@ -1,5 +1,4 @@
 # Engine
-* Global BPM, time sig
 - Voice stacking
 - Kill function resets all components
 - WASM
@@ -21,16 +20,8 @@
 - Signal switch
 - Value knob
 
-+ Stereo width visualization
-+ Compressor
-+ Reverb
-+ Signal shaper
-+ Pitch shifter
 + Chorus
-+ Amp Mod / Ring Mod
 + Quantizer
-+ Comb filter
-+ Bit crush
 
 # Oscillator
 + Wavetable

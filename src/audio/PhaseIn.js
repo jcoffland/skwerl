@@ -14,6 +14,6 @@ export default class PhaseIn {
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++)
       if (ctx.voices[vo].active)
-        outputs.bpm[vo].set(ctx.phase[0])
+        outputs.phase[vo].set(ctx.phase)
   }
 }

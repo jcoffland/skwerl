@@ -5,6 +5,7 @@ import GridSelection     from './GridSelection.vue'
 import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
 import GridConnection    from './GridConnection.vue'
+import GridPort          from './GridPort.vue'
 import GridMinimap       from './GridMinimap.vue'
 import ConnectGridAction from './ConnectGridAction.js'
 import MoveGridAction    from './MoveGridAction.js'
@@ -29,7 +30,8 @@ const portsEqual = (a, b) => {
 export default {
   name: 'Grid',
   mixins: [GridPanZoom, GridSelection],
-  components: {ComponentPalette, GridComponent, GridConnection, GridMinimap},
+  components: {ComponentPalette, GridComponent, GridConnection, GridPort,
+    GridMinimap},
 
 
   props: {
@@ -70,6 +72,26 @@ export default {
         cons = cons.concat(this.action.connections ?? [])
 
       return cons
+    },
+
+
+    // A grabbable dot at each connected input, drawn above the components so
+    // controls (knobs) can't swallow the pointer — detach/reroute like a port
+    inputPorts() {
+      const dots = []
+      for (const con of this.connections) {
+        const pos = this.portMap.getPortPosition(con.dstID, con.dstPort, false)
+        if (!pos) continue
+        dots.push({
+          key:    this.getConnectionID(con),
+          label:  `${con.dstID}.${con.dstPort}`,
+          pos,
+          config: this.graph.components?.[con.dstID]?.inputs?.[con.dstPort] ?? {},
+          active: portsEqual({id: con.dstID, port: con.dstPort, out: false},
+            this.snapPort),
+        })
+      }
+      return dots
     },
   },
 
@@ -271,6 +293,11 @@ export default {
         :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize")
+
+      .ports-layer
+        GridPort(v-for="d in inputPorts", :key="d.key", :id="d.label",
+          :config="d.config", :active="d.active",
+          :style="{left: `${d.pos.x}px`, top: `${d.pos.y}px`}")
 </template>
 
 
@@ -315,6 +342,18 @@ export default {
         .live-connection
           stroke-dasharray 5,5
           stroke-width 3
+
+      .ports-layer
+        position absolute
+        top 0
+        left 0
+        pointer-events none
+        z-index 90
+
+        .grid-port
+          position absolute
+          pointer-events auto
+          transform translate(-50%, -50%)
 
       .selection-box
         position absolute

@@ -47,6 +47,10 @@ export default {
   button.snap(@click="$emit('action', 'snap')", title="Zoom to fit (Ctrl-0)")
     .fa.fa-plus-square-o
 
+  button.midimap(@click="$emit('action', 'open-midi-map')",
+    title="MIDI mappings")
+    .fa.fa-sliders
+
   .spacer
 
   .project {{$root.project}} {{$root.modified ? '● ' : ''}}

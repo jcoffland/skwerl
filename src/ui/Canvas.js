@@ -2,8 +2,24 @@ export default class Canvas {
   constructor(canvas, alpha = false) {
     this.canvas = canvas
     this.ctx    = canvas.getContext('2d', {alpha})
-    this.w      = canvas.width  = canvas.clientWidth
-    this.h      = canvas.height = canvas.clientHeight
+
+    // Reassigning width/height reallocates + clears the bitmap and forces a
+    // reflow — costly at 60fps.  Only resize when the display size actually
+    // changed; otherwise reset the context (clears + restores transform/styles
+    // to defaults, matching the width-reset behaviour) without reallocating.
+    const cw = canvas.clientWidth
+    const ch = canvas.clientHeight
+    if (canvas.width != cw || canvas.height != ch) {
+      canvas.width  = cw
+      canvas.height = ch
+    } else if (this.ctx.reset) this.ctx.reset()
+    else {
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0)
+      this.ctx.clearRect(0, 0, cw, ch)
+    }
+
+    this.w = canvas.width
+    this.h = canvas.height
   }
 
 

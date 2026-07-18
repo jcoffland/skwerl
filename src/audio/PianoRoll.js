@@ -33,19 +33,25 @@ export default class PianoRoll {
       },
 
       outputs: {
-        gate: {type: 'signal'},
-        freq: {type: 'signal'},
-        note: {type: 'signal'},
-        vel:  {type: 'signal'},
+        gate:     {type: 'signal'},
+        freq:     {type: 'signal'},
+        note:     {type: 'signal'},
+        vel:      {type: 'signal'},
+        pressure: {type: 'signal'},
       },
 
       state: {playhead: {}},
 
       // Persistent, edited via the `edit` command.  len is in beats; each note
-      // is {t, dur} in beats, note 0-127, vel 0-1.
+      // is {t, dur} in beats, note 0-127, vel/pressure 0-1, glide 0-1
+      // (portamento from the previous pitch, as a fraction of the note's dur).
       data: {
-        patterns: [{len: 16, notes: []}],
-        pattern:  0,
+        patterns:  [{len: 16, notes: []}],
+        pattern:   0,
+        scale:     'Chromatic',   // UI-only: scale-view highlighting/snap
+        root:      0,
+        scaleLock: false,
+        channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
       },
 
       ui: [{ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0}],
@@ -54,18 +60,19 @@ export default class PianoRoll {
 
 
   reset() {
-    this.slots       = []
-    this.len         = 0
-    this.pos         = 0
-    this.previewNote = -1
-    this.previewReq  = -1
-    this.previewVo   = 0
-    this.running     = true
+    this.slots        = []
+    this.len          = 0
+    this.pos          = 0
+    this.phasePrev    = 0           // last clock phase, for delta integration
+    this.previewNotes = new Map()   // note -> voice, currently auditioned
+    this.previewQueue = []          // pending {n, on} from onNote
+    this.running      = true
     this.startPrev   = 0
     this.stopPrev    = 0
     this.playing     = new Array(this.maxVoices).fill(false)
     this.hold        = Array.from({length: this.maxVoices},
-      () => ({freq: 0, note: 0, vel: 0}))
+      () => ({freq: 0, note: 0, vel: 0, pressure: 0, cur: null,
+        gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
   }
 
 
@@ -117,9 +124,11 @@ export default class PianoRoll {
       slot.push({
         t:    n.t,
         end,
-        freq: this.noteFreq(n.note),
-        note: n.note,
-        vel:  n.vel ?? 0.8,
+        freq:     this.noteFreq(n.note),
+        note:     n.note,
+        vel:      n.vel ?? 0.8,
+        pressure: n.pressure ?? 0,
+        glide:    (n.glide ?? 0) * n.dur,   // portamento time, in beats
       })
       voiceEnd[v] = end
     }
@@ -155,6 +164,7 @@ export default class PianoRoll {
     const freq = outputs.freq
     const note = outputs.note
     const vel  = outputs.vel
+    const pres = outputs.pressure
     const len  = this.len
 
     if (!len) {
@@ -163,12 +173,17 @@ export default class PianoRoll {
         freq[v].fill(0)
         note[v].fill(0)
         vel[v].fill(0)
+        pres[v].fill(0)
       }
       return
     }
 
     const phase   = inputs.phase
-    const ext     = phase.connected
+    // Clock to follow: a connected phase input, else the internal groove.
+    // Both are per-beat phases (0-1 each beat); integrating the delta gives a
+    // beat advance, so a connected Phase In behaves like the internal clock —
+    // differing only by groove modulation.
+    const clock   = phase.connected ? phase[0] : ctx.groove
     const loopA   = inputs.loopStart
     const loopB   = inputs.loopEnd
     const trigS   = inputs.start
@@ -193,12 +208,17 @@ export default class PianoRoll {
       this.startPrev = sVal
       this.stopPrev  = pVal
 
-      // Advance the playhead only while running
+      // Per-beat phase delta (unwrapped), tracked even while stopped so resume
+      // doesn't jump
+      let d = clock[s] - this.phasePrev
+      if (d < -0.5) d += 1
+      else if (0.5 < d) d -= 1
+      this.phasePrev = clock[s]
+
       if (this.running) {
-        if (ext) this.pos = lo + (((phase[0][s] % 1) + 1) % 1) * Math.max(0, span)
-        else if (span <= 0) this.pos = lo
+        if (span <= 0) this.pos = lo
         else {
-          this.pos += ctx.bps[s]
+          this.pos += d
           if (this.pos < lo) this.pos = lo
           else while (hi <= this.pos) this.pos -= span
         }
@@ -208,18 +228,39 @@ export default class PianoRoll {
         const slot = this.slots[v]
         const on   = this.running && slot ? this.activeAt(slot, this.pos) : null
         const hold = this.hold[v]
+        const trig = on && on !== hold.cur   // rising edge onto a new note
 
         if (on) {
-          hold.freq  = on.freq
-          hold.note  = on.note
-          hold.vel   = on.vel
-          playing[v] = true
-        }
+          if (trig) {                        // note start: arm any glide ramp
+            if (0 < on.glide && 0 < hold.freq) {
+              hold.gFrom = hold.freq
+              hold.gTo   = on.freq
+              hold.gTime = on.glide
+              hold.gPos  = 0
+            } else hold.gTime = 0
+            hold.cur = on
+          }
 
-        gate[v][s] = on ? 1 : 0
+          if (0 < hold.gTime && hold.gPos < hold.gTime) {
+            hold.freq  = hold.gFrom +
+              (hold.gTo - hold.gFrom) * (hold.gPos / hold.gTime)
+            hold.gPos += ctx.bps[s]
+          } else hold.freq = on.freq
+
+          hold.note     = on.note
+          hold.vel      = on.vel
+          hold.pressure = on.pressure
+          playing[v]    = true
+
+        } else hold.cur = null             // gap: next hit re-arms glide
+
+        // Drop the gate on the onset sample so adjacent notes retrigger the
+        // downstream envelope (it attacks on a gate rising edge)
+        gate[v][s] = on && !trig ? 1 : 0
         freq[v][s] = hold.freq
         note[v][s] = hold.note
         vel[v][s]  = hold.vel
+        pres[v][s] = hold.pressure
       }
     }
 
@@ -228,32 +269,50 @@ export default class PianoRoll {
   }
 
 
-  // Live key-audition, triggered like a MIDI key via onNote() (not a port)
-  onNote(v) {this.previewReq = v}
-
-
-  // Audition a held note (from the UI key column) on a spare voice
-  preview(outputs, ctx, nv, playing) {
-    const pv = this.previewReq
-
-    if (pv < 0) return this.previewNote = -1
-
-    if (this.previewNote < 0) this.previewVo = this.spareVoice(nv, playing)
-    this.previewNote = pv
-
-    const v = this.previewVo
-    outputs.gate[v].fill(1)
-    outputs.freq[v].fill(this.noteFreq(pv))
-    outputs.note[v].fill(pv)
-    outputs.vel[v].fill(0.8)
-    ctx.voices[v].state = ACTIVE
-    ctx.voices[v].live  = true
+  // Live audition (draw/record/key), triggered like a MIDI key via onNote()
+  // (not a port).  Payload is {n, on}; a plain number is back-compat
+  // (n >= 0 = note on, negative = all notes off).
+  onNote(v) {
+    if (typeof v == 'number') v = {n: v, on: v >= 0}
+    this.previewQueue.push(v)
   }
 
 
+  // Audition held notes (draw/record/key) on spare voices, polyphonically
+  preview(outputs, ctx, nv, playing) {
+    const pn = this.previewNotes
+
+    for (const req of this.previewQueue) {
+      if (req.n < 0) pn.clear()
+      else if (req.on) {
+        if (!pn.has(req.n)) pn.set(req.n, this.spareVoice(nv, playing))
+      } else pn.delete(req.n)
+    }
+    this.previewQueue.length = 0
+
+    for (const [n, v] of pn) {
+      outputs.gate[v].fill(1)
+      outputs.freq[v].fill(this.noteFreq(n))
+      outputs.note[v].fill(n)
+      outputs.vel[v].fill(0.8)
+      outputs.pressure[v].fill(0)
+      ctx.voices[v].state = ACTIVE
+      ctx.voices[v].live  = true
+    }
+  }
+
+
+  // Highest voice not used by the sequencer this block nor another preview note
   spareVoice(nv, playing) {
-    for (let v = nv - 1; 0 <= v; v--) if (!playing[v]) return v
+    for (let v = nv - 1; 0 <= v; v--)
+      if (!playing[v] && !this.previewHas(v)) return v
     return nv - 1
+  }
+
+
+  previewHas(v) {
+    for (const pv of this.previewNotes.values()) if (pv == v) return true
+    return false
   }
 
 

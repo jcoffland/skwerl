@@ -72,7 +72,10 @@ class AudioGraph extends ComponentGraph {
           continue
         }
         owner.set(id, si)
-        for (const dst of out.get(id) || []) stack.push(dst)
+        // A collapse node (Voice Sum) is a taint sink: it reads the poly
+        // domain but its output is mono, so don't propagate downstream.
+        if (!comps.get(id).config.collapse)
+          for (const dst of out.get(id) || []) stack.push(dst)
       }
     }
 

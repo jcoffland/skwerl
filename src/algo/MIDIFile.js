@@ -70,8 +70,9 @@ function parse(buffer) {
 }
 
 
-function write(banks) {
+function write(banks, channel = 0) {
   const out  = []
+  const ch   = channel & 0x0f
   const byte = b => out.push(b & 0xff)
   const u16  = n => {byte(n >> 8); byte(n)}
   const u32  = n => {byte(n >> 24); byte(n >> 16); byte(n >> 8); byte(n)}
@@ -99,9 +100,9 @@ function write(banks) {
     for (const n of bank.notes) {
       const vel = Math.max(1, Math.min(127, Math.round((n.vel ?? 0.8) * 127)))
       events.push({tick: Math.round(n.t * PPQ),           ord: 2,
-        data: [0x90, n.note & 0x7f, vel]})
+        data: [0x90 | ch, n.note & 0x7f, vel]})
       events.push({tick: Math.round((n.t + n.dur) * PPQ), ord: 1,
-        data: [0x80, n.note & 0x7f, 0]})
+        data: [0x80 | ch, n.note & 0x7f, 0]})
     }
 
     // Sort by time; at a tie, offs (ord 1) before ons (ord 2)

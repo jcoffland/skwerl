@@ -4,6 +4,7 @@ import Grid             from './components/Grid.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
+import MidiMapDialog    from './components/MidiMapDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 
@@ -32,6 +33,7 @@ export default {
     StatusBar,
     SettingsDialog,
     AboutDialog,
+    MidiMapDialog,
   },
 
 
@@ -264,6 +266,7 @@ export default {
 
 
     async openAbout() {await this.$refs.aboutDialog.open()},
+    openMidiMap()     {this.$refs.midiMapDialog.open()},
 
 
     onKeyDown(e) {
@@ -320,6 +323,7 @@ export default {
       case 'save-project':  return this.saveProject()
       case 'open-settings': return this.openSettings()
       case 'open-about':    return this.openAbout()
+      case 'open-midi-map': return this.openMidiMap()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
       case 'clear-history': return this.clearHistory()
@@ -341,6 +345,7 @@ export default {
   StatusBar(:message="statusMessage")
   SettingsDialog(ref="settingsDialog")
   AboutDialog(ref="aboutDialog")
+  MidiMapDialog(ref="midiMapDialog")
 </template>
 
 <style lang="stylus">

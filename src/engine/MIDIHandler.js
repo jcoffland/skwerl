@@ -47,6 +47,8 @@ export default class MIDIHandler {
     this.detected  = new Map()
     this.listeners = {note: new Set(), control: new Set()}
     this.mapped    = new Map()
+    this.armed     = null           // pending MIDI-learn {callback, onBound}
+    this.names     = new Map()      // stable port id -> friendly device name
 
     window.addEventListener('beforeunload', () => this.allNotesOff())
   }
@@ -67,7 +69,7 @@ export default class MIDIHandler {
 
 
   setOutput(dev) {
-    if (this.outputDev && this.getDeviceID(this.outputDev) == dev) return
+    if (this.outputDev?.id == dev) return
     this.allNotesOff()
     this.outputDev = this.outputs.get(dev)
   }
@@ -76,10 +78,8 @@ export default class MIDIHandler {
   getDeviceID(dev) {return `${dev.manufacturer || 'Generic'}-${dev.name}`}
 
 
-  getDevInfo(dev) {
-    const id = this.getDeviceID(dev)
-    return {id, label: id}
-  }
+  // Value = the port's stable id (used in control ids); label = friendly name
+  getDevInfo(dev) {return {id: dev.id, label: this.getDeviceID(dev)}}
 
 
   get devices() {
@@ -95,19 +95,19 @@ export default class MIDIHandler {
 
 
   scan() {
-    // TODO This mapping could fail if two MIDI devices have the same `id`
+    // Key by the port's stable id — the manufacturer/name can change across
+    // statechange scans, which would split one device into two control ids
     for (const dev of this.midi.inputs.values()) {
-      const id = this.getDeviceID(dev)
-      if (this.inputs.has(id)) continue
-
-      dev.onmidimessage = e => this.handle(id, e.data)
-      this.inputs.set(id, dev)
+      this.names.set(dev.id, this.getDeviceID(dev))
+      if (this.inputs.has(dev.id)) continue
+      dev.onmidimessage = e => this.handle(dev.id, e.data)
+      this.inputs.set(dev.id, dev)
     }
 
     for (const dev of this.midi.outputs.values()) {
-      const id = this.getDeviceID(dev)
-      if (this.outputs.has(id)) continue
-      this.outputs.set(id, dev)
+      this.names.set(dev.id, this.getDeviceID(dev))
+      if (this.outputs.has(dev.id)) continue
+      this.outputs.set(dev.id, dev)
     }
   }
 
@@ -127,7 +127,8 @@ export default class MIDIHandler {
 
 
   handle(deviceId, data) {
-    if (this.inputDev != 'Any' && deviceId != this.inputDev) return
+    if (this.inputDev != 'Any' && deviceId != this.inputDev &&
+        this.names.get(deviceId) != this.inputDev) return
 
     const [status, data1, data2] = data
     const cmd     = status & 0xf0
@@ -135,10 +136,11 @@ export default class MIDIHandler {
     const id      = `${deviceId}-${channel}-${data1}`
 
     // Control messages
-    if (cmd === 0xb0 && data1 < 32) {
+    if (cmd === 0xb0) {
       if (this.detected.has(id)) {
         const mode = this.detected.get(id)
         this.lastMoved = {id, mode}
+        this.tryLearn(id, mode)
 
         // Notify global and targeted subscribers
         this.listeners.control.forEach(cb => cb(id, mode, data1, data2))
@@ -153,6 +155,7 @@ export default class MIDIHandler {
           const mode     = this.detect(this.active.vals)
           this.lastMoved = {id, mode}
           this.detected.set(id, mode)
+          this.tryLearn(id, mode)
         }
       }
     }
@@ -188,6 +191,25 @@ export default class MIDIHandler {
     if (!set) return
     set.delete(callback)
     if (!set.size) this.mapped.delete(id)
+  }
+
+
+  // Arm MIDI-learn: the next control moved binds to `callback`.  onBound gets
+  // the new mapping, or null if this arm is superseded or cancelled.
+  learn(callback, onBound) {
+    if (this.armed) this.armed.onBound?.(null)
+    this.armed = {callback, onBound}
+  }
+
+
+  cancelLearn() {this.armed = null}
+
+
+  tryLearn(id, mode) {
+    if (!this.armed) return
+    const {callback, onBound} = this.armed
+    this.armed = null
+    onBound?.(this.map({id, mode}, callback))
   }
 
 

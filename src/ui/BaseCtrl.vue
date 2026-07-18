@@ -54,6 +54,7 @@ const BaseCtrl = {
       lastClick:   0,
       edit:        false,
       editValue:   '',
+      learning:    false,               // armed for MIDI-learn
     }
   },
 
@@ -81,6 +82,7 @@ const BaseCtrl = {
   beforeUnmount() {
     this.onPointerUp()
     this.endEdit()
+    if (this.learning) this.$root.engine.cancelLearnMIDI()
   },
 
 
@@ -247,6 +249,10 @@ const BaseCtrl = {
 
 
     unmapMIDI() {
+      if (this.learning) {              // cancel a pending learn on this ctrl
+        this.learning = false
+        this.$root.engine.cancelLearnMIDI()
+      }
       if (!this.midiMapping) return
       this.setValue('midi', this.midiMapping.state, undefined)
       this.midiMapping.unmap()
@@ -256,16 +262,28 @@ const BaseCtrl = {
 
     mapMIDI(state) {
       if (state && this.midiMapping?.state?.id == state?.id) return
-      const mapping = this.$root.engine.mapMIDI(state, this.onMIDIChange)
 
-      if (mapping) {
-        mapping.set(this.percent)
-
-        if (this.midiMapping) this.midiMapping.unmap()
-        if (!mapping.matches(this.config.midi))
-          this.setValue('midi', this.midiMapping?.state, mapping.state)
-        this.midiMapping = mapping
+      if (state) {                      // restore a saved mapping immediately
+        const mapping = this.$root.engine.mapMIDI(state, this.onMIDIChange)
+        if (mapping) this.applyMapping(mapping)
+        return
       }
+
+      // Alt-click: arm learn — the next control moved binds to this ctrl
+      this.learning = true
+      this.$root.engine.learnMIDI(this.onMIDIChange, mapping => {
+        this.learning = false
+        if (mapping) this.applyMapping(mapping)
+      })
+    },
+
+
+    applyMapping(mapping) {
+      mapping.set(this.percent)
+      if (this.midiMapping) this.midiMapping.unmap()
+      if (!mapping.matches(this.config.midi))
+        this.setValue('midi', this.midiMapping?.state, mapping.state)
+      this.midiMapping = mapping
     },
 
 
@@ -300,7 +318,7 @@ export default BaseCtrl
 
 
 <template lang="pug">
-.base-ctrl(:class="klass", @pointerdown="onPointerDown",
+.base-ctrl(:class="[klass, {learning}]", @pointerdown="onPointerDown",
   @pointermove="onPointerMove", @pointerup="onPointerUp",
   @pointercancel="onPointerUp")
 
@@ -319,6 +337,11 @@ export default BaseCtrl
   flex 1
   display flex
   position relative
+
+  &.learning
+    outline 2px solid #4a9eff
+    outline-offset -2px
+    border-radius 3px
 
   .base-ctrl-edit
     position absolute

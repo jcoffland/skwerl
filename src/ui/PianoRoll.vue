@@ -1,18 +1,40 @@
 <script>
-import Canvas   from './Canvas.js'
 import MsgType  from '../engine/MsgType.js'
 import MIDIFile from '../algo/MIDIFile.js'
 
 const KEYW    = 44                          // key column width (px)
 const EDGE    = 6                           // resize-handle width (px)
 const RULER   = 10                          // loop-marker handle strip (px)
+const LANEH   = 64                          // velocity/pressure/glide lane (px)
+const MINDUR  = 1 / 64                       // shortest note (beats); Alt-resize
 const BLACK   = [1, 3, 6, 8, 10]
-const isBlack = n => BLACK.includes(n % 12)
+const isBlack = n => BLACK.includes(((n % 12) + 12) % 12)
 const clamp   = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+const pc      = n => ((n % 12) + 12) % 12   // pitch class
+
+const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A',
+  'A♯', 'B']
+
+const SCALES = {
+  Chromatic:        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  Major:            [0, 2, 4, 5, 7, 9, 11],
+  Minor:            [0, 2, 3, 5, 7, 8, 10],
+  Dorian:           [0, 2, 3, 5, 7, 9, 10],
+  Mixolydian:       [0, 2, 4, 5, 7, 9, 10],
+  'Harmonic Minor': [0, 2, 3, 5, 7, 8, 11],
+  'Melodic Minor':  [0, 2, 3, 5, 7, 9, 11],
+  'Pentatonic Maj': [0, 2, 4, 7, 9],
+  'Pentatonic Min': [0, 3, 5, 7, 10],
+  Blues:            [0, 3, 5, 6, 7, 10],
+  'Whole Tone':     [0, 2, 4, 6, 8, 10],
+}
+
+let clipboard = null                        // shared across piano rolls
 
 
 export default {
   name: 'PianoRoll',
+  inheritAttrs: false,                       // teleport root; forwarded below
 
 
   props: {
@@ -34,8 +56,14 @@ export default {
       selected:  new Set(),
       drag:      null,
       importData: null,
+      expanded:  false,                      // fullscreen editing overlay
+      lane:      '',                         // '' | vel | pressure | glide
+      recording: false,                      // capturing live MIDI
     }
   },
+
+
+  created() {this.recPending = new Map()},   // note -> {beat, vel} while held
 
 
   computed: {
@@ -54,6 +82,22 @@ export default {
       const d = this.comp.data
       return `${d.pattern + 1}/${d.patterns.length}`
     },
+
+
+    bars() {return Math.max(1, Math.round(this.pattern.len / 4))},
+
+
+    noteNames()  {return NOTE_NAMES},
+    scaleNames() {return Object.keys(SCALES)},
+    scaleName()  {return this.comp.data.scale ?? 'Chromatic'},
+    scaleRoot()  {return this.comp.data.root ?? 0},
+    scaleLock()  {return this.comp.data.scaleLock ?? false},
+    channel()    {return this.comp.data.channel ?? 0},
+
+    scaleSet() {
+      if (this.scaleName == 'Chromatic') return null
+      return new Set(SCALES[this.scaleName] || [])
+    },
   },
 
 
@@ -63,7 +107,8 @@ export default {
     rowH()      {this.draw()},
     scrollX()   {this.draw()},
     topNote()   {this.draw()},
-    playhead()  {this.draw()},
+    playhead()  {this.paint()},          // per-frame: blit cache + playhead
+    lane()      {this.draw()},
   },
 
 
@@ -72,7 +117,7 @@ export default {
     this.ro.observe(this.$refs.canvas)
 
     // Non-passive so preventDefault() blocks page scroll / browser zoom
-    this.$el.addEventListener('wheel', this.onWheel, {passive: false})
+    this.$refs.root.addEventListener('wheel', this.onWheel, {passive: false})
 
     if (this.config?._index != undefined)
       this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
@@ -83,7 +128,13 @@ export default {
 
   unmounted() {
     this.ro?.disconnect()
-    this.$el.removeEventListener('wheel', this.onWheel)
+    this.$refs.root?.removeEventListener('wheel', this.onWheel)
+    window.removeEventListener('keydown', this.onEscKey)
+
+    if (this.recording) {
+      this.$root.engine?.midiHandler?.off('note', this.onRecMIDINote)
+      this.previewAllOff()
+    }
 
     if (this.config?._index != undefined)
       this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
@@ -147,18 +198,22 @@ export default {
       if (e.button == 2) return              // right button: context menu
       e.preventDefault()
       e.stopPropagation()
-      this.$el.setPointerCapture(e.pointerId)
-      this.$el.focus()
+      this.$refs.root.setPointerCapture(e.pointerId)
+      this.dragId = e.pointerId
+      this.$refs.root.focus()
       this.clearGridSelection()              // editing notes deselects comps
 
       const x = this.startX = this.px(e)
       const y = this.startY = this.py(e)
 
-      if (x < KEYW) {                        // piano key column: audition only
+      if (this.lane && KEYW <= x && this.laneTop() <= y)
+        return this.startLane(x, y)
+
+      if (x < KEYW && y < this.laneTop()) {  // piano key column: audition only
         const n = this.yToNote(y)
         this.sendPreview(n)
         this.drag = {mode: 'key', note: n}
-        this.$el.style.cursor = 'pointer'
+        this.$refs.root.style.cursor = 'pointer'
         this.draw()
         return
       }
@@ -170,6 +225,12 @@ export default {
         if (Math.abs(x - this.beatToX(this.loopStart * L)) <= EDGE)
           return this.startMarker('loopStart')
       }
+
+      // Pattern-length handle sits just below the loop strip so it doesn't
+      // clash with the loop-end marker when the loop end is at 100%
+      if (RULER <= y && y < RULER * 2 &&
+          Math.abs(x - this.beatToX(this.pattern.len)) <= EDGE)
+        return this.startLenDrag()
 
       const hit = this.hitTest(x, y)
 
@@ -189,10 +250,12 @@ export default {
         this.selected.clear()
         const t = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.floor))
         this.drag = {mode: 'create',
-          note: {t, note: this.yToNote(y), dur: this.snap, vel: 0.8}}
+          note: {t, note: this.snapPitch(this.yToNote(y)), dur: this.snap,
+            vel: 0.8}}
+        this.sendPreview(this.drag.note.note)   // audition while drawing
       }
 
-      this.$el.style.cursor = this.cursor(this.drag.mode)
+      this.$refs.root.style.cursor = this.cursor(this.drag.mode)
       this.draw()
     },
 
@@ -210,11 +273,14 @@ export default {
       const d = this.drag
 
       if (!d) {
-        if (y < RULER && this.nearMarker(x)) this.$el.style.cursor = 'ew-resize'
-        else if (x < KEYW) this.$el.style.cursor = 'pointer'
+        const overLen = RULER <= y && y < RULER * 2 &&
+          Math.abs(x - this.beatToX(this.pattern.len)) <= EDGE
+        if (y < RULER && this.nearMarker(x)) this.$refs.root.style.cursor = 'ew-resize'
+        else if (overLen) this.$refs.root.style.cursor = 'ew-resize'
+        else if (x < KEYW) this.$refs.root.style.cursor = 'pointer'
         else {
           const hit = this.hitTest(x, y)
-          this.$el.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'move')
+          this.$refs.root.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'move')
             : 'crosshair'
         }
         return
@@ -230,14 +296,28 @@ export default {
         return
       }
 
+      if (d.mode == 'endlen') {              // resize pattern; bars, Alt = beats
+        const b = this.xToBeat(x)
+        d.len = e.altKey ? Math.max(1, Math.round(b))
+          : Math.max(4, Math.round(b / 4) * 4)
+        this.draw()
+        return
+      }
+
       if (d.mode == 'key') {
         const n = this.yToNote(y)
         if (n != d.note) {
-          d.note = n
+          this.sendPreview(d.note, false)
           this.sendPreview(n)
+          d.note = n
           this.draw()
         }
         return
+      }
+
+      if (d.mode == 'lane') {
+        d.val = this.laneVal(y)
+        return this.draw()
       }
 
       if (d.mode == 'move') {
@@ -245,9 +325,11 @@ export default {
           Math.round)
         d.dNote = this.yToNote(y) - this.yToNote(this.startY)
 
-      } else if (d.mode == 'resize')
-        d.dDur = this.snapTo(this.xToBeat(x) - this.xToBeat(this.startX), e,
-          Math.round)
+      } else if (d.mode == 'resize') {
+        d.dDur = this.xToBeat(x) - this.xToBeat(this.startX)   // raw delta
+        d.free = e.altKey
+        this.previewResize()                                   // live audio
+      }
 
       else if (d.mode == 'create')
         d.note.dur = Math.max(this.snap,
@@ -268,7 +350,7 @@ export default {
       this.drag = null
 
       if (d.mode == 'key') {
-        this.sendPreview(-1)
+        this.sendPreview(d.note, false)
         return this.draw()
       }
 
@@ -280,10 +362,22 @@ export default {
         return this.draw()
       }
 
+      if (d.mode == 'lane') return this.commitLane(d)
+
+      if (d.mode == 'endlen') {
+        const cur = this.pattern.len
+        if (d.len != cur) {
+          const p = ['data', 'patterns', this.comp.data.pattern, 'len']
+          this.edit([['set', p, d.len]], [['set', p, cur]], 'set length')
+        }
+        return this.draw()
+      }
+
       const path  = this.notesPath
       const notes = this.pattern.notes
 
       if (d.mode == 'create') {
+        this.sendPreview(d.note.note, false)   // stop audition, then commit
         const i = notes.length
         this.edit([['ins', [...path, i], d.note]], [['del', [...path, i]]],
           'add note')
@@ -296,11 +390,9 @@ export default {
         let i = notes.length
         for (const idx of this.selected) {
           const n = notes[idx]
-          patch.push(['ins', [...path, i], {
+          patch.push(['ins', [...path, i], {...n,
             t:    Math.max(0, n.t + d.dBeat),
-            note: clamp(n.note + d.dNote, 0, 127),
-            dur:  n.dur,
-            vel:  n.vel,
+            note: this.snapPitch(clamp(n.note + d.dNote, 0, 127)),
           }])
           sel.add(i)
           i++
@@ -316,7 +408,7 @@ export default {
         for (const i of this.selected) {
           const n    = notes[i]
           const t    = Math.max(0, n.t + d.dBeat)
-          const note = clamp(n.note + d.dNote, 0, 127)
+          const note = this.snapPitch(clamp(n.note + d.dNote, 0, 127))
           patch.push(['set', [...path, i, 't'], t])
           patch.push(['set', [...path, i, 'note'], note])
           inv.push(['set', [...path, i, 't'], n.t])
@@ -324,16 +416,17 @@ export default {
         }
         this.edit(patch, inv, 'move notes')
 
-      } else if (d.mode == 'resize' && d.dDur) {
+      } else if (d.mode == 'resize') {
         const patch = []
         const inv   = []
         for (const i of this.selected) {
-          const n = notes[i]
-          patch.push(['set', [...path, i, 'dur'], Math.max(this.snap,
-            n.dur + d.dDur)])
+          const n   = notes[i]
+          const dur = this.resizeDur(n, d)
+          if (dur == n.dur) continue
+          patch.push(['set', [...path, i, 'dur'], dur])
           inv.push(['set', [...path, i, 'dur'], n.dur])
         }
-        this.edit(patch, inv, 'resize notes')
+        if (patch.length) this.edit(patch, inv, 'resize notes')
 
       } else if (d.mode == 'marquee') this.selectInRect(d)
 
@@ -370,17 +463,42 @@ export default {
     onKeyDown(e) {
       const k = e.key
 
+      if (k == 'Escape') {                   // abort an in-progress drag
+        if (!this.drag) return               // else let it bubble (close dialog)
+        e.preventDefault()
+        e.stopPropagation()
+        return this.cancelDrag()
+      }
+
       if (k == 'Delete' || k == 'Backspace') {
         e.preventDefault()
         e.stopPropagation()                  // don't let the grid delete us
         return this.deleteSelected()
       }
 
-      if ((e.ctrlKey || e.metaKey) && (k == 'a' || k == 'A')) {
-        e.preventDefault()
-        e.stopPropagation()
-        this.selected = new Set(this.pattern.notes.map((_, i) => i))
-        return this.draw()
+      if (e.ctrlKey || e.metaKey) {
+        if (k == 'a' || k == 'A') {
+          e.preventDefault()
+          e.stopPropagation()
+          this.selected = new Set(this.pattern.notes.map((_, i) => i))
+          return this.draw()
+        }
+        if (k == 'c' || k == 'C') {
+          e.preventDefault()
+          e.stopPropagation()
+          return this.copySelection()
+        }
+        if (k == 'x' || k == 'X') {
+          e.preventDefault()
+          e.stopPropagation()
+          this.copySelection()
+          return this.deleteSelected()
+        }
+        if (k == 'v' || k == 'V') {
+          e.preventDefault()
+          e.stopPropagation()
+          return this.paste()
+        }
       }
 
       let dBeat = 0
@@ -420,11 +538,292 @@ export default {
     },
 
 
+    // New duration for note n under the current resize drag: snap its end to
+    // the grid (Alt = free/unsnapped), floored at MINDUR
+    resizeDur(n, d) {
+      if (!d.dDur) return n.dur                    // not dragged yet
+      let end = n.t + n.dur + d.dDur
+      if (!d.free) end = Math.round(end / this.snap) * this.snap
+      return Math.max(MINDUR, end - n.t)
+    },
+
+
+    // Live audio while resizing: push new durations to the worker only, not
+    // the undo history (committed on release)
+    previewResize() {
+      const d     = this.drag
+      const path  = this.notesPath
+      const notes = this.pattern.notes
+      const patch = []
+      for (const i of this.selected)
+        patch.push(['set', [...path, i, 'dur'], this.resizeDur(notes[i], d)])
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+    },
+
+
+    // Restore the worker to the committed durations (cancelled resize)
+    revertResize() {
+      const path  = this.notesPath
+      const notes = this.pattern.notes
+      const patch = []
+      for (const i of this.selected)
+        patch.push(['set', [...path, i, 'dur'], notes[i].dur])
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+    },
+
+
+    // Copy selected notes (times normalized so the earliest sits at 0)
+    copySelection() {
+      if (!this.selected.size) return
+      const notes = this.pattern.notes
+      const sel   = [...this.selected].sort((a, b) => a - b)
+      let minT = Infinity
+      for (const i of sel) minT = Math.min(minT, notes[i].t)
+      clipboard = sel.map(i => ({...notes[i], t: notes[i].t - minT}))
+    },
+
+
+    // Paste the clipboard at the playhead (snapped); selects the new notes
+    paste() {
+      if (!clipboard?.length) return
+      const path  = this.notesPath
+      const notes = this.pattern.notes
+      const at    = Math.max(0,
+        this.snapTo(this.playhead * this.pattern.len, null, Math.round))
+      const patch = []
+      const inv   = []
+      const sel   = new Set()
+      let i = notes.length
+      for (const n of clipboard) {
+        patch.push(['ins', [...path, i],
+          {...n, t: at + n.t, note: this.snapPitch(n.note)}])
+        sel.add(i)
+        i++
+      }
+      for (let k = i - 1; notes.length <= k; k--) inv.push(['del', [...path, k]])
+      this.edit(patch, inv, 'paste notes')
+      this.selected = sel
+      this.draw()
+    },
+
+
+    toggleExpand() {
+      this.expanded = !this.expanded
+      if (this.expanded) window.addEventListener('keydown', this.onEscKey)
+      else window.removeEventListener('keydown', this.onEscKey)
+      this.$nextTick(() => this.draw())
+    },
+
+
+    onEscKey(e) {
+      if (e.key != 'Escape') return
+      e.preventDefault()
+      if (this.drag) return this.cancelDrag()   // abort draw before closing
+      this.toggleExpand()
+    },
+
+
+    // Abort an in-progress drag without committing (Esc, or lost capture)
+    cancelDrag() {
+      if (!this.drag) return
+      if (this.drag.mode == 'key')    this.sendPreview(this.drag.note, false)
+      if (this.drag.mode == 'create') this.sendPreview(this.drag.note.note, false)
+      if (this.drag.mode == 'resize') this.revertResize()
+      this.drag = null
+      const el = this.$refs.root
+      if (el) {
+        if (this.dragId != null && el.hasPointerCapture?.(this.dragId))
+          el.releasePointerCapture(this.dragId)
+        el.style.cursor = ''
+      }
+      this.dragId = null
+      this.draw()
+    },
+
+
+    // Pointer capture can be lost without a pointerup (e.g. element re-parented);
+    // end the drag cleanly so it can't get stuck in draw mode
+    onLostCapture() {if (this.drag) this.cancelDrag()},
+
+
+    inScale(n) {return !this.scaleSet || this.scaleSet.has(pc(n - this.scaleRoot))},
+
+
+    // Nearest in-scale pitch, only when snap-to-scale is on
+    snapPitch(n) {
+      if (!this.scaleLock || !this.scaleSet) return n
+      for (let d = 0; d < 12; d++) {
+        if (this.inScale(n - d)) return n - d
+        if (this.inScale(n + d)) return n + d
+      }
+      return n
+    },
+
+
+    setScale(name) {
+      if (name == this.scaleName) return
+      this.edit([['set', ['data', 'scale'], name]],
+        [['set', ['data', 'scale'], this.scaleName]], 'set scale')
+    },
+
+
+    setRoot(r) {
+      r = pc(r)
+      if (r == this.scaleRoot) return
+      this.edit([['set', ['data', 'root'], r]],
+        [['set', ['data', 'root'], this.scaleRoot]], 'set root')
+    },
+
+
+    toggleLock() {
+      this.edit([['set', ['data', 'scaleLock'], !this.scaleLock]],
+        [['set', ['data', 'scaleLock'], this.scaleLock]], 'snap to scale')
+    },
+
+
+    // Expression lane (velocity/pressure/glide) at the bottom of the canvas
+    laneTop() {
+      const c = this.$refs.canvas
+      if (!c) return 0
+      return this.lane ? c.height - LANEH : c.height
+    },
+
+
+    laneVal(y) {return clamp(1 - (y - this.laneTop() - 2) / (LANEH - 4), 0, 1)},
+
+
+    noteField(n) {
+      if (this.lane == 'vel')      return n.vel ?? 0.8
+      if (this.lane == 'pressure') return n.pressure ?? 0
+      return n.glide ?? 0
+    },
+
+
+    // Current lane value of note i, including any live drag preview
+    laneValue(i) {
+      const d = this.drag
+      if (d?.mode == 'lane' && d.targets.includes(i)) return d.val
+      return this.noteField(this.pattern.notes[i])
+    },
+
+
+    laneHit(x) {
+      const notes = this.pattern.notes
+      for (let i = notes.length - 1; 0 <= i; i--)
+        if (this.beatToX(notes[i].t) <= x &&
+            x <= this.beatToX(notes[i].t + notes[i].dur)) return i
+      return -1
+    },
+
+
+    // Which notes a lane gesture affects: the selection, else the note under x
+    laneTargets(x) {
+      if (this.selected.size) return [...this.selected]
+      const hit = this.laneHit(x)
+      return hit < 0 ? null : [hit]
+    },
+
+
+    laneDefault() {return this.lane == 'vel' ? 0.8 : 0},
+
+
+    startLane(x, y) {
+      const targets = this.laneTargets(x)
+      if (!targets) return this.draw()
+      this.drag = {mode: 'lane', targets, val: this.laneVal(y)}
+      this.$refs.root.style.cursor = 'ns-resize'
+      this.draw()
+    },
+
+
+    commitLane(d) {
+      const path  = this.notesPath
+      const notes = this.pattern.notes
+      const key   = this.lane
+      const patch = []
+      const inv   = []
+      for (const i of d.targets) {
+        patch.push(['set', [...path, i, key], d.val])
+        inv.push(['set', [...path, i, key], this.noteField(notes[i])])
+      }
+      if (patch.length) this.edit(patch, inv, 'set ' + key)
+      this.draw()
+    },
+
+
+    // Double-click a lane bar resets the param to its default
+    onDblClick(e) {
+      if (!this.lane) return
+      const x = this.px(e)
+      const y = this.py(e)
+      if (x < KEYW || y < this.laneTop()) return
+      e.preventDefault()
+      e.stopPropagation()
+      const targets = this.laneTargets(x)
+      if (targets) this.commitLane({targets, val: this.laneDefault()})
+    },
+
+
+    setChannel(c) {
+      c = clamp(c, 0, 16)
+      if (c == this.channel) return
+      this.edit([['set', ['data', 'channel'], c]],
+        [['set', ['data', 'channel'], this.channel]], 'set channel')
+    },
+
+
+    // Record: capture live MIDI notes against the playhead, quantized to snap
+    toggleRecord() {
+      const mh = this.$root.engine?.midiHandler
+      if (!mh) return
+      this.recording = !this.recording
+      if (this.recording) mh.on('note', this.onRecMIDINote)
+      else {
+        mh.off('note', this.onRecMIDINote)
+        this.recPending.clear()
+        this.previewAllOff()
+      }
+    },
+
+
+    qBeat(b) {return Math.round(b / this.snap) * this.snap},
+
+
+    onRecMIDINote(d) {
+      if (!this.recording) return
+      if (this.channel && d.channel != this.channel - 1) return
+      const beat = this.qBeat(this.playhead * this.pattern.len)
+      if (d.on) {
+        this.recPending.set(d.note, {beat, vel: d.velocity / 127})
+        this.sendPreview(d.note)             // audition through our output
+      } else {
+        this.sendPreview(d.note, false)
+        this.finishRec(d.note)
+      }
+    },
+
+
+    finishRec(n) {
+      const p = this.recPending.get(n)
+      if (!p) return
+      this.recPending.delete(n)
+      let dur = this.qBeat(this.playhead * this.pattern.len) - p.beat
+      if (dur <= 0) dur = this.snap            // note-off after a loop wrap
+      const i = this.pattern.notes.length
+      this.edit([['ins', [...this.notesPath, i],
+        {t: p.beat, dur, note: n, vel: p.vel}]],
+        [['del', [...this.notesPath, i]]], 'record note')
+    },
+
+
     clearGridSelection() {this.$root.$refs.grid?.clearSelection?.()},
 
 
     noop() {},
-    sendPreview(note) {this.$root.engine.previewNote(this.compID, note)},
+    sendPreview(note, on = true) {
+      this.$root.engine?.previewNote(this.compID, {n: note, on})
+    },
+    previewAllOff() {this.$root.engine?.previewNote(this.compID, {n: -1})},
 
 
     // Transport: pulse the start/stop trigger inputs (also patchable)
@@ -483,8 +882,18 @@ export default {
     },
 
 
+    setLen(val) {
+      const len = Math.max(1, Math.round(+val || 1)) * 4   // bars -> beats
+      const cur = this.pattern.len
+      if (len == cur) return
+      const path = ['data', 'patterns', this.comp.data.pattern, 'len']
+      this.edit([['set', path, len]], [['set', path, cur]], 'set length')
+    },
+
+
     onSave() {
-      const bytes = MIDIFile.write(this.comp.data.patterns)
+      const bytes = MIDIFile.write(this.comp.data.patterns,
+        this.channel ? this.channel - 1 : 0)
       const url   = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}))
       const a     = document.createElement('a')
       a.href      = url
@@ -566,7 +975,7 @@ export default {
     startMarker(port) {
       this.drag = {mode: 'marker', port,
         frac: port == 'loopStart' ? this.loopStart : this.loopEnd}
-      this.$el.style.cursor = 'ew-resize'
+      this.$refs.root.style.cursor = 'ew-resize'
       this.draw()
     },
 
@@ -575,6 +984,18 @@ export default {
       if (this.drag?.mode == 'marker' && this.drag.port == port)
         return this.drag.frac
       return port == 'loopStart' ? this.loopStart : this.loopEnd
+    },
+
+
+    startLenDrag() {
+      this.drag = {mode: 'endlen', len: this.pattern.len}
+      this.$refs.root.style.cursor = 'ew-resize'
+      this.draw()
+    },
+
+
+    markerLen() {
+      return this.drag?.mode == 'endlen' ? this.drag.len : this.pattern.len
     },
 
 
@@ -611,7 +1032,7 @@ export default {
       } else if (e.shiftKey)
         this.scrollX = Math.max(0, this.scrollX + e.deltaY / this.pxPerBeat)
 
-      else this.topNote = clamp(this.topNote + Math.sign(e.deltaY) * 2, 11, 127)
+      else this.topNote = clamp(this.topNote - Math.sign(e.deltaY) * 2, 11, 127)
     },
 
 
@@ -625,8 +1046,8 @@ export default {
       if (d && sel) {
         if (d.mode == 'move' && !d.copy) {   // copy leaves originals in place
           t    = Math.max(0, t + d.dBeat)
-          note = clamp(note + d.dNote, 0, 127)
-        } else if (d.mode == 'resize') dur = Math.max(this.snap, dur + d.dDur)
+          note = this.snapPitch(clamp(note + d.dNote, 0, 127))
+        } else if (d.mode == 'resize') dur = this.resizeDur(n, d)
       }
 
       return {t, note, dur, sel}
@@ -672,20 +1093,64 @@ export default {
     },
 
 
+    // Rebuild the cached static scene, then paint it plus the playhead.  Runs
+    // only when notes/view/scale/size change — NOT on every playhead frame.
     draw() {
       const el = this.$refs.canvas
       if (!el) return
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (!w || !h) return
+      if (el.width  != w) el.width  = w
+      if (el.height != h) el.height = h
 
-      const canvas = new Canvas(el)
-      const ctx    = canvas.ctx
-      const w      = canvas.w
-      const h      = canvas.h
-      const rowH   = this.rowH
-      const ppb    = this.pxPerBeat
-      const pat    = this.pattern
-      const rows   = Math.ceil(h / rowH) + 1
+      let s = this.scene
+      if (!s) s = this.scene = document.createElement('canvas')
+      if (s.width  != w) s.width  = w
+      if (s.height != h) s.height = h
 
-      canvas.clear('#1e1e1e')
+      this.renderScene(s.getContext('2d'), w, h)
+      this.paint()
+    },
+
+
+    // Blit the cached scene, then overlay the moving playhead and lit keys.
+    // Cheap enough to run every animation frame.
+    paint() {
+      const el = this.$refs.canvas
+      if (!el || !this.scene) return
+      const ctx  = el.getContext('2d')
+      const h    = el.height
+      const gh   = this.lane ? h - LANEH : h
+      const rowH = this.rowH
+      ctx.drawImage(this.scene, 0, 0)
+
+      // Currently-sounding keys highlight (scene holds only the base keys)
+      ctx.fillStyle = '#4a9eff'
+      for (const n of this.litNotes()) {
+        const y = this.noteToY(n)
+        if (0 <= y + rowH && y < gh) ctx.fillRect(0, y + 0.5, KEYW - 1, rowH - 1)
+      }
+
+      if (this.playhead) {
+        const x = this.beatToX(this.playhead * this.pattern.len)
+        if (KEYW <= x && x <= el.width) {
+          ctx.strokeStyle = '#fff'
+          this.line(ctx, x, 0, x, gh)
+        }
+      }
+    },
+
+
+    renderScene(ctx, w, h) {
+      const rowH = this.rowH
+      const ppb  = this.pxPerBeat
+      const pat  = this.pattern
+      const gh   = this.lane ? h - LANEH : h   // grid height above the lane
+      const rows = Math.ceil(gh / rowH) + 1
+
+      ctx.fillStyle = '#1e1e1e'
+      ctx.fillRect(0, 0, w, h)
 
       // Pitch rows
       for (let i = 0; i < rows; i++) {
@@ -709,20 +1174,22 @@ export default {
         const beat = b % 1 == 0
         ctx.strokeStyle = bar ? '#6a6a6a' : beat ? '#4d4d4d' : '#383838'
         ctx.lineWidth   = bar ? 1 : beat ? 0.75 : 0.5
-        this.line(ctx, x, 0, x, h)
+        this.line(ctx, x, 0, x, gh)
       }
       ctx.lineWidth = 1
 
-      // End-of-pattern marker
-      const endX = this.beatToX(pat.len)
+      // End-of-pattern marker + drag handle (in the band below the loop strip)
+      const endX = this.beatToX(this.markerLen())
       if (KEYW <= endX && endX <= w) {
-        ctx.strokeStyle = '#4a3050'
-        this.line(ctx, endX, 0, endX, h)
+        ctx.strokeStyle = '#7a5a9a'
+        this.line(ctx, endX, 0, endX, gh)
+        ctx.fillStyle = '#7a5a9a'
+        ctx.fillRect(endX - 3, RULER, 6, RULER)
       }
 
       // Loop markers (draggable + modulatable via the start/end inputs)
-      this.drawMarker(ctx, w, h, this.markerVal('loopStart') * pat.len, '#2ecc71')
-      this.drawMarker(ctx, w, h, this.markerVal('loopEnd') * pat.len, '#e74c3c')
+      this.drawMarker(ctx, w, gh, this.markerVal('loopStart') * pat.len, '#2ecc71')
+      this.drawMarker(ctx, w, gh, this.markerVal('loopEnd') * pat.len, '#e74c3c')
 
       // Notes
       for (let i = 0; i < pat.notes.length; i++) this.drawNote(ctx, w, rowH,
@@ -737,7 +1204,7 @@ export default {
           const n = pat.notes[i]
           this.drawNote(ctx, w, rowH, ppb, {
             t:    Math.max(0, n.t + this.drag.dBeat),
-            note: clamp(n.note + this.drag.dNote, 0, 127),
+            note: this.snapPitch(clamp(n.note + this.drag.dNote, 0, 127)),
             dur:  n.dur,
             sel:  true,
           })
@@ -754,16 +1221,8 @@ export default {
         ctx.strokeRect(rx, ry, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0))
       }
 
-      // Playhead
-      if (this.playhead) {
-        const x = this.beatToX(this.playhead * pat.len)
-        if (KEYW <= x && x <= w) {
-          ctx.strokeStyle = '#fff'
-          this.line(ctx, x, 0, x, h)
-        }
-      }
-
-      this.drawKeys(ctx, h, rows)
+      this.drawKeys(ctx, gh, rows)
+      if (this.lane) this.drawLane(ctx, w, h)
     },
 
 
@@ -794,28 +1253,74 @@ export default {
 
 
     drawKeys(ctx, h, rows) {
-      const rowH = this.rowH
-      const lit  = this.litNotes()
+      const rowH  = this.rowH
+      const scale = this.scaleSet
 
-      ctx.fillStyle = '#000'
+      ctx.fillStyle    = '#000'
       ctx.fillRect(0, 0, KEYW, h)
+      ctx.textBaseline = 'middle'
 
       for (let i = 0; i < rows; i++) {
         const n = this.topNote - i
         const y = this.noteToY(n)
-        ctx.fillStyle = lit.has(n) ? '#4a9eff'
-          : isBlack(n) ? '#1a1a1a' : '#e6e6e6'
+        ctx.fillStyle = isBlack(n) ? '#1a1a1a' : '#e6e6e6'
         ctx.fillRect(0, y + 0.5, KEYW - 1, rowH - 1)
 
-        if (n % 12 == 0) {
-          ctx.fillStyle = '#555'
+        // Scale marker: gold on the root, green on other in-scale keys
+        if (scale && this.inScale(n)) {
+          ctx.fillStyle = pc(n - this.scaleRoot) == 0 ? '#ffd24a' : '#2ecc71'
+          ctx.fillRect(KEYW - 5, y + 1.5, 3, rowH - 2)
+        }
+
+        if (rowH >= 8) {
+          ctx.fillStyle = isBlack(n) ? '#999' : '#555'
           ctx.font      = '8px sans-serif'
-          ctx.fillText(`C${n / 12 - 1}`, 4, y + rowH - 2)
+          ctx.fillText(NOTE_NAMES[pc(n)] + (Math.floor(n / 12) - 1),
+            4, y + rowH / 2)
         }
       }
 
-      ctx.strokeStyle = '#000'
+      ctx.textBaseline = 'alphabetic'
+      ctx.strokeStyle  = '#000'
       this.line(ctx, KEYW, 0, KEYW, h)
+    },
+
+
+    // Bottom lane: one draggable bar per note for the selected expression param
+    drawLane(ctx, w, h) {
+      const top = h - LANEH
+      ctx.fillStyle = '#181818'
+      ctx.fillRect(0, top, w, LANEH)
+      ctx.strokeStyle = '#000'
+      this.line(ctx, 0, top, w, top)
+
+      ctx.fillStyle = '#666'
+      ctx.font      = '8px sans-serif'
+      ctx.fillText(this.lane, 3, top + 9)
+
+      const notes  = this.pattern.notes
+      const base   = h - 2
+      const ppb    = this.pxPerBeat
+      const hasSel = 0 < this.selected.size
+
+      for (let i = 0; i < notes.length; i++) {
+        const n  = notes[i]
+        const x  = this.beatToX(n.t)
+        const nw = Math.max(3, n.dur * ppb)
+        if (x + nw < KEYW || w < x) continue
+        const bx  = Math.max(KEYW, x)
+        const bw  = x + nw - bx
+        const bh  = this.laneValue(i) * (LANEH - 4)
+        const sel = this.selected.has(i)
+
+        // With a selection, non-selected bars fade so the target stands out
+        ctx.globalAlpha = hasSel && !sel ? 0.2 : 0.8
+        ctx.fillStyle   = sel ? '#7ab8ff' : '#4a9eff'
+        ctx.fillRect(bx, base - bh, bw, bh)
+        ctx.globalAlpha = 1
+        ctx.fillStyle   = sel ? '#cfe6ff' : '#6aa8e0'
+        ctx.fillRect(bx, base - bh, bw, 2)   // cap for readability
+      }
     },
 
 
@@ -831,38 +1336,75 @@ export default {
 
 
 <template lang="pug">
-.piano-roll(
-  tabindex="0",
-  @pointerdown="onPointerDown",
-  @pointermove="onPointerMove",
-  @pointerup="onPointerUp",
-  @pointercancel="onPointerUp",
-  @contextmenu="onContextMenu",
-  @keydown="onKeyDown"
-)
-  .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
-    button(@click="pulse('start')", title="Start") ▶
-    button(@click="pulse('stop')", title="Stop") ■
-    span.pr-sep
-    button(@click="setBank(comp.data.pattern - 1)", title="Previous bank") ‹
-    span.pr-bank {{bankLabel}}
-    button(@click="setBank(comp.data.pattern + 1)", title="Next bank") ›
-    button(@click="addBank", title="Add bank") +
-    button(@click="dupBank", title="Duplicate bank") ⧉
-    button(@click="delBank", title="Delete bank") ✕
-    span.pr-sep
-    button(@click="onLoad", title="Import MIDI file") Load
-    button(@click="onSave", title="Export MIDI file") Save
-    button(@click="fitToNotes", title="Fit view") Fit
-  canvas(ref="canvas")
-  dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
-    @pointerdown.stop="noop")
-    .pr-import-body
-      p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
-      button(@click="applyImport('bank')") One bank per track
-      button(@click="applyImport('merge')") One new merged bank
-      button(@click="applyImport('replace')") Replace current bank
-      button.pr-cancel(@click="closeImport") Cancel
+teleport(to="body", :disabled="!expanded")
+  .pr-backdrop(v-if="expanded", @pointerdown.stop="toggleExpand")
+  .piano-roll(
+    v-bind="$attrs",
+    ref="root",
+    :class="{'pr-expanded': expanded}",
+    tabindex="0",
+    @pointerdown="onPointerDown",
+    @pointermove="onPointerMove",
+    @pointerup="onPointerUp",
+    @pointercancel="onPointerUp",
+    @lostpointercapture="onLostCapture",
+    @dblclick="onDblClick",
+    @contextmenu="onContextMenu",
+    @keydown="onKeyDown"
+  )
+    .pr-header(v-if="expanded", @pointerdown.stop="noop")
+      span.pr-title {{comp.name || 'Piano Roll'}}
+      button.pr-close(@click="toggleExpand", title="Close (Esc)") ✕
+    .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
+      button(@click="pulse('start')", title="Start") ▶
+      button(@click="pulse('stop')", title="Stop") ■
+      button(@click="toggleRecord", :class="{'pr-rec': recording}",
+        title="Record live MIDI") ●
+      select.pr-sel(:value="channel", @change="setChannel(+$event.target.value)",
+        title="MIDI channel")
+        option(value="0") Omni
+        option(v-for="c in 16", :value="c") Ch{{c}}
+      span.pr-sep
+      button(@click="setBank(comp.data.pattern - 1)", title="Previous bank") ‹
+      span.pr-bank {{bankLabel}}
+      button(@click="setBank(comp.data.pattern + 1)", title="Next bank") ›
+      button(@click="addBank", title="Add bank") +
+      button(@click="dupBank", title="Duplicate bank") ⧉
+      button(@click="delBank", title="Delete bank") ✕
+      span.pr-len(title="Pattern length (bars)")
+        | Bars
+        input.pr-bars(type="number", min="1", :value="bars",
+          @change="setLen($event.target.value)", @keydown.stop="noop")
+      span.pr-sep
+      select.pr-sel(:value="scaleRoot",
+        @change="setRoot(+$event.target.value)", title="Scale root")
+        option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
+      select.pr-sel(:value="scaleName",
+        @change="setScale($event.target.value)", title="Scale")
+        option(v-for="nm in scaleNames", :value="nm") {{nm}}
+      button(@click="toggleLock", :class="{'pr-on': scaleLock}",
+        title="Snap notes to scale") 🔒
+      select.pr-sel(:value="lane", @change="lane = $event.target.value",
+        title="Edit lane")
+        option(value="") Lane
+        option(value="vel") Vel
+        option(value="pressure") Press
+        option(value="glide") Glide
+      span.pr-sep
+      button(@click="onLoad", title="Import MIDI file") Load
+      button(@click="onSave", title="Export MIDI file") Save
+      button(@click="fitToNotes", title="Fit view") Fit
+      button(@click="toggleExpand",
+        :title="expanded ? 'Collapse (Esc)' : 'Expand'") {{expanded ? '⤡' : '⤢'}}
+    canvas(ref="canvas")
+    dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
+      @pointerdown.stop="noop")
+      .pr-import-body
+        p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
+        button(@click="applyImport('bank')") One bank per track
+        button(@click="applyImport('merge')") One new merged bank
+        button(@click="applyImport('replace')") Replace current bank
+        button.pr-cancel(@click="closeImport") Cancel
 </template>
 
 
@@ -877,6 +1419,41 @@ export default {
   outline none
   touch-action none
 
+  &.pr-expanded
+    position fixed
+    inset 3vh 3vw
+    z-index 2001
+    border 1px solid #444
+    box-shadow 0 8px 40px rgba(0, 0, 0, 0.6)
+
+  .pr-header
+    display flex
+    align-items center
+    justify-content space-between
+    height 26px
+    padding 0 4px 0 10px
+    background #2b2b2b
+    border-bottom 1px solid #111
+
+    .pr-title
+      font-size 12px
+      font-weight 600
+      color #ddd
+
+    .pr-close
+      font-size 12px
+      line-height 1
+      padding 3px 9px
+      color #ccc
+      background #444
+      border 1px solid #666
+      border-radius 3px
+      cursor pointer
+
+      &:hover
+        background #a33
+        border-color #c55
+
   .pr-toolbar
     display flex
     align-items center
@@ -885,6 +1462,10 @@ export default {
     padding 0 4px
     background #262626
     border-bottom 1px solid #111
+    overflow-x auto
+
+    > *
+      flex-shrink 0
 
     button
       font-size 10px
@@ -898,6 +1479,40 @@ export default {
 
       &:hover
         background #444
+
+      &.pr-on
+        color #fff
+        background #3a5a8a
+        border-color #5a7aaa
+
+      &.pr-rec
+        color #fff
+        background #a33
+        border-color #c55
+
+    select.pr-sel
+      font-size 10px
+      line-height 1
+      color #ccc
+      background #333
+      border 1px solid #555
+      border-radius 3px
+
+    .pr-len
+      display flex
+      align-items center
+      gap 3px
+      font-size 10px
+      color #ccc
+
+      input.pr-bars
+        width 3em
+        font-size 10px
+        color #ccc
+        background #333
+        border 1px solid #555
+        border-radius 3px
+      cursor pointer
 
     .pr-bank
       font-size 10px
@@ -955,4 +1570,11 @@ export default {
     width 100%
     height 100%
     display block
+
+
+.pr-backdrop
+  position fixed
+  inset 0
+  z-index 2000
+  background rgba(0, 0, 0, 0.5)
 </style>

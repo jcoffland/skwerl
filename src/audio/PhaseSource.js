@@ -1,6 +1,6 @@
 export default class PhaseSource {
-  constructor() {
-    this.phase = 0
+  constructor(ctx) {
+    this.phase = new Float32Array(ctx.voices.length)
   }
 
 
@@ -17,11 +17,31 @@ export default class PhaseSource {
   }
 
 
+  // Per-voice phase ramp integrating the freq signal (Hz); 0 when unconnected
   process(inputs, outputs, ctx) {
-    for (let i = 0; i < outputs.phase.length; i++) {
-      outputs.phase[i] = this.phase
-      this.phase += inputs.freq[i] / ctx.rate
-      this.phase -= Math.floor(phase)
+    const freq = inputs.freq
+    const out  = outputs.phase
+    const nv   = ctx.voices.length
+
+    if (!freq.connected) {
+      for (let vo = 0; vo < nv; vo++) out[vo].fill(0)
+      return
+    }
+
+    const inv = 1 / ctx.rate
+
+    for (let vo = 0; vo < nv; vo++) {
+      const f = freq[vo]
+      const o = out[vo]
+      let p   = this.phase[vo]
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        o[s] = p
+        p   += f[s] * inv
+        p   -= Math.floor(p)
+      }
+
+      this.phase[vo] = p
     }
   }
 }
