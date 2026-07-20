@@ -321,6 +321,7 @@ export default {
 
       if (d.mode == 'lane') {
         d.val = this.laneVal(y)
+        this.previewLane()                                     // live audio
         return this.draw()
       }
 
@@ -633,6 +634,7 @@ export default {
       if (this.drag.mode == 'key')    this.sendPreview(this.drag.note, false)
       if (this.drag.mode == 'create') this.sendPreview(this.drag.note.note, false)
       if (this.drag.mode == 'resize') this.revertResize()
+      if (this.drag.mode == 'lane')   this.revertLane()
       this.drag = null
       const el = this.$refs.root
       if (el) {
@@ -752,6 +754,26 @@ export default {
       }
       if (patch.length) this.edit(patch, inv, 'set ' + key)
       this.draw()
+    },
+
+
+    // Live audio while dragging a lane value (worker only, no undo entry)
+    previewLane() {
+      const d     = this.drag
+      const path  = this.notesPath
+      const patch = d.targets.map(i => ['set', [...path, i, this.lane], d.val])
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+    },
+
+
+    // Restore the worker to committed lane values (cancelled lane drag)
+    revertLane() {
+      const d     = this.drag
+      const path  = this.notesPath
+      const notes = this.pattern.notes
+      const patch = d.targets.map(
+        i => ['set', [...path, i, this.lane], this.noteField(notes[i])])
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
     },
 
 
@@ -1411,6 +1433,13 @@ teleport(to="body", :disabled="!expanded")
         option(value="vel") Vel
         option(value="pressure") Press
         option(value="glide") Glide
+      select.pr-sel(:value="snap", @change="snap = +$event.target.value",
+        title="Snap step")
+        option(:value="1") 1/4
+        option(:value="0.5") 1/8
+        option(:value="0.25") 1/16
+        option(:value="0.125") 1/32
+        option(:value="0.0625") 1/64
       span.pr-sep
       button(@click="onLoad", title="Import MIDI file") Load
       button(@click="onSave", title="Export MIDI file") Save

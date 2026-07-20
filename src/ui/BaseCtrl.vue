@@ -128,6 +128,13 @@ const BaseCtrl = {
           / Math.log2(sMax / sMin)
       }
 
+      // True geometric scale: the geometric mean of [min,max] sits at 0.5
+      // (e.g. 0.01..100 puts 1 straight up).  min must be > 0.
+      if (this.config.scale == 'ratio') {
+        const lMin = Math.log(this.min)
+        return (Math.log(value) - lMin) / (Math.log(this.max) - lMin)
+      }
+
       return (value - this.min) / (this.max - this.min)
     },
 
@@ -141,6 +148,10 @@ const BaseCtrl = {
         const octaves = Math.log2(sMax / sMin)
 
         value = (sMin * Math.pow(2, percent * octaves)) - 1
+
+      } else if (this.config.scale == 'ratio') {
+        const lMin = Math.log(this.min)
+        value = Math.exp(lMin + percent * (Math.log(this.max) - lMin))
 
       } else value = percent * (this.max - this.min) + this.min
 

@@ -75,7 +75,7 @@ export default class PianoRoll {
     this.stopPrev    = 0
     this.playing     = new Array(this.maxVoices).fill(false)
     this.hold        = Array.from({length: this.maxVoices},
-      () => ({freq: 0, note: 0, vel: 0, pressure: 0, cur: null,
+      () => ({freq: 0, note: 0, vel: 0, pressure: 0, curT: null,
         gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
   }
 
@@ -232,7 +232,10 @@ export default class PianoRoll {
         const slot = this.slots[v]
         const on   = this.running && slot ? this.activeAt(slot, this.pos) : null
         const hold = this.hold[v]
-        const trig = on && on !== hold.cur   // rising edge onto a new note
+        // Onset-keyed rising edge: a voice's slots are non-overlapping with
+        // distinct onsets, so on.t identifies the held note and survives an
+        // edit rebuilding slots (object identity would falsely retrigger).
+        const trig = on && on.t !== hold.curT
 
         if (on) {
           if (trig) {                        // note start: arm any glide ramp
@@ -242,7 +245,7 @@ export default class PianoRoll {
               hold.gTime = on.glide
               hold.gPos  = 0
             } else hold.gTime = 0
-            hold.cur = on
+            hold.curT = on.t
           }
 
           if (0 < hold.gTime && hold.gPos < hold.gTime) {
@@ -256,7 +259,7 @@ export default class PianoRoll {
           hold.pressure = on.pressure
           playing[v]    = true
 
-        } else hold.cur = null             // gap: next hit re-arms glide
+        } else hold.curT = null            // gap: next hit re-arms glide
 
         // Drop the gate on the onset sample so adjacent notes retrigger the
         // downstream envelope (it attacks on a gate rising edge)
