@@ -21,7 +21,7 @@ export default class MsgIndexMap {
   }
 
 
-  get(index) {return this.index.get(index)[1]}
+  get(index) {return this.index.get(index)?.[1]}
 
 
   del(index) {

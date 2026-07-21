@@ -83,6 +83,10 @@ const BaseCtrl = {
     this.onPointerUp()
     this.endEdit()
     if (this.learning) this.$root.engine.cancelLearnMIDI()
+    // Detach from the MIDI handler so a removed component's mapping stops
+    // firing at a stale index.  config.midi is left intact so undo/reload
+    // restore the mapping when the control remounts.
+    this.midiMapping?.unmap()
   },
 
 

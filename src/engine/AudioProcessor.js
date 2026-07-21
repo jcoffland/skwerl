@@ -50,7 +50,8 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
 
-    this.msgIdx  = new MsgIndexMap
+    this.msgIdx   = new MsgIndexMap
+    this.warnedIdx = new Set          // indices already warned about (stale msgs)
     this.graph   = new AudioGraph(this.msgIdx, this.ctx)
     this.graph.addListener((cmd, data) => this.onGraphCommand(cmd, data))
 
@@ -86,7 +87,10 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data.id, data.patch)
     case 'cmd':
-      if (data.cmd == 'reset' || data.cmd == 'load') this.msgIdx.reset()
+      if (data.cmd == 'reset' || data.cmd == 'load') {
+        this.msgIdx.reset()
+        this.warnedIdx.clear()
+      }
       return this.graph.command(data.cmd, data.data)
     }
   }
@@ -98,8 +102,18 @@ class AudioProcessor extends AudioWorkletProcessor {
       if (!msg) break
 
       const cb = this.msgIdx.get(msg.index)
+      // Stale message for a removed component (e.g. a MIDI mapping that
+      // outlived its target): drop it and warn once, never crash.
+      if (cb === undefined) {this.warnStaleIndex(msg.index); continue}
       if (typeof cb == 'function') cb(msg)
     }
+  }
+
+
+  warnStaleIndex(index) {
+    if (this.warnedIdx.has(index)) return
+    this.warnedIdx.add(index)
+    console.warn(`Audio: dropped message for unknown index ${index}`)
   }
 
 
