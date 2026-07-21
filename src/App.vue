@@ -1,12 +1,15 @@
 <script>
 import MenuBar          from './components/MenuBar.vue'
-import Grid             from './components/Grid.vue'
+import Breadcrumb       from './components/Breadcrumb.vue'
+import ComponentPalette from './components/ComponentPalette.vue'
+import GraphPane        from './components/GraphPane.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
 import MidiMapDialog    from './components/MidiMapDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
+import {computed}       from 'vue'
 
 
 const deepRaw = o => {
@@ -29,7 +32,9 @@ export default {
 
   components: {
     MenuBar,
-    Grid,
+    Breadcrumb,
+    ComponentPalette,
+    GraphPane,
     StatusBar,
     SettingsDialog,
     AboutDialog,
@@ -50,6 +55,8 @@ export default {
       statusMessage:  'Ready',
       componentTypes: [],
       graph:          {components: {}, connections: []},
+      compoundStack:  [],   // open compound editors: [{id, name}], deepest last
+      uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
 
       settings: {
@@ -59,6 +66,30 @@ export default {
       },
     }
   },
+
+
+  computed: {
+    // Config of the deepest open compound (walks the stack), or null.
+    activeCompound() {
+      if (!this.compoundStack.length) return null
+      let cfg = this.graph.components[this.compoundStack[0].id]
+      for (let i = 1; i < this.compoundStack.length && cfg; i++)
+        cfg = cfg.data?.graph?.components?.[this.compoundStack[i].id]
+      return cfg || null
+    },
+
+
+    // Graph currently shown in the main pane: top level, or a compound's internals
+    activeGraph() {
+      return this.activeCompound ? this.activeCompound.data.graph : this.graph
+    },
+  },
+
+
+  // Subgraph elements read this to become add-sources in UI-edit mode; provided
+  // (not a prop) because they're deep under GraphPane/Grid/GridComponent.  A
+  // computed ref stays reactive; Vue auto-unwraps it on inject.
+  provide() {return {uiEdit: computed(() => this.uiEdit)}},
 
 
   mounted() {
@@ -114,7 +145,174 @@ export default {
 
     onEngineCommand(cmd, data) {
       //console.log('App -> Engine', cmd, data)
+
+      // While a compound editor is open, worker echoes for that compound's
+      // path-keyed leaves route into its isolated sub-editor (see design).
+      if (this._subGraph && this.toSub(cmd, data)) {
+        this._subGraph.command(cmd, this.stripPath(cmd, data))
+        if (!this._subGraph._inLoad && !this._subGraph._transient) {
+          this.modified = true
+          this.storeProject()
+        }
+        return
+      }
+
       this._graph.command(cmd, data)
+    },
+
+
+    // --- Compound sub-editor -------------------------------------------------
+    activePath() {return this.compoundStack.map(s => s.id).join('/')},
+
+
+    // Main-grid structural commands: prefix + route to the active sub-editor
+    // when inside a compound, else drive the top graph.
+    onGridCommand(cmd, data) {
+      if (this._subGraph) this.subCommand(cmd, data)
+      else this.command(cmd, data)
+    },
+
+
+    onPaletteStart(comp) {this.$refs.pane?.setPendingComp(comp)},
+    onPaletteEnd()       {this.$refs.pane?.paletteDragEnd()},
+
+
+    // ids a command targets, or null for id-less markers (block/undo/redo)
+    cmdIds(cmd, data) {
+      switch (cmd) {
+      case 'del-comp':                  return [data]   // data is a bare id
+      case 'add-comp': case 'rsz-comp':
+      case 'set-value': case 'edit':    return [data.id]
+      case 'add-con':   case 'del-con': return [data.srcID, data.dstID]
+      case 'mov-comps':                 return Object.keys(data)
+      default:                          return null
+      }
+    },
+
+
+    toSub(cmd, data) {
+      const ids = this.cmdIds(cmd, data)
+      if (!ids) return true   // markers -> the open sub-editor
+      const base = this.activePath()
+      // The compound's own id (== base) is a face edit -> its own sub-editor
+      return ids.some(id => id == base || id?.startsWith(base + '/'))
+    },
+
+
+    mapPath(cmd, data, fn) {
+      if (cmd == 'del-comp') return fn(data)   // data is a bare id string
+      if (cmd == 'mov-comps') {
+        const m = {}
+        for (const k in data) m[fn(k)] = data[k]
+        return m
+      }
+      if (data == null || typeof data != 'object') return data   // block descs
+      const d = {...data}
+      if ('id' in d)    d.id    = fn(d.id)
+      if ('srcID' in d) d.srcID = fn(d.srcID)
+      if ('dstID' in d) d.dstID = fn(d.dstID)
+      return d
+    },
+
+
+    // '' is the sub-editor's own compound (a face self-edit): base <-> '' both ways
+    addPath(cmd, data) {
+      const base = this.activePath()
+      return this.mapPath(cmd, data, id => id === '' ? base : base + '/' + id)
+    },
+    stripPath(cmd, data) {
+      const base = this.activePath()
+      return this.mapPath(cmd, data, id =>
+        id === base ? '' : (id?.startsWith(base + '/') ? id.slice(base.length + 1) : id))
+    },
+
+
+    subCommand(cmd, data) {this.command(cmd, this.addPath(cmd, data))},
+
+
+    makeSubGraph() {
+      const cfg = this.activeCompound
+      if (!cfg) return this._subGraph = null
+      cfg.data ??= {graph: {components: {}, connections: []}}
+      cfg.data.graph ??= {components: {}, connections: []}
+      cfg.data.history = {
+        undo: cfg.data.history?.undo || [],
+        redo: cfg.data.history?.redo || [],
+      }
+      this._subGraph = new CompGraphHistory(cfg.data.graph, true)
+      this._subGraph.history = cfg.data.history
+      this._subGraph._self = cfg   // the compound's own config, for face self-edits
+    },
+
+
+    openCompound(id) {
+      const parent = this.activeCompound
+      const comps  = parent ? parent.data.graph.components : this.graph.components
+      const cfg    = comps[id]
+      if (!cfg || cfg.type != 'compound') return
+
+      this.$refs.pane?.clearSelection()
+      this.compoundStack.push({id, name: cfg.name ?? id})
+      this.makeSubGraph()
+    },
+
+
+    jumpCompound(depth) {
+      this.compoundStack.splice(depth)
+      this.makeSubGraph()
+    },
+
+
+    toggleUIEdit() {this.uiEdit = !this.uiEdit},
+
+
+    exitCompound() {this.jumpCompound(this.compoundStack.length - 1)},
+
+
+    // Dispatch a face edit (from FaceEditor) to the current compound.  Sent to
+    // the worker by flattened path; the echo routes back into this compound's
+    // sub-editor as a self-edit (id ''), so it applies to the compound config
+    // and lands in its isolated history -- undone by Ctrl+Z while inside it.
+    editActiveCompound({patch, inverse, desc}) {
+      if (this._subGraph) this.command('edit', {id: this.activePath(), patch, inverse, desc})
+    },
+
+
+    // Rename a compound's external port: re-key it in inputs/outputs and update
+    // its face ui entry (one self-edit).  External wires reference the old name,
+    // so warn if the port is wired -- they aren't auto-rewired yet.
+    renamePort({index, out, oldName, newName, group}) {
+      const c = this.activeCompound
+      newName = String(newName ?? '').trim()
+      const dir = out ? 'outputs' : 'inputs'
+      const key = out ? 'output' : 'input'
+      if (!c || !newName || newName == oldName) return
+
+      // A group's name is just its ui label (members are the real ports)
+      if (group) return this.editActiveCompound({
+        patch:   [['set', ['ui', index, key], newName]],
+        inverse: [['set', ['ui', index, key], oldName]],
+        desc: 'rename port',
+      })
+
+      if (c[dir][newName]) return this.message(`Port "${newName}" already in use`)
+
+      const cfg = JSON.parse(JSON.stringify(c[dir][oldName]))
+      this.editActiveCompound({
+        patch: [['set', [dir, newName], cfg], ['del', [dir, oldName]],
+          ['set', ['ui', index, key], newName]],
+        inverse: [['set', [dir, oldName], cfg], ['del', [dir, newName]],
+          ['set', ['ui', index, key], oldName]],
+        desc: 'rename port',
+      })
+
+      if (this.compoundStack.length == 1) {
+        const cid = this.compoundStack[0].id
+        if (this.graph.connections.some(con => out
+            ? con.srcID == cid && con.srcPort == oldName
+            : con.dstID == cid && con.dstPort == oldName))
+          this.message('Port renamed — reconnect its external wire')
+      }
     },
 
 
@@ -272,11 +470,17 @@ export default {
     onKeyDown(e) {
       if (e.target.tagName == 'INPUT') return
 
+      if (e.key == 'Escape' && this.compoundStack.length) {
+        e.preventDefault()
+        return this.exitCompound()
+      }
+
       if (e.ctrlKey || e.metaKey) {
         let match = true
 
         switch (e.key) {
-        case 'a': this.$refs.grid.selectAll(); break
+        case 'a': this.$refs.pane?.selectAll();      break
+        case 'g': this.$refs.pane?.groupSelection(); break
         case 'z': this.undo();        break
         case 'y': this.redo();        break
         case 's': this.saveProject(); break
@@ -303,9 +507,19 @@ export default {
     },
 
 
-    snap() {this.$refs.grid.snap()},
-    undo() {this._graph.undo(this.command)},
-    redo() {this._graph.redo(this.command)},
+    snap() {this.$refs.pane?.snap()},
+
+
+    undo() {
+      if (this._subGraph) this._subGraph.undo(this.subCommand)
+      else this._graph.undo(this.command)
+    },
+
+
+    redo() {
+      if (this._subGraph) this._subGraph.redo(this.subCommand)
+      else this._graph.redo(this.command)
+    },
 
 
     clearHistory() {
@@ -339,8 +553,16 @@ export default {
 .app
   MenuBar(@action="action", @msg="message")
 
-  Grid(ref="grid", :componentTypes="componentTypes", :graph="graph",
-    @cmd="command", @action="action", @msg="message")
+  Breadcrumb(:stack="compoundStack", :uiEdit="uiEdit",
+    @jump="jumpCompound", @toggle-ui-edit="toggleUIEdit")
+
+  ComponentPalette(:components="componentTypes",
+    @start-drag="onPaletteStart", @end-drag="onPaletteEnd")
+
+  GraphPane(ref="pane", :key="activePath()", :graph="activeGraph",
+    :path="activePath()", :compound="activeCompound",
+    @cmd="onGridCommand", @open-compound="openCompound",
+    @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
   SettingsDialog(ref="settingsDialog")
@@ -359,4 +581,5 @@ export default {
   background #1a1a1a
   color #e0e0e0
   touch-action none
+
 </style>

@@ -19,8 +19,9 @@ export default {
 
 <style lang="stylus">
 .port-ui
-  width 8px
-  height 8px
+  width 100%
+  height 100%
+  box-sizing border-box
   border-radius 50%
   border 2px solid #000
   cursor pointer

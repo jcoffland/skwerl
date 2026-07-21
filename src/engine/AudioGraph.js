@@ -2,6 +2,7 @@ import ComponentGraph from './ComponentGraph.js'
 import AudioComponent from './AudioComponent.js'
 import BufferEngine   from './BufferEngine.js'
 import VoicePool      from './VoicePool.js'
+import Patch          from './Patch.js'
 
 
 class AudioGraph extends ComponentGraph {
@@ -11,15 +12,73 @@ class AudioGraph extends ComponentGraph {
     this.ctx        = ctx
     this.lastUpdate = 0
     this._loading   = false
+    this._expanding = false
+    this._suspendAnalyze = false
     this.onReset()
   }
 
 
   onReset() {
     this.components = new Map()
+    this.compounds  = new Map()   // id -> {portMap} for name-scope resolution
     this.sinks      = []
     this.pools      = []
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
+  }
+
+
+  // Build a compound's external-port -> internal-endpoint map from its `ui`
+  // entries that carry a `ref`.  `ref.id` is relative to the compound.
+  _portMap(config) {
+    const pm = {in: {}, out: {}}
+    for (const ui of config.ui || []) {
+      if (ui.ref) {
+        if (ui.input) pm.in[ui.input] = ui.ref
+        else if (ui.output) pm.out[ui.output] = ui.ref
+      } else if (ui.ui == 'group' && ui.refs) {   // bundled ports: per-member refs
+        const dir = ui.output ? pm.out : pm.in
+        for (const [member, ref] of Object.entries(ui.refs)) dir[member] = ref
+      }
+    }
+    return pm
+  }
+
+
+  // Follow a compound port to the concrete leaf endpoint, recursing through
+  // nested compounds.  Returns {id, port} of a real component, or null if the
+  // external port is unmapped.
+  resolveEndpoint(id, port, out) {
+    const c = this.compounds.get(id)
+    if (!c) return {id, port}
+    const m = (out ? c.portMap.out : c.portMap.in)[port]
+    if (!m) return null
+    return this.resolveEndpoint(id + '/' + m.id, m.port, out)
+  }
+
+
+  _prefixCon(id, con) {
+    return {...con, srcID: id + '/' + con.srcID, dstID: id + '/' + con.dstID}
+  }
+
+
+  // A compound has no DSP node.  Register its port map and expand its internal
+  // graph into path-keyed leaves (`cid/inner`), recursing for nesting.
+  _addCompound(id, config) {
+    const wasExpanding = this._expanding
+    this._expanding = true
+    this.compounds.set(id, {portMap: this._portMap(config)})
+    const g = config.data && config.data.graph
+    if (g) {
+      // No clone: onAddComponent normalizes each inner config in place, so the
+      // assigned _index values live in the compound's own data.graph and ride
+      // back to the UI in this compound's single enriched add-comp echo.
+      for (const [inner, cfg] of Object.entries(g.components || {}))
+        this.addComponent({id: id + '/' + inner, config: cfg})
+      for (const con of g.connections || [])
+        this.addConnection(this._prefixCon(id, con))
+    }
+    this._expanding = wasExpanding
+    this._reanalyze()
   }
 
 
@@ -30,11 +89,18 @@ class AudioGraph extends ComponentGraph {
       this.analyzeDomains()
     }
 
+    // Internal expansion commands aren't echoed; the whole compound rides up
+    // to the UI in one enriched add-comp echo.
+    if (this._expanding) return
+
     super.onCommand(cmd, data)
   }
 
 
-  _reanalyze() {if (!this._loading) this.analyzeDomains()}
+  _reanalyze() {
+    if (!this._loading && !this._expanding && !this._suspendAnalyze)
+      this.analyzeDomains()
+  }
 
 
   // Assign each component a voice pool.  Everything defaults to the global
@@ -53,11 +119,14 @@ class AudioGraph extends ComponentGraph {
     const find   = i => parent[i] == i ? i : (parent[i] = find(parent[i]))
     const union  = (a, b) => {parent[find(a)] = find(b)}
 
-    // Downstream adjacency
+    // Downstream adjacency (resolve compound ports to leaf endpoints)
     const out = new Map()
     for (const con of this.graph.connections) {
-      if (!out.has(con.srcID)) out.set(con.srcID, [])
-      out.get(con.srcID).push(con.dstID)
+      const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
+      const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
+      if (!s || !d || !comps.has(s.id) || !comps.has(d.id)) continue
+      if (!out.has(s.id)) out.set(s.id, [])
+      out.get(s.id).push(d.id)
     }
 
     // Forward-taint from each source, merging domains on overlap
@@ -95,6 +164,8 @@ class AudioGraph extends ComponentGraph {
 
 
   onAddComponent(id, config) {
+    if (config.type == 'compound') return this._addCompound(id, config)
+
     const comp = new AudioComponent(id, config, this.ctx)
     comp.pool  = this.ctx.pool
 
@@ -110,7 +181,32 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // Tear down a compound's whole subtree (deepest first) then itself.  Analysis
+  // is suspended until the compound is fully gone (intermediate states still
+  // resolve boundary cons through the dying compound to deleted leaves).  Leaf
+  // deletes are silent (they ride inside the compound config on the UI side);
+  // the compound's own del-comp echoes so the UI removes it.
+  delComponent(id) {
+    if (this.compounds.has(id)) {
+      const prefix = id + '/'
+      const kids = Object.keys(this.graph.components)
+        .filter(k => k.startsWith(prefix)).sort((a, b) => b.length - a.length)
+
+      this._suspendAnalyze = true
+      this._expanding = true
+      for (const k of kids) super.delComponent(k)
+      this._expanding = false
+      super.delComponent(id)
+      this._suspendAnalyze = false
+      this._reanalyze()
+      return
+    }
+    super.delComponent(id)
+  }
+
+
   onDelComponent(id) {
+    if (this.compounds.delete(id)) return this._reanalyze()
     const comp = this.components.get(id)
     if (!comp) return
     comp.unmapParameters(this.msgIdx)
@@ -121,26 +217,41 @@ class AudioGraph extends ComponentGraph {
 
 
   onAddConnection(con) {
-    const comp   = this.components.get(con.srcID)
-    const outBuf = comp.outputs[con.srcPort]
-    const outCfg = comp.config.outputs[con.srcPort]
-    this.components.get(con.dstID).connect(con.dstPort, {con, outBuf, outCfg})
+    const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
+    const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
+    if (!s || !d) return this._reanalyze()
+
+    const comp   = this.components.get(s.id)
+    const outBuf = comp.outputs[s.port]
+    const outCfg = comp.config.outputs[s.port]
+    const rcon   = {srcID: s.id, srcPort: s.port, dstID: d.id, dstPort: d.port}
+    this.components.get(d.id).connect(d.port, {con: rcon, outBuf, outCfg})
     this._reanalyze()
   }
 
 
   onDelConnection(con) {
-    this.components.get(con.dstID).disconnect(con.dstPort)
+    const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
+    if (d) this.components.get(d.id)?.disconnect(d.port)
     this._reanalyze()
   }
 
 
   onSetValue(id, port, key, end, start) {
-    this.components.get(id).setValue(port, key, end)
+    this.components.get(id)?.setValue(port, key, end)
   }
 
 
-  onEdit(id, patch) {this.components.get(id).onEdit(patch)}
+  onEdit(id, patch) {
+    // Editing a compound's face (ports/proxies): patch its config and rebuild
+    // its port map so boundary resolution sees new/removed external ports.
+    if (this.compounds.has(id)) {
+      Patch.apply(this.graph.components[id], patch)
+      this.compounds.set(id, {portMap: this._portMap(this.graph.components[id])})
+      return this._reanalyze()
+    }
+    this.components.get(id)?.onEdit(patch)
+  }
 
 
   note(id, v) {this.components.get(id)?.onNote(v)}

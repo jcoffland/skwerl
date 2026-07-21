@@ -6,8 +6,8 @@ const deepCopy = o => JSON.parse(JSON.stringify(o))
 
 
 export default class CompGraphHistory extends ComponentGraph {
-  constructor(graph = {}) {
-    super(graph)
+  constructor(graph = {}, adopt = false) {
+    super(graph, adopt)
     this._inLoad    = false
     this._inUndo    = false
     this._inRedo    = false
@@ -129,8 +129,21 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
+  // Resolve `cid/inner[/deeper]` into the config the UI keeps nested inside the
+  // compound, so a face control driven from outside the compound (or an edit
+  // replayed by undo) lands on the same config the proxy renders.
+  _resolveComp(id) {
+    if (id === '') return this._self   // the sub-editor's own compound (face edit)
+    const parts = id.split('/')
+    let comp = this.graph.components[parts[0]]
+    for (let i = 1; i < parts.length && comp; i++)
+      comp = comp.data?.graph?.components?.[parts[i]]
+    return comp
+  }
+
+
   onEdit(id, patch, inverse, desc) {
-    Patch.apply(this.graph.components[id], patch)
+    Patch.apply(this._resolveComp(id), patch)
     desc = desc || `edit ${id}`
     this._push('edit', {id, patch: inverse, inverse: patch, desc}, desc)
   }

@@ -12,7 +12,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 
 export default {
   name:   'GridComponent',
-  inject: ['portMap'],
+  inject: {portMap: {default: null}},
 
 
   components: {
@@ -28,12 +28,14 @@ export default {
     comp:       {type: Object,   required: true},
     gridSize:   {type: Number,   default:  80},
     isSelected: {type: Boolean,  default:  false},
+    positioned: {type: Boolean,  default:  true},   // false: render in-flow (panels)
+    noMenu:     {type: Boolean,  default:  false},   // disable the context menu
   },
 
 
   computed: {
     menu() {
-      return [
+      const items = [
         {
           name:  'active',
           label: 'Active',
@@ -41,6 +43,11 @@ export default {
           active: !this.comp.disabled,
         },
       ]
+
+      if (this.comp.type == 'compound')
+        items.push({name: 'ungroup', label: 'Ungroup'})
+
+      return items
     },
 
 
@@ -60,7 +67,7 @@ export default {
         height: `${this.dims.h}px`
       }
 
-      if (this.id) {
+      if (this.id && this.positioned) {
         style.left     = `${this.dims.x}px`
         style.top      = `${this.dims.y}px`
         style.position = 'absolute'
@@ -89,7 +96,7 @@ export default {
     modulation() {
       for (let port of Object.values(this.comp.inputs))
         if (port.type != 'audio') return true
-    }
+    },
   },
 
 
@@ -129,8 +136,10 @@ export default {
       case 'active':
         const start = this.comp.disabled
         const data = {id: this.id, key: 'disabled', start, end: !start}
-        this.$root.command('set-value', data)
+        this.$parent.command('set-value', data)
         break
+
+      case 'ungroup': this.$emit('ungroup', this.id); break
       }
     },
 
@@ -144,7 +153,7 @@ export default {
 
 <template lang="pug">
 .grid-component(:style="style", :class="{selected: isSelected}",
-  @contextmenu.prevent="onContextMenu")
+  @contextmenu.prevent="noMenu || onContextMenu($event)")
   PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
     @select="onMenu")
 
@@ -156,8 +165,8 @@ export default {
 
     .component-body
       .component-ui(:style="uiStyle")
-        UIView(v-for="ui of comp.ui", :id="id", :comp="comp", :ui="ui",
-          :block="uiBlock",
+        UIView(v-for="(ui, i) of comp.ui", :id="id", :comp="comp", :ui="ui",
+          :uiIndex="i", :block="uiBlock",
           :highlight="isPortActive(ui.input ?? ui.output, !!ui.output)")
 
     .component-resize-grip(v-if="canResize()", @pointerdown.stop="startResize")

@@ -2,7 +2,6 @@
 import GridPortMap       from './GridPortMap.js'
 import GridPanZoom       from './GridPanZoom.vue'
 import GridSelection     from './GridSelection.vue'
-import ComponentPalette  from './ComponentPalette.vue'
 import GridComponent     from './GridComponent.vue'
 import GridConnection    from './GridConnection.vue'
 import GridPort          from './GridPort.vue'
@@ -14,6 +13,7 @@ import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
+import {buildCompound, ungroupCompound, renameCommands} from '../engine/Compound.js'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -30,13 +30,11 @@ const portsEqual = (a, b) => {
 export default {
   name: 'Grid',
   mixins: [GridPanZoom, GridSelection],
-  components: {ComponentPalette, GridComponent, GridConnection, GridPort,
-    GridMinimap},
+  components: {GridComponent, GridConnection, GridPort, GridMinimap},
 
 
   props: {
-    graph:          {type: Object, default: () => {}},
-    componentTypes: {type: Array,  default: () => []},
+    graph: {type: Object, default: () => {}},
   },
 
 
@@ -120,10 +118,25 @@ export default {
       }
       return dots
     },
+
+
+    // Reliable dependency for watching selection changes (iterating the Set
+    // tracks add/delete/clear); emitted up so the side panel can follow.
+    selectedArray() {return [...this.selection]},
   },
 
 
-  mounted()       {document.addEventListener   ('keydown', this.onKeyDown)},
+  watch: {
+    selectedArray(v) {this.$emit('selection', v)},
+  },
+
+
+  mounted() {
+    document.addEventListener('keydown', this.onKeyDown)
+    this.$emit('selection', this.selectedArray)
+  },
+
+
   beforeUnmount() {document.removeEventListener('keydown', this.onKeyDown)},
 
 
@@ -158,6 +171,17 @@ export default {
 
     onComponentPointerDown(id, e) {
       if (e.buttons != 1) return
+
+      // Double-click a compound to open its editor (pointer capture below
+      // swallows the DOM dblclick, so detect it by timing here).
+      const now = Date.now()
+      const dbl = id == this._lastDownID && now - (this._lastDownAt || 0) < 400
+      this._lastDownID = id
+      this._lastDownAt = now
+      if (dbl && this.graph.components[id]?.type == 'compound') {
+        e.stopPropagation()
+        return this.$emit('open-compound', id)
+      }
 
       this.capturePointer(e)
 
@@ -283,6 +307,45 @@ export default {
     },
 
 
+    // Pack the current selection into a new compound (see buildCompound).
+    groupSelection() {
+      if (!this.selection.size) return
+      const {cid, compound, boundary, delIds} =
+        buildCompound(this.graph, [...this.selection])
+
+      this.command('begin-block', 'group into compound')
+      for (const id of delIds) this.command('del-comp', id)
+      this.command('add-comp', {id: cid, config: compound})
+      for (const con of boundary) this.command('add-con', con)
+      this.command('end-block')
+      this.clearSelection()
+      this.message('Grouped into compound')
+    },
+
+
+    // Dissolve a compound back into this graph (see ungroupCompound).
+    ungroup(id) {
+      for (const [cmd, data] of ungroupCompound(this.graph, id))
+        this.command(cmd, data)
+      this.clearSelection()
+      this.message('Ungrouped compound')
+    },
+
+
+    // Rename a component's identifier (see renameCommands).
+    rename(oldId, newId) {
+      const comps = this.graph.components
+      if (!comps[oldId] || newId == oldId) return
+      if (!newId || comps[newId])
+        return this.message(`Name "${newId}" already in use`)
+
+      for (const [cmd, data] of renameCommands(this.graph, oldId, newId))
+        this.command(cmd, data)
+      this.clearSelection()
+      this.message(`Renamed to ${newId}`)
+    },
+
+
     command(cmd, data) {this.$emit('cmd', cmd, data)},
     message(msg)       {this.$emit('msg', msg)},
   }
@@ -292,9 +355,6 @@ export default {
 
 <template lang="pug">
 .modular-grid(@contextmenu.prevent="")
-  ComponentPalette(:components="componentTypes",
-    @startDrag="pendingComp = $event", @endDrag="onDragEnd")
-
   GridMinimap(:width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
     :containerRef="$refs.container", @navigate="panTo",
@@ -348,7 +408,7 @@ export default {
       GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
         :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
-        @startResize="startComponentResize")
+        @startResize="startComponentResize", @ungroup="ungroup")
 
       .ports-layer
         GridPort(v-for="d in inputPorts", :key="d.key", :id="d.label",

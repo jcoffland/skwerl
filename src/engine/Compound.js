@@ -1,0 +1,252 @@
+// A compound is a classless component: its external face (inputs/outputs/ui)
+// and internal graph are all authored, not derived from a class.  It has no
+// DSP node -- the worker flattens it into path-keyed leaves (see AudioGraph).
+export function newCompound() {
+  return {
+    type:   'compound',
+    name:   'Compound',
+    cat:    'utility',
+    width:  2,
+    height: 2,
+    resize: {minX: 1, minY: 1, maxX: 16, maxY: 16},
+    inputs:  {},
+    outputs: {},
+    ui:      [],
+    data: {
+      graph:   {components: {}, connections: []},
+      history: {undo: [], redo: []},
+    },
+  }
+}
+
+
+const clean = o =>
+  JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
+
+
+// Rename component `oldId` to `newId` (the identifier connections reference):
+// re-key it and rewire its connections, as one undo block.  Caller must have
+// validated that newId is free.  Returns [cmd, data] pairs to emit.
+export function renameCommands(graph, oldId, newId) {
+  const config = clean(graph.components[oldId])
+  config.name  = newId   // display name follows the id
+  const cons   = graph.connections.filter(c => c.srcID == oldId || c.dstID == oldId)
+
+  const cmds = [['begin-block', 'rename']]
+  cmds.push(['del-comp', oldId])   // before re-adding cons (see ungroup)
+  cmds.push(['add-comp', {id: newId, config}])
+  for (const c of cons)
+    cmds.push(['add-con', {
+      srcID: c.srcID == oldId ? newId : c.srcID, srcPort: c.srcPort,
+      dstID: c.dstID == oldId ? newId : c.dstID, dstPort: c.dstPort,
+    }])
+  cmds.push(['end-block'])
+  return cmds
+}
+
+
+const dedup = (base, obj) => {
+  if (!obj[base]) return base
+  for (let i = 2; ; i++) if (!obj[`${base}${i}`]) return `${base}${i}`
+}
+
+
+// Pack the given component ids of `graph` into a new compound.  Connections
+// wholly inside the selection move into the compound; connections crossing the
+// boundary become external ports (named from the inner port, deduped, fanning
+// outputs share one port).  Returns the commands the caller should emit.
+export function buildCompound(graph, ids) {
+  const comps = graph.components
+  const sel   = new Set(ids)
+
+  let cid
+  for (let n = 0; ; n++) {cid = `compound-${n}`; if (!comps[cid]) break}
+
+  // Bounding box -> compound placement; inner positions kept relative
+  let minX = Infinity, minY = Infinity
+  for (const id of ids) {
+    minX = Math.min(minX, comps[id].x)
+    minY = Math.min(minY, comps[id].y)
+  }
+
+  const inner = {}
+  for (const id of ids) {
+    const c = clean(comps[id])
+    c.x -= minX
+    c.y -= minY
+    inner[id] = c
+  }
+
+  const internal = [], inBound = [], outBound = []
+  for (const con of graph.connections) {
+    const s = sel.has(con.srcID), d = sel.has(con.dstID)
+    if (s && d) internal.push(clean(con))
+    else if (d) inBound.push(con)
+    else if (s) outBound.push(con)
+  }
+
+  const compound = newCompound()
+  compound.x = minX
+  compound.y = minY
+  compound.data.graph = {components: inner, connections: internal}
+
+  // External ports for the boundary connections.  A crossing connection whose
+  // inner port belongs to a group becomes one bundled external port (a group ui
+  // entry with per-member refs) instead of splitting into separate ports.
+  const boundary = []
+  const groups   = new Map()   // `${innerId}:${groupName}:${out}` -> group ui entry
+  let idx = 0
+
+  const innerGroup = (id, port, out) => {
+    for (const ui of comps[id].ui || [])
+      if (ui.ui == 'group' && (out ? ui.output : ui.input) && ui.ports?.includes(port))
+        return ui
+    return null
+  }
+
+  // Plain px placement (like a grid component): inputs down the left edge,
+  // outputs down the right edge; the user drags them where they want.
+  const place = out => ({units: 'px', w: 8, h: 8,
+    l: out ? compound.width * 85 - 40 : 4, t: 20 + idx++ * 16})
+
+  const addPort = (innerId, innerPort, out) => {
+    const dir  = out ? 'outputs' : 'inputs'
+    const name = dedup(innerPort, compound[dir])
+    compound[dir][name] = {type: comps[innerId][dir][innerPort].type}
+
+    const g = innerGroup(innerId, innerPort, out)
+    if (g) {
+      const key = `${innerId}:${g.input ?? g.output}:${out}`
+      let entry = groups.get(key)
+      if (!entry) {
+        entry = {ui: 'group', [out ? 'output' : 'input']:
+            dedup(g.input ?? g.output, out ? compound.outputs : compound.inputs),
+          ports: [], refs: {}, color: g.color, ...place(out)}
+        groups.set(key, entry)
+        compound.ui.push(entry)
+      }
+      entry.ports.push(name)
+      entry.refs[name] = {id: innerId, port: innerPort}
+    } else
+      compound.ui.push({ui: 'port', [out ? 'output' : 'input']: name,
+        ref: {id: innerId, port: innerPort}, ...place(out)})
+
+    return name
+  }
+
+  for (const con of inBound) {
+    const name = addPort(con.dstID, con.dstPort, false)
+    boundary.push({srcID: con.srcID, srcPort: con.srcPort, dstID: cid, dstPort: name})
+  }
+
+  const outSeen = new Map()
+  for (const con of outBound) {
+    const key = `${con.srcID}.${con.srcPort}`
+    let name  = outSeen.get(key)
+    if (!name) {name = addPort(con.srcID, con.srcPort, true); outSeen.set(key, name)}
+    boundary.push({srcID: cid, srcPort: name, dstID: con.dstID, dstPort: con.dstPort})
+  }
+
+  return {cid, compound, boundary, delIds: ids}
+}
+
+
+// Build an `edit` (patch/inverse) that adds a dragged internal UI element to a
+// compound's face.  `el` = {id (inner), port, kind:'port'|'control', ui, out,
+// type}; `pos` = {x, y} px in the face.  A port also declares an external
+// input/output (auto-named from the inner port, deduped); a control is a proxy
+// that drives the inner input via its ref.
+export function faceElement(compound, el, pos) {
+  const n = (compound.ui || []).length
+
+  if (el.kind == 'port') {
+    const dir = el.out ? 'outputs' : 'inputs'
+    const map = compound[dir] || {}
+    let name  = el.port
+    for (let i = 2; map[name]; i++) name = `${el.port}${i}`
+    const entry = {ui: 'port', [el.out ? 'output' : 'input']: name,
+      ref: {id: el.id, port: el.port},
+      units: 'px', w: 8, h: 8, l: pos.x, t: pos.y}
+    return {
+      patch:   [['set', [dir, name], {type: el.type}], ['ins', ['ui', n], entry]],
+      inverse: [['del', ['ui', n]], ['del', [dir, name]]],
+      desc:    `add port ${name}`,
+    }
+  }
+
+  // Proxy: copy the source's full UI config (choices, format, label, scale, …)
+  // minus its binding/geometry; position at the drop, size from the source's
+  // rendered px dims.
+  const src = el.ui || {}
+  const {input, output, state, l, r, t, b, w, h, units, ...cfg} = src
+  const entry = {...cfg, ref: {id: el.id, port: el.port},
+    units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
+  return {
+    patch:   [['ins', ['ui', n], entry]],
+    inverse: [['del', ['ui', n]]],
+    desc:    `add ${src.ui}`,
+  }
+}
+
+
+// Inverse of buildCompound: dissolve compound `cid` back into `graph`.  Its
+// internals move out (fresh ids, absolute positions), internal connections are
+// preserved, and boundary connections rewire to the internal endpoints (via the
+// port refs).  Returns [cmd, data] pairs to emit.
+export function ungroupCompound(graph, cid) {
+  const compound = graph.components[cid]
+  if (!compound || compound.type != 'compound') return []
+
+  const inner     = compound.data?.graph?.components  || {}
+  const innerCons = compound.data?.graph?.connections || []
+
+  const inRef = {}, outRef = {}
+  for (const ui of compound.ui || [])
+    if (ui.ref) {
+      if (ui.input) inRef[ui.input] = ui.ref
+      else if (ui.output) outRef[ui.output] = ui.ref
+    }
+
+  // Fresh unique parent ids for the internals
+  const existing = new Set(Object.keys(graph.components))
+  const idMap    = {}
+  for (const id of Object.keys(inner)) {
+    let n = id
+    for (let i = 2; existing.has(n); i++) n = `${id}-${i}`
+    existing.add(n)
+    idMap[id] = n
+  }
+
+  const cmds = [['begin-block', 'ungroup']]
+
+  for (const [id, cfg] of Object.entries(inner)) {
+    const c = clean(cfg)
+    c.x = (compound.x || 0) + (c.x || 0)
+    c.y = (compound.y || 0) + (c.y || 0)
+    cmds.push(['add-comp', {id: idMap[id], config: c}])
+  }
+
+  // Remove the compound (and its old boundary cons) BEFORE wiring the rewired
+  // ones -- an old boundary con and its rewired replacement share a dst port,
+  // so deleting the old one would otherwise disconnect the new one.
+  cmds.push(['del-comp', cid])
+
+  for (const con of innerCons)
+    cmds.push(['add-con', {srcID: idMap[con.srcID], srcPort: con.srcPort,
+      dstID: idMap[con.dstID], dstPort: con.dstPort}])
+
+  for (const con of graph.connections) {
+    if (con.dstID == cid) {
+      const r = inRef[con.dstPort]
+      if (r && idMap[r.id]) cmds.push(['add-con', {srcID: con.srcID,
+        srcPort: con.srcPort, dstID: idMap[r.id], dstPort: r.port}])
+    } else if (con.srcID == cid) {
+      const r = outRef[con.srcPort]
+      if (r && idMap[r.id]) cmds.push(['add-con', {srcID: idMap[r.id],
+        srcPort: r.port, dstID: con.dstID, dstPort: con.dstPort}])
+    }
+  }
+
+  cmds.push(['end-block'])
+  return cmds
+}

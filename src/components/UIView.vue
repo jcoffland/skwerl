@@ -24,7 +24,15 @@ import Missing          from '../ui/Missing.vue'
 
 export default {
   name:   'UIView',
-  inject: ['portMap'],
+  inject: {
+    portMap:      {default: null},
+    compoundPath: {default: ''},
+    uiEdit:    {default: false},  // subgraph UI-edit mode (drag elements to a face)
+    faceState: {default: null},   // {sel}: the FaceEditor's selected element index
+    onFace:    {default: false},  // rendered on a compound face (owned by FaceEditor)
+    hoverState: {default: null},  // {key}: the linked element hovered (both panes)
+    setHover:   {default: null},  // fn({id, port} | null)
+  },
   components: {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
@@ -39,6 +47,7 @@ export default {
     ui:        {type: Object},
     block:     {type: Object},
     highlight: {type: Boolean},
+    uiIndex:   {type: Number, default: -1},   // index in comp.ui (for reposition)
   },
 
 
@@ -72,24 +81,79 @@ export default {
 
 
   computed: {
+    // A proxy control mirrors an inner component's control on a compound face
+    // (has a `ref` and isn't a port); its config/compID resolve to that inner
+    // component so both views drive the same input.
+    isProxy() {return !!this.ui.ref && this.ui.ui != 'port'},
+    isPortEl() {return this.ui.ui == 'port' || this.ui.ui == 'group'},
+
+
+    // Address the worker by full path when editing inside a compound, so a
+    // control's commands/previews target the flattened leaf `cid/inner`.
+    compID() {
+      const parts = [this.compoundPath, this.id]
+      if (this.isProxy) parts.push(this.ui.ref.id)
+      return parts.filter(Boolean).join('/')
+    },
+
+
     uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
     isIn()   {return !!this.ui.input},
     isOut()  {return !!this.ui.output},
-    port()   {return this.ui.state ?? this.ui.input ?? this.ui.output},
     title()  {return this.ui.title ?? this.port},
+
+
+    // A proxy renders the inner component (so vis views read its inputs/state)
+    resolvedComp() {
+      if (this.isProxy)
+        return this.comp.data?.graph?.components?.[this.ui.ref.id] ?? this.comp
+      return this.comp
+    },
+
+
+    port() {
+      if (this.isProxy) return this.ui.ref.port
+      return this.ui.state ?? this.ui.input ?? this.ui.output
+    },
 
 
     config() {
       if (this.ui.ui == 'group') return {type: 'signal', color: this.ui.color}
+      if (this.isProxy) {
+        const inner = this.resolvedComp
+        const p     = this.ui.ref.port
+        return inner?.inputs?.[p] ?? inner?.outputs?.[p] ??
+          inner?.state?.[p] ?? {}
+      }
       if (this.ui.state)  return this.comp.state[this.port]
       if (this.ui.input)  return this.comp.inputs[this.port]
       if (this.ui.output) return this.comp.outputs[this.port]
     },
 
 
+    // A subgraph element is an add-source in edit mode: HTML5-drag it onto a
+    // compound face (FaceEditor handles the drop).  Face elements are laid out
+    // by FaceEditor, not here.
+    isAddSrc()     {return !!this.uiEdit && !this.onFace && !!this.compoundPath && !!this.id},
+    faceSelected() {return this.onFace && this.faceState?.sel == this.uiIndex},
+
+
+    // The inner (id, port) this element represents -- a face proxy/port and its
+    // subgraph twin share the same key, so hovering one highlights the other.
+    hoverKey() {
+      return this.ui.ref ? {id: this.ui.ref.id, port: this.ui.ref.port}
+        : {id: this.id, port: this.port}
+    },
+    hovered() {
+      const k = this.hoverState?.key
+      return !!k && (this.onFace || !!this.compoundPath) &&
+        k.id == this.hoverKey.id && k.port == this.hoverKey.port
+    },
+
+
     dims() {
       const comp = this.comp
-      let {r, l, t, b, w = 1, h = 1, units} = this.ui
+      let {w = 1, h = 1, units} = this.ui       // w/h default to 1 (grid) cell
 
       const gridW  = this.block.w
       const gridH  = this.block.h
@@ -98,11 +162,12 @@ export default {
       const compW  = comp.width  * gridW
       const compH  = comp.height * gridH
 
-      l *= scaleX
-      r *= scaleX
+      // Edges: null/undefined mean "no edge".  Scale real numbers, else NaN so
+      // isFinite rejects them -- note null * n === 0, which looks like an edge.
+      const edge = (v, s) => v == null ? NaN : v * s
+      const l = edge(this.ui.l, scaleX), r = edge(this.ui.r, scaleX)
+      const t = edge(this.ui.t, scaleY), b = edge(this.ui.b, scaleY)
       w *= scaleX
-      t *= scaleY
-      b *= scaleY
       h *= scaleY
 
       w = (isFinite(l) && isFinite(r)) ? compW - r - l : (isFinite(w) ? w : 1)
@@ -126,6 +191,33 @@ export default {
   },
 
 
+  methods: {
+    // Keep the grid from starting a component-move (its pointer capture would
+    // block the HTML5 dragstart) when this element is an add-source.
+    onAddDown(e) {if (this.isAddSrc) e.stopPropagation()},
+
+
+    // Element-level hover link (both panes share hoverState)
+    onEnter() {if (this.onFace || this.compoundPath) this.setHover?.(this.hoverKey)},
+    onLeave() {this.setHover?.(null)},
+
+
+    // Start an add-to-face drag: hand the element off to FaceEditor's drop.
+    onDragStart(e) {
+      if (!this.isAddSrc) return
+      const payload = {id: this.id, port: this.port,
+        kind: this.ui.ui == 'port' ? 'port' : 'control',
+        out:  this.isOut, type: this.config?.type,
+        w:    this.dims.w, h: this.dims.h, ui: this.ui}
+      e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))
+      e.dataTransfer.effectAllowed = 'copy'
+      // The draggable overlay is transparent; show the actual element as the
+      // drag image so the drag isn't invisible.
+      try {e.dataTransfer.setDragImage(this.$el, e.offsetX, e.offsetY)} catch (_) {}
+    },
+  },
+
+
   watch: {
     dims: {
       immediate: true,
@@ -145,9 +237,19 @@ export default {
 
 
 <template lang="pug">
-.ui-view(:style="style")
-  component(:is="uiComp", :compID="id", :comp="comp", :port="port",
+.ui-view(:style="style",
+  :class="{selected: faceSelected, hovering: hovered, 'has-overlay': onFace || isAddSrc}",
+  @mouseenter="onEnter", @mouseleave="onLeave")
+  component(:is="uiComp", :compID="compID", :comp="resolvedComp", :port="port",
     :config="config", :ui="ui", :title="title", :class="{highlight}")
+  //- A transparent overlay reliably blocks the (leaky) control -- CSS
+  //- pointer-events:none doesn't stop control internals.  It carries no logic:
+  //- on a face FaceEditor drives it via the bubbled pointerdown + data-index;
+  //- in a subgraph it's the HTML5 add-drag handle.
+  .face-overlay(v-if="onFace || isAddSrc", :class="{'add-src': isAddSrc}",
+    :data-face-index="onFace ? uiIndex : undefined",
+    :draggable="isAddSrc", @dragstart="onDragStart", @pointerdown="onAddDown")
+    .resize-grip(v-if="faceSelected && !isPortEl")
 </template>
 
 
@@ -157,6 +259,44 @@ export default {
   position absolute
   align-items center
   justify-content center
+
+  &.selected
+    outline 1px solid #ffd700
+
+  // Cross-view hover link (face element <-> its subgraph twin)
+  &.hovering
+    outline 2px solid #4a9eff
+    outline-offset -1px
+
+  // Clip the control to its box so the overlay fully covers it (a <select> etc.
+  // has a min-height and would otherwise overflow past the blocker)
+  &.has-overlay
+    overflow hidden
+
+  // Transparent blocker over the control (reliable inert); no logic of its own
+  .face-overlay
+    position absolute
+    inset 0
+    z-index 10
+    cursor grab
+
+    // Edit mode: outline subgraph elements so it's clear they're draggable
+    &.add-src
+      outline 1px dashed rgba(#4a9eff, 0.7)
+      outline-offset -1px
+
+    // Corner grip, same shape as the grid component's resize grip
+    .resize-grip
+      position absolute
+      bottom 0
+      right 0
+      width 14px
+      height 14px
+      cursor se-resize
+      border 3px solid #ffd700
+      border-left none
+      border-top none
+      clip-path polygon(100% 15%, 100% 100%, 15% 100%)
 
   > *
     display flex

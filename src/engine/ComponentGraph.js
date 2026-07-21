@@ -2,14 +2,16 @@ import Connection from './Connection.js'
 
 
 export default class ComponentGraph {
-  constructor(graph = {}) {
+  // adopt: wrap an already-populated graph (a compound sub-editor) without
+  // re-loading it; normal top-level graphs start empty and are filled by load().
+  constructor(graph = {}, adopt = false) {
     this.listeners = []
     this.graph = graph
     this.graph.components  = graph.components  || {}
     this.graph.connections = graph.connections || []
 
-    if (Object.keys(this.graph.components).length ||
-      this.graph.connections.length)
+    if (!adopt && (Object.keys(this.graph.components).length ||
+      this.graph.connections.length))
       throw TypeError('Graph must be loaded with Graph.load()')
   }
 
@@ -32,6 +34,13 @@ export default class ComponentGraph {
   onDelConnection(oldCon) {}
   onSetValue(id, port, key, newVal, oldVal) {}
   onEdit(id, patch, inverse, desc) {}
+
+
+  // Look up a component config by id.  Flat by default (the worker stores
+  // compound leaves as path-keyed entries); the UI graph overrides this to walk
+  // into nested compound configs, so a face control edited from outside a
+  // compound (id `cid/inner`) resolves to the inner config it keeps nested.
+  _resolveComp(id) {return this.graph.components[id]}
 
 
   reset() {
@@ -143,7 +152,7 @@ export default class ComponentGraph {
   setValue(data) {
     const {id, port, key = 'value', start, end} = data
 
-    const comp = this.graph.components[id]
+    const comp = this._resolveComp(id)
     if (!comp) throw `Component ${id} not found`
 
     if (port != undefined) {
@@ -165,7 +174,7 @@ export default class ComponentGraph {
   // config it owns (see onEdit) since patch ops are not idempotent.
   applyEdit(data) {
     const {id, patch, inverse} = data
-    if (!this.graph.components[id]) throw `Component ${id} not found`
+    if (!this._resolveComp(id)) throw `Component ${id} not found`
 
     this.onEdit(id, patch, inverse, data.desc)
     this.onCommand('edit', data)

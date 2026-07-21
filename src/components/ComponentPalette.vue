@@ -1,5 +1,6 @@
 <script>
 import GridComponent from './GridComponent.vue'
+import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
 
 
@@ -11,6 +12,11 @@ transparentImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///' +
 export default {
   name: 'ComponentPalette',
   components: {GridComponent, Input},
+
+  // Rendered outside the grid subtree now; its inert GridComponents inject a
+  // portMap, so give them one.
+  provide() {return {portMap: new GridPortMap}},
+
   props: {components: {type: Array, default: () => []}},
 
 
@@ -154,6 +160,8 @@ export default {
   display flex
   height 90px
   background #0e0e0e
+  border-bottom 1px solid #3a3a3a
+  flex-shrink 0
 
   .categories-container
     display flex

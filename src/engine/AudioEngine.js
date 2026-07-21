@@ -6,6 +6,7 @@ import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
+import {newCompound}     from './Compound.js'
 import FFT               from '../algo/FFT.js'
 
 
@@ -22,6 +23,8 @@ export default class AudioEngine {
     // Load component types
     for (const type of Object.keys(ComponentRegistry))
       this.components.push(AudioComponent.getConfig(type))
+
+    this.components.push(newCompound())   // palette entry for a blank compound
   }
 
 
