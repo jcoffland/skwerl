@@ -135,7 +135,8 @@ export default {
     // compound face (FaceEditor handles the drop).  Face elements are laid out
     // by FaceEditor, not here.
     isAddSrc()     {return !!this.uiEdit && !this.onFace && !!this.compoundPath && !!this.id},
-    faceSelected() {return this.onFace && this.faceState?.sel == this.uiIndex},
+    faceSelected() {return this.onFace && !!this.faceState?.selected?.has(this.uiIndex)},
+    faceSingle()   {return this.faceSelected && this.faceState?.selected?.size == 1},
 
 
     // The inner (id, port) this element represents -- a face proxy/port and its
@@ -206,7 +207,8 @@ export default {
     onDragStart(e) {
       if (!this.isAddSrc) return
       const payload = {id: this.id, port: this.port,
-        kind: this.ui.ui == 'port' ? 'port' : 'control',
+        kind: this.ui.ui == 'group' ? 'group'
+          : this.ui.ui == 'port' ? 'port' : 'control',
         out:  this.isOut, type: this.config?.type,
         w:    this.dims.w, h: this.dims.h, ui: this.ui}
       e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))
@@ -249,7 +251,7 @@ export default {
   .face-overlay(v-if="onFace || isAddSrc", :class="{'add-src': isAddSrc}",
     :data-face-index="onFace ? uiIndex : undefined",
     :draggable="isAddSrc", @dragstart="onDragStart", @pointerdown="onAddDown")
-    .resize-grip(v-if="faceSelected && !isPortEl")
+    .resize-grip(v-if="faceSingle && !isPortEl")
 </template>
 
 

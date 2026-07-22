@@ -42,7 +42,7 @@ export default class UniversalOscillator {
       height: 2,
       inputs: {
         freq:    {type: 'signal'},
-        trigger: {type: 'signal'},
+        gate:    {type: 'signal'},
         pm:      {type: 'signal'},
         fm:      {type: 'signal'},
 
@@ -255,7 +255,7 @@ export default class UniversalOscillator {
       let ss = this.smoothStereo[vo]
 
       for (let s = 0; s < _BLOCK_; s++) {
-        const trig = inputs.trigger[vo][s]
+        const trig = inputs.gate[vo][s]
 
         // Edge detect
         if (0 < trig && lt <= 0) ph = 0

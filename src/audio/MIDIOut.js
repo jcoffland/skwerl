@@ -9,12 +9,11 @@ export default class MIDIOut {
       inputs:  {
         gate: {type: 'signal'},
         freq: {type: 'signal'},
-        key:  {type: 'signal'},
         vel:  {type: 'signal'},
       },
       ui: [
         {ui: 'icon', name: 'midi'},
-        {ui: 'group', input: 'note', ports: ['gate', 'freq', 'key', 'vel']},
+        {ui: 'group', input: 'note', ports: ['gate', 'freq', 'vel']},
       ],
     }
   }
@@ -31,9 +30,6 @@ export default class MIDIOut {
 
       if (inputs.freq.connected) voice.freq.set(inputs.freq[vo])
       else voice.freq.fill(0)
-
-      if (inputs.key.connected) voice.note.set(inputs.key[vo])
-      else voice.note.fill(0)
 
       if (inputs.vel.connected) voice.vel.set(inputs.vel[vo])
       else voice.vel.fill(0)

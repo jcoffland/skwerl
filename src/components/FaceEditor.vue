@@ -26,7 +26,8 @@ export default {
 
   data() {
     return {
-      faceState:  {sel: null},   // reactive; injected so elements show grip/outline
+      faceState:  {selected: new Set()},   // reactive; injected so elements draw
+      band:       null,          // rubber-band rect {left, top, width, height} (px)
       zoom:       1,
       faceHeight: +localStorage.getItem('faceHeight') || 240,
       FACE_GRID:  85,            // must match the main grid's gridSize (GridPanZoom)
@@ -36,14 +37,27 @@ export default {
 
 
   computed: {
-    sel()   {return this.faceState.sel},
+    // Single selection drives the inspector; multi-selection just moves as a group
+    sel() {
+      const s = this.faceState.selected
+      return s.size == 1 ? [...s][0] : null
+    },
     selEl() {return this.sel != null && this.compound ? this.compound.ui[this.sel] : null},
     baseW() {return (this.compound?.width  || 2) * this.FACE_GRID},
     baseH() {return (this.compound?.height || 2) * this.FACE_GRID},
 
     isPort()   {return this.selEl?.ui == 'port' || this.selEl?.ui == 'group'},
-    portName() {const e = this.selEl; return e ? (e.input ?? e.output ?? '') : ''},
+    // Read output first, matching `out` below, so a port/group's direction and
+    // displayed name never disagree.
+    portName() {const e = this.selEl; return e ? (e.output ?? e.input ?? '') : ''},
     compoundName() {return this.compound?.name ?? ''},
+
+
+    bandStyle() {
+      const b = this.band
+      return b && {position: 'fixed', left: `${b.left}px`, top: `${b.top}px`,
+        width: `${b.width}px`, height: `${b.height}px`}
+    },
 
 
     srcLabel() {
@@ -55,84 +69,146 @@ export default {
   },
 
 
-  mounted()      {document.addEventListener('pointerdown', this.onDocDown, true)},
-  beforeUnmount() {document.removeEventListener('pointerdown', this.onDocDown, true)},
+  mounted() {
+    document.addEventListener('pointerdown', this.onDocDown, true)
+    document.addEventListener('keydown', this.onKeyDown, true)
+  },
+  beforeUnmount() {
+    document.removeEventListener('pointerdown', this.onDocDown, true)
+    document.removeEventListener('keydown', this.onKeyDown, true)
+  },
 
 
   methods: {
-    // Deselect when pressing anywhere that isn't a face element or the inspector
+    // Deselect when pressing outside the face editor entirely (its own presses
+    // are handled by onDown)
     onDocDown(e) {
-      if (this.sel == null) return
-      const t = e.target
-      if (t.closest?.('[data-face-index]') || t.closest?.('.fe-inspect')) return
-      this.faceState.sel = null
+      if (this.faceState.selected.size && !this.$el.contains(e.target))
+        this.faceState.selected = new Set()
     },
 
 
-    // --- select / move / resize (container-driven, like Grid.vue) ---
+    // Delete selected face elements.  Capture phase + stopPropagation so the
+    // grid's own Delete handler doesn't also fire when the face has a selection.
+    onKeyDown(e) {
+      if (e.key != 'Delete' && e.key != 'Backspace') return
+      if (document.activeElement?.tagName == 'INPUT') return
+      if (!this.faceState.selected.size) return   // let the grid handle its own
+      e.preventDefault()
+      e.stopPropagation()
+      this.removeSelected()
+    },
+
+
+    // Face-space box for a [data-face-index] element (px, unscaled)
+    faceBox(el) {
+      const cr = el.closest('.component-ui').getBoundingClientRect()
+      const r  = el.getBoundingClientRect()
+      const z  = this.zoom
+      return {l: (r.left - cr.left) / z, t: (r.top - cr.top) / z,
+        w: r.width / z, h: r.height / z}
+    },
+
+
+    // --- select / move / resize / rubber-band (container-driven, like Grid) ---
     onDown(e) {
       if (e.button != 0) return
       const div = e.target.closest?.('[data-face-index]')
-      if (!div) return this.faceState.sel = null   // empty click -> deselect
-      const index = +div.dataset.faceIndex
-      this.faceState.sel = index
 
-      const compUI = div.closest('.component-ui')
-      if (!compUI) return
-      const cr = compUI.getBoundingClientRect()
-      const r  = div.getBoundingClientRect()
-      const z  = this.zoom
-      // Read the element's current box in face space; we then write it back as
-      // canonical px {l, t, w, h}, so anchors (r/b) can never derive the size.
-      this._drag = {x0: e.clientX, y0: e.clientY, index, moved: false,
-        resize: !!e.target.closest('.resize-grip'),
-        start: {l: (r.left - cr.left) / z, t: (r.top - cr.top) / z,
-          w: r.width / z, h: r.height / z},
-        orig: {...this.compound.ui[index]}}
+      if (!div) {                          // empty: start a rubber-band select
+        if (!e.shiftKey) this.faceState.selected = new Set()
+        this._band = {x0: e.clientX, y0: e.clientY, base: new Set(this.faceState.selected)}
+        e.currentTarget.setPointerCapture(e.pointerId)
+        return
+      }
+
+      const index = +div.dataset.faceIndex
+
+      if (e.shiftKey) {                     // toggle membership, no move
+        const s = new Set(this.faceState.selected)
+        s.has(index) ? s.delete(index) : s.add(index)
+        this.faceState.selected = s
+        return
+      }
+
+      if (!this.faceState.selected.has(index))   // plain press on an unselected
+        this.faceState.selected = new Set([index])
+
+      // Prepare a move (or resize) of every selected element from its start box
+      const resize = !!e.target.closest('.resize-grip')
+      const items  = [...this.faceState.selected].map(i => ({index: i,
+        orig: {...this.compound.ui[i]},
+        start: this.faceBox(this.$el.querySelector(`[data-face-index="${i}"]`))}))
+      this._drag = {x0: e.clientX, y0: e.clientY, moved: false, resize, items}
       e.currentTarget.setPointerCapture(e.pointerId)
     },
 
 
     onMove(e) {
+      const z = this.zoom
+
+      if (this._band) {                    // update the rubber-band selection
+        const b = this._band
+        const box = {left: Math.min(b.x0, e.clientX), top: Math.min(b.y0, e.clientY),
+          right: Math.max(b.x0, e.clientX), bottom: Math.max(b.y0, e.clientY)}
+        this.band = {left: box.left, top: box.top,
+          width: box.right - box.left, height: box.bottom - box.top}
+        const sel = new Set(b.base)
+        for (const el of this.$el.querySelectorAll('[data-face-index]')) {
+          const r = el.getBoundingClientRect()
+          if (!(r.right < box.left || box.right < r.left ||
+                r.bottom < box.top || box.bottom < r.top))
+            sel.add(+el.dataset.faceIndex)
+        }
+        this.faceState.selected = sel
+        return
+      }
+
       const d = this._drag
       if (!d) return
       if (3 < Math.abs(e.clientX - d.x0) || 3 < Math.abs(e.clientY - d.y0))
         d.moved = true
-      const z  = this.zoom
       const dx = (e.clientX - d.x0) / z
       const dy = (e.clientY - d.y0) / z
-      const s  = d.start
-      const ui = this.compound.ui[d.index]
 
-      if (d.resize)
-        Object.assign(ui, {units: 'px', l: Math.round(s.l), t: Math.round(s.t),
-          w: Math.max(6, Math.round(s.w + dx)), h: Math.max(6, Math.round(s.h + dy)),
-          r: undefined, b: undefined})
-      else
-        Object.assign(ui, {units: 'px', w: Math.round(s.w), h: Math.round(s.h),
-          l: Math.round(s.l + dx), t: Math.round(s.t + dy),
-          r: undefined, b: undefined})
+      // Write canonical px {l, t, w, h} (clear r/b so anchors can't derive size)
+      for (const it of d.items) {
+        const ui = this.compound.ui[it.index], s = it.start
+        if (d.resize)
+          Object.assign(ui, {units: 'px', l: Math.round(s.l), t: Math.round(s.t),
+            w: Math.max(6, Math.round(s.w + dx)), h: Math.max(6, Math.round(s.h + dy)),
+            r: undefined, b: undefined})
+        else
+          Object.assign(ui, {units: 'px', w: Math.round(s.w), h: Math.round(s.h),
+            l: Math.round(s.l + dx), t: Math.round(s.t + dy),
+            r: undefined, b: undefined})
+      }
     },
 
 
     onUp(e) {
+      try {e.currentTarget.releasePointerCapture(e.pointerId)} catch (_) {}
+      if (this._band) {this._band = null; this.band = null; return}
       const d = this._drag
       if (!d) return
       this._drag = null
-      try {e.currentTarget.releasePointerCapture(e.pointerId)} catch (_) {}
-      if (d.moved) this.emitGeom(d.index, d.orig)
+      if (d.moved) this.emitGeom(d.items)
     },
 
 
-    // One edit for the element's full canonical geometry (see move/resize above)
-    emitGeom(index, orig) {
-      const ui   = this.compound.ui[index]
+    // One edit for every moved element's full canonical geometry (one undo step)
+    emitGeom(items) {
       const keys = ['units', 'l', 'r', 't', 'b', 'w', 'h']
-      this.$emit('edit', {
-        patch:   keys.map(k => ['set', ['ui', index, k], ui[k]]),
-        inverse: keys.map(k => ['set', ['ui', index, k], orig[k]]),
-        desc: 'move element',
-      })
+      const patch = [], inverse = []
+      for (const it of items) {
+        const ui = this.compound.ui[it.index]
+        for (const k of keys) {
+          patch.push(['set', ['ui', it.index, k], ui[k]])
+          inverse.push(['set', ['ui', it.index, k], it.orig[k]])
+        }
+      }
+      this.$emit('edit', {patch, inverse,
+        desc: items.length > 1 ? 'move elements' : 'move element'})
     },
 
 
@@ -167,24 +243,46 @@ export default {
     },
 
 
-    // Remove the selected element from the face (and any external ports it
-    // declared: a port removes its own, a group removes its members).
-    remove() {
-      const index = this.sel, el = this.selEl
-      if (!el) return
-      const clone   = o => JSON.parse(JSON.stringify(o))
-      const patch   = [['del', ['ui', index]]]
-      const inverse = [['ins', ['ui', index], clone(el)]]
-      if (el.ui == 'port' || el.ui == 'group') {
-        const dir   = el.output ? 'outputs' : 'inputs'
-        const names = el.ui == 'group' ? el.ports : [el.output ?? el.input]
-        for (const name of names) {
-          patch.push(['del', [dir, name]])
-          inverse.unshift(['set', [dir, name], clone(this.compound[dir][name])])
+    // Remove all selected face elements (and any external ports they declared:
+    // a port removes its own, a group its members).  ui entries are deleted
+    // high-index-first so earlier indices stay valid; inverse is built as the
+    // exact reverse so undo restores them.
+    removeSelected() {
+      const c = this.compound
+      if (!c || !this.faceState.selected.size) return
+      const clone = o => o == null ? undefined : JSON.parse(JSON.stringify(o))
+      const patch = [], inverse = []
+      const add = (op, inv) => {patch.push(op); inverse.unshift(inv)}
+
+      for (const index of [...this.faceState.selected].sort((a, b) => b - a)) {
+        const el = c.ui[index]
+        if (!el) continue
+        if (el.ui == 'port' || el.ui == 'group') {
+          const names = el.ui == 'group' ? (el.ports || []) : [el.output ?? el.input]
+          for (const name of names) {
+            // Members can live in either map; delete from wherever it actually is
+            const dir = c.outputs?.[name] != null ? 'outputs'
+              : c.inputs?.[name] != null ? 'inputs' : null
+            if (dir) add(['del', [dir, name]], ['set', [dir, name], clone(c[dir][name])])
+          }
         }
+        add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
       }
-      this.faceState.sel = null
-      this.$emit('edit', {patch, inverse, desc: 'remove element'})
+      this.faceState.selected = new Set()
+      this.$emit('edit', {patch, inverse, desc: 'remove elements'})
+    },
+
+
+    // Every inner (id, port) already exposed on the face (single refs + group
+    // member refs), so the same element can't be added twice -- adding a
+    // duplicate would share member ports, and deleting one would orphan both.
+    faceSources() {
+      const set = new Set()
+      for (const u of this.compound?.ui || []) {
+        if (u.ref) set.add(`${u.ref.id}.${u.ref.port}`)
+        if (u.refs) for (const r of Object.values(u.refs)) set.add(`${r.id}.${r.port}`)
+      }
+      return set
     },
 
 
@@ -195,6 +293,13 @@ export default {
       const compUI = this.$el.querySelector('.component-ui')
       if (!raw || !this.compound || !compUI) return
       const el = JSON.parse(raw)
+
+      const have = this.faceSources()
+      const srcs = el.kind == 'group'
+        ? (el.ui.ports || []).map(m => `${el.id}.${m}`) : [`${el.id}.${el.port}`]
+      if (srcs.some(s => have.has(s)))
+        return this.$emit('msg', 'That element is already on the face')
+
       const cr = compUI.getBoundingClientRect()
       const z  = this.zoom
       el.w = Math.round((el.w || 60) / z)   // match the source's on-screen size
@@ -297,7 +402,7 @@ export default {
       span.fe-label Label
       Input.fe-name(:modelValue="selEl.label", @change="setProp({label: $event})")
     .fe-row
-      button.fe-remove(@click="remove") Remove
+      button.fe-remove(@click="removeSelected") Remove
 
   .sp-face(:style="{height: `${faceHeight}px`}")
     .sp-face-label Face
@@ -308,10 +413,19 @@ export default {
         GridComponent(:comp="compound", :gridSize="FACE_GRID", :noMenu="true",
           :style="{transform: `scale(${zoom})`, transformOrigin: 'top left'}",
           @start-resize="onFaceResize")
+
+  .fe-band(v-if="band", :style="bandStyle")
 </template>
 
 
 <style lang="stylus">
+.fe-band
+  position fixed
+  z-index 200
+  pointer-events none
+  border 1px solid #4a9eff
+  background rgba(#4a9eff, 0.15)
+
 .face-editor
   flex-shrink 0
   display flex

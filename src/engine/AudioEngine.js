@@ -106,7 +106,9 @@ export default class AudioEngine {
     const mailbox = this.msgs[index]
 
     mailbox.listeners.push(cb)
-    if (mailbox.data != undefined) cb(mailbox.data)
+    // Replay the last cached message so a late-mounting listener (e.g. a vis
+    // inside a compound, opened after the value was last sent) shows it at once.
+    if (mailbox.msg != undefined) cb(mailbox.msg)
   }
 
 
@@ -119,15 +121,24 @@ export default class AudioEngine {
   }
 
 
+  // Refcount by listener count: SUB on the first listener, UNSUB on the last.
+  // (The mailbox itself persists as a value cache and is also created by
+  // incoming messages, so its existence can't gate the subscription.)
   subscribe(index, cb) {
-    if (this.msgs[index] == undefined) this.sendMsg(MsgType.SUB, index)
+    const mailbox = this.msgs[index]
+    if (mailbox == undefined || mailbox.listeners.length == 0)
+      this.sendMsg(MsgType.SUB, index)
     this.addMsgListener(index, cb)
   }
 
 
   unsubscribe(index, cb) {
     this.removeMsgListener(index, cb)
-    if (this.msgs[index] == undefined) this.sendMsg(MsgType.UNSUB, index)
+    const mailbox = this.msgs[index]
+    if (mailbox != undefined && mailbox.listeners.length == 0) {
+      this.sendMsg(MsgType.UNSUB, index)
+      delete this.msgs[index]
+    }
   }
 
 

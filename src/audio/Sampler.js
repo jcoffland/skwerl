@@ -62,7 +62,7 @@ export default class Sampler {
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
         pitch:    {type: 'signal', min: 0.125, max: 8, default: 1},
-        trigger:  {type: 'signal'},
+        gate:     {type: 'signal'},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1},
@@ -275,7 +275,7 @@ export default class Sampler {
       const voice    = this.voices[vo]
       const outs     = outputs.audio[vo]
       const ins      = inputs.audio[vo]
-      const trigger  = inputs.trigger[vo]
+      const trigger  = inputs.gate[vo]
       const pitch    = inputs.pitch[vo]
       const rec      = inputs.rec[vo]
       const dub      = inputs.dub[vo]

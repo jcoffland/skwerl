@@ -57,7 +57,7 @@ export default {
       drag:      null,
       importData: null,
       expanded:  false,                      // fullscreen editing overlay
-      lane:      '',                         // '' | vel | pressure | glide
+      lane:      '',                         // '' | vel | pres | glide
       recording: false,                      // capturing live MIDI
     }
   },
@@ -699,8 +699,8 @@ export default {
 
 
     noteField(n) {
-      if (this.lane == 'vel')      return n.vel ?? 0.8
-      if (this.lane == 'pressure') return n.pressure ?? 0
+      if (this.lane == 'vel')  return n.vel ?? 0.8
+      if (this.lane == 'pres') return n.pres ?? 0
       return n.glide ?? 0
     },
 
@@ -1431,7 +1431,7 @@ teleport(to="body", :disabled="!expanded")
         title="Edit lane")
         option(value="") Lane
         option(value="vel") Vel
-        option(value="pressure") Press
+        option(value="pres") Press
         option(value="glide") Glide
       select.pr-sel(:value="snap", @change="snap = +$event.target.value",
         title="Snap step")

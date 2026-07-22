@@ -1,4 +1,5 @@
 import {IDLE, ACTIVE} from '../engine/VoicePool.js'
+import {NOTE}         from '../engine/note.js'
 
 const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
 
@@ -7,7 +8,7 @@ const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
 // are edited via the generic `edit` command; the audio side rebuilds a
 // per-voice schedule in onEdit().  It roots its own voice domain (polySource)
 // and drives that pool: marking voices active/releasing and writing
-// gate/freq/note/vel per sample.
+// gate/freq/vel/pres per sample.
 export default class PianoRoll {
   constructor(ctx) {
     this.maxVoices = ctx.voices.length
@@ -32,18 +33,12 @@ export default class PianoRoll {
         loopEnd:   {type: 'signal', min: 0, max: 1, default: 1},
       },
 
-      outputs: {
-        gate:     {type: 'signal'},
-        freq:     {type: 'signal'},
-        key:      {type: 'signal'},
-        vel:      {type: 'signal'},
-        pressure: {type: 'signal'},
-      },
+      outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
 
       state: {playhead: {}},
 
       // Persistent, edited via the `edit` command.  len is in beats; each note
-      // is {t, dur} in beats, note 0-127, vel/pressure 0-1, glide 0-1
+      // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1
       // (portamento from the previous pitch, as a fraction of the note's dur).
       data: {
         patterns:  [{len: 16, notes: []}],
@@ -56,8 +51,7 @@ export default class PianoRoll {
 
       ui: [
         {ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0},
-        {ui: 'group', output: 'note',
-          ports: ['gate', 'freq', 'key', 'vel', 'pressure']},
+        {ui: 'group', output: 'note', ports: NOTE},
       ],
     }
   }
@@ -75,7 +69,7 @@ export default class PianoRoll {
     this.stopPrev    = 0
     this.playing     = new Array(this.maxVoices).fill(false)
     this.hold        = Array.from({length: this.maxVoices},
-      () => ({freq: 0, note: 0, vel: 0, pressure: 0, curT: null,
+      () => ({freq: 0, vel: 0, pres: 0, curT: null,
         gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
   }
 
@@ -128,11 +122,10 @@ export default class PianoRoll {
       slot.push({
         t:    n.t,
         end,
-        freq:     this.noteFreq(n.note),
-        note:     n.note,
-        vel:      n.vel ?? 0.8,
-        pressure: n.pressure ?? 0,
-        glide:    (n.glide ?? 0) * n.dur,   // portamento time, in beats
+        freq:  this.noteFreq(n.note),
+        vel:   n.vel ?? 0.8,
+        pres:  n.pres ?? 0,
+        glide: (n.glide ?? 0) * n.dur,   // portamento time, in beats
       })
       voiceEnd[v] = end
     }
@@ -166,16 +159,14 @@ export default class PianoRoll {
     const nv   = ctx.voices.length
     const gate = outputs.gate
     const freq = outputs.freq
-    const note = outputs.key
     const vel  = outputs.vel
-    const pres = outputs.pressure
+    const pres = outputs.pres
     const len  = this.len
 
     if (!len) {
       for (let v = 0; v < nv; v++) {
         gate[v].fill(0)
         freq[v].fill(0)
-        note[v].fill(0)
         vel[v].fill(0)
         pres[v].fill(0)
       }
@@ -254,10 +245,9 @@ export default class PianoRoll {
             hold.gPos += ctx.bps[s]
           } else hold.freq = on.freq
 
-          hold.note     = on.note
-          hold.vel      = on.vel
-          hold.pressure = on.pressure
-          playing[v]    = true
+          hold.vel   = on.vel
+          hold.pres  = on.pres
+          playing[v] = true
 
         } else hold.curT = null            // gap: next hit re-arms glide
 
@@ -265,9 +255,8 @@ export default class PianoRoll {
         // downstream envelope (it attacks on a gate rising edge)
         gate[v][s] = on && !trig ? 1 : 0
         freq[v][s] = hold.freq
-        note[v][s] = hold.note
         vel[v][s]  = hold.vel
-        pres[v][s] = hold.pressure
+        pres[v][s] = hold.pres
       }
     }
 
@@ -300,9 +289,8 @@ export default class PianoRoll {
     for (const [n, v] of pn) {
       outputs.gate[v].fill(1)
       outputs.freq[v].fill(this.noteFreq(n))
-      outputs.key[v].fill(n)
       outputs.vel[v].fill(0.8)
-      outputs.pressure[v].fill(0)
+      outputs.pres[v].fill(0)
       ctx.voices[v].state = ACTIVE
       ctx.voices[v].live  = true
     }

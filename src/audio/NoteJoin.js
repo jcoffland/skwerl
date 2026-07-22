@@ -1,6 +1,6 @@
 // Joins individual note signals into a note bundle -- the inverse of NoteSplit:
 // member signal inputs on the left, one `note` group output on the right.
-const NOTE = ['gate', 'freq', 'key', 'vel', 'pressure']
+import {NOTE} from '../engine/note.js'
 
 export default class NoteJoin {
   static get config() {
@@ -8,7 +8,7 @@ export default class NoteJoin {
       name:    'Note Join',
       cat:     'note',
       width:   1,
-      height:  2,
+      height:  1,
       inputs:  Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       ui: [{ui: 'group', output: 'note', ports: NOTE}],

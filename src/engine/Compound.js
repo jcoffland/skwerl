@@ -152,12 +152,37 @@ export function buildCompound(graph, ids) {
 
 
 // Build an `edit` (patch/inverse) that adds a dragged internal UI element to a
-// compound's face.  `el` = {id (inner), port, kind:'port'|'control', ui, out,
-// type}; `pos` = {x, y} px in the face.  A port also declares an external
-// input/output (auto-named from the inner port, deduped); a control is a proxy
-// that drives the inner input via its ref.
+// compound's face.  `el` = {id (inner), port, kind:'port'|'group'|'control', ui,
+// out, type}; `pos` = {x, y} px in the face.  A port/group declares external
+// input/output(s) (auto-named from the inner port(s), deduped); a control is a
+// proxy that drives the inner input via its ref.
 export function faceElement(compound, el, pos) {
   const n = (compound.ui || []).length
+
+  // A bundled port (e.g. a note: gate/freq/key/vel/pressure) becomes one group
+  // external port -- each member is its own compound input/output with a ref to
+  // the inner member, exactly like buildCompound's addPort.
+  if (el.kind == 'group') {
+    const dir   = el.out ? 'outputs' : 'inputs'
+    const inner = compound.data?.graph?.components?.[el.id] || {}
+    const taken = {...compound.inputs, ...compound.outputs}
+    const entry = {ui: 'group', [el.out ? 'output' : 'input']:
+        dedup(el.ui.input ?? el.ui.output ?? 'group', taken),
+      ports: [], refs: {}, color: el.ui.color, units: 'px', w: 8, h: 8,
+      l: pos.x, t: pos.y}
+    const patch   = [['ins', ['ui', n], entry]]
+    const inverse = [['del', ['ui', n]]]
+
+    for (const member of el.ui.ports || []) {
+      const name = dedup(member, taken)
+      taken[name] = true
+      entry.ports.push(name)
+      entry.refs[name] = {id: el.id, port: member}
+      patch.push(['set', [dir, name], {type: inner[dir]?.[member]?.type ?? 'signal'}])
+      inverse.unshift(['del', [dir, name]])
+    }
+    return {patch, inverse, desc: `add ${entry.input ?? entry.output}`}
+  }
 
   if (el.kind == 'port') {
     const dir = el.out ? 'outputs' : 'inputs'
