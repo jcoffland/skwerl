@@ -29,14 +29,7 @@ export default class DragGridAction extends GridAction {
   compIDExists(id) {return !!this.grid.components[id]}
 
 
-  newCompID(type, idExists = id => this.compIDExists(id)) {
-    for (let i = 0; i < 10000; i++) {
-      const id = `${type}-${i}`
-      if (!idExists(id)) return id
-    }
-
-    throw TypeError('Could not allocate component ID')
-  }
+  newCompID(type, idExists) {return this.grid.newCompID(type, idExists)}
 
 
   createComponent(tmpl) {return structuredClone(toRaw(tmpl))}

@@ -32,6 +32,7 @@ export default {
     onFace:    {default: false},  // rendered on a compound face (owned by FaceEditor)
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
+    faceView:   {default: null},  // {zoom}: the face editor's scale
   },
   components: {
     Port, Icon, Label,
@@ -81,10 +82,16 @@ export default {
 
 
   computed: {
+    // Internals are present only for a local compound (and for the palette /
+    // library previews); a linked instance is a black box whose face carries
+    // its own port configs, hoisted from the leaves by the worker.
+    hasInner() {return !!this.comp.data?.graph},
+
+
     // A proxy control mirrors an inner component's control on a compound face
     // (has a `ref` and isn't a port); its config/compID resolve to that inner
     // component so both views drive the same input.
-    isProxy() {return !!this.ui.ref && this.ui.ui != 'port'},
+    isProxy() {return !!this.ui.ref && this.ui.ui != 'port' && this.hasInner},
     isPortEl() {return this.ui.ui == 'port' || this.ui.ui == 'group'},
 
 
@@ -131,6 +138,10 @@ export default {
         return inner?.inputs?.[p] ?? inner?.outputs?.[p] ??
           inner?.state?.[p] ?? {}
       }
+      // Linked compound: the hoisted face config, by external name
+      if (this.ui.ref)
+        return this.comp.inputs?.[this.ui.input] ??
+          this.comp.outputs?.[this.ui.output] ?? this.ui._cfg ?? {}
       if (this.ui.state)  return this.comp.state[this.port]
       if (this.ui.input)  return this.comp.inputs[this.port]
       if (this.ui.output) return this.comp.outputs[this.port]
@@ -219,9 +230,37 @@ export default {
         w:    this.dims.w, h: this.dims.h, ui: this.ui}
       e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))
       e.dataTransfer.effectAllowed = 'copy'
-      // The draggable overlay is transparent; show the actual element as the
-      // drag image so the drag isn't invisible.
-      try {e.dataTransfer.setDragImage(this.$el, e.offsetX, e.offsetY)} catch (_) {}
+      this.setDragImage(e)
+    },
+
+
+    // The draggable overlay is transparent, so show the element itself as the
+    // drag image -- scaled from this pane's on-screen size to the face's, so it
+    // previews the drop instead of jumping size when it lands.
+    setDragImage(e) {
+      const rect  = this.$el.getBoundingClientRect()
+      const shown = rect.width / (this.dims.w || 1)   // this pane's scale
+      const scale = (this.faceView?.zoom ?? 1) / (shown || 1)
+
+      const wrap = document.createElement('div')
+      wrap.style.cssText = 'position:fixed;top:-2000px;left:0;' +
+        `pointer-events:none;transform:scale(${scale});transform-origin:top left`
+
+      const ghost = this.$el.cloneNode(true)
+      Object.assign(ghost.style, {position: 'relative', left: '0px', top: '0px'})
+      wrap.appendChild(ghost)
+      document.body.appendChild(wrap)
+
+      // cloneNode copies a canvas element but not what's drawn on it
+      const srcs = this.$el.querySelectorAll('canvas')
+      ghost.querySelectorAll('canvas').forEach((c, i) =>
+        c.getContext('2d')?.drawImage(srcs[i], 0, 0))
+
+      try {
+        e.dataTransfer.setDragImage(wrap, e.offsetX * scale, e.offsetY * scale)
+      } catch (_) {}
+
+      setTimeout(() => wrap.remove())
     },
   },
 

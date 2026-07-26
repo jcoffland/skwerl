@@ -74,11 +74,52 @@ class AudioGraph extends ComponentGraph {
       // back to the UI in this compound's single enriched add-comp echo.
       for (const [inner, cfg] of Object.entries(g.components || {}))
         this.addComponent({id: id + '/' + inner, config: cfg})
+
+      // Own each child so compound-level flags (disabled) reach the leaves.
+      // A nested compound is itself a config, so the chain continues through it.
+      for (const [inner, cfg] of Object.entries(g.components || {})) {
+        const leaf = this.components.get(id + '/' + inner)
+        if (leaf) leaf.owner = config
+        else cfg._owner = config
+      }
+
       for (const con of g.connections || [])
         this.addConnection(this._prefixCon(id, con))
     }
     this._expanding = wasExpanding
+    if (config.ref) this._hoistFace(id, config)
     this._reanalyze()
+  }
+
+
+  // A linked (library-referenced) compound is a black box outside the worker:
+  // the UI holds its face alone.  Give each face element the resolved leaf's
+  // config -- spec, value and _index -- so its controls and visualizations work
+  // with no internals present.
+  _hoistFace(id, config) {
+    const leafConfig = (ref, out) => {
+      const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
+      const c = e && this.components.get(e.id)?.config
+      return c && (c.inputs?.[e.port] ?? c.outputs?.[e.port] ?? c.state?.[e.port])
+    }
+
+    for (const ui of config.ui || []) {
+      if (ui.refs) {
+        for (const [name, ref] of Object.entries(ui.refs)) {
+          const cfg = leafConfig(ref, !!ui.output)
+          if (cfg) (ui.output ? config.outputs : config.inputs)[name] = cfg
+        }
+        continue
+      }
+
+      if (!ui.ref) continue
+      const cfg = leafConfig(ui.ref, !!ui.output)
+      if (!cfg) continue
+
+      if (ui.input)       config.inputs[ui.input]   = cfg
+      else if (ui.output) config.outputs[ui.output] = cfg
+      else ui._cfg = cfg   // state visualization proxy: no external port
+    }
   }
 
 
@@ -92,6 +133,13 @@ class AudioGraph extends ComponentGraph {
     // Internal expansion commands aren't echoed; the whole compound rides up
     // to the UI in one enriched add-comp echo.
     if (this._expanding) return
+
+    // A linked compound echoes as its face alone -- the project stores a ref
+    // and the UI treats the instance like any other component.
+    if (cmd == 'add-comp' && data.config?.ref) {
+      const {data: internals, ...face} = data.config
+      data = {...data, config: face}
+    }
 
     super.onCommand(cmd, data)
   }
@@ -237,7 +285,19 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // A compound has no DSP node: a face port is an alias for an inner leaf, so
+  // a value set on it lands there (see _hoistFace).
   onSetValue(id, port, key, end, start) {
+    if (this.compounds.has(id)) {
+      // Portless: a compound-level flag, already applied to its config by
+      // ComponentGraph -- its leaves read it through their owner chain.
+      if (port == undefined) return
+
+      const e = this.resolveEndpoint(id, port, false)
+      if (e) this.components.get(e.id)?.setValue(e.port, key, end)
+      return
+    }
+
     this.components.get(id)?.setValue(port, key, end)
   }
 

@@ -2,6 +2,7 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
+import {GRID_SIZE}   from '../engine/Compound.js'
 
 
 const transparentImg = new Image()
@@ -103,22 +104,25 @@ export default {
     onDragEnd(e) {this.$emit('end-drag', e)},
 
 
+    // Always render at GRID_SIZE and scale the whole thing down: px-positioned
+    // face elements don't follow the grid size (see GRID_SIZE).
     getComponentScale(comp) {
-      const {width: w, height: h} = comp
-      if (h == 1) return 0.4
-      const targetH = h * 80
-      return 60 / targetH
+      if (comp.height == 1) return 0.4
+      return 60 / (comp.height * GRID_SIZE)
     },
 
 
     getComponentStyle(comp) {
-      const scale = this.getComponentScale(comp) * 80
+      const scale = this.getComponentScale(comp) * GRID_SIZE
 
       return {
         width:  `${comp.width  * scale}px`,
         height: `${comp.height * scale}px`,
       }
-    }
+    },
+
+
+    gridSize() {return GRID_SIZE}
   }
 }
 </script>
@@ -148,7 +152,7 @@ export default {
               @dragstart="onDragStart($event, comp)", @dragend="onDragEnd")
 
             .palette-component(:style="getComponentStyle(comp)")
-              GridComponent(:comp="comp", inert, :gridSize="80",
+              GridComponent(:comp="comp", inert, :gridSize="gridSize()",
                 :style="{scale: getComponentScale(comp)}")
 
             label.palette-label {{comp.name ?? comp.type}}

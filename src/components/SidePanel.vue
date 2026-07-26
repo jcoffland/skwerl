@@ -1,14 +1,15 @@
 <script>
-import Input      from './Input.vue'
-import FaceEditor from './FaceEditor.vue'
+import Input       from './Input.vue'
+import FaceEditor  from './FaceEditor.vue'
+import LibraryTree from './LibraryTree.vue'
 
 
-// Left panel: info on the current grid selection (top) and, when inside a
-// compound, its FaceEditor (bottom).  Face editing is owned by FaceEditor; this
-// panel only relays its `edit`/`msg` up.
+// Left panel, in two tabs: the component libraries, and the inspector -- info
+// on the current grid selection plus, inside a compound, its FaceEditor.  Face
+// editing is owned by FaceEditor; this panel only relays its `edit`/`msg` up.
 export default {
   name:       'SidePanel',
-  components: {Input, FaceEditor},
+  components: {Input, FaceEditor, LibraryTree},
 
 
   props: {
@@ -18,7 +19,12 @@ export default {
   },
 
 
-  data() {return {resetKey: 0}},
+  data() {
+    return {
+      resetKey: 0,
+      tab:      localStorage.getItem('sidePanelTab') || 'library',
+    }
+  },
 
 
   computed: {
@@ -30,7 +36,24 @@ export default {
   },
 
 
+  watch: {
+    // Opening a compound means editing it -- show the face editor
+    compound: {immediate: true, handler(c) {if (c) this.setTab('inspector')}},
+  },
+
+
   methods: {
+    // Ctrl-wheel anywhere in the panel would zoom the browser; the face editor
+    // handles its own zoom on the way up.
+    onWheel(e) {if (e.ctrlKey) e.preventDefault()},
+
+
+    setTab(tab) {
+      this.tab = tab
+      localStorage.setItem('sidePanelTab', tab)
+    },
+
+
     rename(oldId, newId) {
       newId = String(newId ?? '').trim()
       if (newId == oldId) return
@@ -49,21 +72,30 @@ export default {
 
 
 <template lang="pug">
-.side-panel(@contextmenu.prevent="")
-  .sp-selected
-    .sp-empty(v-if="!selected.length") No selection
-    .sp-item(v-for="s in selected", :key="s.id")
-      .sp-row
-        span.sp-label Type
-        span.sp-value {{s.comp.type}}
-      .sp-row
-        span.sp-label Name
-        Input.sp-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
-          @change="rename(s.id, $event)")
+.side-panel(@contextmenu.prevent="", @wheel="onWheel")
+  .sp-tabs
+    .sp-tab(:class="{active: tab == 'library'}",
+      @click="setTab('library')") Library
+    .sp-tab(:class="{active: tab == 'inspector'}",
+      @click="setTab('inspector')") Inspector
 
-  FaceEditor(v-if="compound", :compound="compound",
-    @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
-    @msg="$emit('msg', $event)")
+  LibraryTree(v-show="tab == 'library'")
+
+  template(v-if="tab == 'inspector'")
+    .sp-selected
+      .sp-empty(v-if="!selected.length") No selection
+      .sp-item(v-for="s in selected", :key="s.id")
+        .sp-row
+          span.sp-label Type
+          span.sp-value {{s.comp.type}}
+        .sp-row
+          span.sp-label Name
+          Input.sp-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
+            @change="rename(s.id, $event)")
+
+    FaceEditor(v-if="compound", :compound="compound",
+      @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
+      @msg="$emit('msg', $event)")
 </template>
 
 
@@ -75,6 +107,28 @@ export default {
   background #141414
   border-right 1px solid #3a3a3a
   overflow hidden
+
+  .sp-tabs
+    display flex
+    flex-shrink 0
+    border-bottom 1px solid #3a3a3a
+    background #0e0e0e
+
+    .sp-tab
+      flex 1
+      padding 4px 0
+      text-align center
+      font-size 9pt
+      color #aaa
+      cursor pointer
+      border-bottom 2px solid rgba(#000, 0)
+
+      &:hover
+        color #fff
+
+      &.active
+        color #5ccacb
+        border-color #5ccacb
 
   .sp-selected
     flex 1

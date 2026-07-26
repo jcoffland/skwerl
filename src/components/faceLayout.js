@@ -1,0 +1,92 @@
+// Align / distribute geometry for the face editor.  Boxes are {l, t, w, h} in
+// face-space px and are repositioned in place; sizes are never changed.
+//
+// Both take an optional `face` {w, h}: without it the selection is its own
+// reference, with it the face is.  A single box only makes sense against the
+// face -- there is nothing else to align it to.
+
+// The face is its content box alone.  The strips around it, where edge ports
+// hang at negative offsets, are not part of it: elements out there take no
+// part in a face-relative layout, and an overhang is not counted.
+export const inFace = (b, face) =>
+  0 < b.l + b.w && b.l < face.w && 0 < b.t + b.h && b.t < face.h
+
+
+// Align to the outermost edge of the selection (or its center line).  Against
+// the face the selection moves as one block, keeping its internal layout.
+export function alignBoxes(boxes, edge, face) {
+  if (boxes.length < (face ? 1 : 2)) return false
+
+  let l = Math.min(...boxes.map(b => b.l))
+  let t = Math.min(...boxes.map(b => b.t))
+  let r = Math.max(...boxes.map(b => b.l + b.w))
+  let b = Math.max(...boxes.map(b => b.t + b.h))
+
+  if (face) {
+    // Clip the block to the face: what hangs outside doesn't move it
+    l = Math.max(0, l)
+    t = Math.max(0, t)
+    r = Math.min(face.w, r)
+    b = Math.min(face.h, b)
+
+    let dx = 0, dy = 0
+
+    switch (edge) {
+    case 'left':   dx = -l;                         break
+    case 'center': dx = (face.w - (r - l)) / 2 - l; break
+    case 'right':  dx = face.w - r;                 break
+    case 'top':    dy = -t;                         break
+    case 'middle': dy = (face.h - (b - t)) / 2 - t; break
+    case 'bottom': dy = face.h - b;                 break
+    default: return false
+    }
+
+    for (const box of boxes) {
+      box.l += dx
+      box.t += dy
+    }
+
+    return true
+  }
+
+  for (const box of boxes)
+    switch (edge) {
+    case 'left':   box.l = l;                   break
+    case 'center': box.l = (l + r - box.w) / 2; break
+    case 'right':  box.l = r - box.w;           break
+    case 'top':    box.t = t;                   break
+    case 'middle': box.t = (t + b - box.h) / 2; break
+    case 'bottom': box.t = b - box.h;           break
+    default: return false
+    }
+
+  return true
+}
+
+
+// Even out the gaps along `axis` ('h' or 'v').  Across the selection the two
+// outermost boxes stay put; across the face the run spans the whole face, so
+// two boxes are already enough to have a gap between them.
+export function distributeBoxes(boxes, axis, face) {
+  if (boxes.length < (face ? 2 : 3)) return false
+
+  const pos  = axis == 'h' ? 'l' : 't'
+  const size = axis == 'h' ? 'w' : 'h'
+
+  const order = [...boxes].sort((a, b) => a[pos] - b[pos])
+  const last  = order[order.length - 1]
+  const used  = order.reduce((n, b) => n + b[size], 0)
+
+  const start = face ? 0 : order[0][pos]
+  const span  = face ? (axis == 'h' ? face.w : face.h)
+    : last[pos] + last[size] - start
+  const gap   = (span - used) / (order.length - 1)
+
+  let at = start
+  for (const box of order) {
+    box[pos] = at
+    at += box[size] + gap
+  }
+
+  return true
+}

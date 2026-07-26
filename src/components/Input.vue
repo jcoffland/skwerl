@@ -5,10 +5,11 @@ export default {
 
 
   props: {
-    modelValue: {},
-    immediate:  {type: Boolean, default: false},
-    disabled:   {type: Boolean, default: false},
-    format:     {type: String,  default: 'null'},
+    modelValue:  {},
+    immediate:   {type: Boolean, default: false},
+    disabled:    {type: Boolean, default: false},
+    format:      {type: String,  default: 'null'},
+    placeholder: {type: String,  default: ''},
   },
 
 
@@ -19,7 +20,8 @@ export default {
 
   computed: {
     formatter() {return this.$fmts[this.format]},
-    isValid()   {return this.valid(this.value)},
+    // Blank is "nothing entered", not an error -- committing it is rejected
+    isValid()   {return !this.value || this.valid(this.value)},
   },
 
 
@@ -32,8 +34,11 @@ export default {
   methods: {
     focus()      {this.$el.focus()},
     valid(value) {return this.formatter.valid(value)},
-    fmt(value)   {return this.formatter.format(value)},
     parse(s)     {return this.formatter.parse(s)},
+
+
+    // No value shows as blank (the placeholder), not as a formatted zero
+    fmt(value) {return value == null ? '' : this.formatter.format(value)},
 
 
     commit(value) {
@@ -68,8 +73,9 @@ export default {
 </script>
 
 <template lang="pug">
-input.input(:value="value", @change="onChange", @input="onInput",
-  @blur="onBlur", :disabled="disabled", :class="{valid: isValid}")
+input.input(:value="value", :placeholder="placeholder", @change="onChange",
+  @input="onInput", @blur="onBlur", :disabled="disabled",
+  :class="{valid: isValid}")
 </template>
 
 <style lang="stylus" scoped>

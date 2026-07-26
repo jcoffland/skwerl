@@ -56,6 +56,7 @@ class AudioComponent {
     this.id       = id
     this.inputs   = {}
     this.outputs  = {}
+    this.owner    = null   // enclosing compound's config, if any
     this.sources  = new Map()
     this.updaters = new Map()
 
@@ -195,7 +196,16 @@ class AudioComponent {
   }
 
 
-  get disabled() {return !!this.config.disabled}
+  // Disabled directly, or by an enclosing compound.  A compound has no DSP
+  // node of its own, so its leaves carry the flag for it (see _addCompound).
+  get disabled() {
+    if (this.config.disabled) return true
+
+    for (let o = this.owner; o; o = o._owner)
+      if (o.disabled) return true
+
+    return false
+  }
 
 
   onInputMsg(msg, port, cfg) {

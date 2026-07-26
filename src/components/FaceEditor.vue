@@ -2,7 +2,33 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
-import {faceElement} from '../engine/Compound.js'
+import {faceElement, GRID_SIZE} from '../engine/Compound.js'
+import {alignBoxes, distributeBoxes, inFace} from './faceLayout.js'
+
+
+const NUDGE = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+}
+
+
+// Align / distribute buttons, in toolbar order
+const TOOLS = [
+  {icon: 'AlignFaceIcon', title: 'Align and distribute within the face',
+    toggle: true},
+  {sep: true},
+  {icon: 'AlignLeftIcon',   title: 'Align left',   fn: 'align', arg: 'left'},
+  {icon: 'AlignCenterIcon', title: 'Align center', fn: 'align', arg: 'center'},
+  {icon: 'AlignRightIcon',  title: 'Align right',  fn: 'align', arg: 'right'},
+  {sep: true},
+  {icon: 'AlignTopIcon',    title: 'Align top',    fn: 'align', arg: 'top'},
+  {icon: 'AlignMiddleIcon', title: 'Align middle', fn: 'align', arg: 'middle'},
+  {icon: 'AlignBottomIcon', title: 'Align bottom', fn: 'align', arg: 'bottom'},
+  {sep: true},
+  {icon: 'DistributeHIcon', title: 'Distribute horizontally',
+    fn: 'distribute', arg: 'h', dist: true},
+  {icon: 'DistributeVIcon', title: 'Distribute vertically',
+    fn: 'distribute', arg: 'v', dist: true},
+]
 
 
 // Owns editing of a compound's external face -- like Grid.vue owns the graph.
@@ -21,6 +47,9 @@ export default {
   },
 
 
+  inject: {faceView: {default: () => ({zoom: 1})}},
+
+
   props: {compound: {type: Object, default: null}},
 
 
@@ -28,20 +57,38 @@ export default {
     return {
       faceState:  {selected: new Set()},   // reactive; injected so elements draw
       band:       null,          // rubber-band rect {left, top, width, height} (px)
-      zoom:       1,
       faceHeight: +localStorage.getItem('faceHeight') || 240,
-      FACE_GRID:  85,            // must match the main grid's gridSize (GridPanZoom)
+      FACE_GRID:  GRID_SIZE,     // face px are grid px; see GRID_SIZE
       resetKey:   0,             // bumped to re-sync the name field after a reject
+      tools:      TOOLS,
+      withinFace: false,         // align/distribute against the face, not the
+                                 // selection (always on for a single element)
     }
   },
 
 
   computed: {
-    // Single selection drives the inspector; multi-selection just moves as a group
-    sel() {
-      const s = this.faceState.selected
-      return s.size == 1 ? [...s][0] : null
+    zoom() {return this.faceView.zoom},
+
+
+    // The inspector edits the whole selection; facts that are inherently
+    // per-element (type, source, port name) show only for a single one.
+    selIndexes() {return [...this.faceState.selected].sort((a, b) => a - b)},
+
+
+    selEls() {
+      const ui = this.compound?.ui || []
+      return this.selIndexes.map(i => ui[i]).filter(Boolean)
     },
+
+
+    sel()   {return this.selIndexes.length == 1 ? this.selIndexes[0] : null},
+    multi() {return 1 < this.selEls.length},
+
+
+    // One element has nothing but the face to align to
+    toFace()  {return this.withinFace || this.selEls.length == 1},
+    canDist() {return this.selEls.length >= (this.toFace ? 2 : 3)},
     selEl() {return this.sel != null && this.compound ? this.compound.ui[this.sel] : null},
     baseW() {return (this.compound?.width  || 2) * this.FACE_GRID},
     baseH() {return (this.compound?.height || 2) * this.FACE_GRID},
@@ -74,6 +121,7 @@ export default {
     document.addEventListener('keydown', this.onKeyDown, true)
   },
   beforeUnmount() {
+    this.commitNudge()   // don't lose a nudge that hasn't settled yet
     document.removeEventListener('pointerdown', this.onDocDown, true)
     document.removeEventListener('keydown', this.onKeyDown, true)
   },
@@ -88,15 +136,21 @@ export default {
     },
 
 
-    // Delete selected face elements.  Capture phase + stopPropagation so the
-    // grid's own Delete handler doesn't also fire when the face has a selection.
+    // Delete removes the selected face elements, arrows nudge them.  Capture
+    // phase + stopPropagation so the grid's own handlers don't also fire when
+    // the face has a selection.
     onKeyDown(e) {
-      if (e.key != 'Delete' && e.key != 'Backspace') return
+      const dir = NUDGE[e.key]
+      if (!dir && e.key != 'Delete' && e.key != 'Backspace') return
       if (document.activeElement?.tagName == 'INPUT') return
       if (!this.faceState.selected.size) return   // let the grid handle its own
+
       e.preventDefault()
       e.stopPropagation()
-      this.removeSelected()
+
+      if (!dir) return this.removeSelected()
+      const step = e.shiftKey ? 10 : 1
+      this.nudge(dir[0] * step, dir[1] * step)
     },
 
 
@@ -196,32 +250,158 @@ export default {
     },
 
 
+    // An element's full canonical geometry: px l/t/w/h, both other anchors
+    // cleared so they can't derive a conflicting size.
+    geomOps(index, next, prev, patch, inverse) {
+      for (const k of ['units', 'l', 'r', 't', 'b', 'w', 'h']) {
+        patch.push(['set', ['ui', index, k], next[k]])
+        inverse.push(['set', ['ui', index, k], prev[k]])
+      }
+    },
+
+
     // One edit for every moved element's full canonical geometry (one undo step)
     emitGeom(items) {
-      const keys = ['units', 'l', 'r', 't', 'b', 'w', 'h']
       const patch = [], inverse = []
-      for (const it of items) {
-        const ui = this.compound.ui[it.index]
-        for (const k of keys) {
-          patch.push(['set', ['ui', it.index, k], ui[k]])
-          inverse.push(['set', ['ui', it.index, k], it.orig[k]])
-        }
-      }
+
+      for (const it of items)
+        this.geomOps(it.index, this.compound.ui[it.index], it.orig, patch, inverse)
+
       this.$emit('edit', {patch, inverse,
         desc: items.length > 1 ? 'move elements' : 'move element'})
     },
 
 
-    // Inspector: set one or more props of the selected element
-    setProp(props) {
-      const index = this.sel, el = this.selEl
-      if (!el) return
+    // Measured face-space boxes of the selected elements, by ui index.  Read
+    // from the DOM like the drag code does, so anchors and units resolve first.
+    selBoxes() {
+      return this.selIndexes.map(index => {
+        const el = this.$el.querySelector(`[data-face-index="${index}"]`)
+        return el && {index, box: this.faceBox(el)}
+      }).filter(Boolean)
+    },
+
+
+    // Write the given boxes back as one edit
+    applyGeom(items, desc) {
       const patch = [], inverse = []
-      for (const [k, v] of Object.entries(props)) {
-        patch.push(['set', ['ui', index, k], v])
-        inverse.push(['set', ['ui', index, k], el[k]])
+
+      for (const {index, box} of items) {
+        const next = {units: 'px', l: Math.round(box.l), t: Math.round(box.t),
+          w: Math.round(box.w), h: Math.round(box.h)}
+        this.geomOps(index, next, this.compound.ui[index], patch, inverse)
       }
-      this.$emit('edit', {patch, inverse, desc: 'set props'})
+
+      this.$emit('edit', {patch, inverse, desc})
+    },
+
+
+    // Move the selection by (dx, dy) px.  Applied live and committed once the
+    // keys stop, so holding an arrow is one undo step rather than thirty.
+    nudge(dx, dy) {
+      if (!this._nudge) {
+        const items = this.selBoxes()
+        if (!items.length) return
+        this._nudge = items.map(it =>
+          ({...it, orig: {...this.compound.ui[it.index]}}))
+      }
+
+      for (const it of this._nudge) {
+        it.box.l += dx
+        it.box.t += dy
+        Object.assign(this.compound.ui[it.index], {units: 'px',
+          l: Math.round(it.box.l), t: Math.round(it.box.t),
+          w: Math.round(it.box.w), h: Math.round(it.box.h),
+          r: undefined, b: undefined})
+      }
+
+      clearTimeout(this._nudgeTimer)
+      this._nudgeTimer = setTimeout(this.commitNudge, 300)
+    },
+
+
+    commitNudge() {
+      clearTimeout(this._nudgeTimer)
+      const items = this._nudge
+      this._nudge = null
+      if (items) this.emitGeom(items)
+    },
+
+
+    // The face's content box, in the same space faceBox() measures in
+    faceSize() {
+      const el = this.$el.querySelector('.component-ui')
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return {w: r.width / this.zoom, h: r.height / this.zoom}
+    },
+
+
+    // Reference the tools work against: the face, or the selection itself
+    ref() {return this.toFace ? this.faceSize() : null},
+
+
+    // Against the face, elements parked in the gutters (edge ports) keep their
+    // place -- they belong to the border, not to the face's layout.
+    layoutItems(face) {
+      const items = this.selBoxes()
+      return face ? items.filter(i => inFace(i.box, face)) : items
+    },
+
+
+    align(edge) {
+      const face  = this.ref()
+      const items = this.layoutItems(face)
+      if (alignBoxes(items.map(i => i.box), edge, face))
+        this.applyGeom(items, `align ${edge}${face ? ' in face' : ''}`)
+    },
+
+
+    distribute(axis) {
+      const face  = this.ref()
+      const items = this.layoutItems(face)
+      const dir   = axis == 'h' ? 'horizontally' : 'vertically'
+      if (distributeBoxes(items.map(i => i.box), axis, face))
+        this.applyGeom(items, `distribute ${dir}${face ? ' in face' : ''}`)
+    },
+
+
+    // Only meaningful with a selection to choose for; a single element is
+    // always against the face.
+    toggleFace() {if (this.multi) this.withinFace = !this.withinFace},
+
+
+    onTool(tool) {
+      if (tool.toggle) return this.toggleFace()
+      this[tool.fn](tool.arg)
+    },
+
+
+    // The value shared by every selected element, or undefined if they differ
+    // -- the field then shows blank, so typing always commits to all of them.
+    common(key) {
+      const els = this.selEls
+      const v   = els[0]?.[key]
+      return els.every(e => e[key] === v) ? v : undefined
+    },
+
+
+    // Inspector: set one or more props on every selected element, as one edit
+    setProp(props) {
+      const patch = [], inverse = []
+
+      for (const index of this.selIndexes) {
+        const el = this.compound.ui[index]
+        if (!el) continue
+
+        for (const [k, v] of Object.entries(props)) {
+          patch.push(['set', ['ui', index, k], v])
+          inverse.push(['set', ['ui', index, k], el[k]])
+        }
+      }
+
+      if (patch.length) this.$emit('edit', {patch, inverse,
+        desc: this.multi ? 'set element props' : 'set props'})
     },
 
 
@@ -302,8 +482,10 @@ export default {
 
       const cr = compUI.getBoundingClientRect()
       const z  = this.zoom
-      el.w = Math.round((el.w || 60) / z)   // match the source's on-screen size
-      el.h = Math.round((el.h || 40) / z)
+      // The payload's dims are unscaled grid px, which is exactly what the face
+      // stores -- the element keeps the size it has in the subgraph.
+      el.w = Math.round(el.w || 60)
+      el.h = Math.round(el.h || 40)
       this.$emit('edit', faceElement(this.compound,
         el, {x: Math.max(0, Math.round((e.clientX - cr.left) / z)),
           y: Math.max(0, Math.round((e.clientY - cr.top) / z))}))
@@ -314,7 +496,8 @@ export default {
     onWheel(e) {
       if (!e.ctrlKey) return
       e.preventDefault()
-      this.zoom = Math.max(0.3, Math.min(4, this.zoom * (e.deltaY < 0 ? 1.1 : 0.9)))
+      this.faceView.zoom =
+        Math.max(0.3, Math.min(4, this.zoom * (e.deltaY < 0 ? 1.1 : 0.9)))
     },
 
 
@@ -375,32 +558,47 @@ export default {
       span.fe-label Name
       Input.fe-name(:modelValue="compoundName", @change="setCompoundName")
 
-  .fe-inspect(v-if="selEl")
-    .fe-row
-      span.fe-label Type
-      span.fe-value {{selEl.ui}}
-    .fe-row
-      span.fe-label Source
-      span.fe-value {{srcLabel}}
-    .fe-row(v-if="isPort")
-      span.fe-label Name
-      Input.fe-name(:key="`pn:${resetKey}`", :modelValue="portName",
-        @change="renamePort")
+  .fe-inspect(v-if="selEls.length")
+    .fe-row(v-if="multi")
+      span.fe-label Selected
+      span.fe-value {{selEls.length}} elements
+    .fe-tools(v-if="selEls.length")
+      template(v-for="(t, i) in tools", :key="i")
+        .fe-sep(v-if="t.sep")
+        .fe-tool(v-else, :title="t.title", @click="onTool(t)",
+          :class="{off: t.dist && !canDist, active: t.toggle && toFace}")
+          component(:is="t.icon", :size="16")
+    template(v-else)
+      .fe-row
+        span.fe-label Type
+        span.fe-value {{selEl.ui}}
+      .fe-row
+        span.fe-label Source
+        span.fe-value {{srcLabel}}
+      .fe-row(v-if="isPort")
+        span.fe-label Name
+        Input.fe-name(:key="`pn:${resetKey}`", :modelValue="portName",
+          @change="renamePort")
     .fe-row
       span.fe-label Left
-      Input.fe-num(:modelValue="selEl.l", format="int", @change="setProp({l: $event})")
+      Input.fe-num(:modelValue="common('l')", format="int", placeholder="—",
+        @change="setProp({l: $event})")
     .fe-row
       span.fe-label Top
-      Input.fe-num(:modelValue="selEl.t", format="int", @change="setProp({t: $event})")
+      Input.fe-num(:modelValue="common('t')", format="int", placeholder="—",
+        @change="setProp({t: $event})")
     .fe-row
       span.fe-label Width
-      Input.fe-num(:modelValue="selEl.w", format="int", @change="setProp({w: $event})")
+      Input.fe-num(:modelValue="common('w')", format="int", placeholder="—",
+        @change="setProp({w: $event})")
     .fe-row
       span.fe-label Height
-      Input.fe-num(:modelValue="selEl.h", format="int", @change="setProp({h: $event})")
+      Input.fe-num(:modelValue="common('h')", format="int", placeholder="—",
+        @change="setProp({h: $event})")
     .fe-row
       span.fe-label Label
-      Input.fe-name(:modelValue="selEl.label", @change="setProp({label: $event})")
+      Input.fe-name(:modelValue="common('label')", placeholder="—",
+        @change="setProp({label: $event})")
     .fe-row
       button.fe-remove(@click="removeSelected") Remove
 
@@ -444,6 +642,37 @@ export default {
   .fe-inspect
     padding 8px 10px
     border-bottom 1px solid #2a2a2a
+
+    .fe-tools
+      display flex
+      align-items center
+      gap 1px
+      margin 2px 0 6px
+
+      .fe-tool
+        display flex
+        padding 3px
+        color #bbb
+        cursor pointer
+        border-radius 3px
+
+        &:hover
+          color #fff
+          background #333
+
+        &.active
+          background #2b4a6b
+          color #fff
+
+        &.off
+          opacity 0.3
+          pointer-events none
+
+      .fe-sep
+        width 1px
+        align-self stretch
+        margin 2px 5px
+        background #3a3a3a
 
     .fe-row
       display flex

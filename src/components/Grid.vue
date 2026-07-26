@@ -244,6 +244,14 @@ export default {
     },
 
 
+    newCompID(type, exists = id => !!this.components[id]) {
+      for (let i = 0; i < 10000; i++)
+        if (!exists(`${type}-${i}`)) return `${type}-${i}`
+
+      throw TypeError('Could not allocate component ID')
+    },
+
+
     canPlaceComponent(bb, id) {
       for (const [cID, comp] of Object.entries(this.components))
         if (id != cID && rectanglesOverlap(bb, comp)) return false
@@ -408,7 +416,9 @@ export default {
       GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
         :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
-        @startResize="startComponentResize", @ungroup="ungroup")
+        @startResize="startComponentResize", @ungroup="ungroup",
+        @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
+        @save-lib="$emit('save-lib', $event)")
 
       .ports-layer
         GridPort(v-for="d in inputPorts", :key="d.key", :id="d.label",

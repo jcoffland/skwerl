@@ -44,8 +44,14 @@ export default {
         },
       ]
 
-      if (this.comp.type == 'compound')
-        items.push({name: 'ungroup', label: 'Ungroup'})
+      if (this.comp.type == 'compound') {
+        // A linked compound is a black box: import it to get its internals
+        if (this.comp.ref) items.push({name: 'import', label: 'Import'})
+        else items.push({name: 'edit-comp', label: 'Edit'},
+          {name: 'ungroup', label: 'Ungroup'})
+
+        items.push({name: 'save-lib', label: 'Save to Library…'})
+      }
 
       return items
     },
@@ -139,7 +145,10 @@ export default {
         this.$parent.command('set-value', data)
         break
 
-      case 'ungroup': this.$emit('ungroup', this.id); break
+      case 'ungroup':   this.$emit('ungroup',   this.id); break
+      case 'import':    this.$emit('import',    this.id); break
+      case 'edit-comp': this.$emit('edit-comp', this.id); break
+      case 'save-lib':  this.$emit('save-lib',  this.id); break
       }
     },
 

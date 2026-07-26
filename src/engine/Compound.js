@@ -1,6 +1,20 @@
 import ComponentRegistry from './ComponentRegistry.js'
 
 
+// Size of the grid canvas, in cells (GridPanZoom derives its pixel size from
+// this).  A compound's internals are laid out from the canvas centre, like the
+// components of a project, so its editor opens on them instead of clamping
+// against a corner.
+export const GRID_CELLS  = {x: 96, y: 64}
+export const GRID_CENTER = {x: GRID_CELLS.x / 2, y: GRID_CELLS.y / 2}
+
+// Pixels per cell.  Face elements may be positioned in px, which UIView does
+// NOT scale by the grid size, so every view of a component must render at this
+// size and scale the result -- rendering at another gridSize puts the face
+// elements and the body at different scales.
+export const GRID_SIZE = 85
+
+
 // A compound is a classless component: its external face (inputs/outputs/ui)
 // and internal graph are all authored, not derived from a class.  It has no
 // DSP node -- the worker flattens it into path-keyed leaves (see AudioGraph).
@@ -65,7 +79,8 @@ export function buildCompound(graph, ids) {
   let cid
   for (let n = 0; ; n++) {cid = `compound-${n}`; if (!comps[cid]) break}
 
-  // Bounding box -> compound placement; inner positions kept relative
+  // Bounding box -> compound placement; inner positions kept relative to the
+  // canvas centre
   let minX = Infinity, minY = Infinity
   for (const id of ids) {
     minX = Math.min(minX, comps[id].x)
@@ -75,8 +90,8 @@ export function buildCompound(graph, ids) {
   const inner = {}
   for (const id of ids) {
     const c = clean(comps[id])
-    c.x -= minX
-    c.y -= minY
+    c.x += GRID_CENTER.x - minX
+    c.y += GRID_CENTER.y - minY
     inner[id] = c
   }
 
@@ -265,8 +280,8 @@ export function ungroupCompound(graph, cid) {
 
   for (const [id, cfg] of Object.entries(inner)) {
     const c = clean(cfg)
-    c.x = (compound.x || 0) + (c.x || 0)
-    c.y = (compound.y || 0) + (c.y || 0)
+    c.x = (compound.x || 0) + (c.x || 0) - GRID_CENTER.x
+    c.y = (compound.y || 0) + (c.y || 0) - GRID_CENTER.y
     cmds.push(['add-comp', {id: idMap[id], config: c}])
   }
 
@@ -317,7 +332,32 @@ function innerInputType(compound, id, port) {
 // component.  Idempotent -- already-bound proxies, ports, groups, and non-input
 // proxies (e.g. sigplot state views) are left untouched.  Runs on load/add so
 // compounds built before this model gain modulatable controls.
+// Compounds built before GRID_CENTER laid their internals out from the origin,
+// in the corner of the canvas.  Move them to the centre.  Exact zeros only, so
+// a deliberate layout is never shifted, and idempotent because the shifted
+// minimum is no longer zero.
+function centerInternals(graph) {
+  const comps = Object.values(graph?.components || {})
+  if (!comps.length) return
+
+  let minX = Infinity, minY = Infinity
+  for (const c of comps) {
+    minX = Math.min(minX, c.x || 0)
+    minY = Math.min(minY, c.y || 0)
+  }
+
+  if (minX || minY) return
+
+  for (const c of comps) {
+    c.x = (c.x || 0) + GRID_CENTER.x
+    c.y = (c.y || 0) + GRID_CENTER.y
+  }
+}
+
+
 export function normalizeCompound(config) {
+  centerInternals(config.data?.graph)
+
   const ui = config.ui || []
   config.inputs  = config.inputs  || {}
   config.outputs = config.outputs || {}

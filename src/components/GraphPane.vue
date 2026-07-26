@@ -10,9 +10,11 @@ export default {
   // Scope internal controls to the flattened leaf ids.  App keys this pane by
   // path, so a fresh instance (and provide) is created per level.  hoverState is
   // shared across both panes so a face element and its subgraph twin link.
+  // faceView carries the face editor's zoom back to the grid pane, so a UI
+  // element dragged toward the face can preview itself at the face's scale.
   provide() {
     return {compoundPath: this.path, hoverState: this.hoverState,
-      setHover: k => this.hoverState.key = k}
+      setHover: k => this.hoverState.key = k, faceView: this.faceView}
   },
 
 
@@ -28,6 +30,7 @@ export default {
       selectedIds: [],
       panelWidth:  +localStorage.getItem('sidePanelWidth') || 300,
       hoverState:  {key: null},   // {id, port} of the linked element being hovered
+      faceView:    {zoom: 1},     // the face editor's zoom, shared with the grid
     }
   },
 
@@ -88,6 +91,8 @@ export default {
   Grid(ref="grid", :graph="graph",
     @cmd="command", @msg="$emit('msg', $event)",
     @open-compound="$emit('open-compound', $event)",
+    @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
+    @save-lib="$emit('save-lib', $event)",
     @selection="onSelection")
 </template>
 

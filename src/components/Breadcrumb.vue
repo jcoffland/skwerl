@@ -2,8 +2,25 @@
 export default {
   name:  'Breadcrumb',
   props: {
-    stack:  {type: Array,   default: () => []},   // [{id, name}]
-    uiEdit: {type: Boolean, default: false},
+    stack:   {type: Array,   default: () => []},   // [{id, name}]
+    uiEdit:  {type: Boolean, default: false},
+    libEdit: {type: Object,  default: null},       // {lib, name, readOnly, dirty}
+  },
+
+
+  computed: {
+    // A library edit has its own root: there's no project level to go back to
+    // without deciding what to do with the changes.
+    crumbs() {
+      const out = this.libEdit
+        ? [{label: `${this.libEdit.lib} / ${this.libEdit.name}`, depth: 1}]
+        : [{label: 'Main', depth: 0}]
+
+      for (let i = this.libEdit ? 1 : 0; i < this.stack.length; i++)
+        out.push({label: this.stack[i].name, depth: i + 1})
+
+      return out
+    },
   },
 }
 </script>
@@ -11,15 +28,20 @@ export default {
 
 <template lang="pug">
 .breadcrumb
-  span.crumb(:class="{current: !stack.length}", @click="$emit('jump', 0)") Main
-  template(v-for="(c, i) in stack")
-    span.sep /
-    span.crumb(:class="{current: i == stack.length - 1}",
-      @click="$emit('jump', i + 1)") {{c.name}}
+  span.lib-tag(v-if="libEdit") Library
+  template(v-for="(c, i) in crumbs")
+    span.sep(v-if="i") /
+    span.crumb(:class="{current: i == crumbs.length - 1}",
+      @click="$emit('jump', c.depth)") {{c.label}}
 
   .spacer
   .ui-edit-toggle(v-if="stack.length", :class="{active: uiEdit}",
     @click="$emit('toggle-ui-edit')") Edit UI
+
+  template(v-if="libEdit")
+    .lib-btn.save(v-if="!libEdit.readOnly", @click="$emit('save-lib')") Save
+    .lib-btn(@click="$emit('discard-lib')")
+      | {{libEdit.readOnly ? 'Close' : 'Discard'}}
 </template>
 
 
@@ -51,6 +73,31 @@ export default {
 
   .spacer
     flex 1
+
+  .lib-tag
+    font-size 8pt
+    color #888
+    text-transform uppercase
+
+  .lib-btn
+    cursor pointer
+    padding 2px 10px
+    border-radius 3px
+    border 1px solid #3a3a3a
+    color #ccc
+    font-size 9pt
+
+    &:hover
+      color #fff
+      border-color #666
+
+    &.save
+      background #2b6b3a
+      border-color #3a8a4c
+      color #fff
+
+      &:hover
+        background #37804a
 
   .ui-edit-toggle
     cursor pointer

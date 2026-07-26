@@ -9,6 +9,11 @@ import AboutDialog      from './components/AboutDialog.vue'
 import MidiMapDialog    from './components/MidiMapDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
+import SaveLibDialog    from './components/SaveLibDialog.vue'
+import ConfirmDialog    from './components/ConfirmDialog.vue'
+import libraries        from './engine/Libraries.js'
+import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
+  from './engine/Libraries.js'
 import {computed}       from 'vue'
 
 
@@ -19,12 +24,21 @@ const deepRaw = o => {
 
 const serializeJSON = (data, indent) => {
   return JSON.stringify(data, (key, value) => {
-    return key.startsWith('_') ? undefined : value
+    if (key.startsWith('_')) return undefined
+    // A linked compound stores its reference, not the library's contents
+    if (value?.type == 'compound' && value.ref) return refConfig(value)
+    return value
   }, indent)
 }
 
 
 const removeExt = path => path.substring(0, path.lastIndexOf('.'))
+
+
+// Scratch root a library component is edited under.  It lives in its own graph
+// so it never reaches the project, but it still goes through the engine, so its
+// controls get the message indexes they need.
+const LIB_ID = '__lib'
 
 
 export default {
@@ -39,6 +53,8 @@ export default {
     SettingsDialog,
     AboutDialog,
     MidiMapDialog,
+    SaveLibDialog,
+    ConfirmDialog,
   },
 
 
@@ -53,8 +69,11 @@ export default {
       timeSig:   '4/4',
 
       statusMessage:  'Ready',
-      componentTypes: [],
+      libComps:       [],   // palette entries from the loaded libraries
+      libList:        [],   // [{name, readOnly}] of the loaded libraries
       graph:          {components: {}, connections: []},
+      libGraph:       {components: {}, connections: []},   // library-edit scratch
+      libEdit:        null, // {lib, name, readOnly, dirty} while editing a library
       compoundStack:  [],   // open compound editors: [{id, name}], deepest last
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
@@ -69,10 +88,21 @@ export default {
 
 
   computed: {
+    // Palette: the built-in component classes plus every library component
+    componentTypes() {
+      return [...(this.engine?.components || []), ...this.libComps]
+    },
+
+
+    // Root of what the main pane shows: the project, or the scratch graph
+    // holding the library component being edited.
+    rootGraph() {return this.libEdit ? this.libGraph : this.graph},
+
+
     // Config of the deepest open compound (walks the stack), or null.
     activeCompound() {
       if (!this.compoundStack.length) return null
-      let cfg = this.graph.components[this.compoundStack[0].id]
+      let cfg = this.rootGraph.components[this.compoundStack[0].id]
       for (let i = 1; i < this.compoundStack.length && cfg; i++)
         cfg = cfg.data?.graph?.components?.[this.compoundStack[i].id]
       return cfg || null
@@ -81,7 +111,7 @@ export default {
 
     // Graph currently shown in the main pane: top level, or a compound's internals
     activeGraph() {
-      return this.activeCompound ? this.activeCompound.data.graph : this.graph
+      return this.activeCompound ? this.activeCompound.data.graph : this.rootGraph
     },
   },
 
@@ -107,15 +137,149 @@ export default {
     async init() {
       this._graph = new CompGraphHistory(this.graph)
       this._graph.addListener(this.onGraphCommand)
+      this._libGraph = new CompGraphHistory(this.libGraph)
 
       this.engine = new AudioEngine()
-      this.componentTypes = this.engine.components
       await this.engine.init()
       this.engine.onCommand = this.onEngineCommand
       this.engine.onStats   = msg => this.stats.usage = msg.data
 
+      // Libraries must be in place before a project's refs can be expanded
+      await this.loadLibraries()
       this.restoreSettings()
       this.restoreProject()
+    },
+
+
+    async loadLibraries() {
+      try {
+        await libraries.loadDefault()
+      } catch (e) {
+        this.message(`Could not load default library: ${e.message}`)
+      }
+
+      libraries.restore()
+      this.refreshLibs()
+    },
+
+
+    refreshLibs() {
+      this.libComps = libraries.entries()
+      this.libList  = libraries.list()
+    },
+
+
+    // --- Library components --------------------------------------------------
+    // Detach a linked compound so it can be edited in this project.
+    importCompound(id) {
+      const cmds = importCommands(this.activeGraph, id)
+      if (!cmds) {
+        this.message('Missing library component')
+        return false
+      }
+
+      for (const [cmd, data] of cmds) this.onGridCommand(cmd, data)
+      this.message('Imported into project')
+
+      return true
+    },
+
+
+    onAdded(id) {
+      if (this._openAfter != id) return
+      this._openAfter = null
+      this.openCompound(id)
+    },
+
+
+    async saveToLibrary(id) {
+      const config = deepRaw(this.activeGraph.components[id])
+      if (config?.type != 'compound') return
+      if (config.ref && !expandRefs(config))
+        return this.message('Missing library component')
+
+      const slot = await this.$refs.saveLibDialog.open(
+        config.from ?? config.ref, config.name,
+        this.libList.filter(l => !l.readOnly))
+      if (!slot) return
+
+      if (slot.create) libraries.create(slot.lib)
+      libraries.publish(slot.lib, slot.name, config)
+      this.refreshLibs()
+
+      for (const [cmd, data] of linkCommands(this.activeGraph, id, slot))
+        this.onGridCommand(cmd, data)
+
+      // Other references to the slot pick the new version up right away
+      const also = this.compoundStack.length ? '' : this.relinkRefs(slot, id)
+      this.message(`Saved to ${slot.lib}${also}`)
+    },
+
+
+    // Tree "Edit": open the library component itself, under its own scratch
+    // root, so the project is untouched until it is explicitly saved.
+    editLibComponent(comp) {
+      if (this.libEdit) return this.message('Already editing a library component')
+
+      const config = deepRaw(comp)
+      delete config.ref
+      config.x = config.y = 0
+
+      this.jumpCompound(0)   // leave any open compound first
+      this.libEdit = {...comp.ref, dirty: false,
+        readOnly: !!this.libList.find(l => l.name == comp.ref.lib)?.readOnly}
+      this._openAfter = LIB_ID
+      this.command('add-comp', {id: LIB_ID, config})
+    },
+
+
+    saveLibEdit() {
+      const {lib, name} = this.libEdit
+
+      libraries.publish(lib, name, this.libGraph.components[LIB_ID])
+      this.refreshLibs()
+      this.closeLibEdit()
+      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}`)
+    },
+
+
+    // Push a library change into the project at once, so every reference to the
+    // slot shows the new face.  Returns a message suffix.
+    relinkRefs(ref, except) {
+      const cmds = relinkCommands(this.graph, ref, except)
+      for (const [cmd, data] of cmds) this.command(cmd, data)
+
+      const n = cmds.filter(c => c[0] == 'add-comp').length
+      return n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''
+    },
+
+
+    closeLibEdit() {
+      this.jumpCompound(0)
+      this.libEdit = null
+      this.command('del-comp', LIB_ID)
+    },
+
+
+    // Leaving a library edit with unsaved work needs a decision
+    async askLibEdit() {
+      const {name, lib, dirty, readOnly} = this.libEdit
+      if (!dirty) return this.closeLibEdit()
+
+      const buttons = [{name: 'discard', label: 'Discard'},
+        {name: 'cancel', label: 'Cancel'}]
+      if (!readOnly) buttons.unshift({name: 'save', label: 'Save', accept: true})
+
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Unsaved changes',
+        message: readOnly
+          ? `Discard changes to “${name}”?  The ${lib} library is read-only.`
+          : `Save changes to “${name}”?`,
+        buttons,
+      })
+
+      if (choice == 'save') this.saveLibEdit()
+      else if (choice == 'discard') this.closeLibEdit()
     },
 
 
@@ -149,15 +313,33 @@ export default {
       // While a compound editor is open, worker echoes for that compound's
       // path-keyed leaves route into its isolated sub-editor (see design).
       if (this._subGraph && this.toSub(cmd, data)) {
-        this._subGraph.command(cmd, this.stripPath(cmd, data))
-        if (!this._subGraph._inLoad && !this._subGraph._transient) {
-          this.modified = true
-          this.storeProject()
-        }
-        return
-      }
+        data = this.stripPath(cmd, data)
+        this._subGraph.command(cmd, data)
 
-      this._graph.command(cmd, data)
+        if (!this._subGraph._inLoad && !this._subGraph._transient) {
+          if (this.libEdit) this.libEdit.dirty = true
+          else {
+            this.modified = true
+            this.storeProject()
+          }
+        }
+
+      } else this.rootHistory(cmd, data).command(cmd, data)
+
+      if (cmd == 'add-comp' && this._openAfter) this.onAdded(data.id)
+    },
+
+
+    // Echoes under the library-edit root go to its scratch graph, never to the
+    // project.  Keyed off the id, so the teardown echo still lands there after
+    // the session state is cleared.
+    rootHistory(cmd, data) {
+      const ids = this.cmdIds(cmd, data)
+      const lib = ids
+        ? ids.some(id => id == LIB_ID || id?.startsWith(LIB_ID + '/'))
+        : !!this.libEdit
+
+      return lib ? this._libGraph : this._graph
     },
 
 
@@ -247,9 +429,14 @@ export default {
 
     openCompound(id) {
       const parent = this.activeCompound
-      const comps  = parent ? parent.data.graph.components : this.graph.components
+      const comps  = parent ? parent.data.graph.components
+        : this.rootGraph.components
       const cfg    = comps[id]
       if (!cfg || cfg.type != 'compound') return
+
+      // A linked compound is a black box: the UI holds only its face
+      if (cfg.ref) return this.message(
+        `${cfg.name} is a library component — import it to edit`)
 
       this.$refs.pane?.clearSelection()
       this.compoundStack.push({id, name: cfg.name ?? id})
@@ -402,10 +589,7 @@ export default {
     },
 
 
-    saveProject() {
-      const filename = this.project + '.skwerl'
-      const project  = this.getProject()
-      const data = serializeJSON(project, 2)
+    downloadFile(filename, data) {
       const blob = new File([data], filename, {type: 'application/json'})
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
@@ -413,6 +597,12 @@ export default {
       a.download = filename
       a.click()
       URL.revokeObjectURL(url)
+    },
+
+
+    saveProject() {
+      this.downloadFile(this.project + '.skwerl',
+        serializeJSON(this.getProject(), 2))
 
       this.modified = false
       this.storeProject() // Save modified state
@@ -472,6 +662,8 @@ export default {
 
       if (e.key == 'Escape' && this.compoundStack.length) {
         e.preventDefault()
+        if (this.libEdit && this.compoundStack.length == 1)
+          return this.askLibEdit()
         return this.exitCompound()
       }
 
@@ -495,7 +687,21 @@ export default {
     },
 
 
-    command(cmd, data) {this.engine.sendCommand(cmd, deepRaw(data))},
+    // The single funnel to the engine: library references are expanded here,
+    // so the worker and the rest of the app only ever see full configs.
+    command(cmd, data) {
+      data = deepRaw(data)
+      let ok = true
+
+      if (cmd == 'add-comp') ok = expandRefs(data.config)
+      else if (cmd == 'load')
+        for (const config of Object.values(data.components || {}))
+          if (!expandRefs(config)) ok = false
+
+      if (!ok) this.message('Missing library component')
+
+      this.engine.sendCommand(cmd, data)
+    },
 
 
     message(message) {
@@ -553,8 +759,9 @@ export default {
 .app
   MenuBar(@action="action", @msg="message")
 
-  Breadcrumb(:stack="compoundStack", :uiEdit="uiEdit",
-    @jump="jumpCompound", @toggle-ui-edit="toggleUIEdit")
+  Breadcrumb(:stack="compoundStack", :uiEdit="uiEdit", :libEdit="libEdit",
+    @jump="jumpCompound", @toggle-ui-edit="toggleUIEdit",
+    @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
 
   ComponentPalette(:components="componentTypes",
     @start-drag="onPaletteStart", @end-drag="onPaletteEnd")
@@ -562,12 +769,16 @@ export default {
   GraphPane(ref="pane", :key="activePath()", :graph="activeGraph",
     :path="activePath()", :compound="activeCompound",
     @cmd="onGridCommand", @open-compound="openCompound",
+    @import="importCompound", @edit-comp="openCompound",
+    @save-lib="saveToLibrary",
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
   SettingsDialog(ref="settingsDialog")
   AboutDialog(ref="aboutDialog")
   MidiMapDialog(ref="midiMapDialog")
+  SaveLibDialog(ref="saveLibDialog")
+  ConfirmDialog(ref="confirmDialog")
 </template>
 
 <style lang="stylus">

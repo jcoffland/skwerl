@@ -1,17 +1,20 @@
 <script>
+import {GRID_CELLS, GRID_SIZE} from '../engine/Compound.js'
+
+
 export default {
   name: 'PanZoom',
 
 
   props: {
-    gridSize: {type: Number, default: 85},
+    gridSize: {type: Number, default: GRID_SIZE},
   },
 
 
   data() {
     return {
-      width:      96 * this.gridSize,
-      height:     64 * this.gridSize,
+      width:      GRID_CELLS.x * this.gridSize,
+      height:     GRID_CELLS.y * this.gridSize,
       zoom:       1,
       panX:       0,
       panY:       0,
