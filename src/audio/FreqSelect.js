@@ -1,3 +1,6 @@
+import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
+
+
 export default class FreqSelect {
   static get config() {
     return {
@@ -6,11 +9,7 @@ export default class FreqSelect {
       inputs: {
         mode: {
           type:    'enum',
-          choices: [
-            'Hz',    'kHz',   'bar',
-            '1/2',   '1/4',   '1/8',
-            '1/16',  '1/32',
-          ],
+          choices: ['Hz', 'kHz', 'bar', ...DIVISIONS],
           default: '1/4',
         },
         rate: {
@@ -30,29 +29,12 @@ export default class FreqSelect {
 
 
   getHz(mode, bpm, sigTop) {
-    switch (mode) {
-    case 'Hz':    return 1
-    case 'kHz':   return 1000
-    case 'bar':   return bpm / (sigTop * 60)
+    if (mode == 'Hz')  return 1
+    if (mode == 'kHz') return 1000
+    if (mode == 'bar') return bpm / (sigTop * 60)
 
-    case '1/2':   return bpm / 120
-    case '1/4':   return bpm / 60
-    case '1/8':   return bpm / 30
-    case '1/16':  return bpm / 15
-    case '1/32':  return bpm / 7.5
-
-    case '1/2D':  return bpm / 180
-    case '1/4D':  return bpm / 90
-    case '1/8D':  return bpm / 45
-    case '1/16D': return bpm / 22.5
-    case '1/32D': return bpm / 11.25
-
-    case '1/2T':  return bpm / 80
-    case '1/4T':  return bpm / 40
-    case '1/8T':  return bpm / 20
-    case '1/16T': return bpm / 10
-    case '1/32T': return bpm / 5
-    }
+    const beats = beatsFor(mode)
+    return beats ? bpm / (60 * beats) : 1
   }
 
 

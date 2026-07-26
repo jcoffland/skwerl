@@ -257,6 +257,7 @@ const BaseCtrl = {
 
       this.value = this.getUnscaledValue(value)
       this.sendValue(this.value)
+      this.config.value = this.value   // mirror drag: live reactive config (vis)
 
       clearTimeout(this.midiTimer)
       this.midiTimer = setTimeout(() => this.onMIDIChangeTimeout(), 1000)

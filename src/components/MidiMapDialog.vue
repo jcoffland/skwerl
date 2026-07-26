@@ -30,6 +30,7 @@ export default {
     return {
       rev:       0,       // bumped on MIDI control activity (not reactive)
       values:    {},      // controlId -> latest raw value (0-127)
+      activeId:  null,    // control flashed while it's being moved
       drag:      null,    // {side:'control'|'target', control?, target?}
       cursor:    {x: 0, y: 0},
       menu:      null,    // {mode, control?, target?, title, x, y, flip}
@@ -44,14 +45,33 @@ export default {
     comps()       {return this.$root.graph.components || {}},
 
 
+    // Flatten the graph tree into path-id'd components, recursing into compound
+    // subgraphs -- a mapping lives on the (possibly nested) real component, so
+    // the dialog must walk the whole tree, not just the top level.  The path id
+    // (`parent/inner`) is what set-value uses to address the nested component.
+    flatComps() {
+      const out = []
+      const walk = (comps, prefix, names) => {
+        for (const [id, comp] of Object.entries(comps || {})) {
+          const path = prefix ? `${prefix}/${id}` : id
+          const name = [...names, comp.name || comp.type]
+          out.push({id: path, comp, name})
+          if (comp.type == 'compound') walk(comp.data?.graph?.components, path, name)
+        }
+      }
+      walk(this.comps, '', [])
+      return out
+    },
+
+
     // Every mapped target port (component input carrying a .midi mapping)
     targets() {
       const out = []
-      for (const [id, comp] of Object.entries(this.comps))
+      for (const {id, comp, name} of this.flatComps)
         for (const [port, cfg] of Object.entries(comp.inputs || {}))
           if (cfg.midi)
             out.push({compID: id, port, midi: cfg.midi, controlId: cfg.midi.id,
-              label: `${comp.name || comp.type} ▸ ${port}`})
+              label: `${name.join(' ▸ ')} ▸ ${port}`})
       return out
     },
 
@@ -137,7 +157,7 @@ export default {
     // Component -> mappable control ports (knob/number), with current mapping
     treeComps() {
       const out = []
-      for (const [id, comp] of Object.entries(this.comps)) {
+      for (const {id, comp, name} of this.flatComps) {
         const seen  = new Set()
         const ports = []
         for (const u of comp.ui || [])
@@ -147,7 +167,7 @@ export default {
             ports.push({port: u.input, label: u.label || u.input,
               midi: comp.inputs?.[u.input]?.midi})
           }
-        if (ports.length) out.push({id, name: comp.name || comp.type, ports})
+        if (ports.length) out.push({id, name: name.join(' ▸ '), ports})
       }
       return out.sort((a, b) => a.name.localeCompare(b.name))
     },
@@ -160,6 +180,8 @@ export default {
       if (mh) mh.on('control', this.onControl)
       this.$refs.dialog.open().then(() => {
         if (mh) mh.off('control', this.onControl)
+        clearTimeout(this._flash)
+        this.activeId = null
         this.drag = null
         this.closeMenu()
       })
@@ -168,7 +190,10 @@ export default {
 
     onControl(id, mode, data1, data2) {
       this.values[id] = data2
+      this.activeId   = id            // flash the row, clearing when it stops
       this.rev++
+      clearTimeout(this._flash)
+      this._flash = setTimeout(() => this.activeId = null, 250)
     },
 
 
@@ -327,7 +352,8 @@ Dialog(ref="dialog", icon="sliders", title="MIDI Mappings")
     .mm-cols(v-else, ref="matrix", @pointermove="onMove", @pointerup="onUp",
       @pointercancel="onUp")
       .mm-col.mm-left
-        .mm-row(v-for="c in controls", :key="c.id", :title="c.dev")
+        .mm-row(v-for="c in controls", :key="c.id", :title="c.dev",
+          :class="{active: c.id == activeId}")
           span.mm-name {{multiDevice ? c.dev + ' · ' : ''}}CC {{c.cc}} · Ch {{c.channel + 1}}
           .mm-vbar(:title="valTitle(c.id)")
             .mm-vfill(:style="{width: value(c.id) * 100 + '%'}")
@@ -404,6 +430,9 @@ Dialog(ref="dialog", icon="sliders", title="MIDI Mappings")
       font-size 11px
       color #ddd
       border-bottom 1px solid #333
+
+      &.active
+        background rgba(#4a9eff, 0.18)
 
       .mm-name
         flex 1

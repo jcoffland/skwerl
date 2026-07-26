@@ -1,4 +1,5 @@
-import Connection from './Connection.js'
+import Connection        from './Connection.js'
+import {normalizeCompound} from './Compound.js'
 
 
 export default class ComponentGraph {
@@ -74,6 +75,10 @@ export default class ComponentGraph {
     const {id, config} = data
 
     if (this.graph.components[id]) throw `Component ${id} exists.`
+
+    // Upgrade compounds to the current face model (idempotent): control proxies
+    // that drive an inner input become wireable external inputs.
+    if (config.type == 'compound') normalizeCompound(config)
 
     try {
       this.onAddComponent(id, config)

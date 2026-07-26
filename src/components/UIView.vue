@@ -117,6 +117,12 @@ export default {
     },
 
 
+    // The connection endpoint name.  For a proxy, `port` is the inner ref port
+    // (what the control drives), but its wire endpoint is the compound's own
+    // external port name, which may differ (deduped).
+    portName() {return this.ui.input ?? this.ui.output ?? this.port},
+
+
     config() {
       if (this.ui.ui == 'group') return {type: 'signal', color: this.ui.color}
       if (this.isProxy) {
@@ -225,14 +231,14 @@ export default {
       immediate: true,
       handler() {
         if (this.id && (this.isOut || this.isIn))
-          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims)
+          this.portMap.setPortDims(this.id, this.portName, this.isOut, this.dims)
       },
     }
   },
 
 
   beforeUnmount() {
-    if (this.id) this.portMap.delPortDims(this.id, this.port, this.isOut)
+    if (this.id) this.portMap.delPortDims(this.id, this.portName, this.isOut)
   },
 }
 </script>

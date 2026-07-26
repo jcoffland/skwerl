@@ -54,6 +54,9 @@ export default {
   },
 
 
+  beforeUnmount() {cancelAnimationFrame(this.aid)},
+
+
   methods: {
     getPeak() {
       cancelAnimationFrame(this.aid)
@@ -73,7 +76,7 @@ export default {
       const lastPeak = this.peak
       this.peak = Math.floor(this.peakLevel * this.segs)
 
-      if (this.peak) requestAnimationFrame(() => this.getPeak())
+      if (this.peak) this.aid = requestAnimationFrame(() => this.getPeak())
 
       return this.peak
     },

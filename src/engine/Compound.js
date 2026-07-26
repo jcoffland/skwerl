@@ -1,3 +1,6 @@
+import ComponentRegistry from './ComponentRegistry.js'
+
+
 // A compound is a classless component: its external face (inputs/outputs/ui)
 // and internal graph are all authored, not derived from a class.  It has no
 // DSP node -- the worker flattens it into path-keyed leaves (see AudioGraph).
@@ -206,6 +209,22 @@ export function faceElement(compound, el, pos) {
   const {input, output, state, l, r, t, b, w, h, units, ...cfg} = src
   const entry = {...cfg, ref: {id: el.id, port: el.port},
     units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
+
+  // A control that drives an inner INPUT also becomes a wireable external input
+  // (input:name + ref), so the proxy is both a knob and a connection target --
+  // exactly like a control on a normal component.  Outputs / state
+  // visualizations (e.g. sigplot) stay pure proxies.
+  if (src.input && !el.out) {
+    const name = dedup(el.port, {...compound.inputs, ...compound.outputs})
+    entry.input = name
+    return {
+      patch:   [['set', ['inputs', name], {type: el.type ?? 'scalar'}],
+        ['ins', ['ui', n], entry]],
+      inverse: [['del', ['ui', n]], ['del', ['inputs', name]]],
+      desc:    `add ${src.ui} ${name}`,
+    }
+  }
+
   return {
     patch:   [['ins', ['ui', n], entry]],
     inverse: [['del', ['ui', n]]],
@@ -274,4 +293,57 @@ export function ungroupCompound(graph, cid) {
 
   cmds.push(['end-block'])
   return cmds
+}
+
+
+// Type of an inner component's input `port`, or null if `port` is not one of
+// its inputs (e.g. a state visualization ref).  Handles nested compounds.
+function innerInputType(compound, id, port) {
+  const inner = compound.data?.graph?.components?.[id]
+  if (!inner) return null
+  if (inner.type == 'compound') return inner.inputs?.[port]?.type ?? null
+
+  const cfg = ComponentRegistry[inner.type]?.config?.inputs?.[port]
+  if (!cfg) return null
+  if (cfg.type) return cfg.type
+  // Match getConfig's defaulting: knob-ish inputs are scalar, else signal.
+  return (cfg.min ?? cfg.max ?? cfg.default) != undefined ? 'scalar' : 'signal'
+}
+
+
+// Bring a compound config up to the current face model: every control proxy
+// that drives an inner INPUT and isn't already exposed becomes a wireable
+// external input (input:name + ref), exactly like a control on a normal
+// component.  Idempotent -- already-bound proxies, ports, groups, and non-input
+// proxies (e.g. sigplot state views) are left untouched.  Runs on load/add so
+// compounds built before this model gain modulatable controls.
+export function normalizeCompound(config) {
+  const ui = config.ui || []
+  config.inputs  = config.inputs  || {}
+  config.outputs = config.outputs || {}
+  const taken = {...config.inputs, ...config.outputs}
+
+  // Inner (id/port) endpoints already exposed as an external port/bound proxy
+  const mapped = new Set()
+  for (const el of ui) {
+    if (el.ref && (el.input || el.output)) mapped.add(el.ref.id + '/' + el.ref.port)
+    else if (el.ui == 'group' && el.refs)
+      for (const r of Object.values(el.refs)) mapped.add(r.id + '/' + r.port)
+  }
+
+  for (const el of ui) {
+    if (!el.ref || el.ui == 'port' || el.ui == 'group') continue
+    if (el.input || el.output) continue
+    const key = el.ref.id + '/' + el.ref.port
+    if (mapped.has(key)) continue
+
+    const type = innerInputType(config, el.ref.id, el.ref.port)
+    if (!type) continue   // not an input (state view / unknown)
+
+    const name = dedup(el.ref.port, taken)
+    taken[name] = true
+    config.inputs[name] = {type}
+    el.input = name
+    mapped.add(key)
+  }
 }

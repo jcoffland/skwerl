@@ -32,6 +32,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       bpm:       new Float32Array(_BLOCK_),
       bpmOut:    new Float32Array(_BLOCK_),
       phase:     new Float32Array(_BLOCK_),
+      beat:      0,   // Absolute beats elapsed at block start (f64, non-wrapping)
       grooveOut: new Float32Array(_BLOCK_),
       groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args)
@@ -46,6 +47,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.ctx.bpmOut.fill(bpm)
 
     this.phase   = 0
+    this.beat    = 0   // Absolute beats elapsed (f64, non-wrapping)
     this.playing = false
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
@@ -142,6 +144,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     // Compute BPM, phase & groove
     const inv60SR = 1 / (60 * sampleRate)
+    ctx.beat = this.beat   // Absolute beats at block start; integrate ctx.bps
 
     for (let i = 0; i < 128; i++) {
       // BPM
@@ -153,6 +156,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.phase += ctx.bps[i]
       if (1 <= this.phase) this.phase -= 1
       ctx.phase[i] = this.phase
+      this.beat   += ctx.bps[i]
 
       // Groove
       let phase = (this.phase + ctx.grooveOut[i]) % 1
