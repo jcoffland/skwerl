@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "serve": "vite preview"
+    "serve": "vite preview",
+    "default-tables": "node tools/MakeDefaultTables.js"
   },
   "dependencies": {
     "font-awesome": "^4.7.0",

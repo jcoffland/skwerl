@@ -1,0 +1,405 @@
+import WaveFile from './WaveFile.js'
+import RealFFT  from './RealFFT.js'
+import {isPowerOfTwo, bytesToBase64, base64ToBytes} from './util.js'
+
+// Wavetable model shared by the audio component, the UI views and the media
+// server: a stack of single-cycle frames plus a pyramid of band-limited
+// copies, so a frame can be read at any pitch without aliasing.  This follows
+// Bristow-Johnson, "Wavetable Synthesis 101, A Fundamental Perspective" (AES
+// 101, 1996): multiple band-limited tables, crossfaded between neighbours.
+//
+// Level k holds `size >> k` samples per frame, band limited by FFT harmonic
+// truncation to a QUARTER of that -- half of the level's own Nyquist.  That
+// 2x oversampling is what RBJ means by keeping "the index of the highest
+// nonzero harmonic much less than K/2": a critically sampled table cannot be
+// read by any cheap interpolator without audible error.  read() pairs it with
+// Niemitalo's 4-point 3rd-order interpolator optimized for 2x-oversampled
+// input ("Polynomial Interpolators for High-Quality Resampling of Oversampled
+// Audio"), ~66 dB SNR at Catmull-Rom's operation count.
+//
+// Level selection is therefore just `log2(size * dt)`: its floor is always
+// alias free, so the fractional crossfade between neighbouring levels never
+// blends in a level that aliases.  Delivered bandwidth runs from half to all
+// of Nyquist across each octave.
+//
+// Standard on-disk form is Serum's: mono 32-bit float WAV, frames
+// concatenated, frame size declared in a `clm ` chunk.
+
+const TAU       = Math.PI * 2
+const SIZE      = 2048   // default frame size
+const MIN_LEVEL = 4      // shortest level (holds the fundamental alone)
+const SIZES     = [2048, 4096, 1024, 512, 256, 128, 64]  // frame size guesses
+
+let defTable = null      // lazily built default table, shared by all instances
+
+
+// Frames as base64 Int16, the form config.data persists
+function encodeFrames(data) {
+  const q = new Int16Array(data.length)
+
+  for (let i = 0; i < q.length; i++) {
+    const v = data[i]
+    q[i] = Math.round(32767 * (v < -1 ? -1 : (1 < v ? 1 : v)))
+  }
+
+  return bytesToBase64(new Uint8Array(q.buffer))
+}
+
+
+// Linear resample of one cycle (periodic, so it wraps)
+function resampleFrame(src, dst) {
+  const r = src.length / dst.length
+  for (let i = 0; i < dst.length; i++) {
+    const p  = i * r
+    const j  = p | 0
+    const f  = p - j
+    dst[i] = src[j] + (src[(j + 1) % src.length] - src[j]) * f
+  }
+}
+
+
+export default class WaveTable {
+  // `data` holds `count` frames of `size` samples, concatenated.  Pass
+  // `levels` to adopt a pyramid built elsewhere instead of building one.
+  constructor(data, size = SIZE, levels = null) {
+    if (!isPowerOfTwo(size))
+      throw new Error(`Frame size ${size} is not a power of 2`)
+
+    this.size  = size
+    this.count = Math.max(1, Math.floor(data.length / size))
+    this.data  = data.length == this.count * size ? data
+      : Float32Array.from(data.subarray(0, this.count * size))
+
+    if (!levels) return this.build()
+    this.levels   = levels
+    this.maxLevel = levels.length - 1
+  }
+
+
+  // Adopt a pyramid built on another thread.  Building costs tens of
+  // milliseconds, which is a dropout if it happens on the audio thread, so the
+  // main thread builds and the worker takes the arrays as they are.
+  static fromLevels(levels, size) {
+    return new WaveTable(levels[0], size, levels)
+  }
+
+
+  // Band-limited pyramid, one forward FFT per frame and one inverse per
+  // level.  Truncating harmonics is a brick wall, which no affordable
+  // time-domain filter gives us, and it is exactly RBJ's Eq. (11) mapping
+  // between additive and wavetable data.
+  build() {
+    const {size, count} = this
+    const fwd = RealFFT.of(size)
+    const re  = new Float64Array(size)
+    const im  = new Float64Array(size)
+
+    this.levels = []
+    for (let L = size; MIN_LEVEL <= L; L >>= 1)
+      this.levels.push(new Float32Array(count * L))
+    this.maxLevel = this.levels.length - 1
+
+    // Scratch spectrum + signal per level
+    const lre = this.levels.map((_, k) => new Float64Array(size >> k))
+    const lim = this.levels.map((_, k) => new Float64Array(size >> k))
+
+    for (let f = 0; f < count; f++) {
+      re.set(this.data.subarray(f * size, (f + 1) * size))
+      im.fill(0)
+      fwd.transform(re, im)
+
+      for (let k = 0; k <= this.maxLevel; k++) {
+        const L  = size >> k
+        const H  = Math.max(1, L >> 2)      // content: half of this Nyquist
+        const sr = lre[k]
+        const si = lim[k]
+        const g  = L / size                 // fold the inverse scale in here
+
+        sr.fill(0)
+        si.fill(0)
+        sr[0] = re[0] * g
+
+        // Hermitian pairs, so the inverse comes out real
+        for (let h = 1; h <= H; h++) {
+          sr[h]     =  re[h] * g
+          si[h]     =  im[h] * g
+          sr[L - h] =  re[h] * g
+          si[L - h] = -im[h] * g
+        }
+
+        RealFFT.of(L).transform(sr, si, true)
+
+        const out = this.levels[k]
+        const off = f * L
+        for (let i = 0; i < L; i++) out[off + i] = sr[i] / L
+      }
+    }
+  }
+
+
+  // Fractional level for a phase increment (cycles/sample).  Level k carries
+  // `(size >> k) / 4` harmonics, so it is alias free while that is at most
+  // `0.5 / dt`; floor() of this satisfies it, which is what lets read()
+  // crossfade safely.
+  level(dt) {
+    if (dt <= 0) return 0
+    const l = Math.log2(this.size * dt)
+    return l < 0 ? 0 : (this.maxLevel < l ? this.maxLevel : l)
+  }
+
+
+  // One level: four taps, each morphed across the two frames, fed to
+  // Niemitalo's 4-point 3rd-order optimal-2x polynomial.
+  sampleLevel(k, a0, a1, ff, ph) {
+    const L = this.size >> k
+    const b = this.levels[k]
+    const m = L - 1
+    const p = ph * L
+    const j = p | 0
+    const z = p - j - 0.5
+
+    const jm = (j - 1) & m
+    const j0 = j & m
+    const j1 = (j + 1) & m
+    const j2 = (j + 2) & m
+
+    const o0 = a0 * L
+    const o1 = a1 * L
+    const ym = b[o0 + jm] + (b[o1 + jm] - b[o0 + jm]) * ff
+    const y0 = b[o0 + j0] + (b[o1 + j0] - b[o0 + j0]) * ff
+    const y1 = b[o0 + j1] + (b[o1 + j1] - b[o0 + j1]) * ff
+    const y2 = b[o0 + j2] + (b[o1 + j2] - b[o0 + j2]) * ff
+
+    const e1 = y1 + y0
+    const d1 = y1 - y0
+    const e2 = y2 + ym
+    const d2 = y2 - ym
+
+    const c0 = e1 *  0.45868970870461956 + e2 *  0.04131401926395584
+    const c1 = d1 *  0.48068024766578432 + d2 *  0.17577925564495955
+    const c2 = e1 * -0.246185007019907091 + e2 * 0.24614027139700284
+    const c3 = d1 * -0.36030925263849456 + d2 * 0.10174985775982505
+
+    return ((c3 * z + c2) * z + c1) * z + c0
+  }
+
+
+  // Band-limited read.  idx and ph are 0..1; `lvl` comes from level(), and
+  // its fraction crossfades to the next level so a sweep doesn't step.
+  read(idx, ph, lvl) {
+    const last = this.count - 1
+    const fp   = idx * last
+    let a0     = fp | 0
+    if (last <= a0) a0 = last
+    const ff   = fp - a0
+    const a1   = a0 < last ? a0 + 1 : a0
+
+    const k = lvl | 0
+    const a = this.sampleLevel(k, a0, a1, ff, ph)
+    const f = lvl - k
+    if (!f || this.maxLevel <= k) return a
+    return a + (this.sampleLevel(k + 1, a0, a1, ff, ph) - a) * f
+  }
+
+
+  // --- Persistence (base64 Int16; the project file is JSON text) ----------
+  // Assumes a little-endian host, as does every platform we target.
+
+  toBase64() {return encodeFrames(this.data)}
+
+
+  // Frames alone, for callers that only display or export them and shouldn't
+  // pay to build a pyramid
+  static decodeBase64(b64) {
+    const bytes = base64ToBytes(b64)
+    const q     = new Int16Array(bytes.buffer, 0, bytes.length >> 1)
+    const data  = new Float32Array(q.length)
+    for (let i = 0; i < q.length; i++) data[i] = q[i] / 32767
+    return data
+  }
+
+
+  static fromBase64(b64, size = SIZE) {
+    return new WaveTable(WaveTable.decodeBase64(b64), size)
+  }
+
+
+  // --- WAV interchange ---------------------------------------------------
+
+  // Frame size from Serum's `clm ` chunk ("<!>2048 ..."), else the largest
+  // standard size that divides the sample count evenly.  A declared size is
+  // trusted even if it isn't a power of two; fromWav() resamples those.
+  static frameSize(len, chunks) {
+    const clm = chunks?.['clm ']
+    if (clm) {
+      const m = String.fromCharCode(...clm).match(/<!>\s*(\d+)/)
+      if (m && 0 < +m[1] && +m[1] <= len) return +m[1]
+    }
+
+    for (const s of SIZES) if (len % s == 0) return s
+    return SIZE
+  }
+
+
+  // Frames of a WAV, resampled if it declares a frame size we can't index
+  static framesFromWav(buffer) {
+    const wav  = WaveFile.parse(buffer)
+    const src  = wav.channels[0]
+    const size = WaveTable.frameSize(src.length, wav.chunks)
+    if (isPowerOfTwo(size)) return {data: src, size}
+
+    const n    = Math.max(1, Math.floor(src.length / size))
+    const data = new Float32Array(n * SIZE)
+
+    for (let f = 0; f < n; f++)
+      resampleFrame(src.subarray(f * size, (f + 1) * size),
+        data.subarray(f * SIZE, (f + 1) * SIZE))
+
+    return {data, size: SIZE}
+  }
+
+
+  static fromWav(buffer) {
+    const {data, size} = WaveTable.framesFromWav(buffer)
+    return new WaveTable(data, size)
+  }
+
+
+  // A WAV straight to persistable form, skipping the pyramid the UI has no
+  // use for
+  static encodeWav(buffer) {
+    const {data, size} = WaveTable.framesFromWav(buffer)
+    return {table: encodeFrames(data), frameSize: size,
+      count: Math.max(1, Math.floor(data.length / size))}
+  }
+
+
+  static framesToWav(data, size, rate = 44100) {
+    const clm = `<!>${size} 00000000 wavetable (skwerl)`
+    return WaveFile.write([data], rate,
+      {'clm ': Uint8Array.from(clm, c => c.charCodeAt(0))})
+  }
+
+
+  toWav(rate = 44100) {
+    return WaveTable.framesToWav(this.data, this.size, rate)
+  }
+
+
+  // --- Display previews --------------------------------------------------
+
+  // Reduce raw frames to a rows x cols grid for 3D display.  Box averaging
+  // both band-limits and keeps the shape readable.  Frames are never
+  // upsampled, so `rows` may come back smaller.  Same shape as
+  // decodePreview() returns, so display code takes either.
+  static preview(data, size, rows = 64, cols = 128) {
+    const count = Math.max(1, Math.floor(data.length / size))
+    const nr    = Math.min(rows, count)
+    const box   = Math.max(1, size / cols)
+    const out   = new Float32Array(nr * cols)
+
+    for (let r = 0; r < nr; r++) {
+      const f   = nr < 2 ? 0 : Math.round(r * (count - 1) / (nr - 1))
+      const off = f * size
+
+      for (let c = 0; c < cols; c++) {
+        const start = Math.round(c * box)
+        const end   = Math.min(size, Math.round((c + 1) * box))
+        let acc     = 0
+
+        for (let i = start; i < end; i++) acc += data[off + i]
+        const v = acc / Math.max(1, end - start)
+        out[r * cols + c] = v < -1 ? -1 : (1 < v ? 1 : v)
+      }
+    }
+
+    return {rows: nr, cols, count, size, data: out}
+  }
+
+
+  // 16-byte header + Int16 grid, the form the media server caches and ships
+  static encodePreview(p) {
+    const out  = new Uint8Array(16 + p.data.length * 2)
+    const view = new DataView(out.buffer)
+
+    out.set([0x53, 0x57, 0x54, 0x50])      // 'SWTP'
+    view.setUint16(4, p.rows, true)
+    view.setUint16(6, p.cols, true)
+    view.setUint32(8, p.count, true)
+    view.setUint32(12, p.size, true)
+
+    for (let i = 0; i < p.data.length; i++)
+      view.setInt16(16 + i * 2, Math.round(32767 * p.data[i]), true)
+
+    return out
+  }
+
+
+  static decodePreview(buffer) {
+    const b    = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
+    const view = new DataView(b.buffer, b.byteOffset, b.byteLength)
+
+    if (view.getUint32(0, false) != 0x53575450)
+      throw new Error('Not a wavetable preview')
+
+    const rows  = view.getUint16(4, true)
+    const cols  = view.getUint16(6, true)
+    const count = view.getUint32(8, true)
+    const size  = view.getUint32(12, true)
+    const data  = new Float32Array(rows * cols)
+
+    for (let i = 0; i < data.length; i++)
+      data[i] = view.getInt16(16 + i * 2, true) / 32767
+
+    return {rows, cols, count, size, data}
+  }
+
+
+  // --- Default table -----------------------------------------------------
+
+  static default() {
+    if (!defTable) defTable = new WaveTable(defaultFrames(), SIZE)
+    return defTable
+  }
+}
+
+
+// sine / triangle / square / saw, built additively so every frame is band
+// limited to size/2 harmonics.  Exported raw for callers that only need to
+// draw them and shouldn't pay for a pyramid.
+export function defaultFrames(size = SIZE) {
+  const half = size >> 1
+  const lut  = new Float32Array(size)
+  const data = new Float32Array(4 * size)
+
+  for (let i = 0; i < size; i++) lut[i] = Math.sin(TAU * i / size)
+  data.set(lut, 0)
+
+  // [start harmonic, step, amplitude, alternating sign]
+  const waves = [
+    [1, 2, k => 1 / (k * k), true],    // triangle: odd, 1/k^2, alternating
+    [1, 2, k => 1 / k,       false],   // square:   odd, 1/k
+    [1, 1, k => 1 / k,       false],   // saw:      all, 1/k
+  ]
+
+  waves.forEach(([first, step, amp, alt], w) => {
+    const out = data.subarray((w + 1) * size, (w + 2) * size)
+
+    for (let k = first, n = 0; k < half; k += step, n++) {
+      const a = amp(k) * (alt && (n & 1) ? -1 : 1)
+
+      // Walk the sine LUT by k instead of multiplying out the phase
+      for (let i = 0, j = 0; i < size; i++) {
+        out[i] += lut[j] * a
+        j += k
+        if (size <= j) j -= size
+      }
+    }
+
+    let peak = 0
+    for (const v of out) peak = Math.max(peak, Math.abs(v))
+    if (peak) for (let i = 0; i < size; i++) out[i] /= peak
+  })
+
+  return data
+}

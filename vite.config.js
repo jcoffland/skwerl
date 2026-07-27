@@ -1,5 +1,6 @@
 import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
+import mediaServer from './tools/MediaServer.js'
 
 
 export default defineConfig({
@@ -14,5 +15,5 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
-  plugins: [vue({})]
+  plugins: [vue({}), mediaServer()]
 })

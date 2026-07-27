@@ -19,6 +19,7 @@ import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
 import Curve            from '../ui/Curve.vue'
 import FilterView       from '../ui/FilterView.vue'
+import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Missing          from '../ui/Missing.vue'
 
 
@@ -38,7 +39,8 @@ export default {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
-    Goniometer, Envelope, Ratio, PianoRoll, Curve, FilterView, Missing
+    Goniometer, Envelope, Ratio, PianoRoll, Curve, FilterView, Wavetable3D,
+    Missing
   },
 
 
@@ -76,6 +78,7 @@ export default {
         pianoroll:  'PianoRoll',
         curve:      'Curve',
         filterview: 'FilterView',
+        wavetable:  'Wavetable3D',
       }
     }
   },

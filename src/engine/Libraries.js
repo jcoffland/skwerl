@@ -170,6 +170,77 @@ const pushDown = (graph, ref, src) => {
 }
 
 
+// A leaf's own persistent data (a wavetable choice, a curve's points).
+// `graph` is structure, not state, and `_` keys are caches.
+const ownData = comp => {
+  const out = {}
+
+  for (const [key, value] of Object.entries(comp?.data || {}))
+    if (key != 'graph' && key != 'history' && !key.startsWith('_'))
+      out[key] = value
+
+  return Object.keys(out).length ? out : null
+}
+
+
+// Walk an instance's internals against the library entry's and record what
+// differs.  A linked instance has to carry everything the interface can
+// change, and face input values alone don't cover it: a control mapped to the
+// face without an external name (a select or button proxy) has nowhere else to
+// live, and neither does component data.  Keyed by leaf path so nesting works.
+function innerState(graph, base, path = '', out = {}) {
+  for (const [id, comp] of Object.entries(graph?.components || {})) {
+    const key   = path ? `${path}/${id}` : id
+    const ref   = base?.components?.[id]
+    const state = {}
+    const vals  = {}
+
+    for (const [port, cfg] of Object.entries(comp.inputs || {})) {
+      const v = {}
+      if (cfg.value != undefined && cfg.value !== ref?.inputs?.[port]?.value)
+        v.value = cfg.value
+      if (cfg.midi != undefined) v.midi = cfg.midi
+      if (Object.keys(v).length) vals[port] = v
+    }
+
+    if (Object.keys(vals).length) state.inputs = vals
+
+    const data = ownData(comp)
+    if (data && JSON.stringify(data) != JSON.stringify(ownData(ref)))
+      state.data = data
+
+    if (Object.keys(state).length) out[key] = state
+    innerState(comp.data?.graph, ref?.data?.graph, key, out)
+  }
+
+  return out
+}
+
+
+// Put that state back on the freshly expanded internals
+function applyInner(graph, state) {
+  for (const [key, {inputs, data}] of Object.entries(state || {})) {
+    let comp = null
+    let g    = graph
+
+    for (const part of key.split('/')) {
+      comp = g?.components?.[part]
+      g    = comp?.data?.graph
+    }
+
+    if (!comp) continue
+
+    for (const [port, v] of Object.entries(inputs || {})) {
+      const dst = ((comp.inputs ??= {})[port] ??= {})
+      if (v.value != undefined) dst.value = v.value
+      if (v.midi  != undefined) dst.midi  = v.midi
+    }
+
+    if (data) comp.data = {...comp.data, ...data}
+  }
+}
+
+
 // Expand `config` in place if it's a library reference, then recurse into any
 // nested compound.  Returns false if a reference could not be resolved.
 export function expandRefs(config) {
@@ -179,9 +250,10 @@ export function expandRefs(config) {
     const entry = libraries.get(config.ref)
     if (!entry) return false
 
-    const face = config.inputs || {}
-    const full = clean(entry)
-    full.ref   = config.ref
+    const face  = config.inputs || {}
+    const state = config.inner
+    const full  = clean(entry)
+    full.ref    = config.ref
 
     for (const key of INSTANCE_KEYS)
       if (config[key] != undefined) full[key] = config[key]
@@ -191,6 +263,9 @@ export function expandRefs(config) {
         for (const [name, ref] of Object.entries(ui.refs))
           pushDown(full.data?.graph, ref, face[name])
       else if (ui.ref) pushDown(full.data?.graph, ui.ref, face[ui.input])
+
+    // After the face values: this is the more complete record of the two
+    applyInner(full.data?.graph, state)
 
     for (const key of Object.keys(config)) delete config[key]
     Object.assign(config, full)
@@ -204,7 +279,10 @@ export function expandRefs(config) {
 
 
 // Shrink a linked compound back to what the project stores: its reference plus
-// the instance's own state.  Face specs and internals come from the library.
+// the instance's own state.  Face specs and internals come from the library,
+// but everything the interface can change has to survive -- face port values
+// in `inputs`, and anything else the instance holds in `inner`, diffed against
+// the library entry so untouched settings still follow a library update.
 export function refConfig(config) {
   const out = {type: config.type, ref: config.ref}
 
@@ -220,6 +298,10 @@ export function refConfig(config) {
   }
 
   if (Object.keys(inputs).length) out.inputs = inputs
+
+  const inner = innerState(config.data?.graph,
+    libraries.get(config.ref)?.data?.graph)
+  if (Object.keys(inner).length) out.inner = inner
 
   return out
 }

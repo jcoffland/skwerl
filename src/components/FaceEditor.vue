@@ -604,7 +604,8 @@ export default {
 
   .sp-face(:style="{height: `${faceHeight}px`}")
     .sp-face-label Face
-    .sp-scroll(@pointerdown="onDown", @pointermove="onMove", @pointerup="onUp",
+    .sp-scroll.scrollbar(@pointerdown="onDown", @pointermove="onMove",
+      @pointerup="onUp",
       @pointercancel="onUp", @dragstart.prevent="",
       @dragover.prevent="", @drop="onDrop")
       .sp-sizer(:style="{width: `${baseW * zoom}px`, height: `${baseH * zoom}px`}")

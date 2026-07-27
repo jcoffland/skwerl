@@ -569,6 +569,606 @@
           ]
         }
       }
+    },
+    "Wavetable Osc": {
+      "type": "compound",
+      "name": "Wavetable Osc",
+      "cat": "oscillator",
+      "width": 5,
+      "height": 3,
+      "resize": {
+        "minX": 1,
+        "minY": 1,
+        "maxX": 16,
+        "maxY": 16
+      },
+      "inputs": {
+        "freq": {
+          "type": "signal"
+        },
+        "gate": {
+          "type": "signal"
+        },
+        "fm": {
+          "type": "signal"
+        },
+        "pm": {
+          "type": "signal"
+        },
+        "sync": {
+          "type": "scalar"
+        },
+        "stereo": {
+          "type": "scalar"
+        },
+        "fmMode": {
+          "type": "scalar"
+        },
+        "unison": {
+          "type": "scalar"
+        },
+        "detune": {
+          "type": "scalar"
+        },
+        "width": {
+          "type": "scalar"
+        },
+        "phspread": {
+          "type": "scalar"
+        },
+        "index": {
+          "type": "signal"
+        }
+      },
+      "outputs": {
+        "signal": {
+          "type": "audio"
+        }
+      },
+      "ui": [
+        {
+          "ui": "port",
+          "input": "freq",
+          "ref": {
+            "id": "pg",
+            "port": "freq"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 6
+        },
+        {
+          "ui": "port",
+          "input": "gate",
+          "ref": {
+            "id": "pg",
+            "port": "gate"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 24
+        },
+        {
+          "ui": "port",
+          "input": "fm",
+          "ref": {
+            "id": "pg",
+            "port": "fm"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 42
+        },
+        {
+          "ui": "port",
+          "input": "pm",
+          "ref": {
+            "id": "wt",
+            "port": "pm"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 60
+        },
+        {
+          "ui": "port",
+          "input": "index",
+          "ref": {
+            "id": "wt",
+            "port": "index"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 78
+        },
+        {
+          "ui": "port",
+          "output": "signal",
+          "ref": {
+            "id": "wt",
+            "port": "signal"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "r": -10,
+          "t": 6
+        },
+        {
+          "ui": "wavetable",
+          "ref": {
+            "id": "wt",
+            "port": "wave"
+          },
+          "l": 0,
+          "t": 0,
+          "w": 3.2,
+          "h": 1.6
+        },
+        {
+          "ui": "select",
+          "ref": {
+            "id": "wt",
+            "port": "spread"
+          },
+          "l": 0,
+          "t": 1.65,
+          "w": 1.5,
+          "h": 0.35
+        },
+        {
+          "ui": "button",
+          "ref": {
+            "id": "wt",
+            "port": "bipolar"
+          },
+          "l": 1.6,
+          "t": 1.65,
+          "w": 0.75,
+          "h": 0.35,
+          "icon": "Bipolar"
+        },
+        {
+          "ui": "button",
+          "ref": {
+            "id": "wt",
+            "port": "smooth"
+          },
+          "l": 2.4,
+          "t": 1.65,
+          "w": 0.75,
+          "h": 0.35,
+          "icon": "Smooth"
+        },
+        {
+          "ui": "knob",
+          "input": "unison",
+          "ref": {
+            "id": "wt",
+            "port": "unison"
+          },
+          "l": 0,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "int"
+        },
+        {
+          "ui": "knob",
+          "input": "detune",
+          "ref": {
+            "id": "wt",
+            "port": "detune"
+          },
+          "l": 0.8,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "int"
+        },
+        {
+          "ui": "knob",
+          "input": "width",
+          "ref": {
+            "id": "wt",
+            "port": "width"
+          },
+          "l": 1.6,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent"
+        },
+        {
+          "ui": "knob",
+          "input": "phspread",
+          "ref": {
+            "id": "wt",
+            "port": "phspread"
+          },
+          "l": 2.4,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent",
+          "label": "phase"
+        },
+        {
+          "ui": "knob",
+          "input": "sync",
+          "ref": {
+            "id": "pg",
+            "port": "sync"
+          },
+          "l": 3.3,
+          "t": 0,
+          "w": 0.8,
+          "h": 0.75
+        },
+        {
+          "ui": "knob",
+          "input": "fmMode",
+          "ref": {
+            "id": "pg",
+            "port": "fmMode"
+          },
+          "l": 4.15,
+          "t": 0,
+          "w": 0.8,
+          "h": 0.75,
+          "label": "lin/exp FM"
+        },
+        {
+          "ui": "knob",
+          "input": "stereo",
+          "ref": {
+            "id": "pg",
+            "port": "stereo"
+          },
+          "l": 3.3,
+          "t": 0.8,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent"
+        },
+        {
+          "ui": "knob",
+          "input": "index",
+          "ref": {
+            "id": "wt",
+            "port": "index"
+          },
+          "l": 4.15,
+          "t": 0.8,
+          "w": 0.8,
+          "h": 0.75
+        }
+      ],
+      "data": {
+        "graph": {
+          "components": {
+            "pg": {
+              "type": "PhaseGen",
+              "name": "pg",
+              "x": 48,
+              "y": 32,
+              "inputs": {}
+            },
+            "wt": {
+              "type": "Wavetable",
+              "name": "wt",
+              "x": 52,
+              "y": 32,
+              "inputs": {}
+            }
+          },
+          "connections": [
+            {
+              "srcID": "pg",
+              "srcPort": "phase",
+              "dstID": "wt",
+              "dstPort": "phase"
+            },
+            {
+              "srcID": "pg",
+              "srcPort": "reset",
+              "dstID": "wt",
+              "dstPort": "gate"
+            }
+          ]
+        }
+      }
+    },
+    "Wavetable LFO": {
+      "type": "compound",
+      "name": "Wavetable LFO",
+      "cat": "oscillator",
+      "width": 5,
+      "height": 3,
+      "resize": {
+        "minX": 1,
+        "minY": 1,
+        "maxX": 16,
+        "maxY": 16
+      },
+      "inputs": {
+        "rate": {
+          "type": "signal"
+        },
+        "stereo": {
+          "type": "scalar"
+        },
+        "unison": {
+          "type": "scalar"
+        },
+        "detune": {
+          "type": "scalar"
+        },
+        "width": {
+          "type": "scalar"
+        },
+        "phspread": {
+          "type": "scalar"
+        },
+        "index": {
+          "type": "signal"
+        }
+      },
+      "outputs": {
+        "signal": {
+          "type": "audio"
+        },
+        "gate": {
+          "type": "signal"
+        }
+      },
+      "ui": [
+        {
+          "ui": "port",
+          "input": "rate",
+          "ref": {
+            "id": "sp",
+            "port": "rate"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 6
+        },
+        {
+          "ui": "port",
+          "input": "index",
+          "ref": {
+            "id": "wt",
+            "port": "index"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 24
+        },
+        {
+          "ui": "port",
+          "output": "signal",
+          "ref": {
+            "id": "wt",
+            "port": "signal"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "r": -10,
+          "t": 6
+        },
+        {
+          "ui": "port",
+          "output": "gate",
+          "ref": {
+            "id": "sp",
+            "port": "gate"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "r": -10,
+          "t": 24
+        },
+        {
+          "ui": "wavetable",
+          "ref": {
+            "id": "wt",
+            "port": "wave"
+          },
+          "l": 0,
+          "t": 0,
+          "w": 3.2,
+          "h": 1.6
+        },
+        {
+          "ui": "select",
+          "ref": {
+            "id": "wt",
+            "port": "spread"
+          },
+          "l": 0,
+          "t": 1.65,
+          "w": 1.5,
+          "h": 0.35
+        },
+        {
+          "ui": "button",
+          "ref": {
+            "id": "wt",
+            "port": "bipolar"
+          },
+          "l": 1.6,
+          "t": 1.65,
+          "w": 0.75,
+          "h": 0.35,
+          "icon": "Bipolar"
+        },
+        {
+          "ui": "button",
+          "ref": {
+            "id": "wt",
+            "port": "smooth"
+          },
+          "l": 2.4,
+          "t": 1.65,
+          "w": 0.75,
+          "h": 0.35,
+          "icon": "Smooth"
+        },
+        {
+          "ui": "knob",
+          "input": "unison",
+          "ref": {
+            "id": "wt",
+            "port": "unison"
+          },
+          "l": 0,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "int"
+        },
+        {
+          "ui": "knob",
+          "input": "detune",
+          "ref": {
+            "id": "wt",
+            "port": "detune"
+          },
+          "l": 0.8,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "int"
+        },
+        {
+          "ui": "knob",
+          "input": "width",
+          "ref": {
+            "id": "wt",
+            "port": "width"
+          },
+          "l": 1.6,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent"
+        },
+        {
+          "ui": "knob",
+          "input": "phspread",
+          "ref": {
+            "id": "wt",
+            "port": "phspread"
+          },
+          "l": 2.4,
+          "t": 2.1,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent",
+          "label": "phase"
+        },
+        {
+          "ui": "select",
+          "ref": {
+            "id": "sp",
+            "port": "div"
+          },
+          "l": 3.3,
+          "t": 0.05,
+          "w": 1.65,
+          "h": 0.35
+        },
+        {
+          "ui": "knob",
+          "input": "rate",
+          "ref": {
+            "id": "sp",
+            "port": "rate"
+          },
+          "l": 3.3,
+          "t": 0.55,
+          "w": 0.8,
+          "h": 0.75
+        },
+        {
+          "ui": "knob",
+          "input": "stereo",
+          "ref": {
+            "id": "sp",
+            "port": "stereo"
+          },
+          "l": 4.15,
+          "t": 0.55,
+          "w": 0.8,
+          "h": 0.75,
+          "format": "percent"
+        },
+        {
+          "ui": "knob",
+          "input": "index",
+          "ref": {
+            "id": "wt",
+            "port": "index"
+          },
+          "l": 3.3,
+          "t": 1.4,
+          "w": 0.8,
+          "h": 0.75
+        }
+      ],
+      "data": {
+        "graph": {
+          "components": {
+            "sp": {
+              "type": "SyncPhase",
+              "name": "sp",
+              "x": 48,
+              "y": 32,
+              "inputs": {
+                "div": {
+                  "value": "1/4"
+                }
+              }
+            },
+            "wt": {
+              "type": "Wavetable",
+              "name": "wt",
+              "x": 52,
+              "y": 32,
+              "inputs": {
+                "bipolar": {
+                  "value": 0
+                }
+              }
+            }
+          },
+          "connections": [
+            {
+              "srcID": "sp",
+              "srcPort": "phase",
+              "dstID": "wt",
+              "dstPort": "phase"
+            }
+          ]
+        }
+      }
     }
   }
 }

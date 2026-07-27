@@ -1,11 +1,10 @@
 // Universal Oscillator Component
 // Signal source with local modulation and global engine timing.
-// Supports free-running, tempo sync, trigger reset, FM/PM,
-// PolyBLEP antialiasing, and wavetable modes.
+// Supports free-running, tempo sync, trigger reset, FM/PM and
+// PolyBLEP antialiasing.  For wavetables see Wavetable.js.
 
 const TAU = Math.PI * 2
-const WAVETABLE_SIZE = 2048
-const SIGNAL_SIZE    = 1024
+const SIGNAL_SIZE = 1024
 const pWrap = p => p - Math.floor(p)
 
 export default class UniversalOscillator {
@@ -15,9 +14,6 @@ export default class UniversalOscillator {
     this.lastSync = new Float64Array(ctx.voices.length)  // Previous global phase
 
     this.smoothStereo = new Float64Array(ctx.voices.length) // Smoothed stereo offset
-
-    // Placeholder wavetable — populated externally
-    this.wavetable = new Float32Array(WAVETABLE_SIZE)
 
     // Signal visualization buffer
     this.signal   = new Float32Array(SIGNAL_SIZE)
@@ -98,7 +94,7 @@ export default class UniversalOscillator {
 
         mode: {
           type:    'enum',
-          choices: ['sine', 'triangle', 'saw', 'square', 'wavetable'],
+          choices: ['sine', 'triangle', 'saw', 'square'],
         },
       },
 
@@ -210,15 +206,6 @@ export default class UniversalOscillator {
 
       return out
     }
-
-    case 'wavetable':
-      const pos  = phase * WAVETABLE_SIZE
-      const idx  = pos | 0
-      const frac = pos - idx
-      const wt   = this.wavetable
-
-      return wt[idx & (WAVETABLE_SIZE - 1)] * (1 - frac) +
-        wt[(idx + 1) & (WAVETABLE_SIZE - 1)] * frac
     }
   }
 

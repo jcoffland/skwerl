@@ -1,6 +1,63 @@
 export const isPowerOfTwo = n => 0 < n && (n & (n - 1)) === 0
 export const nextPowerOf2 = n => (2 ** Math.ceil(Math.log2(n))) | 0
 
+
+// Base64 codecs.  Hand rolled because atob/btoa are not defined in an
+// AudioWorklet scope, where binary component data has to be decoded.
+const B64  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' +
+  '0123456789+/'
+const UNB64 = (() => {
+  const t = new Uint8Array(128)
+  for (let i = 0; i < B64.length; i++) t[B64.charCodeAt(i)] = i
+  return t
+})()
+
+
+export const bytesToBase64 = bytes => {
+  let s = ''
+  let i = 0
+
+  for (; i + 2 < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
+    s += B64[n >> 18] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + B64[n & 63]
+  }
+
+  const rem = bytes.length - i
+  if (rem == 1) {
+    const n = bytes[i] << 16
+    s += B64[n >> 18] + B64[(n >> 12) & 63] + '=='
+
+  } else if (rem == 2) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8)
+    s += B64[n >> 18] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + '='
+  }
+
+  return s
+}
+
+
+export const base64ToBytes = b64 => {
+  let len = b64.length
+  while (len && b64[len - 1] == '=') len--
+
+  const out = new Uint8Array((len * 3) >> 2)
+  let o     = 0
+
+  for (let i = 0; i < len;) {
+    const a = UNB64[b64.charCodeAt(i++)]
+    const b = UNB64[b64.charCodeAt(i++)]
+    const c = i < len ? UNB64[b64.charCodeAt(i++)] : 0
+    const d = i < len ? UNB64[b64.charCodeAt(i++)] : 0
+    const n = (a << 18) | (b << 12) | (c << 6) | d
+
+    out[o++] = n >> 16
+    if (o < out.length) out[o++] = (n >> 8) & 255
+    if (o < out.length) out[o++] = n & 255
+  }
+
+  return out
+}
+
 import LUT from './LUT.js'
 const dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 60)
 export const dbToLevel = db => dbLUT.get(db)

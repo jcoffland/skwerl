@@ -3,6 +3,11 @@
 // with linear/exponential FM, tempo sync, gate reset and stereo phase offset.
 // Feed its output into a Waveshaper.  (The osc's 1-sample sync crossfade is
 // intentionally dropped -- it belongs to waveform readout, not phase.)
+//
+// `reset` pulses for one sample whenever the phase restarts, from a gate edge
+// or a tempo sync.  A restart is invisible in the phase signal itself -- 0.9
+// to 0.0 reads as a normal 0.1 increment -- so a reader that keeps its own
+// accumulators (Wavetable's unison stack) needs to be told.
 
 const pWrap = p => p - Math.floor(p)
 
@@ -57,7 +62,10 @@ export default class PhaseGen {
         },
       },
 
-      outputs: {phase: {type: 'audio'}},
+      outputs: {
+        phase: {type: 'audio'},
+        reset: {type: 'signal'},
+      },
 
       ui: [
         {input: 'sync',   ui: 'knob', l: 0, t: 0, w: 1, h: 1},
@@ -85,6 +93,7 @@ export default class PhaseGen {
       const stereo = inputs.stereo[vo] * 0.5   // Target stereo offset
       const fmMode = inputs.fmMode[vo]
       const out    = outputs.phase[vo]
+      const rout   = outputs.reset[vo]
 
       let ph = this.phase[vo]
       let lt = this.lastGate[vo]
@@ -93,9 +102,13 @@ export default class PhaseGen {
 
       for (let s = 0; s < _BLOCK_; s++) {
         const gate = inputs.gate[vo][s]
+        let restart = 0
 
         // Edge detect
-        if (0 < gate && lt <= 0) ph = 0
+        if (0 < gate && lt <= 0) {
+          ph      = 0
+          restart = 1
+        }
         lt = gate
 
         // Instantaneous frequency with FM
@@ -106,9 +119,14 @@ export default class PhaseGen {
 
         // Phase increment, with tempo sync to the global transport phase
         const dp = instF * ctx.invRate
-        if (0 < sync && ctx.phase[s] < ls) ph = sync
-        else ph += dp
+        if (0 < sync && ctx.phase[s] < ls) {
+          ph      = sync
+          restart = 1
+
+        } else ph += dp
         ls = pWrap(ctx.phase[s])
+
+        rout[s] = restart
 
         // Smooth stereo offset to avoid clicks
         ss += (stereo - ss) * this.smoothCoef

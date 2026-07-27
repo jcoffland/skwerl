@@ -12,6 +12,7 @@ import AudioEngine      from './engine/AudioEngine.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import libraries        from './engine/Libraries.js'
+import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
 import {computed}       from 'vue'
@@ -290,6 +291,9 @@ export default {
       case 'end-load':
         this.$nextTick(() => this.action('snap'))
 
+        // Media tables are stored by path, so fetch what the project referenced
+        resolveMedia(this.graph, this.engine)
+
         if (this.restoring) this.restoring = false
         else this.storeProject()
         break
@@ -297,6 +301,11 @@ export default {
       case 'reset': case 'load': break
 
       default:
+        // A media table is referenced by path; the samples are a cache that
+        // has to be refilled whenever an edit, undo, redo or paste changes
+        // which table a component points at.  No-ops when nothing moved.
+        resolveMedia(this.graph, this.engine)
+
         if (!this._graph._inLoad && !this._graph._transient) {
           this.undoState = this._graph.undoState
           this.modified = true
@@ -325,6 +334,11 @@ export default {
         }
 
       } else this.rootHistory(cmd, data).command(cmd, data)
+
+      // Sub-editor commands never reach the root graph's listeners, so the
+      // media resolve there would miss them -- and the leaves are the same
+      // objects either way, addressed from the root by their full path.
+      resolveMedia(this.graph, this.engine)
 
       if (cmd == 'add-comp' && this._openAfter) this.onAdded(data.id)
     },

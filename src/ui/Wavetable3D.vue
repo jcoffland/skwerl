@@ -1,0 +1,218 @@
+<script>
+import media            from '../engine/MediaLibrary.js'
+import drawWaveTable    from './WaveTableView.js'
+import WavetableBrowser from './WavetableBrowser.vue'
+import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
+import resolveMedia, {audition} from '../engine/MediaResolve.js'
+
+
+// Front-panel display for the Wavetable component: the table in 3D with the
+// live index emphasized.  The shape comes from config.data (a media path, an
+// embedded table, or the built-in default) and the index from the component's
+// state message.
+//
+// Browsing/loading commits one `edit`, so it is a single undo step: only
+// src/name persist, and MediaResolve fetches the samples from there.
+export default {
+  name: 'Wavetable3D',
+  components: {WavetableBrowser},
+
+
+  props: {
+    compID: {type: String},
+    comp:   {type: Object},
+    config: {type: Object, default: {}},
+    ui:     {type: Object, default: {}},
+  },
+
+
+  data() {return {preview: null, index: 0, browsing: false, busy: false}},
+
+
+  // Not reactive: audition bookkeeping only
+  created() {
+    this.auditioning = false
+    this.token       = 0
+  },
+
+
+  computed: {
+    data() {return this.comp.data ?? {}},
+    name() {return this.data.name || 'default'},
+  },
+
+
+  watch: {
+    'comp.data': {handler() {this.build()}, deep: true},
+  },
+
+
+  mounted() {
+    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
+    this.ro = new ResizeObserver(() => this.draw())
+    this.ro.observe(this.$el)
+    this.build()
+  },
+
+
+  unmounted() {
+    this.revert()
+    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
+    this.ro?.disconnect()
+  },
+
+
+  methods: {
+    onMessage(msg) {
+      this.index = msg.data
+      this.draw()
+    },
+
+
+    // Preview of whatever the component is currently playing.  A media table
+    // uses the server's cached preview; anything else is reduced here.  Only
+    // rebuild when the table itself changed -- the deep watch also fires for
+    // name and frameSize.
+    async build() {
+      const d    = this.data
+      const b64  = d.table || ''
+      const size = d.frameSize || 2048
+      const sig  = `${d.src}|${size}|${b64.length}|${b64.slice(0, 48)}`
+      if (sig == this.sig) return
+      this.sig   = sig
+
+      try {
+        if (d.src) this.preview = await media.preview('wavetable', d.src)
+        else if (b64)
+          this.preview = WaveTable.preview(WaveTable.decodeBase64(b64), size)
+        else this.preview = WaveTable.preview(defaultFrames(), 2048)
+
+      } catch (e) {
+        this.preview = null
+      }
+
+      this.$nextTick(() => this.draw())
+    },
+
+
+    draw() {
+      if (this.$refs.canvas)
+        drawWaveTable(this.$refs.canvas, this.preview, {index: this.index})
+    },
+
+
+    // Hear a table while browsing.  Worker only, so it leaves no undo entry;
+    // the token drops responses a newer selection has overtaken.
+    async onAudition(file) {
+      const token = ++this.token
+      this.busy   = true
+
+      if (await audition(this.compID, file.path, this.$root.engine) &&
+          token == this.token) this.auditioning = true
+
+      if (token == this.token) this.busy = false
+    },
+
+
+    // Back to whatever is committed: the resolver notices the worker holds a
+    // table the config doesn't ask for and reloads the right one
+    revert() {
+      this.token++
+      this.busy = false
+      if (!this.auditioning) return
+      this.auditioning = false
+      resolveMedia(this.$root.graph, this.$root.engine)
+    },
+
+
+    onClose() {
+      this.browsing = false
+      this.revert()
+    },
+
+
+    // One undoable edit, carrying the table's identity only.  The samples stay
+    // out of it: the undo history is saved with the project, so a patch
+    // holding a 1.4MB table would be stored twice and overrun localStorage.
+    // MediaResolve refetches them whenever `src` changes -- and it resolves to
+    // the table already auditioning, so the sound doesn't drop out.
+    onPick(file) {
+      this.browsing    = false
+      this.auditioning = false
+      this.busy        = false
+      this.token++               // strand any audition still in flight
+
+      const d    = this.data
+      const next = {src: file.path, table: null,
+        name: file.name.replace(/\.wav$/i, '')}
+      const patch = [], inverse = []
+
+      for (const [key, value] of Object.entries(next)) {
+        patch.push(['set', ['data', key], value])
+        inverse.push(['set', ['data', key], d[key] ?? null])
+      }
+
+      this.$root.command('edit',
+        {id: this.compID, patch, inverse, desc: 'load wavetable'})
+    },
+
+
+  },
+}
+</script>
+
+
+<template lang="pug">
+.wavetable-3d
+  canvas(ref="canvas", @pointerdown.stop, @click="browsing = true",
+    title="Click to browse wavetables")
+  .wt-label {{name}}
+  .wt-busy(v-if="busy")
+  teleport(to="body")
+    template(v-if="browsing")
+      .wt-backdrop(@pointerdown="onClose")
+      WavetableBrowser(:src="data.src", @pick="onPick",
+        @audition="onAudition", @close="onClose")
+</template>
+
+
+<style lang="stylus">
+.wavetable-3d
+  position relative
+  display flex
+  flex 1
+  min-height 0
+  width 100%
+  height 100%
+  background #000
+
+  > canvas
+    flex 1
+    min-height 0
+    width 100%
+    height 100%
+    display block
+
+  .wt-label
+    position absolute
+    left 4px
+    top 2px
+    color #7aa
+    font-size 10px
+    pointer-events none
+    max-width 60%
+    white-space nowrap
+    overflow hidden
+    text-overflow ellipsis
+
+  .wt-busy
+    position absolute
+    inset 0
+    background rgba(0, 0, 0, 0.4)
+
+.wt-backdrop
+  position fixed
+  inset 0
+  background rgba(0, 0, 0, 0.6)
+  z-index 1000
+</style>

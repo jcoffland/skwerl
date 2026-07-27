@@ -9,7 +9,7 @@ Features:
   - Trigger signal, edge detect causes internal phase realignment
   - Bipolar or unipolar, set by external `scalar`
   - Left/right channel phase offset input [-1, 1]
-  - Modes: `sine`, `triangle`, `saw`, `pulse` (with PWM) and `wavetable`
+  - Modes: `sine`, `triangle`, `saw`, `pulse` (with PWM)
   - FM: Add `signal` input per-sample.  Allow for exponential or linear FM
   - PM: Modulation offsets internal phase
   - PolyBLEP: When enabled, eliminates aliasing and fold-back noise
