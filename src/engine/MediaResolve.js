@@ -32,17 +32,27 @@ export default async function resolveMedia(graph, engine, path = '') {
   const jobs = []
   const live = new Set()
 
+  // One media holder: a component, or a named element of a linked compound
+  // (whose leaf the UI can't see -- the worker hoists its data onto the face).
+  const request = (cid, port, data) => {
+    const key = port == undefined ? cid : `${cid}.${port}`
+    live.add(key)
+
+    const want = wanted(data)
+    if (want == (loaded.get(key) ?? null) || inflight.has(key)) return
+
+    inflight.add(key)
+    jobs.push(load(data, key, want, engine, cid, port)
+      .finally(() => inflight.delete(key)))
+  }
+
   const walk = (graph, path) => {
     for (const [id, comp] of Object.entries(graph?.components || {})) {
       const cid = path ? `${path}/${id}` : id
-      live.add(cid)
 
-      const want = wanted(comp.data)
-      if (want != (loaded.get(cid) ?? null) && !inflight.has(cid)) {
-        inflight.add(cid)
-        jobs.push(load(comp.data, cid, want, engine)
-          .finally(() => inflight.delete(cid)))
-      }
+      request(cid, undefined, comp.data)
+      for (const [port, el] of Object.entries(comp.state || {}))
+        request(cid, port, el?.data)
 
       walk(comp.data?.graph, cid)
     }
@@ -50,9 +60,9 @@ export default async function resolveMedia(graph, engine, path = '') {
 
   walk(graph, path)
 
-  // Components that went away
-  if (!path) for (const cid of loaded.keys())
-    if (!live.has(cid) && !inflight.has(cid)) loaded.delete(cid)
+  // Holders that went away
+  if (!path) for (const key of loaded.keys())
+    if (!live.has(key) && !inflight.has(key)) loaded.delete(key)
 
   if (jobs.length) await Promise.all(jobs)
   return jobs.length
@@ -62,7 +72,7 @@ export default async function resolveMedia(graph, engine, path = '') {
 // Hand a component's table to the worker, or clear it back to the default.
 // `loaded` is set either way, so an unavailable file falls back instead of
 // refetching on every command; nothing here is persisted, so a reload retries.
-async function load(data, cid, want, engine) {
+async function load(data, key, want, engine, cid, port) {
   let levels = null
   let size   = null
 
@@ -79,25 +89,25 @@ async function load(data, cid, want, engine) {
       console.log(`Wavetable ${want} unavailable: ${e.message}`)
     }
 
-  loaded.set(cid, want)
+  loaded.set(key, want)
   engine?.previewEdit(cid, [
     ['set', ['data', '_levels'], levels],
     ['set', ['data', '_size'], size],
-  ])
+  ], port)
 }
 
 
 // Play a table without committing to it.  The next resolveMedia sees that the
 // worker holds something the config doesn't ask for and puts it back, so
 // cancelling an audition needs no bookkeeping of its own.
-export async function audition(cid, src, engine) {
+export async function audition(cid, port, src, engine) {
   try {
     const table = WaveTable.fromWav(await media.load(KIND, src))
-    loaded.set(cid, src)
+    loaded.set(port == undefined ? cid : `${cid}.${port}`, src)
     engine?.previewEdit(cid, [
       ['set', ['data', '_levels'], table.levels],
       ['set', ['data', '_size'], table.size],
-    ])
+    ], port)
     return true
 
   } catch (e) {

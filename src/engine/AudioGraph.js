@@ -5,6 +5,41 @@ import VoicePool      from './VoicePool.js'
 import Patch          from './Patch.js'
 
 
+// A leaf's own data without the caches -- `_levels` alone is megabytes, and
+// this crosses to the UI on every echo.
+const ownData = data => {
+  if (!data) return undefined
+  const out = {}
+  for (const k in data) if (!k.startsWith('_')) out[k] = data[k]
+  return out
+}
+
+
+// A linked compound is a black box outside the worker: the UI gets its face,
+// at any depth.  Copies only what it has to -- the worker keeps the internals.
+const faceOnly = config => {
+  // `_owner` is the worker's own back-pointer to the enclosing compound; it has
+  // no meaning in the UI and would make the echoed config circular.
+  if (config.ref) {const {data, _owner, ...face} = config; return face}
+
+  const comps = config.data?.graph?.components
+  if (!comps) return config
+
+  let out = config
+  for (const [id, inner] of Object.entries(comps)) {
+    const face = faceOnly(inner)
+    if (face == inner) continue
+    if (out == config) {
+      const graph = {...config.data.graph, components: {...comps}}
+      out = {...config, data: {...config.data, graph}}
+    }
+    out.data.graph.components[id] = face
+  }
+
+  return out
+}
+
+
 class AudioGraph extends ComponentGraph {
   constructor(msgIdx, ctx) {
     super()
@@ -30,11 +65,12 @@ class AudioGraph extends ComponentGraph {
   // Build a compound's external-port -> internal-endpoint map from its `ui`
   // entries that carry a `ref`.  `ref.id` is relative to the compound.
   _portMap(config) {
-    const pm = {in: {}, out: {}}
+    const pm = {in: {}, out: {}, state: {}}
     for (const ui of config.ui || []) {
       if (ui.ref) {
         if (ui.input) pm.in[ui.input] = ui.ref
         else if (ui.output) pm.out[ui.output] = ui.ref
+        else if (ui.state) pm.state[ui.state] = ui.ref
       } else if (ui.ui == 'group' && ui.refs) {   // bundled ports: per-member refs
         const dir = ui.output ? pm.out : pm.in
         for (const [member, ref] of Object.entries(ui.refs)) dir[member] = ref
@@ -53,6 +89,18 @@ class AudioGraph extends ComponentGraph {
     const m = (out ? c.portMap.out : c.portMap.in)[port]
     if (!m) return null
     return this.resolveEndpoint(id + '/' + m.id, m.port, out)
+  }
+
+
+  // Follow a face ELEMENT name (not a connection endpoint) to the leaf it maps
+  // to.  This is the mapping the UI relies on: it addresses a compound and one
+  // of its named elements, and never a leaf.  A visualization has no direction,
+  // so all three maps are searched.
+  resolveElement(id, port) {
+    const c = this.compounds.get(id)
+    if (!c) return {id, port}
+    const m = c.portMap.state[port] ?? c.portMap.in[port] ?? c.portMap.out[port]
+    return m ? this.resolveElement(id + '/' + m.id, m.port) : null
   }
 
 
@@ -113,12 +161,23 @@ class AudioGraph extends ComponentGraph {
       }
 
       if (!ui.ref) continue
+
+      // A visualization element stands in for its leaf: the face carries the
+      // leaf's state spec and its data, so the UI can draw and edit the element
+      // without knowing what it maps to.
+      if (ui.state) {
+        const e = this.resolveElement(id + '/' + ui.ref.id, ui.ref.port)
+        const c = e && this.components.get(e.id)?.config
+        if (c) config.state[ui.state] =
+          {...(c.state?.[e.port] ?? {}), data: ownData(c.data) ?? {}}
+        continue
+      }
+
       const cfg = leafConfig(ui.ref, !!ui.output)
       if (!cfg) continue
 
       if (ui.input)       config.inputs[ui.input]   = cfg
       else if (ui.output) config.outputs[ui.output] = cfg
-      else ui._cfg = cfg   // state visualization proxy: no external port
     }
   }
 
@@ -136,9 +195,9 @@ class AudioGraph extends ComponentGraph {
 
     // A linked compound echoes as its face alone -- the project stores a ref
     // and the UI treats the instance like any other component.
-    if (cmd == 'add-comp' && data.config?.ref) {
-      const {data: internals, ...face} = data.config
-      data = {...data, config: face}
+    if (cmd == 'add-comp' && data.config) {
+      const face = faceOnly(data.config)
+      if (face != data.config) data = {...data, config: face}
     }
 
     super.onCommand(cmd, data)
@@ -302,10 +361,17 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  onEdit(id, patch) {
-    // Editing a compound's face (ports/proxies): patch its config and rebuild
-    // its port map so boundary resolution sees new/removed external ports.
+  onEdit({id, port, patch}) {
     if (this.compounds.has(id)) {
+      // Addressed to one of the compound's named elements: the mapping layer
+      // turns that name into the leaf it stands for (the UI can't).
+      if (port != undefined) {
+        const e = this.resolveElement(id, port)
+        return e && this.components.get(e.id)?.onEdit(patch)
+      }
+
+      // Editing the face itself (ports/proxies): patch its config and rebuild
+      // its port map so boundary resolution sees new/removed external ports.
       Patch.apply(this.graph.components[id], patch)
       this.compounds.set(id, {portMap: this._portMap(this.graph.components[id])})
       return this._reanalyze()

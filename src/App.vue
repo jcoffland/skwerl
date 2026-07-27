@@ -200,8 +200,7 @@ export default {
         return this.message('Missing library component')
 
       const slot = await this.$refs.saveLibDialog.open(
-        config.from ?? config.ref, config.name,
-        this.libList.filter(l => !l.readOnly))
+        config.from ?? config.ref, config.name, this.libList)
       if (!slot) return
 
       if (slot.create) libraries.create(slot.lib)
@@ -213,7 +212,14 @@ export default {
 
       // Other references to the slot pick the new version up right away
       const also = this.compoundStack.length ? '' : this.relinkRefs(slot, id)
-      this.message(`Saved to ${slot.lib}${also}`)
+      this.message(`Saved to ${slot.lib}${also}${this.builtinNote(slot.lib)}`)
+    },
+
+
+    // A shipped library isn't persisted -- reloading brings the file back
+    builtinNote(lib) {
+      return this.libList.find(l => l.name == lib)?.builtin
+        ? ' — built-in, until reload' : ''
     },
 
 
@@ -227,8 +233,7 @@ export default {
       config.x = config.y = 0
 
       this.jumpCompound(0)   // leave any open compound first
-      this.libEdit = {...comp.ref, dirty: false,
-        readOnly: !!this.libList.find(l => l.name == comp.ref.lib)?.readOnly}
+      this.libEdit = {...comp.ref, dirty: false}
       this._openAfter = LIB_ID
       this.command('add-comp', {id: LIB_ID, config})
     },
@@ -240,7 +245,8 @@ export default {
       libraries.publish(lib, name, this.libGraph.components[LIB_ID])
       this.refreshLibs()
       this.closeLibEdit()
-      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}`)
+      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}` +
+        this.builtinNote(lib))
     },
 
 
@@ -264,19 +270,15 @@ export default {
 
     // Leaving a library edit with unsaved work needs a decision
     async askLibEdit() {
-      const {name, lib, dirty, readOnly} = this.libEdit
+      const {name, dirty} = this.libEdit
       if (!dirty) return this.closeLibEdit()
-
-      const buttons = [{name: 'discard', label: 'Discard'},
-        {name: 'cancel', label: 'Cancel'}]
-      if (!readOnly) buttons.unshift({name: 'save', label: 'Save', accept: true})
 
       const choice = await this.$refs.confirmDialog.open({
         title:   'Unsaved changes',
-        message: readOnly
-          ? `Discard changes to “${name}”?  The ${lib} library is read-only.`
-          : `Save changes to “${name}”?`,
-        buttons,
+        message: `Save changes to “${name}”?`,
+        buttons: [{name: 'save', label: 'Save', accept: true},
+          {name: 'discard', label: 'Discard'},
+          {name: 'cancel', label: 'Cancel'}],
       })
 
       if (choice == 'save') this.saveLibEdit()
@@ -294,8 +296,11 @@ export default {
         // Media tables are stored by path, so fetch what the project referenced
         resolveMedia(this.graph, this.engine)
 
-        if (this.restoring) this.restoring = false
-        else this.storeProject()
+        if (this.restoring) {
+          this.restoring = false
+          this.restoreStack(this._restoreStack)
+          this._restoreStack = null
+        } else this.storeProject()
         break
 
       case 'reset': case 'load': break
@@ -455,12 +460,25 @@ export default {
       this.$refs.pane?.clearSelection()
       this.compoundStack.push({id, name: cfg.name ?? id})
       this.makeSubGraph()
+      this.storeProject()   // remember where the breadcrumb is
     },
 
 
     jumpCompound(depth) {
       this.compoundStack.splice(depth)
       this.makeSubGraph()
+      this.storeProject()
+    },
+
+
+    // Re-open the compound path a reload interrupted.  Only the ids are stored;
+    // the names and sub-editors come from the configs, as on a fresh drill-in.
+    restoreStack(ids) {
+      for (const id of ids || []) {
+        const depth = this.compoundStack.length
+        this.openCompound(id)
+        if (this.compoundStack.length == depth) break   // gone, or not editable
+      }
     },
 
 
@@ -585,6 +603,9 @@ export default {
         name:     this.project,
         project:  this.getProject(),
         modified: this.modified,
+        // Where the breadcrumb is, so a reload comes back to it.  A library
+        // edit isn't a location in the project, so it stores none.
+        stack:    this.libEdit ? [] : this.compoundStack.map(s => s.id),
       }
 
       localStorage.setItem('project', serializeJSON(data))
@@ -599,6 +620,7 @@ export default {
       this.project   = data.name
       this.modified  = data.modified
       this.restoring = true
+      this._restoreStack = data.stack   // re-opened once the load lands
       this.loadProject(data.project)
     },
 

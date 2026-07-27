@@ -107,3 +107,92 @@ export default class ADSREnvelope {
   }
 }
 ```
+
+## Compound Components
+
+A compound is a component with no class: its implementation is an internal graph
+of other components.  It has no DSP node of its own -- the worker flattens its
+internals into path-keyed leaves (`compound-0/osc`), so the audio loop still
+runs a flat graph.  Compounds nest.
+
+```js
+{
+  type:    'compound',
+  name:    'Oscillator',   // display name, follows the component id
+  cat:     'utility',      // palette category
+  width:   3,              // face size, in grid cells
+  height:  2,
+  resize:  {minX: 1, minY: 1, maxX: 16, maxY: 16},
+  inputs:  {freq: {type: 'signal'}},    // external ports, as for a class
+  outputs: {signal: {type: 'audio'}},
+  ui:      [...],          // the external face
+  data: {
+    graph:   {components: {...}, connections: [...]},   // the internals
+    history: {undo: [], redo: []},        // their own undo stack
+  },
+}
+```
+
+Editing internals is ordinary graph editing one level down, with its own undo
+stack; the worker never rebuilds the compound, it patches the leaves.
+
+### The Face
+
+`ui` is a component's face: a flat list of elements.  On a class component an
+element binds an `input`, an `output` or a `state` buffer by name.  On a compound
+it instead carries a `ref: {id, port}` naming the internal endpoint it stands for
+-- the one source of truth mapping outside to inside.
+
+ - **Port** (`ui: 'port'`): an external port.  `input`/`output` is its external
+   name, `ref` the inner endpoint it forwards to.
+ - **Group** (`ui: 'group'`): one bundled port, e.g. a note bus.  `ports` lists
+   the member names, `refs` maps each to its inner endpoint.
+ - **Proxy** (any control or visualization): a second view of an inner
+   component's control -- both views drive the same input.  A proxy on an inner
+   *input* also takes an external `input` name, so it is wireable like a control
+   on a class component.
+
+Element geometry, in the component's UI box:
+
+ - `units`: `'px'`, or grid cells when absent
+ - `l`, `r`, `t`, `b`: offset from that edge.  The pair on an axis are
+   alternatives; setting both stretches the element between them.  Negative
+   values hang outside the box -- edge ports sit at `-10`.
+ - `w`, `h`: size, one grid cell by default.  Ignored on an axis anchored at
+   both edges.
+
+A grid cell inside the UI box is slightly smaller than the grid size: the box is
+the component's footprint less its chrome (`uiCell` in `src/engine/Compound.js`).
+The face editor works in px -- it converts whatever grid units a face still has
+on the first geometry edit -- and a compound is resized there, where its face is,
+not from the parent grid.
+
+### Libraries
+
+A library file (`*.skwerl-lib`) is a named collection of compounds:
+`{library, version, components: {name: config}}`.  A project *references* its
+entries instead of copying them, so a library edit reaches every project using
+one.  A reference stores only what the instance owns:
+
+```js
+{
+  type:   'compound',
+  ref:    {lib: 'default', name: 'Oscillator'},
+  x:      12,
+  y:      4,
+  name:   'Osc2',
+  inputs: {freq: {value: 440}},   // its own face values
+  inner:  {...},                  // anything else it changed, by leaf path
+}
+```
+
+The face, its size and the internals all come from the entry.  A linked instance
+is a black box: the UI holds its face alone -- the worker hoists each resolved
+leaf's port config onto it -- so there is no drilling in and no Ungroup.  Import
+it to detach a private, editable copy; Save to Library publishes one back, its
+current control values becoming the entry's defaults.
+
+The default library ships in `public/default.skwerl-lib`.  It can be edited like
+any other, but it is never written to storage: the shipped file is re-fetched on
+load and replaces the edit.  To keep a change, save the library and drop the file
+back into `public/`.

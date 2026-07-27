@@ -38,6 +38,15 @@
         },
         "fmMode": {
           "type": "scalar"
+        },
+        "mode": {
+          "type": "enum"
+        },
+        "smooth": {
+          "type": "scalar"
+        },
+        "bipolar": {
+          "type": "scalar"
         }
       },
       "outputs": {
@@ -120,10 +129,12 @@
           "l": 0,
           "t": 0,
           "w": 1.5,
-          "h": 1.5
+          "h": 1.5,
+          "state": "wave"
         },
         {
           "ui": "select",
+          "input": "mode",
           "ref": {
             "id": "ws",
             "port": "mode"
@@ -135,6 +146,7 @@
         },
         {
           "ui": "button",
+          "input": "smooth",
           "ref": {
             "id": "ws",
             "port": "smooth"
@@ -147,6 +159,7 @@
         },
         {
           "ui": "button",
+          "input": "bipolar",
           "ref": {
             "id": "ws",
             "port": "bipolar"
@@ -240,6 +253,9 @@
             }
           ]
         }
+      },
+      "state": {
+        "wave": {}
       }
     },
     "LFO": {
@@ -259,6 +275,18 @@
           "type": "signal"
         },
         "stereo": {
+          "type": "scalar"
+        },
+        "div": {
+          "type": "enum"
+        },
+        "mode": {
+          "type": "enum"
+        },
+        "bipolar": {
+          "type": "scalar"
+        },
+        "smooth": {
           "type": "scalar"
         }
       },
@@ -306,10 +334,12 @@
           "l": 0,
           "t": 0,
           "w": 1.5,
-          "h": 1.3
+          "h": 1.3,
+          "state": "wave"
         },
         {
           "ui": "select",
+          "input": "div",
           "ref": {
             "id": "sp",
             "port": "div"
@@ -321,6 +351,7 @@
         },
         {
           "ui": "select",
+          "input": "mode",
           "ref": {
             "id": "ws",
             "port": "mode"
@@ -358,6 +389,7 @@
         },
         {
           "ui": "button",
+          "input": "bipolar",
           "ref": {
             "id": "ws",
             "port": "bipolar"
@@ -370,6 +402,7 @@
         },
         {
           "ui": "button",
+          "input": "smooth",
           "ref": {
             "id": "ws",
             "port": "smooth"
@@ -422,6 +455,9 @@
             }
           ]
         }
+      },
+      "state": {
+        "wave": {}
       }
     },
     "Random LFO": {
@@ -445,6 +481,9 @@
         },
         "smooth": {
           "type": "scalar"
+        },
+        "div": {
+          "type": "enum"
         }
       },
       "outputs": {
@@ -468,6 +507,7 @@
         },
         {
           "ui": "select",
+          "input": "div",
           "ref": {
             "id": "sp",
             "port": "div"
@@ -618,6 +658,15 @@
         },
         "index": {
           "type": "signal"
+        },
+        "spread": {
+          "type": "enum"
+        },
+        "bipolar": {
+          "type": "scalar"
+        },
+        "smooth": {
+          "type": "scalar"
         }
       },
       "outputs": {
@@ -713,10 +762,12 @@
           "l": 0,
           "t": 0,
           "w": 3.2,
-          "h": 1.6
+          "h": 1.6,
+          "state": "wave"
         },
         {
           "ui": "select",
+          "input": "spread",
           "ref": {
             "id": "wt",
             "port": "spread"
@@ -728,6 +779,7 @@
         },
         {
           "ui": "button",
+          "input": "bipolar",
           "ref": {
             "id": "wt",
             "port": "bipolar"
@@ -740,6 +792,7 @@
         },
         {
           "ui": "button",
+          "input": "smooth",
           "ref": {
             "id": "wt",
             "port": "smooth"
@@ -887,6 +940,9 @@
             }
           ]
         }
+      },
+      "state": {
+        "wave": {}
       }
     },
     "Wavetable LFO": {
@@ -922,6 +978,18 @@
         },
         "index": {
           "type": "signal"
+        },
+        "spread": {
+          "type": "enum"
+        },
+        "bipolar": {
+          "type": "scalar"
+        },
+        "smooth": {
+          "type": "scalar"
+        },
+        "div": {
+          "type": "enum"
         }
       },
       "outputs": {
@@ -994,10 +1062,12 @@
           "l": 0,
           "t": 0,
           "w": 3.2,
-          "h": 1.6
+          "h": 1.6,
+          "state": "wave"
         },
         {
           "ui": "select",
+          "input": "spread",
           "ref": {
             "id": "wt",
             "port": "spread"
@@ -1009,6 +1079,7 @@
         },
         {
           "ui": "button",
+          "input": "bipolar",
           "ref": {
             "id": "wt",
             "port": "bipolar"
@@ -1021,6 +1092,7 @@
         },
         {
           "ui": "button",
+          "input": "smooth",
           "ref": {
             "id": "wt",
             "port": "smooth"
@@ -1086,6 +1158,7 @@
         },
         {
           "ui": "select",
+          "input": "div",
           "ref": {
             "id": "sp",
             "port": "div"
@@ -1168,6 +1241,9 @@
             }
           ]
         }
+      },
+      "state": {
+        "wave": {}
       }
     }
   }

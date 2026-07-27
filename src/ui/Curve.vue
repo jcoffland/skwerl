@@ -15,6 +15,7 @@ export default {
 
   props: {
     compID: {type: String},
+    port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
@@ -97,7 +98,7 @@ export default {
     setData(key, value) {
       const prev = this.comp.data?.[key]
       if (prev === value) return
-      this.$root.command('edit', {id: this.compID, desc: key,
+      this.$root.command('edit', {id: this.compID, port: this.port, desc: key,
         patch:   [['set', ['data', key], value]],
         inverse: [['set', ['data', key], prev]]})
     },
@@ -109,14 +110,15 @@ export default {
       const patch = [['set', ['data', 'points'], pts]]
       const inv   = [['set', ['data', 'points'], prev]]
       this.$root.command('edit',
-        {id: this.compID, patch, inverse: inv, desc: 'edit curve'})
+        {id: this.compID, port: this.port, patch, inverse: inv,
+          desc: 'edit curve'})
     },
 
 
     // Live, worker-only shape while dragging (no undo entry)
     onPreview(pts) {
       this.$root.engine?.previewEdit(this.compID,
-        [['set', ['data', 'points'], pts]])
+        [['set', ['data', 'points'], pts]], this.port)
     },
 
 

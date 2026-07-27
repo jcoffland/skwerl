@@ -29,11 +29,9 @@ export default {
     exists()   {return this.slots.includes(this.name.trim())},
 
 
-    // A new library can't shadow a read-only one from here -- that's what
-    // opening the library file does.
+    // A new library can't take the name of a loaded one (pick it from the list)
     taken() {
-      return this.creating && !!this.target && libraries.has(this.target) &&
-        !this.libs.some(l => l.name == this.target)
+      return this.creating && !!this.target && libraries.has(this.target)
     },
 
 
@@ -105,7 +103,7 @@ Dialog.save-lib-dialog(ref="dialog", icon="save", title="Save to Library")
     label Name
     input(type="text", v-model="name", spellcheck="false")
 
-  .lib-warning(v-if="taken") “{{target}}” is a built-in library
+  .lib-warning(v-if="taken") “{{target}}” is already loaded
   .lib-warning(v-else-if="exists") Replaces the existing “{{name.trim()}}”
 
   template(#footer)

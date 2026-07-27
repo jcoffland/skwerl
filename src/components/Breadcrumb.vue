@@ -4,7 +4,7 @@ export default {
   props: {
     stack:   {type: Array,   default: () => []},   // [{id, name}]
     uiEdit:  {type: Boolean, default: false},
-    libEdit: {type: Object,  default: null},       // {lib, name, readOnly, dirty}
+    libEdit: {type: Object,  default: null},       // {lib, name, dirty}
   },
 
 
@@ -39,9 +39,8 @@ export default {
     @click="$emit('toggle-ui-edit')") Edit UI
 
   template(v-if="libEdit")
-    .lib-btn.save(v-if="!libEdit.readOnly", @click="$emit('save-lib')") Save
-    .lib-btn(@click="$emit('discard-lib')")
-      | {{libEdit.readOnly ? 'Close' : 'Discard'}}
+    .lib-btn.save(@click="$emit('save-lib')") Save
+    .lib-btn(@click="$emit('discard-lib')") Discard
 </template>
 
 

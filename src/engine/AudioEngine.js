@@ -208,7 +208,7 @@ export default class AudioEngine {
 
 
   previewNote(id, note)       {this.post('comp-note', {id, note})}
-  previewEdit(id, patch)      {this.post('comp-edit', {id, patch})}
+  previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}

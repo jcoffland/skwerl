@@ -69,15 +69,11 @@ export default {
       const t = this.target
       if (!t) return []
 
-      if (t.ref) {
-        const items = [{name: 'edit', label: 'Edit'}]
-        if (!this.readOnly(t.ref.lib))
-          items.push({name: 'delete', label: 'Delete'})
-        return items
-      }
+      if (t.ref)
+        return [{name: 'edit', label: 'Edit'}, {name: 'delete', label: 'Delete'}]
 
       const items = [{name: 'save-lib', label: 'Save Library…'}]
-      if (!t.readOnly) items.push({name: 'remove-lib', label: 'Remove Library'})
+      if (!t.builtin) items.push({name: 'remove-lib', label: 'Remove Library'})
       return items
     },
 
@@ -91,11 +87,6 @@ export default {
   methods: {
     isSelected(comp) {
       return this.sel?.lib == comp.ref.lib && this.sel?.name == comp.ref.name
-    },
-
-
-    readOnly(lib) {
-      return !!this.$root.libList.find(l => l.name == lib)?.readOnly
     },
 
 
@@ -261,7 +252,7 @@ export default {
         @contextmenu.prevent.stop="openMenu($event, lib)")
         span.lt-arrow {{closed[lib.name] ? '▸' : '▾'}}
         span {{lib.name}}
-        span.lt-tag(v-if="lib.readOnly") built-in
+        span.lt-tag(v-if="lib.builtin") built-in
 
       template(v-if="!closed[lib.name]")
         .lt-empty(v-if="!lib.cats.length") No components

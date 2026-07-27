@@ -20,6 +20,7 @@ export default {
 
   props: {
     compID: {type: String},
+    port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
@@ -107,7 +108,7 @@ export default {
       const token = ++this.token
       this.busy   = true
 
-      if (await audition(this.compID, file.path, this.$root.engine) &&
+      if (await audition(this.compID, this.port, file.path, this.$root.engine) &&
           token == this.token) this.auditioning = true
 
       if (token == this.token) this.busy = false
@@ -153,7 +154,8 @@ export default {
       }
 
       this.$root.command('edit',
-        {id: this.compID, patch, inverse, desc: 'load wavetable'})
+        {id: this.compID, port: this.port, patch, inverse,
+          desc: 'load wavetable'})
     },
 
 

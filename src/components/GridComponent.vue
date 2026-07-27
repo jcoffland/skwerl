@@ -8,11 +8,15 @@ import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
+import {uiCell}         from '../engine/Compound.js'
 
 
 export default {
   name:   'GridComponent',
-  inject: {portMap: {default: null}},
+  inject: {
+    portMap: {default: null},
+    onFace:  {default: false},   // this is the face being edited (FaceEditor)
+  },
 
 
   components: {
@@ -91,12 +95,7 @@ export default {
     },
 
 
-    uiBlock() {
-      return {
-        w: (this.dims.w - 28) / this.comp.width,
-        h: (this.dims.h - 23) / this.comp.height
-      }
-    },
+    uiBlock() {return uiCell(this.comp, this.gridSize)},
 
 
     modulation() {
@@ -126,7 +125,12 @@ export default {
     },
 
 
-    canResize() {return this.comp.resize != undefined},
+    // A compound's size is part of its face, so it's resized where the face is
+    // edited -- not from the grid, where a library instance can't own a size.
+    canResize() {
+      return this.comp.resize != undefined &&
+        (this.comp.type != 'compound' || this.onFace)
+    },
 
 
     startResize(e) {

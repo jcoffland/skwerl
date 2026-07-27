@@ -142,10 +142,25 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
-  onEdit(id, patch, inverse, desc) {
-    Patch.apply(this._resolveComp(id), patch)
+  // An edit naming an element of a linked compound belongs to that element's
+  // own config: the UI holds the interface, not the leaf behind it.
+  _editTarget(id, port) {
+    const comp = this._resolveComp(id)
+    if (port == undefined || comp.type != 'compound') return comp
+
+    // The element's data bag exists as soon as something writes to it: the
+    // worker hoists one, but an edit must not fail if it hasn't yet
+    const el = ((comp.state ??= {})[port] ??= {})
+    el.data ??= {}
+
+    return el
+  }
+
+
+  onEdit({id, port, patch, inverse, desc}) {
+    Patch.apply(this._editTarget(id, port), patch)
     desc = desc || `edit ${id}`
-    this._push('edit', {id, patch: inverse, inverse: patch, desc}, desc)
+    this._push('edit', {id, port, patch: inverse, inverse: patch, desc}, desc)
   }
 
 

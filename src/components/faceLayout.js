@@ -12,6 +12,20 @@ export const inFace = (b, face) =>
   0 < b.l + b.w && b.l < face.w && 0 < b.t + b.h && b.t < face.h
 
 
+// Grid units -> px for one element, preserving what it resolves to: the anchors
+// it sets stay the ones it sets, and w/h default to one cell, like UIView.  px
+// is the unit the editor works in, so a face converts on its first edit.
+export function pxGeometry(el, cell) {
+  const px = {units: 'px', w: (el.w ?? 1) * cell.w, h: (el.h ?? 1) * cell.h}
+
+  for (const k of ['l', 'r']) if (el[k] != null) px[k] = el[k] * cell.w
+  for (const k of ['t', 'b']) if (el[k] != null) px[k] = el[k] * cell.h
+  for (const k in px) if (k != 'units') px[k] = Math.round(px[k])
+
+  return px
+}
+
+
 // Align to the outermost edge of the selection (or its center line).  Against
 // the face the selection moves as one block, keeping its internal layout.
 export function alignBoxes(boxes, edge, face) {

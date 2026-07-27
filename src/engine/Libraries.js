@@ -1,6 +1,7 @@
 // Component libraries: named collections of compound components that projects
 // reference instead of copying, so editing a library reaches every project
-// using it.  The default library ships in public/ and is read-only.
+// using it.  The default library ships in public/; it can be edited like any
+// other, but the shipped file is re-fetched on load and replaces it.
 //
 // A referenced ("linked") instance is a black box: the project and the UI hold
 // only its face -- ref, geometry, name and its own port values.  expandRefs()
@@ -12,8 +13,9 @@ const clean = o =>
   JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
 
 
-// Instance-owned config keys; everything else comes from the library entry.
-export const INSTANCE_KEYS = ['x', 'y', 'width', 'height', 'disabled', 'name']
+// Instance-owned config keys; everything else comes from the library entry --
+// its face size included, so every instance of an entry looks the same.
+export const INSTANCE_KEYS = ['x', 'y', 'disabled', 'name']
 
 
 const STORE_KEY = 'libraries'
@@ -54,11 +56,11 @@ class Libraries {
   }
 
 
-  add(lib, readOnly = false) {
-    if (readOnly) this.builtins[lib.library] = JSON.stringify(lib)
+  add(lib, builtin = false) {
+    if (builtin) this.builtins[lib.library] = JSON.stringify(lib)
 
     this.libs[lib.library] = {
-      name: lib.library, readOnly, components: lib.components || {},
+      name: lib.library, builtin, components: lib.components || {},
     }
   }
 
@@ -69,7 +71,7 @@ class Libraries {
 
   list() {
     return Object.values(this.libs)
-      .map(l => ({name: l.name, readOnly: l.readOnly}))
+      .map(l => ({name: l.name, builtin: l.builtin}))
       .sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -106,8 +108,6 @@ class Libraries {
   // Publish a compound into a library slot.  Instance state is stripped; the
   // internals it carries -- with their current values -- become the defaults.
   publish(lib, name, config) {
-    if (this.libs[lib]?.readOnly) throw new Error(`Library "${lib}" is read-only`)
-
     const entry = clean(config)
     entry.name  = name
 
@@ -133,18 +133,22 @@ class Libraries {
   }
 
 
+  // A shipped library is never written back: it is re-fetched on every load, so
+  // an edit to one lasts for the session.  Keeping it out of storage is what
+  // makes the file itself the source of truth -- to keep a change, save the
+  // library and drop it back into public/.
   store() {
     const out = {}
 
     for (const lib of Object.values(this.libs))
-      if (!lib.readOnly) out[lib.name] = this.toJSON(lib.name)
+      if (!lib.builtin) out[lib.name] = this.toJSON(lib.name)
 
     localStorage.setItem(STORE_KEY, JSON.stringify(out))
   }
 
 
   // User libraries load after the shipped ones, so a same-named user library
-  // shadows the shipped one -- that's how the default library gets edited.
+  // shadows the shipped one.
   restore() {
     const data = localStorage.getItem(STORE_KEY)
     if (!data) return
@@ -170,50 +174,27 @@ const pushDown = (graph, ref, src) => {
 }
 
 
-// A leaf's own persistent data (a wavetable choice, a curve's points).
-// `graph` is structure, not state, and `_` keys are caches.
-const ownData = comp => {
+// An element's own persistent data (a wavetable choice, a curve's points).
+// `_` keys are caches and never travel.
+const ownData = data => {
   const out = {}
 
-  for (const [key, value] of Object.entries(comp?.data || {}))
-    if (key != 'graph' && key != 'history' && !key.startsWith('_'))
-      out[key] = value
+  for (const [key, value] of Object.entries(data || {}))
+    if (!key.startsWith('_')) out[key] = value
 
   return Object.keys(out).length ? out : null
 }
 
 
-// Walk an instance's internals against the library entry's and record what
-// differs.  A linked instance has to carry everything the interface can
-// change, and face input values alone don't cover it: a control mapped to the
-// face without an external name (a select or button proxy) has nowhere else to
-// live, and neither does component data.  Keyed by leaf path so nesting works.
-function innerState(graph, base, path = '', out = {}) {
-  for (const [id, comp] of Object.entries(graph?.components || {})) {
-    const key   = path ? `${path}/${id}` : id
-    const ref   = base?.components?.[id]
-    const state = {}
-    const vals  = {}
+// Element data goes inward the way a value does: to the endpoint the element
+// maps to.  A nested compound takes it on its own element, and its expansion
+// carries it deeper.
+const pushData = (graph, ref, data) => {
+  const inner = graph?.components?.[ref.id]
+  if (!inner || !data) return
 
-    for (const [port, cfg] of Object.entries(comp.inputs || {})) {
-      const v = {}
-      if (cfg.value != undefined && cfg.value !== ref?.inputs?.[port]?.value)
-        v.value = cfg.value
-      if (cfg.midi != undefined) v.midi = cfg.midi
-      if (Object.keys(v).length) vals[port] = v
-    }
-
-    if (Object.keys(vals).length) state.inputs = vals
-
-    const data = ownData(comp)
-    if (data && JSON.stringify(data) != JSON.stringify(ownData(ref)))
-      state.data = data
-
-    if (Object.keys(state).length) out[key] = state
-    innerState(comp.data?.graph, ref?.data?.graph, key, out)
-  }
-
-  return out
+  if (inner.type == 'compound') ((inner.state ??= {})[ref.port] ??= {}).data = data
+  else inner.data = {...inner.data, ...data}
 }
 
 
@@ -251,7 +232,7 @@ export function expandRefs(config) {
     if (!entry) return false
 
     const face  = config.inputs || {}
-    const state = config.inner
+    const state = config.state  || {}
     const full  = clean(entry)
     full.ref    = config.ref
 
@@ -262,10 +243,12 @@ export function expandRefs(config) {
       if (ui.refs)
         for (const [name, ref] of Object.entries(ui.refs))
           pushDown(full.data?.graph, ref, face[name])
+      else if (ui.state && ui.ref)
+        pushData(full.data?.graph, ui.ref, state[ui.state]?.data)
       else if (ui.ref) pushDown(full.data?.graph, ui.ref, face[ui.input])
 
-    // After the face values: this is the more complete record of the two
-    applyInner(full.data?.graph, state)
+    // Projects written before element data lived on the face
+    applyInner(full.data?.graph, config.inner)
 
     for (const key of Object.keys(config)) delete config[key]
     Object.assign(config, full)
@@ -279,10 +262,9 @@ export function expandRefs(config) {
 
 
 // Shrink a linked compound back to what the project stores: its reference plus
-// the instance's own state.  Face specs and internals come from the library,
-// but everything the interface can change has to survive -- face port values
-// in `inputs`, and anything else the instance holds in `inner`, diffed against
-// the library entry so untouched settings still follow a library update.
+// the instance's own state.  Everything the library defines -- the face, its
+// size, the internals -- comes from the entry; what the interface can change
+// is per element: a port's value in `inputs`, an element's data in `state`.
 export function refConfig(config) {
   const out = {type: config.type, ref: config.ref}
 
@@ -299,9 +281,15 @@ export function refConfig(config) {
 
   if (Object.keys(inputs).length) out.inputs = inputs
 
-  const inner = innerState(config.data?.graph,
-    libraries.get(config.ref)?.data?.graph)
-  if (Object.keys(inner).length) out.inner = inner
+  // Element data (a wavetable choice, a curve's points) belongs to the element
+  // it was set on, exactly like a port's value belongs to its port
+  const state = {}
+  for (const [name, cfg] of Object.entries(config.state || {})) {
+    const data = ownData(cfg?.data)
+    if (data) state[name] = {data}
+  }
+
+  if (Object.keys(state).length) out.state = state
 
   return out
 }

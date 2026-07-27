@@ -34,7 +34,7 @@ export default class ComponentGraph {
   onAddConnection(con) {}
   onDelConnection(oldCon) {}
   onSetValue(id, port, key, newVal, oldVal) {}
-  onEdit(id, patch, inverse, desc) {}
+  onEdit(data) {}
 
 
   // Look up a component config by id.  Flat by default (the worker stores
@@ -178,10 +178,9 @@ export default class ComponentGraph {
   // Base does not apply the patch; each subclass applies it once to the
   // config it owns (see onEdit) since patch ops are not idempotent.
   applyEdit(data) {
-    const {id, patch, inverse} = data
-    if (!this._resolveComp(id)) throw `Component ${id} not found`
+    if (!this._resolveComp(data.id)) throw `Component ${data.id} not found`
 
-    this.onEdit(id, patch, inverse, data.desc)
+    this.onEdit(data)
     this.onCommand('edit', data)
   }
 

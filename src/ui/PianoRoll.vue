@@ -39,6 +39,7 @@ export default {
 
   props: {
     compID: {type: String},
+    port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
     config: {type: Object, default: {}},    // state.playhead port
     ui:     {type: Object, default: {}},
@@ -177,7 +178,8 @@ export default {
 
 
     edit(patch, inverse, desc) {
-      this.$root.command('edit', {id: this.compID, patch, inverse, desc})
+      this.$root.command('edit',
+        {id: this.compID, port: this.port, patch, inverse, desc})
     },
 
 
@@ -562,7 +564,7 @@ export default {
       const patch = []
       for (const i of this.selected)
         patch.push(['set', [...path, i, 'dur'], this.resizeDur(notes[i], d)])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
     },
 
 
@@ -573,7 +575,7 @@ export default {
       const patch = []
       for (const i of this.selected)
         patch.push(['set', [...path, i, 'dur'], notes[i].dur])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
     },
 
 
@@ -762,7 +764,7 @@ export default {
       const d     = this.drag
       const path  = this.notesPath
       const patch = d.targets.map(i => ['set', [...path, i, this.lane], d.val])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
     },
 
 
@@ -773,7 +775,7 @@ export default {
       const notes = this.pattern.notes
       const patch = d.targets.map(
         i => ['set', [...path, i, this.lane], this.noteField(notes[i])])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch)
+      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
     },
 
 

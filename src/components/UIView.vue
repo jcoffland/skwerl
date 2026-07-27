@@ -117,13 +117,20 @@ export default {
     resolvedComp() {
       if (this.isProxy)
         return this.comp.data?.graph?.components?.[this.ui.ref.id] ?? this.comp
+      // On a linked compound the element itself stands in for the component it
+      // maps to: the worker hoists that leaf's spec and data onto the face, so
+      // a control reading `comp.data` gets the element's own.
+      if (this.ui.ref && this.ui.state) return this.config ?? this.comp
       return this.comp
     },
 
 
+    // The element's external name -- what the UI calls it when it tells the
+    // engine something changed.  An element the compound never named falls back
+    // to the endpoint it refs, so the message is still addressed to something.
     port() {
       if (this.isProxy) return this.ui.ref.port
-      return this.ui.state ?? this.ui.input ?? this.ui.output
+      return this.ui.state ?? this.ui.input ?? this.ui.output ?? this.ui.ref?.port
     },
 
 
@@ -144,7 +151,8 @@ export default {
       // Linked compound: the hoisted face config, by external name
       if (this.ui.ref)
         return this.comp.inputs?.[this.ui.input] ??
-          this.comp.outputs?.[this.ui.output] ?? this.ui._cfg ?? {}
+          this.comp.outputs?.[this.ui.output] ??
+          this.comp.state?.[this.ui.state] ?? {}
       if (this.ui.state)  return this.comp.state[this.port]
       if (this.ui.input)  return this.comp.inputs[this.port]
       if (this.ui.output) return this.comp.outputs[this.port]

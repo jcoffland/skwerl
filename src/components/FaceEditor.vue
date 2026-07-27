@@ -2,13 +2,17 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
-import {faceElement, GRID_SIZE} from '../engine/Compound.js'
-import {alignBoxes, distributeBoxes, inFace} from './faceLayout.js'
+import {faceElement, uiCell, GRID_SIZE} from '../engine/Compound.js'
+import {alignBoxes, distributeBoxes, inFace, pxGeometry} from './faceLayout.js'
 
 
 const NUDGE = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 }
+
+
+// A face element's geometry: the two anchors per axis plus its size
+const GEOM = ['l', 'r', 't', 'b', 'w', 'h']
 
 
 // Align / distribute buttons, in toolbar order
@@ -253,10 +257,40 @@ export default {
     // An element's full canonical geometry: px l/t/w/h, both other anchors
     // cleared so they can't derive a conflicting size.
     geomOps(index, next, prev, patch, inverse) {
-      for (const k of ['units', 'l', 'r', 't', 'b', 'w', 'h']) {
+      for (const k of ['units', ...GEOM]) {
         patch.push(['set', ['ui', index, k], next[k]])
         inverse.push(['set', ['ui', index, k], prev[k]])
       }
+    },
+
+
+    // px is the unit the face is edited in: the first geometry edit converts
+    // the whole face out of grid units, so the drags, the align tools and the
+    // inspector can't disagree about what a number means.  The conversion is
+    // value-preserving -- nothing moves -- and rides along in the edit that
+    // triggered it, as one undo step.  `dims` is the face size to convert
+    // against; a resize passes the size it started from, so the elements keep
+    // the layout they had instead of scaling with the face.
+    pxOps(patch, inverse, dims = this.compound) {
+      const cell = uiCell(dims, this.FACE_GRID)
+
+      for (const [i, el] of (this.compound?.ui || []).entries()) {
+        if (el.units == 'px') continue
+        const px = pxGeometry(el, cell)
+        this.geomOps(i, {...el, ...px}, el, patch, inverse)
+        Object.assign(el, px)
+      }
+    },
+
+
+    // Emit a geometry edit with that conversion in front of it.  Callers build
+    // their ops first, off the unconverted values, and the conversion's inverse
+    // goes last, so undo lands back on the original units.
+    emitGeomEdit({patch, inverse, desc}, dims) {
+      const pre = [], preInv = []
+      this.pxOps(pre, preInv, dims)
+      this.$emit('edit',
+        {patch: [...pre, ...patch], inverse: [...inverse, ...preInv], desc})
     },
 
 
@@ -267,7 +301,7 @@ export default {
       for (const it of items)
         this.geomOps(it.index, this.compound.ui[it.index], it.orig, patch, inverse)
 
-      this.$emit('edit', {patch, inverse,
+      this.emitGeomEdit({patch, inverse,
         desc: items.length > 1 ? 'move elements' : 'move element'})
     },
 
@@ -292,7 +326,7 @@ export default {
         this.geomOps(index, next, this.compound.ui[index], patch, inverse)
       }
 
-      this.$emit('edit', {patch, inverse, desc})
+      this.emitGeomEdit({patch, inverse, desc})
     },
 
 
@@ -400,8 +434,14 @@ export default {
         }
       }
 
-      if (patch.length) this.$emit('edit', {patch, inverse,
-        desc: this.multi ? 'set element props' : 'set props'})
+      if (!patch.length) return
+      const edit = {patch, inverse,
+        desc: this.multi ? 'set element props' : 'set props'}
+
+      // A geometry value typed into the inspector is px, like the rest of the
+      // editor, so the face converts with it (see pxOps)
+      if (GEOM.some(k => k in props)) this.emitGeomEdit(edit)
+      else this.$emit('edit', edit)
     },
 
 
@@ -518,12 +558,15 @@ export default {
     },
 
 
-    // Resize the compound's own face (its grid width/height) via its grip
+    // Resize the compound's own face (its grid width/height) via its grip.  The
+    // face converts to px up front, against the size it starts from, so the
+    // elements hold their place through the drag instead of scaling with it.
     onFaceResize() {
       const el = this.$el.querySelector('.sp-face .grid-component')
       if (!el || !this.compound) return
-      this._fr = {rect: el.getBoundingClientRect(),
+      this._fr = {rect: el.getBoundingClientRect(), pre: [], preInv: [],
         w0: this.compound.width, h0: this.compound.height}
+      this.pxOps(this._fr.pre, this._fr.preInv)
       document.addEventListener('pointermove', this.onFaceResizeMove)
       document.addEventListener('pointerup',   this.onFaceResizeUp)
     },
@@ -538,10 +581,18 @@ export default {
       this._fr = null
       document.removeEventListener('pointermove', this.onFaceResizeMove)
       document.removeEventListener('pointerup',   this.onFaceResizeUp)
-      if (fr) this.$emit('edit', {
-        patch:   [['set', ['width'], this.compound.width],
-          ['set', ['height'], this.compound.height]],
-        inverse: [['set', ['width'], fr.w0], ['set', ['height'], fr.h0]],
+      if (!fr) return
+
+      const {width, height} = this.compound
+      // The conversion has already been applied locally, so it must be sent
+      // even when the grip was only clicked
+      if (!fr.pre.length && width == fr.w0 && height == fr.h0) return
+
+      this.$emit('edit', {
+        patch:   [...fr.pre, ['set', ['width'], width],
+          ['set', ['height'], height]],
+        inverse: [['set', ['width'], fr.w0], ['set', ['height'], fr.h0],
+          ...fr.preInv],
         desc: 'resize face'})
     },
   },

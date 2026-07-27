@@ -15,6 +15,15 @@ export const GRID_CENTER = {x: GRID_CELLS.x / 2, y: GRID_CELLS.y / 2}
 export const GRID_SIZE = 85
 
 
+// Pixels per grid cell inside a component's UI box: its grid footprint less the
+// chrome (header and padding).  Face elements in grid units are laid out
+// against this, so converting them to px uses the same numbers.
+export const uiCell = (comp, gridSize = GRID_SIZE) => ({
+  w: (comp.width  * gridSize - 28) / comp.width,
+  h: (comp.height * gridSize - 23) / comp.height,
+})
+
+
 // A compound is a classless component: its external face (inputs/outputs/ui)
 // and internal graph are all authored, not derived from a class.  It has no
 // DSP node -- the worker flattens it into path-keyed leaves (see AudioGraph).
@@ -361,7 +370,8 @@ export function normalizeCompound(config) {
   const ui = config.ui || []
   config.inputs  = config.inputs  || {}
   config.outputs = config.outputs || {}
-  const taken = {...config.inputs, ...config.outputs}
+  config.state   = config.state   || {}
+  const taken = {...config.inputs, ...config.outputs, ...config.state}
 
   // Inner (id/port) endpoints already exposed as an external port/bound proxy
   const mapped = new Set()
@@ -371,19 +381,53 @@ export function normalizeCompound(config) {
       for (const r of Object.values(el.refs)) mapped.add(r.id + '/' + r.port)
   }
 
+  // A view dragged onto a face before face elements had names came away with a
+  // ref that has no port, so there is nothing to address it by.  Point it at
+  // what it must have meant: the referenced component's only element of that
+  // kind.  Ambiguous ones are left alone -- re-drag them.
   for (const el of ui) {
-    if (!el.ref || el.ui == 'port' || el.ui == 'group') continue
-    if (el.input || el.output) continue
+    if (!el.ref || el.ref.port) continue
+
+    const inner = config.data?.graph?.components?.[el.ref.id]
+    const named = (inner?.ui || [])
+      .map(u => u.ui == el.ui && (u.state ?? u.input ?? u.output))
+      .filter(Boolean)
+
+    if (named.length == 1) el.ref.port = named[0]
+  }
+
+  // Naming those refs wrote an `undefined` entry and renamed them on every
+  // load, since the name itself came out undefined.  Drop what it left behind.
+  for (const el of ui)
+    if (el.state != undefined && !el.ref?.port) {
+      delete config.state[el.state]
+      delete el.state
+    }
+
+  for (const name of Object.keys(config.state))
+    if (/^undefined\d*$/.test(name)) delete config.state[name]
+
+  for (const el of ui) {
+    if (!el.ref?.port || el.ui == 'port' || el.ui == 'group') continue
+    if (el.input || el.output || el.state) continue
     const key = el.ref.id + '/' + el.ref.port
     if (mapped.has(key)) continue
 
-    const type = innerInputType(config, el.ref.id, el.ref.port)
-    if (!type) continue   // not an input (state view / unknown)
-
     const name = dedup(el.ref.port, taken)
     taken[name] = true
-    config.inputs[name] = {type}
-    el.input = name
     mapped.add(key)
+
+    // Every face element is addressable by an external name: that name is how
+    // the UI refers to it, and the compound's port map is what turns it back
+    // into an internal endpoint.  A visualization gets a state name; a control
+    // over an inner input also becomes a wireable external input.
+    const type = innerInputType(config, el.ref.id, el.ref.port)
+    if (type) {
+      config.inputs[name] = {type}
+      el.input = name
+    } else {
+      config.state[name] = {}
+      el.state = name
+    }
   }
 }
