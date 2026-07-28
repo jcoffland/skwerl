@@ -206,8 +206,22 @@ export default {
     onDragEnd()        {this.cancelAction()},
 
 
-    onDragOver(e) {
+    // A drop target must cancel dragenter as well as dragover, and name the
+    // effect: the drag preview sits under the cursor, so every move re-enters
+    // the drag on a child element.  Leave one of those uncancelled and the
+    // browser drops the accept state -- no `drop` fires, and the component is
+    // silently lost.
+    acceptDrag(e) {
       e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+    },
+
+
+    onDragEnter(e) {this.acceptDrag(e)},
+
+
+    onDragOver(e) {
+      this.acceptDrag(e)
       if (!this.action) this.startAction(new DragGridAction(this, true), e)
       if (this.actionType == 'drag') this.action.onMove(e)
     },
@@ -324,7 +338,7 @@ export default {
     .grid-canvas(ref="canvas", :style="canvasStyle",
       @pointerdown="onPointerDown", @pointermove="onPointerMove",
       @pointerup="onPointerUp", @pointercancel="onPointerCancel",
-      @dragover="onDragOver", @drop="onDrop")
+      @dragenter="onDragEnter", @dragover="onDragOver", @drop="onDrop")
       svg.grid-lines(:viewBox="`0 0 ${width} ${height}`",
         :style="{width: `${width}px`, height: `${height}px`}")
         defs

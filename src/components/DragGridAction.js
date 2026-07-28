@@ -103,6 +103,10 @@ export default class DragGridAction extends GridAction {
     const comps = this.components
     if (!Object.keys(comps).length) return
 
+    // Place at the release point: `dragover` fires ~once a frame, so a fast
+    // drag leaves the last one cells behind, on a cell that may be occupied
+    this.onMove(e)
+
     for (let [id, comp] of Object.entries(comps))
       if (!grid.canPlaceComponent(comp, id))
         return grid.message('Cannot place component')
