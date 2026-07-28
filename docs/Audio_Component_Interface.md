@@ -23,6 +23,8 @@ The `ctx` object contains the following:
      - `signal`: `[voices][128]`
      - `scalar`: `[voices]` one value per block
      - `enum`: One string per block
+   - `port: false` on an input: value-only, set on the face and never wired, so
+     it gets no port of its own.
 
  - `constructor(ctx)`: Initialize state.  All allocations should be done here.
  - `reset()`: A function which resets the component state.
@@ -174,8 +176,6 @@ it instead carries a `ref: {id, port}` naming the internal endpoint it stands fo
 
  - **Port** (`ui: 'port'`): an external port.  `input`/`output` is its external
    name, `ref` the inner endpoint it forwards to.
- - **Group** (`ui: 'group'`): one bundled port, e.g. a note bus.  `ports` lists
-   the member names, `refs` maps each to its inner endpoint.
  - **Proxy** (any control or visualization): a second view of an inner
    component's control -- both views drive the same input.  A proxy on an inner
    *input* also takes an external `input` name, so it is wireable like a control

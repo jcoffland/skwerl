@@ -11,10 +11,7 @@ export default class MIDIOut {
         freq: {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [
-        {ui: 'icon', name: 'midi'},
-        {ui: 'group', input: 'note', ports: ['gate', 'freq', 'vel']},
-      ],
+      ui: [{ui: 'icon', name: 'midi'}],
     }
   }
 

@@ -97,8 +97,8 @@ export default {
     baseW() {return (this.compound?.width  || 2) * this.FACE_GRID},
     baseH() {return (this.compound?.height || 2) * this.FACE_GRID},
 
-    isPort()   {return this.selEl?.ui == 'port' || this.selEl?.ui == 'group'},
-    // Read output first, matching `out` below, so a port/group's direction and
+    isPort()   {return this.selEl?.ui == 'port'},
+    // Read output first, matching `out` below, so a port's direction and
     // displayed name never disagree.
     portName() {const e = this.selEl; return e ? (e.output ?? e.input ?? '') : ''},
     compoundName() {return this.compound?.name ?? ''},
@@ -450,7 +450,7 @@ export default {
       if (!this.isPort) return
       this.resetKey++            // re-sync the field whether it's accepted or not
       this.$emit('rename-port', {index: this.sel, out: !!this.selEl.output,
-        oldName: this.portName, newName, group: this.selEl.ui == 'group'})
+        oldName: this.portName, newName})
     },
 
 
@@ -463,10 +463,9 @@ export default {
     },
 
 
-    // Remove all selected face elements (and any external ports they declared:
-    // a port removes its own, a group its members).  ui entries are deleted
-    // high-index-first so earlier indices stay valid; inverse is built as the
-    // exact reverse so undo restores them.
+    // Remove all selected face elements, and the external port a port element
+    // declared.  ui entries are deleted high-index-first so earlier indices stay
+    // valid; inverse is built as the exact reverse so undo restores them.
     removeSelected() {
       const c = this.compound
       if (!c || !this.faceState.selected.size) return
@@ -477,14 +476,11 @@ export default {
       for (const index of [...this.faceState.selected].sort((a, b) => b - a)) {
         const el = c.ui[index]
         if (!el) continue
-        if (el.ui == 'port' || el.ui == 'group') {
-          const names = el.ui == 'group' ? (el.ports || []) : [el.output ?? el.input]
-          for (const name of names) {
-            // Members can live in either map; delete from wherever it actually is
-            const dir = c.outputs?.[name] != null ? 'outputs'
-              : c.inputs?.[name] != null ? 'inputs' : null
-            if (dir) add(['del', [dir, name]], ['set', [dir, name], clone(c[dir][name])])
-          }
+        if (el.ui == 'port') {
+          const name = el.output ?? el.input
+          const dir  = el.output ? 'outputs' : 'inputs'
+          if (c[dir]?.[name] != null)
+            add(['del', [dir, name]], ['set', [dir, name], clone(c[dir][name])])
         }
         add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
       }
@@ -493,15 +489,13 @@ export default {
     },
 
 
-    // Every inner (id, port) already exposed on the face (single refs + group
-    // member refs), so the same element can't be added twice -- adding a
-    // duplicate would share member ports, and deleting one would orphan both.
+    // Every inner (id, port) already exposed on the face, so the same element
+    // can't be added twice -- adding a duplicate would share its external port,
+    // and deleting one would orphan both.
     faceSources() {
       const set = new Set()
-      for (const u of this.compound?.ui || []) {
+      for (const u of this.compound?.ui || [])
         if (u.ref) set.add(`${u.ref.id}.${u.ref.port}`)
-        if (u.refs) for (const r of Object.values(u.refs)) set.add(`${r.id}.${r.port}`)
-      }
       return set
     },
 
@@ -514,10 +508,7 @@ export default {
       if (!raw || !this.compound || !compUI) return
       const el = JSON.parse(raw)
 
-      const have = this.faceSources()
-      const srcs = el.kind == 'group'
-        ? (el.ui.ports || []).map(m => `${el.id}.${m}`) : [`${el.id}.${el.port}`]
-      if (srcs.some(s => have.has(s)))
+      if (this.faceSources().has(`${el.id}.${el.port}`))
         return this.$emit('msg', 'That element is already on the face')
 
       const cr = compUI.getBoundingClientRect()

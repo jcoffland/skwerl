@@ -17,11 +17,7 @@ export default class NoteGate {
         match: {type: 'scalar', default: 60, min: 0, max: 127, step: 1},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-      ui: [
-        {ui: 'group', input: 'note',  ports: NOTE},
-        {ui: 'group', output: 'note', ports: NOTE},
-        {ui: 'number', input: 'match', format: 'note', align: 'center'},
-      ],
+      ui: [{ui: 'number', input: 'match', format: 'note', align: 'center'}],
     }
   }
 

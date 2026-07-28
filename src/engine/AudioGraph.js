@@ -71,9 +71,6 @@ class AudioGraph extends ComponentGraph {
         if (ui.input) pm.in[ui.input] = ui.ref
         else if (ui.output) pm.out[ui.output] = ui.ref
         else if (ui.state) pm.state[ui.state] = ui.ref
-      } else if (ui.ui == 'group' && ui.refs) {   // bundled ports: per-member refs
-        const dir = ui.output ? pm.out : pm.in
-        for (const [member, ref] of Object.entries(ui.refs)) dir[member] = ref
       }
     }
     return pm
@@ -156,14 +153,6 @@ class AudioGraph extends ComponentGraph {
     }
 
     for (const ui of config.ui || []) {
-      if (ui.refs) {
-        for (const [name, ref] of Object.entries(ui.refs)) {
-          const cfg = leafConfig(ref, !!ui.output)
-          if (cfg) (ui.output ? config.outputs : config.inputs)[name] = cfg
-        }
-        continue
-      }
-
       if (!ui.ref) continue
 
       // A visualization element stands in for its leaf: the face carries the

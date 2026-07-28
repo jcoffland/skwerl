@@ -61,7 +61,6 @@ export default {
     return {
       uis: {
         port:       'Port',
-        group:      'Port',
         sigplot:    'SignalPlot',
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
@@ -186,8 +185,7 @@ export default {
     onDragStart(e) {
       if (!this.isAddSrc) return
       const payload = {id: this.id, port: this.port,
-        kind: this.ui.ui == 'group' ? 'group'
-          : this.ui.ui == 'port' ? 'port' : 'control',
+        kind: this.ui.ui == 'port' ? 'port' : 'control',
         out:  this.isOut, type: this.config?.type,
         w:    this.dims.w, h: this.dims.h, ui: this.ui}
       e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))

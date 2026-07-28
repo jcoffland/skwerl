@@ -16,7 +16,7 @@ export const isProxy = (comp, ui) =>
   !!ui.ref && ui.ui != 'port' && hasInner(comp)
 
 
-export const isPortEl = ui => ui.ui == 'port' || ui.ui == 'group'
+export const isPortEl = ui => ui.ui == 'port'
 
 
 // Address the worker by full path, so a control inside a compound targets the
@@ -40,8 +40,6 @@ export const elPortName = (comp, ui) =>
 
 
 export const elConfig = (comp, ui) => {
-  if (ui.ui == 'group') return {type: 'signal', color: ui.color}
-
   if (isProxy(comp, ui)) {
     const inner = elComp(comp, ui)
     const p     = ui.ref.port

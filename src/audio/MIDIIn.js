@@ -10,10 +10,7 @@ export default class MIDIIn {
         freq: {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [
-        {ui: 'icon', name: 'midi'},
-        {ui: 'group', output: 'note', ports: ['gate', 'freq', 'vel']},
-      ],
+      ui: [{ui: 'icon', name: 'midi'}],
     }
   }
 

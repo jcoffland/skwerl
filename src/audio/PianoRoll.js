@@ -54,10 +54,7 @@ export default class PianoRoll {
         channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
       },
 
-      ui: [
-        {ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0},
-        {ui: 'group', output: 'note', ports: NOTE},
-      ],
+      ui: [{ui: 'pianoroll', state: 'playhead', l: 0, t: 0, r: 0, b: 0}],
 
       // The data settings above, for the inspector's generic control list
       controls: [

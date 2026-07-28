@@ -520,20 +520,12 @@ export default {
     // Rename a compound's external port: re-key it in inputs/outputs and update
     // its face ui entry (one self-edit).  External wires reference the old name,
     // so warn if the port is wired -- they aren't auto-rewired yet.
-    renamePort({index, out, oldName, newName, group}) {
+    renamePort({index, out, oldName, newName}) {
       const c = this.activeCompound
       newName = String(newName ?? '').trim()
       const dir = out ? 'outputs' : 'inputs'
       const key = out ? 'output' : 'input'
       if (!c || !newName || newName == oldName) return
-
-      // A group's name is just its ui label (members are the real ports)
-      if (group) return this.editActiveCompound({
-        patch:   [['set', ['ui', index, key], newName]],
-        inverse: [['set', ['ui', index, key], oldName]],
-        desc: 'rename port',
-      })
-
       if (c[dir][newName]) return this.message(`Port "${newName}" already in use`)
 
       const cfg = JSON.parse(JSON.stringify(c[dir][oldName]))

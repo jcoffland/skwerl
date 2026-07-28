@@ -117,19 +117,9 @@ export function buildCompound(graph, ids) {
   compound.y = minY
   compound.data.graph = {components: inner, connections: internal}
 
-  // External ports for the boundary connections.  A crossing connection whose
-  // inner port belongs to a group becomes one bundled external port (a group ui
-  // entry with per-member refs) instead of splitting into separate ports.
+  // External ports for the boundary connections
   const boundary = []
-  const groups   = new Map()   // `${innerId}:${groupName}:${out}` -> group ui entry
   let idx = 0
-
-  const innerGroup = (id, port, out) => {
-    for (const ui of comps[id].ui || [])
-      if (ui.ui == 'group' && (out ? ui.output : ui.input) && ui.ports?.includes(port))
-        return ui
-    return null
-  }
 
   // Plain px placement (like a grid component): inputs down the left edge,
   // outputs down the right edge; the user drags them where they want.
@@ -141,22 +131,8 @@ export function buildCompound(graph, ids) {
     const name = dedup(innerPort, compound[dir])
     compound[dir][name] = {type: comps[innerId][dir][innerPort].type}
 
-    const g = innerGroup(innerId, innerPort, out)
-    if (g) {
-      const key = `${innerId}:${g.input ?? g.output}:${out}`
-      let entry = groups.get(key)
-      if (!entry) {
-        entry = {ui: 'group', [out ? 'output' : 'input']:
-            dedup(g.input ?? g.output, out ? compound.outputs : compound.inputs),
-          ports: [], refs: {}, color: g.color, ...place(out)}
-        groups.set(key, entry)
-        compound.ui.push(entry)
-      }
-      entry.ports.push(name)
-      entry.refs[name] = {id: innerId, port: innerPort}
-    } else
-      compound.ui.push({ui: 'port', [out ? 'output' : 'input']: name,
-        ref: {id: innerId, port: innerPort}, ...place(out)})
+    compound.ui.push({ui: 'port', [out ? 'output' : 'input']: name,
+      ref: {id: innerId, port: innerPort}, ...place(out)})
 
     return name
   }
@@ -179,37 +155,12 @@ export function buildCompound(graph, ids) {
 
 
 // Build an `edit` (patch/inverse) that adds a dragged internal UI element to a
-// compound's face.  `el` = {id (inner), port, kind:'port'|'group'|'control', ui,
-// out, type}; `pos` = {x, y} px in the face.  A port/group declares external
-// input/output(s) (auto-named from the inner port(s), deduped); a control is a
-// proxy that drives the inner input via its ref.
+// compound's face.  `el` = {id (inner), port, kind:'port'|'control', ui, out,
+// type}; `pos` = {x, y} px in the face.  A port declares an external
+// input/output (auto-named from the inner port, deduped); a control is a proxy
+// that drives the inner input via its ref.
 export function faceElement(compound, el, pos) {
   const n = (compound.ui || []).length
-
-  // A bundled port (e.g. a note: gate/freq/key/vel/pressure) becomes one group
-  // external port -- each member is its own compound input/output with a ref to
-  // the inner member, exactly like buildCompound's addPort.
-  if (el.kind == 'group') {
-    const dir   = el.out ? 'outputs' : 'inputs'
-    const inner = compound.data?.graph?.components?.[el.id] || {}
-    const taken = {...compound.inputs, ...compound.outputs}
-    const entry = {ui: 'group', [el.out ? 'output' : 'input']:
-        dedup(el.ui.input ?? el.ui.output ?? 'group', taken),
-      ports: [], refs: {}, color: el.ui.color, units: 'px', w: 8, h: 8,
-      l: pos.x, t: pos.y}
-    const patch   = [['ins', ['ui', n], entry]]
-    const inverse = [['del', ['ui', n]]]
-
-    for (const member of el.ui.ports || []) {
-      const name = dedup(member, taken)
-      taken[name] = true
-      entry.ports.push(name)
-      entry.refs[name] = {id: el.id, port: member}
-      patch.push(['set', [dir, name], {type: inner[dir]?.[member]?.type ?? 'signal'}])
-      inverse.unshift(['del', [dir, name]])
-    }
-    return {patch, inverse, desc: `add ${entry.input ?? entry.output}`}
-  }
 
   if (el.kind == 'port') {
     const dir = el.out ? 'outputs' : 'inputs'
@@ -338,7 +289,7 @@ function innerInputType(compound, id, port) {
 // Bring a compound config up to the current face model: every control proxy
 // that drives an inner INPUT and isn't already exposed becomes a wireable
 // external input (input:name + ref), exactly like a control on a normal
-// component.  Idempotent -- already-bound proxies, ports, groups, and non-input
+// component.  Idempotent -- already-bound proxies, ports, and non-input
 // proxies (e.g. sigplot state views) are left untouched.  Runs on load/add so
 // compounds built before this model gain modulatable controls.
 // Compounds built before GRID_CENTER laid their internals out from the origin,
@@ -375,11 +326,8 @@ export function normalizeCompound(config) {
 
   // Inner (id/port) endpoints already exposed as an external port/bound proxy
   const mapped = new Set()
-  for (const el of ui) {
+  for (const el of ui)
     if (el.ref && (el.input || el.output)) mapped.add(el.ref.id + '/' + el.ref.port)
-    else if (el.ui == 'group' && el.refs)
-      for (const r of Object.values(el.refs)) mapped.add(r.id + '/' + r.port)
-  }
 
   // A view dragged onto a face before face elements had names came away with a
   // ref that has no port, so there is nothing to address it by.  Point it at
@@ -408,7 +356,7 @@ export function normalizeCompound(config) {
     if (/^undefined\d*$/.test(name)) delete config.state[name]
 
   for (const el of ui) {
-    if (!el.ref?.port || el.ui == 'port' || el.ui == 'group') continue
+    if (!el.ref?.port || el.ui == 'port') continue
     if (el.input || el.output || el.state) continue
     const key = el.ref.id + '/' + el.ref.port
     if (mapped.has(key)) continue

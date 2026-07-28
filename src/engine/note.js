@@ -1,6 +1,6 @@
-// Shared definition of the polyphonic "note" bundle carried on a single grouped
-// port between note sources, processors and instruments.  `key` was dropped --
-// the note number is derived from `freq` where needed (see freqToNote).
+// Shared definition of the polyphonic note signals passed between note sources,
+// processors and instruments -- one port each.  `key` was dropped -- the note
+// number is derived from `freq` where needed (see freqToNote).
 export const NOTE = ['gate', 'freq', 'vel', 'pres']
 
 // Fractional MIDI note number for a frequency (A4 = 69 = 440 Hz).

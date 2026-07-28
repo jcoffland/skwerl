@@ -240,10 +240,7 @@ export function expandRefs(config) {
       if (config[key] != undefined) full[key] = config[key]
 
     for (const ui of full.ui || [])
-      if (ui.refs)
-        for (const [name, ref] of Object.entries(ui.refs))
-          pushDown(full.data?.graph, ref, face[name])
-      else if (ui.state && ui.ref)
+      if (ui.state && ui.ref)
         pushData(full.data?.graph, ui.ref, state[ui.state]?.data)
       else if (ui.ref) pushDown(full.data?.graph, ui.ref, face[ui.input])
 

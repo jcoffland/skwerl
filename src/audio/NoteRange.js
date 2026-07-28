@@ -5,6 +5,9 @@ import {NOTE, freqToNote} from '../engine/note.js'
 
 export default class NoteRange {
   static get config() {
+    // Set on the face, not wired: the ratio element is their only control
+    const bound = {type: 'scalar', port: false, min: 0, max: 127, step: 1}
+
     return {
       name:   'Note Range',
       cat:    'note',
@@ -12,13 +15,11 @@ export default class NoteRange {
       height: 1,
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-        lo: {type: 'scalar', default: 0,   min: 0, max: 127, step: 1},
-        hi: {type: 'scalar', default: 127, min: 0, max: 127, step: 1},
+        lo: {...bound, default: 0},
+        hi: {...bound, default: 127},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       ui: [
-        {ui: 'group', input: 'note',  ports: NOTE},
-        {ui: 'group', output: 'note', ports: NOTE},
         {ui: 'ratio', numer: 'lo', denom: 'hi', format: 'note',
           fontSize: '8pt', l: 0.05, t: 0, w: 1.05},
       ],

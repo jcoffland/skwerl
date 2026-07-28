@@ -14,11 +14,11 @@ export default class ConnectGridAction extends GridAction {
     if (!out) {
       // Grab the wire feeding this input to reroute/detach it; anchor the drag
       // at its source so the free (destination) end follows the pointer
-      const wire = grid.findWire(id, port)
-      if (!wire) return grid.cancelAction()
-      const pos = grid.portMap.getPortPosition(wire.srcID, wire.srcPort, true)
+      const con = grid.findConnection(id, port)
+      if (!con) return grid.cancelAction()
+      const pos = grid.portMap.getPortPosition(con.srcID, con.srcPort, true)
       Object.assign(this,
-        {id: wire.srcID, port: wire.srcPort, out: true, pos, wire})
+        {id: con.srcID, port: con.srcPort, out: true, pos, wire: con})
 
     } else Object.assign(this, grid.snapPort)   // grab an output: new wire
   }
@@ -34,7 +34,7 @@ export default class ConnectGridAction extends GridAction {
     if (this.wire && !this.cut) {
       this.cut = true
       grid.command('begin-transient')
-      for (const c of this.wire.cons) grid.command('del-con', c)
+      grid.command('del-con', this.wire)
       grid.command('end-transient')
     }
 
@@ -69,33 +69,27 @@ export default class ConnectGridAction extends GridAction {
     // Dropped back where it was: restore transiently, leaving no trace
     if (snap && snap.id == w.dstID && snap.port == w.dstPort) {
       grid.command('begin-transient')
-      for (const c of w.cons) grid.command('add-con', c)
+      grid.command('add-con', w)
       grid.command('end-transient')
       return
     }
 
-    // The del-cons re-record the (already-applied) cut so undo restores the
-    // original wire; a move then adds the new connections in the same block
+    // The del-con re-records the (already-applied) cut so undo restores the
+    // original wire; a move then adds the new connection in the same block
     grid.command('begin-block', snap ? 'move connection' : 'disconnect')
-    for (const c of w.cons) grid.command('del-con', c)
+    grid.command('del-con', w)
     if (snap) this.connectTo(snap)
     else grid.message('Connection removed')
     grid.command('end-block')
   }
 
 
-  // Wire this source endpoint (this.id/this.port) to a target input endpoint,
-  // expanding group endpoints by matching member names
+  // Wire this source endpoint (this.id/this.port) to a target input port
   connectTo(dst) {
-    const grid  = this.grid
-    const names = this.memberPairs(this.id, this.port, dst.id, dst.port)
-    if (names && !names.length) return grid.message('No matching ports')
-
-    const pairs = names ? names.map(n => [n, n]) : [[this.port, dst.port]]
-    for (const [src, d] of pairs) {
-      this.replace(dst.id, d)
-      grid.command('add-con', Connection.create(this.id, src, dst.id, d))
-    }
+    const grid = this.grid
+    this.replace(dst.id, dst.port)
+    grid.command('add-con',
+      Connection.create(this.id, this.port, dst.id, dst.port))
     grid.message('Connection created')
   }
 
@@ -104,18 +98,6 @@ export default class ConnectGridAction extends GridAction {
   replace(id, port) {
     const con = this.getInputConnection(id, port)
     if (con) this.grid.command('del-con', con)
-  }
-
-
-  // Member names to wire when either endpoint is a group (name intersection),
-  // or null when neither endpoint is a group
-  memberPairs(srcID, srcPort, dstID, dstPort) {
-    const grid = this.grid
-    const sg = grid.groupMembers(srcID, srcPort, true)
-    const dg = grid.groupMembers(dstID, dstPort, false)
-    if (!sg && !dg) return null
-    const dNames = new Set(dg || [dstPort])
-    return (sg || [srcPort]).filter(n => dNames.has(n))
   }
 
 

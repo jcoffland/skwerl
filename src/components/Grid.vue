@@ -73,46 +73,21 @@ export default {
     },
 
 
-    // Coalesce member connections into logical wires: one per (srcID,
-    // srcEndpoint) -> (dstID, dstEndpoint) where endpoint = the group name if
-    // the port is grouped, else the port itself.  A plain connection is a wire
-    // of one.  All UI interaction happens on wires; group vs plain differs only
-    // here (read) and at command time (write).
-    wires() {
-      const map = new Map()
-      for (const con of this.connections) {
-        const src = this.portGroup(con.srcID, con.srcPort, true)  ?? con.srcPort
-        const dst = this.portGroup(con.dstID, con.dstPort, false) ?? con.dstPort
-        const key = `${con.srcID}.${src}->${con.dstID}.${dst}`
-        let wire  = map.get(key)
-        if (!wire) {
-          wire = {key, srcID: con.srcID, srcPort: src,
-            dstID: con.dstID, dstPort: dst, cons: []}
-          map.set(key, wire)
-        }
-        wire.cons.push(con)
-      }
-      return [...map.values()]
-    },
-
-
     // A grabbable dot at each connected input, drawn above the components so
     // controls (knobs) can't swallow the pointer — detach/reroute like a port
     inputPorts() {
       const dots = []
-      for (const wire of this.wires) {
-        const pos = this.portMap.getPortPosition(wire.dstID, wire.dstPort, false)
+      for (const con of this.connections) {
+        const pos = this.portMap.getPortPosition(con.dstID, con.dstPort, false)
         if (!pos) continue
 
-        const comp = this.graph.components?.[wire.dstID]
-        const g    = comp?.ui?.find(
-          u => u.ui == 'group' && u.input == wire.dstPort)
+        const comp = this.graph.components?.[con.dstID]
         dots.push({
-          key:    wire.key,
-          label:  `${wire.dstID}.${wire.dstPort}`,
+          key:    this.getConnectionID(con),
+          label:  `${con.dstID}.${con.dstPort}`,
           pos,
-          config: g ? {color: g.color} : (comp?.inputs?.[wire.dstPort] ?? {}),
-          active: portsEqual({id: wire.dstID, port: wire.dstPort, out: false},
+          config: comp?.inputs?.[con.dstPort] ?? {},
+          active: portsEqual({id: con.dstID, port: con.dstPort, out: false},
             this.snapPort),
         })
       }
@@ -263,32 +238,9 @@ export default {
     isPortActive(port) {return portsEqual(port, this.snapPort)},
 
 
-    // Member ports of a `ui:'group'` named `port` on component `id`, or null
-    groupMembers(id, port, out) {
-      const comp = this.graph.components?.[id]
-      if (!comp) return null
-      for (const ui of comp.ui || [])
-        if (ui.ui == 'group' && (out ? ui.output : ui.input) == port)
-          return ui.ports
-      return null
-    },
-
-
-    // Name of the `ui:'group'` on `id` whose members include `port`, or null
-    portGroup(id, port, out) {
-      const comp = this.graph.components?.[id]
-      if (!comp) return null
-      for (const ui of comp.ui || [])
-        if (ui.ui == 'group' && (out ? ui.output : ui.input) &&
-            ui.ports.includes(port))
-          return out ? ui.output : ui.input
-      return null
-    },
-
-
-    // The wire feeding an input endpoint (group name or plain port), or null
-    findWire(dstID, dstPort) {
-      return this.wires.find(w => w.dstID == dstID && w.dstPort == dstPort)
+    // The connection feeding an input port, or null
+    findConnection(dstID, dstPort) {
+      return this.connections.find(c => c.dstID == dstID && c.dstPort == dstPort)
     },
 
 
@@ -406,8 +358,8 @@ export default {
             stop(offset="0%" stop-color="#eee" stop-opacity="1")
             stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
-        GridConnection(v-for="wire in wires",
-          :key="wire.key", :con="getConnection(wire)")
+        GridConnection(v-for="con in connections",
+          :key="getConnectionID(con)", :con="getConnection(con)")
 
         GridConnection(v-if="actionType == 'connect'", :con="action")
 
