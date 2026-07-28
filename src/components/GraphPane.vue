@@ -14,7 +14,8 @@ export default {
   // element dragged toward the face can preview itself at the face's scale.
   provide() {
     return {compoundPath: this.path, hoverState: this.hoverState,
-      setHover: k => this.hoverState.key = k, faceView: this.faceView}
+      setHover: k => this.hoverState.key = k, faceView: this.faceView,
+      faceDrag: this.faceDrag}
   },
 
 
@@ -31,6 +32,9 @@ export default {
       panelWidth:  +localStorage.getItem('sidePanelWidth') || 300,
       hoverState:  {key: null},   // {id, port} of the linked element being hovered
       faceView:    {zoom: 1},     // the face editor's zoom, shared with the grid
+      faceDrag:    {el: null},    // element being dragged from the grid onto the
+                                  // face: the source stashes it here because
+                                  // dataTransfer is unreadable during dragover
     }
   },
 

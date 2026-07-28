@@ -2,6 +2,7 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
+import UIView        from './UIView.vue'
 import {faceElement, uiCell, GRID_SIZE} from '../engine/Compound.js'
 import {alignBoxes, distributeBoxes, inFace, pxGeometry} from './faceLayout.js'
 
@@ -41,7 +42,7 @@ const TOOLS = [
 // `edit` (patch/inverse) per change.  The parent dispatches it to the compound.
 export default {
   name:       'FaceEditor',
-  components: {GridComponent, Input},
+  components: {GridComponent, Input, UIView},
   emits:      ['edit', 'rename-port', 'msg'],
 
 
@@ -51,7 +52,10 @@ export default {
   },
 
 
-  inject: {faceView: {default: () => ({zoom: 1})}},
+  inject: {
+    faceView: {default: () => ({zoom: 1})},
+    faceDrag: {default: null},    // {el}: what the grid is dragging in
+  },
 
 
   props: {compound: {type: Object, default: null}},
@@ -67,6 +71,7 @@ export default {
       tools:      TOOLS,
       withinFace: false,         // align/distribute against the face, not the
                                  // selection (always on for a single element)
+      dragPos:    null,          // pointer while dragging an element in
     }
   },
 
@@ -111,11 +116,53 @@ export default {
     },
 
 
+    // Preview of the element being dragged in, drawn at the size and place it
+    // will land.  The browser's own drag image can't be transparent, so it is
+    // hidden and the face draws this instead (see dragImage.js).
+    ghost() {
+      const el   = this.faceDrag?.el
+      const comp = this.compound?.data?.graph?.components?.[el?.id]
+      if (!el || !comp || !this.dragPos) return null
+
+      const ui = {...el.ui, units: 'px', l: 0, t: 0,
+        w: Math.round(el.w || 60), h: Math.round(el.h || 40)}
+      delete ui.r     // a single anchor per axis: the pointer places it
+      delete ui.b
+
+      const z = this.zoom
+      return {
+        ui, comp,
+        id:    el.id,
+        block: uiCell(this.compound, this.FACE_GRID),  // as GridComponent gives
+        style: {
+          left:   `${this.dragPos.left}px`,
+          top:    `${this.dragPos.top}px`,
+          width:  `${ui.w}px`,
+          height: `${ui.h}px`,
+          transform: `scale(${z})`, transformOrigin: 'top left',
+        },
+      }
+    },
+
+
     srcLabel() {
       const el = this.selEl
       if (!el) return ''
       if (el.ref) return `${el.ref.id}.${el.ref.port}`
       return el.input ?? el.output ?? el.state ?? ''
+    },
+  },
+
+
+  // The drag begins over the grid, so the ghost has to follow the pointer
+  // everywhere, not only once it reaches the face
+  watch: {
+    'faceDrag.el'(el) {
+      if (el) document.addEventListener('dragover', this.onDocDrag)
+      else {
+        document.removeEventListener('dragover', this.onDocDrag)
+        this.dragPos = null
+      }
     },
   },
 
@@ -128,6 +175,7 @@ export default {
     this.commitNudge()   // don't lose a nudge that hasn't settled yet
     document.removeEventListener('pointerdown', this.onDocDown, true)
     document.removeEventListener('keydown', this.onKeyDown, true)
+    document.removeEventListener('dragover', this.onDocDrag)
   },
 
 
@@ -500,9 +548,48 @@ export default {
     },
 
 
+    faceRect() {return this.$el.querySelector('.component-ui')
+      ?.getBoundingClientRect()},
+
+
+    // Face-space px under the pointer, which is what a drop stores
+    dropPos(e) {
+      const cr = this.faceRect()
+      if (!cr) return null
+      const z = this.zoom
+      return {x: Math.max(0, Math.round((e.clientX - cr.left) / z)),
+        y: Math.max(0, Math.round((e.clientY - cr.top) / z))}
+    },
+
+
+    // A drop target must cancel dragenter as well as dragover, and name the
+    // effect -- the face is full of child elements to cross (see Grid)
+    acceptDrag(e) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+    },
+
+
+    // Where to draw the ghost: over the face, exactly where the drop will put
+    // the element (so it snaps to what it will become); anywhere else, on the
+    // pointer, so it's visible from the moment the drag leaves the grid element.
+    onDocDrag(e) {
+      const cr = this.faceRect()
+      const on = cr && cr.left <= e.clientX && e.clientX <= cr.right &&
+        cr.top <= e.clientY && e.clientY <= cr.bottom
+
+      if (!on) return this.dragPos = {left: e.clientX, top: e.clientY}
+
+      const p = this.dropPos(e)
+      this.dragPos =
+        {left: cr.left + p.x * this.zoom, top: cr.top + p.y * this.zoom}
+    },
+
+
     // Add: a subgraph element dragged onto the face (HTML5 DnD across panes)
     onDrop(e) {
       e.preventDefault()
+      this.dragPos = null
       const raw = e.dataTransfer?.getData('application/x-face-el')
       const compUI = this.$el.querySelector('.component-ui')
       if (!raw || !this.compound || !compUI) return
@@ -511,15 +598,12 @@ export default {
       if (this.faceSources().has(`${el.id}.${el.port}`))
         return this.$emit('msg', 'That element is already on the face')
 
-      const cr = compUI.getBoundingClientRect()
-      const z  = this.zoom
+      const pos = this.dropPos(e)
       // The payload's dims are unscaled grid px, which is exactly what the face
       // stores -- the element keeps the size it has in the subgraph.
       el.w = Math.round(el.w || 60)
       el.h = Math.round(el.h || 40)
-      this.$emit('edit', faceElement(this.compound,
-        el, {x: Math.max(0, Math.round((e.clientX - cr.left) / z)),
-          y: Math.max(0, Math.round((e.clientY - cr.top) / z))}))
+      this.$emit('edit', faceElement(this.compound, el, pos))
     },
 
 
@@ -649,13 +733,18 @@ export default {
     .sp-scroll.scrollbar(@pointerdown="onDown", @pointermove="onMove",
       @pointerup="onUp",
       @pointercancel="onUp", @dragstart.prevent="",
-      @dragover.prevent="", @drop="onDrop")
+      @dragenter="acceptDrag", @dragover="acceptDrag", @drop="onDrop")
       .sp-sizer(:style="{width: `${baseW * zoom}px`, height: `${baseH * zoom}px`}")
         GridComponent(:comp="compound", :gridSize="FACE_GRID", :noMenu="true",
           :style="{transform: `scale(${zoom})`, transformOrigin: 'top left'}",
           @start-resize="onFaceResize")
 
   .fe-band(v-if="band", :style="bandStyle")
+
+  //- Drag preview: the native drag image is hidden (see dragImage.js)
+  .fe-ghost(v-if="ghost", :style="ghost.style")
+    UIView(:id="ghost.id", :comp="ghost.comp", :ui="ghost.ui",
+      :block="ghost.block")
 </template>
 
 
@@ -666,6 +755,12 @@ export default {
   pointer-events none
   border 1px solid #4a9eff
   background rgba(#4a9eff, 0.15)
+
+.fe-ghost
+  position fixed
+  z-index 200
+  pointer-events none
+  opacity 0.8
 
 .face-editor
   flex-shrink 0

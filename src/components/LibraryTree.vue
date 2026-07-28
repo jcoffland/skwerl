@@ -4,11 +4,7 @@ import GridPortMap   from './GridPortMap.js'
 import PopupMenu     from './PopupMenu.vue'
 import libraries     from '../engine/Libraries.js'
 import {GRID_SIZE}   from '../engine/Compound.js'
-
-
-const transparentImg = new Image()
-transparentImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///' +
-  'yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+import {hideDragImage} from './dragImage.js'
 
 
 // Browse the loaded component libraries: library over category over component,
@@ -99,7 +95,7 @@ export default {
     onDragStart(e, comp) {
       this.select(comp)
       this.$root.onPaletteStart(comp)
-      e.dataTransfer.setDragImage(transparentImg, 0, 0)
+      hideDragImage(e)                  // the grid previews the drop itself
       e.dataTransfer.setData('comp', comp.type)
       e.dataTransfer.effectAllowed = 'move'
     },

@@ -20,6 +20,12 @@ export default class ComponentGraph {
   addListener(listener) {this.listeners.push(listener)}
 
 
+  removeListener(listener) {
+    const i = this.listeners.indexOf(listener)
+    if (i != -1) this.listeners.splice(i, 1)
+  }
+
+
   onCommand(cmd, data) {
     for (const listener of this.listeners)
       listener(cmd, data)

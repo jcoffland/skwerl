@@ -22,6 +22,7 @@ import Curve            from '../ui/Curve.vue'
 import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Missing          from '../ui/Missing.vue'
+import {hideDragImage}  from './dragImage.js'
 import {hasInner, isProxy, isPortEl, elCompID, elPort, elPortName, elConfig,
   elComp} from './uiElement.js'
 
@@ -36,7 +37,7 @@ export default {
     onFace:    {default: false},  // rendered on a compound face (owned by FaceEditor)
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
-    faceView:   {default: null},  // {zoom}: the face editor's scale
+    faceDrag:   {default: null},  // {el}: what's being dragged onto the face
   },
   components: {
     Port, Icon, Label,
@@ -190,38 +191,15 @@ export default {
         w:    this.dims.w, h: this.dims.h, ui: this.ui}
       e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))
       e.dataTransfer.effectAllowed = 'copy'
-      this.setDragImage(e)
+
+      // The face draws the preview (see FaceEditor): dataTransfer can't be read
+      // during dragover, so hand the payload over here
+      if (this.faceDrag) this.faceDrag.el = payload
+      hideDragImage(e)
     },
 
 
-    // The draggable overlay is transparent, so show the element itself as the
-    // drag image -- scaled from this pane's on-screen size to the face's, so it
-    // previews the drop instead of jumping size when it lands.
-    setDragImage(e) {
-      const rect  = this.$el.getBoundingClientRect()
-      const shown = rect.width / (this.dims.w || 1)   // this pane's scale
-      const scale = (this.faceView?.zoom ?? 1) / (shown || 1)
-
-      const wrap = document.createElement('div')
-      wrap.style.cssText = 'position:fixed;top:-2000px;left:0;' +
-        `pointer-events:none;transform:scale(${scale});transform-origin:top left`
-
-      const ghost = this.$el.cloneNode(true)
-      Object.assign(ghost.style, {position: 'relative', left: '0px', top: '0px'})
-      wrap.appendChild(ghost)
-      document.body.appendChild(wrap)
-
-      // cloneNode copies a canvas element but not what's drawn on it
-      const srcs = this.$el.querySelectorAll('canvas')
-      ghost.querySelectorAll('canvas').forEach((c, i) =>
-        c.getContext('2d')?.drawImage(srcs[i], 0, 0))
-
-      try {
-        e.dataTransfer.setDragImage(wrap, e.offsetX * scale, e.offsetY * scale)
-      } catch (_) {}
-
-      setTimeout(() => wrap.remove())
-    },
+    onDragEnd() {if (this.faceDrag) this.faceDrag.el = null},
   },
 
 
@@ -255,7 +233,8 @@ export default {
   //- in a subgraph it's the HTML5 add-drag handle.
   .face-overlay(v-if="onFace || isAddSrc", :class="{'add-src': isAddSrc}",
     :data-face-index="onFace ? uiIndex : undefined",
-    :draggable="isAddSrc", @dragstart="onDragStart", @pointerdown="onAddDown")
+    :draggable="isAddSrc", @dragstart="onDragStart", @dragend="onDragEnd",
+    @pointerdown="onAddDown")
     .resize-grip(v-if="faceSingle && !isPortEl")
 </template>
 

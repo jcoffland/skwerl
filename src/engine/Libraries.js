@@ -22,12 +22,12 @@ const STORE_KEY = 'libraries'
 
 
 // MIDI mappings belong to a setup, not to a component; a published entry drops
-// them so every instance starts unmapped.
-const stripMIDI = graph => {
-  for (const comp of Object.values(graph?.components || {})) {
-    for (const cfg of Object.values(comp.inputs || {})) delete cfg.midi
-    stripMIDI(comp.data?.graph)
-  }
+// them -- its own face inputs included -- so every instance starts unmapped.
+const stripMIDI = config => {
+  for (const cfg of Object.values(config?.inputs || {})) delete cfg.midi
+
+  for (const comp of Object.values(config?.data?.graph?.components || {}))
+    stripMIDI(comp)
 }
 
 
@@ -113,7 +113,7 @@ class Libraries {
 
     for (const key of ['ref', 'from', 'x', 'y', 'disabled']) delete entry[key]
     delete entry.data?.history
-    stripMIDI(entry.data?.graph)
+    stripMIDI(entry)
     stripNested(entry.data?.graph)
 
     this.libs[lib].components[name] = entry

@@ -13,14 +13,13 @@ export default {
   data() {return {klass: 'slider-ctrl'}},
 
 
-  // A second view of the same input: don't restore config.midi here, or one
-  // control message would drive both this and the face control (see mapMIDI).
   mounted() {this.value = this.clamp(this.config.value || 0)},
 
 
   methods: {
-    // MIDI-learn belongs to the face control -- two mappings on one input would
-    // each send a value and each push an undo entry.
+    // MIDI-learn belongs to the face control; the inspector's second view of the
+    // same input just displays it (the mapping itself lives on the component --
+    // see MidiMap -- so both views follow it either way).
     mapMIDI() {},
 
 

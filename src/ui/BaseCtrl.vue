@@ -1,6 +1,7 @@
 <script>
 import Input   from '../components/Input.vue'
 import MsgType from '../engine/MsgType.js'
+import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
 
 
 const BaseCtrl = {
@@ -22,15 +23,6 @@ const BaseCtrl = {
     // undefined reach the formatter and the knob's rotation.
     'config.value'(value) {
       this.value = value ?? this.config.default ?? this.min
-
-      if (this.midiMapping)
-        this.$nextTick(() => this.midiMapping.set(this.percent))
-    },
-
-
-    'config.midi'(id) {
-      if (id) this.mapMIDI(id)
-      else this.unmapMIDI()
     },
   },
 
@@ -78,7 +70,6 @@ const BaseCtrl = {
 
   mounted() {
     this.value = this.clamp(this.config.value || 0)
-    if (this.config.midi) this.mapMIDI(this.config.midi)
   },
 
 
@@ -86,10 +77,6 @@ const BaseCtrl = {
     this.onPointerUp()
     this.endEdit()
     if (this.learning) this.$root.engine.cancelLearnMIDI()
-    // Detach from the MIDI handler so a removed component's mapping stops
-    // firing at a stale index.  config.midi is left intact so undo/reload
-    // restore the mapping when the control remounts.
-    this.midiMapping?.unmap()
   },
 
 
@@ -113,57 +100,11 @@ const BaseCtrl = {
     },
 
 
-    round(value) {
-      if (this.config.step == undefined) return value
-      return Math.round(value / this.step) * this.step
-    },
-
-
-    clamp(value) {
-      return this.round(Math.max(this.min, Math.min(this.max, value ?? 0)))
-    },
-
-
-    getScaledValue(value) {
-      value = Math.max(this.min, Math.min(this.max, value))
-
-      if (this.config.scale == 'log') {
-        const sMin = this.min + 1
-        const sMax = this.max + 1
-
-        return (Math.log2(value + 1) - Math.log2(sMin))
-          / Math.log2(sMax / sMin)
-      }
-
-      // True geometric scale: the geometric mean of [min,max] sits at 0.5
-      // (e.g. 0.01..100 puts 1 straight up).  min must be > 0.
-      if (this.config.scale == 'ratio') {
-        const lMin = Math.log(this.min)
-        return (Math.log(value) - lMin) / (Math.log(this.max) - lMin)
-      }
-
-      return (value - this.min) / (this.max - this.min)
-    },
-
-
-    getUnscaledValue(percent) {
-      let value
-
-      if (this.config.scale == 'log') {
-        const sMin = this.min + 1
-        const sMax = this.max + 1
-        const octaves = Math.log2(sMax / sMin)
-
-        value = (sMin * Math.pow(2, percent * octaves)) - 1
-
-      } else if (this.config.scale == 'ratio') {
-        const lMin = Math.log(this.min)
-        value = Math.exp(lMin + percent * (Math.log(this.max) - lMin))
-
-      } else value = percent * (this.max - this.min) + this.min
-
-      return this.clamp(value)
-    },
+    // Scaling lives in portScale.js, shared with whatever else drives a port
+    round(value)              {return round(this.config, value)},
+    clamp(value)              {return clamp(this.config, value)},
+    getScaledValue(value)     {return toPercent(this.config, value)},
+    getUnscaledValue(percent) {return fromPercent(this.config, percent)},
 
 
     sendMsg(index, value) {
@@ -249,60 +190,31 @@ const BaseCtrl = {
     },
 
 
-    onMIDIChangeTimeout() {
-      this.valueChange(this.midiStartValue, this.value)
-      this.midiTimer = undefined
-    },
-
-
-    onMIDIChange(value) {
-      if (this.midiTimer == undefined) this.midiStartValue = this.value
-
-      this.value = this.getUnscaledValue(value)
-      this.sendValue(this.value)
-      this.config.value = this.value   // mirror drag: live reactive config (vis)
-
-      clearTimeout(this.midiTimer)
-      this.midiTimer = setTimeout(() => this.onMIDIChangeTimeout(), 1000)
-    },
-
-
+    // A control is only the gesture and the readout: the mapping itself is
+    // owned by MidiMap, which follows `config.midi` on the component.  Both of
+    // these just write that, and the live mapping follows.
     unmapMIDI() {
       if (this.learning) {              // cancel a pending learn on this ctrl
         this.learning = false
         this.$root.engine.cancelLearnMIDI()
       }
-      if (!this.midiMapping) return
-      this.setValue('midi', this.midiMapping.state, undefined)
-      this.midiMapping.unmap()
-      this.midiMapping = undefined
+      if (this.config.midi) this.setValue('midi', this.config.midi, undefined)
     },
 
 
-    mapMIDI(state) {
-      if (state && this.midiMapping?.state?.id == state?.id) return
-
-      if (state) {                      // restore a saved mapping immediately
-        const mapping = this.$root.engine.mapMIDI(state, this.onMIDIChange)
-        if (mapping) this.applyMapping(mapping)
-        return
-      }
-
-      // Alt-click: arm learn — the next control moved binds to this ctrl
+    // Alt-click: arm learn -- the next control moved binds to this input
+    mapMIDI() {
       this.learning = true
-      this.$root.engine.learnMIDI(this.onMIDIChange, mapping => {
+      this.$root.engine.learnMIDI(() => {}, mapping => {
         this.learning = false
-        if (mapping) this.applyMapping(mapping)
+        if (!mapping) return
+
+        if (!mapping.matches(this.config.midi))
+          this.setValue('midi', this.config.midi, mapping.state)
+
+        // The learn bound to a throwaway callback; MidiMap maps it for real
+        mapping.unmap()
       })
-    },
-
-
-    applyMapping(mapping) {
-      mapping.set(this.percent)
-      if (this.midiMapping) this.midiMapping.unmap()
-      if (!mapping.matches(this.config.midi))
-        this.setValue('midi', this.midiMapping?.state, mapping.state)
-      this.midiMapping = mapping
     },
 
 

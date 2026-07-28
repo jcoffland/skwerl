@@ -9,6 +9,7 @@ import AboutDialog      from './components/AboutDialog.vue'
 import MidiMapDialog    from './components/MidiMapDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
+import MidiMap          from './engine/MidiMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import libraries        from './engine/Libraries.js'
@@ -144,6 +145,9 @@ export default {
       this._libGraph = new CompGraphHistory(this.libGraph)
 
       this.engine = new AudioEngine()
+      // Owns the live control mappings, following config.midi on the project
+      // graph -- never the library-edit scratch graph
+      this._midiMap = new MidiMap(this.engine, this._graph, this.command)
       await this.engine.init()
       this.engine.onCommand = this.onEngineCommand
       this.engine.onStats   = msg => this.stats.usage = msg.data
@@ -453,16 +457,22 @@ export default {
 
     makeSubGraph() {
       const cfg = this.activeCompound
-      if (!cfg) return this._subGraph = null
-      cfg.data ??= {graph: {components: {}, connections: []}}
-      cfg.data.graph ??= {components: {}, connections: []}
-      cfg.data.history = {
-        undo: cfg.data.history?.undo || [],
-        redo: cfg.data.history?.redo || [],
+      this._subGraph = null
+
+      if (cfg) {
+        cfg.data ??= {graph: {components: {}, connections: []}}
+        cfg.data.graph ??= {components: {}, connections: []}
+        cfg.data.history = {
+          undo: cfg.data.history?.undo || [],
+          redo: cfg.data.history?.redo || [],
+        }
+        this._subGraph = new CompGraphHistory(cfg.data.graph, true)
+        this._subGraph.history = cfg.data.history
+        this._subGraph._self = cfg // the compound's own config, for face self-edits
       }
-      this._subGraph = new CompGraphHistory(cfg.data.graph, true)
-      this._subGraph.history = cfg.data.history
-      this._subGraph._self = cfg   // the compound's own config, for face self-edits
+
+      // Edits in here echo to this graph, not the project's (see MidiMap.follow)
+      this._midiMap?.follow(this._subGraph)
     },
 
 

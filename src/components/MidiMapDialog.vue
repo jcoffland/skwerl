@@ -45,6 +45,15 @@ export default {
     comps()       {return this.$root.graph.components || {}},
 
 
+    // A component type's default display name, to tell an instance's own name
+    // from the one every instance of its class carries
+    typeNames() {
+      const out = {}
+      for (const c of this.$root.engine?.components ?? []) out[c.type] = c.name
+      return out
+    },
+
+
     // Flatten the graph tree into path-id'd components, recursing into compound
     // subgraphs -- a mapping lives on the (possibly nested) real component, so
     // the dialog must walk the whole tree, not just the top level.  The path id
@@ -54,7 +63,7 @@ export default {
       const walk = (comps, prefix, names) => {
         for (const [id, comp] of Object.entries(comps || {})) {
           const path = prefix ? `${prefix}/${id}` : id
-          const name = [...names, comp.name || comp.type]
+          const name = [...names, this.compLabel(id, comp)]
           out.push({id: path, comp, name})
           if (comp.type == 'compound') walk(comp.data?.graph?.components, path, name)
         }
@@ -175,6 +184,17 @@ export default {
 
 
   methods: {
+    // Name one instance.  The id is the identity -- unique, and what a rename
+    // sets (see renameCommands) -- while a class component's `name` is its
+    // type's display name, the same on every instance of it.  A name that says
+    // more than the id (a compound's own, or a library entry's) rides along.
+    compLabel(id, comp) {
+      const name = comp.name
+      const same = !name || name == id || name == this.typeNames[comp.type]
+      return same ? id : `${id} (${name})`
+    },
+
+
     open() {
       const mh = this.midiHandler
       if (mh) mh.on('control', this.onControl)
@@ -308,6 +328,16 @@ export default {
       this.hoverComp = id
       const r = e.currentTarget.getBoundingClientRect()
       this.subPos = {x: this.menu.flip ? r.left : r.right, y: r.top - 5}
+
+      // Lift it back into view: anchored at the hovered row, a long port list
+      // runs off the bottom (the root menu clamps the same way, see openMenu)
+      this.$nextTick(() => {
+        const el = this.$refs.submenu
+        if (!el) return
+        const h = el.getBoundingClientRect().height
+        const y = Math.max(0, Math.min(this.subPos.y, window.innerHeight - h))
+        if (y != this.subPos.y) this.subPos = {...this.subPos, y}
+      })
     },
 
 
