@@ -17,8 +17,11 @@ const BaseCtrl = {
 
 
   watch: {
+    // A spec-less config (a library entry preview, whose stored internals only
+    // carry overridden values) has no value to show: fall back rather than let
+    // undefined reach the formatter and the knob's rotation.
     'config.value'(value) {
-      this.value = value
+      this.value = value ?? this.config.default ?? this.min
 
       if (this.midiMapping)
         this.$nextTick(() => this.midiMapping.set(this.percent))

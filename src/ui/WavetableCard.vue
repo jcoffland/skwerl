@@ -12,6 +12,7 @@ export default {
 
   props: {
     file:     {type: Object, required: true},
+    folder:   {type: String,  default: ''},   // set when shown outside its own
     selected: {type: Boolean, default: false},
   },
 
@@ -64,6 +65,7 @@ export default {
 .wt-card(:class="{selected}", :title="file.path")
   canvas(ref="canvas")
   .wt-card-name {{file.name.replace(/\.wav$/i, '')}}
+  .wt-card-dir(v-if="folder") {{folder}}
   .wt-card-info(v-if="preview") {{preview.count}} frames
   .wt-card-info(v-else-if="failed") unreadable
 </template>
@@ -100,6 +102,14 @@ export default {
     white-space nowrap
     overflow hidden
     text-overflow ellipsis
+
+  .wt-card-dir
+    color #567
+    font-size 10px
+    white-space nowrap
+    overflow hidden
+    text-overflow ellipsis
+    direction rtl        // keep the leaf folder visible when it doesn't fit
 
   .wt-card-info
     color #666

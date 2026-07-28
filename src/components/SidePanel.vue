@@ -33,12 +33,24 @@ export default {
         .map(id => ({id, comp: this.graph.components?.[id]}))
         .filter(x => x.comp)
     },
+
+
+    // The tab actually shown.  With no compound and nothing selected the
+    // inspector has nothing in it, so the library takes its place -- coming
+    // back out of a subgraph lands there rather than on an empty panel.
+    shown() {
+      return this.tab == 'inspector' && !this.compound && !this.selected.length
+        ? 'library' : this.tab
+    },
   },
 
 
   watch: {
-    // Opening a compound means editing it -- show the face editor
-    compound: {immediate: true, handler(c) {if (c) this.setTab('inspector')}},
+    // Opening a compound means editing it -- show the face editor.  Not
+    // remembered: the pane remounts per level, so persisting this would leave
+    // an empty inspector behind on the way back out.
+    compound: {immediate: true,
+      handler(c) {if (c) this.setTab('inspector', false)}},
   },
 
 
@@ -48,9 +60,9 @@ export default {
     onWheel(e) {if (e.ctrlKey) e.preventDefault()},
 
 
-    setTab(tab) {
+    setTab(tab, remember = true) {
       this.tab = tab
-      localStorage.setItem('sidePanelTab', tab)
+      if (remember) localStorage.setItem('sidePanelTab', tab)
     },
 
 
@@ -74,14 +86,14 @@ export default {
 <template lang="pug">
 .side-panel(@contextmenu.prevent="", @wheel="onWheel")
   .sp-tabs
-    .sp-tab(:class="{active: tab == 'library'}",
+    .sp-tab(:class="{active: shown == 'library'}",
       @click="setTab('library')") Library
-    .sp-tab(:class="{active: tab == 'inspector'}",
+    .sp-tab(:class="{active: shown == 'inspector'}",
       @click="setTab('inspector')") Inspector
 
-  LibraryTree(v-show="tab == 'library'")
+  LibraryTree(v-show="shown == 'library'")
 
-  template(v-if="tab == 'inspector'")
+  template(v-if="shown == 'inspector'")
     .sp-selected
       .sp-empty(v-if="!selected.length") No selection
       .sp-item(v-for="s in selected", :key="s.id")

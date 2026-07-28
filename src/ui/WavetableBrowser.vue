@@ -5,10 +5,15 @@ import WavetableCard  from './WavetableCard.vue'
 // Arrow keys move the selection; up/down are resolved to a row at use
 const STEPS = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}
 
+// A search can match thousands of tables; each card costs a preview fetch
+const LIMIT = 400
+
 
 // Wavetable gallery: folder tree on the left, 3D previews on the right.  The
-// media directory holds thousands of tables, so a folder is shown at a time
-// and the filter searches every name.  Emits `pick` with the chosen file.
+// media directory holds thousands of tables, so a folder is shown at a time.
+// The search box spans the whole library instead, and survives navigating the
+// tree -- clearing it drops you in whatever folder you picked meanwhile.
+// Emits `pick` with the chosen file.
 export default {
   name: 'WavetableBrowser',
   components: {WavetableCard},
@@ -52,24 +57,29 @@ export default {
 
 
   computed: {
-    // Filtering searches everything; otherwise show the open folder
+    searching() {return !!this.filter.trim()},
+
+
+    // A search spans the library; otherwise show the open folder
     files() {
       if (!this.root) return []
+      if (!this.searching) return this.dir?.files ?? []
 
-      if (this.filter.trim()) {
-        const want = this.filter.trim().toLowerCase()
-        const out  = []
-        const walk = n => {
-          for (const f of n.files)
-            if (f.path.toLowerCase().includes(want)) out.push(f)
-          n.dirs.forEach(walk)
-        }
-        walk(this.root)
-        return out.slice(0, 400)
+      const want = this.filter.trim().toLowerCase()
+      const out  = []
+      const walk = n => {
+        for (const f of n.files)
+          if (f.path.toLowerCase().includes(want)) out.push(f)
+        n.dirs.forEach(walk)
       }
+      walk(this.root)
 
-      return this.dir?.files ?? []
+      return out.slice(0, LIMIT)
     },
+
+
+    // Say so when there are more matches than the gallery will show
+    capped() {return this.files.length == LIMIT},
 
 
     crumbs() {
@@ -123,10 +133,12 @@ export default {
     },
 
 
-    open(dir) {
-      this.dir    = dir
-      this.filter = ''
-    },
+    // The search is library-wide, so it outlives a change of folder
+    open(dir) {this.dir = dir},
+
+
+    // A result's folder, for cards shown outside the folder they live in
+    folder(file) {return file.path.slice(0, -(file.name.length + 1))},
 
 
     onKey(e) {
@@ -201,7 +213,7 @@ export default {
 .wt-browser(@pointerdown.stop)
   .wt-head
     span.wt-title Wavetables
-    input.wt-filter(v-model="filter", placeholder="filter…", spellcheck="false")
+    input.wt-filter(v-model="filter", placeholder="search…", spellcheck="false")
     button.wt-close(@click="$emit('close')", title="Close (Esc)") ✕
 
   .wt-body
@@ -213,8 +225,8 @@ export default {
 
     .wt-main
       .wt-bar
-        template(v-if="filter.trim()")
-          span {{files.length}} match{{files.length == 1 ? '' : 'es'}}
+        template(v-if="searching")
+          span {{files.length}}{{capped ? '+' : ''}} match{{files.length == 1 ? '' : 'es'}} in the library
         template(v-else)
           span.wt-crumb(v-for="c in crumbs", :key="c.path",
             @click="open(c)") {{c.name || 'library'}}
@@ -229,6 +241,7 @@ export default {
           .wt-msg(v-else-if="error") {{error}}
           .wt-msg(v-else-if="!files.length") Nothing here
           WavetableCard(v-for="f in files", :key="f.path", :file="f",
+            :folder="searching ? folder(f) : ''",
             :selected="sel ? sel.path == f.path : src == f.path",
             @click="select(f)", @dblclick="pick(f)")
 
