@@ -5,11 +5,9 @@ import MsgType        from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 import VoiceManager   from './VoiceManager.js'
 import AudioUtil      from './AudioUtil.js'
+import Updater        from './Updater.js'
 import FFT            from '../algo/FFT.js'
-
-
-const MIN_BPM = 1
-const MAX_BPM = 1000000
+import {MIN_BPM, MAX_BPM} from './MusicalTime.js'
 
 
 class AudioProcessor extends AudioWorkletProcessor {
@@ -63,8 +61,26 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.timings  = 0
     this.totalMs  = 0
     this.peakMs   = 0
-    this.statsIdx = this.msgIdx.add('sys:stats')
+    this.addSysIndices()
     this.postPortMessage('stats', this.statsIdx)
+    this.postPortMessage('bpm',   this.bpmIdx)
+
+    // Report the effective tempo at ~30Hz, and only when it moves, so the title
+    // bar follows whatever drives it -- a BPM Out component, or the title bar.
+    this.bpmUpdater = new Updater(ctx => {
+      if (this.bpmSent == ctx.bpm[0]) return
+      this.bpmSent = ctx.bpm[0]
+      this.writeQ.push(MsgType.VALUE, this.bpmIdx, this.bpmSent)
+    })
+  }
+
+
+  // The UI holds these indices from the announcements above, so a reset has to
+  // hand back the same numbers: `next` restarts at 1 and no component is
+  // registered yet, so add them first and always in this order.
+  addSysIndices() {
+    this.statsIdx = this.msgIdx.add('sys:stats')
+    this.bpmIdx   = this.msgIdx.add('sys:bpm')
   }
 
 
@@ -88,10 +104,18 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data)
+    // The transport tempo, from the title bar.  A BPM Out component writes the
+    // same buffer every block, so it wins over this while one exists -- clear
+    // the last reported value so the UI hears the effective tempo either way.
+    case 'bpm':
+      this.ctx.bpmOut.fill(data)
+      this.bpmSent = undefined
+      return
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
         this.msgIdx.reset()
         this.warnedIdx.clear()
+        this.addSysIndices()
       }
       return this.graph.command(data.cmd, data.data)
     }
@@ -178,6 +202,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.computeBlockCtx(inputs, outputs, this.ctx)
       this.voiceMan.process(this.ctx)
       this.graph.process(this.ctx)
+      this.bpmUpdater.update(this.ctx)
       this.computeStats(start, Date.now())
     }
 

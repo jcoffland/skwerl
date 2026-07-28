@@ -128,7 +128,11 @@ class AudioGraph extends ComponentGraph {
       for (const [inner, cfg] of Object.entries(g.components || {})) {
         const leaf = this.components.get(id + '/' + inner)
         if (leaf) leaf.owner = config
-        else cfg._owner = config
+        // A nested compound has no leaf to hold the link, so it goes on the
+        // config itself -- non-enumerable, since that config rides the echo and
+        // a back-pointer to its own parent would hand the UI a cycle.
+        else Object.defineProperty(cfg, '_owner',
+          {value: config, configurable: true})
       }
 
       for (const con of g.connections || [])

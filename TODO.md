@@ -14,18 +14,12 @@
 
 # Audio Components
 + Comment box
-* Random LFO
-* Clipper hard/soft
 - Signal selector
 - Signal switch
 - Value knob
 
 + Chorus
 + Quantizer
-
-# Oscillator
-+ Wavetable
-+ Unison
 
 # Sampler
 * Load/save samples

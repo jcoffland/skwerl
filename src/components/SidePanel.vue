@@ -1,15 +1,17 @@
 <script>
-import Input       from './Input.vue'
-import FaceEditor  from './FaceEditor.vue'
-import LibraryTree from './LibraryTree.vue'
+import Input        from './Input.vue'
+import FaceEditor   from './FaceEditor.vue'
+import LibraryTree  from './LibraryTree.vue'
+import CompControls from './CompControls.vue'
 
 
 // Left panel, in two tabs: the component libraries, and the inspector -- info
-// on the current grid selection plus, inside a compound, its FaceEditor.  Face
-// editing is owned by FaceEditor; this panel only relays its `edit`/`msg` up.
+// on the current grid selection, its controls laid out generically, plus,
+// inside a compound, its FaceEditor.  Face editing is owned by FaceEditor;
+// this panel only relays its `edit`/`msg` up.
 export default {
   name:       'SidePanel',
-  components: {Input, FaceEditor, LibraryTree},
+  components: {Input, FaceEditor, LibraryTree, CompControls},
 
 
   props: {
@@ -104,6 +106,7 @@ export default {
           span.sp-label Name
           Input.sp-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
             @change="rename(s.id, $event)")
+        CompControls(:id="s.id", :comp="s.comp")
 
     FaceEditor(v-if="compound", :compound="compound",
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
@@ -165,7 +168,7 @@ export default {
         margin-bottom 4px
 
         .sp-label
-          width 44px
+          width 72px
           font-size 8pt
           color #888
           text-transform uppercase

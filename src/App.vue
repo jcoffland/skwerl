@@ -15,6 +15,7 @@ import libraries        from './engine/Libraries.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
+import {MIN_BPM, MAX_BPM} from './engine/MusicalTime.js'
 import {computed}       from 'vue'
 
 
@@ -34,6 +35,8 @@ const serializeJSON = (data, indent) => {
 
 
 const removeExt = path => path.substring(0, path.lastIndexOf('.'))
+
+const DEFAULT_BPM = 120
 
 
 // Scratch root a library component is edited under.  It lives in its own graph
@@ -66,7 +69,7 @@ export default {
       active:    false,
       modified:  false,
       undoState: {canUndo: false, canRedo: false},
-      bpm:       120,
+      bpm:       DEFAULT_BPM,
       timeSig:   '4/4',
 
       statusMessage:  'Ready',
@@ -144,6 +147,8 @@ export default {
       await this.engine.init()
       this.engine.onCommand = this.onEngineCommand
       this.engine.onStats   = msg => this.stats.usage = msg.data
+      // The transport's own tempo, so the title bar follows a BPM Out component
+      this.engine.onBPM     = msg => this.bpm = msg.data
 
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
@@ -464,10 +469,10 @@ export default {
     },
 
 
-    jumpCompound(depth) {
+    jumpCompound(depth, store = true) {
       this.compoundStack.splice(depth)
       this.makeSubGraph()
-      this.storeProject()
+      if (store) this.storeProject()
     },
 
 
@@ -544,11 +549,56 @@ export default {
     },
 
 
+    // Every BPM Out in the project, at any depth, that the title bar can move:
+    // one whose `bpm` input is wired is driven by the graph, not by a value.  A
+    // linked compound is a black box, so its internals aren't reachable.
+    bpmOuts(graph = this.graph, path = '') {
+      const out   = []
+      const wired = id => (graph.connections || []).some(
+        c => c.dstID == id && c.dstPort == 'bpm')
+
+      for (const [id, comp] of Object.entries(graph.components || {})) {
+        if (comp.type == 'BPMOut') {
+          if (!wired(id))
+            out.push({id: path + id, value: comp.inputs?.bpm?.value})
+
+        } else if (comp.data?.graph)
+          out.push(...this.bpmOuts(comp.data.graph, path + id + '/'))
+      }
+
+      return out
+    },
+
+
+    // The title bar and the transport share one tempo.  Setting it here also
+    // moves any BPM Out component, which would otherwise write its own value
+    // back over this every block; the worker reports what it actually runs at,
+    // so a tempo the graph really owns (a wired BPM Out) still wins.
+    // `store` is false while loading a project, which owns both already.
+    setBPM(bpm, store = true) {
+      bpm = +bpm
+      if (!isFinite(bpm)) bpm = DEFAULT_BPM      // 0 clamps, junk falls back
+      bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, bpm))
+      this.bpm = bpm
+      this.engine?.setBPM(bpm)
+      if (!store) return
+
+      for (const {id, value} of this.bpmOuts())
+        if (value != bpm)
+          this.command('set-value',
+            {id, port: 'bpm', key: 'value', start: value, end: bpm})
+
+      this.modified = true
+      this.storeProject()
+    },
+
+
     getProject() {
       return {
         project:     this.project,
         version:     '1.0',
         author:      this.settings.author,
+        bpm:         this.bpm,
         components:  this.graph.components,
         connections: this.graph.connections,
         history:     this._graph.history,
@@ -648,10 +698,17 @@ export default {
 
 
     loadProject(project) {
+      // Back to the top first.  An open compound's breadcrumb points into the
+      // project being replaced, and its own id would swallow the load's echoes
+      // (see toSub), leaving the pane on a subgraph that no longer exists.  A
+      // reload re-opens the stored path itself, once the load has landed.
+      this.jumpCompound(0, false)
+
       if (project.history) this._graph.history = project.history
       else this._graph.history = {}
       this.undoState = this._graph.undoState
 
+      this.setBPM(project.bpm ?? DEFAULT_BPM, false)
       this.command('load', project)
     },
 

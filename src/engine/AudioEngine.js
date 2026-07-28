@@ -174,6 +174,7 @@ export default class AudioEngine {
 
   onCommand(cmd, data) {}
   onStats(msg) {}
+  onBPM(msg) {}
 
 
   onPortMessage(e) {
@@ -186,6 +187,11 @@ export default class AudioEngine {
 
     case 'stats':
       this.addMsgListener(data, stats => this.onStats(stats))
+      break
+
+    // The effective transport tempo, whatever set it
+    case 'bpm':
+      this.addMsgListener(data, msg => this.onBPM(msg))
       break
 
     case 'note':
@@ -207,6 +213,7 @@ export default class AudioEngine {
   }
 
 
+  setBPM(bpm)                 {this.post('bpm', bpm)}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}

@@ -17,10 +17,13 @@ import Envelope         from '../ui/Envelope.vue'
 import Ratio            from '../ui/Ratio.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
+import BeatSeq          from '../ui/BeatSeq.vue'
 import Curve            from '../ui/Curve.vue'
 import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Missing          from '../ui/Missing.vue'
+import {hasInner, isProxy, isPortEl, elCompID, elPort, elPortName, elConfig,
+  elComp} from './uiElement.js'
 
 
 export default {
@@ -39,8 +42,8 @@ export default {
     Port, Icon, Label,
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
-    Goniometer, Envelope, Ratio, PianoRoll, Curve, FilterView, Wavetable3D,
-    Missing
+    Goniometer, Envelope, Ratio, PianoRoll, BeatSeq, Curve, FilterView,
+    Wavetable3D, Missing
   },
 
 
@@ -76,6 +79,7 @@ export default {
         ratio:      'Ratio',
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
+        beatseq:    'BeatSeq',
         curve:      'Curve',
         filterview: 'FilterView',
         wavetable:  'Wavetable3D',
@@ -85,25 +89,18 @@ export default {
 
 
   computed: {
-    // Internals are present only for a local compound (and for the palette /
-    // library previews); a linked instance is a black box whose face carries
-    // its own port configs, hoisted from the leaves by the worker.
-    hasInner() {return !!this.comp.data?.graph},
+    // What this element drives, and where -- see uiElement.js, which the
+    // inspector's generic control list resolves elements with too.
+    hasInner()     {return hasInner(this.comp)},
+    isProxy()      {return isProxy(this.comp, this.ui)},
+    isPortEl()     {return isPortEl(this.ui)},
+    resolvedComp() {return elComp(this.comp, this.ui)},
+    port()         {return elPort(this.comp, this.ui)},
+    portName()     {return elPortName(this.comp, this.ui)},
+    config()       {return elConfig(this.comp, this.ui)},
 
-
-    // A proxy control mirrors an inner component's control on a compound face
-    // (has a `ref` and isn't a port); its config/compID resolve to that inner
-    // component so both views drive the same input.
-    isProxy() {return !!this.ui.ref && this.ui.ui != 'port' && this.hasInner},
-    isPortEl() {return this.ui.ui == 'port' || this.ui.ui == 'group'},
-
-
-    // Address the worker by full path when editing inside a compound, so a
-    // control's commands/previews target the flattened leaf `cid/inner`.
     compID() {
-      const parts = [this.compoundPath, this.id]
-      if (this.isProxy) parts.push(this.ui.ref.id)
-      return parts.filter(Boolean).join('/')
+      return elCompID(this.comp, this.id, this.ui, this.compoundPath)
     },
 
 
@@ -111,52 +108,6 @@ export default {
     isIn()   {return !!this.ui.input},
     isOut()  {return !!this.ui.output},
     title()  {return this.ui.title ?? this.port},
-
-
-    // A proxy renders the inner component (so vis views read its inputs/state)
-    resolvedComp() {
-      if (this.isProxy)
-        return this.comp.data?.graph?.components?.[this.ui.ref.id] ?? this.comp
-      // On a linked compound the element itself stands in for the component it
-      // maps to: the worker hoists that leaf's spec and data onto the face, so
-      // a control reading `comp.data` gets the element's own.
-      if (this.ui.ref && this.ui.state) return this.config ?? this.comp
-      return this.comp
-    },
-
-
-    // The element's external name -- what the UI calls it when it tells the
-    // engine something changed.  An element the compound never named falls back
-    // to the endpoint it refs, so the message is still addressed to something.
-    port() {
-      if (this.isProxy) return this.ui.ref.port
-      return this.ui.state ?? this.ui.input ?? this.ui.output ?? this.ui.ref?.port
-    },
-
-
-    // The connection endpoint name.  For a proxy, `port` is the inner ref port
-    // (what the control drives), but its wire endpoint is the compound's own
-    // external port name, which may differ (deduped).
-    portName() {return this.ui.input ?? this.ui.output ?? this.port},
-
-
-    config() {
-      if (this.ui.ui == 'group') return {type: 'signal', color: this.ui.color}
-      if (this.isProxy) {
-        const inner = this.resolvedComp
-        const p     = this.ui.ref.port
-        return inner?.inputs?.[p] ?? inner?.outputs?.[p] ??
-          inner?.state?.[p] ?? {}
-      }
-      // Linked compound: the hoisted face config, by external name
-      if (this.ui.ref)
-        return this.comp.inputs?.[this.ui.input] ??
-          this.comp.outputs?.[this.ui.output] ??
-          this.comp.state?.[this.ui.state] ?? {}
-      if (this.ui.state)  return this.comp.state[this.port]
-      if (this.ui.input)  return this.comp.inputs[this.port]
-      if (this.ui.output) return this.comp.outputs[this.port]
-    },
 
 
     // A subgraph element is an add-source in edit mode: HTML5-drag it onto a

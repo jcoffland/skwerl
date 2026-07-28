@@ -27,7 +27,10 @@ export default {
   LevelMeter(:value="$root.active ? $root.stats.usage : 0")
 
   .tempo(:inert="!$root.active")
-    Input.bpm(v-model="$root.bpm", format="bpm")
+    //- Not v-model: the tempo comes back from the engine (a BPM Out component
+    //- may own it), so the field displays that and only sends on edit.
+    Input.bpm(:modelValue="$root.bpm", format="bpm",
+      @change="$root.setBPM($event)")
     Input.time-sig(v-model="$root.timeSig", format="timesig")
 
   Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",

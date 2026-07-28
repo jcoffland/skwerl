@@ -108,6 +108,35 @@ export default class ADSREnvelope {
 }
 ```
 
+## Inspector Controls
+
+The inspector lays every component's controls out the same way: one labelled row
+each, a slider where the face has a knob (a select or a button keeps its kind).
+It finds them itself, and identically for every component: each face element
+that resolves to a value is a control, plus any input still carrying a value
+that the face exposes as a bare port.  An input with no value is just a wire.
+
+A compound is not a special case: its face controls are proxies onto its
+internals, and `src/components/uiElement.js` resolves an element to what it
+drives -- for the inspector exactly as for the grid.
+
+Settings kept in `config.data` have no port, so a component declares those:
+
+```js
+controls: [
+  {path: ['patterns', '@pattern', 'steps'], label: 'Steps', ui: 'number',
+    min: 1, max: 1024},
+  {path: ['mod'],       label: 'Division',      ui: 'select', choices: [...]},
+  {path: ['scaleLock'], label: 'Snap to Scale', ui: 'toggle'},
+]
+```
+
+`path` addresses `config.data`, where a `'@key'` segment is an index read from
+`data[key]` -- so `['patterns', '@pattern', 'steps']` follows the active
+pattern.  `ui` is `number`, `select` or `toggle`; a `select` may carry `labels`
+mapping each choice to its display text.  Edits go through the undoable `edit`
+command, like any other change to `data`.
+
 ## Compound Components
 
 A compound is a component with no class: its implementation is an internal graph

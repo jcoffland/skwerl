@@ -22,3 +22,13 @@ for (const [name, beats] of BASE) {
 
 // Beats per cycle for a division name, or undefined for non-note modes
 export const beatsFor = div => DIV_BEATS[div]
+
+// Transport tempo limits, shared by the worker (which clamps the tempo it
+// runs at) and the title bar (which sets it).
+export const MIN_BPM = 1
+export const MAX_BPM = 1000000
+
+// A num:denom step division (see BeatSeq): its modifiers, and the powers of
+// two 1..1024 either side of the colon.
+export const MODS = {Straight: 1, Dotted: 1.5, Triplet: 2 / 3}
+export const POW2 = Array.from({length: 11}, (_, i) => 1 << i)
