@@ -273,10 +273,14 @@ export default {
     },
 
 
-    // Leaving a library edit with unsaved work needs a decision
+    // Leaving a library edit with unsaved work needs a decision.  False means
+    // the user cancelled, so a caller can abort what it was leaving for.
     async askLibEdit() {
       const {name, dirty} = this.libEdit
-      if (!dirty) return this.closeLibEdit()
+      if (!dirty) {
+        this.closeLibEdit()
+        return true
+      }
 
       const choice = await this.$refs.confirmDialog.open({
         title:   'Unsaved changes',
@@ -288,6 +292,17 @@ export default {
 
       if (choice == 'save') this.saveLibEdit()
       else if (choice == 'discard') this.closeLibEdit()
+      else return false
+
+      return true
+    },
+
+
+    // A library edit owns the main pane, so anything that replaces the project
+    // has to settle it first -- else the load lands behind the scratch graph,
+    // exactly as it would behind an open compound (see loadProject).
+    async leaveLibEdit() {
+      return !this.libEdit || await this.askLibEdit()
     },
 
 
@@ -606,9 +621,10 @@ export default {
     },
 
 
-    newProject() {
+    async newProject() {
       if (this.modified &&
         !confirm('Create new project? Unsaved changes will be lost.')) return
+      if (!await this.leaveLibEdit()) return
 
       this.project = 'unnamed'
       this.modified = false
@@ -617,7 +633,9 @@ export default {
     },
 
 
-    openProject() {
+    async openProject() {
+      if (!await this.leaveLibEdit()) return
+
       const input  = document.createElement('input')
       input.type   = 'file'
       input.accept = '.skwerl'
