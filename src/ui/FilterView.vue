@@ -1,5 +1,6 @@
 <script>
 import {butterQ} from '../algo/SVF.js'
+import liveInputs from './liveInputs.js'
 
 const FMIN = 20
 const FMAX = 20000
@@ -18,7 +19,9 @@ const TYPES = {
 // Live magnitude-response plot for FilterSVF.  lp/hp/bp/notch use the analog
 // prototype (matches the TPT filter); shelf/bell evaluate the exact RBJ biquad.
 export default {
-  name: 'FilterView',
+  name:       'FilterView',
+  mixins:     [liveInputs],
+  liveInputs: ['freq', 'res', 'gain'],   // plot what the DSP used, not the knob
 
 
   props: {
@@ -31,6 +34,7 @@ export default {
 
   watch: {
     'comp.inputs': {handler() {this.draw()}, deep: true},
+    liveVals:      {handler() {this.draw()}, deep: true},
   },
 
 
@@ -45,10 +49,10 @@ export default {
 
 
   computed: {
-    freq() {return this.comp.inputs.freq?.value ?? 1000},
-    res()  {return Math.max(0.05, this.comp.inputs.res?.value ?? 1)},
-    gain() {return this.comp.inputs.gain?.value ?? 0},
-    typ()  {return this.comp.inputs.type?.value ?? 'lp12'},
+    freq() {return this.live('freq', 1000)},
+    res()  {return Math.max(0.05, this.live('res', 1))},
+    gain() {return this.live('gain', 0)},
+    typ()  {return this.comp.inputs.type?.value ?? 'lp12'},   // enum: set value
     base() {return (TYPES[this.typ] ?? TYPES.lp12)[0]},
     order(){return (TYPES[this.typ] ?? TYPES.lp12)[1]},
 

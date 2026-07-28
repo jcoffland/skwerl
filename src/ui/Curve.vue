@@ -2,6 +2,7 @@
 import {sampleCurve, timeUnwarp} from '../algo/CurveShape.js'
 import CurveEditor   from './CurveEditor.vue'
 import KnobCtrl      from './KnobCtrl.vue'
+import liveInputs    from './liveInputs.js'
 
 
 // Front-panel adapter for the Curve component.  Shows a compact preview of the
@@ -9,8 +10,10 @@ import KnobCtrl      from './KnobCtrl.vue'
 // CurveEditor plus the timing controls.  Editor `change` events become undoable
 // `edit` commands; `preview` events drive live worker audio during a drag.
 export default {
-  name: 'Curve',
+  name:       'Curve',
   components: {CurveEditor, KnobCtrl},
+  mixins:     [liveInputs],
+  liveInputs: ['rate', 'bipolar', 'loop'],
 
 
   props: {
@@ -49,9 +52,9 @@ export default {
     points()          {return this.comp.data?.points ?? []},
     timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
     timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
-    rateVal()         {return this.comp.inputs.rate?.value ?? 1},
-    bipolarOn()       {return 0.5 < (this.comp.inputs.bipolar?.value ?? 1)},
-    loopOn()          {return 0.5 < (this.comp.inputs.loop?.value ?? 1)},
+    rateVal()         {return this.live('rate', 1)},
+    bipolarOn()       {return 0.5 < this.live('bipolar', 1)},
+    loopOn()          {return 0.5 < this.live('loop', 1)},
 
     // Persisted editor prefs (config.data)
     logTime()         {return this.comp.data?.logTime ?? false},

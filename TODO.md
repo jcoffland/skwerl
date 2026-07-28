@@ -38,8 +38,5 @@
 
 - Graph editing
 
-- Filter
-  - Display should show current value not just the knob set value.
-
 - Component face editing
   - There's a drag ghost image when dragging a port to the face.

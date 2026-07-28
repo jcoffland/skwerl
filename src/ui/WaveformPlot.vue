@@ -1,9 +1,11 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas     from './Canvas.js'
+import liveInputs from './liveInputs.js'
 
 
 export default {
-  name: 'WaveformPlot',
+  name:   'WaveformPlot',
+  mixins: [liveInputs],
 
   props: {
     ui:     {type: Object},
@@ -13,11 +15,19 @@ export default {
 
 
   watch: {
-    markers: {handler() {this.draw()}, deep: true}
+    markers:  {handler() {this.draw()}, deep: true},
+    liveVals: {handler() {this.draw()}, deep: true},
   },
 
 
   computed: {
+    // Markers bound to an input follow the value the DSP used, so a modulated
+    // one tracks (the mixin's own list is static; this replaces it)
+    livePorts() {
+      return (this.ui.markers || []).filter(m => m.input).map(m => m.input)
+    },
+
+
     markers() {
       const l = []
 
@@ -71,7 +81,7 @@ export default {
 
 
     getMarkerValue(marker) {
-      const value = marker.port.value
+      const value = marker.input ? this.live(marker.input) : marker.port.value
       const min   = marker.port.min || 0
       const max   = marker.port.max || 1
       return (value - min) / (max - min)

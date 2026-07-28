@@ -1,5 +1,6 @@
 <script>
-import Canvas  from './Canvas.js'
+import Canvas     from './Canvas.js'
+import liveInputs from './liveInputs.js'
 
 const IDLE    = 0
 const ATTACK  = 1
@@ -9,7 +10,9 @@ const RELEASE = 4
 
 
 export default {
-  name: 'Envelope',
+  name:       'Envelope',
+  mixins:     [liveInputs],
+  liveInputs: ['attack', 'decay', 'sustain', 'release'],
 
 
   props: {
@@ -23,15 +26,20 @@ export default {
     'comp.inputs': {
       handler() {this.draw()},
       deep:     true,
-    }
+    },
+
+    liveVals: {
+      handler() {this.draw()},
+      deep:     true,
+    },
   },
 
 
   computed: {
-    attack()  {return this.scale(this.comp.inputs.attack?.value ?? 0)},
-    decay()   {return this.scale(this.comp.inputs.decay?.value ?? 0)},
-    sustain() {return this.comp.inputs.sustain?.value},
-    release() {return this.scale(this.comp.inputs.release?.value ?? 0)},
+    attack()  {return this.scale(this.live('attack', 0))},
+    decay()   {return this.scale(this.live('decay', 0))},
+    sustain() {return this.live('sustain')},
+    release() {return this.scale(this.live('release', 0))},
   },
 
 
