@@ -61,6 +61,10 @@ export default {
 
     .menu-divider
 
+    .menu-option(@click="$emit('action', 'open-recordings')")
+      .fa.fa-microphone
+      label Recordings
+
     .menu-option(@click="$emit('action', 'open-settings')")
       .fa.fa-cog
       label Settings

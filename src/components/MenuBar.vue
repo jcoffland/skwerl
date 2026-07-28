@@ -1,14 +1,14 @@
 <script>
-import MainMenu   from './MainMenu.vue'
-import Recorder   from './Recorder.vue'
-import Toggle     from './Toggle.vue'
-import LevelMeter from './LevelMeter.vue'
-import Input      from './Input.vue'
+import MainMenu    from './MainMenu.vue'
+import RecordTimer from './RecordTimer.vue'
+import Toggle      from './Toggle.vue'
+import LevelMeter  from './LevelMeter.vue'
+import Input       from './Input.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {MainMenu, Recorder, Toggle, LevelMeter, Input},
+  components: {MainMenu, RecordTimer, Toggle, LevelMeter, Input},
 }
 </script>
 
@@ -33,9 +33,7 @@ export default {
       @change="$root.setBPM($event)")
     Input.time-sig(v-model="$root.timeSig", format="timesig")
 
-  Recorder(:audioCtx="$root.engine?.ctx", :audioNode="$root.engine?.node",
-    :project="$root.project", :active="$root.active",
-    @msg="$emit('msg', $event)")
+  RecordTimer(:sec="$root.recSec", :active="$root.active")
 
   button.undo(@click="$emit('action', 'undo')",
     :title="`Undo ${$root.undoState.undoDesc || ''} (Ctrl-Z)`",
@@ -53,6 +51,10 @@ export default {
   button.midimap(@click="$emit('action', 'open-midi-map')",
     title="MIDI mappings")
     .fa.fa-sliders
+
+  button.recordings(@click="$emit('action', 'open-recordings')",
+    title="Recordings")
+    .fa.fa-microphone
 
   .spacer
 
@@ -78,7 +80,7 @@ export default {
     height 40px
 
   &:not(.active)
-    .tempo, .recorder, .level-meter
+    .tempo, .record-timer, .level-meter
       opacity 0.4
 
   .audio-toggle

@@ -1,0 +1,172 @@
+import RecordingStore, {MIN_SECONDS}      from './RecordingStore.js'
+import AudioRecorder, {autoMime, mimeExt} from './AudioRecorder.js'
+
+// Records the whole time the engine runs, so nothing played is ever lost.  The
+// capture itself is AudioRecorder's job; what lives here is the policy:
+//
+//  - One clip per engine session, rotating so no single clip runs away.
+//  - An hour is the cap when nobody is playing.  While there is input -- mouse,
+//    keys or MIDI -- it keeps going, and only rotates once things go quiet
+//    again, so a long session is never cut off mid-take.
+//  - Storage is finite, so when the origin's quota gets tight the oldest
+//    recordings go first, and only if there is nothing left to drop does
+//    recording stop.
+
+const SLICE   = 5000     // ms of audio per stored chunk
+const CAP     = 3600     // rotate after this long, once input has gone quiet
+const IDLE    = 60       // ...which means no input for this many seconds
+const QUOTA   = 0.8      // fraction of the quota that counts as full
+const GUARD   = 6        // check the quota every N chunks
+const EVENTS  = ['pointerdown', 'keydown', 'wheel']
+
+
+// Names end up as filenames, so no colons.  The dialog shows the stored epoch
+// rather than parsing this back.
+const stamp = () => {
+  const d = new Date
+  const p = n => String(n).padStart(2, '0')
+
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+    `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`
+}
+
+
+export default class AutoRecorder {
+  constructor(ctx, node) {
+    this.ctx       = ctx
+    this.node      = node
+    this.mime      = autoMime()
+    this.lastInput = 0
+    this.listen    = () => this.input()
+    this.onMessage = () => {}
+  }
+
+
+  input() {this.lastInput = Date.now()}
+  get idle() {return (Date.now() - this.lastInput) / 1000}
+  get seconds() {return this.rec?.seconds ?? 0}
+
+
+  // MIDI counts as input, and a knob moved by a control surface counts as much
+  // as a note played, so both listeners feed the same clock.
+  watchMIDI(midi) {
+    midi.on('note', this.listen)
+    midi.on('control', this.listen)
+  }
+
+
+  async start(project) {
+    if (!this.mime || this.rec) return
+    this.project = project
+
+    for (const type of EVENTS)
+      document.addEventListener(type, this.listen, {capture: true,
+        passive: true})
+
+    this.input()
+    this.opening = this.open()
+    await this.opening
+
+    // Off the critical path deliberately: this can prompt or go to disk, and
+    // the take has already started by now.
+    RecordingStore.persist().catch(() => {})
+  }
+
+
+  async stop() {
+    for (const type of EVENTS)
+      document.removeEventListener(type, this.listen, {capture: true})
+
+    await this.close()
+  }
+
+
+  async open() {
+    this.seq     = 0
+    this.id      = null
+    this.pending = []
+
+    // Capture first, database second.  Creating the row means an IndexedDB
+    // round trip, and waiting for that here would cost the head of the take,
+    // so chunks arriving before the row exists wait in memory.
+    this.rec = new AudioRecorder(this.ctx, this.node, {
+      write: blob => this.pending
+        ? this.pending.push(blob)
+        : RecordingStore.append(this.id, this.seq++, blob),
+      close: () => {},
+    })
+
+    this.rec.start({mime: this.mime, slice: SLICE,
+      onChunk: (bytes, sec) => this.onChunk(bytes, sec)})
+
+    const id = await RecordingStore.create({
+      name:    `${this.project} ${stamp()}`,
+      project: this.project,
+      mime:    this.mime,
+      ext:     mimeExt(this.mime),
+      slice:   SLICE / 1000,
+    })
+
+    // Drain with shift(), since a chunk can still arrive while this runs
+    while (this.pending.length)
+      await RecordingStore.append(id, this.seq++, this.pending.shift())
+
+    this.pending = null
+    this.id      = id
+  }
+
+
+  async close() {
+    await this.opening        // a fast toggle off can land here mid-open
+
+    const rec = this.rec
+    if (!rec) return
+    this.rec  = null
+
+    const sec = await rec.stop()
+
+    // A clip from an engine toggled straight back off isn't worth a slot
+    if (sec < MIN_SECONDS) await RecordingStore.remove(this.id)
+    else {
+      await RecordingStore.finish(this.id, sec, rec.bytes)
+      await RecordingStore.prune()
+    }
+  }
+
+
+  // Not awaited by the recorder, so it guards against overlapping itself
+  async onChunk(bytes, sec) {
+    if (this.busy || this.id == null) return    // still buffering into pending
+    this.busy = true
+
+    try {
+      // Keep the metadata current: a clip cut short by a crash is recovered
+      // from what these say about it.
+      await RecordingStore.update(this.id, {chunks: this.seq, sec, size: bytes})
+
+      if (CAP <= sec && IDLE <= this.idle) {
+        await this.close()
+        this.opening = this.open()
+        await this.opening
+
+      } else if (!(this.seq % GUARD)) await this.guard()
+
+    } finally {this.busy = false}
+  }
+
+
+  async guard() {
+    const {usage, quota} = await RecordingStore.usage()
+    if (!quota || usage < quota * QUOTA) return
+
+    const old = (await RecordingStore.list()).filter(r => r.id != this.id)
+
+    if (old.length) {
+      await RecordingStore.remove(old[old.length - 1].id)
+      return this.onMessage('Recording storage full — dropped the oldest clip')
+    }
+
+    await this.stop()
+    this.onMessage('Recording storage full — auto-recording stopped')
+  }
+}

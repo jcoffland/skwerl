@@ -12,6 +12,9 @@ import AudioEngine      from './engine/AudioEngine.js'
 import MidiMap          from './engine/MidiMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
+import RecordingsDialog from './components/RecordingsDialog.vue'
+import AutoRecorder     from './engine/AutoRecorder.js'
+import recordings       from './engine/RecordingStore.js'
 import libraries        from './engine/Libraries.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
@@ -60,6 +63,7 @@ export default {
     MidiMapDialog,
     SaveLibDialog,
     ConfirmDialog,
+    RecordingsDialog,
   },
 
 
@@ -68,6 +72,7 @@ export default {
       engine:    null,
       project:   'unnamed',
       active:    false,
+      recSec:    0,          // automatic recording's elapsed time, for the bar
       modified:  false,
       undoState: {canUndo: false, canRedo: false},
       bpm:       DEFAULT_BPM,
@@ -135,6 +140,7 @@ export default {
 
   beforeUnmount() {
     document.removeEventListener('keydown', this.onKeyDown)
+    clearInterval(this._recInt)
   },
 
 
@@ -153,6 +159,13 @@ export default {
       this.engine.onStats   = msg => this.stats.usage = msg.data
       // The transport's own tempo, so the title bar follows a BPM Out component
       this.engine.onBPM     = msg => this.bpm = msg.data
+
+      // Records whenever the engine runs.  Anything a crash left half-written
+      // is closed out first, so its clip still shows up in the dialog.
+      this._autoRec = new AutoRecorder(this.engine.ctx, this.engine.node)
+      this._autoRec.onMessage = this.message
+      this._autoRec.watchMIDI(this.engine.midiHandler)
+      recordings.recover().catch(e => console.log('Recording recovery', e))
 
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
@@ -558,11 +571,23 @@ export default {
 
 
     async toggleAudio() {
-      if (this.active) this.engine.stop()
-      else this.engine.play()
-
       this.active = !this.active
       this.message(`Audio engine ${this.active ? 'started' : 'stopped'}`)
+
+      // Stopping waits: the clip is only finalized once its last chunk lands
+      if (this.active) {
+        this.engine.play()
+        this._autoRec.start(this.project)
+        this.recSec  = 0
+        this._recInt = setInterval(
+          () => this.recSec = this._autoRec.seconds, 250)
+
+      } else {
+        clearInterval(this._recInt)
+        this.engine.stop()
+        await this._autoRec.stop()
+        this.recSec = 0
+      }
     },
 
 
@@ -768,6 +793,7 @@ export default {
 
     async openAbout() {await this.$refs.aboutDialog.open()},
     openMidiMap()     {this.$refs.midiMapDialog.open()},
+    openRecordings()  {this.$refs.recordingsDialog.open()},
 
 
     onKeyDown(e) {
@@ -857,6 +883,7 @@ export default {
       case 'open-settings': return this.openSettings()
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
+      case 'open-recordings': return this.openRecordings()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
       case 'clear-history': return this.clearHistory()
@@ -892,6 +919,7 @@ export default {
   MidiMapDialog(ref="midiMapDialog")
   SaveLibDialog(ref="saveLibDialog")
   ConfirmDialog(ref="confirmDialog")
+  RecordingsDialog(ref="recordingsDialog")
 </template>
 
 <style lang="stylus">
