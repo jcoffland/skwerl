@@ -1,4 +1,4 @@
-import {MODS, POW2} from '../engine/MusicalTime.js'
+import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 
 const GAP = 1   // samples the gate is forced low at each step onset
 
@@ -51,29 +51,24 @@ export default class BeatSeq {
 
       // Persistent, edited via the `edit` command.  One velocity (0-1) per
       // step, 0 = rest; values past `steps` are kept so shrinking a pattern
-      // and growing it again is non-destructive.  numer/denom (powers of two)
-      // and mod set the step size; they are settings, not modulation targets.
+      // and growing it again is non-destructive.  `div` is the step size, a
+      // note division; it is a setting, not a modulation target.
       data: {
         patterns: [{steps: 16, vels: []}],
         pattern:  0,
-        numer:    1,
-        denom:    16,
-        mod:      'Straight',
+        div:      '1/16',
       },
 
       ui: [
-        {ui: 'beatseq', state: 'playhead', l: 0, t: 0, r: 1, b: 0},
-        {input: 'rate', ui: 'knob', r: 0, t: 0, w: 1, h: 1},
+        {ui: 'beatseq', state: 'playhead', l: 0, t: 0, r: 0.75, b: 0},
+        {input: 'rate', ui: 'knob', r: -0.05, t: 0, w: 0.75, h: 1},
       ],
 
       // The data settings above, for the inspector's generic control list
       controls: [
         {path: ['patterns', '@pattern', 'steps'], label: 'Steps',
           ui: 'number', min: 1, max: 1024},
-        {path: ['numer'], label: 'Numer',    ui: 'select', choices: POW2},
-        {path: ['denom'], label: 'Denom',    ui: 'select', choices: POW2},
-        {path: ['mod'],   label: 'Division', ui: 'select',
-          choices: Object.keys(MODS)},
+        {path: ['div'], label: 'Step', ui: 'select', choices: DIVISIONS},
       ],
     }
   }
@@ -93,15 +88,13 @@ export default class BeatSeq {
 
 
   onEdit(config) {
-    const {patterns, pattern, numer, denom, mod} = config.data
+    const {patterns, pattern, div} = config.data
     const pat  = patterns[pattern]
     this.steps = Math.max(1, Math.round(pat.steps || 0))
     this.vels  = pat.vels || []
 
-    // Step length in beats at rate 1: a whole note is 4 beats, so 1:16 is a
-    // sixteenth.  Dotted is x1.5, triplet x2/3.
-    this.stepBeats = Math.max(1e-6,
-      4 * (numer || 1) / (denom || 1) * (MODS[mod] ?? 1))
+    // Step length in beats at rate 1 (see MusicalTime)
+    this.stepBeats = Math.max(1e-6, beatsFor(div) ?? 0.25)
   }
 
 

@@ -1,5 +1,5 @@
 <script>
-import {sampleCurve, timeUnwarp} from '../algo/CurveShape.js'
+import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
 import CurveEditor   from './CurveEditor.vue'
 import KnobCtrl      from './KnobCtrl.vue'
@@ -29,23 +29,34 @@ export default {
   },
 
 
-  data() {return {expanded: false}},
+  data() {return {expanded: false, playhead: -1}},   // -1 = idle, no line
 
 
   watch: {
     'comp.data':  {handler() {this.draw()}, deep: true},
     bipolarOn()   {this.draw()},
+    logTime()     {this.draw()},
+    playhead()    {this.paint()},          // per-frame: blit cache + playhead
   },
 
 
   mounted() {
     this.ro = new ResizeObserver(() => this.draw())
     this.ro.observe(this.$refs.preview)
+
+    if (this.config?._index != undefined)
+      this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
+
     this.draw()
   },
 
 
-  unmounted() {this.ro?.disconnect()},
+  unmounted() {
+    this.ro?.disconnect()
+
+    if (this.config?._index != undefined)
+      this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
+  },
 
 
   computed: {
@@ -136,6 +147,11 @@ export default {
     },
 
 
+    onPlayhead(msg) {this.playhead = msg.data},
+
+
+    // Rebuild the cached shape, then paint it plus the playhead.  Runs only
+    // when the curve changes -- NOT on every playhead frame.
     draw() {
       const c = this.$refs.preview
       if (!c) return
@@ -143,7 +159,35 @@ export default {
       if (!w || !h) return
       if (c.width != w || c.height != h) {c.width = w; c.height = h}
 
+      let s = this.scene
+      if (!s) s = this.scene = document.createElement('canvas')
+      if (s.width != w || s.height != h) {s.width = w; s.height = h}
+
+      this.renderScene(s.getContext('2d'), w, h)
+      this.paint()
+    },
+
+
+    // Blit the cached shape, then overlay the progress line.  Cheap enough to
+    // run every update frame.
+    paint() {
+      const c = this.$refs.preview
+      if (!c || !this.scene) return
       const ctx = c.getContext('2d')
+      ctx.drawImage(this.scene, 0, 0)
+      if (this.playhead < 0) return
+
+      const t = this.logTime ? timeWarp(this.playhead) : this.playhead
+      const x = Math.round(t * c.width) + 0.5
+      ctx.strokeStyle = '#666'
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, c.height)
+      ctx.stroke()
+    },
+
+
+    renderScene(ctx, w, h) {
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, w, h)
@@ -216,7 +260,7 @@ export default {
       button(:class="{on: loopOn}", @click="toggle('loop')",
         title="Loop / one-shot") loop
     CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
-      :scaleLabel="scaleLabel",
+      :scaleLabel="scaleLabel", :playhead="playhead",
       :logTime="logTime", @update:logTime="v => setData('logTime', v)",
       :snap="snap", @update:snap="v => setData('snap', v)",
       :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",

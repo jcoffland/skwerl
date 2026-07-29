@@ -3,10 +3,9 @@ import MsgType       from '../engine/MsgType.js'
 import Dialog        from '../components/Dialog.vue'
 import registry      from '../engine/MediaRegistry.js'
 import mediaHolder   from './mediaHolder.js'
-import {MODS, POW2}  from '../engine/MusicalTime.js'
+import {DIVISIONS}   from '../engine/MusicalTime.js'
 
 const MAXSTEPS = 1024
-const DIVS     = Object.keys(MODS)
 const clamp    = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 // Sanitize a pattern read from a file
@@ -17,11 +16,8 @@ const cleanPattern = p => ({
 
 
 // A file's step size; a missing or bogus entry keeps the current setting
-const cleanSize = (file, cur) => ({
-  numer: POW2.includes(+file.numer) ? +file.numer : cur.numer,
-  denom: POW2.includes(+file.denom) ? +file.denom : cur.denom,
-  mod:   DIVS.includes(file.mod)    ? file.mod    : cur.mod,
-})
+const cleanSize = (file, cur) =>
+  ({div: DIVISIONS.includes(file.div) ? file.div : cur.div})
 
 export default {
   name: 'BeatSeq',
@@ -65,8 +61,7 @@ export default {
     steps() {return clamp(Math.round(this.pattern.steps || 1), 1, MAXSTEPS)},
 
     velsPath() {return ['data', 'patterns', this.comp.data.pattern, 'vels']},
-    pow2()     {return POW2},
-    divs()     {return DIVS},
+    divs()     {return DIVISIONS},
 
 
     bankLabel() {
@@ -537,17 +532,9 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         | Steps
         input(type="number", min="1", max="1024", :value="steps",
           @change="setSteps($event.target.value)", @keydown.stop="noop")
-      span.bs-ratio(title="Step size, in note values")
-        select.bs-sel(:value="comp.data.numer",
-          @change="setData('numer', +$event.target.value)")
-          option(v-for="n in pow2", :value="n") {{n}}
-        | :
-        select.bs-sel(:value="comp.data.denom",
-          @change="setData('denom', +$event.target.value)")
-          option(v-for="n in pow2", :value="n") {{n}}
-      select.bs-sel(:value="comp.data.mod", title="Step division",
-        @change="setData('mod', $event.target.value)")
-        option(v-for="m in divs", :value="m") {{m}}
+      select.bs-sel(:value="comp.data.div", title="Step size, in note values",
+        @change="setData('div', $event.target.value)")
+        option(v-for="d in divs", :value="d") {{d}}
       span.bs-sep
       button(@click="browsing = true", title="Load beats from the library") Load
       button(@click="saveToLibrary", title="Save beats to the library") Save
@@ -623,13 +610,6 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         background #333
         border 1px solid #555
         border-radius 3px
-
-    .bs-ratio
-      display flex
-      align-items center
-      gap 2px
-      font-size 10px
-      color #ccc
 
     .bs-bank
       font-size 10px

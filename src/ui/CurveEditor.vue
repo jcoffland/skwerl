@@ -28,6 +28,7 @@ export default {
     name:          {type: String,  default: 'curve'},
     scaleLabel:    {type: String,  default: ''},
     readonly:      {type: Boolean, default: false},
+    playhead:      {type: Number,  default: -1},   // -1 = idle, no line
     defaultPoints: {type: Array,
       default: () => [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]},
     // Editor prefs; the host owns them (persists per component)
@@ -48,6 +49,7 @@ export default {
     scaleLabel() {this.draw()},
     snap()       {this.draw()},
     gridDiv()    {this.draw()},
+    playhead()   {this.paint()},   // per-frame: blit cache + playhead
   },
 
 
@@ -320,10 +322,47 @@ export default {
     },
 
 
+    // Rebuild the cached plot, then paint it plus the playhead.  Runs only on
+    // an actual change -- NOT on every playhead frame.
     draw() {
       const c = this.$refs.canvas
       if (!c || !c.width) return
+
+      let s = this.scene
+      if (!s) s = this.scene = document.createElement('canvas')
+      if (s.width != c.width || s.height != c.height) {
+        s.width  = c.width
+        s.height = c.height
+      }
+
+      this.renderScene(s.getContext('2d'))
+      this.paint()
+    },
+
+
+    // Blit the cached plot, then overlay the progress line.  Cheap enough to
+    // run every update frame.
+    paint() {
+      const c = this.$refs.canvas
+      if (!c || !this.scene) return
       const ctx = c.getContext('2d')
+      ctx.clearRect(0, 0, c.width, c.height)
+      ctx.drawImage(this.scene, 0, 0)
+      if (this.playhead < 0) return
+
+      const r = this.rect()
+      const x = Math.round(this.xOf(this.playhead)) + 0.5
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth   = 1
+      ctx.beginPath()
+      ctx.moveTo(x, r.y)
+      ctx.lineTo(x, r.y + r.h)
+      ctx.stroke()
+    },
+
+
+    renderScene(ctx) {
+      const c   = this.$refs.canvas
       const r   = this.rect()
       const pts = this.shape()
 

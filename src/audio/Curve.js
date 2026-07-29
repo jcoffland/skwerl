@@ -1,10 +1,5 @@
 import {sampleCurve} from '../algo/CurveShape.js'
-
-// Beats per cycle for each musical time base ('Hz' = absolute frequency)
-const BEATS = {
-  '1/32': 0.125, '1/16': 0.25, '1/8': 0.5, '1/4': 1, '1/2': 2,
-  '1/1': 4, '2/1': 8, '4/1': 16,
-}
+import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 
 
 // Editable repeating function / envelope.  The shape lives in config.data.points
@@ -32,6 +27,7 @@ export default class Curve {
       cat:    'envelope',
       width:  3,
       height: 2,
+      resize: {minX: 3, minY: 1, maxX: 20, maxY: 6},
 
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
@@ -39,8 +35,7 @@ export default class Curve {
         phase:   {type: 'signal'},
         timebase: {
           type:    'enum',
-          choices: ['1/32', '1/16', '1/8', '1/4', '1/2', '1/1', '2/1', '4/1',
-            'Hz'],
+          choices: [...DIVISIONS, 'Hz'],   // 'Hz' = absolute frequency
           default: '1/4',
         },
         rate: {
@@ -61,6 +56,8 @@ export default class Curve {
         env:   {type: 'signal'},
       },
 
+      state: {playhead: {}},
+
       // Persistent state, edited via the `edit` command.  points = the shape
       // (see CurveShape.js); logTime/snap/gridDiv are UI-only editor prefs that
       // ride along so they survive close + reload.
@@ -72,13 +69,16 @@ export default class Curve {
       },
 
       ui: [
-        {ui: 'curve', media: ['curve'], l: 0, t: 0, w: 3, h: 1.25},
-        {ui: 'select',  input: 'timebase', l: 0, t: 1.25, w: 1, h: 0.75},
-        {ui: 'knob',    input: 'rate',     l: 1, t: 1.25, w: 1, h: 0.75},
+        {ui: 'curve',   media: ['curve'],  state: 'playhead',
+          l: 0, t: 0, r: 0.75, b: 0.5},
+        {ui: 'knob',    input: 'rate',
+          r: -0.05, t: 0, w: 0.75, h: 1},
+        {ui: 'select',  input: 'timebase',
+          l: 0, b: 0, w: 1, h: 0.5},
         {ui: 'button',  input: 'bipolar', label: '+/-',
-          l: 2, t: 1.25, w: 0.5, h: 0.75},
+          l: 1, b: 0, w: 0.5, h: 0.5},
         {ui: 'button',  input: 'loop', label: 'loop',
-          l: 2.5, t: 1.25, w: 0.5, h: 0.75},
+          l: 1.5, b: 0, w: 0.5, h: 0.5},
       ],
     }
   }
@@ -101,12 +101,23 @@ export default class Curve {
   }
 
 
+  // Progress line: the phase of the lowest active voice, -1 when idle
+  update(config, ctx) {
+    let pos = -1
+
+    for (let vo = 0; vo < ctx.voices.length; vo++)
+      if (ctx.voices[vo].active) {pos = this.phase[vo]; break}
+
+    ctx.update(config.state.playhead._index, pos)
+  }
+
+
   process(inputs, outputs, ctx) {
     const nv        = ctx.voices.length
     const pts       = this.points
     const mode      = inputs.timebase
     const hz        = mode == 'Hz'
-    const beats     = BEATS[mode] ?? 1
+    const beats     = beatsFor(mode) ?? 1
     const clockConn = inputs.phase.connected
     const bipolar   = 0.5 < inputs.bipolar[0]
     const loop      = 0.5 < inputs.loop[0]

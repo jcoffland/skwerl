@@ -150,7 +150,7 @@ export default class Sampler {
           markers: [
             {input: 'start',    vertical: true, color: '#0f0'},
             {input: 'end',      vertical: true, color: '#f00'},
-            {state: 'position', vertical: true, color: '#fff'},
+            {state: 'position', vertical: true, color: '#bbb'},
           ],
           l: 0.75, t: 0, r: 0.75, b: 0.5
         },

@@ -94,7 +94,7 @@ export default {
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]
       case 'beats': return [`${d.count} bank${d.count == 1 ? '' : 's'}`,
-        `${d.steps} steps`, `${d.numer}/${d.denom} ${d.mod}`, `${d.hits} hits`]
+        `${d.steps} steps`, d.div, `${d.hits} hits`]
       }
 
       return []

@@ -9,7 +9,6 @@
 - CTRL-C to copy, CTRL-V to paste
 
 # Audio Components
-+ Comment box
 - 8 to 1 Signal selector
 - 1 to 8 Signal switch
 - 2 to 1 fader

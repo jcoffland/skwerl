@@ -145,7 +145,7 @@ async function beatPreview(uri) {
     steps: Math.max(1, ...banks.map(b => b.length)),
     hits: all.reduce((n, p) =>
       n + (p.vels ?? []).filter(v => 0 < v).length, 0),
-    numer: d.numer ?? 1, denom: d.denom ?? 16, mod: d.mod ?? 'Straight'}
+    div: d.div ?? '1/16'}
 }
 
 

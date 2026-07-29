@@ -65,8 +65,8 @@ export async function mediaData(uri) {
   // The step size travels with the steps: a bank alone would be played on
   // whatever grid the new component happens to start with
   case 'beatseq': {
-    const {numer, denom, mod, patterns} = await registry.json(uri)
-    return {numer, denom, mod, patterns: patterns ?? [], pattern: 0}
+    const {div, patterns} = await registry.json(uri)
+    return {div, patterns: patterns ?? [], pattern: 0}
   }
 
   case 'midi':

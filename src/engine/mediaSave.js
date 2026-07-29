@@ -26,8 +26,7 @@ export const SAVABLE = {
   BeatSeq: {
     kind: 'beatseq',
     ext:  '.skwerl-beat',
-    data: comp => JSON.stringify({beatseq: 1, numer: comp.data?.numer,
-      denom: comp.data?.denom, mod: comp.data?.mod,
+    data: comp => JSON.stringify({beatseq: 1, div: comp.data?.div,
       patterns: comp.data?.patterns ?? []}, null, 2) + '\n',
   },
 }
