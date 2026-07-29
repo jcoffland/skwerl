@@ -71,7 +71,9 @@ export default {
     return {
       engine:    null,
       project:   'unnamed',
-      active:    false,
+      // Transport: 'stopped' | 'playing' | 'paused'.  Stopped is a standing
+      // start -- pausing keeps everything the graph has built up.
+      state:     'stopped',
       recSec:    0,          // automatic recording's elapsed time, for the bar
       modified:  false,
       undoState: {canUndo: false, canRedo: false},
@@ -98,6 +100,12 @@ export default {
 
 
   computed: {
+    playing() {return this.state == 'playing'},
+    // Running at all: paused still holds a built graph, so the tempo and the
+    // rest of the transport stay live
+    active()  {return this.state != 'stopped'},
+
+
     // Palette: the built-in component classes plus every library component
     componentTypes() {
       return [...(this.engine?.components || []), ...this.libComps]
@@ -570,24 +578,42 @@ export default {
     },
 
 
-    async toggleAudio() {
-      this.active = !this.active
-      this.message(`Audio engine ${this.active ? 'started' : 'stopped'}`)
-
-      // Stopping waits: the clip is only finalized once its last chunk lands
-      if (this.active) {
-        this.engine.play()
-        this._autoRec.start(this.project)
-        this.recSec  = 0
-        this._recInt = setInterval(
-          () => this.recSec = this._autoRec.seconds, 250)
-
-      } else {
-        clearInterval(this._recInt)
+    // Play, or pause without giving up what the graph has built up.  A
+    // recording spans the whole play..stop session, pauses included -- so a
+    // pause reads as silence in the clip rather than splitting it in two.
+    playPause() {
+      if (this.playing) {
         this.engine.stop()
-        await this._autoRec.stop()
-        this.recSec = 0
+        this.state = 'paused'
+        return this.message('Audio paused')
       }
+
+      const resuming = this.state == 'paused'
+      this.state = 'playing'
+      this.engine.play()
+      this.message(resuming ? 'Audio resumed' : 'Audio started')
+      if (resuming) return
+
+      this._autoRec.start(this.project)
+      this.recSec  = 0
+      this._recInt = setInterval(
+        () => this.recSec = this._autoRec.seconds, 250)
+    },
+
+
+    // Stop is a standing start: the transport rewinds and the audio chain is
+    // rebuilt, so nothing a component accumulated survives.  Finalizing the
+    // clip waits, since it is only complete once its last chunk lands.
+    async stopAudio() {
+      if (!this.active) return
+
+      clearInterval(this._recInt)
+      this.state = 'stopped'
+      this.engine.kill()
+      this.message('Audio stopped')
+
+      await this._autoRec.stop()
+      this.recSec = 0
     },
 
 
@@ -876,7 +902,8 @@ export default {
 
     action(action) {
       switch (action) {
-      case 'toggle-audio':  return this.toggleAudio()
+      case 'play-pause':    return this.playPause()
+      case 'stop-audio':    return this.stopAudio()
       case 'new-project':   return this.newProject()
       case 'open-project':  return this.openProject()
       case 'save-project':  return this.saveProject()

@@ -1,14 +1,13 @@
 <script>
 import MainMenu    from './MainMenu.vue'
 import RecordTimer from './RecordTimer.vue'
-import Toggle      from './Toggle.vue'
 import LevelMeter  from './LevelMeter.vue'
 import Input       from './Input.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {MainMenu, RecordTimer, Toggle, LevelMeter, Input},
+  components: {MainMenu, RecordTimer, LevelMeter, Input},
 }
 </script>
 
@@ -17,14 +16,18 @@ export default {
 .menu-bar(:class="{active: $root.active}")
   MainMenu(@action="$emit('action', $event)")
 
-  .audio-toggle(:title="`${$root.active ? 'Stop' : 'Start'} Audio Engine`",
-      @click="$emit('action', 'toggle-audio')")
-    Toggle(:modelValue="$root.active")
+  .transport
+    button.play(@click="$emit('action', 'play-pause')",
+        :class="{on: $root.playing}",
+        :title="$root.playing ? 'Pause' : 'Play'")
+      .fa(:class="$root.playing ? 'fa-pause' : 'fa-play'")
 
-    .audio-status(:class="{active: $root.active}")
-      | Audio: {{$root.active ? 'ON' : 'OFF'}}
+    button.stop(@click="$emit('action', 'stop-audio')",
+        :disabled="!$root.active",
+        title="Stop and reset the audio engine")
+      .fa.fa-stop
 
-  LevelMeter(:value="$root.active ? $root.stats.usage : 0")
+  LevelMeter(:value="$root.playing ? $root.stats.usage : 0")
 
   .tempo(:inert="!$root.active")
     //- Not v-model: the tempo comes back from the engine (a BPM Out component
@@ -33,7 +36,7 @@ export default {
       @change="$root.setBPM($event)")
     Input.time-sig(v-model="$root.timeSig", format="timesig")
 
-  RecordTimer(:sec="$root.recSec", :active="$root.active")
+  RecordTimer(:sec="$root.recSec", :active="$root.playing")
 
   button.undo(@click="$emit('action', 'undo')",
     :title="`Undo ${$root.undoState.undoDesc || ''} (Ctrl-Z)`",
@@ -83,22 +86,22 @@ export default {
     .tempo, .record-timer, .level-meter
       opacity 0.4
 
-  .audio-toggle
+  .transport
     display flex
-    gap 5px
-    cursor pointer
+    gap 4px
     align-items center
-    padding 0 5px
-    border-radius 4px
 
-    &:hover
-      background #666
+    > button
+      display flex
+      align-items center
+      justify-content center
+      border-radius 4px
+      font-size 26px
+      width 44px
+      height 36px
 
-    .audio-status
-      width 5.5em
-
-      &.active
-        color #5ccacb
+    .play.on
+      color #00f7ff
 
   .tempo
     display flex

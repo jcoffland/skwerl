@@ -197,7 +197,22 @@ export default class AudioEngine {
     case 'note':
       this.midiHandler.sendNote(data)
       break
+
+    // The graph was torn down and rebuilt, so the worker has lost track of what
+    // the UI is watching
+    case 'rebuilt':
+      this.resubscribe()
+      break
     }
+  }
+
+
+  // Re-arm every index something is still listening on.  Sent on the queue the
+  // rebuilt components read, and only once the rebuild has happened -- doing it
+  // alongside the kill would race the two channels.
+  resubscribe() {
+    for (const [index, mailbox] of Object.entries(this.msgs))
+      if (mailbox.listeners.length) this.sendMsg(MsgType.SUB, +index)
   }
 
 
@@ -213,6 +228,7 @@ export default class AudioEngine {
   }
 
 
+  kill()                      {this.post('kill')}
   setBPM(bpm)                 {this.post('bpm', bpm)}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}

@@ -88,6 +88,34 @@ class AudioProcessor extends AudioWorkletProcessor {
   onGraphCommand(cmd, data) {this.postPortMessage('cmd', {cmd, data})}
 
 
+  // Stop: back to a standing start.  The transport rewinds, every voice is
+  // released and the whole audio chain is rebuilt, so no component state
+  // survives -- which is what makes this a stop rather than a longer pause.
+  kill() {
+    this.playing  = false
+    this.phase    = 0
+    this.beat     = 0
+    this.ctx.beat = 0
+    this.voiceMan.pool.reset()
+
+    // Same contract as the reset/load commands: indices are handed back out in
+    // the same order, so the ones the UI already holds stay valid.
+    this.msgIdx.reset()
+    this.warnedIdx.clear()
+    this.addSysIndices()
+    this.graph.rebuild()
+
+    this.timings  = 0
+    this.totalMs  = 0
+    this.peakMs   = 0
+    this.bpmSent  = undefined      // re-report the tempo the rebuild runs at
+
+    // The rebuilt components know nothing of what the UI was watching, and this
+    // is the only ordering that guarantees the resubscribe lands after them.
+    this.postPortMessage('rebuilt')
+  }
+
+
   onStateUpdate(index, data, length) {
     if (data instanceof Uint8Array)
       this.writeQ.push(MsgType.BLOCK, index, data, length)
@@ -101,6 +129,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     switch (type) {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
+    case 'kill': return this.kill()
     case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data)

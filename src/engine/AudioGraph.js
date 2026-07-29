@@ -62,6 +62,38 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // Nothing echoes to the UI during a rebuild: its graph is the one being built
+  // from and never changed, so the teardown is ours alone to know about.
+  onCommand(cmd, data) {
+    if (!this.silent) super.onCommand(cmd, data)
+  }
+
+
+  // Start over from the configs already here.  A stop has to guarantee a clean
+  // slate, and tearing the chain down costs less than trusting every component
+  // to reset itself correctly.
+  //
+  // Only top-level entries go back in: a compound re-expands its own internals,
+  // so the path-keyed leaves it owns -- and the connections between them --
+  // would collide with what it adds itself.  That leaves exactly the payload the
+  // UI sends for a load.
+  rebuild() {
+    const own          = id => !id.includes('/')
+    const components   = {}
+
+    for (const [id, config] of Object.entries(this.graph.components))
+      if (own(id)) components[id] = config
+
+    const connections = this.graph.connections.filter(
+      con => own(con.srcID) && own(con.dstID))
+
+    this.silent = true
+    try {
+      this.load({components, connections})
+    } finally {this.silent = false}
+  }
+
+
   // Build a compound's external-port -> internal-endpoint map from its `ui`
   // entries that carry a `ref`.  `ref.id` is relative to the compound.
   _portMap(config) {
