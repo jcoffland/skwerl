@@ -23,6 +23,7 @@ import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Missing          from '../ui/Missing.vue'
 import {hideDragImage}  from './dragImage.js'
+import {dragKind, mediaURI} from './mediaDrag.js'
 import {hasInner, isProxy, isPortEl, elCompID, elPort, elPortName, elConfig,
   elComp} from './uiElement.js'
 
@@ -60,6 +61,8 @@ export default {
 
   data() {
     return {
+      dropping: false,      // a media drag this element will take is over it
+
       uis: {
         port:       'Port',
         sigplot:    'SignalPlot',
@@ -105,6 +108,14 @@ export default {
 
 
     uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
+
+
+    // Which library kinds this element takes on a drop.  The component declares
+    // it (`media` on the ui entry) rather than the element type implying it: a
+    // waveform on a Sampler is loadable, the same waveform on an Oscilloscope
+    // is a display.  The element does the work through onMediaDrop(uri), since
+    // it owns what its data means.
+    accepts() {return this.ui.media ?? null},
     isIn()   {return !!this.ui.input},
     isOut()  {return !!this.ui.output},
     title()  {return this.ui.title ?? this.port},
@@ -200,6 +211,34 @@ export default {
 
 
     onDragEnd() {if (this.faceDrag) this.faceDrag.el = null},
+
+
+    // A media drag this element takes stops here: let it reach the grid too and
+    // the drop would also build a second component behind this one.
+    takes(e) {return !!this.accepts?.includes(dragKind(e))},
+
+
+    onMediaOver(e) {
+      if (!this.takes(e)) return
+
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'copy'
+      this.dropping = true
+    },
+
+
+    onMediaLeave() {this.dropping = false},
+
+
+    onMediaDrop(e) {
+      if (!this.takes(e)) return
+
+      e.preventDefault()
+      e.stopPropagation()
+      this.dropping = false
+      this.$refs.ctrl?.onMediaDrop?.(mediaURI(e))
+    },
   },
 
 
@@ -223,10 +262,13 @@ export default {
 
 <template lang="pug">
 .ui-view(:style="style",
-  :class="{selected: faceSelected, hovering: hovered, 'has-overlay': onFace || isAddSrc}",
-  @mouseenter="onEnter", @mouseleave="onLeave")
-  component(:is="uiComp", :compID="compID", :comp="resolvedComp", :port="port",
-    :config="config", :ui="ui", :title="title", :class="{highlight}")
+  :class="{selected: faceSelected, hovering: hovered, dropping, 'has-overlay': onFace || isAddSrc}",
+  @mouseenter="onEnter", @mouseleave="onLeave",
+  @dragenter="onMediaOver", @dragover="onMediaOver",
+  @dragleave="onMediaLeave", @drop="onMediaDrop")
+  component(:is="uiComp", ref="ctrl", :compID="compID", :comp="resolvedComp",
+    :port="port", :config="config", :ui="ui", :title="title",
+    :class="{highlight}")
   //- A transparent overlay reliably blocks the (leaky) control -- CSS
   //- pointer-events:none doesn't stop control internals.  It carries no logic:
   //- on a face FaceEditor drives it via the bubbled pointerdown + data-index;
@@ -252,6 +294,11 @@ export default {
   // Cross-view hover link (face element <-> its subgraph twin)
   &.hovering
     outline 2px solid #4a9eff
+    outline-offset -1px
+
+  // A library item this element will take is over it
+  &.dropping
+    outline 2px solid #00ccff
     outline-offset -1px
 
   // Clip the control to its box so the overlay fully covers it (a <select> etc.

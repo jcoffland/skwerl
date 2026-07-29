@@ -1,11 +1,9 @@
 # Engine
 - Voice stacking
-- Kill function resets all components
 - WASM
 
 # UI
 - Dynamic components (e.g. ports can change, disable knobs, change size)
-- Component and project library
 - Save to cloud
 - Slider
 - CTRL-C to copy, CTRL-V to paste
@@ -15,14 +13,17 @@
 - Signal selector
 - Signal switch
 - Value knob
+- 2 to 1 fader
 + Chorus
 + Quantizer
 + Automation lane
+- SoundFont player
 
 # Sampler
-* Load/save samples
-* Trigger samples by note
+- Sample banks
 - PSOLA
 - Grain spatial effects (3D reverb, etc.)
+
+# Library
 
 # Bugs

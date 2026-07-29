@@ -143,7 +143,4 @@ Dialog.save-lib-dialog(ref="dialog", icon="save", title="Save to Library")
     .lib-warning
       color #e0b050
       font-size 9pt
-
-  .accept-button[inert]
-    opacity 0.4
 </style>

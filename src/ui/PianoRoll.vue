@@ -1,6 +1,10 @@
 <script>
 import MsgType  from '../engine/MsgType.js'
 import MIDIFile from '../algo/MIDIFile.js'
+import Dialog   from '../components/Dialog.vue'
+import registry from '../engine/MediaRegistry.js'
+import mediaHolder from './mediaHolder.js'
+import {midiPattern, patternLen} from '../engine/mediaDrop.js'
 import {NOTE_NAMES, SCALES} from '../engine/note.js'
 
 const KEYW    = 44                          // key column width (px)
@@ -18,6 +22,9 @@ let clipboard = null                        // shared across piano rolls
 
 export default {
   name: 'PianoRoll',
+  components: {Dialog},
+  mixins:     [mediaHolder],
+  mediaKind:  'midi',
   inheritAttrs: false,                       // teleport root; forwarded below
 
 
@@ -42,6 +49,7 @@ export default {
       drag:      null,
       importData: null,
       expanded:  false,                      // fullscreen editing overlay
+      slot:      null,                       // the dialog body, once mounted
       lane:      '',                         // '' | vel | pres | glide
       recording: false,                      // capturing live MIDI
     }
@@ -98,6 +106,7 @@ export default {
 
 
   mounted() {
+    this.slot = this.$refs.slot              // teleport target, once it exists
     this._fitPending = true                  // fit to notes on first sized draw
     this.ro = new ResizeObserver(() => {     // keep the view in-range on resize
       this.topNote = this.clampTop(this.topNote)
@@ -598,19 +607,32 @@ export default {
     },
 
 
-    toggleExpand() {
+    async toggleExpand() {
       this.expanded = !this.expanded
-      if (this.expanded) window.addEventListener('keydown', this.onEscKey)
-      else window.removeEventListener('keydown', this.onEscKey)
+
+      if (this.expanded) {
+        window.addEventListener('keydown', this.onEscKey)
+        await this.$nextTick()                  // the roll has landed inside
+        this.$refs.dialog.open().then(() => {
+          this.expanded = false
+          this.$nextTick(() => this.draw())
+        })
+
+      } else {
+        window.removeEventListener('keydown', this.onEscKey)
+        this.$refs.dialog.close()
+      }
+
       this.$nextTick(() => this.draw())
     },
 
 
+    // The dialog closes itself on Escape; this only has to get in the way of
+    // that while a note is being drawn, which Escape abandons instead.
     onEscKey(e) {
-      if (e.key != 'Escape') return
+      if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()
-      if (this.drag) return this.cancelDrag()   // abort draw before closing
-      this.toggleExpand()
+      this.cancelDrag()
     },
 
 
@@ -903,32 +925,17 @@ export default {
     },
 
 
-    onSave() {
-      const bytes = MIDIFile.write(this.comp.data.patterns,
-        this.channel ? this.channel - 1 : 0)
-      const url   = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}))
-      const a     = document.createElement('a')
-      a.href      = url
-      a.download  = (this.comp.name || 'piano-roll') + '.mid'
-      a.click()
-      URL.revokeObjectURL(url)
-    },
-
-
-    onLoad() {
-      const inp  = document.createElement('input')
-      inp.type   = 'file'
-      inp.accept = '.mid,.midi'
-      inp.onchange = () => {
-        const file = inp.files[0]
-        if (!file) return
-        file.arrayBuffer().then(buf => {
-          try {this.importData = MIDIFile.parse(buf)}
-          catch (e) {return console.log('MIDI parse failed', e)}
-          if (this.importData.tracks.length) this.$refs.importDlg.showModal()
-        })
+    // Load and save both go through the library, which is also where getting a
+    // file on or off the disk lives (see MediaGallery's Import/Export)
+    async loadMedia(uri) {
+      try {
+        this.importData = MIDIFile.parse(await registry.bytes(uri))
+      } catch (e) {
+        return this.$root.message(`Could not read MIDI: ${e.message}`)
       }
-      inp.click()
+
+      if (this.importData.tracks.length) this.$refs.importDlg.showModal()
+      else this.$root.message('No notes in that file')
     },
 
 
@@ -938,10 +945,21 @@ export default {
     },
 
 
-    importLen(notes) {
-      let m = 0
-      for (const n of notes) m = Math.max(m, n.t + n.dur)
-      return Math.max(4, Math.ceil(m / 4) * 4)   // round up to a bar
+    // A MIDI file dropped from the library (see UIView) replaces this bank --
+    // a drop has nowhere to offer the import dialog's choices
+    async onMediaDrop(uri) {
+      try {
+        const d    = this.comp.data
+        const path = ['data', 'patterns', d.pattern]
+        const pat  = await midiPattern(uri)
+
+        this.edit([['set', path, pat]],
+          [['set', path, d.patterns[d.pattern]]], 'load MIDI')
+        this.selected = new Set()
+
+      } catch (e) {
+        this.$root.message(`Could not load MIDI: ${e.message}`)
+      }
     },
 
 
@@ -957,14 +975,14 @@ export default {
       if (mode == 'replace') {
         const notes = tracks.flatMap(t => t.notes)
         const i     = d.pattern
-        this.edit([['set', [...path, i], {len: this.importLen(notes), notes}]],
+        this.edit([['set', [...path, i], {len: patternLen(notes), notes}]],
           [['set', [...path, i], d.patterns[i]]], 'import MIDI')
 
       } else if (mode == 'merge') {
         const notes = tracks.flatMap(t => t.notes)
         const i     = d.patterns.length
         this.edit(
-          [['ins', [...path, i], {len: this.importLen(notes), notes}],
+          [['ins', [...path, i], {len: patternLen(notes), notes}],
             ['set', ['data', 'pattern'], i]],
           [['set', ['data', 'pattern'], d.pattern], ['del', [...path, i]]],
           'import MIDI')
@@ -972,7 +990,7 @@ export default {
       } else {                               // one bank per track
         const base  = d.patterns.length
         const patch = tracks.map((t, k) => ['ins', [...path, base + k],
-          {len: this.importLen(t.notes), notes: t.notes}])
+          {len: patternLen(t.notes), notes: t.notes}])
         patch.push(['set', ['data', 'pattern'], base])
         const inv = [['set', ['data', 'pattern'], d.pattern]]
         for (let k = tracks.length - 1; 0 <= k; k--)
@@ -1365,8 +1383,28 @@ export default {
 
 
 <template lang="pug">
-teleport(to="body", :disabled="!expanded")
-  .pr-backdrop(v-if="expanded", @pointerdown.stop="toggleExpand")
+//- The expanded editor is the shared frame (see Dialog.vue).  The roll is
+//- teleported into it rather than re-rendered there, so expanding never
+//- rebuilds the canvas or loses the scroll position.  The frame itself lives on
+//- the body: left inline it would be a second root, and so a direct child of
+//- the UI cell, whose sizing rules are not meant for a dialog.
+teleport(to="body")
+  //- No audition: a MIDI file has to be asked how its tracks map onto banks
+  //- (see the import dialog below), so there is no one thing to preview
+  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+    @close="onCloseBrowser")
+  Dialog.pr-dialog(ref="dialog")
+    template(#header)
+      h2
+        .fa.fa-music
+        span {{comp.name || 'Piano Roll'}}
+      .md-tools
+        i.fa.fa-folder-open(@click="browsing = true",
+          title="Browse the library")
+        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+    .pr-dialog-body(ref="slot")
+
+teleport(:to="slot || 'body'", :disabled="!expanded")
   .piano-roll(
     v-bind="$attrs",
     ref="root",
@@ -1381,9 +1419,6 @@ teleport(to="body", :disabled="!expanded")
     @contextmenu="onContextMenu",
     @keydown="onKeyDown"
   )
-    .pr-header(v-if="expanded", @pointerdown.stop="noop")
-      span.pr-title {{comp.name || 'Piano Roll'}}
-      button.pr-close(@click="toggleExpand", title="Close (Esc)") ✕
     .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
       button(@click="pulse('start')", title="Start") ▶
       button(@click="pulse('stop')", title="Stop") ■
@@ -1427,8 +1462,8 @@ teleport(to="body", :disabled="!expanded")
         option(:value="0.125") 1/32
         option(:value="0.0625") 1/64
       span.pr-sep
-      button(@click="onLoad", title="Import MIDI file") Load
-      button(@click="onSave", title="Export MIDI file") Save
+      button(@click="browsing = true", title="Load MIDI from the library") Load
+      button(@click="saveToLibrary", title="Save MIDI to the library") Save
       button(@click="fitToNotes", title="Fit view") Fit
       button(@click="toggleExpand",
         :title="expanded ? 'Collapse (Esc)' : 'Expand'") {{expanded ? '⤡' : '⤢'}}
@@ -1455,40 +1490,10 @@ teleport(to="body", :disabled="!expanded")
   outline none
   touch-action none
 
+  // Inside the dialog it just fills the body; the frame does the rest
   &.pr-expanded
-    position fixed
-    inset 3vh 3vw
-    z-index 2001
-    border 1px solid #444
-    box-shadow 0 8px 40px rgba(0, 0, 0, 0.6)
-
-  .pr-header
-    display flex
-    align-items center
-    justify-content space-between
-    height 26px
-    padding 0 4px 0 10px
-    background #2b2b2b
-    border-bottom 1px solid #111
-
-    .pr-title
-      font-size 12px
-      font-weight 600
-      color #ddd
-
-    .pr-close
-      font-size 12px
-      line-height 1
-      padding 3px 9px
-      color #ccc
-      background #444
-      border 1px solid #666
-      border-radius 3px
-      cursor pointer
-
-      &:hover
-        background #a33
-        border-color #c55
+    width 100%
+    height 100%
 
   .pr-toolbar
     display flex
@@ -1567,7 +1572,6 @@ teleport(to="body", :disabled="!expanded")
     color #e0e0e0
     background #2e2e2e
     border 1px solid #3a3a3a
-    border-radius 6px
 
     &::backdrop
       background rgba(0, 0, 0, 0.4)
@@ -1608,9 +1612,20 @@ teleport(to="body", :disabled="!expanded")
     display block
 
 
-.pr-backdrop
-  position fixed
-  inset 0
-  z-index 2000
-  background rgba(0, 0, 0, 0.5)
+// The shared frame (see Dialog.vue), sized for the roll
+.pr-dialog
+  width 94vw
+  max-width none
+  height 94vh
+  max-height none
+
+  .dialog-content
+    display flex
+    padding 0
+    overflow hidden
+
+  .pr-dialog-body
+    display flex
+    flex 1
+    min-width 0
 </style>

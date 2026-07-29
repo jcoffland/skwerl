@@ -11,7 +11,10 @@ html, body, #app
     Roboto, Helvetica, Arial, sans-serif
 
 
-.scrollbar
+// One scrollbar everywhere, rather than per pane: anything that scrolls gets
+// this without asking.  A pane wanting no bar at all still says so itself (see
+// ComponentPalette), which outranks this.
+*
   scrollbar-width thin
   scrollbar-color #555 transparent
 

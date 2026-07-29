@@ -4,7 +4,9 @@ import AudioRecorder, {autoMime, mimeExt} from './AudioRecorder.js'
 // Records the whole time the engine runs, so nothing played is ever lost.  The
 // capture itself is AudioRecorder's job; what lives here is the policy:
 //
-//  - One clip per engine session, rotating so no single clip runs away.
+//  - One clip per engine session, rotating so no single clip runs away.  A
+//    pause holds it open rather than splitting it: the take resumes where it
+//    stopped, with none of the pause in it.
 //  - An hour is the cap when nobody is playing.  While there is input -- mouse,
 //    keys or MIDI -- it keeps going, and only rotates once things go quiet
 //    again, so a long session is never cut off mid-take.
@@ -81,6 +83,13 @@ export default class AutoRecorder {
   }
 
 
+  pause()  {this.rec?.pause()}
+  resume() {
+    this.input()          // resuming is input; don't rotate on the way back
+    this.rec?.resume()
+  }
+
+
   async open() {
     this.seq     = 0
     this.id      = null
@@ -97,7 +106,7 @@ export default class AutoRecorder {
     })
 
     this.rec.start({mime: this.mime, slice: SLICE,
-      onChunk: (bytes, sec) => this.onChunk(bytes, sec)})
+      onChunk: (bytes, sec, chunks) => this.onChunk(bytes, sec, chunks)})
 
     const id = await RecordingStore.create({
       name:    `${this.project} ${stamp()}`,
@@ -135,14 +144,14 @@ export default class AutoRecorder {
 
 
   // Not awaited by the recorder, so it guards against overlapping itself
-  async onChunk(bytes, sec) {
+  async onChunk(bytes, sec, chunks) {
     if (this.busy || this.id == null) return    // still buffering into pending
     this.busy = true
 
     try {
       // Keep the metadata current: a clip cut short by a crash is recovered
       // from what these say about it.
-      await RecordingStore.update(this.id, {chunks: this.seq, sec, size: bytes})
+      await RecordingStore.update(this.id, {chunks, sec, size: bytes})
 
       if (CAP <= sec && IDLE <= this.idle) {
         await this.close()

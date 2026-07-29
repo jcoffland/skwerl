@@ -1,6 +1,7 @@
 import fs   from 'fs'
 import path from 'path'
 import WaveTable, {defaultFrames} from '../src/algo/WaveTable.js'
+import {kindRoot} from './media.js'
 
 // Writes the built-in wavetables into the media directory as standard WAVs, so
 // they can be browsed and re-selected like any other table.  The media tree is
@@ -11,8 +12,7 @@ import WaveTable, {defaultFrames} from '../src/algo/WaveTable.js'
 // Wavetable.js still falls back to these same frames when a component has no
 // table at all, so the file is for getting back to them, not for booting.
 
-const ROOT = process.env.SKWERL_MEDIA || process.cwd()
-const DIR  = path.join(ROOT, 'wavetables', 'skwerl')
+const DIR = path.join(kindRoot('wavetable'), 'skwerl')
 
 const TABLES = {
   'Default': defaultFrames(),      // sine -> triangle -> square -> saw

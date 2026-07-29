@@ -9,6 +9,10 @@
 // values down to the inner ports.  Values only ever flow that way; the reverse
 // happens once, when a component is published to a library.
 
+import user     from './UserMedia.js'
+import registry from './MediaRegistry.js'
+
+
 const clean = o =>
   JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
 
@@ -18,7 +22,7 @@ const clean = o =>
 export const INSTANCE_KEYS = ['x', 'y', 'disabled', 'name']
 
 
-const STORE_KEY = 'libraries'
+const KIND = 'library'
 
 
 // MIDI mappings belong to a setup, not to a component; a published entry drops
@@ -48,11 +52,11 @@ class Libraries {
   }
 
 
-  async loadDefault() {
-    const url = import.meta.env.BASE_URL + 'default.skwerl-lib'
-    const rsp = await fetch(url)
-    if (!rsp.ok) throw new Error(`Failed to load ${url}: ${rsp.status}`)
-    this.add(await rsp.json(), true)
+  // Every library file under the media root is built in, the same way every
+  // wavetable there is.  Dropping one in adds it; none of them are writable.
+  async loadBuiltins() {
+    for (const item of await registry.list({source: 'disk', kind: 'library'}))
+      this.add(await registry.json(item.uri), true)
   }
 
 
@@ -89,10 +93,22 @@ class Libraries {
   }
 
 
+  // Load a library file: validate, shadow any same-named one, persist
+  open(lib) {
+    if (!lib?.library || !lib.components)
+      throw new Error('Not a component library')
+
+    this.add(lib)
+    this.store(lib.library)
+
+    return lib.library
+  }
+
+
   create(name) {
     if (this.libs[name]) throw new Error(`Library "${name}" already exists`)
     this.add({library: name, version: '1.0', components: {}})
-    this.store()
+    this.store(name)
   }
 
 
@@ -101,7 +117,8 @@ class Libraries {
     delete this.libs[name]
     const builtin = this.builtins[name]
     if (builtin) this.add(JSON.parse(builtin), true)
-    this.store()
+    user.remove(KIND, name).catch(e =>
+      console.log(`Could not remove library ${name}: ${e.message}`))
   }
 
 
@@ -117,13 +134,13 @@ class Libraries {
     stripNested(entry.data?.graph)
 
     this.libs[lib].components[name] = entry
-    this.store()
+    this.store(lib)
   }
 
 
   delComponent(lib, name) {
     delete this.libs[lib]?.components[name]
-    this.store()
+    this.store(lib)
   }
 
 
@@ -137,23 +154,23 @@ class Libraries {
   // an edit to one lasts for the session.  Keeping it out of storage is what
   // makes the file itself the source of truth -- to keep a change, save the
   // library and drop it back into public/.
-  store() {
-    const out = {}
+  //
+  // Sync callers cannot wait for a write, so a failure is logged here rather
+  // than thrown at whoever happened to edit a component.
+  async store(name) {
+    const lib = this.libs[name]
+    if (!lib || lib.builtin) return
 
-    for (const lib of Object.values(this.libs))
-      if (!lib.builtin) out[lib.name] = this.toJSON(lib.name)
-
-    localStorage.setItem(STORE_KEY, JSON.stringify(out))
+    try {await user.put(KIND, name, JSON.stringify(this.toJSON(name)))}
+    catch (e) {console.log(`Could not store library ${name}: ${e.message}`)}
   }
 
 
   // User libraries load after the shipped ones, so a same-named user library
   // shadows the shipped one.
-  restore() {
-    const data = localStorage.getItem(STORE_KEY)
-    if (!data) return
-
-    for (const lib of Object.values(JSON.parse(data))) this.add(lib)
+  async restore() {
+    for (const item of (await user.list(KIND)).files)
+      this.add(JSON.parse(await user.load(KIND, item.path)))
   }
 }
 

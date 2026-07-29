@@ -1,0 +1,70 @@
+import registry, {KINDS, format, parse, baseName} from './MediaRegistry.js'
+import MIDIFile from '../algo/MIDIFile.js'
+
+// The other direction from mediaDrop.js: a component's data put into the user's
+// library, so a shape or a pattern worked out in one project can be reached
+// from any of them.
+
+// Component type -> what it saves as
+export const SAVABLE = {
+  Curve: {
+    kind: 'curve',
+    ext:  '.skwerl-curve',
+    data: comp => JSON.stringify({points: comp.data?.points ?? []}, null, 2) + '\n',
+  },
+
+  PianoRoll: {
+    kind: 'midi',
+    ext:  '.mid',
+    // Every bank, as the component's own Save does; channel 0 is "no channel"
+    data: comp => new Blob([MIDIFile.write(comp.data?.patterns ?? [],
+      comp.data?.channel ? comp.data.channel - 1 : 0)]),
+  },
+
+  // Steps keep their own format rather than going out as MIDI: the step grid is
+  // half of what a beat is, and a file of notes cannot carry it.
+  BeatSeq: {
+    kind: 'beatseq',
+    ext:  '.skwerl-beat',
+    data: comp => JSON.stringify({beatseq: 1, numer: comp.data?.numer,
+      denom: comp.data?.denom, mod: comp.data?.mod,
+      patterns: comp.data?.patterns ?? []}, null, 2) + '\n',
+  },
+}
+
+
+// The other direction from mediaImport: a library item written out to disk,
+// verbatim -- whatever bytes the library holds are the bytes that land.
+export async function exportMedia(uri) {
+  const data = await registry.raw(uri)
+  const url  = URL.createObjectURL(
+    data instanceof Blob ? data : new Blob([data]))
+  const a    = document.createElement('a')
+
+  a.href     = url
+  a.download = baseName(parse(uri).path)
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+
+// Save `comp` under `name`, returning its uri
+export async function saveMedia(comp, name) {
+  const spec = SAVABLE[comp?.type]
+  if (!spec) throw new Error(`Nothing to save from ${comp?.type}`)
+
+  const path = name.endsWith(spec.ext) ? name : name + spec.ext
+  await registry.put(spec.kind, path, spec.data(comp))
+
+  return format('user', spec.kind, path)
+}
+
+
+// A project is not a component, but it saves the same way
+export async function saveProject(name, json) {
+  const path = name.endsWith(KINDS.project.exts[0])
+    ? name : name + KINDS.project.exts[0]
+  await registry.put('project', path, json)
+
+  return format('user', 'project', path)
+}

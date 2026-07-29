@@ -30,9 +30,11 @@ export default class Sampler {
 
     // voice state objects
     this.voices = Array.from({length: this.nVoices}, () => ({
-      pos:   0,
-      last:  undefined,
-      trig:  1,
+      pos:     0,
+      last:    undefined,
+      trig:    0,      // last gate level, for rising-edge detection
+      playing: false,  // playback runs only between gate edges
+      dir:     1,      // bounce direction
       grain: Array.from({length: this.maxGrains}, () => ({
         pos:    0,
         offset: 0,
@@ -44,10 +46,52 @@ export default class Sampler {
   }
 
 
+  // Reset clears what was recorded, but a sample loaded from the library is
+  // what the component is set to -- it comes back rather than leaving silence.
   reset() {
     this._buf.fill(0)
     this.viz.fill(0)
     this.init()
+    this.fill()
+  }
+
+
+  // A library sample arrives as channel data already at the engine's rate (see
+  // MediaResolve): decoding here would stall the audio thread.  Mono fills both
+  // channels; anything longer than the buffer is truncated to it.
+  onEdit(config) {
+    const samples = config.data?._samples ?? null
+    if (samples === this.samples) return
+
+    this.samples = samples
+    this.reset()
+  }
+
+
+  fill() {
+    const samples = this.samples
+    if (!samples?.length) return
+
+    const len = Math.min(this.len, samples[0].length)
+
+    for (let ch = 0; ch < _CHS_; ch++)
+      this.buf[ch].set((samples[ch] ?? samples[0]).subarray(0, len))
+
+    this.recLen  = len
+    this.recHead = len % this.len
+    this.dirty   = true
+  }
+
+
+  // What the component is holding, for saving it to the library (see
+  // AudioEngine.dump).  Copied, since these are the live playback buffers, and
+  // linear over [0, recLen) -- which is exactly what playback reads, so a
+  // wrapped record head saves as what you hear rather than in arrival order.
+  dump() {
+    if (!this.recLen) return null
+
+    return {rate: this.rate, channels: this.buf.map(ch =>
+      new Float32Array(ch.subarray(0, this.recLen)))}
   }
 
 
@@ -56,17 +100,21 @@ export default class Sampler {
       cat:     'fx',
       sink:   true,
       width:  5,
-      height: 4,
-      resize: {minX: 5, maxX: 20, minY: 4, maxY: 12},
+      height: 3,
+      resize: {minX: 5, maxX: 20, minY: 3, maxY: 12},
 
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
-        pitch:    {type: 'signal', min: 0.125, max: 8, default: 1},
+        freq:     {type: 'signal', min: 20, max: 20000, default: 440,
+          scale: 'log'},
         gate:     {type: 'signal'},
+        play:     {type: 'enum', default: 'loop',
+          choices: ['trigger', 'one-shot', 'loop', 'bounce']},
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1},
         position: {type: 'signal', min: 0,    max: 1, default: 0},
+        root:     {type: 'scalar', min: 0, max: 127, default: 60, step: 1},
         grsize:   {type: 'signal', min: 0.01, max: 1, default: 0.1},
         density:  {type: 'signal', min: 0,    max: 1, default: 1},
         start:    {type: 'signal', min: 0,    max: 1, default: 0},
@@ -76,11 +124,14 @@ export default class Sampler {
         spread:   {type: 'signal', min: 0,    max: 1, default: 0},
         rec:      {type: 'signal'},
         dub:      {type: 'signal'},
-        freeze:   {type: 'signal'},
         reset:    {type: 'scalar'},
       },
 
       outputs: {audio: {type: 'audio'}},
+
+      // `src` names a library sample; the samples themselves are fetched by
+      // MediaResolve and never travel through the command system
+      data: {src: null, name: null},
 
       state:   {
         waveform: {channels: 2},
@@ -92,55 +143,58 @@ export default class Sampler {
         {
           ui:    'waveform',
           state: 'waveform',
+          media: ['sample', 'recording'],
+          browse: 'sample',      // the folder icon's gallery
+          save:   'sample',      // ...and what the save icon writes
+          expand: true,          // click to open the enlarged view
           markers: [
             {input: 'start',    vertical: true, color: '#0f0'},
             {input: 'end',      vertical: true, color: '#f00'},
             {state: 'position', vertical: true, color: '#fff'},
           ],
-          l: 0.75, t: 0, r: 1.5, b: 0.5
+          l: 0.75, t: 0, r: 0.75, b: 0.5
         },
 
         // Left column
         {ui: 'knob',     input: 'speed',    l: 0, t: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'position', l: 0, t: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'start',    l: 0, t: 1.50, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'end',      l: 0, t: 2.25, w: 0.75, h: 0.75},
-
-        // Right column
-        {ui: 'knob',     input: 'grsize',   r: 0, t: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'density',  r: 0, t: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'jitter',   r: 0, t: 1.50, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'pitchjit', r: 0, t: 2.25, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'spread',   r: 0, t: 3.00, w: 0.75, h: 0.75},
-
-        // Bottom row
-        {ui: 'select',   input: 'mode',     l: 0, b: 0, h: 0.5},
+        {ui: 'knob',     input: 'spread',   l: 0, t: 0.75, w: 0.75, h: 0.75},
         {
-          ui:    'button',
-          input: 'rec',
-          icon:  'record',
-          label: 'REC',
-          l: 1.15, b: 0, h: 0.5
-        },
-        {
-          ui:    'button',
-          input: 'dub',
-          icon:  'dub',
-          label: 'DUB',
-          l: 2.15, b: 0, h: 0.5
-        },
-        {
-          ui:    'button',
-          input: 'freeze',
-          icon:  'snowflake',
-          l: 3.25, b: 0, w: 0.5, h: 0.5
+          ui:     'number',
+          input:  'root',
+          format: 'note',
+          align:  'center',
+          l: 0, t: 1.50, w: 0.75, h: 0.5
         },
         {
           ui:    'button',
           input: 'reset',
           icon:  'RotateCcw',
           momentary: true,
-          l: 3.75, b: 0, w: 0.5, h: 0.5
+          l: 0, t: 2, w: 0.75, h: 0.5
+        },
+
+        // Right column
+        {ui: 'knob',     input: 'grsize',   r: 0, t: 0.00, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'density',  r: 0, t: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'jitter',   r: 0, t: 1.50, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'pitchjit', r: 0, t: 2.25, w: 0.75, h: 0.75},
+
+        // Bottom row
+        {ui: 'select',   input: 'mode',     l: 0,    b: 0, h: 0.5},
+        {ui: 'select',   input: 'play',     l: 1.05, b: 0, h: 0.5},
+        {
+          ui:    'button',
+          input: 'rec',
+          icon:  'record',
+          label: 'REC',
+          l: 2.2, b: 0, h: 0.5
+        },
+        {
+          ui:    'button',
+          input: 'dub',
+          icon:  'dub',
+          label: 'DUB',
+          l: 3.2, b: 0, h: 0.5
         },
       ],
     }
@@ -164,7 +218,30 @@ export default class Sampler {
   }
 
 
-  processGrains(voice, s, gran, out, speed, _grsize, density, start, len,
+  // Move the play head by `step`, ending or turning it around at the far loop
+  // edge as the play mode requires.  `trigger` and `one-shot` stop there, `loop`
+  // wraps, `bounce` reflects and reverses.
+  advance(voice, step, play, start, end, len) {
+    const pos = voice.pos + step
+    const off = 0 < step ? end <= pos : pos < start
+
+    if (!off || play == 'loop') return this.wrap(pos, start, len)
+
+    if (play == 'bounce') {
+      voice.dir = -voice.dir
+      return this.wrap(0 < step ? 2 * (end - 1) - pos : 2 * start - pos,
+        start, len)
+    }
+
+    voice.playing = false
+    return 0 < step ? end - 1 : start
+  }
+
+
+  silence(outs, s) {for (let ch = 0; ch < _CHS_; ch++) outs[ch][s] = 0}
+
+
+  processGrains(voice, s, gran, out, speed, ratio, _grsize, density, start, len,
       win, jitter, pitchjit, spread) {
 
     const grsize  = Math.abs(_grsize[s] * this.rate)
@@ -192,7 +269,7 @@ export default class Sampler {
         grain.active = true
         grain.pos    = voice.pos + j * step
         grain.offset = newGrain ? 0 : grain.offset
-        grain.speed  = gran ? Math.abs(speed[s]) : 1
+        grain.speed  = ratio * (gran ? Math.abs(speed[s]) : 1)
         grain.dir    = speed[s] < 0 ? -1 : 1
         grain.pan    = 0.5
 
@@ -266,8 +343,15 @@ export default class Sampler {
       return this.reset()
     }
 
-    const mode = inputs.mode
-    const win  = inputs.window
+    const mode    = inputs.mode
+    const play    = inputs.play
+    const win     = inputs.window
+    const repitch = mode == 'repitch'
+
+    // A connected position input takes the play head over: freeze mode, which
+    // overrides the gated play modes.
+    const frozen = inputs.position.connected
+    const shift  = inputs.freq.connected
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -275,8 +359,8 @@ export default class Sampler {
       const voice    = this.voices[vo]
       const outs     = outputs.audio[vo]
       const ins      = inputs.audio[vo]
-      const trigger  = inputs.gate[vo]
-      const pitch    = inputs.pitch[vo]
+      const gate     = inputs.gate[vo]
+      const freq     = inputs.freq[vo]
       const rec      = inputs.rec[vo]
       const dub      = inputs.dub[vo]
       const speed    = inputs.speed[vo]
@@ -286,7 +370,9 @@ export default class Sampler {
       const pitchjit = inputs.pitchjit[vo]
       const spread   = inputs.spread[vo]
       const density  = inputs.density[vo]
-      const freeze   = inputs.freeze[vo]
+
+      // Sample's root pitch, which `freq` shifts from
+      const root = 440 * Math.pow(2, (inputs.root[vo] - 69) / 12)
 
       for (let s = 0; s < _BLOCK_; s++) {
         // Record
@@ -311,25 +397,48 @@ export default class Sampler {
         const end   = Math.max(inputs.end[vo][s] * this.recLen, start)
         const len   = Math.max(0, end - start)
 
-        if (!len) continue
+        if (!len) {
+          this.silence(outs, s)
+          continue
+        }
 
         // Trigger on rising edge
-        const trig = voice.trig <= 0 && 0 < trigger[s]
-        voice.trig = trigger[s]
+        const trig = voice.trig <= 0 && 0 < gate[s]
+        voice.trig = gate[s]
 
-        // Advance play head
-        if (freeze[s]) voice.pos = start + pos[s] * len
-        else if (trig) voice.pos = speed[s] < 0 ? end - 1 : start
-        else voice.pos += speed[s] * (inputs.pitch.connected ? pitch[s] : 1)
-        voice.pos = this.wrap(voice.pos, start, len)
+        // Pitch ratio from the root note; the grains carry it in the granular
+        // modes, which scan at `speed` alone
+        const ratio = shift ? freq[s] / root : 1
 
-        if (mode == 'repitch')
+        // Advance the play head.  Freeze takes it over; otherwise the play mode
+        // says where a gated run starts, turns around and ends.
+        if (frozen) voice.pos = this.wrap(start + pos[s] * len, start, len)
+        else {
+          if (trig) {
+            voice.playing = true
+            voice.dir     = 1
+            voice.pos     = speed[s] < 0 ? end - 1 : start
+
+          } else if (gate[s] <= 0 && play != 'trigger') voice.playing = false
+
+          else if (voice.playing) {
+            const step = voice.dir * speed[s] * (repitch ? ratio : 1)
+            voice.pos  = this.advance(voice, step, play, start, end, len)
+          }
+
+          if (!voice.playing) {
+            this.silence(outs, s)
+            continue
+          }
+        }
+
+        if (repitch)
           for (let ch = 0; ch < _CHS_; ch++)
             outs[ch][s] = this.sampler(ch, voice.pos)
 
         else
-          this.processGrains(voice, s, mode == 'granular', outs, speed, grsize,
-            density, start, len, win, jitter, pitchjit, spread)
+          this.processGrains(voice, s, mode == 'granular', outs, speed, ratio,
+            grsize, density, start, len, win, jitter, pitchjit, spread)
       }
     }
   }

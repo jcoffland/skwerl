@@ -1,5 +1,8 @@
 <script>
 import MsgType       from '../engine/MsgType.js'
+import Dialog        from '../components/Dialog.vue'
+import registry      from '../engine/MediaRegistry.js'
+import mediaHolder   from './mediaHolder.js'
 import {MODS, POW2}  from '../engine/MusicalTime.js'
 
 const MAXSTEPS = 1024
@@ -20,9 +23,11 @@ const cleanSize = (file, cur) => ({
   mod:   DIVS.includes(file.mod)    ? file.mod    : cur.mod,
 })
 
-
 export default {
   name: 'BeatSeq',
+  components: {Dialog},
+  mixins:     [mediaHolder],
+  mediaKind:  'beatseq',
   inheritAttrs: false,                       // teleport root; forwarded below
 
 
@@ -39,6 +44,7 @@ export default {
     return {
       playhead: 0,                           // 0-1 within the pattern
       expanded: false,                       // fullscreen editing overlay
+      slot:     null,                        // the dialog body, once mounted
     }
   },
 
@@ -77,6 +83,7 @@ export default {
 
 
   mounted() {
+    this.slot = this.$refs.slot             // teleport target, once it exists
     this.ro = new ResizeObserver(() => this.draw())
     this.ro.observe(this.$refs.canvas)
 
@@ -246,19 +253,32 @@ export default {
     },
 
 
-    toggleExpand() {
+    async toggleExpand() {
       this.expanded = !this.expanded
-      if (this.expanded) window.addEventListener('keydown', this.onEscKey)
-      else window.removeEventListener('keydown', this.onEscKey)
+
+      if (this.expanded) {
+        window.addEventListener('keydown', this.onEscKey)
+        await this.$nextTick()                 // the sequencer has landed inside
+        this.$refs.dialog.open().then(() => {
+          this.expanded = false
+          this.$nextTick(() => this.draw())
+        })
+
+      } else {
+        window.removeEventListener('keydown', this.onEscKey)
+        this.$refs.dialog.close()
+      }
+
       this.$nextTick(() => this.draw())
     },
 
 
+    // The dialog closes itself on Escape; this only has to get in the way of
+    // that while a drag is running, which Escape abandons instead.
     onEscKey(e) {
-      if (e.key != 'Escape') return
+      if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()
-      if (this.drag) return this.cancelDrag()  // abort the drag before closing
-      this.toggleExpand()
+      this.cancelDrag()
     },
 
 
@@ -343,55 +363,27 @@ export default {
     },
 
 
-    onSave() {
-      const d    = this.comp.data
-      const data = {beatseq: 1, numer: d.numer, denom: d.denom, mod: d.mod,
-        patterns: d.patterns}
-      const url  = URL.createObjectURL(
-        new Blob([JSON.stringify(data)], {type: 'application/json'}))
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = (this.comp.name || 'beats') + '.skwerl-beat'
-      a.click()
-      URL.revokeObjectURL(url)
-    },
-
-
-    onLoad() {
-      const inp  = document.createElement('input')
-      inp.type   = 'file'
-      inp.accept = '.skwerl-beat,.json'
-      inp.onchange = () => {
-        const file = inp.files[0]
-        if (file) file.text().then(text => this.applyLoad(text))
-      }
-      inp.click()
-    },
-
-
-    // Replace every bank and the step size with the file's, in one edit
-    applyLoad(text) {
+    // What a library beat replaces (see mediaHolder): every bank and the step
+    // size together, since a bank on the wrong grid is not the beat that was
+    // saved.  Load, audition and save all go through the library, which is also
+    // where getting a file on or off the disk lives.
+    async mediaData(uri) {
       let file
-      try {file = JSON.parse(text)}
-      catch (e) {return console.log('Pattern parse failed', e)}
+
+      try {file = await registry.json(uri)}
+      catch (e) {
+        this.$root.message(`Could not read beats: ${e.message}`)
+        return null
+      }
 
       const patterns = file.patterns
-      if (!Array.isArray(patterns) || !patterns.length)
-        return console.log('No patterns in file')
-
-      const d     = this.comp.data
-      const size  = cleanSize(file, d)
-      const patch = [['set', ['data', 'patterns'], patterns.map(cleanPattern)],
-        ['set', ['data', 'pattern'], 0]]
-      const inv   = [['set', ['data', 'patterns'], d.patterns],
-        ['set', ['data', 'pattern'], d.pattern]]
-
-      for (const key of ['numer', 'denom', 'mod']) {
-        patch.push(['set', ['data', key], size[key]])
-        inv.push(['set', ['data', key], d[key]])
+      if (!Array.isArray(patterns) || !patterns.length) {
+        this.$root.message('No patterns in that file')
+        return null
       }
 
-      this.edit(patch, inv, 'load pattern')
+      return {patterns: patterns.map(cleanPattern), pattern: 0,
+        ...cleanSize(file, this.comp.data)}
     },
 
 
@@ -497,8 +489,26 @@ export default {
 
 
 <template lang="pug">
-teleport(to="body", :disabled="!expanded")
-  .bs-backdrop(v-if="expanded", @pointerdown.stop="toggleExpand")
+//- The expanded editor is the shared frame (see Dialog.vue).  The sequencer is
+//- teleported into it rather than re-rendered there, so expanding never
+//- rebuilds the canvas.  The frame itself lives on the body: left inline it
+//- would be a second root, and so a direct child of the UI cell, whose sizing
+//- rules are not meant for a dialog.
+teleport(to="body")
+  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+    @audition="onAuditionMedia", @close="onCloseBrowser")
+  Dialog.bs-dialog(ref="dialog")
+    template(#header)
+      h2
+        .fa.fa-th
+        span {{comp.name || 'Beat Seq'}}
+      .md-tools
+        i.fa.fa-folder-open(@click="browsing = true",
+          title="Browse the library")
+        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+    .bs-dialog-body(ref="slot")
+
+teleport(:to="slot || 'body'", :disabled="!expanded")
   .beat-seq(
     v-bind="$attrs",
     ref="root",
@@ -512,9 +522,6 @@ teleport(to="body", :disabled="!expanded")
     @contextmenu="onContextMenu",
     @keydown="onKeyDown"
   )
-    .bs-header(v-if="expanded", @pointerdown.stop="noop")
-      span.bs-title {{comp.name || 'Beat Seq'}}
-      button.bs-close(@click="toggleExpand", title="Close (Esc)") ✕
     .bs-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
       button(@click="pulse('start')", title="Start") ▶
       button(@click="pulse('stop')", title="Stop") ■
@@ -542,8 +549,8 @@ teleport(to="body", :disabled="!expanded")
         @change="setData('mod', $event.target.value)")
         option(v-for="m in divs", :value="m") {{m}}
       span.bs-sep
-      button(@click="onLoad", title="Load pattern file") Load
-      button(@click="onSave", title="Save pattern file") Save
+      button(@click="browsing = true", title="Load beats from the library") Load
+      button(@click="saveToLibrary", title="Save beats to the library") Save
       button(@click="clearPattern", title="Clear pattern") Clear
       button(@click="toggleExpand",
         :title="expanded ? 'Collapse (Esc)' : 'Expand'") {{expanded ? '⤡' : '⤢'}}
@@ -562,40 +569,11 @@ teleport(to="body", :disabled="!expanded")
   outline none
   touch-action none
 
+  // Inside the dialog it just fills the body; the frame does the rest
   &.bs-expanded
-    position fixed
-    inset 25vh 4vw
-    z-index 2001
-    border 1px solid #444
-    box-shadow 0 8px 40px rgba(0, 0, 0, 0.6)
+    width 100%
+    height 100%
 
-  .bs-header
-    display flex
-    align-items center
-    justify-content space-between
-    height 26px
-    padding 0 4px 0 10px
-    background #2b2b2b
-    border-bottom 1px solid #111
-
-    .bs-title
-      font-size 12px
-      font-weight 600
-      color #ddd
-
-    .bs-close
-      font-size 12px
-      line-height 1
-      padding 3px 9px
-      color #ccc
-      background #444
-      border 1px solid #666
-      border-radius 3px
-      cursor pointer
-
-      &:hover
-        background #a33
-        border-color #c55
 
   .bs-toolbar
     display flex
@@ -674,9 +652,20 @@ teleport(to="body", :disabled="!expanded")
     cursor ns-resize
 
 
-.bs-backdrop
-  position fixed
-  inset 0
-  z-index 2000
-  background rgba(0, 0, 0, 0.5)
+// The shared frame (see Dialog.vue), sized for the sequencer
+.bs-dialog
+  width 92vw
+  max-width none
+  height 50vh
+  max-height none
+
+  .dialog-content
+    display flex
+    padding 0
+    overflow hidden
+
+  .bs-dialog-body
+    display flex
+    flex 1
+    min-width 0
 </style>

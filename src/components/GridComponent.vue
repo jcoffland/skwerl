@@ -9,6 +9,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
+import {SAVABLE}        from '../engine/mediaSave.js'
 
 
 export default {
@@ -56,6 +57,11 @@ export default {
 
         items.push({name: 'save-lib', label: 'Save to Library…'})
       }
+
+      // A component whose data is a library kind in its own right (a curve, a
+      // set of patterns) can put it there
+      if (SAVABLE[this.comp.type])
+        items.push({name: 'save-media', label: 'Save to Library…'})
 
       return items
     },
@@ -149,7 +155,8 @@ export default {
         this.$parent.command('set-value', data)
         break
 
-      case 'ungroup':   this.$emit('ungroup',   this.id); break
+      case 'ungroup':    this.$emit('ungroup',    this.id); break
+      case 'save-media': this.$emit('save-media', this.id); break
       case 'import':    this.$emit('import',    this.id); break
       case 'edit-comp': this.$emit('edit-comp', this.id); break
       case 'save-lib':  this.$emit('save-lib',  this.id); break

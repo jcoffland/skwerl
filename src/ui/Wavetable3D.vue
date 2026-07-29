@@ -1,7 +1,8 @@
 <script>
-import media            from '../engine/MediaLibrary.js'
 import drawWaveTable    from './WaveTableView.js'
-import WavetableBrowser from './WavetableBrowser.vue'
+import MediaGallery     from '../components/MediaGallery.vue'
+import mediaPreview     from '../engine/mediaPreview.js'
+import {parse, baseName} from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
 import resolveMedia, {audition} from '../engine/MediaResolve.js'
 
@@ -15,7 +16,7 @@ import resolveMedia, {audition} from '../engine/MediaResolve.js'
 // src/name persist, and MediaResolve fetches the samples from there.
 export default {
   name: 'Wavetable3D',
-  components: {WavetableBrowser},
+  components: {MediaGallery},
 
 
   props: {
@@ -70,10 +71,10 @@ export default {
     },
 
 
-    // Preview of whatever the component is currently playing.  A media table
-    // uses the server's cached preview; anything else is reduced here.  Only
-    // rebuild when the table itself changed -- the deep watch also fires for
-    // name and frameSize.
+    // Preview of whatever the component is currently playing.  A library table
+    // uses whatever preview that source has; anything else is reduced here.
+    // Only rebuild when the table itself changed -- the deep watch also fires
+    // for name and frameSize.
     async build() {
       const d    = this.data
       const b64  = d.table || ''
@@ -83,7 +84,7 @@ export default {
       this.sig   = sig
 
       try {
-        if (d.src) this.preview = await media.preview('wavetable', d.src)
+        if (d.src) this.preview = await mediaPreview(d.src)
         else if (b64)
           this.preview = WaveTable.preview(WaveTable.decodeBase64(b64), size)
         else this.preview = WaveTable.preview(defaultFrames(), 2048)
@@ -108,7 +109,7 @@ export default {
       const token = ++this.token
       this.busy   = true
 
-      if (await audition(this.compID, this.port, file.path, this.$root.engine) &&
+      if (await audition(this.compID, this.port, file.uri, this.$root.engine) &&
           token == this.token) this.auditioning = true
 
       if (token == this.token) this.busy = false
@@ -137,15 +138,21 @@ export default {
     // holding a 1.4MB table would be stored twice and overrun localStorage.
     // MediaResolve refetches them whenever `src` changes -- and it resolves to
     // the table already auditioning, so the sound doesn't drop out.
-    onPick(file) {
+    onPick(file) {this.load(file.uri, file.name)},
+
+
+    // Dropped from the library (see UIView): the same commit, no browser open
+    onMediaDrop(uri) {this.load(uri, baseName(parse(uri).path))},
+
+
+    load(uri, name) {
       this.browsing    = false
       this.auditioning = false
       this.busy        = false
       this.token++               // strand any audition still in flight
 
       const d    = this.data
-      const next = {src: file.path, table: null,
-        name: file.name.replace(/\.wav$/i, '')}
+      const next = {src: uri, table: null, name: name.replace(/\.wav$/i, '')}
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {
@@ -170,11 +177,8 @@ export default {
     title="Click to browse wavetables")
   .wt-label {{name}}
   .wt-busy(v-if="busy")
-  teleport(to="body")
-    template(v-if="browsing")
-      .wt-backdrop(@pointerdown="onClose")
-      WavetableBrowser(:src="data.src", @pick="onPick",
-        @audition="onAudition", @close="onClose")
+  MediaGallery(v-if="browsing", kind="wavetable", :src="data.src",
+    @pick="onPick", @audition="onAudition", @close="onClose")
 </template>
 
 
@@ -211,10 +215,4 @@ export default {
     position absolute
     inset 0
     background rgba(0, 0, 0, 0.4)
-
-.wt-backdrop
-  position fixed
-  inset 0
-  background rgba(0, 0, 0, 0.6)
-  z-index 1000
 </style>

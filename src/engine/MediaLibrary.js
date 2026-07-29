@@ -10,6 +10,10 @@ import WaveTable from '../algo/WaveTable.js'
 // Optional chaining so Node tooling can import this module too
 const BASE = (import.meta.env?.BASE_URL ?? '/') + 'media/'
 
+// Kinds the server generates a preview for, and how to read it back.  A kind
+// with no entry has none; the caller renders the item itself.
+const DECODE = {wavetable: buf => WaveTable.decodePreview(buf)}
+
 
 class MediaLibrary {
   constructor() {
@@ -40,15 +44,17 @@ class MediaLibrary {
   }
 
 
-  // Reduced rows x cols grid for 3D display, generated and cached server side
+  // Reduced grid for display, generated and cached server side
   preview(kind, path) {
+    if (!DECODE[kind]) return Promise.resolve(null)
+
     const key = `${kind}/${path}`
     let hit   = this.previews.get(key)
 
     if (!hit) {
       hit = this.fetch('preview', kind, path)
         .then(rsp => rsp.arrayBuffer())
-        .then(buf => WaveTable.decodePreview(buf))
+        .then(DECODE[kind])
         .catch(err => {this.previews.delete(key); throw err})
       this.previews.set(key, hit)
     }
@@ -63,30 +69,6 @@ class MediaLibrary {
   }
 
 
-}
-
-
-// Group a flat listing into {name, path, dirs, files} for a folder view
-export function tree(files) {
-  const root = {name: '', path: '', dirs: [], files: []}
-
-  for (const file of files) {
-    const parts = file.path.split('/')
-    const name  = parts.pop()
-    let node    = root
-
-    for (const part of parts) {
-      let next = node.dirs.find(d => d.name == part)
-      if (!next) node.dirs.push(next =
-        {name: part, path: node.path ? `${node.path}/${part}` : part,
-          dirs: [], files: []})
-      node = next
-    }
-
-    node.files.push({...file, name})
-  }
-
-  return root
 }
 
 

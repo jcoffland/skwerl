@@ -72,7 +72,7 @@ export default class Curve {
       },
 
       ui: [
-        {ui: 'curve',   l: 0,   t: 0,    w: 3,   h: 1.25},
+        {ui: 'curve', media: ['curve'], l: 0, t: 0, w: 3, h: 1.25},
         {ui: 'select',  input: 'timebase', l: 0, t: 1.25, w: 1, h: 0.75},
         {ui: 'knob',    input: 'rate',     l: 1, t: 1.25, w: 1, h: 0.75},
         {ui: 'button',  input: 'bipolar', label: '+/-',

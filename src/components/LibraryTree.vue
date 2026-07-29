@@ -1,63 +1,113 @@
 <script>
+import MediaPreview  from './MediaPreview.vue'
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import PopupMenu     from './PopupMenu.vue'
 import libraries     from '../engine/Libraries.js'
 import {GRID_SIZE}   from '../engine/Compound.js'
-import {hideDragImage} from './dragImage.js'
+import registry, {KINDS, parseQuery} from '../engine/MediaRegistry.js'
+import {sources, kindRows}           from '../engine/mediaTree.js'
+import {hideDragImage}  from './dragImage.js'
+import {startMediaDrag} from './mediaDrag.js'
+import {DROPPABLE}      from '../engine/mediaDrop.js'
+import {ACCEPT, importFiles} from '../engine/mediaImport.js'
 
 
-// Browse the loaded component libraries: library over category over component,
-// with a preview of the selection below.  Either the tree row or the preview
-// can be dragged onto the grid; dropping there inserts a reference to the
-// library component, not a copy of it.  Per-library actions (save, remove) are
-// on the library row's context menu.
+// Browse everything Skwerl holds: source over kind over folders over items,
+// with a preview of the selection below.  Component libraries are the one kind
+// shown by what is loaded rather than by its files -- a library is a container
+// the tree opens, and only a loaded one has contents to show.  Dropping a
+// library component on the grid inserts a reference to it, not a copy.
+//
+// Folders start closed: the media tree runs to thousands of files and only what
+// is open is rendered.  A search opens everything, but filters first.
+const OPEN_KEY = 'libOpen'
+
+// Media folders start closed -- the tree runs to thousands of files -- but the
+// component libraries are what this panel was for, so they start open.
+const OPEN_DEFAULT =
+  {disk: 1, user: 1, 'disk/library': 1, 'user/library': 1}
+
+
 export default {
   name:       'LibraryTree',
-  components: {GridComponent, PopupMenu},
+  components: {MediaPreview, GridComponent, PopupMenu},
 
-  // The preview's inert GridComponent injects a portMap, so give it one
+  // The inert GridComponent in the preview injects a portMap, so give it one
   provide() {return {portMap: new GridPortMap}},
 
 
   data() {
     return {
-      sel:    null,           // {lib, name} of the previewed component
-      closed: {},             // collapsed nodes, by lib and `lib/cat`
-      height: +localStorage.getItem('libPreviewHeight') || 180,
-      target: null,           // context menu subject: a library or a component
+      items:   [],            // every media item, from every source
+      query:   '',
+      sel:     null,          // selected media item
+      selComp: null,          // or {lib, name} of a library component
+      open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
+        JSON.stringify(OPEN_DEFAULT)),
+      height:  +localStorage.getItem('libPreviewHeight') || 180,
+      target:  null,          // context menu subject
+      error:   null,
+      overKey: null,          // branch a file drop would land in
+      kindOnly: null,         // kind picked from the icon strip
     }
   },
 
 
+  mounted() {
+    this.reload()
+    this.off = registry.onChange(() => this.reload())
+  },
+
+
+  unmounted() {this.off?.()},
+
+
   computed: {
-    // library -> category -> components
-    tree() {
-      return this.$root.libList.map(lib => {
-        const cats = {}
+    searching() {return !!this.query.trim()},
 
-        for (const comp of this.$root.libComps) {
-          if (comp.ref.lib != lib.name) continue
-          const cat = comp.cat ?? 'other'
-          if (!cats[cat]) cats[cat] = []
-          cats[cat].push(comp)
-        }
 
-        for (const list of Object.values(cats))
-          list.sort((a, b) => a.ref.name.localeCompare(b.ref.name))
+    sources() {return sources()},
 
-        return {
-          ...lib,
-          cats: Object.keys(cats).sort().map(cat => ({cat, comps: cats[cat]})),
-        }
-      })
+
+    kinds() {
+      return Object.entries(KINDS)
+        .map(([kind, spec]) => ({kind, label: spec.label, icon: spec.icon}))
+    },
+
+
+    // The icon strip and the `kind:` word in the search box mean the same
+    // thing; the strip wins, since it is the one you can see
+    filter() {
+      const q = parseQuery(this.query)
+      return this.kindOnly ? {...q, kind: this.kindOnly} : q
+    },
+
+
+    // The whole tree, flattened: rendering it recursively would need a
+    // component per level for what is really one scrolling list.
+    rows() {
+      const q   = this.filter
+      const out = []
+
+      for (const {source, label} of this.sources) {
+        const kids = this.sourceRows(source, q)
+        if (!kids.length) continue
+
+        // Everything under the source, not just what happens to be expanded
+        out.push({key: source, depth: 0, type: 'source', label,
+          count: kids.reduce((n, r) =>
+            n + (r.depth == 1 ? r.count ?? 0 : 0), 0)})
+        if (this.isOpen(source)) out.push(...kids)
+      }
+
+      return out
     },
 
 
     selected() {
-      return this.sel &&
-        this.$root.libComps.find(c => c.ref.lib == this.sel.lib &&
-          c.ref.name == this.sel.name)
+      return this.selComp && this.$root.libComps.find(c =>
+        c.ref.lib == this.selComp.lib && c.ref.name == this.selComp.name)
     },
 
 
@@ -65,35 +115,188 @@ export default {
       const t = this.target
       if (!t) return []
 
-      if (t.ref)
+      if (t.type == 'comp')
         return [{name: 'edit', label: 'Edit'}, {name: 'delete', label: 'Delete'}]
 
-      const items = [{name: 'save-lib', label: 'Save Library…'}]
-      if (!t.builtin) items.push({name: 'remove-lib', label: 'Remove Library'})
-      return items
+      if (t.type == 'lib') {
+        const items = [{name: 'save-lib', label: 'Save Library…'}]
+        if (!t.lib.builtin) items.push({name: 'remove-lib', label: 'Remove Library'})
+        return items
+      }
+
+      if (t.type == 'item' && t.item.source == 'user')
+        return [{name: 'del-item', label: 'Delete'}]
+
+      return []
     },
 
 
     menuLabel() {
-      return this.target && (this.target.ref?.name ?? this.target.name)
+      const t = this.target
+      return t && (t.type == 'comp' ? t.comp.ref.name : t.label)
     },
   },
 
 
   methods: {
-    isSelected(comp) {
-      return this.sel?.lib == comp.ref.lib && this.sel?.name == comp.ref.name
+    message(msg) {this.$root.message(msg)},
+    refresh()    {this.$root.refreshLibs()},
+
+
+    async reload() {
+      try {
+        this.items = await registry.list({})
+        this.error = null
+
+      } catch (e) {
+        this.error = e.message
+      }
     },
 
 
-    select(comp)  {this.sel = {...comp.ref}},
-    toggle(key)   {this.closed[key] = !this.closed[key]},
-    message(msg)  {this.$root.message(msg)},
-    refresh()     {this.$root.refreshLibs()},
+    // --- Rows ----------------------------------------------------------------
+    // Searching opens everything, having filtered it first.  Picking a kind
+    // opens that kind's own rows, so the strip shows something at one click,
+    // but not its folders -- one of them holds fifteen hundred tables.
+    isOpen(key) {
+      return this.searching || !!this.open[key] ||
+        (!!this.kindOnly && key.endsWith(`/${this.kindOnly}`) &&
+          key.split('/').length == 2)
+    },
+
+
+    toggleKind(kind) {
+      this.kindOnly = this.kindOnly == kind ? null : kind
+    },
+
+
+    toggle(key) {
+      this.open[key] = !this.open[key]
+      localStorage.setItem(OPEN_KEY, JSON.stringify(this.open))
+    },
+
+
+    sourceRows(source, q) {
+      return [
+        ...kindRows(this.items, source, {filter: q, isOpen: this.isOpen}),
+        ...this.libRows(source, q),
+      ]
+    },
+
+
+    // Component libraries sit where a kind does, but hold loaded libraries
+    // rather than files: library over category over component, as the palette
+    // groups them.
+    libRows(source, q) {
+      if (q.kind && q.kind != 'library') return []
+
+      const key  = `${source}/library`
+      const libs = []
+      let total  = 0
+
+      for (const lib of this.$root.libList) {
+        if (!!lib.builtin != (source == 'disk')) continue
+
+        const comps = this.$root.libComps.filter(c => c.ref.lib == lib.name &&
+          (!q.text || `library ${lib.name} ${c.ref.name}`
+            .toLowerCase().includes(q.text)))
+        if (this.searching && !comps.length) continue
+
+        total += comps.length
+        libs.push({lib, comps})
+      }
+
+      if (!libs.length && q.kind != 'library') return []
+
+      const out = [{key, depth: 1, type: 'kind', kind: 'library', source,
+        label: KINDS.library.label, icon: KINDS.library.icon, count: total}]
+      if (!this.isOpen(key)) return out
+
+      for (const {lib, comps} of libs) {
+        const libKey = `${key}/${lib.name}`
+        out.push({key: libKey, depth: 2, type: 'lib', label: lib.name, lib,
+          count: comps.length})
+        if (!this.isOpen(libKey)) continue
+
+        const cats = {}
+        for (const comp of comps) (cats[comp.cat ?? 'other'] ??= []).push(comp)
+
+        for (const cat of Object.keys(cats).sort()) {
+          const catKey = `${libKey}/${cat}`
+          out.push({key: catKey, depth: 3, type: 'cat', label: cat,
+            count: cats[cat].length})
+          if (!this.isOpen(catKey)) continue
+
+          for (const comp of cats[cat].sort((a, b) =>
+            a.ref.name.localeCompare(b.ref.name)))
+            out.push({key: `${catKey}/${comp.ref.name}`, depth: 4,
+              type: 'comp', label: comp.ref.name, comp})
+        }
+      }
+
+      return out
+    },
+
+
+    // --- Selection -----------------------------------------------------------
+    rowClass(row) {
+      return [row.type, {selected: this.isSelected(row),
+        'drop-into': this.overKey == row.key && !!this.dropTarget(row.key).kind}]
+    },
+
+
+    isSelected(row) {
+      if (row.type == 'item') return this.sel?.uri == row.item.uri
+      if (row.type == 'comp')
+        return this.selComp?.lib == row.comp.ref.lib &&
+          this.selComp?.name == row.comp.ref.name
+      return false
+    },
+
+
+    onRow(row) {
+      if (row.type == 'item') {
+        this.sel = row.item
+        this.selComp = null
+
+      } else if (row.type == 'comp') {
+        this.selComp = {...row.comp.ref}
+        this.sel = null
+
+      } else this.toggle(row.key)
+    },
+
+
+    // A component opens for editing; anything that plays, plays.  The preview
+    // decides what qualifies -- but the click that selected this row is still
+    // only in the model, so let it reach the preview before asking.
+    async onDblClick(row) {
+      if (row.type == 'comp') return this.$root.editLibComponent(row.comp)
+      if (row.type != 'item') return
+
+      await this.$nextTick()
+      this.$refs.preview?.togglePlay()
+    },
+
+
+    // --- Drag ----------------------------------------------------------------
+    canDrag(row) {
+      return row.type == 'comp' ||
+        (row.type == 'item' && DROPPABLE.has(row.item.kind))
+    },
+
+
+    onRowDrag(e, row) {
+      if (row.type == 'comp') return this.onDragStart(e, row.comp)
+
+      this.onRow(row)
+      startMediaDrag(e, row.item)
+    },
 
 
     onDragStart(e, comp) {
-      this.select(comp)
+      this.selComp = {...comp.ref}
+      this.sel     = null
       this.$root.onPaletteStart(comp)
       hideDragImage(e)                  // the grid previews the drop itself
       e.dataTransfer.setData('comp', comp.type)
@@ -104,10 +307,80 @@ export default {
     onDragEnd(e) {this.$root.onPaletteEnd(e)},
 
 
-    openMenu(e, target) {
-      this.target = target
-      if (target.ref) this.select(target)
-      this.$refs.menu.open(e)
+    // --- Importing files -----------------------------------------------------
+    // Dropping onto a branch of Mine says which kind you meant; anywhere else
+    // the file decides for itself.  Built-in is read-only, so a drop there is
+    // treated as a drop on nothing.
+    dropTarget(key) {
+      const row = key && this.rows.find(r => r.key == key)
+      if (!row || row.source != 'user') return {}
+
+      if (row.type == 'kind') return {kind: row.kind, dir: ''}
+      if (row.type == 'dir')  return {kind: row.kind, dir: row.dir.path}
+      if (row.type == 'item')
+        return {kind: row.kind, dir: row.item.path.split('/').slice(0, -1).join('/')}
+
+      return {}
+    },
+
+
+    hasFiles(e) {return [...(e.dataTransfer?.types ?? [])].includes('Files')},
+
+
+    onFilesOver(e) {
+      if (!this.hasFiles(e)) return
+
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      this.overKey = e.target.closest('.lt-row')?.dataset.key ?? ''
+    },
+
+
+    onFilesLeave(e) {
+      if (!this.$el.contains(e.relatedTarget)) this.overKey = null
+    },
+
+
+    async onFilesDrop(e) {
+      if (!this.hasFiles(e)) return
+      e.preventDefault()
+
+      const {kind, dir} = this.dropTarget(this.overKey)
+      this.overKey = null
+      await this.importInto([...e.dataTransfer.files], kind, dir)
+    },
+
+
+    pickFiles() {
+      const input  = document.createElement('input')
+      input.type   = 'file'
+      input.accept = ACCEPT
+      input.multiple = true
+      input.onchange = () => this.importInto([...input.files])
+      input.click()
+    },
+
+
+    async importInto(files, kind = null, dir = '') {
+      if (!files.length) return
+
+      const {added, errors} = await importFiles(files, kind, dir)
+
+      if (errors.length) this.message(errors[0])
+      else if (added.length) {
+        this.message(`Imported ${added.length} file` +
+          (added.length == 1 ? '' : 's'))
+        await this.reload()
+        this.sel = this.items.find(i => i.uri == added[0]) ?? this.sel
+      }
+    },
+
+
+    // --- Menu ----------------------------------------------------------------
+    openMenu(e, row) {
+      this.target = row
+      if (row.type == 'item' || row.type == 'comp') this.onRow(row)
+      if (this.menu.length) this.$refs.menu.open(e)
     },
 
 
@@ -116,10 +389,11 @@ export default {
       if (!t) return
 
       switch (item.name) {
-      case 'edit':       this.$root.editLibComponent(t);  break
-      case 'delete':     this.delComponent(t);            break
-      case 'save-lib':   this.saveLib(t.name);            break
-      case 'remove-lib': this.removeLib(t.name);          break
+      case 'edit':       this.$root.editLibComponent(t.comp); break
+      case 'delete':     this.delComponent(t.comp);           break
+      case 'save-lib':   this.saveLib(t.lib.name);            break
+      case 'remove-lib': this.removeLib(t.lib.name);          break
+      case 'del-item':   this.delItem(t.item);                break
       }
     },
 
@@ -128,15 +402,29 @@ export default {
       if (!confirm(`Delete "${comp.ref.name}" from ${comp.ref.lib}?`)) return
 
       libraries.delComponent(comp.ref.lib, comp.ref.name)
-      if (this.isSelected(comp)) this.sel = null
+      if (this.isSelected({type: 'comp', comp})) this.selComp = null
       this.refresh()
       this.message(`Deleted ${comp.ref.name}`)
     },
 
 
+    async delItem(item) {
+      if (!confirm(`Delete "${item.name}"?`)) return
+
+      try {
+        await registry.remove(item.uri)
+      } catch (e) {return this.message(`Could not delete: ${e.message}`)}
+
+      if (this.sel?.uri == item.uri) this.sel = null
+      await this.reload()
+      this.message(`Deleted ${item.name}`)
+    },
+
+
     // --- Library files -------------------------------------------------------
-    newLib() {
-      const name = (prompt('New library name') ?? '').trim()
+    async newLib() {
+      const name = await this.$root.prompt(
+        {title: 'New Library', label: 'Library'})
       if (!name) return
 
       try {
@@ -161,15 +449,11 @@ export default {
         reader.onload = ev => {
           try {
             const lib = JSON.parse(ev.target.result)
-            if (!lib.library || !lib.components)
-              throw new Error('Not a component library')
-            if (libraries.has(lib.library) &&
+            if (libraries.has(lib?.library) &&
               !confirm(`Replace the loaded "${lib.library}" library?`)) return
 
-            libraries.add(lib)
-            libraries.store()
+            this.message(`Opened library ${libraries.open(lib)}`)
             this.refresh()
-            this.message(`Opened library ${lib.library}`)
 
           } catch (err) {this.message(`Error loading library: ${err.message}`)}
         }
@@ -191,19 +475,19 @@ export default {
       if (!confirm(`Remove the "${name}" library?`)) return
 
       libraries.remove(name)
-      if (this.sel?.lib == name) this.sel = null
+      if (this.selComp?.lib == name) this.selComp = null
       this.refresh()
       this.message(`Removed library ${name}`)
     },
 
 
-    // --- Preview sizing ------------------------------------------------------
-    // Rendered at GRID_SIZE and scaled: px-positioned face elements don't
-    // follow the grid size, so any other size splits the face from its body.
+    // --- Preview -------------------------------------------------------------
     gridSize() {return GRID_SIZE},
 
 
-    previewStyle(comp) {
+    // Rendered at GRID_SIZE and scaled: px-positioned face elements don't
+    // follow the grid size, so any other size splits the face from its body.
+    compStyle(comp) {
       const scale = Math.min(1, 110 / (comp.height * GRID_SIZE))
       return {width: `${comp.width * GRID_SIZE * scale}px`,
         height: `${comp.height * GRID_SIZE * scale}px`, '--scale': scale}
@@ -237,42 +521,47 @@ export default {
 <template lang="pug">
 .library-tree
   .lt-header
-    span.lt-title Libraries
+    span.lt-title Library
     .lt-actions
+      .fa.fa-upload(title="Import files…", @click="pickFiles")
       .fa.fa-plus(title="New library", @click="newLib")
       .fa.fa-folder-open(title="Open library", @click="openLib")
+      .fa.fa-refresh(title="Rescan media", @click="reload")
 
-  .lt-tree
-    .lt-lib(v-for="lib in tree", :key="lib.name")
-      .lt-row.lt-lib-name(@click="toggle(lib.name)",
-        @contextmenu.prevent.stop="openMenu($event, lib)")
-        span.lt-arrow {{closed[lib.name] ? '▸' : '▾'}}
-        span {{lib.name}}
-        span.lt-tag(v-if="lib.builtin") built-in
+  input.lt-search(v-model="query", spellcheck="false",
+    placeholder="search — name, or kind:curve")
 
-      template(v-if="!closed[lib.name]")
-        .lt-empty(v-if="!lib.cats.length") No components
-        .lt-cat(v-for="c in lib.cats", :key="c.cat")
-          .lt-row.lt-cat-name(@click="toggle(`${lib.name}/${c.cat}`)")
-            span.lt-arrow {{closed[`${lib.name}/${c.cat}`] ? '▸' : '▾'}}
-            span {{c.cat}}
+  .lt-kinds
+    .lt-kind(v-for="k in kinds", :key="k.kind", :title="k.label",
+      :class="{on: kindOnly == k.kind}", @click="toggleKind(k.kind)")
+      .fa(:class="k.icon")
 
-          template(v-if="!closed[`${lib.name}/${c.cat}`]")
-            .lt-row.lt-comp(v-for="comp in c.comps", :key="comp.ref.name",
-              draggable="true", :class="{selected: isSelected(comp)}",
-              @click="select(comp)", @dblclick="$root.editLibComponent(comp)",
-              @contextmenu.prevent.stop="openMenu($event, comp)",
-              @dragstart="onDragStart($event, comp)", @dragend="onDragEnd")
-              | {{comp.ref.name}}
+  .lt-tree(:class="{files: overKey != null}", @dragenter="onFilesOver",
+    @dragover="onFilesOver", @dragleave="onFilesLeave", @drop="onFilesDrop")
+    .lt-error(v-if="error") {{error}}
+    .lt-empty(v-else-if="!rows.length") Nothing here
+
+    .lt-row(v-for="row in rows", :key="row.key", :data-key="row.key",
+      :class="rowClass(row)",
+      :style="{paddingLeft: `${6 + row.depth * 12}px`}",
+      :draggable="canDrag(row)",
+      @click="onRow(row)", @dblclick="onDblClick(row)",
+      @contextmenu.prevent.stop="openMenu($event, row)",
+      @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")
+      span.lt-arrow(v-if="row.type != 'item' && row.type != 'comp'")
+        | {{isOpen(row.key) ? '▾' : '▸'}}
+      .fa.lt-icon(v-if="row.icon", :class="row.icon")
+      span.lt-label {{row.label}}
+      span.lt-tag(v-if="row.type == 'lib' && row.lib.builtin") built-in
+      span.lt-count(v-if="row.count != null") {{row.count}}
 
   .lt-divider(@pointerdown="startResize")
 
   .lt-preview(:style="{height: `${height}px`}")
-    .lt-no-sel(v-if="!selected") Select a component
-    .lt-preview-item(v-else, draggable="true", :style="previewStyle(selected)",
-      @dragstart="onDragStart($event, selected)", @dragend="onDragEnd")
+    .lt-comp(v-if="selected", :style="compStyle(selected)")
       GridComponent(:comp="selected", inert, noMenu, :positioned="false",
         :gridSize="gridSize()")
+    MediaPreview(v-else, ref="preview", :item="sel", transport)
 
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 </template>
@@ -309,8 +598,42 @@ export default {
         &:hover
           color #fff
 
-        &[inert]
-          opacity 0.3
+  .lt-search
+    flex-shrink 0
+    margin 4px 6px
+    padding 2px 5px
+    background #000
+    border 1px solid #3a3a3a
+    border-radius 3px
+    color #ccc
+    font-size 9pt
+
+    &::placeholder
+      color #555
+
+  .lt-kinds
+    flex-shrink 0
+    display flex
+    gap 2px
+    padding 2px 6px 4px
+
+    .lt-kind
+      flex 1
+      display flex
+      align-items center
+      justify-content center
+      padding 3px 0
+      border-radius 3px
+      color #777
+      cursor pointer
+
+      &:hover
+        color #ccc
+        background #222
+
+      &.on
+        color #000
+        background #5ccacb
 
   .lt-tree
     flex 1
@@ -318,45 +641,88 @@ export default {
     padding 4px 0
     font-size 9pt
 
-    .lt-empty
+    // A file from the desktop is over the tree
+    &.files
+      outline 1px dashed #4a9eff
+      outline-offset -2px
+
+    .lt-row.drop-into
+      background #4a9eff44
+
+    .lt-empty, .lt-error
       color #666
-      padding 2px 6px 2px 22px
+      padding 2px 8px
+
+    .lt-error
+      color #c66
 
     .lt-row
       display flex
+      align-items center
       gap 4px
       padding 2px 6px
-
-      .lt-arrow
-        width 10px
-
-    .lt-lib-name
-      color #ddd
       cursor pointer
-
-      .lt-tag
-        font-size 7pt
-        color #666
-        align-self center
-
-    .lt-cat-name
-      padding-left 18px
-      color #5ccacb
-      text-transform capitalize
-      cursor pointer
-
-    .lt-comp
-      padding-left 40px
-      color #ccc
-      cursor grab
+      white-space nowrap
 
       &:hover
         background #222
-        color #fff
 
       &.selected
         background #2b4a6b
         color #fff
+
+      .lt-arrow
+        width 10px
+        flex-shrink 0
+        color #777
+
+      .lt-icon
+        flex-shrink 0
+        font-size 8pt
+        opacity 0.7
+
+      .lt-label
+        overflow hidden
+        text-overflow ellipsis
+
+      .lt-tag
+        font-size 7pt
+        color #666
+
+      .lt-count
+        margin-left auto
+        padding-left 6px
+        font-size 7pt
+        color #555
+
+    .lt-row.source
+      color #ddd
+      text-transform uppercase
+      font-size 8pt
+      letter-spacing 0.5px
+
+    .lt-row.kind, .lt-row.lib
+      color #5ccacb
+
+    .lt-row.cat
+      color #8ab
+      text-transform capitalize
+
+    .lt-row.dir
+      color #999
+
+    .lt-row.item
+      color #bbb
+
+      &[draggable=true]
+        cursor grab
+
+        &:active
+          cursor grabbing
+
+    .lt-row.comp
+      color #ccc
+      cursor grab
 
       &:active
         cursor grabbing
@@ -375,14 +741,9 @@ export default {
     display flex
     align-items center
     justify-content center
-    overflow auto
-    padding 8px
+    overflow hidden
 
-    .lt-no-sel
-      color #666
-      font-size 9pt
-
-    .lt-preview-item
+    .lt-comp
       cursor grab
 
       .grid-component

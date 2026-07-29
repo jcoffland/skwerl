@@ -1,135 +1,94 @@
-// Automatic recordings live in IndexedDB, not localStorage: one hour-long clip
-// is tens of megabytes and localStorage holds about five.
-//
-// Chunks are written as they arrive instead of being assembled at the end, so
-// memory stays flat however long the engine runs and a clip survives the tab
-// dying mid-recording.  A recording is `done` only once it is finalized;
-// anything else is an orphan for recover() to close out on the next load.
+import user from './UserMedia.js'
 
-const DB     = 'skwerl-recordings'
-const VER    = 1
-const RECS   = 'recordings'
-const CHUNKS = 'chunks'
+// Automatic recordings are user media like anything else -- kind `recording` in
+// the shared store (UserMedia.js), which is where the chunked writes this needs
+// come from: a clip is stored as it arrives, so memory stays flat however long
+// the engine runs and a take survives the tab dying mid-recording.
+//
+// What lives here is the policy the store knows nothing about: a recording's
+// identity is its name, only a finalized clip counts, and there is a limit on
+// how many are kept.  A recording is `done` only once it is finalized; anything
+// else is an orphan for recover() to close out on the next load.
+
+const KIND = 'recording'
 
 export const MAX_RECORDINGS = 10
 export const MIN_SECONDS    = 2      // shorter than this isn't worth keeping
 
 
-const req = r => new Promise((resolve, reject) => {
-  r.onsuccess = () => resolve(r.result)
-  r.onerror   = () => reject(r.error)
-})
+// The dialog wants one flat record, and `id` is the store's path
+const record = item =>
+  item && {id: item.path, ...item.meta, size: item.size, done: item.done}
 
 
 class RecordingStore {
-  async open() {
-    if (this.db) return this.db
-
-    const open = indexedDB.open(DB, VER)
-
-    open.onupgradeneeded = () => {
-      const db = open.result
-      if (!db.objectStoreNames.contains(RECS))
-        db.createObjectStore(RECS, {keyPath: 'id', autoIncrement: true})
-      if (!db.objectStoreNames.contains(CHUNKS))
-        db.createObjectStore(CHUNKS, {keyPath: ['rec', 'seq']})
-    }
-
-    return this.db = await req(open)
-  }
+  persist() {return user.persist()}
+  usage()   {return user.usage()}
 
 
-  async store(name, mode = 'readonly') {
-    const db = await this.open()
-    return db.transaction(name, mode).objectStore(name)
-  }
+  // The name is the path, so it cannot carry a separator or hide itself.  A
+  // repeat within the same second gets a suffix rather than overwriting the
+  // take in progress.
+  async path(name) {
+    name = name.replace(/\//g, '-').replace(/^\.+/, '')
 
+    const taken = new Set((await user.all(KIND)).map(i => i.path))
+    if (!taken.has(name)) return name
 
-  // Ask the browser not to evict us under storage pressure.  Chrome decides
-  // from site engagement without prompting, so this can only be requested.
-  async persist() {
-    if (!navigator.storage?.persist) return false
-    if (await navigator.storage.persisted()) return true
-    return navigator.storage.persist()
-  }
-
-
-  async usage() {
-    const est = await navigator.storage?.estimate?.() ?? {}
-    return {usage: est.usage ?? 0, quota: est.quota ?? 0}
+    for (let i = 2; ; i++)
+      if (!taken.has(`${name} ${i}`)) return `${name} ${i}`
   }
 
 
   // meta: {name, project, mime, ext, slice}
   async create(meta) {
-    const rec = await this.store(RECS, 'readwrite')
-    return req(rec.add({...meta, date: Date.now(), sec: 0, size: 0,
-      chunks: 0, done: false}))
+    const path = await this.path(meta.name)
+    return user.create(KIND, path,
+      {...meta, date: Date.now(), sec: 0, chunks: 0})
   }
 
 
-  async append(id, seq, blob) {
-    const chunks = await this.store(CHUNKS, 'readwrite')
-    await req(chunks.put({rec: id, seq, blob}))
-  }
+  append(id, seq, blob) {return user.append(KIND, id, seq, blob)}
 
 
+  // `size` and `done` belong to the item; everything else is the clip's own
   async update(id, fields) {
-    const recs = await this.store(RECS, 'readwrite')
-    const rec  = await req(recs.get(id))
-    if (!rec) return null
+    const {size, done, ...meta} = fields
+    const item = {}
 
-    Object.assign(rec, fields)
-    await req(recs.put(rec))
+    if (size != undefined) item.size = size
+    if (done != undefined) item.done = done
+    if (Object.keys(meta).length) item.meta = meta
 
-    return rec
+    return record(await user.update(KIND, id, item))
   }
 
 
-  async finish(id, sec, size) {
-    return this.update(id, {sec, size, done: true})
-  }
+  finish(id, sec, size) {return this.update(id, {sec, size, done: true})}
 
 
-  async get(id) {return req((await this.store(RECS)).get(id))}
+  async get(id) {return record(await user.get(KIND, id))}
 
 
   // Newest first, which is the order the dialog lists them in
   async list() {
-    const recs = await req((await this.store(RECS)).getAll())
-    return recs.sort((a, b) => b.date - a.date)
+    return (await user.all(KIND)).filter(i => i.done).map(record)
+      .sort((a, b) => b.date - a.date)
   }
 
 
   // The clip itself, reassembled from its chunks
   async blob(id) {
-    const rec    = await req((await this.store(RECS)).get(id))
-    const range  = IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
-    const chunks = await req((await this.store(CHUNKS)).getAll(range))
+    const data = await user.load(KIND, id)
+    if (data instanceof Blob) return data
 
-    return new Blob(chunks.sort((a, b) => a.seq - b.seq).map(c => c.blob),
-      {type: rec?.mime || 'audio/webm'})
+    const rec = await this.get(id)
+    return new Blob([data], {type: rec?.mime || 'audio/webm'})
   }
 
 
-  async remove(id) {
-    const db = await this.open()
-    const tx = db.transaction([RECS, CHUNKS], 'readwrite')
-
-    tx.objectStore(RECS).delete(id)
-    tx.objectStore(CHUNKS).delete(
-      IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))
-
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve()
-      tx.onerror    = () => reject(tx.error)
-    })
-  }
-
-
-  async clear() {
-    for (const rec of await this.list()) await this.remove(rec.id)
-  }
+  remove(id) {return user.remove(KIND, id)}
+  clear()    {return user.clear(KIND)}
 
 
   // Drop the oldest past the limit.  Called after each recording finalizes, so
@@ -146,11 +105,16 @@ class RecordingStore {
   // Close out anything a crash left open: its chunks are already stored, so
   // the clip is intact up to the last one written.
   async recover() {
-    for (const rec of await this.list()) {
-      if (rec.done) continue
+    for (const item of await user.all(KIND)) {
+      if (item.done) continue
 
+      const rec  = record(item)
       const blob = await this.blob(rec.id)
-      const sec  = rec.chunks * (rec.slice || 5)
+
+      // What the recorder measured, which is exact.  The chunk count is only a
+      // fallback for a clip that died before its first metadata update -- and
+      // it rounds a five-second take down to nothing.
+      const sec = rec.sec || rec.chunks * (rec.slice || 5)
 
       if (blob.size && MIN_SECONDS <= sec)
         await this.finish(rec.id, sec, blob.size)

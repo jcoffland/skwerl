@@ -59,6 +59,10 @@ export default {
       label Save
       .hotkey Ctrl-S
 
+    .menu-option(@click="$emit('action', 'save-project-lib')")
+      .fa.fa-book
+      label Save to Library…
+
     .menu-divider
 
     .menu-option(@click="$emit('action', 'open-recordings')")

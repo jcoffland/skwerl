@@ -1,0 +1,8 @@
+{
+  "wavetables": ["skwerl/**"],
+  "samples":    [],
+  "curves":     ["**"],
+  "midi":       ["**"],
+  "projects":   ["**"],
+  "libraries":  ["**"]
+}

@@ -408,6 +408,12 @@ class AudioGraph extends ComponentGraph {
   note(id, v) {this.components.get(id)?.onNote(v)}
 
 
+  // Whatever a component holds that only it knows about -- a Sampler's recorded
+  // buffer, which is far too large to ride the state updates.  Pulled on demand
+  // (see AudioEngine.dump), never pushed.
+  dump(id) {return this.components.get(id)?.comp?.dump?.() ?? null}
+
+
   process(ctx) {this.bufEngine.process(this.sinks, this.components, ctx)}
 }
 

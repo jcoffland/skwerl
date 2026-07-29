@@ -1,8 +1,11 @@
 <script>
 import {sampleCurve, timeUnwarp} from '../algo/CurveShape.js'
+import registry      from '../engine/MediaRegistry.js'
 import CurveEditor   from './CurveEditor.vue'
 import KnobCtrl      from './KnobCtrl.vue'
+import Dialog        from '../components/Dialog.vue'
 import liveInputs    from './liveInputs.js'
+import mediaHolder   from './mediaHolder.js'
 
 
 // Front-panel adapter for the Curve component.  Shows a compact preview of the
@@ -11,9 +14,10 @@ import liveInputs    from './liveInputs.js'
 // `edit` commands; `preview` events drive live worker audio during a drag.
 export default {
   name:       'Curve',
-  components: {CurveEditor, KnobCtrl},
-  mixins:     [liveInputs],
+  components: {CurveEditor, KnobCtrl, Dialog},
+  mixins:     [liveInputs, mediaHolder],
   liveInputs: ['rate', 'bipolar', 'loop'],
+  mediaKind:  'curve',
 
 
   props: {
@@ -41,10 +45,7 @@ export default {
   },
 
 
-  unmounted() {
-    this.ro?.disconnect()
-    if (this.expanded) window.removeEventListener('keydown', this.onEsc)
-  },
+  unmounted() {this.ro?.disconnect()},
 
 
   computed: {
@@ -72,19 +73,13 @@ export default {
 
 
   methods: {
-    open() {
+    // The dialog owns Escape and the backdrop; it only has to exist first
+    async open() {
       this.expanded = true
-      window.addEventListener('keydown', this.onEsc)
-    },
-
-
-    close() {
+      await this.$nextTick()
+      await this.$refs.dialog.open()
       this.expanded = false
-      window.removeEventListener('keydown', this.onEsc)
     },
-
-
-    onEsc(e) {if (e.key == 'Escape') this.close()},
 
 
     setValue(port, end) {
@@ -108,14 +103,30 @@ export default {
 
 
     // Committed edit: replace the whole point set (few points; keeps undo simple)
-    onChange(pts) {
+    onChange(pts, desc = 'edit curve') {
       const prev  = this.points.map(p => ({...p}))
       const patch = [['set', ['data', 'points'], pts]]
       const inv   = [['set', ['data', 'points'], prev]]
       this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse: inv,
-          desc: 'edit curve'})
+        {id: this.compID, port: this.port, patch, inverse: inv, desc})
     },
+
+
+    // What a library curve replaces (see mediaHolder): the shape, and nothing
+    // else -- the timing is the patch's, not the file's
+    async mediaData(uri) {
+      try {
+        const {points} = await registry.json(uri)
+        return points?.length ? {points} : null
+
+      } catch (e) {
+        this.$root.message(`Could not load curve: ${e.message}`)
+        return null
+      }
+    },
+
+
+    onMediaDrop(uri) {return this.loadMedia(uri)},
 
 
     // Live, worker-only shape while dragging (no undo entry)
@@ -181,30 +192,35 @@ export default {
 .curve
   canvas.curve-preview(ref="preview", @pointerdown.stop, @click="open",
     title="Click to edit")
-  teleport(to="body")
-    template(v-if="expanded")
-      .curve-backdrop(@pointerdown="close")
-      .curve-dlg(@pointerdown.stop)
-        .curve-head
-          span.curve-title {{name}}
-          button.curve-close(@click="close", title="Close (Esc)") ✕
-        .curve-bar
-          select.curve-sel(:value="timebase",
-            @change="setValue('timebase', $event.target.value)")
-            option(v-for="m in timebaseChoices", :value="m") {{m}}
-          .curve-knob
-            KnobCtrl(:compID="compID", port="rate", :config="comp.inputs.rate",
-              :ui="{label: 'Rate', format: 'float'}")
-          button(:class="{on: bipolarOn}", @click="toggle('bipolar')",
-            title="Bipolar / unipolar") +/-
-          button(:class="{on: loopOn}", @click="toggle('loop')",
-            title="Loop / one-shot") loop
-        CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
-          :scaleLabel="scaleLabel",
-          :logTime="logTime", @update:logTime="v => setData('logTime', v)",
-          :snap="snap", @update:snap="v => setData('snap', v)",
-          :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
-          @preview="onPreview", @change="onChange")
+  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+    @audition="onAuditionMedia", @close="onCloseBrowser")
+  Dialog.curve-dialog(v-if="expanded", ref="dialog")
+    template(#header)
+      h2
+        .fa.fa-line-chart
+        span {{name}}
+      .md-tools
+        i.fa.fa-folder-open(@click="browsing = true",
+          title="Browse the library")
+        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+
+    .curve-bar
+      select.curve-sel(:value="timebase",
+        @change="setValue('timebase', $event.target.value)")
+        option(v-for="m in timebaseChoices", :value="m") {{m}}
+      .curve-knob
+        KnobCtrl(:compID="compID", port="rate", :config="comp.inputs.rate",
+          :ui="{label: 'Rate', format: 'float'}")
+      button(:class="{on: bipolarOn}", @click="toggle('bipolar')",
+        title="Bipolar / unipolar") +/-
+      button(:class="{on: loopOn}", @click="toggle('loop')",
+        title="Loop / one-shot") loop
+    CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
+      :scaleLabel="scaleLabel",
+      :logTime="logTime", @update:logTime="v => setData('logTime', v)",
+      :snap="snap", @update:snap="v => setData('snap', v)",
+      :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
+      @preview="onPreview", @change="onChange")
 </template>
 
 
@@ -225,55 +241,29 @@ export default {
     display block
     cursor pointer
 
-.curve-backdrop
-  position fixed
-  inset 0
-  background rgba(0, 0, 0, 0.6)
-  z-index 1000
-
-.curve-dlg
-  position fixed
-  left 50%
-  top 50%
-  transform translate(-50%, -50%)
+// The shared frame (see Dialog.vue), sized for an editor
+.curve-dialog
   width 80vw
+  max-width none
   height 70vh
-  display flex
-  flex-direction column
-  background #1e1e1e
-  border 1px solid #444
-  border-radius 6px
-  z-index 1001
-  overflow hidden
+  max-height none
 
-  .curve-head
+  .dialog-content
     display flex
-    align-items center
-    justify-content space-between
-    padding 6px 10px
-    background #262626
-    border-bottom 1px solid #333
+    flex-direction column
+    padding 0
+    overflow hidden
 
-    .curve-title
-      color #ddd
-      font-size 13px
-
-    .curve-close
-      background none
-      border none
-      color #aaa
-      font-size 16px
-      cursor pointer
-
-      &:hover
-        color #fff
+    > .curve-editor
+      flex 1
+      min-height 0
 
   .curve-bar
     display flex
     align-items center
     gap 10px
     padding 6px 10px
-    background #1e1e1e
+    background #111
     border-bottom 1px solid #333
 
     .curve-sel

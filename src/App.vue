@@ -12,10 +12,15 @@ import AudioEngine      from './engine/AudioEngine.js'
 import MidiMap          from './engine/MidiMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
+import PromptDialog     from './components/PromptDialog.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import libraries        from './engine/Libraries.js'
+import user             from './engine/UserMedia.js'
+import registry, {parse, baseName} from './engine/MediaRegistry.js'
+import {DROP_COMP, mediaData}      from './engine/mediaDrop.js'
+import {saveMedia, saveProject}    from './engine/mediaSave.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
@@ -42,6 +47,10 @@ const removeExt = path => path.substring(0, path.lastIndexOf('.'))
 
 const DEFAULT_BPM = 120
 
+// The autosaved session, hidden from the project listing by its leading dot
+const SESSION  = '.session'
+const AUTOSAVE = 500   // ms
+
 
 // Scratch root a library component is edited under.  It lives in its own graph
 // so it never reaches the project, but it still goes through the engine, so its
@@ -63,6 +72,7 @@ export default {
     MidiMapDialog,
     SaveLibDialog,
     ConfirmDialog,
+    PromptDialog,
     RecordingsDialog,
   },
 
@@ -143,12 +153,27 @@ export default {
   mounted() {
     this.init()
     document.addEventListener('keydown', this.onKeyDown)
+    document.addEventListener('visibilitychange', this.onHide)
   },
 
 
   beforeUnmount() {
     document.removeEventListener('keydown', this.onKeyDown)
+    document.removeEventListener('visibilitychange', this.onHide)
+    clearTimeout(this._storeTimer)
     clearInterval(this._recInt)
+
+    // Hand the audio hardware back.  In dev this runs on every edit, and an
+    // engine left running would take its context and worklet with it.
+    //
+    // The recorder goes first and the context waits for it: stopping the take
+    // means an IndexedDB round trip, and closing the context out from under a
+    // MediaRecorder still capturing from it takes the renderer down with it.
+    // Nothing can be awaited here, so the close is chained instead.
+    const engine = this.engine
+    Promise.resolve(this._autoRec?.stop())
+      .catch(e => console.log('Stopping the recording:', e.message))
+      .finally(() => engine?.close())
   },
 
 
@@ -170,7 +195,7 @@ export default {
 
       // Records whenever the engine runs.  Anything a crash left half-written
       // is closed out first, so its clip still shows up in the dialog.
-      this._autoRec = new AutoRecorder(this.engine.ctx, this.engine.node)
+      this._autoRec = new AutoRecorder(this.engine.ctx, this.engine.out)
       this._autoRec.onMessage = this.message
       this._autoRec.watchMIDI(this.engine.midiHandler)
       recordings.recover().catch(e => console.log('Recording recovery', e))
@@ -178,18 +203,18 @@ export default {
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
       this.restoreSettings()
-      this.restoreProject()
+      await this.restoreProject()
     },
 
 
     async loadLibraries() {
       try {
-        await libraries.loadDefault()
+        await libraries.loadBuiltins()
       } catch (e) {
-        this.message(`Could not load default library: ${e.message}`)
+        this.message(`Could not load built-in libraries: ${e.message}`)
       }
 
-      libraries.restore()
+      await libraries.restore()
       this.refreshLibs()
     },
 
@@ -423,6 +448,89 @@ export default {
     onPaletteEnd()       {this.$refs.pane?.paletteDragEnd()},
 
 
+    // --- Media drops ---------------------------------------------------------
+    // Dropped on empty grid, a library item builds the component that holds it.
+    // A project or a library is not a component -- it replaces or extends what
+    // is loaded -- so those ask first.
+    async onMediaDrop({uri, kind, x, y}) {
+      try {
+        if (kind == 'project') return await this.dropProject(uri)
+
+        const type = DROP_COMP[kind]
+        const tmpl = type && this.engine.components.find(c => c.type == type)
+        if (!tmpl) return this.message(`Nothing holds a ${kind}`)
+
+        const config = deepRaw(tmpl)
+        config.x = x - Math.round(config.width / 2)
+        config.y = y - Math.round(config.height / 2)
+        config.data = {...config.data, ...await mediaData(uri)}
+
+        if (!this.$refs.pane.canPlace(config))
+          return this.message('Cannot place component')
+
+        this.onGridCommand('add-comp',
+          {id: this.$refs.pane.newCompID(type), config})
+        this.message(`Added ${type}`)
+
+      } catch (e) {
+        this.message(`Could not load: ${e.message}`)
+      }
+    },
+
+
+    // Ask for one line of text.  Anything nested reaches it through $root, the
+    // way command() and message() are reached, so no component has to own a
+    // dialog of its own to ask a question.
+    prompt(opts) {return this.$refs.promptDialog.open(opts)},
+
+
+    // --- Saving to the library -----------------------------------------------
+    // A component whose data is a library kind in its own right: a curve's
+    // shape, a piano roll's patterns.
+    async saveComponentMedia(id) {
+      const comp = deepRaw(this.activeGraph.components[id])
+      const name = await this.prompt({title: 'Save to Library',
+        value: comp?.name ?? id})
+      if (!name) return
+
+      try {
+        this.message(`Saved ${baseName(parse(await saveMedia(comp, name)).path)}`)
+      } catch (e) {
+        this.message(`Could not save: ${e.message}`)
+      }
+    },
+
+
+    async saveProjectToLibrary() {
+      const name = await this.prompt({title: 'Save Project to Library',
+        label: 'Project', value: this.project})
+      if (!name) return
+
+      try {
+        const uri = await saveProject(name, serializeJSON(this.getProject(), 2))
+        this.message(`Saved ${baseName(parse(uri).path)} to the library`)
+
+      } catch (e) {
+        this.message(`Could not save: ${e.message}`)
+      }
+    },
+
+
+    async dropProject(uri) {
+      if (this.modified &&
+        !confirm('Open this project? Unsaved changes will be lost.')) return
+      if (!await this.leaveLibEdit()) return
+
+      const name = baseName(parse(uri).path).replace(/\.skwerl$/i, '')
+      this.loadProject(await registry.json(uri))
+      this.project  = name
+      this.modified = false
+      this.message(`Opened ${name}`)
+    },
+
+
+
+
     // ids a command targets, or null for id-less markers (block/undo/redo)
     cmdIds(cmd, data) {
       switch (cmd) {
@@ -579,20 +687,26 @@ export default {
 
 
     // Play, or pause without giving up what the graph has built up.  A
-    // recording spans the whole play..stop session, pauses included -- so a
-    // pause reads as silence in the clip rather than splitting it in two.
+    // recording spans the whole play..stop session: a pause holds the take
+    // open, so the clip resumes where it stopped with none of the pause in it.
     playPause() {
       if (this.playing) {
-        this.engine.stop()
         this.state = 'paused'
-        return this.message('Audio paused')
+        this.message('Audio paused')
+
+        // After the fade, so the clip ends on it rather than being cut -- and
+        // only if the transport is still where we left it
+        this.engine.stop().then(
+          () => {if (this.state == 'paused') this._autoRec.pause()})
+        return
       }
 
       const resuming = this.state == 'paused'
       this.state = 'playing'
       this.engine.play()
       this.message(resuming ? 'Audio resumed' : 'Audio started')
-      if (resuming) return
+
+      if (resuming) return this._autoRec.resume()
 
       this._autoRec.start(this.project)
       this.recSec  = 0
@@ -609,9 +723,11 @@ export default {
 
       clearInterval(this._recInt)
       this.state = 'stopped'
-      this.engine.kill()
       this.message('Audio stopped')
 
+      // Awaited: kill fades first, and the clip should end on that fade rather
+      // than on the last full-level block before it
+      await this.engine.kill()
       await this._autoRec.stop()
       this.recSec = 0
     },
@@ -719,7 +835,17 @@ export default {
     },
 
 
+    // Autosave.  Debounced because the store is async and a drag fires a
+    // command per step, so an immediate write would queue behind itself.
     storeProject() {
+      clearTimeout(this._storeTimer)
+      this._storeTimer = setTimeout(() => this.writeProject(), AUTOSAVE)
+    },
+
+
+    async writeProject() {
+      clearTimeout(this._storeTimer)
+
       const data = {
         name:     this.project,
         project:  this.getProject(),
@@ -729,15 +855,22 @@ export default {
         stack:    this.libEdit ? [] : this.compoundStack.map(s => s.id),
       }
 
-      localStorage.setItem('project', serializeJSON(data))
+      try {await user.put('project', SESSION, serializeJSON(data))}
+      catch (e) {console.log(`Autosave failed: ${e.message}`)}
     },
 
 
-    restoreProject() {
-      let data = localStorage.getItem('project')
-      if (!data) return
+    // Closing the tab would drop a pending autosave, and hiding is the last
+    // event a browser reliably delivers
+    onHide() {if (document.hidden) this.writeProject()},
 
-      data = JSON.parse(data)
+
+    async restoreProject() {
+      let data
+
+      try {data = JSON.parse(await user.load('project', SESSION))}
+      catch (e) {return}   // nothing stored yet
+
       this.project   = data.name
       this.modified  = data.modified
       this.restoring = true
@@ -907,6 +1040,7 @@ export default {
       case 'new-project':   return this.newProject()
       case 'open-project':  return this.openProject()
       case 'save-project':  return this.saveProject()
+      case 'save-project-lib': return this.saveProjectToLibrary()
       case 'open-settings': return this.openSettings()
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
@@ -937,7 +1071,8 @@ export default {
     :path="activePath()", :compound="activeCompound",
     @cmd="onGridCommand", @open-compound="openCompound",
     @import="importCompound", @edit-comp="openCompound",
-    @save-lib="saveToLibrary",
+    @save-lib="saveToLibrary", @save-media="saveComponentMedia",
+    @media-drop="onMediaDrop",
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
@@ -946,6 +1081,7 @@ export default {
   MidiMapDialog(ref="midiMapDialog")
   SaveLibDialog(ref="saveLibDialog")
   ConfirmDialog(ref="confirmDialog")
+  PromptDialog(ref="promptDialog")
   RecordingsDialog(ref="recordingsDialog")
 </template>
 

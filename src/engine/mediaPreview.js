@@ -1,0 +1,214 @@
+import registry, {parse} from './MediaRegistry.js'
+import user      from './UserMedia.js'
+import {context} from './mediaAudio.js'
+import WaveFile  from '../algo/WaveFile.js'
+import WaveTable from '../algo/WaveTable.js'
+import MIDIFile  from '../algo/MIDIFile.js'
+
+// What the library shows for an item before anything is done with it.  Each
+// kind reduces to something small and structured-cloneable, so a preview can be
+// cached rather than decoded again: a 2MB table or a ten-minute clip is far too
+// expensive to re-read every time the selection moves.
+//
+// Disk wavetables are the exception -- the server generates those (see
+// tools/MediaServer.js) and this only asks for them.
+
+const COLS = 512   // peak-envelope resolution
+const ROWS = 64    // wavetable preview frames
+const TCOL = 128   // ...and samples per frame
+
+// A stored preview is keyed by the item's mtime, which says nothing about the
+// shape this file reduced it to -- so a preview built by older code would be
+// served for the life of the item, however the format has moved on since.  Bump
+// this whenever a preview's contents change and stale ones are rebuilt.
+const VERSION = 2
+
+const memo = new Map()   // uri -> Promise<preview>
+
+
+// Peak envelope of mono-summed audio, as interleaved min/max pairs
+export function peaks(channels, cols = COLS) {
+  const nch  = channels.length
+  const len  = channels[0]?.length ?? 0
+  const out  = new Float32Array(cols * 2)
+  const step = len / cols
+
+  for (let i = 0; i < cols; i++) {
+    const a = Math.floor(i * step)
+    const b = Math.max(a + 1, Math.min(len, Math.floor((i + 1) * step)))
+    let lo = 0, hi = 0
+
+    for (let j = a; j < b; j++) {
+      let v = 0
+      for (let ch = 0; ch < nch; ch++) v += channels[ch][j]
+      v /= nch
+      if (v < lo) lo = v
+      if (hi < v) hi = v
+    }
+
+    out[i * 2]     = lo
+    out[i * 2 + 1] = hi
+  }
+
+  return out
+}
+
+
+const wave = (channels, rate, sec) =>
+  ({type: 'wave', peaks: peaks(channels), channels: channels.length, rate, sec})
+
+
+// A .wav decodes without the audio stack; anything else is a compressed clip
+async function audioPreview(uri, compressed) {
+  const bytes = await registry.bytes(uri)
+
+  if (!compressed) {
+    const w = WaveFile.parse(bytes)
+    return wave(w.channels, w.rate, w.channels[0].length / w.rate)
+  }
+
+  const buf   = await context().decodeAudioData(bytes)
+  const chans = []
+  for (let ch = 0; ch < buf.numberOfChannels; ch++)
+    chans.push(buf.getChannelData(ch))
+
+  return wave(chans, buf.sampleRate, buf.duration)
+}
+
+
+async function tablePreview(uri) {
+  const hit = await registry.preview(uri)      // server side, for disk tables
+  if (hit) return {type: 'table', ...hit}
+
+  const wav  = WaveFile.parse(await registry.bytes(uri))
+  const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
+
+  return {type: 'table',
+    ...WaveTable.preview(wav.channels[0], size, ROWS, TCOL)}
+}
+
+
+async function midiPreview(uri) {
+  const {tracks} = MIDIFile.parse(await registry.bytes(uri))
+  const notes    = tracks.flatMap(t => t.notes)
+  let beats = 0, lo = 127, hi = 0
+
+  for (const n of notes) {
+    beats = Math.max(beats, n.t + n.dur)
+    lo    = Math.min(lo, n.note)
+    hi    = Math.max(hi, n.note)
+  }
+
+  return {type: 'midi', tracks: tracks.length, notes, beats,
+    lo: Math.min(lo, hi), hi: Math.max(lo, hi)}
+}
+
+
+// Kinds with nothing to draw still say what they are
+const info = (title, rows) => ({type: 'info', title, rows})
+
+
+// A saved project names itself in `project`; the autosaved session puts the
+// whole project there instead, under its own `name`.
+async function projectPreview(uri) {
+  const raw  = await registry.json(uri)
+  const d    = typeof raw.project == 'object' ? raw.project : raw
+  const name = typeof d.project == 'string' ? d.project : raw.name
+
+  return info(name || 'Project', [
+    ['Author', d.author || '—'],
+    ['Tempo', `${d.bpm ?? 120} BPM`],
+    ['Components', Object.keys(d.components || {}).length],
+    ['Connections', (d.connections || []).length],
+  ])
+}
+
+
+// A bank per row, a cell per step, velocity as the cell's weight -- the shape a
+// beat has.  Trimmed to what a small pane can show: past this many rows the
+// banks stop being legible anyway, and the count says what was left out.
+const BEAT_ROWS = 8
+
+async function beatPreview(uri) {
+  const d     = await registry.json(uri)
+  const all   = d.patterns ?? []
+  const banks = all.slice(0, BEAT_ROWS).map(p => {
+    const steps = Math.max(1, Math.round(+p.steps || 1))
+    const vels  = new Array(steps)
+
+    for (let i = 0; i < steps; i++) vels[i] = Math.min(1, Math.max(0, +p.vels?.[i] || 0))
+
+    return vels
+  })
+
+  return {type: 'beats', banks, count: all.length,
+    steps: Math.max(1, ...banks.map(b => b.length)),
+    hits: all.reduce((n, p) =>
+      n + (p.vels ?? []).filter(v => 0 < v).length, 0),
+    numer: d.numer ?? 1, denom: d.denom ?? 16, mod: d.mod ?? 'Straight'}
+}
+
+
+async function libraryPreview(uri) {
+  const lib   = await registry.json(uri)
+  const comps = Object.values(lib.components || {})
+  const cats  = [...new Set(comps.map(c => c.cat ?? 'other'))].sort()
+
+  return info(lib.library ?? 'Library', [
+    ['Version', lib.version ?? '—'],
+    ['Components', comps.length],
+    ['Categories', cats.join(', ') || '—'],
+  ])
+}
+
+
+async function make(uri, kind) {
+  switch (kind) {
+  case 'wavetable': return tablePreview(uri)
+  case 'sample':    return audioPreview(uri, false)
+  case 'recording': return audioPreview(uri, true)
+  case 'curve':     return {type: 'curve',
+    points: (await registry.json(uri)).points ?? []}
+  case 'beatseq':   return beatPreview(uri)
+  case 'midi':      return midiPreview(uri)
+  case 'project':   return projectPreview(uri)
+  case 'library':   return libraryPreview(uri)
+  }
+
+  return null
+}
+
+
+// Cached twice over: in memory for this session, and, for a user item, in the
+// store so it survives a reload.  A failure is not cached -- the media server
+// coming back should be enough to fix it.
+export default function preview(uri) {
+  let hit = memo.get(uri)
+  if (hit) return hit
+
+  memo.set(uri, hit = build(uri).catch(e => {memo.delete(uri); throw e}))
+
+  return hit
+}
+
+
+async function build(uri) {
+  const {source, kind, path} = parse(uri)
+
+  if (source == 'user') {
+    const stored = await user.preview(kind, path)
+    if (stored?._v == VERSION) return stored
+  }
+
+  const made = await make(uri, kind)
+  if (made) made._v = VERSION
+
+  if (made && source == 'user')
+    user.putPreview(kind, path, made).catch(e =>
+      console.log(`Could not cache ${uri} preview: ${e.message}`))
+
+  return made
+}
+
+
+export function forget(uri) {memo.delete(uri)}

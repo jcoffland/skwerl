@@ -3,24 +3,16 @@ import path from 'path'
 import {createHash} from 'crypto'
 import WaveFile  from '../src/algo/WaveFile.js'
 import WaveTable from '../src/algo/WaveTable.js'
+import {KINDS, resolve, list as scan} from './media.js'
 
-// Vite dev-server plugin exposing a media directory (wavetables today, other
-// kinds later) under /media.  The data is large and unversioned, so it lives
-// outside the repo: SKWERL_MEDIA points at its root, defaulting to the project
-// directory, and each kind maps to one subdirectory -- nothing else is
-// reachable.
+// Vite dev-server plugin exposing the media directory under /media.  The layout
+// and the kinds live in media.js; this only serves them.
 //
 // 3D previews are generated here rather than in the browser: a gallery
 // thumbnail costs 16KB instead of a 2MB download, and the result is cached on
-// disk.  The browser side of this is src/engine/MediaLibrary.js, the only
-// place that knows these URLs, so moving media to the cloud is a change to
-// that file plus whatever serves these three routes.
+// disk.  A build emits the same three routes as static files (BuildMedia.js),
+// so the browser side -- src/engine/MediaLibrary.js -- cannot tell them apart.
 
-const KINDS = {
-  wavetable: {dir: 'wavetables', exts: ['.wav'], mime: 'audio/wav'},
-}
-
-const ROOT     = process.env.SKWERL_MEDIA || process.cwd()
 const CACHE    = path.join(process.cwd(), '.cache', 'media')
 const LIST_TTL = 10000   // ms; a rescan of ~1500 files costs ~30ms
 const ROWS     = 64      // preview frames
@@ -29,33 +21,15 @@ const COLS     = 128     // preview samples per frame
 const lists = {}         // kind -> {time, data}
 
 
-// Confine a request to one kind's directory
-function resolve(kind, rel) {
-  const spec = KINDS[kind]
-  if (!spec) return null
-
-  const base = path.resolve(ROOT, spec.dir)
-  const full = path.resolve(base, rel)
-
-  return full == base || full.startsWith(base + path.sep) ? full : null
-}
-
-
-function walk(base, rel, spec, out) {
-  let entries
-  try {entries = fs.readdirSync(path.join(base, rel), {withFileTypes: true})}
-  catch (e) {return}
-
-  for (const e of entries) {
-    if (e.name.startsWith('.')) continue
-    const r = rel ? `${rel}/${e.name}` : e.name
-
-    if (e.isDirectory()) walk(base, r, spec, out)
-    else if (spec.exts.includes(path.extname(e.name).toLowerCase())) {
-      const st = fs.statSync(path.join(base, r))
-      out.push({path: r, size: st.size, mtime: Math.round(st.mtimeMs)})
-    }
-  }
+// Reduced rows x cols grid for 3D display.  Only wavetables have a preview so
+// far; a kind with no entry here answers 404.
+export const PREVIEW = {
+  wavetable(bytes) {
+    const wav  = WaveFile.parse(bytes)
+    const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
+    return WaveTable.encodePreview(
+      WaveTable.preview(wav.channels[0], size, ROWS, COLS))
+  },
 }
 
 
@@ -63,32 +37,28 @@ function list(kind) {
   const hit = lists[kind]
   if (hit && Date.now() - hit.time < LIST_TTL) return hit.data
 
-  const spec  = KINDS[kind]
-  const base  = path.resolve(ROOT, spec.dir)
-  const files = []
-  walk(base, '', spec, files)
-  files.sort((a, b) => a.path.localeCompare(b.path))
-
-  const data = {kind, root: base, files}
+  const data = scan(kind)
   lists[kind] = {time: Date.now(), data}
   return data
 }
 
 
-// Reduced 3D preview, cached on disk under a content-addressed name
-function preview(kind, full) {
-  const st  = fs.statSync(full)
-  const key = createHash('sha1')
+// Content-addressed so a changed file misses the cache instead of going stale
+export function previewKey(kind, full, st) {
+  return createHash('sha1')
     .update(`${kind}|${full}|${st.size}|${st.mtimeMs}|${ROWS}x${COLS}`)
     .digest('hex')
+}
+
+
+export function preview(kind, full) {
+  const st   = fs.statSync(full)
+  const key  = previewKey(kind, full, st)
   const file = path.join(CACHE, `${key}.bin`)
 
   if (fs.existsSync(file)) return {key, bytes: fs.readFileSync(file)}
 
-  const wav   = WaveFile.parse(fs.readFileSync(full))
-  const size  = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
-  const bytes = WaveTable.encodePreview(
-    WaveTable.preview(wav.channels[0], size, ROWS, COLS))
+  const bytes = PREVIEW[kind](fs.readFileSync(full))
 
   fs.mkdirSync(CACHE, {recursive: true})
   fs.writeFileSync(file, bytes)
@@ -142,6 +112,7 @@ function handle(req, res) {
     return fail(res, 404, `No such media file: ${rel}`)
 
   if (action == 'preview') {
+    if (!PREVIEW[kind]) return fail(res, 404, `No ${kind} previews`)
     const {key, bytes} = preview(kind, full)
     return send(req, res, bytes, 'application/octet-stream', key)
   }

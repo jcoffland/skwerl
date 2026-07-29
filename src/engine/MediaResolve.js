@@ -1,4 +1,5 @@
-import media     from './MediaLibrary.js'
+import registry, {parse} from './MediaRegistry.js'
+import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
 
 // A project references a media table by path rather than embedding it, and the
@@ -15,7 +16,8 @@ import WaveTable  from '../algo/WaveTable.js'
 // config, so a copy of a component (a new id) resolves for itself and nothing
 // about the samples has to survive a save.
 
-const KIND     = 'wavetable'   // extend when a second media kind appears
+// `src` is a media URI; a bare path is read as a built-in wavetable, which is
+// how every project written before the library existed stores one.
 const loaded   = new Map()     // component id -> the table the worker has
 const inflight = new Set()
 
@@ -69,49 +71,73 @@ export default async function resolveMedia(graph, engine, path = '') {
 }
 
 
-// Hand a component's table to the worker, or clear it back to the default.
-// `loaded` is set either way, so an unavailable file falls back instead of
-// refetching on every command; nothing here is persisted, so a reload retries.
-async function load(data, key, want, engine, cid, port) {
-  let levels = null
-  let size   = null
+// Every cache key the worker might be holding.  All of them are sent every
+// time, so switching a component from one kind of media to another leaves
+// nothing of the old behind.
+const CLEAR = {_levels: null, _size: null, _samples: null}
 
-  if (want)
-    try {
-      const table = data.src ?
-        WaveTable.fromWav(await media.load(KIND, data.src)) :
-        WaveTable.fromBase64(data.table, data.frameSize || 2048)
 
-      levels = table.levels
-      size   = table.size
+// What the uri says it is decides how it is decoded, so nothing here has to
+// know which component asked -- a Wavetable takes a band-limited pyramid, a
+// Sampler takes plain channel data at the engine's rate.
+async function decode(data, engine) {
+  if (!data.src) {
+    const table = WaveTable.fromBase64(data.table, data.frameSize || 2048)
+    return {_levels: table.levels, _size: table.size}
+  }
 
-    } catch (e) {
-      console.log(`Wavetable ${want} unavailable: ${e.message}`)
-    }
+  if (parse(data.src).kind == 'wavetable') {
+    const table = WaveTable.fromWav(await registry.bytes(data.src))
+    return {_levels: table.levels, _size: table.size}
+  }
 
-  loaded.set(key, want)
-  engine?.previewEdit(cid, [
-    ['set', ['data', '_levels'], levels],
-    ['set', ['data', '_size'], size],
-  ], port)
+  const {channels} = await samples(data.src, engine?.ctx?.sampleRate ?? 44100)
+  return {_samples: channels}
 }
 
 
-// Play a table without committing to it.  The next resolveMedia sees that the
-// worker holds something the config doesn't ask for and puts it back, so
-// cancelling an audition needs no bookkeeping of its own.
+// Hand a component its media, or clear it back to the default.  `loaded` is set
+// either way, so an unavailable file falls back instead of refetching on every
+// command; nothing here is persisted, so a reload retries.
+async function load(data, key, want, engine, cid, port) {
+  const values = {...CLEAR}
+
+  if (want)
+    try {
+      Object.assign(values, await decode(data, engine))
+
+    } catch (e) {
+      console.log(`Media ${want} unavailable: ${e.message}`)
+    }
+
+  loaded.set(key, want)
+  engine?.previewEdit(cid,
+    Object.entries(values).map(([k, v]) => ['set', ['data', k], v]), port)
+}
+
+
+// Hear a library item in the component without committing to it.  Decoded the
+// same way a committed one is, so a table and a sample both work.  The next
+// resolveMedia sees that the worker holds something the config doesn't ask for
+// and puts it back, so cancelling an audition needs no bookkeeping of its own.
 export async function audition(cid, port, src, engine) {
   try {
-    const table = WaveTable.fromWav(await media.load(KIND, src))
-    loaded.set(port == undefined ? cid : `${cid}.${port}`, src)
-    engine?.previewEdit(cid, [
-      ['set', ['data', '_levels'], table.levels],
-      ['set', ['data', '_size'], table.size],
-    ], port)
+    const values = {...CLEAR, ...await decode({src}, engine)}
+
+    // Forget both keys this holder could be tracked under rather than claiming
+    // one of them holds `src`.  A class component takes the edit on its own
+    // data whatever port it was addressed by, so a key naming the port would
+    // describe the worker wrongly -- and the next resolve, finding nothing
+    // wanted there, would clear the audition straight back out again.
+    loaded.delete(cid)
+    if (port != undefined) loaded.delete(`${cid}.${port}`)
+
+    engine?.previewEdit(cid,
+      Object.entries(values).map(([k, v]) => ['set', ['data', k], v]), port)
     return true
 
   } catch (e) {
-    console.log(`Wavetable ${src} unavailable: ${e.message}`)
+    console.log(`Media ${src} unavailable: ${e.message}`)
     return false
   }
 }

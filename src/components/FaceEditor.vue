@@ -730,7 +730,7 @@ export default {
 
   .sp-face(:style="{height: `${faceHeight}px`}")
     .sp-face-label Face
-    .sp-scroll.scrollbar(@pointerdown="onDown", @pointermove="onMove",
+    .sp-scroll(@pointerdown="onDown", @pointermove="onMove",
       @pointerup="onUp",
       @pointercancel="onUp", @dragstart.prevent="",
       @dragenter="acceptDrag", @dragover="acceptDrag", @drop="onDrop")

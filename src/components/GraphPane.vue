@@ -74,6 +74,8 @@ export default {
     },
 
     // App-level actions delegate to the grid
+    newCompID(type)  {return this.$refs.grid.newCompID(type)},
+    canPlace(bb)     {return this.$refs.grid.canPlaceComponent(bb)},
     snap()           {this.$refs.grid.snap()},
     selectAll()      {this.$refs.grid.selectAll()},
     groupSelection() {this.$refs.grid.groupSelection()},
@@ -97,6 +99,8 @@ export default {
     @open-compound="$emit('open-compound', $event)",
     @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
     @save-lib="$emit('save-lib', $event)",
+    @save-media="$emit('save-media', $event)",
+    @media-drop="$emit('media-drop', $event)",
     @selection="onSelection")
 </template>
 

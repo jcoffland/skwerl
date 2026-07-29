@@ -1,0 +1,77 @@
+import registry, {parse, baseName} from './MediaRegistry.js'
+import MIDIFile from '../algo/MIDIFile.js'
+
+// Turning a library item into something a component can hold.  Both ends of a
+// drop need this: dropping on empty grid builds a whole component around it,
+// dropping on an element replaces just that element's data.
+//
+// A wavetable travels as its uri -- the samples are fetched by MediaResolve and
+// never enter the undo history.  A curve and a MIDI pattern are small, so they
+// are read in and stored inline, which is how those components already work.
+
+// What a kind lands on when dropped on empty grid
+export const DROP_COMP = {
+  wavetable: 'Wavetable',
+  sample:    'Sampler',
+  recording: 'Sampler',
+  curve:     'Curve',
+  beatseq:   'BeatSeq',
+  midi:      'PianoRoll',
+}
+
+// Kinds a drop does something with.  A project is not a component but replaces
+// what is loaded.  An item no target accepts is not draggable at all -- one
+// that can be picked up and never put down is worse than one that cannot be
+// picked up.
+//
+// Libraries are absent on purpose: every library file is loaded at startup, so
+// there is never one sitting in the tree waiting to be dropped.
+export const DROPPABLE = new Set([...Object.keys(DROP_COMP), 'project'])
+
+
+// Notes are in beats; a pattern is a whole number of bars
+export function patternLen(notes) {
+  let end = 0
+  for (const n of notes) end = Math.max(end, n.t + n.dur)
+
+  return Math.max(4, Math.ceil(end / 4) * 4)
+}
+
+
+// Every track flattened into one pattern, as a drop has nowhere to ask
+export async function midiPattern(uri) {
+  const notes = MIDIFile.parse(await registry.bytes(uri))
+    .tracks.flatMap(t => t.notes)
+
+  return {len: patternLen(notes), notes}
+}
+
+
+// config.data for a component built around this item, or null if the kind has
+// no component to hold it
+export async function mediaData(uri) {
+  const {kind, path} = parse(uri)
+
+  switch (kind) {
+  case 'wavetable':
+    return {src: uri, table: null, name: baseName(path).replace(/\.wav$/i, '')}
+
+  case 'sample': case 'recording':
+    return {src: uri, name: baseName(path)}
+
+  case 'curve':
+    return {points: (await registry.json(uri)).points ?? []}
+
+  // The step size travels with the steps: a bank alone would be played on
+  // whatever grid the new component happens to start with
+  case 'beatseq': {
+    const {numer, denom, mod, patterns} = await registry.json(uri)
+    return {numer, denom, mod, patterns: patterns ?? [], pattern: 0}
+  }
+
+  case 'midi':
+    return {patterns: [await midiPattern(uri)], pattern: 0}
+  }
+
+  return null
+}

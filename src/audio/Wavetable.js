@@ -171,7 +171,8 @@ export default class Wavetable {
       data: {src: null, name: 'default', frameSize: 2048, table: null},
 
       ui: [
-        {state: 'wave', ui: 'wavetable', l: 0, t: 0, w: 4, h: 1.6},
+        {state: 'wave', ui: 'wavetable', media: ['wavetable'],
+          l: 0, t: 0, w: 4, h: 1.6},
 
         {input: 'index',  ui: 'knob', l: 0, t: 1.65, w: 0.8, h: 0.85},
         {input: 'unison', ui: 'knob', format: 'unison',

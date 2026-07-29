@@ -10,13 +10,19 @@ import {newCompound}     from './Compound.js'
 import FFT               from '../algo/FFT.js'
 
 
+const FADE = 0.08   // s, either side of the transport
+
+
 export default class AudioEngine {
   constructor() {
     this.ctx          = null
     this.node         = null
+    this.transport    = 0      // bumped by every play/stop, to drop stale ones
     this.initialized  = false
     this.msgs         = {}
     this.components   = []
+    this.dumps        = new Map()  // tag -> resolve, for a pending dump()
+    this.dumpTag      = 0
     this.midiHandler  = new MIDIHandler
     this.audioHandler = new AudioHandler
 
@@ -51,8 +57,14 @@ export default class AudioEngine {
       processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, fftWASM}
     }
 
+    // Everything leaves through `out`, so the transport can fade rather than
+    // cut: the worker halts wherever the waveform happens to be, and a jump
+    // straight to silence is a click.  Recording taps here too, so a clip
+    // matches what was heard.
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
-    this.node.connect(this.ctx.destination)
+    this.out  = this.ctx.createGain()
+    this.node.connect(this.out)
+    this.out.connect(this.ctx.destination)
     this.node.port.onmessage = e => this.onPortMessage(e)
 
     // Get audio access and connect
@@ -71,9 +83,20 @@ export default class AudioEngine {
   }
 
 
+  // Switching device drops the old one: its tracks hold the microphone open,
+  // and a second source would simply sum into the first.
+  releaseAudioInput() {
+    this.inSource?.disconnect()
+    this.inStream?.getTracks().forEach(t => t.stop())
+    this.inSource = this.inStream = null
+  }
+
+
   async connectAudioInput(id) {
+    this.releaseAudioInput()
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      this.inStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId:         id,
           echoCancellation: false,
@@ -82,9 +105,27 @@ export default class AudioEngine {
         }
       })
 
-      const source = this.ctx.createMediaStreamSource(stream)
-      source.connect(this.node)
+      this.inSource = this.ctx.createMediaStreamSource(this.inStream)
+      this.inSource.connect(this.node)
     } catch (e) {console.log('Could not access audio input', e)}
+  }
+
+
+  // Give the audio hardware back.  Vite replaces the root component on every
+  // edit, and each one that leaves its context, worklet and 16MB ring buffer
+  // behind gets closer to the renderer's limit -- a few saves take the tab down.
+  async close() {
+    if (!this.initialized) return
+    this.initialized = false
+
+    cancelAnimationFrame(this.aid)
+    this.releaseAudioInput()
+    this.node?.port.close()
+    this.node?.disconnect()
+    this.out?.disconnect()
+
+    try {await this.ctx?.close()}
+    catch (e) {console.log('Closing audio context:', e.message)}
   }
 
 
@@ -198,6 +239,11 @@ export default class AudioEngine {
       this.midiHandler.sendNote(data)
       break
 
+    case 'comp-dump':
+      this.dumps.get(data.tag)?.(data.dump)
+      this.dumps.delete(data.tag)
+      break
+
     // The graph was torn down and rebuilt, so the worker has lost track of what
     // the UI is watching
     case 'rebuilt':
@@ -222,20 +268,67 @@ export default class AudioEngine {
   }
 
 
-  play() {
-    if (this.ctx.state == 'suspended') this.ctx.resume()
-    this.post('play')
+  // Ramp the output and resolve once it has arrived.  cancelAndHoldAtTime keeps
+  // the curve continuous when a stop lands in the middle of a start's ramp.
+  fade(to) {
+    const gain = this.out.gain
+    const now  = this.ctx.currentTime
+
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now)
+    else {
+      gain.cancelScheduledValues(now)
+      gain.setValueAtTime(gain.value, now)
+    }
+
+    gain.linearRampToValueAtTime(to, now + FADE)
+
+    return new Promise(done => setTimeout(done, FADE * 1000))
   }
 
 
-  kill()                      {this.post('kill')}
+  // A halt only lands if nothing else moved the transport during its fade:
+  // hitting play again inside those 80ms must not be undone by a stop that was
+  // already on its way out.
+  play() {
+    this.transport++
+    if (this.ctx.state == 'suspended') this.ctx.resume()
+    this.post('play')
+    this.fade(1)
+  }
+
+
+  // Faded before halting, so the caller can wait for silence before tearing
+  // anything else down -- the recording included
+  async kill() {return this.halt('kill')}
+  async stop() {return this.halt('stop')}
+
+
+  async halt(what) {
+    const mine = ++this.transport
+    await this.fade(0)
+    if (mine == this.transport) this.post(what)
+  }
+
+
+  // Ask a component for what only it holds -- a Sampler's recorded buffer, say.
+  // The state updates are the wrong channel for megabytes of samples, so this
+  // is a one-off request over the port, tagged so replies can't cross.
+  dump(id) {
+    const tag = ++this.dumpTag
+
+    return new Promise(resolve => {
+      this.dumps.set(tag, resolve)
+      this.post('comp-dump', {id, tag})
+    })
+  }
+
+
   setBPM(bpm)                 {this.post('bpm', bpm)}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}
-  stop()                      {this.post('stop')}
   sendCommand(cmd, data)      {this.post('cmd', {cmd, data})}
   sendMsg(type, index, value) {this.writeQ.push(type, index, value)}
 }

@@ -133,6 +133,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data)
+    // Answered whether the component had anything or not, so a caller waiting
+    // on the reply is never left hanging
+    case 'comp-dump':
+      return this.postPortMessage('comp-dump',
+        {tag: data.tag, dump: this.graph.dump(data.id)})
     // The transport tempo, from the title bar.  A BPM Out component writes the
     // same buffer every block, so it wins over this while one exists -- clear
     // the last reported value so the UI hears the effective tempo either way.

@@ -461,8 +461,6 @@ export default {
       option(v-for="d in [4, 8, 16, 32, 64, 128]", :value="d") 1/{{d}}
     span.ce-sep
     button(@click="reset", title="Reset to default curve") Reset
-    button(@click="onSave", title="Save shape to JSON") Save
-    button(@click="onLoad", title="Load shape from JSON") Load
   canvas(ref="canvas",
     @pointerdown="onDown",
     @pointermove="onMove",
@@ -489,7 +487,7 @@ export default {
     align-items center
     gap 4px
     padding 4px
-    background #1e1e1e
+    background #111
     border-bottom 1px solid #333
 
     button

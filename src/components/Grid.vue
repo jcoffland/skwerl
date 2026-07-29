@@ -13,6 +13,7 @@ import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
+import {dragKind, mediaURI} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands} from '../engine/Compound.js'
 
 
@@ -202,8 +203,20 @@ export default {
 
     onPointerUp(e)     {this.endAction(e)},
     onPointerCancel(e) {this.endAction(e)},
-    onDrop(e)          {this.endAction(e)},
     onDragEnd()        {this.cancelAction()},
+
+
+    // A media item builds its own component, which needs the item read first,
+    // so there is nothing to preview under the cursor -- the drop places it.
+    onDrop(e) {
+      const kind = dragKind(e)
+      if (!kind) return this.endAction(e)
+
+      e.preventDefault()
+      const {x, y} = this.getRelativeCoords(e)
+      this.$emit('media-drop', {uri: mediaURI(e), kind,
+        x: Math.round(x / this.gridSize), y: Math.round(y / this.gridSize)})
+    },
 
 
     // A drop target must cancel dragenter as well as dragover, and name the
@@ -211,16 +224,18 @@ export default {
     // the drag on a child element.  Leave one of those uncancelled and the
     // browser drops the accept state -- no `drop` fires, and the component is
     // silently lost.
-    acceptDrag(e) {
+    acceptDrag(e, effect = 'move') {
       e.preventDefault()
-      e.dataTransfer.dropEffect = 'move'
+      e.dataTransfer.dropEffect = effect
     },
 
 
-    onDragEnter(e) {this.acceptDrag(e)},
+    onDragEnter(e) {this.acceptDrag(e, dragKind(e) ? 'copy' : 'move')},
 
 
     onDragOver(e) {
+      if (dragKind(e)) return this.acceptDrag(e, 'copy')
+
       this.acceptDrag(e)
       if (!this.action) this.startAction(new DragGridAction(this, true), e)
       if (this.actionType == 'drag') this.action.onMove(e)
@@ -384,7 +399,8 @@ export default {
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
-        @save-lib="$emit('save-lib', $event)")
+        @save-lib="$emit('save-lib', $event)",
+        @save-media="$emit('save-media', $event)")
 
       .ports-layer
         GridPort(v-for="d in inputPorts", :key="d.key", :id="d.label",
