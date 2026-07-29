@@ -1,0 +1,121 @@
+// Minimal Markdown to HTML, for comment boxes on the patch.  Hand rolled to
+// stay dependency free and, more to the point, safe: a project file is
+// untrusted input, so the source is escaped up front and no raw HTML is ever
+// passed through.  Covers headings, emphasis, code, links, lists, quotes and
+// rules -- the subset a note on a patch needs.
+
+const escapeHTML = s => s
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+
+
+// Only schemes that can't execute; anything else renders as plain text
+const safeURL = url => /^(https?:\/\/|mailto:|#)/i.test(url) ? url : null
+
+
+// Inline spans, applied to already-escaped text.  Code first, and its content
+// is held out of the later passes so `**x**` inside backticks stays literal.
+// The NUL delimited placeholder can't collide with the text itself.
+const inline = text => {
+  const code = []
+  text = text.replace(/`([^`]+)`/g, (_, c) =>
+    `\x00${code.push(`<code>${c}</code>`) - 1}\x00`)
+
+  text = text
+    .replace(/!?\[([^\]]*)\]\(([^)\s]+)\)/g, (m, label, url) => {
+      const href = safeURL(url)
+      return href ? `<a href="${href}" target="_blank" rel="noopener">` +
+        `${label || href}</a>` : m
+    })
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*([^*]+)\*\*/g,     '<strong>$1</strong>')
+    .replace(/__([^_]+)__/g,         '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,         '<em>$1</em>')
+    .replace(/(^|\s)_([^_]+)_/g,     '$1<em>$2</em>')
+    .replace(/~~([^~]+)~~/g,         '<del>$1</del>')
+    .replace(/ {2}$/, '<br>')
+
+  return text.replace(/\x00(\d+)\x00/g, (_, i) => code[i])
+}
+
+
+// Block structure.  Lists nest by indent (2 spaces per level); a run of plain
+// lines is one paragraph, its line breaks kept so the text reads as written.
+export const renderMarkdown = src => {
+  const lines = escapeHTML(src ?? '').split('\n')
+  const out   = []
+  const lists = []                    // open list tags, outermost first
+  let para    = []
+
+  const closeLists = (depth = 0) => {
+    while (depth < lists.length) out.push(`</${lists.pop()}>`)
+  }
+
+  const closePara = () => {
+    if (!para.length) return
+    out.push(`<p>${para.join('<br>')}</p>`)
+    para = []
+  }
+
+  const endBlock = () => {closePara(); closeLists()}
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // Fenced code: raw until the closing fence (or the end)
+    const fence = line.match(/^\s*```(\S*)/)
+    if (fence) {
+      endBlock()
+      const body = []
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i])
+      const cls = fence[1] ? ` class="lang-${fence[1]}"` : ''
+      out.push(`<pre><code${cls}>${body.join('\n')}</code></pre>`)
+      continue
+    }
+
+    if (!line.trim()) {endBlock(); continue}
+
+    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
+      endBlock()
+      out.push('<hr>')
+      continue
+    }
+
+    let m
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      endBlock()
+      out.push(`<h${m[1].length}>${inline(m[2].trim())}</h${m[1].length}>`)
+      continue
+    }
+
+    if ((m = line.match(/^\s*&gt;\s?(.*)$/))) {
+      endBlock()
+      out.push(`<blockquote>${inline(m[1])}</blockquote>`)
+      continue
+    }
+
+    if ((m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/))) {
+      closePara()
+      const depth = (m[1].length >> 1) + 1
+      const tag   = /\d/.test(m[2]) ? 'ol' : 'ul'
+
+      closeLists(depth)
+      // Same depth but a different kind starts a new list
+      if (lists.length == depth && lists[depth - 1] != tag) closeLists(depth - 1)
+      while (lists.length < depth) {
+        lists.push(tag)
+        out.push(`<${tag}>`)
+      }
+
+      out.push(`<li>${inline(m[3])}</li>`)
+      continue
+    }
+
+    closeLists()
+    para.push(inline(line.trim()))
+  }
+
+  endBlock()
+
+  return out.join('')
+}

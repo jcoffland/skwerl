@@ -956,7 +956,7 @@ export default {
 
 
     onKeyDown(e) {
-      if (e.target.tagName == 'INPUT') return
+      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
 
       if (e.key == 'Escape' && this.compoundStack.length) {
         e.preventDefault()

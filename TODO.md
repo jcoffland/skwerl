@@ -10,9 +10,8 @@
 
 # Audio Components
 + Comment box
-- Signal selector
-- Signal switch
-- Value knob
+- 8 to 1 Signal selector
+- 1 to 8 Signal switch
 - 2 to 1 fader
 + Chorus
 + Quantizer

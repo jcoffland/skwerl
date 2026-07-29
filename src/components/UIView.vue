@@ -21,6 +21,7 @@ import BeatSeq          from '../ui/BeatSeq.vue'
 import Curve            from '../ui/Curve.vue'
 import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
+import Comment          from '../ui/Comment.vue'
 import Missing          from '../ui/Missing.vue'
 import {hideDragImage}  from './dragImage.js'
 import {dragKind, mediaURI} from './mediaDrag.js'
@@ -45,7 +46,7 @@ export default {
     KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
     Goniometer, Envelope, Ratio, PianoRoll, BeatSeq, Curve, FilterView,
-    Wavetable3D, Missing
+    Wavetable3D, Comment, Missing
   },
 
 
@@ -86,6 +87,7 @@ export default {
         curve:      'Curve',
         filterview: 'FilterView',
         wavetable:  'Wavetable3D',
+        comment:    'Comment',
       }
     }
   },

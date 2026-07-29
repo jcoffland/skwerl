@@ -138,7 +138,7 @@ export default {
 
     onKeyDown(e) {
       if (e.key == 'Delete' || e.key == 'Backspace') {
-        if (document.activeElement.tagName == 'INPUT') return
+        if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return
         e.preventDefault()
         this.deleteSelection()
       }
