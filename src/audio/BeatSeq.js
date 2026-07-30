@@ -31,8 +31,8 @@ export default class BeatSeq {
     return {
       name:   'Beat Seq',
       cat:    'note',
-      width:  8,
-      height: 3,
+      width:  4,
+      height: 2,
       resize: {minX: 2, maxX: 24, minY: 1, maxY: 8},
 
       inputs: {

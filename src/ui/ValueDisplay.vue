@@ -1,5 +1,6 @@
 <script>
 import Label from './Label.vue'
+import {freqToNote} from '../engine/note.js'
 
 
 export default {
@@ -34,7 +35,16 @@ export default {
 
 
     formatter() {return this.$fmts[this.format]},
-    text()      {return this.formatter.format(this.value)},
+
+    // `♫` reads a frequency, like every other note signal, and shows the
+    // nearest note; a silent input (freq 0) formats as N/A
+    text() {
+      const value = this.format == 'note' ?
+        Math.round(freqToNote(this.value)) : this.value
+
+      return this.formatter.format(value)
+    },
+
     vUI()       {return Object.assign({text: this.text}, this.ui)},
   },
 

@@ -277,6 +277,9 @@ export default {
           .grid-component
             transform-origin top left
 
+            .component-wrapper
+              overflow hidden
+
           .palette-label
             font-size 7pt
             color #ccc

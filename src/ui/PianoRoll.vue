@@ -12,6 +12,10 @@ const RULER   = 10                          // loop-marker handle strip (px)
 const LANEH   = 64                          // velocity/pressure/glide lane (px)
 const MINDUR  = 1 / 64                       // shortest note (beats); Alt-resize
 const BLACK   = [1, 3, 6, 8, 10]
+const ROW     = ['#2a2a2a', '#232323']       // grid row fill: white, black
+const ROWOFF  = ['#171717', '#131313']       // ... off the selected scale
+const NOTECOL = ['#4a9eff', '#7ab8ff']       // note fill: plain, selected
+const NOTEOFF = ['#2d5c8a', '#4e7cad']       // ... off the selected scale
 const isBlack = n => BLACK.includes(((n % 12) + 12) % 12)
 const clamp   = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const pc      = n => ((n % 12) + 12) % 12   // pitch class
@@ -33,6 +37,9 @@ export default {
     comp:   {type: Object},
     config: {type: Object, default: {}},    // state.playhead port
     ui:     {type: Object, default: {}},
+    // Declared so the generic element title (see UIView) stays off the root:
+    // one native tooltip over the whole canvas can't name what it points at
+    title:  {type: String},
   },
 
 
@@ -43,6 +50,7 @@ export default {
       scrollX:   0,                          // beats at left edge
       topNote:   84,                         // MIDI note at top edge
       playhead:  0,                          // 0-1 within pattern
+      tip:       '',                         // tooltip for what is hovered
       snap:      0.25,                       // grid, in beats
       selected:  new Set(),
       drag:      null,
@@ -66,8 +74,11 @@ export default {
 
 
     notesPath() {return ['data', 'patterns', this.comp.data.pattern, 'notes']},
-    loopStart() {return this.comp.inputs.loopStart?.value ?? 0},
-    loopEnd()   {return this.comp.inputs.loopEnd?.value ?? 1},
+    start()     {return this.comp.inputs.start?.value ?? 0},
+    end()       {return this.comp.inputs.end?.value ?? 1},
+
+    // The expression lane belongs to the editor; the preview is all pattern
+    laneOn()    {return this.expanded && !!this.lane},
 
 
     bankLabel() {
@@ -83,7 +94,7 @@ export default {
     scaleNames() {return Object.keys(SCALES)},
     scaleName()  {return this.comp.data.scale ?? 'Chromatic'},
     scaleRoot()  {return this.comp.data.root ?? 0},
-    scaleLock()  {return this.comp.data.scaleLock ?? false},
+    scaleLock()  {return this.comp.data.scaleLock ?? true},
     channel()    {return this.comp.data.channel ?? 0},
 
     scaleSet() {
@@ -101,16 +112,16 @@ export default {
     topNote()   {this.draw()},
     playhead()  {this.paint()},          // per-frame: blit cache + playhead
     lane()      {this.draw()},
+    // Port values land on the graph only when the worker echoes the command
+    // back, so the markers have to be redrawn then, not on release
+    start()     {this.draw()},
+    end()       {this.draw()},
   },
 
 
   mounted() {
     this.slot = this.$refs.slot              // teleport target, once it exists
-    this._fitPending = true                  // fit to notes on first sized draw
-    this.ro = new ResizeObserver(() => {     // keep the view in-range on resize
-      this.topNote = this.clampTop(this.topNote)
-      this.draw()
-    })
+    this.ro = new ResizeObserver(() => this.draw())   // draw refits the view
     this.ro.observe(this.$refs.canvas)
 
     // Non-passive so preventDefault() blocks page scroll / browser zoom
@@ -234,18 +245,9 @@ export default {
       }
 
       if (y < RULER) {                       // loop-marker handles
-        const L = this.pattern.len || 1
-        if (Math.abs(x - this.beatToX(this.loopEnd * L)) <= EDGE)
-          return this.startMarker('loopEnd')
-        if (Math.abs(x - this.beatToX(this.loopStart * L)) <= EDGE)
-          return this.startMarker('loopStart')
+        const m = this.nearMarker(x)
+        if (m) return this.startMarker(m)
       }
-
-      // Pattern-length handle sits just below the loop strip so it doesn't
-      // clash with the loop-end marker when the loop end is at 100%
-      if (RULER <= y && y < RULER * 2 &&
-          Math.abs(x - this.beatToX(this.pattern.len)) <= EDGE)
-        return this.startLenDrag()
 
       const hit = this.hitTest(x, y)
 
@@ -288,34 +290,14 @@ export default {
       const y = this.py(e)
       const d = this.drag
 
-      if (!d) {
-        const overLen = RULER <= y && y < RULER * 2 &&
-          Math.abs(x - this.beatToX(this.pattern.len)) <= EDGE
-        if (y < RULER && this.nearMarker(x)) this.$refs.root.style.cursor = 'ew-resize'
-        else if (overLen) this.$refs.root.style.cursor = 'ew-resize'
-        else if (x < KEYW) this.$refs.root.style.cursor = 'pointer'
-        else {
-          const hit = this.hitTest(x, y)
-          this.$refs.root.style.cursor = hit ? (hit.edge ? 'ew-resize' : 'move')
-            : 'crosshair'
-        }
-        return
-      }
+      if (!d) return this.hover(x, y)
 
       if (d.mode == 'marker') {
         const L = this.pattern.len || 1
         let frac = clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0, L) / L
-        if (d.port == 'loopStart') frac = Math.min(frac, this.loopEnd)
-        else frac = Math.max(frac, this.loopStart)
+        if (d.port == 'start') frac = Math.min(frac, this.end)
+        else frac = Math.max(frac, this.start)
         d.frac = frac
-        this.draw()
-        return
-      }
-
-      if (d.mode == 'endlen') {              // resize pattern; bars, Alt = beats
-        const b = this.xToBeat(x)
-        d.len = e.altKey ? Math.max(1, Math.round(b))
-          : Math.max(4, Math.round(b / 4) * 4)
         this.draw()
         return
       }
@@ -372,7 +354,7 @@ export default {
       }
 
       if (d.mode == 'marker') {
-        const cur = d.port == 'loopStart' ? this.loopStart : this.loopEnd
+        const cur = d.port == 'start' ? this.start : this.end
         if (d.frac != cur)
           this.$root.command('set-value', {id: this.compID, port: d.port,
             key: 'value', start: cur, end: d.frac})
@@ -380,15 +362,6 @@ export default {
       }
 
       if (d.mode == 'lane') return this.commitLane(d)
-
-      if (d.mode == 'endlen') {
-        const cur = this.pattern.len
-        if (d.len != cur) {
-          const p = ['data', 'patterns', this.comp.data.pattern, 'len']
-          this.edit([['set', p, d.len]], [['set', p, cur]], 'set length')
-        }
-        return this.draw()
-      }
 
       const path  = this.notesPath
       const notes = this.pattern.notes
@@ -409,7 +382,7 @@ export default {
           const n = notes[idx]
           patch.push(['ins', [...path, i], {...n,
             t:    Math.max(0, n.t + d.dBeat),
-            note: this.snapPitch(clamp(n.note + d.dNote, 0, 127)),
+            note: this.snapPitch(clamp(n.note + d.dNote, 0, 127), d.dNote),
           }])
           sel.add(i)
           i++
@@ -425,7 +398,7 @@ export default {
         for (const i of this.selected) {
           const n    = notes[i]
           const t    = Math.max(0, n.t + d.dBeat)
-          const note = this.snapPitch(clamp(n.note + d.dNote, 0, 127))
+          const note = this.snapPitch(clamp(n.note + d.dNote, 0, 127), d.dNote)
           patch.push(['set', [...path, i, 't'], t])
           patch.push(['set', [...path, i, 'note'], note])
           inv.push(['set', [...path, i, 't'], n.t])
@@ -549,7 +522,8 @@ export default {
           inv.push(['set', [...path, i, 't'], n.t])
         }
         if (dNote) {
-          patch.push(['set', [...path, i, 'note'], clamp(n.note + dNote, 0, 127)])
+          const note = this.snapPitch(clamp(n.note + dNote, 0, 127), dNote)
+          patch.push(['set', [...path, i, 'note'], note])
           inv.push(['set', [...path, i, 'note'], n.note])
         }
       }
@@ -635,6 +609,7 @@ export default {
 
       const closed = this.$refs.dialog.open()
       this.draw()                             // the body has a size only now
+      this.fitToNotes()                       // ... which the preview's fit isn't
       await closed
 
       window.removeEventListener('keydown', this.onEscKey)
@@ -677,15 +652,19 @@ export default {
     onLostCapture() {if (this.drag) this.cancelDrag()},
 
 
+    noteName(n) {return NOTE_NAMES[pc(n)] + (Math.floor(n / 12) - 1)},
     inScale(n) {return !this.scaleSet || this.scaleSet.has(pc(n - this.scaleRoot))},
 
 
-    // Nearest in-scale pitch, only when snap-to-scale is on
-    snapPitch(n) {
+    // Nearest in-scale pitch, only when snap-to-scale is on.  `dir` is the
+    // motion that got here, searched first so a move across an off-scale row
+    // advances instead of falling back to where it started.
+    snapPitch(n, dir = -1) {
       if (!this.scaleLock || !this.scaleSet) return n
+      const s = dir < 0 ? -1 : 1
       for (let d = 0; d < 12; d++) {
-        if (this.inScale(n - d)) return n - d
-        if (this.inScale(n + d)) return n + d
+        if (this.inScale(n + s * d)) return n + s * d
+        if (this.inScale(n - s * d)) return n - s * d
       }
       return n
     },
@@ -713,10 +692,13 @@ export default {
 
 
     // Expression lane (velocity/pressure/glide) at the bottom of the canvas
+    // Grid height: the canvas less whatever the expression lane takes
+    gridH(h) {return this.laneOn ? h - LANEH : h},
+
+
     laneTop() {
       const c = this.$refs.canvas
-      if (!c) return 0
-      return this.lane ? c.height - LANEH : c.height
+      return c ? this.gridH(c.height) : 0
     },
 
 
@@ -1039,7 +1021,7 @@ export default {
 
     startMarker(port) {
       this.drag = {mode: 'marker', port,
-        frac: port == 'loopStart' ? this.loopStart : this.loopEnd}
+        frac: port == 'start' ? this.start : this.end}
       this.$refs.root.style.cursor = 'ew-resize'
       this.draw()
     },
@@ -1048,26 +1030,33 @@ export default {
     markerVal(port) {
       if (this.drag?.mode == 'marker' && this.drag.port == port)
         return this.drag.frac
-      return port == 'loopStart' ? this.loopStart : this.loopEnd
+      return port == 'start' ? this.start : this.end
     },
 
 
-    startLenDrag() {
-      this.drag = {mode: 'endlen', len: this.pattern.len}
-      this.$refs.root.style.cursor = 'ew-resize'
-      this.draw()
-    },
-
-
-    markerLen() {
-      return this.drag?.mode == 'endlen' ? this.drag.len : this.pattern.len
-    },
-
-
+    // Which loop marker's handle x is over, if any
     nearMarker(x) {
       const L = this.pattern.len || 1
-      return Math.abs(x - this.beatToX(this.loopStart * L)) <= EDGE ||
-             Math.abs(x - this.beatToX(this.loopEnd * L)) <= EDGE
+      if (Math.abs(x - this.beatToX(this.end * L)) <= EDGE) return 'end'
+      if (Math.abs(x - this.beatToX(this.start * L)) <= EDGE) return 'start'
+      return null
+    },
+
+
+    // Cursor and tooltip for what is under the pointer.  The roll is one canvas,
+    // so the native tooltip has to follow the pointer itself.
+    hover(x, y) {
+      const mark = y < RULER ? this.nearMarker(x) : null
+      const keys = !mark && x < KEYW && y < this.laneTop()
+      const hit  = !mark && !keys ? this.hitTest(x, y) : null
+
+      if (mark)      this.tip = mark == 'start' ? 'Loop start' : 'Loop end'
+      else if (keys) this.tip = this.noteName(this.yToNote(y))
+      else           this.tip = ''
+
+      this.$refs.root.style.cursor = mark ? 'ew-resize'
+        : keys ? 'pointer' : hit ? (hit.edge ? 'ew-resize' : 'move')
+          : 'crosshair'
     },
 
 
@@ -1115,7 +1104,7 @@ export default {
       if (d && sel) {
         if (d.mode == 'move' && !d.copy) {   // copy leaves originals in place
           t    = Math.max(0, t + d.dBeat)
-          note = this.snapPitch(clamp(note + d.dNote, 0, 127))
+          note = this.snapPitch(clamp(note + d.dNote, 0, 127), d.dNote)
         } else if (d.mode == 'resize') dur = this.resizeDur(n, d)
       }
 
@@ -1126,8 +1115,7 @@ export default {
     // Clamp the top-edge note so the visible window stays within MIDI 0-127
     clampTop(top) {
       const el   = this.$refs.canvas
-      const h    = el ? el.clientHeight : 0
-      const gh   = this.lane ? h - LANEH : h
+      const gh   = this.gridH(el ? el.clientHeight : 0)
       // Lowest top-edge note that keeps C-1 (note 0) flush with the bottom;
       // fractional, so the bottom row lands exactly (no partial strip)
       const min = gh / this.rowH - 1
@@ -1135,29 +1123,68 @@ export default {
     },
 
 
-    // Frame the view to all notes (manual — bound to the Fit button)
-    fitToNotes() {
-      const notes = this.pattern.notes
-      if (!notes.length) return
+    // Pitch span of the pattern: the note on top and how many rows it takes
+    noteRange() {
+      let lo = 127
+      let hi = 0
+      for (const n of this.pattern.notes) {
+        lo = Math.min(lo, n.note)
+        hi = Math.max(hi, n.note)
+      }
+      if (hi < lo) {                         // empty: a middle-range window
+        lo = 48
+        hi = 72
+      }
+      return {hi, rows: hi - lo + 1}
+    },
 
+
+    // Frame the view to all notes (the Fit button, and every time the editor
+    // opens: the preview's fit is for its own, much smaller, canvas)
+    fitToNotes() {
       let minB = Infinity
       let maxB = 0
-      let minN = 127
-      let maxN = 0
-      for (const n of notes) {
+      for (const n of this.pattern.notes) {
         minB = Math.min(minB, n.t)
         maxB = Math.max(maxB, n.t + n.dur)
-        minN = Math.min(minN, n.note)
-        maxN = Math.max(maxN, n.note)
+      }
+      if (maxB <= minB) {                    // empty: the whole pattern
+        minB = 0
+        maxB = this.pattern.len || 1
       }
 
-      const c     = this.$refs.canvas
-      const beats = Math.max(1, maxB - minB)
-      const semis = Math.max(1, maxN - minN + 1)
-      this.pxPerBeat = clamp((c.width - KEYW) / (beats * 1.1), 8, 200)
-      this.rowH      = clamp((c.height - 8) / (semis + 4), 6, 32)
+      const c = this.$refs.canvas
+      const {hi, rows} = this.noteRange()
+      this.pxPerBeat = clamp((c.width - KEYW) / ((maxB - minB) * 1.1), 8, 200)
+      this.rowH      = clamp((c.height - 8) / (rows + 4), 6, 32)
       this.scrollX   = Math.max(0, minB - 0.5)
-      this.topNote   = this.clampTop(maxN + 2)
+      this.topNote   = this.clampTop(hi + 2)
+    },
+
+
+    // Collapsed the roll is a preview: exactly the pattern's own length across
+    // the width, with its notes framed vertically.  No interaction reaches it,
+    // so it owns the view outright.
+    fitPreview(w, h) {
+      const {hi, rows} = this.noteRange()
+      this.pxPerBeat = (w - KEYW) / (this.pattern.len || 1)
+      this.scrollX   = 0
+      // Exactly the note rows, however thin (drawNote keeps them visible), but
+      // capped so a one-note pattern isn't a single fat row.  Centered then.
+      this.rowH      = Math.min(32, h / rows)
+      this.topNote   = Math.min(127, hi + (h / this.rowH - rows) / 2)
+    },
+
+
+    // Expanded, the view stays inside the pattern: at most its own length wide,
+    // at most the 128 note rows tall, and never scrolled past either end
+    clampView(w, h) {
+      const len      = this.pattern.len || 1
+      this.pxPerBeat = Math.max(this.pxPerBeat, (w - KEYW) / len)
+      const span     = (w - KEYW) / this.pxPerBeat
+      this.scrollX   = clamp(this.scrollX, 0, Math.max(0, len - span))
+      this.rowH      = Math.max(this.rowH, this.gridH(h) / 128)
+      this.topNote   = this.clampTop(this.topNote)
     },
 
 
@@ -1185,10 +1212,8 @@ export default {
       if (el.width  != w) el.width  = w
       if (el.height != h) el.height = h
 
-      if (this._fitPending) {                // one-time fit once the canvas sizes
-        this._fitPending = false
-        if (this.pattern.notes.length) return this.fitToNotes()
-      }
+      if (this.expanded) this.clampView(w, h)
+      else this.fitPreview(w, h)
 
       let s = this.scene
       if (!s) s = this.scene = document.createElement('canvas')
@@ -1206,8 +1231,7 @@ export default {
       const el = this.$refs.canvas
       if (!el || !this.scene) return
       const ctx  = el.getContext('2d')
-      const h    = el.height
-      const gh   = this.lane ? h - LANEH : h
+      const gh   = this.gridH(el.height)
       const rowH = this.rowH
       ctx.drawImage(this.scene, 0, 0)
 
@@ -1232,22 +1256,24 @@ export default {
       const rowH = this.rowH
       const ppb  = this.pxPerBeat
       const pat  = this.pattern
-      const gh   = this.lane ? h - LANEH : h   // grid height above the lane
+      const gh   = this.gridH(h)               // grid height above the lane
       ctx.fillStyle = '#1e1e1e'
       ctx.fillRect(0, 0, w, h)
 
-      // Pitch rows, top-down from the topmost visible note to C-1
+      // Pitch rows, top-down from the topmost visible note to C-1.  Rows off
+      // the selected scale are darker: nothing can be put there.
       for (let n = Math.ceil(this.topNote); 0 <= n; n--) {
         const y = this.noteToY(n)
         if (gh <= y) break
-        ctx.fillStyle = isBlack(n) ? '#232323' : '#2a2a2a'
+        ctx.fillStyle = (this.inScale(n) ? ROW : ROWOFF)[isBlack(n) ? 1 : 0]
         ctx.fillRect(KEYW, y, w - KEYW, rowH)
         ctx.strokeStyle = n % 12 == 0 ? '#111' : '#191919'
         this.line(ctx, KEYW, y + rowH, w, y + rowH)
       }
 
-      // Grid: bars (4 beats), beats, and 1/16 lines once they're wide enough
-      const step  = 5 <= ppb * 0.25 ? 0.25 : 1
+      // Grid: bars (4 beats), then beats and 1/16 lines once they're wide
+      // enough -- zoomed out (the preview) that leaves just the bars
+      const step  = 5 <= ppb * 0.25 ? 0.25 : 5 <= ppb ? 1 : 4
       const first = Math.floor(this.scrollX / step)
       for (let i = first; ; i++) {
         const b = i * step
@@ -1262,18 +1288,9 @@ export default {
       }
       ctx.lineWidth = 1
 
-      // End-of-pattern marker + drag handle (in the band below the loop strip)
-      const endX = this.beatToX(this.markerLen())
-      if (KEYW <= endX && endX <= w) {
-        ctx.strokeStyle = '#7a5a9a'
-        this.line(ctx, endX, 0, endX, gh)
-        ctx.fillStyle = '#7a5a9a'
-        ctx.fillRect(endX - 3, RULER, 6, RULER)
-      }
-
       // Loop markers (draggable + modulatable via the start/end inputs)
-      this.drawMarker(ctx, w, gh, this.markerVal('loopStart') * pat.len, '#2ecc71')
-      this.drawMarker(ctx, w, gh, this.markerVal('loopEnd') * pat.len, '#e74c3c')
+      this.drawMarker(ctx, w, gh, this.markerVal('start') * pat.len, '#2ecc71')
+      this.drawMarker(ctx, w, gh, this.markerVal('end') * pat.len, '#e74c3c')
 
       // Notes
       for (let i = 0; i < pat.notes.length; i++) this.drawNote(ctx, w, rowH,
@@ -1288,7 +1305,8 @@ export default {
           const n = pat.notes[i]
           this.drawNote(ctx, w, rowH, ppb, {
             t:    Math.max(0, n.t + this.drag.dBeat),
-            note: this.snapPitch(clamp(n.note + this.drag.dNote, 0, 127)),
+            note: this.snapPitch(clamp(n.note + this.drag.dNote, 0, 127),
+              this.drag.dNote),
             dur:  n.dur,
             sel:  true,
           })
@@ -1306,7 +1324,7 @@ export default {
       }
 
       this.drawKeys(ctx, gh)
-      if (this.lane) this.drawLane(ctx, w, h)
+      if (this.laneOn) this.drawLane(ctx, w, h)
     },
 
 
@@ -1328,11 +1346,15 @@ export default {
       if (x + nw < KEYW || w < x) return
       const y  = this.noteToY(r.note)
       const xx = Math.max(KEYW, x)
+      const nh = Math.max(1, rowH - 2)       // the preview's rows can be thin
 
-      ctx.fillStyle = r.sel ? '#7ab8ff' : '#4a9eff'
-      ctx.fillRect(xx, y + 1, x + nw - xx, rowH - 2)
-      ctx.strokeStyle = r.sel ? '#fff' : '#1a4a80'
-      ctx.strokeRect(xx + 0.5, y + 1.5, x + nw - xx - 1, rowH - 3)
+      // Off the selected scale (imported notes, or a scale changed under them)
+      ctx.fillStyle = (this.inScale(r.note) ? NOTECOL : NOTEOFF)[r.sel ? 1 : 0]
+      ctx.fillRect(xx, y + 1, x + nw - xx, nh)
+      if (2 < nh) {
+        ctx.strokeStyle = r.sel ? '#fff' : '#1a4a80'
+        ctx.strokeRect(xx + 0.5, y + 1.5, x + nw - xx - 1, nh - 1)
+      }
     },
 
 
@@ -1359,8 +1381,7 @@ export default {
         if (rowH >= 8) {
           ctx.fillStyle = isBlack(n) ? '#999' : '#555'
           ctx.font      = '8px sans-serif'
-          ctx.fillText(NOTE_NAMES[pc(n)] + (Math.floor(n / 12) - 1),
-            4, y + rowH / 2)
+          ctx.fillText(this.noteName(n), 4, y + rowH / 2)
         }
       }
 
@@ -1447,6 +1468,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     v-bind="$attrs",
     ref="root",
     :class="{'pr-expanded': expanded}",
+    :title="expanded ? tip : 'Click to edit'",
     tabindex="0",
     @pointerdown="onPointerDown",
     @pointermove="onPointerMove",

@@ -38,11 +38,11 @@ export default class PianoRoll {
       resize:     {minX: 4, maxX: 24, minY: 3, maxY: 12},
 
       inputs: {
-        phase:     {type: 'signal'},
-        gate:      {type: 'signal'},   // rising edge = play from the top
-        play:      playInput('loop'),
-        loopStart: {type: 'signal', min: 0, max: 1, default: 0},
-        loopEnd:   {type: 'signal', min: 0, max: 1, default: 1},
+        phase: {type: 'signal'},
+        gate:  {type: 'signal'},       // rising edge = play from the top
+        play:  playInput('loop'),
+        start: {type: 'signal', min: 0, max: 1, default: 0},
+        end:   {type: 'signal', min: 0, max: 1, default: 1},
       },
 
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
@@ -57,7 +57,7 @@ export default class PianoRoll {
         pattern:   0,
         scale:     'Chromatic',   // UI-only: scale-view highlighting/snap
         root:      0,
-        scaleLock: false,
+        scaleLock: true,
         channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
       },
 
@@ -196,8 +196,8 @@ export default class PianoRoll {
     }
 
     const phase     = inputs.phase
-    const loopA     = inputs.loopStart
-    const loopB     = inputs.loopEnd
+    const loopA     = inputs.start
+    const loopB     = inputs.end
     const gateIn    = inputs.gate
     const play      = inputs.play
     const head      = this.head
@@ -217,7 +217,7 @@ export default class PianoRoll {
     let beat  = ctx.beat
 
     for (let s = 0; s < _BLOCK_; s++) {
-      // Loop range [lo, hi) in beats, from the loopStart/loopEnd inputs
+      // Loop range [lo, hi) in beats, from the start/end inputs
       const lo   = clamp01(loopA[0][s]) * len
       const hi   = clamp01(loopB[0][s]) * len
       const span = hi - lo
