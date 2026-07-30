@@ -3,6 +3,7 @@ import Port             from '../ui/Port.vue'
 import Icon             from '../ui/Icon.vue'
 import Label            from '../ui/Label.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
+import FaderCtrl        from '../ui/FaderCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import NumberCtrl       from '../ui/NumberCtrl.vue'
 import Meter            from '../ui/Meter.vue'
@@ -14,7 +15,6 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 import CompressorView   from '../ui/CompressorView.vue'
 import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
-import Ratio            from '../ui/Ratio.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
 import BeatSeq          from '../ui/BeatSeq.vue'
@@ -25,6 +25,7 @@ import Comment          from '../ui/Comment.vue'
 import Missing          from '../ui/Missing.vue'
 import {hideDragImage}  from './dragImage.js'
 import {dragKind, mediaURI} from './mediaDrag.js'
+import {elRefs}         from '../engine/Compound.js'
 import {hasInner, isProxy, isPortEl, elCompID, elPort, elPortName, elConfig,
   elComp} from './uiElement.js'
 
@@ -43,9 +44,9 @@ export default {
   },
   components: {
     Port, Icon, Label,
-    KnobCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
+    KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
-    Goniometer, Envelope, Ratio, PianoRoll, BeatSeq, Curve, FilterView,
+    Goniometer, Envelope, PianoRoll, BeatSeq, Curve, FilterView,
     Wavetable3D, Comment, Missing
   },
 
@@ -72,6 +73,7 @@ export default {
         compressor: 'CompressorView',
         goniometer: 'Goniometer',
         knob:       'KnobCtrl',
+        fader:      'FaderCtrl',
         number:     'NumberCtrl',
         button:     'ButtonCtrl',
         select:     'SelectCtrl',
@@ -80,7 +82,6 @@ export default {
         icon:       'Icon',
         label:      'Label',
         envelope:   'Envelope',
-        ratio:      'Ratio',
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
         beatseq:    'BeatSeq',
@@ -133,14 +134,16 @@ export default {
 
     // The inner (id, port) this element represents -- a face proxy/port and its
     // subgraph twin share the same key, so hovering one highlights the other.
-    hoverKey() {
-      return this.ui.ref ? {id: this.ui.ref.id, port: this.ui.ref.port}
-        : {id: this.id, port: this.port}
+    // An element feeding several inner inputs answers to any of them.
+    hoverKeys() {
+      const refs = elRefs(this.ui)
+      return refs.length ? refs : [{id: this.id, port: this.port}]
     },
+    hoverKey() {return this.hoverKeys[0]},
     hovered() {
       const k = this.hoverState?.key
       return !!k && (this.onFace || !!this.compoundPath) &&
-        k.id == this.hoverKey.id && k.port == this.hoverKey.port
+        this.hoverKeys.some(h => k.id == h.id && k.port == h.port)
     },
 
 

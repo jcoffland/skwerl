@@ -5,6 +5,14 @@ import ButtonCtrl from '../ui/ButtonCtrl.vue'
 import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
 
 
+// What an inspector row inherits from the face element: its presentation and its
+// spec overrides, but not its binding or its place on the face.
+const ctrlUI = el => {
+  const {input, output, state, ref, ui, l, r, t, b, w, h, units, ...rest} = el
+  return rest
+}
+
+
 // The inspector's generic view of one component's controls: a labelled row per
 // control, laid out the same for every component -- sliders where the face has
 // knobs.  A control is anything that carries a value, found the same way for
@@ -54,8 +62,7 @@ export default {
           label:  el.label ?? this.humanize(name),
           compID: elCompID(this.comp, this.id, el, this.compoundPath),
           ui:     this.widget(cfg, el),
-          ctrlUI: {format: el.format, labels: el.labels, icon: el.icon,
-            momentary: el.momentary}})
+          ctrlUI: ctrlUI(el)})
       }
 
       for (const [port, cfg] of Object.entries(this.comp.inputs || {})) {
@@ -85,7 +92,7 @@ export default {
     // Knobs and number readouts become sliders; a choice or a button keeps its
     // kind -- the layout is generic, not the control
     widget(cfg, el) {
-      if (cfg.type == 'enum') return 'select'
+      if (cfg.type == 'enum' || el.ui == 'select') return 'select'
       if (el.ui == 'button')  return 'button'
       return 'slider'
     },

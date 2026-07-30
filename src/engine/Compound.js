@@ -50,6 +50,16 @@ const clean = o =>
   JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
 
 
+// The inner endpoints a face element stands for.  One external input may feed
+// several of them -- the same fan-out an ungrouped graph would have -- so `ref`
+// is one endpoint or a list of them.  `elRef` is the primary: an output or a
+// state view has exactly one, and an input takes its spec from the first.
+export const elRefs = el =>
+  !el?.ref ? [] : Array.isArray(el.ref) ? el.ref : [el.ref]
+
+export const elRef = el => elRefs(el)[0]
+
+
 // Rename component `oldId` to `newId` (the identifier connections reference):
 // re-key it and rewire its connections, as one undo block.  Caller must have
 // validated that newId is free.  Returns [cmd, data] pairs to emit.
@@ -131,22 +141,38 @@ export function buildCompound(graph, ids) {
     const name = dedup(innerPort, compound[dir])
     compound[dir][name] = {type: comps[innerId][dir][innerPort].type}
 
-    compound.ui.push({ui: 'port', [out ? 'output' : 'input']: name,
-      ref: {id: innerId, port: innerPort}, ...place(out)})
+    const el = {ui: 'port', [out ? 'output' : 'input']: name,
+      ref: {id: innerId, port: innerPort}, ...place(out)}
+    compound.ui.push(el)
 
-    return name
+    return el
   }
 
+  // Inner inputs fed by the same outer source share one external port, with a
+  // target each -- the fan-out the ungrouped graph had.  Outputs fan the other
+  // way: one inner output, one external port per outward connection.
+  const inSeen = new Map()
   for (const con of inBound) {
-    const name = addPort(con.dstID, con.dstPort, false)
-    boundary.push({srcID: con.srcID, srcPort: con.srcPort, dstID: cid, dstPort: name})
+    const key = `${con.srcID}.${con.srcPort}`
+    const el  = inSeen.get(key)
+    const ref = {id: con.dstID, port: con.dstPort}
+
+    if (el) {el.ref = [...elRefs(el), ref]; continue}
+
+    const added = addPort(con.dstID, con.dstPort, false)
+    inSeen.set(key, added)
+    boundary.push({srcID: con.srcID, srcPort: con.srcPort,
+      dstID: cid, dstPort: added.input})
   }
 
   const outSeen = new Map()
   for (const con of outBound) {
     const key = `${con.srcID}.${con.srcPort}`
     let name  = outSeen.get(key)
-    if (!name) {name = addPort(con.srcID, con.srcPort, true); outSeen.set(key, name)}
+    if (!name) {
+      name = addPort(con.srcID, con.srcPort, true).output
+      outSeen.set(key, name)
+    }
     boundary.push({srcID: cid, srcPort: name, dstID: con.dstID, dstPort: con.dstPort})
   }
 
@@ -208,6 +234,51 @@ export function faceElement(compound, el, pos) {
 }
 
 
+// One target is stored bare, so a single mapping reads the way it always did
+const refValue = refs => refs.length == 1 ? refs[0] : refs
+
+
+// Point a face element at one more inner endpoint, or give one up.  Only an
+// external input fans out (see elRefs); the caller keeps the last target, since
+// an element with none is a port wired to nothing.
+export function faceTarget(compound, index, ref) {
+  const el = compound.ui[index]
+
+  return {
+    patch:   [['set', ['ui', index, 'ref'], refValue([...elRefs(el), ref])]],
+    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    desc:    `add target ${ref.id}.${ref.port}`,
+  }
+}
+
+
+export function faceTargetSet(compound, index, at, ref) {
+  const el   = compound.ui[index]
+  const refs = elRefs(el)
+  const was  = refs[at]
+
+  return {
+    patch:   [['set', ['ui', index, 'ref'],
+      refValue(refs.map((r, i) => i == at ? ref : r))]],
+    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    desc:    `point ${was.id}.${was.port} at ${ref.id}.${ref.port}`,
+  }
+}
+
+
+export function faceTargetDel(compound, index, at) {
+  const el   = compound.ui[index]
+  const refs = elRefs(el)
+
+  return {
+    patch:   [['set', ['ui', index, 'ref'],
+      refValue(refs.filter((_, i) => i != at))]],
+    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    desc:    `remove target ${refs[at].id}.${refs[at].port}`,
+  }
+}
+
+
 // Inverse of buildCompound: dissolve compound `cid` back into `graph`.  Its
 // internals move out (fresh ids, absolute positions), internal connections are
 // preserved, and boundary connections rewire to the internal endpoints (via the
@@ -222,8 +293,8 @@ export function ungroupCompound(graph, cid) {
   const inRef = {}, outRef = {}
   for (const ui of compound.ui || [])
     if (ui.ref) {
-      if (ui.input) inRef[ui.input] = ui.ref
-      else if (ui.output) outRef[ui.output] = ui.ref
+      if (ui.input) inRef[ui.input] = elRefs(ui)
+      else if (ui.output) outRef[ui.output] = elRef(ui)
     }
 
   // Fresh unique parent ids for the internals
@@ -256,9 +327,11 @@ export function ungroupCompound(graph, cid) {
 
   for (const con of graph.connections) {
     if (con.dstID == cid) {
-      const r = inRef[con.dstPort]
-      if (r && idMap[r.id]) cmds.push(['add-con', {srcID: con.srcID,
-        srcPort: con.srcPort, dstID: idMap[r.id], dstPort: r.port}])
+      // One external input may feed several inner inputs: a connection into it
+      // becomes one connection per target
+      for (const r of inRef[con.dstPort] || [])
+        if (idMap[r.id]) cmds.push(['add-con', {srcID: con.srcID,
+          srcPort: con.srcPort, dstID: idMap[r.id], dstPort: r.port}])
     } else if (con.srcID == cid) {
       const r = outRef[con.srcPort]
       if (r && idMap[r.id]) cmds.push(['add-con', {srcID: idMap[r.id],
@@ -327,27 +400,29 @@ export function normalizeCompound(config) {
   // Inner (id/port) endpoints already exposed as an external port/bound proxy
   const mapped = new Set()
   for (const el of ui)
-    if (el.ref && (el.input || el.output)) mapped.add(el.ref.id + '/' + el.ref.port)
+    if (el.input || el.output)
+      for (const r of elRefs(el)) mapped.add(r.id + '/' + r.port)
 
   // A view dragged onto a face before face elements had names came away with a
   // ref that has no port, so there is nothing to address it by.  Point it at
   // what it must have meant: the referenced component's only element of that
   // kind.  Ambiguous ones are left alone -- re-drag them.
   for (const el of ui) {
-    if (!el.ref || el.ref.port) continue
+    const ref = elRef(el)
+    if (!ref || ref.port) continue
 
-    const inner = config.data?.graph?.components?.[el.ref.id]
+    const inner = config.data?.graph?.components?.[ref.id]
     const named = (inner?.ui || [])
       .map(u => u.ui == el.ui && (u.state ?? u.input ?? u.output))
       .filter(Boolean)
 
-    if (named.length == 1) el.ref.port = named[0]
+    if (named.length == 1) ref.port = named[0]
   }
 
   // Naming those refs wrote an `undefined` entry and renamed them on every
   // load, since the name itself came out undefined.  Drop what it left behind.
   for (const el of ui)
-    if (el.state != undefined && !el.ref?.port) {
+    if (el.state != undefined && !elRef(el)?.port) {
       delete config.state[el.state]
       delete el.state
     }
@@ -356,12 +431,13 @@ export function normalizeCompound(config) {
     if (/^undefined\d*$/.test(name)) delete config.state[name]
 
   for (const el of ui) {
-    if (!el.ref?.port || el.ui == 'port') continue
+    const ref = elRef(el)
+    if (!ref?.port || el.ui == 'port') continue
     if (el.input || el.output || el.state) continue
-    const key = el.ref.id + '/' + el.ref.port
+    const key = ref.id + '/' + ref.port
     if (mapped.has(key)) continue
 
-    const name = dedup(el.ref.port, taken)
+    const name = dedup(ref.port, taken)
     taken[name] = true
     mapped.add(key)
 
@@ -369,7 +445,7 @@ export function normalizeCompound(config) {
     // the UI refers to it, and the compound's port map is what turns it back
     // into an internal endpoint.  A visualization gets a state name; a control
     // over an inner input also becomes a wireable external input.
-    const type = innerInputType(config, el.ref.id, el.ref.port)
+    const type = innerInputType(config, ref.id, ref.port)
     if (type) {
       config.inputs[name] = {type}
       el.input = name

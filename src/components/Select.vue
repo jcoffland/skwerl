@@ -9,7 +9,7 @@ export default {
 
 
   props: {
-    modelValue: {type: String},
+    modelValue: {type: [String, Number]},
     choices:    {type: Array},
     labels:     {type: Object},
     disabled:   {type: Boolean, default: false},

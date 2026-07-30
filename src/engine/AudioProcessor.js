@@ -98,11 +98,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.ctx.beat = 0
     this.voiceMan.pool.reset()
 
-    // Same contract as the reset/load commands: indices are handed back out in
-    // the same order, so the ones the UI already holds stay valid.
-    this.msgIdx.reset()
+    // The rebuild re-registers every port under the index it already had (see
+    // MsgIndexMap), so there is nothing to reset -- resetting would repack them
+    // around whatever had been deleted this session and silently re-point every
+    // index the UI holds.  Stale ones may become live again, so warn afresh.
     this.warnedIdx.clear()
-    this.addSysIndices()
     this.graph.rebuild()
 
     this.timings  = 0
@@ -163,8 +163,13 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       const cb = this.msgIdx.get(msg.index)
       // Stale message for a removed component (e.g. a MIDI mapping that
-      // outlived its target): drop it and warn once, never crash.
-      if (cb === undefined) {this.warnStaleIndex(msg.index); continue}
+      // outlived its target): drop it and warn once, never crash.  An UNSUB is
+      // expected rather than stale -- the UI gives up its last listener after
+      // the component it was watching has already gone.
+      if (cb === undefined) {
+        if (msg.type != MsgType.UNSUB) this.warnStaleIndex(msg.index)
+        continue
+      }
       if (typeof cb == 'function') cb(msg)
     }
   }

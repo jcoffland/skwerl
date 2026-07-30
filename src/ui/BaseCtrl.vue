@@ -1,6 +1,7 @@
 <script>
 import Input   from '../components/Input.vue'
 import MsgType from '../engine/MsgType.js'
+import {elSpec} from '../components/uiElement.js'
 import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
 
 
@@ -22,15 +23,18 @@ const BaseCtrl = {
     // carry overridden values) has no value to show: fall back rather than let
     // undefined reach the formatter and the knob's rotation.
     'config.value'(value) {
-      this.value = value ?? this.config.default ?? this.min
+      this.value = value ?? this.spec.default ?? this.min
     },
   },
 
 
   computed: {
-    min()       {return this.config.min  || 0},
-    max()       {return this.config.max  || 1},
-    step()      {return this.config.step || 0.000001},
+    // What this control drives it through: the port's spec, narrowed by any
+    // override on the face element (see elSpec)
+    spec()      {return elSpec(this.config, this.ui)},
+    min()       {return this.spec.min  || 0},
+    max()       {return this.spec.max  || 1},
+    step()      {return this.spec.step || 0.000001},
     percent()   {return this.getScaledValue(this.value)},
     formatter() {return this.$fmts[this.ui.format || 'float']},
     display()   {return this.formatter.format(this.value)},
@@ -101,10 +105,10 @@ const BaseCtrl = {
 
 
     // Scaling lives in portScale.js, shared with whatever else drives a port
-    round(value)              {return round(this.config, value)},
-    clamp(value)              {return clamp(this.config, value)},
-    getScaledValue(value)     {return toPercent(this.config, value)},
-    getUnscaledValue(percent) {return fromPercent(this.config, percent)},
+    round(value)              {return round(this.spec, value)},
+    clamp(value)              {return clamp(this.spec, value)},
+    getScaledValue(value)     {return toPercent(this.spec, value)},
+    getUnscaledValue(percent) {return fromPercent(this.spec, percent)},
 
 
     sendMsg(index, value) {
@@ -128,7 +132,7 @@ const BaseCtrl = {
       if (e.altKey) this.unmapMIDI()
       else if (!e.ctrlKey && !e.metaKey) {
         const start = this.value
-        const end   = this.config.default || 0
+        const end   = this.spec.default || 0
         if (start != end) this.valueChange(start, end)
       }
     },

@@ -2,8 +2,12 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
+import PopupMenu     from './PopupMenu.vue'
+import Select        from './Select.vue'
 import UIView        from './UIView.vue'
-import {faceElement, uiCell, GRID_SIZE} from '../engine/Compound.js'
+import {faceElement, faceTarget, faceTargetSet, faceTargetDel, elRefs, uiCell,
+  GRID_SIZE} from '../engine/Compound.js'
+import {elConfig}    from './uiElement.js'
 import {alignBoxes, distributeBoxes, inFace, pxGeometry} from './faceLayout.js'
 
 
@@ -14,6 +18,29 @@ const NUDGE = {
 
 // A face element's geometry: the two anchors per axis plus its size
 const GEOM = ['l', 'r', 't', 'b', 'w', 'h']
+
+// Kinds a control element can be swapped between.  Every one of them is a view
+// of a port's value, so any stands in for any other; a select wants choices,
+// from the port or from the element.
+const KINDS = ['knob', 'fader', 'number', 'select', 'button']
+
+// A fader takes its orientation from the element's shape unless told
+const ORIENTS = ['', 'h', 'v']
+const ORIENT_LABELS = {'': 'from shape', h: 'horizontal', v: 'vertical'}
+
+// The scale modes portScale.js knows, plus the blank that inherits the port's.
+// Linear needs a name of its own, so a log port can be overridden to linear.
+const SCALES = ['', 'lin', 'log', 'ratio']
+const SCALE_LABELS = {'': 'inherit', lin: 'linear'}
+const FORMAT_LABELS = {'': 'default'}
+
+// The element's own spec overrides -- what it narrows about the port it drives
+const SPEC_ROWS = [
+  {key: 'min',     label: 'Min'},
+  {key: 'max',     label: 'Max'},
+  {key: 'step',    label: 'Step'},
+  {key: 'default', label: 'Default'},
+]
 
 
 // Align / distribute buttons, in toolbar order
@@ -42,7 +69,7 @@ const TOOLS = [
 // `edit` (patch/inverse) per change.  The parent dispatches it to the compound.
 export default {
   name:       'FaceEditor',
-  components: {GridComponent, Input, UIView},
+  components: {GridComponent, Input, PopupMenu, Select, UIView},
   emits:      ['edit', 'rename-port', 'msg'],
 
 
@@ -69,9 +96,18 @@ export default {
       FACE_GRID:  GRID_SIZE,     // face px are grid px; see GRID_SIZE
       resetKey:   0,             // bumped to re-sync the name field after a reject
       tools:      TOOLS,
+      kinds:      KINDS,
+      scales:     SCALES,
+      scaleLabels: SCALE_LABELS,
+      formatLabels: FORMAT_LABELS,
+      orients:     ORIENTS,
+      orientLabels: ORIENT_LABELS,
+      specRows:   SPEC_ROWS,
       withinFace: false,         // align/distribute against the face, not the
                                  // selection (always on for a single element)
       dragPos:    null,          // pointer while dragging an element in
+      overTarget: null,          // index an inner endpoint is being dropped on
+      targetAt:   null,          // target the menu will replace, else it adds
     }
   },
 
@@ -103,6 +139,52 @@ export default {
     baseH() {return (this.compound?.height || 2) * this.FACE_GRID},
 
     isPort()   {return this.selEl?.ui == 'port'},
+
+    // The port the selected element drives, and whether it drives a value at
+    // all: anything resolving to one is a control, the rule the inspector uses.
+    // Only a control can be swapped for another kind or narrowed.
+    selCfg() {return this.selEl ? elConfig(this.compound, this.selEl) : null},
+    isCtrl() {return !this.isPort && this.selCfg?.value != undefined},
+    isEnum() {return this.selCfg?.type == 'enum'},
+
+    // A list of choices, not a range: an enum port, or any port shown as a
+    // select -- which then needs choices of its own to list
+    isChoice() {return this.isEnum || this.selEl?.ui == 'select'},
+
+    // Formatters, by the name a face element names one with
+    formats() {return ['', ...Object.keys(this.$fmts).sort()]},
+
+    // The inner endpoints the selected element stands for.  Only an external
+    // input fans out: an output has one source and a view one subject.
+    targets()    {return elRefs(this.selEl)},
+    canFanOut()  {return !!this.selEl?.input && !this.selEl.state},
+
+
+    // Every inner input not already on the face: components at the top, their
+    // ports in a flyout.  When re-pointing a target, that target's own endpoint
+    // stays on offer -- it is only "taken" by the row being edited.
+    targetMenu() {
+      const comps = this.compound?.data?.graph?.components || {}
+      const taken = this.faceSources()
+      const keep  = this.targetAt == null ? null : this.targets[this.targetAt]
+      const free  = (id, port, cfg) => cfg.port !== false &&    // never wired
+        (!taken.has(`${id}.${port}`) ||
+          (keep?.id == id && keep?.port == port))
+
+      return Object.entries(comps).map(([id, comp]) => {
+        const items = Object.entries(comp.inputs || {})
+          .filter(([port, cfg]) => free(id, port, cfg))
+          .map(([port]) => ({label: port, id, port}))
+
+        return items.length ? {label: id, items} : null
+      }).filter(Boolean)
+    },
+
+    // An override shows as itself, the port's own spec as the placeholder, so
+    // it's clear which one is in force
+    choices()     {return (this.selEl?.choices ?? []).join(', ')},
+    portChoices() {return (this.selCfg?.choices ?? []).join(', ')},
+
     // Read output first, matching `out` below, so a port's direction and
     // displayed name never disagree.
     portName() {const e = this.selEl; return e ? (e.output ?? e.input ?? '') : ''},
@@ -148,7 +230,8 @@ export default {
     srcLabel() {
       const el = this.selEl
       if (!el) return ''
-      if (el.ref) return `${el.ref.id}.${el.ref.port}`
+      const refs = elRefs(el)
+      if (refs.length) return refs.map(r => `${r.id}.${r.port}`).join(', ')
       return el.input ?? el.output ?? el.state ?? ''
     },
   },
@@ -181,10 +264,14 @@ export default {
 
   methods: {
     // Deselect when pressing outside the face editor entirely (its own presses
-    // are handled by onDown)
+    // are handled by onDown).  A press inside a popup belongs to whatever opened
+    // it: `Popup` teleports its menu to the body, so an inspector dropdown is
+    // never inside this element -- deselecting would unmount the very control
+    // being used.
     onDocDown(e) {
-      if (this.faceState.selected.size && !this.$el.contains(e.target))
-        this.faceState.selected = new Set()
+      if (!this.faceState.selected.size) return
+      if (this.$el.contains(e.target) || e.target?.closest?.('.popup')) return
+      this.faceState.selected = new Set()
     },
 
 
@@ -493,6 +580,85 @@ export default {
     },
 
 
+    // --- mapping: which inner inputs this element drives -------------------
+    // Pointing an element at another endpoint is the same thing the graph does
+    // with a fan-out, so it is offered the two ways an element gets onto a face
+    // in the first place: pick one from the menu, or drag it in from the
+    // subgraph.  `at` re-points that target instead of adding one.
+    async openTargets(e, at = null) {
+      this.targetAt = at
+
+      if (!this.targetMenu.length)
+        return this.$emit('msg', 'Every inner input is already on the face')
+
+      await this.$refs.targets.open(e)
+    },
+
+
+    setTarget(ref) {
+      const at = this.targetAt
+      if (this.sel == null) return
+
+      const cur = at == null ? null : this.targets[at]
+      if (cur?.id == ref.id && cur?.port == ref.port) return
+
+      if (this.faceSources().has(`${ref.id}.${ref.port}`))
+        return this.$emit('msg', `${ref.id}.${ref.port} is already on the face`)
+
+      this.$emit('edit', at == null
+        ? faceTarget(this.compound, this.sel, ref)
+        : faceTargetSet(this.compound, this.sel, at, ref))
+    },
+
+
+    // The last one stays: an element with no target is a port wired to nothing
+    delTarget(at) {
+      if (this.sel == null || this.targets.length < 2) return
+      this.$emit('edit', faceTargetDel(this.compound, this.sel, at))
+    },
+
+
+    // Dropped on a target it replaces that one, on the Add row it adds
+    onTargetDrop(e, at = null) {
+      e.preventDefault()
+      this.overTarget = null
+
+      const raw = e.dataTransfer?.getData('application/x-face-el')
+      if (!raw) return
+      const el = JSON.parse(raw)
+
+      if (el.out) return this.$emit('msg', 'An output cannot drive an input')
+
+      this.targetAt = at
+      this.setTarget({id: el.id, port: el.port})
+    },
+
+
+    onTargetOver(e, at = null) {
+      this.acceptDrag(e)
+      this.overTarget = at ?? -1      // -1 is the Add row
+    },
+
+
+    // A spec override is a plain number, and blanking the field clears it --
+    // the element then inherits that part of the port's spec again
+    setSpec(key, raw) {
+      const s = String(raw ?? '').trim()
+      this.setProp({[key]: s ? +s : undefined})
+    },
+
+
+    // Comma separated.  A port that isn't an enum takes numbers, so a select
+    // over one is a list of named values rather than choice strings.
+    setChoices(raw) {
+      const parts = String(raw ?? '').split(',').map(s => s.trim()).filter(Boolean)
+      const num   = !this.isEnum
+
+      this.setProp({choices: parts.length
+        ? parts.map(s => num && !isNaN(+s) ? +s : s) : undefined})
+    },
+
+
     // Rename a port's external name (parent handles the config edit + checks)
     renamePort(newName) {
       if (!this.isPort) return
@@ -543,7 +709,7 @@ export default {
     faceSources() {
       const set = new Set()
       for (const u of this.compound?.ui || [])
-        if (u.ref) set.add(`${u.ref.id}.${u.ref.port}`)
+        for (const r of elRefs(u)) set.add(`${r.id}.${r.port}`)
       return set
     },
 
@@ -688,17 +854,42 @@ export default {
     .fe-row(v-if="multi")
       span.fe-label Selected
       span.fe-value {{selEls.length}} elements
-    .fe-tools(v-if="selEls.length")
+    //- The whole selection gets the tools; what is inherently per-element --
+    //- type, source, port name, its spec -- needs a single one.  (`v-if` on the
+    //- tools would pair the `v-else` below with it, not with the multi row.)
+    .fe-tools
       template(v-for="(t, i) in tools", :key="i")
         .fe-sep(v-if="t.sep")
         .fe-tool(v-else, :title="t.title", @click="onTool(t)",
           :class="{off: t.dist && !canDist, active: t.toggle && toFace}")
           component(:is="t.icon", :size="16")
-    template(v-else)
+    template(v-if="selEl")
       .fe-row
         span.fe-label Type
-        span.fe-value {{selEl.ui}}
-      .fe-row
+        Select.fe-sel(v-if="isCtrl", :modelValue="selEl.ui", :choices="kinds",
+          @change="setProp({ui: $event})")
+        span.fe-value(v-else) {{selEl.ui}}
+      //- Every inner input this element drives.  Click one to point it
+      //- somewhere else, or drop one on it; the last one can't be given up.
+      .fe-row.fe-src(v-if="canFanOut")
+        span.fe-label Source
+        .fe-targets
+          .fe-target(v-for="(t, i) in targets", :key="`${t.id}.${t.port}`",
+              :class="{over: overTarget == i}",
+              @dragenter="onTargetOver($event, i)",
+              @dragover="onTargetOver($event, i)",
+              @dragleave="overTarget = null", @drop="onTargetDrop($event, i)")
+            span.fe-tname(:title="`${t.id}.${t.port}`",
+              @click="openTargets($event, i)") {{t.id}}.{{t.port}}
+            .fe-tdel(v-if="1 < targets.length", title="Remove target",
+              @click="delTarget(i)") ×
+          .fe-tadd(:class="{over: overTarget == -1}", @click="openTargets",
+            @dragenter="onTargetOver", @dragover="onTargetOver",
+            @dragleave="overTarget = null", @drop="onTargetDrop") + Add target
+          PopupMenu(ref="targets",
+            :label="targetAt == null ? 'Also drive…' : 'Drive instead…'",
+            :menu="targetMenu", @select="setTarget")
+      .fe-row(v-else)
         span.fe-label Source
         span.fe-value {{srcLabel}}
       .fe-row(v-if="isPort")
@@ -725,6 +916,36 @@ export default {
       span.fe-label Label
       Input.fe-name(:modelValue="common('label')", placeholder="—",
         @change="setProp({label: $event})")
+
+    //- What this element narrows about the port it drives: its own throw, not
+    //- the port's contract, so the inner control and any wire keep the full one
+    template(v-if="isCtrl")
+      .fe-row
+        span.fe-label Format
+        Select.fe-sel(:modelValue="selEl.format ?? ''", :choices="formats",
+          :labels="formatLabels",
+          @change="setProp({format: $event || undefined})")
+      .fe-row(v-if="selEl.ui == 'fader'")
+        span.fe-label Orient
+        Select.fe-sel(:modelValue="selEl.orient ?? ''", :choices="orients",
+          :labels="orientLabels",
+          @change="setProp({orient: $event || undefined})")
+      .fe-row(v-if="isChoice")
+        span.fe-label Choices
+        Input.fe-name(:modelValue="choices", :placeholder="portChoices || '—'",
+          @change="setChoices")
+      template(v-else)
+        .fe-row(v-for="r in specRows", :key="r.key")
+          span.fe-label {{r.label}}
+          Input.fe-num(:modelValue="selEl[r.key] ?? null",
+            :placeholder="String(selCfg[r.key] ?? '—')",
+            @change="setSpec(r.key, $event)")
+        .fe-row
+          span.fe-label Scale
+          Select.fe-sel(:modelValue="selEl.scale ?? ''",
+            :choices="scales", :labels="scaleLabels",
+            @change="setProp({scale: $event || undefined})")
+
     .fe-row
       button.fe-remove(@click="removeSelected") Remove
 
@@ -835,6 +1056,74 @@ export default {
         background #000
         border 1px solid #3a3a3a
         border-radius 3px
+
+      .fe-sel
+        flex 1
+        height 22px
+
+      // One row per inner endpoint the element drives, plus the way to add one
+      &.fe-src
+        align-items flex-start
+
+      .fe-targets
+        flex 1
+        display flex
+        flex-direction column
+        gap 2px
+        min-width 0
+
+        .fe-target
+          display flex
+          align-items center
+          gap 4px
+          padding 1px 2px 1px 5px
+          background #1a1a1a
+          border 1px solid #333
+          border-radius 3px
+
+          &.over
+            border-color #4a9eff
+            background rgba(#4a9eff, 0.15)
+
+          .fe-tname
+            flex 1
+            font-size 9pt
+            color #ddd
+            white-space nowrap
+            overflow hidden
+            text-overflow ellipsis
+            cursor pointer
+
+            &:hover
+              color #fff
+              text-decoration underline
+
+          .fe-tdel
+            padding 0 3px
+            color #888
+            cursor pointer
+
+            &:hover
+              color #f66
+
+        .fe-tadd
+          padding 2px 5px
+          font-size 8.5pt
+          color #888
+          text-align center
+          border 1px dashed #3a3a3a
+          border-radius 3px
+          cursor pointer
+
+          &:hover
+            color #ddd
+            border-color #555
+
+          &.over
+            color #fff
+            border-color #4a9eff
+            border-style solid
+            background rgba(#4a9eff, 0.15)
 
       .fe-remove
         flex 1

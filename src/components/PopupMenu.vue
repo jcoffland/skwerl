@@ -2,6 +2,10 @@
 import Popup from './Popup.vue'
 
 
+// Room a flyout needs on the right before it opens leftward instead
+const SUB_W = 160
+
+
 export default {
   name: 'PopupMenu',
   components: {Popup},
@@ -13,9 +17,63 @@ export default {
   },
 
 
+  // `sub` is the index of the open flyout.  It is positioned against the row it
+  // belongs to and lives OUTSIDE the scrolling list, which would clip it.
+  data() {return {sub: null, subPos: {x: 0, y: 0}, flip: false}},
+
+
+  computed: {
+    subItems() {return this.menu?.[this.sub]?.items ?? []},
+
+
+    subStyle() {
+      return {
+        left:      `${this.subPos.x}px`,
+        top:       `${this.subPos.y}px`,
+        transform: this.flip ? 'translateX(-100%)' : undefined,
+      }
+    },
+  },
+
+
   methods: {
-    async open(e) {return this.$refs.popup.open(e)},
-    close() {this.$refs.popup.close()},
+    async open(e) {
+      this.sub = null
+      return this.$refs.popup.open(e)
+    },
+
+
+    close() {
+      this.sub = null
+      this.$refs.popup.close()
+    },
+
+
+    // Hovering a row with children opens them beside it -- flipped when there is
+    // no room on the right, lifted back up when a long list runs off the bottom.
+    // Any other row closes whatever was open.
+    enter(item, i, e) {
+      if (!item.items) return this.sub = null
+
+      const r = e.currentTarget.getBoundingClientRect()
+
+      this.flip   = window.innerWidth < r.right + SUB_W
+      this.subPos = {x: this.flip ? r.left : r.right, y: r.top - 4}
+      this.sub    = i
+
+      this.$nextTick(() => {
+        const el = this.$refs.sub
+        if (!el) return
+
+        const h = el.getBoundingClientRect().height
+        const y = Math.max(0, Math.min(this.subPos.y, window.innerHeight - h))
+        if (y != this.subPos.y) this.subPos = {...this.subPos, y}
+      })
+    },
+
+
+    // A row with children is only a way in to them
+    pick(item) {if (!item.items) this.select(item)},
 
 
     select(item) {
@@ -31,11 +89,19 @@ export default {
 Popup.popup-menu(ref="popup")
   .menu-title(v-if="label") {{label}}
 
-  template(v-for="item in menu")
-    .separator(v-if="item.type == 'separator'")
-    .menu-item(v-else, @pointerdown.stop="select(item)")
-      CheckIcon.icon(v-if="item.type == 'check' && item.active")
-      label {{item.label}}
+  .pm-list
+    template(v-for="(item, i) in menu")
+      .separator(v-if="item.type == 'separator'")
+      .menu-item(v-else, :class="{open: sub == i}",
+          @pointerenter="enter(item, i, $event)", @pointerdown.stop="pick(item)")
+        CheckIcon.icon(v-if="item.type == 'check' && item.active")
+        label {{item.label}}
+        span.pm-arrow(v-if="item.items") ▸
+
+  .pm-list.pm-sub(v-if="subItems.length", ref="sub", :style="subStyle")
+    .menu-item(v-for="child in subItems", :key="child.label",
+        @pointerdown.stop="select(child)")
+      label {{child.label}}
 </template>
 
 
@@ -45,30 +111,49 @@ Popup.popup-menu(ref="popup")
   list-style none
   color #bbb
 
-  > .menu-title
+  .menu-title
     font-family 'Courier New', monospace
     text-transform uppercase
     color #5ccacb
 
-  > .separator
+  // Long lists scroll rather than running off the screen
+  .pm-list
+    max-height 60vh
+    overflow-y auto
+
+  .pm-sub
+    position fixed
+    z-index 1
+    padding 4px 0
+    background #2d2d2d
+    border 1px solid #3d3d3d
+    box-shadow 0 4px 12px rgba(#000, 0.5)
+
+  .separator
     border-bottom 1px solid #bbb
 
-  > .menu-item, .menu-title
+  .menu-item, .menu-title
     display flex
     align-items center
     padding 4px 8px
     font-size 13px
 
-  > .icon
+  .icon
     position absolute
 
-  > .menu-item
+  .menu-item
     cursor pointer
 
-    &:hover
+    &:hover, &.open
       color #222
       background #888
 
     > label
+      flex 1
       margin-left 16px
+
+    .pm-arrow
+      margin-left 8px
+      font-size 10px
+      opacity 0.7
 </style>

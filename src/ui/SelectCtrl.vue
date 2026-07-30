@@ -1,5 +1,6 @@
 <script>
-import Select from '../components/Select.vue'
+import Select   from '../components/Select.vue'
+import {elSpec} from '../components/uiElement.js'
 
 
 export default {
@@ -24,7 +25,9 @@ export default {
 
 
   computed: {
-    choices()       {return this.config.choices ?? []},
+    // A face element may offer a subset of the port's choices (see elSpec).  It
+    // still sends a real choice, so the port is none the wiser.
+    choices()       {return elSpec(this.config, this.ui).choices ?? []},
     defaultChoice() {return this.choices[0]}
   },
 

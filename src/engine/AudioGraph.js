@@ -3,6 +3,7 @@ import AudioComponent from './AudioComponent.js'
 import BufferEngine   from './BufferEngine.js'
 import VoicePool      from './VoicePool.js'
 import Patch          from './Patch.js'
+import {elRefs, elRef} from './Compound.js'
 
 
 // A leaf's own data without the caches -- `_levels` alone is megabytes, and
@@ -54,18 +55,18 @@ class AudioGraph extends ComponentGraph {
 
 
   onReset() {
+    // Give up the message indices of whatever is being dropped, so a rebuild
+    // re-registers each port cleanly.  Each one comes back with the index it
+    // had (see MsgIndexMap), which is what keeps the indices the UI already
+    // holds pointing at the same ports across a stop.
+    for (const comp of this.components?.values() ?? [])
+      comp.unmapParameters(this.msgIdx)
+
     this.components = new Map()
     this.compounds  = new Map()   // id -> {portMap} for name-scope resolution
     this.sinks      = []
     this.pools      = []
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
-  }
-
-
-  // Nothing echoes to the UI during a rebuild: its graph is the one being built
-  // from and never changed, so the teardown is ours alone to know about.
-  onCommand(cmd, data) {
-    if (!this.silent) super.onCommand(cmd, data)
   }
 
 
@@ -95,29 +96,42 @@ class AudioGraph extends ComponentGraph {
 
 
   // Build a compound's external-port -> internal-endpoint map from its `ui`
-  // entries that carry a `ref`.  `ref.id` is relative to the compound.
+  // entries that carry a `ref`.  `ref.id` is relative to the compound.  An
+  // input holds every target it feeds; an output has exactly one source.
   _portMap(config) {
     const pm = {in: {}, out: {}, state: {}}
     for (const ui of config.ui || []) {
-      if (ui.ref) {
-        if (ui.input) pm.in[ui.input] = ui.ref
-        else if (ui.output) pm.out[ui.output] = ui.ref
-        else if (ui.state) pm.state[ui.state] = ui.ref
-      }
+      const refs = elRefs(ui)
+      if (!refs.length) continue
+      if (ui.input) pm.in[ui.input] = [...(pm.in[ui.input] || []), ...refs]
+      else if (ui.output) pm.out[ui.output] = refs[0]
+      else if (ui.state) pm.state[ui.state] = refs[0]
     }
     return pm
   }
 
 
-  // Follow a compound port to the concrete leaf endpoint, recursing through
-  // nested compounds.  Returns {id, port} of a real component, or null if the
-  // external port is unmapped.
+  // Follow a compound INPUT port to every concrete leaf input it feeds, through
+  // nested compounds.  One face port may drive several inner inputs, so this is
+  // what connections and values fan out over.
+  resolveInputs(id, port) {
+    const c = this.compounds.get(id)
+    if (!c) return [{id, port}]
+
+    return (c.portMap.in[port] || [])
+      .flatMap(m => this.resolveInputs(id + '/' + m.id, m.port))
+  }
+
+
+  // The single endpoint a port resolves to -- an output, or an input's primary
+  // target, whose spec the face element takes.  Null if unmapped.
   resolveEndpoint(id, port, out) {
+    if (!out) return this.resolveInputs(id, port)[0] ?? null
+
     const c = this.compounds.get(id)
     if (!c) return {id, port}
-    const m = (out ? c.portMap.out : c.portMap.in)[port]
-    if (!m) return null
-    return this.resolveEndpoint(id + '/' + m.id, m.port, out)
+    const m = c.portMap.out[port]
+    return m ? this.resolveEndpoint(id + '/' + m.id, m.port, out) : null
   }
 
 
@@ -128,7 +142,8 @@ class AudioGraph extends ComponentGraph {
   resolveElement(id, port) {
     const c = this.compounds.get(id)
     if (!c) return {id, port}
-    const m = c.portMap.state[port] ?? c.portMap.in[port] ?? c.portMap.out[port]
+    const m = c.portMap.state[port] ?? c.portMap.in[port]?.[0] ??
+      c.portMap.out[port]
     return m ? this.resolveElement(id + '/' + m.id, m.port) : null
   }
 
@@ -185,20 +200,22 @@ class AudioGraph extends ComponentGraph {
     }
 
     for (const ui of config.ui || []) {
-      if (!ui.ref) continue
+      // A face element's spec comes from its primary target (see elRef)
+      const ref = elRef(ui)
+      if (!ref) continue
 
       // A visualization element stands in for its leaf: the face carries the
       // leaf's state spec and its data, so the UI can draw and edit the element
       // without knowing what it maps to.
       if (ui.state) {
-        const e = this.resolveElement(id + '/' + ui.ref.id, ui.ref.port)
+        const e = this.resolveElement(id + '/' + ref.id, ref.port)
         const c = e && this.components.get(e.id)?.config
         if (c) config.state[ui.state] =
           {...(c.state?.[e.port] ?? {}), data: ownData(c.data) ?? {}}
         continue
       }
 
-      const cfg = leafConfig(ui.ref, !!ui.output)
+      const cfg = leafConfig(ref, !!ui.output)
       if (!cfg) continue
 
       if (ui.input)       config.inputs[ui.input]   = cfg
@@ -213,6 +230,13 @@ class AudioGraph extends ComponentGraph {
       this._loading = false
       this.analyzeDomains()
     }
+
+    // Nothing echoes to the UI during a rebuild: its graph is the one being
+    // built from and never changed, so the teardown is ours alone to know about
+    // (the UI is told once, by the `rebuilt` message, to resubscribe).  The
+    // bookkeeping above still runs -- it is what keeps the rebuild from
+    // reanalyzing per component.
+    if (this.silent) return
 
     // Internal expansion commands aren't echoed; the whole compound rides up
     // to the UI in one enriched add-comp echo.
@@ -255,10 +279,13 @@ class AudioGraph extends ComponentGraph {
     const out = new Map()
     for (const con of this.graph.connections) {
       const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
-      const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
-      if (!s || !d || !comps.has(s.id) || !comps.has(d.id)) continue
-      if (!out.has(s.id)) out.set(s.id, [])
-      out.get(s.id).push(d.id)
+      if (!s || !comps.has(s.id)) continue
+
+      for (const d of this.resolveInputs(con.dstID, con.dstPort)) {
+        if (!comps.has(d.id)) continue
+        if (!out.has(s.id)) out.set(s.id, [])
+        out.get(s.id).push(d.id)
+      }
     }
 
     // Forward-taint from each source, merging domains on overlap
@@ -348,23 +375,28 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // A compound input may feed several leaves, so one connection becomes one per
+  // target -- each reading the same source buffer.
   onAddConnection(con) {
     const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
-    const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
-    if (!s || !d) return this._reanalyze()
+    if (!s) return this._reanalyze()
 
     const comp   = this.components.get(s.id)
     const outBuf = comp.outputs[s.port]
     const outCfg = comp.config.outputs[s.port]
-    const rcon   = {srcID: s.id, srcPort: s.port, dstID: d.id, dstPort: d.port}
-    this.components.get(d.id).connect(d.port, {con: rcon, outBuf, outCfg})
+
+    for (const d of this.resolveInputs(con.dstID, con.dstPort)) {
+      const rcon = {srcID: s.id, srcPort: s.port, dstID: d.id, dstPort: d.port}
+      this.components.get(d.id)?.connect(d.port, {con: rcon, outBuf, outCfg})
+    }
+
     this._reanalyze()
   }
 
 
   onDelConnection(con) {
-    const d = this.resolveEndpoint(con.dstID, con.dstPort, false)
-    if (d) this.components.get(d.id)?.disconnect(d.port)
+    for (const d of this.resolveInputs(con.dstID, con.dstPort))
+      this.components.get(d.id)?.disconnect(d.port)
     this._reanalyze()
   }
 
@@ -377,8 +409,8 @@ class AudioGraph extends ComponentGraph {
       // ComponentGraph -- its leaves read it through their owner chain.
       if (port == undefined) return
 
-      const e = this.resolveEndpoint(id, port, false)
-      if (e) this.components.get(e.id)?.setValue(e.port, key, end)
+      for (const e of this.resolveInputs(id, port))
+        this.components.get(e.id)?.setValue(e.port, key, end)
       return
     }
 
@@ -397,11 +429,40 @@ class AudioGraph extends ComponentGraph {
 
       // Editing the face itself (ports/proxies): patch its config and rebuild
       // its port map so boundary resolution sees new/removed external ports.
+      const before = this.compounds.get(id).portMap
       Patch.apply(this.graph.components[id], patch)
-      this.compounds.set(id, {portMap: this._portMap(this.graph.components[id])})
+      const after = this._portMap(this.graph.components[id])
+      this.compounds.set(id, {portMap: after})
+      this._rewire(id, before, after)
       return this._reanalyze()
     }
     this.components.get(id)?.onEdit(patch)
+  }
+
+
+  // A face edit can re-point an external input at other leaves -- gaining or
+  // giving up a target.  Resolution alone doesn't move a connection that has
+  // already been made, so anything wired to a changed port lets go of the
+  // leaves it fed and connects to the ones it feeds now.  Nested maps are
+  // untouched by the edit, so the old refs still resolve through them.
+  _rewire(id, before, after) {
+    const leaves = refs => (refs || [])
+      .flatMap(r => this.resolveInputs(id + '/' + r.id, r.port))
+    const same = (a, b) =>
+      a.map(e => `${e.id}.${e.port}`).sort().join() ==
+      b.map(e => `${e.id}.${e.port}`).sort().join()
+
+    for (const name of new Set([...Object.keys(before.in), ...Object.keys(after.in)])) {
+      if (same(leaves(before.in[name]), leaves(after.in[name]))) continue
+
+      const cons = this.graph.connections.filter(
+        c => c.dstID == id && c.dstPort == name)
+      if (!cons.length) continue      // an unwired port has nothing to move
+
+      for (const e of leaves(before.in[name]))
+        this.components.get(e.id)?.disconnect(e.port)
+      for (const con of cons) this.onAddConnection(con)
+    }
   }
 
 

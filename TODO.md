@@ -34,5 +34,8 @@
 - Double-click should switch to a project but ask to save current one
 - Saving project to lib should clear it's modified flag
 - Should be able to edit lib component category
+- Save option on context menu for project/curve/beat/etc in lib
+- Face editor should be in new panel under the graph and right of the left-hand panel.
 
 # Bugs
+- In psi-test pressing MIDI keys adds voices and duplicate everything

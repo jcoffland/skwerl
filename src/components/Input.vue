@@ -14,7 +14,10 @@ export default {
 
 
   watch: {
-    modelValue(value) {this.value = this.fmt(value)},
+    modelValue(value) {
+      this.value = this.fmt(value)
+      this.committed = value
+    },
   },
 
 
@@ -25,10 +28,15 @@ export default {
   },
 
 
-  data() {return {value: ''}},
+  // `committed` is the last value handed to the parent, which is NOT
+  // `modelValue` while an edit is still on its way back through the graph
+  data() {return {value: '', committed: undefined}},
 
 
-  mounted() {this.value = this.fmt(this.modelValue)},
+  mounted() {
+    this.value     = this.fmt(this.modelValue)
+    this.committed = this.modelValue
+  },
 
 
   methods: {
@@ -41,19 +49,27 @@ export default {
     fmt(value) {return value == null ? '' : this.formatter.format(value)},
 
 
-    commit(value) {
-      if (!this.valid(value)) {
+    commit(raw) {
+      if (!this.valid(raw)) {
         this.$el.value = this.value = this.fmt(this.modelValue)
         return
       }
 
-      value = this.parse(value)
-      if (value != this.modelValue) {
+      // Blank is "nothing entered": it clears rather than parsing to a value
+      // (only where the formatter accepts it -- see valid() above)
+      const value = raw === '' ? undefined : this.parse(raw)
+
+      // Committing compares against what was last sent, not against modelValue:
+      // a change that round-trips through the graph comes back asynchronously,
+      // and `change` fires before `blur`, so the blur would otherwise re-send
+      // the value -- or, reading the stale copy, undo the edit entirely.
+      if (value !== this.committed) {
+        this.committed = value
         this.$emit('update:modelValue', value)
         this.$emit('change', value)
       }
 
-      this.$el.value = this.fmt(value)
+      this.$el.value = this.value = this.fmt(value)
     },
 
 
@@ -61,13 +77,15 @@ export default {
       if (!this.immediate || !this.valid(e.target.value)) return
 
       const value = this.parse(e.target.value)
-      if (value != this.modelValue)
+      if (value !== this.committed) {
+        this.committed = value
         this.$emit('update:modelValue', value)
+      }
     },
 
 
     onChange(e) {this.commit(e.target.value)},
-    onBlur(e) {this.commit(this.value)},
+    onBlur(e) {this.commit(e.target.value)},
   }
 }
 </script>

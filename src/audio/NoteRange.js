@@ -20,8 +20,12 @@ export default class NoteRange {
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       ui: [
-        {ui: 'ratio', numer: 'lo', denom: 'hi', format: 'note',
-          fontSize: '8pt', l: 0.05, t: 0, w: 1.05},
+        {input: 'lo', ui: 'number', format: 'note', align: 'right',
+          fontSize: '8pt', l: 0.03, t: 0, w: 0.44},
+        {ui: 'label', text: ':', align: 'center', fontSize: '8pt',
+          l: 0.47, t: 0, w: 0.1},
+        {input: 'hi', ui: 'number', format: 'note', align: 'left',
+          fontSize: '8pt', l: 0.57, t: 0, w: 0.43},
       ],
     }
   }

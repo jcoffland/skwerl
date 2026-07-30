@@ -22,13 +22,12 @@ export default class Ratio {
       },
       outputs: {signal: {}},
       ui: [
-        {
-          ui:       'ratio',
-          numer:    'numer',
-          denom:    'denom',
-          format:   'uint',
-          l: 0.05, t: 0, w: 1.05
-        },
+        {input: 'numer', ui: 'number', format: 'uint', align: 'right',
+          fontSize: '10pt', l: 0.03, t: 0, w: 0.44},
+        {ui: 'label', text: ':', align: 'center', fontSize: '10pt',
+          l: 0.47, t: 0, w: 0.1},
+        {input: 'denom', ui: 'number', format: 'uint', align: 'left',
+          fontSize: '10pt', l: 0.57, t: 0, w: 0.43},
       ]
     }
   }

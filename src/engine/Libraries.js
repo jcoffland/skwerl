@@ -11,6 +11,7 @@
 
 import user     from './UserMedia.js'
 import registry from './MediaRegistry.js'
+import {elRefs, elRef} from './Compound.js'
 
 
 const clean = o =>
@@ -258,8 +259,9 @@ export function expandRefs(config) {
 
     for (const ui of full.ui || [])
       if (ui.state && ui.ref)
-        pushData(full.data?.graph, ui.ref, state[ui.state]?.data)
-      else if (ui.ref) pushDown(full.data?.graph, ui.ref, face[ui.input])
+        pushData(full.data?.graph, elRef(ui), state[ui.state]?.data)
+      else for (const ref of elRefs(ui))     // an input may feed several
+        pushDown(full.data?.graph, ref, face[ui.input])
 
     // Projects written before element data lived on the face
     applyInner(full.data?.graph, config.inner)
