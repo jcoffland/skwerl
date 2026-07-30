@@ -15,6 +15,7 @@ import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
 import {dragKind, mediaURI} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands} from '../engine/Compound.js'
+import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -25,6 +26,19 @@ const rectanglesOverlap = (a, b) => {
 
 const portsEqual = (a, b) => {
   return a?.id == b?.id && a?.port == b?.port && a?.out == b?.out
+}
+
+
+const CLIP_EVENTS = ['copy', 'cut', 'paste']
+
+// Cells a paste steps by, looking for room, before giving up
+const PASTE_TRIES = 64
+
+// Something else owns the clipboard: a text field, or anything modal
+const typing = () => {
+  const el = document.activeElement
+  return /^(INPUT|TEXTAREA)$/.test(el?.tagName) || !!el?.isContentEditable ||
+    !!document.querySelector('dialog[open]')
 }
 
 
@@ -49,6 +63,11 @@ export default {
 
 
   provide() {return {portMap: this.portMap}},
+
+
+  // Where the pointer last was, in cells; a paste lands there.  Not reactive:
+  // nothing renders from it, and it is written on every pointer move.
+  created() {this.lastCell = null},
 
 
   computed: {
@@ -109,11 +128,15 @@ export default {
 
   mounted() {
     document.addEventListener('keydown', this.onKeyDown)
+    for (const t of CLIP_EVENTS) document.addEventListener(t, this.onClipboard)
     this.$emit('selection', this.selectedArray)
   },
 
 
-  beforeUnmount() {document.removeEventListener('keydown', this.onKeyDown)},
+  beforeUnmount() {
+    document.removeEventListener('keydown', this.onKeyDown)
+    for (const t of CLIP_EVENTS) document.removeEventListener(t, this.onClipboard)
+  },
 
 
   methods: {
@@ -161,7 +184,11 @@ export default {
 
       this.capturePointer(e)
 
+      // Ctrl is the copy drag, and nothing else -- the controls let it through
+      // rather than opening their editors.  What you grab is what you copy: an
+      // unselected component becomes the selection first.
       if (e.ctrlKey || e.metaKey) {
+        this.groupSelect(id)
         this.startAction(new DragGridAction(this), e)
         e.stopPropagation()
 
@@ -195,9 +222,17 @@ export default {
 
 
     onPointerMove(e) {
+      this.lastCell = this.cellAt(e)
       this.onPinchMove(e)
       this.updateSnapPort(e)
       if (this.action) this.action.onMove(e)
+    },
+
+
+    // Pointer position as a grid cell
+    cellAt(e) {
+      const {x, y} = this.getRelativeCoords(e)
+      return {x: Math.round(x / this.gridSize), y: Math.round(y / this.gridSize)}
     },
 
 
@@ -253,6 +288,82 @@ export default {
         if (!exists(`${type}-${i}`)) return `${type}-${i}`
 
       throw TypeError('Could not allocate component ID')
+    },
+
+
+    // An id allocator for one batch: what it has already handed out is taken
+    // too, since none of it is on the grid yet
+    allocID() {
+      const taken = new Set
+
+      return type => {
+        const id = this.newCompID(type,
+          id => !!this.components[id] || taken.has(id))
+        taken.add(id)
+        return id
+      }
+    },
+
+
+    // Copy/cut/paste ride the clipboard's own events rather than the keys:
+    // that is what reaches the system clipboard without a permission prompt,
+    // and so what lets a copy outlive the project it came from.
+    onClipboard(e) {
+      if (typing()) return
+      if (e.type == 'paste') return this.onPaste(e)
+      if (!this.selection.size) return
+
+      const n = this.selection.size
+      e.preventDefault()
+      e.clipboardData.setData('text/plain',
+        JSON.stringify(extract(this.graph, this.selection), null, 2))
+
+      if (e.type == 'cut') this.deleteSelection()
+      else this.message(`Copied ${n} component${n == 1 ? '' : 's'}`)
+    },
+
+
+    onPaste(e) {
+      let clip
+
+      try {clip = JSON.parse(e.clipboardData.getData('text/plain'))}
+      catch (err) {return}                   // not ours; leave it alone
+
+      if (!isClip(clip)) return
+      e.preventDefault()
+      this.pasteClip(clip)
+    },
+
+
+    // The group's top-left lands at the pointer, stepped diagonally until it
+    // finds room -- pasting back over the originals is the common case
+    pasteClip(clip) {
+      const {components, connections} = reID(clip, this.allocID())
+      const from = origin(components)
+      const at   = this.lastCell ?? from
+      const dx   = at.x - from.x
+      const dy   = at.y - from.y
+      const fits = i => Object.entries(components).every(([id, c]) =>
+        this.canPlaceComponent({...c, x: c.x + dx + i, y: c.y + dy + i}, id))
+
+      let off = 0
+      while (!fits(off))
+        if (PASTE_TRIES <= ++off) return this.message('No room to paste')
+
+      this.command('begin-block', 'paste components')
+
+      for (const [id, comp] of Object.entries(components)) {
+        comp.x += dx + off
+        comp.y += dy + off
+        this.command('add-comp', {id, config: comp})
+      }
+
+      for (const con of connections) this.command('add-con', con)
+      this.command('end-block')
+
+      this.selection = new Set(Object.keys(components))
+      const n = this.selection.size
+      this.message(`Pasted ${n} component${n == 1 ? '' : 's'}`)
     },
 
 

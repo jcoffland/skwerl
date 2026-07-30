@@ -33,7 +33,21 @@ export default {
 
 
   methods: {
-    onClick() {
+    // Ctrl is the grid's copy drag: leave the press alone so it gets there
+    grabbed(e) {return !e.ctrlKey && !e.metaKey},
+
+
+    onDown(e) {
+      if (!this.grabbed(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+    },
+
+
+    onClick(e) {
+      if (!this.grabbed(e)) return
+      e.stopPropagation()
+
       if (this.ui.momentary) {
         this.$root.engine.sendMsg(MsgType.PULSE, this.config._index, 1)
         this.value = 1
@@ -53,7 +67,7 @@ export default {
 
 
 <template lang="pug">
-.button-ctrl(@click.stop="onClick", @pointerdown.prevent.stop,
+.button-ctrl(@click="onClick", @pointerdown="onDown",
   :class="{active: value}")
   Icon(v-if="ui.icon", :ui="ui")
   span(v-if="!ui.icon || ui.label") {{ui.label || port}}

@@ -171,8 +171,10 @@ export default {
     onPointerDown(e) {
       if (e.button && e.button != 2) return
 
-      if (!this.expanded) {                  // collapsed: a preview only
-        if (e.button) return                 // right button: component menu
+      // Collapsed: a preview only.  The right button is the component's menu,
+      // and Ctrl is the grid's copy drag -- neither is ours to eat.
+      if (!this.expanded) {
+        if (e.button || e.ctrlKey || e.metaKey) return
         e.preventDefault()
         e.stopPropagation()
         return this.open()

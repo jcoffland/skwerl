@@ -280,8 +280,14 @@ export default {
     },
 
 
+    // Ctrl is the grid's copy drag: leave the press alone so it gets there.
+    // Letting pointerdown through is enough -- the grid captures the pointer,
+    // so the click never lands on the icon either.
+    onToolDown(e) {if (!e.ctrlKey && !e.metaKey) e.stopPropagation()},
+
+
     onPointerDown(e) {
-      if (!this.interactive) return
+      if (!this.interactive || e.ctrlKey || e.metaKey) return
       e.stopPropagation()
 
       const canvas = e.currentTarget
@@ -419,7 +425,7 @@ export default {
     @pointermove="onPointerMove", @pointerup="onPointerUp",
     @pointercancel="onPointerUp")
 
-  .wf-tools(v-if="ui.browse || ui.save", @pointerdown.stop)
+  .wf-tools(v-if="ui.browse || ui.save", @pointerdown="onToolDown")
     i.fa.fa-folder-open(v-if="ui.browse", title="Browse the library",
       @click.stop="browsing = true")
     i.fa.fa-floppy-o(v-if="ui.save", title="Save to the library",

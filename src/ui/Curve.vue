@@ -85,6 +85,12 @@ export default {
 
 
   methods: {
+    // Ctrl is the grid's copy drag: leave the press alone so it gets there
+    grabbed(e) {return !e.ctrlKey && !e.metaKey},
+    onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
+    onClick(e) {if (this.grabbed(e)) this.open()},
+
+
     // The dialog owns Escape and the backdrop; it only has to exist first
     async open() {
       this.expanded = true
@@ -235,7 +241,7 @@ export default {
 
 <template lang="pug">
 .curve
-  canvas.curve-preview(ref="preview", @pointerdown.stop, @click="open",
+  canvas.curve-preview(ref="preview", @pointerdown="onDown", @click="onClick",
     title="Click to edit")
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")

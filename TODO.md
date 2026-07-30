@@ -18,14 +18,20 @@
 + Quantizer
 - SoundFont player
 
-- Mixer
-  - Drop MixPan4
-  - Add solo button and passthrough signal to GainPan
-  - Create compound mixers from GainPan
+# Mixer
+- Drop MixPan4
+- Add solo button and passthrough signal to GainPan
+- Create compound mixers from GainPan
 
-- PianoRoll
-  - Scale selection prevents adding or moving notes off scale.
-  - Scale selection darkens off scale rows and notes.
+# PianoRoll
+- Scale selection should prevent adding or moving notes off scale.
+- Scale selection should darken off scale rows and notes.
+- Always show exactly the number of bars in the width in the preview.
+- Always "fit" the preview.
+- Show at most the number of bars in the editor.
+- Rename loopStart and loopEnd to start and end.
+- Bug: All of the marker tooltips say "playhead"
+- Bug: After moving the markers they are not drawn in the correct position.
 
 # Sampler
 - Sample banks
@@ -36,6 +42,3 @@
 - Ask before overwriting
 
 # Bugs
-- PianoRoll
-  - All of the marker tooltips say "playhead"
-  - After moving the markers they are not drawn in the correct position when the audio engine is off.

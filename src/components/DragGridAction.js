@@ -1,5 +1,6 @@
 import {toRaw}    from 'vue'
 import GridAction from './GridAction.js'
+import {reID}     from '../engine/Clipboard.js'
 
 
 export default class DragGridAction extends GridAction {
@@ -26,47 +27,34 @@ export default class DragGridAction extends GridAction {
   }
 
 
-  compIDExists(id) {return !!this.grid.components[id]}
-
-
-  newCompID(type, idExists) {return this.grid.newCompID(type, idExists)}
+  newCompID(type) {return this.grid.newCompID(type)}
 
 
   createComponent(tmpl) {return structuredClone(toRaw(tmpl))}
 
 
+  // A drag copy is structured-cloned rather than serialized, so it keeps what
+  // the engine has already resolved (a Sampler's buffers); a clipboard copy
+  // cannot, and re-resolves instead (see Clipboard.js).
   onCopy(e) {
     const grid = this.grid
     const ids  = grid.selection
-    let {x, y} = grid.getRelativeCoords(e)
-    x = Math.round(x / grid.gridSize)
-    y = Math.round(y / grid.gridSize)
+    const {x, y} = grid.cellAt(e)
+    const clip = {components: {}, connections: []}
 
-    // Components
-    const components = {}
-    const idMap      = new Map
-    const newIDs     = new Set
-    const idExists   = id => this.compIDExists(id) || newIDs.has(id)
-    for (const id of ids) {
-      const comp  = this.createComponent(grid.components[id])
-      const newID = this.newCompID(comp.type, idExists)
-      comp._xOff  = comp.x - x
-      comp._yOff  = comp.y - y
-      components[newID] = comp
-      idMap.set(id, newID)
-      newIDs.add(newID)
+    for (const id of ids)
+      clip.components[id] = this.createComponent(grid.components[id])
+
+    clip.connections = grid.graph.connections
+      .filter(con => ids.has(con.srcID) && ids.has(con.dstID))
+      .map(con => structuredClone(toRaw(con)))
+
+    const {components, connections} = reID(clip, grid.allocID())
+
+    for (const comp of Object.values(components)) {
+      comp._xOff = comp.x - x
+      comp._yOff = comp.y - y
     }
-
-    // Connections
-    const connections = []
-    grid.graph.connections.map(con => {
-      if (ids.has(con.srcID) && ids.has(con.dstID)) {
-        const newCon = structuredClone(toRaw(con))
-        newCon.srcID = idMap.get(con.srcID)
-        newCon.dstID = idMap.get(con.dstID)
-        connections.push(newCon)
-      }
-    })
 
     this.components  = components
     this.connections = connections
@@ -85,11 +73,7 @@ export default class DragGridAction extends GridAction {
 
 
   onMove(e) {
-    const grid = this.grid
-    let {x, y} = grid.getRelativeCoords(e)
-
-    x = Math.round(x / grid.gridSize)
-    y = Math.round(y / grid.gridSize)
+    const {x, y} = this.grid.cellAt(e)
 
     for (let comp of Object.values(this.components)) {
       comp.x = x + comp._xOff

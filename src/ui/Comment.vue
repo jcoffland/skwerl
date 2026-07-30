@@ -4,9 +4,9 @@ import {renderMarkdown} from '../algo/markdown.js'
 
 
 // Front panel of the Comment component: renders config.data.text as Markdown.
-// Ctrl-click opens the source in a dialog -- the same gesture that opens a
-// knob's value editor (see BaseCtrl).  A plain press falls through to the grid,
-// so the box still drags and selects like any other component.
+// Double-click opens the source in a dialog; a plain press falls through to the
+// grid, so the box still drags and selects like any other component.  Ctrl
+// belongs to the grid's copy drag and is never ours.
 export default {
   name:       'Comment',
   components: {Dialog},
@@ -30,16 +30,22 @@ export default {
 
 
   methods: {
+    // Double-click opens the editor.  The grid captures the pointer, which
+    // swallows the DOM dblclick, so it is detected by timing here -- as the
+    // grid itself does for opening a compound.
     onPointerDown(e) {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault()
-        e.stopPropagation()
-        return this.open()
-      }
-
       // A link keeps the press, so it stays clickable: the grid's pointer
       // capture would otherwise swallow the click
-      if (e.target.closest('a[href]')) e.stopPropagation()
+      if (e.target.closest('a[href]')) return e.stopPropagation()
+
+      const now = Date.now()
+      const dbl = now - (this.lastDown || 0) < 400
+      this.lastDown = now
+      if (!dbl || e.button || e.ctrlKey || e.metaKey) return
+
+      e.preventDefault()
+      e.stopPropagation()
+      this.open()
     },
 
 
@@ -84,7 +90,7 @@ export default {
 <template lang="pug">
 .comment(@pointerdown="onPointerDown")
   //- Escaped and rendered by markdown.js, which passes no raw HTML through
-  .comment-text(v-html="html", title="Ctrl-click to edit")
+  .comment-text(v-html="html", title="Double-click to edit")
 
   Dialog.comment-dialog(v-if="editing", ref="dialog", icon="comment-o",
     :title="name")

@@ -203,7 +203,9 @@ export default {
     onPointerDown(e) {
       if (e.button == 2) return              // right button: context menu
 
-      if (!this.expanded) {                  // collapsed: a preview only
+      // Collapsed: a preview only.  Ctrl is the grid's copy drag, not ours.
+      if (!this.expanded) {
+        if (e.ctrlKey || e.metaKey) return
         e.preventDefault()
         e.stopPropagation()
         return this.open()

@@ -65,6 +65,12 @@ export default {
 
 
   methods: {
+    // Ctrl is the grid's copy drag: leave the press alone so it gets there
+    grabbed(e) {return !e.ctrlKey && !e.metaKey},
+    onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
+    onClick(e) {if (this.grabbed(e)) this.browsing = true},
+
+
     onMessage(msg) {
       this.index = msg.data
       this.draw()
@@ -173,7 +179,7 @@ export default {
 
 <template lang="pug">
 .wavetable-3d
-  canvas(ref="canvas", @pointerdown.stop, @click="browsing = true",
+  canvas(ref="canvas", @pointerdown="onDown", @click="onClick",
     title="Click to browse wavetables")
   .wt-label {{name}}
   .wt-busy(v-if="busy")
