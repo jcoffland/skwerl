@@ -1,5 +1,4 @@
 <script>
-import MsgType  from '../engine/MsgType.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import Dialog   from '../components/Dialog.vue'
 import registry from '../engine/MediaRegistry.js'
@@ -176,6 +175,14 @@ export default {
     },
 
 
+    // Ports, as opposed to edit's config.data settings
+    setValue(port, end) {
+      const start = this.comp.inputs[port]?.value
+      if (start === end) return
+      this.$root.command('set-value', {id: this.compID, port, start, end})
+    },
+
+
     hitTest(x, y) {
       const n     = this.yToNote(y)
       const notes = this.pattern.notes
@@ -195,6 +202,13 @@ export default {
 
     onPointerDown(e) {
       if (e.button == 2) return              // right button: context menu
+
+      if (!this.expanded) {                  // collapsed: a preview only
+        e.preventDefault()
+        e.stopPropagation()
+        return this.open()
+      }
+
       e.preventDefault()
       e.stopPropagation()
       this.$refs.root.setPointerCapture(e.pointerId)
@@ -267,6 +281,7 @@ export default {
 
 
     onPointerMove(e) {
+      if (!this.expanded) return
       const x = this.px(e)
       const y = this.py(e)
       const d = this.drag
@@ -450,7 +465,9 @@ export default {
     },
 
 
+    // Collapsed the roll is inert, so the component's own menu should open
     onContextMenu(e) {
+      if (!this.expanded) return
       e.preventDefault()
       e.stopPropagation()                    // don't open the component menu
       const hit = this.hitTest(this.px(e), this.py(e))
@@ -461,6 +478,7 @@ export default {
 
 
     onKeyDown(e) {
+      if (!this.expanded) return
       const k = e.key
 
       if (k == 'Escape') {                   // abort an in-progress drag
@@ -607,22 +625,19 @@ export default {
     },
 
 
-    async toggleExpand() {
-      this.expanded = !this.expanded
+    async open() {
+      if (this.expanded) return
+      this.expanded = true
+      window.addEventListener('keydown', this.onEscKey)
+      await this.$nextTick()                  // the roll has landed inside
 
-      if (this.expanded) {
-        window.addEventListener('keydown', this.onEscKey)
-        await this.$nextTick()                  // the roll has landed inside
-        this.$refs.dialog.open().then(() => {
-          this.expanded = false
-          this.$nextTick(() => this.draw())
-        })
+      const closed = this.$refs.dialog.open()
+      this.draw()                             // the body has a size only now
+      await closed
 
-      } else {
-        window.removeEventListener('keydown', this.onEscKey)
-        this.$refs.dialog.close()
-      }
-
+      window.removeEventListener('keydown', this.onEscKey)
+      this.expanded = false
+      if (this.$refs.root) this.$refs.root.style.cursor = ''
       this.$nextTick(() => this.draw())
     },
 
@@ -787,7 +802,7 @@ export default {
 
     // Double-click a lane bar resets the param to its default
     onDblClick(e) {
-      if (!this.lane) return
+      if (!this.expanded || !this.lane) return
       const x = this.px(e)
       const y = this.py(e)
       if (x < KEYW || y < this.laneTop()) return
@@ -860,13 +875,6 @@ export default {
     previewAllOff() {this.$root.engine?.previewNote(this.compID, {n: -1})},
 
 
-    // Transport: pulse the start/stop trigger inputs (also patchable)
-    pulse(port) {
-      const idx = this.comp.inputs[port]?._index
-      if (idx != undefined) this.$root.engine.sendMsg(MsgType.PULSE, idx, 1)
-    },
-
-
     setBank(i) {
       const d = this.comp.data
       i = clamp(i, 0, d.patterns.length - 1)
@@ -922,6 +930,31 @@ export default {
       if (len == cur) return
       const path = ['data', 'patterns', this.comp.data.pattern, 'len']
       this.edit([['set', path, len]], [['set', path, cur]], 'set length')
+    },
+
+
+    // Twice as long, the current pattern copied into the new half
+    double() {
+      const base  = ['data', 'patterns', this.comp.data.pattern]
+      const len   = this.pattern.len
+      const notes = this.pattern.notes.map(n => ({...n}))
+
+      this.edit(
+        [['set', [...base, 'len'], len * 2],
+          ['set', [...base, 'notes'],
+            [...notes, ...notes.map(n => ({...n, t: n.t + len}))]]],
+        [['set', [...base, 'len'], len],
+          ['set', [...base, 'notes'], notes]], 'double pattern')
+    },
+
+
+    clearPattern() {
+      const notes = this.pattern.notes
+      if (!notes.length) return
+      const path = this.notesPath
+      this.edit([['set', path, []]],
+        [['set', path, notes.map(n => ({...n}))]], 'clear pattern')
+      this.selected = new Set()
     },
 
 
@@ -1050,7 +1083,9 @@ export default {
     },
 
 
+    // Collapsed the roll is a preview: the wheel belongs to the grid
     onWheel(e) {
+      if (!this.expanded) return
       e.preventDefault()
       e.stopPropagation()
 
@@ -1402,6 +1437,7 @@ teleport(to="body")
         i.fa.fa-folder-open(@click="browsing = true",
           title="Browse the library")
         i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+        i.fa.fa-eraser(@click="clearPattern", title="Clear the pattern")
     .pr-dialog-body(ref="slot")
 
 teleport(:to="slot || 'body'", :disabled="!expanded")
@@ -1419,9 +1455,8 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     @contextmenu="onContextMenu",
     @keydown="onKeyDown"
   )
-    .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
-      button(@click="pulse('start')", title="Start") ▶
-      button(@click="pulse('stop')", title="Stop") ■
+    //- Editing is the dialog's; collapsed there is nothing for a toolbar to do
+    .pr-toolbar(v-if="expanded", @pointerdown.stop="noop", @wheel.stop="noop")
       button(@click="toggleRecord", :class="{'pr-rec': recording}",
         title="Record live MIDI") ●
       select.pr-sel(:value="channel", @change="setChannel(+$event.target.value)",
@@ -1439,6 +1474,11 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         | Bars
         input.pr-bars(type="number", min="1", :value="bars",
           @change="setLen($event.target.value)", @keydown.stop="noop")
+      button(@click="double", title="Double the length, pattern and all") ×2
+      select.pr-sel(v-if="comp.inputs.play", :value="comp.inputs.play.value",
+        title="What a gate edge starts",
+        @change="setValue('play', $event.target.value)")
+        option(v-for="m in comp.inputs.play.choices", :value="m") {{m}}
       span.pr-sep
       select.pr-sel(:value="scaleRoot",
         @change="setRoot(+$event.target.value)", title="Scale root")
@@ -1462,11 +1502,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         option(:value="0.125") 1/32
         option(:value="0.0625") 1/64
       span.pr-sep
-      button(@click="browsing = true", title="Load MIDI from the library") Load
-      button(@click="saveToLibrary", title="Save MIDI to the library") Save
       button(@click="fitToNotes", title="Fit view") Fit
-      button(@click="toggleExpand",
-        :title="expanded ? 'Collapse (Esc)' : 'Expand'") {{expanded ? '⤡' : '⤢'}}
     canvas(ref="canvas")
     dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
       @pointerdown.stop="noop")
@@ -1494,6 +1530,10 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
   &.pr-expanded
     width 100%
     height 100%
+
+    // Expanded, the pointer handlers set the cursor on the root instead
+    canvas
+      cursor inherit
 
   .pr-toolbar
     display flex
@@ -1610,6 +1650,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     width 100%
     height 100%
     display block
+    cursor pointer                  // collapsed it is a preview: click to edit
 
 
 // The shared frame (see Dialog.vue), sized for the roll

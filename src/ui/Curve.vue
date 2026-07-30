@@ -16,7 +16,7 @@ export default {
   name:       'Curve',
   components: {CurveEditor, KnobCtrl, Dialog},
   mixins:     [liveInputs, mediaHolder],
-  liveInputs: ['rate', 'bipolar', 'loop'],
+  liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
 
 
@@ -66,7 +66,8 @@ export default {
     timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
     bipolarOn()       {return 0.5 < this.live('bipolar', 1)},
-    loopOn()          {return 0.5 < this.live('loop', 1)},
+    playChoices()     {return this.comp.inputs.play?.choices ?? []},
+    play()            {return this.comp.inputs.play?.value ?? this.playChoices[0]},
 
     // Persisted editor prefs (config.data)
     logTime()         {return this.comp.data?.logTime ?? false},
@@ -257,8 +258,9 @@ export default {
           :ui="{label: 'Rate', format: 'float'}")
       button(:class="{on: bipolarOn}", @click="toggle('bipolar')",
         title="Bipolar / unipolar") +/-
-      button(:class="{on: loopOn}", @click="toggle('loop')",
-        title="Loop / one-shot") loop
+      select.curve-sel(:value="play", title="What a gate edge starts",
+        @change="setValue('play', $event.target.value)")
+        option(v-for="m in playChoices", :value="m") {{m}}
     CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
       :scaleLabel="scaleLabel", :playhead="playhead",
       :logTime="logTime", @update:logTime="v => setData('logTime', v)",

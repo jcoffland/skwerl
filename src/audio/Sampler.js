@@ -1,6 +1,10 @@
 import FastResample from '../algo/FastResample.js'
+import PlayHead, {playInput} from '../algo/PlayHead.js'
 
 
+// `gate` starts playback and `play` says what follows (see PlayHead).  An
+// unwired gate falls back to the voice's own, so a sample plays on its note
+// without anything patched.  Position is in samples within [start, end).
 export default class Sampler {
   constructor(ctx, length = 1 << 22) {
     this.len       = length
@@ -32,9 +36,7 @@ export default class Sampler {
     this.voices = Array.from({length: this.nVoices}, () => ({
       pos:     0,
       last:    undefined,
-      trig:    0,      // last gate level, for rising-edge detection
-      playing: false,  // playback runs only between gate edges
-      dir:     1,      // bounce direction
+      head:    new PlayHead,
       grain: Array.from({length: this.maxGrains}, () => ({
         pos:    0,
         offset: 0,
@@ -108,8 +110,7 @@ export default class Sampler {
         freq:     {type: 'signal', min: 20, max: 20000, default: 440,
           scale: 'log'},
         gate:     {type: 'signal'},
-        play:     {type: 'enum', default: 'loop',
-          choices: ['trigger', 'one-shot', 'loop', 'bounce']},
+        play:     playInput('trigger'),
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1},
@@ -215,26 +216,6 @@ export default class Sampler {
     pos = ((pos - start) % len)
     if (pos < 0) pos += len
     return start + pos
-  }
-
-
-  // Move the play head by `step`, ending or turning it around at the far loop
-  // edge as the play mode requires.  `trigger` and `one-shot` stop there, `loop`
-  // wraps, `bounce` reflects and reverses.
-  advance(voice, step, play, start, end, len) {
-    const pos = voice.pos + step
-    const off = 0 < step ? end <= pos : pos < start
-
-    if (!off || play == 'loop') return this.wrap(pos, start, len)
-
-    if (play == 'bounce') {
-      voice.dir = -voice.dir
-      return this.wrap(0 < step ? 2 * (end - 1) - pos : 2 * start - pos,
-        start, len)
-    }
-
-    voice.playing = false
-    return 0 < step ? end - 1 : start
   }
 
 
@@ -350,13 +331,21 @@ export default class Sampler {
 
     // A connected position input takes the play head over: freeze mode, which
     // overrides the gated play modes.
-    const frozen = inputs.position.connected
-    const shift  = inputs.freq.connected
+    const frozen   = inputs.position.connected
+    const shift    = inputs.freq.connected
+    const gateConn = inputs.gate.connected
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
-      if (!ctx.voices[vo].active) continue
-
       const voice    = this.voices[vo]
+
+      // The voice's own gate stands in for an unwired one, so a voice going
+      // idle is the falling edge
+      if (!ctx.voices[vo].active) {
+        if (!gateConn) voice.head.gate(0, play)
+        continue
+      }
+
+      const head     = voice.head
       const outs     = outputs.audio[vo]
       const ins      = inputs.audio[vo]
       const gate     = inputs.gate[vo]
@@ -402,34 +391,28 @@ export default class Sampler {
           continue
         }
 
-        // Trigger on rising edge
-        const trig = voice.trig <= 0 && 0 < gate[s]
-        voice.trig = gate[s]
-
         // Pitch ratio from the root note; the grains carry it in the granular
         // modes, which scan at `speed` alone
         const ratio = shift ? freq[s] / root : 1
 
         // Advance the play head.  Freeze takes it over; otherwise the play mode
-        // says where a gated run starts, turns around and ends.
+        // says where a gated run starts, turns around and ends.  Its clock is
+        // the frame counter, so the rate is buffer samples per output sample.
         if (frozen) voice.pos = this.wrap(start + pos[s] * len, start, len)
         else {
-          if (trig) {
-            voice.playing = true
-            voice.dir     = 1
-            voice.pos     = speed[s] < 0 ? end - 1 : start
+          const now  = ctx.frame + s
+          const rate = speed[s] * (repitch ? ratio : 1)
 
-          } else if (gate[s] <= 0 && play != 'trigger') voice.playing = false
+          head.gate(gateConn ? gate[s] : 1, play, now, rate)
+          head.at(now, rate, len, play)
 
-          else if (voice.playing) {
-            const step = voice.dir * speed[s] * (repitch ? ratio : 1)
-            voice.pos  = this.advance(voice, step, play, start, end, len)
-          }
-
-          if (!voice.playing) {
+          if (!head.playing) {
             this.silence(outs, s)
             continue
           }
+
+          // The last frame is end - 1; the head pins to the edge itself
+          voice.pos = start + (head.pos < len ? head.pos : len - 1)
         }
 
         if (repitch)

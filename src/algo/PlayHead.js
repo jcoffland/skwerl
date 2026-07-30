@@ -1,0 +1,136 @@
+// Where a bounded thing is being played from, shared by everything that plays
+// a pattern: Beat Seq, Piano Roll, Curve and the Sampler.  A rising gate edge
+// starts it; the play mode says what happens after:
+//
+//   trigger    runs to the end, whatever the gate does after the edge
+//   one-shot   runs to the end, or stops on the falling edge
+//   loop       wraps until the falling edge
+//   bounce     runs forward then backward until the falling edge
+//
+// Position is closed-form off an origin rather than integrated, so an ungated
+// loop stays locked to the song: with `now` an absolute beat and origin 0,
+// every pattern puts its start on the transport's beat 0, whatever its length
+// and whenever it was added.  Changing the rate re-anchors the origin, which
+// keeps the head still across the change -- exact while the rate holds, and
+// identical to integrating once it is modulated.
+//
+// Units are the caller's throughout: `now` in beats or seconds, `rate` in span
+// units per unit of `now`, `span` the length of the thing being played.
+
+export const PLAY_MODES = ['trigger', 'one-shot', 'loop', 'bounce']
+
+// The mode select every player shares
+export const playInput = value =>
+  ({type: 'enum', default: value, choices: PLAY_MODES})
+
+// Modes that have an end to reach, and so hold a voice live until they do
+export const runsOnce = mode => mode == 'trigger' || mode == 'one-shot'
+
+const mod = (x, n) => {const r = x % n; return r < 0 ? r + n : r}
+
+
+export default class PlayHead {
+  constructor() {this.reset()}
+
+
+  reset() {
+    this.origin  = 0
+    this.now     = 0       // last `now` seen, so a rate change re-anchors there
+    this.e       = 0       // elapsed distance; `pos` is this folded into span
+    this.pos     = 0
+    this.span    = 0       // last span seen, so a resize re-anchors too
+    this.dir     = 1       // which way bounce is currently going
+    this.rev     = false   // started against a negative rate: runs end -> start
+    this.rate    = 0
+    this.playing = false
+    this.level   = 0       // last gate level, for edge detection
+  }
+
+
+  // `now` and `rate` are only read on a rising edge, so a caller with nothing
+  // to start (a voice going inactive, say) can leave them out.
+  gate(level, mode, now, rate) {
+    if (0 < level) {
+      if (this.level <= 0) this.start(now, rate)
+    } else if (0 < this.level && mode != 'trigger') this.playing = false
+
+    this.level = level
+  }
+
+
+  // Begin measuring from `origin`.  It is `now` for a gated start; a free run
+  // passes the song's own start instead, which is what locks it to the grid.
+  begin(origin, rate, now = origin) {
+    this.origin  = origin
+    this.now     = now
+    this.e       = (now - origin) * rate
+    this.pos     = 0
+    this.rate    = rate
+    this.span    = 0
+    this.rev     = rate < 0
+    this.dir     = this.rev ? -1 : 1
+    this.playing = true
+  }
+
+
+  start(now, rate) {this.begin(now, rate)}
+
+
+  // Free-run, for an ungated loop or bounce
+  run(origin, rate, now) {
+    if (!this.playing) this.begin(origin, rate, now)
+  }
+
+
+  at(now, rate, span, mode) {
+    if (!this.playing || span <= 0) return this.pos
+
+    // Re-anchor at the last position, not this one: the head has to carry on
+    // from where it is, not stall for the sample the rate changed on.  Elapsed
+    // is what carries over, so the pass count survives a rate change.
+    if (rate != this.rate) {
+      if (rate) this.origin = this.now - this.e / rate
+      this.rate = rate
+    }
+
+    // A resize keeps the head where it is instead, so dragging a loop marker
+    // plays on to its new end rather than jumping somewhere else
+    if (span != this.span) {
+      if (rate && this.span) this.origin = this.now - this.at0(span, mode) / rate
+      this.span = span
+    }
+
+    this.now = now
+    if (!rate) return this.pos
+    this.e = (now - this.origin) * rate
+
+    return this.pos = this.fold(this.e, span, mode)
+  }
+
+
+  // The elapsed distance that would put the head back where it is, in a span
+  // of `span`.  Bounce and a reversed run are two-legged, so which leg it is
+  // on decides.
+  at0(span, mode) {
+    if (mode == 'bounce' && this.dir < 0) return 2 * span - this.pos
+    return this.rev ? this.pos - span : this.pos
+  }
+
+
+  // Elapsed distance folded into [0, span] as the play mode requires
+  fold(e, span, mode) {
+    if (mode == 'loop') return mod(e, span)
+
+    if (mode == 'bounce') {
+      const p  = mod(e, 2 * span)
+      this.dir = p < span ? 1 : -1
+      return p < span ? p : 2 * span - p
+    }
+
+    // trigger / one-shot: once through, from whichever end the rate leaves
+    const d = this.rev ? span + e : e
+    if (this.rev ? d <= 0 : span <= d) this.playing = false
+
+    return d < 0 ? 0 : span < d ? span : d
+  }
+}

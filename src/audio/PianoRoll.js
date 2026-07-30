@@ -1,5 +1,6 @@
 import {IDLE, ACTIVE}                  from '../engine/VoicePool.js'
 import {NOTE, NOTE_NAMES, SCALES}      from '../engine/note.js'
+import PlayHead, {playInput}           from '../algo/PlayHead.js'
 
 const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
 
@@ -14,9 +15,15 @@ for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 // per-voice schedule in onEdit().  It roots its own voice domain (polySource)
 // and drives that pool: marking voices active/releasing and writing
 // gate/freq/vel/pres per sample.
+//
+// `gate` starts it and `play` says what follows (see PlayHead); the loop
+// markers are the span it runs over.  With no gate wired the looping modes
+// free-run against the song's own beat count, so the pattern stays on the
+// transport's grid.
 export default class PianoRoll {
   constructor(ctx) {
     this.maxVoices = ctx.voices.length
+    this.head      = new PlayHead
     this.reset()
   }
 
@@ -32,8 +39,8 @@ export default class PianoRoll {
 
       inputs: {
         phase:     {type: 'signal'},
-        start:     {type: 'signal'},   // transport: rising edge = play from top
-        stop:      {type: 'signal'},   // transport: rising edge = halt
+        gate:      {type: 'signal'},   // rising edge = play from the top
+        play:      playInput('loop'),
         loopStart: {type: 'signal', min: 0, max: 1, default: 0},
         loopEnd:   {type: 'signal', min: 0, max: 1, default: 1},
       },
@@ -74,15 +81,14 @@ export default class PianoRoll {
 
 
   reset() {
+    this.head.reset()
     this.slots        = []
     this.len          = 0
     this.pos          = 0
+    this.clock        = 0           // beats, from a wired phase input
     this.phasePrev    = 0           // last clock phase, for delta integration
     this.previewNotes = new Map()   // note -> voice, currently auditioned
     this.previewQueue = []          // pending {n, on} from onNote
-    this.running      = true
-    this.startPrev   = 0
-    this.stopPrev    = 0
     this.playing     = new Array(this.maxVoices).fill(false)
     this.hold        = Array.from({length: this.maxVoices},
       () => ({freq: 0, vel: 0, pres: 0, curT: null,
@@ -189,18 +195,26 @@ export default class PianoRoll {
       return
     }
 
-    const phase   = inputs.phase
-    // Clock to follow: a connected phase input, else the internal groove.
-    // Both are per-beat phases (0-1 each beat); integrating the delta gives a
-    // beat advance, so a connected Phase In behaves like the internal clock —
-    // differing only by groove modulation.
-    const clock   = phase.connected ? phase[0] : ctx.groove
-    const loopA   = inputs.loopStart
-    const loopB   = inputs.loopEnd
-    const trigS   = inputs.start
-    const trigP   = inputs.stop
-    const playing = this.playing
+    const phase     = inputs.phase
+    const loopA     = inputs.loopStart
+    const loopB     = inputs.loopEnd
+    const gateIn    = inputs.gate
+    const play      = inputs.play
+    const head      = this.head
+    const clockConn = phase.connected
+    const gateConn  = gateIn.connected
+    const playing   = this.playing
     playing.fill(false)
+
+    // Ungated, the looping modes free-run from the song's own beat 0; trigger
+    // and one-shot have nothing to start them, so they sit idle
+    if (!gateConn) {
+      if (play == 'loop' || play == 'bounce') head.run(0, 1, ctx.beat)
+      else head.playing = false
+    }
+
+    let clock = this.clock
+    let beat  = ctx.beat
 
     for (let s = 0; s < _BLOCK_; s++) {
       // Loop range [lo, hi) in beats, from the loopStart/loopEnd inputs
@@ -208,36 +222,27 @@ export default class PianoRoll {
       const hi   = clamp01(loopB[0][s]) * len
       const span = hi - lo
 
-      // Transport triggers (rising edge): start plays from top, stop halts
-      const sVal = trigS[0][s]
-      const pVal = trigP[0][s]
-      if (this.startPrev <= 0 && 0 < sVal) {
-        this.running = true
-        this.pos     = lo
-      }
-      if (this.stopPrev <= 0 && 0 < pVal) this.running = false
-      this.startPrev = sVal
-      this.stopPrev  = pVal
+      beat += ctx.bps[s]
+      let now
 
-      // Per-beat phase delta (unwrapped), tracked even while stopped so resume
-      // doesn't jump
-      let d = clock[s] - this.phasePrev
-      if (d < -0.5) d += 1
-      else if (0.5 < d) d -= 1
-      this.phasePrev = clock[s]
+      // A wired clock is a per-beat phase with no absolute position, so its
+      // beats are accumulated here; ctx.beat is the song's own count, which is
+      // what an ungated pattern locks to
+      if (clockConn) {
+        let d = phase[0][s] - this.phasePrev
+        if (d < -0.5) d += 1
+        else if (0.5 < d) d -= 1
+        this.phasePrev = phase[0][s]
+        now = clock += d
+      } else now = beat + ctx.grooveOut[s]
 
-      if (this.running) {
-        if (span <= 0) this.pos = lo
-        else {
-          this.pos += d
-          if (this.pos < lo) this.pos = lo
-          else while (hi <= this.pos) this.pos -= span
-        }
-      }
+      if (gateConn) head.gate(gateIn[0][s], play, now, 1)
+      head.at(now, 1, span, play)
+      this.pos = span <= 0 ? lo : lo + head.pos
 
       for (let v = 0; v < nv; v++) {
         const slot = this.slots[v]
-        const on   = this.running && slot ? this.activeAt(slot, this.pos) : null
+        const on   = head.playing && slot ? this.activeAt(slot, this.pos) : null
         const hold = this.hold[v]
         // Onset-keyed rising edge: a voice's slots are non-overlapping with
         // distinct onsets, so on.t identifies the held note and survives an
@@ -276,6 +281,7 @@ export default class PianoRoll {
       }
     }
 
+    this.clock = clock
     this.updateVoices(ctx, nv, playing)
     this.preview(outputs, ctx, nv, playing)
   }

@@ -437,6 +437,9 @@ export default {
         left 0
         pointer-events none
 
+      .grid-component .component-wrapper
+        overflow hidden
+
       .connections-layer
         position absolute
         top 0

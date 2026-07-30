@@ -110,6 +110,41 @@ export default class ADSREnvelope {
 }
 ```
 
+## Playing a Pattern
+
+Everything that plays a bounded thing over time -- Beat Seq, Piano Roll, Curve,
+the Sampler -- shares one transport, so they all answer a gate the same way.
+Two inputs, and `src/algo/PlayHead.js` for the rest:
+
+```js
+gate: {type: 'signal'},    // rising edge plays from the top
+play: playInput('loop'),   // trigger | one-shot | loop | bounce
+```
+
+A rising edge starts it; `play` says what follows:
+
+ - `trigger`: runs to the end, whatever the gate does after the edge
+ - `one-shot`: runs to the end, or stops on the falling edge
+ - `loop`: wraps until the falling edge
+ - `bounce`: forward then backward until the falling edge
+
+An unwired gate is normalled, and what to differs by component.  A per-voice
+component (Curve, Sampler) falls back to the voice's own gate, so an envelope
+needs nothing patched.  A component with no voice of its own (Beat Seq, Piano
+Roll) free-runs in the looping modes and sits idle in the finite ones -- there
+is nothing there to start them.
+
+`PlayHead` is closed-form off an origin rather than integrated, which is what
+lets an ungated loop lock to the song: pass `ctx.beat` as `now` and 0 as the
+origin, and every pattern puts its start on the transport's own beat 0,
+whatever its length and whenever it was added.  Units are the caller's -- steps
+for Beat Seq, beats for Piano Roll, cycles for Curve, frames for the Sampler.
+Changing the rate or the span re-anchors the origin so the head carries on from
+where it is, which also makes a modulated rate behave exactly like integrating.
+
+A wired clock (a `phase` input) has no absolute position, only a delta, so a
+component following one accumulates its own beat count and forfeits song-lock.
+
 ## Inspector Controls
 
 The inspector lays every component's controls out the same way: one labelled row
