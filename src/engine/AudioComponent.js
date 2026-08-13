@@ -29,21 +29,26 @@ const defaultPortUI = (type, name, index, input) => {
 }
 
 
+// Port buffers come out of the graph's arena (see Arena.js) so the whole graph's
+// audio sits in a few allocations rather than a few thousand.  The shape handed
+// back is unchanged: [voice][channel] of Float32Array for audio, [voice] for a
+// signal, one Float32Array across voices for a scalar.
 const allocBuf = (type, ctx) => {
   const voices = ctx.voices.length
+  const alloc  = n => ctx.arena ? ctx.arena.alloc(n) : new Float32Array(n)
 
   if (type == 'enum')   return
-  if (type == 'scalar') return new Float32Array(voices)
+  if (type == 'scalar') return alloc(voices)
 
   const buf = new Array(voices)
 
   for (let vo = 0; vo < voices; vo++)
-    if (type == 'signal') buf[vo] = new Float32Array(_BLOCK_)
+    if (type == 'signal') buf[vo] = alloc(_BLOCK_)
     else if (type == 'audio') {
       buf[vo] = new Array(_CHS_)
 
       for (let ch = 0; ch < _CHS_; ch++)
-        buf[vo][ch] = new Float32Array(_BLOCK_)
+        buf[vo][ch] = alloc(_BLOCK_)
 
     } else throw `Unknown port type ${type}`
 
@@ -105,6 +110,12 @@ class AudioComponent {
 
     for (const [port, cfg] of Object.entries(this.config.outputs))
       this.outputs[port] = allocBuf(cfg.type, ctx)
+
+    // The buffers this component owns.  A plan may point an input at an
+    // upstream output instead of copying into it (see BufferEngine._transfer),
+    // which overwrites the entry -- so keep the original to put back, or a
+    // later compile would fill someone else's output buffer.
+    this.owned = {...this.inputs}
 
     // Updates
     if (this.comp.update) {

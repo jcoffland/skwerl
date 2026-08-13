@@ -1,10 +1,8 @@
 # Audio Engine Architecture
 
-An evaluation of the engine core, what it costs, and a phased proposal for
-making it faster and easier to maintain.  Every number below was measured, not
-estimated; the harnesses are throwaway Node scripts reproducing the real code
-paths (`src/algo/SVF.js`, `src/engine/LogScaler.js` and friends imported
-verbatim).
+What the engine core costs, what was changed, and what is left.  Every number
+here was measured rather than estimated, and the harness that measures it is
+checked in under `test/` -- see "What Was Done".
 
 ## Measurement Basis
 
@@ -114,9 +112,9 @@ cost that dominates the profile.  Element-wise work vectorizes too, and by a
 larger factor, but it is applied to components that were already cheap.
 
 The catch: SIMD across voices needs voice-interleaved memory (`in[s * 4 + v]`),
-the transpose of the current `[voice][ch][sample]`.  That makes the buffer
-layout the real enabler, and it is why Phase 3 below is a prerequisite rather
-than an optional tidy-up.
+the transpose of the current `[voice][ch][sample]`.  That put the buffer layout
+on the critical path -- though for a different reason than it first appeared;
+see Phase 3 below.
 
 The reason element-wise JS loses 6x even before SIMD is worth knowing: JS
 promotes every `f32` to `f64` to do arithmetic and rounds back on store.  On
@@ -141,81 +139,142 @@ are invisible.
 of its 482 lines -- `faceOnly`, `ownData`, `_hoistFace`, `_portMap`,
 `resolveInputs` / `resolveEndpoint` / `resolveElement`, `_rewire`,
 `analyzeDomains` -- are compound name resolution and UI-echo shaping.  They run
-on edits only, but they live in the class the audio thread calls `process()` on,
-and they can only be tested by standing up a worklet.
+on edits only, but live in the class the audio thread calls `process()` on, and
+can only be tested by standing up a worklet.
 
-## Proposal
+## What Was Done
 
-### Phase 0 -- free wins, no architecture change
+All of it is checked against `test/`, which is the other half of this work: the
+engine now runs outside a browser, so a change is compared against the code it
+replaced rather than judged by ear.
 
- - `SVF`: skip the drive stage when `wgt` is 0.  **1.99x** on every `FilterSVF`
-   at default drive, bit-identical.
- - `BufferEngine`: cache a specialized scaler closure per port config.
-   **2.3-3.1x** on modulated ports, bit-identical.
- - `ctx.debug`: default off.  0.27% of a patch, and its `throw` on NaN is a
-   development aid, not production behaviour.
+ - `test/build.sh [ref]` mirrors `src/` into a tree Node can import, with Vite's
+   defines substituted and a stand-in for the registry's `import.meta.glob`.
+   Given a git ref it builds that revision instead, which is how a change is
+   A/B'd against its predecessor.
+ - `test/ab.js` runs both trees over the same graphs and compares **every
+   sample**, driving graph edits mid-run -- add and remove connections, delete
+   and add components, toggle `disabled`, edit a compound face -- because a plan
+   is only correct if every shape change drops it.
+ - `test/run.js` records and checks a baseline (`golden.json`).
+ - `test/curve.js` compares the port curves against the previous `portScale`
+   across every port config in the codebase.
+ - `test/kernels.js` measures a WASM kernel against its JS twin in dB.
 
-The closure also closes off an **unsound cache**, though a latent one.  The old
-`_scale` kept `cfg._octaves` behind `if (cfg._octaves == undefined)` -- computed
-once and never again -- and `cfg._logValue` keyed only on `cfg.value`.  Had a
-port's `min` or `max` ever changed, the mapping would have stayed on the old
-octave span until the next rebuild; forced to happen, a port moved from
-20..20000 to 200..2000 reads 76580 where ground truth is 2000.
+Both oracles were themselves tested by perturbing the engine and confirming they
+noticed: a 0.1% amplitude change is caught and correctly attributed, and a
+0.01% change to one sample per block shows up in every graph that uses it.
 
-Nothing triggers that today.  A face element's `min`/`max`/`scale` overrides
-(`uiElement.SPEC_KEYS`) are written by `FaceEditor.setSpec` onto the **ui
-element**, not the port config -- deliberately, so that "the port keeps its own
-contract" and a wire or a MIDI mapping is unaffected.  So this was a robustness
-hole rather than a live bug.  The new cache key is exactly the five fields the
-closure binds, so it cannot go stale whatever starts moving later.
+### The curves are one implementation now
 
-Deliberately not included: LUT-ing the oscillators' `Math.sin` (0.36% each).  A
-1024-point interpolated LUT changes the harmonic content of the fundamental
-waveform -- that is a sound-quality call to make deliberately, not a free win to
-fold into a performance pass.
+`portCurve.js` holds the value <-> position mapping, and both `portScale` (the
+controls) and `BufferEngine` (the DSP) go through it.  That is what the `ratio`
+bug was: two implementations, one of which never learned the third curve.
 
-### Phase 1 -- compile the graph to a plan
+Verified across all 145 port configs in the codebase against the old
+`portScale`: **two changed, both the same thing.** `Compressor.thresh` declares
+`max: 0`, and the old `hi = cfg.max || 0` turned that falsy zero into **1** --
+so that knob spanned -60..+1 while the DSP used -60..0.  `??` fixes it.  All
+else is identical to within 1e-9, and the DSP and control curves now agree
+exactly.
 
-On edit, lower the graph to a flat ordered array of steps, each holding
-pre-resolved buffer references and a transfer function specialized at compile
-time (clamp-only, lin-mod, log-mod, mono-broadcast, or *alias*).  `process()`
-becomes `for (const step of plan) step()`.  Topological order is computed once.
+### Phase 1 -- the plan
 
-Justified primarily on maintainability -- it separates per-edit from per-block
-code -- with the scaler specialization and copy elimination as the throughput
-component.  Aliasing instead of copying is safe: no component writes to or
-stashes an input buffer (verified across all of `src/audio/`; every write goes
-to `outputs.*` or component-owned state, and the only input-derived stashes are
-scalars).  One catch -- `dst.connected` is currently stuffed onto the buffer
-array itself and must move onto the step.
+`BufferEngine.compile` lowers the graph to a flat ordered array of closures, one
+per component, each holding its resolved buffers and the transfer each port
+needs.  `process` is `for (const step of plan) step(ctx)`.
 
-### Phase 2 -- split `AudioGraph`
+Invalidation is **lazy**: a shape change nulls the plan and the next block
+compiles a fresh one.  That way a multi-command edit (deleting a component takes
+its connections with it) costs one compile between them, and a missed
+invalidation is impossible to forget.  The trigger is `_reanalyze()`, which
+every shape change already went through, plus `set-value` where the key is
+`disabled` -- that one looks like a value but decides what the plan reaches.
 
-Extract `CompoundMap` (port/element resolution, face hoisting, echo shaping --
-pure and Node-testable) and `GraphCompiler` (plan + voice domains), leaving a
-thin `AudioGraph` that applies a command, recompiles, and holds the plan.
-Mechanical, no behaviour change.
+Aliasing came with it: where a connection is audio-to-audio within one voice
+domain, the destination port simply *is* the source's buffer, and the copy goes
+away.  Two bugs on the way there, both worth recording:
 
-### Phase 3 -- voice-interleaved arena
+ - a disabled component's transfer target is its **bypass output**, not its
+   input, so aliasing silently dropped the bypassed audio;
+ - overwriting `inputs[port]` destroys the buffer the component owns, so
+   removing the connection later would have filled the *upstream's* output.
+   Components now keep `owned`, and `compile` restores it before deciding again.
 
-`allocBuf` currently allocates `voices x channels` separate `Float32Array`s per
-port.  Move to one arena per graph with `subarray` views.  Nested vs flat
-measured as a *wash in JS* (1.33% vs 1.27%), so this is not a JS speed change --
-it is the prerequisite for lane-wise SIMD and for zero-copy WASM.
+**Throughput: neutral.** 0.98x to 1.18x across the suite, which is what the
+profile predicted -- the marshalling was ~1.2% of a patch against DSP costing
+tens of times that.  The plan earns its place by separating per-edit from
+per-block code, not by being faster.
 
-This is the phase with real design cost, because voice-interleaved layout is the
-transpose of what components index today.  The incremental path is
-**interleaved sub-graphs**: convert a contiguous run of components, transpose
-once at the boundary to JS components rather than per component, and grow the
-converted region over time.
+### Phase 2 -- the split
 
-### Phase 4 -- SIMD kernels across voice lanes
+`AudioGraph` was 482 lines of two unrelated jobs.  Now:
 
-Only after Phase 3, one kernel at a time, each a pure function keeping its JS
-twin as the reference implementation plus a numeric-equivalence test.  That
-discipline is what protects maintainability: a kernel is a leaf algorithm behind
-a seam that already exists, not a component rewrite.  Start with the `SVF`
-2-pole core -- the measured 4x lands on the largest single cost in the profile.
+ - `CompoundMap.js` (183) -- port and element resolution, face hoisting, echo
+   shaping, and which external inputs a face edit re-pointed.  Pure: it reads
+   configs and returns endpoints, so it can be tested without a worklet.
+ - `VoiceDomains.js` (77) -- the union-find over poly sources.
+ - `AudioGraph.js` (308) -- applies a command, keeps the graph, holds the plan.
+
+No behaviour change, and the face-edit path is covered sample-exactly.
+
+### Phase 3 -- the arena
+
+`Arena.js` puts a graph's port buffers in one block, handing out `subarray`
+views.  The component API is untouched -- `inputs.audio[vo][ch][s]` still
+indexes a `Float32Array`.
+
+Be clear about what this is and is not.  **It is not a DSP optimization**: a
+subarray view indexes exactly as a standalone array does, measured as a wash
+(1.33% vs 1.27% core in isolation), and the audio loop cannot tell the
+difference.  What it buys is allocation: adding a component costs **0.0074 ms
+instead of 0.0489 ms**, 6.6x less, and that allocation happens on the audio
+thread, where allocating is what invites the collector in.  A poly patch holds
+184 KB in one block rather than ~544 separate arrays, and a graph load is 8%
+faster.  That is the whole case for it.
+
+Growth is by **chunking**, never by growing a buffer: a full chunk is left alone
+and the next allocation starts a new one, so a view handed out earlier can never
+move or be invalidated.  Verified by building a graph up to 134 components while
+it plays, across 5 chunk boundaries -- the audio from the components added first
+is bit-identical throughout (`bigGraph` in the suite).
+
+The chunk size is fixed rather than doubling, on purpose.  1 MB costs ~0.13 ms
+to allocate, 5% of a 128-frame block at 48 kHz, once per ~44 components.
+Doubling
+would trade that for rarer but far worse spikes: a 16 MB chunk is 0.27 ms.  On a
+real-time thread, predictable and small beats rare and large.
+
+### Phase 4 -- not done, and the infrastructure removed
+
+A SIMD kernel, a freestanding build script and a loader were written, verified
+against their JS twin, and then **deleted**.  They are recorded here so the
+reasoning is not repeated.
+
+The kernel worked -- bit-identical to the JS in most cases, worst -142.8 dB
+where
+f32-vs-f64 accumulation order shows -- and it was pointless.  It accelerated
+`VoiceSum`, which costs ~0.05% of a core.  Building infrastructure for a
+component that was never slow is how a codebase acquires a half-finished WASM
+layer, and half a WASM layer is worse than none.
+
+The measurements that matter, from the table above, are worth keeping in view
+before anyone tries again:
+
+ - serial IIR, scalar: **1.02x**.  Rewriting a filter in WASM buys nothing.
+ - element-wise + SIMD: 6-15x, but only on components that were already cheap.
+ - **SIMD across voice lanes: 4.02x** -- and `FilterSVF` is 41% of DSP time.
+
+Only the third is worth having, and it is one deliberate project rather than a
+seam to be laid in advance: thirteen filter modes, Butterworth cascades, the
+tanh drive and the RBJ shelf/bell, with a per-sample `Math.tan` that has no
+exact
+SIMD equivalent -- so it would verify to a tolerance rather than bit-exactly,
+and
+that is a sound-quality decision to take deliberately.  The test harness is in
+place to check it when the time comes.  Nothing else about the engine needs to
+change first; a kernel that wants voice-interleaved data can transpose locally,
+which costs ~0.03% against a saving of ~0.8% per filter.
 
 ## Constraint: Real-Time Editing and Auditioning
 
@@ -259,8 +318,7 @@ Phase by phase:
  - **Phase 1** must key recompilation on the existing `_reanalyze()` trigger
    set, never on `set-value` or a `data` edit.  Done that way it *improves*
    auditioning: Phase 0's scaler cache is the pattern -- a knob drag rebuilds
-   one closure instead of re-deciding the same branch chain 128 times a
-   block.
+   one closure instead of re-deciding the same branch chain 128 times a block.
  - **Phase 2** is a pure refactor of code that only runs on edits.  No effect on
    the audition path beyond making it testable without a worklet.
  - **Phase 3** must size and allocate the arena on shape change only -- the same

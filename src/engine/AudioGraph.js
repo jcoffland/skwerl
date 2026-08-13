@@ -1,44 +1,10 @@
 import ComponentGraph from './ComponentGraph.js'
 import AudioComponent from './AudioComponent.js'
 import BufferEngine   from './BufferEngine.js'
-import VoicePool      from './VoicePool.js'
+import Arena          from './Arena.js'
+import CompoundMap, {faceOnly} from './CompoundMap.js'
 import Patch          from './Patch.js'
-import {elRefs, elRef} from './Compound.js'
-
-
-// A leaf's own data without the caches -- `_levels` alone is megabytes, and
-// this crosses to the UI on every echo.
-const ownData = data => {
-  if (!data) return undefined
-  const out = {}
-  for (const k in data) if (!k.startsWith('_')) out[k] = data[k]
-  return out
-}
-
-
-// A linked compound is a black box outside the worker: the UI gets its face,
-// at any depth.  Copies only what it has to -- the worker keeps the internals.
-const faceOnly = config => {
-  // `_owner` is the worker's own back-pointer to the enclosing compound; it has
-  // no meaning in the UI and would make the echoed config circular.
-  if (config.ref) {const {data, _owner, ...face} = config; return face}
-
-  const comps = config.data?.graph?.components
-  if (!comps) return config
-
-  let out = config
-  for (const [id, inner] of Object.entries(comps)) {
-    const face = faceOnly(inner)
-    if (face == inner) continue
-    if (out == config) {
-      const graph = {...config.data.graph, components: {...comps}}
-      out = {...config, data: {...config.data, graph}}
-    }
-    out.data.graph.components[id] = face
-  }
-
-  return out
-}
+import * as VoiceDomains from './VoiceDomains.js'
 
 
 class AudioGraph extends ComponentGraph {
@@ -62,8 +28,14 @@ class AudioGraph extends ComponentGraph {
     for (const comp of this.components?.values() ?? [])
       comp.unmapParameters(this.msgIdx)
 
+    // Every port buffer of the graph being built comes out of this, and the old
+    // graph's buffers go with it -- nothing outlives a reset that could still be
+    // holding a view.
+    this.ctx.arena  = this.ctx.arena ?? new Arena()
+    this.ctx.arena.reset()
+
     this.components = new Map()
-    this.compounds  = new Map()   // id -> {portMap} for name-scope resolution
+    this.compounds  = new CompoundMap()
     this.sinks      = []
     this.pools      = []
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
@@ -95,140 +67,20 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  // Build a compound's external-port -> internal-endpoint map from its `ui`
-  // entries that carry a `ref`.  `ref.id` is relative to the compound.  An
-  // input holds every target it feeds; an output has exactly one source.
-  _portMap(config) {
-    const pm = {in: {}, out: {}, state: {}}
-    for (const ui of config.ui || []) {
-      const refs = elRefs(ui)
-      if (!refs.length) continue
-      if (ui.input) pm.in[ui.input] = [...(pm.in[ui.input] || []), ...refs]
-      else if (ui.output) pm.out[ui.output] = refs[0]
-      else if (ui.state) pm.state[ui.state] = refs[0]
-    }
-    return pm
-  }
-
-
-  // Follow a compound INPUT port to every concrete leaf input it feeds, through
-  // nested compounds.  One face port may drive several inner inputs, so this is
-  // what connections and values fan out over.
-  resolveInputs(id, port) {
-    const c = this.compounds.get(id)
-    if (!c) return [{id, port}]
-
-    return (c.portMap.in[port] || [])
-      .flatMap(m => this.resolveInputs(id + '/' + m.id, m.port))
-  }
-
-
-  // The single endpoint a port resolves to -- an output, or an input's primary
-  // target, whose spec the face element takes.  Null if unmapped.
+  // Compound resolution lives in CompoundMap; these keep the names the rest of
+  // the engine and the UI-facing code already use.
+  resolveInputs(id, port)        {return this.compounds.resolveInputs(id, port)}
   resolveEndpoint(id, port, out) {
-    if (!out) return this.resolveInputs(id, port)[0] ?? null
-
-    const c = this.compounds.get(id)
-    if (!c) return {id, port}
-    const m = c.portMap.out[port]
-    return m ? this.resolveEndpoint(id + '/' + m.id, m.port, out) : null
+    return this.compounds.resolveEndpoint(id, port, out)
   }
-
-
-  // Follow a face ELEMENT name (not a connection endpoint) to the leaf it maps
-  // to.  This is the mapping the UI relies on: it addresses a compound and one
-  // of its named elements, and never a leaf.  A visualization has no direction,
-  // so all three maps are searched.
-  resolveElement(id, port) {
-    const c = this.compounds.get(id)
-    if (!c) return {id, port}
-    const m = c.portMap.state[port] ?? c.portMap.in[port]?.[0] ??
-      c.portMap.out[port]
-    return m ? this.resolveElement(id + '/' + m.id, m.port) : null
-  }
-
-
-  _prefixCon(id, con) {
-    return {...con, srcID: id + '/' + con.srcID, dstID: id + '/' + con.dstID}
-  }
-
-
-  // A compound has no DSP node.  Register its port map and expand its internal
-  // graph into path-keyed leaves (`cid/inner`), recursing for nesting.
-  _addCompound(id, config) {
-    const wasExpanding = this._expanding
-    this._expanding = true
-    this.compounds.set(id, {portMap: this._portMap(config)})
-    const g = config.data && config.data.graph
-    if (g) {
-      // No clone: onAddComponent normalizes each inner config in place, so the
-      // assigned _index values live in the compound's own data.graph and ride
-      // back to the UI in this compound's single enriched add-comp echo.
-      for (const [inner, cfg] of Object.entries(g.components || {}))
-        this.addComponent({id: id + '/' + inner, config: cfg})
-
-      // Own each child so compound-level flags (disabled) reach the leaves.
-      // A nested compound is itself a config, so the chain continues through it.
-      for (const [inner, cfg] of Object.entries(g.components || {})) {
-        const leaf = this.components.get(id + '/' + inner)
-        if (leaf) leaf.owner = config
-        // A nested compound has no leaf to hold the link, so it goes on the
-        // config itself -- non-enumerable, since that config rides the echo and
-        // a back-pointer to its own parent would hand the UI a cycle.
-        else Object.defineProperty(cfg, '_owner',
-          {value: config, configurable: true})
-      }
-
-      for (const con of g.connections || [])
-        this.addConnection(this._prefixCon(id, con))
-    }
-    this._expanding = wasExpanding
-    if (config.ref) this._hoistFace(id, config)
-    this._reanalyze()
-  }
-
-
-  // A linked (library-referenced) compound is a black box outside the worker:
-  // the UI holds its face alone.  Give each face element the resolved leaf's
-  // config -- spec, value and _index -- so its controls and visualizations work
-  // with no internals present.
-  _hoistFace(id, config) {
-    const leafConfig = (ref, out) => {
-      const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
-      const c = e && this.components.get(e.id)?.config
-      return c && (c.inputs?.[e.port] ?? c.outputs?.[e.port] ?? c.state?.[e.port])
-    }
-
-    for (const ui of config.ui || []) {
-      // A face element's spec comes from its primary target (see elRef)
-      const ref = elRef(ui)
-      if (!ref) continue
-
-      // A visualization element stands in for its leaf: the face carries the
-      // leaf's state spec and its data, so the UI can draw and edit the element
-      // without knowing what it maps to.
-      if (ui.state) {
-        const e = this.resolveElement(id + '/' + ref.id, ref.port)
-        const c = e && this.components.get(e.id)?.config
-        if (c) config.state[ui.state] =
-          {...(c.state?.[e.port] ?? {}), data: ownData(c.data) ?? {}}
-        continue
-      }
-
-      const cfg = leafConfig(ref, !!ui.output)
-      if (!cfg) continue
-
-      if (ui.input)       config.inputs[ui.input]   = cfg
-      else if (ui.output) config.outputs[ui.output] = cfg
-    }
-  }
+  resolveElement(id, port)       {return this.compounds.resolveElement(id, port)}
 
 
   onCommand(cmd, data) {
     if (cmd == 'begin-load') this._loading = true
     else if (cmd == 'end-load') {
       this._loading = false
-      this.analyzeDomains()
+      this._reanalyze()
     }
 
     // Nothing echoes to the UI during a rebuild: its graph is the one being
@@ -253,72 +105,59 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // Everything that changes the graph's shape comes through here.  Voice domains
+  // are part of that shape, and so is the execution plan -- which is dropped
+  // rather than rebuilt, so a multi-command edit costs one compile between them.
+  //
+  // Deliberately NOT reached by a value or a `data` edit: auditioning a
+  // wavetable is a stream of those, and it must not recompile anything.
   _reanalyze() {
-    if (!this._loading && !this._expanding && !this._suspendAnalyze)
-      this.analyzeDomains()
+    if (this._loading || this._expanding || this._suspendAnalyze) return
+    this.analyzeDomains()
+    this.bufEngine.invalidate()
   }
 
 
-  // Assign each component a voice pool.  Everything defaults to the global
-  // (MIDI) pool; components reachable from a poly source get that source's
-  // own pool.  Overlapping taint regions are fused into one pool.
   analyzeDomains() {
-    const comps = this.components
-    for (const comp of comps.values()) comp.pool = this.ctx.pool
+    this.pools = VoiceDomains.analyze(
+      this.components, this.graph.connections, this.compounds, this.ctx)
+  }
 
-    const sources = [...comps.values()].filter(c => c.config.polySource)
-    this.pools = []
-    if (!sources.length) return
 
-    // Union-find over sources
-    const parent = sources.map((_, i) => i)
-    const find   = i => parent[i] == i ? i : (parent[i] = find(parent[i]))
-    const union  = (a, b) => {parent[find(a)] = find(b)}
+  // A compound has no DSP node.  Register its port map and expand its internal
+  // graph into path-keyed leaves (`cid/inner`), recursing for nesting.
+  _addCompound(id, config) {
+    const wasExpanding = this._expanding
+    this._expanding = true
+    this.compounds.set(id, config)
+    const g = config.data && config.data.graph
 
-    // Downstream adjacency (resolve compound ports to leaf endpoints)
-    const out = new Map()
-    for (const con of this.graph.connections) {
-      const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
-      if (!s || !comps.has(s.id)) continue
+    if (g) {
+      // No clone: onAddComponent normalizes each inner config in place, so the
+      // assigned _index values live in the compound's own data.graph and ride
+      // back to the UI in this compound's single enriched add-comp echo.
+      for (const [inner, cfg] of Object.entries(g.components || {}))
+        this.addComponent({id: id + '/' + inner, config: cfg})
 
-      for (const d of this.resolveInputs(con.dstID, con.dstPort)) {
-        if (!comps.has(d.id)) continue
-        if (!out.has(s.id)) out.set(s.id, [])
-        out.get(s.id).push(d.id)
+      // Own each child so compound-level flags (disabled) reach the leaves.
+      // A nested compound is itself a config, so the chain continues through it.
+      for (const [inner, cfg] of Object.entries(g.components || {})) {
+        const leaf = this.components.get(id + '/' + inner)
+        if (leaf) leaf.owner = config
+        // A nested compound has no leaf to hold the link, so it goes on the
+        // config itself -- non-enumerable, since that config rides the echo and
+        // a back-pointer to its own parent would hand the UI a cycle.
+        else Object.defineProperty(cfg, '_owner',
+          {value: config, configurable: true})
       }
+
+      for (const con of g.connections || [])
+        this.addConnection(this.compounds.prefixCon(id, con))
     }
 
-    // Forward-taint from each source, merging domains on overlap
-    const owner = new Map()
-    for (let si = 0; si < sources.length; si++) {
-      const stack = [sources[si].id]
-      while (stack.length) {
-        const id   = stack.pop()
-        const prev = owner.get(id)
-        if (prev != undefined) {
-          if (find(prev) != find(si)) union(prev, si)
-          continue
-        }
-        owner.set(id, si)
-        // A collapse node (Voice Sum) is a taint sink: it reads the poly
-        // domain but its output is mono, so don't propagate downstream.
-        if (!comps.get(id).config.collapse)
-          for (const dst of out.get(id) || []) stack.push(dst)
-      }
-    }
-
-    // One pool per merged domain
-    const byRoot = new Map()
-    for (const [id, si] of owner) {
-      const root = find(si)
-      let pool   = byRoot.get(root)
-      if (!pool) {
-        pool = new VoicePool(this.ctx, {keep: true})
-        byRoot.set(root, pool)
-        this.pools.push(pool)
-      }
-      comps.get(id).pool = pool
-    }
+    this._expanding = wasExpanding
+    if (config.ref) this.compounds.hoistFace(id, config, this.components)
+    this._reanalyze()
   }
 
 
@@ -402,8 +241,13 @@ class AudioGraph extends ComponentGraph {
 
 
   // A compound has no DSP node: a face port is an alias for an inner leaf, so
-  // a value set on it lands there (see _hoistFace).
+  // a value set on it lands there (see CompoundMap.hoistFace).
   onSetValue(id, port, key, end, start) {
+    // Disabling a component is a value in name only: it decides what the plan
+    // reaches and what each step does, so the plan has to be rebuilt.  Toggling
+    // it is a deliberate click, not a drag, so the compile is not in anyone's way.
+    if (key == 'disabled') this.bufEngine.invalidate()
+
     if (this.compounds.has(id)) {
       // Portless: a compound-level flag, already applied to its config by
       // ComponentGraph -- its leaves read it through their owner chain.
@@ -431,8 +275,7 @@ class AudioGraph extends ComponentGraph {
       // its port map so boundary resolution sees new/removed external ports.
       const before = this.compounds.get(id).portMap
       Patch.apply(this.graph.components[id], patch)
-      const after = this._portMap(this.graph.components[id])
-      this.compounds.set(id, {portMap: after})
+      const after = this.compounds.set(id, this.graph.components[id])
       this._rewire(id, before, after)
       return this._reanalyze()
     }
@@ -442,25 +285,15 @@ class AudioGraph extends ComponentGraph {
 
   // A face edit can re-point an external input at other leaves -- gaining or
   // giving up a target.  Resolution alone doesn't move a connection that has
-  // already been made, so anything wired to a changed port lets go of the
-  // leaves it fed and connects to the ones it feeds now.  Nested maps are
-  // untouched by the edit, so the old refs still resolve through them.
+  // already been made, so anything wired to a changed port lets go of the leaves
+  // it fed and connects to the ones it feeds now.
   _rewire(id, before, after) {
-    const leaves = refs => (refs || [])
-      .flatMap(r => this.resolveInputs(id + '/' + r.id, r.port))
-    const same = (a, b) =>
-      a.map(e => `${e.id}.${e.port}`).sort().join() ==
-      b.map(e => `${e.id}.${e.port}`).sort().join()
-
-    for (const name of new Set([...Object.keys(before.in), ...Object.keys(after.in)])) {
-      if (same(leaves(before.in[name]), leaves(after.in[name]))) continue
-
+    for (const {name, was} of this.compounds.changedInputs(id, before, after)) {
       const cons = this.graph.connections.filter(
         c => c.dstID == id && c.dstPort == name)
       if (!cons.length) continue      // an unwired port has nothing to move
 
-      for (const e of leaves(before.in[name]))
-        this.components.get(e.id)?.disconnect(e.port)
+      for (const e of was) this.components.get(e.id)?.disconnect(e.port)
       for (const con of cons) this.onAddConnection(con)
     }
   }

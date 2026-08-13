@@ -1,10 +1,6 @@
 import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
-
-
-// The scale names that mean "linear".  `lin` is what the face editor stores
-// (see its SCALES), components declare `linear`.
-const LINEAR = new Set(['linear', 'lin'])
+import {curve, posOf, isLinear} from './portCurve.js'
 
 
 // An unrecognized scale silently maps linearly, which sounds plausible and is
@@ -23,24 +19,181 @@ export default class BufferEngine {
     this.voices = ctx.voices
     this.log    = new LogScaler
     this.lin    = new LinearScaler
+    this.plan   = null    // built on demand; see invalidate()
   }
 
 
-  // startNodes: iterable of component objects to begin DFS from
-  // components: Map<id, comp>
-  process(startNodes, components, ctx) {
-    const visited   = new Set()
+  // The graph's shape changed, so the plan no longer describes it.  Deferred
+  // rather than rebuilt here: one edit is often several commands (deleting a
+  // component takes its connections with it), and this way they cost one
+  // compile between them, on the block that needs it.
+  invalidate() {this.plan = null}
+
+
+  // Lower the graph to a flat, ordered list of steps.  Everything that follows
+  // from the shape alone -- the order, which buffer feeds which port, the
+  // transfer each connection needs -- is settled here once, instead of being
+  // re-derived 375 times a second.  A knob move or a data edit changes none of
+  // it, so neither invalidates the plan.
+  compile(sinks, components, ctx) {
     this.components = components
+    const visited   = new Set()
+    const steps     = []
+
+    // Put every aliased input back before deciding again: the previous plan may
+    // have pointed one at an upstream output, and this one may not.
+    for (const comp of components.values()) Object.assign(comp.inputs, comp.owned)
 
     const visit = comp => {
-      if (visited.has(comp.id)) return
+      if (!comp || visited.has(comp.id)) return
       visited.add(comp.id)
       comp.visitDeps(dep => visit(components.get(dep)))
-      this._comp(comp, ctx)
+      steps.push(this._step(comp, ctx))
     }
 
-    for (const comp of startNodes)
+    for (const comp of sinks)
       if (!comp.disabled) visit(comp)
+
+    return this.plan = steps
+  }
+
+
+  // sinks/components are passed rather than held, so an array replaced upstream
+  // (onDelComponent rebuilds `sinks`) can never leave a stale reference here.
+  process(sinks, components, ctx) {
+    const plan = this.plan ?? this.compile(sinks, components, ctx)
+    for (let i = 0; i < plan.length; i++) plan[i](ctx)
+  }
+
+
+  // One component's work with its ports already resolved.  The closure holds no
+  // decision that the graph could have made for it.
+  _step(comp, ctx) {
+    const ins      = comp.inputs
+    const outs     = comp.outputs
+    const cfg      = comp.config
+    const pool     = comp.pool || ctx.pool
+    const disabled = comp.disabled
+    const xfers    = []
+
+    // A disabled component's outputs hold their own port values -- except where
+    // an input bypasses into one, which the transfers below overwrite.
+    const fills = disabled
+      ? Object.keys(outs).map(p => [outs[p], cfg.outputs[p]]) : []
+
+    for (const port of Object.keys(ins)) {
+      let dst    = ins[port]
+      let dstCfg = cfg.inputs[port]
+
+      if (disabled) {
+        if (!dstCfg.bypass) continue
+        dst    = outs[dstCfg.bypass]
+        dstCfg = cfg.outputs[dstCfg.bypass]
+      }
+
+      const xfer = this._transfer(comp, port, dst, dstCfg, pool, !disabled)
+      if (xfer) xfers.push(xfer)
+    }
+
+    return ctx => {
+      // Scope processing to this component's voice domain
+      this.voices   = pool.voices
+      ctx.voices    = pool.voices
+      ctx.voicesOut = pool.voicesOut
+      ctx.lastVoice = pool.lastVoice
+      ctx.nVoices   = pool.nVoices
+
+      for (let i = 0; i < fills.length; i++)
+        this._fill(fills[i][0], fills[i][1])
+
+      for (let i = 0; i < xfers.length; i++) xfers[i]()
+
+      if (!disabled) comp.process(ins, outs, ctx)
+      pool.lastVoice = ctx.lastVoice
+
+      if (ctx.debug) this._check(comp, disabled)
+    }
+  }
+
+
+  // What one input port does each block.  Null when there is nothing left to do
+  // once the shape is known.
+  _transfer(comp, port, dst, dstCfg, pool, canAlias) {
+    const ins = comp.inputs
+    const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
+
+    const srcType = srcCfg?.type
+    const srcComp = con && this.components.get(con.srcID)
+    const srcMono = !!(srcComp && srcComp.pool !== pool)
+
+    // A pulse is cleared the block after it arrives, whatever the port does
+    const pulse = () => {
+      if (dstCfg._pulse) {
+        dstCfg._pulse = false
+        dstCfg.value  = 0
+      }
+    }
+
+    // An enum is not a buffer: it is resolved into ins[port] as a plain value
+    if (dstCfg.type == 'enum') {
+      const tmp = {connected: con != null}
+
+      return () => {
+        this._acc(tmp, dstCfg, src, srcType, srcMono)
+        ins[port] = tmp.value
+        pulse()
+      }
+    }
+
+    // Whether a port is wired is a fact about the graph, not about this block
+    dst.connected = con != null
+
+    // Same shape, one voice domain, no curve to apply: the destination can
+    // simply BE the source's buffer.  No component writes to an input (checked
+    // across src/audio), so there is nothing a copy would protect.
+    //
+    // Not when disabled: there the target is the bypass OUTPUT, which downstream
+    // components already hold by reference, so it has to be written into.
+    if (canAlias && src && !srcMono &&
+        srcType == 'audio' && dstCfg.type == 'audio') {
+      ins[port]     = src
+      src.connected = true
+      return pulse
+    }
+
+    // Which accumulate this port needs follows from the two port types, so pick
+    // it here rather than dispatching on type strings every block.
+    if (!src) return () => {this._fill(dst, dstCfg); pulse()}
+
+    if (dstCfg.type == 'audio')
+      return () => {this._accAudio(dst, src, srcType, srcMono); pulse()}
+
+    if (dstCfg.type == 'signal')
+      return () => {
+        this._accSignal(dst, src, srcType, dstCfg, srcMono)
+        pulse()
+      }
+
+    return () => {
+      this._accScalar(dst, src, srcType, dstCfg, srcMono)
+      pulse()
+    }
+  }
+
+
+  // Debug only, and off by default.  Checks every port rather than interleaving
+  // with the transfers, so a bad input reports after all of them rather than at
+  // the first -- the same faults, in a different order.
+  _check(comp, disabled) {
+    for (const port in comp.inputs)
+      this._checkBuffer(comp.id, port, 'input', comp.config.inputs[port],
+        comp.inputs[port])
+
+    if (disabled) return
+
+    for (const port in comp.outputs)
+      this._checkBuffer(comp.id, port, 'output', comp.config.outputs[port],
+        comp.outputs[port])
   }
 
 
@@ -77,64 +230,6 @@ export default class BufferEngine {
       console.debug(id, port, {cfg, buf})
       throw TypeError(`Bad ${type} buffer`)
     }
-  }
-
-
-  _comp(comp, ctx) {
-    const ins  = comp.inputs
-    const outs = comp.outputs
-
-    // Scope processing to this component's voice domain
-    const pool    = comp.pool || ctx.pool
-    this.voices   = pool.voices
-    ctx.voices    = pool.voices
-    ctx.voicesOut = pool.voicesOut
-    ctx.lastVoice = pool.lastVoice
-    ctx.nVoices   = pool.nVoices
-
-    if (comp.disabled)
-      for (let [port, buf] of Object.entries(outs)) {
-        const cfg = comp.config.outputs[port]
-        this._fill(buf, cfg)
-      }
-
-    for (let [port, dst] of Object.entries(ins)) {
-      let dstCfg = comp.config.inputs[port]
-      const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
-
-      if (comp.disabled) {
-        if (!dstCfg.bypass) continue
-        dst    = comp.outputs[dstCfg.bypass]
-        dstCfg = comp.config.outputs[dstCfg.bypass]
-      }
-
-      if (dstCfg.type == 'enum') dst = {}
-
-      const srcComp = con && this.components.get(con.srcID)
-      const srcMono = srcComp && srcComp.pool !== pool
-
-      dst.connected = con != null
-      this._acc(dst, dstCfg, src, srcCfg?.type, srcMono)
-
-      if (dstCfg.type == 'enum') ins[port] = dst.value
-
-      if (dstCfg._pulse) {
-        dstCfg._pulse = false
-        dstCfg.value  = 0
-      }
-
-      if (ctx.debug)
-        this._checkBuffer(comp.id, port, 'input', dstCfg, ins[port])
-    }
-
-    if (!comp.disabled) comp.process(ins, outs, ctx)
-    pool.lastVoice = ctx.lastVoice
-
-    if (ctx.debug)
-      for (const [port, buf] of Object.entries(outs)) {
-        const cfg = comp.config.outputs[port]
-        this._checkBuffer(comp.id, port, 'output', cfg, buf)
-      }
   }
 
 
@@ -244,35 +339,30 @@ export default class BufferEngine {
       return x => v
     }
 
-    // `log` and `ratio` are one geometric curve differing only by an offset of
-    // 1, which `log` carries so that a min of 0 still leaves a ratio to work
-    // with.  A `ratio` port whose min gives no ratio takes the shifted form
-    // too: it disagrees with the control there, but a control that cannot map
-    // its own range is the bug to fix, and this at least stays finite.
-    if (cfg.scale == 'log' || cfg.scale == 'ratio') {
-      const log = this.log
-      const off = cfg.scale == 'log' || cfg.min <= 0 ? 1 : 0
-      const min = cfg.min + off
-      const max = cfg.max + off
-      const oct = Math.log2(max / min)
-
-      // Backstop: a shifted min of 0 still gives an infinite span
-      if (0 < oct && isFinite(oct)) {
-        const val = Math.log2((cfg.value + off) / min) / oct
-
-        return x =>
-          log.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max, oct) - off
-      }
-
-    } else if (cfg.scale != undefined && !LINEAR.has(cfg.scale))
+    if (!isLinear(cfg.scale) && cfg.scale != 'log' && cfg.scale != 'ratio')
       warnScale(cfg.scale)
 
-    const lin = this.lin
-    const min = cfg.min
-    const max = cfg.max
-    const val = (cfg.value - min) / (max - min)
+    // The curve comes from portCurve, the same place the control gets it, so a
+    // knob cannot promise one mapping while this applies another.  `pos` is
+    // deliberately not clamped: LogScaler clamps `pos + signal * mod` itself, so
+    // a value outside its range can still be modulated back into it.
+    const c   = curve(cfg)
+    const pos = posOf(c, cfg.value)
+    const min = c.min
+    const max = c.max
 
-    return x => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max)
+    if (c.geo) {
+      const log = this.log
+      const off = c.off
+      const oct = c.oct
+
+      return x =>
+        log.scale(x < -1 ? -1 : (1 < x ? 1 : x), pos, mod, min, max, oct) - off
+    }
+
+    const lin = this.lin
+
+    return x => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), pos, mod, min, max)
   }
 
 

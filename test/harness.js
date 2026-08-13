@@ -1,0 +1,196 @@
+// Runs the real AudioGraph outside the browser, so a change to the engine can
+// be checked against recorded output instead of by ear.  Everything the worklet
+// scope provides -- sampleRate, the FFT module, the transport counters -- is
+// supplied here; the engine code itself is the code that ships.
+//
+// Regenerate test/.work first (test/build.sh); see test/run.js for the suite.
+import {readFileSync} from 'fs'
+import {fileURLToPath} from 'url'
+import {dirname, join} from 'path'
+
+const here  = dirname(fileURLToPath(import.meta.url))
+export const WORK = join(here, '.work')
+
+const BLOCK = 128
+const CHS   = 2
+
+// The worklet globals the engine reads directly
+export async function installGlobals(rate = 48000) {
+  globalThis.sampleRate  = rate
+  globalThis.currentTime  = 0
+  globalThis.currentFrame = 0
+
+  // FFT.attach() wants a compiled module; several components build one eagerly
+  const FFT  = (await import(join(WORK, 'algo/FFT.js'))).default
+  const wasm = readFileSync(join(WORK, 'algo/pffft.wasm'))
+  FFT.attach(await WebAssembly.compile(wasm))
+}
+
+
+// A context matching what AudioProcessor assembles, minus the message plumbing
+export function makeCtx(rate = 48000, nVoices = 4) {
+  return {
+    debug:     false,
+    nVoices,
+    rate,
+    invRate:   1 / rate,
+    sigTop:    4,
+    sigBottom: 4,
+    midiCH:    0,
+    seed:      0.5,
+    seedState: 12345,
+    nextSeed:  function () {
+      return this.seedState = (this.seedState * 1664525 + 1013904223) >>> 0
+    },
+    bps:       new Float32Array(BLOCK),
+    bpm:       new Float32Array(BLOCK),
+    bpmOut:    new Float32Array(BLOCK),
+    phase:     new Float32Array(BLOCK),
+    beat:      0,
+    grooveOut: new Float32Array(BLOCK),
+    groove:    new Float32Array(BLOCK),
+    update:    () => {},
+  }
+}
+
+
+// Stands in for MsgIndexMap without the ring buffer
+export class FakeMsgIdx {
+  constructor() {this.next = 1; this.map = new Map()}
+  add(key, cb) {const i = this.next++; this.map.set(i, cb ?? null); return i}
+  get(i)       {return this.map.get(i)}
+  del(i)       {this.map.delete(i)}
+  reset()      {this.next = 1; this.map.clear()}
+}
+
+
+// A config from the UI always arrives complete, having been through
+// AudioComponent.getConfig; one written by hand here has not, so fill in the
+// containers the engine reads unguarded.  Recurses into compound internals.
+function normalize(graph) {
+  for (const config of Object.values(graph.components ?? {})) {
+    config.inputs  ??= {}
+    config.outputs ??= {}
+    config.state   ??= {}
+    if (config.data?.graph) normalize(config.data.graph)
+  }
+  return graph
+}
+
+
+// One engine instance: graph, voice pool, transport.  `run()` returns the
+// summed stereo output, which is what any change has to leave alone.
+export class Engine {
+  constructor({rate = 48000, nVoices = 4, bpm = 120} = {}) {
+    this.rate = rate
+    this.ctx  = makeCtx(rate, nVoices)
+    this.ctx.bpmOut.fill(bpm)
+    this.phase = 0
+    this.beat  = 0
+  }
+
+
+  async load(graph) {
+    const {default: AudioGraph}   = await import(join(WORK, 'engine/AudioGraph.js'))
+    const {default: VoiceManager} = await import(join(WORK, 'engine/VoiceManager.js'))
+
+    this.voiceMan = new VoiceManager(this.ctx)
+    this.msgIdx   = new FakeMsgIdx()
+    this.graph    = new AudioGraph(this.msgIdx, this.ctx)
+    this.graph.command('load', normalize(graph))
+    return this
+  }
+
+
+  noteOn(note, vel = 0.8)  {this.voiceMan.pool.noteOn(note, vel)}
+  noteOff(note)            {this.voiceMan.pool.noteOff(note)}
+  setValue(id, port, value) {
+    this.graph.command('set-value', {id, port, key: 'value', end: value})
+  }
+  edit(id, patch, port) {this.graph.onEdit({id, port, patch})}
+
+
+  // Advance one block, exactly as AudioProcessor.process does
+  block() {
+    const ctx     = this.ctx
+    const outputs = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
+
+    ctx.inputs  = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
+    ctx.outputs = outputs
+    ctx.frame   = globalThis.currentFrame
+    ctx.time    = globalThis.currentTime
+    ctx.beat    = this.beat
+
+    const inv60SR = 1 / (60 * this.rate)
+    for (let i = 0; i < BLOCK; i++) {
+      const bpm  = Math.min(Math.max(ctx.bpmOut[i], 20), 999)
+      ctx.bpm[i] = bpm
+      ctx.bps[i] = bpm * inv60SR
+      this.phase += ctx.bps[i]
+      if (1 <= this.phase) this.phase -= 1
+      ctx.phase[i] = this.phase
+      this.beat   += ctx.bps[i]
+      let p = (this.phase + ctx.grooveOut[i]) % 1
+      if (p < 0) p += 1
+      ctx.groove[i] = p
+    }
+
+    this.voiceMan.process(ctx)
+    this.graph.process(ctx)
+
+    globalThis.currentFrame += BLOCK
+    globalThis.currentTime  += BLOCK / this.rate
+
+    return outputs[0]
+  }
+
+
+  // `events` maps a block index to a callback, for notes and knob moves
+  run(blocks, events = {}) {
+    const out = [new Float32Array(blocks * BLOCK), new Float32Array(blocks * BLOCK)]
+
+    for (let b = 0; b < blocks; b++) {
+      events[b]?.(this)
+      const blk = this.block()
+      for (let ch = 0; ch < CHS; ch++) out[ch].set(blk[ch], b * BLOCK)
+    }
+
+    return out
+  }
+}
+
+
+// Summary of a run, so a regression shows up as a number rather than a diff of
+// 25k samples.  Peak and RMS catch level changes; the checksum catches anything.
+export function summarize(out) {
+  const stats = out.map(ch => {
+    let peak = 0, sum = 0, nan = 0
+    for (const v of ch) {
+      if (!isFinite(v)) {nan++; continue}
+      const a = Math.abs(v)
+      if (peak < a) peak = a
+      sum += v * v
+    }
+    return {peak, rms: Math.sqrt(sum / ch.length), nan}
+  })
+
+  // Order-sensitive checksum over the quantized signal
+  let sum = 0
+  for (const ch of out)
+    for (let i = 0; i < ch.length; i++)
+      sum = (sum * 31 + Math.round(ch[i] * 1e6)) | 0
+
+  return {peak: stats.map(s => s.peak), rms: stats.map(s => s.rms),
+    nan: stats.reduce((a, s) => a + s.nan, 0), sum}
+}
+
+
+export function compare(a, b) {
+  let max = 0, at = -1
+  for (let ch = 0; ch < a.length; ch++)
+    for (let i = 0; i < a[ch].length; i++) {
+      const d = Math.abs(a[ch][i] - b[ch][i])
+      if (max < d) {max = d; at = i}
+    }
+  return {max, at}
+}

@@ -1,0 +1,324 @@
+// Graphs for the regression suite.  Between them they have to reach every path
+// the engine has: each port type, a modulated port on each curve, a compound, a
+// nested compound, a poly voice domain, a collapse node, a disabled component
+// with and without a bypass, and an unwired input falling back to its value.
+//
+// No media: a sample or a wavetable would need MediaResolve and the main thread.
+
+const con = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
+
+
+// Straight mono chain: osc -> filter -> out.  The baseline.
+export const basic = () => ({
+  components: {
+    hz:  {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 220}}},
+    ph:  {type: 'PhaseGen', x: 2, y: 0},
+    ws:  {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'saw'}}},
+    flt: {type: 'FilterSVF', x: 8, y: 0,
+      inputs: {freq: {value: 2000}, res: {value: 1.5}}},
+    out: {type: 'AudioOut', x: 12, y: 0},
+  },
+  connections: [
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'flt', 'audio'),
+    con('flt', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// Every modulation curve driven by a real LFO, so the port scaler runs its
+// per-sample path on log, ratio and linear at once.
+export const modulated = () => ({
+  components: {
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 0, inputs: {freq: {value: 3}}},
+    lfoP: {type: 'PhaseGen', x: 2, y: 0},
+    lfo:  {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'sine'}}},
+    hz:   {type: 'FreqKnob', x: 0, y: 4, inputs: {freq: {value: 165}}},
+    ph:   {type: 'PhaseGen', x: 2, y: 4},
+    ws:   {type: 'Waveshaper', x: 4, y: 4, inputs: {mode: {value: 'square'}}},
+    // freq is scale:'log', res is scale:'log', both with a mod depth dialled in
+    flt:  {type: 'FilterSVF', x: 8, y: 4, inputs: {
+      freq: {value: 1200, mod: 0.6},
+      res:  {value: 1.2,  mod: -0.35},
+      gain: {value: 3,    mod: 0.25},     // linear
+    }},
+    // rate is scale:'ratio' -- the curve that used to be applied linearly
+    sync: {type: 'SyncPhase', x: 0, y: 8, inputs: {rate: {value: 1, mod: 0.5}}},
+    crv:  {type: 'Curve', x: 4, y: 8, inputs: {rate: {value: 1, mod: -0.4}}},
+    mix:  {type: 'Mixer', x: 12, y: 4},
+    out:  {type: 'AudioOut', x: 16, y: 4},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'flt', 'audio'),
+    con('lfo', 'signal', 'flt', 'freq'),
+    con('lfo', 'signal', 'flt', 'res'),
+    con('lfo', 'signal', 'flt', 'gain'),
+    con('lfo', 'signal', 'sync', 'rate'),
+    con('lfo', 'signal', 'crv', 'rate'),
+    con('flt', 'audio', 'mix', 'audio1'),
+    con('mix', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// Polyphonic: MIDI voices through an envelope, collapsed to mono, then a shared
+// effect tail.  Exercises voice domains, the collapse node and cross-pool reads.
+export const poly = () => ({
+  components: {
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+    env:  {type: 'ADSREnvelope', x: 12, y: 0,
+      inputs: {attack: {value: 0.01}, decay: {value: 0.1},
+        sustain: {value: 0.6}, release: {value: 0.2}}},
+    flt:  {type: 'FilterSVF', x: 16, y: 0, inputs: {freq: {value: 3000}}},
+    vsum: {type: 'VoiceSum', x: 20, y: 0},
+    dly:  {type: 'Delay', x: 24, y: 0},
+    out:  {type: 'AudioOut', x: 28, y: 0},
+  },
+  connections: [
+    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'gate', 'env', 'gate'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'env', 'audio'),
+    con('env', 'audio', 'flt', 'audio'),
+    con('flt', 'audio', 'vsum', 'audio'),
+    con('vsum', 'audio', 'dly', 'audio'),
+    con('dly', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// A compound wrapping osc internals, plus a nested compound inside it, so the
+// path-keyed leaf expansion and face-port resolution both run.
+export const compound = () => ({
+  components: {
+    comp: {
+      type: 'compound', name: 'Osc', cat: 'utility', x: 0, y: 0,
+      width: 3, height: 2,
+      inputs:  {freq: {type: 'signal', min: 20, max: 20000, scale: 'log',
+        default: 440, value: 440}},
+      outputs: {signal: {type: 'audio'}},
+      ui: [
+        {ui: 'port', input:  'freq',   ref: {id: 'ph', port: 'freq'}},
+        {ui: 'port', output: 'signal', ref: {id: 'inner', port: 'signal'}},
+      ],
+      data: {
+        graph: {
+          components: {
+            ph: {type: 'PhaseGen', x: 0, y: 0},
+            inner: {
+              type: 'compound', name: 'Shape', cat: 'utility', x: 4, y: 0,
+              width: 2, height: 2,
+              inputs:  {phase: {type: 'audio'}},
+              outputs: {signal: {type: 'audio'}},
+              ui: [
+                {ui: 'port', input:  'phase',  ref: {id: 'ws', port: 'phase'}},
+                {ui: 'port', output: 'signal', ref: {id: 'ws', port: 'signal'}},
+              ],
+              data: {graph: {
+                components: {ws: {type: 'Waveshaper', x: 0, y: 0,
+                  inputs: {mode: {value: 'triangle'}}}},
+                connections: [],
+              }},
+            },
+          },
+          connections: [con('ph', 'phase', 'inner', 'phase')],
+        },
+      },
+    },
+    flt: {type: 'Filter', x: 8, y: 0},
+    out: {type: 'AudioOut', x: 12, y: 0},
+  },
+  connections: [
+    con('comp', 'signal', 'flt', 'audio'),
+    con('flt', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// Disabled components, both kinds: `flt` has a bypass so audio passes straight
+// through, `nz` has none so its output fills with the port's value.  Mixed with
+// a live branch, so the result is audible and sensitive to either path.
+export const disabled = () => ({
+  components: {
+    hz:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 180}}},
+    ph:   {type: 'PhaseGen', x: 2, y: 0},
+    ws:   {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'saw'}}},
+    flt:  {type: 'FilterSVF', x: 8, y: 0, disabled: true},   // bypass: 'audio'
+    shp:  {type: 'Shaper', x: 12, y: 0, inputs: {mix: {value: 0.8}}},
+    nz:   {type: 'Noise', x: 8, y: 8, disabled: true},       // no bypass
+    mix:  {type: 'Mixer', x: 16, y: 4},
+    out:  {type: 'AudioOut', x: 20, y: 4},
+  },
+  connections: [
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'flt', 'audio'),
+    con('flt', 'audio', 'shp', 'audio'),
+    con('shp', 'audio', 'mix', 'audio0'),
+    con('nz', 'audio', 'mix', 'audio1'),
+    con('mix', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// Cross-type port conversions, which is where _acc earns its keep:
+// audio->audio, audio->signal, signal->audio and signal->scalar.
+//
+// Not covered, because it cannot happen: an enum input.  allocBuf returns
+// nothing for an enum and AudioComponent.connect refuses a port with no buffer,
+// so an enum can never be wired -- which makes _accEnum's scalar/signal/audio
+// branches dead code.  No project or library in the repo has such a connection.
+export const ports = () => ({
+  components: {
+    k:    {type: 'Constant', x: 0, y: 0, inputs: {value: {value: 0.7}}},
+    hz:   {type: 'FreqKnob', x: 0, y: 2, inputs: {freq: {value: 240}}},
+    ph:   {type: 'PhaseGen', x: 2, y: 4},
+    ws:   {type: 'Waveshaper', x: 4, y: 4, inputs: {mode: {value: 'square'}}},
+    nz:   {type: 'Noise', x: 0, y: 8},
+    math: {type: 'Math', x: 4, y: 8, inputs: {y: {value: 0.5}}},
+    rat:  {type: 'Ratio', x: 8, y: 8},
+    mix:  {type: 'Mixer', x: 12, y: 4},
+    out:  {type: 'AudioOut', x: 16, y: 4},
+  },
+  connections: [
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('k', 'value', 'ws', 'pw'),            // scalar -> scalar
+    con('ws', 'signal', 'mix', 'audio0'),     // audio -> audio
+    con('nz', 'audio', 'math', 'x'),          // audio -> signal
+    con('math', 'signal', 'rat', 'signal'),   // signal -> signal
+    con('math', 'signal', 'rat', 'numer'),    // signal -> scalar
+    con('rat', 'signal', 'mix', 'audio1'),    // signal -> audio
+    con('mix', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// A compound whose face is edited while it runs: re-pointing an external port
+// at a different inner leaf has to move the connection already made to it, which
+// is the one thing face resolution cannot do by itself (see _rewire).
+export const faceEdit = () => ({
+  components: {
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 8, inputs: {freq: {value: 5}}},
+    lfoP: {type: 'PhaseGen', x: 2, y: 8},
+    lfo:  {type: 'Waveshaper', x: 4, y: 8, inputs: {mode: {value: 'sine'}}},
+    comp: {
+      type: 'compound', name: 'Two', cat: 'utility', x: 0, y: 0,
+      width: 4, height: 2,
+      inputs:  {drive: {type: 'signal', min: 0, max: 1, default: 0.5,
+        value: 0.5}},
+      outputs: {signal: {type: 'audio'}},
+      ui: [
+        // `drive` starts on wsA's pw; the edit re-points it at wsB's pw
+        {ui: 'port', input:  'drive',  ref: {id: 'wsA', port: 'pw'}},
+        {ui: 'port', output: 'signal', ref: {id: 'mix', port: 'audio'}},
+      ],
+      data: {
+        graph: {
+          // The two shapers must NOT be interchangeable, or swapping which one
+          // is modulated would leave the mix identical and prove nothing.
+          components: {
+            hzA: {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 220}}},
+            hzB: {type: 'FreqKnob', x: 0, y: 4, inputs: {freq: {value: 331}}},
+            phA: {type: 'PhaseGen', x: 2, y: 0},
+            phB: {type: 'PhaseGen', x: 2, y: 4},
+            wsA: {type: 'Waveshaper', x: 4, y: 0,
+              inputs: {mode: {value: 'square'}, pw: {value: 0.5, mod: 0.4}}},
+            wsB: {type: 'Waveshaper', x: 4, y: 4,
+              inputs: {mode: {value: 'square'}, pw: {value: 0.5, mod: 0.4}}},
+            mix: {type: 'Mixer', x: 8, y: 0},
+          },
+          connections: [
+            {srcID: 'hzA', srcPort: 'freq', dstID: 'phA', dstPort: 'freq'},
+            {srcID: 'hzB', srcPort: 'freq', dstID: 'phB', dstPort: 'freq'},
+            {srcID: 'phA', srcPort: 'phase', dstID: 'wsA', dstPort: 'phase'},
+            {srcID: 'phB', srcPort: 'phase', dstID: 'wsB', dstPort: 'phase'},
+            {srcID: 'wsA', srcPort: 'signal', dstID: 'mix', dstPort: 'audio0'},
+            {srcID: 'wsB', srcPort: 'signal', dstID: 'mix', dstPort: 'audio1'},
+          ],
+        },
+      },
+    },
+    out: {type: 'AudioOut', x: 12, y: 0},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('lfo', 'signal', 'comp', 'drive'),
+    con('comp', 'signal', 'out', 'audio'),
+  ],
+})
+
+
+// Big enough to spill past the arena's first chunk, and built up *while it is
+// running* rather than loaded at once.  A chunk boundary must be invisible: the
+// views handed out before it have to keep working, so the audio from the
+// components added first must not change when a later one forces a new chunk.
+export const bigGraph = () => {
+  const g = {components: {}, connections: []}
+  const add = (id, cfg) => g.components[id] =
+    {inputs: {}, outputs: {}, state: {}, x: 0, y: 0, ...cfg}
+
+  add('mix', {type: 'Mixer'})
+  add('out', {type: 'AudioOut'})
+  g.connections.push(con('mix', 'audio', 'out', 'audio'))
+
+  // four voices' worth of chain, the rest added live by the script below
+  for (let i = 0; i < 4; i++) {
+    add(`hz${i}`, {type: 'FreqKnob', inputs: {freq: {value: 110 + i * 55}}})
+    add(`ph${i}`, {type: 'PhaseGen'})
+    add(`ws${i}`, {type: 'Waveshaper', inputs: {mode: {value: 'saw'}}})
+    g.connections.push(
+      con(`hz${i}`, 'freq', `ph${i}`, 'freq'),
+      con(`ph${i}`, 'phase', `ws${i}`, 'phase'),
+      con(`ws${i}`, 'signal', 'mix', `audio${i}`))
+  }
+
+  return g
+}
+
+
+// Components added one at a time while the graph plays, enough of them to cross
+// the arena's 1 MB chunk (~44 components) several times over.
+export const GROW_SCRIPT = (() => {
+  const script = {}
+  for (let n = 0; n < 120; n++)
+    script[2 + n] = e => {
+      const id = `grow${n}`
+      e.graph.command('add-comp', {id, config: {type: 'FilterSVF',
+        inputs: {}, outputs: {}, state: {}, x: 0, y: 0}})
+    }
+  return script
+})()
+
+
+export const ALL =
+  {basic, modulated, poly, compound, disabled, ports, faceEdit, bigGraph}
+
+
+// What each graph gets driven with.  Notes exercise the voice lifecycle;
+// knob moves exercise cache invalidation in the port scaler.
+export const SCRIPTS = {
+  poly: {
+    2:  e => {e.noteOn(60); e.noteOn(64)},
+    10: e => e.noteOn(67),
+    40: e => e.noteOff(64),
+    60: e => {e.noteOff(60); e.noteOff(67)},
+    70: e => e.noteOn(72),
+  },
+  modulated: {
+    20: e => e.setValue('flt', 'freq', 4000),
+    45: e => e.setValue('flt', 'res', 3),
+    70: e => e.setValue('sync', 'rate', 2),
+  },
+  basic: {
+    30: e => e.setValue('flt', 'freq', 800),
+  },
+}
