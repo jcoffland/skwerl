@@ -10,6 +10,7 @@ import Meter            from '../ui/Meter.vue'
 import BarMeter         from '../ui/BarMeter.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
+import ScopePlot        from '../ui/ScopePlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import CompressorView   from '../ui/CompressorView.vue'
@@ -45,7 +46,8 @@ export default {
   components: {
     Port, Icon, Label,
     KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
-    SignalPlot, SpectrumAnalyzer, WaveformPlot, CompressorView, ValueDisplay,
+    SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
+    ValueDisplay,
     Goniometer, Envelope, PianoRoll, BeatSeq, Curve, FilterView,
     Wavetable3D, Comment, Missing
   },
@@ -68,6 +70,7 @@ export default {
       uis: {
         port:       'Port',
         sigplot:    'SignalPlot',
+        scope:      'ScopePlot',
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
         compressor: 'CompressorView',
