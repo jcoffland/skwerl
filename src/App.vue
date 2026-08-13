@@ -85,6 +85,7 @@ export default {
       // start -- pausing keeps everything the graph has built up.
       state:     'stopped',
       recSec:    0,          // automatic recording's elapsed time, for the bar
+      recording: false,      // ...and whether it is actually running
       modified:  false,
       undoState: {canUndo: false, canRedo: false},
       bpm:       DEFAULT_BPM,
@@ -710,8 +711,12 @@ export default {
 
       this._autoRec.start(this.project)
       this.recSec  = 0
-      this._recInt = setInterval(
-        () => this.recSec = this._autoRec.seconds, 250)
+      // Recording can stop on its own while the engine plays on (an idle
+      // session), so the timer follows the recorder rather than the transport
+      this._recInt = setInterval(() => {
+        this.recSec    = this._autoRec.seconds
+        this.recording = this._autoRec.active
+      }, 250)
     },
 
 
@@ -730,6 +735,7 @@ export default {
       await this.engine.kill()
       await this._autoRec.stop()
       this.recSec = 0
+      this.recording = false
     },
 
 

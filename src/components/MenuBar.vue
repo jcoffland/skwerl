@@ -36,7 +36,7 @@ export default {
       @change="$root.setBPM($event)")
     Input.time-sig(v-model="$root.timeSig", format="timesig")
 
-  RecordTimer(:sec="$root.recSec", :active="$root.playing")
+  RecordTimer(:sec="$root.recSec", :active="$root.recording")
 
   button.undo(@click="$emit('action', 'undo')",
     :title="`Undo ${$root.undoState.undoDesc || ''} (Ctrl-Z)`",

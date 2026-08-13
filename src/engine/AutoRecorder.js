@@ -4,19 +4,21 @@ import AudioRecorder, {autoMime, mimeExt} from './AudioRecorder.js'
 // Records the whole time the engine runs, so nothing played is ever lost.  The
 // capture itself is AudioRecorder's job; what lives here is the policy:
 //
-//  - One clip per engine session, rotating so no single clip runs away.  A
-//    pause holds it open rather than splitting it: the take resumes where it
-//    stopped, with none of the pause in it.
+//  - One clip per engine session.  A pause holds it open rather than splitting
+//    it: the take resumes where it stopped, with none of the pause in it.
 //  - An hour is the cap when nobody is playing.  While there is input -- mouse,
-//    keys or MIDI -- it keeps going, and only rotates once things go quiet
-//    again, so a long session is never cut off mid-take.
+//    keys or MIDI -- it keeps going, so a long session is never cut off
+//    mid-take; once things go quiet it stops rather than rolling over into
+//    another clip, or an engine left running overnight fills the list with
+//    silence.  It stays armed: the next input starts a fresh take.
 //  - Storage is finite, so when the origin's quota gets tight the oldest
 //    recordings go first, and only if there is nothing left to drop does
 //    recording stop.
 
 const SLICE   = 5000     // ms of audio per stored chunk
-const CAP     = 3600     // rotate after this long, once input has gone quiet
+const CAP     = 3600     // stop after this long, once input has gone quiet
 const IDLE    = 60       // ...which means no input for this many seconds
+const WAKE    = 1000     // ms of input before an idle stop takes up again
 const QUOTA   = 0.8      // fraction of the quota that counts as full
 const GUARD   = 6        // check the quota every N chunks
 const EVENTS  = ['pointerdown', 'keydown', 'wheel']
@@ -44,9 +46,19 @@ export default class AutoRecorder {
   }
 
 
-  input() {this.lastInput = Date.now()}
-  get idle() {return (Date.now() - this.lastInput) / 1000}
+  // Input is both what holds a take open and what takes one up again after an
+  // idle stop.  Waking is deferred a moment so the click that stops the engine
+  // doesn't open a take just to have it closed again.
+  input() {
+    this.lastInput = Date.now()
+    if (this.armed && !this.waking)
+      this.waking = setTimeout(() => this.wake(), WAKE)
+  }
+
+
+  get idle()    {return (Date.now() - this.lastInput) / 1000}
   get seconds() {return this.rec?.seconds ?? 0}
+  get active()  {return !!this.rec}
 
 
   // MIDI counts as input, and a knob moved by a control surface counts as much
@@ -79,7 +91,25 @@ export default class AutoRecorder {
     for (const type of EVENTS)
       document.removeEventListener(type, this.listen, {capture: true})
 
+    this.disarm()
     await this.close()
+  }
+
+
+  disarm() {
+    clearTimeout(this.waking)
+    this.waking = this.armed = null
+  }
+
+
+  // Take up again where an idle stop left off, with a clip of its own
+  async wake() {
+    this.disarm()
+    if (this.rec) return
+
+    this.opening = this.open()
+    await this.opening
+    this.onMessage('Auto-recording resumed')
   }
 
 
@@ -153,10 +183,12 @@ export default class AutoRecorder {
       // from what these say about it.
       await RecordingStore.update(this.id, {chunks, sec, size: bytes})
 
+      // Capped with nobody playing: stop, and let the next input take it up
+      // again.  Rolling straight into another clip would run all night.
       if (CAP <= sec && IDLE <= this.idle) {
+        this.armed = true
         await this.close()
-        this.opening = this.open()
-        await this.opening
+        this.onMessage('Auto-recording stopped — nothing played for a while')
 
       } else if (!(this.seq % GUARD)) await this.guard()
 
