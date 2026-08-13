@@ -324,6 +324,7 @@ export default class AudioEngine {
 
 
   setBPM(bpm)                 {this.post('bpm', bpm)}
+  setOutput(headroom, softClip) {this.post('output', {headroom, softClip})}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}

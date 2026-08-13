@@ -79,6 +79,10 @@ export default {
       .fa.fa-microphone
       label Recordings
 
+    .menu-option(@click="$emit('action', 'open-project-settings')")
+      .fa.fa-sliders
+      label Project Settings
+
     .menu-option(@click="$emit('action', 'open-settings')")
       .fa.fa-cog
       label Settings

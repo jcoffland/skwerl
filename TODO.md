@@ -1,6 +1,4 @@
 # Engine
-- Voice stacking
-- WASM
 - Save to cloud
 
 # UI
@@ -36,6 +34,7 @@
 - Should be able to edit lib component category
 - Save option on context menu for project/curve/beat/etc in lib
 - Face editor should be in new panel under the graph and right of the left-hand panel.
+- User lib components should not show up in the pallet.
+- Need to be able to select an existing project when saving to library.
 
 # Bugs
-- In psi-test pressing MIDI keys adds voices and duplicate everything

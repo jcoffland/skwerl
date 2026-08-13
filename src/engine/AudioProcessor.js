@@ -8,6 +8,8 @@ import AudioUtil      from './AudioUtil.js'
 import Updater        from './Updater.js'
 import FFT            from '../algo/FFT.js'
 import {MIN_BPM, MAX_BPM} from './MusicalTime.js'
+import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
+  from './outputStage.js'
 
 
 class AudioProcessor extends AudioWorkletProcessor {
@@ -53,9 +55,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.ctx.util = new AudioUtil(this.ctx)
     this.ctx.bpmOut.fill(bpm)
 
-    this.phase   = 0
-    this.beat    = 0   // Absolute beats elapsed (f64, non-wrapping)
-    this.playing = false
+    this.phase    = 0
+    this.beat     = 0   // Absolute beats elapsed (f64, non-wrapping)
+    this.playing  = false
+    this.headroom = dBToGain(DEFAULT_HEADROOM)
+    this.softClip = DEFAULT_SOFT_CLIP
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
 
@@ -105,7 +109,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.phase    = 0
     this.beat     = 0
     this.ctx.beat = 0
-    this.voiceMan.pool.reset()
+    this.voiceMan.reset()
 
     // The rebuild re-registers every port under the index it already had (see
     // MsgIndexMap), so there is nothing to reset -- resetting would repack them
@@ -153,6 +157,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'bpm':
       this.ctx.bpmOut.fill(data)
       this.bpmSent = undefined
+      return
+    // Project output stage.  Both are per project, not per Audio Out.
+    case 'output':
+      this.headroom = dBToGain(data.headroom)
+      this.softClip = data.softClip
       return
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
@@ -250,6 +259,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.computeBlockCtx(inputs, outputs, this.ctx)
       this.voiceMan.process(this.ctx)
       this.graph.process(this.ctx)
+      outputStage(outputs[0], this.headroom, this.softClip)
       this.bpmUpdater.update(this.ctx)
       this.computeStats(start, Date.now())
     }

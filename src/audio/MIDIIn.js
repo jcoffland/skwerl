@@ -1,8 +1,12 @@
+// Live MIDI notes as gate/freq/vel.  It roots a voice domain, and the pool that
+// domain gets is the global one the keyboard plays into -- so a patch is
+// polyphonic exactly where this reaches, and mono everywhere else.
 export default class MIDIIn {
   static get config() {
     return {
       name:    'MIDI In',
       cat:     'i/o',
+      polySource: 'midi',
       width:   1,
       height:  1,
       outputs: {

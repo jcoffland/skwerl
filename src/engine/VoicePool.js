@@ -148,6 +148,19 @@ export default class VoicePool {
     for (let vo = 0; vo < this.voices.length; vo++) {
       const voice = this.voicesOut[vo]
 
+      // A MIDI Out only writes the voices that are running, so an idle one has
+      // nothing new to say.  The one thing still owed is a note-off for
+      // anything it was holding when its voice went away -- without it the
+      // note hangs on the device forever.
+      if (!this.voices[vo].active) {
+        if (voice.on) {
+          voice.on = false
+          this.sendMIDINote(
+            {channel: 0, note: voice._note, velocity: 0, on: false})
+        }
+        continue
+      }
+
       for (let s = 0; s < _BLOCK_; s++) {
         if (0 < voice.gate[s] && !voice.on) {
           voice.on = true

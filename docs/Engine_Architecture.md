@@ -276,6 +276,184 @@ place to check it when the time comes.  Nothing else about the engine needs to
 change first; a kernel that wants voice-interleaved data can transpose locally,
 which costs ~0.03% against a saving of ~0.8% per filter.
 
+## Voices, and the Output Stage
+
+The output stage and Step 1 are **done**; Step 2 is next.  The diagnosis is kept
+in full below because it is what the design answers to.
+
+### The bug: polyphony is the default, so everything is a voice
+
+Press two MIDI keys in a patch that has no MIDI in it -- `psi-test.skwerl`, a
+BeatSeq/Sampler patch -- and the whole thing gets louder and stays that way.
+Reproduced with a drone patch containing no MIDI at all:
+
+| | active voices | RMS |
+|---|---|---|
+| before MIDI | 1 | 1.00x |
+| two keys held | 2 | 1.43x |
+| keys released | 2 | 1.45x |
+| 170 blocks later | 2 | 1.44x |
+
+Two faults compounding, and the second follows from the first:
+
+**Everything defaults to the MIDI pool.**  The global pool *is* the MIDI pool,
+and a component only lands elsewhere if a `polySource` taints it -- and only
+`PianoRoll` declares that.  So a drum-machine patch renders once per active MIDI
+voice and sums.  It is 1.43x rather than 2x only because each copy's oscillator
+phase is decorrelated.
+
+**The voice can then never die.**  `VoicePool` resets `voice.live = voice.on`
+each block; `AudioOut` sets it back with *"keep voice alive if RMS output is
+high
+enough"*.  That is meant for release tails, but the audio in the voice is the
+drum loop, so the voice re-asserts itself forever and never reaches `GRACE`.
+Once only genuinely-voiced chains are polyphonic, the audio in voice `v` really
+is voice `v`'s audio and the heuristic becomes correct again -- so this one
+needs
+no separate fix.
+
+It is the same root cause that leaves `VoiceSum` unable to narrow anything: with
+one pool there is no boundary for `collapse` to act on.
+
+### The output stage
+
+Three findings, all measured, all pointing the same way -- the master stage does
+not belong in `AudioOut`.
+
+**The per-voice scale is a constant.**  `1 / fastSqrt(ctx.voices.length)` looks
+voice-dependent but `voices.length` is always `nVoices * 2` = 8; nothing varies
+it.  Freezing it to its literal value is **sample-identical across all 8 test
+graphs**.  That matters for the voice work: decouple headroom from voice count
+and changing domain widths cannot move levels, so there is no migration to fear.
+
+**`fastSqrt` is 3.44% wrong, on a constant.**  The master gain is -9.325 dB
+where
+`1/sqrt(8)` is -9.031 dB -- 0.29 dB off for nothing, since the argument never
+changes.  Its comment also claimed *"one Newton iteration to refine"*; there was
+no Newton iteration, just the bit hack.  `fastSqrt` is also used in `FFT`
+magnitudes and `STFTPitch`, where a reader would assume far better than 3.4%.
+
+*Fixed by adding the missing step.*  Worst relative error over 0..200 falls from
+**3.516% to 0.064%**, and it is still faster than `Math.sqrt` -- 1.26 ns against
+1.92 ns per call, imported and called at a monomorphic site.  (Measured through
+a function reference instead, before V8 inlines it, the order reverses and the
+bit hack looks slower than the intrinsic; that benchmark is the misleading one,
+since the DSP calls it inlined.)
+
+**Two `AudioOut`s scale each other's audio.**  `process` adds its contribution
+to
+the shared bus and then scales *the whole bus*, so each instance re-attenuates
+everything added before it: `X*s(1+s)` for two, `X*s(1+s+s^2)` for three.
+Measured 1.342x and 1.459x against a naive 2x and 3x, matching exactly -- and it
+depends on plan order.
+
+So headroom and clipping are **project settings**, applied once to the bus, not
+inputs on a component there can be several of.
+
+### Done: the output stage
+
+`engine/outputStage.js` owns it, and `AudioProcessor` applies it once to
+`outputs[0]` after the graph has run.  `AudioOut` sums its own contribution and
+nothing else.
+
+ - **`headroom`** -- a project parameter in dB, default **-9**, clamped to
+   -40..0.  Deliberately not the old frozen constant (-9.325 dB): existing
+   projects are test files, and a round number is worth more than bit-identity
+   with a rounding error.
+ - **`softClip`** -- a project parameter, default **on**.  Exactly unity below a
+   0.7 knee (-3.1 dBFS) and asymptotic to full scale above it:
+   `k + (1-k)*tanh((|x|-k)/(1-k))`.  `tanh'` is 1 at the origin, so value and
+   slope are both continuous at the handover.  WebAudio hard clips at +/-1
+   anyway, so this is strictly better than what happened before and inaudible
+   until it engages.
+
+Both live in the project file next to `bpm`, and in a **Project Settings**
+dialog off the main menu.  -9 dB and a 0.7 knee are a pair, not two guesses: a
+patch peaking at full scale lands at 0.355, comfortably below the knee, so
+headroom alone handles the ordinary case and the clip only catches resonance and
+feedback.  `test/output.js` asserts exactly that, plus transparency, bounds,
+monotonicity, odd symmetry and slope continuity.
+
+Verified: every test graph is identical to the tree before the change **up to
+the removed constant**, to 3-5e-8 relative -- the rounding of the single f32
+multiply that used to apply it.  The graph DSP is untouched.
+
+Deliberately rejected: dynamic normalization by active voice count.  It trades
+level jumps for pumping, and it means pressing a key ducks the notes already
+sounding.  Someone who wants that wants a limiter.
+
+### Done: Step 1 -- the default domain is mono
+
+`MIDIIn` declares `polySource: 'midi'`; `VoiceDomains` defaults every component
+to `ctx.mono` and gives the global MIDI pool to whichever merged domain a MIDI
+In roots.  Voices now reach exactly what a note source can reach.
+
+The mono pool is built *identically* to the MIDI pool -- same voice count -- and
+is mono only because no note is ever delivered to it, so voice 0 (the kept one)
+is the only one active.  A genuinely narrower pool would be a trap: components
+size their per-voice state from `ctx.voices.length` in their constructor, and
+would come up short the moment an edit moved one into a polyphonic domain.
+
+Results:
+
+ - the psi-test failure is gone, and `test/voices.js` pins it: on a patch with
+   no note source, pressing two MIDI keys used to take the peak from 0.4386 to
+   0.6913 and leave it there.  It now changes **nothing** -- same checksum.
+ - `VoiceSum` narrows for real.  Everything after a collapse runs in one voice
+   instead of N, so the shared effect tail costs what it should: **1.17-1.27x**
+   on the `poly` graph and **1.13-1.23x** on `heavy`.  Mono-only graphs are
+   unchanged (their spread across runs is wider than any difference).
+ - the immortal voice went with the root cause, as predicted -- nothing
+   downstream of a collapse can mark a MIDI voice live any more, so the
+   envelope's release is what holds it, which is what should hold it.
+
+One deliberate audio change: a mono source feeding a poly domain now broadcasts
+its voice 0 rather than running an independent copy per voice.  That is what
+"mono" means, and it is the only difference the A/B finds beyond the master
+trim.
+
+Two smaller things fell out.  `VoicePool.processOutputs` now skips inactive
+voices -- with a second pool the scan was pure waste 7 times in 8 -- and while
+skipping them, sends the note-off for anything a voice was still holding when it
+went away.  That was a hung note on the device before.
+
+`KeyTrack` is the one component that reads the voice's note directly when its
+`freq` is unwired.  In a patch with no note source it now reads the mono pool
+and sees no note -- which its own `0 < lastFreq ? ... : 1` already handles by
+tracking nothing.  Downstream of a MIDI In, where it is normally used, it is
+unchanged.
+
+### Next: Step 2 -- give domains a width and a parent
+
+Then build on it:
+
+| | |
+|---|---|
+| root | mono, width 1 |
+| `MIDIIn` / `PianoRoll` | roots a poly domain, width = nVoices |
+| `VoiceStack(N)` | width = parent x N; voice `v` <- parent `v/N`, stack index
+`v%N` |
+| `VoiceSpread` | reads the stack index, emits a per-voice signal (detune, pan)
+|
+| `VoiceSum(stack)` | sums voices sharing a parent -> parent width |
+| `VoiceSum(all)` | collapses to the mono root |
+
+Two voices into a Stack(8) gives 16; summing the stack returns 2, not 1.
+
+`VoiceSpread` needs no new machinery -- a signal port is already per-voice, so
+it
+writes `out[vo] = f(stackIndex(vo))`.  `VoiceStack` is a domain adapter rather
+than a DSP node: it owns a pool of width P x N and mirrors parent voice state
+(active/gate/freq/vel) into its voices each block.
+
+"Voices must not flow where they should not" becomes domain typing: a connection
+between domains is legal only through an adapter (Stack widens, Sum narrows).
+Today the engine silently broadcasts voice 0 (`srcMono`), which is arbitrary
+rather than wrong-by-construction.
+
+Watch the cost: width multiplies both DSP *and* port buffers, since `allocBuf`
+sizes from `ctx.voices.length`.  A Stack(8) over 2 voices is 16x of both.
+
 ## Constraint: Real-Time Editing and Auditioning
 
 None of the phases may slow down or glitch live editing -- dragging a knob,

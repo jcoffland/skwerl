@@ -128,5 +128,10 @@ for (const id of ['synth.ratio', 'synth.logMin0']) {
   console.log(`  ${id.padEnd(24)} max rel diff ${worst.toExponential(2)}`)
 }
 
-process.exit(diffs && changed.some(c => !c.id.startsWith('synth.maxZero'))
-  ? 1 : 0)
+// The ports the unification deliberately changes: a declared `max: 0` was read
+// as a max of 1 by the old `cfg.max || 0`, so their ranges were simply wrong.
+// Anything else moving is a regression.
+const EXPECTED = new Set(['Compressor.thresh', 'synth.maxZero',
+  'synth.maxZeroLog'])
+
+process.exit(changed.some(c => !EXPECTED.has(c.id)) ? 1 : 0)

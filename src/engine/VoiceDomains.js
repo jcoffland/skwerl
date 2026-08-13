@@ -1,19 +1,27 @@
 // Which voice pool each component runs in.
 //
-// Everything defaults to the global (MIDI) pool.  A component reachable from a
-// poly source -- a Piano Roll, say -- runs in that source's own pool instead, so
-// its voices are independent of the keyboard's.  Two sources whose reachable
-// sets overlap have to share one pool, or a component in both would need two.
+// Everything defaults to mono.  Voices exist because a note source asked for
+// them, so they reach exactly what that source can reach and no further: a
+// component downstream of a poly source -- a Piano Roll, a MIDI In -- runs in
+// that source's pool, and everything else runs once.  Two sources whose
+// reachable sets overlap have to share one pool, or a component in both would
+// need two.
 //
-// A collapse node (Voice Sum) reads a poly domain but outputs mono, so the taint
-// stops there and downstream reverts to the global pool.
+// It used to be the other way round, with the MIDI pool as the default, and
+// that is what made a keyboard multiply a patch it had nothing to do with:
+// pressing a second key allocated a second voice, every component replicated
+// into it, and an Audio Out seeing output on that voice marked it live -- for
+// good.
+//
+// A collapse node (Voice Sum) reads a poly domain but outputs mono, so the
+// taint stops there and downstream reverts to mono.
 
 import VoicePool from './VoicePool.js'
 
 
 // Assigns comp.pool for every component and returns the pools it created
 export function analyze(components, connections, resolve, ctx) {
-  for (const comp of components.values()) comp.pool = ctx.pool
+  for (const comp of components.values()) comp.pool = ctx.mono
 
   const sources = [...components.values()].filter(c => c.config.polySource)
   if (!sources.length) return []
@@ -56,6 +64,12 @@ export function analyze(components, connections, resolve, ctx) {
     }
   }
 
+  // A domain a MIDI In roots takes the global pool -- that is where live notes
+  // are delivered.  Merging is done, so these roots are final.
+  const midiRoots = new Set()
+  for (let si = 0; si < sources.length; si++)
+    if (sources[si].config.polySource == 'midi') midiRoots.add(find(si))
+
   // One pool per merged domain
   const byRoot = new Map()
   const pools  = []
@@ -65,7 +79,7 @@ export function analyze(components, connections, resolve, ctx) {
     let pool   = byRoot.get(root)
 
     if (!pool) {
-      pool = new VoicePool(ctx, {keep: true})
+      pool = midiRoots.has(root) ? ctx.pool : new VoicePool(ctx, {keep: true})
       byRoot.set(root, pool)
       pools.push(pool)
     }

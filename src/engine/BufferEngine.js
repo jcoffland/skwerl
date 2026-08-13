@@ -72,7 +72,7 @@ export default class BufferEngine {
     const ins      = comp.inputs
     const outs     = comp.outputs
     const cfg      = comp.config
-    const pool     = comp.pool || ctx.pool
+    const pool     = comp.pool || ctx.mono
     const disabled = comp.disabled
     const xfers    = []
 

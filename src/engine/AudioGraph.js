@@ -165,7 +165,7 @@ class AudioGraph extends ComponentGraph {
     if (config.type == 'compound') return this._addCompound(id, config)
 
     const comp = new AudioComponent(id, config, this.ctx)
-    comp.pool  = this.ctx.pool
+    comp.pool  = this.ctx.mono
 
     // Replace config
     for (const key in config) delete config[key]

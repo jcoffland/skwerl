@@ -1,6 +1,10 @@
+// Passes one voice of its input and silences the rest, leaving the domain as
+// wide as it was -- a solo, not a collapse.
 export default class VoiceSelect {
   static get config() {
     return {
+      name:    'Voice Select',
+      cat:     'voice',
       width:   1,
       height:  1,
       inputs:  {

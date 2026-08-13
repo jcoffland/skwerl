@@ -5,6 +5,7 @@ import ComponentPalette from './components/ComponentPalette.vue'
 import GraphPane        from './components/GraphPane.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
+import ProjectDialog    from './components/ProjectDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
 import MidiMapDialog    from './components/MidiMapDialog.vue'
 import CompGraphHistory from './engine/CompGraphHistory.js'
@@ -27,6 +28,8 @@ import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
 import {MIN_BPM, MAX_BPM} from './engine/MusicalTime.js'
+import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
+  from './engine/outputStage.js'
 import {computed}       from 'vue'
 
 
@@ -70,6 +73,7 @@ export default {
     GraphPane,
     StatusBar,
     SettingsDialog,
+    ProjectDialog,
     AboutDialog,
     MidiMapDialog,
     SaveLibDialog,
@@ -93,6 +97,8 @@ export default {
       undoState: {canUndo: false, canRedo: false},
       bpm:       DEFAULT_BPM,
       timeSig:   '4/4',
+      headroom:  DEFAULT_HEADROOM,    // dB, project-wide
+      softClip:  DEFAULT_SOFT_CLIP,
 
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
@@ -786,12 +792,29 @@ export default {
     },
 
 
+    // The whole project leaves through one output stage, so headroom and the
+    // soft clip belong to the project rather than to any one Audio Out.
+    setOutput(headroom, softClip, store = true) {
+      headroom = +headroom
+      if (!isFinite(headroom)) headroom = DEFAULT_HEADROOM
+      this.headroom = Math.max(MIN_HEADROOM, Math.min(0, headroom))
+      this.softClip = !!softClip
+      this.engine?.setOutput(this.headroom, this.softClip)
+      if (!store) return
+
+      this.modified = true
+      this.storeProject()
+    },
+
+
     getProject() {
       return {
         project:     this.project,
         version:     '1.0',
         author:      this.settings.author,
         bpm:         this.bpm,
+        headroom:    this.headroom,
+        softClip:    this.softClip,
         components:  this.graph.components,
         connections: this.graph.connections,
         history:     this._graph.history,
@@ -922,6 +945,8 @@ export default {
       this.undoState = this._graph.undoState
 
       this.setBPM(project.bpm ?? DEFAULT_BPM, false)
+      this.setOutput(project.headroom ?? DEFAULT_HEADROOM,
+        project.softClip ?? DEFAULT_SOFT_CLIP, false)
       this.command('load', project)
     },
 
@@ -956,6 +981,16 @@ export default {
         this.storeSettings(settings)
         this.message('Settings updated')
       }
+    },
+
+
+    async openProjectSettings() {
+      const out = await this.$refs.projectDialog.open(this.headroom,
+        this.softClip)
+      if (!out) return
+
+      this.setOutput(out.headroom, out.softClip)
+      this.message('Project settings updated')
     },
 
 
@@ -1106,6 +1141,7 @@ export default {
       case 'save-project':  return this.saveProject()
       case 'save-project-lib': return this.saveProjectToLibrary()
       case 'open-settings': return this.openSettings()
+      case 'open-project-settings': return this.openProjectSettings()
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
       case 'open-recordings': return this.openRecordings()
@@ -1143,6 +1179,7 @@ export default {
 
   StatusBar(:message="statusMessage")
   SettingsDialog(ref="settingsDialog")
+  ProjectDialog(ref="projectDialog")
   AboutDialog(ref="aboutDialog")
   MidiMapDialog(ref="midiMapDialog")
   SaveLibDialog(ref="saveLibDialog")

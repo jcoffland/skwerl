@@ -7,7 +7,7 @@ export default class VoiceSum {
   static get config() {
     return {
       name:     'Voice Sum',
-      cat:      'mix',
+      cat:      'voice',
       collapse: true,
       width:    1,
       height:   1,

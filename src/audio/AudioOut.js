@@ -1,6 +1,9 @@
 import {fastSqrt} from '../algo/util.js'
 
 
+// Sums its own voices into the bus and nothing else.  Headroom and the soft
+// clip belong to the project and are applied once, after the whole graph has
+// run -- see engine/outputStage.js for why they cannot live here.
 export default class AudioOut {
   static get config() {
     return {
@@ -18,10 +21,8 @@ export default class AudioOut {
   process(inputs, outputs, ctx) {
     const audio = inputs.audio
 
-    let active = 0
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
-      active++
 
       let sum = 0
       for (let ch = 0; ch < _CHS_; ch++)
@@ -35,10 +36,5 @@ export default class AudioOut {
       const rms = fastSqrt(sum / _BLOCK_)
       if (1 / 60 < rms) ctx.voices[vo].live = true
     }
-
-    const scale = 1 / fastSqrt(ctx.voices.length)
-    for (let ch = 0; ch < _CHS_; ch++)
-      for (let i = 0; i < _BLOCK_; i++)
-        ctx.outputs[0][ch][i] *= scale
   }
 }
