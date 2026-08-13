@@ -1,7 +1,7 @@
 // Live input values for a visualization.  An input's `value` is only what its
 // control was set to; the value the DSP actually used -- after a wire and any
 // modulation -- is `_actual`, which the engine tracks and publishes at ~30Hz,
-// but only for ports something has subscribed to (see BufferEngine._scale).
+// but only for ports something has subscribed to (see BufferEngine._accSignal).
 //
 // A view lists the ports it draws in its own `liveInputs` option and reads them
 // through `live()`, which falls back to the set value when nothing is driving

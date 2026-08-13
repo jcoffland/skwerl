@@ -114,8 +114,18 @@ export default class SVF {
           s = base == 'hp' ? s - lp : lp
         }
 
-        // Post-filter saturation, 2x-oversampled, crossfaded by drive (>1)
+        // Post-filter saturation, 2x-oversampled, crossfaded by drive (>1).
+        // Below drive=1 the crossfade discards it entirely, so skip the four
+        // tanh per sample it costs.  The states carry `dry` forward: `wgt`
+        // lifts off zero gradually (drive is smoothed), and at that point
+        // drive is ~1 where tanh(x*drive) ~ x, so the handover is continuous.
         const dry = s
+        if (!wgt) {
+          this.zPrev[ch] = this.sPrev[ch] = dry
+          output[ch][i]  = dry
+          continue
+        }
+
         const mid = (dry + this.zPrev[ch]) * 0.5
         this.zPrev[ch] = dry
         const a   = Math.tanh(mid * this.drive)

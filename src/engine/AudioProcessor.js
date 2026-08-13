@@ -18,7 +18,9 @@ class AudioProcessor extends AudioWorkletProcessor {
       options.processorOptions
 
     this.ctx = {
-      debug:     true,
+      // Scans every port buffer for NaN and throws -- a development aid.  Costs
+      // ~0.3% of a core on a 20 component patch, so it stays off in normal use.
+      debug:     false,
       nVoices,
       rate:      sampleRate,
       invRate:   1 / sampleRate,

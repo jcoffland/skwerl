@@ -179,48 +179,76 @@ export default class BufferEngine {
   }
 
 
-  _scale(x, cfg) {
+  // How a port scales depends only on its config, which moves when the user
+  // edits something -- not per sample, which is how often it used to be
+  // decided.  Pick the shape once and hand back a closure with the range and
+  // curve bound in, so a block costs one lookup instead of a branch chain per
+  // sample.  The key is exactly the five fields the closure binds: `value` and
+  // `mod` move on a knob drag, and `min`, `max` and `scale` are editable on the
+  // face (uiElement's SPEC_KEYS), so none of them can be assumed fixed.
+  _scaler(cfg) {
+    if (cfg._scaleFn && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
+      cfg._sMin === cfg.min && cfg._sMax === cfg.max &&
+      cfg._sScale === cfg.scale)
+      return cfg._scaleFn
+
+    cfg._sMod   = cfg.mod
+    cfg._sVal   = cfg.value
+    cfg._sMin   = cfg.min
+    cfg._sMax   = cfg.max
+    cfg._sScale = cfg.scale
+
+    // Unmodulated: the wire passes through, clamped to whatever range exists
     if (cfg.mod == undefined) {
-      if (cfg.min != undefined) x = Math.max(cfg.min, x)
-      if (cfg.max != undefined) x = Math.min(cfg.max, x)
-      return x
+      const lo = cfg.min
+      const hi = cfg.max
+
+      if (lo == undefined && hi == undefined) cfg._scaleFn = x => x
+      else if (lo == undefined) cfg._scaleFn = x => hi < x ? hi : x
+      else if (hi == undefined) cfg._scaleFn = x => x < lo ? lo : x
+      else cfg._scaleFn = x => x < lo ? lo : (hi < x ? hi : x)
+
+    } else if (cfg.scale == 'log') {
+      const log = this.log
+      const mod = cfg.mod
+      const min = cfg.min + 1
+      const max = cfg.max + 1
+      const oct = Math.log2(max / min)
+      const val = (Math.log2(cfg.value + 1) - Math.log2(min)) / oct
+
+      cfg._scaleFn = x =>
+        log.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max, oct) - 1
+
+    } else {
+      const lin = this.lin
+      const mod = cfg.mod
+      const min = cfg.min
+      const max = cfg.max
+      const val = (cfg.value - min) / (max - min)
+
+      cfg._scaleFn = x =>
+        lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max)
     }
 
-    x = Math.max(-1, Math.min(1, x))
-    const mod = cfg.mod ?? 0
-
-    if (cfg.scale == 'log') {
-      // Cache logValue
-      if (cfg._lastValue != cfg.value) {
-        cfg._lastValue = cfg.value
-        cfg._logValue  = (Math.log2(cfg.value + 1) - Math.log2(cfg.min + 1)) /
-          Math.log2((cfg.max + 1) / (cfg.min + 1))
-      }
-
-      // Cache octaves
-      if (cfg._octaves == undefined)
-        cfg._octaves = Math.log2((1 + cfg.max) / (1 + cfg.min))
-
-      return this.log.scale(
-        x, cfg._logValue, mod, cfg.min + 1, cfg.max + 1, cfg._octaves) - 1
-    }
-
-    const value = (cfg.value - cfg.min) / (cfg.max - cfg.min)
-    return this.lin.scale(x, value, mod, cfg.min, cfg.max)
+    return cfg._scaleFn
   }
 
 
   _accSignal(dst, src, srcType, cfg, srcMono) {
+    const scale = this._scaler(cfg)
+
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
       const sv = srcMono ? 0 : vo
 
-      if (srcType == 'scalar') dst[vo].fill(this._scale(src[sv], cfg))
-      else
-        for (let i = 0; i < _BLOCK_; i++) {
-          let x = (srcType == 'audio' ? src[sv][0][i] : src[sv][i])
-          dst[vo][i] = this._scale(x, cfg)
-        }
+      if (srcType == 'scalar') dst[vo].fill(scale(src[sv]))
+      else {
+        // An audio source drives a signal input from its left channel
+        const s = srcType == 'audio' ? src[sv][0] : src[sv]
+        const d = dst[vo]
+
+        for (let i = 0; i < _BLOCK_; i++) d[i] = scale(s[i])
+      }
     }
 
     if (cfg._subscribed) {
@@ -234,6 +262,8 @@ export default class BufferEngine {
 
 
   _accScalar(dst, src, srcType, cfg, srcMono) {
+    const scale = this._scaler(cfg)
+
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
       const sv = srcMono ? 0 : vo
@@ -242,7 +272,7 @@ export default class BufferEngine {
       if      (srcType == 'audio')  x = src[sv][0][0]
       else if (srcType == 'signal') x = src[sv][0]
       else                          x = src[sv]
-      dst[vo] = this._scale(x, cfg)
+      dst[vo] = scale(x)
     }
 
     if (cfg._subscribed) cfg._actual = dst[0]
