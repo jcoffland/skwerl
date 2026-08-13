@@ -14,6 +14,8 @@ import SaveLibDialog    from './components/SaveLibDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import PromptDialog     from './components/PromptDialog.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
+import WorkspaceDialog  from './components/WorkspaceDialog.vue'
+import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import libraries        from './engine/Libraries.js'
@@ -74,6 +76,7 @@ export default {
     ConfirmDialog,
     PromptDialog,
     RecordingsDialog,
+    WorkspaceDialog,
   },
 
 
@@ -885,8 +888,8 @@ export default {
     },
 
 
-    downloadFile(filename, data) {
-      const blob = new File([data], filename, {type: 'application/json'})
+    downloadFile(filename, data, type = 'application/json') {
+      const blob = new File([data], filename, {type})
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
       a.href     = url
@@ -959,6 +962,61 @@ export default {
     async openAbout() {await this.$refs.aboutDialog.open()},
     openMidiMap()     {this.$refs.midiMapDialog.open()},
     openRecordings()  {this.$refs.recordingsDialog.open()},
+
+
+    async exportSpace() {
+      const res = await this.$refs.workspaceDialog.open('export')
+      if (res) this.message(res.msg)
+    },
+
+
+    // The file comes first: what is in it is what the dialog offers to bring in
+    importSpace() {
+      const input  = document.createElement('input')
+      input.type   = 'file'
+      input.accept = EXT
+
+      input.onchange = async e => {
+        const file = e.target.files[0]
+        if (!file) return
+
+        let space
+
+        try {space = await readSpace(file)}
+        catch (err) {
+          return this.message(`Cannot read ${file.name}: ${err.message}`)
+        }
+
+        const res = await this.$refs.workspaceDialog.open('import', space)
+        if (res) await this.afterImport(res)
+      }
+
+      input.click()
+    },
+
+
+    // Libraries and the media tree can be brought up to date in place; the
+    // session cannot -- it was loaded at startup and is what the editor is
+    // showing, so the only way into an imported one is a reload.
+    async afterImport(res) {
+      this.message(res.msg)
+      if (!res.count) return
+
+      await libraries.restore()
+      this.refreshLibs()
+
+      if (!res.session) return
+
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Imported session',
+        message: 'Reload to open the imported session? ' +
+          'Unsaved changes to the current project will be lost.',
+        buttons: [{name: 'reload', label: 'Reload', accept: true},
+          {name: 'keep', label: 'Keep working'}],
+      })
+
+      if (choice == 'reload') location.reload()
+    },
 
 
     onKeyDown(e) {
@@ -1051,6 +1109,8 @@ export default {
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
       case 'open-recordings': return this.openRecordings()
+      case 'export-space':  return this.exportSpace()
+      case 'import-space':  return this.importSpace()
       case 'undo':          return this.undo()
       case 'redo':          return this.redo()
       case 'clear-history': return this.clearHistory()
@@ -1089,6 +1149,7 @@ export default {
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
   RecordingsDialog(ref="recordingsDialog")
+  WorkspaceDialog(ref="workspaceDialog")
 </template>
 
 <style lang="stylus">

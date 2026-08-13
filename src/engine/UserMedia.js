@@ -39,7 +39,7 @@ const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
 
 // Dotted names are hidden, matching the disk walker: it is what keeps the
 // autosaved session out of the project listing.
-const hidden = path => path.split('/').pop().startsWith('.')
+export const hidden = path => path.split('/').pop().startsWith('.')
 
 
 class UserMedia {

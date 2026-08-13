@@ -65,6 +65,16 @@ export default {
 
     .menu-divider
 
+    .menu-option(@click="$emit('action', 'export-space')")
+      .fa.fa-download
+      label Export Workspace…
+
+    .menu-option(@click="$emit('action', 'import-space')")
+      .fa.fa-upload
+      label Import Workspace…
+
+    .menu-divider
+
     .menu-option(@click="$emit('action', 'open-recordings')")
       .fa.fa-microphone
       label Recordings

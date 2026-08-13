@@ -1,0 +1,171 @@
+import user, {hidden} from './UserMedia.js'
+import {KINDS}        from './MediaRegistry.js'
+import {ZipWriter, ZipReader} from './zip.js'
+
+// Everything this browser holds, in one file: every media kind -- projects and
+// libraries among them -- plus the localStorage settings.  It is an ordinary
+// zip, so a workspace can be opened with any unzip and a single project pulled
+// back out of it.
+//
+// manifest.json is the archive; the reader trusts it rather than the entry
+// names.  It is what carries each item's kind, path and meta, and meta is not
+// optional -- a recording without its mime and duration is unplayable.
+// Previews are left out: they regenerate from the item they belong to.
+
+export const VERSION  = 1
+export const MANIFEST = 'manifest.json'
+export const EXT      = '.skwerlspace'
+
+// Deflating means holding the packed copy as well, and what gets this big is
+// audio, which barely compresses
+const STORE_OVER = 64 << 20
+
+
+// The three groups the export dialog can turn off; everything else travels.
+// A dotted item is the app's own state, which is the autosaved session.
+const groupOf = item =>
+  item.kind == 'recording' ? 'recordings'
+    : hidden(item.path) ? 'session' : 'media'
+
+
+const wanted = (items, opts) =>
+  items.filter(i => groupOf(i) == 'media' || opts[groupOf(i)])
+
+
+// All of localStorage.  The app owns the origin, so everything in it is the
+// user's -- the settings, the panel sizes, the tree's open folders -- and a
+// preference added later needs nothing here to travel with the rest.
+function readPrefs() {
+  const out = {}
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    out[key]  = localStorage.getItem(key)
+  }
+
+  return out
+}
+
+
+// Every stored item, as the manifest records it.  Sizes come from the item
+// records, so this costs nothing: no data is read.
+async function contents() {
+  const out = []
+
+  for (const kind of Object.keys(KINDS))
+    for (const item of await user.all(kind))
+      if (item.done)
+        out.push({file: `${kind}/${item.path}`, kind, path: item.path,
+          size: item.size, mtime: item.mtime, meta: item.meta})
+
+  return out
+}
+
+
+// {media: {count, bytes}, ...} for the dialog, either side of the transfer
+export function summarize(items, prefs) {
+  const zero = () => ({count: 0, bytes: 0})
+  const out  = {media: zero(), recordings: zero(), session: zero(),
+    settings: zero()}
+
+  for (const item of items) {
+    const group = out[groupOf(item)]
+    group.count++
+    group.bytes += item.size || 0
+  }
+
+  for (const [key, value] of Object.entries(prefs || {})) {
+    out.settings.count++
+    out.settings.bytes += key.length + value.length
+  }
+
+  return out
+}
+
+
+// What is here to write out
+export async function scan() {
+  const items = await contents()
+  const prefs = readPrefs()
+
+  return {items, prefs, groups: summarize(items, prefs)}
+}
+
+
+// opts: {recordings, session, settings}.  Returns how many items were written;
+// the archive itself is whatever the sink was built to produce.
+export async function exportSpace(sink, opts = {}, prog = null) {
+  const {items, prefs} = await scan()
+  const list = wanted(items, opts)
+  const zip  = new ZipWriter(sink)
+
+  await zip.add(MANIFEST, JSON.stringify({
+    skwerlspace: VERSION,
+    created:     new Date().toISOString(),
+    settings:    opts.settings ? prefs : {},
+    items:       list,
+  }, null, 2) + '\n')
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
+    if (prog?.stopped()) throw new Error('Export cancelled')
+    prog?.set(i / list.length, `Writing ${item.path}`)
+
+    await zip.add(item.file, await user.load(item.kind, item.path),
+      {mtime: item.mtime,
+        store: item.kind == 'recording' || STORE_OVER < item.size})
+  }
+
+  prog?.set(1, 'Finishing')
+  await zip.finish()
+
+  return list.length
+}
+
+
+// The manifest without touching the rest, so the dialog can show what is in a
+// file before anything is written.  An item whose payload is missing is
+// dropped here rather than failing the import half way through.
+export async function readSpace(blob) {
+  const zip      = await ZipReader.open(blob)
+  const manifest = await zip.json(MANIFEST).catch(() => null)
+
+  if (manifest?.skwerlspace != VERSION)
+    throw new Error('Not a Skwerl workspace file')
+
+  const items = (manifest.items || [])
+    .filter(i => KINDS[i.kind] && i.path && zip.has(i.file))
+  const prefs = manifest.settings || {}
+
+  return {zip, items, prefs, created: manifest.created,
+    groups: summarize(items, prefs)}
+}
+
+
+// opts: {recordings, session, settings, replace}.  Replacing clears each kind
+// the file carries; the autosaved session survives it either way -- it is
+// hidden, so clear() does not see it, and only an imported one overwrites it.
+export async function importSpace(space, opts = {}, prog = null) {
+  const list = wanted(space.items, opts)
+
+  if (opts.replace)
+    for (const kind of new Set(list.map(i => i.kind))) await user.clear(kind)
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
+    if (prog?.stopped()) throw new Error('Import cancelled')
+    prog?.set(i / list.length, `Reading ${item.path}`)
+
+    const data = await space.zip.blobOf(item.file)
+    await user.put(item.kind, item.path,
+      KINDS[item.kind].text ? await data.text() : data, item.meta || {})
+  }
+
+  if (opts.settings)
+    for (const [key, value] of Object.entries(space.prefs))
+      localStorage.setItem(key, value)
+
+  prog?.set(1, 'Finishing')
+
+  return {count: list.length, session: list.some(i => groupOf(i) == 'session')}
+}
