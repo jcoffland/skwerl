@@ -37,7 +37,6 @@ export default {
   data() {
     return {
       mode:    'export',
-      space:   null,      // the file being imported, from readSpace()
       groups:  null,
       created: '',
       opts:    {},
@@ -90,10 +89,13 @@ export default {
     selected(row) {return row.fixed || !!this.opts[row.key]},
 
 
-    // `space` is what readSpace() returned; export scans the store itself
+    // `space` is what readSpace() returned; export scans the store itself.
+    // It is held off the reactive data on purpose: an item's meta would come
+    // back a Proxy, and IndexedDB cannot store one -- structured clone throws
+    // on the first write and the whole import comes to nothing.
     async open(mode, space = null) {
       this.mode    = mode
-      this.space   = space
+      this._space  = space
       this.groups  = space ? space.groups : (await scan()).groups
       this.created = space?.created
         ? new Date(space.created).toLocaleString([],
@@ -147,6 +149,7 @@ export default {
         this.done(`Exported ${plural(n, 'item')}`)
 
       } catch (e) {
+        console.error('Workspace export failed', e)
         await sink.abort?.()      // drop the half-written file
         this.done(prog.stopped() ? 'Export cancelled'
           : `Export failed: ${e.message}`)
@@ -162,10 +165,11 @@ export default {
       prog.open('Reading')
 
       try {
-        const res = await importSpace(this.space, this.opts, prog)
+        const res = await importSpace(this._space, this.opts, prog)
         this.done(`Imported ${plural(res.count, 'item')}`, res)
 
       } catch (e) {
+        console.error('Workspace import failed', e)
         this.done(prog.stopped() ? 'Import cancelled'
           : `Import failed: ${e.message}`)
 

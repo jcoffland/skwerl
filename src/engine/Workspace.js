@@ -32,15 +32,20 @@ const wanted = (items, opts) =>
   items.filter(i => groupOf(i) == 'media' || opts[groupOf(i)])
 
 
-// All of localStorage.  The app owns the origin, so everything in it is the
-// user's -- the settings, the panel sizes, the tree's open folders -- and a
-// preference added later needs nothing here to travel with the rest.
+// Skwerl's own localStorage keys, named rather than swept up: the app is not
+// the only thing writing to the origin -- a browser extension's keys sit in
+// the same storage -- and none of that belongs in a workspace.  A preference
+// added elsewhere has to be added here to travel.
+const PREFS = ['settings', 'libOpen', 'libPreviewHeight', 'sidePanelWidth',
+  'sidePanelTab', 'faceHeight', 'recExportFormat']
+
+
 function readPrefs() {
   const out = {}
 
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    out[key]  = localStorage.getItem(key)
+  for (const key of PREFS) {
+    const value = localStorage.getItem(key)
+    if (value != null) out[key] = value
   }
 
   return out
@@ -135,7 +140,11 @@ export async function readSpace(blob) {
 
   const items = (manifest.items || [])
     .filter(i => KINDS[i.kind] && i.path && zip.has(i.file))
-  const prefs = manifest.settings || {}
+
+  // Filtered here rather than on the way out too, so a file written before
+  // the list existed cannot put a stranger's keys into this browser
+  const prefs = Object.fromEntries(Object.entries(manifest.settings || {})
+    .filter(([key]) => PREFS.includes(key)))
 
   return {zip, items, prefs, created: manifest.created,
     groups: summarize(items, prefs)}
