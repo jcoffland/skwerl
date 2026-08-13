@@ -13,6 +13,8 @@ The `ctx` object contains the following:
  - `time`: Audio time at start of frame
  - `tempo`: f32 array providing the tempo for each sample
  - `phase`: f32 array (0.0 to 1.0)
+ - `nextSeed()`: A fresh u32 PRNG seed.  Call it per generator in the
+   constructor -- two instances of a component must not share a stream.
  - `update(index, buffer)`: Callback from the component `update()` function.
 
 ## Class Methods

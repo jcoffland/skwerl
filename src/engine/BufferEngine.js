@@ -2,6 +2,22 @@ import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
 
 
+// The scale names that mean "linear".  `lin` is what the face editor stores
+// (see its SCALES), components declare `linear`.
+const LINEAR = new Set(['linear', 'lin'])
+
+
+// An unrecognized scale silently maps linearly, which sounds plausible and is
+// wrong -- how `ratio` went unnoticed.  Warn once per name; this only runs when
+// a port's config changes, never per block.
+const warned = new Set()
+const warnScale = scale => {
+  if (warned.has(scale)) return
+  warned.add(scale)
+  console.warn(`Audio: unknown port scale '${scale}', treating as linear`)
+}
+
+
 export default class BufferEngine {
   constructor(ctx) {
     this.voices = ctx.voices
@@ -183,9 +199,9 @@ export default class BufferEngine {
   // edits something -- not per sample, which is how often it used to be
   // decided.  Pick the shape once and hand back a closure with the range and
   // curve bound in, so a block costs one lookup instead of a branch chain per
-  // sample.  The key is exactly the five fields the closure binds: `value` and
-  // `mod` move on a knob drag, and `min`, `max` and `scale` are editable on the
-  // face (uiElement's SPEC_KEYS), so none of them can be assumed fixed.
+  // sample.  The key is exactly the five fields the closure binds -- `value` and
+  // `mod` move on a knob drag, and while a port's range and curve are fixed
+  // today, keying on them costs nothing and cannot go stale if that changes.
   _scaler(cfg) {
     if (cfg._scaleFn && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
       cfg._sMin === cfg.min && cfg._sMax === cfg.max &&
@@ -198,39 +214,65 @@ export default class BufferEngine {
     cfg._sMax   = cfg.max
     cfg._sScale = cfg.scale
 
+    return cfg._scaleFn = this._buildScaler(cfg)
+  }
+
+
+  // The curve a port maps its modulation over.  These have to agree with
+  // portScale.js, which maps the same curves for the controls -- a control and
+  // the DSP disagreeing means the knob lies about what you will hear.
+  _buildScaler(cfg) {
     // Unmodulated: the wire passes through, clamped to whatever range exists
     if (cfg.mod == undefined) {
       const lo = cfg.min
       const hi = cfg.max
 
-      if (lo == undefined && hi == undefined) cfg._scaleFn = x => x
-      else if (lo == undefined) cfg._scaleFn = x => hi < x ? hi : x
-      else if (hi == undefined) cfg._scaleFn = x => x < lo ? lo : x
-      else cfg._scaleFn = x => x < lo ? lo : (hi < x ? hi : x)
-
-    } else if (cfg.scale == 'log') {
-      const log = this.log
-      const mod = cfg.mod
-      const min = cfg.min + 1
-      const max = cfg.max + 1
-      const oct = Math.log2(max / min)
-      const val = (Math.log2(cfg.value + 1) - Math.log2(min)) / oct
-
-      cfg._scaleFn = x =>
-        log.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max, oct) - 1
-
-    } else {
-      const lin = this.lin
-      const mod = cfg.mod
-      const min = cfg.min
-      const max = cfg.max
-      const val = (cfg.value - min) / (max - min)
-
-      cfg._scaleFn = x =>
-        lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max)
+      if (lo == undefined && hi == undefined) return x => x
+      if (lo == undefined) return x => hi < x ? hi : x
+      if (hi == undefined) return x => x < lo ? lo : x
+      return x => x < lo ? lo : (hi < x ? hi : x)
     }
 
-    return cfg._scaleFn
+    const mod = cfg.mod
+
+    // A degenerate range leaves exactly one value, whatever the modulation
+    // says.  Checked before any curve because every one of them divides by the
+    // span: NaN here would poison the whole graph downstream, and with
+    // ctx.debug off nothing would trip on it.
+    if (!(cfg.min < cfg.max)) {
+      const v = isFinite(cfg.min) ? cfg.min : 0
+      return x => v
+    }
+
+    // `log` and `ratio` are one geometric curve differing only by an offset of
+    // 1, which `log` carries so that a min of 0 still leaves a ratio to work
+    // with.  A `ratio` port whose min gives no ratio takes the shifted form
+    // too: it disagrees with the control there, but a control that cannot map
+    // its own range is the bug to fix, and this at least stays finite.
+    if (cfg.scale == 'log' || cfg.scale == 'ratio') {
+      const log = this.log
+      const off = cfg.scale == 'log' || cfg.min <= 0 ? 1 : 0
+      const min = cfg.min + off
+      const max = cfg.max + off
+      const oct = Math.log2(max / min)
+
+      // Backstop: a shifted min of 0 still gives an infinite span
+      if (0 < oct && isFinite(oct)) {
+        const val = Math.log2((cfg.value + off) / min) / oct
+
+        return x =>
+          log.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max, oct) - off
+      }
+
+    } else if (cfg.scale != undefined && !LINEAR.has(cfg.scale))
+      warnScale(cfg.scale)
+
+    const lin = this.lin
+    const min = cfg.min
+    const max = cfg.max
+    const val = (cfg.value - min) / (max - min)
+
+    return x => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), val, mod, min, max)
   }
 
 

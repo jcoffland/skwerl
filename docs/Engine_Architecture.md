@@ -155,16 +155,19 @@ and they can only be tested by standing up a worklet.
  - `ctx.debug`: default off.  0.27% of a patch, and its `throw` on NaN is a
    development aid, not production behaviour.
 
-Building the scaler closure also **fixed a latent bug**.  The old `_scale`
-cached `cfg._octaves` behind `if (cfg._octaves == undefined)` -- once and
-forever -- and `cfg._logValue` keyed only on `cfg.value`.  Since `min`, `max`
-and `scale` are editable on the face (`uiElement.SPEC_KEYS`), editing a log
-port's range left the DSP mapping on the old octave span until the next
-rebuild, and because the stale values are written onto the port config they
-survived a copy of it too.  Measured against an independently derived ground
-truth, a port edited from 20..20000 to 200..2000 read 76580 where it should
-read 2000.  The new cache key
-is exactly the five fields the closure binds, so it cannot go stale.
+The closure also closes off an **unsound cache**, though a latent one.  The old
+`_scale` kept `cfg._octaves` behind `if (cfg._octaves == undefined)` -- computed
+once and never again -- and `cfg._logValue` keyed only on `cfg.value`.  Had a
+port's `min` or `max` ever changed, the mapping would have stayed on the old
+octave span until the next rebuild; forced to happen, a port moved from
+20..20000 to 200..2000 reads 76580 where ground truth is 2000.
+
+Nothing triggers that today.  A face element's `min`/`max`/`scale` overrides
+(`uiElement.SPEC_KEYS`) are written by `FaceEditor.setSpec` onto the **ui
+element**, not the port config -- deliberately, so that "the port keeps its own
+contract" and a wire or a MIDI mapping is unaffected.  So this was a robustness
+hole rather than a live bug.  The new cache key is exactly the five fields the
+closure binds, so it cannot go stale whatever starts moving later.
 
 Deliberately not included: LUT-ing the oscillators' `Math.sin` (0.36% each).  A
 1024-point interpolated LUT changes the harmonic content of the fundamental
@@ -279,18 +282,51 @@ A wavetable oscillator's per-sample interpolated lookup is element-wise across
 voices, which puts it in the category that vectorizes well -- so `Wavetable`
 is a good Phase 4 candidate on its own merits, not just a risk to manage.
 
-## Known Gap: `scale: 'ratio'`
+## Fixed: `scale: 'ratio'` Was Modulated Linearly
 
-`portScale.js` supports three curves -- `linear`, `log` and `ratio` (true
-geometric, min > 0) -- but the port scaler in `BufferEngine` only distinguishes
-`log` from everything else, so a `ratio` port's *modulation* is applied
-linearly.
+`portScale.js` maps three curves for the controls -- `linear`, `log` and `ratio`
+(true geometric, needs min > 0) -- but the port scaler only ever distinguished
+`log`, so a `ratio` port's *modulation* was applied linearly.  Three ports use
+it, all of them a `rate`, all symmetric about 1: `SyncPhase.rate` (1/32..32),
+`Curve.rate` (0.01..100) and `BeatSeq.rate` (0.0625..16).
 
-The knob's own value is fine, since the UI sets it through
-`portScale.fromPercent`; the mismatch only shows once mod depth is dialled in on
-a `ratio`-scaled port.  `SyncPhase.rate` is now such a port.  Pre-existing, and
-deliberately left alone by the Phase 0 pass -- changing a mapping changes how
-existing patches sound, which is a separate decision.
+The symptom was worse than a wrong curve.  A value of 1 sits at 50% on a
+geometric knob but normalizes to 3.0%, 1.0% and 5.9% linearly, so with a mod
+depth of 0.5 the position `0.0303 + x * 0.5` reached zero at `x = -0.06`: **the
+lower 94% of the modulation signal all mapped to `min`.**  Rate modulation
+downward was a cliff rather than a slope, and upward it was compressed -- full
+signal gave 17 where the knob read 32.
+
+The fix folds both curves into one branch.  `log` and `ratio` are the same
+geometric mapping and differ only by an offset of 1, which `log` carries so a
+min of 0 still leaves a ratio to work with -- and `LogScaler.scale` already
+computes `min * 2^(pos * octaves)`, which *is* that mapping.  So `off` is 1 for
+`log` and 0 for `ratio`, and one closure serves both.  Verified against
+`portScale`'s own `toPercent`/`fromPercent` across the full signal range on all
+three ports: max relative error 8.7e-8, which is just `LogScaler`'s 2048-entry
+LUT interpolation.  Log, linear and unmodulated ports are bit-identical to
+before.
+
+Two guards came with it, both of which could reach NaN and so poison everything
+downstream -- and with `ctx.debug` now off, nothing would trip on it:
+
+ - a degenerate range (`min >= max`) is checked before any curve, since every
+   one of them divides by the span;
+ - a `ratio` port with `min <= 0` has no ratio to give, so it takes the shifted
+   form.
+
+`_buildScaler` also warns once on a scale name it does not recognize.  It runs
+only when a port's config changes, so the warning is free -- and it is what
+would have caught this instead of silently sounding plausible.
+
+Still deliberately unfixed: the mapping is implemented **twice**, here and in
+`portScale.js`, with nothing holding them in step.  `ratio` is the proof they
+drift.  Unifying them into one curve module both consume belongs with Phase 1's
+compiled per-port scaler, which wants to own exactly that.
+
+One behavioural consequence: a saved project with mod dialled in on one of those
+three rate ports will sound different -- corrected to what its knob has been
+drawing all along.
 
 ## Ordering Rationale
 

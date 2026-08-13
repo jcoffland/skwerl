@@ -14,7 +14,7 @@ export default class STFTShift {
       const channels = new Array(_CHS_)
 
       for (let ch = 0; ch < _CHS_; ch++) {
-        const seed = ctx.seed + vo * _CHS_ + ch
+        const seed = ctx.nextSeed()
         channels[ch] = new STFTPitch(size, overlap, pv, win, seed)
       }
 

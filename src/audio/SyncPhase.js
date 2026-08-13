@@ -23,7 +23,7 @@ export default class SyncPhase {
       name:   'Sync Phase',
       cat:    'oscillator',
       width:  2,
-      height: 2,
+      height: 1,
       inputs: {
         div: {type: 'enum', choices: DIVISIONS, default: '1/4'},
 
@@ -52,9 +52,10 @@ export default class SyncPhase {
       },
 
       ui: [
-        {input: 'div',    ui: 'select', l: 0, t: 0, w: 2, h: 0.5},
-        {input: 'rate',   ui: 'knob', l: 0, t: 0.6, w: 1, h: 1.2},
-        {input: 'stereo', ui: 'knob', format: 'percent', l: 1, t: 0.6, w: 1, h: 1.2},
+        {input: 'rate',   ui: 'knob', l: 0, t: 0, w: 0.5, h: 1},
+        {input: 'stereo', ui: 'knob', format: 'percent', r: 0, t: 0,
+          w: 0.5, h: 1},
+        {input: 'div',    ui: 'select', l: 0.5, b: 0.1, w: 1, h: 1},
       ]
     }
   }

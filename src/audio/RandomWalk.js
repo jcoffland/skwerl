@@ -17,7 +17,7 @@ export default class RandomWalk {
     this.lastGate = new Float32Array(ctx.voices.length)
     this.seeds    = new Uint32Array(ctx.voices.length)
     for (let i = 0; i < this.seeds.length; i++)
-      this.seeds[i] = (ctx.seed * 0x100000000 + i * 2654435761) >>> 0
+      this.seeds[i] = ctx.nextSeed()
   }
 
 
@@ -37,9 +37,10 @@ export default class RandomWalk {
       },
       outputs: {signal: {type: 'signal'}},
       ui: [
-        {input: 'mag', ui: 'knob', format: 'percent', l: 0, t: 0, w: 1, h: 0.7},
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
-          l: 0.15, t: 0.72, w: 0.7, h: 0.25},
+        {input: 'mag', ui: 'knob', format: 'percent', l: 0, t: 0, w: 0.62,
+          h: 1},
+        {input: 'bipolar', ui: 'button', icon: 'Bipolar', r: 0, t: 0.28,
+          w: 0.36, h: 0.44},
       ],
     }
   }

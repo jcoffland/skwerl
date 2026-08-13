@@ -2,7 +2,7 @@ export default class Noise {
   constructor(ctx) {
     this.seeds = new Uint32Array(ctx.voices.length * _CHS_)
     for (let i = 0; i < this.seeds.length; i++)
-      this.seeds[i] = (ctx.seed + i) >>> 0
+      this.seeds[i] = ctx.nextSeed()
 
     this.state = []
     for (let vo = 0; vo < ctx.voices.length; vo++) {

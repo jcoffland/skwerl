@@ -51,7 +51,7 @@ export default class SignalScope {
       sink:   true,
       width:  3,
       height: 2,
-      resize: {minX: 1, minY: 1, maxX: 16, maxY: 16},
+      resize: {minX: 3, minY: 2, maxX: 16, maxY: 16},
 
       inputs: {
         signal: {type: 'signal'},
@@ -82,12 +82,15 @@ export default class SignalScope {
 
       state: {trace: {points: POINTS}},
 
+      // Edge-anchored, so a resize works: the trace stretches between all four
+      // edges and takes the slack, while the controls keep their size on the
+      // bottom edge -- the select at the right, the knobs at the left.
       ui: [
-        {state: 'trace',  ui: 'scope',  l: 0,   t: 0,    w: 3,   h: 1.4},
-        {input: 'cycles', ui: 'knob',   l: 0,   t: 1.45, w: 0.9, h: 0.55},
-        {input: 'time',   ui: 'knob',   l: 0.9, t: 1.45, w: 0.9, h: 0.55,
+        {state: 'trace',  ui: 'scope',  l: 0,   r: 0,    t: 0,   b: 0.62},
+        {input: 'cycles', ui: 'knob',   l: 0,   b: 0.03, w: 0.9, h: 0.55},
+        {input: 'time',   ui: 'knob',   l: 0.9, b: 0.03, w: 0.9, h: 0.55,
           format: 'duration'},
-        {input: 'show',   ui: 'select', l: 1.9, t: 1.6,  w: 1.1, h: 0.28},
+        {input: 'show',   ui: 'select', r: 0,   b: 0.15, w: 1.1, h: 0.28},
       ]
     }
   }

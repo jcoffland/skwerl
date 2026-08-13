@@ -17,6 +17,9 @@ class AudioProcessor extends AudioWorkletProcessor {
     const {readBuf, writeBuf, fftWASM, nVoices = 4, bpm = 120} =
       options.processorOptions
 
+    // LCG state behind ctx.nextSeed(), started somewhere new each session
+    this.seedState = (Math.random() * 0x100000000) >>> 0
+
     this.ctx = {
       // Scans every port buffer for NaN and throws -- a development aid.  Costs
       // ~0.3% of a core on a 20 component patch, so it stays off in normal use.
@@ -27,7 +30,11 @@ class AudioProcessor extends AudioWorkletProcessor {
       sigTop:    4,
       sigBottom: 4,
       midiCH:    0,
-      seed:      Math.random(),
+      // A fresh seed on every call, so each component that wants randomness
+      // gets its own stream.  A single fixed seed handed every instance the
+      // same one, which made every Random LFO output identical values.
+      nextSeed:  () => this.seedState =
+        (this.seedState * 1664525 + 1013904223) >>> 0,
       bps:       new Float32Array(_BLOCK_),
       bpm:       new Float32Array(_BLOCK_),
       bpmOut:    new Float32Array(_BLOCK_),
