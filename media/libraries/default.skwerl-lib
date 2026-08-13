@@ -729,8 +729,8 @@
                 },
                 "rate": {
                   "type": "signal",
-                  "scale": "linear",
-                  "min": 0,
+                  "scale": "ratio",
+                  "min": 0.03125,
                   "max": 32,
                   "default": 1,
                   "help": "Cycle rate multiplier",
@@ -961,7 +961,7 @@
       "type": "compound",
       "name": "Random LFO",
       "cat": "random",
-      "width": 3,
+      "width": 2,
       "height": 2,
       "resize": {
         "minX": 1,
@@ -982,7 +982,7 @@
         "div": {
           "type": "enum"
         },
-        "cycles": {
+        "bipolar": {
           "type": "scalar"
         }
       },
@@ -1012,9 +1012,9 @@
             "id": "sp",
             "port": "div"
           },
-          "l": 58,
-          "t": 120,
-          "w": 110,
+          "l": 4,
+          "t": 114,
+          "w": 88,
           "h": 21,
           "units": "px",
           "r": null,
@@ -1027,10 +1027,10 @@
             "id": "sp",
             "port": "rate"
           },
-          "l": 60,
-          "t": 70,
-          "w": 54,
-          "h": 46,
+          "l": 48,
+          "t": 64,
+          "w": 44,
+          "h": 44,
           "label": "rate",
           "units": "px",
           "r": null,
@@ -1043,10 +1043,10 @@
             "id": "rw",
             "port": "mag"
           },
-          "l": 116,
-          "t": 70,
-          "w": 54,
-          "h": 46,
+          "l": 94,
+          "t": 64,
+          "w": 44,
+          "h": 44,
           "format": "percent",
           "label": "mag",
           "units": "px",
@@ -1060,10 +1060,10 @@
             "id": "sh",
             "port": "smooth"
           },
-          "l": 4,
-          "t": 70,
-          "w": 54,
-          "h": 46,
+          "l": 2,
+          "t": 64,
+          "w": 44,
+          "h": 44,
           "label": "smooth",
           "units": "px",
           "r": null,
@@ -1077,24 +1077,24 @@
             "port": "trace"
           },
           "units": "px",
-          "l": 4,
-          "t": 4,
-          "w": 219,
-          "h": 62
+          "l": 3,
+          "t": 3,
+          "w": 136,
+          "h": 58
         },
         {
-          "ui": "knob",
-          "input": "cycles",
+          "ui": "button",
+          "input": "bipolar",
           "ref": {
-            "id": "vz",
-            "port": "cycles"
+            "id": "rw",
+            "port": "bipolar"
           },
-          "label": "window",
+          "icon": "Bipolar",
           "units": "px",
-          "l": 172,
-          "t": 70,
-          "w": 54,
-          "h": 46
+          "l": 98,
+          "t": 114,
+          "w": 40,
+          "h": 21
         }
       ],
       "data": {
@@ -1139,8 +1139,8 @@
                 },
                 "rate": {
                   "type": "signal",
-                  "scale": "linear",
-                  "min": 0,
+                  "scale": "ratio",
+                  "min": 0.03125,
                   "max": 32,
                   "default": 1,
                   "help": "Cycle rate multiplier",
@@ -1233,8 +1233,15 @@
                   "max": 1,
                   "default": 0.3,
                   "format": "percent",
-                  "help": "Step size",
+                  "help": "Step size, as a fraction of the range",
                   "value": 0.3
+                },
+                "bipolar": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "value": 1
                 }
               },
               "outputs": {
@@ -1246,7 +1253,20 @@
                 {
                   "input": "mag",
                   "ui": "knob",
-                  "format": "percent"
+                  "format": "percent",
+                  "l": 0,
+                  "t": 0,
+                  "w": 1,
+                  "h": 0.7
+                },
+                {
+                  "input": "bipolar",
+                  "ui": "button",
+                  "icon": "Bipolar",
+                  "l": 0.15,
+                  "t": 0.72,
+                  "w": 0.7,
+                  "h": 0.25
                 },
                 {
                   "input": "gate",
@@ -2526,8 +2546,8 @@
                 },
                 "rate": {
                   "type": "signal",
-                  "scale": "linear",
-                  "min": 0,
+                  "scale": "ratio",
+                  "min": 0.03125,
                   "max": 32,
                   "default": 1,
                   "help": "Cycle rate multiplier",

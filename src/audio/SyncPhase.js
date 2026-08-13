@@ -29,8 +29,8 @@ export default class SyncPhase {
 
         rate: {
           type:    'signal',
-          scale:   'linear',
-          min:     0,
+          scale:   'ratio',
+          min:     1 / 32,
           max:     32,
           default: 1,
           help:    'Cycle rate multiplier',

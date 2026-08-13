@@ -1,9 +1,16 @@
 // Random walk: a bounded "drunk" random signal.  On each rising edge of `gate`
-// the value takes a random step of up to +/-`mag` and is reflected back into
-// [-1, 1] (so 0.9 + 0.15 -> 0.95), so it wanders the full range without
-// sticking at the rails.  `mag` is the STEP SIZE -- it changes the walk's
-// character, not just its amplitude.  Feed it into a SampleHold (clocked by the
-// same gate) to snapshot/glide it into a tempo-synced random LFO.
+// the value takes a random step and is reflected back into [-1, 1] (so
+// 0.9 + 0.15 -> 0.95), so it wanders the full range without sticking at the
+// rails.  Feed it into a SampleHold (clocked by the same gate) to snapshot/glide
+// it into a tempo-synced random LFO.
+//
+// `mag` is the STEP SIZE as a fraction of the whole range -- it sets the walk's
+// character, not its amplitude.  The output spans [-1, 1] at any setting; what
+// changes is how far one step may travel, so a small `mag` drifts and a large
+// one jumps.  At 100% the step is +/-2, a window of exactly one period of the
+// reflection above (a period-4 triangle fold), which lands the new value
+// uniformly anywhere in the range whatever the old one was -- so 100% is
+// literally "pick at random", with no memory of where it had got to.
 export default class RandomWalk {
   constructor(ctx) {
     this.value    = new Float32Array(ctx.voices.length)  // Walk position
@@ -24,11 +31,16 @@ export default class RandomWalk {
         gate: {type: 'signal'},
         mag: {
           type: 'scalar', scale: 'linear', min: 0, max: 1, default: 0.3,
-          format: 'percent', help: 'Step size',
+          format: 'percent', help: 'Step size, as a fraction of the range',
         },
+        bipolar: {type: 'scalar', min: 0, max: 1, default: 1},
       },
       outputs: {signal: {type: 'signal'}},
-      ui: [{input: 'mag', ui: 'knob', format: 'percent'}],
+      ui: [
+        {input: 'mag', ui: 'knob', format: 'percent', l: 0, t: 0, w: 1, h: 0.7},
+        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
+          l: 0.15, t: 0.72, w: 0.7, h: 0.25},
+      ],
     }
   }
 
@@ -50,9 +62,10 @@ export default class RandomWalk {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const gate = inputs.gate[vo]
-      const out  = outputs.signal[vo]
-      const mag  = inputs.mag[vo]
+      const gate    = inputs.gate[vo]
+      const out     = outputs.signal[vo]
+      const bipolar = 0 < inputs.bipolar[vo]
+      const mag     = inputs.mag[vo] * 2   // A fraction of the range's width
 
       let v  = this.value[vo]
       let lt = this.lastGate[vo]
@@ -68,7 +81,7 @@ export default class RandomWalk {
           }
         }
         lt     = gate[s]
-        out[s] = v
+        out[s] = bipolar ? v : v * 0.5 + 0.5
       }
 
       this.value[vo]    = v
