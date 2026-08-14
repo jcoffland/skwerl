@@ -38,6 +38,14 @@ export default class PianoRoll {
       resize:     {minX: 4, maxX: 24, minY: 3, maxY: 12},
 
       inputs: {
+        // Structural: it decides how wide everything downstream is (see MIDIIn).
+        // The greedy voice colouring is rebuilt from it, which _build does by
+        // replaying onEdit after a resize.
+        voices: {
+          type: 'scalar', port: false, structural: true,
+          min: 1, max: 16, step: 1, default: 4,
+          help: 'Notes this pattern can hold at once',
+        },
         phase: {type: 'signal'},
         gate:  {type: 'signal'},       // rising edge = play from the top
         play:  playInput('loop'),

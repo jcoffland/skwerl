@@ -2,9 +2,10 @@
 //
 //   node test/voices.js
 //
-// Run test/build.sh first.  These are the properties the mono-by-default change
-// was made for -- a keyboard must not reach a patch that never asked for it,
-// and a collapse must actually narrow what follows it.
+// Run test/build.sh first.  These are the properties the model was built for: a
+// keyboard must not reach a patch that never asked for it, a collapse must
+// actually narrow what follows it, and two note sources must keep their voices
+// to themselves however their audio meets.
 import {installGlobals, Engine, WORK, summarize} from './harness.js'
 import {basic, poly} from './graphs.js'
 
@@ -26,6 +27,7 @@ const load = async (graph, warns) => {
 
 const poolOf = (e, id) => e.graph.components.get(id).pool
 const active = pool => pool.voices.filter(v => v.active).length
+const width  = (e, id) => poolOf(e, id).voices.length
 
 
 // A patch with no note source is mono, whatever the keyboard is doing.  This is
@@ -58,33 +60,35 @@ const active = pool => pool.voices.filter(v => v.active).length
   e.noteOn(60); e.noteOn(64); e.noteOn(67)
   e.run(20)
 
-  check('MIDI In roots the global pool', poolOf(e, 'midi') === e.ctx.pool)
-  check('...and taints downstream of itself',
-    poolOf(e, 'ph') === e.ctx.pool && poolOf(e, 'env') === e.ctx.pool &&
-    poolOf(e, 'flt') === e.ctx.pool)
+  const pool = poolOf(e, 'midi')
+
+  check('a MIDI In owns its own pool',
+    pool !== e.ctx.mono && pool.source === e.graph.components.get('midi'))
+  check('...and its width reaches downstream of it',
+    poolOf(e, 'ph') === pool && poolOf(e, 'env') === pool &&
+    poolOf(e, 'flt') === pool)
 
   // Three notes, three voices -- the first lands on voice 0, which is the kept
   // one, so the count is three and not four.
-  check('three keys, three voices', active(e.ctx.pool) === 3,
-    `${active(e.ctx.pool)} active`)
+  check('three keys, three voices', active(pool) === 3, `${active(pool)} active`)
 
   // The point of a collapse: the shared effect tail runs once, not per voice.
-  check('Voice Sum is in the poly domain', poolOf(e, 'vsum') === e.ctx.pool)
-  check('...and everything after it is mono',
+  check('Voice Sum reads the wide side', poolOf(e, 'vsum') === pool)
+  check('...and hands on one voice',
     poolOf(e, 'dly') === e.ctx.mono && poolOf(e, 'out') === e.ctx.mono)
   check('...where exactly one voice runs', active(e.ctx.mono) === 1,
     `${active(e.ctx.mono)} active`)
 
-  // Releasing has to let go.  Nothing downstream of the collapse can mark a
-  // voice live any more, so the envelope is what holds it through its release.
+  // Releasing has to let go -- but not before the envelope's release has run,
+  // which it holds itself by marking the voice live.
   e.noteOff(60); e.noteOff(64); e.noteOff(67)
   e.run(40)
   check('...but not before the release has run',
-    1 < active(e.ctx.pool), `${active(e.ctx.pool)} active`)
+    1 < active(pool), `${active(pool)} active`)
 
   e.run(120)   // past the 0.2s release and the 50ms grace
   check('released keys give their voices back, leaving the kept one',
-    active(e.ctx.pool) === 1, `${active(e.ctx.pool)} active`)
+    active(pool) === 1, `${active(pool)} active`)
 }
 
 
@@ -174,10 +178,10 @@ const plainLFO = {
 {
   const e = await load(modulated(randomLFO()))
 
-  check('random source joins the domain it feeds',
-    poolOf(e, 'rw') === e.ctx.pool)
-  check('...taking the chain to that domain with it',
-    poolOf(e, 'sh') === e.ctx.pool)
+  check('random source takes the width of what it feeds',
+    poolOf(e, 'rw') === poolOf(e, 'midi'))
+  check('...taking the chain between them with it',
+    poolOf(e, 'sh') === poolOf(e, 'midi'))
 
   // The clock is UPSTREAM of the divergence and emits the same edge for every
   // voice, so promoting it would be N copies of one answer.
@@ -211,8 +215,9 @@ const plainLFO = {
     poolOf(e, 'sh') === e.ctx.mono)
 }
 
-// Two domains: one instance cannot hold per-voice state for both, so it runs
-// shared and says so rather than silently picking one.
+// Two sources is a max, not a conflict.  This used to pin the Random LFO mono
+// and warn: one instance could not hold per-voice state for two POOLS.  A width
+// is just a number, so it takes the larger and both sides read what they have.
 {
   const g = modulated(randomLFO())
   g.components.pr  = {type: 'PianoRoll', x: 0, y: 16}
@@ -226,16 +231,13 @@ const plainLFO = {
   const warns = []
   const e = await load(g, warns)
 
-  check('two domains: runs shared rather than guessing',
-    poolOf(e, 'rw') === e.ctx.mono, `${warns.length} warning(s)`)
-  check('...and is reported', warns.some(w => /voice domain/.test(w)),
-    warns[0] ? `"${warns[0].slice(0, 46)}..."` : 'none')
-
-  // Analysis runs on every shape change; an unfixed patch must not warn again
-  const before = warns.length
-  e.graph.command('set-value', {id: 'gp', key: 'disabled', end: true})
-  check('...once, not on every later edit', warns.length === before,
-    `${warns.length - before} extra`)
+  check('a random source reaching two sources takes the max',
+    width(e, 'rw') === Math.max(width(e, 'midi'), width(e, 'pr')),
+    `${width(e, 'midi')}/${width(e, 'pr')} -> ${width(e, 'rw')}`)
+  check('...in voices of its own, belonging to neither',
+    poolOf(e, 'rw') !== poolOf(e, 'midi') && poolOf(e, 'rw') !== poolOf(e, 'pr'))
+  check('...and there is nothing left to warn about', !warns.length,
+    `${warns.length} warning(s)`)
 }
 
 // Voice stacking: a domain that is N voices wide per voice of its parent.
@@ -266,8 +268,6 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     ...(extra.connections ?? []),
   ],
 })
-
-const width = (e, id) => e.graph.components.get(id).pool.voices.length
 
 {
   const e = await load(stacked(4))
@@ -466,26 +466,27 @@ const width = (e, id) => e.graph.components.get(id).pool.voices.length
   check('wiring a display`s gate does not change the sound',
     JSON.stringify(plain.p) === JSON.stringify(gated.p), gated.p.join(' '))
 
-  // The Scope follows the wire into the MIDI domain, as it should -- it just no
-  // longer drags the Spread out of the stack with it.
-  check('...though the display itself moves domain',
-    poolOf(gated.e, 'scope') === gated.e.ctx.pool &&
-    poolOf(gated.e, 'spr') !== gated.e.ctx.pool,
-    `scope=${gated.e.graph.components.get('scope').pool.voices.length} ` +
-    `spr=${gated.e.graph.components.get('spr').pool.voices.length}`)
+  // The Scope is as wide as the signal it draws -- the stacked side, since that
+  // is what Math hands it.  Wiring its gate to the keyboard adds a second, and
+  // narrower, input, and `max` means that changes nothing.
+  check('...and the display is as wide as what it draws',
+    width(gated.e, 'scope') === width(gated.e, 'stk') &&
+    width(gated.e, 'spr') === width(gated.e, 'stk'),
+    `scope=${width(gated.e, 'scope')} spr=${width(gated.e, 'spr')}`)
 
-  // Two unrelated note sources still are a conflict
+  // A second note source used to pin the Spread mono and silence the detune
   const g = scoped(false)
   g.components.pr = {type: 'PianoRoll', x: 0, y: 24}
   g.components.gp = {type: 'GainPan', x: 8, y: 24}
   g.connections.push(con('pr', 'gate', 'gp', 'audio0'),
     con('math', 'signal', 'gp', 'gain0'))
 
-  const warns = []
-  const e = await load(g, warns)
-  check('unrelated domains are still a real conflict',
-    poolOf(e, 'spr') === e.ctx.mono && warns.some(w => /voice domain/.test(w)),
-    `${warns.length} warning(s)`)
+  const two = await load(g)
+  two.run(2); two.noteOn(60); two.run(20)
+  const rat = two.graph.components.get('rat').outputs.signal
+  const p   = [0, 1, 2, 3].map(v => +rat[v][0].toFixed(1))
+  check('a second note source no longer flattens the detune',
+    JSON.stringify(p) === JSON.stringify(plain.p), p.join(' '))
 }
 
 // A restarted voice has no past.  The Scope keeps a ring per voice and only
@@ -504,6 +505,14 @@ const width = (e, id) => e.graph.components.get(id).pool.voices.length
       // A short window, so one sweep completes inside the test
       scope: {type: 'SignalScope', x: 12, y: 0,
         inputs: {show: {value: 'all'}, time: {value: 0.1}}},
+      // The voice has to END for this to be a test of a RESTARTED voice, and an
+      // envelope is the only honest way to end one: the chain is a drone
+      // otherwise, so the voice keeps sounding and keeps its slot -- correctly.
+      // It used to end because nothing past a Voice Sum could hold a MIDI voice
+      // alive, which was an attribution gap rather than a reason.
+      env:  {type: 'ADSREnvelope', x: 14, y: 0,
+        inputs: {attack: {value: 0.001}, decay: {value: 0.01},
+          sustain: {value: 0.8}, release: {value: 0.02}}},
       vsum: {type: 'VoiceSum', x: 16, y: 0},
       out:  {type: 'AudioOut', x: 20, y: 0},
     },
@@ -513,7 +522,9 @@ const width = (e, id) => e.graph.components.get(id).pool.voices.length
       con('ws', 'signal', 'kt', 'signal'),
       con('midi', 'freq', 'kt', 'freq'),
       con('kt', 'signal', 'scope', 'signal'),
-      con('kt', 'signal', 'vsum', 'audio'),
+      con('kt', 'signal', 'env', 'audio'),
+      con('midi', 'gate', 'env', 'gate'),
+      con('env', 'audio', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
     ],
   })
@@ -590,6 +601,355 @@ const width = (e, id) => e.graph.components.get(id).pool.voices.length
   check('scope `stack`: the newest note`s copies, and only those',
     await stackedScope('stack') === '4,5,6,7')
 }
+
+
+// Two MIDI Ins share nothing.  There used to be one global MIDI pool that every
+// MIDI In adopted, filtered by one global channel -- so a second one was a
+// duplicate of the first, with no way to give it either its own notes or its own
+// voice budget.
+{
+  const g = {
+    components: {
+      m1: {type: 'MIDIIn', x: 0, y: 0,
+        inputs: {channel: {value: 1}, voices: {value: 2}}},
+      m2: {type: 'MIDIIn', x: 0, y: 8,
+        inputs: {channel: {value: 2}, voices: {value: 3}}},
+      p1: {type: 'PhaseGen', x: 4, y: 0},
+      w1: {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+      p2: {type: 'PhaseGen', x: 4, y: 8},
+      w2: {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'saw'}}},
+      mix: {type: 'Mixer', x: 12, y: 0},
+      out: {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      con('m1', 'freq', 'p1', 'freq'),
+      con('p1', 'phase', 'w1', 'phase'),
+      con('m2', 'freq', 'p2', 'freq'),
+      con('p2', 'phase', 'w2', 'phase'),
+      con('w1', 'signal', 'mix', 'audio0'),
+      con('w2', 'signal', 'mix', 'audio1'),
+      con('mix', 'audio', 'out', 'audio'),
+    ],
+  }
+
+  const e = await load(g)
+
+  check('each MIDI In sizes its own voices',
+    width(e, 'w1') === 4 && width(e, 'w2') === 6,
+    `${width(e, 'w1')} / ${width(e, 'w2')}`)
+  check('...and neither runs in the other`s',
+    poolOf(e, 'w1') !== poolOf(e, 'w2'))
+  check('a mixer is as wide as the widest thing it mixes',
+    width(e, 'mix') === 6, `${width(e, 'mix')}`)
+
+  // Channel decides whose notes these are.  Displayed 1-16, sent 0-15, so `1`
+  // on the face is channel 0 on the wire.
+  const held = id => active(poolOf(e, id))
+  e.run(2)
+  e.graph.onMIDINote({channel: 5, note: 60, velocity: 0.8, on: true})
+  e.run(2)
+  check('a note on a channel nobody listens to reaches nobody',
+    held('m1') === 1 && held('m2') === 1, `${held('m1')} / ${held('m2')}`)
+
+  e.midi(60, 0.8, true)          // wire channel 0, which is m1's `1`
+  e.midi(64, 0.8, true)
+  e.run(2)
+  check('...and one on a listened channel reaches only that keyboard',
+    held('m1') === 2 && held('m2') === 1, `${held('m1')} / ${held('m2')}`)
+
+  // The mixer has a voice 4; the 4-voice side does not.  Broadcasting its voice
+  // 0 there would put one note`s audio underneath every other note`s.
+  const {voiceMap, ABSENT} = await import(WORK + '/engine/VoicePool.js')
+  const narrow = voiceMap(poolOf(e, 'w1'), poolOf(e, 'mix'))
+
+  check('a narrower input is absent past its width, not broadcast',
+    narrow[3] === 3 && narrow[4] === ABSENT && narrow[5] === ABSENT,
+    narrow.join(' '))
+
+  const mono = voiceMap(e.ctx.mono, poolOf(e, 'mix'))
+  check('...while a one-voice input does broadcast',
+    mono.every(v => v === 0), mono.join(' '))
+}
+
+
+// Polyphony is the source's own setting now, not one number for the project.
+{
+  const e = await load(poly())
+  check('a keyboard`s polyphony sizes what it reaches',
+    width(e, 'flt') === 8, `${width(e, 'flt')}`)
+
+  e.graph.command('set-value',
+    {id: 'midi', port: 'voices', key: 'value', end: 8})
+
+  check('...and changing it re-sizes them', width(e, 'flt') === 16,
+    `${width(e, 'flt')}`)
+  check('...including the per-voice state they allocate',
+    e.graph.components.get('flt').width === 16,
+    `${e.graph.components.get('flt').width}`)
+
+  e.noteOn(60)
+  check('...without breaking the audio', !summarize(e.run(20)).nan)
+}
+
+
+// A Beat Seq has no voice of its own: a pattern is one decision however many
+// notes are held.  A wired gate used to drag it -- and every Sampler after it --
+// into running once per voice.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      bs:   {type: 'BeatSeq', x: 4, y: 0},
+      out:  {type: 'AudioOut', x: 12, y: 0},
+    },
+    connections: [con('midi', 'gate', 'bs', 'gate')],
+  })
+
+  check('a Beat Seq stays one voice wide behind a keyboard',
+    width(e, 'bs') === 1, `${width(e, 'bs')}`)
+}
+
+
+// Two MIDI Outs used to write the pool's one shared output bundle, so the last
+// to run won per voice -- and the pool sent everything on channel 0, having no
+// way to know whose voices it was relaying.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      o1:   {type: 'MIDIOut', x: 4, y: 0, inputs: {channel: {value: 3}}},
+      o2:   {type: 'MIDIOut', x: 4, y: 4, inputs: {channel: {value: 7}}},
+    },
+    connections: [
+      con('midi', 'gate', 'o1', 'gate'), con('midi', 'freq', 'o1', 'freq'),
+      con('midi', 'gate', 'o2', 'gate'), con('midi', 'freq', 'o2', 'freq'),
+    ],
+  })
+
+  const sent = []
+  e.ctx.onNote = d => sent.push(d)
+  e.run(2); e.noteOn(60); e.run(4)
+
+  const on = sent.filter(d => d.on)
+  check('two MIDI Outs each send on their own channel',
+    on.length === 2 && new Set(on.map(d => d.channel)).size === 2,
+    on.map(d => `ch${d.channel}:${d.note}`).join(' '))
+  check('...and both report the note the gate carried',
+    on.length === 2 && on.every(d => d.note === 60),
+    on.map(d => d.note).join(' '))
+}
+
+
+// What the inspector reads.  Buffers go out by id rather than as a total so the
+// UI can union them: two Samplers on one sample must count it once, and one
+// Sampler must not count its own per-voice views separately from the recording
+// behind them -- which is how it came out at 64 MiB holding 32.
+{
+  const e = await load(stacked(4))
+  const {voiceStats} = await import(WORK + '/engine/voiceStats.js')
+  const rows = voiceStats(e.graph.components)
+
+  check('a stacked component reports poly x stack',
+    rows.flt.poly === 4 && rows.flt.stack === 4 && rows.flt.slots === 32,
+    `${rows.flt.poly} x ${rows.flt.stack}, ${rows.flt.slots} slots`)
+  check('...and the collapsed tail reports one of each',
+    rows.dly.poly === 1 && rows.dly.stack === 1 && rows.dly.slots === 1,
+    `${rows.dly.poly} x ${rows.dly.stack}`)
+
+  // Port buffers come out of the arena, so they are computed from the width
+  check('port memory follows the width', rows.dly.ports < rows.flt.ports,
+    `${rows.dly.ports} vs ${rows.flt.ports} bytes`)
+
+  const state = row => row.bufs.reduce((n, [, b]) => n + b, 0)
+  check('a Delay is mostly its delay line, not its ports',
+    rows.dly.ports < state(rows.dly),
+    `${state(rows.dly)} state / ${rows.dly.ports} ports`)
+
+  // Every component has a row, including the ones with no state of their own
+  check('every component is accounted for',
+    Object.keys(rows).length === e.graph.components.size,
+    `${Object.keys(rows).length}/${e.graph.components.size}`)
+}
+
+
+// When a voice has stopped sounding, measured backwards from the output.
+//
+// The level at any ONE point cannot answer it.  Loud at a Voice Sum says nothing
+// if a mono attenuator past it means none of that is audible; quiet at a mixer
+// input says nothing about the sum, and loud at the sum says nothing about the
+// voice, because the rest of the mix is in it.  So it is the minimum along the
+// path and the maximum across paths -- and the smaller number is the honest one
+// in both directions.
+{
+  const measured = async (gain, extra = {}, cons = []) => {
+    const e = await load({
+      components: {
+        midi: {type: 'MIDIIn', x: 0, y: 0},
+        ph:   {type: 'PhaseGen', x: 4, y: 0},
+        ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+        vsum: {type: 'VoiceSum', x: 12, y: 0},
+        // Gain is in dB, so 0 is unity and -60 is inaudible
+        gp:   {type: 'GainPan', x: 16, y: 0, inputs: {gain0: {value: gain}}},
+        out:  {type: 'AudioOut', x: 20, y: 0},
+        ...extra,
+      },
+      connections: [
+        con('midi', 'freq', 'ph', 'freq'),
+        con('ph', 'phase', 'ws', 'phase'),
+        con('ws', 'signal', 'vsum', 'audio'),
+        con('vsum', 'audio', 'gp', 'audio0'),
+        con('gp', 'audio', 'out', 'audio'),
+        ...cons,
+      ],
+    })
+
+    const pool = e.graph.components.get('midi').pool
+    e.run(2); e.noteOn(60); e.noteOn(64); e.run(20)
+    e.noteOff(60); e.noteOff(64); e.run(4)
+
+    const m = [0, 1].map(v => pool.voices[v].measured)
+    e.run(300)                     // far past the 50 ms grace
+    return {m, active: active(pool)}
+  }
+
+  // Every voice of a summed group has to receive what came back for the sum.
+  // The forward voice map is many-to-one the other way round, so reading it as
+  // written left every voice but the first looking unmeasured past a Voice Sum.
+  const audible = await measured(0)
+  check('a voice still audible past a collapse is held',
+    JSON.stringify(audible.m) === JSON.stringify([1, 1]) && audible.active === 2,
+    `measured ${audible.m.join(',')}, ${audible.active} active`)
+
+  // The case the backward pass exists for: loud at the collapse for ever, and
+  // nothing audible, because the attenuator past it is mono.
+  const muted = await measured(-60)
+  check('...and one that nothing audible comes of is not',
+    JSON.stringify(muted.m) === JSON.stringify([-1, -1]) && muted.active === 1,
+    `measured ${muted.m.join(',')}, ${muted.active} active`)
+
+  // A Meter is not `hold`: reaching one is no path to the output, which is not
+  // the same as being silent.  It must neither hold a voice nor kill one.
+  const metered = await measured(-60,
+    {mtr: {type: 'Meter', x: 16, y: 8}},
+    [con('vsum', 'audio', 'mtr', 'audio')])
+  check('...and a path that only reaches a Meter counts for nothing',
+    metered.active === 1, `${metered.active} active`)
+}
+
+
+// A declaration beats a measurement.  An envelope in its release KNOWS the voice
+// is still sounding; downstream silence is a reading that can be transient -- a
+// tremolo through zero is below the threshold for ~100 ms.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      ph:   {type: 'PhaseGen', x: 4, y: 0},
+      ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+      env:  {type: 'ADSREnvelope', x: 12, y: 0,
+        inputs: {attack: {value: 0.001}, sustain: {value: 0.8},
+          release: {value: 1.5}}},
+      vsum: {type: 'VoiceSum', x: 16, y: 0},
+      // Inaudible, so the only thing that can hold the voice is the envelope
+      gp:   {type: 'GainPan', x: 20, y: 0, inputs: {gain0: {value: -60}}},
+      out:  {type: 'AudioOut', x: 24, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'ph', 'freq'),
+      con('ph', 'phase', 'ws', 'phase'),
+      con('ws', 'signal', 'env', 'audio'),
+      con('midi', 'gate', 'env', 'gate'),
+      con('env', 'audio', 'vsum', 'audio'),
+      con('vsum', 'audio', 'gp', 'audio0'),
+      con('gp', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const pool = e.graph.components.get('midi').pool
+  e.run(2); e.noteOn(60); e.noteOn(64); e.run(20)
+  e.noteOff(60); e.noteOff(64)
+  e.run(60)                        // well inside the 1.5 s release
+
+  // Same graph as the muted case above, plus the envelope.  There it died; here
+  // it lives, and `measured` is 0 rather than -1 because a voice everything
+  // already agrees is held is never measured at all -- which is what keeps the
+  // backward pass off the hot path.
+  check('an envelope in its release outranks a silent measurement',
+    active(pool) === 2 && pool.voices[1].live,
+    `${active(pool)} active, live ${pool.voices[1].live}, ` +
+    `measured ${pool.voices[1].measured}`)
+
+  e.run(700)                       // past the 1.5 s release
+  check('...and lets go once the release has finished',
+    active(pool) === 1, `${active(pool)} active`)
+}
+
+
+// A per-voice generator has to have a stream of its OWN.  Both of these ran on
+// one shared LCG orbit a step apart, because ctx.nextSeed handed out raw states
+// and the components run the same LCG onward from what they are given.
+{
+  const e = await load({
+    components: {
+      nz:  {type: 'Noise', x: 0, y: 0, inputs: {type: {value: 'white'}}},
+      out: {type: 'AudioOut', x: 4, y: 0},
+    },
+    connections: [con('nz', 'audio', 'out', 'audio')],
+  })
+
+  e.run(4)
+  const a = e.graph.components.get('nz').outputs.audio[0]
+
+  // Correlation of the two channels at a one-sample offset either way.  This
+  // read 1.0000 at lag -1: the right channel WAS the left delayed by a sample,
+  // so "stereo" noise was mono through a comb filter.
+  const corr = lag => {
+    let sxy = 0, sxx = 0, syy = 0
+    for (let i = Math.max(0, -lag); i < 128 - Math.max(0, lag); i++) {
+      sxy += a[0][i] * a[1][i + lag]
+      sxx += a[0][i] * a[0][i]
+      syy += a[1][i + lag] * a[1][i + lag]
+    }
+    return Math.abs(sxy / Math.sqrt(sxx * syy))
+  }
+
+  check('noise channels are not one stream a sample apart',
+    corr(-1) < 0.2 && corr(0) < 0.2 && corr(1) < 0.2,
+    [-1, 0, 1].map(l => corr(l).toFixed(3)).join(' '))
+}
+
+// A random walk is a running sum, so a shared stream shows up as voices that
+// wander TOGETHER: two offset partial sums can differ only by the terms that do
+// not overlap, which is bounded by twice the step size however long they run.
+{
+  const g = modulated(randomLFO())
+  // A fast clock, so the walk takes about one step per sample below.  At the
+  // default rate it barely steps over the run and nothing has diverged yet --
+  // which would pass whatever the streams were doing.
+  g.components.sp.inputs = {rate: {value: 8}}
+
+  const e = await load(g)
+  e.run(2)
+  for (const n of [60, 64, 67, 71]) e.noteOn(n)
+  e.run(4)
+
+  const rw = e.graph.components.get('rw').comp
+  let total = 0
+
+  for (let k = 0; k < 40; k++) {
+    e.run(30)
+    const col = [0, 1, 2, 3].map(v => rw.value[v])
+    total += Math.max(...col) - Math.min(...col)
+  }
+
+  // Measured 0.63 of the 2.0 range while the stream was shared, against 1.16
+  // for independent walks.  Halfway between is margin enough to catch a
+  // regression without pinning whatever exact numbers a PRNG happens to give.
+  const spread = total / 40
+  check('random walks spread across voices rather than drifting together',
+    0.9 < spread, `${spread.toFixed(3)} of 2.0`)
+}
+
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nvoice domains ok')
 process.exit(failed ? 1 : 0)

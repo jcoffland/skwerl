@@ -109,6 +109,7 @@ export default {
       compoundStack:  [],   // open compound editors: [{id, name}], deepest last
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
+      voiceStats:     null,  // per-component width and memory, by leaf path
 
       settings: {
         author:  '',
@@ -203,6 +204,8 @@ export default {
       // The transport's own tempo, so the title bar follows a BPM Out component
       this.engine.onBPM     = msg => this.bpm = msg.data
       this.engine.onWarn    = msg => this.message(msg)
+      // What each component runs and holds; the inspector reads it off the root
+      this.engine.onVoiceStats = rows => this.voiceStats = rows
 
       // Records whenever the engine runs.  Anything a crash left half-written
       // is closed out first, so its clip still shows up in the dialog.

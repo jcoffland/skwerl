@@ -213,8 +213,9 @@ per-block code, not by being faster.
  - `CompoundMap.js` (183) -- port and element resolution, face hoisting, echo
    shaping, and which external inputs a face edit re-pointed.  Pure: it reads
    configs and returns endpoints, so it can be tested without a worklet.
- - `VoiceDomains.js` (77) -- the union-find over poly sources.
- - `AudioGraph.js` (308) -- applies a command, keeps the graph, holds the plan.
+ - `VoiceDomains.js` (384) and `VoiceSet.js` (111) -- how wide each component
+   runs, and the voices it runs (see "Voices").
+ - `AudioGraph.js` (422) -- applies a command, keeps the graph, holds the plan.
 
 No behaviour change, and the face-edit path is covered sample-exactly.
 
@@ -276,211 +277,115 @@ place to check it when the time comes.  Nothing else about the engine needs to
 change first; a kernel that wants voice-interleaved data can transpose locally,
 which costs ~0.03% against a saving of ~0.8% per filter.
 
-## Voices, and the Output Stage
+## Voices
 
-The output stage and Step 1 are **done**; Step 2 is next.  The diagnosis is kept
-in full below because it is what the design answers to.
+Polyphony belongs to the note source.  A MIDI In or a Piano Roll owns a
+`VoicePool` sized by its own `voices` setting, and that is the only place a
+voice is created.  Everything else has a **width** -- the `max` over its voiced
+inputs -- so a component runs as many times as the widest thing feeding it, and
+once if nothing voiced does.
 
-### The bug: polyphony is the default, so everything is a voice
+Nothing merges.  A 3-voice part and a 4-voice part meeting at a mixer make it 4
+wide, and its voice 3 carries only the part that has one.  A component reaching
+two widths takes the larger, so there is no conflict to report.
 
-Press two MIDI keys in a patch that has no MIDI in it -- `psi-test.skwerl`, a
-BeatSeq/Sampler patch -- and the whole thing gets louder and stays that way.
-Reproduced with a drone patch containing no MIDI at all:
+`VoiceDomains.analyze` assigns every component the set of voices it runs and
+returns the pools and derived sets that need a tick each block.  Widths settle
+to a fixed point: a `perVoice` component takes the width of what it FEEDS, and
+widening one can bring another within reach.
 
-| | active voices | RMS |
-|---|---|---|
-| before MIDI | 1 | 1.00x |
-| two keys held | 2 | 1.43x |
-| keys released | 2 | 1.45x |
-| 170 blocks later | 2 | 1.44x |
-
-Two faults compounding, and the second follows from the first:
-
-**Everything defaults to the MIDI pool.**  The global pool *is* the MIDI pool,
-and a component only lands elsewhere if a `polySource` taints it -- and only
-`PianoRoll` declares that.  So a drum-machine patch renders once per active MIDI
-voice and sums.  It is 1.43x rather than 2x only because each copy's oscillator
-phase is decorrelated.
-
-**The voice can then never die.**  `VoicePool` resets `voice.live = voice.on`
-each block; `AudioOut` sets it back with *"keep voice alive if RMS output is
-high
-enough"*.  That is meant for release tails, but the audio in the voice is the
-drum loop, so the voice re-asserts itself forever and never reaches `GRACE`.
-Once only genuinely-voiced chains are polyphonic, the audio in voice `v` really
-is voice `v`'s audio and the heuristic becomes correct again -- so this one
-needs
-no separate fix.
-
-It is the same root cause that leaves `VoiceSum` unable to narrow anything: with
-one pool there is no boundary for `collapse` to act on.
-
-### The output stage
-
-Three findings, all measured, all pointing the same way -- the master stage does
-not belong in `AudioOut`.
-
-**The per-voice scale is a constant.**  `1 / fastSqrt(ctx.voices.length)` looks
-voice-dependent but `voices.length` is always `nVoices * 2` = 8; nothing varies
-it.  Freezing it to its literal value is **sample-identical across all 8 test
-graphs**.  That matters for the voice work: decouple headroom from voice count
-and changing domain widths cannot move levels, so there is no migration to fear.
-
-**`fastSqrt` is 3.44% wrong, on a constant.**  The master gain is -9.325 dB
-where
-`1/sqrt(8)` is -9.031 dB -- 0.29 dB off for nothing, since the argument never
-changes.  Its comment also claimed *"one Newton iteration to refine"*; there was
-no Newton iteration, just the bit hack.  `fastSqrt` is also used in `FFT`
-magnitudes and `STFTPitch`, where a reader would assume far better than 3.4%.
-
-*Fixed by adding the missing step.*  Worst relative error over 0..200 falls from
-**3.516% to 0.064%**, and it is still faster than `Math.sqrt` -- 1.26 ns against
-1.92 ns per call, imported and called at a monomorphic site.  (Measured through
-a function reference instead, before V8 inlines it, the order reverses and the
-bit hack looks slower than the intrinsic; that benchmark is the misleading one,
-since the DSP calls it inlined.)
-
-**Two `AudioOut`s scale each other's audio.**  `process` adds its contribution
-to
-the shared bus and then scales *the whole bus*, so each instance re-attenuates
-everything added before it: `X*s(1+s)` for two, `X*s(1+s+s^2)` for three.
-Measured 1.342x and 1.459x against a naive 2x and 3x, matching exactly -- and it
-depends on plan order.
-
-So headroom and clipping are **project settings**, applied once to the bus, not
-inputs on a component there can be several of.
-
-### Done: the output stage
-
-`engine/outputStage.js` owns it, and `AudioProcessor` applies it once to
-`outputs[0]` after the graph has run.  `AudioOut` sums its own contribution and
-nothing else.
-
- - **`headroom`** -- a project parameter in dB, default **-9**, clamped to
-   -40..0.  Deliberately not the old frozen constant (-9.325 dB): existing
-   projects are test files, and a round number is worth more than bit-identity
-   with a rounding error.
- - **`softClip`** -- a project parameter, default **on**.  Exactly unity below a
-   0.7 knee (-3.1 dBFS) and asymptotic to full scale above it:
-   `k + (1-k)*tanh((|x|-k)/(1-k))`.  `tanh'` is 1 at the origin, so value and
-   slope are both continuous at the handover.  WebAudio hard clips at +/-1
-   anyway, so this is strictly better than what happened before and inaudible
-   until it engages.
-
-Both live in the project file next to `bpm`, and in a **Project Settings**
-dialog off the main menu.  -9 dB and a 0.7 knee are a pair, not two guesses: a
-patch peaking at full scale lands at 0.355, comfortably below the knee, so
-headroom alone handles the ordinary case and the clip only catches resonance and
-feedback.  `test/output.js` asserts exactly that, plus transparency, bounds,
-monotonicity, odd symmetry and slope continuity.
-
-Verified: every test graph is identical to the tree before the change **up to
-the removed constant**, to 3-5e-8 relative -- the rounding of the single f32
-multiply that used to apply it.  The graph DSP is untouched.
-
-Deliberately rejected: dynamic normalization by active voice count.  It trades
-level jumps for pumping, and it means pressing a key ducks the notes already
-sounding.  Someone who wants that wants a limiter.
-
-### Done: Step 1 -- the default domain is mono
-
-`MIDIIn` declares `polySource: 'midi'`; `VoiceDomains` defaults every component
-to `ctx.mono` and gives the global MIDI pool to whichever merged domain a MIDI
-In roots.  Voices now reach exactly what a note source can reach.
-
-The mono pool is built *identically* to the MIDI pool -- same voice count -- and
-is mono only because no note is ever delivered to it, so voice 0 (the kept one)
-is the only one active.  A genuinely narrower pool would be a trap: components
-size their per-voice state from `ctx.voices.length` in their constructor, and
-would come up short the moment an edit moved one into a polyphonic domain.
-
-Results:
-
- - the psi-test failure is gone, and `test/voices.js` pins it: on a patch with
-   no note source, pressing two MIDI keys used to take the peak from 0.4386 to
-   0.6913 and leave it there.  It now changes **nothing** -- same checksum.
- - `VoiceSum` narrows for real.  Everything after a collapse runs in one voice
-   instead of N, so the shared effect tail costs what it should: **1.17-1.27x**
-   on the `poly` graph and **1.13-1.23x** on `heavy`.  Mono-only graphs are
-   unchanged (their spread across runs is wider than any difference).
- - the immortal voice went with the root cause, as predicted -- nothing
-   downstream of a collapse can mark a MIDI voice live any more, so the
-   envelope's release is what holds it, which is what should hold it.
-
-One deliberate audio change: a mono source feeding a poly domain now broadcasts
-its voice 0 rather than running an independent copy per voice.  That is what
-"mono" means, and it is the only difference the A/B finds beyond the master
-trim.
-
-Two smaller things fell out.  `VoicePool.processOutputs` now skips inactive
-voices -- with a second pool the scan was pure waste 7 times in 8 -- and while
-skipping them, sends the note-off for anything a voice was still holding when it
-went away.  That was a hung note on the device before.
-
-`KeyTrack` is the one component that reads the voice's note directly when its
-`freq` is unwired.  In a patch with no note source it now reads the mono pool
-and sees no note -- which its own `0 < lastFreq ? ... : 1` already handles by
-tracking nothing.  Downstream of a MIDI In, where it is normally used, it is
-unchanged.
-
-### Done: voice-divergent components join a domain on demand
-
-Mono-by-default regressed one thing, found in `dim-wav-org.skwerl`: a Random LFO
-modulating a per-voice Gain Pan runs mono, so every voice gets the same
-"random" value broadcast.  Before Step 1 it worked by accident -- everything was
-poly, and `RandomWalk` has a per-voice seed.  Taint only flows forward from a
-note source, and nothing on a Random LFO's face can carry it, so there was no
-patching that fixed it.
-
-The rule: two kinds of poly root, not one.
+### The flags
 
 | flag | meaning |
 |---|---|
-| `polySource` | *creates* voices; taints forward (MIDI In, Piano Roll) |
-| `perVoice` | *diverges* across voices; joins a domain it can reach |
-| `collapse` | ends a domain (Voice Sum, Note Gate) |
+| `polySource` | owns a pool of `voices` voices (MIDI In, Piano Roll) |
+| `perVoice` | diverges per voice, so it takes the width of what it feeds |
+| `voiceStack` | multiplies width: `stack` voices per voice of its input |
+| `collapse` | ends it -- one voice, or one stack level narrower |
+| `voiceless` | pinned to one voice by class (Beat Seq) |
+| `shared` | pinned to one voice by instance, from the context menu |
+| `hold` | audio here leaves the engine, so its level says a voice is sounding |
 
-A `perVoice` component that forward-reaches exactly one domain adopts it, and
-ordinary forward taint carries the chain between the two along.  Repeated to a
-fixed point, since promoting one can bring a domain within reach of another.
-
-`perVoice` is deliberately a **short list** -- `RandomWalk` and `Noise`, plus
-`VoiceSpread` when it exists.  It is not "has per-voice state"; it is "diverges
-in a way worth paying the voice count for".  `PVDRShift` and `STFTShift` seed a
-phase vocoder per voice and are excluded: they diverge only in
+`perVoice` is deliberately a **short list** -- `RandomWalk`, `Noise` and
+`VoiceSpread`.  It is not "has per-voice state"; it is "diverges in a way worth
+paying the voice count for".  A plain LFO renders the same value in every voice,
+so N copies would cost N times as much for an identical result -- and the opt-in
+is a patch cable: feed a `VoiceSpread` into one and the width comes with it.
+`PVDRShift` and `STFTShift` are excluded on purpose: they diverge only in
 phase-randomisation detail and are among the most expensive components there
 are.
 
-What falls out for free:
+`shared` and `voiceless` are the same statement -- pin the width to 1 -- made
+per instance and per class.  `BeatSeq` declares `voiceless` because a pattern is
+one decision however many notes are held, so a wired gate must not make it, or
+every Sampler after it, run once per voice.  Both are carried by an enclosing
+compound the way `disabled` is, so a library Random LFO can be pinned without
+opening it.
 
- - **A plain LFO is not promoted.**  It renders the same value in every voice,
-   so N copies would cost N times as much for an identical result.
- - **The opt-in is a patch cable.**  To make a plain LFO per-voice, patch a
-   `VoiceSpread` into it: the Spread is `perVoice`, joins the domain, and the
-   taint takes the LFO with it.
- - **Library compounds need no re-authoring.**  The divergent leaf is inside, so
-   a Random LFO just works -- and the clock (`SyncPhase`) upstream of the
-   divergence correctly stays mono.
- - **Reaching only a mono target promotes nothing.**  `dim-wav-org`'s second
-   Random LFO feeds the Delay past the Voice Sum and stays mono, as it should.
+### How a voice is read across
 
-The opt-out is `shared`, per instance, on the context menu and carried by an
-enclosing compound the way `disabled` is -- one wobble across the whole chord
-rather than a different one per note.
+`voiceMap(src, dst)` gives, for each destination voice, the source voice it
+reads:
 
-**Two domains is refused, not guessed.**  One instance cannot hold per-voice
-state for two pools, so it stays mono and `ctx.warn` reports it by name through
-a new `warn` port message to the status bar.  Reported once, on the edit that
-causes it -- analysis runs on every shape change and a patch left that way must
-not warn on each.  An audit of all 65 components found ~12-19 that reason across
-the voice axis, plus seven engine blockers and a UI layer with no concept of a
-domain, which is why concatenating pools was rejected in favour of this.
+| | | |
+|---|---|---|
+| same set | identity (`null`) | they line up and go idle together |
+| src is an ancestor | `v / N` | a stack replicates each parent voice |
+| dst is an ancestor | `v * N` | a collapse reads the first of each group |
+| src is one voice wide | `0` | mono broadcasts to every voice |
+| otherwise | `v` or `ABSENT` | index for index, absent past src's width |
 
-### Done: allocation follows the domain
+`ABSENT` is what makes widths work: voice 3 of a 4-voice mixer holds only what
+actually has a voice 3, and gets the port's unconnected value otherwise.
+Broadcasting voice 0 there would put one note's audio underneath every other
+note's.
 
-`allocBuf` sized every buffer from `ctx.voices.length` at *construction*, before
-analysis had decided anything, and components sized their own per-voice state
-the same way.  Measured, that was not cheap:
+`null` is the only case that may **alias** -- the destination input simply IS
+the source's buffer, no copy.  Every other case must also check that the source
+voice is active: two different sets do not go idle together, and an idle voice's
+buffer still holds what it last held, so reading it would sum in a note that has
+already stopped.
+
+Sets on one ancestor chain are not a choice.  `deepest()` joins the deepest, and
+the levels above read it back through the narrowing map -- each of their voices
+takes the first of its group, which is what a one-voice component would have
+given them.  This is load-bearing: wiring a Scope's gate to a MIDI In puts the
+keyboard's 8 voices in reach of a Voice Spread feeding a stack of 32, and giving
+it a width of its own there changes the SOUND, spreading the detune across 32
+voices instead of the stack's 4.
+
+### Derived sets
+
+Where two unrelated widths meet, the component gets a `VoiceSet`: a width, and
+per-voice `active` flags OR'd from its contributors once a block.  Contributors
+one voice wide are excluded -- a mono signal reaches every voice but creates
+none, and letting an LFO's always-on voice 0 in would light up every voice of
+everything it modulates.
+
+A set with no contributors at all -- a `perVoice` component that reached several
+unrelated widths -- runs all of its voices.  Its consumers derive from IT, so
+following them would be circular.
+
+`SetVoice` passes `live` through to the voices feeding it, the way `StackVoice`
+passes it to its parent, so a component declaring itself still sounding reaches
+the voices that own the lifecycle wherever it happens to be running.
+
+A set as wide as a stacked input adopts that input's `stack`, because it indexes
+exactly as that input does -- and `VoiceSpread` reads `ctx.stack` to decide what
+to spread ACROSS, so without it a Spread that also feeds an unrelated source
+detunes across the whole set instead of across each note's copies.
+
+Sets are cached by component id across the width fixed point, so a set that a
+backward pull points at survives the next round of analysis.
+
+### Allocation follows the width
+
+A component sizes its port buffers and its per-voice state from
+`ctx.voices.length`, which `AudioComponent._build` scopes to its own set exactly
+as `BufferEngine` does per block.  `resize` rebuilds it when, and only when,
+analysis moves it to a width it does not already have.
+
+Per-voice cost differs by four orders of magnitude between components:
 
 | per voice | at 8 voices | at 64 |
 |---|---|---|
@@ -488,22 +393,14 @@ the same way.  Measured, that was not cheap:
 | `Reverb` | 1.00 MiB | 8.2 MiB | 65 MiB |
 | `FilterSVF`, `CombFilter`, `Phaser` | ~0 | ~0 | ~0 |
 
-A fixed global maximum is worst exactly where per-voice cost is highest -- 64
-voices would be a quarter of a gigabyte for one Delay -- so the width comes from
-the domain instead.  `AudioComponent._build` scopes `ctx.voices` to the
-component's own pool the way `BufferEngine` does per block, so a component still
-sizes itself from `ctx.voices.length`; `resize` rebuilds it when, and only when,
-analysis moves it to a domain of a different width.  That let the **mono pool
-narrow to one voice**, which is where the memory comes back:
+Which is why the default is one voice wide rather than a global maximum:
 
 | a mono osc -> delay -> reverb -> out | DSP state |
 |---|---|
-| before | 40.2 MiB |
-| after | **5.0 MiB** |
+| sized from a global 8 | 40.2 MiB |
+| sized from its width | **5.0 MiB** |
 
-All eight A/B graphs stayed bit-identical through it.
-
-Three things this turned up:
+Two things this constrains:
 
  - **`onAddConnection` caches the source's `outBuf` by value**, so a rebuild
    leaves every consumer holding a stale arena view.  `_resizeComponents`
@@ -511,27 +408,15 @@ Three things this turned up:
  - **A rebuild destroys DSP state.**  Fine for a delay line, not for the
    `Sampler`'s recording, which is user data the project holds no copy of -- so
    a node may define `setVoices(ctx)` and resize only its per-voice state
-   instead.  `Sampler` does.
- - **The `ctx.debug` NaN scan was checking the wrong side of a disabled
-   component**: its inputs are never transferred into (the plan writes its
-   *outputs*, from port values or through a bypass), and an enum input has no
-   buffer at all, so the scan threw on any disabled component with one.  It now
-   checks outputs when disabled and both when not, and the whole suite passes
-   with it on -- `DEBUG=1 npm test`.
+   instead.
 
-### Done: Step 2 -- domains with a width and a parent
-
-A `VoicePool` gained `parent` and `stack`, and `voiceMap(src, dst)` replaced the
-`srcMono` boolean with a voice index map -- `null` for one pool (and only then
-may audio alias), `v / N` widening, `v * N` narrowing, all zeros for unrelated
-domains.  One indexed load per voice in place of a branch, built once at compile
-time.  Bit-identical, which `test/ab.js` is there to prove.
+### Stacking
 
 | | |
 |---|---|
 | `VoiceStack(N)` | child pool, width = parent x N; voice `v` <- parent `v/N` |
-| `VoiceSpread` | spreads `min`..`max` across the stack (or the domain) |
-| `VoiceSum(all)` | collapses to mono, as before |
+| `VoiceSpread` | spreads `min`..`max` across the stack (or the width) |
+| `VoiceSum(all)` | collapses to one voice |
 | `VoiceSum(stack)` | folds each stack group onto the level above |
 
 Two notes into a Stack(8) gives 16; summing the stack returns 2, not 1.
@@ -545,62 +430,208 @@ oscillator -- so the oscillators themselves are per stack voice:
 
     MIDI In.freq -> Voice Stack.signal -> Phase Gen.freq -> ... -> Voice Sum
 
-Stacking after the oscillator only makes identical copies, which is level and
-nothing else.  (The first version of this component had only an `audio` pair,
-which made exactly that mistake unavoidable.)
+Stacking after the oscillator makes identical copies, which is level and nothing
+else.  It has a `signal` passthrough pair as well as an `audio` one for exactly
+this reason.
 
 Both the stack count and the sum's mode are **structural**: they decide how wide
-a domain is, so they are face values that re-analyze the graph rather than wired
+things are, so they are face values that re-analyze the graph rather than wired
 inputs that could be modulated.
 
-`STACK_CAP` is 64 **sounding voices** per domain, and going past it
-**refuses the widening** rather than clamping it -- clamping would quietly
-change how many voices a patch has, and being visible is the point.  Reported by
-name, like a domain conflict.
+`STACK_CAP` is 64 **sounding voices**, and going past it **refuses the
+widening** rather than clamping it -- clamping would quietly change how many
+voices a patch has, and being visible is the point.  Reported by name through
+`ctx.warn`.
 
-It counts voices rather than slots because the first version counted slots and
-that made a Voice Stack's own maximum unreachable.  A pool carries twice its
-polyphony in slots so a released voice can ring while a new one starts, so a
-stack of 16 over the MIDI pool is 8 x 16 = 128 slots -- over a 64-*slot* cap, so
-`dim-wav-org-2.skwerl` had its stack refused and its domain silently stayed one
-voice wide.  Both symptoms reported (one voice heard, one trace on the scope)
-were that.  A single stack is now bounded by its own maximum; the cap is what
-stops a *chain* of them.
+It counts voices rather than slots because a pool carries twice its polyphony in
+slots, so counting those made a Voice Stack's own maximum of 16 unreachable.
+The consequence to watch: 64 voices is 128 slots, and a `Delay` that wide is 512
+MiB.  Nothing stops that yet -- the discipline is to collapse before the shared
+effects, and the honest guard would be a per-domain memory budget rather than a
+voice count, which is what the inspector readout below is groundwork for.
 
-The consequence to watch: 64 voices is 128 slots, and a `Delay` in a domain that
-wide is 512 MiB.  Nothing stops that yet -- the discipline is to collapse before
-the shared effects, and the honest guard would be a per-domain memory budget
-rather than a voice count, since per-voice cost differs by four orders of
-magnitude between components.
+## When a Voice Ends
 
-Also fixed while here: the pools analysis creates were built and never ticked,
-so a MIDI Out downstream of a Piano Roll never sent anything.  They now get the
-note relay (`processPools`) and a note listener.
+Three things can say a voice is still sounding, in order of authority:
 
-### Next
+| | held by | beats |
+|---|---|---|
+| `voice.on` | the gate is down | everything |
+| `voice.live` | a component that KNOWS -- a release, say | a measurement |
+| `voice.measured` | what actually reaches the output | nothing |
 
-The voice work is done.  What is left from the audit, in rough order of value:
+`live` is the component's: `ADSREnvelope`, `Curve` and `PianoRoll` set it on a
+voice they know is still sounding.  It outranks a measurement because it is
+exact where a measurement is a heuristic -- a tremolo through zero sits below
+the threshold for ~100 ms, and without the ordering a note in its release would
+be cut on the dip.
 
- - **The UI has no concept of a voice domain.**  Scopes pick a trace with
+Nothing measured at all defaults to dead, so an unmeasured released voice does
+not stay active for ever.  `processInputs` also lets a voice climb back out of
+GRACE when `live` or a loud measurement returns, rather than letting the 50 ms
+run down.
+
+### Measuring what reaches the output
+
+No single point can answer it.  Loud at a Voice Sum says nothing if a mono
+attenuator past it means none of that is audible; quiet at a mixer input says
+nothing about the sum; loud at the output says nothing about one voice, because
+the rest of the mix is in it.
+
+So `BufferEngine.measure` walks **backwards** from wherever audio leaves the
+engine and takes the **minimum along the path** -- a quieter point downstream
+means less of it got through, and a louder one means the extra came from
+something else in the mix.  Either way the smaller number is the honest one.
+Across paths it takes the **maximum**, since a voice reaching the output by a
+dry send and a wet send is sounding if either carries it:
+
+```
+carry[sink with `hold`] = +Inf,  everything else -Inf
+walking the plan backwards, for component Y and each voiced input port p from X:
+  r = p is a measurement point ? rms(Y.inputs[p]) : +Inf
+  for each of Y's voices v:  s = map[v]
+    carry[X][s] = max(carry[X][s], min(carry[Y][v], r[v]))
+```
+
+One pass covers every voice, because the carry is an array and the per-voice
+part is the inner loop.  At the source, `-Inf` means unmeasured, below `1/60`
+RMS means silent, and anything above means sounding.
+
+**`-Inf` is not silence.**  It means no path to the output at all, so a chain
+that only reaches a Meter is unmeasured -- it neither holds a voice nor kills
+one.  Only `hold` starts a carry, and only `AudioOut` declares it.
+
+**Measurement points are structural**: a mixer's inputs, a collapse's input, and
+a `hold` component's input.  Nothing between them needs measuring, because every
+attenuator sits upstream of one of them and its effect is already inside that
+reading.  A collapse's input is there on its own account -- it is the only place
+one voice of a sum can still be told from the others.
+
+**A collapse spreads the carry back across its group.**  `voiceMap` is
+many-to-one the other way round, so what comes back for the summed voice has to
+reach every voice that fed it: the full width for `all`, each stack group for
+`stack`.
+
+The pass is **skipped entirely** unless some active voice has `live` clear,
+which is only true while something is tailing off -- a held note has its gate
+down and a releasing envelope declares.  Measured across the bench suite the
+whole change is a wash, 0.91x to 1.08x, inside the noise the profile warns
+about.
+
+The component interface is untouched by any of this: outside the note sources a
+component reads `.active` and at most writes `.live`, and both work unchanged on
+a derived voice record.
+
+## MIDI
+
+ - **`voices`** on MIDI In and Piano Roll: `port: false, structural: true`.  It
+   decides pool width at analysis time.  Piano Roll's greedy voice colouring
+   follows it for free, because `_build` replays `onEdit` after a rebuild.
+ - **`channel`** on MIDI In and MIDI Out, as a real port.  On MIDI Out a
+   per-voice channel splits a poly part across channels, and it is read inside
+   `process` where the buffer is valid.  On MIDI In it is read when a note
+   arrives, so it takes index 0 -- a per-voice value means nothing there, since
+   the filter decides whether there is a voice at all.  Displayed 1-16, sent
+   0-15; 0 is omni on an input.
+ - **MIDI Out owns its relay.**  It keeps per-voice `on`/`note`/`chan`, does its
+   own gate edge detection and calls `ctx.onNote`.  The channel a note went out
+   on is remembered per voice rather than re-read at note-off: whatever the port
+   says by then, the device is holding the note on the channel it arrived on.  A
+   voice that goes away while holding still owes a note-off, and that has to run
+   before the inactive-voice skip or the note hangs on the device.
+
+`AudioGraph.onMIDINote` routes live notes: it walks the source pools and asks
+each MIDI In's channel port.  So two MIDI Ins on different channels cannot take
+each other's voices, and two on the same channel share them, being duplicates.
+`VoiceManager` is now just the one-voice default pool.
+
+## The Output Stage
+
+`engine/outputStage.js` owns it, and `AudioProcessor` applies it once to
+`outputs[0]` after the graph has run.  `AudioOut` sums its own contribution and
+nothing else.
+
+ - **`headroom`** -- a project parameter in dB, default **-9**, clamped to
+   -40..0.
+ - **`softClip`** -- a project parameter, default **on**.  Exactly unity below a
+   0.7 knee (-3.1 dBFS) and asymptotic to full scale above it: `k +
+   (1-k)*tanh((|x|-k)/(1-k))`.  `tanh'` is 1 at the origin, so value and slope
+   are both continuous at the handover.  WebAudio hard clips at +/-1 anyway.
+
+Both live in the project file next to `bpm`, and in a **Project Settings**
+dialog off the main menu.  -9 dB and a 0.7 knee are a pair, not two guesses: a
+patch peaking at full scale lands at 0.355, comfortably below the knee, so
+headroom alone handles the ordinary case and the clip only catches resonance and
+feedback.  `test/output.js` asserts that, plus transparency, bounds,
+monotonicity, odd symmetry and slope continuity.
+
+They are **project** settings rather than inputs on a component because
+`AudioOut` adds its contribution to the shared bus and there can be several of
+one: each instance would re-attenuate everything added before it -- `X*s(1+s)`
+for two, measured 1.342x against a naive 2x -- and the result would depend on
+plan order.
+
+Deliberately rejected: dynamic normalization by active voice count.  It trades
+level jumps for pumping, and it means pressing a key ducks the notes already
+sounding.  Someone who wants that wants a limiter.
+
+## Random Streams
+
+`ctx.nextSeed()` hands out a fresh PRNG seed per generator -- one per voice, per
+channel, per instance.  `algo/seed.js` advances an LCG and puts murmur3's 32-bit
+finalizer on the way **out**.
+
+The avalanche is the point, not decoration.  Consumers run the same LCG onward
+from the seed they are given, so returning raw consecutive states put every
+generator in a patch on one shared orbit a draw or two apart: two voices of
+Random Walk walked the same walk offset by one step, and `Noise`'s right channel
+was its left delayed by one sample -- correlation 1.0000, a comb filter rather
+than stereo.  Verified now at 0.048 channel correlation, and a walk spread
+across 4 voices of 1.20 of the 2.0 range against 1.16 for genuinely independent
+streams.  Both are pinned in `test/voices.js`.
+
+The same source is used by the test harnesses rather than copied into them, so
+what the tests exercise is what ships.
+
+## What a Component Costs
+
+`voiceStats.js` walks each component after analysis -- never per block -- and
+reports how many notes can sound, how many copies of each, and what it holds.
+The inspector shows it per selection.
+
+Buffers go out **by id** rather than as a total, so the panel can union them
+across a selection: two Samplers on one sample must count it once, and one
+Sampler must not count its own per-voice views separately from the recording
+behind them.  Those two are how it came out at 64 MiB holding 32.
+
+Port memory is computed from the spec and the width rather than walked, because
+the arena hands out views into one shared block and walking would report the
+block.
+
+## Voices: What Is Open
+
+ - **How stacking folds in.**  A stack is a width multiplier and a Voice Sum in
+   `stack` mode is its inverse, so `stackPool` and `StackVoice` may well become
+   unnecessary -- their jobs are proxying the note bundle, which no downstream
+   component reads, and the `live` write-back, which `SetVoice` now does too.
+ - **`STACK_CAP` should become a memory budget.**  Per-voice cost differs by
+   four orders of magnitude between components, so a voice count is the wrong
+   unit, and the readout above makes the byte count honest.
+ - **A single-connection input port can hold two connections at once.**
+   `add-con` to an occupied port replaces `comp.sources` but leaves the first
+   connection in `graph.connections`.  Analysis keys upstream by port so the
+   last wired wins, which is what the plan reads -- but the stale entry should
+   not be there.
+ - **The project `nVoices` is no longer a default for new sources.**  `voices`
+   carries its own default of 4 in the class config, the same number; wiring the
+   project setting through to it is a UI job.
+ - **Feedback through a `perVoice` component** iterates like everything else
+   here, but has not been tested.
+ - **The UI has no concept of a width.**  Scopes pick a trace with
    `ctx.lastVoice`, but every knob ring, filter response curve and envelope
    overlay reads voice 0 unconditionally -- `_actual` is `dst[0]`.  So a filter
    curve draws voice 0's cutoff beside a scope tracing the voice you just
-   played.  Pointing `_actual` at `ctx.lastVoice` costs nothing and makes every
-   single-value display follow the note.  Showing more than one voice
-   meaningfully is harder; `SignalScope`'s `showAll` is the shape that works.
- - **`voiceless`**, the fourth flag.  `BeatSeq` is deliberately a component with
-   no voice of its own (see Audio_Component_Interface.md), but the engine cannot
-   know that, so forward taint can drag it -- and everything downstream of it --
-   into a poly domain.  MIDI gate -> Beat Seq -> Sampler runs eight samplers
-   where the Beat Seq already collapsed the decision to one.
- - **Domain typing.**  "Voices must not flow where they should not" would mean a
-   cross-domain connection is legal only through an adapter.  Today an unrelated
-   pool silently broadcasts voice 0, which is arbitrary rather than
-   wrong-by-construction.
- - `util.js` <-> `LUT.js` is a circular import that works only by load order:
-   entering through `LUT.js` first throws.
- - Enum inputs can never be wired (`allocBuf` returns nothing and `connect`
-   refuses), so `_accEnum`'s conversion branches are unreachable.
+   played.  Pointing `_actual` at `ctx.lastVoice` costs nothing.
 
 ## Constraint: Real-Time Editing and Auditioning
 

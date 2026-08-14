@@ -12,6 +12,7 @@ import CompControls from './CompControls.vue'
 export default {
   name:       'SidePanel',
   components: {Input, FaceEditor, LibraryTree, CompControls},
+  inject:     {compoundPath: {default: ''}},
 
 
   props: {
@@ -32,8 +33,17 @@ export default {
   computed: {
     selected() {
       return this.selectedIds
-        .map(id => ({id, comp: this.graph.components?.[id]}))
+        .map(id => ({id, comp: this.graph.components?.[id],
+          cost: this.cost([id])}))
         .filter(x => x.comp)
+    },
+
+
+    // What the whole selection costs together, once there is more than one of
+    // them.  Not the sum of the rows above: what they share is counted once.
+    total() {
+      return this.selected.length < 2
+        ? null : this.cost(this.selected.map(s => s.id))
     },
 
 
@@ -60,6 +70,57 @@ export default {
     // Ctrl-wheel anywhere in the panel would zoom the browser; the face editor
     // handles its own zoom on the way up.
     onWheel(e) {if (e.ctrlKey) e.preventDefault()},
+
+
+    // The worker keys these by leaf path, and a compound has no DSP node of its
+    // own -- what it costs is what its leaves cost (see voiceStats.js).
+    rowsFor(id) {
+      const rows = this.$root.voiceStats
+      if (!rows) return []
+
+      const full = [this.compoundPath, id].filter(Boolean).join('/')
+      if (rows[full]) return [rows[full]]
+
+      const pfx = full + '/'
+      return Object.keys(rows).filter(k => k.startsWith(pfx)).map(k => rows[k])
+    },
+
+
+    // Voices and memory for these components.  Buffers are deduped by id, so a
+    // sample two Samplers share is counted once however they are selected.
+    cost(ids) {
+      const rows = ids.flatMap(id => this.rowsFor(id))
+      if (!rows.length) return null
+
+      const bufs = new Map()
+      let ports  = 0
+
+      for (const r of rows) {
+        ports += r.ports
+        for (const [id, bytes] of r.bufs) bufs.set(id, bytes)
+      }
+
+      let state = 0
+      for (const bytes of bufs.values()) state += bytes
+
+      // The widest stands for the group: a compound's leaves can differ, and
+      // what a reader wants to know is how wide it gets.
+      const wide = rows.reduce((a, b) => b.slots > a.slots ? b : a)
+      return {poly: wide.poly, stack: wide.stack, bytes: state + ports}
+    },
+
+
+    voiceText(c) {
+      const n = c.poly * c.stack
+      return 1 < c.stack ? `${n} (${c.poly} x ${c.stack} stacked)` : `${n}`
+    },
+
+
+    byteText(n) {
+      if (n < 1024)        return `${n} B`
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`
+      return `${(n / (1024 * 1024)).toFixed(1)} MiB`
+    },
 
 
     setTab(tab, remember = true) {
@@ -106,7 +167,18 @@ export default {
           span.sp-label Name
           Input.sp-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
             @change="rename(s.id, $event)")
+        .sp-row(v-if="s.cost")
+          span.sp-label Voices
+          span.sp-value {{voiceText(s.cost)}}
+        .sp-row(v-if="s.cost")
+          span.sp-label Memory
+          span.sp-value {{byteText(s.cost.bytes)}}
         CompControls(:id="s.id", :comp="s.comp")
+
+      .sp-item(v-if="total")
+        .sp-row
+          span.sp-label Selection
+          span.sp-value {{byteText(total.bytes)}}
 
     FaceEditor(v-if="compound", :compound="compound",
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",

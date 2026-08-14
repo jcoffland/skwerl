@@ -7,6 +7,7 @@ import VoiceManager   from './VoiceManager.js'
 import AudioUtil      from './AudioUtil.js'
 import Updater        from './Updater.js'
 import FFT            from '../algo/FFT.js'
+import seedSource     from '../algo/seed.js'
 import {MIN_BPM, MAX_BPM} from './MusicalTime.js'
 import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
   from './outputStage.js'
@@ -19,9 +20,6 @@ class AudioProcessor extends AudioWorkletProcessor {
     const {readBuf, writeBuf, fftWASM, nVoices = 4, bpm = 120} =
       options.processorOptions
 
-    // LCG state behind ctx.nextSeed(), started somewhere new each session
-    this.seedState = (Math.random() * 0x100000000) >>> 0
-
     this.ctx = {
       // Scans every port buffer for NaN and throws -- a development aid.  Costs
       // ~0.3% of a core on a 20 component patch, so it stays off in normal use.
@@ -31,12 +29,11 @@ class AudioProcessor extends AudioWorkletProcessor {
       invRate:   1 / sampleRate,
       sigTop:    4,
       sigBottom: 4,
-      midiCH:    0,
-      // A fresh seed on every call, so each component that wants randomness
-      // gets its own stream.  A single fixed seed handed every instance the
-      // same one, which made every Random LFO output identical values.
-      nextSeed:  () => this.seedState =
-        (this.seedState * 1664525 + 1013904223) >>> 0,
+      // A fresh seed on every call, so each component that wants randomness gets
+      // its own stream -- genuinely its own; see algo/seed.js for
+      // why handing out raw LCG states was not.  Started somewhere new each
+      // session, so a patch is not the same noise every time it is opened.
+      nextSeed:  seedSource((Math.random() * 0x100000000) >>> 0),
       bps:       new Float32Array(_BLOCK_),
       bpm:       new Float32Array(_BLOCK_),
       bpmOut:    new Float32Array(_BLOCK_),
@@ -48,15 +45,17 @@ class AudioProcessor extends AudioWorkletProcessor {
       // Something the patch should know about but that is not an error -- a
       // voice-domain conflict, say.  Surfaced in the status bar.
       warn:   msg => this.postPortMessage('warn', msg),
+      // Per-component voice widths and memory, for the inspector.  Posted on a
+      // shape change only -- see AudioGraph._reanalyze.
+      voiceStats: rows => this.postPortMessage('voices', rows),
     }
 
     FFT.attach(fftWASM)
 
-    // Notes leaving the engine, whichever pool played them.  VoiceManager wires
-    // the two built-in pools; VoiceDomains wires the ones it creates.
+    // Notes leaving the engine.  A MIDI Out sends its own, so this is the one
+    // route out and it needs no per-pool wiring.
     this.ctx.onNote = data => this.postPortMessage('note', data)
     this.voiceMan   = new VoiceManager(this.ctx)
-    this.voiceMan.addNoteListener(this.ctx.onNote)
 
     this.ctx.util = new AudioUtil(this.ctx)
     this.ctx.bpmOut.fill(bpm)
@@ -149,7 +148,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
     case 'kill': return this.kill()
-    case 'note': return this.voiceMan.onMIDINote(data, this.ctx)
+    case 'note': return this.graph.onMIDINote(data)
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data)
     // Answered whether the component had anything or not, so a caller waiting
@@ -263,8 +262,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     if (this.playing) {
       this.computeBlockCtx(inputs, outputs, this.ctx)
-      this.voiceMan.process(this.ctx)
-      this.graph.processPools(this.ctx)
+      this.graph.processVoices(this.ctx)
       this.graph.process(this.ctx)
       outputStage(outputs[0], this.headroom, this.softClip)
       this.bpmUpdater.update(this.ctx)

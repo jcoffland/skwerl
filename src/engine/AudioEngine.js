@@ -217,6 +217,7 @@ export default class AudioEngine {
   onStats(msg) {}
   onBPM(msg) {}
   onWarn(msg) {}
+  onVoiceStats(rows) {}
 
 
   onPortMessage(e) {
@@ -243,6 +244,12 @@ export default class AudioEngine {
     // Something the graph wants the user to know, from the audio thread
     case 'warn':
       this.onWarn(data)
+      break
+
+    // What each component runs and holds, after a shape change
+    case 'voices':
+      this.voiceStats = data
+      this.onVoiceStats(data)
       break
 
     case 'comp-dump':

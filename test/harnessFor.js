@@ -21,13 +21,23 @@ function normalize(graph) {
 }
 
 
-function makeCtx(rate, nVoices) {
+// The seed source as the tree under test defines it.  An older revision has no
+// algo/seed.js and handed out raw LCG states, so that shape has to keep working
+// or the A/B would compare the new engine against nothing.
+async function seedFn(work) {
+  try {
+    return (await import(join(work, 'algo/seed.js'))).default(12345)
+  } catch {
+    let s = 12345
+    return () => s = (s * 1664525 + 1013904223) >>> 0
+  }
+}
+
+
+function makeCtx(rate, nVoices, nextSeed) {
   return {
     debug: !!process.env.DEBUG, nVoices, rate, invRate: 1 / rate,
-    sigTop: 4, sigBottom: 4, midiCH: 0, seed: 0.5, seedState: 12345,
-    nextSeed() {
-      return this.seedState = (this.seedState * 1664525 + 1013904223) >>> 0
-    },
+    sigTop: 4, sigBottom: 4, midiCH: 0, seed: 0.5, nextSeed,
     bps:   new Float32Array(BLOCK), bpm:       new Float32Array(BLOCK),
     bpmOut: new Float32Array(BLOCK), phase:    new Float32Array(BLOCK),
     grooveOut: new Float32Array(BLOCK), groove: new Float32Array(BLOCK),
@@ -61,7 +71,7 @@ export async function run(work, graph, script = {}, blocks = 100,
   const {default: AudioGraph}   = await import(join(work, 'engine/AudioGraph.js'))
   const {default: VoiceManager} = await import(join(work, 'engine/VoiceManager.js'))
 
-  const ctx = makeCtx(rate, nVoices)
+  const ctx = makeCtx(rate, nVoices, await seedFn(work))
   ctx.bpmOut.fill(bpm)
 
   const voiceMan = new VoiceManager(ctx)
@@ -71,8 +81,15 @@ export async function run(work, graph, script = {}, blocks = 100,
   const e = {
     graph: gr,
     voiceMan,
-    noteOn:  (n, v = 0.8) => voiceMan.pool.noteOn(n, v),
-    noteOff: n => voiceMan.pool.noteOff(n),
+    // This harness drives two revisions of the engine at once, so both shapes
+    // have to work: notes used to go straight to VoiceManager's one global pool,
+    // and now they are routed by channel to whichever MIDI In is listening.
+    noteOn:  (n, v = 0.8) => gr.onMIDINote
+      ? gr.onMIDINote({channel: 0, note: n, velocity: v, on: true})
+      : voiceMan.pool.noteOn(n, v),
+    noteOff: n => gr.onMIDINote
+      ? gr.onMIDINote({channel: 0, note: n, velocity: 0, on: false})
+      : voiceMan.pool.noteOff(n),
     setValue: (id, port, value) =>
       gr.command('set-value', {id, port, key: 'value', end: value}),
     edit: (id, patch, port) => gr.onEdit({id, port, patch}),
@@ -105,8 +122,10 @@ export async function run(work, graph, script = {}, blocks = 100,
       ctx.groove[i] = p
     }
 
-    voiceMan.process(ctx)
-    gr.processPools(ctx)
+    // Likewise: the pools' per-block tick moved from VoiceManager to the graph
+    if (gr.processVoices) gr.processVoices(ctx)
+    else {voiceMan.process(ctx); gr.processPools?.(ctx)}
+
     gr.process(ctx)
 
     globalThis.currentFrame += BLOCK

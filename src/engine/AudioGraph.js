@@ -5,6 +5,8 @@ import Arena          from './Arena.js'
 import CompoundMap, {faceOnly} from './CompoundMap.js'
 import Patch          from './Patch.js'
 import * as VoiceDomains from './VoiceDomains.js'
+import {toChannel}      from './note.js'
+import {voiceStats}     from './voiceStats.js'
 
 
 class AudioGraph extends ComponentGraph {
@@ -38,6 +40,7 @@ class AudioGraph extends ComponentGraph {
     this.compounds  = new CompoundMap()
     this.sinks      = []
     this.pools      = []
+    this.sets       = []
     this._conflicts = new Set()   // ids already reported, so each warns once
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
   }
@@ -117,6 +120,10 @@ class AudioGraph extends ComponentGraph {
     this.analyzeDomains()
     this._resizeComponents()
     this.bufEngine.invalidate()
+
+    // What each component ended up running and holding.  Only ever on a shape
+    // change, which is the only thing that can move either.
+    this.ctx.voiceStats?.(voiceStats(this.components))
   }
 
 
@@ -142,34 +149,59 @@ class AudioGraph extends ComponentGraph {
 
 
   analyzeDomains() {
-    this.pools = VoiceDomains.analyze(
+    const {pools, sets} = VoiceDomains.analyze(
       this.components, this.graph.connections, this.compounds, this.ctx)
 
-    // A component that diverges per voice but feeds two domains runs shared.
+    this.pools = pools
+    this.sets  = sets
+
     // Reported once, on the edit that causes it: analysis runs on every shape
-    // change, and a patch left that way must not warn on each of them.
+    // change, and a patch left this way must not warn on each of them.
     const conflicts = new Set()
 
     for (const [id, comp] of this.components) {
-      const name = comp.config.name ?? comp.config.type
-      let why
-
-      if (comp.polyConflict)
-        why = `${name} reaches more than one voice domain, so it runs shared ` +
-          `across all of them. Duplicate it to give each domain its own.`
-
       // Refused, not clamped -- see VoiceDomains.STACK_CAP
-      else if (comp.stackOver)
-        why = `${name} would take this domain past ${VoiceDomains.STACK_CAP} ` +
-          `voices, so it is passing through instead. Collapse before it, or ` +
-          `stack fewer.`
+      if (!comp.stackOver) continue
+      const name = comp.config.name ?? comp.config.type
 
-      if (!why) continue
       conflicts.add(id)
-      if (!this._conflicts.has(id)) this.ctx.warn?.(why)
+      if (!this._conflicts.has(id))
+        this.ctx.warn?.(`${name} would take this past ` +
+          `${VoiceDomains.STACK_CAP} voices, so it is passing through ` +
+          `instead. Collapse before it, or stack fewer.`)
     }
 
     this._conflicts = conflicts
+  }
+
+
+  // Live notes reach the pool of every MIDI In listening on that channel.  Each
+  // source owns its voices, so two on different channels cannot take each
+  // other's -- and two on the same channel share them, being duplicates.
+  onMIDINote({channel, note, velocity, on}) {
+    for (const pool of this.pools) {
+      const comp = pool.source
+      if (comp?.config.polySource != 'midi') continue
+
+      // Read from the port rather than the config, so a wired channel works.
+      // Notes arrive between blocks, so this is last block's value -- and a
+      // per-voice channel means nothing here, since the filter decides whether
+      // there is a voice at all.
+      const ch = toChannel(comp.inputs.channel?.[0] ?? 0)
+      if (0 <= ch && ch != channel) continue
+
+      if (on) pool.noteOn(note, velocity)
+      else pool.noteOff(note)
+    }
+  }
+
+
+  // Voice bookkeeping for the block, before the plan reads any of it: each note
+  // source's pool runs its gate lifecycle, then every derived set re-derives
+  // which of its voices are sounding from what feeds it.
+  processVoices(ctx) {
+    for (const pool of this.pools) pool.processInputs(ctx)
+    for (const set of this.sets) set.update()
   }
 
 
@@ -368,18 +400,22 @@ class AudioGraph extends ComponentGraph {
   dump(id) {return this.components.get(id)?.comp?.dump?.() ?? null}
 
 
-  // The pools analysis created are driven by their own note source -- a Piano
-  // Roll writes its voices directly -- so the gate lifecycle is not ours to
-  // run.  What is owed is the MIDI-out relay, the same thing VoiceManager does
-  // for the two built-in pools; without it a MIDI Out downstream of a Piano
-  // Roll never sends anything.
-  processPools(ctx) {
+  // Nothing to work out while every sounding voice is held: a gate that is still
+  // down and an envelope in its release both say so already.  So the pass runs
+  // during release tails, which is exactly when the answer matters.
+  _releasing() {
     for (const pool of this.pools)
-      if (pool !== ctx.pool && pool !== ctx.mono) pool.processOutputs(ctx)
+      for (const voice of pool.voices)
+        if (voice.active && !voice.live) return true
+
+    return false
   }
 
 
-  process(ctx) {this.bufEngine.process(this.sinks, this.components, ctx)}
+  process(ctx) {
+    this.bufEngine.process(this.sinks, this.components, ctx)
+    if (this._releasing()) this.bufEngine.measure(ctx)
+  }
 }
 
 

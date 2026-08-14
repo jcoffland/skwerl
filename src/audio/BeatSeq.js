@@ -31,6 +31,10 @@ export default class BeatSeq {
     return {
       name:   'Beat Seq',
       cat:    'note',
+      // No voice of its own: a pattern is one decision however many notes are
+      // held, so a wired gate must not drag it -- and everything downstream of
+      // it -- into running once per voice.
+      voiceless: true,
       width:  4,
       height: 2,
       resize: {minX: 2, maxX: 24, minY: 1, maxY: 8},

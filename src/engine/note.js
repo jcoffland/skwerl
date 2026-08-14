@@ -10,6 +10,18 @@ export const noteToFreq = note => 440 * Math.pow(2, (note - 69) / 12)
 // Tolerance, in semitones, when matching a freq-derived note to a target.
 export const NOTE_MATCH_DELTA = 0.1
 
+// A MIDI channel as a port: 1-16 on the face, 0-15 on the wire.  A scalar not
+// an enum so it can be wired -- on a MIDI Out a per-voice channel splits a poly
+// part across channels.  `omni` adds 0, meaning any channel, which only an
+// input has a use for.
+export const channelInput = omni => ({
+  type: 'scalar', min: omni ? 0 : 1, max: 16, step: 1, default: omni ? 0 : 1,
+  help: omni ? 'Channel to listen on, 0 for any' : 'Channel to send on',
+})
+
+// Port value to wire value.  Omni's 0 comes back as -1, which matches nothing.
+export const toChannel = v => (Math.round(v) | 0) - 1
+
 // Pitch classes.  Shared by the piano roll's keyboard and its scale controls,
 // which a component declares in its config (so they live outside the UI).
 export const NOTE_NAMES = [

@@ -1,3 +1,6 @@
+import {noteToFreq} from './note.js'
+
+
 export const IDLE   = 0
 export const NEW    = 1
 export const ACTIVE = 2
@@ -6,7 +9,10 @@ export const GRACE  = 3
 
 export class Voice {
   constructor() {
-    this.state = IDLE
+    this.state    = IDLE
+    // What the engine measured actually reaches the output for this voice:
+    // 1 sounding, -1 silent, 0 nothing measured (see BufferEngine.measure)
+    this.measured = 0
     this.gate  = new Float32Array(_BLOCK_)
     this.freq  = new Float32Array(_BLOCK_)
     this.vel   = new Float32Array(_BLOCK_)
@@ -41,20 +47,30 @@ class StackVoice {
 
 // How a destination voice finds the source voice it reads.
 //
-// `null` means the same index: one pool, so the two line up exactly and an
-// audio input can simply BE the source's buffer.  Otherwise every destination
-// voice gets an index into the source's -- one indexed load per voice, in place
-// of the mono/poly branch this replaced.
+// `null` means the two are the SAME set of voices: they line up exactly, they
+// go active and idle together, and an audio input can simply BE the source's
+// buffer.  Anything else gets a map -- one indexed load per voice -- and the
+// reader must also check that the source voice is active, because two different
+// sets do not go idle together (see BufferEngine).
 //
-//   same pool                  identity   (null)
+//   same set                   identity   (null)
 //   src is an ancestor of dst  v / N      a stack replicates each parent voice
 //   dst is an ancestor of src  v * N      ...and a stack collapse reads the
 //                                         first of each group
-//   unrelated                  0          one voice broadcast to all
+//   src is one voice wide      0          mono broadcasts to every voice
+//   otherwise                  v or -1    index for index, ABSENT past the
+//                                         source's width
+//
+// That last line is the one that makes widths work: voice 3 of a 4-voice mixer
+// holds only what actually has a voice 3.  A narrower poly source is missing
+// there, not smeared across it -- broadcasting voice 0 would put one note's
+// audio under every other note's.
 //
 // A chain of stacks multiplies, so the factor is the product of everything
 // between the two -- which is why this walks the parent links rather than
 // looking at one `stack`.
+export const ABSENT = -1
+
 export function voiceMap(src, dst) {
   if (src === dst) return null
 
@@ -81,7 +97,11 @@ export function voiceMap(src, dst) {
     mul *= p.stack
   }
 
-  return map    // unrelated domains: every voice reads voice 0
+  const w = src.voices.length
+  if (w == 1) return map              // all zeros: mono broadcasts voice 0
+
+  for (let v = 0; v < n; v++) map[v] = v < w ? v : ABSENT
+  return map
 }
 
 
@@ -97,18 +117,13 @@ export default class VoicePool {
     this.ctx       = ctx
     this.count     = 0
     this.notes     = {}
-    this.listeners = new Set
     this.nVoices   = limit
     this.lastVoice = 0
     this.parent    = parent
     this.stack     = stack
 
     this.voices    = []
-    this.voicesOut = []
-    for (let vo = 0; vo < size; vo++) {
-      this.voices.push(new Voice)
-      this.voicesOut.push(new Voice)
-    }
+    for (let vo = 0; vo < size; vo++) this.voices.push(new Voice)
 
     if (keep) this.voices[0].keep = true
   }
@@ -118,8 +133,9 @@ export default class VoicePool {
     this.count = 0
     this.notes = {}
     for (const voice of this.voices) {
-      voice.state = IDLE
-      voice.on    = false
+      voice.state    = IDLE
+      voice.on       = false
+      voice.measured = 0
     }
   }
 
@@ -152,20 +168,6 @@ export default class VoicePool {
   }
 
 
-  noteToFreq(note) {return 440 * Math.pow(2, (note - 69) / 12)}
-  freqToNote(freq) {return Math.round(69 + 12 * Math.log2(freq / 440))}
-
-
-  addNoteListener(listener)    {this.listeners.add(listener)}
-  removeNoteListener(listener) {this.listeners.delete(listener)}
-
-
-  sendMIDINote(data) {
-    for (let listener of this.listeners)
-      listener(data)
-  }
-
-
   _voiceOff(voice) {
     if (!voice.on) return
     delete this.notes[voice.noteID]
@@ -182,7 +184,7 @@ export default class VoicePool {
     voice.state      = NEW
     voice.live       = true
     voice.count      = this.count++
-    voice.freq.fill(this.noteToFreq(note))
+    voice.freq.fill(noteToFreq(note))
     voice.note.fill(note)
     voice.vel.fill(velocity)
   }
@@ -225,43 +227,6 @@ export default class VoicePool {
   }
 
 
-  processOutputs(ctx) {
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      const voice = this.voicesOut[vo]
-
-      // A MIDI Out only writes the voices that are running, so an idle one has
-      // nothing new to say.  The one thing still owed is a note-off for
-      // anything it was holding when its voice went away -- without it the
-      // note hangs on the device forever.
-      if (!this.voices[vo].active) {
-        if (voice.on) {
-          voice.on = false
-          this.sendMIDINote(
-            {channel: 0, note: voice._note, velocity: 0, on: false})
-        }
-        continue
-      }
-
-      for (let s = 0; s < _BLOCK_; s++) {
-        if (0 < voice.gate[s] && !voice.on) {
-          voice.on = true
-          const freq     = voice.freq[s]
-          const note     = freq ? this.freqToNote(freq) : voice.note[s]
-          const velocity = voice.vel[s] || 0.707
-          voice._note    = note
-          this.sendMIDINote({channel: 0, note, velocity, on: true})
-        }
-
-        if (voice.gate[s] <= 0 && voice.on) {
-          voice.on   = false
-          const note = voice._note
-          this.sendMIDINote({channel: 0, note, velocity: 0, on: false})
-        }
-      }
-    }
-  }
-
-
   processInputs(ctx) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       const voice = this.voices[vo]
@@ -278,13 +243,25 @@ export default class VoicePool {
       case ACTIVE:
         voice.gate.fill(voice.on ? 1 : 0)
         voice.isNew   = false
-        if (!voice.live) {
+        // `live` is the gate, or a component that KNOWS it is still sounding --
+        // an envelope in its release.  That beats a measurement, which cannot
+        // tell a release tail from a tremolo passing through zero.  Failing
+        // that it is what actually reaches the output; nothing measured at all
+        // means nothing to keep it for.
+        if (!voice.live && voice.measured <= 0) {
           voice.state = GRACE
           voice.last  = ctx.time
         }
         break
 
       case GRACE:
+        // A dip below the threshold need not be the end of it: audible again,
+        // or claimed again, and the voice carries on rather than being cut.
+        if (voice.live || 0 < voice.measured) {
+          voice.state = ACTIVE
+          break
+        }
+
         if (voice.last + 0.05 < ctx.time) {
           voice.gate.fill(0)
           voice.state = IDLE
@@ -302,16 +279,15 @@ export default class VoicePool {
         break
       }
 
-      // An audio component will mark the voice "live" if it still is.
-      voice.live = voice.on
+      // A component marks the voice live again if it knows it still is; the
+      // engine re-measures what reaches the output.  Both are per block.
+      voice.live     = voice.on
+      voice.measured = 0
     }
   }
 
 
-  process(ctx) {
-    this.processInputs(ctx)
-    this.processOutputs(ctx)
-  }
+  process(ctx) {this.processInputs(ctx)}
 }
 
 
@@ -323,10 +299,8 @@ export function stackPool(ctx, parent, n) {
   const pool = new VoicePool(ctx, {size: 0, limit: parent.nVoices * n,
     parent, stack: n})
 
-  for (let v = 0; v < parent.voices.length * n; v++) {
+  for (let v = 0; v < parent.voices.length * n; v++)
     pool.voices.push(new StackVoice(parent.voices[(v / n) | 0]))
-    pool.voicesOut.push(new Voice)
-  }
 
   return pool
 }

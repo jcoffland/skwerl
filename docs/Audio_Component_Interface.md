@@ -6,7 +6,17 @@ Defines a JavaScript Audio Component and it's interface with the Audio Engine.
 
 The `ctx` object contains the following:
 
- - `voices`: size of the voice array in audio and signal buffers
+ - `voices`: the component's own voice records, one per slot in its audio and
+   signal buffers.  `voices.length` is what to size per-voice state from -- it
+   is decided per component, so it is not the same for two in one patch.
+   Iterate it and skip a voice that is not `active`.  Set `live` on one your
+   component knows is still sounding -- an envelope in its release -- and it
+   will not be taken while you say so.
+ - `nVoices`: how many of those slots can hold a sounding note.  A component
+   carries twice its polyphony in slots so a released voice can ring while a new
+   one starts.
+ - `stack`: the voice stack factor in force, 1 when there is none
+ - `lastVoice`: the most recently started voice, in this component's indices
  - `channels`: size of the channel array in audio buffers
  - `rate`: audio sample rate
  - `frame`: Current audio frame
@@ -27,6 +37,10 @@ The `ctx` object contains the following:
      - `enum`: One string per block
    - `port: false` on an input: value-only, set on the face and never wired, so
      it gets no port of its own.
+   - How wide a component runs is decided from its inputs, and a handful of
+     config flags change that -- `polySource`, `perVoice`, `voiceStack`,
+     `collapse`, `voiceless`, `hold`.  See Engine_Architecture.md, "polyphony is
+     a width, not a domain".
 
  - `constructor(ctx)`: Initialize state.  All allocations should be done here.
  - `reset()`: A function which resets the component state.

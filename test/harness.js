@@ -24,8 +24,13 @@ export async function installGlobals(rate = 48000) {
   const FFT  = (await import(join(WORK, 'algo/FFT.js'))).default
   const wasm = readFileSync(join(WORK, 'algo/pffft.wasm'))
   FFT.attach(await WebAssembly.compile(wasm))
+  seedSource = (await import(join(WORK, 'algo/seed.js'))).default
 }
 
+
+// Loaded from the BUILT tree in installGlobals, so the tests exercise the seed
+// source that ships rather than a copy of it here (see algo/seed.js)
+let seedSource
 
 // A context matching what AudioProcessor assembles, minus the message plumbing
 export function makeCtx(rate = 48000, nVoices = 4) {
@@ -38,10 +43,7 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     sigBottom: 4,
     midiCH:    0,
     seed:      0.5,
-    seedState: 12345,
-    nextSeed:  function () {
-      return this.seedState = (this.seedState * 1664525 + 1013904223) >>> 0
-    },
+    nextSeed:  seedSource(12345),
     bps:       new Float32Array(BLOCK),
     bpm:       new Float32Array(BLOCK),
     bpmOut:    new Float32Array(BLOCK),
@@ -103,8 +105,14 @@ export class Engine {
   }
 
 
-  noteOn(note, vel = 0.8)  {this.voiceMan.pool.noteOn(note, vel)}
-  noteOff(note)            {this.voiceMan.pool.noteOff(note)}
+  // Notes go where they go in the worklet: to whichever MIDI In listens on the
+  // channel (see AudioGraph.onMIDINote)
+  midi(note, velocity, on) {
+    this.graph.onMIDINote({channel: 0, note, velocity, on})
+  }
+
+  noteOn(note, vel = 0.8)  {this.midi(note, vel, true)}
+  noteOff(note)            {this.midi(note, 0, false)}
   setValue(id, port, value) {
     this.graph.command('set-value', {id, port, key: 'value', end: value})
   }
@@ -136,8 +144,7 @@ export class Engine {
       ctx.groove[i] = p
     }
 
-    this.voiceMan.process(ctx)
-    this.graph.processPools(ctx)
+    this.graph.processVoices(ctx)
     this.graph.process(ctx)
 
     globalThis.currentFrame += BLOCK

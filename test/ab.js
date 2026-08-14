@@ -16,6 +16,27 @@ const ref  = process.argv[2] ?? 'HEAD'
 const BLOCK = 128
 const BLOCKS = 120
 
+// Deliberate differences from the reference, with why.  Anything else is a
+// regression, and an EXPECTED one that has gone identical is reported too --
+// either the reason has lapsed or the reference moved.
+const EXPECTED = {
+  poly: 'two deliberate changes meet here. Analysis now reads the same source ' +
+    'the plan does: `add-con` to an occupied input port replaces comp.sources ' +
+    'but leaves the first connection in graph.connections, and taint followed ' +
+    'it -- widening the Delay and promoting the Noise with it, both reading a ' +
+    'mono source their DSP never saw. And the Noise the script adds at block ' +
+    '95 has its own stream now (see algo/seed.js).',
+  ports: 'the Noise here has a genuinely independent stream per voice and ' +
+    'channel. ' +
+    'It used to be handed consecutive LCG states, and since it ' +
+    'runs the same LCG onward, its right channel was its left delayed by one ' +
+    'sample -- correlation 1.0000, a comb filter rather than stereo. See ' +
+    'algo/seed.js.',
+  disabled: 'same as `ports`: the script re-enables this graph\'s Noise ' +
+    'mid-run, and its stream is its own now. See algo/seed.js.',
+}
+
+
 // Shape edits, applied mid-run.  Every one of these must invalidate the plan.
 const EDITS = {
   basic: {
@@ -127,11 +148,20 @@ for (const [name, build] of Object.entries(ALL)) {
       if (max < d) {max = d; at = i}
     }
 
-  const ok = max === 0
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(12)} ${ok ? 'identical'
-    : `DIFFERS max ${max.toExponential(3)} at sample ${at} (block ${(at / BLOCK) | 0})`}`)
+  const ok  = max === 0
+  const why = EXPECTED[name]
+
+  if (!ok && !why) failed++
+  if (ok && why) {
+    failed++
+    console.log(`  ${name.padEnd(12)} UNEXPECTEDLY identical`)
+  }
+  else console.log(`  ${name.padEnd(12)} ${ok ? 'identical'
+    : `${why ? 'EXPECTED' : 'DIFFERS'} max ${max.toExponential(3)}` +
+      ` at sample ${at} (block ${(at / BLOCK) | 0})`}`)
+
+  if (!ok && why) console.log(`               ${why}`)
 }
 
-console.log(failed ? `\n${failed} graph(s) differ` : '\nall graphs sample-identical')
+console.log(failed ? `\n${failed} graph(s) differ` : '\nall graphs as expected')
 process.exit(failed ? 1 : 0)

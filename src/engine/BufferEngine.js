@@ -2,6 +2,16 @@ import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
 import {curve, posOf, isLinear} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
+import {fastSqrt}   from '../algo/util.js'
+
+
+// RMS at which a voice still counts as sounding.  What AudioOut used to apply
+// to the whole bus.
+const LIVE_RMS = 1 / 60
+
+// What a port holds when nothing is connected -- and so what a voice holds when
+// the source has none to give it.
+const portVal = cfg => cfg.value ?? cfg.default ?? 0
 
 
 // An unrecognized scale silently maps linearly, which sounds plausible and is
@@ -28,7 +38,7 @@ export default class BufferEngine {
   // rather than rebuilt here: one edit is often several commands (deleting a
   // component takes its connections with it), and this way they cost one
   // compile between them, on the block that needs it.
-  invalidate() {this.plan = null}
+  invalidate() {this.plan = this.back = null}
 
 
   // Lower the graph to a flat, ordered list of steps.  Everything that follows
@@ -45,16 +55,30 @@ export default class BufferEngine {
     // have pointed one at an upstream output, and this one may not.
     for (const comp of components.values()) Object.assign(comp.inputs, comp.owned)
 
+    // The reverse pass walks the same order backwards, so its descriptors are
+    // built alongside the steps rather than derived from them.
+    const back = []
+    const byId = new Map()
+
     const visit = comp => {
       if (!comp || visited.has(comp.id)) return
       visited.add(comp.id)
       comp.visitDeps(dep => visit(components.get(dep)))
       steps.push(this._step(comp, ctx))
+
+      const b = this._backStep(comp, ctx)
+      back.push(b)
+      byId.set(comp.id, b)
     }
 
     for (const comp of sinks)
       if (!comp.disabled) visit(comp)
 
+    // Resolved after the walk so a feedback edge finds its target too
+    for (const b of back)
+      for (const e of b.edges) e.carry = byId.get(e.srcId)?.carry ?? null
+
+    this.back = back
     return this.plan = steps
   }
 
@@ -100,7 +124,6 @@ export default class BufferEngine {
       // Scope processing to this component's voice domain
       this.voices   = pool.voices
       ctx.voices    = pool.voices
-      ctx.voicesOut = pool.voicesOut
       // `current`, not `lastVoice`: a stacked pool has no allocation of its own
       // and follows its parent's (see VoicePool.current)
       ctx.lastVoice = pool.current
@@ -133,9 +156,13 @@ export default class BufferEngine {
     const srcComp = con && this.components.get(con.srcID)
 
     // Where each of this component's voices reads from in the source's.  Null
-    // means the same index -- one pool, so the buffers line up and an audio
-    // input can simply BE the source's.  See VoicePool.voiceMap.
+    // means the same set of voices -- they line up and go idle together, so an
+    // audio input can simply BE the source's buffer.  See VoicePool.voiceMap.
     const map = srcComp ? voiceMap(srcComp.pool, pool) : null
+
+    // Only needed alongside a map: two different sets do not go idle together,
+    // so whether the SOURCE is running a voice has to be checked as well.
+    const srcVoices = map ? srcComp.pool.voices : null
 
     // A pulse is cleared the block after it arrives, whatever the port does
     const pulse = () => {
@@ -150,7 +177,7 @@ export default class BufferEngine {
       const tmp = {connected: con != null}
 
       return () => {
-        this._acc(tmp, dstCfg, src, srcType, map)
+        this._acc(tmp, dstCfg, src, srcType, map, srcVoices)
         ins[port] = tmp.value
         pulse()
       }
@@ -177,16 +204,19 @@ export default class BufferEngine {
     if (!src) return () => {this._fill(dst, dstCfg); pulse()}
 
     if (dstCfg.type == 'audio')
-      return () => {this._accAudio(dst, src, srcType, map); pulse()}
+      return () => {
+        this._accAudio(dst, src, srcType, map, srcVoices, portVal(dstCfg))
+        pulse()
+      }
 
     if (dstCfg.type == 'signal')
       return () => {
-        this._accSignal(dst, src, srcType, dstCfg, map)
+        this._accSignal(dst, src, srcType, dstCfg, map, srcVoices)
         pulse()
       }
 
     return () => {
-      this._accScalar(dst, src, srcType, dstCfg, map)
+      this._accScalar(dst, src, srcType, dstCfg, map, srcVoices)
       pulse()
     }
   }
@@ -249,7 +279,7 @@ export default class BufferEngine {
 
 
   _fill(buf, cfg) {
-    const val = cfg.value ?? cfg.default ?? 0
+    const val = portVal(cfg)
 
     if (cfg.type == 'enum') buf.value = val ?? cfg.default
     else
@@ -268,13 +298,149 @@ export default class BufferEngine {
   }
 
 
-  _acc(dst, cfg, src, srcType, map) {
+  // Which source voice feeds this one, or -1 when none does: either past the
+  // source's width (voiceMap's ABSENT) or a voice the source is not running
+  // this block.  Two sets do not go idle together, and an idle voice's
+  // buffer still holds what it held last -- reading it would sum in a note that
+  // has already stopped.
+  _srcVoice(vo, map, srcVoices) {
+    if (!map) return vo
+    const sv = map[vo]
+    return sv < 0 || !srcVoices[sv].active ? -1 : sv
+  }
+
+
+  // What one component contributes to the reverse pass: a carry per voice, and
+  // for each voiced input the source it hands that carry back to.
+  _backStep(comp, ctx) {
+    const pool  = comp.pool || ctx.mono
+    const width = pool.voices.length
+    const meas  = new Set(comp.measure ?? [])
+    const edges = []
+
+    for (const [port, src] of comp.sources) {
+      const cfg     = comp.config.inputs[port]
+      const srcComp = this.components.get(src.con.srcID)
+      if (!cfg || cfg.type == 'enum' || !srcComp) continue
+
+      edges.push({port, srcId: src.con.srcID, carry: null,
+        map: voiceMap(srcComp.pool, pool),
+        rms: meas.has(port) ? new Float32Array(width) : null})
+    }
+
+    // A collapse sums a GROUP of voices into one, so a carry that came back for
+    // that one belongs to every voice in the group.  `all` sums the lot; `stack`
+    // sums each stack group onto the level above.
+    const spread = comp.config.collapse
+      ? (comp.config.inputs.mode?.value == 'stack' ? pool.stack : width) : 0
+
+    return {ins: comp.inputs, voices: pool.voices, edges, spread,
+      carry:  new Float32Array(width),
+      hold:   !!comp.config.hold,
+      source: pool.source === comp ? pool : null}
+  }
+
+
+  // Per-voice RMS at one measurement point.  A voice that is not running has no
+  // constraint to offer, which is what Infinity means here.
+  _rms(buf, voices, out) {
+    for (let vo = 0; vo < voices.length; vo++) {
+      out[vo] = Infinity
+      if (!voices[vo].active) continue
+
+      let sum = 0
+      for (let ch = 0; ch < _CHS_; ch++) {
+        const b = buf[vo][ch]
+        for (let i = 0; i < _BLOCK_; i++) sum += b[i] * b[i] * 0.707
+      }
+
+      out[vo] = fastSqrt(sum / _BLOCK_)
+    }
+  }
+
+
+  // How much of each voice actually reaches the output.
+  //
+  // Walking back from whatever sends audio out of the engine, a voice's level
+  // can only be bounded further: a quieter point downstream means less of it got
+  // through, and a LOUDER one means the extra came from something else in the
+  // mix, so it vouches for nothing.  Either way the smaller number is the
+  // honest one -- so it is the minimum along a path, and the maximum across
+  // paths where a voice reaches the output by more than one.
+  //
+  // One pass covers every voice: the carry is an array, and the per-voice part
+  // is the inner loop.  Reading a port's level is the cost, which is why the
+  // caller skips the pass unless something is tailing off (AudioGraph.process).
+  //
+  // -Infinity means no path to the output at all, which is not the same as
+  // silence: a chain that only reaches a Meter is unmeasured, not killed.
+  measure(ctx) {
+    const back = this.back
+    if (!back) return
+
+    for (let i = 0; i < back.length; i++)
+      back[i].carry.fill(back[i].hold ? Infinity : -Infinity)
+
+    for (let i = back.length - 1; 0 <= i; i--) {
+      const b      = back[i]
+      const voices = b.voices
+
+      // What came back for the summed voice is what every voice of that group is
+      // worth.  The forward map cannot say so -- it is many-to-one the other way
+      // round, and reading it as written left every voice but the first looking
+      // unmeasured past a Voice Sum.
+      if (1 < b.spread)
+        for (let vo = 0; vo < voices.length; vo++) {
+          const head = ((vo / b.spread) | 0) * b.spread
+          if (b.carry[vo] < b.carry[head]) b.carry[vo] = b.carry[head]
+        }
+
+      for (let e = 0; e < b.edges.length; e++) {
+        const edge = b.edges[e]
+        if (!edge.carry) continue
+
+        if (edge.rms) this._rms(b.ins[edge.port], voices, edge.rms)
+
+        for (let vo = 0; vo < voices.length; vo++) {
+          if (!voices[vo].active) continue
+
+          const sv = edge.map ? edge.map[vo] : vo
+          if (sv < 0) continue
+
+          let val = b.carry[vo]
+          if (edge.rms && edge.rms[vo] < val) val = edge.rms[vo]
+          if (edge.carry[sv] < val) edge.carry[sv] = val
+        }
+      }
+    }
+
+    // What reached a note source is what its voices are worth.  The carry the
+    // source itself ends up with is indexed by its own pool's voices, and the
+    // path back to it runs through the signal ports its notes leave by.
+    for (let i = 0; i < back.length; i++) {
+      const b = back[i]
+      if (!b.source) continue
+
+      const voices = b.source.voices
+      const n      = Math.min(voices.length, b.carry.length)
+
+      for (let vo = 0; vo < n; vo++) {
+        const c = b.carry[vo]
+        voices[vo].measured = c === -Infinity ? 0 : (c < LIVE_RMS ? -1 : 1)
+      }
+    }
+  }
+
+
+  _acc(dst, cfg, src, srcType, map, srcVoices) {
     if (!src) return this._fill(dst, cfg)
 
-    if      (cfg.type == 'enum')   this._accEnum  (dst, src, srcType, cfg)
-    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType, map)
-    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg, map)
-    else                           this._accScalar(dst, src, srcType, cfg, map)
+    if (cfg.type == 'enum') this._accEnum(dst, src, srcType, cfg)
+    else if (cfg.type == 'audio')
+      this._accAudio(dst, src, srcType, map, srcVoices, portVal(cfg))
+    else if (cfg.type == 'signal')
+      this._accSignal(dst, src, srcType, cfg, map, srcVoices)
+    else this._accScalar(dst, src, srcType, cfg, map, srcVoices)
   }
 
 
@@ -292,13 +458,14 @@ export default class BufferEngine {
   }
 
 
-  _accAudio(dst, src, srcType, map) {
+  _accAudio(dst, src, srcType, map, srcVoices, val) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = map ? map[vo] : vo
+      const sv = this._srcVoice(vo, map, srcVoices)
 
       for (let ch = 0; ch < _CHS_; ch++)
-        if      (srcType == 'scalar') dst[vo][ch].fill(src[sv])
+        if      (sv < 0)              dst[vo][ch].fill(val)
+        else if (srcType == 'scalar') dst[vo][ch].fill(src[sv])
         else if (srcType == 'signal') dst[vo][ch].set(src[sv])
         else                          dst[vo][ch].set(src[sv][ch])
     }
@@ -381,14 +548,15 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, cfg, map) {
+  _accSignal(dst, src, srcType, cfg, map, srcVoices) {
     const scale = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = map ? map[vo] : vo
+      const sv = this._srcVoice(vo, map, srcVoices)
 
-      if (srcType == 'scalar') dst[vo].fill(scale(src[sv]))
+      if (sv < 0)              dst[vo].fill(portVal(cfg))
+      else if (srcType == 'scalar') dst[vo].fill(scale(src[sv]))
       else {
         // An audio source drives a signal input from its left channel
         const s = srcType == 'audio' ? src[sv][0] : src[sv]
@@ -408,12 +576,14 @@ export default class BufferEngine {
   }
 
 
-  _accScalar(dst, src, srcType, cfg, map) {
+  _accScalar(dst, src, srcType, cfg, map, srcVoices) {
     const scale = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = map ? map[vo] : vo
+      const sv = this._srcVoice(vo, map, srcVoices)
+
+      if (sv < 0) {dst[vo] = portVal(cfg); continue}
 
       let x
       if      (srcType == 'audio')  x = src[sv][0][0]
