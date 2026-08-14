@@ -49,6 +49,17 @@ export default {
         },
       ]
 
+      // Only where it means anything: a component that renders differently in
+      // every voice, or a compound that may contain one.  Pinned, it runs once
+      // and every voice hears the same thing.
+      if (this.comp.perVoice || this.comp.type == 'compound')
+        items.push({
+          name:   'shared',
+          label:  'Shared across voices',
+          type:   'check',
+          active: !!this.comp.shared,
+        })
+
       if (this.comp.type == 'compound') {
         // A linked compound is a black box: import it to get its internals
         if (this.comp.ref) items.push({name: 'import', label: 'Import'})
@@ -154,6 +165,13 @@ export default {
         const data = {id: this.id, key: 'disabled', start, end: !start}
         this.$parent.command('set-value', data)
         break
+
+      case 'shared': {
+        const was = !!this.comp.shared
+        this.$parent.command('set-value',
+          {id: this.id, key: 'shared', start: was, end: !was})
+        break
+      }
 
       case 'ungroup':    this.$emit('ungroup',    this.id); break
       case 'save-media': this.$emit('save-media', this.id); break

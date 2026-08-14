@@ -18,6 +18,9 @@ export default class Noise {
   static get config() {
     return {
       cat:    'random',
+      // Its own seed per voice and channel, so a note gets its own noise rather
+      // than a copy of one stream: it joins a voice domain it feeds.
+      perVoice: true,
       width:  1,
       height: 1,
       inputs: {

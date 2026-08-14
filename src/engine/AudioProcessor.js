@@ -44,13 +44,19 @@ class AudioProcessor extends AudioWorkletProcessor {
       beat:      0,   // Absolute beats elapsed at block start (f64, non-wrapping)
       grooveOut: new Float32Array(_BLOCK_),
       groove:    new Float32Array(_BLOCK_),
-      update: (...args) => this.onStateUpdate(...args)
+      update: (...args) => this.onStateUpdate(...args),
+      // Something the patch should know about but that is not an error -- a
+      // voice-domain conflict, say.  Surfaced in the status bar.
+      warn:   msg => this.postPortMessage('warn', msg),
     }
 
     FFT.attach(fftWASM)
 
-    this.voiceMan = new VoiceManager(this.ctx)
-    this.voiceMan.addNoteListener(data => this.postPortMessage('note', data))
+    // Notes leaving the engine, whichever pool played them.  VoiceManager wires
+    // the two built-in pools; VoiceDomains wires the ones it creates.
+    this.ctx.onNote = data => this.postPortMessage('note', data)
+    this.voiceMan   = new VoiceManager(this.ctx)
+    this.voiceMan.addNoteListener(this.ctx.onNote)
 
     this.ctx.util = new AudioUtil(this.ctx)
     this.ctx.bpmOut.fill(bpm)
@@ -258,6 +264,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     if (this.playing) {
       this.computeBlockCtx(inputs, outputs, this.ctx)
       this.voiceMan.process(this.ctx)
+      this.graph.processPools(this.ctx)
       this.graph.process(this.ctx)
       outputStage(outputs[0], this.headroom, this.softClip)
       this.bpmUpdater.update(this.ctx)

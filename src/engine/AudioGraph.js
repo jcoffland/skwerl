@@ -38,6 +38,7 @@ class AudioGraph extends ComponentGraph {
     this.compounds  = new CompoundMap()
     this.sinks      = []
     this.pools      = []
+    this._conflicts = new Set()   // ids already reported, so each warns once
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
   }
 
@@ -114,13 +115,61 @@ class AudioGraph extends ComponentGraph {
   _reanalyze() {
     if (this._loading || this._expanding || this._suspendAnalyze) return
     this.analyzeDomains()
+    this._resizeComponents()
     this.bufEngine.invalidate()
+  }
+
+
+  // A component's buffers and per-voice state are sized by its domain, so one
+  // that moved to a domain of a different width has to be rebuilt.  Rebuilding
+  // hands it NEW output buffers, and every consumer cached the old ones when
+  // the connection was made -- so re-point them all.  Cheaper than working out
+  // which, and it cannot miss one.
+  _resizeComponents() {
+    let rebuilt = false
+
+    for (const comp of this.components.values())
+      if (comp.resize(this.ctx)) rebuilt = true
+
+    if (!rebuilt) return
+
+    for (const comp of this.components.values())
+      for (const src of comp.sources.values()) {
+        const s = this.components.get(src.con.srcID)
+        if (s) src.outBuf = s.outputs[src.con.srcPort]
+      }
   }
 
 
   analyzeDomains() {
     this.pools = VoiceDomains.analyze(
       this.components, this.graph.connections, this.compounds, this.ctx)
+
+    // A component that diverges per voice but feeds two domains runs shared.
+    // Reported once, on the edit that causes it: analysis runs on every shape
+    // change, and a patch left that way must not warn on each of them.
+    const conflicts = new Set()
+
+    for (const [id, comp] of this.components) {
+      const name = comp.config.name ?? comp.config.type
+      let why
+
+      if (comp.polyConflict)
+        why = `${name} reaches more than one voice domain, so it runs shared ` +
+          `across all of them. Duplicate it to give each domain its own.`
+
+      // Refused, not clamped -- see VoiceDomains.STACK_CAP
+      else if (comp.stackOver)
+        why = `${name} would take this domain past ${VoiceDomains.STACK_CAP} ` +
+          `voices, so it is passing through instead. Collapse before it, or ` +
+          `stack fewer.`
+
+      if (!why) continue
+      conflicts.add(id)
+      if (!this._conflicts.has(id)) this.ctx.warn?.(why)
+    }
+
+    this._conflicts = conflicts
   }
 
 
@@ -165,7 +214,6 @@ class AudioGraph extends ComponentGraph {
     if (config.type == 'compound') return this._addCompound(id, config)
 
     const comp = new AudioComponent(id, config, this.ctx)
-    comp.pool  = this.ctx.mono
 
     // Replace config
     for (const key in config) delete config[key]
@@ -251,14 +299,26 @@ class AudioGraph extends ComponentGraph {
     if (this.compounds.has(id)) {
       // Portless: a compound-level flag, already applied to its config by
       // ComponentGraph -- its leaves read it through their owner chain.
-      if (port == undefined) return
+      if (port == undefined) {
+        if (key == 'shared') this._reanalyze()
+        return
+      }
 
       for (const e of this.resolveInputs(id, port))
         this.components.get(e.id)?.setValue(e.port, key, end)
       return
     }
 
-    this.components.get(id)?.setValue(port, key, end)
+    const comp = this.components.get(id)
+    comp?.setValue(port, key, end)
+
+    // Pinning a component mono decides whether it -- and the chain between it
+    // and whatever it feeds -- runs per voice.  A structural port (a Voice
+    // Stack's count, a Voice Sum's mode) decides how wide a domain is, and so
+    // what everything downstream allocates.  Either way the domains have to be
+    // worked out again -- after the value has landed, not before.
+    if (key == 'shared' || comp?.config.inputs[port]?.structural)
+      this._reanalyze()
   }
 
 
@@ -306,6 +366,17 @@ class AudioGraph extends ComponentGraph {
   // buffer, which is far too large to ride the state updates.  Pulled on demand
   // (see AudioEngine.dump), never pushed.
   dump(id) {return this.components.get(id)?.comp?.dump?.() ?? null}
+
+
+  // The pools analysis created are driven by their own note source -- a Piano
+  // Roll writes its voices directly -- so the gate lifecycle is not ours to
+  // run.  What is owed is the MIDI-out relay, the same thing VoiceManager does
+  // for the two built-in pools; without it a MIDI Out downstream of a Piano
+  // Roll never sends anything.
+  processPools(ctx) {
+    for (const pool of this.pools)
+      if (pool !== ctx.pool && pool !== ctx.mono) pool.processOutputs(ctx)
+  }
 
 
   process(ctx) {this.bufEngine.process(this.sinks, this.components, ctx)}

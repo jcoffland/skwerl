@@ -31,9 +31,21 @@ export default class Sampler {
     this.recHead = 0 // record head
     this.recLen  = 0 // total recorded length
     this.dirty   = true
+    this.voices  = this._makeVoices()
+  }
 
-    // voice state objects
-    this.voices = Array.from({length: this.nVoices}, () => ({
+
+  // The voice domain's width changed, so only the per-voice state is rebuilt.
+  // The recorded buffer is not per voice and is the one thing here the project
+  // does not hold a copy of -- rebuilding this component would destroy it.
+  setVoices(ctx) {
+    this.nVoices = ctx.voices.length
+    this.voices  = this._makeVoices()
+  }
+
+
+  _makeVoices() {
+    return Array.from({length: this.nVoices}, () => ({
       pos:     0,
       last:    undefined,
       head:    new PlayHead,

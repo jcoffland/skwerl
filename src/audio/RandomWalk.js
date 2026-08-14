@@ -25,6 +25,9 @@ export default class RandomWalk {
     return {
       name:   'Random Walk',
       cat:    'random',
+      // Its own stream per voice (the seeds above), so it is worth running per
+      // voice: it joins a voice domain it feeds.  See engine/VoiceDomains.js.
+      perVoice: true,
       width:  1,
       height: 1,
       inputs: {

@@ -30,7 +30,7 @@ export async function installGlobals(rate = 48000) {
 // A context matching what AudioProcessor assembles, minus the message plumbing
 export function makeCtx(rate = 48000, nVoices = 4) {
   return {
-    debug:     false,
+    debug:     !!process.env.DEBUG,
     nVoices,
     rate,
     invRate:   1 / rate,
@@ -50,6 +50,7 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     grooveOut: new Float32Array(BLOCK),
     groove:    new Float32Array(BLOCK),
     update:    () => {},
+    warn:      () => {},
   }
 }
 
@@ -136,6 +137,7 @@ export class Engine {
     }
 
     this.voiceMan.process(ctx)
+    this.graph.processPools(ctx)
     this.graph.process(ctx)
 
     globalThis.currentFrame += BLOCK

@@ -23,7 +23,7 @@ function normalize(graph) {
 
 function makeCtx(rate, nVoices) {
   return {
-    debug: false, nVoices, rate, invRate: 1 / rate,
+    debug: !!process.env.DEBUG, nVoices, rate, invRate: 1 / rate,
     sigTop: 4, sigBottom: 4, midiCH: 0, seed: 0.5, seedState: 12345,
     nextSeed() {
       return this.seedState = (this.seedState * 1664525 + 1013904223) >>> 0
@@ -31,7 +31,7 @@ function makeCtx(rate, nVoices) {
     bps:   new Float32Array(BLOCK), bpm:       new Float32Array(BLOCK),
     bpmOut: new Float32Array(BLOCK), phase:    new Float32Array(BLOCK),
     grooveOut: new Float32Array(BLOCK), groove: new Float32Array(BLOCK),
-    beat: 0, update: () => {},
+    beat: 0, update: () => {}, warn: () => {},
   }
 }
 
@@ -106,6 +106,7 @@ export async function run(work, graph, script = {}, blocks = 100,
     }
 
     voiceMan.process(ctx)
+    gr.processPools(ctx)
     gr.process(ctx)
 
     globalThis.currentFrame += BLOCK

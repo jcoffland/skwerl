@@ -18,18 +18,90 @@ export class Voice {
 }
 
 
+// A stacked domain's voice.  `stack` of these share each parent voice, so the
+// note bundle is read straight through rather than copied every block -- and
+// `live` writes back, so an envelope running in a stacked voice still holds its
+// parent alive through its release.
+class StackVoice {
+  constructor(parent) {this.parent = parent}
+
+  get state()  {return this.parent.state}
+  get keep()   {return this.parent.keep}
+  get active() {return this.parent.active}
+  get on()     {return this.parent.on}
+  get isNew()  {return this.parent.isNew}
+  get gate()   {return this.parent.gate}
+  get freq()   {return this.parent.freq}
+  get vel()    {return this.parent.vel}
+  get note()   {return this.parent.note}
+  get live()   {return this.parent.live}
+  set live(v)  {this.parent.live = v}
+}
+
+
+// How a destination voice finds the source voice it reads.
+//
+// `null` means the same index: one pool, so the two line up exactly and an
+// audio input can simply BE the source's buffer.  Otherwise every destination
+// voice gets an index into the source's -- one indexed load per voice, in place
+// of the mono/poly branch this replaced.
+//
+//   same pool                  identity   (null)
+//   src is an ancestor of dst  v / N      a stack replicates each parent voice
+//   dst is an ancestor of src  v * N      ...and a stack collapse reads the
+//                                         first of each group
+//   unrelated                  0          one voice broadcast to all
+//
+// A chain of stacks multiplies, so the factor is the product of everything
+// between the two -- which is why this walks the parent links rather than
+// looking at one `stack`.
+export function voiceMap(src, dst) {
+  if (src === dst) return null
+
+  const n   = dst.voices.length
+  const map = new Int32Array(n)
+
+  // Widening: dst sits below src, so divide out the stacks in between
+  let div = 1
+  for (let p = dst; p; p = p.parent) {
+    if (p === src) {
+      for (let v = 0; v < n; v++) map[v] = (v / div) | 0
+      return map
+    }
+    div *= p.stack
+  }
+
+  // Narrowing: src sits below dst
+  let mul = 1
+  for (let p = src; p; p = p.parent) {
+    if (p === dst) {
+      for (let v = 0; v < n; v++) map[v] = v * mul
+      return map
+    }
+    mul *= p.stack
+  }
+
+  return map    // unrelated domains: every voice reads voice 0
+}
+
+
 // A pool of voices with allocation and gate/grace lifecycle.  A pool is owned
 // by a voice domain; VoiceManager drives the global (MIDI) pool, while poly
 // note sources (e.g. PianoRoll) own and drive their own pool.
+//
+// `parent`/`stack` are set by a Voice Stack: the pool holds `stack` voices for
+// each of its parent's, and `voiceMap` above is how the two are read across.
 export default class VoicePool {
-  constructor(ctx, {size = ctx.nVoices * 2, limit = ctx.nVoices, keep = false}
-      = {}) {
+  constructor(ctx, {size = ctx.nVoices * 2, limit = ctx.nVoices, keep = false,
+      parent = null, stack = 1} = {}) {
     this.ctx       = ctx
     this.count     = 0
     this.notes     = {}
     this.listeners = new Set
     this.nVoices   = limit
     this.lastVoice = 0
+    this.parent    = parent
+    this.stack     = stack
 
     this.voices    = []
     this.voicesOut = []
@@ -68,6 +140,15 @@ export default class VoicePool {
     }
 
     return lruVoice
+  }
+
+
+  // The voice most recently started, in THIS pool's indices.  A stacked pool
+  // allocates nothing of its own -- its voices are its parent's -- so nothing
+  // ever sets its `lastVoice` and it would read 0 for ever.  Follow the parent
+  // instead, mapped to the first of that voice's group.
+  get current() {
+    return this.parent ? this.parent.current * this.stack : this.lastVoice
   }
 
 
@@ -231,4 +312,21 @@ export default class VoicePool {
     this.processInputs(ctx)
     this.processOutputs(ctx)
   }
+}
+
+
+// The pool a Voice Stack introduces: `n` voices for every one of its parent's,
+// laid out parent-major so a parent's copies are contiguous and `voiceMap` is
+// a divide.  There is no lifecycle of its own to run -- the voices ARE the
+// parent's, so they come and go with it.
+export function stackPool(ctx, parent, n) {
+  const pool = new VoicePool(ctx, {size: 0, limit: parent.nVoices * n,
+    parent, stack: n})
+
+  for (let v = 0; v < parent.voices.length * n; v++) {
+    pool.voices.push(new StackVoice(parent.voices[(v / n) | 0]))
+    pool.voicesOut.push(new Voice)
+  }
+
+  return pool
 }

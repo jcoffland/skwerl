@@ -64,10 +64,11 @@ class AudioComponent {
     this.owner    = null   // enclosing compound's config, if any
     this.sources  = new Map()
     this.updaters = new Map()
+    this.pool     = ctx.mono   // until analysis says otherwise
+    this.width    = 0
 
-    const klass  = ComponentRegistry[config.type]
-    if (!klass) throw new Error(`Unknown component: ${config.type}`)
-    this.comp    = new klass(ctx)
+    this.klass = ComponentRegistry[config.type]
+    if (!this.klass) throw new Error(`Unknown component: ${config.type}`)
     this.config  = AudioComponent.getConfig(config.type)
 
     const resize = this.config.resize
@@ -80,6 +81,7 @@ class AudioComponent {
     this.config.x = config.x || 0
     this.config.y = config.y || 0
     this.config.disabled = !!config.disabled
+    this.config.shared   = !!config.shared
 
     // Setup input ports
     for (const [port, cfg] of Object.entries(this.config.inputs)) {
@@ -104,28 +106,63 @@ class AudioComponent {
       } else if (isNaN(cfg.value)) cfg.value = 0
     }
 
-    // Allocate buffers
-    for (const [port, cfg] of Object.entries(this.config.inputs))
-      this.inputs[port] = allocBuf(cfg.type, ctx)
-
-    for (const [port, cfg] of Object.entries(this.config.outputs))
-      this.outputs[port] = allocBuf(cfg.type, ctx)
-
-    // The buffers this component owns.  A plan may point an input at an
-    // upstream output instead of copying into it (see BufferEngine._transfer),
-    // which overwrites the entry -- so keep the original to put back, or a
-    // later compile would fill someone else's output buffer.
-    this.owned = {...this.inputs}
-
-    // Updates
-    if (this.comp.update) {
-      const cb = ctx => this.comp.update(this.config, ctx)
-      this.updaters.set('_', new Updater(cb))
-    }
-
-    // Restore persistent data subtree, then build initial derived state
+    // Restore the persistent data subtree before the node is built from it
     if (config.data != undefined) this.config.data = config.data
-    this.comp.onEdit?.(this.config)
+
+    this._build(ctx)
+  }
+
+
+  // Everything whose size is the voice domain's: the port buffers, the DSP
+  // node, and the per-voice state inside it.  `ctx.voices` is scoped to this
+  // component's own pool exactly as BufferEngine does per block, so a component
+  // sizes itself from `ctx.voices.length` the way it always has.
+  _build(ctx) {
+    const saved = ctx.voices
+    ctx.voices  = this.pool.voices
+    this.width  = ctx.voices.length
+
+    try {
+      // A node that can resize keeps whatever is not per-voice: the Sampler's
+      // recording is user data and must survive a domain change.  Everything
+      // else is rebuilt, which does cost it its tail -- a delay line is only a
+      // tail, and this only happens on an edit that moves it between domains.
+      if (this.comp?.setVoices) this.comp.setVoices(ctx)
+      else this.comp = new this.klass(ctx)
+
+      for (const [port, cfg] of Object.entries(this.config.inputs))
+        this.inputs[port] = allocBuf(cfg.type, ctx)
+
+      for (const [port, cfg] of Object.entries(this.config.outputs))
+        this.outputs[port] = allocBuf(cfg.type, ctx)
+
+      // The buffers this component owns.  A plan may point an input at an
+      // upstream output instead of copying into it (BufferEngine._transfer),
+      // which overwrites the entry -- so keep the original to put back, or a
+      // later compile would fill someone else's output buffer.
+      this.owned = {...this.inputs}
+
+      // Updates
+      if (this.comp.update) {
+        const cb = ctx => this.comp.update(this.config, ctx)
+        this.updaters.set('_', new Updater(cb))
+      }
+
+      // Derived state, rebuilt from the persistent subtree
+      this.comp.onEdit?.(this.config)
+
+    } finally {ctx.voices = saved}
+  }
+
+
+  // Rebuild for the pool analysis put this component in, if that is not the
+  // width it already has.  Only the WIDTH costs anything -- nothing else about
+  // a domain reaches in here -- and most edits leave every width alone.
+  resize(ctx) {
+    if (this.width == this.pool.voices.length) return false
+
+    this._build(ctx)
+    return true
   }
 
 
@@ -192,6 +229,20 @@ class AudioComponent {
 
     for (let o = this.owner; o; o = o._owner)
       if (o.disabled) return true
+
+    return false
+  }
+
+
+  // Pinned mono: this component does not inherit voices from what it feeds.
+  // One shared wobble across the whole chord rather than a different one per
+  // note.  Carried by an enclosing compound the same way `disabled` is, so a
+  // library Random LFO can be pinned without opening it.
+  get shared() {
+    if (this.config.shared) return true
+
+    for (let o = this.owner; o; o = o._owner)
+      if (o.shared) return true
 
     return false
   }

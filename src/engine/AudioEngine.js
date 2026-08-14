@@ -216,6 +216,7 @@ export default class AudioEngine {
   onCommand(cmd, data) {}
   onStats(msg) {}
   onBPM(msg) {}
+  onWarn(msg) {}
 
 
   onPortMessage(e) {
@@ -237,6 +238,11 @@ export default class AudioEngine {
 
     case 'note':
       this.midiHandler.sendNote(data)
+      break
+
+    // Something the graph wants the user to know, from the audio thread
+    case 'warn':
+      this.onWarn(data)
       break
 
     case 'comp-dump':

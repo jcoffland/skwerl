@@ -14,6 +14,11 @@
 // started at different times at different places in the window -- the same
 // signal drawn twice, offset, which is exactly the mess to avoid.
 //
+// A column no voice has written yet holds NaN, not 0, and the plot leaves a gap
+// there rather than drawing it.  Zero would be a lie -- a flat line reads as
+// "the signal was 0" -- and it matters most when a voice restarts: what is in
+// its ring then belongs to a previous note, and is not this one's past.
+//
 // State payload (f32): [current voice, cycles, points, cursor] then, per voice,
 // [live, ...points].  Self-describing, so a face element needs nothing from the
 // config -- and the rings are views into it, so update() only stamps the flags.
@@ -29,7 +34,7 @@ export default class SignalScope {
     this.stride  = POINTS + 1
     this.maxPer  = 8 * ctx.rate
     this.nCycles = 1
-    this.showAll = true
+    this.show    = 'all'   // which voices the trace draws
 
     this.out    = new Float32Array(4 + voices * this.stride)
     this.outBuf = new Uint8Array(this.out.buffer)
@@ -40,6 +45,7 @@ export default class SignalScope {
 
     this.cols   = new Int32Array(_BLOCK_)   // column each sample lands in
     this.defPer = 0.5 * ctx.rate            // until a clock has been measured
+    this.wasOn  = new Uint8Array(voices)    // to catch a voice starting
     this.reset()
   }
 
@@ -77,20 +83,36 @@ export default class SignalScope {
           help:    'Window length when no clock is wired',
         },
 
-        show: {type: 'enum', choices: ['all', 'current']},
+        // The window is +/-1, which is what a control signal usually is.  This
+        // is the display gain for one that is not -- a frequency ratio, a
+        // note number -- so it fits rather than pinning to the rails.  True
+        // geometric, so unity sits at the middle of the knob's travel.
+        scale: {
+          type:    'scalar',
+          scale:   'ratio',
+          min:     0.01,
+          max:     100,
+          default: 1,
+          help:    'Display gain, for a signal that is not +/-1',
+        },
+
+        show: {type: 'enum', choices: ['all', 'current', 'stack']},
       },
 
       state: {trace: {points: POINTS}},
 
       // Edge-anchored, so a resize works: the trace stretches between all four
-      // edges and takes the slack, while the controls keep their size on the
-      // bottom edge -- the select at the right, the knobs at the left.
+      // edges and takes the slack, while the knobs keep their size along the
+      // bottom edge.  Three of them fill that edge at 3 cells wide, so the
+      // select moves up into the trace's top corner -- the only place left, and
+      // it stays out of the way of a signal that is mostly centred.
       ui: [
         {state: 'trace',  ui: 'scope',  l: 0,   r: 0,    t: 0,   b: 0.62},
-        {input: 'cycles', ui: 'knob',   l: 0,   b: 0.03, w: 0.9, h: 0.55},
-        {input: 'time',   ui: 'knob',   l: 0.9, b: 0.03, w: 0.9, h: 0.55,
+        {input: 'cycles', ui: 'knob',   l: 0,   b: 0.03, w: 0.6, h: 0.55},
+        {input: 'time',   ui: 'knob',   l: 0.6, b: 0.03, w: 0.6, h: 0.55,
           format: 'duration'},
-        {input: 'show',   ui: 'select', r: 0,   b: 0.15, w: 1.1, h: 0.28},
+        {input: 'scale',  ui: 'knob',   l: 1.2, b: 0.03, w: 0.6, h: 0.55},
+        {input: 'show',   ui: 'select', r: 0.04, b: 0.03, w: 1.0, h: 0.55},
       ]
     }
   }
@@ -100,7 +122,8 @@ export default class SignalScope {
 
 
   reset() {
-    for (const ring of this.rings) ring.fill(0)
+    for (const ring of this.rings) ring.fill(NaN)
+    this.wasOn.fill(0)
     this.period   = this.defPer
     this.since    = 0     // samples since the cycle began
     this.cycle    = 0     // which cycle of the window is being written
@@ -109,17 +132,33 @@ export default class SignalScope {
   }
 
 
-  update(config, ctx) {
-    const out = this.out
+  // Which voices the trace draws.  `stack` is the one that makes a Voice Stack
+  // legible: the newest note's copies are exactly what you want side by side,
+  // and every other note's are what gets in the way.  Without a stack it is the
+  // same as `current`.
+  _shown(vo, cur, group, stack) {
+    switch (this.show) {
+    case 'current': return vo == cur
+    case 'stack':   return ((vo / stack) | 0) == group
+    default:        return true
+    }
+  }
 
-    out[0] = ctx.lastVoice
+
+  update(config, ctx) {
+    const out   = this.out
+    const cur   = ctx.lastVoice
+    const stack = 1 < ctx.stack ? ctx.stack : 1
+    const group = (cur / stack) | 0
+
+    out[0] = cur
     out[1] = this.nCycles
     out[2] = POINTS
     out[3] = this.cursor
 
     for (let vo = 0; vo < this.voices; vo++)
       out[this._base(vo)] = vo < ctx.voices.length &&
-        ctx.voices[vo].active && (this.showAll || vo == ctx.lastVoice) ? 1 : 0
+        ctx.voices[vo].active && this._shown(vo, cur, group, stack) ? 1 : 0
 
     ctx.update(config.state.trace._index, this.outBuf)
   }
@@ -149,7 +188,7 @@ export default class SignalScope {
     const scale  = POINTS / nCyc
     const gate   = inputs.gate[clock]
 
-    this.showAll = inputs.show != 'current'
+    this.show    = inputs.show ?? 'all'
     this.nCycles = nCyc
 
     let per   = synced ? this.period : inputs.time[clock] * ctx.rate
@@ -189,13 +228,27 @@ export default class SignalScope {
     this.lastGate = lt
     this.cursor   = cols[_BLOCK_ - 1]
 
-    for (let vo = 0; vo < ctx.voices.length; vo++) {
-      if (!ctx.voices[vo].active) continue
+    // The rings hold what is DRAWN, so the display gain goes in here: the plot
+    // clamps to +/-1 and nothing downstream knows about `scale`.  The value it
+    // prints at the cursor is therefore the scaled one too, which is what the
+    // trace is showing.
+    const gain = inputs.scale[clock]
 
-      const sig  = inputs.signal[vo]
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) {this.wasOn[vo] = 0; continue}
+
       const ring = this.rings[vo]
 
-      for (let s = 0; s < _BLOCK_; s++) ring[cols[s]] = sig[s]
+      // A voice that has just started has no past.  Whatever its ring holds is
+      // a previous note's window, and drawing it as this one's history is the
+      // one thing worse than drawing nothing.
+      if (!this.wasOn[vo]) {
+        ring.fill(NaN)
+        this.wasOn[vo] = 1
+      }
+
+      const sig = inputs.signal[vo]
+      for (let s = 0; s < _BLOCK_; s++) ring[cols[s]] = sig[s] * gain
     }
   }
 }

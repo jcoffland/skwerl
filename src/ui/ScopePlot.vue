@@ -48,12 +48,19 @@ export default {
     },
 
 
-    // One voice's trace over [from, to], as a polyline
+    // One voice's trace over [from, to], as a polyline.
+    //
+    // A column the component has not written holds NaN (see SignalScope), and
+    // the line has to BREAK there.  Not just skip it: a non-finite coordinate
+    // makes lineTo a silent no-op, so the path would carry straight on to the
+    // next real sample and draw a chord across the gap -- inventing exactly the
+    // history the gap is there to deny.
     trace(ctx, base, points, from, to, color, width) {
       if (to <= from) return
 
       const w = this.w, h = this.h
       const mid = h / 2, amp = mid - 1
+      let down = false                  // is the pen on the paper?
 
       ctx.beginPath()
       ctx.strokeStyle = color
@@ -61,12 +68,15 @@ export default {
       ctx.lineJoin    = 'round'
 
       for (let i = from; i <= to; i++) {
-        const v = Math.max(-1, Math.min(1, this.data[base + i]))
+        const raw = this.data[base + i]
+        if (!isFinite(raw)) {down = false; continue}
+
+        const v = Math.max(-1, Math.min(1, raw))
         const x = (i + 0.5) / points * w
         const y = mid - v * amp
 
-        if (i == from) ctx.moveTo(x, y)
-        else ctx.lineTo(x, y)
+        if (down) ctx.lineTo(x, y)
+        else {ctx.moveTo(x, y); down = true}
       }
 
       ctx.stroke()
@@ -84,8 +94,11 @@ export default {
       this.trace(ctx, base, points, cur + 1, points - 1,
         `hsla(${hue}, 75%, 62%, ${alpha[1]})`, width)
 
-      // Current value
-      const v = Math.max(-1, Math.min(1, this.data[base + cur]))
+      // Current value -- nothing to mark if the cursor is in a gap
+      const raw = this.data[base + cur]
+      if (!isFinite(raw)) return
+
+      const v = Math.max(-1, Math.min(1, raw))
       ctx.beginPath()
       ctx.fillStyle = `hsl(${hue}, 80%, 70%)`
       ctx.arc((cur + 0.5) / points * this.w,
@@ -149,9 +162,12 @@ export default {
       const base = HEAD + current * stride
       if (this.h < MIN_TEXT || !(current < voices) || !d[base]) return
 
+      const at = d[base + 1 + cursor]
+      if (!isFinite(at)) return
+
       ctx.fillStyle = `hsla(${HUE(current)}, 75%, 72%, 0.85)`
       ctx.font      = '9px monospace'
-      ctx.fillText(d[base + 1 + cursor].toFixed(3), 3, 10)
+      ctx.fillText(at.toFixed(3), 3, 10)
     }
   }
 }

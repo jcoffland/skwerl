@@ -1,6 +1,7 @@
 import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
 import {curve, posOf, isLinear} from './portCurve.js'
+import {voiceMap}   from './VoicePool.js'
 
 
 // An unrecognized scale silently maps linearly, which sounds plausible and is
@@ -100,16 +101,22 @@ export default class BufferEngine {
       this.voices   = pool.voices
       ctx.voices    = pool.voices
       ctx.voicesOut = pool.voicesOut
-      ctx.lastVoice = pool.lastVoice
+      // `current`, not `lastVoice`: a stacked pool has no allocation of its own
+      // and follows its parent's (see VoicePool.current)
+      ctx.lastVoice = pool.current
       ctx.nVoices   = pool.nVoices
+      ctx.stack     = pool.stack   // 1 unless a Voice Stack widened this domain
 
       for (let i = 0; i < fills.length; i++)
         this._fill(fills[i][0], fills[i][1])
 
       for (let i = 0; i < xfers.length; i++) xfers[i]()
 
+      // No write-back: `lastVoice` is the pool's own record of what it
+      // allocated, and no component sets ctx.lastVoice -- copying it out again
+      // was a round trip, and for a stacked pool it would overwrite a value
+      // that is derived rather than owned.
       if (!disabled) comp.process(ins, outs, ctx)
-      pool.lastVoice = ctx.lastVoice
 
       if (ctx.debug) this._check(comp, disabled)
     }
@@ -124,7 +131,11 @@ export default class BufferEngine {
 
     const srcType = srcCfg?.type
     const srcComp = con && this.components.get(con.srcID)
-    const srcMono = !!(srcComp && srcComp.pool !== pool)
+
+    // Where each of this component's voices reads from in the source's.  Null
+    // means the same index -- one pool, so the buffers line up and an audio
+    // input can simply BE the source's.  See VoicePool.voiceMap.
+    const map = srcComp ? voiceMap(srcComp.pool, pool) : null
 
     // A pulse is cleared the block after it arrives, whatever the port does
     const pulse = () => {
@@ -139,7 +150,7 @@ export default class BufferEngine {
       const tmp = {connected: con != null}
 
       return () => {
-        this._acc(tmp, dstCfg, src, srcType, srcMono)
+        this._acc(tmp, dstCfg, src, srcType, map)
         ins[port] = tmp.value
         pulse()
       }
@@ -154,7 +165,7 @@ export default class BufferEngine {
     //
     // Not when disabled: there the target is the bypass OUTPUT, which downstream
     // components already hold by reference, so it has to be written into.
-    if (canAlias && src && !srcMono &&
+    if (canAlias && src && !map &&
         srcType == 'audio' && dstCfg.type == 'audio') {
       ins[port]     = src
       src.connected = true
@@ -166,16 +177,16 @@ export default class BufferEngine {
     if (!src) return () => {this._fill(dst, dstCfg); pulse()}
 
     if (dstCfg.type == 'audio')
-      return () => {this._accAudio(dst, src, srcType, srcMono); pulse()}
+      return () => {this._accAudio(dst, src, srcType, map); pulse()}
 
     if (dstCfg.type == 'signal')
       return () => {
-        this._accSignal(dst, src, srcType, dstCfg, srcMono)
+        this._accSignal(dst, src, srcType, dstCfg, map)
         pulse()
       }
 
     return () => {
-      this._accScalar(dst, src, srcType, dstCfg, srcMono)
+      this._accScalar(dst, src, srcType, dstCfg, map)
       pulse()
     }
   }
@@ -185,11 +196,15 @@ export default class BufferEngine {
   // with the transfers, so a bad input reports after all of them rather than at
   // the first -- the same faults, in a different order.
   _check(comp, disabled) {
-    for (const port in comp.inputs)
-      this._checkBuffer(comp.id, port, 'input', comp.config.inputs[port],
-        comp.inputs[port])
-
-    if (disabled) return
+    // A disabled component's inputs are never transferred into: the plan writes
+    // its OUTPUTS instead, from each port's own value or through a bypass.  So
+    // those are what there is to check, and its inputs still hold whatever they
+    // held -- for an enum, nothing at all, since the value the transfer would
+    // have resolved is the whole of it.
+    if (!disabled)
+      for (const port in comp.inputs)
+        this._checkBuffer(comp.id, port, 'input', comp.config.inputs[port],
+          comp.inputs[port])
 
     for (const port in comp.outputs)
       this._checkBuffer(comp.id, port, 'output', comp.config.outputs[port],
@@ -253,13 +268,13 @@ export default class BufferEngine {
   }
 
 
-  _acc(dst, cfg, src, srcType, srcMono) {
+  _acc(dst, cfg, src, srcType, map) {
     if (!src) return this._fill(dst, cfg)
 
     if      (cfg.type == 'enum')   this._accEnum  (dst, src, srcType, cfg)
-    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType, srcMono)
-    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg, srcMono)
-    else                           this._accScalar(dst, src, srcType, cfg, srcMono)
+    else if (cfg.type == 'audio')  this._accAudio (dst, src, srcType, map)
+    else if (cfg.type == 'signal') this._accSignal(dst, src, srcType, cfg, map)
+    else                           this._accScalar(dst, src, srcType, cfg, map)
   }
 
 
@@ -277,10 +292,10 @@ export default class BufferEngine {
   }
 
 
-  _accAudio(dst, src, srcType, srcMono) {
+  _accAudio(dst, src, srcType, map) {
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = srcMono ? 0 : vo
+      const sv = map ? map[vo] : vo
 
       for (let ch = 0; ch < _CHS_; ch++)
         if      (srcType == 'scalar') dst[vo][ch].fill(src[sv])
@@ -366,12 +381,12 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, cfg, srcMono) {
+  _accSignal(dst, src, srcType, cfg, map) {
     const scale = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = srcMono ? 0 : vo
+      const sv = map ? map[vo] : vo
 
       if (srcType == 'scalar') dst[vo].fill(scale(src[sv]))
       else {
@@ -393,12 +408,12 @@ export default class BufferEngine {
   }
 
 
-  _accScalar(dst, src, srcType, cfg, srcMono) {
+  _accScalar(dst, src, srcType, cfg, map) {
     const scale = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
-      const sv = srcMono ? 0 : vo
+      const sv = map ? map[vo] : vo
 
       let x
       if      (srcType == 'audio')  x = src[sv][0][0]

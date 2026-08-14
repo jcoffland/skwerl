@@ -202,6 +202,7 @@ export default {
       this.engine.onStats   = msg => this.stats.usage = msg.data
       // The transport's own tempo, so the title bar follows a BPM Out component
       this.engine.onBPM     = msg => this.bpm = msg.data
+      this.engine.onWarn    = msg => this.message(msg)
 
       // Records whenever the engine runs.  Anything a crash left half-written
       // is closed out first, so its clip still shows up in the dialog.
