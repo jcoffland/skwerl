@@ -101,6 +101,17 @@ check('0 dB is unity', dBToGain(0) === 1)
   check('all channels processed', a[0] === 0.25 && b[0] === -0.25)
 }
 
+// The last place a NaN can be caught before it leaves the engine.  It is
+// silenced rather than passed on, and the caller is told so it can stop and
+// name whatever wrote it (see AudioProcessor.onBadAudio).
+{
+  const buf = Float32Array.from([0.5, NaN, 0.25, Infinity, -Infinity])
+  const bad = outputStage([buf], 1, true)
+  check('not-a-number is silenced', bad === true &&
+    buf[1] === 0 && buf[3] === 0 && buf[4] === 0, [...buf].join(' '))
+  check('...and clean audio is not', outputStage([buf], 1, true) === false)
+}
+
 check('minimum headroom is well below', MIN_HEADROOM < DEFAULT_HEADROOM)
 
 console.log(failed ? `\n${failed} check(s) failed` : '\noutput stage ok')

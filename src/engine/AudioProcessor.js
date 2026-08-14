@@ -22,7 +22,9 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     this.ctx = {
       // Scans every port buffer for NaN and throws -- a development aid.  Costs
-      // ~0.3% of a core on a 20 component patch, so it stays off in normal use.
+      // ~0.3% of a core on a 20 component patch, so it stays off in normal use:
+      // the backstop that is always on watches the bus instead, and only goes
+      // looking for the component once it has found one (see onBadAudio).
       debug:     false,
       nVoices,
       rate:      sampleRate,
@@ -264,12 +266,33 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.computeBlockCtx(inputs, outputs, this.ctx)
       this.graph.processVoices(this.ctx)
       this.graph.process(this.ctx)
-      outputStage(outputs[0], this.headroom, this.softClip)
+
+      if (outputStage(outputs[0], this.headroom, this.softClip))
+        this.onBadAudio()
+
       this.bpmUpdater.update(this.ctx)
       this.computeStats(start, Date.now())
     }
 
     return true
+  }
+
+
+  // Something wrote a value that is not a number, and it reached the bus.  The
+  // output stage has already silenced it; what is left is to say where it came
+  // from and to stop, because an accumulator that has taken one holds it for
+  // every block after this -- moving the offending knob back does not undo it.
+  //
+  // The UI runs its own stop from here, which rebuilds the chain and so clears
+  // whatever latched.  A component reaching this is a bug in that component:
+  // the graph is not meant to be able to produce one.
+  onBadAudio() {
+    const bad = this.graph.findBad()
+    const at  = bad ? `${bad.id}.${bad.port}` : 'the output'
+
+    console.error(`Audio: not a number from ${at}`, bad?.buf)
+    this.playing = false
+    this.postPortMessage('halt', `Audio stopped: not a number from ${at}`)
   }
 }
 

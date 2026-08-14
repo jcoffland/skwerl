@@ -24,10 +24,26 @@ export const SAVABLE = {
   // Steps keep their own format rather than going out as MIDI: the step grid is
   // half of what a beat is, and a file of notes cannot carry it.
   BeatSeq: {
-    kind: 'beatseq',
-    ext:  '.skwerl-beat',
-    data: comp => JSON.stringify({beatseq: 1, div: comp.data?.div,
+    kind: 'seq',
+    ext:  '.skwerl-seq',
+    data: comp => JSON.stringify({seq: 1, div: comp.data?.div,
       patterns: comp.data?.patterns ?? []}, null, 2) + '\n',
+  },
+
+  // One bank, one lane, a voice where a step would be -- which is what makes a
+  // spread and a beat interchangeable.  The mode rides along so another spread
+  // gets the formula back rather than a frozen copy of its bars.
+  //
+  // A fixed mode stores no values, so what is written is the formula alone
+  // unless the face fills them in first (see ui/VoiceSpread.js, mediaComp) --
+  // which is exact for another spread, and an empty pattern for anything else.
+  VoiceSpread: {
+    kind: 'seq',
+    ext:  '.skwerl-seq',
+    data: comp => JSON.stringify({seq: 1, mode: comp.data?.mode,
+      bipolar: comp.data?.bipolar,
+      patterns: [{steps: (comp.data?.values ?? []).length,
+        vels: comp.data?.values ?? []}]}, null, 2) + '\n',
   },
 }
 

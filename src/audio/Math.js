@@ -77,13 +77,17 @@ export default class MathComp {
   }
 
 
+  // A sample the operation cannot answer for -- x/0, log of a negative -- holds
+  // the previous one rather than passing what came out.  isFinite, not isNaN:
+  // x/0 is Infinity, which reads as a number all the way downstream until an
+  // accumulator turns it into a NaN and latches (see PhaseGen).
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
       for (let s = 0; s < _BLOCK_; s++) {
         const v = this.op(inputs.op, inputs.x[vo][s], inputs.y[vo][s])
-        if (!isNaN(v)) outputs.signal[vo][s] = v
+        if (isFinite(v)) outputs.signal[vo][s] = v
       }
     }
   }

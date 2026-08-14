@@ -93,8 +93,8 @@ export default {
       case 'midi':  return [`${d.notes.length} notes`,
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]
-      case 'beats': return [`${d.count} bank${d.count == 1 ? '' : 's'}`,
-        `${d.steps} steps`, d.div, `${d.hits} hits`]
+      case 'seq':   return [`${d.count} bank${d.count == 1 ? '' : 's'}`,
+        `${d.steps} steps`, d.div, `${d.hits} hits`].filter(Boolean)
       }
 
       return []
@@ -194,7 +194,7 @@ export default {
       case 'wave':  return this.drawWave(cv)
       case 'curve': return this.drawCurve(cv)
       case 'midi':  return this.drawMidi(cv)
-      case 'beats': return this.drawBeats(cv)
+      case 'seq':   return this.drawSeq(cv)
       }
     },
 
@@ -204,7 +204,7 @@ export default {
     // to look like an empty beat and not like a preview that failed.  A struck
     // step is filled by velocity, in both height and brightness, since either
     // alone is hard to read at a few pixels a cell.
-    drawBeats(cv) {
+    drawSeq(cv) {
       const {ctx, w, h} = cv
       const banks = this.data.banks
       if (!banks.length) return

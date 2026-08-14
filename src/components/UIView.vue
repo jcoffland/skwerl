@@ -19,6 +19,7 @@ import Envelope         from '../ui/Envelope.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
 import BeatSeq          from '../ui/BeatSeq.vue'
+import VoiceSpread      from '../ui/VoiceSpread.vue'
 import Curve            from '../ui/Curve.vue'
 import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
@@ -48,7 +49,7 @@ export default {
     KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
     ValueDisplay,
-    Goniometer, Envelope, PianoRoll, BeatSeq, Curve, FilterView,
+    Goniometer, Envelope, PianoRoll, BeatSeq, VoiceSpread, Curve, FilterView,
     Wavetable3D, Comment, Missing
   },
 
@@ -88,6 +89,7 @@ export default {
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
         beatseq:    'BeatSeq',
+        spread:     'VoiceSpread',
         curve:      'Curve',
         filterview: 'FilterView',
         wavetable:  'Wavetable3D',

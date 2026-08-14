@@ -117,8 +117,11 @@ export default class PhaseGen {
         const expFM = freq[s] * Math.pow(2, fmSig)
         const instF = linFM + fmMode * (expFM - linFM)
 
-        // Phase increment, with tempo sync to the global transport phase
-        const dp = instF * ctx.invRate
+        // Phase increment, with tempo sync to the global transport phase.
+        // `ph` is an accumulator, so a non-finite increment does not pass
+        // through -- it stays, for every block after this one.  Dropped rather
+        // than clamped: an unanswerable frequency is not a fast one.
+        const dp = isFinite(instF) ? instF * ctx.invRate : 0
         if (0 < sync && ctx.phase[s] < ls) {
           ph      = sync
           restart = 1

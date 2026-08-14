@@ -405,9 +405,46 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   // -1..1 across the stack of 4, repeating for each parent voice
   const out = e.graph.components.get('spr').outputs.signal
   const got = [0, 1, 2, 3].map(v => +out[v][0].toFixed(4))
-  check('...and spreads min..max across it',
+  check('...and spreads its mode across it',
     JSON.stringify(got) === JSON.stringify([-1, -0.3333, 0.3333, 1]),
     got.join(' '))
+}
+
+// A mode is a formula over however many voices there turn out to be, so the
+// values follow the stack rather than a stored array; free mode is the one that
+// keeps values of its own, and keeps the ones past the voices too.
+{
+  const spread = async (n, data) => {
+    const e = await load(stacked(n, 'all', {
+      components: {spr: {type: 'VoiceSpread', x: 12, y: 8, data}},
+      connections: [con('spr', 'signal', 'flt', 'freq')],
+    }))
+
+    e.noteOn(60)
+    e.run(4)
+    const out = e.graph.components.get('spr').outputs.signal
+    return [...Array(n)].map((_, v) => +out[v][0].toFixed(4))
+  }
+
+  const uni = await spread(4, {mode: 'even', bipolar: false})
+  check('unipolar runs 0..1', JSON.stringify(uni) ===
+    JSON.stringify([0, 0.3333, 0.6667, 1]), uni.join(' '))
+
+  const har = await spread(4, {mode: 'harmonic', bipolar: false})
+  check('a series mode is 1, 1/2, 1/3 ...', JSON.stringify(har) ===
+    JSON.stringify([1, 0.5, 0.3333, 0.25]), har.join(' '))
+
+  // The same mode, a wider stack: nothing stored, so it simply re-spreads
+  const wide = await spread(8, {mode: 'even', bipolar: false})
+  check('...and a wider stack re-spreads without an edit',
+    wide.length === 8 && wide[7] === 1 && +wide[1].toFixed(4) === 0.1429,
+    wide.join(' '))
+
+  // Free mode: values past the voice count are carried but not reached
+  const free = await spread(4,
+    {mode: 'free', bipolar: true, values: [-1, 0, 0.5, 1, 0.75, 0.25]})
+  check('free mode plays back what was drawn', JSON.stringify(free) ===
+    JSON.stringify([-1, 0, 0.5, 1]), free.join(' '))
 }
 
 // Structure is not enough -- a stack has to make a different sound.  Detune the
@@ -418,8 +455,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   // just clamps the raw signal into its range and every voice lands on the min.
   const detune = {
     components: {
-      spr: {type: 'VoiceSpread', x: 12, y: 8,
-        inputs: {min: {value: -1}, max: {value: 1}}},
+      spr: {type: 'VoiceSpread', x: 12, y: 8},   // -1..1 across the stack
       flt: {type: 'FilterSVF', x: 16, y: 0,
         inputs: {freq: {value: 3000, mod: 0.8}}},
     },
@@ -485,8 +521,10 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       components: {
         midi: {type: 'MIDIIn', x: 0, y: 0},
         stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: 4}}},
+        // Four distinct multipliers, none of them zero -- a voice at 0 would
+        // put the Ratio's numerator there and lose the pitch this measures
         spr:  {type: 'VoiceSpread', x: 4, y: 8,
-          inputs: {min: {value: 0.1}, max: {value: 1}}},
+          data: {mode: 'free', bipolar: false, values: [0.1, 0.4, 0.7, 1]}},
         kon:  {type: 'Constant', x: 0, y: 12, inputs: {value: {value: 10}}},
         math: {type: 'Math', x: 8, y: 8, inputs: {op: {value: 'x'}}},
         rat:  {type: 'Ratio', x: 8, y: 0},

@@ -1,0 +1,250 @@
+<script>
+import BarGrid       from './BarGrid.vue'
+import mediaHolder   from './mediaHolder.js'
+import registry      from '../engine/MediaRegistry.js'
+import {MODES, defaults, isRandom, spreadValues} from '../algo/spread.js'
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+
+
+// The face of the Voice Spread: one bar per voice, on the same grid as the
+// step sequencer (see BarGrid.vue).  A bar grows from zero, so it reads as
+// what it is -- an offset with a sign -- rather than as a level.
+//
+// A fixed mode is a formula over however many voices there are, so the bars
+// are computed rather than stored and a voice count change needs no edit.
+// Dragging one is what makes the spread free: from then on the values are its
+// own, and entries past the current voice count are kept so losing voices and
+// getting them back restores what was there.
+export default {
+  name: 'VoiceSpread',
+  components: {BarGrid},
+  mixins:     [mediaHolder],
+  mediaKind:  'seq',
+  inheritAttrs: false,                       // teleport root; forwarded below
+
+
+  props: {
+    compID: {type: String},
+    port:   {type: String},   // the element's name on its component
+    comp:   {type: Object},
+    ui:     {type: Object, default: {}},
+  },
+
+
+  computed: {
+    // An older project has no data subtree; see edit()
+    spread() {return {...defaults(), ...this.comp.data}},
+    modes() {return MODES},
+    random() {return isRandom(this.spread.mode)},
+    range() {return this.spread.bipolar ? [-1, 1] : [0, 1]},
+
+
+    // How many voices this instance runs across, straight from the analysis --
+    // the stack it sits in, or the whole width without one (see voiceStats)
+    cols() {
+      return Math.max(1, this.$root.voiceStats?.[this.compID]?.group ?? 1)
+    },
+
+
+    // What is drawn, and what a drag starts from.  Free mode's values past the
+    // voice count ride along untouched.
+    vals() {
+      const stored = this.spread.values ?? []
+      return [...spreadValues(this.spread, this.cols),
+        ...stored.slice(this.cols)]
+    },
+  },
+
+
+  watch: {
+    'comp.data': {handler() {this.draw()}, deep: true},
+  },
+
+
+  methods: {
+    draw() {this.$refs.grid?.redraw()},
+
+
+    // An older project's Voice Spread has no data subtree at all, and a patch
+    // cannot write a key inside something that is not there -- so the first
+    // edit lays the whole thing down.
+    edit(patch, inverse, desc) {
+      if (!this.comp.data) {
+        patch   = [['set', ['data'], defaults()], ...patch]
+        inverse = [...inverse, ['del', ['data']]]
+      }
+
+      this.$root.command('edit',
+        {id: this.compID, port: this.port, patch, inverse, desc})
+    },
+
+
+    setData(key, val) {
+      if (val === this.spread[key]) return
+      this.edit([['set', ['data', key], val]],
+        [['set', ['data', key], this.spread[key]]], 'set ' + key)
+    },
+
+
+    // The random modes are one draw per voice off this, so a new seed is a new
+    // set of values with nothing else moved
+    refresh() {this.setData('seed', (this.spread.seed + 1) >>> 0)},
+
+
+    // Live audio while dragging: worker only, no undo entry.  The mode travels
+    // with the values -- left fixed, the worker would go on computing its own.
+    preview(vals, mode) {
+      this.$root.engine.previewEdit(this.compID,
+        [['set', ['data', 'values'], vals],
+          ['set', ['data', 'mode'], mode]], this.port)
+    },
+
+
+    onPreview(vals) {this.preview(vals, 'free')},
+
+
+    // Editing a fixed mode is what makes it free: the bars stop being a formula
+    // the moment one of them is moved by hand
+    onCommit(vals) {
+      const mode  = this.spread.mode
+      const patch = [['set', ['data', 'values'], vals]]
+      const inv   = [['set', ['data', 'values'], this.spread.values ?? []]]
+
+      if (mode != 'free') {
+        patch.push(['set', ['data', 'mode'], 'free'])
+        inv.push(['set', ['data', 'mode'], mode])
+      }
+
+      this.edit(patch, inv, 'set spread')
+    },
+
+
+    // The worker still holds the abandoned drag; put back what is committed
+    onCancel() {this.preview(this.spread.values ?? [], this.spread.mode)},
+
+
+    // What a library sequence replaces.  A file written by another spread
+    // carries its mode; anything else is a pattern, and a pattern is values.
+    async mediaData(uri) {
+      let file
+
+      try {file = await registry.json(uri)}
+      catch (e) {
+        this.$root.message(`Could not read sequence: ${e.message}`)
+        return null
+      }
+
+      const vals = file.patterns?.[0]?.vels
+      if (!Array.isArray(vals)) {
+        this.$root.message('No values in that file')
+        return null
+      }
+
+      const bipolar = file.bipolar ?? this.spread.bipolar
+      const lo      = bipolar ? -1 : 0
+
+      return {mode: file.mode ?? 'free', bipolar, seed: this.spread.seed,
+        values: vals.map(v => clamp(+v || 0, lo, 1))}
+    },
+
+
+    onMediaDrop(uri) {return this.loadMedia(uri)},
+
+
+    // The bars are computed, so what is saved is what is on screen rather than
+    // an empty `values` and a formula the other end may not have
+    mediaComp() {
+      return {...this.comp, data: {...this.spread, values: this.vals}}
+    },
+
+
+    renderScene(ctx, w, h, drag) {
+      const n        = this.cols
+      const vals     = drag ?? this.vals
+      const [lo, hi] = this.range
+      const bw       = w / n
+      const pad      = 3 <= bw ? 1 : 0
+      const barW     = Math.max(1, bw - pad * 2)
+      const zero     = this.y(0, h)
+
+      ctx.fillStyle = '#1e1e1e'
+      ctx.fillRect(0, 0, w, h)
+
+      // A divider per voice, once they are wide enough to tell apart
+      if (4 <= bw) {
+        ctx.strokeStyle = '#4d4d4d'
+        ctx.beginPath()
+
+        for (let i = 1; i < n; i++) {
+          const x = Math.round(i * bw) + 0.5
+          ctx.moveTo(x, 0)
+          ctx.lineTo(x, h)
+        }
+
+        ctx.stroke()
+      }
+
+      for (let i = 0; i < n; i++) {
+        const v = clamp(vals[i] ?? 0, lo, hi)
+        if (!v) continue
+
+        const y   = this.y(v, h)
+        const top = Math.min(y, zero)
+        const bh  = Math.max(1, Math.abs(zero - y))
+
+        ctx.fillStyle = '#4a9eff'
+        ctx.fillRect(i * bw + pad, top, barW, bh)
+        ctx.fillStyle = '#cfe6ff'                  // cap, for readability
+        ctx.fillRect(i * bw + pad, 0 < v ? top : top + bh - 2, barW,
+          Math.min(2, bh))
+      }
+
+      // Zero last, so it reads across the bars that cross it
+      ctx.fillStyle = '#666'
+      ctx.fillRect(0, Math.round(zero) - 0.5, w, 1)
+    },
+
+
+    // Where a value sits on the canvas
+    y(v, h) {
+      const [lo, hi] = this.range
+      return h - (v - lo) / (hi - lo) * h
+    },
+  },
+}
+</script>
+
+
+<template lang="pug">
+teleport(to="body")
+  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+    @audition="onAuditionMedia", @close="onCloseBrowser")
+
+BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
+  :range="range", :render="renderScene", icon="sliders",
+  dialogClass="vs-dialog", :label="comp.name || 'Voice Spread'",
+  @preview="onPreview", @commit="onCommit", @cancel="onCancel")
+  template(#tools)
+    i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")
+    i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+
+  template(#toolbar)
+    select(:value="spread.mode", title="How each voice's value is worked out",
+      @change="setData('mode', $event.target.value)")
+      option(v-for="m in modes", :value="m.key") {{m.label}}
+    button(v-if="random", @click="refresh", title="Draw again") ↻
+    span.bg-sep
+    button(:class="{on: spread.bipolar}", title="Bipolar / unipolar",
+      @click="setData('bipolar', !spread.bipolar)") +/-
+    span.bg-sep
+    span.vs-voices {{cols}} voice{{cols == 1 ? '' : 's'}}
+</template>
+
+
+<style lang="stylus">
+// Narrower than the sequencer's: there are voices here, not steps
+.dialog.vs-dialog
+  width 60vw
+  height 40vh
+</style>

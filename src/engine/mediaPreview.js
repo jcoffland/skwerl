@@ -21,7 +21,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 2
+const VERSION = 3
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -125,27 +125,28 @@ async function projectPreview(uri) {
 
 
 // A bank per row, a cell per step, velocity as the cell's weight -- the shape a
-// beat has.  Trimmed to what a small pane can show: past this many rows the
+// sequence has.  Trimmed to what a small pane can show: past this many rows the
 // banks stop being legible anyway, and the count says what was left out.
-const BEAT_ROWS = 8
+const SEQ_ROWS = 8
 
-async function beatPreview(uri) {
+async function seqPreview(uri) {
   const d     = await registry.json(uri)
   const all   = d.patterns ?? []
-  const banks = all.slice(0, BEAT_ROWS).map(p => {
+  // Magnitude: a Voice Spread's lane runs -1..1, and a cell has no sign to show
+  const banks = all.slice(0, SEQ_ROWS).map(p => {
     const steps = Math.max(1, Math.round(+p.steps || 1))
     const vels  = new Array(steps)
 
-    for (let i = 0; i < steps; i++) vels[i] = Math.min(1, Math.max(0, +p.vels?.[i] || 0))
+    for (let i = 0; i < steps; i++) vels[i] = Math.min(1, Math.abs(+p.vels?.[i] || 0))
 
     return vels
   })
 
-  return {type: 'beats', banks, count: all.length,
+  return {type: 'seq', banks, count: all.length,
     steps: Math.max(1, ...banks.map(b => b.length)),
     hits: all.reduce((n, p) =>
-      n + (p.vels ?? []).filter(v => 0 < v).length, 0),
-    div: d.div ?? '1/16'}
+      n + (p.vels ?? []).filter(v => v).length, 0),
+    div: d.div}
 }
 
 
@@ -169,7 +170,7 @@ async function make(uri, kind) {
   case 'recording': return audioPreview(uri, true)
   case 'curve':     return {type: 'curve',
     points: (await registry.json(uri)).points ?? []}
-  case 'beatseq':   return beatPreview(uri)
+  case 'seq':       return seqPreview(uri)
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)
   case 'library':   return libraryPreview(uri)

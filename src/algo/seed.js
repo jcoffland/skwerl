@@ -19,13 +19,16 @@
 // The avalanche is murmur3's 32-bit finalizer.  A bijection, so no seed is
 // lost; it just means successive seeds land at unrelated points on the orbit
 // rather than next door to each other.
+export function mix32(h) {
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return (h ^ (h >>> 16)) >>> 0
+}
+
+
 export default function seedSource(state) {
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0
-
-    let h = state
-    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-    return (h ^ (h >>> 16)) >>> 0
+    return mix32(state)
   }
 }

@@ -415,7 +415,7 @@ Two things this constrains:
 | | |
 |---|---|
 | `VoiceStack(N)` | child pool, width = parent x N; voice `v` <- parent `v/N` |
-| `VoiceSpread` | spreads `min`..`max` across the stack (or the width) |
+| `VoiceSpread` | a value per voice of the stack (or of the width) |
 | `VoiceSum(all)` | collapses to one voice |
 | `VoiceSum(stack)` | folds each stack group onto the level above |
 

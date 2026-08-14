@@ -39,7 +39,7 @@ export default {
   name: 'BeatSeq',
   components: {StepSeq},
   mixins:     [mediaHolder],
-  mediaKind:  'beatseq',
+  mediaKind:  'seq',
   inheritAttrs: false,                       // two roots; forwarded below
 
 
@@ -67,7 +67,7 @@ export default {
 
       try {file = await registry.json(uri)}
       catch (e) {
-        this.$root.message(`Could not read beats: ${e.message}`)
+        this.$root.message(`Could not read sequence: ${e.message}`)
         return null
       }
 

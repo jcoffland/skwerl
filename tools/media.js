@@ -12,7 +12,7 @@ export const KINDS = {
   wavetable: {dir: 'wavetables', exts: ['.wav'],          mime: 'audio/wav'},
   sample:    {dir: 'samples',    exts: ['.wav'],          mime: 'audio/wav'},
   curve:     {dir: 'curves',     exts: ['.skwerl-curve'], mime: 'application/json'},
-  beatseq:   {dir: 'beats',      exts: ['.skwerl-beat'],  mime: 'application/json'},
+  seq:       {dir: 'seqs',       exts: ['.skwerl-seq'],   mime: 'application/json'},
   midi:      {dir: 'midi',       exts: ['.mid'],          mime: 'audio/midi'},
   project:   {dir: 'projects',   exts: ['.skwerl'],       mime: 'application/json'},
   library:   {dir: 'libraries',  exts: ['.skwerl-lib'],   mime: 'application/json'},

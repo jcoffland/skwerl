@@ -18,7 +18,7 @@ export const KINDS = {
     icon: 'fa-music'},
   curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
     icon: 'fa-line-chart', text: true},
-  beatseq:   {label: 'Beats',      disk: true,  exts: ['.skwerl-beat'],
+  seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
     icon: 'fa-th', text: true},
   project:   {label: 'Projects',   disk: true,  exts: ['.skwerl'],
     icon: 'fa-sitemap', text: true},

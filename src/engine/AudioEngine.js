@@ -217,6 +217,7 @@ export default class AudioEngine {
   onStats(msg) {}
   onBPM(msg) {}
   onWarn(msg) {}
+  onHalt(msg) {}
   onVoiceStats(rows) {}
 
 
@@ -244,6 +245,13 @@ export default class AudioEngine {
     // Something the graph wants the user to know, from the audio thread
     case 'warn':
       this.onWarn(data)
+      break
+
+    // The audio thread gave up on this block -- a component put a NaN in the
+    // bus.  It has already stopped itself; the UI runs the rest of the stop,
+    // which is what rebuilds the chain and clears whatever latched.
+    case 'halt':
+      this.onHalt(data)
       break
 
     // What each component runs and holds, after a shape change

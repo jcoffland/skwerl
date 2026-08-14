@@ -14,6 +14,20 @@ const LIVE_RMS = 1 / 60
 const portVal = cfg => cfg.value ?? cfg.default ?? 0
 
 
+// The first `n` samples of a buffer, or all of it where it is shorter.  A
+// missing buffer counts as bad -- a port that should hold one and does not is
+// exactly what this is looking for.
+const badRun = (buf, n) => {
+  if (!buf) return true
+
+  const end = n < buf.length ? n : buf.length
+  for (let i = 0; i < end; i++)
+    if (!isFinite(buf[i])) return true
+
+  return false
+}
+
+
 // An unrecognized scale silently maps linearly, which sounds plausible and is
 // wrong -- how `ratio` went unnoticed.  Warn once per name; this only runs when
 // a port's config changes, never per block.
@@ -38,7 +52,7 @@ export default class BufferEngine {
   // rather than rebuilt here: one edit is often several commands (deleting a
   // component takes its connections with it), and this way they cost one
   // compile between them, on the block that needs it.
-  invalidate() {this.plan = this.back = null}
+  invalidate() {this.plan = this.back = this.order = null}
 
 
   // Lower the graph to a flat, ordered list of steps.  Everything that follows
@@ -57,14 +71,16 @@ export default class BufferEngine {
 
     // The reverse pass walks the same order backwards, so its descriptors are
     // built alongside the steps rather than derived from them.
-    const back = []
-    const byId = new Map()
+    const back  = []
+    const byId  = new Map()
+    const order = []      // the same components, for findBad's report
 
     const visit = comp => {
       if (!comp || visited.has(comp.id)) return
       visited.add(comp.id)
       comp.visitDeps(dep => visit(components.get(dep)))
       steps.push(this._step(comp, ctx))
+      order.push(comp)
 
       const b = this._backStep(comp, ctx)
       back.push(b)
@@ -78,7 +94,8 @@ export default class BufferEngine {
     for (const b of back)
       for (const e of b.edges) e.carry = byId.get(e.srcId)?.carry ?? null
 
-    this.back = back
+    this.back  = back
+    this.order = order
     return this.plan = steps
   }
 
@@ -242,24 +259,30 @@ export default class BufferEngine {
   }
 
 
-  _isBadBuffer(cfg, buf) {
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      if (!this.voices[vo].active) continue
+  // Anything a component should never have written.  `n` samples of each run:
+  // 1 for the eager check, which runs on every port of every component, and the
+  // whole block for the scan that has already been told there is one to find.
+  //
+  // isFinite, not isNaN: x/0 is Infinity, which stays a number all the way to
+  // the first accumulator that adds it to itself.
+  _isBadBuffer(cfg, buf, voices, n = 1) {
+    for (let vo = 0; vo < voices.length; vo++) {
+      if (!voices[vo].active) continue
 
       switch (cfg.type) {
       case 'enum': return typeof buf != 'string'
 
       case 'scalar':
-        if (isNaN(buf[vo])) return true
+        if (!isFinite(buf[vo])) return true
         break
 
       case 'signal':
-        if (isNaN(buf?.[vo][0])) return true
+        if (badRun(buf?.[vo], n)) return true
         break
 
       case 'audio':
         for (let ch = 0; ch < _CHS_; ch++)
-          if (isNaN(buf?.[vo]?.[ch]?.[0])) return true
+          if (badRun(buf?.[vo]?.[ch], n)) return true
         break
 
       default: return true
@@ -271,10 +294,29 @@ export default class BufferEngine {
 
 
   _checkBuffer(id, port, type, cfg, buf) {
-    if (this._isBadBuffer(cfg, buf)) {
+    if (this._isBadBuffer(cfg, buf, this.voices)) {
       console.debug(id, port, {cfg, buf})
       throw TypeError(`Bad ${type} buffer`)
     }
+  }
+
+
+  // The first component to write something that is not a number, in the order
+  // the plan ran them -- so it names the source rather than the first thing
+  // downstream of it to go bad.  Only ever called once the output stage has
+  // found one (see AudioProcessor.onBadAudio), so walking every sample of every
+  // port costs nothing that matters; the buffers still hold the block it was
+  // found in.
+  findBad() {
+    for (const comp of this.order ?? []) {
+      const voices = comp.pool?.voices ?? this.voices
+
+      for (const [port, cfg] of Object.entries(comp.config.outputs))
+        if (this._isBadBuffer(cfg, comp.outputs[port], voices, _BLOCK_))
+          return {id: comp.id, port, buf: comp.outputs[port]}
+    }
+
+    return null
   }
 
 

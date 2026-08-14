@@ -420,6 +420,10 @@ class AudioGraph extends ComponentGraph {
     this.bufEngine.process(this.sinks, this.components, ctx)
     if (this._releasing()) this.bufEngine.measure(ctx)
   }
+
+
+  // Which component put a NaN in the bus, after the fact
+  findBad() {return this.bufEngine.findBad()}
 }
 
 

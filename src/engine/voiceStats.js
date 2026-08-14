@@ -1,3 +1,5 @@
+import {groupSize} from '../algo/spread.js'
+
 // What each component costs, for the inspector: how many voices it runs, where
 // that width came from, and how much memory it holds.
 //
@@ -66,6 +68,10 @@ function portBytes(config, voices) {
 // Where a component's width comes from: how many notes can sound at once, and
 // how many copies of each.  A chain of stacks multiplies, so the factor is the
 // product of every level between here and whatever owns the notes.
+//
+// `group` is the other question the same pool answers: how many voices a
+// per-voice difference is spread across, which is what a Voice Spread's face
+// has to draw a bar for.
 export function shape(pool) {
   let root  = pool
   let stack = pool.parent ? 1 : pool.stack
@@ -75,7 +81,8 @@ export function shape(pool) {
     root   = root.parent
   }
 
-  return {poly: root.nVoices, stack, slots: pool.voices.length}
+  return {poly: root.nVoices, stack, slots: pool.voices.length,
+    group: groupSize(pool)}
 }
 
 

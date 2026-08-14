@@ -31,13 +31,25 @@ const SPAN = 1 - KNEE
 export const dBToGain = db => Math.pow(10, db / 20)
 
 
-// In place, over the channels of one block
+// In place, over the channels of one block.  Returns whether anything
+// non-finite had to be silenced -- the last place a NaN can be caught before it
+// leaves the engine, and one the block is walked at anyway.  The caller stops
+// and says where it came from (see AudioProcessor.onBadAudio).
 export function outputStage(chans, gain, clip) {
+  let bad = false
+
   for (let ch = 0; ch < chans.length; ch++) {
     const buf = chans[ch]
 
     for (let i = 0; i < buf.length; i++) {
       const s = buf[i] * gain
+
+      if (!isFinite(s)) {
+        buf[i] = 0
+        bad    = true
+        continue
+      }
+
       const m = s < 0 ? -s : s
 
       if (!clip || m <= KNEE) {buf[i] = s; continue}
@@ -46,4 +58,6 @@ export function outputStage(chans, gain, clip) {
       buf[i]  = s < 0 ? -y : y
     }
   }
+
+  return bad
 }

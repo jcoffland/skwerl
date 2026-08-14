@@ -204,6 +204,13 @@ export default {
       // The transport's own tempo, so the title bar follows a BPM Out component
       this.engine.onBPM     = msg => this.bpm = msg.data
       this.engine.onWarn    = msg => this.message(msg)
+      // The audio thread stopped itself over a NaN.  Run the normal stop, so
+      // the chain is rebuilt (which clears what latched) and the recording is
+      // closed out like any other.
+      this.engine.onHalt    = msg => {
+        this.message(msg)
+        this.stopAudio()
+      }
       // What each component runs and holds; the inspector reads it off the root
       this.engine.onVoiceStats = rows => this.voiceStats = rows
 

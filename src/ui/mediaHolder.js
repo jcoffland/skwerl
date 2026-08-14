@@ -34,6 +34,12 @@ export default {
 
 
   methods: {
+    // What gets saved: the component itself, unless its display is computed
+    // rather than stored and there is more on screen than in `data` (see
+    // ui/VoiceSpread.vue)
+    mediaComp() {return this.comp},
+
+
     // Saved through mediaSave's SAVABLE table, so the library gets exactly what
     // the component's context-menu Save writes
     async saveToLibrary() {
@@ -42,7 +48,7 @@ export default {
       if (!name) return
 
       try {
-        const uri = await saveMedia(this.comp, name)
+        const uri = await saveMedia(this.mediaComp(), name)
         this.$root.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
