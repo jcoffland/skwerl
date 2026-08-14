@@ -23,7 +23,7 @@ export default class MIDIIn {
         // all of it allocates.  A face value that re-analyzes the graph rather
         // than a wired input that could be modulated.
         voices: {
-          type: 'scalar', port: false, structural: true,
+          type: 'scalar', port: false, structural: true, format: 'uint',
           min: 1, max: 16, step: 1, default: 4,
           help: 'Notes this keyboard can hold at once',
         },
@@ -33,7 +33,7 @@ export default class MIDIIn {
         freq: {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [{ui: 'icon', name: 'midi'}],
+      ui: [{input: 'channel', ui: 'knob', format: 'uint'}],
     }
   }
 

@@ -105,6 +105,14 @@ export function voiceMap(src, dst) {
 }
 
 
+// A held note, keyed by the channel it arrived on as well as its number.  Two
+// things follow.  A source listening omni hears the same note from two devices
+// as two notes rather than one blocking the other, and a note-off finds the one
+// that was TAKEN rather than whatever is held under that number now -- so
+// changing a MIDI In's channel cannot strand what it is already holding.
+const noteID = (chan, note) => chan * 128 + note
+
+
 // A pool of voices with allocation and gate/grace lifecycle.  A pool is owned
 // by a voice domain; VoiceManager drives the global (MIDI) pool, while poly
 // note sources (e.g. PianoRoll) own and drive their own pool.
@@ -176,31 +184,32 @@ export default class VoicePool {
   }
 
 
-  _voiceOn(voice, note, velocity) {
+  _voiceOn(voice, id, note, velocity) {
     this._voiceOff(voice)
-    this.notes[note] = voice
-    voice.noteID     = note
-    voice.on         = true
-    voice.state      = NEW
-    voice.live       = true
-    voice.count      = this.count++
+    this.notes[id] = voice
+    voice.noteID   = id
+    voice.on       = true
+    voice.state    = NEW
+    voice.live     = true
+    voice.count    = this.count++
     voice.freq.fill(noteToFreq(note))
     voice.note.fill(note)
     voice.vel.fill(velocity)
   }
 
 
-  noteOff(note) {
-    const voice = this.notes[note]
+  noteOff(chan, note) {
+    const voice = this.notes[noteID(chan, note)]
     if (voice) this._voiceOff(voice)
   }
 
 
-  noteOn(note, velocity) {
-    if (this.notes[note]) return
+  noteOn(chan, note, velocity) {
+    const id = noteID(chan, note)
+    if (this.notes[id]) return
     const vo    = this._nextVoice()
     const voice = this.voices[vo]
-    this._voiceOn(voice, note, velocity)
+    this._voiceOn(voice, id, note, velocity)
     this.lastVoice = vo
     this._enforceLimit()
   }

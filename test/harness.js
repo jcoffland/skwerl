@@ -106,13 +106,13 @@ export class Engine {
 
 
   // Notes go where they go in the worklet: to whichever MIDI In listens on the
-  // channel (see AudioGraph.onMIDINote)
-  midi(note, velocity, on) {
-    this.graph.onMIDINote({channel: 0, note, velocity, on})
+  // channel (see AudioGraph.onMIDINote).  `chan` is the wire channel, 0-15.
+  midi(note, velocity, on, chan = 0) {
+    this.graph.onMIDINote({channel: chan, note, velocity, on})
   }
 
-  noteOn(note, vel = 0.8)  {this.midi(note, vel, true)}
-  noteOff(note)            {this.midi(note, 0, false)}
+  noteOn(note, vel = 0.8, chan = 0) {this.midi(note, vel, true, chan)}
+  noteOff(note, chan = 0)           {this.midi(note, 0, false, chan)}
   setValue(id, port, value) {
     this.graph.command('set-value', {id, port, key: 'value', end: value})
   }

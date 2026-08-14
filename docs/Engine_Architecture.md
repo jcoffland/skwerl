@@ -529,7 +529,7 @@ a derived voice record.
    follows it for free, because `_build` replays `onEdit` after a rebuild.
  - **`channel`** on MIDI In and MIDI Out, as a real port.  On MIDI Out a
    per-voice channel splits a poly part across channels, and it is read inside
-   `process` where the buffer is valid.  On MIDI In it is read when a note
+   `process` where the buffer is valid.  On MIDI In it is read when a note ON
    arrives, so it takes index 0 -- a per-voice value means nothing there, since
    the filter decides whether there is a voice at all.  Displayed 1-16, sent
    0-15; 0 is omni on an input.
@@ -541,9 +541,16 @@ a derived voice record.
    before the inactive-voice skip or the note hangs on the device.
 
 `AudioGraph.onMIDINote` routes live notes: it walks the source pools and asks
-each MIDI In's channel port.  So two MIDI Ins on different channels cannot take
-each other's voices, and two on the same channel share them, being duplicates.
-`VoiceManager` is now just the one-voice default pool.
+each MIDI In's channel port what it accepts.  So two MIDI Ins on different
+channels cannot take each other's voices, and two on the same channel share
+them, being duplicates.  `VoiceManager` is now just the one-voice default pool.
+
+The port decides what is **accepted** and nothing else.  A held note is keyed by
+the channel it arrived on as well as its number (`VoicePool`'s `noteID`), and a
+note-off is matched against that key -- so a MIDI In moved to another channel
+cannot strand what it is already holding, and one listening omni hears the same
+note from two devices as two notes rather than one blocking the other.  MIDI
+Out's per-voice `chan` is the same rule on the way out.
 
 ## The Output Stage
 

@@ -27,7 +27,9 @@ const load = async (graph, warns) => {
 
 const poolOf = (e, id) => e.graph.components.get(id).pool
 const active = pool => pool.voices.filter(v => v.active).length
+const held   = pool => pool.voices.filter(v => v.on).length
 const width  = (e, id) => poolOf(e, id).voices.length
+const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
 
 
 // A patch with no note source is mono, whatever the keyboard is doing.  This is
@@ -89,6 +91,67 @@ const width  = (e, id) => poolOf(e, id).voices.length
   e.run(120)   // past the 0.2s release and the 50ms grace
   check('released keys give their voices back, leaving the kept one',
     active(pool) === 1, `${active(pool)} active`)
+}
+
+
+// The channel port decides what a MIDI In ACCEPTS, and nothing else.  Matching
+// a note-off against it too left every note held across a channel change gated
+// for ever: the off arrives on the channel the note started on, so it was
+// filtered out, and the voice never reached its release.
+{
+  const g = poly()
+  g.components.midi.inputs = {channel: {value: 1}}    // wire channel 0
+
+  const e = await load(g)
+  const pool = poolOf(e, 'midi')
+
+  e.run(2)
+  e.noteOn(60)
+  e.run(4)
+  check('a note on the listened channel is taken', holds(pool, 60))
+
+  // A block for the new value to reach the port buffer, which is where the
+  // filter reads it (a wired channel has no config value to read).
+  e.setValue('midi', 'channel', 2)                    // wire channel 1
+  e.run(2)
+  e.noteOn(64)
+  e.run(2)
+  check('...and one on the channel it has left is not', !holds(pool, 64))
+
+  e.noteOff(60)
+  e.run(1)
+  check('...but the note it is already holding still ends', !held(pool),
+    `${held(pool)} held`)
+
+  // The gate is what a stranded note leaves open, so the symptom is a patch
+  // that never stops sounding.  `active` cannot see it: the stuck voice is the
+  // kept one, which reads active whatever its state.  Measured PAST the release
+  // and the delay's tail -- a window starting at the note-off is mostly the
+  // release either way, which is no test at all.
+  e.run(120)
+  const tail = summarize(e.run(40)).rms[0]
+  check('...so the patch goes quiet rather than sounding for ever',
+    tail < 1e-6, tail.toExponential(2))
+}
+
+
+// Omni hears every channel, so the same note from two devices is two notes.
+// Keyed by number alone, one of them blocked the other.
+{
+  const e = await load(poly())                        // channel 0 = omni
+  e.run(2)
+  e.noteOn(60, 0.8, 0)
+  e.noteOn(60, 0.8, 3)
+  e.run(4)
+
+  const pool = poolOf(e, 'midi')
+  check('omni takes one note from two channels twice', held(pool) === 2,
+    `${held(pool)} held`)
+
+  e.noteOff(60, 3)
+  e.run(1)
+  check('...and each ends on its own channel', held(pool) === 1,
+    `${held(pool)} held`)
 }
 
 

@@ -42,7 +42,7 @@ export default class PianoRoll {
         // The greedy voice colouring is rebuilt from it, which _build does by
         // replaying onEdit after a resize.
         voices: {
-          type: 'scalar', port: false, structural: true,
+          type: 'scalar', port: false, structural: true, format: 'uint',
           min: 1, max: 16, step: 1, default: 4,
           help: 'Notes this pattern can hold at once',
         },

@@ -178,20 +178,24 @@ class AudioGraph extends ComponentGraph {
   // Live notes reach the pool of every MIDI In listening on that channel.  Each
   // source owns its voices, so two on different channels cannot take each
   // other's -- and two on the same channel share them, being duplicates.
+  //
+  // Only a note ON consults the channel: it decides what to ACCEPT.  An off is
+  // matched against the note that was taken (see VoicePool's noteID), so moving
+  // a MIDI In to another channel leaves nothing held for ever -- the notes it
+  // was playing end where they began, whatever it listens to now.
   onMIDINote({channel, note, velocity, on}) {
     for (const pool of this.pools) {
       const comp = pool.source
       if (comp?.config.polySource != 'midi') continue
+
+      if (!on) {pool.noteOff(channel, note); continue}
 
       // Read from the port rather than the config, so a wired channel works.
       // Notes arrive between blocks, so this is last block's value -- and a
       // per-voice channel means nothing here, since the filter decides whether
       // there is a voice at all.
       const ch = toChannel(comp.inputs.channel?.[0] ?? 0)
-      if (0 <= ch && ch != channel) continue
-
-      if (on) pool.noteOn(note, velocity)
-      else pool.noteOff(note)
+      if (ch < 0 || ch == channel) pool.noteOn(channel, note, velocity)
     }
   }
 
