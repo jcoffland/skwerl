@@ -63,13 +63,14 @@ export async function exportMedia(uri) {
 }
 
 
-// Save `comp` under `name`, returning its uri
+// Save `comp` under `name`, returning its uri -- or null if an overwrite was
+// declined (see MediaRegistry.put)
 export async function saveMedia(comp, name) {
   const spec = SAVABLE[comp?.type]
   if (!spec) throw new Error(`Nothing to save from ${comp?.type}`)
 
   const path = name.endsWith(spec.ext) ? name : name + spec.ext
-  await registry.put(spec.kind, path, spec.data(comp))
+  if (!await registry.put(spec.kind, path, spec.data(comp))) return null
 
   return format('user', spec.kind, path)
 }
@@ -79,7 +80,7 @@ export async function saveMedia(comp, name) {
 export async function saveProject(name, json) {
   const path = name.endsWith(KINDS.project.exts[0])
     ? name : name + KINDS.project.exts[0]
-  await registry.put('project', path, json)
+  if (!await registry.put('project', path, json)) return null
 
   return format('user', 'project', path)
 }

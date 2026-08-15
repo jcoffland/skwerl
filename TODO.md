@@ -29,12 +29,14 @@
 
 # Library
 - Ask before overwriting
-- Double-click should switch to a project but ask to save current one
-- Saving project to lib should clear it's modified flag
+- Double-click on a project should switch to a project but ask to save current one
+- Saving project to lib should clear the modified flag
 - Should be able to edit lib component category
 - Save option on context menu for project/curve/beat/etc in lib
-- Face editor should be in new panel under the graph and right of the left-hand panel.
 - User lib components should not show up in the pallet.
-- Need to be able to select an existing project when saving to library.
+- Need to be able to choose an existing project when saving to library.
+
+- Face editor should be in new panel under the graph and right of the left-hand panel.
 
 # Bugs
+- VoiceSpread shows the poly voice count of bars when there's only one voice on the stack.

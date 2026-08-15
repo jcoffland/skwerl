@@ -189,6 +189,7 @@ export default {
     // displayed name never disagree.
     portName() {const e = this.selEl; return e ? (e.output ?? e.input ?? '') : ''},
     compoundName() {return this.compound?.name ?? ''},
+    compoundCat()  {return this.compound?.cat  ?? ''},
 
 
     bandStyle() {
@@ -677,6 +678,15 @@ export default {
     },
 
 
+    // Which palette group it lands in, once it is in a library
+    setCompoundCat(cat) {
+      cat = String(cat ?? '').trim()
+      if (!cat || cat == this.compound.cat) return
+      this.$emit('edit', {patch: [['set', ['cat'], cat]],
+        inverse: [['set', ['cat'], this.compound.cat]], desc: 'set category'})
+    },
+
+
     // Remove all selected face elements, and the external port a port element
     // declared.  ui entries are deleted high-index-first so earlier indices stay
     // valid; inverse is built as the exact reverse so undo restores them.
@@ -849,6 +859,9 @@ export default {
     .fe-row
       span.fe-label Name
       Input.fe-name(:modelValue="compoundName", @change="setCompoundName")
+    .fe-row
+      span.fe-label Category
+      Input.fe-name(:modelValue="compoundCat", @change="setCompoundCat")
 
   .fe-inspect(v-if="selEls.length")
     .fe-row(v-if="multi")

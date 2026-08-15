@@ -11,6 +11,7 @@ import {hideDragImage}  from './dragImage.js'
 import {startMediaDrag} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {ACCEPT, importFiles} from '../engine/mediaImport.js'
+import {exportMedia}         from '../engine/mediaSave.js'
 
 
 // Browse everything Skwerl holds: source over kind over folders over items,
@@ -124,8 +125,12 @@ export default {
         return items
       }
 
-      if (t.type == 'item' && t.item.source == 'user')
-        return [{name: 'del-item', label: 'Delete'}]
+      if (t.type == 'item') {
+        const items = [{name: 'export', label: 'Save…'}]
+        if (t.item.source == 'user')
+          items.push({name: 'del-item', label: 'Delete'})
+        return items
+      }
 
       return []
     },
@@ -267,12 +272,15 @@ export default {
     },
 
 
-    // A component opens for editing; anything that plays, plays.  The preview
-    // decides what qualifies -- but the click that selected this row is still
-    // only in the model, so let it reach the preview before asking.
+    // A component opens for editing, a project opens as the project; anything
+    // that plays, plays.  The preview decides what qualifies -- but the click
+    // that selected this row is still only in the model, so let it reach the
+    // preview before asking.
     async onDblClick(row) {
       if (row.type == 'comp') return this.$root.editLibComponent(row.comp)
       if (row.type != 'item') return
+      if (row.item.kind == 'project')
+        return this.$root.openProjectMedia(row.item.uri)
 
       await this.$nextTick()
       this.$refs.preview?.togglePlay()
@@ -393,6 +401,7 @@ export default {
       case 'delete':     this.delComponent(t.comp);           break
       case 'save-lib':   this.saveLib(t.lib.name);            break
       case 'remove-lib': this.removeLib(t.lib.name);          break
+      case 'export':     this.exportItem(t.item);             break
       case 'del-item':   this.delItem(t.item);                break
       }
     },
@@ -405,6 +414,13 @@ export default {
       if (this.isSelected({type: 'comp', comp})) this.selComp = null
       this.refresh()
       this.message(`Deleted ${comp.ref.name}`)
+    },
+
+
+    // Out of the library and onto the desktop, verbatim
+    async exportItem(item) {
+      try {await exportMedia(item.uri)}
+      catch (e) {this.message(`Could not save: ${e.message}`)}
     },
 
 

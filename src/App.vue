@@ -12,6 +12,7 @@ import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 import MidiMap          from './engine/MidiMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
+import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import PromptDialog     from './components/PromptDialog.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
@@ -23,7 +24,7 @@ import libraries        from './engine/Libraries.js'
 import user             from './engine/UserMedia.js'
 import registry, {parse, baseName} from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData}      from './engine/mediaDrop.js'
-import {saveMedia, saveProject}    from './engine/mediaSave.js'
+import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
@@ -49,6 +50,9 @@ const serializeJSON = (data, indent) => {
 
 
 const removeExt = path => path.substring(0, path.lastIndexOf('.'))
+
+// What a project stored in the library is called here
+const projectName = path => baseName(path).replace(/\.skwerl$/i, '')
 
 const DEFAULT_BPM = 120
 
@@ -77,6 +81,7 @@ export default {
     AboutDialog,
     MidiMapDialog,
     SaveLibDialog,
+    SaveMediaDialog,
     ConfirmDialog,
     PromptDialog,
     RecordingsDialog,
@@ -127,9 +132,15 @@ export default {
     active()  {return this.state != 'stopped'},
 
 
-    // Palette: the built-in component classes plus every library component
+    // Palette: the built-in component classes plus the shipped libraries'
+    // components.  What the user made is reached from the tree -- the palette
+    // is what Skwerl came with.
     componentTypes() {
-      return [...(this.engine?.components || []), ...this.libComps]
+      const shipped =
+        new Set(this.libList.filter(l => l.builtin).map(l => l.name))
+
+      return [...(this.engine?.components || []),
+        ...this.libComps.filter(c => shipped.has(c.ref.lib))]
     },
 
 
@@ -162,6 +173,10 @@ export default {
 
 
   mounted() {
+    // Every write the user asks for goes through the registry, so replacing
+    // something in the library is asked about in one place
+    registry.confirm = (kind, path) => this.confirmOverwrite(kind, path)
+
     this.init()
     document.addEventListener('keydown', this.onKeyDown)
     document.addEventListener('visibilitychange', this.onHide)
@@ -169,6 +184,7 @@ export default {
 
 
   beforeUnmount() {
+    registry.confirm = null
     document.removeEventListener('keydown', this.onKeyDown)
     document.removeEventListener('visibilitychange', this.onHide)
     clearTimeout(this._storeTimer)
@@ -475,7 +491,7 @@ export default {
     // is loaded -- so those ask first.
     async onMediaDrop({uri, kind, x, y}) {
       try {
-        if (kind == 'project') return await this.dropProject(uri)
+        if (kind == 'project') return await this.openProjectMedia(uri)
 
         const type = DROP_COMP[kind]
         const tmpl = type && this.engine.components.find(c => c.type == type)
@@ -505,51 +521,106 @@ export default {
     prompt(opts) {return this.$refs.promptDialog.open(opts)},
 
 
+    // The registry's overwrite hook: anything about to replace a library item
+    // stops here first
+    async confirmOverwrite(kind, path) {
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Replace?',
+        message: `“${baseName(path)}” is already in the library.  Replace it?`,
+        buttons: [{name: 'replace', label: 'Replace', accept: true},
+          {name: 'cancel', label: 'Cancel'}],
+      })
+
+      return choice == 'replace'
+    },
+
+
     // --- Saving to the library -----------------------------------------------
     // A component whose data is a library kind in its own right: a curve's
     // shape, a piano roll's patterns.
     async saveComponentMedia(id) {
       const comp = deepRaw(this.activeGraph.components[id])
-      const name = await this.prompt({title: 'Save to Library',
-        value: comp?.name ?? id})
+      const kind = SAVABLE[comp?.type]?.kind
+      if (!kind) return this.message(`Nothing to save from ${comp?.type}`)
+
+      const name = await this.$refs.saveMediaDialog.open(
+        {kind, name: comp?.name ?? id})
       if (!name) return
 
       try {
-        this.message(`Saved ${baseName(parse(await saveMedia(comp, name)).path)}`)
+        const uri = await saveMedia(comp, name)
+        if (uri) this.message(`Saved ${baseName(parse(uri).path)}`)
+
       } catch (e) {
         this.message(`Could not save: ${e.message}`)
       }
     },
 
 
+    // True once the project is in the library, so a caller can tell a save
+    // that happened from one that was cancelled
     async saveProjectToLibrary() {
-      const name = await this.prompt({title: 'Save Project to Library',
-        label: 'Project', value: this.project})
-      if (!name) return
+      const name = await this.$refs.saveMediaDialog.open({kind: 'project',
+        title: 'Save Project to Library', label: 'Project', name: this.project})
+      if (!name) return false
+
+      // The slot's name is the project's name from here on, so it is what goes
+      // into the file too -- put back if the save doesn't happen
+      const was    = this.project
+      this.project = projectName(name)
 
       try {
         const uri = await saveProject(name, serializeJSON(this.getProject(), 2))
-        this.message(`Saved ${baseName(parse(uri).path)} to the library`)
+
+        if (uri) {
+          this.modified = false
+          this.storeProject()
+          this.message(`Saved ${baseName(parse(uri).path)} to the library`)
+
+          return true
+        }
 
       } catch (e) {
         this.message(`Could not save: ${e.message}`)
       }
+
+      this.project = was
+
+      return false
     },
 
 
-    async dropProject(uri) {
-      if (this.modified &&
-        !confirm('Open this project? Unsaved changes will be lost.')) return
+    // Replacing the project with unsaved work in it needs a decision.  False
+    // means the user cancelled, so a caller drops what it was leaving for.
+    async askSaveProject() {
+      if (!this.modified) return true
+
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Unsaved changes',
+        message: `Save changes to “${this.project}”?`,
+        buttons: [{name: 'save', label: 'Save', accept: true},
+          {name: 'discard', label: 'Discard'},
+          {name: 'cancel', label: 'Cancel'}],
+      })
+
+      if (choice == 'save') return this.saveProjectToLibrary()
+
+      return choice == 'discard'
+    },
+
+
+    // A project from the library replaces what is loaded, whether it was
+    // dropped on the grid or opened from the tree
+    async openProjectMedia(uri) {
+      if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
 
-      const name = baseName(parse(uri).path).replace(/\.skwerl$/i, '')
+      const name = projectName(parse(uri).path)
       this.loadProject(await registry.json(uri))
       this.project  = name
       this.modified = false
       this.message(`Opened ${name}`)
     },
-
-
 
 
     // ids a command targets, or null for id-less markers (block/undo/redo)
@@ -834,8 +905,7 @@ export default {
 
 
     async newProject() {
-      if (this.modified &&
-        !confirm('Create new project? Unsaved changes will be lost.')) return
+      if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
 
       this.project = 'unnamed'
@@ -846,6 +916,7 @@ export default {
 
 
     async openProject() {
+      if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
 
       const input  = document.createElement('input')
@@ -1194,6 +1265,7 @@ export default {
   AboutDialog(ref="aboutDialog")
   MidiMapDialog(ref="midiMapDialog")
   SaveLibDialog(ref="saveLibDialog")
+  SaveMediaDialog(ref="saveMediaDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
   RecordingsDialog(ref="recordingsDialog")

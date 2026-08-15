@@ -93,6 +93,15 @@ export function tree(files) {
 
 
 class MediaRegistry {
+  constructor() {
+    // Overwriting is asked about in one place: every write the user asks for
+    // goes through put(), while internal autosaves -- the session project, a
+    // library's own persistence, a recording -- talk to `user` directly.  The
+    // UI installs the hook; without one a write just proceeds.
+    this.confirm = null
+  }
+
+
   provider(source) {
     const p = providers[source]
     if (!p) throw new Error(`Unknown media source: ${source}`)
@@ -178,8 +187,17 @@ class MediaRegistry {
 
 
   // --- Writing -------------------------------------------------------------
-  // Only the user source is writable; disk is what shipped.
-  put(kind, path, data, meta) {return user.put(kind, path, data, meta)}
+  async exists(kind, path) {return !!await user.get(kind, path)}
+
+
+  // Only the user source is writable; disk is what shipped.  Returns null if
+  // an overwrite was declined, so a caller can tell that from a write.
+  async put(kind, path, data, meta) {
+    if (this.confirm && await this.exists(kind, path) &&
+      !await this.confirm(kind, path)) return null
+
+    return user.put(kind, path, data, meta)
+  }
 
 
   remove(uri) {

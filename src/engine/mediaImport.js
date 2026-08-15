@@ -42,7 +42,8 @@ export async function fileKind(file) {
 
 
 // Import one file into the user's library, under `dir`.  `kind` overrides what
-// the file looks like, which is how dropping onto a branch works.
+// the file looks like, which is how dropping onto a branch works.  Null means
+// an overwrite was declined (see MediaRegistry.put).
 export async function importFile(file, kind = null, dir = '') {
   kind ??= await fileKind(file)
   if (!kind) throw new Error('Unsupported file type')
@@ -51,7 +52,7 @@ export async function importFile(file, kind = null, dir = '') {
   const data = KINDS[kind].text ? await file.text()
     : new Blob([await file.arrayBuffer()], {type: file.type})
 
-  await registry.put(kind, path, data)
+  if (!await registry.put(kind, path, data)) return null
 
   return format('user', kind, path)
 }
@@ -63,8 +64,11 @@ export async function importFiles(files, kind = null, dir = '') {
   const added = [], errors = []
 
   for (const file of files)
-    try {added.push(await importFile(file, kind, dir))}
-    catch (e) {errors.push(`${file.name}: ${e.message}`)}
+    try {
+      const uri = await importFile(file, kind, dir)
+      if (uri) added.push(uri)
+
+    } catch (e) {errors.push(`${file.name}: ${e.message}`)}
 
   return {added, errors}
 }
