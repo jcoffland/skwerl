@@ -129,7 +129,12 @@ export default class AudioEngine {
   }
 
 
-  async connectAudioOutput(id = 'default') {await this.ctx.setSinkId(id)}
+  // A missing sink must not escape: setDevices() would abort and take MIDI with
+  // it.  Even 'default' is absent when the browser's device list is empty.
+  async connectAudioOutput(id = 'default') {
+    try {await this.ctx.setSinkId(id)}
+    catch (e) {console.log('Could not set audio output', e)}
+  }
   async connectMIDIInput(dev)  {this.midiHandler.setInput(dev)}
   async connectMIDIOutput(dev) {this.midiHandler.setOutput(dev)}
 

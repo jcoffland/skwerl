@@ -6,13 +6,20 @@ export default class AudioHandler {
   }
 
 
+  // Listen and scan even when the request fails.  Denial only costs the device
+  // labels, and a browser whose audio service has lost its devices -- while the
+  // system still has them -- recovers on the next devicechange rather than a
+  // reload.  Never throws: the engine runs fine with no audio input.
   async init() {
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({audio: true})
-      navigator.mediaDevices.ondevicechange = () => this.scan()
-      await this.scan()
+    // Absent unless the page is secure: https or localhost
+    if (!navigator.mediaDevices) return console.error('No audio device access')
 
-    } catch (e) {console.error('Audio denied:', e)}
+    navigator.mediaDevices.ondevicechange = () => this.scan()
+
+    try {this.stream = await navigator.mediaDevices.getUserMedia({audio: true})}
+    catch (e) {console.error('Audio denied:', e)}
+
+    await this.scan()
   }
 
 
@@ -25,7 +32,9 @@ export default class AudioHandler {
 
 
   async scan() {
-    const devices = await navigator.mediaDevices.enumerateDevices()
+    let devices
+    try {devices = await navigator.mediaDevices.enumerateDevices()}
+    catch (e) {return console.error('Enumerating audio devices:', e)}
 
     this.inputs.clear()
     this.outputs.clear()
