@@ -70,8 +70,8 @@ function portBytes(config, voices) {
 // product of every level between here and whatever owns the notes.
 //
 // `group` is the other question the same pool answers: how many voices a
-// per-voice difference is spread across, which is what a Voice Spread's face
-// has to draw a bar for.
+// per-voice difference is spread across -- the stack alone -- which is what a
+// Voice Spread's face has to draw a bar for.
 export function shape(pool) {
   let root  = pool
   let stack = pool.parent ? 1 : pool.stack

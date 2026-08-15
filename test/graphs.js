@@ -94,6 +94,50 @@ export const poly = () => ({
 })
 
 
+// Wavetable unison, the engine's most expensive component: its cost is the
+// product of lanes x channels x samples.  Both of its read paths run here --
+// `wt` holds its index still and takes the morphed-cycle path, `wtm` has an
+// LFO on the index and takes the general one -- and both channel cases, since
+// `ph` leaves the stereo offset at zero (one shared pass) while `phs` does not.
+// The built-in default table needs no media.
+export const unison = () => ({
+  components: {
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    phs:  {type: 'PhaseGen', x: 4, y: 6, inputs: {stereo: {value: 0.3}}},
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 12, inputs: {freq: {value: 0.7}}},
+    lfoP: {type: 'PhaseGen', x: 4, y: 12},
+    lfo:  {type: 'Waveshaper', x: 8, y: 12, inputs: {mode: {value: 'sine'}}},
+    wt:   {type: 'Wavetable', x: 8, y: 0, inputs: {
+      unison: {value: 4}, detune: {value: 18}, width: {value: 0.8},
+      phspread: {value: 0.4}, index: {value: 0.35}}},
+    wtm:  {type: 'Wavetable', x: 8, y: 6, inputs: {
+      unison: {value: 3}, detune: {value: 40}, width: {value: 0.5},
+      spread: {value: 'random'}, index: {value: 0.5, mod: 0.35}}},
+    mix:  {type: 'Mixer', x: 14, y: 0},
+    vsum: {type: 'VoiceSum', x: 18, y: 0},
+    out:  {type: 'AudioOut', x: 22, y: 0},
+  },
+  connections: [
+    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'freq', 'phs', 'freq'),
+    con('midi', 'gate', 'ph', 'gate'),
+    con('midi', 'gate', 'phs', 'gate'),
+    con('midi', 'gate', 'wt', 'gate'),
+    con('midi', 'gate', 'wtm', 'gate'),
+    con('ph', 'phase', 'wt', 'phase'),
+    con('phs', 'phase', 'wtm', 'phase'),
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('lfo', 'signal', 'wtm', 'index'),
+    con('wt', 'signal', 'mix', 'audio1'),
+    con('wtm', 'signal', 'mix', 'audio2'),
+    con('mix', 'audio', 'vsum', 'audio'),
+    con('vsum', 'audio', 'out', 'audio'),
+  ],
+})
+
+
 // A compound wrapping osc internals, plus a nested compound inside it, so the
 // path-keyed leaf expansion and face-port resolution both run.
 export const compound = () => ({
@@ -300,7 +344,7 @@ export const GROW_SCRIPT = (() => {
 
 
 export const ALL =
-  {basic, modulated, poly, compound, disabled, ports, faceEdit, bigGraph}
+  {basic, modulated, poly, unison, compound, disabled, ports, faceEdit, bigGraph}
 
 
 // What each graph gets driven with.  Notes exercise the voice lifecycle;
@@ -312,6 +356,15 @@ export const SCRIPTS = {
     40: e => e.noteOff(64),
     60: e => {e.noteOff(60); e.noteOff(67)},
     70: e => e.noteOn(72),
+  },
+  // The index moves between blocks but not within one, so the morph cache is
+  // invalidated and rebuilt while the fast path stays in use
+  unison: {
+    2:  e => {e.noteOn(48); e.noteOn(55)},
+    30: e => e.setValue('wt', 'index', 0.62),
+    40: e => e.noteOn(64),
+    55: e => e.setValue('wt', 'unison', 5),
+    70: e => e.noteOff(55),
   },
   modulated: {
     20: e => e.setValue('flt', 'freq', 4000),

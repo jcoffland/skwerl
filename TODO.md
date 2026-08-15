@@ -14,7 +14,7 @@
 + Chorus
 + Quantizer
 - SoundFont player
-- ScaleLock: Snap MIDI notes to a selected scale
+- FreqQuantize: Snap MIDI notes to a selected scale
 - ChordMaker: Incoming notes are automatically turned into chords
 - Arp
 
@@ -28,15 +28,7 @@
 - X-axis should show actual time based on current BPM and timebase
 
 # Library
-- Ask before overwriting
-- Double-click on a project should switch to a project but ask to save current one
-- Saving project to lib should clear the modified flag
-- Should be able to edit lib component category
-- Save option on context menu for project/curve/beat/etc in lib
-- User lib components should not show up in the pallet.
-- Need to be able to choose an existing project when saving to library.
-
 - Face editor should be in new panel under the graph and right of the left-hand panel.
 
 # Bugs
-- VoiceSpread shows the poly voice count of bars when there's only one voice on the stack.
+- When zoomed out (Time=8s) the Oscilloscope sometimes only shows the high (positive) part of a signal that's is oscillating rapidly.

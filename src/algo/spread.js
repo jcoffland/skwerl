@@ -34,9 +34,11 @@ export const defaults = () =>
 
 export const isRandom = mode => mode == 'random' || mode == 'stretch'
 
-// The voices a per-voice difference is spread across: the stack where there is
-// one, else the whole width.  Takes a ctx or a pool -- they agree on both.
-export const groupSize = ({stack, nVoices}) => 1 < stack ? stack : nVoices
+// The voices a per-voice difference is spread across: the stack it sits in, and
+// nothing without one -- a poly voice index is the slot a note was allocated,
+// not anything musical, so spreading across those would offset a note by where
+// it happened to land.  Takes a ctx or a pool -- they agree on `stack`.
+export const groupSize = ({stack}) => 1 < stack ? stack : 1
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 

@@ -1,4 +1,4 @@
-import WaveTable from '../algo/WaveTable.js'
+import WaveTable, {WaveMorph, sampleCycle, levelFade} from '../algo/WaveTable.js'
 
 // Wavetable oscillator: the signal-generation half of an oscillator, like
 // Waveshaper, but reading a stack of band-limited single-cycle frames instead
@@ -25,9 +25,10 @@ import WaveTable from '../algo/WaveTable.js'
 // of them by index rather than a free count
 export const UNISON = [1, 3, 5, 7, 15, 31, 63]
 
-const MAX   = UNISON[UNISON.length - 1]
-const FADE  = 0.01   // seconds to crossfade a table swap
-const pWrap = p => p - Math.floor(p)
+const MAX     = UNISON[UNISON.length - 1]
+const FADE    = 0.01   // seconds to crossfade a table swap
+const pWrap   = p => p - Math.floor(p)
+const clamp01 = v => 0 < v ? (1 < v ? 1 : v) : 0
 
 // Fixed tables, so a patch always sounds the same: detune offsets for
 // 'random' spread, and the phase offsets `phspread` scales.  The phase set is
@@ -69,15 +70,28 @@ export default class Wavetable {
     this.dbuf = new Float64Array(_BLOCK_)
     this.rst  = new Uint8Array(_BLOCK_)
 
+    // Frame position per sample, shared by every lane of a voice
+    this.ibuf  = new Float64Array(_BLOCK_)
+    this.a0buf = new Int32Array(_BLOCK_)
+    this.a1buf = new Int32Array(_BLOCK_)
+    this.fbuf  = new Float64Array(_BLOCK_)
+
+    // Channel accumulators.  f64 so summing 63 lanes doesn't round on every
+    // add, and so a shared pass can feed both channels from one set of reads.
+    this.accL = new Float64Array(_BLOCK_)
+    this.accR = new Float64Array(_BLOCK_)
+
     // Cached unison layout per voice, rebuilt when a control moves
     this.uni = Array.from({length: nv}, () => ({
       n:     0,
       ratio: new Float64Array(MAX),
+      lr:    new Float64Array(MAX),   // log2(ratio), for the level
       off:   new Float64Array(MAX),
       gl:    new Float64Array(MAX),
       gr:    new Float64Array(MAX),
     }))
 
+    this.morph    = new WaveMorph()
     this.table    = WaveTable.default()
     this.curIndex = 0
     this.lastSent = -1
@@ -263,7 +277,10 @@ export default class Wavetable {
     const rank = Math.max(1, Math.floor(n / 2))
 
     for (let u = 0; u < n; u++) {
-      l.ratio[u] = Math.pow(2, this.cents(mode, u, n, d) / 1200)
+      const oct = this.cents(mode, u, n, d) / 1200
+
+      l.ratio[u] = Math.pow(2, oct)
+      l.lr[u]    = oct
       l.off[u]   = psp * PHOFF[u]
 
       // Pairs spread outward from a centred first voice, so neighbouring
@@ -278,6 +295,118 @@ export default class Wavetable {
     }
 
     return l
+  }
+
+
+  // Gate edges for a voice, once ahead of the per-channel passes
+  edges(vo, gate) {
+    let lg = this.lastGate[vo]
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      this.gbuf[s] = 0 < gate[s] && lg <= 0 ? 1 : 0
+      lg = gate[s]
+    }
+
+    this.lastGate[vo] = lg
+  }
+
+
+  // Frame position per sample, hoisted out of the unison loop: every lane
+  // reads the same frame pair, only at a different phase.  Returns true when
+  // the index holds still for the whole block, which lets one morphed cycle
+  // stand in for the pair -- see WaveMorph.
+  frames(index, last) {
+    const i0 = clamp01(index[0])
+    let flat = true
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      const idx = clamp01(index[s])
+      const fp  = idx * last
+      const a0  = fp | 0
+
+      if (idx !== i0) flat = false
+      this.ibuf[s]  = idx
+      this.a0buf[s] = a0
+      this.a1buf[s] = a0 < last ? a0 + 1 : a0
+      this.fbuf[s]  = fp - a0
+    }
+
+    return flat
+  }
+
+
+  // Phase increments for one channel, and the block's largest, which picks the
+  // band-limited level.  At a restart the difference isn't a rate at all --
+  // hold the last one and resync the unison stack there.
+  increments(pi, pch, pm) {
+    let lp    = this.lastPhase[pi]
+    let held  = this.lastDt[pi]
+    let maxDt = 0
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      const p = pWrap(pch[s] + pm[s])
+      let dt  = p - lp
+      if (dt < 0) dt += 1
+      lp = p
+
+      if (this.gbuf[s] || 0.5 < dt) {
+        dt = held
+        this.rst[s] = 1
+
+      } else {
+        this.rst[s] = 0
+        held = dt
+      }
+
+      this.pbuf[s] = p
+      this.dbuf[s] = dt
+      if (maxDt < dt) maxDt = dt
+    }
+
+    this.lastPhase[pi] = lp
+    this.lastDt[pi]    = held
+    return maxDt
+  }
+
+
+  // True when one pass can serve both channels: the phase buses agree sample
+  // for sample and the stack's per-channel state already matches.  The state
+  // half is what makes it safe -- equal input phases do not make two
+  // accumulators that drifted apart converge.  PhaseGen's stereo offset is
+  // zero by default, so this is the usual case, and it halves the reads.
+  synced(vo, n, phase) {
+    const a = phase[0]
+    const b = phase[1]
+    for (let s = 0; s < _BLOCK_; s++) if (a[s] !== b[s]) return false
+
+    const i = vo * _CHS_
+    if (this.lastPhase[i] !== this.lastPhase[i + 1] ||
+        this.lastDt[i]    !== this.lastDt[i + 1]) return false
+
+    const p = i * MAX
+    for (let u = 0; u < n; u++)
+      if (this.uphase[p + u] !== this.uphase[p + MAX + u]) return false
+
+    return true
+  }
+
+
+  // Carry a shared pass's state onto the second channel, so the next block's
+  // sync check still sees the two agreeing.  Lanes past `n` are left alone;
+  // raising unison simply costs one unshared block while they catch up.
+  mirror(vo, n) {
+    const i = vo * _CHS_
+    this.lastPhase[i + 1] = this.lastPhase[i]
+    this.lastDt[i + 1]    = this.lastDt[i]
+
+    const p = i * MAX
+    this.uphase.copyWithin(p + MAX, p, p + n)
+  }
+
+
+  emit(out, acc, bipolar) {
+    if (bipolar) for (let s = 0; s < _BLOCK_; s++) out[s] = acc[s]
+    else for (let s = 0; s < _BLOCK_; s++) out[s] = acc[s] * 0.5 + 0.5
   }
 
 
@@ -303,97 +432,104 @@ export default class Wavetable {
       const lay     = this.layout(vo, n, inputs.detune[vo], mode,
         inputs.width[vo], inputs.phspread[vo])
 
-      const index = inputs.index[vo]
       const pm    = inputs.pm[vo]
       const phase = inputs.phase[vo]
 
-      // Gate edges once per voice, ahead of the per-channel passes
-      const gate = inputs.gate[vo]
-      let lg     = this.lastGate[vo]
+      this.edges(vo, inputs.gate[vo])
 
-      for (let s = 0; s < _BLOCK_; s++) {
-        this.gbuf[s] = 0 < gate[s] && lg <= 0 ? 1 : 0
-        lg = gate[s]
-      }
+      // A held index lets one morphed cycle stand in for the frame pair.  The
+      // fade path reads two tables whose frame counts may differ, so it keeps
+      // to the general one for the 10ms it lasts.
+      const flat = this.frames(inputs.index[vo], wt.last) && !from
+      if (flat) this.morph.begin(wt, this.a0buf[0], this.a1buf[0], this.fbuf[0])
 
-      this.lastGate[vo] = lg
+      const both = _CHS_ == 2 && this.synced(vo, n, phase)
+      const accL = this.accL
+      const accR = both ? this.accR : null
 
       for (let ch = 0; ch < _CHS_; ch++) {
-        const pch = phase[ch]
-        const out = outputs.signal[vo][ch]
-        const pi  = vo * _CHS_ + ch
-        let lp    = this.lastPhase[pi]
-        let held  = this.lastDt[pi]
-        let maxDt = 0
+        if (both && ch) break
 
-        // Increments first: the block's largest picks the band-limited level.
-        // At a restart the difference isn't a rate at all -- hold the last one
-        // and resync the unison stack there.
-        for (let s = 0; s < _BLOCK_; s++) {
-          const p = pWrap(pch[s] + pm[s])
-          let dt  = p - lp
-          if (dt < 0) dt += 1
-          lp = p
+        const pi    = vo * _CHS_ + ch
+        const maxDt = this.increments(pi, phase[ch], pm)
+        const base  = wt.levelBase(maxDt)
+        const obase = from ? from.levelBase(maxDt) : 0
 
-          if (this.gbuf[s] || 0.5 < dt) {
-            dt = held
-            this.rst[s] = 1
-
-          } else {
-            this.rst[s] = 0
-            held = dt
-          }
-
-          this.pbuf[s] = p
-          this.dbuf[s] = dt
-          if (maxDt < dt) maxDt = dt
-        }
-
-        this.lastPhase[pi] = lp
-        this.lastDt[pi]    = held
-        out.fill(0)
+        accL.fill(0)
+        if (accR) accR.fill(0)
 
         for (let u = 0; u < n; u++) {
           const ratio = lay.ratio[u]
           const off   = lay.off[u]
-          const g     = (ch & 1) ? lay.gr[u] : lay.gl[u]
-          const lvl   = smooth ? wt.level(maxDt * ratio) : 0
-          const olvl  = from && smooth ? from.level(maxDt * ratio) : 0
-          const ui    = pi * MAX + u
-          let uph     = this.uphase[ui]
+          const g1    = (ch & 1) ? lay.gr[u] : lay.gl[u]
+          const g2    = accR ? lay.gr[u] : 0
 
-          for (let s = 0; s < _BLOCK_; s++) {
-            if (this.rst[s]) uph = this.pbuf[s]
-            else uph = pWrap(uph + this.dbuf[s] * ratio)
+          // One log per channel, shifted by the lane's detune in octaves
+          const lvl = smooth ? wt.clampLevel(base + lay.lr[u]) : 0
+          const k   = lvl | 0
+          const f   = wt.maxLevel <= k ? 0 : levelFade(lvl)
 
-            // Ordered so a NaN index clamps to 0 rather than reaching the
-            // output buffer
-            const raw = index[s]
-            const idx = 0 < raw ? (1 < raw ? 1 : raw) : 0
-            const ph  = pWrap(uph + off)
-            let v     = wt.read(idx, ph, lvl)
+          const ui = pi * MAX + u
+          let uph  = this.uphase[ui]
 
-            if (from) {
-              const f = start + s * step
-              const a = from.read(idx, ph, olvl)
-              v = f < 1 ? a + (v - a) * f : v
+          // `uph + off` is left unwrapped: the readers mask the tap index, so
+          // a phase in [0, 2) lands on exactly the taps its wrapped self would
+          if (flat) {
+            const L0 = wt.size >> k
+            const b0 = this.morph.level(k)
+            const b1 = 0 < f ? this.morph.level(k + 1) : null
+
+            for (let s = 0; s < _BLOCK_; s++) {
+              uph = this.rst[s] ? this.pbuf[s]
+                : pWrap(uph + this.dbuf[s] * ratio)
+
+              const ph = uph + off
+              let v    = sampleCycle(b0, L0, ph)
+              if (b1) v += (sampleCycle(b1, L0 >> 1, ph) - v) * f
+
+              accL[s] += v * g1
+              if (accR) accR[s] += v * g2
             }
 
-            out[s] += v * g
+          } else {
+            const olvl = from && smooth
+              ? from.clampLevel(obase + lay.lr[u]) : 0
+
+            for (let s = 0; s < _BLOCK_; s++) {
+              uph = this.rst[s] ? this.pbuf[s]
+                : pWrap(uph + this.dbuf[s] * ratio)
+
+              const a0 = this.a0buf[s]
+              const a1 = this.a1buf[s]
+              const ff = this.fbuf[s]
+              const ph = uph + off
+              let v    = wt.sampleLevel(k, a0, a1, ff, ph)
+              if (0 < f) v += (wt.sampleLevel(k + 1, a0, a1, ff, ph) - v) * f
+
+              if (from) {
+                const w = start + s * step
+                const a = from.read(this.ibuf[s], ph, olvl)
+                v = w < 1 ? a + (v - a) * w : v
+              }
+
+              accL[s] += v * g1
+              if (accR) accR[s] += v * g2
+            }
           }
 
           this.uphase[ui] = uph
         }
 
-        if (!bipolar)
-          for (let s = 0; s < _BLOCK_; s++) out[s] = out[s] * 0.5 + 0.5
+        this.emit(outputs.signal[vo][ch], accL, bipolar)
+        if (accR) this.emit(outputs.signal[vo][1], accR, bipolar)
       }
+
+      if (both) this.mirror(vo, n)
 
       // Show the first active voice's index on the front panel
       if (!shown) {
         shown = true
-        const idx = index[_BLOCK_ - 1]
-        this.curIndex = 0 < idx ? (1 < idx ? 1 : idx) : 0
+        this.curIndex = this.ibuf[_BLOCK_ - 1]
       }
     }
 

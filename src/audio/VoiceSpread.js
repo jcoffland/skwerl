@@ -5,8 +5,8 @@ import {spreadValues, groupSize, MODES, MODE_LABELS, defaults}
 // like more than one copy of the same note.  One value per voice of the stack
 // it sits in -- patch it into detune, pan, or a filter cutoff.
 //
-// With no stack it spreads across the domain's own voices instead, which is
-// what you want for a per-note offset on a plain polyphonic patch.
+// With no stack there is nothing to spread across, so it is one bar and that
+// value goes to every voice.
 //
 // The values themselves are a mode over however many voices there turn out to
 // be (see algo/spread.js), drawn and edited on the face as a bar per voice.

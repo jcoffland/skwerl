@@ -46,6 +46,44 @@ function encodeFrames(data) {
 }
 
 
+// Niemitalo's 4-point 3rd-order optimal-2x polynomial, given the four taps and
+// z = frac - 0.5.  Shared by the two-frame and single-cycle readers.
+function poly4(ym, y0, y1, y2, z) {
+  const e1 = y1 + y0
+  const d1 = y1 - y0
+  const e2 = y2 + ym
+  const d2 = y2 - ym
+
+  const c0 = e1 *  0.45868970870461956 + e2 *  0.04131401926395584
+  const c1 = d1 *  0.48068024766578432 + d2 *  0.17577925564495955
+  const c2 = e1 * -0.246185007019907091 + e2 * 0.24614027139700284
+  const c3 = d1 * -0.36030925263849456 + d2 * 0.10174985775982505
+
+  return ((c3 * z + c2) * z + c1) * z + c0
+}
+
+
+// Read one already-morphed cycle of `L` samples.  `ph` may run to just under 2:
+// the tap index is masked and scaling by a power-of-two length is exact, so an
+// unwrapped phase lands on exactly the taps its wrapped self would.
+export function sampleCycle(b, L, ph) {
+  const m = L - 1
+  const p = ph * L
+  const j = p | 0
+
+  return poly4(b[(j - 1) & m], b[j & m], b[(j + 1) & m], b[(j + 2) & m],
+    p - j - 0.5)
+}
+
+
+// Crossfade weight between level `lvl|0` and the next.  Level k is alias free
+// well past its own octave -- the pyramid carries half of each level's Nyquist
+// -- so the lower half-octave reads level k alone and only the upper half pays
+// for two reads.  Still continuous: the weight hits 0 at the half-octave, which
+// is what a pure level k read means, and 1 as the next level takes over.
+export const levelFade = lvl => 2 * (lvl - (lvl | 0)) - 1
+
+
 // Linear resample of one cycle (periodic, so it wraps)
 function resampleFrame(src, dst) {
   const r = src.length / dst.length
@@ -137,26 +175,34 @@ export default class WaveTable {
   }
 
 
-  // Fractional level for a phase increment (cycles/sample).  Level k carries
-  // `(size >> k) / 4` harmonics, so it is alias free while that is at most
-  // `0.5 / dt`; floor() of this satisfies it, which is what lets read()
-  // crossfade safely.
-  level(dt) {
-    if (dt <= 0) return 0
-    const l = Math.log2(this.size * dt)
-    return l < 0 ? 0 : (this.maxLevel < l ? this.maxLevel : l)
-  }
+  // Highest frame index
+  get last() {return this.count - 1}
 
 
-  // One level: four taps, each morphed across the two frames, fed to
-  // Niemitalo's 4-point 3rd-order optimal-2x polynomial.
+  // Fractional level for a phase increment (cycles/sample), before any detune
+  // ratio.  A unison lane adds log2(ratio) -- exactly cents/1200 -- instead of
+  // paying its own log for what differs only by a constant.
+  levelBase(dt) {return dt <= 0 ? -Infinity : Math.log2(this.size * dt)}
+
+
+  // Level k carries `(size >> k) / 4` harmonics, so it is alias free while that
+  // is at most `0.5 / dt`; floor() of the unclamped level satisfies it with an
+  // octave to spare, which is what lets levelFade() read one level at a time
+  // over the lower half.
+  clampLevel(l) {return l < 0 ? 0 : (this.maxLevel < l ? this.maxLevel : l)}
+
+
+  level(dt) {return this.clampLevel(this.levelBase(dt))}
+
+
+  // One level: four taps, each morphed across the two frames.  `ph` may run to
+  // just under 2; see sampleCycle().
   sampleLevel(k, a0, a1, ff, ph) {
     const L = this.size >> k
     const b = this.levels[k]
     const m = L - 1
     const p = ph * L
     const j = p | 0
-    const z = p - j - 0.5
 
     const jm = (j - 1) & m
     const j0 = j & m
@@ -165,29 +211,21 @@ export default class WaveTable {
 
     const o0 = a0 * L
     const o1 = a1 * L
-    const ym = b[o0 + jm] + (b[o1 + jm] - b[o0 + jm]) * ff
-    const y0 = b[o0 + j0] + (b[o1 + j0] - b[o0 + j0]) * ff
-    const y1 = b[o0 + j1] + (b[o1 + j1] - b[o0 + j1]) * ff
-    const y2 = b[o0 + j2] + (b[o1 + j2] - b[o0 + j2]) * ff
 
-    const e1 = y1 + y0
-    const d1 = y1 - y0
-    const e2 = y2 + ym
-    const d2 = y2 - ym
-
-    const c0 = e1 *  0.45868970870461956 + e2 *  0.04131401926395584
-    const c1 = d1 *  0.48068024766578432 + d2 *  0.17577925564495955
-    const c2 = e1 * -0.246185007019907091 + e2 * 0.24614027139700284
-    const c3 = d1 * -0.36030925263849456 + d2 * 0.10174985775982505
-
-    return ((c3 * z + c2) * z + c1) * z + c0
+    return poly4(
+      b[o0 + jm] + (b[o1 + jm] - b[o0 + jm]) * ff,
+      b[o0 + j0] + (b[o1 + j0] - b[o0 + j0]) * ff,
+      b[o0 + j1] + (b[o1 + j1] - b[o0 + j1]) * ff,
+      b[o0 + j2] + (b[o1 + j2] - b[o0 + j2]) * ff, p - j - 0.5)
   }
 
 
-  // Band-limited read.  idx and ph are 0..1; `lvl` comes from level(), and
-  // its fraction crossfades to the next level so a sweep doesn't step.
+  // Band-limited read.  idx is 0..1; `lvl` comes from level(), and its fraction
+  // crossfades to the next level so a sweep doesn't step.  The hot path in the
+  // Wavetable component hoists the frame position out of its inner loops and
+  // drives sampleLevel() directly; this is for readers with one sample to take.
   read(idx, ph, lvl) {
-    const last = this.count - 1
+    const last = this.last
     const fp   = idx * last
     let a0     = fp | 0
     if (last <= a0) a0 = last
@@ -196,8 +234,8 @@ export default class WaveTable {
 
     const k = lvl | 0
     const a = this.sampleLevel(k, a0, a1, ff, ph)
-    const f = lvl - k
-    if (!f || this.maxLevel <= k) return a
+    const f = this.maxLevel <= k ? 0 : levelFade(lvl)
+    if (f <= 0) return a
     return a + (this.sampleLevel(k + 1, a0, a1, ff, ph) - a) * f
   }
 
@@ -360,6 +398,65 @@ export default class WaveTable {
   static default() {
     if (!defTable) defTable = new WaveTable(defaultFrames(), SIZE)
     return defTable
+  }
+}
+
+
+// Scratch holding the frame pair blended into one cycle per level.  With
+// unison every lane re-lerps the same two frames at its own taps, so blending
+// up front makes each read four loads instead of eight plus four lerps -- a
+// win from two lanes up.  The pyramid is shared between component instances,
+// so the scratch cannot live on the table.
+//
+// Levels are built on demand and survive until the frame position moves, so a
+// held wavetable index costs one pass per level, once.  The blend lands in f32
+// like the pyramid it came from, which costs half an ulp against lerping in
+// f64 -- around -145 dB, well under the interpolator's own 66 dB.
+export class WaveMorph {
+  constructor() {this.table = null}
+
+
+  // Bind to a table and the frame position for the coming block
+  begin(table, a0, a1, ff) {
+    if (this.table !== table) {
+      const buf  = new Float32Array(2 * table.size)   // sum of every level
+      this.table = table
+      this.cycle = []
+      this.ready = new Uint8Array(table.levels.length)
+      this.a0    = -1
+
+      for (let k = 0, o = 0; k < table.levels.length; k++) {
+        const L = table.size >> k
+        this.cycle.push(buf.subarray(o, o + L))
+        o += L
+      }
+    }
+
+    if (this.a0 == a0 && this.a1 == a1 && this.ff == ff) return
+    Object.assign(this, {a0, a1, ff})
+    this.ready.fill(0)
+  }
+
+
+  // The blended cycle for one level
+  level(k) {
+    const c = this.cycle[k]
+    if (this.ready[k]) return c
+    this.ready[k] = 1
+
+    const L  = this.table.size >> k
+    const b  = this.table.levels[k]
+    const ff = this.ff
+    const o0 = this.a0 * L
+    const o1 = this.a1 * L
+
+    if (ff) for (let i = 0; i < L; i++) {
+      const v = b[o0 + i]
+      c[i] = v + (b[o1 + i] - v) * ff
+
+    } else for (let i = 0; i < L; i++) c[i] = b[o0 + i]
+
+    return c
   }
 }
 

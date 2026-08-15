@@ -41,7 +41,7 @@ export default {
 
 
     // How many voices this instance runs across, straight from the analysis --
-    // the stack it sits in, or the whole width without one (see voiceStats)
+    // the stack it sits in, and one bar without one (see voiceStats)
     cols() {
       return Math.max(1, this.$root.voiceStats?.[this.compID]?.group ?? 1)
     },
