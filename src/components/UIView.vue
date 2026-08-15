@@ -18,6 +18,7 @@ import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
+import NoteMask         from '../ui/NoteMask.vue'
 import BeatSeq          from '../ui/BeatSeq.vue'
 import VoiceSpread      from '../ui/VoiceSpread.vue'
 import Curve            from '../ui/Curve.vue'
@@ -49,7 +50,8 @@ export default {
     KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
     ValueDisplay,
-    Goniometer, Envelope, PianoRoll, BeatSeq, VoiceSpread, Curve, FilterView,
+    Goniometer, Envelope, PianoRoll, NoteMask, BeatSeq, VoiceSpread, Curve,
+    FilterView,
     Wavetable3D, Comment, Missing
   },
 
@@ -88,6 +90,7 @@ export default {
         envelope:   'Envelope',
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
+        notemask:   'NoteMask',
         beatseq:    'BeatSeq',
         spread:     'VoiceSpread',
         curve:      'Curve',
