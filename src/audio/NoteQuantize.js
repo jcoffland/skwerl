@@ -31,8 +31,7 @@ export default class NoteQuantize {
       name:   'Note Quantize',
       cat:    'note',
       width:  3,
-      height: 2,
-      resize: {minX: 3, minY: 2, maxX: 12, maxY: 8},
+      height: 1,
 
       inputs: {
         freq:  {type: 'signal', bypass: 'freq'},
@@ -60,15 +59,15 @@ export default class NoteQuantize {
 
       // Scale and root share the line below the keys, the knobs take the rest
       ui: [
-        {ui: 'notemask', l: 0, t: 0, r: 0, b: 0.75},
-        {input: 'scale',  ui: 'select', l: 0.02, b: 0.14, w: 1.25, h: 0.3,
+        {ui: 'notemask', l: 0, t: 0, r: 0, b: 0.5},
+        {input: 'scale',  ui: 'select', l: 0.02, b: 0.05, w: 1.25, h: 0.3,
           labels: SCALE_LABELS},
-        {input: 'root',   ui: 'select', l: 1.3, b: 0.14, w: 0.5, h: 0.3,
+        {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3,
           choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
-        {input: 'amount', ui: 'knob', format: 'percent',
-          r: 0.62, b: 0.03, w: 0.56, h: 0.56},
-        {input: 'glide',  ui: 'knob', format: 'duration',
-          r: 0.03, b: 0.03, w: 0.56, h: 0.56},
+        {input: 'amount', ui: 'knob', format: 'percent', label: ' ',
+          r: 0.55, b: 0, w: 0.5, h: 0.5},
+        {input: 'glide',  ui: 'knob', format: 'duration', label: ' ',
+          r: 0, b: 0, w: 0.5, h: 0.5},
       ],
     }
   }
