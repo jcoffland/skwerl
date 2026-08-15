@@ -101,6 +101,10 @@ const load = async values => {
       if (ctx.voices[vo].active) outputs.signal[vo].fill(NaN)
   }
 
+  // The eager per-block check is the same job by another route, and under
+  // DEBUG it throws the moment this NaN lands -- before findBad() gets a look.
+  // What is under test here is the scan that ships, so run without it.
+  e.ctx.debug = false
   e.run(2)
   const bad = e.graph.findBad()
 

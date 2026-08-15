@@ -20,20 +20,13 @@ const BLOCKS = 120
 // regression, and an EXPECTED one that has gone identical is reported too --
 // either the reason has lapsed or the reference moved.
 const EXPECTED = {
-  poly: 'two deliberate changes meet here. Analysis now reads the same source ' +
-    'the plan does: `add-con` to an occupied input port replaces comp.sources ' +
-    'but leaves the first connection in graph.connections, and taint followed ' +
-    'it -- widening the Delay and promoting the Noise with it, both reading a ' +
-    'mono source their DSP never saw. And the Noise the script adds at block ' +
-    '95 has its own stream now (see algo/seed.js).',
-  ports: 'the Noise here has a genuinely independent stream per voice and ' +
-    'channel. ' +
-    'It used to be handed consecutive LCG states, and since it ' +
-    'runs the same LCG onward, its right channel was its left delayed by one ' +
-    'sample -- correlation 1.0000, a comb filter rather than stereo. See ' +
-    'algo/seed.js.',
-  disabled: 'same as `ports`: the script re-enables this graph\'s Noise ' +
-    'mid-run, and its stream is its own now. See algo/seed.js.',
+  unison: 'the wavetable level crossfade is remapped. The lower half of each ' +
+    'octave now reads one band-limited level instead of blending toward the ' +
+    'darker next one -- alias free either way, since the pyramid carries only ' +
+    'half of each level\'s Nyquist -- so notes there are brighter and only the ' +
+    'upper half pays for two reads. About -30 dB against the peak; revert ' +
+    'levelFade() in algo/WaveTable.js and this graph matches to 9.5e-7, the ' +
+    'f32 output floor.',
 }
 
 

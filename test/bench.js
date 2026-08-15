@@ -26,10 +26,15 @@ const heavy = () => {
     state: {}, x: 0, y: 0, ...cfg}
 
   add('midi', {type: 'MIDIIn'})
-  add('lfoP', {type: 'PhaseGen', inputs: {freq: {value: 3}}})
+  // The rate goes through a knob: PhaseGen's `freq` declares no default, so a
+  // value set straight on it is discarded and the LFO sits at 0 Hz -- which is
+  // what this graph did, benching static cutoffs it claimed were modulated.
+  add('lfoHz', {type: 'LowFreqKnob', inputs: {freq: {value: 3}}})
+  add('lfoP', {type: 'PhaseGen'})
   add('lfo',  {type: 'Waveshaper', inputs: {mode: {value: 'sine'}}})
-  g.connections.push({srcID: 'lfoP', srcPort: 'phase', dstID: 'lfo',
-    dstPort: 'phase'})
+  g.connections.push(
+    {srcID: 'lfoHz', srcPort: 'freq', dstID: 'lfoP', dstPort: 'freq'},
+    {srcID: 'lfoP', srcPort: 'phase', dstID: 'lfo', dstPort: 'phase'})
 
   add('mix', {type: 'Mixer'})
   for (let i = 0; i < 4; i++) {
