@@ -1,5 +1,6 @@
 <script>
-import BaseCtrl from './BaseCtrl.vue'
+import BaseCtrl     from './BaseCtrl.vue'
+import {voiceColor} from './voiceColor.js'
 
 
 // Horizontal slider over an input, with the value read out on the track.  Used
@@ -11,6 +12,17 @@ export default {
 
 
   data() {return {klass: 'slider-ctrl'}},
+
+
+  computed: {
+    // Where the DSP actually is, one tick per voice (see BaseCtrl)
+    voiceTicks() {
+      return this.actualMarks.map(m => ({vo: m.vo, style: {
+        left:       `${m.at * 100}%`,
+        background: voiceColor(m.vo, m.live ? 1 : 0.55),
+      }}))
+    },
+  },
 
 
   mounted() {this.value = this.clamp(this.config.value || 0)},
@@ -52,6 +64,7 @@ export default {
 <template lang="pug">
 .sl-track
   .sl-fill(:style="{width: `${percent * 100}%`}")
+  .sl-tick(v-for="t in voiceTicks", :key="t.vo", :style="t.style")
   .sl-value {{display}}
 </template>
 
@@ -83,6 +96,14 @@ export default {
       left 0
       background #cf0f76
       opacity 0.5
+
+    // What the DSP actually used, per voice
+    .sl-tick
+      position absolute
+      top 1px
+      bottom 1px
+      width 2px
+      margin-left -1px
 
     .sl-value
       flex 1

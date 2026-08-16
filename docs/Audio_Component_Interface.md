@@ -161,6 +161,78 @@ where it is, which also makes a modulated rate behave exactly like integrating.
 A wired clock (a `phase` input) has no absolute position, only a delta, so a
 component following one accumulates its own beat count and forfeits song-lock.
 
+## Showing Every Voice
+
+A display that reads a modulated input has to say which note it is showing, or
+it silently shows the first one.  Every view that draws one does it the same
+way: one shape per sounding voice, the newest bright on top and the rest faint
+behind it, each in the hue `src/ui/voiceColor.js` gives that voice -- the Scope,
+the filter response, the shaper curves, the ADSR, a modulated knob's ring.
+
+There are two routes to the numbers, and which one a component takes depends on
+who can compute the picture.
+
+**The UI can.**  Then nothing is needed from the component: the engine already
+publishes what the DSP used, per voice, for any input a view subscribes to
+(`[current voice, ...values]`, NaN where a voice is silent -- see
+`BufferEngine._pub`).  A view mixes in `src/ui/voiceDraw.js`, lists the ports it
+draws, and gets the voices, the dedup, the pen and the redraw:
+
+```js
+mixins:     [voiceDraw],
+liveInputs: ['freq', 'res', 'gain'],
+
+computed: {curves() {return this.voiceDraws('freq', vo => this.params(vo))}},
+```
+
+`voiceDraws` hands back one entry per sounding voice with the current one LAST,
+so drawing them in order lands the newest on top, and voices whose parameters
+agree collapse into one entry -- a unison stack is one curve, not sixteen.
+
+**Only the component can.**  A curve that comes out of the DSP's own maths --
+a waveshaper's cycle, a shaper's transfer curve -- is rendered where that maths
+lives, into a `VoicePlot` (`src/engine/VoicePlot.js`), which sends one state
+message holding a curve per voice.  It re-renders a voice only when that voice's
+parameters move, and sends only when something did:
+
+```js
+this.plot = new VoicePlot(ctx.voices.length, POINTS, 2)   // 2 parameters
+
+update(config, ctx) {
+  this.plot.update(config, ctx, 'wave',
+    vo => {pars[0] = ins.pw[vo]; pars[1] = ins.smooth[vo]; return pars},
+    (curve, vo) => {for (...) curve[i] = ...})
+}
+```
+
+`SignalPlot` draws that payload; a bare buffer of samples still draws as one
+curve, so a component with nothing per-voice to say changes nothing.
+
+**A LINKED compound's face has no ports.**  It is a black box: the worker
+hoists each face element's leaf config onto it, and a `state` element hoists to
+a state config -- so a view rendered there gets that config as its component and
+finds no `inputs` on it.  The first route is therefore closed to any view that
+has to work on a library face, however simple its numbers are.
+
+That is also the route for a number the DSP derives rather than reads -- a play
+position, a phase.  Either way it is one value per voice, so `VoiceValues`
+(`src/engine/VoiceValues.js`) sends it in the same
+`[current voice, ...values]` shape the engine uses for a port, and only when
+something moved:
+
+```js
+this.shown = new VoiceValues(ctx.voices.length)
+
+update(config, ctx) {
+  this.shown.update(config, ctx, 'playhead', vo => this.heads[vo].pos)
+}
+```
+
+`src/ui/voiceValues.js` reads either payload -- `marksOf()` turns one into
+`{value, vo, live}` per sounding voice, deduped, newest last.  That is what the
+Wavetable's frame, the Sampler's play position and the Curve's progress lines
+all draw from.
+
 ## Inspector Controls
 
 The inspector lays every component's controls out the same way: one labelled row

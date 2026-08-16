@@ -15,22 +15,8 @@ export default {
     return {
       klass:    'knob-ctrl',
       kid:      knobID++,
-      modValue: undefined,
-      mod:      false,
+      mod:      false,     // a shift-drag is setting the depth
       arcAngle: 270,
-    }
-  },
-
-
-  watch: {
-    'config.mod'(mod) {this.modValue = mod},
-
-
-    modEnabled(enabled) {
-      if (enabled)
-        this.$root.engine.subscribe(this.config._index, this.onValueMsg)
-      else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
-      this.actualVoices = this.actualValue = undefined
     }
   },
 
@@ -50,31 +36,11 @@ export default {
     // and comes last, so it reads on top; the rest sit behind it in the color
     // the Scope gives them, which is how a poly patch shows all of its notes.
     valueRings() {
-      const d = this.actualVoices
-      if (!d) return []
-
-      const cur   = d[0] | 0
-      const rings = []
-
-      const ring = vo => {
-        const v = d[vo + 1]
-        if (!isFinite(v)) return
-
-        const diff = this.getScaledValue(v) - this.percent
-        const live = vo == cur
-
-        rings.push({vo, style: {
-          ...this.getRingStyle(diff, 92, this.percent),
-          stroke:      live ? undefined : voiceColor(vo, 0.6),
-          strokeWidth: live ? undefined : 8,
-        }})
-      }
-
-      for (let vo = 0; vo < d.length - 1; vo++)
-        if (vo != cur) ring(vo)
-      ring(cur)
-
-      return rings
+      return this.actualMarks.map(m => ({vo: m.vo, style: {
+        ...this.getRingStyle(m.at - this.percent, 92, this.percent),
+        stroke:      m.live ? undefined : voiceColor(m.vo, 0.6),
+        strokeWidth: m.live ? undefined : 8,
+      }}))
     },
 
 
@@ -84,7 +50,6 @@ export default {
 
 
     modRingStyle() {return this.getRingStyle(this.modValue, 84, this.percent)},
-    modEnabled()   {return !!this.modValue},
 
 
     markerStyle() {
@@ -92,9 +57,6 @@ export default {
       return {fill: color}
     },
   },
-
-
-  mounted() {this.modValue = this.config.mod},
 
 
   methods: {

@@ -1,5 +1,6 @@
 <script>
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
+import {voicePen} from './voiceColor.js'
 
 const ML    = 34        // left margin (value labels, px)
 const MR    = 14        // right margin (px)
@@ -28,7 +29,8 @@ export default {
     name:          {type: String,  default: 'curve'},
     scaleLabel:    {type: String,  default: ''},
     readonly:      {type: Boolean, default: false},
-    playhead:      {type: Number,  default: -1},   // -1 = idle, no line
+    // One `{value, vo, live}` per sounding voice (see voiceValues)
+    playheads:     {type: Array,   default: () => []},
     defaultPoints: {type: Array,
       default: () => [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]},
     // Editor prefs; the host owns them (persists per component)
@@ -49,7 +51,7 @@ export default {
     scaleLabel() {this.draw()},
     snap()       {this.draw()},
     gridDiv()    {this.draw()},
-    playhead()   {this.paint()},   // per-frame: blit cache + playhead
+    playheads()  {this.paint()},   // per-frame: blit cache + playheads
   },
 
 
@@ -348,16 +350,20 @@ export default {
       const ctx = c.getContext('2d')
       ctx.clearRect(0, 0, c.width, c.height)
       ctx.drawImage(this.scene, 0, 0)
-      if (this.playhead < 0) return
 
+      // One line per voice: each runs the curve on its own gate, so a chord is
+      // several notes at several points in it
       const r = this.rect()
-      const x = Math.round(this.xOf(this.playhead)) + 0.5
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth   = 1
-      ctx.beginPath()
-      ctx.moveTo(x, r.y)
-      ctx.lineTo(x, r.y + r.h)
-      ctx.stroke()
+
+      for (const m of this.playheads) {
+        const x = Math.round(this.xOf(m.value)) + 0.5
+
+        voicePen(ctx, m.vo, m.live)
+        ctx.beginPath()
+        ctx.moveTo(x, r.y)
+        ctx.lineTo(x, r.y + r.h)
+        ctx.stroke()
+      }
     },
 
 

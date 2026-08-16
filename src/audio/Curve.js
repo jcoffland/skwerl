@@ -1,4 +1,5 @@
 import {sampleCurve} from '../algo/CurveShape.js'
+import VoiceValues   from '../engine/VoiceValues.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import PlayHead, {playInput, runsOnce} from '../algo/PlayHead.js'
 
@@ -18,6 +19,7 @@ export default class Curve {
     this.clock     = new Float64Array(nv)   // beats, from a wired phase input
     this.phasePrev = new Float32Array(nv)   // last clock phase, per voice
     this.wasActive = new Array(nv).fill(false)
+    this.shown     = new VoiceValues(nv)    // the progress lines
     this.points    = [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]
   }
 
@@ -101,14 +103,11 @@ export default class Curve {
   }
 
 
-  // Progress line: the phase of the lowest active voice, -1 when idle
+  // Progress line: where each voice's head has got to.  Every voice runs its
+  // own (started by its own gate, at its own rate), so a poly curve draws a
+  // line per note rather than the lowest voice's (see VoiceValues).
   update(config, ctx) {
-    let pos = -1
-
-    for (let vo = 0; vo < ctx.voices.length; vo++)
-      if (ctx.voices[vo].active) {pos = this.heads[vo].pos; break}
-
-    ctx.update(config.state.playhead._index, pos)
+    this.shown.update(config, ctx, 'playhead', vo => this.heads[vo].pos)
   }
 
 

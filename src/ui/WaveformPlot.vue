@@ -9,6 +9,8 @@ import WaveFile     from '../algo/WaveFile.js'
 import registry, {parse, baseName} from '../engine/MediaRegistry.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
 import {clamp}      from '../engine/portScale.js'
+import {marksOf}    from './voiceValues.js'
+import {voicePen}   from './voiceColor.js'
 
 
 // Waveform display for whatever holds one: a Sampler's buffer, an oscilloscope
@@ -100,6 +102,7 @@ export default {
   data() {
     return {
       data:     null,
+      states:   {},        // a state marker's payload, by element name
       browsing: false,
       busy:     false,
       expanded: false,
@@ -140,7 +143,7 @@ export default {
       if (msg.index == this.config._index) this.data = msg.data
       else for (let marker of this.markers)
         if (msg.index == marker.port._index)
-          marker.port.value = msg.data
+          this.states[marker.state] = msg.data
 
       this.draw()
     },
@@ -248,11 +251,27 @@ export default {
     // --- Marker drag ------------------------------------------------------
     // 0..1 across the plot, from the marker's own range -- the inverse of what
     // draw() does, so the handle lands where it was drawn
-    markerAt(marker) {
-      const value = marker.input ? this.live(marker.input) : marker.port.value
-      const min   = marker.port.min || 0
-      const max   = marker.port.max || 1
+    fracOf(marker, value) {
+      const min = marker.port.min || 0
+      const max = marker.port.max || 1
       return (value - min) / (max - min)
+    },
+
+
+    // Where a handle sits: the current voice's value, since one thing is being
+    // dragged however many voices are reading it (see `handles`)
+    markerAt(marker) {return this.fracOf(marker, this.live(marker.input))},
+
+
+    // Every voice's mark, the newest last so it draws on top.  A state marker
+    // is a readout and the component sends one value per voice (see
+    // voiceValues), so a poly Sampler shows where every note is playing.  An
+    // input marker is a handle and stays single.
+    marksFor(marker) {
+      if (marker.input)
+        return [{value: this.live(marker.input), vo: 0, live: true}]
+
+      return marksOf(this.states[marker.state])
     },
 
 
@@ -314,10 +333,12 @@ export default {
       const val  = this.valueAt(drag.marker, frac)
 
       // Straight to the worker so the drag is heard, and into the mixin's own
-      // values so the marker follows without waiting for the 30Hz echo
+      // values so the marker follows without waiting for the 30Hz echo.  One
+      // voice's worth is the whole of it here: the drag is one value, and the
+      // echo replaces it with what every voice actually used.
       this.$root.engine.sendMsg(MsgType.VALUE, drag.marker.port._index, val)
       this.comp.inputs[port].value = val
-      this.liveVals[port] = val
+      this.liveVals[port] = Float32Array.of(0, val)
     },
 
 
@@ -357,38 +378,46 @@ export default {
       canvas.clear()
       canvas.drawGrid(7, 7)
 
-      // Markers
-      for (let marker of this.markers) {
-        ctx.beginPath()
-        ctx.strokeStyle = marker.color || '#bbbb00'
-        ctx.lineWidth   = marker.width || 1
+      // Markers.  A handle keeps the color the component gave it -- start
+      // green, end red, one of each -- while a readout takes its voice's.
+      for (let marker of this.markers)
+        for (const m of this.marksFor(marker)) {
+          const value = this.fracOf(marker, m.value)
+          if (!isFinite(value)) continue
 
-        const value = this.markerAt(marker)
-        if (marker.vertical) {
-          const x = Math.round(w * value)
-          ctx.moveTo(x, 0)
-          ctx.lineTo(x, h)
-
-        } else {
-          const y = h - Math.round(h * value)
-          ctx.moveTo(0, y)
-          ctx.lineTo(w, y)
-        }
-
-        ctx.stroke()
-
-        // Grab tab, so what can be dragged looks like it can
-        if (marker.input && marker.vertical) {
-          const x = Math.round(w * value)
           ctx.beginPath()
-          ctx.moveTo(x - TAB_W / 2, 0)
-          ctx.lineTo(x + TAB_W / 2, 0)
-          ctx.lineTo(x, TAB_H)
-          ctx.closePath()
-          ctx.fillStyle = marker.color || '#bbbb00'
-          ctx.fill()
+
+          if (marker.input) {
+            ctx.strokeStyle = marker.color || '#bbbb00'
+            ctx.lineWidth   = marker.width || 1
+
+          } else voicePen(ctx, m.vo, m.live)
+
+          if (marker.vertical) {
+            const x = Math.round(w * value)
+            ctx.moveTo(x, 0)
+            ctx.lineTo(x, h)
+
+          } else {
+            const y = h - Math.round(h * value)
+            ctx.moveTo(0, y)
+            ctx.lineTo(w, y)
+          }
+
+          ctx.stroke()
+
+          // Grab tab, so what can be dragged looks like it can
+          if (marker.input && marker.vertical) {
+            const x = Math.round(w * value)
+            ctx.beginPath()
+            ctx.moveTo(x - TAB_W / 2, 0)
+            ctx.lineTo(x + TAB_W / 2, 0)
+            ctx.lineTo(x, TAB_H)
+            ctx.closePath()
+            ctx.fillStyle = marker.color || '#bbbb00'
+            ctx.fill()
+          }
         }
-      }
 
       if (!this.data) return
 

@@ -1,6 +1,7 @@
 import WaveTable, {WaveMorph, sampleFarrow, levelFade}
   from '../algo/WaveTable.js'
-import WaveKernel from '../algo/WaveKernel.js'
+import WaveKernel  from '../algo/WaveKernel.js'
+import VoiceValues from '../engine/VoiceValues.js'
 
 // Wavetable oscillator: the signal-generation half of an oscillator, like
 // Waveshaper, but reading a stack of band-limited single-cycle frames instead
@@ -111,8 +112,10 @@ export default class Wavetable {
     this.morph    = new WaveMorph()
     this.table    = WaveTable.default()
     this.kernel   = WaveKernel.create(this.table.size)
-    this.curIndex = 0
-    this.lastSent = -1
+
+    // Where each voice is in the table, for the front panel
+    this.vIndex = new Float64Array(ctx.voices.length)
+    this.shown  = new VoiceValues(ctx.voices.length)
 
     // Swapping tables mid-note steps the waveform, so the old one is held and
     // crossfaded out.  fadePos runs 0..1 across the whole block set, not per
@@ -264,11 +267,13 @@ export default class Wavetable {
   }
 
 
+  // What the front panel emphasizes: where each voice is in the table.  It goes
+  // out as state rather than being read off the `index` port because state is
+  // the one channel a linked compound's face carries -- a library Wavetable Osc
+  // holds the face alone, with no inner component to subscribe (see
+  // VoiceValues).
   update(config, ctx) {
-    if (this.curIndex != this.lastSent) {
-      this.lastSent = this.curIndex
-      ctx.update(config.state.wave._index, this.curIndex)
-    }
+    this.shown.update(config, ctx, 'wave', vo => this.vIndex[vo])
   }
 
 
@@ -503,7 +508,6 @@ export default class Wavetable {
   process(inputs, outputs, ctx) {
     const wt   = this.table
     const mode = inputs.spread
-    let shown  = false
 
     // Table being crossfaded out, if any.  Every voice walks the same ramp,
     // so it is read from the block's start position and advanced once at the
@@ -627,11 +631,8 @@ export default class Wavetable {
 
       if (both) this.mirror(vo, n)
 
-      // Show the first active voice's index on the front panel
-      if (!shown) {
-        shown = true
-        this.curIndex = this.ibuf[_BLOCK_ - 1]
-      }
+      // Where this voice ended the block, for the front panel
+      this.vIndex[vo] = this.ibuf[_BLOCK_ - 1]
     }
 
     // One ramp for the whole block, whatever the voices did

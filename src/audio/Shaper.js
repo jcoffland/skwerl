@@ -1,5 +1,8 @@
 import ShaperFuncs   from '../algo/ShaperFuncs.js'
+import VoicePlot     from '../engine/VoicePlot.js'
 import {smooth, dbToLevel} from '../algo/util.js'
+
+const CURVE = 256    // points of the drawn transfer curve, per voice
 
 
 export default class Shaper {
@@ -17,9 +20,12 @@ export default class Shaper {
         }
     }
 
-    this.r        = Math.exp(-1 / (0.01 * ctx.rate)) // 10ms smoothing time
-    this.signal   = new Float32Array(1024)
-    this.sigBytes = new Uint8Array(this.signal.buffer)
+    this.r = Math.exp(-1 / (0.01 * ctx.rate)) // 10ms smoothing time
+
+    // The transfer curve, per voice: gain and mix are signals, so a note driven
+    // harder than the one next to it draws its own curve (see VoicePlot)
+    this.plot = new VoicePlot(ctx.voices.length, CURVE, 2)
+    this.pars = new Float32Array(2)
   }
 
 
@@ -92,20 +98,33 @@ export default class Shaper {
 
 
   update(config, ctx) {
-    if (this.lastType != this.type || this.lastGain != this.gain ||
-        this.lastMix != this.mix) {
+    const ins = this.ins
+    if (!ins) return
+
+    // One enum for the whole component, so a change to it redraws every voice
+    if (this.lastType != this.type) {
       this.lastType = this.type
-      this.lastGain = this.gain
-      this.lastMix  = this.mix
-
-      const len = this.signal.length
-      for (let i = 0; i < len; i++) {
-        const x = (4 * i / len - 2) * this.gain
-        this.signal[i] = x + (this.fn(x) - x) * this.mix
-      }
-
-      ctx.update(config.state.signal._index, this.sigBytes)
+      this.plot.reset()
     }
+
+    const pars = this.pars
+
+    this.plot.update(config, ctx, 'signal',
+      vo => {
+        pars[0] = ins.gain[vo][0]
+        pars[1] = ins.mix[vo][0]
+        return pars
+      },
+
+      (curve, vo) => {
+        const gain = dbToLevel(ins.gain[vo][0])
+        const mix  = ins.mix[vo][0]
+
+        for (let i = 0; i < CURVE; i++) {
+          const x = (4 * i / CURVE - 2) * gain
+          curve[i] = x + (this.fn(x) - x) * mix
+        }
+      })
   }
 
 
@@ -119,8 +138,9 @@ export default class Shaper {
 
   process(inputs, outputs, ctx) {
     this.setType(inputs.type)
-    this.gain = dbToLevel(inputs.gain[0][0])
-    this.mix  = inputs.mix[0][0]
+
+    // What update() draws from; see Waveshaper for why holding it is safe
+    this.ins = inputs
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue

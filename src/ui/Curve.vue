@@ -6,6 +6,8 @@ import KnobCtrl      from './KnobCtrl.vue'
 import Dialog        from '../components/Dialog.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
+import {marksOf}     from './voiceValues.js'
+import {voicePen}    from './voiceColor.js'
 
 
 // Front-panel adapter for the Curve component.  Shows a compact preview of the
@@ -29,14 +31,14 @@ export default {
   },
 
 
-  data() {return {expanded: false, playhead: -1}},   // -1 = idle, no line
+  data() {return {expanded: false, heads: null}},   // one head per voice
 
 
   watch: {
     'comp.data':  {handler() {this.draw()}, deep: true},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
-    playhead()    {this.paint()},          // per-frame: blit cache + playhead
+    heads()       {this.paint()},          // per-frame: blit cache + playheads
   },
 
 
@@ -62,6 +64,8 @@ export default {
   computed: {
     name()            {return this.comp.name || 'Curve'},
     points()          {return this.comp.data?.points ?? []},
+    // Where each sounding voice's head is, the newest last (see voiceValues)
+    playheads()       {return marksOf(this.heads)},
     timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
     timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
@@ -154,7 +158,7 @@ export default {
     },
 
 
-    onPlayhead(msg) {this.playhead = msg.data},
+    onPlayhead(msg) {this.heads = msg.data},
 
 
     // Rebuild the cached shape, then paint it plus the playhead.  Runs only
@@ -182,15 +186,19 @@ export default {
       if (!c || !this.scene) return
       const ctx = c.getContext('2d')
       ctx.drawImage(this.scene, 0, 0)
-      if (this.playhead < 0) return
 
-      const t = this.logTime ? timeWarp(this.playhead) : this.playhead
-      const x = Math.round(t * c.width) + 0.5
-      ctx.strokeStyle = '#666'
-      ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, c.height)
-      ctx.stroke()
+      // One line per voice, each at its own head: every voice runs the curve on
+      // its own gate, so a chord is several notes at several points in it
+      for (const m of this.playheads) {
+        const t = this.logTime ? timeWarp(m.value) : m.value
+        const x = Math.round(t * c.width) + 0.5
+
+        voicePen(ctx, m.vo, m.live)
+        ctx.beginPath()
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, c.height)
+        ctx.stroke()
+      }
     },
 
 
@@ -268,7 +276,7 @@ export default {
         @change="setValue('play', $event.target.value)")
         option(v-for="m in playChoices", :value="m") {{m}}
     CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
-      :scaleLabel="scaleLabel", :playhead="playhead",
+      :scaleLabel="scaleLabel", :playheads="playheads",
       :logTime="logTime", @update:logTime="v => setData('logTime', v)",
       :snap="snap", @update:snap="v => setData('snap', v)",
       :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",

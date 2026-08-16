@@ -1124,5 +1124,171 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 }
 
 
+// A curve per voice, for the displays a component computes rather than samples
+// (see VoicePlot).  Same story as the port above: the shaper plots used to draw
+// voice 0's curve and call it the patch's.
+{
+  // Velocity drives the pulse width, so the two notes shape differently
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      ph:   {type: 'PhaseGen', x: 4, y: 0},
+      ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'square'},
+        pw: {value: 0.5, mod: 0.4}}},
+      vsum: {type: 'VoiceSum', x: 12, y: 0},
+      out:  {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'ph', 'freq'),
+      con('ph', 'phase', 'ws', 'phase'),
+      con('midi', 'vel', 'ws', 'pw'),
+      con('ws', 'signal', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const cfg = e.graph.components.get('ws').config.state.wave
+  let last  = null
+  let msgs  = 0
+
+  e.ctx.update = (index, data) => {
+    if (index != cfg._index) return
+    last = new Float32Array(data.slice().buffer)
+    msgs++
+  }
+
+  e.run(2)
+  e.noteOn(60, 0.3)
+  e.noteOn(64, 0.9)
+  e.run(60)
+
+  const points = last[2] | 0
+  const stride = points + 1
+  const pool   = poolOf(e, 'ws')
+
+  // Where the square goes high is the pulse width the voice was drawn with
+  const width = vo => {
+    const base = 3 + vo * stride + 1
+    for (let i = 0; i < points; i++) if (0 < last[base + i]) return i / points
+    return -1
+  }
+
+  check('a computed display carries a curve per voice',
+    isNaN(last[0]) && last.length === 3 + pool.voices.length * stride,
+    `${points} points x ${pool.voices.length}`)
+  check('...naming the newest voice, and which are sounding',
+    (last[1] | 0) === 1 && last[3] === 1 && last[3 + stride] === 1 &&
+    last[3 + 2 * stride] === 0, `current ${last[1]}`)
+  check('...each shaped by what that voice modulated',
+    Math.abs(width(0) - 0.62) < 0.02 && Math.abs(width(1) - 0.85) < 0.02,
+    `pw ${width(0).toFixed(2)} ${width(1).toFixed(2)}`)
+
+  // The whole point of rendering per voice only when it moves
+  const was = msgs
+  e.run(120)
+  check('...and says nothing while nothing moves', msgs === was,
+    `${msgs - was} sent`)
+}
+
+
+// A display that has to work on a LINKED compound's face -- where there is no
+// inner component to subscribe a port on -- sends its per-voice values as state
+// instead.  The library Wavetable Osc is exactly that, which is why the index
+// the front panel draws goes out this way (see Wavetable.update).
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      ph:   {type: 'PhaseGen', x: 4, y: 0},
+      wt:   {type: 'Wavetable', x: 8, y: 0},
+      vsum: {type: 'VoiceSum', x: 12, y: 0},
+      out:  {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'ph', 'freq'),
+      con('ph', 'phase', 'wt', 'phase'),
+      con('midi', 'vel', 'wt', 'index'),   // each note reads its own frame
+      con('wt', 'signal', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const cfg = e.graph.components.get('wt').config.state.wave
+  let last  = null
+  let msgs  = 0
+
+  e.ctx.update = (index, data) => {
+    if (index != cfg._index) return
+    last = new Float32Array(data.slice().buffer)
+    msgs++
+  }
+
+  e.run(2)
+  e.noteOn(60, 0.25)
+  e.noteOn(64, 0.85)
+  e.run(60)
+
+  check('a wavetable reports the frame each voice is on',
+    Math.abs(last[1] - 0.25) < 0.01 && Math.abs(last[2] - 0.85) < 0.01 &&
+    isNaN(last[3]), [...last.slice(0, 4)].join())
+  check('...and which of them sounded last', (last[0] | 0) === 1,
+    `voice ${last[0] | 0}`)
+
+  // NaN never equals itself: an idle voice looked changed for ever, and this
+  // is what would have sent a message every tick for a patch sitting still
+  const was = msgs
+  e.run(150)
+  check('...only while something moves', msgs === was, `${msgs - was} sent`)
+}
+
+
+// The same channel from a component that derives its number rather than
+// reading it: every voice runs the curve on its own gate, at its own rate, so
+// the progress line used to be whichever voice happened to be lowest.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      cv:   {type: 'Curve', x: 4, y: 0, inputs: {play: {value: 'loop'},
+        timebase: {value: 'Hz'}, rate: {value: 1, mod: 0.5}}},
+      ph:   {type: 'PhaseGen', x: 4, y: 8},
+      ws:   {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'saw'}}},
+      gp:   {type: 'GainPan', x: 12, y: 0},
+      vsum: {type: 'VoiceSum', x: 16, y: 0},
+      out:  {type: 'AudioOut', x: 20, y: 0},
+    },
+    connections: [
+      con('midi', 'gate', 'cv', 'gate'),
+      con('midi', 'vel', 'cv', 'rate'),      // each note runs at its own rate
+      con('midi', 'freq', 'ph', 'freq'),
+      con('ph', 'phase', 'ws', 'phase'),
+      con('ws', 'signal', 'gp', 'audio0'),
+      con('cv', 'env', 'gp', 'gain0'),
+      con('gp', 'audio', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const cfg = e.graph.components.get('cv').config.state.playhead
+  let last  = null
+
+  e.ctx.update = (index, data) => {
+    if (index == cfg._index) last = new Float32Array(data.slice().buffer)
+  }
+
+  e.run(2)
+  e.noteOn(60, 0.3)
+  e.run(20)
+  e.noteOn(64, 0.9)
+  e.run(40)
+
+  check('a curve reports where each voice`s head is',
+    isFinite(last[1]) && isFinite(last[2]) && last[1] !== last[2] &&
+    isNaN(last[3]), [...last.slice(0, 4)].map(v => v.toFixed(3)).join())
+  check('...and which of them sounded last', (last[0] | 0) === 1,
+    `voice ${last[0] | 0}`)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nvoice domains ok')
 process.exit(failed ? 1 : 0)

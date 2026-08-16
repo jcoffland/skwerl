@@ -1,5 +1,6 @@
 <script>
-import BaseCtrl from './BaseCtrl.vue'
+import BaseCtrl     from './BaseCtrl.vue'
+import {voiceColor} from './voiceColor.js'
 
 
 // Cap extent along the travel axis, in px.  The layout and the pointer maths
@@ -49,6 +50,20 @@ export default {
       const size = `calc(${this.percent} * ${this.travel} + ${CAP / 2}px)`
       return this.vertical ? {height: size} : {width: size}
     },
+
+
+    // Where the DSP actually is, one tick per voice, riding the same travel as
+    // the cap so a tick and the cap agree at the same value
+    voiceTicks() {
+      return this.actualMarks.map(m => {
+        const pos = `calc(${m.at} * ${this.travel} + ${CAP / 2}px - 1px)`
+
+        return {vo: m.vo, style: {
+          background: voiceColor(m.vo, m.live ? 1 : 0.55),
+          ...(this.vertical ? {bottom: pos} : {left: pos}),
+        }}
+      })
+    },
   },
 
 
@@ -89,6 +104,7 @@ export default {
 .fd-body(:class="{vert: vertical}")
   .fd-slot
     .fd-fill(:style="fillStyle")
+  .fd-tick(v-for="t in voiceTicks", :key="t.vo", :style="t.style")
   .fd-cap(:style="capStyle")
   .fd-read(v-if="dragging") {{display}}
 </template>
@@ -141,6 +157,21 @@ export default {
       .fd-fill
         width 100%
         height auto
+
+    // What the DSP actually used, per voice: a thin tick across the groove,
+    // behind the cap so a modulated fader still reads as one control
+    .fd-tick
+      position absolute
+      top 25%
+      bottom 25%
+      width 2px
+
+    &.vert .fd-tick
+      top auto
+      left 25%
+      right 25%
+      width auto
+      height 2px
 
     // The cap, across the groove
     .fd-cap

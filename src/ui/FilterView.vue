@@ -1,6 +1,6 @@
 <script>
 import {butterQ}    from '../algo/SVF.js'
-import liveInputs   from './liveInputs.js'
+import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
 
 const FMIN = 20
@@ -27,7 +27,7 @@ const EQ = new Set(['ls', 'hs', 'bell'])   // the modes that run as a biquad
 // Modulate the cutoff per note and that is what the plot shows.
 export default {
   name:       'FilterView',
-  mixins:     [liveInputs],
+  mixins:     [voiceDraw],
   liveInputs: ['freq', 'res', 'gain'],   // plot what the DSP used, not the knob
 
 
@@ -39,25 +39,6 @@ export default {
   },
 
 
-  watch: {
-    'comp.inputs': {handler() {this.redraw()}, deep: true},
-    liveVals:      {handler() {this.redraw()}, deep: true},
-  },
-
-
-  mounted() {
-    this.ro = new ResizeObserver(() => this.redraw())
-    this.ro.observe(this.$refs.canvas)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.ro?.disconnect()
-    cancelAnimationFrame(this.raf)
-  },
-
-
   computed: {
     typ()  {return this.comp.inputs.type?.value ?? 'lp12'},   // enum: set value
     base() {return (TYPES[this.typ] ?? TYPES.lp12)[0]},
@@ -65,37 +46,18 @@ export default {
     Qs()   {return butterQ(this.order)},
 
 
-    // What to draw, one entry per sounding voice and the current one LAST, so
-    // it lands on top.  Voices that land on the same curve are drawn once: a
-    // unison stack or an unmodulated poly patch is one line rather than
-    // sixteen stacked, and the per-pixel evaluation below stays cheap.
-    curves() {
-      const vos = this.liveVoices('freq')
-      if (!vos.length) return [this.params(0)]  // nothing sounding: the knobs
-
-      const seen = new Map
-      for (const vo of vos) {
-        const p   = this.params(vo)
-        const key = `${p.freq.toFixed(2)}:${p.res.toFixed(4)}:` +
-          p.gain.toFixed(3)
-
-        seen.delete(key)          // a duplicate takes the later voice's place
-        seen.set(key, p)
-      }
-
-      return [...seen.values()]
-    },
+    curves() {return this.voiceDraws('freq', vo => this.params(vo))},
   },
 
 
   methods: {
-    // One voice's parameters, and the curve they make
+    // One voice's parameters, and the coefficients they make
     params(vo) {
       const freq = this.liveAt('freq', vo, 1000)
       const res  = Math.max(0.05, this.liveAt('res', vo, 1))
       const gain = this.liveAt('gain', vo, 0)
 
-      return {vo, freq, res, gain,
+      return {freq, res, gain,
         eq: EQ.has(this.base) ? this.eqCoeffs(freq, res, gain) : null}
     },
 
@@ -183,19 +145,9 @@ export default {
     dbToY(db, h)  {return (DBTOP - db) / (DBTOP - DBBOT) * h},
 
 
-    // Three ports publish independently, so a redraw per message was up to
-    // three full passes over the curves for one frame's worth of news
-    redraw() {
-      if (this.raf) return
-      this.raf = requestAnimationFrame(() => {this.raf = 0; this.draw()})
-    },
-
-
     // One voice's response.  The sounding one is filled and marks its cutoff;
-    // the rest are a thin line at a coarser step -- enough to read where a note
-    // sits, and not enough to cost anything with sixteen of them.
+    // the rest are the plain trace the mixin draws.
     curve(ctx, p, w, h, live) {
-      const step = live ? 1 : 2
       const y = x => {
         const m  = this.mag(this.xToFreq(x, w), p)
         const db = 20 * Math.log10(Math.max(1e-6, m))
@@ -222,16 +174,8 @@ export default {
         ctx.fill()
       }
 
-      ctx.beginPath()
-      for (let x = 0; x <= w; x += step) {
-        if (x) ctx.lineTo(x, y(x))
-        else ctx.moveTo(x, y(x))
-      }
-      ctx.lineTo(w, y(w))
-      ctx.strokeStyle = voiceColor(p.vo, live ? 1 : 0.45)
-      ctx.lineWidth   = live ? 1.5 : 1
-      ctx.lineJoin    = 'round'
-      ctx.stroke()
+      this.pen(ctx, p.vo, live)
+      this.trace(ctx, w, y, live)
     },
 
 

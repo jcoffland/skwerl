@@ -1,5 +1,7 @@
 <script>
 import drawWaveTable    from './WaveTableView.js'
+import voiceDraw        from './voiceDraw.js'
+import {valOf}          from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
 import mediaPreview     from '../engine/mediaPreview.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
@@ -8,14 +10,20 @@ import resolveMedia, {audition} from '../engine/MediaResolve.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
-// live index emphasized.  The shape comes from config.data (a media path, an
-// embedded table, or the built-in default) and the index from the component's
-// state message.
+// wave each voice is playing emphasized in front of it.  The shape comes from
+// config.data (a media path, an embedded table, or the built-in default) and
+// the index from the component's state message, which carries one per voice --
+// sweep it per note and every note shows where it has got to, in its own color.
+//
+// The message rather than the `index` port, even though the port publishes the
+// same thing: a library Wavetable Osc is a LINKED compound, whose face has no
+// inner component to subscribe to.  State is the only channel that reaches it.
 //
 // Browsing/loading commits one `edit`, so it is a single undo step: only
 // src/name persist, and MediaResolve fetches the samples from there.
 export default {
-  name: 'Wavetable3D',
+  name:       'Wavetable3D',
+  mixins:     [voiceDraw],
   components: {MediaGallery},
 
 
@@ -28,7 +36,7 @@ export default {
   },
 
 
-  data() {return {preview: null, index: 0, browsing: false, busy: false}},
+  data() {return {preview: null, index: null, browsing: false, busy: false}},
 
 
   // Not reactive: audition bookkeeping only
@@ -41,6 +49,17 @@ export default {
   computed: {
     data() {return this.comp.data ?? {}},
     name() {return this.data.name || 'default'},
+
+
+    // The wave each sounding voice is on, the current one last so it draws in
+    // front.  Voices on the same frame are one line, not sixteen.
+    marks() {
+      const d   = this.index
+      const set = this.comp?.inputs?.index?.value ?? 0   // nothing sounding
+      const ms  = this.voiceDraws(d, vo => ({index: valOf(d, vo) ?? set}))
+
+      return ms.map((m, i) => ({...m, live: i == ms.length - 1}))
+    },
   },
 
 
@@ -51,8 +70,6 @@ export default {
 
   mounted() {
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.ro = new ResizeObserver(() => this.draw())
-    this.ro.observe(this.$el)
     this.build()
   },
 
@@ -60,7 +77,6 @@ export default {
   unmounted() {
     this.revert()
     this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-    this.ro?.disconnect()
   },
 
 
@@ -73,7 +89,7 @@ export default {
 
     onMessage(msg) {
       this.index = msg.data
-      this.draw()
+      this.redraw()
     },
 
 
@@ -105,7 +121,7 @@ export default {
 
     draw() {
       if (this.$refs.canvas)
-        drawWaveTable(this.$refs.canvas, this.preview, {index: this.index})
+        drawWaveTable(this.$refs.canvas, this.preview, {marks: this.marks})
     },
 
 

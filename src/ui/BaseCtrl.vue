@@ -1,7 +1,8 @@
 <script>
-import Input   from '../components/Input.vue'
-import MsgType from '../engine/MsgType.js'
-import {elSpec} from '../components/uiElement.js'
+import Input     from '../components/Input.vue'
+import MsgType   from '../engine/MsgType.js'
+import {elSpec}  from '../components/uiElement.js'
+import {marksOf} from './voiceValues.js'
 import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
 
 
@@ -25,6 +26,20 @@ const BaseCtrl = {
     'config.value'(value) {
       this.value = value ?? this.spec.default ?? this.min
     },
+
+
+    'config.mod'(mod) {this.modValue = mod},
+
+
+    // Only a modulated port is worth watching: unmodulated, what the DSP used
+    // is the value the control already shows.
+    modEnabled(enabled) {
+      if (enabled)
+        this.$root.engine.subscribe(this.config._index, this.onValueMsg)
+      else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
+
+      this.actualVoices = undefined
+    },
   },
 
 
@@ -38,6 +53,16 @@ const BaseCtrl = {
     percent()   {return this.getScaledValue(this.value)},
     formatter() {return this.$fmts[this.ui.format || 'float']},
     display()   {return this.formatter.format(this.value)},
+    modEnabled(){return !!this.modValue},
+
+
+    // Where each sounding voice actually is, 0..1 along the control's travel:
+    // what a modulated control shows beyond the value it was set to.  The
+    // current voice comes last and reads brightest, as everywhere else.
+    actualMarks() {
+      return marksOf(this.actualVoices)
+        .map(m => ({...m, at: this.getScaledValue(m.value)}))
+    },
   },
 
 
@@ -45,8 +70,8 @@ const BaseCtrl = {
     return {
       klass:        '',
       value:        0,
-      actualValue:  undefined,
-      actualVoices: undefined,
+      modValue:     undefined,     // the port's modulation depth, -1..1
+      actualVoices: undefined,     // what the DSP used, per voice
       dragging:     false,
       startY:       0,
       startP:       0,
@@ -74,7 +99,8 @@ const BaseCtrl = {
 
 
   mounted() {
-    this.value = this.clamp(this.config.value || 0)
+    this.value    = this.clamp(this.config.value || 0)
+    this.modValue = this.config.mod
   },
 
 
@@ -124,17 +150,10 @@ const BaseCtrl = {
     },
 
 
-    // What the DSP used, per voice: `[current voice, ...values]`, NaN where a
-    // voice is not sounding (see BufferEngine._pub).  `actualValue` is the
-    // current voice's, which is what a single readout wants; a control that
-    // draws the whole domain reads `actualVoices` (see KnobCtrl).
+    // What the DSP used, per voice (see BufferEngine._pub and voiceValues);
+    // `actualMarks` turns it into something to draw
     onValueMsg(msg) {
-      const d = msg.data
-      if (!d?.length) return this.actualVoices = this.actualValue = undefined
-
-      const cur = d[(d[0] | 0) + 1]
-      this.actualVoices = d
-      this.actualValue  = isFinite(cur) ? cur : undefined
+      this.actualVoices = msg.data?.length ? msg.data : undefined
     },
     sendValue(value)     {this.sendMsg(this.config._index, value)},
     valueChange(...args) {this.setValue('value', ...args)},

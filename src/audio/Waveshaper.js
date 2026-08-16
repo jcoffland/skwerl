@@ -3,23 +3,25 @@
 // increment is derived from the phase signal itself, so no freq input is
 // needed.  Pair with a phase producer (PhaseGen, SyncPhase).
 
+import VoicePlot from '../engine/VoicePlot.js'
+
+
 const TAU = Math.PI * 2
-const SIGNAL_SIZE = 1024
+
+// The drawn cycle, which only has to survive a plot a couple of grid cells
+// wide -- one per voice now, so it pays for itself sixteen times over
+const SIGNAL_SIZE = 256
+
 const pWrap = p => p - Math.floor(p)
 
 export default class Waveshaper {
   constructor(ctx) {
     this.lastPhase = new Float64Array(ctx.voices.length * _CHS_) // prev phase
 
-    // Signal visualization buffer
-    this.signal   = new Float32Array(SIGNAL_SIZE)
-    this.sigBytes = new Uint8Array(this.signal.buffer)
-
-    // Cached state for change detection
-    this.lastMode    = null
-    this.lastBipolar = -1
-    this.lastPw      = -1
-    this.lastSmooth  = null
+    // The drawn cycle, per voice: pw and the two switches can be modulated, so
+    // voices need not agree on the shape (see VoicePlot)
+    this.plot = new VoicePlot(ctx.voices.length, SIGNAL_SIZE, 3)
+    this.pars = new Float32Array(3)
   }
 
 
@@ -69,24 +71,36 @@ export default class Waveshaper {
 
 
   update(config, ctx) {
-    const mode   = this.currentMode
-    const bp     = this.currentBipolar
-    const pw     = this.currentPw
-    const smooth = this.currentSmooth
+    const ins = this.ins
+    if (!ins) return
 
-    if (this.lastMode != mode || this.lastBipolar != bp || this.lastPw != pw ||
-        this.lastSmooth != smooth) {
-      this.lastMode    = mode
-      this.lastBipolar = bp
-      this.lastPw      = pw
-      this.lastSmooth  = smooth
-
-      const step = 1 / (SIGNAL_SIZE - 1)
-      for (let i = 0; i < SIGNAL_SIZE; i++)
-        this.signal[i] = this.sample(mode, i * step, bp, pw, smooth, step)
-
-      ctx.update(config.state.wave._index, this.sigBytes)
+    // One enum for the whole component, so a change to it is a change to every
+    // voice's curve
+    if (this.lastMode != ins.mode) {
+      this.lastMode = ins.mode
+      this.plot.reset()
     }
+
+    const mode = ins.mode
+    const step = 1 / (SIGNAL_SIZE - 1)
+    const pars = this.pars
+
+    this.plot.update(config, ctx, 'wave',
+      vo => {
+        pars[0] = ins.bipolar[vo]
+        pars[1] = ins.pw[vo]
+        pars[2] = ins.smooth[vo]
+        return pars
+      },
+
+      (curve, vo) => {
+        const bp = 0 < ins.bipolar[vo]
+        const pw = ins.pw[vo]
+        const sm = 0 < ins.smooth[vo]
+
+        for (let i = 0; i < SIGNAL_SIZE; i++)
+          curve[i] = this.sample(mode, i * step, bp, pw, sm, step)
+      })
   }
 
 
@@ -125,11 +139,10 @@ export default class Waveshaper {
   process(inputs, outputs, ctx) {
     const mode = inputs.mode
 
-    // Cache for update() change detection
-    this.currentMode    = mode
-    this.currentBipolar = 0 < inputs.bipolar[0]
-    this.currentPw      = inputs.pw[0]
-    this.currentSmooth  = 0 < inputs.smooth[0]
+    // What update() draws from.  The buffers are this component's own, so
+    // holding them costs nothing and they read current: the block's transfers
+    // have already refilled them by the time an update runs.
+    this.ins = inputs
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue

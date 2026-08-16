@@ -1,7 +1,18 @@
 <script>
-import Canvas  from './Canvas.js'
+import Canvas       from './Canvas.js'
+import {voicePen}   from './voiceColor.js'
+
+const HEAD = 3
 
 
+// A curve a component computed for display: a wavetable frame, a shaper's
+// transfer curve, a waveshaper's cycle.
+//
+// Two payloads arrive here.  A bare one is the curve itself and is drawn as it
+// always was.  One that starts with a NaN is per voice -- [NaN, current,
+// points] then [live, ...points] each -- and every sounding voice is drawn, the
+// newest bright on top and the rest faint behind it, the way the Scope and the
+// filter response do (see VoicePlot).
 export default {
   name: 'SignalPlot',
 
@@ -30,38 +41,66 @@ export default {
     },
 
 
-    draw() {
-      const canvas = new Canvas(this.$refs.canvas)
-      const ctx  = canvas.ctx
-      const w    = canvas.w
-      const h    = canvas.h
-      const midY = h / 2
+    // One curve, as a polyline across the width
+    trace(ctx, d, from, points) {
+      const w    = this.w
+      const midY = this.h / 2
+      const step = w / (points + 1)
 
-      canvas.clear()
-      canvas.drawGrid(7, 7)
-
-      if (!this.signal || !this.signal.length) return
-
-      // Setup Styling
       ctx.beginPath()
-      ctx.strokeStyle = this.ui.color     ?? '#00ccff'
-      ctx.lineWidth   = this.ui.lineWidth ?? 1.5
-      ctx.lineJoin    = 'round'
 
-      const step = w / (this.signal.length + 1)
+      for (let i = 0; i < points; i++) {
+        const v = Math.max(-1, Math.min(1, d[from + i]))
+        const x = i * step + 0.5
+        const y = midY - v * (midY - 1)
 
-      const conv = (val, i) => {
-        val = Math.max(-1, Math.min(1, val))
-        return [i * step + 0.5, midY - (val * (midY - 1))]
-      }
-
-      for (let i = 0; i < this.signal.length; i++) {
-        let [x, y] = conv(this.signal[i], i)
         if (i) ctx.lineTo(x, y)
         else ctx.moveTo(x, y)
       }
 
       ctx.stroke()
+    },
+
+
+    // Every sounding voice, the current one last so it lands on top
+    voices(ctx, d) {
+      const cur    = d[1] | 0
+      const points = d[2] | 0
+      const stride = points + 1
+      const voices = points ? (d.length - HEAD) / stride : 0
+
+      for (let pass = 0; pass < 2; pass++)
+        for (let vo = 0; vo < voices; vo++) {
+          const live = vo == cur
+          if (live != !!pass) continue
+
+          const base = HEAD + vo * stride
+          if (!d[base]) continue
+
+          voicePen(ctx, vo, live)
+          this.trace(ctx, d, base + 1, points)
+        }
+    },
+
+
+    draw() {
+      const canvas = new Canvas(this.$refs.canvas)
+      const ctx    = canvas.ctx
+      const d      = this.signal
+
+      this.w = canvas.w
+      this.h = canvas.h
+
+      canvas.clear()
+      canvas.drawGrid(7, 7)
+
+      if (!d || !d.length) return
+      if (isNaN(d[0])) return this.voices(ctx, d)
+
+      ctx.strokeStyle = this.ui.color     ?? '#00ccff'
+      ctx.lineWidth   = this.ui.lineWidth ?? 1.5
+      ctx.lineJoin    = 'round'
+      this.trace(ctx, d, 0, d.length)
     }
   }
 }

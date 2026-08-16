@@ -1,4 +1,5 @@
 import FastResample from '../algo/FastResample.js'
+import VoiceValues  from '../engine/VoiceValues.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 
 
@@ -32,6 +33,7 @@ export default class Sampler {
     this.recLen  = 0 // total recorded length
     this.dirty   = true
     this.voices  = this._makeVoices()
+    this.heads   = new VoiceValues(this.nVoices)
   }
 
 
@@ -41,13 +43,13 @@ export default class Sampler {
   setVoices(ctx) {
     this.nVoices = ctx.voices.length
     this.voices  = this._makeVoices()
+    this.heads   = new VoiceValues(this.nVoices)
   }
 
 
   _makeVoices() {
     return Array.from({length: this.nVoices}, () => ({
       pos:     0,
-      last:    undefined,
       head:    new PlayHead,
       grain: Array.from({length: this.maxGrains}, () => ({
         pos:    0,
@@ -319,11 +321,11 @@ export default class Sampler {
       ctx.update(config.state.waveform._index, this.vout)
     }
 
-    const voice = this.voices[0]
-    if (voice.pos != voice.last) {
-      voice.last = voice.pos
-      ctx.update(config.state.position._index, voice.pos / this.recLen)
-    }
+    // Where each voice is playing.  Every note reads its own position -- its
+    // own start, its own speed, its own place in a loop -- so the plot draws a
+    // line for each rather than voice 0's and a guess (see VoiceValues).
+    this.heads.update(config, ctx, 'position',
+      vo => this.recLen ? this.voices[vo].pos / this.recLen : NaN)
   }
 
 
