@@ -4,6 +4,7 @@ import {curve, posOf, isLinear} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
 import {fastSqrt}   from '../algo/util.js'
 import {portType}   from './portType.js'
+import {CLOCK}      from './ProfileClock.js'
 
 
 // RMS at which a voice still counts as sounding.  What AudioOut used to apply
@@ -29,6 +30,27 @@ const badRun = (buf, n) => {
 }
 
 
+// Never repeats, not even across the BufferEngines a rebuild throws away, so a
+// stale set of step ids can never be mistaken for the current one.
+let nextPlanVersion = 1
+
+
+// Fraction of the real time a block covers that the profiling clock must have
+// seen pass.  Below it the clock worker was starved and every reading taken
+// against it is short, so the whole report is dropped rather than believed.
+const CLOCK_LIVE = 0.5
+
+// Share of a block one component has to take, in a single block, to have
+// spiked.  A dropout comes from a block like that rather than from the mean.
+//
+// Counted rather than kept as a maximum: the worst single block a step ever
+// sees is whatever the OS happened to preempt it with, which lands on any step
+// at random.  A component that really spikes does it over and over -- on every
+// voice it allocates, every hop an FFT crosses -- so the count separates the
+// two and a maximum cannot.
+const SPIKE_SHARE = 0.25
+
+
 // An unrecognized scale silently maps linearly, which sounds plausible and is
 // wrong -- how `ratio` went unnoticed.  Warn once per name; this only runs when
 // a port's config changes, never per block.
@@ -46,6 +68,10 @@ export default class BufferEngine {
     this.log    = new LogScaler
     this.lin    = new LinearScaler
     this.plan   = null    // built on demand; see invalidate()
+    this.prof   = null    // per step costs, while profiling is on
+    this.planVersion = 0  // set by every compile, so a report can name its steps
+    this.blockUS = _BLOCK_ / ctx.rate * 1e6
+    this.spikeUS = this.blockUS * SPIKE_SHARE
   }
 
 
@@ -53,7 +79,7 @@ export default class BufferEngine {
   // rather than rebuilt here: one edit is often several commands (deleting a
   // component takes its connections with it), and this way they cost one
   // compile between them, on the block that needs it.
-  invalidate() {this.plan = this.back = this.order = null}
+  invalidate() {this.plan = this.back = this.order = this.prof = null}
 
 
   // Lower the graph to a flat, ordered list of steps.  Everything that follows
@@ -97,6 +123,7 @@ export default class BufferEngine {
 
     this.back  = back
     this.order = order
+    this.planVersion = nextPlanVersion++
     return this.plan = steps
   }
 
@@ -105,8 +132,97 @@ export default class BufferEngine {
   // (onDelComponent rebuilds `sinks`) can never leave a stale reference here.
   process(sinks, components, ctx) {
     const plan = this.plan ?? this.compile(sinks, components, ctx)
+    if (ctx.clock) return this._profile(plan, ctx)
+
     for (let i = 0; i < plan.length; i++) plan[i](ctx)
   }
+
+
+  // The same walk, timed.  A second loop rather than a branch in the first one:
+  // profiling is off almost always, and that path must not pay for it.
+  //
+  // One clock read per step, reused as the next step's start, so a component's
+  // cost is a single subtraction.  The clock wraps, which `| 0` handles for any
+  // difference shorter than half its range -- these are microseconds apart.
+  _profile(plan, ctx) {
+    const p     = this.prof ?? this._newProfile(plan.length)
+    const clock = ctx.clock
+    const block = p.block
+    const start = Atomics.load(clock, CLOCK)
+    let prev    = start
+
+    for (let i = 0; i < plan.length; i++) {
+      plan[i](ctx)
+      const t  = Atomics.load(clock, CLOCK)
+      block[i] = (t - prev) | 0
+      prev     = t
+    }
+
+    // Real time the clock saw pass between block starts, against which its own
+    // liveness is judged in profile().  Kept whether the block is used or not.
+    if (p.spans++) p.wall += (start - p.last) | 0
+    p.last = start
+
+    // More than a whole block of wall time means the audio thread was preempted
+    // partway through.  That time went somewhere else, so charging it to
+    // whichever component happened to be running would be a lie.
+    if (this.blockUS < ((prev - start) | 0)) return
+
+    for (let i = 0; i < plan.length; i++) {
+      p.times[i] += block[i]
+      if (this.spikeUS < block[i]) p.spikes[i]++
+    }
+
+    p.blocks++
+  }
+
+
+  _newProfile(n) {
+    return this.prof = {
+      times:  new Float32Array(n),      // summed us, divided out on report
+      spikes: new Float32Array(n),      // blocks over SPIKE_SHARE of one block
+      block:  new Float32Array(n),      // this block, held back until it counts
+      report: new Float32Array(2 * n),  // [means..., spikes...]
+      blocks: 0,   // blocks accumulated
+      spans:  0,   // blocks seen, counted or not
+      wall:   0,   // us the clock saw pass over those
+      last:   0,   // clock at the previous block start
+    }
+  }
+
+
+  // Mean microseconds per block for each step since the last call, and the
+  // fraction of those blocks it spiked in, as the bytes to send.  A fraction
+  // rather than a count so the reader needs to know nothing about how many
+  // blocks went into it.
+  //
+  // Null while there is nothing to report, and null where the clock saw far
+  // less time pass than the blocks it was timing -- its worker was starved, so
+  // every reading it gave is short.
+  profile() {
+    const p = this.prof
+    if (!p?.blocks) return null
+
+    const n     = p.times.length
+    const alive = p.spans * this.blockUS * CLOCK_LIVE <= p.wall
+
+    for (let i = 0; i < n; i++) {
+      p.report[i]     = p.times[i] / p.blocks
+      p.report[n + i] = p.spikes[i] / p.blocks
+      p.times[i]      = 0
+      p.spikes[i]     = 0
+    }
+
+    p.blocks = p.spans = p.wall = 0
+    if (!alive) return null
+
+    return p.bytes ??= new Uint8Array(p.report.buffer)
+  }
+
+
+  // Which component each slot of a report belongs to, by the path the UI knows
+  // it as.  Only ever asked for when the plan has been recompiled.
+  planIds() {return this.order?.map(comp => comp.id) ?? []}
 
 
   // One component's work with its ports already resolved.  The closure holds no

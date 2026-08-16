@@ -59,6 +59,10 @@ export default {
     title="Recordings")
     .fa.fa-microphone
 
+  button.profile(@click="$emit('action', 'toggle-profile')",
+    :class="{on: $root.profiling}", title="Profile CPU load")
+    .fa.fa-tachometer
+
   .spacer
 
   .project {{$root.project}} {{$root.modified ? '● ' : ''}}
@@ -135,6 +139,9 @@ export default {
 
       &:hover
         background #666
+
+  .profile.on:not(:disabled)
+    color #ffcc33
 
   .level-meter
     width 26px

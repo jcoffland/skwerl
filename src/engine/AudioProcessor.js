@@ -14,6 +14,11 @@ import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
   from './outputStage.js'
 
 
+// Blocks between CPU reports -- ~12Hz, which is as often as an outline color is
+// worth moving
+const CPU_BLOCKS = 32
+
+
 class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
@@ -83,9 +88,12 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.timings  = 0
     this.totalMs  = 0
     this.peakMs   = 0
+    this.cpuBlocks = 0
+    this.cpuPlan   = -1
     this.addSysIndices()
     this.postPortMessage('stats', this.statsIdx)
     this.postPortMessage('bpm',   this.bpmIdx)
+    this.postPortMessage('cpu',   this.cpuIdx)
 
     // Report the effective tempo at ~30Hz, and only when it moves, so the title
     // bar follows whatever drives it -- a BPM Out component, or the title bar.
@@ -103,6 +111,7 @@ class AudioProcessor extends AudioWorkletProcessor {
   addSysIndices() {
     this.statsIdx = this.msgIdx.add('sys:stats')
     this.bpmIdx   = this.msgIdx.add('sys:bpm')
+    this.cpuIdx   = this.msgIdx.add('sys:cpu')
   }
 
 
@@ -167,6 +176,14 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.ctx.bpmOut.fill(data)
       this.bpmSent = undefined
       return
+    // The profiling clock's shared word, or null to stop measuring.  Its worker
+    // costs real CPU (see ProfileClock), so this only arrives when the user
+    // asks for it.
+    case 'profile':
+      this.ctx.clock = data ? new Int32Array(data) : null
+      this.cpuPlan   = -1
+      return
+
     // Project output stage.  Both are per project, not per Audio Out.
     case 'output':
       this.headroom = dBToGain(data.headroom)
@@ -226,6 +243,24 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // What each component cost, while profiling is on.  The ids ride a separate
+  // message: they are strings, and they only move when the plan is recompiled.
+  reportCPU() {
+    if (++this.cpuBlocks < CPU_BLOCKS) return
+    this.cpuBlocks = 0
+
+    const engine = this.graph.bufEngine
+
+    if (this.cpuPlan != engine.planVersion) {
+      this.cpuPlan = engine.planVersion
+      this.postPortMessage('cpu-ids', engine.planIds())
+    }
+
+    const bytes = engine.profile()
+    if (bytes) this.writeQ.push(MsgType.BLOCK, this.cpuIdx, bytes, bytes.length)
+  }
+
+
   computeBlockCtx(inputs, outputs, ctx) {
     ctx.inputs  = inputs
     ctx.outputs = outputs
@@ -274,6 +309,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       this.bpmUpdater.update(this.ctx)
       this.computeStats(start, Date.now())
+      if (this.ctx.clock) this.reportCPU()
     }
 
     return true

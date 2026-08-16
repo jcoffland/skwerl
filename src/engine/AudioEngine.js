@@ -1,4 +1,5 @@
 import AudioProcessorURL from './AudioProcessor.js?worker&url'
+import ProfileClockURL   from './ProfileClockWorker.js?worker&url'
 import MsgQueue          from './MsgQueue.js'
 import MsgType           from './MsgType.js'
 import RingBuffer        from './RingBuffer.js'
@@ -7,6 +8,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
+import {GATE, RES, WORDS} from './ProfileClock.js'
 import WaveKernel from '../algo/WaveKernel.js'
 import FFT               from '../algo/FFT.js'
 
@@ -26,6 +28,8 @@ export default class AudioEngine {
     this.dumpTag      = 0
     this.midiHandler  = new MIDIHandler
     this.audioHandler = new AudioHandler
+    this.clock        = null   // profiling clock, while it is switched on
+    this.clockWorker  = null
 
     // Load component types
     for (const type of Object.keys(ComponentRegistry))
@@ -117,8 +121,36 @@ export default class AudioEngine {
   // Give the audio hardware back.  Vite replaces the root component on every
   // edit, and each one that leaves its context, worklet and 16MB ring buffer
   // behind gets closer to the renderer's limit -- a few saves take the tab down.
+  // Per component CPU measurement.  Its clock is a worker that never sleeps for
+  // long (see ProfileClock), so it costs real CPU and nothing runs until this
+  // is switched on.
+  setProfiling(on) {
+    if (on == !!this.clockWorker) return
+
+    if (!on) {
+      Atomics.store(this.clock, GATE, 1)
+      Atomics.notify(this.clock, GATE)
+      this.clockWorker.terminate()
+      this.clock = this.clockWorker = null
+      return this.post('profile', null)
+    }
+
+    const sab        = new SharedArrayBuffer(WORDS * 4)
+    this.clock       = new Int32Array(sab)
+    this.clockWorker = new Worker(ProfileClockURL, {type: 'module'})
+    this.clockWorker.postMessage(sab)
+    this.post('profile', sab)
+  }
+
+
+  // What the clock resolves to in microseconds, once it has measured itself --
+  // a few where it can sleep between updates, ~1ms where it had to spin.
+  clockRes() {return this.clock ? Atomics.load(this.clock, RES) / 1000 : 0}
+
+
   async close() {
     if (!this.initialized) return
+    this.setProfiling(false)     // before the post below stops being allowed
     this.initialized = false
 
     cancelAnimationFrame(this.aid)
@@ -227,6 +259,8 @@ export default class AudioEngine {
   onWarn(msg) {}
   onHalt(msg) {}
   onVoiceStats(rows) {}
+  onCPU(values) {}
+  onCPUIds(ids) {}
 
 
   onPortMessage(e) {
@@ -244,6 +278,17 @@ export default class AudioEngine {
     // The effective transport tempo, whatever set it
     case 'bpm':
       this.addMsgListener(data, msg => this.onBPM(msg))
+      break
+
+    // What each component cost, while profiling is on
+    case 'cpu':
+      this.addMsgListener(data, msg => this.onCPU(msg.data))
+      break
+
+    // Which component each slot of those blocks belongs to.  Sent on its own,
+    // only when the plan behind them has been rebuilt.
+    case 'cpu-ids':
+      this.onCPUIds(data)
       break
 
     case 'note':

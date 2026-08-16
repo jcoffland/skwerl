@@ -19,7 +19,19 @@ const BLOCKS = 120
 // Deliberate differences from the reference, with why.  Anything else is a
 // regression, and an EXPECTED one that has gone identical is reported too --
 // either the reason has lapsed or the reference moved.
-const EXPECTED = {}
+// Remove these once the SVF change is committed and the reference moves with
+// it -- the "UNEXPECTEDLY identical" report above is what says so.
+const svfTables = 'SVF takes tan and tanh from tables (algo/SVF.js): 8.9e-6 ' +
+  'relative on the warp at the top of the range, 3.5e-8 below 16 kHz.  ' +
+  'Worst measured over 130 mode/input combinations is -116 dB, and that ' +
+  'only with drive engaged, where the saturator amplifies it by its own gain.'
+
+const EXPECTED = {
+  basic:     svfTables,
+  modulated: svfTables,
+  poly:      svfTables,
+  disabled:  svfTables,
+}
 
 
 // Shape edits, applied mid-run.  Every one of these must invalidate the plan.

@@ -7,6 +7,9 @@ export default class FilterSVF {
   constructor(ctx) {
     this.svf = new Array(ctx.voices.length)
     for (let vo = 0; vo < ctx.voices.length; vo++) this.svf[vo] = new SVF
+    // Refilled each block rather than rebuilt: allocating here runs on the
+    // audio thread, and this is the only thing process() would allocate
+    this.constIn = {freq: false, res: false, drive: false, gain: false}
   }
 
 
@@ -93,10 +96,19 @@ export default class FilterSVF {
   process(inputs, outputs, ctx) {
     const [base, order] = this.parseType(inputs.type)
 
+    // Which coefficient terms hold for the whole block.  Reported per port
+    // rather than as one flag, because each term follows its own parameter --
+    // see SVF.process
+    const constIn = this.constIn
+    constIn.freq  = inputs.freq.constant
+    constIn.res   = inputs.res.constant
+    constIn.drive = inputs.drive.constant
+    constIn.gain  = inputs.gain.constant
+
     for (let vo = 0; vo < ctx.voices.length; vo++)
       if (ctx.voices[vo].active)
         this.svf[vo].process(inputs.audio[vo], outputs.audio[vo], base, order,
           inputs.freq[vo], inputs.res[vo], inputs.drive[vo], inputs.gain[vo],
-          ctx.rate)
+          ctx.rate, constIn)
   }
 }

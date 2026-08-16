@@ -32,6 +32,7 @@ import {MIN_BPM, MAX_BPM} from './engine/MusicalTime.js'
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
 import {computed}       from 'vue'
+import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
 
 
 const deepRaw = o => {
@@ -55,6 +56,7 @@ const removeExt = path => path.substring(0, path.lastIndexOf('.'))
 const projectName = path => baseName(path).replace(/\.skwerl$/i, '')
 
 const DEFAULT_BPM = 120
+
 
 // The autosaved session, hidden from the project listing by its leading dot
 const SESSION  = '.session'
@@ -115,6 +117,11 @@ export default {
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
       voiceStats:     null,  // per-component width and memory, by leaf path
+      profiling:      false, // measuring per-component CPU; costs a worker
+      cpu:            {},    // component path -> packed load level, while it is
+      cpuLoad:        null,  // ...and the same measurement unrounded, by path
+      clockRes:       0,     // us the profiling clock turned out to resolve to
+      blockUS:        0,     // the block every measurement is a share of
 
       settings: {
         author:  '',
@@ -170,6 +177,13 @@ export default {
   // (not a prop) because they're deep under GraphPane/Grid/GridComponent.  A
   // computed ref stays reactive; Vue auto-unwraps it on inject.
   provide() {return {uiEdit: computed(() => this.uiEdit)}},
+
+
+  watch: {
+    // Nothing is measured while the transport is not running, so the last
+    // readings must not sit there looking live.
+    playing(on) {if (!on) this.clearCPU()},
+  },
 
 
   mounted() {
@@ -229,6 +243,11 @@ export default {
       }
       // What each component runs and holds; the inspector reads it off the root
       this.engine.onVoiceStats = rows => this.voiceStats = rows
+      // Per component CPU, while the toolbar toggle is on
+      this.engine.onCPUIds  = ids => this._cpuIds = ids
+      this.engine.onCPU     = values => this.onCPU(values)
+      this._cpuIds = []
+      this.blockUS = _BLOCK_ / this.engine.ctx.sampleRate * 1e6
 
       // Records whenever the engine runs.  Anything a crash left half-written
       // is closed out first, so its clip still shows up in the dialog.
@@ -778,6 +797,71 @@ export default {
     },
 
 
+    toggleProfile() {
+      this.profiling = !this.profiling
+      this.engine.setProfiling(this.profiling)
+
+      if (this.profiling) return
+      this.clearCPU()
+      this.clockRes = 0   // a property of the clock, so it outlives a pause
+    },
+
+
+    clearCPU() {
+      this.cpu     = {}
+      this.cpuLoad = null
+    },
+
+
+    // Cost per component over the last report, as mean microseconds per block
+    // followed by the number of blocks each one spiked in.  The engine measures
+    // the leaves it actually runs, so each one is charged to every path that
+    // contains it -- that is what makes a compound show what its contents cost,
+    // and the same map work inside one.
+    onCPU(values) {
+      const n    = values.length / 2
+      const load = {}
+
+      // The worker measures itself before it starts publishing, so this is only
+      // known once something has been reported
+      if (!this.clockRes) this.clockRes = this.engine.clockRes()
+
+      for (let i = 0; i < n; i++) {
+        let at = this._cpuIds[i]
+        if (at == undefined) continue
+
+        while (true) {
+          // Cost adds up the chain; a spike rate does not -- a compound spikes
+          // as often as its worst leaf does, not as often as all of them put
+          // together.
+          const e = load[at] ??= {us: 0, spikes: 0}
+          e.us += values[i]
+          if (e.spikes < values[n + i]) e.spikes = values[n + i]
+
+          const cut = at.lastIndexOf('/')
+          if (cut < 0) break
+          at = at.substring(0, cut)
+        }
+      }
+
+      // Written key by key and only where the level moved, so the quantized
+      // ramp keeps all but the busiest components from repainting at all.
+      for (const id in load) {
+        const e = load[id]
+        const v = cpuPack(e.us / this.blockUS, SPIKE_RATE <= e.spikes)
+
+        if (this.cpu[id] != v) this.cpu[id] = v
+      }
+
+      for (const id in this.cpu)
+        if (!(id in load)) delete this.cpu[id]
+
+      // Unrounded, for the inspector: the ring only needs a color, but a
+      // reading someone is looking at should be the number that was measured.
+      this.cpuLoad = load
+    },
+
+
     // Play, or pause without giving up what the graph has built up.  A
     // recording spans the whole play..stop session: a pause holds the take
     // open, so the clip resumes where it stopped with none of the pause in it.
@@ -1227,6 +1311,7 @@ export default {
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
       case 'open-recordings': return this.openRecordings()
+      case 'toggle-profile': return this.toggleProfile()
       case 'export-space':  return this.exportSpace()
       case 'import-space':  return this.importSpace()
       case 'undo':          return this.undo()

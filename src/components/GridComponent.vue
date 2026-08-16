@@ -10,6 +10,7 @@ import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
+import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 
 
 export default {
@@ -100,8 +101,33 @@ export default {
         style.position = 'absolute'
       }
 
+      // What this component costs the audio thread, while that is being
+      // measured.  Outside the wrapper, which keeps its own selection ring.
+      if (this.cpu) {
+        const color = cpuColor(this.cpu)
+        style.boxShadow = `0 0 0 2px ${color}, 0 0 7px ${color}`
+      }
+
       return style
     },
+
+
+    // Zero, and so no ring at all, for everything under the ramp's floor: the
+    // point is to find the few components that cost something.
+    //
+    // The engine reports leaves by their full path; the grid names them
+    // relative to whatever compound is open, so the prefix goes back on.
+    cpu() {
+      if (!this.id) return 0
+
+      const base = this.$root.activePath?.() ?? ''
+      return this.$root.cpu?.[base ? `${base}/${this.id}` : this.id] ?? 0
+    },
+
+
+    // Took a quarter of a block or more in one block.  A dropout comes from a
+    // block like that, so it reads differently from steadily expensive.
+    spiking() {return !!(this.cpu & SPIKE)},
 
 
     uiStyle() {
@@ -190,7 +216,7 @@ export default {
 
 
 <template lang="pug">
-.grid-component(:style="style", :class="{selected: isSelected}",
+.grid-component(:style="style", :class="{selected: isSelected, spiking}",
   @contextmenu.prevent="noMenu || onContextMenu($event)")
   PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
     @select="onMenu")
@@ -216,6 +242,7 @@ export default {
   display flex
   padding 1.5px
   min-height 0
+  border-radius 5px   // shapes the CPU ring, which is an inline box-shadow
 
   .component-wrapper
     display flex
@@ -296,4 +323,18 @@ export default {
   &.selected .component-wrapper
     z-index 50
     box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
+
+  // A component that took a quarter of a block in one block.  An outline rather
+  // than the ring itself, which is inline and carries the mean.
+  &.spiking
+    outline 2px solid transparent
+    animation cpu-spike 0.5s ease-out infinite
+
+@keyframes cpu-spike
+  0%
+    outline-color rgba(#fff, 0.8)
+    outline-offset 0
+  100%
+    outline-color rgba(#fff, 0)
+    outline-offset 6px
 </style>

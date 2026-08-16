@@ -3,6 +3,7 @@ import Input        from './Input.vue'
 import FaceEditor   from './FaceEditor.vue'
 import LibraryTree  from './LibraryTree.vue'
 import CompControls from './CompControls.vue'
+import {SPIKE_RATE} from '../ui/cpuColor.js'
 
 
 // Left panel, in two tabs: the component libraries, and the inspector -- info
@@ -34,7 +35,7 @@ export default {
     selected() {
       return this.selectedIds
         .map(id => ({id, comp: this.graph.components?.[id],
-          cost: this.cost([id])}))
+          cost: this.cost([id]), cpu: this.cpuFor([id])}))
         .filter(x => x.comp)
     },
 
@@ -44,6 +45,12 @@ export default {
     total() {
       return this.selected.length < 2
         ? null : this.cost(this.selected.map(s => s.id))
+    },
+
+
+    totalCPU() {
+      return this.selected.length < 2
+        ? null : this.cpuFor(this.selected.map(s => s.id))
     },
 
 
@@ -110,6 +117,51 @@ export default {
     },
 
 
+    // What the engine measured for these, while it is measuring.  A compound's
+    // leaves are already charged to the compound upstream, so a path is looked
+    // up rather than scanned for -- and a selection is siblings at one level,
+    // none of which contains another, so their costs simply add.
+    cpuFor(ids) {
+      const load = this.$root.cpuLoad
+      if (!load) return null
+
+      let us = 0
+      let spikes = 0
+      let found  = false
+
+      for (const id of ids) {
+        const e = load[[this.compoundPath, id].filter(Boolean).join('/')]
+        if (!e) continue
+
+        found = true
+        us   += e.us
+        // A rate, not a count: several components spike as often as the worst
+        // of them does, not as often as all of them put together.
+        if (spikes < e.spikes) spikes = e.spikes
+      }
+
+      return found ? {us, spikes} : null
+    },
+
+
+    // Share of one audio block, which is what predicts a dropout -- not share
+    // of the engine's total, which moves whenever anything else in the patch
+    // does.  The microseconds are there because a share alone cannot be
+    // compared against a reading taken at another buffer size.
+    cpuText(c) {
+      const pct = 100 * c.us / this.$root.blockUS
+      return `${pct < 10 ? pct.toFixed(1) : pct.toFixed(0)}% ` +
+        `(${c.us.toFixed(0)}µs)`
+    },
+
+
+    // Always rendered, so the row cannot change shape as a component starts and
+    // stops spiking.  Highlighted only once it is enough of them to mean
+    // something -- the same rate the ring flashes at.
+    spikeText(c) {return `${(100 * c.spikes).toFixed(0)}% spikes`},
+    spiking(c)   {return SPIKE_RATE <= c.spikes},
+
+
     voiceText(c) {
       const n = c.poly * c.stack
       return 1 < c.stack ? `${n} (${c.poly} x ${c.stack} stacked)` : `${n}`
@@ -173,12 +225,20 @@ export default {
         .sp-row(v-if="s.cost")
           span.sp-label Memory
           span.sp-value {{byteText(s.cost.bytes)}}
+        .sp-row(v-if="s.cpu")
+          span.sp-label CPU
+          span.sp-value {{cpuText(s.cpu)}}
+          span.sp-spike(:class="{on: spiking(s.cpu)}") {{spikeText(s.cpu)}}
         CompControls(:id="s.id", :comp="s.comp")
 
-      .sp-item(v-if="total")
-        .sp-row
+      .sp-item(v-if="total || totalCPU")
+        .sp-row(v-if="total")
           span.sp-label Selection
           span.sp-value {{byteText(total.bytes)}}
+        .sp-row(v-if="totalCPU")
+          span.sp-label CPU
+          span.sp-value {{cpuText(totalCPU)}}
+          span.sp-spike(:class="{on: spiking(totalCPU)}") {{spikeText(totalCPU)}}
 
     FaceEditor(v-if="compound", :compound="compound",
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
@@ -248,6 +308,14 @@ export default {
         .sp-value
           font-size 10pt
           color #ddd
+
+        .sp-spike
+          margin-left auto
+          font-size 8pt
+          color #666
+
+          &.on
+            color #ffcc33
 
         .sp-name
           flex 1
