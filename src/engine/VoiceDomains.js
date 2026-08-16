@@ -76,7 +76,10 @@ function deepest(sets) {
 
 // Assigns comp.pool and comp.measure for every component, and returns the pools
 // and derived sets that need a tick each block, in that order.
-export function analyze(components, connections, resolve, ctx) {
+// `keep` is the previous run's pools, so they can be carried over.  A pool
+// holds the notes, and analysis runs on EVERY shape change -- rebuilding one
+// because a connection moved somewhere else silences everything being held.
+export function analyze(components, connections, resolve, ctx, keep = null) {
   for (const comp of components.values()) {
     comp.pool      = ctx.mono
     comp.stackOver = false
@@ -88,24 +91,27 @@ export function analyze(components, connections, resolve, ctx) {
   const sources    = [...components.values()].filter(c => c.config.polySource)
 
   const pools = new Map()
-  for (const src of sources) pools.set(src.id, sourcePool(src, ctx))
+  for (const src of sources) pools.set(src.id, sourcePool(src, ctx, keep?.pools))
 
   // A voice-divergent component takes the width of what it feeds, which is only
   // knowable once everything else has one.  Repeated to a fixed point, since
   // widening one can bring a width within reach of another (random -> LFO ->
   // random -> poly).  It terminates because a pull only ever grows.
   const pull  = new Map()
-  const cache = new Map()
-  let result  = assign(components, inp, order, pools, pull, cache, ctx)
+  const cache = new Map()   // stacked pools, carried over the same way
+  let result  = assign(components, inp, order, pools, pull, cache, ctx, keep)
 
   for (let round = 0; round <= components.size; round++) {
     if (!repull(components, out, pull, result.after, ctx)) break
-    result = assign(components, inp, order, pools, pull, cache, ctx)
+    result = assign(components, inp, order, pools, pull, cache, ctx, keep)
   }
 
   measurePoints(components, inp)
 
-  return {pools: [...pools.values()], sets: result.sets}
+  // Written fresh each run so a removed component's pool is not kept alive;
+  // anything still reachable was copied across on the way through.
+  return {pools: [...pools.values()], sets: result.sets,
+    keep: {pools, stacks: cache}}
 }
 
 
@@ -156,9 +162,15 @@ function inputOrder(components, inp) {
 
 // A note source's own pool.  Twice its polyphony in slots, so a released voice
 // can ring while a new one starts.
-function sourcePool(comp, ctx) {
+function sourcePool(comp, ctx, prev) {
   const n = Math.max(1, Math.round(
     comp.config.inputs.voices?.value ?? ctx.nVoices))
+
+  // The same source at the same polyphony keeps its pool, and with it every
+  // note it is holding.  A different component under that id, or a polyphony
+  // change, is a real resize and does start over.
+  const had = prev?.get(comp.id)
+  if (had && had.source === comp && had.nVoices == n) return had
 
   const pool = new VoicePool(ctx, {size: n * 2, limit: n, keep: true})
   pool.source = comp
@@ -192,7 +204,7 @@ function feeds(comp, ports, after, ctx) {
 // Give every component the set of voices it runs.  `after` is what its
 // CONSUMERS see, which differs only at a collapse: the collapse reads the wide
 // side and hands on the narrow one.
-function assign(components, inp, order, pools, pull, cache, ctx) {
+function assign(components, inp, order, pools, pull, cache, ctx, prev) {
   const after   = new Map()
   const sets    = []
   const derived = new Map()
@@ -246,7 +258,10 @@ function assign(components, inp, order, pools, pull, cache, ctx) {
     const one  = ins.length ? deepest(ins) : ctx.mono
     const base = one ?? ins[0]      // the widest, for a stack or a collapse
 
-    if (cfg.voiceStack) {take(comp, stack(comp, base, cache, ctx)); continue}
+    if (cfg.voiceStack) {
+      take(comp, stack(comp, base, cache, prev, ctx))
+      continue
+    }
 
     // A collapse reads the wide side and hands on the narrow one: `all` goes to
     // one voice, `stack` to the level above.
@@ -287,7 +302,7 @@ function assign(components, inp, order, pools, pull, cache, ctx) {
 }
 
 
-function stack(comp, base, cache, ctx) {
+function stack(comp, base, cache, prev, ctx) {
   const n = Math.max(1, Math.round(comp.config.inputs.stack?.value ?? 1))
   if (n < 2) return base
 
@@ -298,8 +313,14 @@ function stack(comp, base, cache, ctx) {
     return base
   }
 
-  const had = cache.get(comp.id)
-  if (had?.parent === base && had.stack == n) return had
+  // Its voices are proxies onto the parent's, so it survives exactly as long
+  // as the parent object does -- which the `parent === base` test is already
+  // checking.  `cache` is this run, `keep` the last one.
+  const had = cache.get(comp.id) ?? prev?.stacks?.get(comp.id)
+  if (had?.parent === base && had.stack == n) {
+    cache.set(comp.id, had)
+    return had
+  }
 
   const pool = stackPool(ctx, base, n)
   cache.set(comp.id, pool)

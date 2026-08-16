@@ -149,11 +149,13 @@ class AudioGraph extends ComponentGraph {
 
 
   analyzeDomains() {
-    const {pools, sets} = VoiceDomains.analyze(
-      this.components, this.graph.connections, this.compounds, this.ctx)
+    const {pools, sets, keep} = VoiceDomains.analyze(
+      this.components, this.graph.connections, this.compounds, this.ctx,
+      this._domains)
 
-    this.pools = pools
-    this.sets  = sets
+    this._domains = keep
+    this.pools    = pools
+    this.sets     = sets
 
     // Reported once, on the edit that causes it: analysis runs on every shape
     // change, and a patch left this way must not warn on each of them.

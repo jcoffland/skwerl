@@ -20,13 +20,13 @@ const BLOCKS = 120
 // regression, and an EXPECTED one that has gone identical is reported too --
 // either the reason has lapsed or the reference moved.
 const EXPECTED = {
-  unison: 'the wavetable level crossfade is remapped. The lower half of each ' +
-    'octave now reads one band-limited level instead of blending toward the ' +
-    'darker next one -- alias free either way, since the pyramid carries only ' +
-    'half of each level\'s Nyquist -- so notes there are brighter and only the ' +
-    'upper half pays for two reads. About -30 dB against the peak; revert ' +
-    'levelFade() in algo/WaveTable.js and this graph matches to 9.5e-7, the ' +
-    'f32 output floor.',
+  poly: 'a shape edit no longer kills the notes being held.  Analysis runs on '
+    + 'every shape change and built a new VoicePool each time, and a pool IS '
+    + 'the note state -- so any edit anywhere silenced every voice, which is '
+    + 'what the del-con at 60 and add-con at 70 do here.  Pools are now carried '
+    + 'over when the source and its polyphony are unchanged (VoiceDomains '
+    + 'sourcePool).  HEAD drops to a release tail after block 70 and decays; '
+    + 'this sustains.',
 }
 
 
