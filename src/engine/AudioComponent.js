@@ -261,7 +261,10 @@ class AudioComponent {
       break
 
     case MsgType.SUB:
-      const cb = ctx => ctx.update(cfg._index, cfg._actual)
+      // Nothing until a transfer has filled the per-voice buffer.  The
+      // alternative is sending a bare `undefined`, which arrives as a NaN the
+      // UI would then have to tell apart from a port with no sounding voice.
+      const cb = ctx => {if (cfg._actual) ctx.update(cfg._index, cfg._actual)}
       this.updaters.set(`in:${port}`, new Updater(cb))
       cfg._subscribed = true
       break

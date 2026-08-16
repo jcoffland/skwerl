@@ -43,17 +43,18 @@ const BaseCtrl = {
 
   data() {
     return {
-      klass:       '',
-      value:       0,
-      actualValue: undefined,
-      dragging:    false,
-      startY:      0,
-      startP:      0,
-      sensitivity: 200,
-      lastClick:   0,
-      edit:        false,
-      editValue:   '',
-      learning:    false,               // armed for MIDI-learn
+      klass:        '',
+      value:        0,
+      actualValue:  undefined,
+      actualVoices: undefined,
+      dragging:     false,
+      startY:       0,
+      startP:       0,
+      sensitivity:  200,
+      lastClick:    0,
+      edit:         false,
+      editValue:    '',
+      learning:     false,              // armed for MIDI-learn
     }
   },
 
@@ -123,7 +124,18 @@ const BaseCtrl = {
     },
 
 
-    onValueMsg(msg)      {this.actualValue = msg.data},
+    // What the DSP used, per voice: `[current voice, ...values]`, NaN where a
+    // voice is not sounding (see BufferEngine._pub).  `actualValue` is the
+    // current voice's, which is what a single readout wants; a control that
+    // draws the whole domain reads `actualVoices` (see KnobCtrl).
+    onValueMsg(msg) {
+      const d = msg.data
+      if (!d?.length) return this.actualVoices = this.actualValue = undefined
+
+      const cur = d[(d[0] | 0) + 1]
+      this.actualVoices = d
+      this.actualValue  = isFinite(cur) ? cur : undefined
+    },
     sendValue(value)     {this.sendMsg(this.config._index, value)},
     valueChange(...args) {this.setValue('value', ...args)},
 

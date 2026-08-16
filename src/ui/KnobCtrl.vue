@@ -1,5 +1,6 @@
 <script>
-import BaseCtrl from './BaseCtrl.vue'
+import BaseCtrl     from './BaseCtrl.vue'
+import {voiceColor} from './voiceColor.js'
 
 
 let knobID = 0
@@ -29,7 +30,7 @@ export default {
       if (enabled)
         this.$root.engine.subscribe(this.config._index, this.onValueMsg)
       else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
-      this.actualValue = undefined
+      this.actualVoices = this.actualValue = undefined
     }
   },
 
@@ -44,9 +45,36 @@ export default {
     setRingStyle()   {return this.getRingStyle(this.percent, 92)},
 
 
-    valueRingStyle() {
-      const diff = this.getScaledValue(this.actualValue) - this.percent
-      return this.getRingStyle(diff, 92, this.percent)
+    // One ring per sounding voice, drawn from where the knob is set to where
+    // that voice's modulation took it.  The current voice keeps the white ring
+    // and comes last, so it reads on top; the rest sit behind it in the color
+    // the Scope gives them, which is how a poly patch shows all of its notes.
+    valueRings() {
+      const d = this.actualVoices
+      if (!d) return []
+
+      const cur   = d[0] | 0
+      const rings = []
+
+      const ring = vo => {
+        const v = d[vo + 1]
+        if (!isFinite(v)) return
+
+        const diff = this.getScaledValue(v) - this.percent
+        const live = vo == cur
+
+        rings.push({vo, style: {
+          ...this.getRingStyle(diff, 92, this.percent),
+          stroke:      live ? undefined : voiceColor(vo, 0.6),
+          strokeWidth: live ? undefined : 8,
+        }})
+      }
+
+      for (let vo = 0; vo < d.length - 1; vo++)
+        if (vo != cur) ring(vo)
+      ring(cur)
+
+      return rings
     },
 
 
@@ -170,8 +198,8 @@ svg.knob-svg(viewBox="-100 -100 200 200", width="100%", height="100%")
       points="0,84 -15,60, 15,60", :style="markerStyle")
 
   circle.set-ring(r="92", :style="setRingStyle")
-  circle.value-ring(r="92", :style="valueRingStyle",
-    v-if="actualValue != undefined")
+  circle.value-ring(v-for="r in valueRings", :key="r.vo", r="92",
+    :style="r.style")
 
   g.modulation(v-if="this.modValue ?? 0")
     g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")

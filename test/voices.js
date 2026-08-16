@@ -6,6 +6,7 @@
 // keyboard must not reach a patch that never asked for it, a collapse must
 // actually narrow what follows it, and two note sources must keep their voices
 // to themselves however their audio meets.
+import {join} from 'path'
 import {installGlobals, Engine, WORK, summarize} from './harness.js'
 import {basic, poly} from './graphs.js'
 
@@ -1049,6 +1050,77 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const spread = total / 40
   check('random walks spread across voices rather than drifting together',
     0.9 < spread, `${spread.toFixed(3)} of 2.0`)
+}
+
+
+// What a port the UI is watching publishes.  Voice 0 used to be the whole of
+// it, which is why the filter response and a modulated knob could only ever
+// show one note however many were sounding.  Now it is one value per voice,
+// with the newest named in the header (see BufferEngine._pub).
+{
+  const {default: MsgType} = await import(join(WORK, 'engine/MsgType.js'))
+
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      ph:   {type: 'PhaseGen', x: 4, y: 0},
+      ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+      flt:  {type: 'FilterSVF', x: 12, y: 0},
+      // Without one nothing ever stops sounding, so no voice would go idle
+      env:  {type: 'ADSREnvelope', x: 16, y: 0,
+        inputs: {attack: {value: 0.001}, release: {value: 0.05}}},
+      vsum: {type: 'VoiceSum', x: 20, y: 0},
+      out:  {type: 'AudioOut', x: 24, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'ph', 'freq'),
+      con('midi', 'freq', 'flt', 'freq'),  // a cutoff per voice, its own pitch
+      con('ph', 'phase', 'ws', 'phase'),
+      con('ws', 'signal', 'flt', 'audio'),
+      con('flt', 'audio', 'env', 'audio'),
+      con('midi', 'gate', 'env', 'gate'),
+      con('env', 'audio', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const cfg = e.graph.components.get('flt').config.inputs.freq
+  let last  = null
+
+  // The buffer is reused block to block, so what is captured has to be a copy
+  e.ctx.update = (index, data) => {
+    if (index == cfg._index) last = new Float32Array(data.slice().buffer)
+  }
+
+  e.msgIdx.get(cfg._index)({type: MsgType.SUB})
+
+  e.run(2)
+  e.noteOn(60)
+  e.noteOn(64)
+  e.run(60)                       // long enough for the ~15Hz update to fire
+
+  const pool = poolOf(e, 'flt')
+  const cur  = pool.voices.findIndex(v => v.note[0] == 64)
+  const on   = last ? [...last.slice(1)].filter(isFinite).length : 0
+
+  check('a subscribed port publishes one value per voice',
+    last?.length === pool.voices.length + 1, `${last?.length} entries`)
+  check('...one per sounding voice, and NaN for the rest', on === 2,
+    `${on} of ${pool.voices.length}`)
+  check('...carrying what each voice actually filters at',
+    Math.abs(last[1] - 261.6) < 1 && Math.abs(last[2] - 329.6) < 1,
+    `${last[1].toFixed(1)} ${last[2].toFixed(1)} Hz`)
+  check('...and names the newest voice', (last[0] | 0) === cur,
+    `${last[0] | 0} vs ${cur}`)
+
+  e.noteOff(60)
+  e.noteOff(64)
+  e.run(90)                       // past release and grace
+
+  // Voice 0 is the pool's `keep` voice and never goes idle, which is what
+  // leaves a view something to draw when nothing is playing
+  check('...and a voice that has stopped drops out of it',
+    isFinite(last[1]) && !isFinite(last[2]), [...last.slice(1)].join())
 }
 
 

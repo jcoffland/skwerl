@@ -143,6 +143,7 @@ export default class BufferEngine {
       ctx.voices    = pool.voices
       // `current`, not `lastVoice`: a stacked pool has no allocation of its own
       // and follows its parent's (see VoicePool.current)
+      this.current  = pool.current   // the voice a subscribed port names
       ctx.lastVoice = pool.current
       ctx.nVoices   = pool.nVoices
       ctx.stack     = pool.stack   // 1 unless a Voice Stack widened this domain
@@ -320,6 +321,29 @@ export default class BufferEngine {
   }
 
 
+  // What the DSP actually used, for a port the UI is watching: [current voice,
+  // ...one value per voice], NaN where a voice is not sounding.  Per voice and
+  // self-describing, so a view can draw every voice and say which one is the
+  // newest -- the same deal the Scope's payload offers (see liveInputs).
+  //
+  // The buffer is held on the config, so publishing allocates nothing per
+  // block, and `_actual` is the byte view of it because that is what ctx.update
+  // sends as a block.  A voice keeps its previous value between the header and
+  // the fill below, which is what lets the signal case smooth per voice.
+  _pub(cfg) {
+    const n = this.voices.length
+    let buf = cfg._pubBuf
+
+    if (!buf || buf.length != n + 1) {
+      buf = cfg._pubBuf = new Float32Array(n + 1).fill(NaN)
+      cfg._actual = new Uint8Array(buf.buffer)
+    }
+
+    buf[0] = this.current
+    return buf
+  }
+
+
   _fill(buf, cfg) {
     const val = portVal(cfg)
 
@@ -336,7 +360,11 @@ export default class BufferEngine {
         else buf[vo] = val
       }
 
-    if (cfg._subscribed) cfg._actual = val
+    if (cfg._subscribed) {
+      const pub = this._pub(cfg)
+      for (let vo = 0; vo < this.voices.length; vo++)
+        pub[vo + 1] = this.voices[vo].active ? val : NaN
+    }
   }
 
 
@@ -609,11 +637,17 @@ export default class BufferEngine {
     }
 
     if (cfg._subscribed) {
-      let s = dst[0][0]
+      const pub = this._pub(cfg)
 
-      // 1-pole low-pass at ~10Hz
-      if (cfg._actual != undefined) s = cfg._actual + 0.15 * (s - cfg._actual)
-      cfg._actual = s
+      for (let vo = 0; vo < this.voices.length; vo++) {
+        if (!this.voices[vo].active) {pub[vo + 1] = NaN; continue}
+
+        // 1-pole low-pass at ~10Hz, per voice.  A voice that has just started
+        // takes the value outright rather than sliding up from a NaN.
+        const was = pub[vo + 1]
+        const s   = dst[vo][0]
+        pub[vo + 1] = isFinite(was) ? was + 0.15 * (s - was) : s
+      }
     }
   }
 
@@ -634,6 +668,10 @@ export default class BufferEngine {
       dst[vo] = scale(x)
     }
 
-    if (cfg._subscribed) cfg._actual = dst[0]
+    if (cfg._subscribed) {
+      const pub = this._pub(cfg)
+      for (let vo = 0; vo < this.voices.length; vo++)
+        pub[vo + 1] = this.voices[vo].active ? dst[vo] : NaN
+    }
   }
 }

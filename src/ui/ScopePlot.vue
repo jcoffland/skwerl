@@ -1,5 +1,6 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas       from './Canvas.js'
+import {voiceHue}   from './voiceColor.js'
 
 
 // Live trace of a control signal (see SignalScope).  The component sweeps its
@@ -12,7 +13,6 @@ import Canvas from './Canvas.js'
 // The payload is self-describing (`[current voice, cycles, points, cursor]`
 // then, per voice, `[live, ...points]`), so nothing here comes from the config.
 
-const HUE  = vo => (190 + vo * 40) % 360
 const HEAD = 4
 
 // Below this the readout and the cycle divisions are noise, not information
@@ -155,7 +155,7 @@ export default {
 
           const base = HEAD + vo * stride
           if (!d[base]) continue
-          this.voice(ctx, base + 1, points, cursor, HUE(vo), live)
+          this.voice(ctx, base + 1, points, cursor, voiceHue(vo), live)
         }
 
       // Readout of the value the trace ends on
@@ -165,7 +165,7 @@ export default {
       const at = d[base + 1 + cursor]
       if (!isFinite(at)) return
 
-      ctx.fillStyle = `hsla(${HUE(current)}, 75%, 72%, 0.85)`
+      ctx.fillStyle = `hsla(${voiceHue(current)}, 75%, 72%, 0.85)`
       ctx.font      = '9px monospace'
       ctx.fillText(at.toFixed(3), 3, 10)
     }
