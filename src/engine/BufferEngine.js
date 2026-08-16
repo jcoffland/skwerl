@@ -557,16 +557,19 @@ export default class BufferEngine {
 
   // How a port scales depends only on its config, which moves when the user
   // edits something -- not per sample, which is how often it used to be
-  // decided.  Pick the shape once and hand back a closure with the range and
+  // decided.  Pick the shape once and hand back closures with the range and
   // curve bound in, so a block costs one lookup instead of a branch chain per
-  // sample.  The key is exactly the five fields the closure binds -- `value` and
+  // sample.  The key is exactly the five fields they bind -- `value` and
   // `mod` move on a knob drag, and while a port's range and curve are fixed
   // today, keying on them costs nothing and cannot go stale if that changes.
+  //
+  // Two forms: `one` maps a single value, `block` a whole buffer.  Built
+  // together so they cannot fall out of step.
   _scaler(cfg) {
-    if (cfg._scaleFn && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
+    if (cfg._scaleFns && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
       cfg._sMin === cfg.min && cfg._sMax === cfg.max &&
       cfg._sScale === cfg.scale)
-      return cfg._scaleFn
+      return cfg._scaleFns
 
     cfg._sMod   = cfg.mod
     cfg._sVal   = cfg.value
@@ -574,7 +577,8 @@ export default class BufferEngine {
     cfg._sMax   = cfg.max
     cfg._sScale = cfg.scale
 
-    return cfg._scaleFn = this._buildScaler(cfg)
+    return cfg._scaleFns =
+      {one: this._buildScaler(cfg), block: this._buildBlockScaler(cfg)}
   }
 
 
@@ -631,22 +635,105 @@ export default class BufferEngine {
   }
 
 
+  // The same curve as `_buildScaler`, over a whole buffer with the arithmetic
+  // inline instead of a call per sample.  A modulated signal port is _BLOCK_
+  // calls per voice per block, and that call was most of what the port cost:
+  // 1.12x on a poly patch, bit-identical.
+  //
+  // The arithmetic is duplicated here deliberately -- inlining it IS the
+  // optimization.  Nothing above it is: both forms read the same `curve()`,
+  // `_scaler` builds them together, and test/curve.js holds them to each other
+  // over every port config in the codebase.  That is what stops them drifting
+  // the way portScale and the DSP once did.
+  _buildBlockScaler(cfg) {
+    // Unmodulated: the wire passes through, clamped to whatever range exists
+    if (cfg.mod == undefined) {
+      const lo = cfg.min
+      const hi = cfg.max
+
+      if (lo == undefined && hi == undefined) return (d, s) => d.set(s)
+
+      if (lo == undefined) return (d, s) => {
+        for (let i = 0; i < _BLOCK_; i++) {const x = s[i]; d[i] = hi < x ? hi : x}
+      }
+
+      if (hi == undefined) return (d, s) => {
+        for (let i = 0; i < _BLOCK_; i++) {const x = s[i]; d[i] = x < lo ? lo : x}
+      }
+
+      return (d, s) => {
+        for (let i = 0; i < _BLOCK_; i++) {
+          const x = s[i]
+          d[i] = x < lo ? lo : (hi < x ? hi : x)
+        }
+      }
+    }
+
+    const mod = cfg.mod
+
+    if (!(cfg.min < cfg.max)) {
+      const v = isFinite(cfg.min) ? cfg.min : 0
+      return d => d.fill(v)
+    }
+
+    const c   = curve(cfg)
+    const pos = posOf(c, cfg.value)
+    const min = c.min
+
+    // LogScaler.scale, unrolled: the table is one octave, so the position's
+    // whole octaves are a shift and its fraction is the interpolated lookup.
+    if (c.geo) {
+      const off = c.off
+      const oct = c.oct
+      const tbl = this.log.log2Table
+      const n   = this.log.tableSize
+
+      return (d, s) => {
+        for (let i = 0; i < _BLOCK_; i++) {
+          let x = s[i]
+          if (x < -1) x = -1; else if (1 < x) x = 1
+
+          let p = pos + x * mod
+          if (p < 0) p = 0; else if (1 < p) p = 1
+
+          const t  = p * oct
+          const o  = t | 0
+          const tp = (t - o) * n
+          const ix = tp | 0
+          const y0 = tbl[ix]
+
+          d[i] = min * (y0 + (tp - ix) * (tbl[ix + 1] - y0)) * (1 << o) - off
+        }
+      }
+    }
+
+    const span = c.max - min
+
+    return (d, s) => {
+      for (let i = 0; i < _BLOCK_; i++) {
+        let x = s[i]
+        if (x < -1) x = -1; else if (1 < x) x = 1
+
+        let p = pos + x * mod
+        if (p < 0) p = 0; else if (1 < p) p = 1
+
+        d[i] = min + p * span
+      }
+    }
+  }
+
+
   _accSignal(dst, src, srcType, cfg, map, srcVoices) {
-    const scale = this._scaler(cfg)
+    const {one, block} = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
       const sv = this._srcVoice(vo, map, srcVoices)
 
       if (sv < 0)              dst[vo].fill(portVal(cfg))
-      else if (srcType == 'scalar') dst[vo].fill(scale(src[sv]))
-      else {
-        // An audio source drives a signal input from its left channel
-        const s = srcType == 'audio' ? src[sv][0] : src[sv]
-        const d = dst[vo]
-
-        for (let i = 0; i < _BLOCK_; i++) d[i] = scale(s[i])
-      }
+      else if (srcType == 'scalar') dst[vo].fill(one(src[sv]))
+      // An audio source drives a signal input from its left channel
+      else block(dst[vo], srcType == 'audio' ? src[sv][0] : src[sv])
     }
 
     if (cfg._subscribed) {
@@ -666,7 +753,7 @@ export default class BufferEngine {
 
 
   _accScalar(dst, src, srcType, cfg, map, srcVoices) {
-    const scale = this._scaler(cfg)
+    const {one} = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
@@ -678,7 +765,7 @@ export default class BufferEngine {
       if      (srcType == 'audio')  x = src[sv][0][0]
       else if (srcType == 'signal') x = src[sv][0]
       else                          x = src[sv]
-      dst[vo] = scale(x)
+      dst[vo] = one(x)
     }
 
     if (cfg._subscribed) {

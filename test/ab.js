@@ -19,15 +19,7 @@ const BLOCKS = 120
 // Deliberate differences from the reference, with why.  Anything else is a
 // regression, and an EXPECTED one that has gone identical is reported too --
 // either the reason has lapsed or the reference moved.
-const EXPECTED = {
-  poly: 'a shape edit no longer kills the notes being held.  Analysis runs on '
-    + 'every shape change and built a new VoicePool each time, and a pool IS '
-    + 'the note state -- so any edit anywhere silenced every voice, which is '
-    + 'what the del-con at 60 and add-con at 70 do here.  Pools are now carried '
-    + 'over when the source and its polyphony are unchanged (VoiceDomains '
-    + 'sourcePool).  HEAD drops to a release tail after block 70 and decays; '
-    + 'this sustains.',
-}
+const EXPECTED = {}
 
 
 // Shape edits, applied mid-run.  Every one of these must invalidate the plan.

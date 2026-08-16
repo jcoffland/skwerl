@@ -128,10 +128,50 @@ for (const id of ['synth.ratio', 'synth.logMin0']) {
   console.log(`  ${id.padEnd(24)} max rel diff ${worst.toExponential(2)}`)
 }
 
+// ---- the DSP's two forms of its own curve must agree ----------------------
+// `_buildBlockScaler` inlines the arithmetic `_buildScaler` calls per sample.
+// That duplication is the optimization, so this is what keeps it honest.
+const {default: BufferEngine} = await import('./.work/engine/BufferEngine.js')
+
+const be   = new BufferEngine({voices: []})
+const src  = new Float32Array(128)
+const dst  = new Float32Array(128)
+for (let i = 0; i < 128; i++) src[i] = -1.5 + 3 * i / 127   // past both clamps
+
+let worstS = 0
+const drifted = []
+
+for (const {id, cfg} of configs)
+  for (const mod of [undefined, 1, 0.5, -1]) {
+    const c = {...cfg, mod, value: cfg.default ?? cfg.min ?? 0}
+    const {one, block} = be._scaler(c)
+
+    dst.fill(0)
+    block(dst, src)
+
+    // fround because `block` writes into the port's Float32Array while `one`
+    // hands back an f64 -- the engine rounds both, so the test must too.
+    let worst = 0
+    for (let i = 0; i < 128; i++) {
+      const want = Math.fround(one(src[i]))
+      const rel  = Math.abs(want - dst[i]) / Math.max(1e-12, Math.abs(want))
+      if (worst < rel) worst = rel
+    }
+
+    worstS = Math.max(worstS, worst)
+    if (1e-12 < worst)
+      drifted.push(`${id} mod=${mod} rel ${worst.toExponential(2)}`)
+  }
+
+console.log(`\nblock scaler vs per-sample scaler over ${configs.length} configs:`)
+console.log(`  worst relative difference ${worstS.toExponential(2)}`)
+for (const d of drifted) console.log(`  DRIFTED  ${d}`)
+
 // The ports the unification deliberately changes: a declared `max: 0` was read
 // as a max of 1 by the old `cfg.max || 0`, so their ranges were simply wrong.
 // Anything else moving is a regression.
 const EXPECTED = new Set(['Compressor.thresh', 'synth.maxZero',
   'synth.maxZeroLog'])
 
-process.exit(changed.some(c => !EXPECTED.has(c.id)) ? 1 : 0)
+process.exit(drifted.length ||
+  changed.some(c => !EXPECTED.has(c.id)) ? 1 : 0)

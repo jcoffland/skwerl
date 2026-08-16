@@ -5,7 +5,6 @@
 - Dynamic components (e.g. ports can change, disable knobs, change size)
 - Slider
 - Easier editing of component layouts
-- Allow mapping different UI elements on compound face (e.g. slider->knob)
 
 # Audio Components
 - 8 to 1 Signal selector

@@ -9,7 +9,7 @@ import VoiceValues from '../engine/VoiceValues.js'
 // from PhaseGen or SyncPhase; the phase increment is derived from that signal,
 // which is what picks the band-limited level (see WaveTable.js).
 //
-// `index` sweeps the frame stack and interpolates between neighbours.  Unison
+// `index` sweeps the frame stack and interpolates between neighbors.  Unison
 // runs up to MAX detuned copies per channel, each with its own phase
 // accumulator driven by the same increment scaled by its pitch ratio.
 //
