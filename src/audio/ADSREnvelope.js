@@ -114,16 +114,35 @@ export default class ADSREnvelope {
 
 
   process(inputs, outputs, ctx) {
+    // The four times stay audio-rate: when anything is wired to a source that
+    // moves, they are re-read and the rates rebuilt every sample, as before.
+    // When nothing is -- a knob, or a Voice Spread, which holds one value per
+    // voice -- the same answer would be recomputed 128 times, so it is computed
+    // once instead.  Sample 0 of a constant buffer IS every sample, so the two
+    // are bit-identical; `fixed` only decides how often the work is done.
+    const fixed = inputs.attack.constant && inputs.decay.constant &&
+      inputs.sustain.constant && inputs.release.constant
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
       const state = this.state[vo]
+      let sustain, aRate, dRate, rDen
 
       for (let i = 0; i < _BLOCK_; i++) {
-        const attack  = Math.max(1e-9, inputs.attack[vo][i])
-        const decay   = Math.max(1e-9, inputs.decay[vo][i])
-        const sustain = Math.max(0, Math.min(1, inputs.sustain[vo][i]))
-        const release = Math.max(1e-9, inputs.release[vo][i])
-        const gate    = inputs.gate[vo][i]
+        if (!fixed || !i) {
+          const attack  = Math.max(1e-9, inputs.attack[vo][i])
+          const decay   = Math.max(1e-9, inputs.decay[vo][i])
+          const release = Math.max(1e-9, inputs.release[vo][i])
+
+          sustain = Math.max(0, Math.min(1, inputs.sustain[vo][i]))
+          aRate   = 1 / (attack * ctx.rate)
+          dRate   = (1 - sustain) / (decay * ctx.rate)
+          // The denominator, not its reciprocal: the release divides a level
+          // that moves, and a * (1/b) is not a / b.
+          rDen    = release * ctx.rate
+        }
+
+        const gate = inputs.gate[vo][i]
         let startRelease
 
         if (0 < gate && state.lastGate <= 0) state.stage = ATTACK
@@ -135,7 +154,7 @@ export default class ADSREnvelope {
 
         switch (state.stage) {
         case ATTACK:
-          state.level += 1 / (attack * ctx.rate)
+          state.level += aRate
           if (1 <= state.level) {
             state.level = 1
             state.stage = DECAY
@@ -143,7 +162,7 @@ export default class ADSREnvelope {
           break
 
         case DECAY:
-          state.level -= (1 - sustain) / (decay * ctx.rate)
+          state.level -= dRate
           if (state.level <= sustain) {
             state.level = sustain
             state.stage = SUSTAIN
@@ -153,7 +172,7 @@ export default class ADSREnvelope {
         case SUSTAIN: state.level = sustain; break
 
         case RELEASE:
-          state.level -= state.startRel / (release * ctx.rate)
+          state.level -= state.startRel / rDen
 
           if (state.level < 0.0001) {
             state.level = 0

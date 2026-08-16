@@ -42,12 +42,23 @@ const defaultPortUI = (type, name, index, input) => {
 // audio sits in a few allocations rather than a few thousand.  The shape handed
 // back is unchanged: [voice][channel] of Float32Array for audio, [voice] for a
 // signal, one Float32Array across voices for a scalar.
+// Both flags a port carries, set at the one place a buffer is born so every
+// buffer has the same shape from the start.  Added later they would appear on
+// some ports and not others, leaving each `buf[vo]` site to cope with more than
+// one shape -- and this is also the one place to read what a port carries.
+const flagged = buf => {
+  buf.connected = false
+  buf.constant  = false
+  return buf
+}
+
+
 const allocBuf = (type, ctx) => {
   const voices = ctx.voices.length
   const alloc  = n => ctx.arena ? ctx.arena.alloc(n) : new Float32Array(n)
 
   if (type == 'enum')   return
-  if (type == 'scalar') return alloc(voices)
+  if (type == 'scalar') return flagged(alloc(voices))
 
   const buf = new Array(voices)
 
@@ -61,7 +72,7 @@ const allocBuf = (type, ctx) => {
 
     } else throw `Unknown port type ${type}`
 
-  return buf
+  return flagged(buf)
 }
 
 

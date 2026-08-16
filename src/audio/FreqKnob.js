@@ -19,6 +19,10 @@ export default class FreqKnob {
 
 
   process(inputs, outputs, ctx) {
+    // A passthrough is as constant as what it passes: an unmodulated knob holds
+    // one value, and a wire into it makes this vary again.
+    outputs.freq.constant = inputs.freq.constant
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 

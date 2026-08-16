@@ -69,6 +69,9 @@ export default class VoiceSpread {
       this.vals = spreadValues(this.data, n)
     }
 
+    // One value per voice, held for the block, so consumers may hoist on it
+    outputs.signal.constant = true
+
     // Modulo, because the pool holds release slots past its polyphony limit
     for (let vo = 0; vo < ctx.voices.length; vo++)
       if (ctx.voices[vo].active) outputs.signal[vo].fill(this.vals[vo % n])

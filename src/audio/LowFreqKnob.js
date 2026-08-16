@@ -19,6 +19,9 @@ export default class LowFreqKnob {
 
 
   process(inputs, outputs, ctx) {
+    // A passthrough is as constant as what it passes -- see FreqKnob
+    outputs.freq.constant = inputs.freq.constant
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 

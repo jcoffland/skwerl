@@ -230,19 +230,33 @@ export default class BufferEngine {
     // it here rather than dispatching on type strings every block.
     if (!src) return () => {this._fill(dst, dstCfg); pulse()}
 
+    // Does every voice of this port hold one value for the whole block?  A
+    // component may read `.constant` to hoist per-sample work it would
+    // otherwise redo 128 times for the same answer -- see ADSREnvelope.  A
+    // scalar source is one value per voice by construction; anything else is
+    // as constant as what feeds it, and a curve maps a constant to a constant
+    // so the scaler cannot break it.
+    //
+    // Nothing is obliged to read it: the buffer is filled either way, which is
+    // what lets components opt in one at a time.
+    const srcConst = srcType == 'scalar'
+
     if (dstType == 'audio')
       return () => {
+        dst.constant = srcConst || src.constant === true
         this._accAudio(dst, src, srcType, map, srcVoices, portVal(dstCfg))
         pulse()
       }
 
     if (dstType == 'signal')
       return () => {
+        dst.constant = srcConst || src.constant === true
         this._accSignal(dst, src, srcType, dstCfg, map, srcVoices)
         pulse()
       }
 
     return () => {
+      dst.constant = srcConst || src.constant === true
       this._accScalar(dst, src, srcType, dstCfg, map, srcVoices)
       pulse()
     }
@@ -259,13 +273,44 @@ export default class BufferEngine {
     // held -- for an enum, nothing at all, since the value the transfer would
     // have resolved is the whole of it.
     if (!disabled)
-      for (const port in comp.inputs)
+      for (const port in comp.inputs) {
         this._checkBuffer(comp.id, port, 'input', comp.config.inputs[port],
           comp.inputs[port])
+        this._checkConstant(comp.id, port, comp.config.inputs[port],
+          comp.inputs[port])
+      }
 
-    for (const port in comp.outputs)
+    for (const port in comp.outputs) {
       this._checkBuffer(comp.id, port, 'output', comp.config.outputs[port],
         comp.outputs[port])
+      this._checkConstant(comp.id, port, comp.config.outputs[port],
+        comp.outputs[port])
+    }
+  }
+
+
+  // A port declaring `constant` that is not one would let a consumer hoist work
+  // it should have redone, and the only symptom would be that it sounds wrong.
+  // So the claim is checked wherever the NaN scan already walks the buffers.
+  _checkConstant(id, port, cfg, buf) {
+    if (!buf?.constant) return
+
+    const type = portType(cfg)
+    if (type != 'signal' && type != 'audio') return
+
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+
+      for (let ch = 0; ch < (type == 'audio' ? _CHS_ : 1); ch++) {
+        const b = type == 'audio' ? buf[vo][ch] : buf[vo]
+
+        for (let i = 1; i < b.length; i++)
+          if (b[i] !== b[0]) {
+            console.debug(id, port, {vo, ch, at: i, was: b[0], is: b[i]})
+            throw TypeError(`Port ${id}.${port} claims constant and is not`)
+          }
+      }
+    }
   }
 
 
@@ -353,10 +398,14 @@ export default class BufferEngine {
   }
 
 
+  // One value into every voice -- so the port is constant by construction,
+  // which covers both an unwired input and a disabled component's outputs.
   _fill(buf, cfg) {
     const val = portVal(cfg)
 
     const type = portType(cfg)
+
+    buf.constant = true
 
     if (type == 'enum') buf.value = val ?? cfg.default
     else

@@ -46,8 +46,14 @@ export default class Oscilloscope {
     this.bufs          = makeVector(2, channels, size)
     this.wrPos         = 0
 
-    this.outbuf        = new Float32Array(outSize * channels)
-    this.output        = new Uint8Array(this.outbuf.buffer)
+    // Downsampling sends a min AND a max per pixel, so the buffer is twice the
+    // pixel count and the view sent is picked to match (see update).
+    this.outbuf        = new Float32Array(2 * outSize * channels)
+    this.outPairs      = new Uint8Array(this.outbuf.buffer)
+    this.outPoints     = new Uint8Array(this.outbuf.buffer, 0, outSize * channels * 4)
+
+    // Which inputs are wired, rebuilt per block; an unwired one is not captured
+    this.chList        = []
 
     // Trigger state
     this.prevTrig      = 0
@@ -199,34 +205,42 @@ export default class Oscilloscope {
     const off   = Math.round(this.offset * ctx.rate)
     const start = this.trigPos - off - len * 0.5
     const end   = this.trigPos + this.postTrigCount
-    const ratio = len / outSize
+    const ratio  = len / outSize
+    const chList = this.chList
+    const down   = 1 <= ratio
 
-    if (1 <= ratio) {
-      // Downsample: Find extreme values within each pixel's window
+    // A pixel covers `ratio` samples, and past ~64Hz that is a whole cycle or
+    // more -- so one value per pixel cannot describe it.  Taking the largest
+    // magnitude picked the same side of the wave in every pixel whenever the
+    // signal was the least bit asymmetric, and drew the positive envelope as if
+    // it were the waveform.  Both bounds go out instead, and the polyline spans
+    // between them, which is what a scope shows.
+    const n = down ? 2 * outSize : outSize
+
+    if (down)
       for (let p = 0; p < outSize; p++) {
         const a = Math.round(start + (p + 0) * ratio)
         const b = Math.round(start + (p + 1) * ratio)
 
-        for (let ch = 0; ch < channels; ch++) {
-          const buf   = chBufs[ch]
-          let peak    = 0
-          let extreme = 0
+        for (let c = 0; c < chList.length; c++) {
+          const ch  = chList[c]
+          const buf = chBufs[ch]
+          let lo = 0, hi = 0
 
-          for (let n = a; n < b; n++) {
-            const value = end <= n ? 0 : buf[(n + size) & mask]
-            const abs   = value < 0 ? -value : value
+          for (let m = a; m < b; m++) {
+            const value = end <= m ? 0 : buf[(m + size) & mask]
 
-            if (extreme < abs) {
-              peak    = value
-              extreme = abs
-            }
+            if (m == a) {lo = hi = value; continue}
+            if (value < lo) lo = value
+            if (hi < value) hi = value
           }
 
-          outbuf[ch * outSize + p] = peak * this.scale
+          outbuf[ch * n + p * 2]     = lo * this.scale
+          outbuf[ch * n + p * 2 + 1] = hi * this.scale
         }
       }
 
-    } else {
+    else
       // Upsample: linear interpolation
       for (let p = 0; p < outSize; p++) {
         const pos  = start + p * ratio
@@ -234,16 +248,22 @@ export default class Oscilloscope {
         const i1   = i0 + 1
         const frac = pos - i0
 
-        for (let ch = 0; ch < channels; ch++) {
+        for (let c = 0; c < chList.length; c++) {
+          const ch  = chList[c]
           const buf = chBufs[ch]
           const s0  = end <= i0 ? 0 : buf[(i0 + size) & mask]
           const s1  = end <= i1 ? 0 : buf[(i1 + size) & mask]
-          outbuf[ch * outSize + p] = (s0 + (s1 - s0) * frac) * this.scale
+          outbuf[ch * n + p] = (s0 + (s1 - s0) * frac) * this.scale
         }
       }
-    }
 
-    ctx.update(config.state.waveform._index, this.output)
+    // An unwired channel is not captured, so it draws flat rather than whatever
+    // its ring last held
+    for (let ch = 0; ch < channels; ch++)
+      if (!chList.includes(ch)) outbuf.fill(0, ch * n, ch * n + n)
+
+    ctx.update(config.state.waveform._index,
+      down ? this.outPairs : this.outPoints)
   }
 
 
@@ -278,12 +298,24 @@ export default class Oscilloscope {
     this.offset = inputs.offset[0]
     this.scale  = inputs.scale[0]
 
+    // Only the wired channels are captured.  An unwired one costs two stores
+    // per sample into a 4 MB ring -- the dominant cost here is memory traffic,
+    // not arithmetic -- and has nothing to show for them.
+    const chList  = this.chList
+    chList.length = 0
+
+    for (let ch = 0; ch < channels; ch++)
+      if (inputs[`input${ch}`].connected) chList.push(ch)
+
+    const nCh = chList.length
+
     // Either sum active voices or choose most recent voice
     const sumVoices = inputs.sum[0]
     if (sumVoices) ctx.util.sumSignals(trigger, inputs.trigger, false)
     else trigger.set(inputs.trigger[ctx.lastVoice])
 
-    for (let i = 0; i < channels; i++) {
+    for (let c = 0; c < nCh; c++) {
+      const i     = chList[c]
       const input = inputs[`input${i}`]
 
       if (sumVoices) {
@@ -293,6 +325,7 @@ export default class Oscilloscope {
           if (ctx.voices[vo].active)
             for (let s = 0; s < _BLOCK_; s++)
               signals[i][s] += input[vo][i & 1][s]
+
         }
 
       } else signals[i].set(input[ctx.lastVoice][i & 1])
@@ -301,12 +334,17 @@ export default class Oscilloscope {
     const holdSamples = Math.max(hold, this.time * 0.5) * ctx.rate | 0
 
     for (let i = 0; i < _BLOCK_; i++) {
-      // Write incoming sample to both buffers (current pauses when full)
+      // Write incoming sample to both buffers (current pauses when full).
+      // Re-read per sample: a trigger below can swap them mid-block.
       const curFrozen = postMax <= this.postTrigCount
-      for (let ch = 0; ch < channels; ch++) {
-        const s = signals[ch][i]
-        if (!curFrozen) bufs[this.currentBuf][ch][this.wrPos] = s
-        bufs[this.currentBuf ^ 1][ch][this.wrPos] = s
+      const cur       = bufs[this.currentBuf]
+      const spare     = bufs[this.currentBuf ^ 1]
+
+      for (let c = 0; c < nCh; c++) {
+        const ch = chList[c]
+        const s  = signals[ch][i]
+        if (!curFrozen) cur[ch][this.wrPos] = s
+        spare[ch][this.wrPos] = s
       }
       this.wrPos = (this.wrPos + 1) & mask
 

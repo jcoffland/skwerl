@@ -22,6 +22,9 @@ export default class NoteConst {
 
 
   process(inputs, outputs, ctx) {
+    // One frequency per voice, held for the block
+    outputs.freq.constant = true
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
