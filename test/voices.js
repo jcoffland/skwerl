@@ -490,6 +490,48 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     spread(wide).toFixed(4))
 }
 
+// A collapse divides by the sqrt of the stack it folds, so turning a stack up
+// does not turn the patch up with it.  Without a Spread the copies are
+// identical and sum coherently to N, which leaves exactly sqrt(N) -- the one
+// ratio that pins the divisor down.  NOTES are never divided out, so this
+// measures one note against itself.
+{
+  const ratio = async (n, mode, extra) => {
+    const e = await load(stacked(n, mode, extra))
+    e.noteOn(60)
+    e.run(4)
+
+    const one = e.graph.components.get('flt').outputs.audio[0][0]
+    const sum = e.graph.components.get('vsum').outputs.audio[0][0]
+
+    let at = 0
+    for (let s = 0; s < 128; s++)
+      if (Math.abs(one[at]) < Math.abs(one[s])) at = s
+
+    return sum[at] / one[at]
+  }
+
+  const chain = {
+    components: {stk2: {type: 'VoiceStack', x: 18, y: 0,
+      inputs: {stack: {value: 2}}}},
+    connections: [con('flt', 'audio', 'stk2', 'signal'),
+      con('stk2', 'signal', 'vsum', 'audio')],
+  }
+
+  const all4  = await ratio(4, 'all')
+  const stk4  = await ratio(4, 'stack')
+  const all16 = await ratio(16, 'all')
+  const both  = await ratio(2, 'all', chain)   // 2 x 2: the chain multiplies
+
+  check('`all` folds a stack at equal power',
+    Math.abs(all4 - 2) < 1e-6, all4.toFixed(4))
+  check('...as does `stack`', Math.abs(stk4 - 2) < 1e-6, stk4.toFixed(4))
+  check('...and the level holds as the stack grows',
+    Math.abs(all16 - 4) < 1e-6, all16.toFixed(4))
+  check('...over every level a chain of stacks adds',
+    Math.abs(both - 2) < 1e-6, both.toFixed(4))
+}
+
 // The riskiest path: changing a structural value re-analyzes, which resizes and
 // rebuilds components while the plan is live.
 {

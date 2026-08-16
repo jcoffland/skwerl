@@ -493,6 +493,14 @@ Both the stack count and the sum's mode are **structural**: they decide how wide
 things are, so they are face values that re-analyze the graph rather than wired
 inputs that could be modulated.
 
+A sum divides by `sqrt` of the stack it folds -- `ctx.stack` in `stack` mode,
+`ctx.stackAll` (every level down to mono, multiplied) in `all` -- so turning a
+stack up does not turn the patch up with it.  The **stack alone** is divided
+out: separate notes are a mixer bus, and dividing by what is held would pump as
+the chord changes.  Identical copies sum coherently and still come out `sqrt(N)`
+hot, which is the same trade `Wavetable`'s unison makes, and an unspread stack
+is level and nothing else anyway.  The `gain` knob is trim on top.
+
 `STACK_CAP` is 64 **sounding voices**, and going past it **refuses the
 widening** rather than clamping it -- clamping would quietly change how many
 voices a patch has, and being visible is the point.  Reported by name through

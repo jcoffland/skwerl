@@ -33,13 +33,22 @@ export default class VoiceSum {
 
 
   process(inputs, outputs, ctx) {
-    const g = inputs.gain[0]
-
     // `all` folds every voice onto voice 0, which is where a mono domain reads.
     // `stack` folds each stack group onto the first voice OF that group, which
     // is where the level above reads (see VoicePool.voiceMap).
-    const n = inputs.mode == 'stack' && 1 < ctx.stack
-      ? ctx.stack : ctx.voices.length
+    const stack = inputs.mode == 'stack' && 1 < ctx.stack ? ctx.stack : 0
+    const n     = stack || ctx.voices.length
+
+    // Equal-power compensation for the stack, and for the stack alone: its
+    // copies are one note sounded `stack` times, always all at once, so the
+    // level would otherwise track a structural count.  Separate NOTES are left
+    // raw -- this is a mixer bus, and dividing by what is held would pump as
+    // the chord changes.  `stackAll` because `all` collapses every stack level
+    // in one go and a chain of them multiplies.  Identical copies still sum
+    // coherently and come out sqrt(n) hot; a stack with no Voice Spread across
+    // it is level and nothing else anyway (the same trade Wavetable's unison
+    // makes).
+    const g = inputs.gain[0] / Math.sqrt(stack || ctx.stackAll)
 
     for (let base = 0; base < ctx.voices.length; base += n) {
       const out = outputs.audio[base]

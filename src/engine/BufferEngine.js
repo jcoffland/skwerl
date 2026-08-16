@@ -119,6 +119,11 @@ export default class BufferEngine {
     const disabled = comp.disabled
     const xfers    = []
 
+    // Every stack level between this domain and the mono root, multiplied --
+    // what a collapse to one voice folds together (see VoicePool.voiceMap).
+    let stacks = 1
+    for (let p = pool; p; p = p.parent) stacks *= p.stack
+
     // A disabled component's outputs hold their own port values -- except where
     // an input bypasses into one, which the transfers below overwrite.
     const fills = disabled
@@ -148,6 +153,7 @@ export default class BufferEngine {
       ctx.lastVoice = pool.current
       ctx.nVoices   = pool.nVoices
       ctx.stack     = pool.stack   // 1 unless a Voice Stack widened this domain
+      ctx.stackAll  = stacks       // ...and every level above it as well
 
       for (let i = 0; i < fills.length; i++)
         this._fill(fills[i][0], fills[i][1])
