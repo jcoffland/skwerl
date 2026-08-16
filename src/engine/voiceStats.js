@@ -59,7 +59,8 @@ function portBytes(config, voices) {
 
   for (const side of [config.inputs, config.outputs])
     for (const cfg of Object.values(side ?? {}))
-      n += (PORT_BYTES[cfg.type] ?? 0) * voices
+      // An auto port is allocated at the audio shape whatever it resolved to
+      n += (PORT_BYTES[cfg.type == 'auto' ? 'audio' : cfg.type] ?? 0) * voices
 
   return n
 }

@@ -25,6 +25,7 @@
 
 import VoicePool, {stackPool, voiceMap} from './VoicePool.js'
 import VoiceSet from './VoiceSet.js'
+import {portType} from './portType.js'
 
 
 // Sounding voices any one component may hold.  Stacks chain, so without a
@@ -39,7 +40,7 @@ export const STACK_CAP = 64
 
 // Every port type but `enum` is [voices]-shaped, so every other one carries
 // width.  An enum is one value for the block however many voices there are.
-const voiced = cfg => !!cfg && cfg.type != 'enum'
+const voiced = cfg => !!cfg && portType(cfg) != 'enum'
 
 const widthOf = set => set.voices.length
 
@@ -398,7 +399,7 @@ function measurePoints(components, inp) {
     if (!ports) continue
 
     const audio = [...ports.keys()]
-      .filter(p => cfg.inputs[p]?.type == 'audio')
+      .filter(p => cfg.inputs[p] && portType(cfg.inputs[p]) == 'audio')
 
     if (cfg.hold || cfg.collapse || 1 < audio.length) comp.measure = audio
   }

@@ -2,6 +2,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
+import {portType}        from './portType.js'
 
 
 const defaultPortColor = type => {
@@ -12,6 +13,14 @@ const defaultPortColor = type => {
   case 'gate':    return '#a78bfa'
   default:        return '#888'
   }
+}
+
+
+// An auto port answers with something concrete from the start: the graph is not
+// wired yet at this point, and the first thing built asks for a buffer.  What
+// it settles on once it IS wired is resolveTypes' business.
+const autoType = cfg => {
+  if (cfg.type == 'auto') cfg._type = cfg._type ?? cfg.auto ?? 'signal'
 }
 
 
@@ -53,6 +62,46 @@ const allocBuf = (type, ctx) => {
     } else throw `Unknown port type ${type}`
 
   return buf
+}
+
+
+// An `auto` port's buffer.  Its type is only known once the graph is wired and
+// changes when the wiring does, so it is allocated at the widest shape -- audio
+// -- and the same outer array is re-pointed at whatever part of that the
+// resolved type needs:
+//
+//   audio   buf[vo] = [L, R]
+//   signal  buf[vo] = L
+//   scalar  buf[vo] = a number
+//
+// Only one is live at a time -- the transfer writes it and the component reads
+// it -- so the shapes need not agree with each other, and nothing is
+// reallocated when the type moves.  The array's IDENTITY never changes either,
+// which is what lets a consumer cache it and the plan alias it across a
+// retype.  Dormant memory is cleared on the way in, so a flip to audio cannot
+// bring back whatever the right channel held the last time the port was one.
+class AutoBuffer {
+  constructor(ctx) {
+    this.pairs = allocBuf('audio', ctx)
+    this.buf   = new Array(ctx.voices.length)
+    this.type  = null
+  }
+
+
+  retype(type) {
+    if (this.type == type) return false
+    this.type = type
+
+    for (let vo = 0; vo < this.buf.length; vo++) {
+      const pair = this.pairs[vo]
+      pair[0].fill(0)
+      pair[1].fill(0)
+
+      this.buf[vo] = type == 'audio' ? pair : type == 'signal' ? pair[0] : 0
+    }
+
+    return true
+  }
 }
 
 
@@ -130,11 +179,17 @@ class AudioComponent {
       if (this.comp?.setVoices) this.comp.setVoices(ctx)
       else this.comp = new this.klass(ctx)
 
+      // A relay's consumers read the producer it stands in front of, so it is
+      // never in the plan and nothing ever reads a buffer of its own (see Node)
+      if (this.config.passthrough) return
+
+      this.autos = new Map()
+
       for (const [port, cfg] of Object.entries(this.config.inputs))
-        this.inputs[port] = allocBuf(cfg.type, ctx)
+        this.inputs[port] = this._alloc(port, cfg, ctx)
 
       for (const [port, cfg] of Object.entries(this.config.outputs))
-        this.outputs[port] = allocBuf(cfg.type, ctx)
+        this.outputs[port] = this._alloc(port, cfg, ctx)
 
       // The buffers this component owns.  A plan may point an input at an
       // upstream output instead of copying into it (BufferEngine._transfer),
@@ -152,6 +207,58 @@ class AudioComponent {
       this.comp.onEdit?.(this.config)
 
     } finally {ctx.voices = saved}
+  }
+
+
+  // One port's buffer.  An auto port keeps its container so the type can move
+  // later without reallocating (see AutoBuffer); everything else is what its
+  // declared type asks for.
+  _alloc(port, cfg, ctx) {
+    if (cfg.type != 'auto') return allocBuf(cfg.type, ctx)
+
+    const auto = new AutoBuffer(ctx)
+    auto.retype(portType(cfg))
+    this.autos.set(cfg, auto)
+
+    return auto.buf
+  }
+
+
+  // What this component's auto ports resolve to: an input takes the type of
+  // what feeds it, an output the type of the input it names.  True when
+  // anything moved, so the graph can settle a chain of them (see
+  // AudioGraph.resolveTypes).  Nothing is reallocated here -- the resolution is
+  // applied to the buffers afterwards, by applyTypes.
+  resolveTypes() {
+    let moved = false
+
+    const set = (cfg, type) => {
+      if (cfg._type == type) return
+      cfg._type = type
+      moved     = true
+    }
+
+    for (const [port, cfg] of Object.entries(this.config.inputs))
+      if (cfg.type == 'auto') {
+        const src = this.sources.get(port)?.outCfg
+        set(cfg, src ? portType(src) : (cfg.auto ?? 'signal'))
+      }
+
+    for (const cfg of Object.values(this.config.outputs))
+      if (cfg.type == 'auto') {
+        const from = this.config.inputs[cfg.from]
+        set(cfg, from ? portType(from) : (cfg.auto ?? 'signal'))
+      }
+
+    return moved
+  }
+
+
+  // Point each auto buffer at the shape its resolved type reads.  Identity is
+  // unchanged, so nothing that cached one has to be told.
+  applyTypes() {
+    for (const [cfg, auto] of this.autos ?? [])
+      auto.retype(portType(cfg))
   }
 
 
@@ -207,6 +314,7 @@ class AudioComponent {
       }
 
       if (!cfg.type) cfg.type = 'signal'
+      autoType(cfg)
       // `port: false` is a value-only input: set on the face, never wired
       if (cfg.port ?? true) normPortUI(port, inputUI.get(port), cfg.type, true)
     }
@@ -215,6 +323,7 @@ class AudioComponent {
     index = 0
     for (const [port, cfg] of Object.entries(config.outputs)) {
       if (!cfg.type) cfg.type = 'signal'
+      autoType(cfg)
       normPortUI(port, outputUI.get(port), cfg.type, false)
     }
 
@@ -350,8 +459,12 @@ class AudioComponent {
   onNote(v) {this.comp.onNote?.(v)}
 
 
+  // Whether the port EXISTS, which is a question for the config: an enum has no
+  // buffer to test, and a relay has none at all (see Node).  Testing the buffer
+  // meant nothing could be wired into an enum input -- the UI drew the wire and
+  // the engine quietly dropped it.
   connect(port, con) {
-    if (!this.inputs[port])
+    if (!this.config.inputs[port])
       return console.log(`Input port does not exist ${this.id}.${port}`)
 
     this.sources.set(port, con)

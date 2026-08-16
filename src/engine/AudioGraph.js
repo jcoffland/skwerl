@@ -117,6 +117,7 @@ class AudioGraph extends ComponentGraph {
   // wavetable is a stream of those, and it must not recompile anything.
   _reanalyze() {
     if (this._loading || this._expanding || this._suspendAnalyze) return
+    this.resolveTypes()
     this.analyzeDomains()
     this._resizeComponents()
     this.bufEngine.invalidate()
@@ -145,6 +146,27 @@ class AudioGraph extends ComponentGraph {
         const s = this.components.get(src.con.srcID)
         if (s) src.outBuf = s.outputs[src.con.srcPort]
       }
+  }
+
+
+  // An `auto` port takes the type of what it is wired to, so a chain of them
+  // settles by repetition: each pass carries the resolution one component
+  // further along.  Bounded by the component count, which is longer than any
+  // chain can be -- a cycle of autos simply keeps the type it had.
+  //
+  // Runs before the domain analysis, which reads port types, and before the
+  // plan is rebuilt, which picks a transfer per port from them.
+  resolveTypes() {
+    for (let pass = 0; pass <= this.components.size; pass++) {
+      let moved = false
+
+      for (const comp of this.components.values())
+        if (comp.resolveTypes()) moved = true
+
+      if (!moved) break
+    }
+
+    for (const comp of this.components.values()) comp.applyTypes()
   }
 
 
@@ -300,28 +322,111 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // A relay stands in for whatever feeds it: its consumers hold the real
+  // producer's buffer, so it never appears in a `sources` map and the plan
+  // never compiles a step for it (see Node).
+  _relay(id) {return !!this.components.get(id)?.config.passthrough}
+
+
+  // What a relay stands in for: the source its own input resolved to.  Read
+  // from the relay rather than from the connection list, because the wire into
+  // it may be a compound's face port rather than a connection of its own -- and
+  // because what is recorded there has already been resolved, compounds, relays
+  // and all.
+  _relaySource(id) {
+    const [src] = this.components.get(id)?.sources.values() ?? []
+    return src?.con
+  }
+
+
+  // Follow a chain of them back to the producer.  Null where the chain ends in
+  // nothing -- an unwired relay feeds its consumers exactly as an unwired port
+  // does, which is to say their own values.
+  _throughRelays(s) {
+    const seen = new Set()
+
+    while (s && this._relay(s.id)) {
+      if (seen.has(s.id)) return null      // a relay loop produces nothing
+      seen.add(s.id)
+
+      const con = this._relaySource(s.id)
+      s = con && {id: con.srcID, port: con.srcPort}
+    }
+
+    return s
+  }
+
+
   // A compound input may feed several leaves, so one connection becomes one per
   // target -- each reading the same source buffer.
   onAddConnection(con) {
-    const s = this.resolveEndpoint(con.srcID, con.srcPort, true)
-    if (!s) return this._reanalyze()
+    const dsts = this.resolveInputs(con.dstID, con.dstPort)
+    const s    = this._throughRelays(
+      this.resolveEndpoint(con.srcID, con.srcPort, true))
 
-    const comp   = this.components.get(s.id)
-    const outBuf = comp.outputs[s.port]
-    const outCfg = comp.config.outputs[s.port]
+    if (s) {
+      const comp   = this.components.get(s.id)
+      const outBuf = comp.outputs[s.port]
+      const outCfg = comp.config.outputs[s.port]
 
-    for (const d of this.resolveInputs(con.dstID, con.dstPort)) {
-      const rcon = {srcID: s.id, srcPort: s.port, dstID: d.id, dstPort: d.port}
-      this.components.get(d.id)?.connect(d.port, {con: rcon, outBuf, outCfg})
+      for (const d of dsts) {
+        const rcon = {srcID: s.id, srcPort: s.port,
+          dstID: d.id, dstPort: d.port}
+
+        this.components.get(d.id)?.connect(d.port, {con: rcon, outBuf, outCfg})
+      }
     }
 
-    this._reanalyze()
+    this._rewired(dsts)
   }
 
 
   onDelConnection(con) {
-    for (const d of this.resolveInputs(con.dstID, con.dstPort))
-      this.components.get(d.id)?.disconnect(d.port)
+    const dsts = this.resolveInputs(con.dstID, con.dstPort)
+    for (const d of dsts) this.components.get(d.id)?.disconnect(d.port)
+
+    this._rewired(dsts)
+  }
+
+
+  // Wiring a relay's input moves what everything downstream of it reads, so
+  // those connections are made again -- and again past the next relay, since
+  // they chain.  Which connections those are is a question for resolution, not
+  // for the ids on them: a face port names its compound, and the relay is the
+  // leaf inside.  One analysis at the end covers the lot.
+  _rewired(dsts) {
+    const relays = dsts.filter(d => this._relay(d.id)).map(d => d.id)
+    if (!relays.length) return this._reanalyze()
+
+    const top = !this._rewiring
+    if (top) {
+      this._rewiring       = []    // the chain being walked, innermost last
+      this._suspendAnalyze = true
+    }
+
+    for (const id of relays) {
+      // On the path already: the relays feed each other in a loop.  A path
+      // rather than a set of everything seen -- taking a connection out and
+      // putting it back reaches the same relay twice, and the second time is
+      // the half that reconnects it.
+      if (this._rewiring.includes(id)) continue
+      this._rewiring.push(id)
+
+      for (const c of [...this.graph.connections]) {
+        const s = this.resolveEndpoint(c.srcID, c.srcPort, true)
+        if (s?.id != id) continue
+
+        this.onDelConnection(c)
+        this.onAddConnection(c)
+      }
+
+      this._rewiring.pop()
+    }
+
+    if (!top) return
+
+    this._rewiring       = null
+    this._suspendAnalyze = false
     this._reanalyze()
   }
 

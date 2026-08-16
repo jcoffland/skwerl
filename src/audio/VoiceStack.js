@@ -31,8 +31,10 @@ export default class VoiceStack {
       height:     1,
 
       inputs: {
-        signal: {type: 'signal', bypass: 'signal'},
-        audio:  {type: 'audio',  bypass: 'audio'},
+        // One port for either: it carries whatever it is given, and the output
+        // follows it (see portType).  It used to be a signal pair and an audio
+        // pair, which is two of everything to declare, wire and look at.
+        signal: {type: 'auto', bypass: 'signal'},
         stack: {
           type: 'scalar', port: false, structural: true,
           min: 1, max: 16, step: 1, default: 2,
@@ -40,20 +42,26 @@ export default class VoiceStack {
         },
       },
 
-      outputs: {signal: {type: 'signal'}, audio: {type: 'audio'}},
+      outputs: {signal: {type: 'auto', from: 'signal'}},
       ui: [{ui: 'number', input: 'stack', format: 'uint', align: 'center'}],
     }
   }
 
 
+  // What the port carries is whatever it was wired to, so the shape is read off
+  // the buffer: a number per voice, one signal per voice, or a channel pair.
   process(inputs, outputs, ctx) {
+    const src    = inputs.signal
+    const dst    = outputs.signal
+    const scalar = typeof src[0] == 'number'
+    const audio  = Array.isArray(src[0])
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      outputs.signal[vo].set(inputs.signal[vo])
-
-      for (let ch = 0; ch < _CHS_; ch++)
-        outputs.audio[vo][ch].set(inputs.audio[vo][ch])
+      if (scalar) dst[vo] = src[vo]
+      else if (!audio) dst[vo].set(src[vo])
+      else for (let ch = 0; ch < _CHS_; ch++) dst[vo][ch].set(src[vo][ch])
     }
   }
 }

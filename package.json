@@ -6,7 +6,7 @@
     "build": "vite build",
     "serve": "vite preview",
     "default-tables": "node tools/MakeDefaultTables.js",
-    "test": "test/build.sh && node test/run.js && node test/curve.js && node test/output.js && node test/nan.js && node test/voices.js && node test/kernels.js",
+    "test": "test/build.sh && node test/run.js && node test/curve.js && node test/output.js && node test/nan.js && node test/voices.js && node test/wiring.js && node test/kernels.js",
     "test:ab": "test/build.sh && test/build.sh HEAD && node test/ab.js HEAD"
   },
   "dependencies": {

@@ -233,6 +233,60 @@ update(config, ctx) {
 Wavetable's frame, the Sampler's play position and the Curve's progress lines
 all draw from.
 
+## Ports That Take Their Type
+
+A port declared `auto` becomes whatever it is wired to.  An input takes its
+source's type; an output names the input it follows:
+
+```js
+inputs:  {signal: {type: 'auto', bypass: 'signal'}},
+outputs: {signal: {type: 'auto', from: 'signal'}},
+```
+
+That is the whole of Voice Stack's wiring, where it used to be a signal pair
+AND an audio pair to carry either.  Unwired, a port falls back to `auto:
+'<type>'` on the declaration, or to `signal`.
+
+Resolution runs on every shape change, before the domain analysis and the
+plan (`AudioGraph.resolveTypes`), and settles a chain by repetition.  What it
+decides lands in `_type`, and everything that switches on a port's type reads
+it through `portType(cfg)` -- allocation, the transfers, the debug checks.
+
+**Nothing is reallocated when the type moves.**  An auto port is allocated at
+the widest shape -- audio -- and the same outer array is re-pointed at the part
+of it the resolved type needs (`AutoBuffer`): `buf[vo]` is a channel pair, a
+`Float32Array`, or a number.  Only one is live at a time, so the shapes need
+not agree with each other, and the array's identity never changes -- a consumer
+that cached it and a plan that aliased it both stay valid.  The cost is the
+audio shape whatever it resolves to: 512 B per voice more than a signal port.
+
+A component reading an auto port sees a plain buffer of the resolved shape and
+indexes it exactly as it always has.  Where it has to handle more than one, the
+shape is on the buffer -- a number, a `Float32Array`, or an array of two.
+
+`enum` is the one type that stays out.  It is one value for the component
+rather than one per voice, and nothing produces one, so nothing could resolve
+to it.  An enum INPUT already takes any numeric source and maps it onto its
+choices, which is the direction that matters.
+
+## Relays
+
+A component declared `passthrough` is not a DSP node at all.  The graph
+resolves straight through it, so its consumers hold the real producer's buffer:
+no step is compiled, no buffer is allocated, and each consumer's transfer is
+chosen from the producer's type exactly as if the wire were direct.  `Node` is
+the whole of it -- one input, one output, and a fan-out you can re-point in one
+move instead of ten.
+
+Which is also why a relay's ports need no type: they are never consulted.
+Audio, signal, scalar or enum, whatever the producer sends is what arrives.
+
+Two things follow for anything else built this way.  A relay's own input is
+where its source is read from (`AudioGraph._relaySource`), not the connection
+list -- on a compound face the wire names the compound, and the relay is the
+leaf inside.  And wiring one re-points everything downstream of it, so
+connections arriving in any order still settle (`_rewired`).
+
 ## Inspector Controls
 
 The inspector lays every component's controls out the same way: one labelled row

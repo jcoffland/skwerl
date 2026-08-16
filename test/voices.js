@@ -380,8 +380,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const e = await load(stacked(8, 'all', {
     components: {stk2: {type: 'VoiceStack', x: 18, y: 0,
       inputs: {stack: {value: 8}}}},
-    connections: [con('flt', 'audio', 'stk2', 'audio'),
-      con('stk2', 'audio', 'vsum', 'audio')],
+    // One port either way now: it takes the type of what feeds it
+    connections: [con('flt', 'audio', 'stk2', 'signal'),
+      con('stk2', 'signal', 'vsum', 'audio')],
   }), warns)
 
   check('a chained stack past the cap does not widen',

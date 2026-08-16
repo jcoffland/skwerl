@@ -3,6 +3,7 @@ import LinearScaler from './LinearScaler.js'
 import {curve, posOf, isLinear} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
 import {fastSqrt}   from '../algo/util.js'
+import {portType}   from './portType.js'
 
 
 // RMS at which a voice still counts as sounding.  What AudioOut used to apply
@@ -170,7 +171,7 @@ export default class BufferEngine {
     const ins = comp.inputs
     const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
 
-    const srcType = srcCfg?.type
+    const srcType = srcCfg && portType(srcCfg)
     const srcComp = con && this.components.get(con.srcID)
 
     // Where each of this component's voices reads from in the source's.  Null
@@ -191,7 +192,9 @@ export default class BufferEngine {
     }
 
     // An enum is not a buffer: it is resolved into ins[port] as a plain value
-    if (dstCfg.type == 'enum') {
+    const dstType = portType(dstCfg)
+
+    if (dstType == 'enum') {
       const tmp = {connected: con != null}
 
       return () => {
@@ -211,7 +214,7 @@ export default class BufferEngine {
     // Not when disabled: there the target is the bypass OUTPUT, which downstream
     // components already hold by reference, so it has to be written into.
     if (canAlias && src && !map &&
-        srcType == 'audio' && dstCfg.type == 'audio') {
+        srcType == 'audio' && dstType == 'audio') {
       ins[port]     = src
       src.connected = true
       return pulse
@@ -221,13 +224,13 @@ export default class BufferEngine {
     // it here rather than dispatching on type strings every block.
     if (!src) return () => {this._fill(dst, dstCfg); pulse()}
 
-    if (dstCfg.type == 'audio')
+    if (dstType == 'audio')
       return () => {
         this._accAudio(dst, src, srcType, map, srcVoices, portVal(dstCfg))
         pulse()
       }
 
-    if (dstCfg.type == 'signal')
+    if (dstType == 'signal')
       return () => {
         this._accSignal(dst, src, srcType, dstCfg, map, srcVoices)
         pulse()
@@ -270,7 +273,7 @@ export default class BufferEngine {
     for (let vo = 0; vo < voices.length; vo++) {
       if (!voices[vo].active) continue
 
-      switch (cfg.type) {
+      switch (portType(cfg)) {
       case 'enum': return typeof buf != 'string'
 
       case 'scalar':
@@ -347,16 +350,18 @@ export default class BufferEngine {
   _fill(buf, cfg) {
     const val = portVal(cfg)
 
-    if (cfg.type == 'enum') buf.value = val ?? cfg.default
+    const type = portType(cfg)
+
+    if (type == 'enum') buf.value = val ?? cfg.default
     else
       for (let vo = 0; vo < this.voices.length; vo++) {
         if (!this.voices[vo].active) continue
 
-        if (cfg.type == 'audio')
+        if (type == 'audio')
           for (let ch = 0; ch < _CHS_; ch++)
             buf[vo][ch].fill(val)
 
-        else if (cfg.type == 'signal') buf[vo].fill(val)
+        else if (type == 'signal') buf[vo].fill(val)
         else buf[vo] = val
       }
 
@@ -391,7 +396,7 @@ export default class BufferEngine {
     for (const [port, src] of comp.sources) {
       const cfg     = comp.config.inputs[port]
       const srcComp = this.components.get(src.con.srcID)
-      if (!cfg || cfg.type == 'enum' || !srcComp) continue
+      if (!cfg || portType(cfg) == 'enum' || !srcComp) continue
 
       edges.push({port, srcId: src.con.srcID, carry: null,
         map: voiceMap(srcComp.pool, pool),
@@ -505,10 +510,12 @@ export default class BufferEngine {
   _acc(dst, cfg, src, srcType, map, srcVoices) {
     if (!src) return this._fill(dst, cfg)
 
-    if (cfg.type == 'enum') this._accEnum(dst, src, srcType, cfg)
-    else if (cfg.type == 'audio')
+    const type = portType(cfg)
+
+    if (type == 'enum') this._accEnum(dst, src, srcType, cfg)
+    else if (type == 'audio')
       this._accAudio(dst, src, srcType, map, srcVoices, portVal(cfg))
-    else if (cfg.type == 'signal')
+    else if (type == 'signal')
       this._accSignal(dst, src, srcType, cfg, map, srcVoices)
     else this._accScalar(dst, src, srcType, cfg, map, srcVoices)
   }
