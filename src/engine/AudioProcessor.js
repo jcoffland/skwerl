@@ -6,6 +6,7 @@ import RingBuffer     from './RingBuffer.js'
 import VoiceManager   from './VoiceManager.js'
 import AudioUtil      from './AudioUtil.js'
 import Updater        from './Updater.js'
+import WaveKernel from '../algo/WaveKernel.js'
 import FFT            from '../algo/FFT.js'
 import seedSource     from '../algo/seed.js'
 import {MIN_BPM, MAX_BPM} from './MusicalTime.js'
@@ -17,7 +18,7 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, fftWASM, nVoices = 4, bpm = 120} =
+    const {readBuf, writeBuf, fftWASM, wtWASM, nVoices = 4, bpm = 120} =
       options.processorOptions
 
     this.ctx = {
@@ -53,6 +54,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     }
 
     FFT.attach(fftWASM)
+    WaveKernel.attach(wtWASM)
 
     // Notes leaving the engine.  A MIDI Out sends its own, so this is the one
     // route out and it needs no per-pool wiring.

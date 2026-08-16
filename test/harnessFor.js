@@ -66,6 +66,14 @@ export async function run(work, graph, script = {}, blocks = 100,
     attached.add(work)
     const FFT = (await import(join(work, 'algo/FFT.js'))).default
     FFT.attach(await WebAssembly.compile(readFileSync(join(work, 'algo/pffft.wasm'))))
+
+    // The Wavetable SIMD kernel, the same way the worklet gets it.  An older
+    // revision predates it, and its Wavetable reads in JS.
+    try {
+      const {default: WK} = await import(join(work, 'algo/WaveKernel.js'))
+      WK.attach(await WebAssembly.compile(
+        readFileSync(join(work, 'algo/wavetable.wasm'))))
+    } catch {}
   }
 
   const {default: AudioGraph}   = await import(join(work, 'engine/AudioGraph.js'))

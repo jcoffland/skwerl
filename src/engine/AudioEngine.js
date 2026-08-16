@@ -7,6 +7,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
+import WaveKernel from '../algo/WaveKernel.js'
 import FFT               from '../algo/FFT.js'
 
 
@@ -45,6 +46,7 @@ export default class AudioEngine {
 
     // Load WASM
     const fftWASM  = await FFT.load()
+    const wtWASM   = await WaveKernel.load()
 
     // Create audio context
     this.ctx = new AudioContext()
@@ -54,7 +56,8 @@ export default class AudioEngine {
       numberOfInputs:     1,
       numberOfOutputs:    1,
       outputChannelCount: [2],
-      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, fftWASM}
+      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, fftWASM,
+        wtWASM}
     }
 
     // Everything leaves through `out`, so the transport can fade rather than

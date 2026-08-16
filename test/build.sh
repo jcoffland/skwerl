@@ -26,6 +26,7 @@ rm -rf "$work"
 mkdir -p "$work"
 cp -r "$src/algo" "$src/audio" "$src/engine" "$work/"
 cp "$root/src/algo/pffft.wasm" "$work/algo/" 2>/dev/null || true
+cp "$root/src/algo/wavetable.wasm" "$work/algo/" 2>/dev/null || true
 
 # Vite's define
 find "$work" -name '*.js' -exec sed -i 's/_BLOCK_/128/g; s/_CHS_/2/g' {} +
@@ -48,8 +49,13 @@ find "$work" -name '*.js' -exec sed -i 's/_BLOCK_/128/g; s/_CHS_/2/g' {} +
   echo "export default ComponentRegistry"
 } > "$work/engine/ComponentRegistry.js"
 
-# a ?url import Vite resolves; the harness attaches the FFT module itself
+# ?url imports Vite resolves; the harness attaches the modules itself.  An
+# older ref may predate WaveKernel, so that one is only rewritten if present.
 sed -i "s#import pffftUrl from './pffft.wasm?url'#const pffftUrl = new URL('./pffft.wasm', import.meta.url)#" \
   "$work/algo/FFT.js"
+
+[ -f "$work/algo/WaveKernel.js" ] && sed -i \
+  "s#import wasmUrl from './wavetable.wasm?url'#const wasmUrl = new URL('./wavetable.wasm', import.meta.url)#" \
+  "$work/algo/WaveKernel.js" || true
 
 echo "built $work"

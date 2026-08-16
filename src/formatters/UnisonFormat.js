@@ -1,25 +1,19 @@
 import Formatter from './Formatter.js'
-import {UNISON} from '../audio/Wavetable.js'
+import {UNISON_MAX, lanesFor} from '../audio/Wavetable.js'
 
-// The unison knob selects a stack by index, so show the count it stands for
-// rather than the index itself.
+// The unison knob counts pairs, so show the stack it stands for rather than
+// the knob's own value.
 export default class UnisonFormat extends Formatter {
-  _clamp(i) {return Math.max(0, Math.min(UNISON.length - 1, Math.round(i)))}
+  format(value) {return String(lanesFor(value))}
 
 
-  format(value) {return String(UNISON[this._clamp(value)])}
-
-
-  // Typing a count picks the nearest stack
+  // Typing a count picks the nearest stack, which is always odd
   parse(s) {
     const want = parseInt(s, 10)
     if (isNaN(want)) return 0
 
-    let best = 0
-    for (let i = 1; i < UNISON.length; i++)
-      if (Math.abs(UNISON[i] - want) < Math.abs(UNISON[best] - want)) best = i
-
-    return best
+    const v = Math.round((want - 1) / 2)
+    return v < 0 ? 0 : (UNISON_MAX < v ? UNISON_MAX : v)
   }
 
 

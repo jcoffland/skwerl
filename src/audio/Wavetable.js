@@ -1,4 +1,6 @@
-import WaveTable, {WaveMorph, sampleCycle, levelFade} from '../algo/WaveTable.js'
+import WaveTable, {WaveMorph, sampleFarrow, levelFade}
+  from '../algo/WaveTable.js'
+import WaveKernel from '../algo/WaveKernel.js'
 
 // Wavetable oscillator: the signal-generation half of an oscillator, like
 // Waveshaper, but reading a stack of band-limited single-cycle frames instead
@@ -21,12 +23,21 @@ import WaveTable, {WaveMorph, sampleCycle, levelFade} from '../algo/WaveTable.js
 // the samples reach this side as `_levels`, a pyramid built by MediaResolve on
 // the main thread -- see onEdit.
 
-// Unison stacks are odd so they keep a centre voice, and the knob selects one
-// of them by index rather than a free count
-export const UNISON = [1, 3, 5, 7, 15, 31, 63]
+// Unison stacks are odd so they keep a centre voice, so the knob counts pairs
+// and the stack is 2n + 1.  It used to pick from a fixed list [1, 3, 5, 7, 15,
+// 31, 63]; the first four of those are 2n + 1 for the same knob value, so only
+// a patch that used the top three settings moves.
+export const UNISON_MAX = 31
 
-const MAX     = UNISON[UNISON.length - 1]
+export const lanesFor = v =>
+  2 * (0 < v ? (UNISON_MAX < v ? UNISON_MAX : Math.round(v)) : 0) + 1
+
+// 63 lanes, which the kernel's MAXL has to match (rounded up to a multiple of
+// 4).  Ordered so a NaN knob gives one lane rather than reaching the
+// allocation.
+const MAX     = lanesFor(UNISON_MAX)
 const FADE    = 0.01   // seconds to crossfade a table swap
+const SPAN    = 4      // octaves the interval spreads cycle through
 const pWrap   = p => p - Math.floor(p)
 const clamp01 = v => 0 < v ? (1 < v ? 1 : v) : 0
 
@@ -91,8 +102,15 @@ export default class Wavetable {
       gr:    new Float64Array(MAX),
     }))
 
+    // Lane bucketing for the SIMD path: level, crossfade weight, and which
+    // lane each kernel slot came from
+    this.kLevel = new Int32Array(MAX)
+    this.kFade  = new Float64Array(MAX)
+    this.kSlot  = new Int32Array(MAX)
+
     this.morph    = new WaveMorph()
     this.table    = WaveTable.default()
+    this.kernel   = WaveKernel.create(this.table.size)
     this.curIndex = 0
     this.lastSent = -1
 
@@ -131,10 +149,10 @@ export default class Wavetable {
           type:    'scalar',
           scale:   'linear',
           min:     0,
-          max:     UNISON.length - 1,
+          max:     UNISON_MAX,
           step:    1,
           default: 0,
-          help:    `Detuned copies per channel: ${UNISON.join(', ')}`,
+          help:    'Detuned copies per channel, 2n + 1 (1 to 63)',
         },
 
         detune: {
@@ -240,6 +258,9 @@ export default class Wavetable {
     this.fadeFrom = this.table
     this.fadePos  = 0
     this.table    = next
+
+    if (!this.kernel || this.kernel.size != next.size)
+      this.kernel = WaveKernel.create(next.size)
   }
 
 
@@ -252,14 +273,28 @@ export default class Wavetable {
 
 
   // Detune in cents for unison voice u of n.  t runs -1..1 across the stack.
+  //
+  // The two interval modes cycle their octave rather than climbing one per
+  // pair.  Unbounded, a full stack reached 31 octaves -- five million cycles
+  // per sample, twelve million times Nyquist -- and every lane past the first
+  // few was pure aliasing.  SPAN keeps the first eight lanes exactly as they
+  // were, which covers every stack the old fixed list could ask for; past
+  // that, a lane that used to alias now doubles a lower one.
   cents(mode, u, n, d) {
     const t = n < 2 ? 0 : 2 * u / (n - 1) - 1
 
     switch (mode) {
     case 'center': return d * t * Math.abs(t)   // clustered near the centre
     case 'random': return d * RND[u]
-    case 'octave': return 1200 * Math.ceil(u / 2) * (u & 1 ? 1 : -1) + d * t
-    case 'fifth':  return 1200 * (u >> 1) + (u & 1 ? 700 : 0) + d * t
+
+    case 'octave': {
+      const k = Math.ceil(u / 2)
+      return 1200 * (k ? 1 + (k - 1) % SPAN : 0) * (u & 1 ? 1 : -1) + d * t
+    }
+
+    case 'fifth':
+      return 1200 * ((u >> 1) % SPAN) + (u & 1 ? 700 : 0) + d * t
+
     default:       return d * t                 // 'even'
     }
   }
@@ -404,6 +439,61 @@ export default class Wavetable {
   }
 
 
+  // The SIMD path.  Lanes are bucketed by band-limited level and the kernel is
+  // called once per bucket: a bucket shares the shift that turns a Q0.32 phase
+  // into a table position, and WASM SIMD has no per-lane shift.  Normal detune
+  // spans well under an octave, so this is usually one or two calls.
+  //
+  // The kernel accumulates across calls, so it is reset once and finished
+  // once, and each lane's phase is read back into the component's own state --
+  // the JS reader has to be able to take over on the next block.
+  kernelPass(wt, lay, n, base, smooth, pi, both, ch) {
+    const kn = this.kernel
+
+    kn.samples(this.dbuf, this.pbuf, this.rst)
+    kn.reset()
+
+    for (let u = 0; u < n; u++) {
+      const lvl = smooth ? wt.clampLevel(base + lay.lr[u]) : 0
+      const k   = lvl | 0
+      const f   = wt.maxLevel <= k ? 0 : levelFade(lvl)
+
+      this.kLevel[u] = k
+      this.kFade[u]  = 0 < f ? f : 0
+    }
+
+    for (let k = 0; k <= wt.maxLevel; k++) {
+      let i = 0, faded = 0
+
+      for (let u = 0; u < n; u++) {
+        if (this.kLevel[u] != k) continue
+
+        kn.lane(i, this.uphase[pi * MAX + u], lay.ratio[u], lay.off[u],
+          (ch & 1) ? lay.gr[u] : lay.gl[u], both ? lay.gr[u] : 0, this.kFade[u])
+
+        this.kSlot[i] = u
+        if (0 < this.kFade[u]) faded = 1
+        i++
+      }
+
+      if (!i) continue
+
+      this.morph.level(k)
+      if (faded) this.morph.level(k + 1)
+
+      const to = (i + 3) & ~3
+      kn.pad(i, to)
+      kn.lanes(to, kn.levelOffset(k), kn.levelOffset(k + 1), kn.levelShift(k),
+        faded)
+
+      for (let j = 0; j < i; j++)
+        this.uphase[pi * MAX + this.kSlot[j]] = kn.phaseOf(j)
+    }
+
+    kn.done()
+  }
+
+
   emit(out, acc, bipolar) {
     if (bipolar) for (let s = 0; s < _BLOCK_; s++) out[s] = acc[s]
     else for (let s = 0; s < _BLOCK_; s++) out[s] = acc[s] * 0.5 + 0.5
@@ -425,8 +515,7 @@ export default class Wavetable {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const level = Math.round(inputs.unison[vo])
-      const n = UNISON[Math.max(0, Math.min(UNISON.length - 1, level))]
+      const n       = lanesFor(inputs.unison[vo])
       const bipolar = 0 < inputs.bipolar[vo]
       const smooth  = 0 < inputs.smooth[vo]
       const lay     = this.layout(vo, n, inputs.detune[vo], mode,
@@ -441,7 +530,9 @@ export default class Wavetable {
       // fade path reads two tables whose frame counts may differ, so it keeps
       // to the general one for the 10ms it lasts.
       const flat = this.frames(inputs.index[vo], wt.last) && !from
-      if (flat) this.morph.begin(wt, this.a0buf[0], this.a1buf[0], this.fbuf[0])
+      if (flat)
+        this.morph.begin(wt, this.a0buf[0], this.a1buf[0], this.fbuf[0],
+          this.kernel?.bank)
 
       const both = _CHS_ == 2 && this.synced(vo, n, phase)
       const accL = this.accL
@@ -453,6 +544,16 @@ export default class Wavetable {
         const pi    = vo * _CHS_ + ch
         const maxDt = this.increments(pi, phase[ch], pm)
         const base  = wt.levelBase(maxDt)
+
+        // A four-wide group does four lanes' work whatever `n` is, and the
+        // per-block cost is the same either way, so one lane loses to JS
+        if (flat && this.kernel && 1 < n) {
+          this.kernelPass(wt, lay, n, base, smooth, pi, both, ch)
+          this.emit(outputs.signal[vo][ch], this.kernel.outL, bipolar)
+          if (both) this.emit(outputs.signal[vo][1], this.kernel.outR, bipolar)
+          continue
+        }
+
         const obase = from ? from.levelBase(maxDt) : 0
 
         accL.fill(0)
@@ -484,8 +585,8 @@ export default class Wavetable {
                 : pWrap(uph + this.dbuf[s] * ratio)
 
               const ph = uph + off
-              let v    = sampleCycle(b0, L0, ph)
-              if (b1) v += (sampleCycle(b1, L0 >> 1, ph) - v) * f
+              let v    = sampleFarrow(b0, L0, ph)
+              if (b1) v += (sampleFarrow(b1, L0 >> 1, ph) - v) * f
 
               accL[s] += v * g1
               if (accR) accR[s] += v * g2

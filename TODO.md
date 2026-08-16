@@ -12,9 +12,8 @@
 - 1 to 8 Signal switch
 - 2 to 1 fader
 + Chorus
-+ Quantizer
++ Step Quantizer
 - SoundFont player
-- FreqQuantize: Snap MIDI notes to a selected scale
 - ChordMaker: Incoming notes are automatically turned into chords
 - Arp
 

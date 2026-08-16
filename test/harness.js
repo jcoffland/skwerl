@@ -24,6 +24,11 @@ export async function installGlobals(rate = 48000) {
   const FFT  = (await import(join(WORK, 'algo/FFT.js'))).default
   const wasm = readFileSync(join(WORK, 'algo/pffft.wasm'))
   FFT.attach(await WebAssembly.compile(wasm))
+
+  // The Wavetable SIMD kernel, the same way the worklet gets it
+  const {default: WaveKernel} = await import(join(WORK, 'algo/WaveKernel.js'))
+  WaveKernel.attach(await WebAssembly.compile(
+    readFileSync(join(WORK, 'algo/wavetable.wasm'))))
   seedSource = (await import(join(WORK, 'algo/seed.js'))).default
 }
 

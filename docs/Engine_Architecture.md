@@ -246,7 +246,7 @@ Doubling
 would trade that for rarer but far worse spikes: a 16 MB chunk is 0.27 ms.  On a
 real-time thread, predictable and small beats rare and large.
 
-### Phase 4 -- not done, and the infrastructure removed
+### Phase 4 -- the first attempt, removed (see 4b for what shipped)
 
 A SIMD kernel, a freestanding build script and a loader were written, verified
 against their JS twin, and then **deleted**.  They are recorded here so the
@@ -276,6 +276,61 @@ that is a sound-quality decision to take deliberately.  The test harness is in
 place to check it when the time comes.  Nothing else about the engine needs to
 change first; a kernel that wants voice-interleaved data can transpose locally,
 which costs ~0.03% against a saving of ~0.8% per filter.
+
+### Phase 4b -- the Wavetable kernel, which IS worth it
+
+The section above still stands for filters.  It does not stand for `Wavetable`
+unison, where a kernel now ships: `src/algo/wavetable.c`, built by
+`tools/BuildWasm.sh`, loaded through `algo/WaveKernel.js` the way `FFT.js`
+loads pffft.  What made the difference was not SIMD, it was changing the data
+first.
+
+The obstacle was never arithmetic, it was the **gather**.  The interpolator
+takes four taps at data-dependent positions per lane, and WASM SIMD has no
+gather instruction -- four lanes would have meant sixteen scalar loads plus
+lane inserts, more instructions than the scalar version.  Modelled at 1.6-2x
+for a large project, which is not worth doing.
+
+The **Farrow structure** removes it.  Niemitalo's interpolator is linear in the
+taps and cubic in the fraction, so its four polynomial coefficients are a
+property of the table position, not of the read: precompute them per position,
+interleaved, and a read becomes four *contiguous* loads and a Horner in z.  One
+`v128` load per lane.  Four of those plus a 4x4 transpose feed the whole
+polynomial four-wide.
+
+Measured, in order, each against the one before:
+
+| step | 63 lanes | 15 lanes |
+|---|---|---|
+| baseline (before any of this) | 1.00x | 1.00x |
+| block-level work: shared channel pass, pre-morphed frames, hoisting | 5.8x | 4.3x |
+| Farrow bank, still in JS | 7.8x | 5.4x |
+| WASM SIMD kernel | **16.5x** | **8.9x** |
+
+86.7% of a core down to 5.2% for a 63-lane patch.  Note the JS Farrow row: the
+restructuring is worth 1.35x on its own, before any SIMD, and the kernel is
+worth 2.2x on top -- so the algorithm change earns its keep either way, which
+is the opposite of the `VoiceSum` mistake above.
+
+Two things about the kernel are worth carrying forward.
+
+**Phase is Q0.32 fixed point**, not float.  The wrap becomes an integer
+overflow and the table position a shift.  f32 phase does not work -- 24 bits of
+mantissa leaves 13 for the sub-sample fraction after the table index, which is
+audibly coarse -- and f64 halves the SIMD width for the one part that needs it
+least.
+
+**It is checked to a tolerance, not to samples** (`test/kernels.js`).  A fresh
+note matches the JS reader to -132 dB; 2.4s of held notes settles at -86 dB,
+against the interpolator's own 66 dB.  The residual is the fixed-point phase
+quantisation amplified by waveform slope, and getting the *bounded* part right
+took two tries: accumulating the increment per sample rounds it to f32 every
+sample, and since that rounding is identical each time for a steady note it is
+a fixed frequency error per lane whose phase cost grows without bound.  Summing
+the increments in f64 on the JS side and deriving each sample's phase from the
+block's start makes the error a property of the block instead.  If a tighter
+figure is ever wanted, doing that one multiply in `f64x2` buys about 40 dB for
+roughly 12% of the kernel.
 
 ## Voices
 

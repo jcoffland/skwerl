@@ -46,33 +46,46 @@ function encodeFrames(data) {
 }
 
 
+// Niemitalo's optimal-2x coefficients.  His grouping pairs the taps first --
+// e1/d1/e2/d2 -- which costs 8 multiplies instead of 16 and is used both to
+// interpolate directly and to build a Farrow bank.
+const A =  0.45868970870461956, B = 0.04131401926395584
+const C =  0.48068024766578432, D = 0.17577925564495955
+const E = -0.246185007019907091, F = 0.24614027139700284
+const G = -0.36030925263849456, H = 0.10174985775982505
+
+
 // Niemitalo's 4-point 3rd-order optimal-2x polynomial, given the four taps and
-// z = frac - 0.5.  Shared by the two-frame and single-cycle readers.
+// z = frac - 0.5.  Same arithmetic as the bank builder below, kept in registers
+// -- this one runs per sample, where a scratch array would cost more than the
+// duplication saves.
 function poly4(ym, y0, y1, y2, z) {
   const e1 = y1 + y0
   const d1 = y1 - y0
   const e2 = y2 + ym
   const d2 = y2 - ym
 
-  const c0 = e1 *  0.45868970870461956 + e2 *  0.04131401926395584
-  const c1 = d1 *  0.48068024766578432 + d2 *  0.17577925564495955
-  const c2 = e1 * -0.246185007019907091 + e2 * 0.24614027139700284
-  const c3 = d1 * -0.36030925263849456 + d2 * 0.10174985775982505
+  const c0 = e1 * A + e2 * B
+  const c1 = d1 * C + d2 * D
+  const c2 = e1 * E + e2 * F
+  const c3 = d1 * G + d2 * H
 
   return ((c3 * z + c2) * z + c1) * z + c0
 }
 
 
-// Read one already-morphed cycle of `L` samples.  `ph` may run to just under 2:
-// the tap index is masked and scaling by a power-of-two length is exact, so an
-// unwrapped phase lands on exactly the taps its wrapped self would.
-export function sampleCycle(b, L, ph) {
-  const m = L - 1
+// Read a Farrow bank: the polynomial coefficients for every table position,
+// interleaved c0..c3, so a read is four contiguous loads and a Horner in z
+// rather than four masked loads and the whole interpolator.  `ph` may run to
+// just under 2 -- the position is masked and scaling by a power-of-two length
+// is exact, so an unwrapped phase lands where its wrapped self would.
+export function sampleFarrow(c, L, ph) {
   const p = ph * L
   const j = p | 0
+  const z = p - j - 0.5
+  const o = (j & (L - 1)) * 4
 
-  return poly4(b[(j - 1) & m], b[j & m], b[(j + 1) & m], b[(j + 2) & m],
-    p - j - 0.5)
+  return ((c[o + 3] * z + c[o + 2]) * z + c[o + 1]) * z + c[o]
 }
 
 
@@ -402,33 +415,48 @@ export default class WaveTable {
 }
 
 
-// Scratch holding the frame pair blended into one cycle per level.  With
-// unison every lane re-lerps the same two frames at its own taps, so blending
-// up front makes each read four loads instead of eight plus four lerps -- a
-// win from two lanes up.  The pyramid is shared between component instances,
-// so the scratch cannot live on the table.
+// Scratch holding the frame pair blended into one cycle per level, and that
+// cycle turned into a Farrow bank.
 //
-// Levels are built on demand and survive until the frame position moves, so a
-// held wavetable index costs one pass per level, once.  The blend lands in f32
-// like the pyramid it came from, which costs half an ulp against lerping in
-// f64 -- around -145 dB, well under the interpolator's own 66 dB.
+// Two things collapse here.  With unison every lane re-lerps the same two
+// frames at its own taps, so blending up front makes a read four loads instead
+// of eight plus four lerps.  And the interpolator is linear in those taps and
+// cubic in the fraction, so its polynomial coefficients are a property of the
+// table position, not of the read -- four fixed 4-tap FIRs over the cycle (the
+// Farrow structure, see Julius Smith, PASP).  Precompute them, interleaved
+// c0..c3, and a read is four CONTIGUOUS loads and a Horner in z: ~6 flops
+// where the direct form takes ~20.  Contiguous matters twice over -- one cache
+// line, and one v128 load for the WASM kernel.
+//
+// Both are linear, so blending before convolving gives the same answer and
+// computes each blended sample once.  Levels are built on demand and survive
+// until the frame position moves, so a held index costs one pass per level,
+// once.  Coefficients land in f32 like the pyramid they came from: measured
+// -146 dB against evaluating the interpolator directly, well under its own
+// 66 dB.  The pyramid is shared between component instances, so none of this
+// can live on the table.
 export class WaveMorph {
   constructor() {this.table = null}
 
 
-  // Bind to a table and the frame position for the coming block
-  begin(table, a0, a1, ff) {
-    if (this.table !== table) {
-      const buf  = new Float32Array(2 * table.size)   // sum of every level
+  // Bind to a table and the frame position for the coming block.  `into` is
+  // the SIMD kernel's bank when there is one, so the levels are built straight
+  // into its memory and a block copies nothing.
+  begin(table, a0, a1, ff, into = null) {
+    if (this.table !== table || this.into !== into) {
+      // Levels sum to 2*size positions, four coefficients each
+      const buf  = into || new Float32Array(8 * table.size)
+      this.into  = into
       this.table = table
-      this.cycle = []
+      this.tmp   = new Float32Array(table.size)   // blended cycle, reused
+      this.bank  = []
       this.ready = new Uint8Array(table.levels.length)
       this.a0    = -1
 
       for (let k = 0, o = 0; k < table.levels.length; k++) {
-        const L = table.size >> k
-        this.cycle.push(buf.subarray(o, o + L))
-        o += L
+        const n = (table.size >> k) * 4
+        this.bank.push(buf.subarray(o, o + n))
+        o += n
       }
     }
 
@@ -438,23 +466,43 @@ export class WaveMorph {
   }
 
 
-  // The blended cycle for one level
+  // The Farrow bank for one level, read by sampleFarrow()
   level(k) {
-    const c = this.cycle[k]
+    const c = this.bank[k]
     if (this.ready[k]) return c
     this.ready[k] = 1
 
     const L  = this.table.size >> k
     const b  = this.table.levels[k]
+    const t  = this.tmp
+    const m  = L - 1
     const ff = this.ff
     const o0 = this.a0 * L
     const o1 = this.a1 * L
 
     if (ff) for (let i = 0; i < L; i++) {
       const v = b[o0 + i]
-      c[i] = v + (b[o1 + i] - v) * ff
+      t[i] = v + (b[o1 + i] - v) * ff
 
-    } else for (let i = 0; i < L; i++) c[i] = b[o0 + i]
+    } else for (let i = 0; i < L; i++) t[i] = b[o0 + i]
+
+    for (let j = 0; j < L; j++) {
+      const ym = t[(j - 1) & m]
+      const y0 = t[j]
+      const y1 = t[(j + 1) & m]
+      const y2 = t[(j + 2) & m]
+
+      const e1 = y1 + y0
+      const d1 = y1 - y0
+      const e2 = y2 + ym
+      const d2 = y2 - ym
+      const o  = j * 4
+
+      c[o]     = e1 * A + e2 * B
+      c[o + 1] = d1 * C + d2 * D
+      c[o + 2] = e1 * E + e2 * F
+      c[o + 3] = d1 * G + d2 * H
+    }
 
     return c
   }

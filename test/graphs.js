@@ -109,7 +109,7 @@ export const unison = () => ({
     lfoP: {type: 'PhaseGen', x: 4, y: 12},
     lfo:  {type: 'Waveshaper', x: 8, y: 12, inputs: {mode: {value: 'sine'}}},
     wt:   {type: 'Wavetable', x: 8, y: 0, inputs: {
-      unison: {value: 4}, detune: {value: 18}, width: {value: 0.8},
+      unison: {value: 7}, detune: {value: 18}, width: {value: 0.8},
       phspread: {value: 0.4}, index: {value: 0.35}}},
     wtm:  {type: 'Wavetable', x: 8, y: 6, inputs: {
       unison: {value: 3}, detune: {value: 40}, width: {value: 0.5},
@@ -363,7 +363,7 @@ export const SCRIPTS = {
     2:  e => {e.noteOn(48); e.noteOn(55)},
     30: e => e.setValue('wt', 'index', 0.62),
     40: e => e.noteOn(64),
-    55: e => e.setValue('wt', 'unison', 5),
+    55: e => e.setValue('wt', 'unison', 15),
     70: e => e.noteOff(55),
   },
   modulated: {
