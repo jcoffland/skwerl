@@ -217,8 +217,35 @@ export default class Oscilloscope {
     // between them, which is what a scope shows.
     const n = down ? 2 * outSize : outSize
 
+    // Only what the newly captured samples reach is recomputed.  `start` is
+    // fixed between triggers -- a pixel's sample range never moves -- and the
+    // only thing `postTrigCount` changes is how far `end` has got, so every
+    // pixel left of where `end` was still holds what it held.  At Time=8s that
+    // is ~2 pixels of 1024 per frame against a full 1024-pixel rescan.
+    //
+    // Everything else in the key either moves a pixel's range or scales its
+    // value, so any of it changing rebuilds the lot.
+    let chMask = 0
+    for (let c = 0; c < chList.length; c++) chMask |= 1 << chList[c]
+
+    const key  = this._key
+    const same = key != undefined       && key.trigPos == this.trigPos &&
+      key.buf    == this.currentBuf     && key.time    == this.time    &&
+      key.offset == this.offset         && key.scale   == this.scale   &&
+      key.mask   == chMask              && key.end     <= end
+
+    this._key = {trigPos: this.trigPos, buf: this.currentBuf, time: this.time,
+      offset: this.offset, scale: this.scale, mask: chMask, end}
+
+    // A pixel changed if its range holds a sample that was past `end` last time
+    // and is not now.  The margin covers the rounding at both edges.
+    const from = same
+      ? Math.max(0, Math.floor((key.end - start) / ratio) - 1) : 0
+    const to = same
+      ? Math.min(outSize, Math.ceil((end - start) / ratio) + 1) : outSize
+
     if (down)
-      for (let p = 0; p < outSize; p++) {
+      for (let p = from; p < to; p++) {
         const a = Math.round(start + (p + 0) * ratio)
         const b = Math.round(start + (p + 1) * ratio)
 
@@ -242,7 +269,7 @@ export default class Oscilloscope {
 
     else
       // Upsample: linear interpolation
-      for (let p = 0; p < outSize; p++) {
+      for (let p = from; p < to; p++) {
         const pos  = start + p * ratio
         const i0   = Math.floor(pos)
         const i1   = i0 + 1
@@ -258,9 +285,11 @@ export default class Oscilloscope {
       }
 
     // An unwired channel is not captured, so it draws flat rather than whatever
-    // its ring last held
-    for (let ch = 0; ch < channels; ch++)
-      if (!chList.includes(ch)) outbuf.fill(0, ch * n, ch * n + n)
+    // its ring last held.  Only on a rebuild: which channels are wired is in
+    // the key, so while it holds these are already zero.
+    if (!same)
+      for (let ch = 0; ch < channels; ch++)
+        if (!chList.includes(ch)) outbuf.fill(0, ch * n, ch * n + n)
 
     ctx.update(config.state.waveform._index,
       down ? this.outPairs : this.outPoints)
