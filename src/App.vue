@@ -1253,13 +1253,15 @@ export default {
           length: this.songLength, timed: this.timedLength,
           rate: this.engine.ctx.sampleRate,
           onProgress: f => dialog.set(f),
+          stopped:    () => dialog.stopped(),
         })
 
         this.message('Rendered — see Recordings')
         this.openRecordings()
 
       } catch (e) {
-        this.message(`Render failed: ${e.message}`)
+        if (e.name == 'AbortError') this.message('Render cancelled')
+        else this.message(`Render failed: ${e.message}`)
 
       } finally {
         this.rendering = false
@@ -1331,7 +1333,13 @@ export default {
     onKeyDown(e) {
       if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
 
-      if (e.key == 'Escape' && this.compoundStack.length) {
+      if (e.key == 'Escape') {
+        // A drag in progress owns Escape -- backing it out beats leaving the
+        // compound with a half-finished edit on screen.  This pane mounts after
+        // App, so its own handler cannot be relied on to run first.
+        if (this.$refs.pane?.abortAction()) return e.preventDefault()
+        if (!this.compoundStack.length) return
+
         e.preventDefault()
         if (this.libEdit && this.compoundStack.length == 1)
           return this.askLibEdit()

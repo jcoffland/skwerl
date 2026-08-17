@@ -80,6 +80,7 @@ export default {
     selectAll()      {this.$refs.grid.selectAll()},
     groupSelection() {this.$refs.grid.groupSelection()},
     clearSelection() {this.$refs.grid.clearSelection()},
+    abortAction()    {return this.$refs.grid.abortAction()},
   },
 }
 </script>

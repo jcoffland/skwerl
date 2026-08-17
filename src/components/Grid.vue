@@ -14,7 +14,10 @@ import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
 import {dragKind, mediaURI} from './mediaDrag.js'
-import {buildCompound, ungroupCompound, renameCommands} from '../engine/Compound.js'
+import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
+  from '../engine/Compound.js'
+import {growOn, shrinkOff, growSize} from '../engine/grow.js'
+import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 
 
@@ -93,6 +96,20 @@ export default {
     },
 
 
+    // Which of each component's inputs have something feeding them.  A growing
+    // component greys the channels that do not (see engine/grow.js); nothing
+    // else reads it, so it is one pass over the wires rather than a lookup per
+    // element.
+    wired() {
+      const map = {}
+
+      for (const con of this.connections)
+        (map[con.dstID] ??= new Set()).add(con.dstPort)
+
+      return map
+    },
+
+
     // A grabbable dot at each connected input, drawn above the components so
     // controls (knobs) can't swallow the pointer — detach/reroute like a port
     inputPorts() {
@@ -112,6 +129,22 @@ export default {
         })
       }
       return dots
+    },
+
+
+    // Wires touching the hovered port, so grabbing either end lights the whole
+    // run -- the masked middle otherwise makes what is wired to what
+    // unreadable.  An output can feed several inputs, hence a set.
+    hotCons() {
+      const p   = this.snapPort
+      const ids = new Set
+
+      if (p) for (const con of this.connections)
+        if (p.out ? con.srcID == p.id && con.srcPort == p.port
+                  : con.dstID == p.id && con.dstPort == p.port)
+          ids.add(this.getConnectionID(con))
+
+      return ids
     },
 
 
@@ -156,10 +189,28 @@ export default {
     },
 
 
+    // Esc backs out of a drag in progress: the action puts back whatever it
+    // changed live and nothing reaches the history.  The pointer is still
+    // captured, so the release that follows finds no action and does nothing.
+    // True when there was a drag to back out of -- App asks before letting Esc
+    // mean anything else.
+    abortAction() {
+      if (!this.action) return false
+      this.action.onCancel()
+      this.cancelAction()
+      return true
+    },
+
+
     capturePointer(e) {this.$refs.canvas.setPointerCapture(e.pointerId)},
 
 
     onKeyDown(e) {
+      if (e.key == 'Escape' && this.action) {
+        e.preventDefault()
+        return this.abortAction()
+      }
+
       if (e.key == 'Delete' || e.key == 'Backspace') {
         if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return
         e.preventDefault()
@@ -367,6 +418,67 @@ export default {
     },
 
 
+    // --- Growing components -------------------------------------------------
+    // Reaching a growing component's spare input reveals the next strip, and
+    // that needs room: the count, the footprint and everything pushed out of
+    // the way all move together, inside whatever block the caller has open, so
+    // it is one step to undo.  See engine/grow.js and makeRoom.js.
+    grow(id, port) {
+      return this.resize(id, growOn(this.components[id], port))
+    },
+
+
+    // A disconnect gives a strip back.  The connection is still in the graph at
+    // this point -- the removal round-trips through the worker -- so the one
+    // going away is discounted here.
+    shrink(id, gone) {
+      const comp = this.components[id]
+      const left = this.connections.filter(c =>
+        !gone || c.dstID != gone.dstID || c.dstPort != gone.dstPort)
+
+      return this.resize(id, shrinkOff(comp, left, id))
+    },
+
+
+    // Take `id` to `n` strips, moving whatever is in the way.  False when there
+    // is no room for it, which is the caller's cue to drop the edit that asked.
+    resize(id, n) {
+      const comp = this.components[id]
+      if (!n) return true
+
+      const size  = growSize(comp, n)
+      const dx    = size.width  - comp.width
+      const dy    = size.height - comp.height
+      const moves = makeRoom(this.components, id, dx, dy, GRID_CELLS)
+
+      if (!moves) {
+        this.message('No room to grow')
+        return false
+      }
+
+      const path = ['data', comp.grow.count]
+      this.command('edit', {id, desc: 'strips',
+        patch:   [['set', path, n]],
+        inverse: [['set', path, comp.data[comp.grow.count]]]})
+
+      if (dx || dy)
+        this.command('rsz-comp', {id, ...size,
+          oldWidth: comp.width, oldHeight: comp.height})
+
+      if (Object.keys(moves).length) {
+        const at = {}
+        for (const [cid, pos] of Object.entries(moves)) {
+          const was = this.components[cid]
+          at[cid] = {startX: was.x, startY: was.y, endX: pos.x, endY: pos.y}
+        }
+
+        this.command('mov-comps', at)
+      }
+
+      return true
+    },
+
+
     canPlaceComponent(bb, id) {
       for (const [cID, comp] of Object.entries(this.components))
         if (id != cID && rectanglesOverlap(bb, comp)) return false
@@ -493,13 +605,23 @@ export default {
             circle(cx="2", cy="2", r="1.5", fill="#4a9Eff")
             //- polygon(points="0 0, 4 2, 0 4", fill="#4a9Eff")
 
+          //- Gold ends for a hovered wire, matching .grid-port.active
+          marker#con-start-hot(markerWidth="4", markerHeight="4",
+            refX="2", refY="2", orient="auto")
+            circle(cx="2", cy="2", r="1.5", fill="#ffd700")
+
+          marker#con-end-hot(markerWidth="4", markerHeight="4",
+            refX="2", refY="2", orient="auto")
+            circle(cx="2", cy="2", r="1.5", fill="#ffd700")
+
           //- Shared gradient definition for the fade circles
           radialGradient#con-grad(cx="50%" cy="50%" r="50%")
             stop(offset="0%" stop-color="#eee" stop-opacity="1")
             stop(offset="100%" stop-color="#eee" stop-opacity="0")
 
         GridConnection(v-for="con in connections",
-          :key="getConnectionID(con)", :con="getConnection(con)")
+          :key="getConnectionID(con)", :con="getConnection(con)",
+          :hot="hotCons.has(getConnectionID(con))")
 
         GridConnection(v-if="actionType == 'connect'", :con="action")
 
@@ -507,6 +629,7 @@ export default {
 
       GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
         :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
+        :wired="wired[id]",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",

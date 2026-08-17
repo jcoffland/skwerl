@@ -9,6 +9,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
+import {growShown, growDim} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 
@@ -36,6 +37,7 @@ export default {
     isSelected: {type: Boolean,  default:  false},
     positioned: {type: Boolean,  default:  true},   // false: render in-flow (panels)
     noMenu:     {type: Boolean,  default:  false},   // disable the context menu
+    wired:      {type: Object,   default:  null},   // its wired input ports
   },
 
 
@@ -141,6 +143,17 @@ export default {
     uiBlock() {return uiCell(this.comp, this.gridSize)},
 
 
+    // A growing component draws only the strips its count reveals, and greys
+    // the ones nothing is feeding (see engine/grow.js).  The element's own
+    // index comes along: it is what the face editor addresses an element by, so
+    // it cannot be the filtered one.
+    shownUI() {
+      return (this.comp.ui || [])
+        .map((el, i) => ({el, i, dim: growDim(this.comp, el, this.wired)}))
+        .filter(({el}) => growShown(this.comp, el))
+    },
+
+
     modulation() {
       for (let port of Object.values(this.comp.inputs))
         if (port.type != 'audio') return true
@@ -229,9 +242,9 @@ export default {
 
     .component-body
       .component-ui(:style="uiStyle")
-        UIView(v-for="(ui, i) of comp.ui", :id="id", :comp="comp", :ui="ui",
-          :uiIndex="i", :block="uiBlock",
-          :highlight="isPortActive(ui.input ?? ui.output, !!ui.output)")
+        UIView(v-for="e of shownUI", :key="e.i", :id="id", :comp="comp",
+          :ui="e.el", :uiIndex="e.i", :block="uiBlock", :dim="e.dim",
+          :highlight="isPortActive(e.el.input ?? e.el.output, !!e.el.output)")
 
     .component-resize-grip(v-if="canResize()", @pointerdown.stop="startResize")
 </template>

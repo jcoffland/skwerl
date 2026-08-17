@@ -3,7 +3,12 @@
 
 export default {
   name:  'GridConnection',
-  props: {con: {type: Object}},
+
+
+  props: {
+    con: {type: Object},
+    hot: {type: Boolean},   // an endpoint is hovered: show the whole wire
+  },
 
 
   computed: {
@@ -42,9 +47,12 @@ template(v-if="con.start && con.end")
         fill="url(#con-grad)")
       circle(:cx="con.end.x", :cy="con.end.y", r="40", fill="url(#con-grad)")
 
-  path.grid-connection(:d="geom.path", :class="con.id",
-    :mask="`url(#mask-${con.id})`",
-    marker-start="url(#con-start)", marker-end="url(#con-end)")
+  //- A hot wire drops the mask -- the dimmed middle is exactly what hides
+  //- where it goes
+  path.grid-connection(:d="geom.path", :class="[con.id, {hot}]",
+    :mask="hot ? null : `url(#mask-${con.id})`",
+    :marker-start="`url(#con-start${hot ? '-hot' : ''})`",
+    :marker-end="`url(#con-end${hot ? '-hot' : ''})`")
 </template>
 
 
@@ -53,4 +61,8 @@ template(v-if="con.start && con.end")
   fill none
   stroke-width 3
   stroke #4a9eff
+
+  &.hot
+    stroke #ffd700
+    stroke-width 4
 </style>

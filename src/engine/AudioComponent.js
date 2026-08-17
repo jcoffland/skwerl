@@ -3,6 +3,7 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
+import {growCount, growSize} from './grow.js'
 
 
 const defaultPortColor = type => {
@@ -168,6 +169,15 @@ class AudioComponent {
 
     // Restore the persistent data subtree before the node is built from it
     if (config.data != undefined) this.config.data = config.data
+
+    // A growing component's footprint is a function of how many strips it
+    // shows, so it is worked out from the data that just landed rather than
+    // restored.  There is nothing to clamp it against either -- a size that
+    // follows its contents has no `resize` -- and the class's own would
+    // otherwise win, leaving every strip past the first laid out outside the
+    // box.  See grow.js.
+    if (this.config.grow)
+      Object.assign(this.config, growSize(this.config, growCount(this.config)))
 
     this._build(ctx)
   }

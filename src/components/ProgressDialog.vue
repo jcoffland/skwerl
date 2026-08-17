@@ -14,6 +14,7 @@ export default {
       label:     '',
       fraction:  0,
       cancelled: false,
+      finished:  false,
     }
   },
 
@@ -28,7 +29,13 @@ export default {
       this.label     = label
       this.fraction  = 0
       this.cancelled = false
-      this.$refs.dialog.open()
+      this.finished  = false
+
+      // Escape and the header's X close the dialog without coming through
+      // cancel(), and a closed bar means the same thing either way: the work
+      // polling this is left running with nothing watching it.
+      this.$refs.dialog.open().then(() =>
+        {if (!this.finished) this.cancelled = true})
     },
 
 
@@ -48,7 +55,11 @@ export default {
     },
 
 
-    close() {this.$refs.dialog.close()},
+    // The work itself closing it, which is the one close that is not a cancel
+    close() {
+      this.finished = !this.cancelled
+      this.$refs.dialog.close()
+    },
   }
 }
 </script>

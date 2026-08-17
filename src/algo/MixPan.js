@@ -6,10 +6,23 @@ export default n => {
   const INPUTS = n
 
   class MixPan {
-    constructor(ctx) {
-      this.dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
-      this.pan   = new Float32Array(ctx.voices.length * INPUTS)
-      this.gain  = new Float32Array(ctx.voices.length * INPUTS)
+    // `meter` gives every input a post-fader RMS level, filled as the mix is
+    // made: the sum is the only place an input's own contribution exists, and
+    // only one sample at a time.  Each level is laid out as the Meter
+    // component's state is, so the same view draws them with nothing added --
+    // see Console, which appends the master's.
+    constructor(ctx, meter) {
+      this.dbLUT  = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
+      this.pan    = new Float32Array(ctx.voices.length * INPUTS)
+      this.gain   = new Float32Array(ctx.voices.length * INPUTS)
+      this.levels = null
+      this.sums   = null   // one input's squares, while it is being mixed
+
+      if (meter) {
+        this.levels =
+          Array.from({length: INPUTS}, () => new Float32Array(_CHS_))
+        this.sums = new Float32Array(_CHS_)
+      }
     }
 
 
@@ -73,6 +86,12 @@ export default n => {
 
 
     process(inputs, outputs, ctx) {
+      const sums  = this.sums   // null unless metering
+      const scale = sums ? 1 / Math.sqrt(ctx.voices.length) : 0
+
+      // Only the inputs' own; a subclass may keep more levels past them
+      if (sums) for (let i = 0; i < INPUTS; i++) this.levels[i].fill(0)
+
       let isSolo = false
       for (let i = 0; i < INPUTS; i++)
         if (1 < INPUTS && inputs[`solo${i}`][0]) isSolo = true
@@ -96,6 +115,8 @@ export default n => {
           const gainIn = inputs[`gain${i}`][vo]
           const panIn  = inputs[`pan${i}`][vo]
 
+          if (sums) sums.fill(0)
+
           for (let s = 0; s < _BLOCK_; s++) {
             const gainTgt = off ? 0 : this.dbLUT.get(gainIn[s])
             const panTgt  = panIn[s]
@@ -108,8 +129,18 @@ export default n => {
 
             for (let ch = 0; ch < _CHS_; ch++) {
               const balance = Math.min(1.0, ((ch & 1) == pan < 0)? curve : 1)
-              output[ch][s] += input[ch][s] * gain * balance
+              const v = input[ch][s] * gain * balance
+              output[ch][s] += v
+              if (sums) sums[ch] += v * v
             }
+          }
+
+          // This voice's share of the input's level, summed across the voices
+          // exactly as a master meter over the mix is (see Console)
+          if (sums) {
+            const level = this.levels[i]
+            for (let ch = 0; ch < _CHS_; ch++)
+              level[ch] += Math.sqrt(sums[ch] / _BLOCK_) * scale
           }
         }
       }

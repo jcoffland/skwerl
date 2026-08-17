@@ -15,7 +15,6 @@ export default {
     return {
       klass:    'knob-ctrl',
       kid:      knobID++,
-      mod:      false,     // a shift-drag is setting the depth
       arcAngle: 270,
     }
   },
@@ -60,10 +59,6 @@ export default {
 
 
   methods: {
-    sendMod(value)     {this.sendMsg(this.config._modIndex, value)},
-    modChange(...args) {this.setValue('mod',   ...args)},
-
-
     getRingStyle(percent, radius, offset = 0) {
       const circ = 2 * Math.PI * radius // c = 2πr
       const len  = Math.abs(percent) * circ * this.arcAngle / 360
@@ -76,54 +71,6 @@ export default {
     },
 
 
-    onDblClick(e) {
-      if (e.shiftKey) {
-        if (!this.modValue) return
-        this.modChange(this.modValue, undefined)
-        this.modValue = undefined
-
-      } else this.$super('onDblClick', e)
-    },
-
-
-    onPointerDown(e) {
-      this.$super('onPointerDown', e)
-
-      if (this.dragging && e.shiftKey) {
-        this.mod      = true
-        this.modValue = this.modValue || 0
-        this.startP   = this.modValue
-        this.startV   = this.modValue
-      }
-    },
-
-
-    onPointerMove(e) {
-      if (!this.mod) return this.$super('onPointerMove', e)
-      if (!this.dragging) return
-
-      const y     = e.clientY
-      let percent = this.startP + (this.startY - y) / this.sensitivity
-
-      const newVal = Math.max(-1, Math.min(1, percent))
-
-      if (newVal != this.modValue) {
-        this.sendMod(this.modValue = newVal)
-        this.config.mod = newVal
-      }
-    },
-
-
-    onPointerUp() {
-      if (!this.mod) return this.$super('onPointerUp')
-
-      if (!this.dragging) return
-      this.dragging = false
-
-      this.mod = false
-      if (this.startV != this.modValue)
-        this.modChange(this.startV, this.modValue)
-    },
   }
 }
 </script>

@@ -9,7 +9,8 @@ export default {
 
   data() {
     return {
-      klass: 'number-ctrl',
+      klass:  'number-ctrl',
+      canMod: false,   // nowhere to draw a modulation range, so it sets none
     }
   },
 

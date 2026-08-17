@@ -52,6 +52,47 @@ export default {
     },
 
 
+    // Along the travel, in the same terms the cap and the ticks use, so
+    // everything on the fader agrees at the same value
+    at() {
+      return p => `calc(${Math.max(0, Math.min(1, p))} * ${this.travel} ` +
+        `+ ${CAP / 2}px)`
+    },
+
+
+    // How far modulation may take this, drawn from where the fader is set to
+    // where the depth reaches: the fader's answer to the knob's mod ring.  A
+    // negative depth runs the other way, so the band starts at whichever end
+    // is lower.
+    modStyle() {
+      const mod = this.modValue ?? 0
+      if (!mod) return null
+
+      const from = Math.max(0, Math.min(1, this.percent + Math.min(mod, 0)))
+      const to   = Math.max(0, Math.min(1, this.percent + Math.max(mod, 0)))
+      const len  = `calc(${to - from} * ${this.travel})`
+
+      return this.vertical
+        ? {bottom: this.at(from), height: len}
+        : {left:   this.at(from), width:  len}
+    },
+
+
+    // The end of that range, so a depth still reads when the band is short
+    modEdgeStyle() {
+      const pos = this.at(this.percent + (this.modValue ?? 0))
+      return this.vertical ? {bottom: pos} : {left: pos}
+    },
+
+
+    // While the depth is being dragged it is what the readout should say
+    readout() {
+      if (!this.mod) return this.display
+      const pct = Math.round((this.modValue ?? 0) * 100)
+      return `${0 < pct ? '+' : ''}${pct}%`
+    },
+
+
     // Where the DSP actually is, one tick per voice, riding the same travel as
     // the cap so a tick and the cap agree at the same value
     voiceTicks() {
@@ -88,13 +129,18 @@ export default {
     },
 
 
+    // Absolute, unlike the knob -- except while the depth is being dragged,
+    // which is relative and belongs to BaseCtrl
     onPointerDown(e) {
       this.$super('onPointerDown', e)
-      if (this.dragging) this.slideTo(e)
+      if (this.dragging && !this.mod) this.slideTo(e)
     },
 
 
-    onPointerMove(e) {if (this.dragging) this.slideTo(e)},
+    onPointerMove(e) {
+      if (this.mod) return this.$super('onPointerMove', e)
+      if (this.dragging) this.slideTo(e)
+    },
   }
 }
 </script>
@@ -104,9 +150,11 @@ export default {
 .fd-body(:class="{vert: vertical}")
   .fd-slot
     .fd-fill(:style="fillStyle")
+  .fd-mod(v-if="modStyle", :style="modStyle")
+  .fd-mod-edge(v-if="modStyle", :style="modEdgeStyle")
   .fd-tick(v-for="t in voiceTicks", :key="t.vo", :style="t.style")
   .fd-cap(:style="capStyle")
-  .fd-read(v-if="dragging") {{display}}
+  .fd-read(v-if="dragging") {{readout}}
 </template>
 
 
@@ -157,6 +205,37 @@ export default {
       .fd-fill
         width 100%
         height auto
+
+    // How far modulation may take it: a band beside the groove, so it never
+    // fights the fill, with a line at the end of its reach
+    .fd-mod
+      position absolute
+      top calc(50% + 5px)
+      height 3px
+      background rgba(#cf0f76, 0.45)
+      border-radius 2px
+      pointer-events none
+
+    .fd-mod-edge
+      position absolute
+      top calc(50% + 4px)
+      height 5px
+      width 1px
+      background #cf0f76
+      pointer-events none
+
+    &.vert
+      .fd-mod
+        top auto
+        left calc(50% + 5px)
+        width 3px
+        height auto
+
+      .fd-mod-edge
+        top auto
+        left calc(50% + 4px)
+        width 5px
+        height 1px
 
     // What the DSP actually used, per voice: a thin tick across the groove,
     // behind the cap so a modulated fader still reads as one control

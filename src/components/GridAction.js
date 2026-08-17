@@ -3,4 +3,8 @@ export default class GridAction {
   onStart(e) {}
   onMove(e)  {}
   onEnd(e)   {}
+
+  // Esc: put back whatever the action changed live, leaving no history behind.
+  // Nothing to do for an action that only previews action-local state.
+  onCancel() {}
 }

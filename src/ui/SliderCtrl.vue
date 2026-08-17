@@ -11,7 +11,9 @@ export default {
   extends: BaseCtrl,
 
 
-  data() {return {klass: 'slider-ctrl'}},
+  // The face control owns the modulation depth; this is the inspector's view
+  // of the same input, and it shows what modulation did without setting it.
+  data() {return {klass: 'slider-ctrl', canMod: false}},
 
 
   computed: {

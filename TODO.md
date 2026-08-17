@@ -28,5 +28,9 @@
 # Library
 - Face editor should be in new panel under the graph and right of the left-hand panel.
 
+# Comment
+- Support markdown tables
+
 # Bugs
-- When zoomed out (Time=8s) the Oscilloscope sometimes only shows the high (positive) part of a signal that's is oscillating rapidly.
+- Changing a Curve's mode restarts it.
+- A cancelled render continues in the background.

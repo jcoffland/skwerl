@@ -2,6 +2,8 @@
 import Port             from '../ui/Port.vue'
 import Icon             from '../ui/Icon.vue'
 import Label            from '../ui/Label.vue'
+import TextCtrl         from '../ui/TextCtrl.vue'
+import Panel            from '../ui/Panel.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import FaderCtrl        from '../ui/FaderCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
@@ -46,7 +48,7 @@ export default {
     faceDrag:   {default: null},  // {el}: what's being dragged onto the face
   },
   components: {
-    Port, Icon, Label,
+    Port, Icon, Label, TextCtrl, Panel,
     KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
     SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
     ValueDisplay,
@@ -63,6 +65,7 @@ export default {
     block:     {type: Object},
     highlight: {type: Boolean},
     uiIndex:   {type: Number, default: -1},   // index in comp.ui (for reposition)
+    dim:       {type: Boolean},   // drawn, but nothing is feeding it
   },
 
 
@@ -87,6 +90,8 @@ export default {
         barMeter:   'BarMeter',
         icon:       'Icon',
         label:      'Label',
+        text:       'TextCtrl',
+        panel:      'Panel',
         envelope:   'Envelope',
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
@@ -121,6 +126,20 @@ export default {
     // is a display.  The element does the work through onMediaDrop(uri), since
     // it owns what its data means.
     accepts() {return this.ui.media ?? null},
+
+
+    // Merged rather than written inline: the list outgrew a Pug attribute
+    classes() {
+      return {
+        dim:           this.dim,
+        selected:      this.faceSelected,
+        hovering:      this.hovered,
+        dropping:      this.dropping,
+        'has-overlay': this.onFace || this.isAddSrc,
+      }
+    },
+
+
     isIn()   {return !!this.ui.input},
     isOut()  {return !!this.ui.output},
     title()  {return this.ui.title ?? this.port},
@@ -268,8 +287,7 @@ export default {
 
 
 <template lang="pug">
-.ui-view(:style="style",
-  :class="{selected: faceSelected, hovering: hovered, dropping, 'has-overlay': onFace || isAddSrc}",
+.ui-view(:style="style", :class="classes",
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")
@@ -293,6 +311,12 @@ export default {
   display flex
   position absolute
   align-items center
+
+  // Drawn, but nothing is feeding it: a channel of a growing component that has
+  // no wire (see engine/grow.js).  Still live -- a strip can be set up and
+  // named before it is patched -- so this says inactive, not disabled.
+  &.dim
+    opacity 0.32
   justify-content center
 
   &.selected

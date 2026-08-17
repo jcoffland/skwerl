@@ -46,6 +46,19 @@ export default class ConnectGridAction extends GridAction {
   }
 
 
+  // Put a live-cut wire back, leaving no trace in the history.  A wire that was
+  // never cut -- a new one dragged off an output -- needs nothing.
+  restore() {
+    const grid = this.grid
+    grid.command('begin-transient')
+    grid.command('add-con', this.wire)
+    grid.command('end-transient')
+  }
+
+
+  onCancel() {if (this.cut) this.restore()}
+
+
   onEnd(e) {
     const grid = this.grid
     const snap = grid.snapPort
@@ -67,12 +80,8 @@ export default class ConnectGridAction extends GridAction {
     const w    = this.wire
 
     // Dropped back where it was: restore transiently, leaving no trace
-    if (snap && snap.id == w.dstID && snap.port == w.dstPort) {
-      grid.command('begin-transient')
-      grid.command('add-con', w)
-      grid.command('end-transient')
-      return
-    }
+    if (snap && snap.id == w.dstID && snap.port == w.dstPort)
+      return this.restore()
 
     // The del-con re-records the (already-applied) cut so undo restores the
     // original wire; a move then adds the new connection in the same block
@@ -80,13 +89,18 @@ export default class ConnectGridAction extends GridAction {
     grid.command('del-con', w)
     if (snap) this.connectTo(snap)
     else grid.message('Connection removed')
+    grid.shrink(w.dstID)
     grid.command('end-block')
   }
 
 
-  // Wire this source endpoint (this.id/this.port) to a target input port
+  // Wire this source endpoint (this.id/this.port) to a target input port.
+  // Reaching a growing component's spare input reveals the next strip, which
+  // needs room -- and if there is none, the connection does not happen either.
   connectTo(dst) {
     const grid = this.grid
+    if (!grid.grow(dst.id, dst.port)) return
+
     this.replace(dst.id, dst.port)
     grid.command('add-con',
       Connection.create(this.id, this.port, dst.id, dst.port))

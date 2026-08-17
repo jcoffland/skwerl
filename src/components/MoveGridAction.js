@@ -30,6 +30,19 @@ export default class MoveGridAction extends GridAction {
   }
 
 
+  // Put everything back where the drag found it
+  restore() {
+    for (const [id, pos] of Object.entries(this.comps)) {
+      const comp = this.grid.components[id]
+      comp.x = pos.startX
+      comp.y = pos.startY
+    }
+  }
+
+
+  onCancel() {this.restore()}
+
+
   onEnd(e) {
     const grid = this.grid
     let moved  = false
@@ -47,13 +60,7 @@ export default class MoveGridAction extends GridAction {
       }
     }
 
-    if (failed)
-      for (const [id, pos] of Object.entries(this.comps)) {
-        const comp = grid.components[id]
-        comp.x = pos.startX
-        comp.y = pos.startY
-      }
-
+    if (failed) this.restore()
     else if (moved) grid.command('mov-comps', this.comps)
   }
 }

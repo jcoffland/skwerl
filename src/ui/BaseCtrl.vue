@@ -70,6 +70,12 @@ const BaseCtrl = {
     return {
       klass:        '',
       value:        0,
+      // A control that can be shift-dragged to set a modulation depth, which
+      // means one that also draws the range that opens up: the knob's ring, the
+      // fader's band.  The inspector's views of the same input show what
+      // modulation did with it but do not set it.
+      canMod:       true,
+      mod:          false,         // a shift-drag is setting the depth
       modValue:     undefined,     // the port's modulation depth, -1..1
       actualVoices: undefined,     // what the DSP used, per voice
       dragging:     false,
@@ -158,9 +164,20 @@ const BaseCtrl = {
     sendValue(value)     {this.sendMsg(this.config._index, value)},
     valueChange(...args) {this.setValue('value', ...args)},
 
+    // The depth, on its own index, so it lands per sample like the value does
+    sendMod(value)       {this.sendMsg(this.config._modIndex, value)},
+    modChange(...args)   {this.setValue('mod', ...args)},
+
 
     onDblClick(e) {
-      if (e.altKey) this.unmapMIDI()
+      // Shift takes the modulation off, the way a plain one takes the value
+      // back to its default
+      if (e.shiftKey && this.canMod) {
+        if (!this.modValue) return
+        this.modChange(this.modValue, undefined)
+        this.modValue = undefined
+
+      } else if (e.altKey) this.unmapMIDI()
       else if (!e.ctrlKey && !e.metaKey) {
         const start = this.value
         const end   = this.spec.default || 0
@@ -199,11 +216,22 @@ const BaseCtrl = {
       this.startY   = e.clientY
       this.startP   = this.percent
       this.startV   = this.value
+
+      // Shift-drags the depth instead of the value: how far modulation may take
+      // this port, -1..1 of its travel.  The gesture is the same on every
+      // control; what differs is how each one draws the range it opens up.
+      if (e.shiftKey && this.canMod) {
+        this.mod      = true
+        this.modValue = this.modValue || 0
+        this.startP   = this.modValue
+        this.startV   = this.modValue
+      }
     },
 
 
     onPointerMove(e) {
       if (!this.dragging) return
+      if (this.mod) return this.modMove(e)
 
       const y     = e.clientY
       let percent = this.startP + (this.startY - y) / this.sensitivity
@@ -218,10 +246,28 @@ const BaseCtrl = {
     },
 
 
+    // Relative and vertical whatever the control is, so the depth is dragged
+    // the same way everywhere -- a fader's own travel belongs to its value
+    modMove(e) {
+      const percent = this.startP + (this.startY - e.clientY) / this.sensitivity
+      const newVal  = Math.max(-1, Math.min(1, percent))
+
+      if (newVal == this.modValue) return
+
+      this.sendMod(this.modValue = newVal)
+      this.config.mod = newVal
+    },
+
+
     onPointerUp() {
       if (!this.dragging) return
       this.dragging = false
-      this.valueChange(this.startV, this.value)
+
+      if (!this.mod) return this.valueChange(this.startV, this.value)
+
+      this.mod = false
+      if (this.startV != this.modValue)
+        this.modChange(this.startV, this.modValue)
     },
 
 

@@ -60,7 +60,7 @@ async function collectMedia(graph, rate) {
 // Resolves to the finished recording's id.
 export default async function renderSong(project, opts = {}) {
   const {length, timed = false, rate = 48000, nVoices = 4,
-    onProgress = () => {}} = opts
+    onProgress = () => {}, stopped = () => false} = opts
   const bpm = project.bpm
   const est = estimateFrames(length, timed, bpm, rate)
 
@@ -110,6 +110,14 @@ export default async function renderSong(project, opts = {}) {
         queue = queue.then(() => write(data.pcm)).catch(reject)
         break
       case 'progress':
+        // Where a cancel lands, which is the only place it can: the worker's
+        // render loop never yields, so it hears nothing and only terminate()
+        // ends it -- left running it renders the song out and keeps the clip.
+        if (stopped()) {
+          worker.terminate()
+          return reject(new DOMException('Render cancelled', 'AbortError'))
+        }
+
         onProgress(data.fraction)
         break
       case 'complete':
@@ -139,6 +147,12 @@ export default async function renderSong(project, opts = {}) {
     return id
 
   } catch (e) {
+    // The worker goes first, so no chunk can arrive after the row is gone; a
+    // write already queued still has to land before it, or it writes one back.
+    // What is left half-written would otherwise come back as a clip, since
+    // recover() closes out anything unfinished on the next load.
+    worker.terminate()
+    await queue.catch(() => {})
     await recordings.remove(id).catch(() => {})
     throw e
 
