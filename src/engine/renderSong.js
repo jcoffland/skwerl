@@ -14,6 +14,7 @@
 import RenderWorkerURL from './RenderWorker.js?worker&url'
 import recordings      from './RecordingStore.js'
 import resolveMedia    from './MediaResolve.js'
+import {expandRefs}    from './Libraries.js'
 import {stamp}         from './AutoRecorder.js'
 import {wavHeader}     from './wav.js'
 
@@ -28,6 +29,25 @@ const MAX_SECONDS = 3600
 // be posted.
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) =>
   k.startsWith('_') ? undefined : v))
+
+
+// The graph the render worker runs.  A linked library component is stored as a
+// reference -- the project holds its face, the library holds what it is made of
+// -- and an engine needs the whole tree, so the references are expanded here.
+// App.command does this for the playing engine and calls itself the single
+// funnel; a render is a second engine, and this is its funnel.  Also why it
+// happens before the media is collected: a sample loaded by a component inside
+// a library compound is not reachable until the compound is.
+function prepare(project) {
+  const graph = clean({components: project.components,
+    connections: project.connections})
+
+  for (const config of Object.values(graph.components || {}))
+    if (!expandRefs(config))
+      throw new Error('Missing library component')
+
+  return graph
+}
 
 
 // Roughly how many frames the song comes to.  Exact for a length in seconds;
@@ -64,8 +84,7 @@ export default async function renderSong(project, opts = {}) {
   const bpm = project.bpm
   const est = estimateFrames(length, timed, bpm, rate)
 
-  const graph = clean({components: project.components,
-    connections: project.connections})
+  const graph = prepare(project)
   const media = await collectMedia(graph, rate)
 
   const id = await recordings.create({

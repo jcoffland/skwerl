@@ -39,6 +39,7 @@ export default class PlayHead {
     this.e       = 0       // elapsed distance; `pos` is this folded into span
     this.pos     = 0
     this.span    = 0       // last span seen, so a resize re-anchors too
+    this.mode    = ''      // last play mode seen, so a change of fold re-anchors
     this.dir     = 1       // which way bounce is currently going
     this.rev     = false   // started against a negative rate: runs end -> start
     this.rate    = 0
@@ -76,9 +77,27 @@ export default class PlayHead {
   start(now, rate) {this.begin(now, rate)}
 
 
-  // Free-run, for an ungated loop or bounce
+  // Free-run, for an ungated loop or bounce.  Nothing gates it, so it counts as
+  // held on: a mode that normals its gate high instead (Curve's Hz base) must
+  // not read a rising edge off it and start the head over.
   run(origin, rate, now) {
     if (!this.playing) this.begin(origin, rate, now)
+    this.level = 1
+  }
+
+
+  // The clock itself has been swapped for another -- Curve's time base moving
+  // between beats and seconds, or a phase input being wired up.  An origin in
+  // the old clock's units says nothing about where the head is in the new
+  // one's, so it is worked out afresh from the position, which is what carries
+  // over.  Song-lock goes the way it does on a rate change: a head that has
+  // been re-anchored measures from where it was, not from beat 0.
+  rebase(now, rate, span, mode) {
+    if (!this.playing || !rate) return
+    this.e      = this.at0(span, mode)
+    this.now    = now
+    this.origin = now - this.e / rate
+    this.rate   = rate
   }
 
 
@@ -91,6 +110,14 @@ export default class PlayHead {
     if (rate != this.rate) {
       if (rate) this.origin = this.now - this.e / rate
       this.rate = rate
+    }
+
+    // A change of mode is a change of fold: the same elapsed distance is a
+    // different place under it, so the elapsed is what gives instead.  Bounce
+    // on its way back is two-legged, hence at0 rather than the position.
+    if (mode != this.mode) {
+      if (rate && this.mode) this.origin = this.now - this.at0(span, mode) / rate
+      this.mode = mode
     }
 
     // A resize keeps the head where it is instead, so dragging a loop marker

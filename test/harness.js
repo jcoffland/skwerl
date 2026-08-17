@@ -54,6 +54,9 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     bpmOut:    new Float32Array(BLOCK),
     phase:     new Float32Array(BLOCK),
     beat:      0,
+    songLength: 0,      // The song's end, in beats or seconds when songTimed
+    songTimed:  false,
+    songTime:   0,      // Seconds the transport has run, at block start
     grooveOut: new Float32Array(BLOCK),
     groove:    new Float32Array(BLOCK),
     update:    () => {},
@@ -93,8 +96,18 @@ export class Engine {
     this.rate = rate
     this.ctx  = makeCtx(rate, nVoices)
     this.ctx.bpmOut.fill(bpm)
-    this.phase = 0
-    this.beat  = 0
+    this.phase  = 0
+    this.beat   = 0
+    this.frames = 0
+  }
+
+
+  // Where the song ends, as AudioProcessor takes it: beats, or seconds when
+  // `timed`.  Nothing here stops at it -- what reads it is a component that
+  // measures against the arrangement (see Curve's Song time base).
+  song(length, timed = false) {
+    this.ctx.songLength = length
+    this.ctx.songTimed  = timed
   }
 
 
@@ -132,8 +145,9 @@ export class Engine {
     ctx.inputs  = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
     ctx.outputs = outputs
     ctx.frame   = globalThis.currentFrame
-    ctx.time    = globalThis.currentTime
-    ctx.beat    = this.beat
+    ctx.time     = globalThis.currentTime
+    ctx.beat     = this.beat
+    ctx.songTime = this.frames / this.rate
 
     const inv60SR = 1 / (60 * this.rate)
     for (let i = 0; i < BLOCK; i++) {
@@ -154,6 +168,7 @@ export class Engine {
 
     globalThis.currentFrame += BLOCK
     globalThis.currentTime  += BLOCK / this.rate
+    this.frames             += BLOCK
 
     return outputs[0]
   }

@@ -1,5 +1,6 @@
-import MixPan    from '../algo/MixPan.js'
+import MixPan   from '../algo/MixPan.js'
 import {smooth} from '../algo/util.js'
+import {hold}   from '../algo/meter.js'
 
 // A mixing console: one strip per source, each a fader over its own meter, with
 // pan, mute, solo and a name.  It starts as one strip and a spare input, and
@@ -36,6 +37,7 @@ export default class Console extends MixPan(STRIPS) {
     this.levels.push(new Float32Array(_CHS_))
     this.bytes  = this.levels.map(l => new Uint8Array(l.buffer))
     this.master = new Float32Array(ctx.voices.length)   // its smoothed gain
+    this.masterBlk = new Float32Array(_CHS_)   // its level for this block
   }
 
 
@@ -140,7 +142,8 @@ export default class Console extends MixPan(STRIPS) {
     // The master trims the sum on its way out, smoothed as every gain here is
     // (see MixPan), and its meter reads what actually leaves
     const master = this.levels[STRIPS]
-    master.fill(0)
+    const blk    = this.masterBlk
+    blk.fill(0)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -162,7 +165,11 @@ export default class Console extends MixPan(STRIPS) {
       this.master[vo] = held
 
       for (let ch = 0; ch < _CHS_; ch++)
-        master[ch] += Math.sqrt(sums[ch] / _BLOCK_) * scale
+        blk[ch] += Math.sqrt(sums[ch] / _BLOCK_) * scale
     }
+
+    // Released like every strip's, so the two still read alike
+    for (let ch = 0; ch < _CHS_; ch++)
+      master[ch] = hold(master[ch], blk[ch])
   }
 }

@@ -1,7 +1,11 @@
+import {hold} from '../algo/meter.js'
+
+
 export default class Meter {
   constructor(ctx) {
     this.levels = new Float32Array(ctx.voices.length * _CHS_)
     this.outbuf = new Uint8Array(this.levels.buffer)
+    this.blk    = new Float32Array(_CHS_)   // this block's, before release
   }
 
 
@@ -23,7 +27,8 @@ export default class Meter {
 
 
   process(inputs, outputs, ctx) {
-    this.levels.fill(0)
+    const blk = this.blk
+    blk.fill(0)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -36,12 +41,14 @@ export default class Meter {
         for (let i = 0; i < _BLOCK_; i++)
           sum += block[i] * block[i]
 
-        this.levels[ch] += Math.sqrt(sum / _BLOCK_)
+        blk[ch] += Math.sqrt(sum / _BLOCK_)
       }
     }
 
+    // Released rather than replaced: what the UI sees is one 2.7ms block out of
+    // every 67ms, and a transient has to outlive that gap (see algo/meter.js)
     const scale = 1 / Math.sqrt(ctx.voices.length)
     for (let ch = 0; ch < _CHS_; ch++)
-      this.levels[ch] *= scale
+      this.levels[ch] = hold(this.levels[ch], blk[ch] * scale)
   }
 }

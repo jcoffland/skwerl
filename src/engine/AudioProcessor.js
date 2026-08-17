@@ -51,6 +51,14 @@ class AudioProcessor extends AudioWorkletProcessor {
       bpmOut:    new Float32Array(_BLOCK_),
       phase:     new Float32Array(_BLOCK_),
       beat:      0,   // Absolute beats elapsed at block start (f64, non-wrapping)
+      // The song's own end, for a component that measures a cycle against the
+      // arrangement rather than the beat (see Curve).  `songLength` is in beats,
+      // or seconds when `songTimed`; 0 is a song with no end.  `songTime` is
+      // where the transport is in seconds, which `time` is not -- the audio
+      // clock's zero is not the song's, and a loop rewinds one but not the other.
+      songLength: 0,
+      songTimed:  false,
+      songTime:   0,
       grooveOut: new Float32Array(_BLOCK_),
       groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args),
@@ -206,6 +214,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.length = Math.max(0, data.length || 0)
       this.timed  = !!data.timed
       this.loop   = !!data.loop
+      this.ctx.songLength = this.length
+      this.ctx.songTimed  = this.timed
       return
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
@@ -295,6 +305,8 @@ class AudioProcessor extends AudioWorkletProcessor {
     const timed  = this.timed
     const at0    = this.frames
     const perSec = 1 / sampleRate
+
+    ctx.songTime = at0 * perSec
 
     for (let i = 0; i < 128; i++) {
       // BPM

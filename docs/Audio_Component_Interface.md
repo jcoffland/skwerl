@@ -23,6 +23,10 @@ The `ctx` object contains the following:
  - `time`: Audio time at start of frame
  - `tempo`: f32 array providing the tempo for each sample
  - `phase`: f32 array (0.0 to 1.0)
+ - `songLength`: where the song ends, in beats -- or in seconds when
+   `songTimed`, which is how the project set it.  0 is a song with no end.
+ - `songTime`: seconds the transport has run, at block start.  `time` is the
+   audio clock, whose zero is not the song's and which a loop does not rewind.
  - `nextSeed()`: A fresh u32 PRNG seed.  Call it per generator in the
    constructor -- two instances of a component must not share a stream.
  - `update(index, buffer)`: Callback from the component `update()` function.
@@ -159,6 +163,12 @@ whatever its length and whenever it was added.  Units are the caller's -- steps
 for Beat Seq, beats for Piano Roll, cycles for Curve, frames for the Sampler.
 Changing the rate or the span re-anchors the origin so the head carries on from
 where it is, which also makes a modulated rate behave exactly like integrating.
+So does changing the play mode, which changes how elapsed distance folds into a
+position.  Swapping the clock itself -- Curve's time base moving between beats
+and seconds -- is the one the head cannot see coming, since an origin in the old
+clock's units means nothing in the new one's: call `rebase()` with the new
+clock's `now` and it works the origin out again from the position.  A component
+setting is never a reason to start a pattern over; only a gate edge is.
 
 A wired clock (a `phase` input) has no absolute position, only a delta, so a
 component following one accumulates its own beat count and forfeits song-lock.

@@ -1,5 +1,6 @@
 import LUT      from './LUT.js'
 import {smooth} from './util.js'
+import {hold}   from './meter.js'
 
 
 export default n => {
@@ -17,11 +18,13 @@ export default n => {
       this.gain   = new Float32Array(ctx.voices.length * INPUTS)
       this.levels = null
       this.sums   = null   // one input's squares, while it is being mixed
+      this.blk    = null   // every input's level for this block, before release
 
       if (meter) {
         this.levels =
           Array.from({length: INPUTS}, () => new Float32Array(_CHS_))
         this.sums = new Float32Array(_CHS_)
+        this.blk  = new Float32Array(INPUTS * _CHS_)
       }
     }
 
@@ -87,10 +90,10 @@ export default n => {
 
     process(inputs, outputs, ctx) {
       const sums  = this.sums   // null unless metering
+      const blk   = this.blk
       const scale = sums ? 1 / Math.sqrt(ctx.voices.length) : 0
 
-      // Only the inputs' own; a subclass may keep more levels past them
-      if (sums) for (let i = 0; i < INPUTS; i++) this.levels[i].fill(0)
+      if (blk) blk.fill(0)
 
       let isSolo = false
       for (let i = 0; i < INPUTS; i++)
@@ -137,13 +140,20 @@ export default n => {
 
           // This voice's share of the input's level, summed across the voices
           // exactly as a master meter over the mix is (see Console)
-          if (sums) {
-            const level = this.levels[i]
+          if (blk)
             for (let ch = 0; ch < _CHS_; ch++)
-              level[ch] += Math.sqrt(sums[ch] / _BLOCK_) * scale
-          }
+              blk[i * _CHS_ + ch] += Math.sqrt(sums[ch] / _BLOCK_) * scale
         }
       }
+
+      // Released rather than replaced, so a transient is still there when the
+      // UI next looks -- an unconnected input just fades out
+      if (blk)
+        for (let i = 0; i < INPUTS; i++) {
+          const level = this.levels[i]
+          for (let ch = 0; ch < _CHS_; ch++)
+            level[ch] = hold(level[ch], blk[i * _CHS_ + ch])
+        }
     }
   }
 

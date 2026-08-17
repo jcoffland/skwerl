@@ -15,6 +15,8 @@ node test/output.js        # project headroom and the soft clip's shape
 node test/voices.js        # voice domains: who runs per-voice, who runs once
 node test/bench.js HEAD    # wall-clock, both trees
 node test/ports.js [Comp]  # list real port names
+node test/song.js          # Curve against the song, and settings changed live
+node test/render.js        # the graph a render is handed: library refs expanded
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.

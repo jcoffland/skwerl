@@ -54,16 +54,22 @@ const comp   = e.graph.components.get('mix').comp
 const strip  = () => [...comp.levels[0]]
 const master = () => [...comp.levels[STRIPS]]
 
-// Long enough for the gain and pan smoothers to land (10ms, see algo/util.js)
-const settle = () => e.run(20)
+// A meter rises at once and falls with its release (250ms, see algo/meter.js),
+// so settling a level DOWN is what takes the time, not settling it up
+const settle = (blocks = 150) => e.run(blocks)
+
+// Below the meter's own -60dB floor there is nothing left to draw
+const QUIET = 1e-3
 
 const close = (a, b, tol = 0.02) =>
   Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b), 1e-9)
 
-const agrees = (name, extra = '') => {
+const fmt = l => `[${l.map(v => v.toFixed(4)).join(' ')}]`
+
+const agrees = name => {
   const s = strip(), m = master()
   check(name, close(s[0], m[0]) && close(s[1], m[1]),
-    `${s[0].toFixed(4)} vs ${m[0].toFixed(4)}${extra}`)
+    `${fmt(s)} vs ${fmt(m)}`)
   return s
 }
 
@@ -85,18 +91,18 @@ check('...by exactly what it asks for', close(half[0], unity[0] / 2),
 // Pan is part of what a strip sends, so a hard-left strip lights one channel
 e.setValue('mix', 'gain0', 0)
 e.setValue('mix', 'pan0', -1)
-settle()
+settle(700)
 const left = agrees('hard left keeps the left channel')
-check('...and empties the right', left[1] < 1e-6, left[1].toExponential(2))
+check('...and empties the right', left[1] < QUIET, left[1].toExponential(2))
 check('...while the left is unchanged', close(left[0], unity[0]),
   `${left[0].toFixed(4)} vs ${unity[0].toFixed(4)}`)
 
 // Mute reaches the meter through the same smoothed gain
 e.setValue('mix', 'pan0', 0)
 e.setValue('mix', 'enable0', 0)
-settle()
+settle(700)
 const muted = agrees('mute empties it')
-check('...to nothing at all', muted[0] < 1e-6, muted[0].toExponential(2))
+check('...to nothing at all', muted[0] < QUIET, muted[0].toExponential(2))
 
 // ...and the input is still there the whole time, which is what the meter used
 // to be reading
@@ -105,6 +111,21 @@ settle()
 const back = agrees('unmuting brings it back')
 check('...to where it started', close(back[0], unity[0]),
   `${back[0].toFixed(4)} vs ${unity[0].toFixed(4)}`)
+
+// A level that is only what the last block held is a 4% sample of the signal:
+// the UI sees 2.7ms of every 67ms, and a kick lands in the gap more often than
+// not.  So what a hit leaves behind has to outlive that gap -- with no release
+// this reads zero, which is a meter missing beats (see algo/meter.js).
+e.setValue('mix', 'enable0', 0)
+e.run(8)   // the gain smoother lands in ~4 blocks: the strip is silent now
+const stopped = strip()[0]
+e.run(25)  // ...and the UI next looks 67ms later
+const later = strip()[0]
+
+check('a hit that has stopped is still there a publish later',
+  0.5 * stopped < later, `${later.toFixed(4)} of ${stopped.toFixed(4)}`)
+check('...and the strip and master fall together',
+  close(later, master()[0]), `${later.toFixed(4)} vs ${master()[0].toFixed(4)}`)
 
 console.log(failed ? `\nmeter: ${failed} FAILED` : '\nmeter ok')
 process.exit(failed ? 1 : 0)

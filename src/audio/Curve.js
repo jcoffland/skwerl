@@ -21,6 +21,8 @@ export default class Curve {
     this.wasActive = new Array(nv).fill(false)
     this.shown     = new VoiceValues(nv)    // the progress lines
     this.points    = [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]
+    this.measure   = ''                     // clock the heads are running on
+    this.rebase    = new Uint8Array(nv)     // ...heads still to be moved to it
   }
 
 
@@ -37,8 +39,9 @@ export default class Curve {
         gate: {type: 'signal'},
         phase:   {type: 'signal'},
         timebase: {
+          // 'Hz' = absolute frequency; 'Song' = one cycle spans the whole song
           type:    'enum',
-          choices: [...DIVISIONS, 'Hz'],   // 'Hz' = absolute frequency
+          choices: [...DIVISIONS, 'Hz', 'Song'],
           default: '1/4',
         },
         rate: {
@@ -92,6 +95,8 @@ export default class Curve {
     this.clock.fill(0)
     this.phasePrev.fill(0)
     this.wasActive.fill(false)
+    this.rebase.fill(0)
+    this.measure = ''
   }
 
 
@@ -116,12 +121,35 @@ export default class Curve {
     const pts       = this.points
     const timebase  = inputs.timebase
     const hz        = timebase == 'Hz'
-    const beats     = beatsFor(timebase) ?? 1
+    const song      = timebase == 'Song'
+    // What one cycle spans: the note division, or the whole song.  A song's end
+    // is set in bars or in seconds and either is exact, so Song mode measures in
+    // whichever the project used -- turning one into the other would need a
+    // tempo held fixed for the length of the arrangement, which is not a thing
+    // that can be assumed.  A song with no end has nothing to span, so a cycle
+    // falls back to a whole note and the curve still runs.
+    const songLen   = song ? ctx.songLength : 0
+    const secs      = hz || (songLen && ctx.songTimed)
+    const span      = song ? (songLen || 4) : beatsFor(timebase) ?? 1
     const clockConn = inputs.phase.connected
     const gateConn  = inputs.gate.connected
     const bipolar   = 0.5 < inputs.bipolar[0]
     const play      = inputs.play
     const once      = runsOnce(play)
+
+    // Which clock the heads are running on.  Changing the time base can swap it
+    // for another -- beats for seconds, the song's for a wired one -- and an
+    // origin in the old clock's units means nothing in the new one's, so every
+    // head moves across rather than landing wherever the arithmetic puts it,
+    // which is what used to restart the curve.  Flagged per voice: one that is
+    // idle through the change is still on the old clock when it comes back.
+    const measure = hz ? 'hz' : secs ? 'song'
+      : clockConn && !song ? 'clock' : 'beat'
+
+    if (measure != this.measure) {
+      this.measure = measure
+      this.rebase.fill(1)
+    }
 
     // An unwired gate is normalled per mode, as Beat Seq does it.  A loop has
     // the song to run against, so it free-runs from beat 0 -- which is what
@@ -159,11 +187,13 @@ export default class Curve {
       for (let s = 0; s < _BLOCK_; s++) {
         beat += ctx.bps[s]
 
-        // Where the head is measured from: seconds in Hz mode, else beats --
-        // the wired clock's if there is one, else the song's
+        // Where the head is measured from: seconds in Hz mode and in a timed
+        // song, else beats -- the wired clock's if there is one, else the
+        // song's.  Song mode is song-locked by definition, so a wired clock,
+        // which has no absolute position at all, is not what it measures.
         let now
-        if (hz) now = ctx.time + s * ctx.invRate
-        else if (clockConn) {
+        if (secs) now = (song ? ctx.songTime : ctx.time) + s * ctx.invRate
+        else if (clockConn && !song) {
           const ph = inputs.phase[vo][s]
           let d = ph - this.phasePrev[vo]
           if (d < -0.5) d += 1
@@ -173,9 +203,19 @@ export default class Curve {
         } else now = beat + ctx.grooveOut[s]
 
         // Rate is a multiplier: 1 = the base rate, CW faster.  In Hz mode that
-        // is the frequency itself, otherwise cycles per beat.
+        // is the frequency itself; otherwise cycles per span -- per beat for a
+        // note division, per song for Song mode, where 1 is one pass of the
+        // curve across the whole arrangement.
         const scale = Math.max(0.01, inputs.rate[vo][s])
-        const rate  = hz ? scale : scale / beats
+        const rate  = hz ? scale : scale / span
+
+        // Onto the clock this block is measured in, before anything reads the
+        // head against it.  One that has not started needs nothing: whatever
+        // starts it below does so on the new clock.
+        if (this.rebase[vo]) {
+          this.rebase[vo] = 0
+          head.rebase(now, rate, 1, play)
+        }
 
         if (gateConn) head.gate(inputs.gate[vo][s], play, now, rate)
         else if (free) head.run(0, rate, now)
