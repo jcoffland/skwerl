@@ -75,6 +75,11 @@ export default {
 
     .menu-divider
 
+    .menu-option(@click="$emit('action', 'render-song')",
+      :inert="$root.rendering")
+      .fa.fa-forward
+      label Render Song…
+
     .menu-option(@click="$emit('action', 'open-recordings')")
       .fa.fa-microphone
       label Recordings

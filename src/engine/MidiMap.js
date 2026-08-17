@@ -1,5 +1,6 @@
 import MsgType                from './MsgType.js'
 import {toPercent, fromPercent} from './portScale.js'
+import {derivedFace}          from './Compound.js'
 
 
 // How long a mapped control must be still before its move becomes one undo step
@@ -63,12 +64,16 @@ export default class MidiMap {
       for (const [id, comp] of Object.entries(comps || {})) {
         const path = prefix ? `${prefix}/${id}` : id
 
-        for (const [port, cfg] of Object.entries(comp.inputs || {}))
-          if (cfg.midi) {
-            const key = `${path}.${port}`
-            seen.add(key)
-            this._map(key, path, port, cfg)
-          }
+        // A mapping set through a compound's face lives on the leaf behind it,
+        // which this walk reaches on its own; the face copy is the same port a
+        // second time (see derivedFace).
+        if (!derivedFace(comp))
+          for (const [port, cfg] of Object.entries(comp.inputs || {}))
+            if (cfg.midi) {
+              const key = `${path}.${port}`
+              seen.add(key)
+              this._map(key, path, port, cfg)
+            }
 
         walk(comp.data?.graph?.components, path)
       }

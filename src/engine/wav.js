@@ -5,7 +5,7 @@ const HEADER = 44
 
 
 // Interleaved 16-bit PCM from planar float channels
-function floatTo16(chans, start = 0, end = chans[0].length) {
+export function floatTo16(chans, start = 0, end = chans[0].length) {
   const chs = chans.length
   const out = new Int16Array((end - start) * chs)
   let i = 0
@@ -20,7 +20,10 @@ function floatTo16(chans, start = 0, end = chans[0].length) {
 }
 
 
-function wavHeader(bytes, channels = 2, rate = 48000) {
+// A render knows its length before its first sample, so it writes this once and
+// then streams PCM past it -- which is what keeps an eight minute render off
+// the heap (see renderSong.js).
+export function wavHeader(bytes, channels = 2, rate = 48000) {
   const buf = new ArrayBuffer(HEADER)
   const v   = new DataView(buf)
   const str = (s, off) => {

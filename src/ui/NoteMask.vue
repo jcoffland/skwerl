@@ -1,6 +1,7 @@
 <script>
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, noteFlags} from '../algo/quantize.js'
+import {elData} from '../components/uiElement.js'
 
 // Where the twelve keys sit, in white-key widths.  The whites run left to
 // right; each black one straddles the boundary its `x` names, which is what
@@ -33,7 +34,8 @@ export default {
 
   computed: {
     scale() {return this.comp.inputs?.scale?.value ?? CUSTOM},
-    flags() {return noteFlags(this.scale, this.comp.data?.notes)},
+    data()  {return elData(this.comp, this.ui)},
+    flags() {return noteFlags(this.scale, this.data?.notes)},
 
     root() {
       const v = Math.round(this.comp.inputs?.root?.value || 0)
@@ -68,9 +70,9 @@ export default {
     // patched inside one that is not there (see VoiceSpread)
     edit(notes) {
       const patch   = [['set', ['data', 'notes'], notes]]
-      const inverse = [['set', ['data', 'notes'], this.comp.data?.notes ?? null]]
+      const inverse = [['set', ['data', 'notes'], this.data?.notes ?? null]]
 
-      if (!this.comp.data) {
+      if (!this.data) {
         patch.unshift(['set', ['data'], {}])
         inverse.push(['del', ['data']])
       }

@@ -265,7 +265,7 @@ class AudioGraph extends ComponentGraph {
     }
 
     this._expanding = wasExpanding
-    if (config.ref) this.compounds.hoistFace(id, config, this.components)
+    this.compounds.hoistFace(id, config, this.components)
     this._reanalyze()
   }
 
@@ -474,11 +474,15 @@ class AudioGraph extends ComponentGraph {
         return e && this.components.get(e.id)?.onEdit(patch)
       }
 
-      // Editing the face itself (ports/proxies): patch its config and rebuild
+      // Editing the face itself (ports/elements): patch its config and rebuild
       // its port map so boundary resolution sees new/removed external ports.
+      // What each element publishes comes from the endpoint it maps to, which
+      // the edit may just have changed, so that is worked out again too.
+      const config = this.graph.components[id]
       const before = this.compounds.get(id).portMap
-      Patch.apply(this.graph.components[id], patch)
-      const after = this.compounds.set(id, this.graph.components[id])
+      Patch.apply(config, patch)
+      const after = this.compounds.set(id, config)
+      this.compounds.hoistFace(id, config, this.components)
       this._rewire(id, before, after)
       return this._reanalyze()
     }

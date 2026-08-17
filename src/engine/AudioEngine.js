@@ -258,6 +258,7 @@ export default class AudioEngine {
   onBPM(msg) {}
   onWarn(msg) {}
   onHalt(msg) {}
+  onEnded() {}
   onVoiceStats(rows) {}
   onCPU(values) {}
   onCPUIds(ids) {}
@@ -305,6 +306,12 @@ export default class AudioEngine {
     // which is what rebuilds the chain and clears whatever latched.
     case 'halt':
       this.onHalt(data)
+      break
+
+    // The transport reached the song's end.  It has already gone silent; the UI
+    // runs the rest of the stop, the same one the button does.
+    case 'ended':
+      this.onEnded()
       break
 
     // What each component runs and holds, after a shape change
@@ -399,6 +406,7 @@ export default class AudioEngine {
 
   setBPM(bpm)                 {this.post('bpm', bpm)}
   setOutput(headroom, softClip) {this.post('output', {headroom, softClip})}
+  setSong(length, timed, loop) {this.post('song', {length, timed, loop})}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}

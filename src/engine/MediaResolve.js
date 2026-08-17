@@ -30,21 +30,33 @@ const wanted = data => {
 }
 
 
-export default async function resolveMedia(graph, engine, path = '') {
+// `held` is whose worker is being tracked.  The engine's is the default; an
+// offline render passes its own, because the worker holding its media is not
+// the one playing and neither can answer for the other's (see renderSong.js).
+export default async function resolveMedia(graph, engine, path = '',
+    held = loaded) {
   const jobs = []
   const live = new Set()
 
-  // One media holder: a component, or a named element of a linked compound
-  // (whose leaf the UI can't see -- the worker hoists its data onto the face).
+  // One media holder: a component, or a named element of a compound, which
+  // publishes the bag of the leaf behind it (see CompoundMap.hoistFace).  Where
+  // those are one bag the face is the holder, since it is the name the UI
+  // addresses -- an audition is cancelled by forgetting that key (see
+  // audition), and fetching by both names would build the same table twice.
+  const bags = new Set()
+
   const request = (cid, port, data) => {
+    if (data && bags.has(data)) return
+    if (data) bags.add(data)
+
     const key = port == undefined ? cid : `${cid}.${port}`
     live.add(key)
 
     const want = wanted(data)
-    if (want == (loaded.get(key) ?? null) || inflight.has(key)) return
+    if (want == (held.get(key) ?? null) || inflight.has(key)) return
 
     inflight.add(key)
-    jobs.push(load(data, key, want, engine, cid, port)
+    jobs.push(load(data, key, want, engine, cid, port, held)
       .finally(() => inflight.delete(key)))
   }
 
@@ -52,10 +64,12 @@ export default async function resolveMedia(graph, engine, path = '') {
     for (const [id, comp] of Object.entries(graph?.components || {})) {
       const cid = path ? `${path}/${id}` : id
 
-      request(cid, undefined, comp.data)
+      // Face elements first: where one shares its leaf's bag, the face name is
+      // the holder and the leaf's own request below is the duplicate.
       for (const [port, el] of Object.entries(comp.state || {}))
         request(cid, port, el?.data)
 
+      request(cid, undefined, comp.data)
       walk(comp.data?.graph, cid)
     }
   }
@@ -63,8 +77,8 @@ export default async function resolveMedia(graph, engine, path = '') {
   walk(graph, path)
 
   // Holders that went away
-  if (!path) for (const key of loaded.keys())
-    if (!live.has(key) && !inflight.has(key)) loaded.delete(key)
+  if (!path) for (const key of held.keys())
+    if (!live.has(key) && !inflight.has(key)) held.delete(key)
 
   if (jobs.length) await Promise.all(jobs)
   return jobs.length
@@ -96,10 +110,10 @@ async function decode(data, engine) {
 }
 
 
-// Hand a component its media, or clear it back to the default.  `loaded` is set
+// Hand a component its media, or clear it back to the default.  `held` is set
 // either way, so an unavailable file falls back instead of refetching on every
 // command; nothing here is persisted, so a reload retries.
-async function load(data, key, want, engine, cid, port) {
+async function load(data, key, want, engine, cid, port, held) {
   const values = {...CLEAR}
 
   if (want)
@@ -110,7 +124,7 @@ async function load(data, key, want, engine, cid, port) {
       console.log(`Media ${want} unavailable: ${e.message}`)
     }
 
-  loaded.set(key, want)
+  held.set(key, want)
   engine?.previewEdit(cid,
     Object.entries(values).map(([k, v]) => ['set', ['data', k], v]), port)
 }

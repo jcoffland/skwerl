@@ -1,6 +1,7 @@
 import MediaGallery  from '../components/MediaGallery.vue'
 import {saveMedia}   from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
+import {elConfig, elData} from '../components/uiElement.js'
 
 // Detached from Vue's proxies before it goes to the worker
 const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
@@ -30,14 +31,21 @@ export default {
 
   computed: {
     mediaKind() {return this.$options.mediaKind},
+
+
+    // What this element is: the component's own kind, or the kind of the leaf
+    // behind it where a compound's face publishes one (see hoistFace)
+    elKind() {return elConfig(this.comp, this.ui)?.type ?? this.comp.type},
   },
 
 
   methods: {
-    // What gets saved: the component itself, unless its display is computed
-    // rather than stored and there is more on screen than in `data` (see
-    // ui/VoiceSpread.vue)
-    mediaComp() {return this.comp},
+    // What gets saved: the element's own kind and bag, which is the component's
+    // own on a class component and the leaf's where a compound's face publishes
+    // it (see CompoundMap.hoistFace).  Overridden where the display is computed
+    // rather than stored, so there is more on screen than in `data` (see
+    // ui/VoiceSpread.vue).
+    mediaComp() {return {type: this.elKind, data: elData(this.comp, this.ui)}},
 
 
     // Saved through mediaSave's SAVABLE table, so the library gets exactly what
@@ -63,7 +71,7 @@ export default {
       if (!next) return
 
       this.auditioning = false          // the commit supersedes the preview
-      const d = this.comp.data
+      const d = elData(this.comp, this.ui) ?? {}
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {
@@ -100,7 +108,7 @@ export default {
       if (!keys) return
       this.auditioning = false
 
-      const d = this.comp.data
+      const d = elData(this.comp, this.ui) ?? {}
       this.previewMedia(Object.fromEntries(keys.map(k => [k, raw(d[k])])))
     },
 

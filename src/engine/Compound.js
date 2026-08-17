@@ -60,6 +60,15 @@ export const elRefs = el =>
 export const elRef = el => elRefs(el)[0]
 
 
+// What a compound with internals publishes on its face is hoisted from its
+// leaves (see CompoundMap.hoistFace), so anything walking the graph for values,
+// MIDI mappings or media takes them from the leaf and skips the face copy --
+// which is the same port twice.  A linked compound has no leaf in reach: its
+// face is the only place those live.
+export const derivedFace = comp =>
+  comp.type == 'compound' && !!comp.data?.graph
+
+
 // Rename component `oldId` to `newId` (the identifier connections reference):
 // re-key it and rewire its connections, as one undo block.  Caller must have
 // validated that newId is free.  Returns [cmd, data] pairs to emit.
@@ -211,25 +220,27 @@ export function faceElement(compound, el, pos) {
   const entry = {...cfg, ref: {id: el.id, port: el.port},
     units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
 
-  // A control that drives an inner INPUT also becomes a wireable external input
-  // (input:name + ref), so the proxy is both a knob and a connection target --
-  // exactly like a control on a normal component.  Outputs / state
-  // visualizations (e.g. sigplot) stay pure proxies.
-  if (src.input && !el.out) {
-    const name = dedup(el.port, {...compound.inputs, ...compound.outputs})
-    entry.input = name
-    return {
-      patch:   [['set', ['inputs', name], {type: el.type ?? 'scalar'}],
-        ['ins', ['ui', n], entry]],
-      inverse: [['del', ['ui', n]], ['del', ['inputs', name]]],
-      desc:    `add ${src.ui} ${name}`,
-    }
-  }
+  // Every face element answers to a name of its own, exactly as an element of a
+  // class component does -- that name is the whole of what the UI addresses it
+  // by, and the compound's port map turns it back into the inner endpoint (see
+  // CompoundMap.hoistFace).  A control over an inner INPUT is named there, so
+  // it is a wireable external input as well; a visualization gets a state name.
+  const taken = {...compound.inputs, ...compound.outputs, ...compound.state}
+  const name  = dedup(el.port, taken)
+
+  // Which of the three it is named in: a control over an inner input is a
+  // wireable external input, a view of an inner output an external output,
+  // anything else a state element.
+  const key  = src.input && !el.out ? 'input' : src.output ? 'output' : 'state'
+  const dir  = key == 'state' ? 'state' : `${key}s`
+  const decl = key == 'state' ? {} : {type: el.type ?? 'scalar'}
+
+  entry[key] = name
 
   return {
-    patch:   [['ins', ['ui', n], entry]],
-    inverse: [['del', ['ui', n]]],
-    desc:    `add ${src.ui}`,
+    patch:   [['set', [dir, name], decl], ['ins', ['ui', n], entry]],
+    inverse: [['del', ['ui', n]], ['del', [dir, name]]],
+    desc:    `add ${src.ui} ${name}`,
   }
 }
 

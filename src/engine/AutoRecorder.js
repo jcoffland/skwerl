@@ -25,8 +25,8 @@ const EVENTS  = ['pointerdown', 'keydown', 'wheel']
 
 
 // Names end up as filenames, so no colons.  The dialog shows the stored epoch
-// rather than parsing this back.
-const stamp = () => {
+// rather than parsing this back.  An offline render names its clip the same way.
+export const stamp = () => {
   const d = new Date
   const p = n => String(n).padStart(2, '0')
 

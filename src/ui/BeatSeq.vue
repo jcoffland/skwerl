@@ -3,6 +3,7 @@ import registry      from '../engine/MediaRegistry.js'
 import mediaHolder   from './mediaHolder.js'
 import StepSeq       from './StepSeq.vue'
 import {DIVISIONS}   from '../engine/MusicalTime.js'
+import {elData}      from '../components/uiElement.js'
 
 const MAXSTEPS = 1024
 const clamp    = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -53,6 +54,7 @@ export default {
 
 
   computed: {
+    data()  {return elData(this.comp, this.ui)},
     lanes() {return LANES},
   },
 
@@ -78,7 +80,7 @@ export default {
       }
 
       return {patterns: patterns.map(cleanPattern), pattern: 0,
-        ...cleanSize(file, this.comp.data)}
+        ...cleanSize(file, this.data)}
     },
   },
 }
@@ -91,7 +93,7 @@ teleport(to="body")
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 StepSeq(v-bind="$attrs", :compID="compID", :port="port", :comp="comp",
-  :config="config", :lanes="lanes", icon="th",
+  :config="config", :ui="ui", :lanes="lanes", icon="th",
   :label="comp.name || 'Beat Seq'")
   template(#tools)
     i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")

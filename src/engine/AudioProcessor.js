@@ -18,6 +18,10 @@ import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
 // worth moving
 const CPU_BLOCKS = 32
 
+// Samples the output is ramped down over at the song's end.  A song may well
+// end mid-sound, and a jump straight to silence is a click.
+const END_FADE = 128
+
 
 class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -72,6 +76,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.phase    = 0
     this.beat     = 0   // Absolute beats elapsed (f64, non-wrapping)
     this.playing  = false
+    this.length   = 0   // Song length, in beats or seconds; 0 = no end
+    this.timed    = false   // ...which of those `length` is in
+    this.loop     = false
+    this.endAt    = -1  // Sample the song ends on inside this block, else -1
+    this.frames   = 0   // Frames the transport has run, for a length in time
     this.headroom = dBToGain(DEFAULT_HEADROOM)
     this.softClip = DEFAULT_SOFT_CLIP
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
@@ -126,6 +135,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.playing  = false
     this.phase    = 0
     this.beat     = 0
+    this.frames   = 0
     this.ctx.beat = 0
     this.voiceMan.reset()
 
@@ -188,6 +198,14 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'output':
       this.headroom = dBToGain(data.headroom)
       this.softClip = data.softClip
+      return
+    // Where the song ends -- in beats, or seconds when `timed` -- and whether
+    // it wraps there.  A render passes loop false whatever the project says:
+    // it has to end.
+    case 'song':
+      this.length = Math.max(0, data.length || 0)
+      this.timed  = !!data.timed
+      this.loop   = !!data.loop
       return
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
@@ -270,6 +288,13 @@ class AudioProcessor extends AudioWorkletProcessor {
     // Compute BPM, phase & groove
     const inv60SR = 1 / (60 * sampleRate)
     ctx.beat = this.beat   // Absolute beats at block start; integrate ctx.bps
+    this.endAt = -1
+
+    // A length in time is counted in frames, so it holds however the tempo
+    // moves; one in bars is counted in beats, so it follows the tempo instead.
+    const timed  = this.timed
+    const at0    = this.frames
+    const perSec = 1 / sampleRate
 
     for (let i = 0; i < 128; i++) {
       // BPM
@@ -283,11 +308,41 @@ class AudioProcessor extends AudioWorkletProcessor {
       ctx.phase[i] = this.phase
       this.beat   += ctx.bps[i]
 
+      // The song's end, if it falls inside this block
+      if (this.length && this.endAt < 0 &&
+        this.length <= (timed ? (at0 + i + 1) * perSec : this.beat))
+        this.endAt = i + 1
+
       // Groove
       let phase = (this.phase + ctx.grooveOut[i]) % 1
       if (phase < 0) phase += 1.0
       ctx.groove[i] = phase
     }
+
+    // How far this block's start is from the song's end, in samples.  A fade
+    // that has to arrive at exactly zero cannot be started inside the block the
+    // song ends in -- there may be four samples left there -- so it is measured
+    // from the end rather than from the block.
+    this.toEnd = !this.length ? Infinity
+      : timed ? this.length * sampleRate - at0
+      : (this.length - ctx.beat) / ctx.bps[0]
+
+    this.frames += _BLOCK_
+  }
+
+
+  // Ramp the song's last END_FADE samples down, and silence anything past the
+  // end.  Runs on the blocks that fade falls across and no others.
+  fadeOut(chans) {
+    const n = this.toEnd
+    if (END_FADE + _BLOCK_ <= n) return
+
+    for (const ch of chans)
+      for (let i = 0; i < _BLOCK_; i++) {
+        const left = n - i
+        if (left <= 0) ch[i] = 0
+        else if (left < END_FADE) ch[i] *= left / END_FADE
+      }
   }
 
 
@@ -306,6 +361,10 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       if (outputStage(outputs[0], this.headroom, this.softClip))
         this.onBadAudio()
+      else {
+        if (!this.loop) this.fadeOut(outputs[0])
+        if (0 <= this.endAt) this.songEnd()
+      }
 
       this.bpmUpdater.update(this.ctx)
       this.computeStats(start, Date.now())
@@ -313,6 +372,30 @@ class AudioProcessor extends AudioWorkletProcessor {
     }
 
     return true
+  }
+
+
+  // The transport reached the song's end inside this block.  Ending hands the
+  // stop itself to the UI, which runs the same one a button press does -- the
+  // chain is rebuilt, so play starts from the top again.  The audio is already
+  // down; see fadeOut.
+  //
+  // A loop in bars subtracts the length rather than rewinding to it, so the
+  // overshoot carries and every pass is exactly one song long, still on the
+  // beat -- a length in bars is a whole number of them.  A length in time is
+  // not, so there is no grid to stay on: that one restarts the transport, which
+  // is the jump any loop makes at a boundary off the grid.
+  songEnd() {
+    if (!this.loop) {
+      this.playing = false
+      return this.postPortMessage('ended')
+    }
+
+    if (!this.timed) return this.beat -= this.length
+
+    this.phase  = 0
+    this.beat   = 0
+    this.frames = 0
   }
 
 
@@ -336,3 +419,8 @@ class AudioProcessor extends AudioWorkletProcessor {
 
 
 registerProcessor('audio-processor', AudioProcessor)
+
+// Also the offline render's engine: it stands up the worklet's globals and
+// drives this same class as fast as the CPU allows, so a render cannot drift
+// from what playback does (see RenderWorker.js).
+export default AudioProcessor

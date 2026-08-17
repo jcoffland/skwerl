@@ -30,8 +30,7 @@ import Missing          from '../ui/Missing.vue'
 import {hideDragImage}  from './dragImage.js'
 import {dragKind, mediaURI} from './mediaDrag.js'
 import {elRefs}         from '../engine/Compound.js'
-import {hasInner, isProxy, isPortEl, elCompID, elPort, elPortName, elConfig,
-  elComp} from './uiElement.js'
+import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
 
 
 export default {
@@ -107,17 +106,10 @@ export default {
   computed: {
     // What this element drives, and where -- see uiElement.js, which the
     // inspector's generic control list resolves elements with too.
-    hasInner()     {return hasInner(this.comp)},
-    isProxy()      {return isProxy(this.comp, this.ui)},
-    isPortEl()     {return isPortEl(this.ui)},
-    resolvedComp() {return elComp(this.comp, this.ui)},
-    port()         {return elPort(this.comp, this.ui)},
-    portName()     {return elPortName(this.comp, this.ui)},
-    config()       {return elConfig(this.comp, this.ui)},
-
-    compID() {
-      return elCompID(this.comp, this.id, this.ui, this.compoundPath)
-    },
+    isPortEl() {return isPortEl(this.ui)},
+    port()     {return elPort(this.ui)},
+    config()   {return elConfig(this.comp, this.ui)},
+    compID()   {return elCompID(this.id, this.compoundPath)},
 
 
     uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
@@ -262,14 +254,14 @@ export default {
       immediate: true,
       handler() {
         if (this.id && (this.isOut || this.isIn))
-          this.portMap.setPortDims(this.id, this.portName, this.isOut, this.dims)
+          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims)
       },
     }
   },
 
 
   beforeUnmount() {
-    if (this.id) this.portMap.delPortDims(this.id, this.portName, this.isOut)
+    if (this.id) this.portMap.delPortDims(this.id, this.port, this.isOut)
   },
 }
 </script>
@@ -281,7 +273,7 @@ export default {
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")
-  component(:is="uiComp", ref="ctrl", :compID="compID", :comp="resolvedComp",
+  component(:is="uiComp", ref="ctrl", :compID="compID", :comp="comp",
     :port="port", :config="config", :ui="ui", :title="title",
     :class="{highlight}")
   //- A transparent overlay reliably blocks the (leaky) control -- CSS

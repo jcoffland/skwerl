@@ -16,10 +16,12 @@ import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import PromptDialog     from './components/PromptDialog.vue'
 import RecordingsDialog from './components/RecordingsDialog.vue'
+import ProgressDialog   from './components/ProgressDialog.vue'
 import WorkspaceDialog  from './components/WorkspaceDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
+import renderSong       from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import user             from './engine/UserMedia.js'
 import registry, {parse, baseName} from './engine/MediaRegistry.js'
@@ -28,7 +30,9 @@ import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
-import {MIN_BPM, MAX_BPM} from './engine/MusicalTime.js'
+import {faceStrip}    from './engine/CompoundMap.js'
+import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
+  from './engine/MusicalTime.js'
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
 import {computed}       from 'vue'
@@ -43,8 +47,10 @@ const deepRaw = o => {
 const serializeJSON = (data, indent) => {
   return JSON.stringify(data, (key, value) => {
     if (key.startsWith('_')) return undefined
-    // A linked compound stores its reference, not the library's contents
-    if (value?.type == 'compound' && value.ref) return refConfig(value)
+    // A linked compound stores its reference, not the library's contents; a
+    // local one stores its internals, not the face they publish (see faceStrip)
+    if (value?.type == 'compound')
+      return value.ref ? refConfig(value) : faceStrip(value)
     return value
   }, indent)
 }
@@ -87,6 +93,7 @@ export default {
     ConfirmDialog,
     PromptDialog,
     RecordingsDialog,
+    ProgressDialog,
     WorkspaceDialog,
   },
 
@@ -106,6 +113,10 @@ export default {
       timeSig:   '4/4',
       headroom:  DEFAULT_HEADROOM,    // dB, project-wide
       softClip:  DEFAULT_SOFT_CLIP,
+      length:    0,          // song length; 0 for a song with no end
+      lengthUnit: 'bars',    // ...in bars, or in seconds when 'time'
+      loop:      false,      // ...and whether it wraps there, not stopping
+      rendering: false,      // an offline render is running
 
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
@@ -134,6 +145,16 @@ export default {
 
   computed: {
     playing() {return this.state == 'playing'},
+
+    // A length in time is a length in time, whatever the tempo does with it; a
+    // length in bars is sent as beats, which is what the transport counts, so
+    // the time signature converts.
+    timedLength() {return this.lengthUnit == 'time'},
+    songLength() {
+      if (this.timedLength) return this.length
+      return this.length * (parseInt(this.timeSig) || 4)
+    },
+
     // Running at all: paused still holds a built graph, so the tempo and the
     // rest of the transport stay live
     active()  {return this.state != 'stopped'},
@@ -183,6 +204,13 @@ export default {
     // Nothing is measured while the transport is not running, so the last
     // readings must not sit there looking live.
     playing(on) {if (!on) this.clearCPU()},
+
+    // A length in bars is sent in beats, so how many beats a bar holds is part
+    // of it.  One in time does not care.
+    timeSig() {
+      if (this.length && !this.timedLength)
+        this.setSong(this.length, this.lengthUnit, this.loop)
+    },
   },
 
 
@@ -239,6 +267,12 @@ export default {
       // closed out like any other.
       this.engine.onHalt    = msg => {
         this.message(msg)
+        this.stopAudio()
+      }
+      // The song reached its end.  The audio thread has already gone silent;
+      // the normal stop is what rewinds it, so play starts from the top again.
+      this.engine.onEnded   = () => {
+        this.message('Song ended')
         this.stopAudio()
       }
       // What each component runs and holds; the inspector reads it off the root
@@ -973,14 +1007,42 @@ export default {
     },
 
 
+    // Where the song ends -- `unit` bars or seconds of time -- and whether it
+    // wraps there.  A length of 0 is a song with no end: the transport runs
+    // until it is stopped, which is what a patch being worked on wants.
+    //
+    // Bars hold whatever the tempo does, so they are what a song's end is best
+    // said in; time is there for an end that has to land on the clock.
+    setSong(length, unit, loop, store = true) {
+      length = +length
+      if (!isFinite(length) || length < 0) length = 0
+
+      this.lengthUnit = unit == 'time' ? 'time' : 'bars'
+      this.length = this.timedLength
+        ? Math.min(MAX_SECONDS, length)
+        : Math.min(MAX_BARS, Math.round(length))
+      this.loop = !!loop
+
+      this.engine?.setSong(this.songLength, this.timedLength, this.loop)
+      if (!store) return
+
+      this.modified = true
+      this.storeProject()
+    },
+
+
     getProject() {
       return {
         project:     this.project,
         version:     '1.0',
         author:      this.settings.author,
         bpm:         this.bpm,
+        timeSig:     this.timeSig,
         headroom:    this.headroom,
         softClip:    this.softClip,
+        length:      this.length,
+        lengthUnit:  this.lengthUnit,
+        loop:        this.loop,
         components:  this.graph.components,
         connections: this.graph.connections,
         history:     this._graph.history,
@@ -1111,8 +1173,11 @@ export default {
       this.undoState = this._graph.undoState
 
       this.setBPM(project.bpm ?? DEFAULT_BPM, false)
+      this.timeSig = project.timeSig ?? '4/4'
       this.setOutput(project.headroom ?? DEFAULT_HEADROOM,
         project.softClip ?? DEFAULT_SOFT_CLIP, false)
+      this.setSong(project.length ?? 0, project.lengthUnit ?? 'bars',
+        project.loop ?? false, false)
       this.command('load', project)
     },
 
@@ -1151,12 +1216,55 @@ export default {
 
 
     async openProjectSettings() {
-      const out = await this.$refs.projectDialog.open(this.headroom,
-        this.softClip)
+      const out = await this.$refs.projectDialog.open({
+        headroom: this.headroom, softClip: this.softClip,
+        length: this.length, unit: this.lengthUnit, loop: this.loop,
+        bars: parseInt(this.timeSig) || 4, bpm: this.bpm,
+      })
       if (!out) return
 
       this.setOutput(out.headroom, out.softClip)
+      this.setSong(out.length, out.unit, out.loop)
       this.message('Project settings updated')
+    },
+
+
+    // Render the song to a clip, faster than real time.  The engine that plays
+    // keeps playing: the render runs the same code in a worker of its own (see
+    // renderSong.js), so it neither waits for the transport nor disturbs it.
+    async renderSong() {
+      if (this.rendering) return this.message('Already rendering')
+
+      // Nothing to render until the song has an end, so ask for one here rather
+      // than leaving the menu greyed out with no way to find out why
+      if (!this.length) {
+        this.message('Set a song length to render')
+        await this.openProjectSettings()
+        if (!this.length) return
+      }
+
+      const dialog = this.$refs.progressDialog
+      this.rendering = true
+      dialog.open(`Rendering ${this.length} ` +
+        `${this.timedLength ? 'seconds' : 'bars'}…`)
+
+      try {
+        await renderSong(this.getProject(), {
+          length: this.songLength, timed: this.timedLength,
+          rate: this.engine.ctx.sampleRate,
+          onProgress: f => dialog.set(f),
+        })
+
+        this.message('Rendered — see Recordings')
+        this.openRecordings()
+
+      } catch (e) {
+        this.message(`Render failed: ${e.message}`)
+
+      } finally {
+        this.rendering = false
+        dialog.close()
+      }
     },
 
 
@@ -1308,6 +1416,7 @@ export default {
       case 'save-project-lib': return this.saveProjectToLibrary()
       case 'open-settings': return this.openSettings()
       case 'open-project-settings': return this.openProjectSettings()
+      case 'render-song':   return this.renderSong()
       case 'open-about':    return this.openAbout()
       case 'open-midi-map': return this.openMidiMap()
       case 'open-recordings': return this.openRecordings()
@@ -1354,6 +1463,7 @@ export default {
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
   RecordingsDialog(ref="recordingsDialog")
+  ProgressDialog(ref="progressDialog")
   WorkspaceDialog(ref="workspaceDialog")
 </template>
 

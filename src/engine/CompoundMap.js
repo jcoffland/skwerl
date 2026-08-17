@@ -21,6 +21,69 @@ const ownData = data => {
 }
 
 
+const depth = id => id.split('/').length
+
+
+// The data bag a face element publishes.  The leaf's own object where the UI
+// can see the leaf anyway, so an edit through the face and an edit inside the
+// compound are two names for one bag and neither view can go stale.  A copy
+// where it cannot: a linked compound on the way is a black box, and the caches
+// on the data of leaves it hides must not cross to the UI.
+const faceData = (config, path, leaf) => {
+  let c = config
+
+  for (const part of path) {
+    if (c.ref) return ownData(leaf.data) ?? {}
+    c = c.data?.graph?.components?.[part]
+    if (!c) return ownData(leaf.data) ?? {}
+  }
+
+  return leaf.data ?? {}
+}
+
+
+// What a compound publishes is derived from its leaves, so only the declaration
+// is stored: a port's type, and an element's name alone.  The hoist puts the
+// rest back on load.  A linked compound is the other way round -- its face IS
+// the store, since it has no internals to derive it from (see refConfig).
+export function faceStrip(config) {
+  if (!config.data?.graph) return config
+
+  const out = {...config, inputs: {}, outputs: {}, state: {}}
+
+  for (const [name, cfg] of Object.entries(config.inputs || {}))
+    out.inputs[name] = {type: cfg.type}
+  for (const [name, cfg] of Object.entries(config.outputs || {}))
+    out.outputs[name] = {type: cfg.type}
+  for (const name of Object.keys(config.state || {}))
+    out.state[name] = {}
+
+  return out
+}
+
+
+// Publish a compound's face from a config alone: a palette or library preview
+// never reaches the worker, and a face edit has to take effect before the echo
+// of it comes back.  Same maps, same hoist, so there is one resolution path and
+// not a second one that can drift from it.  `_index` is whatever the internals
+// already carry -- the worker's to assign, and a preview subscribes to nothing.
+export function hoistConfig(config, id = 'self') {
+  const map   = new CompoundMap()
+  const comps = new Map()
+
+  const walk = (cfg, path) => {
+    if (cfg.type != 'compound') return void comps.set(path, {config: cfg})
+    map.set(path, cfg)
+    for (const [k, inner] of Object.entries(cfg.data?.graph?.components || {}))
+      walk(inner, `${path}/${k}`)
+  }
+
+  walk(config, id)
+  map.hoistFace(id, config, comps)
+  return config
+}
+
+
 // A linked compound is a black box outside the worker: the UI gets its face, at
 // any depth.  Copies only what it has to -- the worker keeps the internals.
 export function faceOnly(config) {
@@ -123,10 +186,15 @@ export default class CompoundMap {
   }
 
 
-  // A linked (library-referenced) compound is a black box outside the worker:
-  // the UI holds its face alone.  Give each face element the resolved leaf's
-  // config -- spec, value and _index -- so its controls and visualizations work
-  // with no internals present.
+  // Publish on the face what each of its elements shows: the resolved leaf's
+  // config -- spec, value, _index -- and, for a visualization, the data bag it
+  // draws.  This is what lets the UI treat a compound as an ordinary component:
+  // every element answers to a name in inputs/outputs/state, and nothing
+  // outside here has to know there is a leaf behind it.
+  //
+  // Runs for every compound, not just a linked one.  A local compound's
+  // internals are in reach of the UI, but reaching into them is exactly the
+  // special case this removes.
   hoistFace(id, config, components) {
     const leafConfig = (ref, out) => {
       const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
@@ -139,14 +207,12 @@ export default class CompoundMap {
       const ref = elRef(ui)
       if (!ref) continue
 
-      // A visualization element stands in for its leaf: the face carries the
-      // leaf's state spec and its data, so the UI can draw and edit the element
-      // without knowing what it maps to.
       if (ui.state) {
         const e = this.resolveElement(id + '/' + ref.id, ref.port)
         const c = e && components.get(e.id)?.config
-        if (c) config.state[ui.state] =
-          {...(c.state?.[e.port] ?? {}), data: ownData(c.data) ?? {}}
+        if (c) config.state[ui.state] = {...(c.state?.[e.port] ?? {}),
+          type: c.type,
+          data: faceData(config, e.id.split('/').slice(depth(id)), c)}
         continue
       }
 

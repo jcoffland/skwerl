@@ -5,6 +5,7 @@ import registry from '../engine/MediaRegistry.js'
 import mediaHolder from './mediaHolder.js'
 import {midiPattern, patternLen} from '../engine/mediaDrop.js'
 import {NOTE_NAMES, SCALES} from '../engine/note.js'
+import {elData} from '../components/uiElement.js'
 
 const KEYW    = 44                          // key column width (px)
 const EDGE    = 6                           // resize-handle width (px)
@@ -67,13 +68,16 @@ export default {
 
 
   computed: {
+    data() {return elData(this.comp, this.ui)},
+
+
     pattern() {
-      const d = this.comp.data
+      const d = this.data
       return d.patterns[d.pattern]
     },
 
 
-    notesPath() {return ['data', 'patterns', this.comp.data.pattern, 'notes']},
+    notesPath() {return ['data', 'patterns', this.data.pattern, 'notes']},
     start()     {return this.comp.inputs.start?.value ?? 0},
     end()       {return this.comp.inputs.end?.value ?? 1},
 
@@ -82,7 +86,7 @@ export default {
 
 
     bankLabel() {
-      const d = this.comp.data
+      const d = this.data
       return `${d.pattern + 1}/${d.patterns.length}`
     },
 
@@ -92,10 +96,10 @@ export default {
 
     noteNames()  {return NOTE_NAMES},
     scaleNames() {return Object.keys(SCALES)},
-    scaleName()  {return this.comp.data.scale ?? 'Chromatic'},
-    scaleRoot()  {return this.comp.data.root ?? 0},
-    scaleLock()  {return this.comp.data.scaleLock ?? true},
-    channel()    {return this.comp.data.channel ?? 0},
+    scaleName()  {return this.data.scale ?? 'Chromatic'},
+    scaleRoot()  {return this.data.root ?? 0},
+    scaleLock()  {return this.data.scaleLock ?? true},
+    channel()    {return this.data.channel ?? 0},
 
     scaleSet() {
       if (this.scaleName == 'Chromatic') return null
@@ -105,7 +109,7 @@ export default {
 
 
   watch: {
-    'comp.data': {handler() {this.draw()}, deep: true},
+    data: {handler() {this.draw()}, deep: true},
     pxPerBeat() {this.draw()},
     rowH()      {this.draw()},
     scrollX()   {this.draw()},
@@ -860,7 +864,7 @@ export default {
 
 
     setBank(i) {
-      const d = this.comp.data
+      const d = this.data
       i = clamp(i, 0, d.patterns.length - 1)
       if (i == d.pattern) return
       this.edit([['set', ['data', 'pattern'], i]],
@@ -870,7 +874,7 @@ export default {
 
 
     addBank() {
-      const d = this.comp.data
+      const d = this.data
       const i = d.patterns.length
       this.edit(
         [['ins', ['data', 'patterns', i], {len: this.pattern.len, notes: []}],
@@ -882,7 +886,7 @@ export default {
 
 
     dupBank() {
-      const d   = this.comp.data
+      const d   = this.data
       const i   = d.patterns.length
       const src = d.patterns[d.pattern]
       const copy = {len: src.len, notes: src.notes.map(n => ({...n}))}
@@ -895,7 +899,7 @@ export default {
 
 
     delBank() {
-      const d = this.comp.data
+      const d = this.data
       if (d.patterns.length <= 1) return
       const i       = d.pattern
       const removed = d.patterns[i]
@@ -912,14 +916,14 @@ export default {
       const len = Math.max(1, Math.round(+val || 1)) * 4   // bars -> beats
       const cur = this.pattern.len
       if (len == cur) return
-      const path = ['data', 'patterns', this.comp.data.pattern, 'len']
+      const path = ['data', 'patterns', this.data.pattern, 'len']
       this.edit([['set', path, len]], [['set', path, cur]], 'set length')
     },
 
 
     // Twice as long, the current pattern copied into the new half
     double() {
-      const base  = ['data', 'patterns', this.comp.data.pattern]
+      const base  = ['data', 'patterns', this.data.pattern]
       const len   = this.pattern.len
       const notes = this.pattern.notes.map(n => ({...n}))
 
@@ -966,7 +970,7 @@ export default {
     // a drop has nowhere to offer the import dialog's choices
     async onMediaDrop(uri) {
       try {
-        const d    = this.comp.data
+        const d    = this.data
         const path = ['data', 'patterns', d.pattern]
         const pat  = await midiPattern(uri)
 
@@ -986,7 +990,7 @@ export default {
       this.importData = null
       if (!tracks.length) return
 
-      const d    = this.comp.data
+      const d    = this.data
       const path = ['data', 'patterns']
 
       if (mode == 'replace') {
@@ -1488,9 +1492,9 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         option(value="0") Omni
         option(v-for="c in 16", :value="c") Ch{{c}}
       span.pr-sep
-      button(@click="setBank(comp.data.pattern - 1)", title="Previous bank") ‹
+      button(@click="setBank(data.pattern - 1)", title="Previous bank") ‹
       span.pr-bank {{bankLabel}}
-      button(@click="setBank(comp.data.pattern + 1)", title="Next bank") ›
+      button(@click="setBank(data.pattern + 1)", title="Next bank") ›
       button(@click="addBank", title="Add bank") +
       button(@click="dupBank", title="Duplicate bank") ⧉
       button(@click="delBank", title="Delete bank") ✕

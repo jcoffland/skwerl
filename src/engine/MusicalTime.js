@@ -30,6 +30,11 @@ export const beatsFor = div => DIV_BEATS[div]
 export const MIN_BPM = 1
 export const MAX_BPM = 1000000
 
+// Longest song that can be given an end, whichever unit it is set in.  Around a
+// day either way, so they bound a typo rather than any real arrangement.
+export const MAX_BARS    = 65536
+export const MAX_SECONDS = 86400
+
 // A num:denom step division (see BeatSeq): its modifiers, and the powers of
 // two 1..1024 either side of the colon.
 export const MODS = {Straight: 1, Dotted: 1.5, Triplet: 2 / 3}

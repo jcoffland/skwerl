@@ -2,6 +2,7 @@
 import BarGrid       from './BarGrid.vue'
 import mediaHolder   from './mediaHolder.js'
 import registry      from '../engine/MediaRegistry.js'
+import {elData}      from '../components/uiElement.js'
 import {MODES, defaults, isRandom, spreadValues} from '../algo/spread.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -33,8 +34,10 @@ export default {
 
 
   computed: {
+    data() {return elData(this.comp, this.ui)},
+
     // An older project has no data subtree; see edit()
-    spread() {return {...defaults(), ...this.comp.data}},
+    spread() {return {...defaults(), ...this.data}},
     modes() {return MODES},
     random() {return isRandom(this.spread.mode)},
     range() {return this.spread.bipolar ? [-1, 1] : [0, 1]},
@@ -58,7 +61,7 @@ export default {
 
 
   watch: {
-    'comp.data': {handler() {this.draw()}, deep: true},
+    data: {handler() {this.draw()}, deep: true},
   },
 
 
@@ -70,7 +73,7 @@ export default {
     // cannot write a key inside something that is not there -- so the first
     // edit lays the whole thing down.
     edit(patch, inverse, desc) {
-      if (!this.comp.data) {
+      if (!this.data) {
         patch   = [['set', ['data'], defaults()], ...patch]
         inverse = [...inverse, ['del', ['data']]]
       }
@@ -155,7 +158,7 @@ export default {
     // The bars are computed, so what is saved is what is on screen rather than
     // an empty `values` and a formula the other end may not have
     mediaComp() {
-      return {...this.comp, data: {...this.spread, values: this.vals}}
+      return {type: this.elKind, data: {...this.spread, values: this.vals}}
     },
 
 

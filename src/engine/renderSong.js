@@ -1,0 +1,146 @@
+// Renders the project to a WAV in the recordings, faster than real time.
+//
+// The audio comes from RenderWorker, which drives the shipping engine with no
+// audio clock; what lives here is everything that needs the main thread: the
+// media a project only references, the store row, and the WAV itself.
+//
+// The clip is written as it arrives, the way an automatic recording is: a
+// render is the same kind of thing and lands in the same list.  How long it
+// will be is not known ahead of it, though -- a song's end is a number of bars,
+// and what the tempo does through them is the graph's business -- so the header
+// goes out with an estimate and is rewritten with the truth at the end.  Chunk
+// 0 is keyed like any other, so writing it again replaces it (UserMedia).
+
+import RenderWorkerURL from './RenderWorker.js?worker&url'
+import recordings      from './RecordingStore.js'
+import resolveMedia    from './MediaResolve.js'
+import {stamp}         from './AutoRecorder.js'
+import {wavHeader}     from './wav.js'
+
+const CHANNELS = 2
+
+// A tempo the graph drives can be arbitrarily slow, so a render is bounded by
+// something other than the song: an hour, as an automatic recording is.
+const MAX_SECONDS = 3600
+
+// `_` keys are caches -- a message index, a port's scaler -- and the worker
+// builds its own.  This also takes the graph out of Vue's proxies, which cannot
+// be posted.
+const clean = o => JSON.parse(JSON.stringify(o, (k, v) =>
+  k.startsWith('_') ? undefined : v))
+
+
+// Roughly how many frames the song comes to.  Exact for a length in seconds;
+// for one in beats it is the tempo the song starts at, and what the tempo does
+// once the graph owns it cannot be known from here -- which is the whole reason
+// a song's end can be set in bars.  Used for the header a crashed render leaves
+// behind, never to decide when to stop.
+export const estimateFrames = (length, timed, bpm, rate) =>
+  Math.max(1, Math.round((timed ? length : length * 60 / bpm) * rate))
+
+
+// What the render worker needs that only the main thread can get: a project's
+// samples and wavetables are fetched, decoded and handed to the component that
+// asked (see MediaResolve), so they are collected here and sent with the graph.
+// Its own cache, since the worker holding them is not the one playing.
+async function collectMedia(graph, rate) {
+  const media = []
+
+  await resolveMedia(graph, {
+    ctx: {sampleRate: rate},
+    previewEdit: (id, patch, port) => media.push({id, patch, port}),
+  }, '', new Map())
+
+  return media
+}
+
+
+// `project` is what App.getProject() returns.  `length` is the song's end, in
+// beats or in seconds when `timed`, exactly as the transport takes it.
+// Resolves to the finished recording's id.
+export default async function renderSong(project, opts = {}) {
+  const {length, timed = false, rate = 48000, nVoices = 4,
+    onProgress = () => {}} = opts
+  const bpm = project.bpm
+  const est = estimateFrames(length, timed, bpm, rate)
+
+  const graph = clean({components: project.components,
+    connections: project.connections})
+  const media = await collectMedia(graph, rate)
+
+  const id = await recordings.create({
+    name:    `${project.project} render ${stamp()}`,
+    project: project.project,
+    mime:    'audio/wav',
+    ext:     'wav',
+  })
+
+  // Chunk 0 is the header; the PCM follows it.  Its size is the estimate until
+  // the render says otherwise, so a clip a crash leaves behind still plays.
+  const header = frames =>
+    recordings.append(id, 0, new Blob([wavHeader(frames * CHANNELS * 2,
+      CHANNELS, rate)]))
+
+  let seq  = 1
+  let size = wavHeader(0).byteLength
+  const write = async pcm => {
+    await recordings.append(id, seq++, new Blob([pcm]))
+    size += pcm.byteLength
+  }
+
+  const worker = new Worker(RenderWorkerURL, {type: 'module'})
+
+  // Chunks are appended in order, so each write waits for the last: they arrive
+  // faster than IndexedDB takes them, and overlapping them would interleave a
+  // clip.
+  let queue  = Promise.resolve()
+  let frames = 0
+
+  // Listened to before anything else is awaited.  A worker that fails while it
+  // loads fires `error` straight away, and attaching this later drops it on the
+  // floor -- which does not fail the render, it hangs it.
+  const done = new Promise((resolve, reject) => {
+    worker.onerror = e =>
+      reject(new Error(e.message || 'Render worker failed to start'))
+    worker.onmessageerror = () => reject(new Error('Render worker sent junk'))
+
+    worker.onmessage = ({data}) => {
+      switch (data.status) {
+      case 'chunk':
+        queue = queue.then(() => write(data.pcm)).catch(reject)
+        break
+      case 'progress':
+        onProgress(data.fraction)
+        break
+      case 'complete':
+        frames = data.frames
+        queue.then(resolve, reject)
+        break
+      case 'failed':
+        reject(new Error(data.error))
+        break
+      }
+    }
+  })
+
+  try {
+    await header(est)
+
+    worker.postMessage({graph, media, bpm, rate, nVoices, length, timed,
+      maxFrames: MAX_SECONDS * rate})
+    await done
+
+    // What it turned out to be, now that the song has run
+    await header(frames)
+    await recordings.finish(id, frames / rate, size)
+    await recordings.prune()
+    onProgress(1)
+
+    return id
+
+  } catch (e) {
+    await recordings.remove(id).catch(() => {})
+    throw e
+
+  } finally {worker.terminate()}
+}

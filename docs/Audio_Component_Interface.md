@@ -210,11 +210,11 @@ update(config, ctx) {
 `SignalPlot` draws that payload; a bare buffer of samples still draws as one
 curve, so a component with nothing per-voice to say changes nothing.
 
-**A LINKED compound's face has no ports.**  It is a black box: the worker
-hoists each face element's leaf config onto it, and a `state` element hoists to
-a state config -- so a view rendered there gets that config as its component and
-finds no `inputs` on it.  The first route is therefore closed to any view that
-has to work on a library face, however simple its numbers are.
+**A LINKED compound's face has no internals.**  It is a black box, so a view on
+one has no inner component whose port it could subscribe to -- only what the
+face itself publishes (see *The Face*, below).  The first route is therefore
+closed to any view that has to work on a library face, however simple its
+numbers are.
 
 That is also the route for a number the DSP derives rather than reads -- a play
 position, a phase.  Either way it is one value per voice, so `VoiceValues`
@@ -297,9 +297,9 @@ It finds them itself, and identically for every component: each face element
 that resolves to a value is a control, plus any input still carrying a value
 that the face exposes as a bare port.  An input with no value is just a wire.
 
-A compound is not a special case: its face controls are proxies onto its
-internals, and `src/components/uiElement.js` resolves an element to what it
-drives -- for the inspector exactly as for the grid.
+A compound is not a special case: its face publishes what its internals hold, so
+`src/components/uiElement.js` resolves an element the same way there as anywhere
+-- for the inspector exactly as for the grid.
 
 Settings kept in `config.data` have no port, so a component declares those:
 
@@ -348,17 +348,41 @@ stack; the worker never rebuilds the compound, it patches the leaves.
 
 ### The Face
 
-`ui` is a component's face: a flat list of elements.  On a class component an
-element binds an `input`, an `output` or a `state` buffer by name.  On a compound
-it instead carries a `ref: {id, port}` naming the internal endpoint it stands for
--- the one source of truth mapping outside to inside.
+`ui` is a component's face: a flat list of elements.  Every element of every
+component binds an `input`, an `output` or a `state` element **by name**, and
+that name is the whole of what the UI addresses it by -- `(component id, name)`,
+for a value, an edit, a message subscription or a media drop alike.
+
+A compound's element carries a `ref: {id, port}` as well, naming the internal
+endpoint it stands for -- the one source of truth mapping outside to inside.
+That is the worker's business, not the UI's:
+
+ - `CompoundMap.hoistFace` publishes the resolved leaf's config under the
+   element's name: the spec and value for a port, and for a `state` element the
+   leaf's kind and the data bag its view draws.  It runs for every compound, so
+   a local one and a linked one publish the same thing.
+ - `CompoundMap.resolveElement` turns the name back into the leaf when a value
+   or an edit arrives.
+ - `src/components/uiElement.js` therefore says nothing about compounds: it
+   reads `inputs`/`outputs`/`state` by name, and no view resolves a `ref`.
+
+What a compound publishes is derived, so it is not stored: a save keeps the
+declaration (a port's type, an element's name) and the internals it came from
+(`faceStrip`), and the hoist puts it back on load.  A linked compound is the
+other way round -- with no internals to derive it from, its face *is* the store
+for what the instance owns (`refConfig`).
+
+Elements are named where they are created (`faceElement`), and
+`normalizeCompound` names any that a project or library predates that rule:
 
  - **Port** (`ui: 'port'`): an external port.  `input`/`output` is its external
    name, `ref` the inner endpoint it forwards to.
- - **Proxy** (any control or visualization): a second view of an inner
-   component's control -- both views drive the same input.  A proxy on an inner
-   *input* also takes an external `input` name, so it is wireable like a control
-   on a class component.
+ - **Control over an inner input**: named in `inputs`, so it is wireable like a
+   control on a class component, and a second view of the same value -- both
+   drive the inner input.
+ - **Visualization**: named in `state`, where the leaf's bag is published.  A
+   view reads it with `elData`, which is the component's own `data` on a class
+   component and the published bag on a compound face.
 
 Element geometry, in the component's UI box:
 
@@ -395,10 +419,10 @@ one.  A reference stores only what the instance owns:
 ```
 
 The face, its size and the internals all come from the entry.  A linked instance
-is a black box: the UI holds its face alone -- the worker hoists each resolved
-leaf's port config onto it -- so there is no drilling in and no Ungroup.  Import
-it to detach a private, editable copy; Save to Library publishes one back, its
-current control values becoming the entry's defaults.
+is a black box: the UI holds its face alone -- what the worker publishes on it
+is all there is (see *The Face*) -- so there is no drilling in and no Ungroup.
+Import it to detach a private, editable copy; Save to Library publishes one
+back, its current control values becoming the entry's defaults.
 
 The default library ships in `public/default.skwerl-lib`.  It can be edited like
 any other, but it is never written to storage: the shipped file is re-fetched on

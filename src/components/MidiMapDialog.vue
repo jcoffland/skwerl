@@ -1,5 +1,6 @@
 <script>
 import Dialog from './Dialog.vue'
+import {derivedFace} from '../engine/Compound.js'
 
 
 // Geometry (px) — MUST match the .mm-* CSS below
@@ -77,10 +78,13 @@ export default {
     targets() {
       const out = []
       for (const {id, comp, name} of this.flatComps)
-        for (const [port, cfg] of Object.entries(comp.inputs || {}))
-          if (cfg.midi)
-            out.push({compID: id, port, midi: cfg.midi, controlId: cfg.midi.id,
-              label: `${name.join(' ▸ ')} ▸ ${port}`})
+        // A compound's face repeats the leaf's port, which the walk also lists
+        if (!derivedFace(comp))
+          for (const [port, cfg] of Object.entries(comp.inputs || {}))
+            if (cfg.midi)
+              out.push({compID: id, port, midi: cfg.midi,
+                controlId: cfg.midi.id,
+                label: `${name.join(' ▸ ')} ▸ ${port}`})
       return out
     },
 

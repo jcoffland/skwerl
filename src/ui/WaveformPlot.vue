@@ -10,6 +10,7 @@ import registry, {parse, baseName} from '../engine/MediaRegistry.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
 import {clamp}      from '../engine/portScale.js'
 import {marksOf}    from './voiceValues.js'
+import {elData}     from '../components/uiElement.js'
 import {voicePen}   from './voiceColor.js'
 
 
@@ -90,7 +91,12 @@ export default {
     interactive() {return !!this.handles.length || !!this.ui.expand},
 
 
-    name() {return this.comp.data?.name || this.comp.name || this.comp.type},
+    // The element's config bag.  `data` is taken here: this view is sent the
+    // samples it draws under that name (see onMessage).
+    own() {return elData(this.comp, this.ui)},
+
+
+    name() {return this.own?.name || this.comp.name || this.comp.type},
 
 
     // CompControls joins the compound path onto the id itself, so it wants the
@@ -162,7 +168,7 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
-      const d     = this.comp.data ?? {}
+      const d     = this.own ?? {}
       const next  = {src: uri, name: name.replace(/\.wav$/i, '')}
       const patch = [], inverse = []
 
@@ -220,7 +226,7 @@ export default {
 
         const name = await this.$root.prompt({title: 'Save Sample to Library',
           label: 'Sample',
-          value: this.comp.data?.name || this.comp.name || 'sample'})
+          value: this.own?.name || this.comp.name || 'sample'})
         if (!name) return
 
         const path = name.endsWith('.wav') ? name : name + '.wav'
@@ -462,7 +468,7 @@ export default {
 
   .wf-busy(v-if="busy")
 
-  MediaGallery(v-if="browsing", :kind="ui.browse", :src="comp.data?.src",
+  MediaGallery(v-if="browsing", :kind="ui.browse", :src="own?.src",
     @pick="load($event.uri, $event.name)", @audition="onAudition",
     @close="onCloseBrowser")
 

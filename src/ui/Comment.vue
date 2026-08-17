@@ -1,6 +1,7 @@
 <script>
 import Dialog from '../components/Dialog.vue'
 import {renderMarkdown} from '../algo/markdown.js'
+import {elData} from '../components/uiElement.js'
 
 
 // Front panel of the Comment component: renders config.data.text as Markdown.
@@ -24,7 +25,7 @@ export default {
 
   computed: {
     name() {return this.comp.name || 'Comment'},
-    text() {return this.comp.data?.text ?? ''},
+    text() {return elData(this.comp, this.ui)?.text ?? ''},
     html() {return renderMarkdown(this.text)},
   },
 

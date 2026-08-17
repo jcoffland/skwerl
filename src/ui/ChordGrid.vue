@@ -1,6 +1,7 @@
 <script>
 import BarGrid from './BarGrid.vue'
 import Select  from '../components/Select.vue'
+import {elData} from '../components/uiElement.js'
 import {LANE, LANE_KEYS, LANE_LABELS, defaults, snap, laneVals}
   from '../algo/chord.js'
 
@@ -30,7 +31,7 @@ export default {
 
 
   computed: {
-    data()   {return {...defaults(), ...this.comp.data}},
+    data()   {return {...defaults(), ...elData(this.comp, this.ui)}},
     lane()   {return this.data.lane},
     spec()   {return LANE[this.lane] ?? LANE.pitch},
     range()  {return [this.spec.min, this.spec.max]},
@@ -56,7 +57,7 @@ export default {
 
 
   watch: {
-    'comp.data': {handler() {this.draw()}, deep: true},
+    data: {handler() {this.draw()}, deep: true},
   },
 
 

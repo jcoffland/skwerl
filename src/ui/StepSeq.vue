@@ -1,6 +1,7 @@
 <script>
 import BarGrid      from './BarGrid.vue'
 import {DIVISIONS}  from '../engine/MusicalTime.js'
+import {elData}     from '../components/uiElement.js'
 
 const MAXSTEPS = 1024
 const clamp    = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -25,6 +26,7 @@ export default {
     port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
     config: {type: Object, default: {}},    // state.playhead port
+    ui:     {type: Object, default: {}},
     // [{key, label, default, color, cap}]; the first lane gates the rest -- a
     // step with no value there is a rest, and has no length to show
     lanes:  {type: Array, required: true},
@@ -42,8 +44,11 @@ export default {
 
 
   computed: {
+    data() {return elData(this.comp, this.ui)},
+
+
     pattern() {
-      const d = this.comp.data
+      const d = this.data
       return d.patterns[d.pattern]
     },
 
@@ -58,14 +63,14 @@ export default {
 
 
     bankLabel() {
-      const d = this.comp.data
+      const d = this.data
       return `${d.pattern + 1}/${d.patterns.length}`
     },
   },
 
 
   watch: {
-    'comp.data': {handler() {this.draw()}, deep: true},
+    data: {handler() {this.draw()}, deep: true},
     lanes()     {this.draw()},
     mode()      {this.draw()},
     playhead()  {this.$refs.grid?.repaint()},   // per-frame: cache + playhead
@@ -92,7 +97,7 @@ export default {
 
     laneOf(key) {return this.lanes.find(l => l.key == key) ?? this.lanes[0]},
     lanePath(key) {
-      return ['data', 'patterns', this.comp.data.pattern, key]
+      return ['data', 'patterns', this.data.pattern, key]
     },
 
 
@@ -151,7 +156,7 @@ export default {
       const steps = clamp(Math.round(+val || 1), 1, MAXSTEPS)
       const cur   = this.pattern.steps
       if (steps == cur) return
-      const path = ['data', 'patterns', this.comp.data.pattern, 'steps']
+      const path = ['data', 'patterns', this.data.pattern, 'steps']
       this.edit([['set', path, steps]], [['set', path, cur]], 'set steps')
     },
 
@@ -160,7 +165,7 @@ export default {
     double() {
       const steps = this.steps * 2
       if (MAXSTEPS < steps) return
-      const base  = ['data', 'patterns', this.comp.data.pattern]
+      const base  = ['data', 'patterns', this.data.pattern]
       const patch = [['set', [...base, 'steps'], steps]]
       const inv   = [['set', [...base, 'steps'], this.pattern.steps]]
 
@@ -202,7 +207,7 @@ export default {
 
     // Step size settings live in data (they are not modulation targets)
     setData(key, val) {
-      const cur = this.comp.data[key]
+      const cur = this.data[key]
       if (val == cur) return
       this.edit([['set', ['data', key], val]],
         [['set', ['data', key], cur]], 'set ' + key)
@@ -210,7 +215,7 @@ export default {
 
 
     setBank(i) {
-      const d = this.comp.data
+      const d = this.data
       i = clamp(i, 0, d.patterns.length - 1)
       if (i == d.pattern) return
       this.edit([['set', ['data', 'pattern'], i]],
@@ -220,7 +225,7 @@ export default {
 
     // A new bank is empty on every lane; a duplicate is this one, verbatim
     addBank() {
-      const d   = this.comp.data
+      const d   = this.data
       const i   = d.patterns.length
       const pat = {steps: this.steps}
       for (const lane of this.lanes) pat[lane.key] = []
@@ -234,7 +239,7 @@ export default {
 
 
     dupBank() {
-      const d    = this.comp.data
+      const d    = this.data
       const i    = d.patterns.length
       const copy = {steps: this.steps}
       for (const lane of this.lanes)
@@ -249,7 +254,7 @@ export default {
 
 
     delBank() {
-      const d = this.comp.data
+      const d = this.data
       if (d.patterns.length <= 1) return
       const i       = d.pattern
       const removed = d.patterns[i]
@@ -373,9 +378,9 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="steps", :vals="laneVals",
     i.fa.fa-eraser(@click="clear", title="Clear the pattern")
 
   template(#toolbar)
-    button(@click="setBank(comp.data.pattern - 1)", title="Previous bank") ‹
+    button(@click="setBank(data.pattern - 1)", title="Previous bank") ‹
     span.ss-bank {{bankLabel}}
-    button(@click="setBank(comp.data.pattern + 1)", title="Next bank") ›
+    button(@click="setBank(data.pattern + 1)", title="Next bank") ›
     button(@click="addBank", title="Add bank") +
     button(@click="dupBank", title="Duplicate bank") ⧉
     button(@click="delBank", title="Delete bank") ✕
@@ -385,7 +390,7 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="steps", :vals="laneVals",
       input(type="number", min="1", max="1024", :value="steps",
         @change="setSteps($event.target.value)", @keydown.stop="noop")
     button(@click="double", title="Double the steps, pattern and all") ×2
-    select(:value="comp.data.div", title="Step size, in note values",
+    select(:value="data.div", title="Step size, in note values",
       @change="setData('div', $event.target.value)")
       option(v-for="d in divs", :value="d") {{d}}
     select(v-if="comp.inputs.play", :value="comp.inputs.play.value",

@@ -7,6 +7,7 @@ import mediaPreview     from '../engine/mediaPreview.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
 import resolveMedia, {audition} from '../engine/MediaResolve.js'
+import {elData}     from '../components/uiElement.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
@@ -47,7 +48,7 @@ export default {
 
 
   computed: {
-    data() {return this.comp.data ?? {}},
+    data() {return elData(this.comp, this.ui) ?? {}},
     name() {return this.data.name || 'default'},
 
 
@@ -64,7 +65,7 @@ export default {
 
 
   watch: {
-    'comp.data': {handler() {this.build()}, deep: true},
+    data: {handler() {this.build()}, deep: true},
   },
 
 

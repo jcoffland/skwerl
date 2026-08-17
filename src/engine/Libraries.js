@@ -11,7 +11,8 @@
 
 import user     from './UserMedia.js'
 import registry from './MediaRegistry.js'
-import {elRefs, elRef} from './Compound.js'
+import {elRefs, elRef, normalizeCompound} from './Compound.js'
+import {faceStrip, hoistConfig} from './CompoundMap.js'
 
 
 const clean = o =>
@@ -82,13 +83,17 @@ class Libraries {
 
 
   // Palette / tree entries: each library config with its ref attached.  These
-  // keep their internals so previews render like a local compound.
+  // keep their internals, and publish their face from them (see hoistConfig),
+  // so a preview renders exactly as the instance will.
   entries() {
     const out = []
 
     for (const lib of Object.values(this.libs))
-      for (const [name, config] of Object.entries(lib.components))
-        out.push({...clean(config), ref: {lib: lib.name, name}})
+      for (const [name, config] of Object.entries(lib.components)) {
+        const entry = clean(config)
+        normalizeCompound(entry)
+        out.push({...hoistConfig(entry), ref: {lib: lib.name, name}})
+      }
 
     return out
   }
@@ -126,7 +131,7 @@ class Libraries {
   // Publish a compound into a library slot.  Instance state is stripped; the
   // internals it carries -- with their current values -- become the defaults.
   publish(lib, name, config) {
-    const entry = clean(config)
+    const entry = clean(faceStrip(config))
     entry.name  = name
 
     for (const key of ['ref', 'from', 'x', 'y', 'disabled']) delete entry[key]
@@ -253,6 +258,13 @@ export function expandRefs(config) {
     const state = config.state  || {}
     const full  = clean(entry)
     full.ref    = config.ref
+
+    // An entry written before every face element had a name of its own carries
+    // elements with a bare `ref`.  Name them here, by the same rule and so with
+    // the same names the instance's own state was stored under -- otherwise the
+    // loop below finds nothing to put back and the instance loses what was set
+    // on it.
+    normalizeCompound(full)
 
     for (const key of INSTANCE_KEYS)
       if (config[key] != undefined) full[key] = config[key]

@@ -1,6 +1,7 @@
 import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'
+import {hoistConfig}  from './CompoundMap.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
 
@@ -142,8 +143,10 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
-  // An edit naming an element of a linked compound belongs to that element's
-  // own config: the UI holds the interface, not the leaf behind it.
+  // An edit naming an element of a compound belongs to what that element
+  // publishes: the UI addresses the interface, and the worker puts the same
+  // patch on the leaf behind it (see AudioGraph.onEdit).  Anything else owns
+  // its data itself.
   _editTarget(id, port) {
     const comp = this._resolveComp(id)
     if (port == undefined || comp.type != 'compound') return comp
@@ -158,7 +161,16 @@ export default class CompGraphHistory extends ComponentGraph {
 
 
   onEdit({id, port, patch, inverse, desc}) {
-    Patch.apply(this._editTarget(id, port), patch)
+    const target = this._editTarget(id, port)
+    Patch.apply(target, patch)
+
+    // A face edit can add an element or re-point one at another endpoint, so
+    // what the face publishes has to be worked out again -- from the internals,
+    // which are in reach here (a linked compound's face cannot be edited).  The
+    // worker does the same over its own copy.
+    if (port == undefined && target.data?.graph)
+      hoistConfig(target, id || undefined)
+
     desc = desc || `edit ${id}`
     this._push('edit', {id, port, patch: inverse, inverse: patch, desc}, desc)
   }

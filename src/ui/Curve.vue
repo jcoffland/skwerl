@@ -8,6 +8,7 @@ import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
+import {elData}      from '../components/uiElement.js'
 
 
 // Front-panel adapter for the Curve component.  Shows a compact preview of the
@@ -35,7 +36,7 @@ export default {
 
 
   watch: {
-    'comp.data':  {handler() {this.draw()}, deep: true},
+    data:         {handler() {this.draw()}, deep: true},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
     heads()       {this.paint()},          // per-frame: blit cache + playheads
@@ -63,7 +64,8 @@ export default {
 
   computed: {
     name()            {return this.comp.name || 'Curve'},
-    points()          {return this.comp.data?.points ?? []},
+    data()            {return elData(this.comp, this.ui)},
+    points()          {return this.data?.points ?? []},
     // Where each sounding voice's head is, the newest last (see voiceValues)
     playheads()       {return marksOf(this.heads)},
     timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
@@ -74,9 +76,9 @@ export default {
     play()            {return this.comp.inputs.play?.value ?? this.playChoices[0]},
 
     // Persisted editor prefs (config.data)
-    logTime()         {return this.comp.data?.logTime ?? false},
-    snap()            {return this.comp.data?.snap ?? true},
-    gridDiv()         {return this.comp.data?.gridDiv ?? 16},
+    logTime()         {return this.data?.logTime ?? false},
+    snap()            {return this.data?.snap ?? true},
+    gridDiv()         {return this.data?.gridDiv ?? 16},
 
 
     // Effective time scale, shown at the bottom of the editor
@@ -116,7 +118,7 @@ export default {
 
     // Persist an editor pref into config.data (undoable, survives reload)
     setData(key, value) {
-      const prev = this.comp.data?.[key]
+      const prev = this.data?.[key]
       if (prev === value) return
       this.$root.command('edit', {id: this.compID, port: this.port, desc: key,
         patch:   [['set', ['data', key], value]],

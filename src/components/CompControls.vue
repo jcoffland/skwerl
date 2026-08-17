@@ -18,8 +18,8 @@ const ctrlUI = el => {
 // knobs.  A control is anything that carries a value, found the same way for
 // every component:
 //
-//  - each face element resolving to one (a compound's face controls are proxies
-//    onto its internals, so they resolve like any other element)
+//  - each face element resolving to one (a compound's face carries what its
+//    internals publish, so its elements resolve like any other component's)
 //  - any remaining input with a value, which a class component may expose as a
 //    bare port with no control of its own (a loop range, say)
 //  - the settings a component declares in `controls`, which live in config.data
@@ -41,9 +41,7 @@ export default {
 
   computed: {
     // Address the worker by full path, as a face control does
-    compID() {
-      return [this.compoundPath, this.id].filter(Boolean).join('/')
-    },
+    compID() {return elCompID(this.id, this.compoundPath)},
 
 
     controls() {
@@ -55,12 +53,11 @@ export default {
         const cfg = elConfig(this.comp, el)
         if (cfg?.value == undefined) continue       // a display, not a control
 
-        const port = elPort(this.comp, el)
-        const name = el.input ?? port
-        seen.add(name)
-        out.push({key: `el:${name}`, cfg, port,
-          label:  el.label ?? this.humanize(name),
-          compID: elCompID(this.comp, this.id, el, this.compoundPath),
+        const port = elPort(el)
+        seen.add(port)
+        out.push({key: `el:${port}`, cfg, port,
+          label:  el.label ?? this.humanize(port),
+          compID: this.compID,
           ui:     this.widget(cfg, el),
           ctrlUI: ctrlUI(el)})
       }
