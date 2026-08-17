@@ -144,11 +144,13 @@ A rising edge starts it; `play` says what follows:
  - `loop`: wraps until the falling edge
  - `bounce`: forward then backward until the falling edge
 
-An unwired gate is normalled, and what to differs by component.  A per-voice
-component (Curve, Sampler) falls back to the voice's own gate, so an envelope
-needs nothing patched.  A component with no voice of its own (Beat Seq, Piano
-Roll) free-runs in the looping modes and sits idle in the finite ones -- there
-is nothing there to start them.
+An unwired gate is normalled, and what to differs by mode.  The looping modes
+free-run against the song, so Beat Seq, Piano Roll and Curve all lock to its
+beat 0.  The finite ones need starting: a component with a voice of its own
+(Curve, Sampler) falls back to that voice's gate, so an envelope needs nothing
+patched, and one without (Beat Seq, Piano Roll) sits idle -- there is nothing
+there to start it.  Curve's `Hz` time base is the exception either way: its
+clock is the audio context's, whose zero is not the song's.
 
 `PlayHead` is closed-form off an origin rather than integrated, which is what
 lets an ungated loop lock to the song: pass `ctx.beat` as `now` and 0 as the

@@ -123,6 +123,15 @@ export default class Curve {
     const play      = inputs.play
     const once      = runsOnce(play)
 
+    // An unwired gate is normalled per mode, as Beat Seq does it.  A loop has
+    // the song to run against, so it free-runs from beat 0 -- which is what
+    // keeps a long automation lane on the arrangement's own grid, whenever the
+    // component happened to be built.  A finite mode has nothing of its own to
+    // start it, so it falls back to the voice's gate and an envelope still
+    // needs nothing patched.  Hz mode is out: its clock is the audio context's,
+    // whose zero is not the song's, so there is nothing there to lock to.
+    const free = !gateConn && !hz && (play == 'loop' || play == 'bounce')
+
     for (let vo = 0; vo < nv; vo++) {
       const head = this.heads[vo]
 
@@ -130,7 +139,7 @@ export default class Curve {
       // idle is the falling edge
       if (!ctx.voices[vo].active) {
         this.wasActive[vo] = false
-        if (!gateConn) head.gate(0, play)
+        if (!gateConn && !free) head.gate(0, play)
         continue
       }
 
@@ -168,7 +177,10 @@ export default class Curve {
         const scale = Math.max(0.01, inputs.rate[vo][s])
         const rate  = hz ? scale : scale / beats
 
-        head.gate(gateConn ? inputs.gate[vo][s] : 1, play, now, rate)
+        if (gateConn) head.gate(inputs.gate[vo][s], play, now, rate)
+        else if (free) head.run(0, rate, now)
+        else head.gate(1, play, now, rate)
+
         head.at(now, rate, 1, play)
 
         let v = sampleCurve(pts, head.pos)
