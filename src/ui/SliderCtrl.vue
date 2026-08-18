@@ -27,37 +27,19 @@ export default {
   },
 
 
-  mounted() {this.value = this.clamp(this.config.value || 0)},
-
-
   methods: {
-    // MIDI-learn belongs to the face control; the inspector's second view of the
-    // same input just displays it (the mapping itself lives on the component --
-    // see MidiMap -- so both views follow it either way).
+    // The alt-click gesture belongs to the face control; this is the
+    // inspector's second view of the same input.  The mapping itself lives on
+    // the component (see MidiMap), so both views show it either way -- and
+    // either can set it from the dialog, which arms learnMIDI directly.
     mapMIDI() {},
 
 
+    // Absolute: the whole width is the travel (see BaseCtrl.percentAt)
     percentAt(e) {
       const r = this.$el.getBoundingClientRect()
-      return Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)))
+      return (e.clientX - r.left) / (r.width || 1)
     },
-
-
-    slideTo(percent) {
-      const value = this.getUnscaledValue(percent)
-      if (value == this.value) return
-      this.sendValue(this.value = value)
-      this.config.value = value       // mirror the knob: live reactive config
-    },
-
-
-    onPointerDown(e) {
-      this.$super('onPointerDown', e)
-      if (this.dragging) this.slideTo(this.percentAt(e))
-    },
-
-
-    onPointerMove(e) {if (this.dragging) this.slideTo(this.percentAt(e))},
   }
 }
 </script>

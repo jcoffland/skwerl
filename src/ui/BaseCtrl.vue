@@ -1,6 +1,6 @@
 <script>
-import Input     from '../components/Input.vue'
-import MsgType   from '../engine/MsgType.js'
+import CtrlDialog from './CtrlDialog.vue'
+import MsgType    from '../engine/MsgType.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
@@ -8,7 +8,7 @@ import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
 
 const BaseCtrl = {
   name: 'BaseCtrl',
-  components: {Input},
+  components: {CtrlDialog},
 
 
   props: {
@@ -83,8 +83,7 @@ const BaseCtrl = {
       startP:       0,
       sensitivity:  200,
       lastClick:    0,
-      edit:         false,
-      editValue:    '',
+      edit:         false,              // the value/mod/MIDI dialog is open
       learning:     false,              // armed for MIDI-learn
     }
   },
@@ -186,15 +185,6 @@ const BaseCtrl = {
     },
 
 
-    onClick(e) {
-      if (!this.$el.contains(e.target)) {
-        e.preventDefault()
-        e.stopPropagation()
-        this.endEdit()
-      }
-    },
-
-
     onPointerDown(e) {
       e.preventDefault()
       e.stopPropagation()
@@ -225,7 +215,28 @@ const BaseCtrl = {
         this.modValue = this.modValue || 0
         this.startP   = this.modValue
         this.startV   = this.modValue
+        return
       }
+
+      const at = this.percentAt(e)
+      if (at != null) this.setPercent(at)
+    },
+
+
+    // Where the pointer is along this control's travel, 0..1, or null for a
+    // relative one.  That is the whole difference between the two kinds: an
+    // absolute control jumps to the press and follows the pointer from there,
+    // a relative one drags from wherever it already was.  The knob is
+    // relative; the fader and the slider answer with their own geometry.
+    percentAt(e) {return null},
+
+
+    setPercent(percent) {
+      const value = this.getUnscaledValue(Math.max(0, Math.min(1, percent)))
+      if (value == this.value) return
+
+      this.sendValue(this.value = value)
+      this.config.value = value          // the live mirror the config keeps
     },
 
 
@@ -233,16 +244,8 @@ const BaseCtrl = {
       if (!this.dragging) return
       if (this.mod) return this.modMove(e)
 
-      const y     = e.clientY
-      let percent = this.startP + (this.startY - y) / this.sensitivity
-
-      percent = Math.max(0, Math.min(1, percent))
-      const newVal = this.getUnscaledValue(percent)
-
-      if (newVal != this.value) {
-        this.sendValue(this.value = newVal)
-        this.config.value = newVal
-      }
+      this.setPercent(this.percentAt(e) ??
+        this.startP + (this.startY - e.clientY) / this.sensitivity)
     },
 
 
@@ -283,8 +286,13 @@ const BaseCtrl = {
     },
 
 
-    // Alt-click: arm learn -- the next control moved binds to this input
-    mapMIDI() {
+    // Alt-click: arm learn -- the next control moved binds to this input.  The
+    // arming itself is learnMIDI, which the dialog uses: a control may take the
+    // gesture away (see SliderCtrl) without refusing to be mapped at all.
+    mapMIDI() {this.learnMIDI()},
+
+
+    learnMIDI() {
       this.learning = true
       this.$root.engine.learnMIDI(() => {}, mapping => {
         this.learning = false
@@ -299,28 +307,23 @@ const BaseCtrl = {
     },
 
 
-    startEdit() {
-      if (this.edit) return
-      this.editValue = this.display
-      this.edit      = true
-
-      this.$nextTick(() => this.$refs.edit.focus())
-      document.addEventListener('click', this.onClick)
-    },
+    // Ctrl-click opens the dialog, which owns the value, the depth and the
+    // mapping (see CtrlDialog)
+    startEdit() {this.edit = true},
 
 
-    endEdit() {
-      if (!this.edit) return
-      this.edit = false
-      document.removeEventListener('click', this.onClick)
-    },
+    endEdit() {this.edit = false},
 
 
-    onEditChange(value) {
-      if (!this.edit) return
-      this.endEdit()
-      value = this.clamp(this.formatter.parse(value))
-      this.valueChange(this.value, value)
+    // Both go through the same commands the gestures do, so an edit made here
+    // undoes with the rest.  The depth is mirrored locally as the shift-drag
+    // and the shift-double-click do, rather than waiting for the round trip.
+    onEditValue(value) {this.valueChange(this.value, this.clamp(value))},
+
+
+    onEditMod(mod) {
+      this.modChange(this.modValue, mod)
+      this.modValue = mod
     },
   }
 }
@@ -336,9 +339,11 @@ export default BaseCtrl
 
   slot {{display}}
 
-  .base-ctrl-edit(v-if="edit")
-    Input(ref="edit", v-model="editValue", @change="onEditChange",
-      @keyup.esc="endEdit", @click.stop="true", @pointerdown.stop="true")
+  CtrlDialog(v-if="edit", :label="ui.label || port", :spec="spec",
+    :format="ui.format || 'float'", :value="value", :mod="modValue",
+    :midi="config.midi", :learning="learning",
+    @value="onEditValue", @mod="onEditMod", @learn="learnMIDI",
+    @unmap="unmapMIDI", @close="endEdit")
 
   .base-ctrl-label {{ui.label || port}}
 </template>
@@ -354,20 +359,6 @@ export default BaseCtrl
     outline 2px solid #4a9eff
     outline-offset -2px
     border-radius 3px
-
-  .base-ctrl-edit
-    position absolute
-    z-index 1001
-    cursor auto
-    display grid
-    place-items center
-    height 100%
-
-    .input
-      width 5em
-      height 2em
-      border-radius 3px
-      box-shadow 0 4px 8px rgba(#000, 0.6)
 
   .base-ctrl-label
     font-size 9pt

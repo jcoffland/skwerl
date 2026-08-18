@@ -13,7 +13,7 @@ import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
-import {dragKind, mediaURI} from './mediaDrag.js'
+import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
 import {growOn, shrinkOff, growSize} from '../engine/grow.js'
@@ -299,12 +299,11 @@ export default {
     // A media item builds its own component, which needs the item read first,
     // so there is nothing to preview under the cursor -- the drop places it.
     onDrop(e) {
-      const kind = dragKind(e)
-      if (!kind) return this.endAction(e)
+      if (!dragKind(e)) return this.endAction(e)
 
       e.preventDefault()
       const {x, y} = this.getRelativeCoords(e)
-      this.$emit('media-drop', {uri: mediaURI(e), kind,
+      this.$emit('media-drop', {uris: mediaURIs(e),
         x: Math.round(x / this.gridSize), y: Math.round(y / this.gridSize)})
     },
 
@@ -452,6 +451,10 @@ export default {
     resize(id, n) {
       const comp = this.components[id]
       if (!n) return true
+
+      // Nothing this grid holds: a face element hoisted out of a compound
+      // addresses the leaf inside it, whose footprint is the subgraph's
+      if (!comp?.grow) return false
 
       const size  = growSize(comp, n)
       const dx    = size.width  - comp.width

@@ -25,7 +25,6 @@ export default {
 
   computed: {
     contentBounds()  {},
-    bounds()         {return this.container.getBoundingClientRect()},
     scaledGridSize() {return this.gridSize * this.zoom},
 
 
@@ -45,6 +44,13 @@ export default {
 
 
   methods: {
+    // Where the viewport is on screen.  A method, not a computed: a client rect
+    // is not reactive state, so a cached one survives every layout change that
+    // moves the grid -- resizing the side panel, say -- and every screen
+    // coordinate mapped through it is then out by the difference.
+    bounds() {return this.container.getBoundingClientRect()},
+
+
     snap() {
       const cont = this.container
       if (!cont) return
@@ -76,7 +82,7 @@ export default {
 
 
     mapScreenCoords(p) {
-      const bb = this.bounds
+      const bb = this.bounds()
       return {
         x: (p.x - this.panX - bb.left) / this.zoom,
         y: (p.y - this.panY - bb.top)  / this.zoom
@@ -90,7 +96,7 @@ export default {
 
 
     nearest(e) {
-      const bb = this.bounds
+      const bb = this.bounds()
       return {
         x: Math.max(bb.left, Math.min(bb.right,  e.clientX)),
         y: Math.max(bb.top,  Math.min(bb.bottom, e.clientY)),
@@ -114,7 +120,7 @@ export default {
       const vpH     = cont.clientHeight
       const minZoom = Math.max(vpW / this.width, vpH / this.height)
       const newZoom = Math.max(minZoom, Math.min(4, this.zoom * ratio))
-      const bb      = this.bounds
+      const bb      = this.bounds()
       this.zoom     = newZoom
       this.panX     = center.x - bb.left - p.x * newZoom
       this.panY     = center.y - bb.top  - p.y * newZoom

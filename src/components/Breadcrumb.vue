@@ -49,7 +49,13 @@ export default {
   display flex
   align-items center
   gap 6px
-  padding 4px 12px
+  // Fixed: what the bar holds changes with the depth -- the Edit UI toggle
+  // appears once there is a component to be inside of, and it is taller than
+  // the text -- so a bar sized to its content moves the whole graph down a few
+  // px on the way in and back up on the way out.
+  height 30px
+  box-sizing border-box
+  padding 0 12px
   background #0e0e0e
   border-bottom 1px solid #3a3a3a
   font-size 10pt

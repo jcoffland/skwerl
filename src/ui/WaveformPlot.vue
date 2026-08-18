@@ -469,7 +469,7 @@ export default {
   .wf-busy(v-if="busy")
 
   MediaGallery(v-if="browsing", :kind="ui.browse", :src="own?.src",
-    @pick="load($event.uri, $event.name)", @audition="onAudition",
+    @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
     @close="onCloseBrowser")
 
   //- The same plot, large, with the component's controls down the side -- a row

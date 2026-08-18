@@ -179,9 +179,6 @@ export default {
     },
 
 
-    onMediaDrop(uri) {return this.loadMedia(uri)},
-
-
     // Live, worker-only shape while dragging (no undo entry)
     onPreview(pts) {
       this.$root.engine?.previewEdit(this.compID,

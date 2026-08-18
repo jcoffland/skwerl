@@ -3,6 +3,7 @@ import MediaPreview  from './MediaPreview.vue'
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import PopupMenu     from './PopupMenu.vue'
+import pickList      from './pickList.js'
 import libraries     from '../engine/Libraries.js'
 import {GRID_SIZE}   from '../engine/Compound.js'
 import registry, {KINDS, parseQuery} from '../engine/MediaRegistry.js'
@@ -33,6 +34,7 @@ const OPEN_DEFAULT =
 export default {
   name:       'LibraryTree',
   components: {MediaPreview, GridComponent, PopupMenu},
+  mixins:     [pickList],
 
   // The inert GridComponent in the preview injects a portMap, so give it one
   provide() {return {portMap: new GridPortMap}},
@@ -42,8 +44,6 @@ export default {
     return {
       items:   [],            // every media item, from every source
       query:   '',
-      sel:     null,          // selected media item
-      selComp: null,          // or {lib, name} of a library component
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
       height:  +localStorage.getItem('libPreviewHeight') || 180,
@@ -106,18 +106,40 @@ export default {
     },
 
 
-    selected() {
-      return this.selComp && this.$root.libComps.find(c =>
-        c.ref.lib == this.selComp.lib && c.ref.name == this.selComp.name)
+    // Only a leaf is picked; a branch row is something to open (see pickList)
+    pickable() {
+      return this.rows.filter(r => r.type == 'item' || r.type == 'comp')
     },
+
+
+    // What the preview shows, one or the other: the last row clicked
+    sel()     {return this.focused?.type == 'item' ? this.focused.item : null},
+    selComp() {return this.focused?.type == 'comp' ? this.focused.comp : null},
+
+
+    selected() {
+      const ref = this.selComp?.ref
+      return ref && this.$root.libComps.find(c =>
+        c.ref.lib == ref.lib && c.ref.name == ref.name)
+    },
+
+
+    // What the menu acts on: the whole selection, since the clicked row is
+    // made part of it first (see openMenu)
+    pickedItems() {return this.picks.filter(p => p.type == 'item')},
+    pickedComps() {return this.picks.filter(p => p.type == 'comp')},
 
 
     menu() {
       const t = this.target
       if (!t) return []
 
-      if (t.type == 'comp')
-        return [{name: 'edit', label: 'Edit'}, {name: 'delete', label: 'Delete'}]
+      if (t.type == 'comp') {
+        const n = this.pickedComps.length
+        const items = n < 2 ? [{name: 'edit', label: 'Edit'}] : []
+        items.push({name: 'delete', label: this.verb('Delete', n)})
+        return items
+      }
 
       if (t.type == 'lib') {
         const items = [{name: 'save-lib', label: 'Save Library…'}]
@@ -125,10 +147,13 @@ export default {
         return items
       }
 
+      // Built-in media is read-only, so what Delete offers is only the user's
+      // own -- and it says how many that is (see delItems)
       if (t.type == 'item') {
-        const items = [{name: 'export', label: 'Save…'}]
-        if (t.item.source == 'user')
-          items.push({name: 'del-item', label: 'Delete'})
+        const n   = this.pickedItems.length
+        const del = this.pickedItems.filter(p => p.item.source == 'user').length
+        const items = [{name: 'export', label: `${this.verb('Save', n)}…`}]
+        if (del) items.push({name: 'del-item', label: this.verb('Delete', del)})
         return items
       }
 
@@ -138,7 +163,14 @@ export default {
 
     menuLabel() {
       const t = this.target
-      return t && (t.type == 'comp' ? t.comp.ref.name : t.label)
+      if (!t) return null
+
+      const n = t.type == 'comp' ? this.pickedComps.length :
+        t.type == 'item' ? this.pickedItems.length : 1
+
+      if (1 < n) return `${n} selected`
+
+      return t.type == 'comp' ? t.comp.ref.name : t.label
     },
   },
 
@@ -244,31 +276,26 @@ export default {
 
 
     // --- Selection -----------------------------------------------------------
+    // Ctrl-click adds one, Shift-click a run; see pickList.  A row is held by
+    // its key, so what is picked survives a folder closing under it.
+    pickKey(row) {return row.key},
+
+
+    verb(word, n) {return n < 2 ? word : `${word} ${n}`},
+
+
     rowClass(row) {
-      return [row.type, {selected: this.isSelected(row),
+      return [row.type, {selected: this.isPicked(row),
         'drop-into': this.overKey == row.key && !!this.dropTarget(row.key).kind}]
     },
 
 
-    isSelected(row) {
-      if (row.type == 'item') return this.sel?.uri == row.item.uri
-      if (row.type == 'comp')
-        return this.selComp?.lib == row.comp.ref.lib &&
-          this.selComp?.name == row.comp.ref.name
-      return false
-    },
+    canPick(row) {return row.type == 'item' || row.type == 'comp'},
 
 
-    onRow(row) {
-      if (row.type == 'item') {
-        this.sel = row.item
-        this.selComp = null
-
-      } else if (row.type == 'comp') {
-        this.selComp = {...row.comp.ref}
-        this.sel = null
-
-      } else this.toggle(row.key)
+    onRow(row, e) {
+      if (this.canPick(row)) this.pick(row, e)
+      else this.toggle(row.key)
     },
 
 
@@ -294,17 +321,22 @@ export default {
     },
 
 
+    // A drag off a row that is already picked takes the whole selection with
+    // it; off one that is not, that row becomes the selection.  Components go
+    // one at a time: the grid previews a single pending component under the
+    // cursor (see onDragStart), where a media item has nothing to preview.
     onRowDrag(e, row) {
+      if (!this.isPicked(row)) this.pickOnly(row)
       if (row.type == 'comp') return this.onDragStart(e, row.comp)
 
-      this.onRow(row)
-      startMediaDrag(e, row.item)
+      const items = this.pickedItems
+        .map(p => p.item).filter(i => DROPPABLE.has(i.kind))
+
+      startMediaDrag(e, items.length ? items : [row.item])
     },
 
 
     onDragStart(e, comp) {
-      this.selComp = {...comp.ref}
-      this.sel     = null
       this.$root.onPaletteStart(comp)
       hideDragImage(e)                  // the grid previews the drop itself
       e.dataTransfer.setData('comp', comp.type)
@@ -379,15 +411,21 @@ export default {
         this.message(`Imported ${added.length} file` +
           (added.length == 1 ? '' : 's'))
         await this.reload()
-        this.sel = this.items.find(i => i.uri == added[0]) ?? this.sel
+
+        // The row key of a media item is its uri (see mediaTree.fileRows), so
+        // one just imported can be picked before its folder has been opened
+        const item = this.items.find(i => i.uri == added[0])
+        if (item) this.pickOnly({key: item.uri, type: 'item', item})
       }
     },
 
 
     // --- Menu ----------------------------------------------------------------
+    // Right-clicking outside the selection replaces it, so what the menu offers
+    // is always what is highlighted
     openMenu(e, row) {
       this.target = row
-      if (row.type == 'item' || row.type == 'comp') this.onRow(row)
+      if (this.canPick(row) && !this.isPicked(row)) this.pickOnly(row)
       if (this.menu.length) this.$refs.menu.open(e)
     },
 
@@ -398,42 +436,63 @@ export default {
 
       switch (item.name) {
       case 'edit':       this.$root.editLibComponent(t.comp); break
-      case 'delete':     this.delComponent(t.comp);           break
+      case 'delete':     this.delComponents(this.pickedComps); break
       case 'save-lib':   this.saveLib(t.lib.name);            break
       case 'remove-lib': this.removeLib(t.lib.name);          break
-      case 'export':     this.exportItem(t.item);             break
-      case 'del-item':   this.delItem(t.item);                break
+      case 'export':     this.exportItems(this.pickedItems);  break
+      case 'del-item':   this.delItems(this.pickedItems);     break
       }
     },
 
 
-    delComponent(comp) {
-      if (!confirm(`Delete "${comp.ref.name}" from ${comp.ref.lib}?`)) return
+    // One question for the whole selection: named where it is one thing, and
+    // counted where it is not
+    ask(rows, what, title) {
+      const message = rows.length == 1 ? `Delete ${what}?` :
+        `Delete ${rows.length} ${title.toLowerCase()}s?`
 
-      libraries.delComponent(comp.ref.lib, comp.ref.name)
-      if (this.isSelected({type: 'comp', comp})) this.selComp = null
+      return this.$root.confirm({title, label: 'Delete', message})
+    },
+
+
+    async delComponents(rows) {
+      const one = rows[0]?.comp.ref
+      if (!rows.length || !await this.ask(rows,
+        `“${one.name}” from ${one.lib}`, 'Component')) return
+
+      for (const {comp} of rows)
+        libraries.delComponent(comp.ref.lib, comp.ref.name)
+
+      this.dropPicks(rows)
       this.refresh()
-      this.message(`Deleted ${comp.ref.name}`)
+      this.message(`Deleted ${rows.length == 1 ? one.name :
+        `${rows.length} components`}`)
     },
 
 
     // Out of the library and onto the desktop, verbatim
-    async exportItem(item) {
-      try {await exportMedia(item.uri)}
-      catch (e) {this.message(`Could not save: ${e.message}`)}
+    async exportItems(rows) {
+      for (const {item} of rows)
+        try {await exportMedia(item.uri)}
+        catch (e) {return this.message(`Could not save: ${e.message}`)}
     },
 
 
-    async delItem(item) {
-      if (!confirm(`Delete "${item.name}"?`)) return
+    async delItems(rows) {
+      // Built-in media is read-only, so a mixed selection deletes what it can
+      const del = rows.filter(r => r.item.source == 'user')
+      if (!del.length || !await this.ask(del, `“${del[0].item.name}”`, 'Item'))
+        return
 
-      try {
-        await registry.remove(item.uri)
-      } catch (e) {return this.message(`Could not delete: ${e.message}`)}
+      for (const {item} of del)
+        try {
+          await registry.remove(item.uri)
+        } catch (e) {return this.message(`Could not delete: ${e.message}`)}
 
-      if (this.sel?.uri == item.uri) this.sel = null
+      this.dropPicks(del)
       await this.reload()
-      this.message(`Deleted ${item.name}`)
+      this.message(`Deleted ${del.length == 1 ? del[0].item.name :
+        `${del.length} items`}`)
     },
 
 
@@ -462,11 +521,12 @@ export default {
         if (!file) return
 
         const reader = new FileReader
-        reader.onload = ev => {
+        reader.onload = async ev => {
           try {
             const lib = JSON.parse(ev.target.result)
             if (libraries.has(lib?.library) &&
-              !confirm(`Replace the loaded "${lib.library}" library?`)) return
+              !await this.$root.confirm({title: 'Replace?', label: 'Replace',
+                message: `Replace the loaded “${lib.library}” library?`})) return
 
             this.message(`Opened library ${libraries.open(lib)}`)
             this.refresh()
@@ -487,11 +547,12 @@ export default {
     },
 
 
-    removeLib(name) {
-      if (!confirm(`Remove the "${name}" library?`)) return
+    async removeLib(name) {
+      if (!await this.$root.confirm({title: 'Remove Library', label: 'Remove',
+        message: `Remove the “${name}” library?`})) return
 
       libraries.remove(name)
-      if (this.selComp?.lib == name) this.selComp = null
+      this.dropPicks(this.pickedComps.filter(p => p.comp.ref.lib == name))
       this.refresh()
       this.message(`Removed library ${name}`)
     },
@@ -561,7 +622,7 @@ export default {
       :class="rowClass(row)",
       :style="{paddingLeft: `${6 + row.depth * 12}px`}",
       :draggable="canDrag(row)",
-      @click="onRow(row)", @dblclick="onDblClick(row)",
+      @click="onRow(row, $event)", @dblclick="onDblClick(row)",
       @contextmenu.prevent.stop="openMenu($event, row)",
       @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")
       span.lt-arrow(v-if="row.type != 'item' && row.type != 'comp'")
@@ -656,6 +717,7 @@ export default {
     overflow auto
     padding 4px 0
     font-size 9pt
+    user-select none     // else a Shift-click drags a text selection with it
 
     // A file from the desktop is over the tree
     &.files

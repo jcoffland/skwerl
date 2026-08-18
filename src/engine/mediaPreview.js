@@ -1,4 +1,4 @@
-import registry, {parse} from './MediaRegistry.js'
+import registry, {parse, format} from './MediaRegistry.js'
 import user      from './UserMedia.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
@@ -213,3 +213,11 @@ async function build(uri) {
 
 
 export function forget(uri) {memo.delete(uri)}
+
+
+// A written item is no longer what its preview says it is.  The store drops its
+// own copy on write (see UserMedia.put), but this session's memo would go on
+// serving the old one for the life of the page -- which is what left an
+// overwritten curve showing its previous shape in the browser.
+user.onChange((kind, path) =>
+  kind ? forget(format('user', kind, path)) : memo.clear())

@@ -33,13 +33,5 @@
 
 # Automation
 - Tooltip over the preview should show the lane label
-- Label text editor in the dialog does not work
-- Points on different lanes can be very close. There should be a gap.
 
 # Bugs
-- Breadcrumb line changes height when entering a component.
-- Curve preview did not update in browser after being overwritten
-- Changing the size of the left panel messes up the graph mouse position.
-- Its not possible to remove a modulation from a slider.  Slider captures mouse event.  It should have a connector at the top of left not in the middle.
-- Mouse wheel zooms the whole browser min many different places.  It needs to be captured and blocked everywhere.  Mouse wheel zoom must only apply where it's needed in the app.
-- When dragging a point in the curve editor after releasing the mouse it briefly flashes back to the original position before going back to the dragged position.

@@ -161,7 +161,8 @@ export default {
     // holding a 1.4MB table would be stored twice and overrun localStorage.
     // MediaResolve refetches them whenever `src` changes -- and it resolves to
     // the table already auditioning, so the sound doesn't drop out.
-    onPick(file) {this.load(file.uri, file.name)},
+    // A table at a time: the gallery selects several, this holds one
+    onPick(files) {this.load(files[0].uri, files[0].name)},
 
 
     // Dropped from the library (see UIView): the same commit, no browser open

@@ -60,7 +60,8 @@ export default {
 
 
   watch: {
-    points:     {handler() {this.draw()}, deep: true},
+    // The host has caught up, so the committed copy is no longer needed
+    points: {handler() {this.pending = null; this.draw()}, deep: true},
     bipolar()    {this.draw()},
     logTime()    {this.draw()},
     scaleLabel() {this.draw()},
@@ -72,6 +73,10 @@ export default {
     playheads()  {this.paint()},   // per-frame: blit cache + playheads
     hoverT()     {this.paint()},
   },
+
+
+  // Not reactive: the shape committed but not yet echoed back (see commit)
+  created() {this.pending = null},
 
 
   mounted() {
@@ -116,10 +121,11 @@ export default {
 
 
   methods: {
-    // The shape to render/hit-test: the live working copy while dragging.
+    // The shape to render/hit-test: the live working copy while dragging, then
+    // the one just committed until the host's `points` catches up with it.
     // A method (not a computed) so it re-reads the non-reactive drag state
     // every draw — a cached computed froze the curve mid-drag.
-    shape() {return this.drag?.working ?? this.points},
+    shape() {return this.drag?.working ?? this.pending ?? this.points},
 
 
     // The plot rect within the canvas buffer
@@ -295,7 +301,13 @@ export default {
     },
 
 
+    // A commit goes to the host, which round-trips the edit through the worker,
+    // so `points` still holds the OLD shape for a frame or more.  Letting the
+    // draw that follows fall back to it flashes the point back to where it was
+    // and then forward again, so what was committed is held until the prop
+    // arrives (see shape).
     commit(working) {
+      this.pending = this.clone(working)
       this.$emit('change', this.clone(working), this.clone(this.points))
     },
 

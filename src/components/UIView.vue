@@ -30,7 +30,8 @@ import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Comment          from '../ui/Comment.vue'
 import Missing          from '../ui/Missing.vue'
 import {hideDragImage}  from './dragImage.js'
-import {dragKind, mediaURI} from './mediaDrag.js'
+import {dragKinds, mediaURIs} from './mediaDrag.js'
+import {parse}           from '../engine/MediaRegistry.js'
 import {elRefs}         from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
 
@@ -123,8 +124,9 @@ export default {
     // Which library kinds this element takes on a drop.  The component declares
     // it (`media` on the ui entry) rather than the element type implying it: a
     // waveform on a Sampler is loadable, the same waveform on an Oscilloscope
-    // is a display.  The element does the work through onMediaDrop(uri), since
-    // it owns what its data means.
+    // is a display.  The element does the work through onMediaDrop(uri, uris),
+    // since it owns what its data means -- the list for one that holds a list,
+    // the first item for one that holds a single thing.
     accepts() {return this.ui.media ?? null},
 
 
@@ -196,6 +198,16 @@ export default {
     },
 
 
+    // Where a wire meets this element.  The middle of it, except where the
+    // middle is what the element is used by: a fader is dragged along its
+    // whole length, so a wire landing there sits under the cap.  It takes the
+    // bottom-left corner instead, whichever way the fader runs.
+    anchor() {
+      const {w, h} = this.dims
+      return this.ui.ui == 'fader' ? {x: 0, y: h} : {x: w / 2, y: h / 2}
+    },
+
+
     style() {
       const {x, y, w, h} = this.dims
       return {
@@ -240,8 +252,9 @@ export default {
 
 
     // A media drag this element takes stops here: let it reach the grid too and
-    // the drop would also build a second component behind this one.
-    takes(e) {return !!this.accepts?.includes(dragKind(e))},
+    // the drop would also build a second component behind this one.  One item
+    // it takes is enough -- the rest are dropped on the way in (see onMediaDrop).
+    takes(e) {return dragKinds(e).some(k => this.accepts?.includes(k))},
 
 
     onMediaOver(e) {
@@ -263,7 +276,9 @@ export default {
       e.preventDefault()
       e.stopPropagation()
       this.dropping = false
-      this.$refs.ctrl?.onMediaDrop?.(mediaURI(e))
+
+      const uris = mediaURIs(e).filter(u => this.accepts.includes(parse(u).kind))
+      this.$refs.ctrl?.onMediaDrop?.(uris[0], uris)
     },
   },
 
@@ -273,7 +288,8 @@ export default {
       immediate: true,
       handler() {
         if (this.id && (this.isOut || this.isIn))
-          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims)
+          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims,
+            this.anchor)
       },
     }
   },

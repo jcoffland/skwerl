@@ -33,9 +33,11 @@ export default class GridPortMap {
   }
 
 
-  setPortDims(id, name, isOut, dims) {
+  // `anchor` is where a wire meets the element, in its own coordinates; the
+  // middle of it where the element does not say (see UIView.anchor).
+  setPortDims(id, name, isOut, dims, anchor) {
     this.addComp(id)
-    this.dims[id][isOut ? 'outputs' : 'inputs'][name] = dims
+    this.dims[id][isOut ? 'outputs' : 'inputs'][name] = {...dims, anchor}
   }
 
 
@@ -68,9 +70,11 @@ export default class GridPortMap {
     const port = comp[isOut ? 'outputs' : 'inputs'][name]
     if (!port) return
 
+    const at = port.anchor ?? {x: port.w / 2, y: port.h / 2}
+
     return {
-      x: comp.dims.x + port.x + port.w / 2 + 14,
-      y: comp.dims.y + port.y + port.h / 2 + 17.5,
+      x: comp.dims.x + port.x + at.x + 14,
+      y: comp.dims.y + port.y + at.y + 17.5,
     }
   }
 

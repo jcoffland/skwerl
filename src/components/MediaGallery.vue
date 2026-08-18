@@ -1,6 +1,7 @@
 <script>
 import MediaPreview from './MediaPreview.vue'
 import Dialog       from './Dialog.vue'
+import pickList     from './pickList.js'
 import registry, {KINDS, parseQuery, parse} from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {startMediaDrag} from './mediaDrag.js'
@@ -13,8 +14,9 @@ import {importFiles, ACCEPT} from '../engine/mediaImport.js'
 // folder list beside a grid of previews.  A `kind` filter is what makes this
 // the wavetable browser, the sample browser and so on -- there is one dialog.
 //
-// Selecting auditions; only picking commits.  Emits `pick`, `audition` and
-// `close` with the chosen item.
+// Selecting auditions; only picking commits.  Emits `audition` and `close` with
+// the item the selection is on, and `pick` with every selected item -- what a
+// holder of a list does with more than one is its own (see ui/mediaHolder.js).
 
 // Arrow keys move the selection; up/down are resolved to a row at use
 const STEPS = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}
@@ -26,6 +28,7 @@ const LIMIT = 400
 export default {
   name:       'MediaGallery',
   components: {MediaPreview, Dialog},
+  mixins:     [pickList],
 
 
   props: {
@@ -44,7 +47,6 @@ export default {
       nodeKey: null,      // ...and the tree row it came from
       open:    {},
       filter:  '',
-      sel:     null,
       error:   null,
       loading: true,
     }
@@ -122,6 +124,18 @@ export default {
     },
 
 
+    // The grid is what a click selects over (see pickList); `sel` is the tile
+    // the selection is on, which is what auditions and what the footer names
+    pickable() {return this.files},
+    sel()      {return this.focused},
+
+
+    picked() {
+      const n = this.picks.length
+      return n < 2 ? this.sel?.name ?? 'select an item' : `${n} selected`
+    },
+
+
     crumbs() {
       if (!this.node?.kind) return []
 
@@ -134,7 +148,8 @@ export default {
 
 
   methods: {
-    isOpen(key) {return this.searching || !!this.open[key]},
+    isOpen(key)   {return this.searching || !!this.open[key]},
+    pickKey(file) {return file.uri},
 
 
     // Everything under a node, so picking a kind shows its whole library
@@ -188,7 +203,9 @@ export default {
 
       const row = this.rows.find(r => r.key == key)
       if (row) this.select(this.under(row), row.key)
-      this.sel = this.items.find(i => i.uri == this.src) ?? this.sel
+
+      const file = this.items.find(i => i.uri == this.src)
+      if (file) this.pickOnly(file)
     },
 
 
@@ -226,7 +243,7 @@ export default {
       if (e.key == 'Enter' && this.sel) {
         e.preventDefault()
         e.stopPropagation()
-        return this.pick(this.sel)
+        return this.load()
       }
 
       const step = STEPS[e.key]
@@ -263,27 +280,38 @@ export default {
     canDrag(file) {return DROPPABLE.has(file.kind)},
 
 
+    // A drag off a tile outside the selection replaces it; off one inside it
+    // takes the whole selection along
     onDrag(e, file) {
-      this.choose(file)
-      startMediaDrag(e, file)
+      if (!this.isPicked(file)) this.choose(file)
+
+      const items = this.picks.filter(f => this.canDrag(f))
+      startMediaDrag(e, items.length ? items : [file])
     },
 
 
-    // Selecting auditions; only pick commits
-    choose(file) {
-      this.sel = file
+    // Selecting auditions; only loading commits.  Ctrl and Shift build the
+    // selection up (see pickList); what auditions is the tile just clicked.
+    choose(file, e) {
+      this.pick(file, e)
       this.$emit('audition', file)
     },
 
 
-    pick(file) {
-      this.sel = file
-      this.$emit('pick', file)
+    load() {
+      if (this.picks.length) this.$emit('pick', this.picks)
+    },
+
+
+    // A double click means that tile and nothing else, whatever was selected
+    loadOne(file) {
+      this.pickOnly(file)
+      this.load()
     },
 
 
     cancel() {
-      this.sel = null
+      this.pickOnly(null)
       this.$emit('close')
     },
 
@@ -311,10 +339,9 @@ export default {
 
 
     async onExport() {
-      if (!this.sel) return
-
-      try {await exportMedia(this.sel.uri)}
-      catch (e) {this.error = `Could not export: ${e.message}`}
+      for (const file of this.picks)
+        try {await exportMedia(file.uri)}
+        catch (e) {return this.error = `Could not export: ${e.message}`}
     },
 
 
@@ -367,20 +394,20 @@ Dialog.media-gallery(ref="dialog")
           .mg-msg(v-else-if="error") {{error}}
           .mg-msg(v-else-if="!files.length") Nothing here
           .mg-card(v-for="f in files", :key="f.uri", :draggable="canDrag(f)",
-            :class="{selected: sel && sel.uri == f.uri}",
-            @click="choose(f)", @dblclick="pick(f)",
+            :class="{selected: isPicked(f)}",
+            @click="choose(f, $event)", @dblclick="loadOne(f)",
             @dragstart="onDrag($event, f)")
             MediaPreview(:item="f", lazy,
               :folder="searching ? folder(f) : ''")
 
   template(#footer)
-    span.mg-sel {{sel ? sel.name : 'select an item'}}
+    span.mg-sel {{picked}}
     button.cancel-button(@click="onImport",
       title="Import a file from disk into the library") Import…
-    button.cancel-button(:inert="!sel", @click="onExport",
-      title="Write the selected item out to disk") Export
+    button.cancel-button(:inert="!picks.length", @click="onExport",
+      title="Write the selected items out to disk") Export
     button.cancel-button(@click="cancel") Cancel
-    button.accept-button(:inert="!sel", @click="pick(sel)") Load
+    button.accept-button(:inert="!picks.length", @click="load") Load
 </template>
 
 
@@ -510,6 +537,7 @@ Dialog.media-gallery(ref="dialog")
   grid-auto-rows 132px
   gap 6px
   padding 8px
+  user-select none     // else a Shift-click drags a text selection with it
 
   .mg-msg
     grid-column 1 / -1

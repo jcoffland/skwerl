@@ -138,8 +138,13 @@ Popup.popup-menu(ref="popup")
     padding 4px 8px
     font-size 13px
 
+  // Out of flow, in the gutter the label's margin leaves for it.  Sized here:
+  // a lucide icon defaults to 24px, which is wider than that gutter and runs
+  // into the text.
   .icon
     position absolute
+    width 12px
+    height 12px
 
   .menu-item
     cursor pointer

@@ -1,6 +1,7 @@
 import MediaGallery  from '../components/MediaGallery.vue'
 import {saveMedia}   from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
+import {growCount}       from '../engine/grow.js'
 import {elConfig, elValue, elPath} from '../components/uiElement.js'
 
 // Detached from Vue's proxies before it goes to the worker
@@ -72,19 +73,70 @@ export default {
 
 
     // --- Loading -------------------------------------------------------------
-    async loadMedia(uri) {
-      const next = await this.mediaData(uri)
-      if (!next) return
+    loadMedia(uri) {return this.loadMediaList([uri])},
 
-      this.auditioning = false          // the commit supersedes the preview
-      const bag = elValue(this.comp, this.ui)
-      const d   = bag ?? {}
-      const at  = this.dataPath()
+
+    // Several items fill forward from this element: four curves dropped on
+    // Automation lane 2 land on lanes 2, 3, 4 and 5.  Only an element that
+    // addresses one entry of a list can hold more than one (see elPath), and
+    // only as far as its component grows -- the entries past the last are
+    // strips that do not exist yet, so the count moves with them, and the
+    // footprint with the count.  All of it is one undo step.
+    async loadMediaList(uris) {
+      const at   = this.ui.index
+      const g    = this.comp?.grow
+      const desc = `load ${this.mediaKind}`
+
+      // Every item read before anything is committed: the reads are async, and
+      // a block held open across them would swallow whatever else happened
+      const room = g && at != undefined ? g.max - at : 1
+      const want = await Promise.all(
+        uris.slice(0, Math.max(1, room)).map(uri => this.mediaData(uri)))
+
+      const many = 1 < want.length
+      if (many) this.$root.command('begin-block', desc)
+
+      // The grid owns the footprint and can refuse for want of room, and what
+      // it refuses is how many of these actually land
+      const fit   = many ? this.growTo(at + want.length) - at : 1
       const patch = [], inverse = []
 
-      // The subtree may not be there at all -- an Automation lane that has
-      // never been drawn on has no bag -- and a patch op cannot create one on
-      // the way past (see engine/Patch.js), so the first op lays it down.
+      want.slice(0, Math.max(1, fit)).forEach((next, n) => {
+        if (next) this.mediaOps(this.elAt(n), next, patch, inverse)
+      })
+
+      if (patch.length) {
+        this.auditioning = false        // the commit supersedes the preview
+        this.$root.command('edit',
+          {id: this.compID, port: this.port, patch, inverse, desc})
+      }
+
+      if (many) this.$root.command('end-block')
+    },
+
+
+    // Where the nth item of a list load goes: this element, then the entries
+    // after it
+    elAt(n) {return n ? {...this.ui, index: this.ui.index + n} : this.ui},
+
+
+    // Take the component to `n` strips, so entry `n - 1` is one that exists.
+    // Answers what it actually reached (see Grid.resize).
+    growTo(n) {
+      const have = growCount(this.comp)
+      return have < n && this.$root.growComp(this.compID, n) ? n : have
+    },
+
+
+    // Ops that put `next` where the element at `ui` keeps its bag, and the
+    // inverse.  The subtree may not be there at all -- an Automation lane that
+    // has never been drawn on has no bag -- and a patch op cannot create one on
+    // the way past (see engine/Patch.js), so the first op lays it down.
+    mediaOps(ui, next, patch, inverse) {
+      const bag = elValue(this.comp, ui)
+      const d   = bag ?? {}
+      const at  = ['data', ...elPath(ui)]
+
       if (bag == undefined) {
         patch.push(['set', at, {}])
         inverse.push(['set', at, undefined])
@@ -94,15 +146,18 @@ export default {
         patch.push(['set', [...at, key], value])
         inverse.push(['set', [...at, key], raw(d[key])])
       }
-
-      this.$root.command('edit', {id: this.compID, port: this.port,
-        patch, inverse, desc: `load ${this.mediaKind}`})
     },
 
 
-    onPickMedia(file) {
+    // A drop from the library (see UIView): the same commit with no browser
+    // open.  A view holding a single thing -- one sample, one wavetable --
+    // overrides this and takes the first item.
+    onMediaDrop(uri, uris) {return this.loadMediaList(uris ?? [uri])},
+
+
+    onPickMedia(files) {
       this.browsing = false
-      this.loadMedia(file.uri)
+      this.loadMediaList(files.map(f => f.uri))
     },
 
 

@@ -1,6 +1,7 @@
 <script>
 import Dialog from './Dialog.vue'
 import {derivedFace} from '../engine/Compound.js'
+import {parseControl, controlLabel} from '../engine/MIDIHandler.js'
 
 
 // Geometry (px) — MUST match the .mm-* CSS below
@@ -8,18 +9,6 @@ const ROWH = 28
 const LW   = 230                            // left column width
 const GAP  = 80                             // wiring gap
 const RW   = 230                            // right column width
-
-
-// id = "<device>-<channel>-<cc>"; device may itself contain dashes
-const parseControl = id => {
-  const p = id.split('-')
-  return {
-    id,
-    cc:      +p.at(-1),
-    channel: +p.at(-2),
-    device:  p.slice(0, -2).join('-'),
-  }
-}
 
 
 export default {
@@ -234,7 +223,6 @@ export default {
 
     valTitle(id) {return Math.round(this.value(id) * 100) + '%'},
     ccOf(id)   {return parseControl(id).cc},
-    controlLabel(c) {return `CC ${c.cc} · Ch ${c.channel + 1}`},
 
 
     // --- editing (all via undoable set-value on config.midi) ---
@@ -307,7 +295,7 @@ export default {
     openMenu(mode, control, target, e) {
       e.stopPropagation()
       const menu = mode == 'create'
-        ? {mode, control, title: `Map ${this.controlLabel(control)} to…`}
+        ? {mode, control, title: `Map ${controlLabel(control.id)} to…`}
         : {mode, target, title: `Move ${target.label} to…`}
       menu.x    = e.clientX
       menu.y    = e.clientY

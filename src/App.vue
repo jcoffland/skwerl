@@ -565,39 +565,86 @@ export default {
 
 
     // --- Media drops ---------------------------------------------------------
-    // Dropped on empty grid, a library item builds the component that holds it.
-    // A project or a library is not a component -- it replaces or extends what
-    // is loaded -- so those ask first.
-    async onMediaDrop({uri, kind, x, y}) {
-      try {
-        if (kind == 'project') return await this.openProjectMedia(uri)
+    // Dropped on empty grid, every library item builds the component that holds
+    // it, stacked down from the cursor and undone as one step.  A project is
+    // not a component -- it replaces what is loaded -- so it only means
+    // anything dropped on its own.
+    async onMediaDrop({uris, x, y}) {
+      const items = uris.map(uri => ({uri, kind: parse(uri).kind}))
 
+      if (items.length == 1 && items[0].kind == 'project')
+        return this.openProjectMedia(items[0].uri)
+
+      const drop = items.filter(i => i.kind != 'project')
+      if (drop.length < items.length)
+        this.message('Drop a project on its own to open it')
+
+      // Every item read before anything is committed: the reads are async, and
+      // a block held open across them would swallow whatever else happened
+      const built = []
+
+      for (const {uri, kind} of drop) {
         const type = DROP_COMP[kind]
         const tmpl = type && this.engine.components.find(c => c.type == type)
-        if (!tmpl) return this.message(`Nothing holds a ${kind}`)
+        if (!tmpl) {this.message(`Nothing holds a ${kind}`); continue}
 
-        const config = deepRaw(tmpl)
+        try {
+          const config = deepRaw(tmpl)
+          config.data  = {...config.data, ...await mediaData(uri)}
+          built.push({type, config})
+
+        } catch (e) {
+          this.message(`Could not load: ${e.message}`)
+        }
+      }
+
+      if (!built.length) return
+
+      const many = 1 < built.length
+      if (many) this.command('begin-block', 'add components')
+
+      let at = null, added = 0, last = ''
+
+      for (const {type, config} of built) {
         config.x = x - Math.round(config.width / 2)
-        config.y = y - Math.round(config.height / 2)
-        config.data = {...config.data, ...await mediaData(uri)}
-
-        if (!this.$refs.pane.canPlace(config))
-          return this.message('Cannot place component')
+        config.y = at ?? y - Math.round(config.height / 2)
+        if (!this.$refs.pane.canPlace(config)) continue
 
         this.onGridCommand('add-comp',
           {id: this.$refs.pane.newCompID(type), config})
-        this.message(`Added ${type}`)
-
-      } catch (e) {
-        this.message(`Could not load: ${e.message}`)
+        at   = config.y + config.height + 1
+        last = type
+        added++
       }
+
+      if (many) this.command('end-block')
+
+      if (!added) return this.message('Cannot place component')
+
+      const short = built.length - added
+      this.message((added == 1 ? `Added ${last}` : `Added ${added} components`) +
+        (short ? ` -- no room for ${short} more` : ''))
     },
+
+
+    // A growing component reaching past the strips it shows: the grid owns the
+    // footprint and what has to move for it (see Grid.resize and grow.js)
+    growComp(id, n) {return !!this.$refs.pane?.growTo(id, n)},
 
 
     // Ask for one line of text.  Anything nested reaches it through $root, the
     // way command() and message() are reached, so no component has to own a
     // dialog of its own to ask a question.
     prompt(opts) {return this.$refs.promptDialog.open(opts)},
+
+
+    // The same reach for a yes/no question.  True when the accept button was
+    // picked, so it drops straight into what window.confirm() used to hold.
+    async confirm({title, message, label = 'OK'}) {
+      return await this.$refs.confirmDialog.open({title, message,
+        buttons: [{name: 'accept', label, accept: true},
+          {name: 'cancel', label: 'Cancel'}]}) == 'accept'
+    },
 
 
     // The registry's overwrite hook: anything about to replace a library item

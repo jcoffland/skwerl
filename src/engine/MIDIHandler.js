@@ -1,3 +1,23 @@
+// A control's id is `<device>-<channel>-<cc>`, built in handle() below; the
+// device may itself contain dashes.  Anything naming a control to the user
+// takes it apart through these -- the map dialog and a control's own popup.
+export const parseControl = id => {
+  const p = id.split('-')
+  return {
+    id,
+    cc:      +p.at(-1),
+    channel: +p.at(-2),
+    device:  p.slice(0, -2).join('-'),
+  }
+}
+
+
+export const controlLabel = id => {
+  const c = parseControl(id)
+  return `CC ${c.cc} · Ch ${c.channel + 1}`
+}
+
+
 class MIDIMapping {
   constructor(id, mode, cb, handler) {
     this.id      = id

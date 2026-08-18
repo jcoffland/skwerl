@@ -152,9 +152,6 @@ export default {
     },
 
 
-    onMediaDrop(uri) {return this.loadMedia(uri)},
-
-
     // The bars are computed, so what is saved is what is on screen rather than
     // an empty `values` and a formula the other end may not have
     mediaComp() {

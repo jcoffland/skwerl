@@ -17,6 +17,7 @@ node test/bench.js HEAD    # wall-clock, both trees
 node test/ports.js [Comp]  # list real port names
 node test/song.js          # Curve against the song, and settings changed live
 node test/render.js        # the graph a render is handed: library refs expanded
+node test/picks.js         # plain/Ctrl/Shift click selection in the library
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.

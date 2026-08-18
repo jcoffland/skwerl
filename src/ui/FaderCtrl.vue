@@ -109,37 +109,16 @@ export default {
 
 
   methods: {
+    // Absolute (see BaseCtrl.percentAt): the travel is the box less the cap, so
+    // the ends are min and max exactly.  The depth drag stays relative, which
+    // BaseCtrl handles on its own.
     percentAt(e) {
       const box    = this.$el.getBoundingClientRect()
       const travel = Math.max(1, (this.vertical ? box.height : box.width) - CAP)
 
-      const p = this.vertical
+      return this.vertical
         ? 1 - (e.clientY - box.top  - CAP / 2) / travel
         :     (e.clientX - box.left - CAP / 2) / travel
-
-      return Math.max(0, Math.min(1, p))
-    },
-
-
-    slideTo(e) {
-      const value = this.getUnscaledValue(this.percentAt(e))
-      if (value == this.value) return
-      this.sendValue(this.value = value)
-      this.config.value = value       // the live mirror, as the knob keeps
-    },
-
-
-    // Absolute, unlike the knob -- except while the depth is being dragged,
-    // which is relative and belongs to BaseCtrl
-    onPointerDown(e) {
-      this.$super('onPointerDown', e)
-      if (this.dragging && !this.mod) this.slideTo(e)
-    },
-
-
-    onPointerMove(e) {
-      if (this.mod) return this.$super('onPointerMove', e)
-      if (this.dragging) this.slideTo(e)
     },
   }
 }

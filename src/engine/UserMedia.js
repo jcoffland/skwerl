@@ -52,13 +52,17 @@ class UserMedia {
   // Anything that adds or drops an item announces it, so a view of the library
   // refreshes itself whoever did the writing.  Progress on a recording does
   // not count -- a clip appears when it is finalized, not every five seconds.
+  //
+  // The item is named, so a listener holding anything derived from it can drop
+  // just that one (see mediaPreview); a listener that only needs to know that
+  // something moved ignores the arguments.
   onChange(fn) {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
   }
 
 
-  changed() {for (const fn of this.listeners) fn()}
+  changed(kind, path) {for (const fn of this.listeners) fn(kind, path)}
 
 
   async open() {
@@ -163,7 +167,7 @@ class UserMedia {
     Object.assign(item, fields, {meta, mtime: Date.now()})
     await req(items.put(item))
     this.invalidate(kind)
-    if (fields.done != undefined) this.changed()
+    if (fields.done != undefined) this.changed(kind, path)
 
     return item
   }
@@ -182,7 +186,7 @@ class UserMedia {
 
     await done(tx)
     this.invalidate(kind)
-    this.changed()
+    this.changed(kind, path)
 
     return path
   }
@@ -216,7 +220,7 @@ class UserMedia {
 
     await done(tx)
     this.invalidate(kind)
-    this.changed()
+    this.changed(kind, path)
   }
 
 
