@@ -783,10 +783,9 @@ export default {
     },
 
 
-    // Ctrl-wheel zooms the face (and blocks the browser's page zoom)
+    // Ctrl-wheel zooms the face
     onWheel(e) {
       if (!e.ctrlKey) return
-      e.preventDefault()
       this.faceView.zoom =
         Math.max(0.3, Math.min(4, this.zoom * (e.deltaY < 0 ? 1.1 : 0.9)))
     },

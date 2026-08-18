@@ -1,7 +1,7 @@
 import MediaGallery  from '../components/MediaGallery.vue'
 import {saveMedia}   from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
-import {elConfig, elData} from '../components/uiElement.js'
+import {elConfig, elValue, elPath} from '../components/uiElement.js'
 
 // Detached from Vue's proxies before it goes to the worker
 const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
@@ -33,9 +33,15 @@ export default {
     mediaKind() {return this.$options.mediaKind},
 
 
-    // What this element is: the component's own kind, or the kind of the leaf
-    // behind it where a compound's face publishes one (see hoistFace)
-    elKind() {return elConfig(this.comp, this.ui)?.type ?? this.comp.type},
+    // What this element holds, for the SAVABLE table: what the view declares
+    // (`mediaType`) where it holds the same thing on any component -- a curve
+    // is a curve whether it sits on a Curve or on an Automation lane -- else
+    // the leaf's kind where a compound's face publishes one (see hoistFace),
+    // else the component's own.
+    elKind() {
+      return this.$options.mediaType ??
+        elConfig(this.comp, this.ui)?.type ?? this.comp.type
+    },
   },
 
 
@@ -45,7 +51,7 @@ export default {
     // it (see CompoundMap.hoistFace).  Overridden where the display is computed
     // rather than stored, so there is more on screen than in `data` (see
     // ui/VoiceSpread.vue).
-    mediaComp() {return {type: this.elKind, data: elData(this.comp, this.ui)}},
+    mediaComp() {return {type: this.elKind, data: elValue(this.comp, this.ui)}},
 
 
     // Saved through mediaSave's SAVABLE table, so the library gets exactly what
@@ -71,12 +77,22 @@ export default {
       if (!next) return
 
       this.auditioning = false          // the commit supersedes the preview
-      const d = elData(this.comp, this.ui) ?? {}
+      const bag = elValue(this.comp, this.ui)
+      const d   = bag ?? {}
+      const at  = this.dataPath()
       const patch = [], inverse = []
 
+      // The subtree may not be there at all -- an Automation lane that has
+      // never been drawn on has no bag -- and a patch op cannot create one on
+      // the way past (see engine/Patch.js), so the first op lays it down.
+      if (bag == undefined) {
+        patch.push(['set', at, {}])
+        inverse.push(['set', at, undefined])
+      }
+
       for (const [key, value] of Object.entries(next)) {
-        patch.push(['set', ['data', key], value])
-        inverse.push(['set', ['data', key], raw(d[key])])
+        patch.push(['set', [...at, key], value])
+        inverse.push(['set', [...at, key], raw(d[key])])
       }
 
       this.$root.command('edit', {id: this.compID, port: this.port,
@@ -108,15 +124,26 @@ export default {
       if (!keys) return
       this.auditioning = false
 
-      const d = elData(this.comp, this.ui) ?? {}
+      const d = elValue(this.comp, this.ui) ?? {}
       this.previewMedia(Object.fromEntries(keys.map(k => [k, raw(d[k])])))
     },
 
 
     previewMedia(data) {
-      this.$root.engine?.previewEdit(this.compID,
-        Object.entries(data).map(([k, v]) => ['set', ['data', k], v]), this.port)
+      const at    = this.dataPath()
+      const patch = Object.entries(data).map(([k, v]) => ['set', [...at, k], v])
+
+      // Lay the subtree down first where there is none, exactly as loadMedia
+      // does -- auditioning onto an empty lane reaches through it too
+      if (elValue(this.comp, this.ui) == undefined) patch.unshift(['set', at, {}])
+
+      this.$root.engine?.previewEdit(this.compID, patch, this.port)
     },
+
+
+    // Where this element's settings live in config.data (see elPath): the bag
+    // itself, or one entry of it -- a single lane of an Automation
+    dataPath() {return ['data', ...elPath(this.ui)]},
 
 
     onCloseBrowser() {

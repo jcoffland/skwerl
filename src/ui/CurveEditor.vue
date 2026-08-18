@@ -2,12 +2,12 @@
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import {voicePen} from './voiceColor.js'
 
-const ML    = 34        // left margin (value labels, px)
-const MR    = 14        // right margin (px)
-const MT    = 12        // top margin (px)
-const MB    = 26        // bottom margin (time labels + readouts, px)
-const HR    = 5         // point handle radius (px)
-const CR    = 4         // curvature handle radius (px)
+// Default margins.  A host that stacks editors on one shared axis passes its
+// own (see components/AutomationEditor.vue): the ruler and the readouts are the
+// stack's, drawn once, so a lane in it keeps only the plot.
+const MARGINS = {l: 34, r: 14, t: 12, b: 26}
+const HR    = 5         // point handle radius (px), at `handles` 1
+const CR    = 4         // curvature handle radius (px), likewise
 const EPS   = 1e-4      // min t gap / flat-segment threshold
 const TICKS = [0, 0.25, 0.5, 0.75, 1]   // labelled axis marks
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -37,10 +37,25 @@ export default {
     logTime:       {type: Boolean, default: false},
     snap:          {type: Boolean, default: true},
     gridDiv:       {type: Number,  default: 16},
+
+    // --- Stacked on a shared axis (see MARGINS) -----------------------------
+    margins:   {type: Object,   default: () => MARGINS},
+    bare:      {type: Boolean,  default: false},   // the host owns the toolbar
+    // Vertical grid lines as [{t, major}], for an axis that is not fractions of
+    // the span -- an Automation lane is on the song's bars
+    gridLines: {type: Array,    default: null},
+    // What the time axis snaps to, when it is not the value grid's divisions
+    snapTo:    {type: Function, default: null},
+    loop:      {type: Object,   default: null},    // {on, start, end}, in t
+    hoverT:    {type: Number,   default: null},     // another lane's cursor
+    // Handle radius, relative: a lane a few dozen px tall wants smaller dots
+    // than a dialog-sized editor.  What can be GRABBED does not shrink with
+    // them -- the reach stays the same whatever they are drawn at.
+    handles:   {type: Number,   default: 1},
   },
 
 
-  emits: ['preview', 'change', 'update:logTime', 'update:snap',
+  emits: ['preview', 'change', 'hover', 'update:logTime', 'update:snap',
     'update:gridDiv'],
 
 
@@ -51,7 +66,11 @@ export default {
     scaleLabel() {this.draw()},
     snap()       {this.draw()},
     gridDiv()    {this.draw()},
+    gridLines()  {this.draw()},
+    margins:     {handler() {this.resize()}, deep: true},
+    loop:        {handler() {this.draw()}, deep: true},
     playheads()  {this.paint()},   // per-frame: blit cache + playheads
+    hoverT()     {this.paint()},
   },
 
 
@@ -65,6 +84,37 @@ export default {
   unmounted() {this.ro?.disconnect()},
 
 
+  computed: {
+    // Handle radii as drawn.  What can be GRABBED is a separate, fixed reach
+    // (see hitPoint): small dots must not be hard to catch.
+    pointR() {return HR * this.handles},
+    curveR() {return CR * this.handles},
+
+
+    // Grid lines, minor and major.  The time axis takes the host's when it has
+    // one -- an Automation lane is on the song's bars, not on fractions of its
+    // own span -- while the value axis is always fractions of its range.
+    vLines() {
+      if (this.gridLines) return this.gridLines
+
+      const out = []
+      for (let i = 1; i < this.gridDiv; i++) out.push({t: i / this.gridDiv})
+      for (const t of TICKS) out.push({t, major: true})
+
+      return out
+    },
+
+
+    hLines() {
+      const out = []
+      for (let i = 1; i < this.gridDiv; i++) out.push({v: i / this.gridDiv})
+      for (const v of TICKS) out.push({v, major: true})
+
+      return out
+    },
+  },
+
+
   methods: {
     // The shape to render/hit-test: the live working copy while dragging.
     // A method (not a computed) so it re-reads the non-reactive drag state
@@ -75,7 +125,8 @@ export default {
     // The plot rect within the canvas buffer
     rect() {
       const c = this.$refs.canvas
-      return {x: ML, y: MT, w: c.width - ML - MR, h: c.height - MT - MB}
+      const m = this.margins
+      return {x: m.l, y: m.t, w: c.width - m.l - m.r, h: c.height - m.t - m.b}
     },
 
 
@@ -106,13 +157,20 @@ export default {
     clone(pts) {return pts.map(p => ({t: p.t, v: p.v, c: p.c || 0}))},
 
 
-    snapN(x) {return this.snap ? Math.round(x * this.gridDiv) / this.gridDiv : x},
+    // Value snaps to the grid's divisions; time to whatever the host says, which
+    // is bars for a lane on the song's axis
+    snapV(v) {return this.snap ? Math.round(v * this.gridDiv) / this.gridDiv : v},
+
+    snapT(t) {
+      if (!this.snap) return t
+      return this.snapTo ? this.snapTo(t) : Math.round(t * this.gridDiv) / this.gridDiv
+    },
 
 
     resize() {
       const c = this.$refs.canvas
       const w = this.$refs.root.clientWidth
-      const h = this.$refs.root.clientHeight - this.$refs.bar.clientHeight
+      const h = this.$refs.root.clientHeight - (this.$refs.bar?.clientHeight ?? 0)
       if (c.width != w || c.height != h) {c.width = w; c.height = h}
       this.draw()
     },
@@ -159,7 +217,7 @@ export default {
       const r = this.rect()
       if (x < r.x - HR || r.x + r.w + HR < x) return
       const working = this.clone(this.points)
-      const p       = {t: this.snapN(this.tOf(x)), v: this.snapN(this.vOf(y)), c: 0}
+      const p       = {t: this.snapT(this.tOf(x)), v: this.snapV(this.vOf(y)), c: 0}
       let k = working.findIndex(q => p.t < q.t)
       if (k < 0) k = working.length
       working.splice(k, 0, p)
@@ -180,6 +238,7 @@ export default {
     onMove(e) {
       const x = this.ex(e), y = this.ey(e)
       this.hover = {t: this.tOf(x), v: this.vOf(y)}   // updates while dragging too
+      this.$emit('hover', this.hover.t)
 
       if (!this.drag) return this.draw()
 
@@ -189,10 +248,10 @@ export default {
         const i    = this.drag.index
         const last = w.length - 1
         const p    = w[i]
-        p.v = this.snapN(this.vOf(y))
+        p.v = this.snapV(this.vOf(y))
         // Endpoints keep t; interior points stay ordered between neighbors
         if (i && i < last)
-          p.t = clamp(this.snapN(this.tOf(x)), w[i - 1].t + EPS, w[i + 1].t - EPS)
+          p.t = clamp(this.snapT(this.tOf(x)), w[i - 1].t + EPS, w[i + 1].t - EPS)
 
       } else {
         const a = w[this.drag.index], b = w[this.drag.index + 1]
@@ -221,7 +280,11 @@ export default {
     },
 
 
-    onLeave() {this.hover = null; this.draw()},
+    onLeave() {
+      this.hover = null
+      this.$emit('hover', null)
+      this.draw()
+    },
 
 
     // Esc: drop the drag and restore the host's audio to the committed shape
@@ -351,10 +414,21 @@ export default {
       ctx.clearRect(0, 0, c.width, c.height)
       ctx.drawImage(this.scene, 0, 0)
 
-      // One line per voice: each runs the curve on its own gate, so a chord is
-      // several notes at several points in it
       const r = this.rect()
 
+      // The host's cursor, so a stack of lanes shows one line down all of them
+      if (this.hoverT != null) {
+        const x = Math.round(this.xOf(this.hoverT)) + 0.5
+        ctx.strokeStyle = '#666'
+        ctx.lineWidth   = 1
+        ctx.beginPath()
+        ctx.moveTo(x, r.y)
+        ctx.lineTo(x, r.y + r.h)
+        ctx.stroke()
+      }
+
+      // One line per voice: each runs the curve on its own gate, so a chord is
+      // several notes at several points in it
       for (const m of this.playheads) {
         const x = Math.round(this.xOf(m.value)) + 0.5
 
@@ -376,32 +450,36 @@ export default {
       ctx.fillStyle = '#161616'
       ctx.fillRect(r.x, r.y, r.w, r.h)
 
-      // Minor grid at the chosen division (both axes)
-      ctx.strokeStyle = '#242424'
-      ctx.lineWidth   = 1
-      ctx.beginPath()
-      for (let i = 1; i < this.gridDiv; i++) {
-        const x = this.xOf(i / this.gridDiv)
-        const y = this.yOf(i / this.gridDiv)
-        ctx.moveTo(x, r.y)
-        ctx.lineTo(x, r.y + r.h)
-        ctx.moveTo(r.x, y)
-        ctx.lineTo(r.x + r.w, y)
+      // The looped region, the width of the plot -- what shows the alignment
+      // when lanes are stacked under one ruler
+      if (this.loop?.on && this.loop.start < this.loop.end) {
+        const x0 = this.xOf(this.loop.start)
+        ctx.fillStyle = 'rgba(255, 204, 51, 0.09)'
+        ctx.fillRect(x0, r.y, this.xOf(this.loop.end) - x0, r.h)
       }
-      ctx.stroke()
 
-      // Major grid (quarters)
-      ctx.strokeStyle = '#3a3a3a'
-      ctx.beginPath()
-      for (const t of TICKS) {
-        const x = this.xOf(t)
-        const y = this.yOf(t)
-        ctx.moveTo(x, r.y)
-        ctx.lineTo(x, r.y + r.h)
-        ctx.moveTo(r.x, y)
-        ctx.lineTo(r.x + r.w, y)
+      // Grid: minor first, so the heavier lines land on top of it
+      for (const major of [false, true]) {
+        ctx.strokeStyle = major ? '#3a3a3a' : '#242424'
+        ctx.lineWidth   = 1
+        ctx.beginPath()
+
+        for (const g of this.vLines)
+          if (!!g.major == major) {
+            const x = this.xOf(g.t)
+            ctx.moveTo(x, r.y)
+            ctx.lineTo(x, r.y + r.h)
+          }
+
+        for (const g of this.hLines)
+          if (!!g.major == major) {
+            const y = this.yOf(g.v)
+            ctx.moveTo(r.x, y)
+            ctx.lineTo(r.x + r.w, y)
+          }
+
+        ctx.stroke()
       }
-      ctx.stroke()
 
       // Zero line (mid) emphasized in bipolar mode
       if (this.bipolar) {
@@ -443,7 +521,7 @@ export default {
         if (!this.segMidVisible(a, b)) continue
         const tm = (a.t + b.t) / 2
         ctx.beginPath()
-        ctx.arc(this.xOf(tm), this.yOf(sampleCurve(pts, tm)), CR, 0, 7)
+        ctx.arc(this.xOf(tm), this.yOf(sampleCurve(pts, tm)), this.curveR, 0, 7)
         ctx.fill()
       }
 
@@ -451,22 +529,25 @@ export default {
       for (let i = 0; i < pts.length; i++) {
         ctx.fillStyle = i === this.selected ? '#fff' : '#00ccff'
         ctx.beginPath()
-        ctx.arc(this.xOf(pts[i].t), this.yOf(pts[i].v), HR, 0, 7)
+        ctx.arc(this.xOf(pts[i].t), this.yOf(pts[i].v), this.pointR, 0, 7)
         ctx.fill()
       }
 
-      // Axis tick labels
+      // Axis tick labels, each only where there is a margin to put it in: a
+      // lane in a stack has neither, and the host labels the shared axis once
       ctx.font      = '10px sans-serif'
       ctx.fillStyle = '#888'
 
-      // Value axis (left margin)
-      ctx.textAlign = 'right'
-      for (const v of TICKS) {
-        const val = this.bipolar ? v * 2 - 1 : v
-        ctx.fillText(val.toFixed(2), r.x - 4, this.yOf(v) + 3)
+      if (20 < this.margins.l) {
+        ctx.textAlign = 'right'
+        for (const v of TICKS) {
+          const val = this.bipolar ? v * 2 - 1 : v
+          ctx.fillText(val.toFixed(2), r.x - 4, this.yOf(v) + 3)
+        }
       }
 
-      // Time axis (bottom margin)
+      if (this.margins.b < 14) return
+
       ctx.textAlign = 'center'
       for (const t of TICKS)
         ctx.fillText(t.toFixed(2), this.xOf(t), r.y + r.h + 12)
@@ -495,7 +576,7 @@ export default {
 
 <template lang="pug">
 .curve-editor(ref="root", tabindex="0", @keydown="onKey")
-  .ce-bar(ref="bar")
+  .ce-bar(v-if="!bare", ref="bar")
     button(:class="{on: logTime}",
       @click="$emit('update:logTime', !logTime)",
       title="Logarithmic time display") log

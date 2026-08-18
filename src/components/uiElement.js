@@ -58,3 +58,19 @@ export const elConfig = (comp, ui) => {
 // Undefined where there is none at all: a view that lays a missing subtree down
 // on its first edit tells the two apart (see NoteMask.edit).
 export const elData = (comp, ui) => comp.state?.[ui.state]?.data ?? comp.data
+
+
+// Where in that bag the element's own settings live, as an `edit` path.  A
+// class component keeps one bag and each element reads its part of it, so most
+// address the bag itself; `data` names a key within it and `index` an entry of
+// that key -- one lane of an Automation, one label of a Console.
+export const elPath = ui =>
+  ui.data == undefined ? []
+    : ui.index == undefined ? [ui.data] : [ui.data, ui.index]
+
+
+// That subtree.  Views read and patch through this pair, so the same view draws
+// a component's own bag and one entry of a growing component's list without
+// knowing which it has been given.
+export const elValue = (comp, ui) =>
+  elPath(ui).reduce((at, key) => at?.[key], elData(comp, ui))

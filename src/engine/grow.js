@@ -11,15 +11,28 @@
 //
 //   grow: {count: 'strips', port: 'audio', max: 32, x: 1, base: 1}
 //
-// `port` names the input whose wiring reveals the next strip, and `x`/`y` is
+// `port` names the port whose wiring reveals the next strip, and `x`/`y` is
 // how many cells each one adds -- which axis also decides which way the
 // neighbours are pushed (see makeRoom.js).  `base` is what the component is
 // before any of them, for the part that is always there: a console's master
 // strip, which is anchored to the far edge and so needs no strip of its own.
 //
+// `side: 'output'` grows on a wired OUTPUT instead -- an Automation lane is
+// revealed by patching it somewhere, not by feeding it.  Only which end of a
+// connection counts changes; everything else here is the same either way.
+//
+// The grown axis belongs to the count: `growSize` recomputes it, so the resize
+// grip leaves it alone and only moves the other one (see ResizeGridAction).
+//
 // Every face element carries the strip it belongs to as `grow`; the one that
 // reveals the next carries `spare`.  An element with no `grow` is always shown,
 // which is what makes the master strip nothing special.
+//
+// A spare belongs to a strip that does not exist yet, so where it is drawn is
+// not always where it will be: `spareUI` is the geometry it takes until then.
+// An Automation lane's port sits at the top of its own lane, and waits at the
+// bottom of the last one while it is still the spare -- otherwise it would be
+// drawn a lane below the box, where the component clips it.
 
 
 // A strip's own elements show while it is within the count; one spare port
@@ -35,10 +48,26 @@ export function growShown(comp, ui) {
 }
 
 
-// A channel with nothing feeding it: drawn, but reading as inactive.  The count
-// only shrinks from the top, so unwiring one in the middle leaves a hole, and a
-// hole has to say so.  `wired` is the set of the component's connected input
-// port names.
+// Showing as the spare: the reach for the strip past the last one
+export const growSpare = (comp, ui) =>
+  !!comp?.grow && ui.grow != undefined && ui.grow == growCount(comp)
+
+
+// The element as it is drawn, which is the element itself unless it is a spare
+// carrying its own geometry (see `spareUI` above)
+export const growEl = (comp, ui) =>
+  ui.spareUI && growSpare(comp, ui) ? {...ui, ...ui.spareUI} : ui
+
+
+// Which end of a connection reveals a strip: `wired` is {in, out}, the sets of
+// the component's connected port names on each side (see Grid.wired).
+export const growWires = (g, wired) =>
+  g?.side == 'output' ? wired?.out : wired?.in
+
+
+// A channel with nothing on it: drawn, but reading as inactive.  The count only
+// shrinks from the top, so unwiring one in the middle leaves a hole, and a hole
+// has to say so.
 //
 // Only the controls dim -- the port stays as it was, since it is where the wire
 // that would bring the strip to life goes.
@@ -46,7 +75,7 @@ export function growDim(comp, ui, wired) {
   const g = comp?.grow
   if (!g || ui.grow == undefined || ui.ui == 'port') return false
 
-  return !wired?.has(g.port + ui.grow)
+  return !growWires(g, wired)?.has(g.port + ui.grow)
 }
 
 
@@ -102,10 +131,11 @@ export function shrinkOff(comp, cons, id) {
   const g = comp?.grow
   if (!g) return 0
 
+  const out = g.side == 'output'
   let top = 0
   for (const con of cons)
-    if (con.dstID == id) {
-      const i = growIndex(comp, con.dstPort)
+    if ((out ? con.srcID : con.dstID) == id) {
+      const i = growIndex(comp, out ? con.srcPort : con.dstPort)
       if (top < i + 1) top = i + 1
     }
 

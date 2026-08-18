@@ -74,11 +74,6 @@ export default {
 
 
   methods: {
-    // Ctrl-wheel anywhere in the panel would zoom the browser; the face editor
-    // handles its own zoom on the way up.
-    onWheel(e) {if (e.ctrlKey) e.preventDefault()},
-
-
     // The worker keys these by leaf path, and a compound has no DSP node of its
     // own -- what it costs is what its leaves cost (see voiceStats.js).
     rowsFor(id) {
@@ -199,7 +194,7 @@ export default {
 
 
 <template lang="pug">
-.side-panel(@contextmenu.prevent="", @wheel="onWheel")
+.side-panel(@contextmenu.prevent="")
   .sp-tabs
     .sp-tab(:class="{active: shown == 'library'}",
       @click="setTab('library')") Library

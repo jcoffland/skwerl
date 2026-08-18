@@ -2,8 +2,8 @@
 // what wiring or unwiring a strip does to the count (see src/engine/grow.js).
 //
 //   node test/grow.js
-import {growShown, growCount, growSize, growIndex, growOn, shrinkOff, growDim}
-  from '../src/engine/grow.js'
+import {growShown, growCount, growSize, growIndex, growOn, shrinkOff, growDim,
+  growEl, growSpare} from '../src/engine/grow.js'
 
 let failed = 0
 
@@ -45,7 +45,7 @@ check('and no spare past the maximum',
   growShown(con(4), el(4, true)), false)
 
 console.log('\nwhat is greyed')
-const wired = new Set(['audio0', 'audio2'])
+const wired = {in: new Set(['audio0', 'audio2']), out: new Set()}
 
 check('a channel with a wire is not', growDim(con(3), el(0), wired), false)
 check('one with nothing feeding it is', growDim(con(3), el(1), wired), true)
@@ -90,6 +90,65 @@ check('another component`s wires are not counted',
   shrinkOff(con(3), [{dstID: 'other', dstPort: 'audio2'}], 'c'), 1)
 check('nothing to do when it is already that small',
   shrinkOff(con(1), cons('audio0'), 'c'), 0)
+
+
+// An Automation, which grows on a wired OUTPUT: the same rules, read off the
+// other end of the wire
+console.log('\ngrowing on an output')
+// As src/audio/Automation.js declares itself: one cell per lane, a width the
+// grip owns, and a port at the top of each lane that waits at the bottom of the
+// last one while it is the spare
+const aut = (lanes = 1) => ({
+  width: 6, height: lanes,
+  grow: {count: 'lanes', port: 'out', side: 'output', max: 4, y: 1},
+  data: {lanes},
+})
+
+const lanePort = i =>
+  ({ui: 'port', output: `out${i}`, grow: i, spare: true,
+    units: 'cells', t: i + 0.12, spareUI: {t: i - 0.28}})
+
+const outs = (...ports) => ports.map(p => ({srcID: 'a', srcPort: p}))
+
+check('the spare grows it', growOn(aut(1), 'out1'), 2)
+check('one already there does not', growOn(aut(2), 'out0'), 0)
+
+// The spare's port is the next lane's, so it cannot be drawn on that lane --
+// there isn't one.  It waits at the bottom of the last lane there IS, which is
+// inside the box; on its own lane it would be a cell below it, where the
+// component clips it.
+console.log('\nwhere the spare waits')
+check('a lane`s own port is at the top of its lane',
+  growEl(aut(3), lanePort(1)).t, 1.12)
+check('the spare is at the bottom of the last lane',
+  +growEl(aut(3), lanePort(3)).t.toFixed(2), 2.72)
+check('...which is inside the box',
+  growEl(aut(3), lanePort(3)).t < aut(3).height, true)
+check('and it moves onto its own lane once that exists',
+  growEl(aut(4), lanePort(3)).t, 3.12)
+check('with one lane, the spare waits on it',
+  growEl(aut(1), lanePort(1)).t, 0.72)
+check('a strip that is not the spare is untouched',
+  growSpare(aut(3), lanePort(1)), false)
+check('an element with no spare geometry is itself',
+  growEl(aut(3), {ui: 'port', grow: 3, t: 9}).t, 9)
+check('a wired output is not greyed',
+  growDim(aut(2), {ui: 'curve', grow: 0},
+    {in: new Set(), out: new Set(['out0'])}), false)
+check('an unwired one is',
+  growDim(aut(2), {ui: 'curve', grow: 1},
+    {in: new Set(), out: new Set(['out0'])}), true)
+check('the input side is not what it reads',
+  growDim(aut(2), {ui: 'curve', grow: 0},
+    {in: new Set(['out0']), out: new Set()}), true)
+check('unwiring the last lane gives it back',
+  shrinkOff(aut(3), outs('out0', 'out1'), 'a'), 2)
+check('a wire into it is not a lane',
+  shrinkOff(aut(3), [{dstID: 'a', dstPort: 'out2'}], 'a'), 1)
+check('one cell per lane, downwards', growSize(aut(3), 3),
+  {width: 6, height: 3})
+check('a resized width survives growing', growSize(
+  {...aut(3), width: 11}, 3), {width: 11, height: 3})
 
 console.log(failed ? `\ngrow: ${failed} FAILED` : '\ngrow ok')
 process.exit(failed ? 1 : 0)

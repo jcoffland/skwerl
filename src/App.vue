@@ -1,5 +1,6 @@
 <script>
 import MenuBar          from './components/MenuBar.vue'
+import TransportBar     from './components/TransportBar.vue'
 import Breadcrumb       from './components/Breadcrumb.vue'
 import ComponentPalette from './components/ComponentPalette.vue'
 import GraphPane        from './components/GraphPane.vue'
@@ -63,6 +64,16 @@ const projectName = path => baseName(path).replace(/\.skwerl$/i, '')
 
 const DEFAULT_BPM = 120
 
+// A new project gets an end rather than running forever: three minutes at the
+// default tempo, in bars so it holds whatever the tempo does.  A project that
+// was saved without one keeps what it saved.
+const DEFAULT_BARS = 90
+
+// How long the transport's own reports are ignored after a seek.  A scrub is
+// ahead of the engine by a message or two, and letting those land would drag
+// the marker back out from under the cursor.
+const SEEK_HOLD = 150
+
 
 // The autosaved session, hidden from the project listing by its leading dot
 const SESSION  = '.session'
@@ -80,6 +91,7 @@ export default {
 
   components: {
     MenuBar,
+    TransportBar,
     Breadcrumb,
     ComponentPalette,
     GraphPane,
@@ -113,9 +125,14 @@ export default {
       timeSig:   '4/4',
       headroom:  DEFAULT_HEADROOM,    // dB, project-wide
       softClip:  DEFAULT_SOFT_CLIP,
-      length:    0,          // song length; 0 for a song with no end
+      length:    DEFAULT_BARS,  // song length; 0 for a song with no end
       lengthUnit: 'bars',    // ...in bars, or in seconds when 'time'
       loop:      false,      // ...and whether it wraps there, not stopping
+      // The looped region, in the unit the transport counts in -- beats for a
+      // length in bars, seconds for one in time.  Empty is the whole song.
+      loopStart: 0,
+      loopEnd:   0,
+      pos:       0,          // where the transport is, in that same unit
       rendering: false,      // an offline render is running
 
       statusMessage:  'Ready',
@@ -222,6 +239,7 @@ export default {
     this.init()
     document.addEventListener('keydown', this.onKeyDown)
     document.addEventListener('visibilitychange', this.onHide)
+    window.addEventListener('wheel', this.onWheel, {passive: false, capture: true})
   },
 
 
@@ -229,6 +247,7 @@ export default {
     registry.confirm = null
     document.removeEventListener('keydown', this.onKeyDown)
     document.removeEventListener('visibilitychange', this.onHide)
+    window.removeEventListener('wheel', this.onWheel, {capture: true})
     clearTimeout(this._storeTimer)
     clearInterval(this._recInt)
 
@@ -262,6 +281,12 @@ export default {
       // The transport's own tempo, so the title bar follows a BPM Out component
       this.engine.onBPM     = msg => this.bpm = msg.data
       this.engine.onWarn    = msg => this.message(msg)
+      // Where the transport is, for the timeline: beats or seconds, whichever
+      // the song's end is set in
+      this.engine.onPos     = p => {
+        if (this._seekUntil < performance.now())
+          this.pos = this.timedLength ? p[1] : p[0]
+      }
       // The audio thread stopped itself over a NaN.  Run the normal stop, so
       // the chain is rebuilt (which clears what latched) and the recording is
       // closed out like any other.
@@ -281,6 +306,7 @@ export default {
       this.engine.onCPUIds  = ids => this._cpuIds = ids
       this.engine.onCPU     = values => this.onCPU(values)
       this._cpuIds = []
+      this._seekUntil = 0
       this.blockUS = _BLOCK_ / this.engine.ctx.sampleRate * 1e6
 
       // Records whenever the engine runs.  Anything a crash left half-written
@@ -913,6 +939,9 @@ export default {
 
       const resuming = this.state == 'paused'
       this.state = 'playing'
+      // A fresh start plays from wherever the transport was left, which is what
+      // makes scrubbing while stopped work.  A resume must not move it.
+      if (!resuming && this.pos) this.engine.seek(this.pos)
       this.engine.play()
       this.message(resuming ? 'Audio resumed' : 'Audio started')
 
@@ -937,6 +966,7 @@ export default {
 
       clearInterval(this._recInt)
       this.state = 'stopped'
+      this.pos   = 0        // a standing start, as the engine's own is
       this.message('Audio stopped')
 
       // Awaited: kill fades first, and the clip should end on that fade rather
@@ -1017,17 +1047,73 @@ export default {
       length = +length
       if (!isFinite(length) || length < 0) length = 0
 
+      const was = this.lengthUnit
       this.lengthUnit = unit == 'time' ? 'time' : 'bars'
       this.length = this.timedLength
         ? Math.min(MAX_SECONDS, length)
         : Math.min(MAX_BARS, Math.round(length))
       this.loop = !!loop
 
-      this.engine?.setSong(this.songLength, this.timedLength, this.loop)
+      // The region is in the unit the transport counts in, so a change of unit
+      // leaves it meaning something else entirely.  Dropping it is the only
+      // honest answer -- converting would need a tempo held fixed for the
+      // length of the arrangement, which is not a thing that can be assumed.
+      if (was != this.lengthUnit) this.loopStart = this.loopEnd = 0
+
+      this.clampToSong()
+      this.sendSong()
       if (!store) return
 
       this.modified = true
       this.storeProject()
+    },
+
+
+    // The looped region, in the same unit.  Marking one does not turn looping
+    // on -- the toolbar's toggle does -- and an empty region loops the whole
+    // song, which is what looping meant before there were regions.
+    setLoop(start, end, on = this.loop, store = true) {
+      this.loopStart = Math.max(0, +start || 0)
+      this.loopEnd   = Math.max(this.loopStart, +end || 0)
+      this.loop      = !!on
+
+      this.clampToSong()
+      this.sendSong()
+      if (!store) return
+
+      this.modified = true
+      this.storeProject()
+    },
+
+
+    // Keep the head and the looped region inside the song.  Shortening one
+    // otherwise leaves the transport past its end, where pressing play is an
+    // immediate stop, and a region out there can never be reached.
+    clampToSong() {
+      const len = this.songLength
+      if (!len) return
+
+      if (len <= this.pos) this.pos = 0
+      this.loopEnd   = Math.min(this.loopEnd, len)
+      this.loopStart = Math.min(this.loopStart, this.loopEnd)
+    },
+
+
+    // Everything the transport needs to know about the song's shape.  Sent as
+    // one message, so a length and a region can never be a block out of step.
+    sendSong() {
+      this.engine?.setSong({length: this.songLength, timed: this.timedLength,
+        loop: this.loop, loopStart: this.loopStart, loopEnd: this.loopEnd})
+    },
+
+
+    // Move the transport.  The engine is torn down on a stop, so the position
+    // lives here and is re-sent on the next start -- which is also what makes
+    // scrubbing while stopped work.
+    seek(pos) {
+      this.pos = Math.max(0, +pos || 0)
+      this._seekUntil = performance.now() + SEEK_HOLD
+      if (this.active) this.engine?.seek(this.pos)
     },
 
 
@@ -1043,6 +1129,8 @@ export default {
         length:      this.length,
         lengthUnit:  this.lengthUnit,
         loop:        this.loop,
+        loopStart:   this.loopStart,
+        loopEnd:     this.loopEnd,
         components:  this.graph.components,
         connections: this.graph.connections,
         history:     this._graph.history,
@@ -1056,7 +1144,8 @@ export default {
 
       this.project = 'unnamed'
       this.modified = false
-      this.loadProject({components: {}, connections: []})
+      this.loadProject({components: {}, connections: [],
+        length: DEFAULT_BARS, lengthUnit: 'bars'})
       this.message('New project created')
     },
 
@@ -1178,6 +1267,9 @@ export default {
         project.softClip ?? DEFAULT_SOFT_CLIP, false)
       this.setSong(project.length ?? 0, project.lengthUnit ?? 'bars',
         project.loop ?? false, false)
+      this.setLoop(project.loopStart ?? 0, project.loopEnd ?? 0,
+        project.loop ?? false, false)
+      this.pos = 0
       this.command('load', project)
     },
 
@@ -1330,6 +1422,13 @@ export default {
     },
 
 
+    // Ctrl-wheel, and the trackpad pinch that reports as one, is the browser's
+    // page zoom.  Killed once here for the whole app.  Capture, so a component
+    // that stops the event cannot leak it, and the components that zoom on
+    // ctrl-wheel still see it on the way down.
+    onWheel(e) {if (e.ctrlKey || e.metaKey) e.preventDefault()},
+
+
     onKeyDown(e) {
       if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
 
@@ -1445,6 +1544,7 @@ export default {
 <template lang="pug">
 .app
   MenuBar(@action="action", @msg="message")
+  TransportBar
 
   Breadcrumb(:stack="compoundStack", :uiEdit="uiEdit", :libEdit="libEdit",
     @jump="jumpCompound", @toggle-ui-edit="toggleUIEdit",

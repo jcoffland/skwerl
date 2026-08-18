@@ -96,15 +96,19 @@ export default {
     },
 
 
-    // Which of each component's inputs have something feeding them.  A growing
-    // component greys the channels that do not (see engine/grow.js); nothing
-    // else reads it, so it is one pass over the wires rather than a lookup per
-    // element.
+    // Which of each component's ports have something on them, by side.  A
+    // growing component greys the channels that do not (see engine/grow.js);
+    // nothing else reads it, so it is one pass over the wires rather than a
+    // lookup per element.  Both sides, because a component may grow on either.
     wired() {
-      const map = {}
+      const map  = {}
+      const side = (id, key) =>
+        (map[id] ??= {in: new Set(), out: new Set()})[key]
 
-      for (const con of this.connections)
-        (map[con.dstID] ??= new Set()).add(con.dstPort)
+      for (const con of this.connections) {
+        side(con.dstID, 'in').add(con.dstPort)
+        side(con.srcID, 'out').add(con.srcPort)
+      }
 
       return map
     },
@@ -419,10 +423,13 @@ export default {
 
 
     // --- Growing components -------------------------------------------------
-    // Reaching a growing component's spare input reveals the next strip, and
+    // Reaching a growing component's spare port reveals the next strip, and
     // that needs room: the count, the footprint and everything pushed out of
     // the way all move together, inside whatever block the caller has open, so
     // it is one step to undo.  See engine/grow.js and makeRoom.js.
+    //
+    // Called for both ends of a wire, since either may be the growing one; a
+    // component that does not grow answers 0 and nothing happens.
     grow(id, port) {
       return this.resize(id, growOn(this.components[id], port))
     },

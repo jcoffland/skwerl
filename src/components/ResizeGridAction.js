@@ -26,11 +26,18 @@ export default class ResizeGridAction extends GridAction {
 
     const comp   = grid.components[this.id]
     const resize = comp.resize
+    // An axis a growing component grows on belongs to the count, not the grip:
+    // growSize puts it back anyway (see engine/grow.js), so the grip only moves
+    // the other one -- an Automation is as wide as you like, as tall as it has
+    // lanes.
+    const grow   = comp.grow
     const bounds = {
       x:      comp.x,
       y:      comp.y,
-      width:  Math.max(resize.minX, Math.min(resize.maxX, newW)),
-      height: Math.max(resize.minY, Math.min(resize.maxY, newH)),
+      width:  grow?.x ? comp.width
+        : Math.max(resize.minX, Math.min(resize.maxX, newW)),
+      height: grow?.y ? comp.height
+        : Math.max(resize.minY, Math.min(resize.maxY, newH)),
     }
 
     if (grid.canPlaceComponent(bounds, this.id)) {

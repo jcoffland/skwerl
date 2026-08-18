@@ -262,6 +262,7 @@ export default class AudioEngine {
   onVoiceStats(rows) {}
   onCPU(values) {}
   onCPUIds(ids) {}
+  onPos(pos) {}
 
 
   onPortMessage(e) {
@@ -284,6 +285,11 @@ export default class AudioEngine {
     // What each component cost, while profiling is on
     case 'cpu':
       this.addMsgListener(data, msg => this.onCPU(msg.data))
+      break
+
+    // Where the transport is, for the timeline: [beat, seconds]
+    case 'pos':
+      this.addMsgListener(data, msg => this.onPos(msg.data))
       break
 
     // Which component each slot of those blocks belongs to.  Sent on its own,
@@ -406,7 +412,10 @@ export default class AudioEngine {
 
   setBPM(bpm)                 {this.post('bpm', bpm)}
   setOutput(headroom, softClip) {this.post('output', {headroom, softClip})}
-  setSong(length, timed, loop) {this.post('song', {length, timed, loop})}
+  // {length, timed, loop, loopStart, loopEnd}, all in the song's own unit
+  setSong(song)               {this.post('song', song)}
+  // Song position, in that same unit
+  seek(pos)                   {this.post('seek', pos)}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
   previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}

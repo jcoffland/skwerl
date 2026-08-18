@@ -22,6 +22,11 @@ const CPU_BLOCKS = 32
 // end mid-sound, and a jump straight to silence is a click.
 const END_FADE = 128
 
+// Blocks between transport position reports -- ~47Hz at 48k, so a marker drawn
+// at 60Hz has a fresh number nearly every frame.  The reader coalesces by index
+// (see AudioEngine.readMsgQueue), so a report nobody gets to costs only the push.
+const POS_BLOCKS = 8
+
 
 class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -87,7 +92,10 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.length   = 0   // Song length, in beats or seconds; 0 = no end
     this.timed    = false   // ...which of those `length` is in
     this.loop     = false
+    this.loopStart = 0  // The looped region, in the same unit as `length`
+    this.loopEnd   = 0
     this.endAt    = -1  // Sample the song ends on inside this block, else -1
+    this.wrap     = false   // ...and whether that end is a loop, not the song's
     this.frames   = 0   // Frames the transport has run, for a length in time
     this.headroom = dBToGain(DEFAULT_HEADROOM)
     this.softClip = DEFAULT_SOFT_CLIP
@@ -111,6 +119,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.postPortMessage('stats', this.statsIdx)
     this.postPortMessage('bpm',   this.bpmIdx)
     this.postPortMessage('cpu',   this.cpuIdx)
+    this.postPortMessage('pos',   this.posIdx)
+
+    this.posBlocks = 0
+    this.posBuf    = new Float32Array(2)   // [beat, seconds]
+    this.posBytes  = new Uint8Array(this.posBuf.buffer)
 
     // Report the effective tempo at ~30Hz, and only when it moves, so the title
     // bar follows whatever drives it -- a BPM Out component, or the title bar.
@@ -129,6 +142,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.statsIdx = this.msgIdx.add('sys:stats')
     this.bpmIdx   = this.msgIdx.add('sys:bpm')
     this.cpuIdx   = this.msgIdx.add('sys:cpu')
+    this.posIdx   = this.msgIdx.add('sys:pos')
   }
 
 
@@ -207,16 +221,27 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.headroom = dBToGain(data.headroom)
       this.softClip = data.softClip
       return
-    // Where the song ends -- in beats, or seconds when `timed` -- and whether
-    // it wraps there.  A render passes loop false whatever the project says:
-    // it has to end.
+    // Where the song ends -- in beats, or seconds when `timed` -- whether it
+    // wraps, and over what.  A render passes loop false whatever the project
+    // says: it has to end.
     case 'song':
       this.length = Math.max(0, data.length || 0)
       this.timed  = !!data.timed
       this.loop   = !!data.loop
+      this.loopStart = Math.max(0, data.loopStart || 0)
+      this.loopEnd   = Math.max(0, data.loopEnd   || 0)
+
+      // No region marked is the whole song, which is what looping meant before
+      // there were regions
+      if (this.loopEnd <= this.loopStart) {
+        this.loopStart = 0
+        this.loopEnd   = this.length
+      }
+
       this.ctx.songLength = this.length
       this.ctx.songTimed  = this.timed
       return
+    case 'seek': return this.seek(data)
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
         this.msgIdx.reset()
@@ -271,6 +296,47 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // Where the transport is, for the timeline marker: beats and seconds both, so
+  // a ruler can label either without being told which the song was set in.
+  reportPos() {
+    if (++this.posBlocks < POS_BLOCKS) return
+    this.posBlocks = 0
+    this.posBuf[0] = this.beat
+    this.posBuf[1] = this.frames / sampleRate
+
+    this.writeQ.push(MsgType.BLOCK, this.posIdx, this.posBytes,
+      this.posBytes.length)
+  }
+
+
+  // Put the transport at `pos` -- beats, or seconds when the song is timed.
+  // Everything song-locked is closed-form off ctx.beat (see PlayHead), so it
+  // lands in the right place on the next sample with nothing to tell it.  What
+  // integrates -- a delay's tail, an envelope in its release, a free-running
+  // oscillator's phase -- carries on as it was, which is what a seek means
+  // anywhere else too.
+  //
+  // The two counters are independent: beats follow the tempo, frames are wall
+  // time.  Only one of them is what the position was given in, so the other is
+  // worked out at the tempo running now -- exact while it holds, an estimate
+  // once the graph moves it.  Same caveat a length in bars carries.
+  seek(pos) {
+    pos = Math.max(0, +pos || 0)
+    const bps = Math.min(Math.max(this.ctx.bpmOut[0], MIN_BPM), MAX_BPM) / 60
+
+    if (this.timed) {
+      this.frames = Math.round(pos * sampleRate)
+      this.beat   = pos * bps
+    } else {
+      this.beat   = pos
+      this.frames = Math.round(pos / bps * sampleRate)
+    }
+
+    this.phase    = this.beat - Math.floor(this.beat)
+    this.ctx.beat = this.beat
+  }
+
+
   // What each component cost, while profiling is on.  The ids ride a separate
   // message: they are strings, and they only move when the plan is recompiled.
   reportCPU() {
@@ -308,6 +374,15 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     ctx.songTime = at0 * perSec
 
+    // Where the transport is heading: the loop region's end while the head is
+    // inside it, else the song's own.  A region only takes hold once the head
+    // reaches it, so playing in from before it runs through as written, and
+    // anything past it plays out to the end.
+    const pos0 = timed ? ctx.songTime : this.beat
+    this.wrap  = this.loop && this.loopStart < this.loopEnd &&
+      this.loopStart <= pos0 && pos0 < this.loopEnd
+    const bound = this.wrap ? this.loopEnd : this.length
+
     for (let i = 0; i < 128; i++) {
       // BPM
       const bpm  = Math.min(Math.max(ctx.bpmOut[i], MIN_BPM), MAX_BPM)
@@ -320,9 +395,9 @@ class AudioProcessor extends AudioWorkletProcessor {
       ctx.phase[i] = this.phase
       this.beat   += ctx.bps[i]
 
-      // The song's end, if it falls inside this block
-      if (this.length && this.endAt < 0 &&
-        this.length <= (timed ? (at0 + i + 1) * perSec : this.beat))
+      // That boundary, if it falls inside this block
+      if (bound && this.endAt < 0 &&
+        bound <= (timed ? (at0 + i + 1) * perSec : this.beat))
         this.endAt = i + 1
 
       // Groove
@@ -374,11 +449,12 @@ class AudioProcessor extends AudioWorkletProcessor {
       if (outputStage(outputs[0], this.headroom, this.softClip))
         this.onBadAudio()
       else {
-        if (!this.loop) this.fadeOut(outputs[0])
+        if (!this.wrap) this.fadeOut(outputs[0])
         if (0 <= this.endAt) this.songEnd()
       }
 
       this.bpmUpdater.update(this.ctx)
+      this.reportPos()
       this.computeStats(start, Date.now())
       if (this.ctx.clock) this.reportCPU()
     }
@@ -387,27 +463,30 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
-  // The transport reached the song's end inside this block.  Ending hands the
-  // stop itself to the UI, which runs the same one a button press does -- the
-  // chain is rebuilt, so play starts from the top again.  The audio is already
-  // down; see fadeOut.
+  // The transport reached a boundary inside this block: the loop region's end,
+  // or the song's.  Ending hands the stop itself to the UI, which runs the same
+  // one a button press does -- the chain is rebuilt, so play starts from the top
+  // again.  The audio is already down; see fadeOut.
   //
-  // A loop in bars subtracts the length rather than rewinding to it, so the
-  // overshoot carries and every pass is exactly one song long, still on the
-  // beat -- a length in bars is a whole number of them.  A length in time is
-  // not, so there is no grid to stay on: that one restarts the transport, which
-  // is the jump any loop makes at a boundary off the grid.
+  // A region in bars subtracts its span rather than rewinding to it, so the
+  // overshoot carries and every pass is exactly one region long, still on the
+  // beat -- a region in bars is a whole number of them.  One in time is not, so
+  // there is no grid to stay on: that one rewinds the frame counter, which is
+  // the jump any loop makes at a boundary off the grid.
   songEnd() {
-    if (!this.loop) {
+    if (!this.wrap) {
       this.playing = false
       return this.postPortMessage('ended')
     }
 
-    if (!this.timed) return this.beat -= this.length
+    const span = this.loopEnd - this.loopStart
 
-    this.phase  = 0
-    this.beat   = 0
-    this.frames = 0
+    if (this.timed) {
+      this.frames = Math.round(this.loopStart * sampleRate)
+      this.beat  -= span * this.ctx.bpm[0] / 60
+    } else this.beat -= span
+
+    this.phase = this.beat - Math.floor(this.beat)
   }
 
 

@@ -90,16 +90,20 @@ export default class ConnectGridAction extends GridAction {
     if (snap) this.connectTo(snap)
     else grid.message('Connection removed')
     grid.shrink(w.dstID)
+    grid.shrink(w.srcID)
     grid.command('end-block')
   }
 
 
   // Wire this source endpoint (this.id/this.port) to a target input port.
-  // Reaching a growing component's spare input reveals the next strip, which
+  // Reaching a growing component's spare port reveals the next strip, which
   // needs room -- and if there is none, the connection does not happen either.
+  // Either end may be the growing one: an Automation lane is revealed by
+  // patching its output, a console strip by feeding its input.
   connectTo(dst) {
     const grid = this.grid
     if (!grid.grow(dst.id, dst.port)) return
+    if (!grid.grow(this.id, this.port)) return
 
     this.replace(dst.id, dst.port)
     grid.command('add-con',

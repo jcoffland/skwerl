@@ -4,23 +4,32 @@ import registry      from '../engine/MediaRegistry.js'
 import CurveEditor   from './CurveEditor.vue'
 import KnobCtrl      from './KnobCtrl.vue'
 import Dialog        from '../components/Dialog.vue'
+import AutomationEditor from '../components/AutomationEditor.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
-import {elData}      from '../components/uiElement.js'
+import {elValue}     from '../components/uiElement.js'
+import {NO_END, clamp} from '../engine/transport.js'
 
 
-// Front-panel adapter for the Curve component.  Shows a compact preview of the
-// shape (config.data.points); clicking it opens a dialog holding the reusable
-// CurveEditor plus the timing controls.  Editor `change` events become undoable
-// `edit` commands; `preview` events drive live worker audio during a drag.
+// Front-panel adapter for the `curve` face element.  Shows a compact preview of
+// the shape; clicking it opens a dialog holding the reusable CurveEditor plus
+// the timing controls.  Editor `change` events become undoable `edit` commands;
+// `preview` events drive live worker audio during a drag.
+//
+// The element says where its shape lives (see uiElement.elValue), so the same
+// view draws a Curve's own and one lane of an Automation.  A lane declares
+// `song`: it runs on the transport rather than on a play head of its own, and
+// clicking one opens the whole stack at once, since a lane is only worth
+// anything against the others (see components/AutomationEditor.vue).
 export default {
   name:       'Curve',
-  components: {CurveEditor, KnobCtrl, Dialog},
+  components: {CurveEditor, KnobCtrl, Dialog, AutomationEditor},
   mixins:     [liveInputs, mediaHolder],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
+  mediaType:  'Curve',
 
 
   props: {
@@ -39,7 +48,10 @@ export default {
     data:         {handler() {this.draw()}, deep: true},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
-    heads()       {this.paint()},          // per-frame: blit cache + playheads
+    // Per-frame: blit the cached shape and draw the heads over it.  Watched on
+    // the marks rather than on `heads`, since a lane's come from the transport
+    // and never touch it.
+    playheads()   {this.paint()},
   },
 
 
@@ -64,18 +76,31 @@ export default {
 
   computed: {
     name()            {return this.comp.name || 'Curve'},
-    data()            {return elData(this.comp, this.ui)},
+    data()            {return elValue(this.comp, this.ui)},
     points()          {return this.data?.points ?? []},
-    // Where each sounding voice's head is, the newest last (see voiceValues)
-    playheads()       {return marksOf(this.heads)},
+    // Where each sounding voice's head is, the newest last (see voiceValues).
+    // An Automation lane has no head of its own -- it spans the song and runs
+    // on the transport -- so that one shows the song's position instead.
+    playheads() {
+      if (!this.ui.song) return marksOf(this.heads)
+
+      const len = this.$root.songLength || NO_END
+      return [{value: clamp(this.$root.pos / len, 0, 1), vo: 0, live: true}]
+    },
     timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
     timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
-    bipolarOn()       {return 0.5 < this.live('bipolar', 1)},
+    // No bipolar switch on the component means there is nothing to be bipolar
+    // about: an Automation lane is 0..1 and is drawn from the bottom
+    bipolarOn() {
+      return !!this.comp.inputs?.bipolar && 0.5 < this.live('bipolar', 1)
+    },
     playChoices()     {return this.comp.inputs.play?.choices ?? []},
     play()            {return this.comp.inputs.play?.value ?? this.playChoices[0]},
 
     // Persisted editor prefs (config.data)
+    // An Automation lane: on the song's own axis, and edited with its siblings
+    song()            {return !!this.ui.song},
     logTime()         {return this.data?.logTime ?? false},
     snap()            {return this.data?.snap ?? true},
     gridDiv()         {return this.data?.gridDiv ?? 16},
@@ -97,8 +122,10 @@ export default {
     onClick(e) {if (this.grabbed(e)) this.open()},
 
 
-    // The dialog owns Escape and the backdrop; it only has to exist first
+    // The dialog owns Escape and the backdrop; it only has to exist first.  A
+    // palette preview has no component behind it, so there is nothing to edit.
     async open() {
+      if (!this.compID) return
       this.expanded = true
       await this.$nextTick()
       await this.$refs.dialog.open()
@@ -120,17 +147,19 @@ export default {
     setData(key, value) {
       const prev = this.data?.[key]
       if (prev === value) return
+      const at = this.dataPath()
       this.$root.command('edit', {id: this.compID, port: this.port, desc: key,
-        patch:   [['set', ['data', key], value]],
-        inverse: [['set', ['data', key], prev]]})
+        patch:   [['set', [...at, key], value]],
+        inverse: [['set', [...at, key], prev]]})
     },
 
 
     // Committed edit: replace the whole point set (few points; keeps undo simple)
     onChange(pts, desc = 'edit curve') {
+      const at    = this.dataPath()
       const prev  = this.points.map(p => ({...p}))
-      const patch = [['set', ['data', 'points'], pts]]
-      const inv   = [['set', ['data', 'points'], prev]]
+      const patch = [['set', [...at, 'points'], pts]]
+      const inv   = [['set', [...at, 'points'], prev]]
       this.$root.command('edit',
         {id: this.compID, port: this.port, patch, inverse: inv, desc})
     },
@@ -156,7 +185,7 @@ export default {
     // Live, worker-only shape while dragging (no undo entry)
     onPreview(pts) {
       this.$root.engine?.previewEdit(this.compID,
-        [['set', ['data', 'points'], pts]], this.port)
+        [['set', [...this.dataPath(), 'points'], pts]], this.port)
     },
 
 
@@ -253,9 +282,11 @@ export default {
 .curve
   canvas.curve-preview(ref="preview", @pointerdown="onDown", @click="onClick",
     title="Click to edit")
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing && !song", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
-  Dialog.curve-dialog(v-if="expanded", ref="dialog")
+  AutomationEditor(v-if="expanded && song", ref="dialog", :compID="compID",
+    :comp="comp", :lane="ui.index ?? 0")
+  Dialog.curve-dialog(v-else-if="expanded", ref="dialog")
     template(#header)
       h2
         .fa.fa-line-chart

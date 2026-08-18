@@ -173,6 +173,14 @@ setting is never a reason to start a pattern over; only a gate edge is.
 A wired clock (a `phase` input) has no absolute position, only a delta, so a
 component following one accumulates its own beat count and forfeits song-lock.
 
+Closed-form is also what lets the transport MOVE.  A seek from the timeline, or
+a wrap at the end of the loop region, sets `ctx.beat` and nothing else: every
+song-locked pattern lands where it should on the next sample, with nothing to
+tell it and no seek handling of its own.  What integrates carries on as it was
+-- a delay's tail, an envelope in its release, a free oscillator's phase -- which
+is what a seek means everywhere else too.  A component that wants to realign on
+the transport reads `ctx.beat` (see Sync Phase); one that doesn't, doesn't.
+
 ## Showing Every Voice
 
 A display that reads a modulated input has to say which note it is showing, or
@@ -396,7 +404,10 @@ Elements are named where they are created (`faceElement`), and
 
 Element geometry, in the component's UI box:
 
- - `units`: `'px'`, or grid cells when absent
+ - `units`: `'px'`, or grid cells when absent.  A `port` element is given px
+   geometry by default (ports stack down the edge at a fixed pitch), so one that
+   has to line up with grid-unit content -- an Automation lane's, which sits
+   beside its own lane -- says `units: 'cells'`.
  - `l`, `r`, `t`, `b`: offset from that edge.  The pair on an axis are
    alternatives; setting both stretches the element between them.  Negative
    values hang outside the box -- edge ports sit at `-10`.
