@@ -26,8 +26,13 @@ export default {
     },
 
 
-    rotation()       {return 45 + (this.arcAngle * this.percent)},
-    setRingStyle()   {return this.getRingStyle(this.percent, 92)},
+    rotation() {return 45 + (this.arcAngle * this.percent)},
+
+    // Drawn from where the port rests to where it is set, so a control that
+    // rests in the middle reads as off at the middle rather than half on
+    setRingStyle() {
+      return this.getRingStyle(this.percent - this.restPct, 92, this.restPct)
+    },
 
 
     // One ring per sounding voice, drawn from where the knob is set to where
@@ -43,12 +48,17 @@ export default {
     },
 
 
-    modRotation()  {
-      return 45 + (this.arcAngle * (this.modValue + this.percent))
+    // Where a full-scale signal takes it, and the band it sweeps to get there.
+    // Both follow the mode: an offset departs from the knob, a scale from where
+    // the port rests (see BaseCtrl.modBase).
+    modRotation() {
+      return 45 + (this.arcAngle * (this.modBase + this.modDepth))
     },
 
 
-    modRingStyle() {return this.getRingStyle(this.modValue, 84, this.percent)},
+    modRingStyle() {
+      return this.getRingStyle(this.modDepth, 84, this.modBase)
+    },
 
 
     markerStyle() {
@@ -110,7 +120,7 @@ svg.knob-svg(viewBox="-100 -100 200 200", width="100%", height="100%")
   circle.value-ring(v-for="r in valueRings", :key="r.vo", r="92",
     :style="r.style")
 
-  g.modulation(v-if="this.modValue ?? 0")
+  g.modulation(v-if="modDepth")
     g.mod-indicator(:transform="`rotate(${modRotation} 0 0)`")
       line(x1="0", y1="65", x2="0", y2="87")
     circle.mod-ring(r="84", :style="modRingStyle")

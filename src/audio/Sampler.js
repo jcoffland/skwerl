@@ -127,7 +127,7 @@ export default class Sampler {
         play:     playInput('trigger'),
         mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
-        speed:    {type: 'signal', min: -4,   max: 4, default: 1},
+        speed:    {type: 'signal', min: -4,   max: 4, default: 1, rest: 1},
         position: {type: 'signal', min: 0,    max: 1, default: 0},
         root:     {type: 'scalar', min: 0, max: 127, default: 60, step: 1},
         grsize:   {type: 'signal', min: 0.01, max: 1, default: 0.1},

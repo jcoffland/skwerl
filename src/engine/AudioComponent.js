@@ -147,12 +147,14 @@ class AudioComponent {
     // Setup input ports
     for (const [port, cfg] of Object.entries(this.config.inputs)) {
       if (cfg.default == undefined && cfg.type != 'enum') {
-        cfg.value = cfg.mod = undefined
+        cfg.value = cfg.mod = cfg.modMode = undefined
         continue
       }
 
-      // Copy user set keys
-      for (let key of ['value', 'mod', 'midi'])
+      // Copy user set keys.  Every one of them, or a rebuild -- which is what a
+      // stop and play is -- silently drops what is missing and the port comes
+      // back in a mode the UI is not showing.
+      for (let key of ['value', 'mod', 'modMode', 'midi'])
         cfg[key] = config.inputs[port]?.[key]
 
       // Normalize value

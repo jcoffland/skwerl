@@ -141,27 +141,38 @@ for (let i = 0; i < 128; i++) src[i] = -1.5 + 3 * i / 127   // past both clamps
 let worstS = 0
 const drifted = []
 
+// Every mode, and for offset every depth: raw and scale ignore `mod`, so the
+// pairs that repeat cost a rebuild and nothing else.  A value away from the
+// default too, since scale's whole span is where the control is set.
+const CASES = []
+for (const modMode of [undefined, 'raw', 'offset', 'scale'])
+  for (const mod of [undefined, 1, 0.5, -1])
+    CASES.push({modMode, mod})
+
 for (const {id, cfg} of configs)
-  for (const mod of [undefined, 1, 0.5, -1]) {
-    const c = {...cfg, mod, value: cfg.default ?? cfg.min ?? 0}
-    const {one, block} = be._scaler(c)
+  for (const {modMode, mod} of CASES)
+    for (const at of [0, 0.4]) {
+      const value = neu.fromPercent(cfg, at)
+      const c = {...cfg, mod, modMode, value}
+      const {one, block} = be._scaler(c)
 
-    dst.fill(0)
-    block(dst, src)
+      dst.fill(0)
+      block(dst, src)
 
-    // fround because `block` writes into the port's Float32Array while `one`
-    // hands back an f64 -- the engine rounds both, so the test must too.
-    let worst = 0
-    for (let i = 0; i < 128; i++) {
-      const want = Math.fround(one(src[i]))
-      const rel  = Math.abs(want - dst[i]) / Math.max(1e-12, Math.abs(want))
-      if (worst < rel) worst = rel
+      // fround because `block` writes into the port's Float32Array while `one`
+      // hands back an f64 -- the engine rounds both, so the test must too.
+      let worst = 0
+      for (let i = 0; i < 128; i++) {
+        const want = Math.fround(one(src[i]))
+        const rel  = Math.abs(want - dst[i]) / Math.max(1e-12, Math.abs(want))
+        if (worst < rel) worst = rel
+      }
+
+      worstS = Math.max(worstS, worst)
+      if (1e-12 < worst)
+        drifted.push(`${id} mode=${modMode} mod=${mod} at=${at} ` +
+          `rel ${worst.toExponential(2)}`)
     }
-
-    worstS = Math.max(worstS, worst)
-    if (1e-12 < worst)
-      drifted.push(`${id} mod=${mod} rel ${worst.toExponential(2)}`)
-  }
 
 console.log(`\nblock scaler vs per-sample scaler over ${configs.length} configs:`)
 console.log(`  worst relative difference ${worstS.toExponential(2)}`)

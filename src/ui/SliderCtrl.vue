@@ -17,6 +17,15 @@ export default {
 
 
   computed: {
+    // From where the port rests to where it is set, so a control that rests in
+    // the middle reads as off there rather than half on
+    fillStyle() {
+      const a = Math.min(this.percent, this.restPct)
+      const b = Math.max(this.percent, this.restPct)
+      return {left: `${a * 100}%`, width: `${(b - a) * 100}%`}
+    },
+
+
     // Where the DSP actually is, one tick per voice (see BaseCtrl)
     voiceTicks() {
       return this.actualMarks.map(m => ({vo: m.vo, style: {
@@ -47,7 +56,7 @@ export default {
 
 <template lang="pug">
 .sl-track
-  .sl-fill(:style="{width: `${percent * 100}%`}")
+  .sl-fill(:style="fillStyle")
   .sl-tick(v-for="t in voiceTicks", :key="t.vo", :style="t.style")
   .sl-value {{display}}
 </template>

@@ -93,6 +93,7 @@ export default class SignalScope {
           min:     0.01,
           max:     100,
           default: 1,
+          rest:    1,     // a multiplier rests at unity, not at its floor
           help:    'Display gain, for a signal that is not +/-1',
         },
 

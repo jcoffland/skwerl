@@ -5,7 +5,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 // this).  A compound's internals are laid out from the canvas centre, like the
 // components of a project, so its editor opens on them instead of clamping
 // against a corner.
-export const GRID_CELLS  = {x: 96, y: 64}
+export const GRID_CELLS  = {x: 192, y: 128}
 export const GRID_CENTER = {x: GRID_CELLS.x / 2, y: GRID_CELLS.y / 2}
 
 // Pixels per cell.  Face elements may be positioned in px, which UIView does

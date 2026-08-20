@@ -3,7 +3,8 @@ import CtrlDialog from './CtrlDialog.vue'
 import MsgType    from '../engine/MsgType.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
-import {round, clamp, toPercent, fromPercent} from '../engine/portScale.js'
+import {round, clamp, toPercent, fromPercent, restPercent}
+  from '../engine/portScale.js'
 
 
 const BaseCtrl = {
@@ -28,11 +29,12 @@ const BaseCtrl = {
     },
 
 
-    'config.mod'(mod) {this.modValue = mod},
+    'config.mod'(mod)      {this.modValue = mod},
+    'config.modMode'(mode) {this.modeValue = mode},
 
 
-    // Only a modulated port is worth watching: unmodulated, what the DSP used
-    // is the value the control already shows.
+    // Only a modulated port is worth watching: raw, what the DSP used is the
+    // value the control already shows.
     modEnabled(enabled) {
       if (enabled)
         this.$root.engine.subscribe(this.config._index, this.onValueMsg)
@@ -51,9 +53,26 @@ const BaseCtrl = {
     max()       {return this.spec.max  || 1},
     step()      {return this.spec.step || 0.000001},
     percent()   {return this.getScaledValue(this.value)},
+    restPct()   {return restPercent(this.spec)},
     formatter() {return this.$fmts[this.ui.format || 'float']},
     display()   {return this.formatter.format(this.value)},
-    modEnabled(){return !!this.modValue},
+    modEnabled(){return this.modMode != 'raw'},
+
+
+    // What a connected signal does here, and what that draws as: it moves the
+    // control `modDepth` of its travel from `modBase`.  The two have to answer
+    // exactly what BufferEngine._span does, or the ring promises one sweep and
+    // the DSP performs another.
+    modMode() {
+      return this.modeValue ??
+        (this.modValue == undefined ? 'raw' : 'offset')
+    },
+
+    modBase()  {return this.modMode == 'scale' ? this.restPct : this.percent},
+    modDepth() {
+      if (this.modMode == 'scale')  return this.percent - this.restPct
+      return this.modMode == 'offset' ? (this.modValue ?? 0) : 0
+    },
 
 
     // Where each sounding voice actually is, 0..1 along the control's travel:
@@ -77,6 +96,7 @@ const BaseCtrl = {
       canMod:       true,
       mod:          false,         // a shift-drag is setting the depth
       modValue:     undefined,     // the port's modulation depth, -1..1
+      modeValue:    undefined,     // ...and which mode applies it (see modMode)
       actualVoices: undefined,     // what the DSP used, per voice
       dragging:     false,
       startY:       0,
@@ -104,8 +124,9 @@ const BaseCtrl = {
 
 
   mounted() {
-    this.value    = this.clamp(this.config.value || 0)
-    this.modValue = this.config.mod
+    this.value     = this.clamp(this.config.value || 0)
+    this.modValue  = this.config.mod
+    this.modeValue = this.config.modMode
   },
 
 
@@ -210,7 +231,10 @@ const BaseCtrl = {
       // Shift-drags the depth instead of the value: how far modulation may take
       // this port, -1..1 of its travel.  The gesture is the same on every
       // control; what differs is how each one draws the range it opens up.
-      if (e.shiftKey && this.canMod) {
+      //
+      // Not in scale mode, which has no depth of its own -- there the reach IS
+      // where the control is set, so a plain drag is already the gesture for it.
+      if (e.shiftKey && this.canMod && this.modMode != 'scale') {
         this.mod      = true
         this.modValue = this.modValue || 0
         this.startP   = this.modValue
@@ -325,6 +349,17 @@ const BaseCtrl = {
       this.modChange(this.modValue, mod)
       this.modValue = mod
     },
+
+
+    // Offset is the only mode with a depth, and one of 0 would be a wire that
+    // does nothing -- so picking it with none set opens it full.
+    onEditMode(mode) {
+      if (mode == this.modMode) return
+
+      if (mode == 'offset' && !this.modValue) this.onEditMod(1)
+      this.setValue('modMode', this.modeValue, mode)
+      this.modeValue = mode
+    },
   }
 }
 
@@ -341,9 +376,10 @@ export default BaseCtrl
 
   CtrlDialog(v-if="edit", :label="ui.label || port", :spec="spec",
     :format="ui.format || 'float'", :value="value", :mod="modValue",
+    :mode="modMode", :base="modBase", :depth="modDepth",
     :midi="config.midi", :learning="learning",
-    @value="onEditValue", @mod="onEditMod", @learn="learnMIDI",
-    @unmap="unmapMIDI", @close="endEdit")
+    @value="onEditValue", @mod="onEditMod", @mode="onEditMode",
+    @learn="learnMIDI", @unmap="unmapMIDI", @close="endEdit")
 
   .base-ctrl-label {{ui.label || port}}
 </template>

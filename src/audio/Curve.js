@@ -51,6 +51,7 @@ export default class Curve {
           min:     0.01,
           max:     100,
           default: 1,
+          rest:    1,     // a multiplier rests at unity, not at its floor
           format:  'float',
         },
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},

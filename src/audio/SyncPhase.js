@@ -33,6 +33,7 @@ export default class SyncPhase {
           min:     1 / 32,
           max:     32,
           default: 1,
+          rest:    1,     // a multiplier rests at unity, not at its floor
           help:    'Cycle rate multiplier',
         },
 

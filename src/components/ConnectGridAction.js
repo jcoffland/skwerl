@@ -84,13 +84,21 @@ export default class ConnectGridAction extends GridAction {
       return this.restore()
 
     // The del-con re-records the (already-applied) cut so undo restores the
-    // original wire; a move then adds the new connection in the same block
+    // original wire; a move then adds the new connection in the same block.
+    //
+    // The wire just made is what the shrink has to be told about: commands go
+    // out to the worker and only come back as graph state, so the connection
+    // list the grid is holding here is still the one from before this gesture
+    // (see App.onEngineCommand).  A shrink blind to the new wire collapses the
+    // very strip the move revealed.
     grid.command('begin-block', snap ? 'move connection' : 'disconnect')
     grid.command('del-con', w)
-    if (snap) this.connectTo(snap)
-    else grid.message('Connection removed')
-    grid.shrink(w.dstID)
-    grid.shrink(w.srcID)
+
+    const made = snap ? this.connectTo(snap) : null
+    if (!snap) grid.message('Connection removed')
+
+    grid.shrink(w.dstID, w, made)
+    grid.shrink(w.srcID, w, made)
     grid.command('end-block')
   }
 
@@ -100,15 +108,20 @@ export default class ConnectGridAction extends GridAction {
   // needs room -- and if there is none, the connection does not happen either.
   // Either end may be the growing one: an Automation lane is revealed by
   // patching its output, a console strip by feeding its input.
+  //
+  // Answers the wire it made, or null where there was no room for it: a caller
+  // in the middle of a block needs to know what the grid does not yet.
   connectTo(dst) {
     const grid = this.grid
-    if (!grid.grow(dst.id, dst.port)) return
-    if (!grid.grow(this.id, this.port)) return
+    if (!grid.grow(dst.id, dst.port)) return null
+    if (!grid.grow(this.id, this.port)) return null
 
     this.replace(dst.id, dst.port)
-    grid.command('add-con',
-      Connection.create(this.id, this.port, dst.id, dst.port))
+    const con = Connection.create(this.id, this.port, dst.id, dst.port)
+    grid.command('add-con', con)
     grid.message('Connection created')
+
+    return con
   }
 
 

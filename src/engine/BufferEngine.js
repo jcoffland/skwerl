@@ -1,6 +1,6 @@
 import LogScaler    from './LogScaler.js'
 import LinearScaler from './LinearScaler.js'
-import {curve, posOf, isLinear} from './portCurve.js'
+import {curve, posOf, isLinear, rest} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
 import {fastSqrt}   from '../algo/util.js'
 import {portType}   from './portType.js'
@@ -14,6 +14,20 @@ const LIVE_RMS = 1 / 60
 // What a port holds when nothing is connected -- and so what a voice holds when
 // the source has none to give it.
 const portVal = cfg => cfg.value ?? cfg.default ?? 0
+
+
+// What a connected signal does to a port.  `raw` is the wire itself: the value
+// in the port's own units, clamped to its range, with the control ignored --
+// which is also all a port with no control can do.  The other two are the
+// control's, and differ only in what the signal moves and from where:
+//
+//  - `offset`  moves the control by up to `mod` of its travel, either way
+//  - `scale`   moves it between where the port rests and where it is set
+//
+// Both are `base + signal * depth` along the port's curve, so one path serves
+// them (see _buildScaler).  Absent, a port with a depth is an offset and one
+// without is raw, which is what every project made before modes holds.
+const modeOf = cfg => cfg.modMode ?? (cfg.mod == undefined ? 'raw' : 'offset')
 
 
 // The first `n` samples of a buffer, or all of it where it is shorter.  A
@@ -724,16 +738,18 @@ export default class BufferEngine {
   // edits something -- not per sample, which is how often it used to be
   // decided.  Pick the shape once and hand back closures with the range and
   // curve bound in, so a block costs one lookup instead of a branch chain per
-  // sample.  The key is exactly the five fields they bind -- `value` and
-  // `mod` move on a knob drag, and while a port's range and curve are fixed
-  // today, keying on them costs nothing and cannot go stale if that changes.
+  // sample.  The key is exactly the fields they bind -- `value`, `mod` and the
+  // mode move as the user works, and while a port's range, curve and rest are
+  // fixed today, keying on them costs nothing and cannot go stale if that
+  // changes.
   //
   // Two forms: `one` maps a single value, `block` a whole buffer.  Built
   // together so they cannot fall out of step.
   _scaler(cfg) {
     if (cfg._scaleFns && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
       cfg._sMin === cfg.min && cfg._sMax === cfg.max &&
-      cfg._sScale === cfg.scale)
+      cfg._sScale === cfg.scale && cfg._sMode === cfg.modMode &&
+      cfg._sRest === cfg.rest)
       return cfg._scaleFns
 
     cfg._sMod   = cfg.mod
@@ -741,6 +757,8 @@ export default class BufferEngine {
     cfg._sMin   = cfg.min
     cfg._sMax   = cfg.max
     cfg._sScale = cfg.scale
+    cfg._sMode  = cfg.modMode
+    cfg._sRest  = cfg.rest
 
     return cfg._scaleFns =
       {one: this._buildScaler(cfg), block: this._buildBlockScaler(cfg)}
@@ -751,8 +769,8 @@ export default class BufferEngine {
   // portScale.js, which maps the same curves for the controls -- a control and
   // the DSP disagreeing means the knob lies about what you will hear.
   _buildScaler(cfg) {
-    // Unmodulated: the wire passes through, clamped to whatever range exists
-    if (cfg.mod == undefined) {
+    // Raw: the wire passes through, clamped to whatever range exists
+    if (modeOf(cfg) == 'raw') {
       const lo = cfg.min
       const hi = cfg.max
 
@@ -761,8 +779,6 @@ export default class BufferEngine {
       if (hi == undefined) return x => x < lo ? lo : x
       return x => x < lo ? lo : (hi < x ? hi : x)
     }
-
-    const mod = cfg.mod
 
     // A degenerate range leaves exactly one value, whatever the modulation
     // says.  Checked before any curve because every one of them divides by the
@@ -776,12 +792,7 @@ export default class BufferEngine {
     if (!isLinear(cfg.scale) && cfg.scale != 'log' && cfg.scale != 'ratio')
       warnScale(cfg.scale)
 
-    // The curve comes from portCurve, the same place the control gets it, so a
-    // knob cannot promise one mapping while this applies another.  `pos` is
-    // deliberately not clamped: LogScaler clamps `pos + signal * mod` itself, so
-    // a value outside its range can still be modulated back into it.
-    const c   = curve(cfg)
-    const pos = posOf(c, cfg.value)
+    const {base, depth, c} = this._span(cfg)
     const min = c.min
     const max = c.max
 
@@ -791,12 +802,33 @@ export default class BufferEngine {
       const oct = c.oct
 
       return x =>
-        log.scale(x < -1 ? -1 : (1 < x ? 1 : x), pos, mod, min, max, oct) - off
+        log.scale(x < -1 ? -1 : (1 < x ? 1 : x), base, depth, min, max, oct) -
+          off
     }
 
     const lin = this.lin
 
-    return x => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), pos, mod, min, max)
+    return x => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x), base, depth, min, max)
+  }
+
+
+  // What the signal moves, and from where, for the two modes that involve the
+  // control.  Offset departs from where the control is set and reaches `mod` of
+  // the travel; scale departs from where the port rests and reaches the control
+  // itself, so the setting becomes what a full-scale signal is worth and the
+  // curve carries -- a geometric port sweeps geometrically.
+  //
+  // The curve comes from portCurve, the same place the control gets it, so a
+  // knob cannot promise one mapping while this applies another.  Neither
+  // position is clamped: the scalers clamp `base + signal * depth` themselves,
+  // so a value outside its range can still be modulated back into it.
+  _span(cfg) {
+    const c     = curve(cfg)
+    const pos   = posOf(c, cfg.value)
+    const scale = modeOf(cfg) == 'scale'
+    const base  = scale ? posOf(c, rest(cfg)) : pos
+
+    return {c, base, depth: scale ? pos - base : cfg.mod}
   }
 
 
@@ -811,8 +843,8 @@ export default class BufferEngine {
   // over every port config in the codebase.  That is what stops them drifting
   // the way portScale and the DSP once did.
   _buildBlockScaler(cfg) {
-    // Unmodulated: the wire passes through, clamped to whatever range exists
-    if (cfg.mod == undefined) {
+    // Raw: the wire passes through, clamped to whatever range exists
+    if (modeOf(cfg) == 'raw') {
       const lo = cfg.min
       const hi = cfg.max
 
@@ -834,15 +866,12 @@ export default class BufferEngine {
       }
     }
 
-    const mod = cfg.mod
-
     if (!(cfg.min < cfg.max)) {
       const v = isFinite(cfg.min) ? cfg.min : 0
       return d => d.fill(v)
     }
 
-    const c   = curve(cfg)
-    const pos = posOf(c, cfg.value)
+    const {base, depth, c} = this._span(cfg)
     const min = c.min
 
     // LogScaler.scale, unrolled: the table is one octave, so the position's
@@ -858,7 +887,7 @@ export default class BufferEngine {
           let x = s[i]
           if (x < -1) x = -1; else if (1 < x) x = 1
 
-          let p = pos + x * mod
+          let p = base + x * depth
           if (p < 0) p = 0; else if (1 < p) p = 1
 
           const t  = p * oct
@@ -879,7 +908,7 @@ export default class BufferEngine {
         let x = s[i]
         if (x < -1) x = -1; else if (1 < x) x = 1
 
-        let p = pos + x * mod
+        let p = base + x * depth
         if (p < 0) p = 0; else if (1 < p) p = 1
 
         d[i] = min + p * span

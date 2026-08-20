@@ -92,6 +92,27 @@ check('nothing to do when it is already that small',
   shrinkOff(con(1), cons('audio0'), 'c'), 0)
 
 
+// Moving a wire is a disconnect and a connect in one gesture, and the shrink
+// runs after both.  What it is handed has to be the wiring the gesture leaves
+// behind -- the grid's own list is a round-trip behind it, so ConnectGridAction
+// names the wire going and the wire made (see Grid.shrink).
+console.log('\nmoving a wire, not just cutting one')
+{
+  // Strips 0 and 3 wired, the wire on 3 dragged onto the spare
+  const was  = cons('audio0', 'audio3')
+  const gone = was[1]
+  const made = {dstID: 'c', dstPort: 'audio4'}
+  const left = was.filter(c => c != gone)
+
+  check('blind to the wire just made, it collapses what the move revealed',
+    shrinkOff(con(4), left, 'c'), 1)
+  check('told about it, there is nothing to give back',
+    shrinkOff(con(4), [...left, made], 'c'), 0)
+  check('and a move to a lower strip still gives the rest back',
+    shrinkOff(con(4), [...left, {dstID: 'c', dstPort: 'audio1'}], 'c'), 2)
+}
+
+
 // An Automation, which grows on a wired OUTPUT: the same rules, read off the
 // other end of the wire
 console.log('\ngrowing on an output')

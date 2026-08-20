@@ -4,7 +4,7 @@
 //
 // The curves themselves live in portCurve.js, which the DSP maps through too.
 
-import {curve, posOf, valueAt, lo, hi} from './portCurve.js'
+import {curve, posOf, valueAt, lo, hi, rest} from './portCurve.js'
 
 
 // A step of 0 would divide by zero, so this one keeps `||`
@@ -25,3 +25,7 @@ export const toPercent = (cfg, value) => posOf(curve(cfg), bound(cfg, value))
 
 export const fromPercent = (cfg, percent) =>
   clamp(cfg, valueAt(curve(cfg), percent))
+
+
+// Where the port rests, along the control's travel (see portCurve.rest)
+export const restPercent = cfg => toPercent(cfg, rest(cfg))

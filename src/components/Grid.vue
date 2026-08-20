@@ -434,13 +434,16 @@ export default {
     },
 
 
-    // A disconnect gives a strip back.  The connection is still in the graph at
-    // this point -- the removal round-trips through the worker -- so the one
-    // going away is discounted here.
-    shrink(id, gone) {
+    // A disconnect gives a strip back -- but only as far as the wiring the
+    // whole gesture leaves behind.  Commands round-trip through the worker and
+    // come back as graph state, so `connections` here is what was true before
+    // this gesture started: the one going away may still be in it, and one just
+    // made is certainly not.  Both are named by the caller.
+    shrink(id, gone, added) {
       const comp = this.components[id]
-      const left = this.connections.filter(c =>
-        !gone || c.dstID != gone.dstID || c.dstPort != gone.dstPort)
+      const left = this.connections
+        .filter(c => !gone || !Connection.equals(c, gone))
+      if (added) left.push(added)
 
       return this.resize(id, shrinkOff(comp, left, id))
     },

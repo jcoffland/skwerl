@@ -50,6 +50,7 @@ export default class BeatSeq {
           min:     0.0625,
           max:     16,
           default: 1,
+          rest:    1,     // a multiplier rests at unity, not at its floor
           help:    'Step rate multiplier',
         },
       },

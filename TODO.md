@@ -2,8 +2,6 @@
 - Save to cloud
 
 # UI
-- Dynamic components (e.g. ports can change, disable knobs, change size)
-- Slider
 - Easier editing of component layouts
 
 # Audio Components

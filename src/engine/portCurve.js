@@ -29,6 +29,16 @@ export const lo = cfg => cfg.min ?? 0
 export const hi = cfg => cfg.max ?? 1
 
 
+// Where a control sits when nothing is driving it: what its fill is drawn from,
+// and where `scale` modulation departs from.  Zero wherever the range covers it
+// -- a pan centres there, an EQ gain is flat there -- and the bottom of the
+// range otherwise, which is what a cutoff or a 0..1 gain rests at.  A port that
+// rests at neither says so: a fader in dB rests at silence, not at unity, and a
+// rate multiplier rests at 1.
+export const rest = cfg =>
+  cfg.rest ?? (lo(cfg) <= 0 && 0 <= hi(cfg) ? 0 : lo(cfg))
+
+
 // Resolve a port config to its curve.  Falls back to linear whenever the
 // geometric form has no span to work with, so nothing downstream divides by
 // zero or takes the log of it.

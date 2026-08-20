@@ -3,6 +3,13 @@ import {smooth} from './util.js'
 import {hold}   from './meter.js'
 
 
+// One fader's input, shared with the Console it grew into.  A fader rests at
+// silence rather than at unity: that is what its fill is drawn from and where
+// `scale` modulation departs from (see portCurve.rest).  -60 dB is the floor
+// the gain LUT zeroes at, so resting there really is off.
+export const GAIN = {type: 'signal', min: -60, max: 20, default: 0, rest: -60}
+
+
 export default n => {
   const INPUTS = n
 
@@ -43,7 +50,7 @@ export default n => {
       const ui  = config.ui
       for (let i = 0; i < INPUTS; i++) {
         ins[`audio${i}`]  = {type: 'audio', bypass: 'audio'}
-        ins[`gain${i}`]   = {type: 'signal', min: -60, max: 20, default: 0}
+        ins[`gain${i}`]   = {...GAIN}
         ins[`pan${i}`]    = {type: 'signal', min: -1,  max: 1,  default: 0}
         ins[`enable${i}`] = {type: 'scalar', default: 1}
         if (1 < INPUTS) ins[`solo${i}`] = {type: 'scalar', default: 0}

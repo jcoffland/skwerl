@@ -45,10 +45,17 @@ export default {
     },
 
 
-    // Up to the middle of the cap, so the fill meets it wherever it sits
+    // From where the port rests to where the fader is set, up to the middle of
+    // the cap so the fill meets it wherever it sits.  A fader resting at the
+    // bottom fills from the very end of the groove, not half a cap up it.
     fillStyle() {
-      const size = `calc(${this.percent} * ${this.travel} + ${CAP / 2}px)`
-      return this.vertical ? {height: size} : {width: size}
+      const a    = Math.min(this.percent, this.restPct)
+      const b    = Math.max(this.percent, this.restPct)
+      const from = a ? this.at(a) : '0px'
+      const len  = `calc(${this.at(b)} - ${from})`
+
+      return this.vertical
+        ? {bottom: from, height: len} : {left: from, width: len}
     },
 
 
@@ -60,16 +67,17 @@ export default {
     },
 
 
-    // How far modulation may take this, drawn from where the fader is set to
-    // where the depth reaches: the fader's answer to the knob's mod ring.  A
+    // How far modulation may take this: the fader's answer to the knob's mod
+    // ring, drawn between the same two points (see BaseCtrl.modBase).  A
     // negative depth runs the other way, so the band starts at whichever end
     // is lower.
     modStyle() {
-      const mod = this.modValue ?? 0
+      const mod = this.modDepth
       if (!mod) return null
 
-      const from = Math.max(0, Math.min(1, this.percent + Math.min(mod, 0)))
-      const to   = Math.max(0, Math.min(1, this.percent + Math.max(mod, 0)))
+      const base = this.modBase
+      const from = Math.max(0, Math.min(1, base + Math.min(mod, 0)))
+      const to   = Math.max(0, Math.min(1, base + Math.max(mod, 0)))
       const len  = `calc(${to - from} * ${this.travel})`
 
       return this.vertical
@@ -80,7 +88,7 @@ export default {
 
     // The end of that range, so a depth still reads when the band is short
     modEdgeStyle() {
-      const pos = this.at(this.percent + (this.modValue ?? 0))
+      const pos = this.at(this.modBase + this.modDepth)
       return this.vertical ? {bottom: pos} : {left: pos}
     },
 

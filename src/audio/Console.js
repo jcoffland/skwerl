@@ -1,4 +1,4 @@
-import MixPan   from '../algo/MixPan.js'
+import MixPan, {GAIN} from '../algo/MixPan.js'
 import {smooth} from '../algo/util.js'
 import {hold}   from '../algo/meter.js'
 
@@ -49,7 +49,7 @@ export default class Console extends MixPan(STRIPS) {
       height:  5,
       grow:    {count: 'strips', port: 'audio', max: STRIPS, x: 1, base: 1},
       data:    {strips: 1, labels: []},
-      inputs:  {gain: {type: 'signal', min: -60, max: 20, default: 0}},
+      inputs:  {gain: {...GAIN}},
       outputs: {audio: {type: 'audio'}},
       state:   {level: {}},
       ui:      [],
@@ -60,7 +60,7 @@ export default class Console extends MixPan(STRIPS) {
 
     for (let i = 0; i < STRIPS; i++) {
       ins[`audio${i}`]  = {type: 'audio'}
-      ins[`gain${i}`]   = {type: 'signal', min: -60, max: 20, default: 0}
+      ins[`gain${i}`]   = {...GAIN}
       ins[`pan${i}`]    = {type: 'signal', min: -1,  max: 1,  default: 0}
       ins[`enable${i}`] = {type: 'scalar', default: 1}
       ins[`solo${i}`]   = {type: 'scalar', default: 0}
