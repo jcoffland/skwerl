@@ -31,6 +31,12 @@ export default {
     readonly:      {type: Boolean, default: false},
     // One `{value, vo, live}` per sounding voice (see voiceValues)
     playheads:     {type: Array,   default: () => []},
+    // A single head, in this curve's own t -- what a host with one of them
+    // passes instead of building marks for it.  A number prop diffs for free
+    // and allocates nothing, which is what keeps a stack of lanes from
+    // repainting every time anything else in its dialog re-renders; the marks
+    // above are a fresh array each frame and so always read as changed.
+    pos:           {type: Number,  default: null},
     defaultPoints: {type: Array,
       default: () => [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]},
     // Editor prefs; the host owns them (persists per component)
@@ -41,6 +47,12 @@ export default {
     // --- Stacked on a shared axis (see MARGINS) -----------------------------
     margins:   {type: Object,   default: () => MARGINS},
     bare:      {type: Boolean,  default: false},   // the host owns the toolbar
+    // The slice of the t axis on show, for a host that draws a window of it: an
+    // Automation lane sits on the song's timeline, zoomed and scrolled, and is
+    // itself shorter or longer than what that window covers.  Past 1 the curve
+    // holds its last value, which is exactly what the DSP does, so a lane that
+    // ends inside the window draws its own hold and needs nothing else.
+    axis:      {type: Object,   default: () => ({start: 0, end: 1})},
     // Vertical grid lines as [{t, major}], for an axis that is not fractions of
     // the span -- an Automation lane is on the song's bars
     gridLines: {type: Array,    default: null},
@@ -59,24 +71,36 @@ export default {
     'update:gridDiv'],
 
 
+  // Every one of these arrives from the host, and a stack of lanes takes several
+  // of them together -- one turn of the wheel moves the window, the grid and the
+  // region on all of them at once -- so what they ask for is a draw next frame
+  // rather than a draw each (see wantDraw).
   watch: {
     // The host has caught up, so the committed copy is no longer needed
-    points: {handler() {this.pending = null; this.draw()}, deep: true},
-    bipolar()    {this.draw()},
-    logTime()    {this.draw()},
-    scaleLabel() {this.draw()},
-    snap()       {this.draw()},
-    gridDiv()    {this.draw()},
-    gridLines()  {this.draw()},
+    points: {handler() {this.pending = null; this.wantDraw()}, deep: true},
+    bipolar()    {this.wantDraw()},
+    logTime()    {this.wantDraw()},
+    scaleLabel() {this.wantDraw()},
+    snap()       {this.wantDraw()},
+    gridDiv()    {this.wantDraw()},
+    gridLines()  {this.wantDraw()},
     margins:     {handler() {this.resize()}, deep: true},
-    loop:        {handler() {this.draw()}, deep: true},
-    playheads()  {this.paint()},   // per-frame: blit cache + playheads
-    hoverT()     {this.paint()},
+    axis:        {handler() {this.wantDraw()}, deep: true},
+    loop:        {handler() {this.wantDraw()}, deep: true},
+    playheads()  {this.wantPaint()},   // per-frame: blit cache + playheads
+    pos()        {this.wantPaint()},
+    hoverT()     {this.wantPaint()},
   },
 
 
-  // Not reactive: the shape committed but not yet echoed back (see commit)
-  created() {this.pending = null},
+  // Not reactive: the shape committed but not yet echoed back (see commit), the
+  // frame a draw is waiting on, and the per-pixel sample buffer (see samples)
+  created() {
+    this.pending = null
+    this.raf     = null
+    this.want    = null
+    this._ys     = null
+  },
 
 
   mounted() {
@@ -86,7 +110,10 @@ export default {
   },
 
 
-  unmounted() {this.ro?.disconnect()},
+  unmounted() {
+    this.ro?.disconnect()
+    if (this.raf) cancelAnimationFrame(this.raf)
+  },
 
 
   computed: {
@@ -136,15 +163,55 @@ export default {
     },
 
 
-    // t (0..1) <-> normalized x (0..1), warped for log-time display only
-    tNorm(t) {return this.logTime ? timeWarp(t) : t},
-    normT(n) {return this.logTime ? timeUnwarp(n) : n},
+    // t (0..1) <-> normalized x (0..1) across the visible axis.  Either end of
+    // the axis may fall outside 0..1, which is a window showing more than the
+    // curve; the canvas clips whatever lands outside it.  The log-time warp is
+    // a display aid for a whole axis -- a Curve's own editor -- and is not
+    // combined with a window.
+    tNorm(t) {
+      const a = this.axis
+      return ((this.logTime ? timeWarp(t) : t) - a.start) / (a.end - a.start)
+    },
+
+    normT(n) {
+      const a = this.axis
+      const t = a.start + n * (a.end - a.start)
+      return this.logTime ? timeUnwarp(t) : t
+    },
+
+
+    // The drawn curve's y for every pixel column, in one pass.  tOf/yOf are
+    // inlined rather than called: both build a rect object, and this is the one
+    // loop in the editor that runs per pixel rather than per point.  The buffer
+    // is kept and reused -- it is scratch for one draw, never read after it.
+    samples(pts, r) {
+      const n = Math.max(1, Math.floor(r.w))
+      if (this._ys?.length != n + 1) this._ys = new Float64Array(n + 1)
+
+      const ys   = this._ys
+      const a    = this.axis
+      const span = a.end - a.start
+      const warp = this.logTime
+
+      for (let px = 0; px <= n; px++) {
+        const u = a.start + (px / r.w) * span
+        const t = clamp(warp ? timeUnwarp(u) : u, 0, 1)
+        ys[px] = r.y + (1 - sampleCurve(pts, t)) * r.h
+      }
+
+      return ys
+    },
 
 
     xOf(t) {const r = this.rect(); return r.x + this.tNorm(t) * r.w},
     yOf(v) {const r = this.rect(); return r.y + (1 - v) * r.h},
-    tOf(x) {const r = this.rect(); return clamp(this.normT((x - r.x) / r.w), 0, 1)},
     vOf(y) {const r = this.rect(); return clamp(1 - (y - r.y) / r.h, 0, 1)},
+
+    // Where the pointer is on the axis, and the same clamped into the curve.
+    // The two differ only for a window wider than the curve, where past its
+    // ends there is a position but nothing of the curve at it.
+    rawT(x) {const r = this.rect(); return this.normT((x - r.x) / r.w)},
+    tOf(x)  {return clamp(this.rawT(x), 0, 1)},
 
 
     // Client -> canvas-buffer coords (rect may be CSS-scaled)
@@ -222,8 +289,16 @@ export default {
       // Empty space: insert a point and drag it (commit on release)
       const r = this.rect()
       if (x < r.x - HR || r.x + r.w + HR < x) return
+
+      // Off the ends of the curve itself -- the window either side of a lane
+      // shorter than it, or a press that snapped onto an endpoint.  The
+      // endpoints are already there and are permanent, so there is nothing to
+      // add: dragging one is how either end moves.
+      const t = this.snapT(this.tOf(x))
+      if (t <= 0 || 1 <= t) return
+
       const working = this.clone(this.points)
-      const p       = {t: this.snapT(this.tOf(x)), v: this.snapV(this.vOf(y)), c: 0}
+      const p       = {t, v: this.snapV(this.vOf(y)), c: 0}
       let k = working.findIndex(q => p.t < q.t)
       if (k < 0) k = working.length
       working.splice(k, 0, p)
@@ -244,7 +319,9 @@ export default {
     onMove(e) {
       const x = this.ex(e), y = this.ey(e)
       this.hover = {t: this.tOf(x), v: this.vOf(y)}   // updates while dragging too
-      this.$emit('hover', this.hover.t)
+      // Unclamped, so a host sharing one cursor down a stack of lanes gets where
+      // the pointer actually is even over a lane that ends before it
+      this.$emit('hover', this.rawT(x))
 
       if (!this.drag) return this.draw()
 
@@ -399,6 +476,28 @@ export default {
     },
 
 
+    // What a change asks for, one frame at a time: a rebuild of the plot, or
+    // just a repaint of what moves over it.  Several arriving together are one
+    // piece of work, and a wheel that outruns the frame rate cannot pile up
+    // redraws behind itself.  A rebuild wins over a repaint, never the other way
+    // about.
+    wantDraw()  {this.want = 'draw'; this.queue()},
+    wantPaint() {this.want ||= 'paint'; this.queue()},
+
+
+    queue() {
+      if (this.raf) return
+
+      this.raf = requestAnimationFrame(() => {
+        const want = this.want
+        this.raf   = null
+        this.want  = null
+        if (want == 'draw') this.draw()
+        else if (want) this.paint()
+      })
+    },
+
+
     // Rebuild the cached plot, then paint it plus the playhead.  Runs only on
     // an actual change -- NOT on every playhead frame.
     draw() {
@@ -440,16 +539,21 @@ export default {
       }
 
       // One line per voice: each runs the curve on its own gate, so a chord is
-      // several notes at several points in it
-      for (const m of this.playheads) {
-        const x = Math.round(this.xOf(m.value)) + 0.5
+      // several notes at several points in it.  A host with a single head hands
+      // over the number instead, and nothing is allocated to draw it.
+      if (Number.isFinite(this.pos)) this.head(ctx, r, this.pos, 0, true)
+      else for (const m of this.playheads) this.head(ctx, r, m.value, m.vo, m.live)
+    },
 
-        voicePen(ctx, m.vo, m.live)
-        ctx.beginPath()
-        ctx.moveTo(x, r.y)
-        ctx.lineTo(x, r.y + r.h)
-        ctx.stroke()
-      }
+
+    head(ctx, r, value, vo, live) {
+      const x = Math.round(this.xOf(value)) + 0.5
+
+      voicePen(ctx, vo, live)
+      ctx.beginPath()
+      ctx.moveTo(x, r.y)
+      ctx.lineTo(x, r.y + r.h)
+      ctx.stroke()
     },
 
 
@@ -461,6 +565,22 @@ export default {
       ctx.clearRect(0, 0, c.width, c.height)
       ctx.fillStyle = '#161616'
       ctx.fillRect(r.x, r.y, r.w, r.h)
+
+      // Beyond the curve's own end, where the window shows more than the curve
+      // covers.  It has to LOOK different: the plot is drawn edge to edge
+      // through a clamped `t`, so out there it is a flat hold in exactly the
+      // colour and weight of real curve -- and a click lands on t=1 rather than
+      // adding a point.  Without this it reads as curve that refuses to be
+      // edited.  (An Automation lane extends itself to cover the song, so this
+      // is mostly a shortened song, or a lane deliberately left short.)
+      for (const [from, to] of [
+        [this.axis.start, Math.min(0, this.axis.end)],
+        [Math.max(1, this.axis.start), this.axis.end]]) {
+        if (to <= from) continue
+        const x0 = this.xOf(from)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'
+        ctx.fillRect(x0, r.y, this.xOf(to) - x0, r.h)
+      }
 
       // The looped region, the width of the plot -- what shows the alignment
       // when lanes are stacked under one ruler
@@ -502,12 +622,21 @@ export default {
         ctx.stroke()
       }
 
+      // One sample per pixel, shared by the fill and the stroke.
+      //
+      // These were two loops, each calling tOf() and yOf() per pixel -- and
+      // each of THOSE built a fresh rect object.  Four allocations and two
+      // curve samples a pixel, per lane, on every frame of a drag: dragging the
+      // horizontal scroll bar redraws every lane, so a stack of them was
+      // producing garbage by the megabyte and stuttering on the collections.
+      const ys = this.samples(pts, r)
+      const n  = ys.length - 1
+
       // Filled area between the curve and zero (bottom, or centre if bipolar)
       const yBase = this.yOf(this.bipolar ? 0.5 : 0)
       ctx.beginPath()
       ctx.moveTo(r.x, yBase)
-      for (let px = 0; px <= r.w; px++)
-        ctx.lineTo(r.x + px, this.yOf(sampleCurve(pts, this.tOf(r.x + px))))
+      for (let px = 0; px <= n; px++) ctx.lineTo(r.x + px, ys[px])
       ctx.lineTo(r.x + r.w, yBase)
       ctx.closePath()
       ctx.fillStyle = 'rgba(0, 204, 255, 0.18)'
@@ -518,12 +647,8 @@ export default {
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
       ctx.beginPath()
-      for (let px = 0; px <= r.w; px++) {
-        const t = this.tOf(r.x + px)
-        const y = this.yOf(sampleCurve(pts, t))
-        if (px) ctx.lineTo(r.x + px, y)
-        else ctx.moveTo(r.x + px, y)
-      }
+      ctx.moveTo(r.x, ys[0])
+      for (let px = 1; px <= n; px++) ctx.lineTo(r.x + px, ys[px])
       ctx.stroke()
 
       // Curvature handles

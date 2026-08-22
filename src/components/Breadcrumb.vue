@@ -1,9 +1,11 @@
 <script>
 export default {
   name:  'Breadcrumb',
+  // `Edit UI` used to live here.  It moved to the face panel's own corner: the
+  // toggle only means anything when there is a face to edit, and it belongs
+  // next to the thing it changes rather than at the top of the window.
   props: {
     stack:   {type: Array,   default: () => []},   // [{id, name}]
-    uiEdit:  {type: Boolean, default: false},
     libEdit: {type: Object,  default: null},       // {lib, name, dirty}
   },
 
@@ -35,9 +37,6 @@ export default {
       @click="$emit('jump', c.depth)") {{c.label}}
 
   .spacer
-  .ui-edit-toggle(v-if="stack.length", :class="{active: uiEdit}",
-    @click="$emit('toggle-ui-edit')") Edit UI
-
   template(v-if="libEdit")
     .lib-btn.save(@click="$emit('save-lib')") Save
     .lib-btn(@click="$emit('discard-lib')") Discard
@@ -104,19 +103,4 @@ export default {
       &:hover
         background #37804a
 
-  .ui-edit-toggle
-    cursor pointer
-    padding 2px 8px
-    border-radius 3px
-    border 1px solid #3a3a3a
-    color #aaa
-    font-size 9pt
-
-    &:hover
-      color #fff
-
-    &.active
-      background #4a9eff
-      border-color #4a9eff
-      color #fff
 </style>

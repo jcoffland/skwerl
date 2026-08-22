@@ -104,12 +104,14 @@ export default class Oscilloscope {
           min:     0.001,
           max:     8,
           default: 0.5,
+          format:  'duration',
         },
         hold: {
           scale:   'log',
           min:     0,
           max:     8,
           default: 0,
+          format:  'duration',
         },
         level: {
           min:     -1,
@@ -120,6 +122,7 @@ export default class Oscilloscope {
           min:     -8,
           max:     8,
           default: 0,
+          format:  'duration',
         },
         scale: {
           scale:   'log',
@@ -153,13 +156,11 @@ export default class Oscilloscope {
         {
           input:  'time',
           ui:     'knob',
-          format: 'duration',
           r: -0.1, t: 0.3, h: 0.65, w: 0.65,
         },
         {
           input:  'hold',
           ui:     'knob',
-          format: 'duration',
           r: -0.1, t: 0.95, h: 0.65, w: 0.65,
         },
         {
@@ -170,7 +171,6 @@ export default class Oscilloscope {
         {
           input:  'offset',
           ui:     'knob',
-          format: 'duration',
           r: -0.1, t: 2.25, h: 0.65, w: 0.65,
         },
         {

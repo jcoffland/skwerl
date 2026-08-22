@@ -3,17 +3,20 @@ import Dialog       from './Dialog.vue'
 import TimeRuler    from './TimeRuler.vue'
 import CurveEditor  from '../ui/CurveEditor.vue'
 import mediaHolder  from '../ui/mediaHolder.js'
-import registry     from '../engine/MediaRegistry.js'
-import {barBeats, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
-  fmtBar, fmtTime, secondsAt, NO_END} from '../engine/transport.js'
+import registry, {parse, stemName} from '../engine/MediaRegistry.js'
+import Input        from './Input.vue'
+import {MAX_BARS}    from '../engine/MusicalTime.js'
+import {barBeats, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp, spanOf,
+  posOf, fmtBar, fmtTime, secondsAt, extendLane} from '../engine/transport.js'
 
 // The lane column's own margins.  None left or right -- the ruler above labels
 // the shared axis and the readout below is the stack's, so a lane is only its
 // plot -- but enough top and bottom to clear a point handle, so one at 1 and one
 // at 0 on the next lane down are two whole handles apart.  The gap between the
 // rows (GAP) sits between them and is what actually shows.
-const LANE = {l: 0, r: 0, t: 6, b: 6}
-const GAP  = 4        // px between lane rows, drawn as the dialog's own dark
+const LANE  = {l: 0, r: 0, t: 6, b: 6}
+const GAP   = 4       // px between lane rows, drawn as the dialog's own dark
+const RULER = 30      // the shared ruler's row, as the grid template has it
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -29,6 +32,33 @@ const STEP   = 1.25
 
 const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
 
+// How long a lane's curve may be told it is.  The floor is a quarter of a bar
+// rather than a bar: a lane can be as short as makes sense to draw on, and a
+// length of 0 would be a curve with nowhere to happen.
+const MIN_BARS = 0.25
+
+// Horizontal zoom: how hard a notch of the wheel pulls, and the narrowest window
+// worth showing -- past a beat on screen there is nothing left to aim at.  A
+// notch doubles or halves what is on show, which is what it takes to get from a
+// whole arrangement down to a bar without a dozen turns of the wheel.
+const ZOOM      = 0.007
+const MIN_BEATS = 1
+
+// ...and how far a notch pans: a fifth of what is on show, whatever the zoom.  A
+// page at a time is too far to follow and a pixel at a time never gets anywhere.
+const PAN = 0.2
+
+// A wheel delta is only a number of pixels when the browser says so: Firefox
+// reports lines (three to a notch) and a page for a page key, and taking either
+// for pixels is what makes a zoom or a pan crawl.  A notch is ~100px where it is
+// pixels at all, so that is what the other two are worth.
+const LINE  = 100 / 3
+const PAGE  = 400
+const NOTCH = 100
+
+const wheelPx = e =>
+  e.deltaMode ? e.deltaY * (e.deltaMode == 1 ? LINE : PAGE) : e.deltaY
+
 const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 
 
@@ -38,10 +68,14 @@ const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 // region -- all of them the transport's own (see engine/transport.js).
 //
 // A lane row is a CurveEditor with the host's axis pushed into it; nothing here
-// knows how a breakpoint curve is drawn or edited.
+// knows how a breakpoint curve is drawn or edited.  Each lane's curve is over a
+// length of its own, in bars, which is not the window the stack is looking
+// through: what a lane is told is the slice of ITSELF on show, so one shorter
+// than the window draws its hold and one longer runs off the edge (see the
+// `axis` prop of ui/CurveEditor.vue).
 export default {
   name:       'AutomationEditor',
-  components: {Dialog, TimeRuler, CurveEditor},
+  components: {Dialog, TimeRuler, CurveEditor, Input},
   mixins:     [mediaHolder],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -54,27 +88,57 @@ export default {
   },
 
 
-  // `zoomH` is the live lane height while zooming, before it is committed
-  data() {return {sel: this.lane, hoverPos: null, width: 600, zoomH: null}},
+  // `zoomH` is the live lane height while zooming, before it is committed;
+  // `win` the slice of the timeline on show, or null for the whole of it
+  data() {
+    return {sel: this.lane, hoverPos: null, width: 600, left: 0, zoomH: null,
+      win: null}
+  },
+
+
+  // Not reactive: the scroll bar drag in progress, on which pointer, and the
+  // frame its next window move is waiting on (see onBarMove)
+  created() {this.bar = null; this.barID = null; this.barRaf = null},
 
 
   mounted() {
-    // Only for choosing how many bars to label: the lanes themselves are laid
-    // out by the grid, not by this
-    this.ro = new ResizeObserver(([e]) => this.width = e.contentRect.width)
-    this.ro.observe(this.$refs.grid)
+    // The ruler, not the grid: it spans exactly what a lane does, so it is what
+    // says how wide the plot is -- for the tick spacing, and for turning a
+    // pointer or a wheel into a position on the timeline.  The stack's own
+    // scroll bar takes room from it, so the bar below matches it by measuring
+    // rather than by sharing the grid's columns.
+    this.ro = new ResizeObserver(([e]) => {
+      this.width = e.contentRect.width
+      this.left  = this.$refs.ruler.getBoundingClientRect().left -
+        this.$refs.scroll.getBoundingClientRect().left
+    })
+    this.ro.observe(this.$refs.ruler)
+
+    // Cover the song before anything is drawn.  A lane keeps the length it was
+    // drawn over, so a song extended since then leaves a stretch of timeline
+    // that cannot be drawn on at all (see extendLanes).
+    this.extendLanes()
   },
 
 
   unmounted() {
     this.ro?.disconnect()
     clearTimeout(this._zoomT)
+    cancelAnimationFrame(this.barRaf)
+  },
+
+
+  watch: {
+    // ...and again if the song grows while the dialog is open
+    songBars() {this.extendLanes()},
   },
 
 
   computed: {
     margins() {return LANE},
     flat()    {return FLAT},
+    minBars() {return MIN_BARS},
+    maxBars() {return MAX_BARS},
 
     // The bag mediaHolder browses and saves: the selected lane's, addressed
     // exactly as its face element addresses it (see uiElement.elPath)
@@ -82,6 +146,10 @@ export default {
     port() {return undefined},         // a class component ignores it
     name() {return this.comp.name || 'Automation'},
     lanes() {return this.comp.data?.lanes ?? 1},
+
+    // Local, so the watcher above has something to watch: a watcher named for a
+    // `$root` property is watching a name this component does not have
+    songBars() {return this.$root.songBars},
     snap()  {return this.comp.data?.snap ?? true},
 
     // How tall a lane is drawn: the live value while zooming, else what the
@@ -92,20 +160,61 @@ export default {
     canGrow()   {return this.laneH < MAX_H},
 
 
-    // What a lane spans, and so what its 0 and 1 are: the song, as the DSP has
-    // it (see audio/Automation.js).  No paging here even for a song with no
-    // end -- a lane's shape is fixed to its span, so the view has to be too.
-    span() {return this.$root.songLength || NO_END},
-
-
-    view() {
+    // The timeline's unit and tempo, without a window on it yet
+    unit() {
       return {
         timed: this.$root.timedLength,
         bpm:   this.$root.bpm || 120,
         beats: barBeats(this.$root.timeSig),
-        start: 0,
-        end:   this.span,
       }
+    },
+
+
+    per()     {return unitsPerBar(this.unit)},
+    minSpan() {return MIN_BEATS * unitsPerBeat(this.unit)},
+
+
+    // How long each lane's curve is, in bars.  The curve itself says, and only a
+    // lane with nothing drawn on it yet has no say -- that one gets the song's
+    // length, which is what it will be given the moment it is drawn on (see
+    // onChange).
+    laneBars() {
+      const song = this.songBars
+      return Array.from({length: this.lanes}, (_, i) => {
+        const bars = this.comp.data?.curves?.[i]?.bars
+        return 0 < bars ? bars : song
+      })
+    },
+
+
+    // The selected lane's, which is the one the toolbar edits
+    selBars() {return this.laneBars[this.sel] ?? this.songBars},
+
+
+    // ...and the same lengths in the timeline's unit, which is what a lane is
+    // placed and read against
+    spans() {return this.laneBars.map(b => b * this.per)},
+
+
+    // The whole timeline: the song, or the longest lane where one runs past its
+    // end.  Shortening the song hides nothing -- the lane is still as long as it
+    // was drawn, and this is still long enough to show all of it.
+    total() {
+      return Math.max(this.$root.songLength || this.songBars * this.per,
+        ...this.spans, this.per)
+    },
+
+
+    // The slice on show.  Clamped here rather than where it is set, so a song
+    // that grows or shrinks under an open dialog cannot leave the window outside
+    // the timeline.
+    view() {
+      const total = this.total
+      const span  = Math.min(this.win ? this.win.end - this.win.start : total,
+        total)
+      const start = clamp(this.win?.start ?? 0, 0, total - span)
+
+      return {...this.unit, start, end: start + span}
     },
 
 
@@ -115,49 +224,87 @@ export default {
     },
 
 
-    // The same region and cursor as fractions of the span, which is what a lane
-    // is drawn in
-    laneLoop() {
-      return {on: this.loop.on, start: this.loop.start / this.span,
-        end: this.loop.end / this.span}
+    // Everything the shared axis carries, in each lane's own t: the slice of the
+    // lane on show, the region, the cursor and the play head.  A value outside
+    // 0..1 is the axis reaching past that lane, and is clipped where it is drawn
+    // -- a head past the end of a short lane has genuinely left it.
+    axes() {
+      const v = this.view
+      return this.spans.map(s => ({start: v.start / s, end: v.end / s}))
     },
 
 
-    hoverT() {
-      return this.hoverPos == null ? null : this.hoverPos / this.span
+    laneLoops() {
+      const {on, start, end} = this.loop
+      return this.spans.map(s => ({on, start: start / s, end: end / s}))
     },
 
 
-    playheads() {
-      return [{value: clamp(this.$root.pos / this.span, 0, 1), vo: 0, live: true}]
+    hoverTs() {
+      const at = this.hoverPos
+      return this.spans.map(s => at == null ? null : at / s)
     },
+
+
+    // No `playheads` computed here on purpose.  It used to build a fresh array
+    // holding a fresh object PER LANE, and it depends on the transport position,
+    // which arrives ~47 times a second while playing (POS_BLOCKS in
+    // AudioProcessor) -- so every lane read as changed and repainted, and any
+    // other re-render of this dialog did the same thing for free.  A lane takes
+    // the number instead (see posT).
 
 
     // Bar lines down every lane, so a point can be put on a bar by eye.  Beat
-    // lines too while they are far enough apart to read as lines.
+    // lines too while they are far enough apart to read as lines.  Only across
+    // the window: the rest of a lane is not on screen to draw on.
     gridLines() {
-      const v    = this.view
-      const span = this.span
-      const per  = unitsPerBar(v)
-      const beat = unitsPerBeat(v)
+      const v     = this.view
+      const per   = this.per
+      const beat  = unitsPerBeat(v)
+      const first = Math.floor(v.start / per)
+      const last  = Math.ceil(v.end / per)
       const {step, bars, beats} = ticks(v, this.width)
-      const out  = []
 
-      for (let b = 0; b * per <= span; b++) {
-        const major = !(b % step)
-        if (major || bars) out.push({t: b * per / span, major})
-        if (!beats) continue
+      // Zoomed out far enough that only every `step`th bar is drawn, the ones
+      // between are not walked at all: a window can be thousands of bars wide,
+      // and every lane builds its own set of these on every pan.
+      const from = bars ? first : first - ((first % step) + step) % step
+      const by   = bars ? 1 : step
 
-        for (let i = 1; i < v.beats; i++)
-          out.push({t: (b * v.beats + i) * beat / span})
-      }
+      return this.bySpan(s => {
+        const out = []
 
-      return out
+        for (let b = from; b <= last; b += by) {
+          const major = !(b % step)
+          if (major || bars) out.push({t: b * per / s, major})
+          if (!beats) continue
+
+          for (let i = 1; i < v.beats; i++)
+            out.push({t: (b * v.beats + i) * beat / s})
+        }
+
+        return out
+      })
     },
 
 
     // Bars, since that is what the ruler shows and what a lane is read against
-    snapTo() {return t => snapPos(this.view, t * this.span) / this.span},
+    snaps() {
+      const v = this.view
+      return this.bySpan(s => t => snapPos(v, t * s) / s)
+    },
+
+
+    // The scroll bar's thumb: where the window is on the whole timeline, and how
+    // much of it is on show.  Kept grabbable at a deep zoom, where its true
+    // width would be a fraction of a pixel.
+    thumb() {
+      const v = this.view
+      const w = Math.max(spanOf(v) / this.total * 100, 2)
+
+      return {left: `${Math.min(v.start / this.total * 100, 100 - w)}%`,
+        width: `${w}%`}
+    },
 
 
     // The cursor, or the play head when there is none
@@ -176,6 +323,25 @@ export default {
     label(i)  {return this.comp.data?.labels?.[i] ?? ''},
 
 
+    // One value per lane, built once per distinct LENGTH.  A stack is usually
+    // all the same length, so the lanes share the work -- and the identity with
+    // it, which is what stops each of them being handed something new to look
+    // at when nothing of its own moved.
+    bySpan(build) {
+      const memo = new Map
+      return this.spans.map(s => {
+        if (!memo.has(s)) memo.set(s, build(s))
+        return memo.get(s)
+      })
+    },
+
+
+    // Where the transport is in lane `i`, as a bare number.  A method, not a
+    // computed array: the value is what the lane is given, so an unchanged
+    // position is an unchanged prop and the lane is left alone.
+    posT(i) {return this.$root.pos / this.spans[i]},
+
+
     // A lane's bag, detached from Vue's proxies so it can go to the worker.
     // Undefined for a lane that has never been drawn on -- which is why edits
     // replace the whole bag: a patch op cannot create one on the way past (see
@@ -192,19 +358,89 @@ export default {
     },
 
 
+    // A loaded curve names its lane.  A stack of lanes is unreadable without
+    // names, and the file's own is the only name a curve has -- the contents
+    // hold none (see mediaSave.SAVABLE.Curve).  Loading several names each lane
+    // it fills, since they land on lanes the drop never mentioned.
+    //
+    // It overwrites a name already there: the lane now holds a different curve,
+    // so a name describing the old one would be worse than none.
+    mediaAlso(ui, uri, patch, inverse) {
+      if (!uri) return
+
+      const i    = ui.index ?? 0
+      const name = stemName(parse(uri).path)
+      const prev = this.comp.data?.labels?.[i]
+      if (!name || name === prev) return
+
+      patch.push(['set', ['data', 'labels', i], name])
+      inverse.push(['set', ['data', 'labels', i], prev])
+    },
+
+
+    // Blank and unset are the same lane name, so clearing an empty one is not
+    // an edit -- Input hands back undefined for a field emptied, and `labels`
+    // holds '' for one never filled in
     setLabel(i, text) {
       const prev = this.label(i)
-      if (prev === text) return
+      if (prev === (text ?? '')) return
       this.edit([['set', ['data', 'labels', i], text]],
         [['set', ['data', 'labels', i], prev]], 'name lane')
     },
 
 
     // Committed edit: the lane's whole bag (see bag)
+    laneSet(i, next, prev, desc) {
+      this.edit([['set', ['data', 'curves', i], next]],
+        [['set', ['data', 'curves', i], prev]], desc)
+    },
+
+
+    // Drawing on a lane is what pins its length: from here the curve carries it
+    // and the song's own length never touches it again
     onChange(i, pts) {
       const prev = this.bag(i)
-      this.edit([['set', ['data', 'curves', i], {...prev, points: pts}]],
-        [['set', ['data', 'curves', i], prev]], 'edit lane')
+      this.laneSet(i, {...prev, points: pts, bars: prev?.bars || this.laneBars[i]},
+        prev, 'edit lane')
+    },
+
+
+    // Grow every lane shorter than the song, so the whole timeline can be drawn
+    // on.  The compensation that keeps the shape where it is in time -- and the
+    // reason this cannot change the sound -- is in transport.extendLane.
+    //
+    // Done here rather than from the song-length change itself, for two
+    // reasons: the lanes only have to be long enough by the time someone looks
+    // at them, and an Automation nested inside a CLOSED compound cannot be
+    // reached by an `edit` from the top level at all
+    // (ComponentGraph._resolveComp is a flat lookup, not a path walk).
+    extendLanes() {
+      const song  = Math.min(this.songBars, MAX_BARS)
+      const patch = [], inverse = []
+
+      for (let i = 0; i < this.lanes; i++) {
+        const prev = this.bag(i)
+        const next = extendLane(prev, song)
+        if (!next) continue
+
+        patch.push(['set', ['data', 'curves', i], next])
+        inverse.push(['set', ['data', 'curves', i], prev])
+      }
+
+      // One undo step for the lot, and none at all when nothing was short
+      if (patch.length)
+        this.edit(patch, inverse, `extend lane${patch.length > 1 ? 's' : ''}`)
+    },
+
+
+    // How long the selected lane's curve is.  Nothing is rescaled: saying a
+    // curve is eight bars long says the shape happens over eight bars, so the
+    // points stay where they are and the time under them changes.
+    setBars(text) {
+      const bars = clamp(+text || 0, MIN_BARS, MAX_BARS)
+      const prev = this.bag(this.sel)
+      if (bars == prev?.bars) return
+      this.laneSet(this.sel, {...prev, bars}, prev, 'lane length')
     },
 
 
@@ -253,22 +489,142 @@ export default {
     zoomIn()  {this.zoom(1)},
 
 
-    // Ctrl/Cmd-wheel zooms; a plain wheel scrolls the stack as it always did
+    // Where a pointer is on the timeline, in the song's own unit.  Measured off
+    // the ruler, since that is the element spanning exactly what a lane does.
+    atX(e) {
+      const r = this.$refs.ruler.getBoundingClientRect()
+      return posOf(this.view, clamp(e.clientX - r.left, 0, r.width), r.width)
+    },
+
+
+    // The window on the timeline.  Only the span is settled here; where it ends
+    // up is the view's business, which is what keeps the two in step when the
+    // song moves under them (see view).
+    setWin(start, end) {
+      const span = clamp(end - start, this.minSpan, this.total)
+      this.win   = {start, end: start + span}
+    },
+
+
+    // Ctrl-wheel zooms the timeline at the pointer and Ctrl-Shift-wheel the lane
+    // height; Shift-wheel pans, and a plain wheel scrolls the stack as it always
+    // did.  The piano roll reads the same way: Ctrl zooms, Shift moves.
     onWheel(e) {
-      if (!e.ctrlKey && !e.metaKey) return
+      const zoom = e.ctrlKey || e.metaKey
+      if (!zoom && !e.shiftKey) return
       e.preventDefault()
-      this.zoom(e.deltaY < 0 ? 1 : -1)
+
+      if (zoom && e.shiftKey) return this.zoom(e.deltaY < 0 ? 1 : -1)
+
+      const v    = this.view
+      const span = spanOf(v)
+      const d    = wheelPx(e)
+
+      if (!zoom) {
+        const by = d / NOTCH * span * PAN
+        return this.setWin(v.start + by, v.end + by)
+      }
+
+      // Held at the pointer: what is under it stays under it, which is what
+      // makes zooming in on something feel like zooming in on it
+      const at   = this.atX(e)
+      const next = clamp(span * Math.exp(d * ZOOM), this.minSpan, this.total)
+      const f    = (at - v.start) / span
+
+      this.setWin(at - f * next, at + (1 - f) * next)
+    },
+
+
+    // The scroll bar under the lanes.  Dragging the thumb moves the window and a
+    // press anywhere else on the track brings it there, which is what a scroll
+    // bar does; the width of the thumb is the zoom, and the wheel is what
+    // changes that.
+    onBar(e) {
+      const at = this.barAt(e)
+      const v  = this.view
+      const on = v.start <= at && at <= v.end
+
+      // Grabbed where it was taken hold of; brought to the middle of the window
+      // where the press was somewhere else on the track
+      // The track neither moves nor resizes during the drag, so its rect is
+      // taken once.  Read per move it was a forced layout right after Vue had
+      // written the thumb's style -- read, write, read, hundreds of times a
+      // second, which is layout thrashing and exactly what a jerky drag is.
+      this.bar = {grab: on ? at - v.start : spanOf(v) / 2,
+        rect: this.$refs.track.getBoundingClientRect()}
+      this.$refs.track.setPointerCapture(e.pointerId)
+      this.barID = e.pointerId
+      // The press itself lands now rather than a frame later
+      this.bar.x = e.clientX
+      this.applyBar()
+    },
+
+
+    // Coalesced to one window move per FRAME.  A pointermove arrives as often
+    // as the mouse polls -- 125 Hz, and ten times that on a gaming one -- and
+    // every one of them used to move the window, which re-renders this dialog
+    // and re-props every lane in it.  The display cannot show more than one of
+    // those a frame, so the rest was work nobody ever saw.
+    onBarMove(e) {
+      if (!this.bar) return
+      this.bar.x = e.clientX
+      if (this.barRaf) return
+
+      this.barRaf = requestAnimationFrame(() => {
+        this.barRaf = null
+        if (this.bar) this.applyBar()
+      })
+    },
+
+
+    applyBar() {
+      const at = this.barPos(this.bar.x) - this.bar.grab
+      this.setWin(at, at + spanOf(this.view))
+    },
+
+
+    onBarUp() {
+      if (this.barID != null)
+        this.$refs.track.releasePointerCapture?.(this.barID)
+      cancelAnimationFrame(this.barRaf)
+      this.barRaf = null
+      this.barID  = null
+      this.bar    = null
+    },
+
+
+    // Where a client x sits on the whole timeline.  Off the rect the drag took
+    // at the start where there is one, so a move costs no layout.
+    barPos(x) {
+      const r = this.bar?.rect ?? this.$refs.track.getBoundingClientRect()
+      return clamp(x - r.left, 0, r.width) / r.width * this.total
+    },
+
+
+    barAt(e) {return this.barPos(e.clientX)},
+
+
+    // Both axes to the viewport: the whole timeline, and every lane at once
+    fit() {
+      this.win = null
+      this.setData('laneH',
+        clampH((this.$refs.grid.clientHeight - RULER) / this.lanes - GAP),
+        'fit lanes')
     },
 
 
     resetLane() {this.onChange(this.sel, FLAT.map(p => ({...p})))},
 
 
-    // What a library curve replaces on the selected lane (see mediaHolder)
+    // What a library curve replaces on the selected lane (see mediaHolder).  A
+    // file that says how long it is keeps its own length; one that does not was
+    // drawn over a whole song, so the song here is the length its points cover.
     async mediaData(uri) {
       try {
-        const {points} = await registry.json(uri)
-        return points?.length ? {points} : null
+        const {points, bars} = await registry.json(uri)
+        if (!points?.length) return null
+
+        return {points, bars: 0 < bars ? bars : this.songBars}
 
       } catch (e) {
         this.$root.message(`Could not load curve: ${e.message}`)
@@ -296,11 +652,17 @@ Dialog.automation-dialog(ref="dialog")
     button(:class="{on: snap}", @click="setSnap(!snap)",
       title="Snap to bars") snap
     button(@click="resetLane", :title="`Clear lane ${sel + 1}`") Reset lane
+    label.auto-bars(:title="`How many bars lane ${sel + 1} is drawn over`")
+      | bars
+      input(type="number", step="any", :min="minBars", :max="maxBars",
+        :value="+selBars.toFixed(3)", @change="setBars($event.target.value)")
+    button.zoom(@click="fit", title="Fit every lane to the window")
+      .fa.fa-expand
     button.zoom(@click="zoomOut", :disabled="!canShrink",
-      title="Shorter lanes (Ctrl-wheel)")
+      title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus
     button.zoom(@click="zoomIn", :disabled="!canGrow",
-      title="Taller lanes (Ctrl-wheel)")
+      title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
     .auto-sep
     .auto-readout {{readout}}
@@ -308,24 +670,36 @@ Dialog.automation-dialog(ref="dialog")
   .auto-grid(ref="grid", @wheel="onWheel",
     :style="{gridAutoRows: laneH + 'px', rowGap: gap + 'px'}")
     .auto-corner
-    .auto-ruler
+    .auto-ruler(ref="ruler")
       TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hoverPos",
-        @seek="$root.seek($event)", @hover="hoverPos = $event",
-        @loop="onLoop", @commit="onCommit")
+        @seek="$root.seek($event)", @play="$root.playFrom($event)",
+        @hover="hoverPos = $event", @loop="onLoop", @commit="onCommit")
 
     template(v-for="i in lanes", :key="i")
+      //- The shared Input, not a bare one: it keeps what is typed in its own
+      //- state and commits on blur as well as on Enter.  A bare input lost the
+      //- entry -- clicking away sets `sel` on the way past, and the re-render
+      //- that follows put the old value back before `change` could fire.
       .auto-label(:class="{on: sel == i - 1}", @pointerdown="sel = i - 1")
-        input(:value="label(i - 1)", :placeholder="`${i}`",
-          @change="setLabel(i - 1, $event.target.value)")
+        Input(:modelValue="label(i - 1)", :placeholder="`${i}`",
+          @change="setLabel(i - 1, $event)")
       .auto-lane(@pointerdown="sel = i - 1")
         CurveEditor(:points="points(i - 1)", :bare="true", :margins="margins",
-          :handles="0.5",
-          :gridLines="gridLines", :snapTo="snapTo", :snap="snap",
-          :loop="laneLoop", :hoverT="hoverT", :playheads="playheads",
-          :defaultPoints="flat",
-          @hover="hoverPos = $event == null ? null : $event * span",
+          :handles="0.5", :axis="axes[i - 1]",
+          :gridLines="gridLines[i - 1]", :snapTo="snaps[i - 1]", :snap="snap",
+          :loop="laneLoops[i - 1]", :hoverT="hoverTs[i - 1]",
+          :pos="posT(i - 1)", :defaultPoints="flat",
+          @hover="hoverPos = $event == null ? null : $event * spans[i - 1]",
           @preview="onPreview(i - 1, $event)",
           @change="onChange(i - 1, $event)")
+
+  //- Under the stack rather than in it, so it stays put while the lanes scroll
+  .auto-scroll(ref="scroll", @wheel="onWheel")
+    .auto-track(ref="track", :style="{marginLeft: left + 'px', width: width + 'px'}",
+      title="Drag to scroll; Ctrl-wheel to zoom",
+      @pointerdown="onBar", @pointermove="onBarMove", @pointerup="onBarUp",
+      @pointercancel="onBarUp", @lostpointercapture="onBarUp")
+      .auto-thumb(:style="thumb")
 
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
@@ -370,6 +744,24 @@ Dialog.automation-dialog(ref="dialog")
         color #000
         border-color #00ccff
 
+    // A lane's length, in bars.  Next to Reset lane, since both are the
+    // selected lane's rather than the stack's.
+    .auto-bars
+      display flex
+      align-items center
+      gap 4px
+      color #aaa
+      font-size 12px
+
+      input
+        width 5em
+        background #2e2e2e
+        color #ccc
+        border 1px solid #444
+        border-radius 3px
+        padding 2px 4px
+        font-size 12px
+
     .auto-sep
       flex 1
 
@@ -390,8 +782,39 @@ Dialog.automation-dialog(ref="dialog")
     overflow-y auto
     background #000                 // what the gap between lanes shows
 
+  // The horizontal scroll bar, lined up with the lanes above it
+  .auto-scroll
+    flex none
+    padding 3px 0
+    background #111
+    border-top 1px solid #333
+
+    .auto-track
+      position relative
+      height 10px
+      background #0a0a0a
+      border-radius 5px
+      cursor pointer
+
+    .auto-thumb
+      position absolute
+      top 1px
+      bottom 1px
+      background #3d3d3d
+      border-radius 4px
+
+      &:hover
+        background #4d4d4d
+
+  // The shared ruler stays put while the lanes scroll under it: a stack taller
+  // than the dialog is exactly when the timeline is most needed, and it was the
+  // first thing to go off the top.  Opaque, since the lanes pass beneath it.
   .auto-corner, .auto-ruler
     height 30px
+    position sticky
+    top 0
+    z-index 2
+    background #141414
 
   .auto-ruler
     border-bottom 1px solid #333
@@ -411,11 +834,16 @@ Dialog.automation-dialog(ref="dialog")
     &.on
       background #1d2530
 
-    input
+    // `input.input` rather than `input`: Input.vue's own rules are scoped, so a
+    // bare selector here loses the specificity contest to them and the label
+    // comes out right-aligned and teal.
+    input.input
       width 100%
+      padding 2px 0
       background transparent
       border 0
       color #ccc
+      text-align left
       font-size 11px
       outline none
 

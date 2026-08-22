@@ -61,7 +61,8 @@ export default class Console extends MixPan(STRIPS) {
     for (let i = 0; i < STRIPS; i++) {
       ins[`audio${i}`]  = {type: 'audio'}
       ins[`gain${i}`]   = {...GAIN}
-      ins[`pan${i}`]    = {type: 'signal', min: -1,  max: 1,  default: 0}
+      ins[`pan${i}`]    =
+        {type: 'signal', min: -1, max: 1, default: 0, format: 'percent'}
       ins[`enable${i}`] = {type: 'scalar', default: 1}
       ins[`solo${i}`]   = {type: 'scalar', default: 0}
 
@@ -81,11 +82,11 @@ export default class Console extends MixPan(STRIPS) {
 
       }, {
         // Over its meter, so the fader reads against what it is riding
-        ui: 'fader', input: `gain${i}`, grow: i, format: 'db', marker: 0,
+        ui: 'fader', input: `gain${i}`, grow: i, marker: 0,
         l: i + 0.15, t: TOP, w: 0.7, h: FADER,
 
       }, {
-        ui: 'knob', input: `pan${i}`, grow: i, format: 'percent',
+        ui: 'knob', input: `pan${i}`, grow: i,
         l: i + 0.1, t: TOP + FADER + 0.05, w: 0.8, h: PAN,
 
       }, {
@@ -114,7 +115,7 @@ export default class Console extends MixPan(STRIPS) {
       r: 0.15, t: TOP, w: 0.7, h: FADER,
 
     }, {
-      ui: 'fader', input: 'gain', format: 'db', marker: 0,
+      ui: 'fader', input: 'gain', marker: 0,
       r: 0.15, t: TOP, w: 0.7, h: FADER,
 
     }, {

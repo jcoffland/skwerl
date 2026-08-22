@@ -5,6 +5,14 @@
 // so the trace is stable and its time base follows the rate, whatever the
 // tempo or division.  Unwired, it free-runs over `time` seconds instead.
 //
+// `phase` is the third and best clock, and the one that shows a WAVEFORM.  Wire
+// an oscillator's phase bus and the sweep IS the phase: one cycle fills the
+// window exactly, at any frequency, with no period to measure and no level to
+// trigger on.  That makes seeing a single cycle -- what the harmonics of a sub
+// actually add up to, whether their phases are lined up -- a matter of wiring
+// rather than of chasing a trigger.  A phase bus is per voice, so every note
+// draws its own cycle in its own frame; a level trigger can never do that.
+//
 // The window is swept in place, not scrolled: columns left of the cursor were
 // written this sweep, those right of it during the previous one, which is what
 // lets the UI dim the older half and mark the current value at the cursor.
@@ -46,6 +54,11 @@ export default class SignalScope {
     this.cols   = new Int32Array(_BLOCK_)   // column each sample lands in
     this.defPer = 0.5 * ctx.rate            // until a clock has been measured
     this.wasOn  = new Uint8Array(voices)    // to catch a voice starting
+
+    // The phase sweep runs per voice, since a phase bus does
+    this.pphase = new Float32Array(voices)
+    this.pcycle = new Int32Array(voices)
+
     this.reset()
   }
 
@@ -62,6 +75,10 @@ export default class SignalScope {
       inputs: {
         signal: {type: 'signal'},
         gate:   {type: 'signal'},
+        // Takes an oscillator's phase bus.  Declared `signal`, so an audio
+        // phase bus arrives as its left channel -- the two differ only by
+        // PhaseGen's stereo offset, and indexing by one of them is the point.
+        phase:  {type: 'signal'},
 
         cycles: {
           type:    'scalar',
@@ -70,7 +87,7 @@ export default class SignalScope {
           max:     32,
           step:    1,
           default: 8,
-          help:    'Window length, in clock cycles',
+          help:    'Window length, in clock or phase cycles',
         },
 
         time: {
@@ -110,8 +127,7 @@ export default class SignalScope {
       ui: [
         {state: 'trace',  ui: 'scope',  l: 0,   r: 0,    t: 0,   b: 0.62},
         {input: 'cycles', ui: 'knob',   l: 0,   b: 0.03, w: 0.6, h: 0.55},
-        {input: 'time',   ui: 'knob',   l: 0.6, b: 0.03, w: 0.6, h: 0.55,
-          format: 'duration'},
+        {input: 'time',   ui: 'knob',   l: 0.6, b: 0.03, w: 0.6, h: 0.55},
         {input: 'scale',  ui: 'knob',   l: 1.2, b: 0.03, w: 0.6, h: 0.55},
         {input: 'show',   ui: 'select', r: 0.04, b: 0.03, w: 1.0, h: 0.55},
       ]
@@ -125,6 +141,8 @@ export default class SignalScope {
   reset() {
     for (const ring of this.rings) ring.fill(NaN)
     this.wasOn.fill(0)
+    this.pphase.fill(0)
+    this.pcycle.fill(0)
     this.period   = this.defPer
     this.since    = 0     // samples since the cycle began
     this.cycle    = 0     // which cycle of the window is being written
@@ -178,19 +196,11 @@ export default class SignalScope {
   }
 
 
-  process(inputs, outputs, ctx) {
-    const clock = this._clockVoice(ctx)
-    if (clock < 0) return
-
-    // An unwired clock free-runs the sweep over `time` as a single cycle
-    const synced = !!inputs.gate.connected
-    const nCyc   = synced ? Math.max(1, Math.round(inputs.cycles[clock])) : 1
-    const cols   = this.cols
-    const scale  = POINTS / nCyc
-    const gate   = inputs.gate[clock]
-
-    this.show    = inputs.show ?? 'all'
-    this.nCycles = nCyc
+  // The clocked sweep: one window for every voice, measured from the gate of
+  // the one driving it, or free-running over `time` when nothing is wired.
+  _clockCols(inputs, ctx, clock, synced, nCyc, scale) {
+    const cols = this.cols
+    const gate = inputs.gate[clock]
 
     let per   = synced ? this.period : inputs.time[clock] * ctx.rate
     let since = this.since
@@ -227,7 +237,57 @@ export default class SignalScope {
     this.since    = since
     this.cycle    = cyc
     this.lastGate = lt
-    this.cursor   = cols[_BLOCK_ - 1]
+  }
+
+
+  // The phase sweep, for one voice: the column IS the phase, so there is no
+  // period to measure and nothing to trigger on, and the window holds exactly
+  // `nCyc` cycles however fast the oscillator runs.  A wrap counts a cycle --
+  // half a turn backwards, so jitter does not, the same test every reader of a
+  // phase bus uses (see Wavetable.increments).
+  _phaseCols(ph, vo, nCyc, scale) {
+    const cols = this.cols
+    let last   = this.pphase[vo]
+    let cyc    = this.pcycle[vo]
+
+    if (nCyc <= cyc) cyc = 0
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      const p = ph[s] - Math.floor(ph[s])
+      if (p - last < -0.5 && nCyc <= ++cyc) cyc = 0
+      last = p
+
+      let col = (cyc + p) * scale | 0
+      if (POINTS <= col) col = POINTS - 1
+      cols[s] = col
+    }
+
+    this.pphase[vo] = last
+    this.pcycle[vo] = cyc
+  }
+
+
+  process(inputs, outputs, ctx) {
+    const clock = this._clockVoice(ctx)
+    if (clock < 0) return
+
+    // Which clock the sweep runs on.  A phase bus wins: it is the only one that
+    // says where in a cycle every sample is, rather than only where one began.
+    const swept  = !!inputs.phase.connected
+    const synced = !swept && !!inputs.gate.connected
+    // An unwired clock free-runs the sweep over `time` as a single cycle
+    const nCyc   = swept || synced
+      ? Math.max(1, Math.round(inputs.cycles[clock])) : 1
+    const cols   = this.cols
+    const scale  = POINTS / nCyc
+
+    this.show    = inputs.show ?? 'all'
+    this.nCycles = nCyc
+
+    if (!swept) {
+      this._clockCols(inputs, ctx, clock, synced, nCyc, scale)
+      this.cursor = cols[_BLOCK_ - 1]
+    }
 
     // The rings hold what is DRAWN, so the display gain goes in here: the plot
     // clamps to +/-1 and nothing downstream knows about `scale`.  The value it
@@ -242,10 +302,19 @@ export default class SignalScope {
 
       // A voice that has just started has no past.  Whatever its ring holds is
       // a previous note's window, and drawing it as this one's history is the
-      // one thing worse than drawing nothing.
+      // one thing worse than drawing nothing.  Its sweep starts over with it --
+      // a stale cycle count would put the note's first window a cycle along.
       if (!this.wasOn[vo]) {
         ring.fill(NaN)
         this.wasOn[vo] = 1
+        this.pphase[vo] = 0
+        this.pcycle[vo] = 0
+      }
+
+      // Every voice sweeps its own phase, so the columns are this voice's
+      if (swept) {
+        this._phaseCols(inputs.phase[vo], vo, nCyc, scale)
+        if (vo == clock) this.cursor = cols[_BLOCK_ - 1]
       }
 
       const sig = inputs.signal[vo]

@@ -124,22 +124,33 @@ export default {
       const vals = this.vals.slice()
       for (let i = 0; i < this.cols; i++) vals[i] ??= this.fill
 
-      this.drag = {vals, erase: e.button == 2}
-      this.paintAt(this.px(e), this.py(e))
+      this.drag = {vals, erase: e.button == 2, start: this.colAt(this.px(e))}
+      this.paintAt(this.px(e), this.py(e), e.shiftKey)
     },
 
 
     onPointerMove(e) {
-      if (this.drag) this.paintAt(this.px(e), this.py(e))
+      if (this.drag) this.paintAt(this.px(e), this.py(e), e.shiftKey)
     },
 
 
-    // Set the column under the pointer.  Columns skipped by a fast drag are
-    // ramped from the last value, so a diagonal gesture draws a slope.
-    paintAt(x, y) {
+    // Set a column's value from the pointer.
+    //
+    // A drag stays on the column it STARTED on: setting one step's velocity is
+    // a vertical gesture, and a hand that strays sideways doing it should not
+    // rewrite the steps either side.  Holding Shift takes the lock off, which
+    // is what draws a run or a slope across several columns -- so the sweep is
+    // still there, but only when it is asked for.
+    //
+    // Shift is read per move rather than sampled at the press, so it can be
+    // taken hold of part way through a drag.  The ramp then runs from where the
+    // drag began, since nothing outside that column has been touched yet.
+    paintAt(x, y, shift) {
       const d   = this.drag
-      const col = this.colAt(x)
+      const col = shift ? this.colAt(x) : d.start
       const val = d.erase ? this.fill : this.valAt(y)
+      // Columns skipped by a fast drag are ramped from the last value, so a
+      // diagonal gesture draws a slope rather than a row of gaps
       const n   = d.last == undefined ? 0 : Math.abs(col - d.last)
 
       if (!n) d.vals[col] = val

@@ -24,6 +24,7 @@ export default class Filter {
           max:     20000,
           scale:   'log',
           default: 1000,
+          format:  'freq',
         },
         res:  {
           type:    'signal',
@@ -44,6 +45,7 @@ export default class Filter {
           min:     -24,
           max:     24,
           default: 0,
+          format:  'db',
         },
         type: {
           type:    'enum',
@@ -62,7 +64,6 @@ export default class Filter {
         {
           input:  'freq',
           ui:     'knob',
-          format: 'freq',
           l: 0, t: 0.1, w: 1.5, h: 1.5
         },
         {
@@ -78,7 +79,6 @@ export default class Filter {
         {
           input:  'gain',
           ui:     'knob',
-          format: 'db',
           r: 0, b: 0, w: 0.75, h: 0.75
         },
         {

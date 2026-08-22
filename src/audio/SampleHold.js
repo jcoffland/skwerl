@@ -41,7 +41,7 @@ export default class SampleHold {
         },
       },
       outputs: {signal: {type: 'signal'}},
-      ui: [{input: 'smooth', ui: 'knob', format: 'percent'}],
+      ui: [{input: 'smooth', ui: 'knob'}],
     }
   }
 

@@ -36,6 +36,7 @@ import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
   from './engine/MusicalTime.js'
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
+import {barBeats, fixLaneBars, LANE_BARS} from './engine/transport.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
 
@@ -54,6 +55,18 @@ const serializeJSON = (data, indent) => {
       return value.ref ? refConfig(value) : faceStrip(value)
     return value
   }, indent)
+}
+
+
+// Every library reference in a config that could not be resolved, named (see
+// expandRefs).  Nested, since a compound may hold linked compounds.
+const missingRefs = config => {
+  const out = config._missing ? [`${config.ref.lib}/${config.ref.name}`] : []
+
+  for (const inner of Object.values(config.data?.graph?.components || {}))
+    out.push(...missingRefs(inner))
+
+  return out
 }
 
 
@@ -137,10 +150,10 @@ export default {
 
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
-      libList:        [],   // [{name, readOnly}] of the loaded libraries
+      libList:        [],   // [{name, builtin}] of the loaded libraries
       graph:          {components: {}, connections: []},
       libGraph:       {components: {}, connections: []},   // library-edit scratch
-      libEdit:        null, // {lib, name, readOnly, dirty} while editing a library
+      libEdit:        null, // {lib, name, dirty} while editing a library entry
       compoundStack:  [],   // open compound editors: [{id, name}], deepest last
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
@@ -169,7 +182,27 @@ export default {
     timedLength() {return this.lengthUnit == 'time'},
     songLength() {
       if (this.timedLength) return this.length
-      return this.length * (parseInt(this.timeSig) || 4)
+      return this.length * barBeats(this.timeSig)
+    },
+
+
+    // The song's length in bars, whatever unit its end was set in -- what a
+    // curve that has to have a length of its own is given (see fixLaneBars).  A
+    // song set in time needs the tempo running now to say how many bars that
+    // is, the same estimate a bar count carries everywhere else; one with no end
+    // has no length to hand out at all.
+    songBars() {
+      if (!this.length) return LANE_BARS
+      return this.timedLength
+        ? this.length * this.bpm / (60 * barBeats(this.timeSig)) : this.length
+    },
+
+
+    // Where the transport is, in bars: what a curve holding a length of its own
+    // is read against (see ui/Curve.vue)
+    posBars() {
+      const beats = this.timedLength ? this.pos * this.bpm / 60 : this.pos
+      return beats / barBeats(this.timeSig)
     },
 
     // Running at all: paused still holds a built graph, so the tempo and the
@@ -187,6 +220,12 @@ export default {
       return [...(this.engine?.components || []),
         ...this.libComps.filter(c => shipped.has(c.ref.lib))]
     },
+
+
+    // Where a component may be published: a shipped library is re-fetched on
+    // every load, so writing to one would be undone at reload (see
+    // Libraries.store)
+    writableLibs() {return this.libList.filter(l => !l.builtin)},
 
 
     // Root of what the main pane shows: the project, or the scratch graph
@@ -223,10 +262,13 @@ export default {
     playing(on) {if (!on) this.clearCPU()},
 
     // A length in bars is sent in beats, so how many beats a bar holds is part
-    // of it.  One in time does not care.
+    // of it.  One in time does not care -- but the meter still goes down, since
+    // it is what a length in bars is worth to a component holding one of its
+    // own (see audio/Automation.js).
     timeSig() {
       if (this.length && !this.timedLength)
         this.setSong(this.length, this.lengthUnit, this.loop)
+      else this.sendSong()
     },
   },
 
@@ -364,6 +406,10 @@ export default {
     },
 
 
+    // Only a library that can be written to is offered: linking replaces the
+    // component with a reference to the slot, so publishing somewhere that does
+    // not survive a reload would take its internals out of the project and
+    // leave nothing to resolve.
     async saveToLibrary(id) {
       const config = deepRaw(this.activeGraph.components[id])
       if (config?.type != 'compound') return
@@ -371,11 +417,13 @@ export default {
         return this.message('Missing library component')
 
       const slot = await this.$refs.saveLibDialog.open(
-        config.from ?? config.ref, config.name, this.libList)
+        config.from ?? config.ref, config.name, this.writableLibs)
       if (!slot) return
 
       if (slot.create) libraries.create(slot.lib)
-      libraries.publish(slot.lib, slot.name, config)
+      if (!await libraries.publish(slot.lib, slot.name, config))
+        return this.message(`Could not save to ${slot.lib}`)
+
       this.refreshLibs()
 
       for (const [cmd, data] of linkCommands(this.activeGraph, id, slot))
@@ -383,14 +431,7 @@ export default {
 
       // Other references to the slot pick the new version up right away
       const also = this.compoundStack.length ? '' : this.relinkRefs(slot, id)
-      this.message(`Saved to ${slot.lib}${also}${this.builtinNote(slot.lib)}`)
-    },
-
-
-    // A shipped library isn't persisted -- reloading brings the file back
-    builtinNote(lib) {
-      return this.libList.find(l => l.name == lib)?.builtin
-        ? ' — built-in, until reload' : ''
+      this.message(`Saved to ${slot.lib}${also}`)
     },
 
 
@@ -398,6 +439,8 @@ export default {
     // root, so the project is untouched until it is explicitly saved.
     editLibComponent(comp) {
       if (this.libEdit) return this.message('Already editing a library component')
+      if (!libraries.writable(comp.ref.lib))
+        return this.message(`${comp.ref.lib} is built-in and cannot be changed`)
 
       const config = deepRaw(comp)
       delete config.ref
@@ -410,25 +453,51 @@ export default {
     },
 
 
-    saveLibEdit() {
+    // False if the entry did not reach storage: the editor stays open on the
+    // work rather than closing over a save that did not happen.
+    async saveLibEdit() {
       const {lib, name} = this.libEdit
 
-      libraries.publish(lib, name, this.libGraph.components[LIB_ID])
+      if (!await libraries.publish(lib, name, this.libGraph.components[LIB_ID])) {
+        this.message(`Could not save to ${lib}`)
+        return false
+      }
+
       this.refreshLibs()
       this.closeLibEdit()
-      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}` +
-        this.builtinNote(lib))
+      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}`)
+      return true
     },
 
 
     // Push a library change into the project at once, so every reference to the
-    // slot shows the new face.  Returns a message suffix.
-    relinkRefs(ref, except) {
+    // slot shows the new face.  Returns how many instances moved.
+    relinkSlot(ref, except) {
       const cmds = relinkCommands(this.graph, ref, except)
       for (const [cmd, data] of cmds) this.command(cmd, data)
 
-      const n = cmds.filter(c => c[0] == 'add-comp').length
+      return cmds.filter(c => c[0] == 'add-comp').length
+    },
+
+
+    // ...as a message suffix
+    relinkRefs(ref, except) {
+      const n = this.relinkSlot(ref, except)
       return n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''
+    },
+
+
+    // A library arriving (or replacing a loaded one) reaches every instance of
+    // every slot in it -- a reference that could not resolve until now
+    // included, so a dangling link comes back without a reload (see
+    // expandRefs).  Top level only, as a slot relink is.
+    relinkLibrary(lib) {
+      let n = 0
+
+      for (const name of Object.keys(libraries.libs[lib]?.components || {}))
+        n += this.relinkSlot({lib, name})
+
+      return n
     },
 
 
@@ -456,8 +525,8 @@ export default {
           {name: 'cancel', label: 'Cancel'}],
       })
 
-      if (choice == 'save') this.saveLibEdit()
-      else if (choice == 'discard') this.closeLibEdit()
+      if (choice == 'save') return await this.saveLibEdit()
+      if (choice == 'discard') this.closeLibEdit()
       else return false
 
       return true
@@ -969,6 +1038,16 @@ export default {
     },
 
 
+    // Start playing from `pos`, or move there and carry on if already playing.
+    // A seek reaches the engine whenever the transport is not stopped (see
+    // seek/active), so the paused case moves too rather than resuming where it
+    // was left.
+    playFrom(pos) {
+      this.seek(pos)
+      if (!this.playing) this.playPause()
+    },
+
+
     // Play, or pause without giving up what the graph has built up.  A
     // recording spans the whole play..stop session: a pause holds the take
     // open, so the clip resumes where it stopped with none of the pause in it.
@@ -1150,6 +1229,7 @@ export default {
     // one message, so a length and a region can never be a block out of step.
     sendSong() {
       this.engine?.setSong({length: this.songLength, timed: this.timedLength,
+        barBeats: barBeats(this.timeSig),
         loop: this.loop, loopStart: this.loopStart, loopEnd: this.loopEnd})
     },
 
@@ -1317,6 +1397,13 @@ export default {
       this.setLoop(project.loopStart ?? 0, project.loopEnd ?? 0,
         project.loop ?? false, false)
       this.pos = 0
+
+      // An Automation lane drawn before lanes had a length of their own spanned
+      // the song, so the song it was saved with is the length its points cover.
+      // Only the song set above can say what that was, and only before the
+      // graph goes down -- after this every lane has a length and nothing
+      // touches it again (see engine/transport.js).
+      fixLaneBars(project.components, this.songBars)
       this.command('load', project)
     },
 
@@ -1390,6 +1477,7 @@ export default {
       try {
         await renderSong(this.getProject(), {
           length: this.songLength, timed: this.timedLength,
+          barBeats: barBeats(this.timeSig),
           rate: this.engine.ctx.sampleRate,
           onProgress: f => dialog.set(f),
           stopped:    () => dialog.stopped(),
@@ -1477,7 +1565,16 @@ export default {
 
 
     onKeyDown(e) {
-      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
+      const tag = e.target.tagName
+      if (/^(INPUT|TEXTAREA)$/.test(tag) || e.target.isContentEditable) return
+
+      // Space is the transport, from anywhere -- except a control that answers
+      // space itself.  A focused button or select would otherwise lose its
+      // keyboard, and preventDefault is what stops the page scrolling instead.
+      if (e.key == ' ' && !/^(BUTTON|SELECT|OPTION)$/.test(tag)) {
+        e.preventDefault()
+        return this.playPause()
+      }
 
       if (e.key == 'Escape') {
         // A drag in progress owns Escape -- backing it out beats leaving the
@@ -1513,17 +1610,21 @@ export default {
 
 
     // The single funnel to the engine: library references are expanded here,
-    // so the worker and the rest of the app only ever see full configs.
+    // so the worker and the rest of the app only ever see full configs.  One
+    // that cannot be expanded still goes through -- the component keeps its
+    // place and its reference, and says what it is missing (see expandRefs).
     command(cmd, data) {
       data = deepRaw(data)
-      let ok = true
+      const configs = cmd == 'add-comp' ? [data.config]
+        : cmd == 'load' ? Object.values(data.components || {}) : []
 
-      if (cmd == 'add-comp') ok = expandRefs(data.config)
-      else if (cmd == 'load')
-        for (const config of Object.values(data.components || {}))
-          if (!expandRefs(config)) ok = false
+      const missing = []
+      for (const config of configs)
+        if (!expandRefs(config)) missing.push(...missingRefs(config))
 
-      if (!ok) this.message('Missing library component')
+      if (missing.length)
+        this.message(`Missing library component${missing.length > 1 ? 's' : ''}` +
+          `: ${[...new Set(missing)].join(', ')}`)
 
       this.engine.sendCommand(cmd, data)
     },
@@ -1593,9 +1694,8 @@ export default {
   MenuBar(@action="action", @msg="message")
   TransportBar
 
-  Breadcrumb(:stack="compoundStack", :uiEdit="uiEdit", :libEdit="libEdit",
-    @jump="jumpCompound", @toggle-ui-edit="toggleUIEdit",
-    @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
+  Breadcrumb(:stack="compoundStack", :libEdit="libEdit",
+    @jump="jumpCompound", @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
 
   ComponentPalette(:components="componentTypes",
     @start-drag="onPaletteStart", @end-drag="onPaletteEnd")
@@ -1605,7 +1705,7 @@ export default {
     @cmd="onGridCommand", @open-compound="openCompound",
     @import="importCompound", @edit-comp="openCompound",
     @save-lib="saveToLibrary", @save-media="saveComponentMedia",
-    @media-drop="onMediaDrop",
+    @media-drop="onMediaDrop", @toggle-ui-edit="toggleUIEdit",
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")

@@ -36,6 +36,7 @@ export default class EnvFollower {
           max:     0.5,
           scale:   'log',
           default: 0.01,
+          format:  'duration',
         },
         release: {
           type:    'signal',
@@ -43,6 +44,7 @@ export default class EnvFollower {
           max:     5,
           scale:   'log',
           default: 0.1,
+          format:  'duration',
         }
       },
 
@@ -55,13 +57,11 @@ export default class EnvFollower {
         {
           input:  'attack',
           ui:     'knob',
-          format: 'duration',
           l: 0, t: 0,
         },
         {
           input:  'release',
           ui:     'knob',
-          format: 'duration',
           l: 1, t: 0,
         }
       ]

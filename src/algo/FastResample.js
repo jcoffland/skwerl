@@ -117,7 +117,12 @@ export default class FastResample {
     const s1 = buf[i1]
     const s2 = buf[i2]
 
-    const a  = (1 - frac) / (1 + frac)
+    // The pair is (a*s2 + s1), so the base delay is buf[i2]'s -- one sample
+    // NEWER than i1 -- and what the allpass has to make up is the distance back
+    // from there, 1 - frac.  The classic (1-f)/(1+f) at f = 1 - frac.  Taking
+    // f = frac instead put the head out by 1 - 2*frac samples, right only at
+    // half a sample, and reversed its direction of travel within every sample.
+    const a  = frac / (2 - frac)
     return a * s2 + s1 - a * last
   }
 

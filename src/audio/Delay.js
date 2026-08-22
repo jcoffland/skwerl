@@ -24,6 +24,7 @@ export default class Delay {
           min:     0,
           max:     8,
           default: 0,
+          format:  'duration',
         },
         delayR: {
           type:    'signal',
@@ -31,6 +32,7 @@ export default class Delay {
           min:     0,
           max:     8,
           default: 0,
+          format:  'duration',
         },
         feedback: {
           type:    'signal',
@@ -54,6 +56,7 @@ export default class Delay {
           min:     200,      // Very dark, muffled
           max:     20000,    // Fully transparent (Nyquist)
           default: 15000,    // Slight "air" reduction
+          format:  'freq',
         },
         mode: {
           type:    'enum',
@@ -75,14 +78,12 @@ export default class Delay {
         {
           input:  'delayL',
           ui:     'knob',
-          format: 'duration',
           label:  'Left Delay',
           l: 0, t: 0.1,
         },
         {
           input:  'delayR',
           ui:     'knob',
-          format: 'duration',
           label:  'Right Delay',
           l: 1.05, t: 0.1,
         },
@@ -99,7 +100,6 @@ export default class Delay {
         {
           input:  'damp',
           ui:     'knob',
-          format: 'freq',
           l: 2, t: 1.25, h: 0.75,
         },
         {

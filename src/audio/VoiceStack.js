@@ -39,11 +39,12 @@ export default class VoiceStack {
           type: 'scalar', port: false, structural: true,
           min: 1, max: 16, step: 1, default: 2,
           help: 'Voices per voice',
+          format: 'uint',
         },
       },
 
       outputs: {signal: {type: 'auto', from: 'signal'}},
-      ui: [{ui: 'number', input: 'stack', format: 'uint', align: 'center'}],
+      ui: [{ui: 'number', input: 'stack', align: 'center'}],
     }
   }
 

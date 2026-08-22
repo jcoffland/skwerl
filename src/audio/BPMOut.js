@@ -20,7 +20,6 @@ export default class BPMOut {
         ui:     'knob',
         input:  'bpm',
         label:  'BPM',
-        format: 'number',
       }]
     }
   }

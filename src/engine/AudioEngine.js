@@ -15,6 +15,13 @@ import FFT               from '../algo/FFT.js'
 
 const FADE = 0.08   // s, either side of the transport
 
+// A message index the audio thread could have handed out (see MsgIndexMap: they
+// start at 1).  Everything the UI addresses a port by is a `_index` off a config,
+// and one that is missing is `undefined` -- which the queue would write as a 0
+// and the worker would warn about, so it is checked before it gets there rather
+// than after.
+const isIndex = i => Number.isInteger(i) && 0 < i
+
 
 export default class AudioEngine {
   constructor() {
@@ -182,7 +189,12 @@ export default class AudioEngine {
   }
 
 
+  // Nothing to listen to on a port the audio thread never registered.  Dropped
+  // here rather than left to make a mailbox of its own: keyed by `undefined` it
+  // would be re-armed as index 0 on every rebuild (see resubscribe), and the
+  // view holding it would wait for messages that cannot arrive.
   addMsgListener(index, cb) {
+    if (!isIndex(index)) return
     if (this.msgs[index] == undefined) this.msgs[index] = {listeners: []}
     const mailbox = this.msgs[index]
 
@@ -194,6 +206,7 @@ export default class AudioEngine {
 
 
   removeMsgListener(index, cb) {
+    if (!isIndex(index)) return
     const mailbox = this.msgs[index]
     if (mailbox == undefined) return
 
@@ -206,6 +219,7 @@ export default class AudioEngine {
   // (The mailbox itself persists as a value cache and is also created by
   // incoming messages, so its existence can't gate the subscription.)
   subscribe(index, cb) {
+    if (!isIndex(index)) return
     const mailbox = this.msgs[index]
     if (mailbox == undefined || mailbox.listeners.length == 0)
       this.sendMsg(MsgType.SUB, index)
@@ -214,6 +228,7 @@ export default class AudioEngine {
 
 
   unsubscribe(index, cb) {
+    if (!isIndex(index)) return
     this.removeMsgListener(index, cb)
     const mailbox = this.msgs[index]
     if (mailbox != undefined && mailbox.listeners.length == 0) {
@@ -422,5 +437,15 @@ export default class AudioEngine {
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}
   sendCommand(cmd, data)      {this.post('cmd', {cmd, data})}
-  sendMsg(type, index, value) {this.writeQ.push(type, index, value)}
+
+
+  // A port with no index is a port the audio thread never registered -- a
+  // control on a linked compound's face, one whose component has gone, a mod
+  // depth on an input that carries no value (see AudioComponent._mapInputParams).
+  // There is nothing at the other end to tell, and the queue would write the
+  // index as a 0 and have the worker warn about it, so the message stops here.
+  sendMsg(type, index, value) {
+    if (!isIndex(index)) return false
+    return this.writeQ.push(type, index, value)
+  }
 }

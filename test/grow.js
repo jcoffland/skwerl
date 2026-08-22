@@ -4,6 +4,7 @@
 //   node test/grow.js
 import {growShown, growCount, growSize, growIndex, growOn, shrinkOff, growDim,
   growEl, growSpare} from '../src/engine/grow.js'
+import Automation from '../src/audio/Automation.js'
 
 let failed = 0
 
@@ -116,18 +117,29 @@ console.log('\nmoving a wire, not just cutting one')
 // An Automation, which grows on a wired OUTPUT: the same rules, read off the
 // other end of the wire
 console.log('\ngrowing on an output')
-// As src/audio/Automation.js declares itself: one cell per lane, a width the
-// grip owns, and a port at the top of each lane that waits at the bottom of the
-// last one while it is the spare
+// As src/audio/Automation.js declares itself: half a cell per lane so two share
+// a row, a width the grip owns, and a port on each lane that waits at the bottom
+// of the last one while it is the spare.  Mirrored rather than imported so the
+// machinery is tested on its own; `the real thing` below is what keeps the two
+// from drifting apart.
+const LANE = 0.5, PAD = 0.03, DOT = 0.12
+
 const aut = (lanes = 1) => ({
-  width: 6, height: lanes,
-  grow: {count: 'lanes', port: 'out', side: 'output', max: 4, y: 1},
+  width: 6, height: Math.ceil(lanes * LANE),
+  grow: {count: 'lanes', port: 'out', side: 'output', max: 4, y: LANE},
   data: {lanes},
 })
 
-const lanePort = i =>
-  ({ui: 'port', output: `out${i}`, grow: i, spare: true,
-    units: 'cells', t: i + 0.12, spareUI: {t: i - 0.28}})
+const lanePort = i => ({
+  ui: 'port', output: `out${i}`, grow: i, spare: true, units: 'cells',
+  t: i * LANE + (LANE - DOT) / 2, spareUI: {t: i * LANE - PAD - DOT},
+  ...(i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : {}),
+})
+
+const laneCurve = i => ({
+  ui: 'curve', grow: i, t: i * LANE + PAD, h: LANE - 2 * PAD,
+  soloUI: {h: 1 - 2 * PAD},
+})
 
 const outs = (...ports) => ports.map(p => ({srcID: 'a', srcPort: p}))
 
@@ -136,21 +148,33 @@ check('one already there does not', growOn(aut(2), 'out0'), 0)
 
 // The spare's port is the next lane's, so it cannot be drawn on that lane --
 // there isn't one.  It waits at the bottom of the last lane there IS, which is
-// inside the box; on its own lane it would be a cell below it, where the
+// inside the box; on its own lane it would be half a cell below it, where the
 // component clips it.
 console.log('\nwhere the spare waits')
-check('a lane`s own port is at the top of its lane',
-  growEl(aut(3), lanePort(1)).t, 1.12)
+check('a lane`s own port is on its own lane',
+  growEl(aut(3), lanePort(1)).t, 0.69)
 check('the spare is at the bottom of the last lane',
-  +growEl(aut(3), lanePort(3)).t.toFixed(2), 2.72)
+  growEl(aut(3), lanePort(3)).t, 1.35)
 check('...which is inside the box',
   growEl(aut(3), lanePort(3)).t < aut(3).height, true)
 check('and it moves onto its own lane once that exists',
-  growEl(aut(4), lanePort(3)).t, 3.12)
-check('with one lane, the spare waits on it',
-  growEl(aut(1), lanePort(1)).t, 0.72)
+  growEl(aut(4), lanePort(3)).t, 1.69)
 check('a strip that is not the spare is untouched',
   growSpare(aut(3), lanePort(1)), false)
+
+// Two lanes to a row, so the one lane there is has a whole row to itself and
+// fills it -- and the spare waiting on it waits at the bottom of the row, not
+// halfway down it
+console.log('\nthe only lane there is')
+check('it fills the row', growEl(aut(1), laneCurve(0)).h, 0.94)
+check('...and half of one as soon as there are two',
+  growEl(aut(2), laneCurve(0)).h, 0.44)
+check('the spare waits at the bottom of the row',
+  growEl(aut(1), lanePort(1)).t, 0.85)
+check('...which is where it waits once two lanes share that row',
+  growEl(aut(2), lanePort(2)).t, 0.85)
+check('lane 0`s own port does not move for it',
+  growEl(aut(1), lanePort(0)).t, 0.19)
 check('an element with no spare geometry is itself',
   growEl(aut(3), {ui: 'port', grow: 3, t: 9}).t, 9)
 check('a wired output is not greyed',
@@ -166,10 +190,41 @@ check('unwiring the last lane gives it back',
   shrinkOff(aut(3), outs('out0', 'out1'), 'a'), 2)
 check('a wire into it is not a lane',
   shrinkOff(aut(3), [{dstID: 'a', dstPort: 'out2'}], 'a'), 1)
-check('one cell per lane, downwards', growSize(aut(3), 3),
-  {width: 6, height: 3})
+check('two lanes to a row, downwards', growSize(aut(3), 3),
+  {width: 6, height: 2})
+check('one lane still takes a whole row', growSize(aut(1), 1),
+  {width: 6, height: 1})
+check('...and so does the second', growSize(aut(2), 2), {width: 6, height: 1})
 check('a resized width survives growing', growSize(
-  {...aut(3), width: 11}, 3), {width: 11, height: 3})
+  {...aut(3), width: 11}, 3), {width: 11, height: 2})
+
+
+// What the component actually declares, so the stand-in above cannot drift from
+// it without something saying so
+console.log('\nthe real thing')
+{
+  const cfg  = Automation.config
+  const port = i => cfg.ui.find(e => e.ui == 'port'  && e.grow == i)
+  const curve = i => cfg.ui.find(e => e.ui == 'curve' && e.grow == i)
+  const lanes = n => ({...cfg, data: {...cfg.data, lanes: n}})
+
+  check('half a cell per lane', cfg.grow.y, LANE)
+  check('as tall as its lanes need', [1, 2, 3, 16].map(
+    n => growSize(cfg, n).height), [1, 1, 2, 8])
+  check('...and no taller than that', cfg.resize.maxY,
+    Math.ceil(cfg.grow.max * LANE))
+  check('a lane`s port is where the mirror says',
+    port(1).t, lanePort(1).t)
+  check('...and its spare, and its solo',
+    [port(1).spareUI.t, port(1).soloUI.t],
+    [lanePort(1).spareUI.t, lanePort(1).soloUI.t])
+  check('one lane fills the row it is given',
+    growEl(lanes(1), curve(0)).h, 0.94)
+  check('...and two share it', growEl(lanes(2), curve(0)).h, 0.44)
+  check('every lane is drawn inside the box', [1, 3, 16].every(n =>
+    growEl(lanes(n), curve(n - 1)).t + growEl(lanes(n), curve(n - 1)).h <=
+      growSize(cfg, n).height), true)
+}
 
 console.log(failed ? `\ngrow: ${failed} FAILED` : '\ngrow ok')
 process.exit(failed ? 1 : 0)

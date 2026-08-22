@@ -1,7 +1,7 @@
 import AudioGraph     from './AudioGraph.js'
 import MsgIndexMap    from './MsgIndexMap.js'
 import MsgQueue       from './MsgQueue.js'
-import MsgType        from './MsgType.js'
+import MsgType, {typeName} from './MsgType.js'
 import RingBuffer     from './RingBuffer.js'
 import VoiceManager   from './VoiceManager.js'
 import AudioUtil      from './AudioUtil.js'
@@ -64,6 +64,11 @@ class AudioProcessor extends AudioWorkletProcessor {
       songLength: 0,
       songTimed:  false,
       songTime:   0,
+      // Beats in a bar, from the project's time signature.  What a length in
+      // bars is worth to a component that keeps one of its own (see Automation)
+      // -- the transport counts beats and nothing else, so a bar is only ever
+      // this many of them.
+      barBeats:   4,
       grooveOut: new Float32Array(_BLOCK_),
       groove:    new Float32Array(_BLOCK_),
       update: (...args) => this.onStateUpdate(...args),
@@ -179,7 +184,17 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // ctx.update from a component.  An index it never got -- a state port that is
+  // not in its config -- would be refused by the queue and vanish, so it is said
+  // out loud here instead: this is the one place the audio thread itself can send
+  // a message to nowhere.  Once, since it would otherwise be every block.
   onStateUpdate(index, data, length) {
+    if (!Number.isInteger(index) || index < 1) {
+      if (this.warnedIdx.has('update')) return
+      this.warnedIdx.add('update')
+      return console.warn(`Audio: state update for no index (${index})`)
+    }
+
     if (data instanceof Uint8Array)
       this.writeQ.push(MsgType.BLOCK, index, data, length)
     else this.writeQ.push(MsgType.VALUE, index, data)
@@ -223,7 +238,8 @@ class AudioProcessor extends AudioWorkletProcessor {
       return
     // Where the song ends -- in beats, or seconds when `timed` -- whether it
     // wraps, and over what.  A render passes loop false whatever the project
-    // says: it has to end.
+    // says: it has to end.  The meter rides along: it is part of what a length
+    // in bars means, and the project sends this whenever either moves.
     case 'song':
       this.length = Math.max(0, data.length || 0)
       this.timed  = !!data.timed
@@ -240,6 +256,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       this.ctx.songLength = this.length
       this.ctx.songTimed  = this.timed
+      this.ctx.barBeats   = Math.max(1, data.barBeats || 4)
       return
     case 'seek': return this.seek(data)
     case 'cmd':
@@ -264,7 +281,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       // expected rather than stale -- the UI gives up its last listener after
       // the component it was watching has already gone.
       if (cb === undefined) {
-        if (msg.type != MsgType.UNSUB) this.warnStaleIndex(msg.index)
+        if (msg.type != MsgType.UNSUB) this.warnStaleIndex(msg.index, msg.type)
         continue
       }
       if (typeof cb == 'function') cb(msg)
@@ -272,10 +289,20 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
-  warnStaleIndex(index) {
+  // What was dropped says as much as where it was going: a VALUE is a control
+  // that moved and did nothing, a SUB is a view left watching a port that has
+  // gone (see AudioEngine.resubscribe).  Named by the key the index was handed
+  // out for, which the map keeps even once the port has stopped registering --
+  // an index alone names nothing.  Once per index, so a dragged knob cannot fill
+  // the console.
+  warnStaleIndex(index, type) {
     if (this.warnedIdx.has(index)) return
     this.warnedIdx.add(index)
-    console.warn(`Audio: dropped message for unknown index ${index}`)
+
+    const key = this.msgIdx.keyOf(index)
+    console.warn(`Audio: dropped ${typeName(type)} for ` +
+      (key ? `${key} (index ${index}), which is not registered`
+        : `unknown index ${index}`))
   }
 
 

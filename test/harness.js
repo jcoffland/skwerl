@@ -57,6 +57,7 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     songLength: 0,      // The song's end, in beats or seconds when songTimed
     songTimed:  false,
     songTime:   0,      // Seconds the transport has run, at block start
+    barBeats:   4,      // Beats in a bar, from the project's time signature
     grooveOut: new Float32Array(BLOCK),
     groove:    new Float32Array(BLOCK),
     update:    () => {},
@@ -104,10 +105,12 @@ export class Engine {
 
   // Where the song ends, as AudioProcessor takes it: beats, or seconds when
   // `timed`.  Nothing here stops at it -- what reads it is a component that
-  // measures against the arrangement (see Curve's Song time base).
-  song(length, timed = false) {
+  // measures against the arrangement (see Curve's Song time base).  The meter
+  // comes with it, as it does from the project (see App.sendSong).
+  song(length, timed = false, barBeats = 4) {
     this.ctx.songLength = length
     this.ctx.songTimed  = timed
+    this.ctx.barBeats   = barBeats
   }
 
 

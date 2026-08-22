@@ -27,7 +27,8 @@ export default class PitchShifter {
           min:     -60,
           max:      60,
           default:  0,
-          label:   'Pitch'
+          label:   'Pitch',
+          format:  'semitones',
         },
       },
 
@@ -37,7 +38,6 @@ export default class PitchShifter {
         {
           input:  'pitch',
           ui:     'knob',
-          format: 'semitones',
           l: 0, t: 0
         },
       ]

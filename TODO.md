@@ -23,9 +23,6 @@
 - Shift should temporarily disable snap
 - X-axis should show actual time based on current BPM and timebase
 
-# Library
-- Face editor should be in new panel under the graph and right of the left-hand panel.
-
 # Comment
 - Support markdown tables
 
@@ -33,3 +30,10 @@
 - Tooltip over the preview should show the lane label
 
 # Bugs
+- There's no way to remap an output port in a compound like an input port.
+- In alpine-dreams Clap's filter view does not react but Hat's does.
+- On face editor viz UI elements say ".undefined".
+- Cannot remap a viz UI element.
+- Some quick mouse nudges of UI elements don't make it into undo history.
+- Cannot look at UI element settings in non-Edit UI mode.
+- Face's "CATEGORY" overlaps the input box.

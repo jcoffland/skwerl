@@ -134,8 +134,12 @@ export default {
       const t = this.target
       if (!t) return []
 
+      // A shipped entry is read-only: editing one could not be saved (see
+      // Libraries.store), so it is not offered.  Drop it in a project and Save
+      // to Library to make a copy of your own.
       if (t.type == 'comp') {
         const n = this.pickedComps.length
+        if (t.builtin) return []
         const items = n < 2 ? [{name: 'edit', label: 'Edit'}] : []
         items.push({name: 'delete', label: this.verb('Delete', n)})
         return items
@@ -267,7 +271,8 @@ export default {
           for (const comp of cats[cat].sort((a, b) =>
             a.ref.name.localeCompare(b.ref.name)))
             out.push({key: `${catKey}/${comp.ref.name}`, depth: 4,
-              type: 'comp', label: comp.ref.name, comp})
+              type: 'comp', label: comp.ref.name, comp,
+              builtin: !!lib.builtin})
         }
       }
 
@@ -528,7 +533,10 @@ export default {
               !await this.$root.confirm({title: 'Replace?', label: 'Replace',
                 message: `Replace the loaded “${lib.library}” library?`})) return
 
-            this.message(`Opened library ${libraries.open(lib)}`)
+            const name = libraries.open(lib)
+            const n    = this.$root.relinkLibrary(name)
+            this.message(`Opened library ${name}` +
+              (n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''))
             this.refresh()
 
           } catch (err) {this.message(`Error loading library: ${err.message}`)}

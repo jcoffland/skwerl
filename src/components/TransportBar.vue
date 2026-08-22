@@ -65,7 +65,8 @@ export default {
     .fa.fa-repeat
 
   TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hover",
-    @seek="$root.seek($event)", @loop="onLoop", @hover="hover = $event",
+    @seek="$root.seek($event)", @play="$root.playFrom($event)",
+    @loop="onLoop", @hover="hover = $event",
     @commit="onCommit")
 
   .readout(:title="hover == null ? 'Play head' : 'Cursor'")

@@ -33,12 +33,14 @@ export default class BitCrusher {
           scale:   'log',
           default: 1,
           step:    1,
+          format:  'int',
         },
         mix: {
           type:    'signal',
           min:     0,
           max:     1,
-          default: 1
+          default: 1,
+          format:  'percent',
         }
       },
 
@@ -48,7 +50,6 @@ export default class BitCrusher {
         {
           input:  'rate',
           ui:     'knob',
-          format: 'int',
           l: 0, t: 0, w: 0.66,
         },
         {
@@ -59,7 +60,6 @@ export default class BitCrusher {
         {
           input:  'mix',
           ui:     'knob',
-          format: 'percent',
           l: 1.33, t: 0, w: 0.66,
         }
       ]

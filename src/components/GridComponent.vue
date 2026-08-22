@@ -19,6 +19,7 @@ export default {
   inject: {
     portMap: {default: null},
     onFace:  {default: false},   // this is the face being edited (FaceEditor)
+    faceEdit: {default: true},   // ...and it is editable right now, not live
   },
 
 
@@ -42,6 +43,16 @@ export default {
 
 
   computed: {
+    // A linked compound whose library is not loaded: there is no face to draw,
+    // so it says which reference is dangling.  It keeps its place and its
+    // reference either way -- loading the library brings the component back
+    // (see expandRefs).
+    missing() {
+      const ref = this.comp._missing && this.comp.ref
+      return ref ? `${ref.lib} / ${ref.name}` : null
+    },
+
+
     menu() {
       const items = [
         {
@@ -185,9 +196,11 @@ export default {
 
     // A compound's size is part of its face, so it's resized where the face is
     // edited -- not from the grid, where a library instance can't own a size.
+    // And only while it IS being edited: out of edit mode the face is the live
+    // component, which nothing on the grid can be resized from either.
     canResize() {
       return this.comp.resize != undefined &&
-        (this.comp.type != 'compound' || this.onFace)
+        (this.comp.type != 'compound' || (this.onFace && this.faceEdit))
     },
 
 
@@ -231,7 +244,8 @@ export default {
 
 
 <template lang="pug">
-.grid-component(:style="style", :class="{selected: isSelected, spiking}",
+.grid-component(:style="style",
+  :class="{selected: isSelected, spiking, missing: !!missing}",
   @contextmenu.prevent="noMenu || onContextMenu($event)")
   PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
     @select="onMenu")
@@ -243,7 +257,11 @@ export default {
       .component-title {{comp.name ?? comp.type}}
 
     .component-body
-      .component-ui(:style="uiStyle")
+      .component-missing(v-if="missing")
+        .fa.fa-unlink
+        label Missing {{missing}}
+
+      .component-ui(v-else, :style="uiStyle")
         UIView(v-for="e of shownUI", :key="e.i", :id="id", :comp="comp",
           :ui="e.el", :uiIndex="e.i", :block="uiBlock", :dim="e.dim",
           :highlight="isPortActive(e.el.input ?? e.el.output, !!e.el.output)")
@@ -321,6 +339,21 @@ export default {
         display flex
         position relative
 
+      .component-missing
+        display flex
+        flex-direction column
+        align-items center
+        gap 4px
+        padding 0 4px
+        min-width 0
+        color #d08080
+        font-size 8pt
+        text-align center
+
+        label
+          overflow hidden
+          text-overflow ellipsis
+
     .component-resize-grip
       content ""
       position absolute
@@ -338,6 +371,10 @@ export default {
   &.selected .component-wrapper
     z-index 50
     box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
+
+  // A link to a library that is not loaded: nothing here works until it is
+  &.missing .component-wrapper
+    box-shadow inset 0 0 0 1px rgba(#d08080, 0.5)
 
   // A component that took a quarter of a block in one block.  An outline rather
   // than the ring itself, which is inline and carries the mean.

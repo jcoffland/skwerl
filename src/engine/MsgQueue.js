@@ -15,10 +15,18 @@ export default class MsgQueue {
   }
 
 
+  // The index goes out as a u32, so anything that is not one -- the `undefined`
+  // of a port the audio thread never registered, most of all -- would land as a
+  // 0 and be reported at the far end as a message for an index nobody has.
+  // Refused rather than thrown on: the audio thread pushes from inside
+  // process(), where nothing catches, and losing a state update is not worth
+  // losing the worklet over.  The UI checks before it gets here (see
+  // AudioEngine.sendMsg), so a refusal is a bug in a component's ctx.update.
   push(type, index, data, length = data?.length) {
     if (this.read) throw TypeError('Cannot write to read end of queue')
     if (type < 0 || 1 << 8 < type) throw TypeError('Message type out of range')
     if (1 << 30 < index) throw TypeError('Message index out of range')
+    if (!Number.isInteger(index) || index < 1) return false
 
     const isBlock  = type == MsgType.BLOCK
     const totalLen = 9 + (isBlock ? length : 0)

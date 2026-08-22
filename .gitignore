@@ -6,6 +6,7 @@
 /media/wavetables
 /media/samples
 /*.skwerl*
+/tools
 
 # Generated engine test trees (test/build.sh)
 test/.work

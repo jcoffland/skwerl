@@ -33,6 +33,7 @@ export default class Phaser {
           min:     20,
           max:     20000,
           default: 1000,
+          format:  'freq',
         },
         feedback:   {
           type:    'signal',
@@ -46,6 +47,7 @@ export default class Phaser {
           min:     0.01,
           max:     20000,
           default: 0.5,
+          format:  'freq',
         },
         depth: {
           type:    'signal',
@@ -67,7 +69,6 @@ export default class Phaser {
         {
           input:  'freq',
           ui:     'knob',
-          format: 'freq',
           l: 0, t: 0, w: 2, h: 1,
         },
         {input: 'feedback', ui: 'knob', l: 0, t: 0.75, h: 0.66},
@@ -75,7 +76,6 @@ export default class Phaser {
         {
           input:  'rate',
           ui:     'knob',
-          format: 'freq',
           l: 0, t: 1.4, h: 0.66
         },
         {input: 'depth',    ui: 'knob', l: 1, t: 1.4, h: 0.66}

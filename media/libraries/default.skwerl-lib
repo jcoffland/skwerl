@@ -205,8 +205,7 @@
           "l": 1.5,
           "t": 0.85,
           "w": 0.75,
-          "h": 0.75,
-          "format": "percent"
+          "h": 0.75
         },
         {
           "ui": "knob",
@@ -256,6 +255,7 @@
                   "max": 1,
                   "default": 0,
                   "help": "L/R channel phase offset [-1, 1]",
+                  "format": "percent",
                   "value": 0
                 },
                 "fmMode": {
@@ -403,8 +403,7 @@
                     "saw",
                     "square"
                   ],
-                  "value": "sine",
-                  "default": "sine"
+                  "value": "sine"
                 }
               },
               "outputs": {
@@ -649,7 +648,6 @@
           "t": 59,
           "w": 50,
           "h": 50,
-          "format": "percent",
           "units": "px",
           "r": null,
           "b": null
@@ -699,6 +697,10 @@
                 "div": {
                   "type": "enum",
                   "choices": [
+                    "1/512",
+                    "1/256",
+                    "1/128",
+                    "1/64",
                     "1/32",
                     "1/32D",
                     "1/32T",
@@ -720,11 +722,10 @@
                     "2/1",
                     "4/1",
                     "8/1",
-                    "16/1"
+                    "16/1",
+                    "32/1"
                   ],
                   "default": "1/4",
-                  "min": 0,
-                  "max": 1,
                   "value": "1/4"
                 },
                 "rate": {
@@ -733,6 +734,7 @@
                   "min": 0.03125,
                   "max": 32,
                   "default": 1,
+                  "rest": 1,
                   "help": "Cycle rate multiplier",
                   "value": 1
                 },
@@ -743,6 +745,7 @@
                   "max": 1,
                   "default": 0,
                   "help": "L/R channel phase offset [-1, 1]",
+                  "format": "percent",
                   "value": 0
                 }
               },
@@ -850,8 +853,7 @@
                     "saw",
                     "square"
                   ],
-                  "value": "triangle",
-                  "default": "sine"
+                  "value": "triangle"
                 }
               },
               "outputs": {
@@ -1047,7 +1049,6 @@
           "t": 64,
           "w": 44,
           "h": 44,
-          "format": "percent",
           "label": "mag",
           "units": "px",
           "r": null,
@@ -1109,6 +1110,10 @@
                 "div": {
                   "type": "enum",
                   "choices": [
+                    "1/512",
+                    "1/256",
+                    "1/128",
+                    "1/64",
                     "1/32",
                     "1/32D",
                     "1/32T",
@@ -1130,11 +1135,10 @@
                     "2/1",
                     "4/1",
                     "8/1",
-                    "16/1"
+                    "16/1",
+                    "32/1"
                   ],
                   "default": "1/4",
-                  "min": 0,
-                  "max": 1,
                   "value": "1/4"
                 },
                 "rate": {
@@ -1143,6 +1147,7 @@
                   "min": 0.03125,
                   "max": 32,
                   "default": 1,
+                  "rest": 1,
                   "help": "Cycle rate multiplier",
                   "value": 1
                 },
@@ -1153,6 +1158,7 @@
                   "max": 1,
                   "default": 0,
                   "help": "L/R channel phase offset [-1, 1]",
+                  "format": "percent",
                   "value": 0
                 }
               },
@@ -1409,9 +1415,9 @@
                   "type": "enum",
                   "choices": [
                     "all",
-                    "current"
+                    "current",
+                    "stack"
                   ],
-                  "default": "all",
                   "value": "all"
                 }
               },
@@ -1732,8 +1738,7 @@
           "l": 186,
           "t": 122,
           "w": 64,
-          "h": 58,
-          "format": "int"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -1746,8 +1751,7 @@
           "l": 249,
           "t": 122,
           "w": 64,
-          "h": 58,
-          "format": "int"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -1760,8 +1764,7 @@
           "l": 249,
           "t": 60,
           "w": 64,
-          "h": 58,
-          "format": "percent"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -1775,7 +1778,6 @@
           "t": -3,
           "w": 64,
           "h": 58,
-          "format": "percent",
           "label": "phase"
         },
         {
@@ -1820,8 +1822,7 @@
           "l": 186,
           "t": 60,
           "w": 64,
-          "h": 58,
-          "format": "percent"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -1871,6 +1872,7 @@
                   "max": 1,
                   "default": 0,
                   "help": "L/R channel phase offset [-1, 1]",
+                  "format": "percent",
                   "value": 0
                 },
                 "fmMode": {
@@ -2002,6 +2004,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0,
+                  "format": "percent",
                   "help": "Wavetable index; interpolates between frames",
                   "value": 0
                 },
@@ -2009,10 +2012,11 @@
                   "type": "scalar",
                   "scale": "linear",
                   "min": 0,
-                  "max": 6,
+                  "max": 31,
                   "step": 1,
                   "default": 0,
-                  "help": "Detuned copies per channel: 1, 3, 5, 7, 15, 31, 63",
+                  "format": "unison",
+                  "help": "Detuned copies per channel, 2n + 1 (1 to 63)",
                   "value": 0
                 },
                 "detune": {
@@ -2021,6 +2025,7 @@
                   "min": 0,
                   "max": 100,
                   "default": 10,
+                  "format": "int",
                   "help": "Unison detune in cents",
                   "value": 10
                 },
@@ -2034,8 +2039,6 @@
                     "fifth"
                   ],
                   "default": "even",
-                  "min": 0,
-                  "max": 1,
                   "value": "even"
                 },
                 "width": {
@@ -2044,6 +2047,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0.5,
+                  "format": "percent",
                   "help": "Unison stereo spread",
                   "value": 0.5
                 },
@@ -2053,6 +2057,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0,
+                  "format": "percent",
                   "help": "Unison phase spread",
                   "value": 0
                 },
@@ -2405,8 +2410,7 @@
           "l": 186,
           "t": 122,
           "w": 64,
-          "h": 58,
-          "format": "int"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -2419,8 +2423,7 @@
           "l": 249,
           "t": 122,
           "w": 64,
-          "h": 58,
-          "format": "int"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -2433,8 +2436,7 @@
           "l": 249,
           "t": 60,
           "w": 64,
-          "h": 58,
-          "format": "percent"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -2448,7 +2450,6 @@
           "t": -3,
           "w": 64,
           "h": 58,
-          "format": "percent",
           "label": "phase"
         },
         {
@@ -2488,8 +2489,7 @@
           "l": 186,
           "t": 60,
           "w": 64,
-          "h": 58,
-          "format": "percent"
+          "h": 58
         },
         {
           "ui": "knob",
@@ -2517,6 +2517,10 @@
                 "div": {
                   "type": "enum",
                   "choices": [
+                    "1/512",
+                    "1/256",
+                    "1/128",
+                    "1/64",
                     "1/32",
                     "1/32D",
                     "1/32T",
@@ -2538,11 +2542,10 @@
                     "2/1",
                     "4/1",
                     "8/1",
-                    "16/1"
+                    "16/1",
+                    "32/1"
                   ],
                   "default": "1/4",
-                  "min": 0,
-                  "max": 1,
                   "value": "1/4"
                 },
                 "rate": {
@@ -2551,6 +2554,7 @@
                   "min": 0.03125,
                   "max": 32,
                   "default": 1,
+                  "rest": 1,
                   "help": "Cycle rate multiplier",
                   "value": 1
                 },
@@ -2561,6 +2565,7 @@
                   "max": 1,
                   "default": 0,
                   "help": "L/R channel phase offset [-1, 1]",
+                  "format": "percent",
                   "value": 0
                 }
               },
@@ -2652,6 +2657,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0,
+                  "format": "percent",
                   "help": "Wavetable index; interpolates between frames",
                   "value": 0
                 },
@@ -2659,10 +2665,11 @@
                   "type": "scalar",
                   "scale": "linear",
                   "min": 0,
-                  "max": 6,
+                  "max": 31,
                   "step": 1,
                   "default": 0,
-                  "help": "Detuned copies per channel: 1, 3, 5, 7, 15, 31, 63",
+                  "format": "unison",
+                  "help": "Detuned copies per channel, 2n + 1 (1 to 63)",
                   "value": 0
                 },
                 "detune": {
@@ -2671,6 +2678,7 @@
                   "min": 0,
                   "max": 100,
                   "default": 10,
+                  "format": "int",
                   "help": "Unison detune in cents",
                   "value": 10
                 },
@@ -2684,8 +2692,6 @@
                     "fifth"
                   ],
                   "default": "even",
-                  "min": 0,
-                  "max": 1,
                   "value": "fifth"
                 },
                 "width": {
@@ -2694,6 +2700,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0.5,
+                  "format": "percent",
                   "help": "Unison stereo spread",
                   "value": 0.5
                 },
@@ -2703,6 +2710,7 @@
                   "min": 0,
                   "max": 1,
                   "default": 0,
+                  "format": "percent",
                   "help": "Unison phase spread",
                   "value": 0
                 },

@@ -43,6 +43,7 @@ export default class NoteQuantize {
         amount: {
           type: 'signal', min: 0, max: 1, default: 1,
           help: 'How far a note moves towards the scale',
+          format: 'percent',
         },
         glide: {
           type: 'scalar', min: 0, max: 2, default: 0, scale: 'log',
@@ -64,9 +65,9 @@ export default class NoteQuantize {
           labels: SCALE_LABELS},
         {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3,
           choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
-        {input: 'amount', ui: 'knob', format: 'percent', label: ' ',
+        {input: 'amount', ui: 'knob', label: ' ',
           r: 0.55, b: 0, w: 0.5, h: 0.5},
-        {input: 'glide',  ui: 'knob', format: 'duration', label: ' ',
+        {input: 'glide',  ui: 'knob', label: ' ',
           r: 0, b: 0, w: 0.5, h: 0.5},
       ],
     }

@@ -57,7 +57,8 @@ export default class UniversalOscillator {
           min:     -1,
           max:     1,
           default: 0,
-          help:    'L/R channel phase offset [-1, 1]'
+          help:    'L/R channel phase offset [-1, 1]',
+          format:  'percent',
         },
 
         pw: {
@@ -134,7 +135,6 @@ export default class UniversalOscillator {
         {
           input:  'stereo',
           ui:     'knob',
-          format: 'percent',
           l: 1.5, t: 0.85, w: 0.75, h: 0.75,
         },
         {

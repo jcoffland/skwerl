@@ -1,11 +1,16 @@
 <script>
-import Grid      from './Grid.vue'
-import SidePanel from './SidePanel.vue'
+import Grid       from './Grid.vue'
+import SidePanel  from './SidePanel.vue'
+import FaceEditor from './FaceEditor.vue'
 
 
+// The graph editor and, under it, the compound's face.  The face is its own
+// resizable panel across the bottom rather than a section of the side panel:
+// stacked in that column under the element inspector, selecting an element grew
+// the inspector and pushed the face down out of sight.
 export default {
   name:       'GraphPane',
-  components: {Grid, SidePanel},
+  components: {Grid, SidePanel, FaceEditor},
 
   // Scope internal controls to the flattened leaf ids.  App keys this pane by
   // path, so a fresh instance (and provide) is created per level.  hoverState is
@@ -89,21 +94,26 @@ export default {
 
 <template lang="pug">
 .graph-pane
-  SidePanel(:style="{width: `${panelWidth}px`}", :graph="graph",
-    :selectedIds="selectedIds", :compound="compound",
-    @rename="onRename", @edit="$emit('edit', $event)",
-    @rename-port="$emit('rename-port', $event)", @msg="$emit('msg', $event)")
+  .gp-main
+    SidePanel(:style="{width: `${panelWidth}px`}", :graph="graph",
+      :selectedIds="selectedIds", @rename="onRename",
+      @msg="$emit('msg', $event)")
 
-  .pane-grip(@pointerdown="startResize")
+    .pane-grip(@pointerdown="startResize")
 
-  Grid(ref="grid", :graph="graph",
-    @cmd="command", @msg="$emit('msg', $event)",
-    @open-compound="$emit('open-compound', $event)",
-    @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
-    @save-lib="$emit('save-lib', $event)",
-    @save-media="$emit('save-media', $event)",
-    @media-drop="$emit('media-drop', $event)",
-    @selection="onSelection")
+    Grid(ref="grid", :graph="graph",
+      @cmd="command", @msg="$emit('msg', $event)",
+      @open-compound="$emit('open-compound', $event)",
+      @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
+      @save-lib="$emit('save-lib', $event)",
+      @save-media="$emit('save-media', $event)",
+      @media-drop="$emit('media-drop', $event)",
+      @selection="onSelection")
+
+  //- Only inside a compound: at the top level there is no face to show
+  FaceEditor(v-if="compound", :compound="compound",
+    @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
+    @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
 </template>
 
 
@@ -111,8 +121,17 @@ export default {
 .graph-pane
   flex 1
   display flex
+  flex-direction column
   min-height 0
   min-width 0
+
+  // The graph itself: side panel, grip, grid.  The face panel sits under all
+  // three, so it spans the window rather than the width of one column.
+  .gp-main
+    flex 1
+    display flex
+    min-height 0
+    min-width 0
 
   .pane-grip
     width 5px

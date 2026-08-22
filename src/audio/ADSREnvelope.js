@@ -89,7 +89,6 @@ export default class ADSREnvelope {
         {
           ui:     'knob',
           input:  'sustain',
-          format: 'percent',
           l: 1.50, t: 1.25, w: 0.75, h: 0.75
         },
         {

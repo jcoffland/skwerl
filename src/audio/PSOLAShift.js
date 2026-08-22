@@ -27,13 +27,14 @@ export default class PSOLAShift {
           min:     -60,
           max:      60,
           default:  0,
-          label:   'Pitch'
+          label:   'Pitch',
+          format:  'semitones',
         },
       },
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [{input: 'pitch', ui: 'knob', format: 'semitones', l: 0, t: 0}]
+      ui: [{input: 'pitch', ui: 'knob', l: 0, t: 0}]
     }
   }
 

@@ -62,13 +62,13 @@ export default {
           ctrlUI: ctrlUI(el)})
       }
 
-      // Presentation normally rides on the face element; a bare port has none,
-      // so how its value reads comes off the port itself.
+      // A port with no face element of its own still reads off the port: how
+      // its value formats lives there (see SPEC_KEYS), and so does its label.
       for (const [port, cfg] of Object.entries(this.comp.inputs || {})) {
         if (seen.has(port) || cfg.value == undefined) continue
         out.push({key: `in:${port}`, cfg, port, compID: this.compID,
           label: cfg.label ?? this.humanize(port),
-          ui:    this.widget(cfg, {}), ctrlUI: {format: cfg.format}})
+          ui:    this.widget(cfg, {}), ctrlUI: {}})
       }
 
       return out

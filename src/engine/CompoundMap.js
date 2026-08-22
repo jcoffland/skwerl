@@ -24,21 +24,21 @@ const ownData = data => {
 const depth = id => id.split('/').length
 
 
-// The data bag a face element publishes.  The leaf's own object where the UI
-// can see the leaf anyway, so an edit through the face and an edit inside the
+// The data bag a face element publishes.  The resolved bag itself where the UI
+// can see it anyway, so an edit through the face and an edit inside the
 // compound are two names for one bag and neither view can go stale.  A copy
 // where it cannot: a linked compound on the way is a black box, and the caches
 // on the data of leaves it hides must not cross to the UI.
-const faceData = (config, path, leaf) => {
+const faceData = (config, path, data) => {
   let c = config
 
   for (const part of path) {
-    if (c.ref) return ownData(leaf.data) ?? {}
+    if (c.ref) return ownData(data) ?? {}
     c = c.data?.graph?.components?.[part]
-    if (!c) return ownData(leaf.data) ?? {}
+    if (!c) return ownData(data) ?? {}
   }
 
-  return leaf.data ?? {}
+  return data ?? {}
 }
 
 
@@ -71,8 +71,13 @@ export function hoistConfig(config, id = 'self') {
   const map   = new CompoundMap()
   const comps = new Map()
 
+  // The map is built from what is in reach: a compound with no internals here
+  // -- a linked one, whose face IS its store (see refConfig) -- is a leaf, and
+  // its face already publishes what an element of it stands for.  Walking into
+  // it instead would resolve to a leaf this side has never seen.
   const walk = (cfg, path) => {
-    if (cfg.type != 'compound') return void comps.set(path, {config: cfg})
+    if (cfg.type != 'compound' || !cfg.data?.graph)
+      return void comps.set(path, {config: cfg})
     map.set(path, cfg)
     for (const [k, inner] of Object.entries(cfg.data?.graph?.components || {}))
       walk(inner, `${path}/${k}`)
@@ -210,9 +215,16 @@ export default class CompoundMap {
       if (ui.state) {
         const e = this.resolveElement(id + '/' + ref.id, ref.port)
         const c = e && components.get(e.id)?.config
-        if (c) config.state[ui.state] = {...(c.state?.[e.port] ?? {}),
+        // Resolution stops where the store is: a leaf's own bag and class, or
+        // -- with a linked compound in the way -- the entry its face already
+        // publishes, which is that same pair hoisted one level down.  That
+        // entry itself, not a copy of it: it is where the instance keeps what
+        // was set on the element (see refConfig), so an edit arriving through
+        // this face has to land in it.
+        const pub = (c && c.state?.[e.port]) ?? {}
+        if (c) config.state[ui.state] = pub.type ? pub : {...pub,
           type: c.type,
-          data: faceData(config, e.id.split('/').slice(depth(id)), c)}
+          data: faceData(config, e.id.split('/').slice(depth(id)), c.data)}
         continue
       }
 

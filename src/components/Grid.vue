@@ -664,6 +664,9 @@ export default {
   overflow hidden
   user-select none
   -webkit-user-select none
+  // The minimap's anchor.  It used to be `fixed`, which pinned it to the
+  // window's bottom right -- so the face panel across the bottom covered it.
+  position relative
 
   .component-palette
     border-bottom 1px solid #3a3a3a

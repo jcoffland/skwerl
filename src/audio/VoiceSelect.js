@@ -9,10 +9,11 @@ export default class VoiceSelect {
       height:  1,
       inputs:  {
         audio: {type: 'audio'},
-        voice: {type: 'scalar', default: 0, min: 0, max: 32, step: 1},
+        voice: {type: 'scalar', default: 0, min: 0, max: 32, step: 1,
+          format: 'uint'},
       },
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'knob', input: 'voice', format: 'uint'}]
+      ui: [{ui: 'knob', input: 'voice'}]
     }
   }
 

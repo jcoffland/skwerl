@@ -42,6 +42,7 @@ export default class Shaper {
           min: -12,
           max: 60,
           default: 0,
+          format:  'db',
         },
         mix:  {
           type:    'signal',
@@ -66,7 +67,6 @@ export default class Shaper {
         {
           input:  'gain',
           ui:     'knob',
-          format: 'db',
           marker: 0,
           l: 1.3, t: 0, w: 0.75, h: 0.75,
         },

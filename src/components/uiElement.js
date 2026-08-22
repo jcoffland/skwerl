@@ -14,14 +14,20 @@
 export const isPortEl = ui => ui.ui == 'port'
 
 
-// A face element may narrow the port it drives: its own range, scale, default
-// or choices win over the port's spec.  This is an affordance of that element
-// alone -- the port keeps its own contract, so a wire, a MIDI mapping or
+// A face element may narrow the port it drives: its own range, scale, default,
+// choices or format win over the port's spec.  This is an affordance of that
+// element alone -- the port keeps its own contract, so a wire, a MIDI mapping or
 // another view of the same input is unaffected.  Unlike the rest here it takes
 // the resolved config (see elConfig), and returns it unchanged when nothing is
 // overridden: controls write their live value back through that object, so its
 // identity matters.
-export const SPEC_KEYS = ['min', 'max', 'step', 'scale', 'default', 'choices']
+//
+// How a value reads is the port's own business, not the widget's -- a count of
+// unison voices reads the same wherever it is shown -- so `format` belongs with
+// the range and the scale.  That is what lets a compound's face inherit it: the
+// hoist publishes the port, and nothing has to copy the element behind it.
+export const SPEC_KEYS =
+  ['min', 'max', 'step', 'scale', 'default', 'choices', 'format']
 
 export function elSpec(config, ui) {
   let spec = config

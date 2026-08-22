@@ -15,8 +15,8 @@ import {elConfig, elData, elPort, elCompID}
   from '../src/components/uiElement.js'
 
 const w = p => join(WORK, p)
-const {faceElement, normalizeCompound} =
-  await import(w('engine/Compound.js'))
+const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
+  tintOf} = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
@@ -236,6 +236,168 @@ eq('the UI re-publishes',
 // mediaSave.SAVABLE), which for a face element is the leaf's, not 'compound'.
 eq('the face publishes the kind',      comp.state.wave.type, 'Wavetable')
 eq('  even with none in reach',        instComp.state.wave.type, 'Wavetable')
+
+
+// ---- 12. an element over a LINKED compound --------------------------------
+// A compound holding a linked one, with an element of the inner face dragged
+// onto the outer.  The UI cannot see the leaf behind it, so resolution has to
+// stop at the inner face -- which publishes exactly what a leaf does.  Both
+// sides have to agree, or the knob draws from one and drives the other.
+const outer = () => ({
+  type: 'compound', name: 'Outer', width: 6, height: 4,
+  inputs: {}, outputs: {}, state: {}, ui: [],
+  data: {graph: {components: {
+    wto: {type: 'compound', ref: {lib: 'mine', name: 'WT Osc'}, x: 1, y: 1},
+  }, connections: []}},
+})
+
+// The face the UI holds for the inner compound: its own, with no internals
+const {faceOnly} = await import(w('engine/CompoundMap.js'))
+const wEngine    = await load(instance(outer()))
+const wOuter     = wEngine.graph.graph.components.wtc
+const echoed     = structuredClone(faceOnly(wOuter))
+
+const uiOuter = new CompGraphHistory()
+uiOuter.command('add-comp', {id: 'wtc', config: echoed})
+
+check('the UI holds the inner face alone',
+  !echoed.data.graph.components.wto.data)
+
+// Drag its index knob and its wavetable view onto the outer face
+for (const [port, w, h] of [['index', 40, 40], ['wave', 180, 140]]) {
+  const inner = echoed.data.graph.components.wto
+  const el    = {id: 'wto', port, kind: 'control', w, h,
+    type: inner.inputs?.[port]?.type,
+    ui:   inner.ui.find(u => (u.input ?? u.state) == port && u.ui != 'port')}
+
+  for (const [g, cfg] of [[uiOuter, uiOuter.graph.components.wtc],
+    [wEngine.graph, wOuter]]) {
+    const {patch, inverse, desc} = faceElement(cfg, el, {x: 10, y: 10})
+    g.command('edit', {id: 'wtc', patch, inverse, desc})
+  }
+}
+
+const uiIn = uiOuter.graph.components.wtc.inputs.index
+eq('the outer face inherits the range',    uiIn.max, 1)
+eq('  and the format',                     uiIn.format, 'percent')
+check('  and the leaf message index',      Number.isInteger(uiIn._index))
+eq('  the same one the worker published',  uiIn._index, wOuter.inputs.index._index)
+
+eq('a view over it publishes the kind',
+  uiOuter.graph.components.wtc.state.wave.type, 'Wavetable')
+eq('  and the bag it draws',
+  uiOuter.graph.components.wtc.state.wave.data.name,
+  wOuter.state.wave.data.name)
+
+// An edit through the outer face has to land where the instance stores it: the
+// inner face's own entry, which is what a save keeps (see refConfig)
+uiOuter.command('edit', {id: 'wtc', port: 'wave',
+  patch: [['set', ['data', 'name'], 'Reso']]})
+
+eq('an edit reaches the instance store',
+  refConfig(uiOuter.graph.components.wtc.data.graph.components.wto)
+    .state.wave.data.name, 'Reso')
+
+// A value set on the outer face reaches the leaf two compounds down
+wEngine.graph.command('set-value',
+  {id: 'wtc', port: 'index', key: 'value', end: 0.75})
+eq('a value crosses both faces',
+  wEngine.graph.components.get('wtc/wto/wt').config.inputs.index.value, 0.75)
+
+// ---- 13. a reference to a library that is not loaded ----------------------
+// The component keeps its place and its reference, and says what it is missing,
+// so what draws it can say so and loading the library brings it back.
+const dangling = {type: 'compound', ref: {lib: 'gone', name: 'Nope'}, x: 1, y: 1}
+
+check('an unresolved reference fails',   !expandRefs(dangling))
+check('  and is marked as missing',      !!dangling._missing)
+eq('  keeping what it points at',        dangling.ref.name, 'Nope')
+
+// The mark has to survive the echo the UI draws from -- a linked compound goes
+// up as its face alone
+const echoFace = faceOnly({...dangling, _owner: {}})
+check('  the mark reaches the UI',       !!echoFace._missing)
+check('  the back-pointer does not',     !echoFace._owner)
+
+// And the rest of the graph still loads around it
+const around = await load({type: 'compound', ref: {lib: 'gone', name: 'Nope'}})
+eq('a dangling link loads as an empty compound',
+  Object.keys(around.graph.graph.components).length, 1)
+
+
+// ---- decorations: elements that bind nothing ------------------------------
+// A panel behind a group and a heading over it are what say which controls
+// belong together.  They carry no `ref`, which is the whole trick: naming and
+// the hoist both key off one, so neither has to know they exist.  This checks
+// that claim rather than assuming it.
+{
+  const c = buildFace(newCompound(PWM))
+  const before = c.ui.length
+
+  // A panel goes to the FRONT of the list, because a face draws in order and
+  // the point of one is to sit behind what is already there
+  const add = faceDecoration(c, 'panel', {x: 6, y: 6})
+  Patch.apply(c, add.patch)
+
+  eq('a panel inserts at the back of the draw order', add.index, 0)
+  eq('  so it is the first element drawn', c.ui[0].ui, 'panel')
+  eq('  and the others shifted along',     c.ui.length, before + 1)
+  eq('  the wave view is where it was',    c.ui[1].state, 'wave')
+  check('a panel binds nothing',
+    !c.ui[0].ref && !c.ui[0].input && !c.ui[0].output && !c.ui[0].state)
+  check('a tint sets fill and border together',
+    !!c.ui[0].color && !!c.ui[0].border)
+  eq('  and reads back as its name',       tintOf(c.ui[0]), 'blue')
+
+  const lbl = faceDecoration(c, 'label', {x: 6, y: 6})
+  Patch.apply(c, lbl.patch)
+  eq('a label goes on top',                lbl.index, c.ui.length - 1)
+  eq('  with text of its own',             c.ui[lbl.index].text, 'Group')
+
+  // The two stores that must NOT pick them up.  Naming a decoration would
+  // declare a port for something with no endpoint behind it.
+  const ports = {...c.inputs, ...c.outputs, ...c.state}
+  const names = Object.keys(ports).length
+  normalizeCompound(c)
+  eq('normalizeCompound leaves them alone',
+    Object.keys({...c.inputs, ...c.outputs, ...c.state}).length, names)
+  check('  and adds no name to either',
+    !c.ui[0].state && !c.ui[c.ui.length - 1].state)
+
+  // And the worker publishes a face with them on it, unchanged
+  const de = await load(c)
+  const dc = de.graph.graph.components.wtc
+  eq('the hoist still publishes the real elements', dc.state.wave.data.name,
+    'PWM')
+  eq('  and nothing for the decorations',
+    Object.keys(dc.state).length, Object.keys(c.state).length)
+
+  // Reorder, and its inverse, since that is what Back/Front emit
+  const n   = c.ui.length
+  const mv  = faceReorder(c, n - 1, 0)
+  const was = JSON.parse(JSON.stringify(c.ui))
+  Patch.apply(c, mv.patch)
+  eq('send to back moves it to index 0',  c.ui[0].ui, 'label')
+  eq('  and the panel moved along',       c.ui[1].ui, 'panel')
+  Patch.apply(c, mv.inverse)
+  eq('undo puts the order back',
+    JSON.stringify(c.ui), JSON.stringify(was))
+
+  // Front, from the middle, which is where the del/ins index arithmetic bites
+  const fwd = faceReorder(c, 0, -1)
+  Patch.apply(c, fwd.patch)
+  eq('bring to front moves it to the end', c.ui[c.ui.length - 1].ui, 'panel')
+  eq('  without losing an element',        c.ui.length, n)
+  Patch.apply(c, fwd.inverse)
+  eq('  and that undoes too', JSON.stringify(c.ui), JSON.stringify(was))
+
+  check('a no-op reorder makes no edit', faceReorder(c, 0, 0) == null)
+  check('an unknown decoration makes no edit',
+    faceDecoration(c, 'nope', {x: 0, y: 0}) == null)
+  eq('clearing a tint clears both',
+    [tintStyle('').color, tintStyle('').border].join(), ',')
+}
+
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
 process.exit(failed ? 1 : 0)

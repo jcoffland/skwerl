@@ -33,7 +33,7 @@ export default class MIDIIn {
         freq: {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [{input: 'channel', ui: 'knob', format: 'uint'}],
+      ui: [{input: 'channel', ui: 'knob'}],
     }
   }
 

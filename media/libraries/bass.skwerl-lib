@@ -1,0 +1,792 @@
+{
+ "library": "bass",
+ "version": "1.0",
+ "components": {
+  "Sub Bass": {
+   "type": "compound",
+   "name": "Sub Bass",
+   "cat": "oscillator",
+   "width": 6,
+   "height": 3,
+   "resize": {
+    "minX": 6,
+    "minY": 3,
+    "maxX": 16,
+    "maxY": 16
+   },
+   "inputs": {
+    "drive": {
+     "type": "signal"
+    },
+    "warp": {
+     "type": "signal"
+    },
+    "level": {
+     "type": "signal"
+    },
+    "noise": {
+     "type": "signal"
+    },
+    "tone": {
+     "type": "signal"
+    },
+    "rattle": {
+     "type": "signal"
+    },
+    "attack": {
+     "type": "signal"
+    },
+    "decay": {
+     "type": "signal"
+    },
+    "sustain": {
+     "type": "signal"
+    },
+    "release": {
+     "type": "signal"
+    },
+    "freq": {
+     "type": "signal"
+    },
+    "gate": {
+     "type": "signal"
+    },
+    "vel": {
+     "type": "signal"
+    }
+   },
+   "outputs": {
+    "audio": {
+     "type": "audio"
+    },
+    "phase": {
+     "type": "audio"
+    }
+   },
+   "state": {
+    "harm": {}
+   },
+   "ui": [
+    {
+     "ui": "label",
+     "text": "Harmonics",
+     "units": "px",
+     "align": "left",
+     "fontSize": "8pt",
+     "l": 2,
+     "t": 0,
+     "w": 176,
+     "h": 11
+    },
+    {
+     "ui": "harmonics",
+     "state": "harm",
+     "ref": {
+      "id": "osc",
+      "port": "harm"
+     },
+     "units": "px",
+     "l": 0,
+     "t": 11,
+     "w": 176,
+     "h": 221
+    },
+    {
+     "ui": "panel",
+     "units": "px",
+     "l": 182,
+     "t": 0,
+     "w": 298,
+     "h": 73,
+     "color": "rgba(255, 176, 96, 0.10)",
+     "border": "rgba(255, 176, 96, 0.30)"
+    },
+    {
+     "ui": "label",
+     "text": "Drive",
+     "units": "px",
+     "align": "left",
+     "fontSize": "8pt",
+     "l": 188,
+     "t": 2,
+     "w": 286,
+     "h": 11
+    },
+    {
+     "ui": "knob",
+     "input": "drive",
+     "label": "Drive",
+     "ref": {
+      "id": "sat",
+      "port": "gain"
+     },
+     "units": "px",
+     "l": 188,
+     "t": 12,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "warp",
+     "label": "Warp",
+     "ref": {
+      "id": "sat",
+      "port": "mix"
+     },
+     "units": "px",
+     "l": 260,
+     "t": 12,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "level",
+     "label": "Level",
+     "ref": {
+      "id": "samp",
+      "port": "gain0"
+     },
+     "units": "px",
+     "l": 332,
+     "t": 12,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "panel",
+     "units": "px",
+     "l": 182,
+     "t": 79,
+     "w": 298,
+     "h": 73,
+     "color": "rgba(120, 190, 255, 0.10)",
+     "border": "rgba(120, 190, 255, 0.30)"
+    },
+    {
+     "ui": "label",
+     "text": "Noise Layer",
+     "units": "px",
+     "align": "left",
+     "fontSize": "8pt",
+     "l": 188,
+     "t": 81,
+     "w": 286,
+     "h": 11
+    },
+    {
+     "ui": "knob",
+     "input": "noise",
+     "label": "Noise",
+     "ref": {
+      "id": "namp",
+      "port": "gain0"
+     },
+     "units": "px",
+     "l": 188,
+     "t": 91,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "tone",
+     "label": "Tone",
+     "ref": {
+      "id": "nf",
+      "port": "freq"
+     },
+     "units": "px",
+     "l": 260,
+     "t": 91,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "rattle",
+     "label": "Rattle",
+     "ref": {
+      "id": "ring",
+      "port": "mix"
+     },
+     "units": "px",
+     "l": 332,
+     "t": 91,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "panel",
+     "units": "px",
+     "l": 182,
+     "t": 158,
+     "w": 298,
+     "h": 73,
+     "color": "rgba(150, 225, 160, 0.10)",
+     "border": "rgba(150, 225, 160, 0.30)"
+    },
+    {
+     "ui": "label",
+     "text": "Amp",
+     "units": "px",
+     "align": "left",
+     "fontSize": "8pt",
+     "l": 188,
+     "t": 160,
+     "w": 286,
+     "h": 11
+    },
+    {
+     "ui": "knob",
+     "input": "attack",
+     "label": "Attack",
+     "ref": {
+      "id": "env",
+      "port": "attack"
+     },
+     "units": "px",
+     "l": 188,
+     "t": 170,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "decay",
+     "label": "Decay",
+     "ref": {
+      "id": "env",
+      "port": "decay"
+     },
+     "units": "px",
+     "l": 260,
+     "t": 170,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "sustain",
+     "label": "Sustain",
+     "ref": {
+      "id": "env",
+      "port": "sustain"
+     },
+     "units": "px",
+     "l": 332,
+     "t": 170,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "knob",
+     "input": "release",
+     "label": "Release",
+     "ref": {
+      "id": "env",
+      "port": "release"
+     },
+     "units": "px",
+     "l": 404,
+     "t": 170,
+     "w": 68,
+     "h": 59
+    },
+    {
+     "ui": "port",
+     "output": "audio",
+     "ref": {
+      "id": "amp",
+      "port": "audio"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "r": -10,
+     "t": 6
+    },
+    {
+     "ui": "port",
+     "output": "phase",
+     "ref": {
+      "id": "pg",
+      "port": "phase"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "r": -10,
+     "t": 24
+    },
+    {
+     "ui": "port",
+     "input": "freq",
+     "ref": {
+      "id": "pg",
+      "port": "freq"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 6
+    },
+    {
+     "ui": "port",
+     "input": "gate",
+     "ref": [
+      {
+       "id": "pg",
+       "port": "gate"
+      },
+      {
+       "id": "env",
+       "port": "gate"
+      }
+     ],
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 24
+    },
+    {
+     "ui": "port",
+     "input": "vel",
+     "ref": {
+      "id": "amp",
+      "port": "gain0"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 42
+    }
+   ],
+   "data": {
+    "graph": {
+     "components": {
+      "pg": {
+       "type": "PhaseGen",
+       "x": 0,
+       "y": 0,
+       "inputs": {}
+      },
+      "osc": {
+       "type": "Harmonics",
+       "x": 3,
+       "y": 0,
+       "inputs": {},
+       "data": {
+        "amps": [
+         1,
+         0,
+         0.3333333333333333,
+         0,
+         0.2,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "phases": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      },
+      "sat": {
+       "type": "Shaper",
+       "x": 7,
+       "y": 0,
+       "inputs": {
+        "gain": {
+         "type": "signal",
+         "min": -12,
+         "max": 60,
+         "default": 0,
+         "format": "db",
+         "value": 6
+        },
+        "mix": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 1,
+         "value": 0.5
+        },
+        "type": {
+         "type": "enum",
+         "choices": [
+          "tanh",
+          "erf",
+          "softSign",
+          "sigmoid",
+          "cubic",
+          "sine",
+          "fold",
+          "tube",
+          "hardClip",
+          "rectify"
+         ],
+         "default": "tanh",
+         "min": 0,
+         "max": 1,
+         "value": "tanh"
+        }
+       }
+      },
+      "samp": {
+       "type": "GainPan",
+       "x": 10,
+       "y": 0,
+       "inputs": {
+        "gain0": {
+         "type": "signal",
+         "min": -60,
+         "max": 20,
+         "default": 0,
+         "rest": -60,
+         "format": "db",
+         "value": -9
+        }
+       }
+      },
+      "am": {
+       "type": "Waveshaper",
+       "x": 3,
+       "y": 3,
+       "inputs": {
+        "mode": {
+         "type": "enum",
+         "choices": [
+          "sine",
+          "triangle",
+          "saw",
+          "square"
+         ],
+         "value": "sine"
+        },
+        "bipolar": {
+         "type": "scalar",
+         "min": 0,
+         "max": 1,
+         "default": 1,
+         "value": 0
+        }
+       }
+      },
+      "nz": {
+       "type": "Noise",
+       "x": 0,
+       "y": 5,
+       "inputs": {
+        "type": {
+         "type": "enum",
+         "choices": [
+          "white",
+          "pink",
+          "red",
+          "blue",
+          "violet",
+          "grey"
+         ],
+         "default": "white",
+         "min": 0,
+         "max": 1,
+         "value": "white"
+        },
+        "stereo": {
+         "type": "scalar",
+         "min": 0,
+         "max": 1,
+         "default": 1,
+         "value": 1
+        }
+       }
+      },
+      "nf": {
+       "type": "Filter",
+       "x": 3,
+       "y": 5,
+       "inputs": {
+        "freq": {
+         "type": "signal",
+         "min": 20,
+         "max": 20000,
+         "scale": "log",
+         "default": 1000,
+         "format": "freq",
+         "value": 3000
+        },
+        "type": {
+         "type": "enum",
+         "choices": [
+          "lp6",
+          "lp12",
+          "lp18",
+          "lp24",
+          "ls",
+          "hp6",
+          "hp12",
+          "hp18",
+          "hp24",
+          "hs",
+          "bp6",
+          "bp12",
+          "bp18",
+          "bp24",
+          "notch",
+          "bell"
+         ],
+         "default": "lp12",
+         "min": 0,
+         "max": 1,
+         "value": "hp12"
+        },
+        "res": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.1,
+         "max": 10,
+         "default": 1,
+         "value": 0.8
+        }
+       }
+      },
+      "ring": {
+       "type": "RingMod",
+       "x": 7,
+       "y": 5,
+       "inputs": {
+        "mix": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 1,
+         "value": 0.7
+        }
+       }
+      },
+      "namp": {
+       "type": "GainPan",
+       "x": 10,
+       "y": 5,
+       "inputs": {
+        "gain0": {
+         "type": "signal",
+         "min": -60,
+         "max": 20,
+         "default": 0,
+         "rest": -60,
+         "format": "db",
+         "value": -14
+        }
+       }
+      },
+      "mix": {
+       "type": "Mixer",
+       "x": 13,
+       "y": 0,
+       "inputs": {}
+      },
+      "env": {
+       "type": "ADSREnvelope",
+       "x": 16,
+       "y": 0,
+       "inputs": {
+        "attack": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Attack",
+         "min": 0,
+         "max": 8,
+         "default": 0.2,
+         "format": "duration",
+         "value": 0.004
+        },
+        "decay": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Decay",
+         "min": 0,
+         "max": 8,
+         "default": 0.7,
+         "format": "duration",
+         "value": 0.12
+        },
+        "sustain": {
+         "type": "signal",
+         "label": "Sustain",
+         "min": 0,
+         "max": 1,
+         "default": 0.7,
+         "format": "percent",
+         "value": 0.9
+        },
+        "release": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Release",
+         "min": 0,
+         "max": 8,
+         "default": 0.3,
+         "format": "duration",
+         "value": 0.08
+        }
+       }
+      },
+      "amp": {
+       "type": "GainPan",
+       "x": 19,
+       "y": 0,
+       "inputs": {
+        "gain0": {
+         "type": "signal",
+         "min": -60,
+         "max": 20,
+         "default": 0,
+         "rest": -60,
+         "format": "db",
+         "value": 0,
+         "mod": 1,
+         "modMode": "scale"
+        }
+       }
+      }
+     },
+     "connections": [
+      {
+       "srcID": "pg",
+       "srcPort": "phase",
+       "dstID": "osc",
+       "dstPort": "phase"
+      },
+      {
+       "srcID": "pg",
+       "srcPort": "phase",
+       "dstID": "am",
+       "dstPort": "phase"
+      },
+      {
+       "srcID": "osc",
+       "srcPort": "signal",
+       "dstID": "sat",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "sat",
+       "srcPort": "audio",
+       "dstID": "samp",
+       "dstPort": "audio0"
+      },
+      {
+       "srcID": "nz",
+       "srcPort": "audio",
+       "dstID": "nf",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "nf",
+       "srcPort": "audio",
+       "dstID": "ring",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "am",
+       "srcPort": "signal",
+       "dstID": "ring",
+       "dstPort": "carrier"
+      },
+      {
+       "srcID": "ring",
+       "srcPort": "audio",
+       "dstID": "namp",
+       "dstPort": "audio0"
+      },
+      {
+       "srcID": "samp",
+       "srcPort": "audio",
+       "dstID": "mix",
+       "dstPort": "audio0"
+      },
+      {
+       "srcID": "namp",
+       "srcPort": "audio",
+       "dstID": "mix",
+       "dstPort": "audio1"
+      },
+      {
+       "srcID": "mix",
+       "srcPort": "audio",
+       "dstID": "env",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "env",
+       "srcPort": "audio",
+       "dstID": "amp",
+       "dstPort": "audio0"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

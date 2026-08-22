@@ -168,8 +168,10 @@ async function make(uri, kind) {
   case 'wavetable': return tablePreview(uri)
   case 'sample':    return audioPreview(uri, false)
   case 'recording': return audioPreview(uri, true)
-  case 'curve':     return {type: 'curve',
-    points: (await registry.json(uri)).points ?? []}
+  case 'curve':     {
+    const {points, bars} = await registry.json(uri)
+    return {type: 'curve', points: points ?? [], bars}
+  }
   case 'seq':       return seqPreview(uri)
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)

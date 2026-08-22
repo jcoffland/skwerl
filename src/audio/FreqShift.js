@@ -10,10 +10,11 @@ export default class FreqShift {
           max:      4 * 1200,
           step:    1,
           default: 0,
+          format:  'int',
         }
       },
       outputs: {freq: {}},
-      ui: [{input: 'cents', ui: 'knob', format: 'int'}],
+      ui: [{input: 'cents', ui: 'knob'}],
     }
   }
 

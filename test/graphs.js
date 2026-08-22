@@ -343,8 +343,173 @@ export const GROW_SCRIPT = (() => {
 })()
 
 
-export const ALL =
-  {basic, modulated, poly, unison, compound, disabled, ports, faceEdit, bigGraph}
+// The comb's new `damp` input left at its default, which is meant to be exactly
+// transparent -- so this graph has to come out identical to the code before it.
+// `freq` is modulated so the smoothed read head runs too, not just the cached
+// block-rate coefficient path.
+export const comb = () => ({
+  components: {
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 6, inputs: {freq: {value: 1.3}}},
+    lfoP: {type: 'PhaseGen', x: 4, y: 6},
+    lfo:  {type: 'Waveshaper', x: 8, y: 6, inputs: {mode: {value: 'sine'}}},
+    hz:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 110}}},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+    cmb:  {type: 'CombFilter', x: 12, y: 0, inputs: {
+      freq: {value: 320, mod: 0.4}, feed: {value: 0.8}, mix: {value: 0.7}}},
+    out:  {type: 'AudioOut', x: 16, y: 0},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('lfo', 'signal', 'cmb', 'freq'),
+    con('ws', 'signal', 'cmb', 'audio'),
+    con('cmb', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// Freeverb and the standalone allpass, with `size` modulated so the tank's
+// slew-limited read heads move while it runs.
+export const verb = () => ({
+  components: {
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 6, inputs: {freq: {value: 0.4}}},
+    lfoP: {type: 'PhaseGen', x: 4, y: 6},
+    lfo:  {type: 'Waveshaper', x: 8, y: 6, inputs: {mode: {value: 'sine'}}},
+    hz:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 165}}},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'square'}}},
+    ap:   {type: 'Allpass', x: 12, y: 0, inputs: {
+      time: {value: 12}, feed: {value: 0.6}}},
+    fv:   {type: 'Freeverb', x: 16, y: 0, inputs: {
+      size: {value: 1.2, mod: 0.5}, decay: {value: 0.9}, mix: {value: 0.6},
+      pre: {value: 0.03}, mod: {value: 0.3}}},
+    out:  {type: 'AudioOut', x: 20, y: 0},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'ap', 'audio'),
+    con('lfo', 'signal', 'fv', 'size'),
+    con('ap', 'audio', 'fv', 'audio'),
+    con('fv', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// The feedback delay network, with `size` modulated so its allpass-interpolated
+// heads move while it runs, and `decay` on a curve the port scaler treats as log
+export const fdn = () => ({
+  components: {
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 6, inputs: {freq: {value: 0.6}}},
+    lfoP: {type: 'PhaseGen', x: 4, y: 6},
+    lfo:  {type: 'Waveshaper', x: 8, y: 6, inputs: {mode: {value: 'sine'}}},
+    hz:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 147}}},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+    rv:   {type: 'FDNReverb', x: 12, y: 0, inputs: {
+      size: {value: 1.3, mod: 0.4}, decay: {value: 3}, damp: {value: 0.4},
+      bass: {value: 1.6}, early: {value: 0.5}, mix: {value: 0.7},
+      pre: {value: 0.04}, mod: {value: 0.4}}},
+    out:  {type: 'AudioOut', x: 16, y: 0},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('lfo', 'signal', 'rv', 'size'),
+    con('ws', 'signal', 'rv', 'audio'),
+    con('rv', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// The string model driven the way it is meant to be: a noise burst for a pluck,
+// the note's own pitch in both the string and the pickup that follows it, and
+// the pick position modulated so the injection point moves while it rings.
+export const strings = () => ({
+  components: {
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    lfoHz: {type: 'LowFreqKnob', x: 0, y: 8, inputs: {freq: {value: 0.7}}},
+    lfoP: {type: 'PhaseGen', x: 4, y: 8},
+    lfo:  {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'sine'}}},
+    nz:   {type: 'Noise', x: 0, y: 4},
+    env:  {type: 'ADSREnvelope', x: 4, y: 4,
+      inputs: {attack: {value: 0.001}, decay: {value: 0.004},
+        sustain: {value: 0}, release: {value: 0.004}}},
+    str:  {type: 'StringModel', x: 10, y: 0, inputs: {
+      decay: {value: 6}, bright: {value: 3500}, stiff: {value: 0.4},
+      pos: {value: 0.15, mod: 0.4}, tension: {value: 0.3},
+      detune: {value: 7}, couple: {value: 0.18}, symp: {value: 0.2}}},
+    pu:   {type: 'Pickup', x: 16, y: 0, inputs: {
+      pos: {value: 0.11}, tone: {value: 2600}, res: {value: 3},
+      drive: {value: 0.35}}},
+    vsum: {type: 'VoiceSum', x: 22, y: 0},
+    out:  {type: 'AudioOut', x: 26, y: 0},
+  },
+  connections: [
+    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoP', 'phase', 'lfo', 'phase'),
+    con('lfo', 'signal', 'str', 'pos'),
+    con('midi', 'gate', 'env', 'gate'),
+    con('midi', 'gate', 'str', 'gate'),
+    con('midi', 'freq', 'str', 'freq'),
+    con('midi', 'freq', 'pu', 'freq'),
+    con('nz', 'audio', 'env', 'audio'),
+    con('env', 'audio', 'str', 'exc'),
+    con('str', 'audio', 'pu', 'audio'),
+    con('pu', 'audio', 'vsum', 'audio'),
+    con('vsum', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+// The bowed string, driven the way it is meant to be: an envelope on the bow
+// speed, which is what leans the bow in and lifts it off again, and a body in
+// front of it.  Nothing is patched into it -- a bow makes its own tone -- so
+// what this covers that `strings` cannot is a component whose only excitation
+// is a control.
+export const bowed = () => ({
+  components: {
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    env:  {type: 'ADSREnvelope', x: 4, y: 4,
+      inputs: {attack: {value: 0.08}, decay: {value: 0.2},
+        sustain: {value: 0.8}, release: {value: 0.25}}},
+    str:  {type: 'Bowed', x: 10, y: 0, inputs: {
+      bow: {value: 0.1, mod: 1, modMode: 'scale'}, force: {value: 7},
+      pos: {value: 0.11, mod: 0.3}, decay: {value: 3}, symp: {value: 0.03},
+      bright: {value: 9000}, noise: {value: 0.3}, mute: {value: 0.5}}},
+    bdy:  {type: 'Body', x: 16, y: 0, inputs: {
+      size: {value: 1.2}, air: {value: 10}, wood: {value: 12},
+      hill: {value: 6}, lo: {value: -12}, damp: {value: 0.4}}},
+    vsum: {type: 'VoiceSum', x: 20, y: 0},
+    // After the collapse, which is where it belongs: an instrument has one set
+    // of open strings however many notes are being played on it
+    opn:  {type: 'OpenStrings', x: 24, y: 0, inputs: {
+      set: {value: 'cello'}, couple: {value: 0.06}, decay: {value: 14},
+      bright: {value: 5000}}},
+    out:  {type: 'AudioOut', x: 28, y: 0},
+  },
+  connections: [
+    con('midi', 'gate', 'env', 'gate'),
+    con('midi', 'gate', 'str', 'gate'),
+    con('midi', 'freq', 'str', 'freq'),
+    con('env', 'env', 'str', 'bow'),
+    con('str', 'audio', 'bdy', 'audio'),
+    con('bdy', 'audio', 'vsum', 'audio'),
+    con('vsum', 'audio', 'opn', 'audio'),
+    con('opn', 'audio', 'out', 'audio'),
+  ],
+})
+
+
+export const ALL = {basic, modulated, poly, unison, compound, disabled, ports,
+  faceEdit, bigGraph, comb, verb, fdn, strings, bowed}
 
 
 // What each graph gets driven with.  Notes exercise the voice lifecycle;
@@ -373,5 +538,42 @@ export const SCRIPTS = {
   },
   basic: {
     30: e => e.setValue('flt', 'freq', 800),
+  },
+  comb: {
+    30: e => e.setValue('cmb', 'feed', 0.95),
+    60: e => e.setValue('cmb', 'freq', 900),
+  },
+  fdn: {
+    20: e => e.setValue('rv', 'decay', 12),
+    45: e => e.setValue('rv', 'freeze', 1),
+    70: e => e.setValue('rv', 'freeze', 0),
+    90: e => e.setValue('rv', 'bass', 3),
+  },
+  // A chord, then a release, then a second note on a voice that has just been
+  // freed -- which is what makes a string decide whether to start clean
+  strings: {
+    2:  e => {e.noteOn(40); e.noteOn(47)},
+    20: e => e.noteOn(52),
+    45: e => e.noteOff(47),
+    55: e => e.setValue('str', 'stiff', 0.9),
+    70: e => {e.noteOff(40); e.noteOn(47)},
+    85: e => e.setValue('pu', 'drive', 0.8),
+  },
+  // A chord under one bow, then the bow lifted off two of them while the third
+  // is still being drawn -- which is what makes the model decide between
+  // ringing on and being muted by its own bow
+  bowed: {
+    2:  e => {e.noteOn(36); e.noteOn(48)},
+    25: e => e.noteOn(55),
+    45: e => {e.setValue('str', 'force', 1); e.setValue('str', 'symp', 0.08)},
+    60: e => e.noteOff(48),
+    75: e => {e.noteOff(36); e.setValue('bdy', 'size', 0.6)},
+    90: e => {e.setValue('str', 'pos', 0.04); e.setValue('opn', 'tune', 2)},
+  },
+  verb: {
+    25: e => e.setValue('fv', 'decay', 0.98),
+    50: e => e.setValue('fv', 'freeze', 1),
+    75: e => e.setValue('fv', 'freeze', 0),
+    90: e => e.setValue('fv', 'width', 0),
   },
 }

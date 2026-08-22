@@ -14,12 +14,9 @@
 // window pages as the head passes its edge.
 export const WINDOW_BARS = 32
 
-// What something spanning the whole song spans when the song has no end.  There
-// is nothing to measure against, so the number itself means little -- what
-// matters is that the DSP, the face and the editor all use the same one, and so
-// agree on where a lane's 0 and 1 are.  In the song's own unit, as everything
-// here is.
-export const NO_END = 128
+// How long a curve that has to have a length gets when the song cannot say --
+// one drawn in a patch with no end (see fixLaneBars)
+export const LANE_BARS = 32
 
 // Beats in a bar, from the project's time signature
 export const barBeats = timeSig => parseInt(timeSig) || 4
@@ -72,6 +69,54 @@ export function ticks(v, w, minPx = 46) {
   while (bar * step < minPx) step *= 2
 
   return {step, bars: 8 <= bar, beats: 8 <= bar / v.beats}
+}
+
+
+// An Automation lane's curve is drawn over a length of its own, in bars, kept
+// with the shape (see audio/Automation.js).  One drawn before they had one --
+// or loaded from a file that does not say -- spanned the whole song instead, so
+// that is the length its points cover and the length it is given here.  Walks
+// compound internals, since an Automation can be inside one.
+//
+// Idempotent, and the only place a lane length appears from nowhere: everything
+// after this reads what the curve itself holds.
+export function fixLaneBars(components, bars) {
+  for (const config of Object.values(components || {})) {
+    if (config.data?.graph) fixLaneBars(config.data.graph.components, bars)
+    if (config.type != 'Automation') continue
+
+    for (const lane of config.data?.curves || [])
+      if (lane?.points?.length && !(0 < lane.bars)) lane.bars = bars
+  }
+}
+
+
+// Grow a lane's curve to `bars` without moving anything it holds.
+//
+// A point's `t` is a fraction of the lane's OWN length, so lengthening the lane
+// and leaving the points alone stretches the shape over the new time -- which is
+// what setting the length by hand deliberately does, and is the opposite of
+// extending.  Each point is compensated instead:
+//
+//     t' = t * (oldBars / newBars)
+//
+// so every point stays on the bar it was drawn on and the new stretch is empty.
+// Nothing is appended: sampleCurve holds the last point's value past it, so the
+// extension comes out flat at whatever the lane used to end on -- which is
+// exactly what it already put out there.
+//
+// So this cannot change the sound, only how much of the lane can be drawn on.
+// That is what makes it safe to do automatically.  Growth only: shrinking to a
+// shortened song would throw away whatever was drawn past the new end.
+//
+// Returns the new bag, or null when there is nothing to do -- a lane with no
+// length of its own already follows the song.
+export function extendLane(lane, bars) {
+  if (!(0 < lane?.bars) || !(lane.bars < bars)) return null
+
+  const scale = lane.bars / bars
+  return {...lane, bars,
+    points: (lane.points || []).map(p => ({...p, t: p.t * scale}))}
 }
 
 

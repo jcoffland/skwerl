@@ -129,7 +129,8 @@ export default class Sampler {
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1, rest: 1},
         position: {type: 'signal', min: 0,    max: 1, default: 0},
-        root:     {type: 'scalar', min: 0, max: 127, default: 60, step: 1},
+        root:     {type: 'scalar', min: 0, max: 127, default: 60, step: 1,
+          format: 'note'},
         grsize:   {type: 'signal', min: 0.01, max: 1, default: 0.1},
         density:  {type: 'signal', min: 0,    max: 1, default: 1},
         start:    {type: 'signal', min: 0,    max: 1, default: 0},
@@ -176,7 +177,6 @@ export default class Sampler {
         {
           ui:     'number',
           input:  'root',
-          format: 'note',
           align:  'center',
           l: 0, t: 1.50, w: 0.75, h: 0.5
         },

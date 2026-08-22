@@ -52,6 +52,11 @@ export const format = (source, kind, path) => `${source}:${kind}/${path}`
 
 export const baseName = path => path.split('/').pop()
 
+// ...and without its extension: what the item was CALLED when it was saved.
+// That is the only name a media file carries -- the contents of a curve or a
+// pattern hold none -- so it is what anything naming itself after one uses.
+export const stemName = path => baseName(path).replace(/\.[^./]+$/, '')
+
 
 // `kind:curve growl` -- either half may be missing
 export function parseQuery(query) {

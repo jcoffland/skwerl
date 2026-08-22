@@ -15,16 +15,16 @@ export default class NoteRange {
       height: 1,
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-        lo: {...bound, default: 0},
-        hi: {...bound, default: 127},
+        lo: {...bound, default: 0, format: 'note'},
+        hi: {...bound, default: 127, format: 'note'},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
       ui: [
-        {input: 'lo', ui: 'number', format: 'note', align: 'right',
+        {input: 'lo', ui: 'number', align: 'right',
           fontSize: '8pt', l: 0.03, t: 0, w: 0.44},
         {ui: 'label', text: ':', align: 'center', fontSize: '8pt',
           l: 0.47, t: 0, w: 0.1},
-        {input: 'hi', ui: 'number', format: 'note', align: 'left',
+        {input: 'hi', ui: 'number', align: 'left',
           fontSize: '8pt', l: 0.57, t: 0, w: 0.43},
       ],
     }

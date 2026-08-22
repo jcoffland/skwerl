@@ -89,7 +89,9 @@ export default {
       case 'table': return [`${d.count} frames`, `${d.size} samples`]
       case 'wave':  return [`${d.sec.toFixed(1)}s`,
         `${d.channels == 1 ? 'mono' : 'stereo'}`, `${d.rate} Hz`]
-      case 'curve': return [`${d.points.length} points`]
+      // A length only where the curve has one of its own (see mediaSave)
+      case 'curve': return [`${d.points.length} points`,
+        0 < d.bars ? `${+d.bars.toFixed(3)} bars` : ''].filter(Boolean)
       case 'midi':  return [`${d.notes.length} notes`,
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]

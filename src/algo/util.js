@@ -75,6 +75,12 @@ export const smooth = (value, target, r = rConst, min = 0.01) => {
 }
 
 
+// One-pole low-pass coefficient for a cutoff in Hz.  1 is no filtering at all,
+// which the exponential never quite reaches, so a port's maximum has to be
+// mapped to it by the caller if that maximum is meant to be transparent.
+export const onePoleCoef = (fc, rate) => 1 - Math.exp(-2 * Math.PI * fc / rate)
+
+
 export const sinLUT = new LUT(Math.sin, 0, 2 * Math.PI)
 export const cosLUT = new LUT(Math.cos, 0, 2 * Math.PI)
 

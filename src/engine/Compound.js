@@ -212,11 +212,13 @@ export function faceElement(compound, el, pos) {
     }
   }
 
-  // Proxy: copy the source's full UI config (choices, format, label, scale, …)
+  // Proxy: copy the source's full UI config (choices, label, icon, scale, …)
   // minus its binding/geometry; position at the drop, size from the source's
-  // rendered px dims.
+  // rendered px dims.  Not `format`: how a value reads belongs to the port, so
+  // the face inherits it through the hoist -- a copy here would freeze it (see
+  // SPEC_KEYS).
   const src = el.ui || {}
-  const {input, output, state, l, r, t, b, w, h, units, ...cfg} = src
+  const {input, output, state, format, l, r, t, b, w, h, units, ...cfg} = src
   const entry = {...cfg, ref: {id: el.id, port: el.port},
     units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
 
@@ -241,6 +243,93 @@ export function faceElement(compound, el, pos) {
     patch:   [['set', [dir, name], decl], ['ins', ['ui', n], entry]],
     inverse: [['del', ['ui', n]], ['del', [dir, name]]],
     desc:    `add ${src.ui} ${name}`,
+  }
+}
+
+
+// Decorations: face elements that bind nothing and are only what they look
+// like.  A panel behind a group of knobs and a heading over it are what say
+// which controls belong together -- which is not guessable from their names,
+// and matters most where a whole group is a control over one thing (a noise
+// layer's level, tone and rattle all read as dead knobs with the level down).
+//
+// Everything else on a face arrives by dragging an inner endpoint in, so these
+// are the one kind that has to be created from nothing.  They carry no `ref`,
+// which is exactly what makes them free: `normalizeCompound` names only what
+// has one, and `CompoundMap.hoistFace` publishes only what has one, so neither
+// has to know these exist.
+export const DECORATIONS = {
+  // A panel goes to the FRONT of the list, a label to the end, because a face
+  // draws in order (see Panel.vue): the usual move is a panel behind controls
+  // that are already there, with a heading on top.  Either can be reordered.
+  panel: {back: true, w: 140, h: 68, tint: 'blue'},
+  label: {w: 90, h: 13, props: {text: 'Group', align: 'left', fontSize: '8pt'}},
+}
+
+// Panel tints, shared with faces authored by hand so the two look the same.
+// A fill and a border from one hue: a border alone reads as a frame around
+// unrelated things, a fill alone as a shadow.
+export const FACE_TINTS = {
+  grey:   [200, 200, 200],
+  blue:   [120, 190, 255],
+  green:  [150, 225, 160],
+  orange: [255, 176, 96],
+  red:    [255, 130, 130],
+  purple: [200, 150, 255],
+}
+
+export const tintStyle = name => {
+  const t = FACE_TINTS[name]
+  if (!t) return {color: undefined, border: undefined}
+  return {color: `rgba(${t.join(', ')}, 0.10)`,
+    border: `rgba(${t.join(', ')}, 0.30)`}
+}
+
+
+// Which tint an element is wearing, for the editor to show back.  Matched on the
+// fill, since that is the one a tint always sets.
+export const tintOf = el => Object.keys(FACE_TINTS)
+  .find(n => tintStyle(n).color == el?.color) ?? ''
+
+
+// Add a decoration at `pos` ({x, y} px in the face).  Returns the edit plus the
+// index it lands on, so the editor can select what it just made.
+export function faceDecoration(compound, kind, pos) {
+  const spec = DECORATIONS[kind]
+  if (!spec) return null
+
+  const props = spec.tint ? tintStyle(spec.tint) : spec.props
+  const entry = {ui: kind, ...props, units: 'px',
+    l: pos.x, t: pos.y, w: spec.w, h: spec.h}
+  const at    = spec.back ? 0 : (compound.ui || []).length
+
+  return {
+    patch:   [['ins', ['ui', at], entry]],
+    inverse: [['del', ['ui', at]]],
+    desc:    `add ${kind}`,
+    index:   at,
+  }
+}
+
+
+// Move a face element through the draw order.  A face draws in order, so this
+// is the whole of putting a panel behind what sits on it, or a heading in front.
+// `to` is clamped, and -1 means the end.
+export function faceReorder(compound, from, to) {
+  const ui = compound.ui || []
+  const el = ui[from]
+  const at = to < 0 ? ui.length - 1 : Math.min(to, ui.length - 1)
+  if (!el || from == at) return null
+
+  const clone = JSON.parse(JSON.stringify(el))
+
+  return {
+    // del then ins: after the removal the list is one shorter, which is what
+    // makes `ui.length - 1` the end rather than one past it
+    patch:   [['del', ['ui', from]], ['ins', ['ui', at], clone]],
+    inverse: [['del', ['ui', at]], ['ins', ['ui', from], clone]],
+    desc:    at < from ? 'send to back' : 'bring to front',
+    index:   at,
   }
 }
 

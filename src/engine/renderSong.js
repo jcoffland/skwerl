@@ -79,7 +79,7 @@ async function collectMedia(graph, rate) {
 // beats or in seconds when `timed`, exactly as the transport takes it.
 // Resolves to the finished recording's id.
 export default async function renderSong(project, opts = {}) {
-  const {length, timed = false, rate = 48000, nVoices = 4,
+  const {length, timed = false, barBeats = 4, rate = 48000, nVoices = 4,
     onProgress = () => {}, stopped = () => false} = opts
   const bpm = project.bpm
   const est = estimateFrames(length, timed, bpm, rate)
@@ -154,7 +154,7 @@ export default async function renderSong(project, opts = {}) {
     await header(est)
 
     worker.postMessage({graph, media, bpm, rate, nVoices, length, timed,
-      maxFrames: MAX_SECONDS * rate})
+      barBeats, maxFrames: MAX_SECONDS * rate})
     await done
 
     // What it turned out to be, now that the song has run

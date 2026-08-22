@@ -1,0 +1,1177 @@
+{
+ "library": "strings",
+ "version": "1",
+ "components": {
+  "Electric Guitar": {
+   "type": "compound",
+   "name": "Electric Guitar",
+   "cat": "oscillator",
+   "width": 4,
+   "height": 2,
+   "resize": {
+    "minX": 3,
+    "minY": 2,
+    "maxX": 16,
+    "maxY": 16
+   },
+   "inputs": {
+    "freq": {
+     "type": "signal"
+    },
+    "gate": {
+     "type": "signal"
+    },
+    "vel": {
+     "type": "signal"
+    },
+    "bite": {
+     "type": "signal"
+    },
+    "decay": {
+     "type": "signal"
+    },
+    "bright": {
+     "type": "signal"
+    },
+    "stiff": {
+     "type": "signal"
+    },
+    "pick": {
+     "type": "signal"
+    },
+    "coilPos": {
+     "type": "signal"
+    },
+    "tone": {
+     "type": "signal"
+    },
+    "drive": {
+     "type": "signal"
+    },
+    "mute": {
+     "type": "signal"
+    },
+    "symp": {
+     "type": "signal"
+    },
+    "tension": {
+     "type": "signal"
+    },
+    "detune": {
+     "type": "signal"
+    },
+    "couple": {
+     "type": "signal"
+    },
+    "coil": {
+     "type": "signal"
+    },
+    "res": {
+     "type": "signal"
+    }
+   },
+   "outputs": {
+    "audio": {
+     "type": "audio"
+    }
+   },
+   "ui": [
+    {
+     "ui": "port",
+     "input": "freq",
+     "ref": [
+      {
+       "id": "str",
+       "port": "freq"
+      },
+      {
+       "id": "pu",
+       "port": "freq"
+      }
+     ],
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 6
+    },
+    {
+     "ui": "port",
+     "input": "gate",
+     "ref": [
+      {
+       "id": "pk",
+       "port": "gate"
+      },
+      {
+       "id": "str",
+       "port": "gate"
+      }
+     ],
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 24
+    },
+    {
+     "ui": "port",
+     "input": "vel",
+     "ref": {
+      "id": "amp",
+      "port": "gain0"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 42
+    },
+    {
+     "ui": "port",
+     "output": "audio",
+     "ref": {
+      "id": "pu",
+      "port": "audio"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "r": -10,
+     "t": 6
+    },
+    {
+     "ui": "knob",
+     "input": "bite",
+     "label": "Bite",
+     "ref": {
+      "id": "flt",
+      "port": "freq"
+     },
+     "l": 0.03,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "decay",
+     "ref": {
+      "id": "str",
+      "port": "decay"
+     },
+     "l": 0.82,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "bright",
+     "ref": {
+      "id": "str",
+      "port": "bright"
+     },
+     "l": 1.61,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "stiff",
+     "ref": {
+      "id": "str",
+      "port": "stiff"
+     },
+     "l": 2.4,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "pick",
+     "label": "Pick",
+     "ref": {
+      "id": "str",
+      "port": "pos"
+     },
+     "l": 3.19,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "coilPos",
+     "label": "Coil At",
+     "ref": {
+      "id": "pu",
+      "port": "pos"
+     },
+     "l": 0.03,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "tone",
+     "ref": {
+      "id": "pu",
+      "port": "tone"
+     },
+     "l": 0.82,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "drive",
+     "ref": {
+      "id": "pu",
+      "port": "drive"
+     },
+     "l": 1.61,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "mute",
+     "ref": {
+      "id": "str",
+      "port": "mute"
+     },
+     "l": 2.4,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "symp",
+     "ref": {
+      "id": "str",
+      "port": "symp"
+     },
+     "l": 3.19,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "port",
+     "input": "tension",
+     "ref": {
+      "id": "str",
+      "port": "tension"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 60
+    },
+    {
+     "ui": "port",
+     "input": "detune",
+     "ref": {
+      "id": "str",
+      "port": "detune"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 78
+    },
+    {
+     "ui": "port",
+     "input": "couple",
+     "ref": {
+      "id": "str",
+      "port": "couple"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 96
+    },
+    {
+     "ui": "port",
+     "input": "coil",
+     "ref": {
+      "id": "pu",
+      "port": "coil"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 114
+    },
+    {
+     "ui": "port",
+     "input": "res",
+     "ref": {
+      "id": "pu",
+      "port": "res"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 132
+    }
+   ],
+   "data": {
+    "graph": {
+     "components": {
+      "nz": {
+       "type": "Noise",
+       "x": 0,
+       "y": 0,
+       "inputs": {
+        "stereo": {
+         "type": "scalar",
+         "min": 0,
+         "max": 1,
+         "default": 1,
+         "value": 0
+        }
+       }
+      },
+      "pk": {
+       "type": "ADSREnvelope",
+       "x": 4,
+       "y": 0,
+       "inputs": {
+        "attack": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Attack",
+         "min": 0,
+         "max": 8,
+         "default": 0.2,
+         "format": "duration",
+         "value": 0.0005
+        },
+        "decay": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Decay",
+         "min": 0,
+         "max": 8,
+         "default": 0.7,
+         "format": "duration",
+         "value": 0.004
+        },
+        "sustain": {
+         "type": "signal",
+         "label": "Sustain",
+         "min": 0,
+         "max": 1,
+         "default": 0.7,
+         "format": "percent",
+         "value": 0
+        },
+        "release": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Release",
+         "min": 0,
+         "max": 8,
+         "default": 0.3,
+         "format": "duration",
+         "value": 0.003
+        }
+       }
+      },
+      "flt": {
+       "type": "FilterSVF",
+       "x": 8,
+       "y": 0,
+       "inputs": {
+        "freq": {
+         "type": "signal",
+         "min": 20,
+         "max": 20000,
+         "scale": "log",
+         "default": 1000,
+         "format": "freq",
+         "value": 2600
+        },
+        "res": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.1,
+         "max": 10,
+         "default": 1,
+         "value": 0.7
+        }
+       }
+      },
+      "amp": {
+       "type": "GainPan",
+       "x": 10,
+       "y": 0,
+       "inputs": {
+        "gain0": {
+         "type": "signal",
+         "min": -60,
+         "max": 20,
+         "default": 0,
+         "rest": -60,
+         "format": "db",
+         "value": 0,
+         "mod": 1,
+         "modMode": "scale"
+        }
+       }
+      },
+      "str": {
+       "type": "StringModel",
+       "x": 14,
+       "y": 0,
+       "inputs": {
+        "decay": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.05,
+         "max": 120,
+         "default": 4,
+         "format": "duration",
+         "value": 5
+        },
+        "bright": {
+         "type": "signal",
+         "scale": "log",
+         "min": 20,
+         "max": 20000,
+         "default": 4000,
+         "format": "freq",
+         "value": 3000
+        },
+        "stiff": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 0.25,
+         "format": "percent",
+         "value": 0.35
+        },
+        "pos": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.01,
+         "max": 0.5,
+         "default": 0.13,
+         "label": "Pick",
+         "format": "percent",
+         "value": 0.15
+        },
+        "tension": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 0.2,
+         "format": "percent",
+         "value": 0.25
+        },
+        "detune": {
+         "type": "signal",
+         "min": 0,
+         "max": 50,
+         "default": 8,
+         "format": "cents",
+         "value": 7
+        },
+        "couple": {
+         "type": "signal",
+         "min": 0,
+         "max": 0.1,
+         "default": 0.04,
+         "format": "percent",
+         "value": 0.045
+        },
+        "symp": {
+         "type": "signal",
+         "min": 0,
+         "max": 0.2,
+         "default": 0,
+         "format": "percent",
+         "value": 0.06
+        },
+        "mute": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.03,
+         "max": 8,
+         "default": 0.15,
+         "format": "duration",
+         "value": 0.15
+        }
+       }
+      },
+      "pu": {
+       "type": "Pickup",
+       "x": 18,
+       "y": 0,
+       "inputs": {
+        "pos": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.01,
+         "max": 0.5,
+         "default": 0.09,
+         "format": "percent",
+         "value": 0.11
+        },
+        "coil": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 0.3,
+         "format": "percent",
+         "value": 0.3
+        },
+        "tone": {
+         "type": "signal",
+         "scale": "log",
+         "min": 200,
+         "max": 18000,
+         "default": 3000,
+         "format": "freq",
+         "value": 2800
+        },
+        "res": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.4,
+         "max": 12,
+         "default": 2.5,
+         "label": "Q",
+         "format": "float",
+         "value": 3
+        },
+        "drive": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 0.25,
+         "format": "percent",
+         "value": 0.35
+        }
+       }
+      }
+     },
+     "connections": [
+      {
+       "srcID": "nz",
+       "srcPort": "audio",
+       "dstID": "pk",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "pk",
+       "srcPort": "audio",
+       "dstID": "flt",
+       "dstPort": "audio"
+      },
+      {
+       "srcID": "flt",
+       "srcPort": "audio",
+       "dstID": "amp",
+       "dstPort": "audio0"
+      },
+      {
+       "srcID": "amp",
+       "srcPort": "audio",
+       "dstID": "str",
+       "dstPort": "exc"
+      },
+      {
+       "srcID": "str",
+       "srcPort": "audio",
+       "dstID": "pu",
+       "dstPort": "audio"
+      }
+     ]
+    }
+   }
+  },
+  "Cello": {
+   "type": "compound",
+   "name": "Cello",
+   "cat": "oscillator",
+   "width": 4,
+   "height": 2,
+   "resize": {
+    "minX": 3,
+    "minY": 2,
+    "maxX": 16,
+    "maxY": 16
+   },
+   "inputs": {
+    "bow": {
+     "type": "signal"
+    },
+    "force": {
+     "type": "signal"
+    },
+    "pos": {
+     "type": "signal"
+    },
+    "bright": {
+     "type": "signal"
+    },
+    "noise": {
+     "type": "signal"
+    },
+    "attack": {
+     "type": "signal"
+    },
+    "release": {
+     "type": "signal"
+    },
+    "decay": {
+     "type": "signal"
+    },
+    "size": {
+     "type": "signal"
+    },
+    "wood": {
+     "type": "signal"
+    },
+    "freq": {
+     "type": "signal"
+    },
+    "gate": {
+     "type": "signal"
+    },
+    "vel": {
+     "type": "signal"
+    },
+    "sus": {
+     "type": "signal"
+    },
+    "mute": {
+     "type": "signal"
+    },
+    "air": {
+     "type": "signal"
+    },
+    "hill": {
+     "type": "signal"
+    },
+    "symp": {
+     "type": "signal"
+    }
+   },
+   "outputs": {
+    "audio": {
+     "type": "audio"
+    }
+   },
+   "ui": [
+    {
+     "ui": "knob",
+     "input": "bow",
+     "label": "Bow",
+     "ref": {
+      "id": "str",
+      "port": "bow"
+     },
+     "l": 0.03,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "force",
+     "label": "Force",
+     "ref": {
+      "id": "str",
+      "port": "force"
+     },
+     "l": 0.8200000000000001,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "pos",
+     "label": "Bow Pos",
+     "ref": {
+      "id": "str",
+      "port": "pos"
+     },
+     "l": 1.61,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "bright",
+     "label": "Bright",
+     "ref": {
+      "id": "str",
+      "port": "bright"
+     },
+     "l": 2.4,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "noise",
+     "label": "Rosin",
+     "ref": {
+      "id": "str",
+      "port": "noise"
+     },
+     "l": 3.19,
+     "t": 0.05,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "attack",
+     "label": "Attack",
+     "ref": {
+      "id": "env",
+      "port": "attack"
+     },
+     "l": 0.03,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "release",
+     "label": "Release",
+     "ref": {
+      "id": "env",
+      "port": "release"
+     },
+     "l": 0.8200000000000001,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "decay",
+     "label": "Decay",
+     "ref": {
+      "id": "str",
+      "port": "decay"
+     },
+     "l": 1.61,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "size",
+     "label": "Size",
+     "ref": {
+      "id": "bdy",
+      "port": "size"
+     },
+     "l": 2.4,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "knob",
+     "input": "wood",
+     "label": "Wood",
+     "ref": {
+      "id": "bdy",
+      "port": "wood"
+     },
+     "l": 3.19,
+     "t": 1,
+     "w": 0.78,
+     "h": 0.9
+    },
+    {
+     "ui": "port",
+     "output": "audio",
+     "ref": {
+      "id": "bdy",
+      "port": "audio"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "r": -10,
+     "t": 6
+    },
+    {
+     "ui": "port",
+     "input": "freq",
+     "ref": {
+      "id": "str",
+      "port": "freq"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 6
+    },
+    {
+     "ui": "port",
+     "input": "gate",
+     "ref": [
+      {
+       "id": "env",
+       "port": "gate"
+      },
+      {
+       "id": "str",
+       "port": "gate"
+      }
+     ],
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 24
+    },
+    {
+     "ui": "port",
+     "input": "vel",
+     "ref": {
+      "id": "amp",
+      "port": "y"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 42
+    },
+    {
+     "ui": "port",
+     "input": "sus",
+     "ref": {
+      "id": "env",
+      "port": "sustain"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 60
+    },
+    {
+     "ui": "port",
+     "input": "mute",
+     "ref": {
+      "id": "str",
+      "port": "mute"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 78
+    },
+    {
+     "ui": "port",
+     "input": "air",
+     "ref": {
+      "id": "bdy",
+      "port": "air"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 96
+    },
+    {
+     "ui": "port",
+     "input": "hill",
+     "ref": {
+      "id": "bdy",
+      "port": "hill"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 114
+    },
+    {
+     "ui": "port",
+     "input": "symp",
+     "ref": {
+      "id": "str",
+      "port": "symp"
+     },
+     "units": "px",
+     "w": 8,
+     "h": 8,
+     "l": -10,
+     "t": 132
+    }
+   ],
+   "data": {
+    "graph": {
+     "components": {
+      "env": {
+       "type": "ADSREnvelope",
+       "x": 0,
+       "y": 0,
+       "inputs": {
+        "attack": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Attack",
+         "min": 0,
+         "max": 8,
+         "default": 0.2,
+         "format": "duration",
+         "value": 0.07
+        },
+        "decay": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Decay",
+         "min": 0,
+         "max": 8,
+         "default": 0.7,
+         "format": "duration",
+         "value": 0.25
+        },
+        "sustain": {
+         "type": "signal",
+         "label": "Sustain",
+         "min": 0,
+         "max": 1,
+         "default": 0.7,
+         "format": "percent",
+         "value": 0.85
+        },
+        "release": {
+         "type": "signal",
+         "scale": "log",
+         "label": "Release",
+         "min": 0,
+         "max": 8,
+         "default": 0.3,
+         "format": "duration",
+         "value": 0.22
+        }
+       }
+      },
+      "amp": {
+       "type": "Math",
+       "x": 4,
+       "y": 0,
+       "inputs": {
+        "op": {
+         "type": "enum",
+         "choices": [
+          "+",
+          "-",
+          "x",
+          "÷",
+          "neg",
+          "abs",
+          "sign",
+          "min",
+          "max",
+          "pow",
+          "sqrt",
+          "cbrt",
+          "log",
+          "ln",
+          "log2",
+          "log10",
+          "exp",
+          "expm1",
+          "tan",
+          "sin",
+          "cos",
+          "tanh",
+          "sinh",
+          "cosh",
+          "atan",
+          "atan2",
+          "acos",
+          "asin",
+          "atanh",
+          "acosh",
+          "asinh"
+         ],
+         "default": "+",
+         "min": 0,
+         "max": 1,
+         "value": "x"
+        }
+       }
+      },
+      "str": {
+       "type": "Bowed",
+       "x": 6,
+       "y": 0,
+       "inputs": {
+        "bow": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.0015,
+         "max": 0.6,
+         "default": 0.06,
+         "format": "percent",
+         "value": 0.09,
+         "mod": 1,
+         "modMode": "scale"
+        },
+        "force": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.1,
+         "max": 20,
+         "default": 6,
+         "format": "float",
+         "value": 7
+        },
+        "pos": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.02,
+         "max": 0.95,
+         "default": 0.12,
+         "label": "Bow Pos",
+         "format": "percent",
+         "value": 0.11
+        },
+        "bright": {
+         "type": "signal",
+         "scale": "log",
+         "min": 200,
+         "max": 20000,
+         "default": 12000,
+         "format": "freq",
+         "value": 9000
+        },
+        "noise": {
+         "type": "signal",
+         "min": 0,
+         "max": 4,
+         "default": 0.2,
+         "format": "percent",
+         "value": 0.22
+        },
+        "decay": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.3,
+         "max": 20,
+         "default": 2,
+         "format": "duration",
+         "value": 2.5
+        },
+        "mute": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.03,
+         "max": 8,
+         "default": 0.4,
+         "format": "duration",
+         "value": 0.5
+        }
+       }
+      },
+      "bdy": {
+       "type": "Body",
+       "x": 10,
+       "y": 0,
+       "inputs": {
+        "size": {
+         "type": "signal",
+         "scale": "log",
+         "min": 0.08,
+         "max": 5,
+         "default": 1,
+         "format": "float",
+         "value": 1
+        },
+        "air": {
+         "type": "signal",
+         "min": -24,
+         "max": 24,
+         "default": 8,
+         "format": "db",
+         "value": 9
+        },
+        "wood": {
+         "type": "signal",
+         "min": -24,
+         "max": 24,
+         "default": 10,
+         "format": "db",
+         "value": 11
+        },
+        "hill": {
+         "type": "signal",
+         "min": -24,
+         "max": 24,
+         "default": 5,
+         "format": "db",
+         "value": 4
+        },
+        "damp": {
+         "type": "signal",
+         "min": 0,
+         "max": 1,
+         "default": 0.5,
+         "format": "percent",
+         "value": 0.45
+        }
+       }
+      }
+     },
+     "connections": [
+      {
+       "srcID": "env",
+       "srcPort": "env",
+       "dstID": "amp",
+       "dstPort": "x"
+      },
+      {
+       "srcID": "amp",
+       "srcPort": "signal",
+       "dstID": "str",
+       "dstPort": "bow"
+      },
+      {
+       "srcID": "str",
+       "srcPort": "audio",
+       "dstID": "bdy",
+       "dstPort": "audio"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

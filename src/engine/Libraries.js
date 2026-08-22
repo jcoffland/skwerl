@@ -128,9 +128,18 @@ class Libraries {
   }
 
 
+  writable(name) {return !!this.libs[name] && !this.libs[name].builtin}
+
+
   // Publish a compound into a library slot.  Instance state is stripped; the
   // internals it carries -- with their current values -- become the defaults.
+  // Returns the write, so the caller can wait for it: what links a component to
+  // a slot takes its internals out of the project, and doing that before the
+  // slot is durable is how a component gets lost (see App.saveToLibrary).
   publish(lib, name, config) {
+    if (!this.writable(lib))
+      throw new Error(`Library "${lib}" is read-only`)
+
     const entry = clean(faceStrip(config))
     entry.name  = name
 
@@ -140,13 +149,14 @@ class Libraries {
     stripNested(entry.data?.graph)
 
     this.libs[lib].components[name] = entry
-    this.store(lib)
+    return this.store(lib)
   }
 
 
   delComponent(lib, name) {
-    delete this.libs[lib]?.components[name]
-    this.store(lib)
+    if (!this.writable(lib)) return false
+    delete this.libs[lib].components[name]
+    return this.store(lib)
   }
 
 
@@ -157,18 +167,23 @@ class Libraries {
 
 
   // A shipped library is never written back: it is re-fetched on every load, so
-  // an edit to one lasts for the session.  Keeping it out of storage is what
-  // makes the file itself the source of truth -- to keep a change, save the
-  // library and drop it back into public/.
+  // the file itself is the source of truth -- which is why nothing may be
+  // published into one (see writable).
   //
-  // Sync callers cannot wait for a write, so a failure is logged here rather
-  // than thrown at whoever happened to edit a component.
+  // True when the library is on disk afterwards.  A sync caller cannot wait for
+  // that, so the failure is logged here as well; what publishes has to know,
+  // since a slot that was not written is a slot nothing may be linked to.
   async store(name) {
-    const lib = this.libs[name]
-    if (!lib || lib.builtin) return
+    if (!this.writable(name)) return false
 
-    try {await user.put(KIND, name, JSON.stringify(this.toJSON(name)))}
-    catch (e) {console.log(`Could not store library ${name}: ${e.message}`)}
+    try {
+      await user.put(KIND, name, JSON.stringify(this.toJSON(name)))
+      return true
+
+    } catch (e) {
+      console.log(`Could not store library ${name}: ${e.message}`)
+      return false
+    }
   }
 
 
@@ -252,7 +267,12 @@ export function expandRefs(config) {
 
   if (config.ref && !config.data) {
     const entry = libraries.get(config.ref)
-    if (!entry) return false
+
+    // Nothing to expand into: the library it names is not loaded.  Said on the
+    // config rather than by the return alone, so what shows the component can
+    // say which reference is dangling instead of drawing an empty box -- and
+    // the reference itself is kept, so loading the library brings it back.
+    if (!entry) {config._missing = true; return false}
 
     const face  = config.inputs || {}
     const state = config.state  || {}

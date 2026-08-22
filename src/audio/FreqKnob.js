@@ -10,10 +10,11 @@ export default class FreqKnob {
           min:     0.1,
           max:     20000,
           default: 4,
+          format:  'freq',
         }
       },
       outputs: {freq: {}},
-      ui: [{input: 'freq', ui: 'knob', format: 'freq'}],
+      ui: [{input: 'freq', ui: 'knob'}],
     }
   }
 

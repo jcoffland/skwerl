@@ -10,7 +10,7 @@ import mediaHolder   from './mediaHolder.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
-import {NO_END, clamp} from '../engine/transport.js'
+import {clamp}       from '../engine/transport.js'
 
 
 // Front-panel adapter for the `curve` face element.  Shows a compact preview of
@@ -79,14 +79,21 @@ export default {
     data()            {return elValue(this.comp, this.ui)},
     points()          {return this.data?.points ?? []},
     // Where each sounding voice's head is, the newest last (see voiceValues).
-    // An Automation lane has no head of its own -- it spans the song and runs
-    // on the transport -- so that one shows the song's position instead.
+    // An Automation lane has no head of its own -- it runs over its own number
+    // of bars on the transport -- so that one shows the song's position in the
+    // lane's length instead.  Clamped: the whole shape is on this preview
+    // whatever its length, so there is nowhere off the end to put the line.
     playheads() {
       if (!this.ui.song) return marksOf(this.heads)
 
-      const len = this.$root.songLength || NO_END
-      return [{value: clamp(this.$root.pos / len, 0, 1), vo: 0, live: true}]
+      const bars = this.data?.bars || this.$root.songBars
+      return [{value: clamp(this.$root.posBars / bars, 0, 1), vo: 0, live: true}]
     },
+    // Whether the shape is read against a CLOCK.  Map draws the same kind of
+    // curve but reads it against the signal itself, so it has no time base, no
+    // rate and no play mode -- and the toolbar has to leave those out rather
+    // than hand a KnobCtrl an undefined port.
+    timed()           {return !!this.comp.inputs?.timebase},
     timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
     timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
@@ -106,8 +113,11 @@ export default {
     gridDiv()         {return this.data?.gridDiv ?? 16},
 
 
-    // Effective time scale, shown at the bottom of the editor
+    // Effective time scale, shown at the bottom of the editor.  A transfer
+    // curve has no time axis at all, so it says what its axis IS instead.
     scaleLabel() {
+      if (!this.timed) return 'in → out'
+
       const r = this.rateVal
       return this.timebase == 'Hz' ?
         `${r.toFixed(2)} Hz` : `${this.timebase} × ${r.toFixed(2)}`
@@ -294,15 +304,19 @@ export default {
         i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
 
     .curve-bar
-      select.curve-sel(:value="timebase",
+      select.curve-sel(v-if="timed", :value="timebase",
         @change="setValue('timebase', $event.target.value)")
         option(v-for="m in timebaseChoices", :value="m") {{m}}
-      .curve-knob
+      .curve-knob(v-if="timed")
         KnobCtrl(:compID="compID", port="rate", :config="comp.inputs.rate",
           :ui="{label: 'Rate', format: 'float'}")
+      .curve-knob(v-if="comp.inputs.mix")
+        KnobCtrl(:compID="compID", port="mix", :config="comp.inputs.mix",
+          :ui="{label: 'Mix'}")
       button(:class="{on: bipolarOn}", @click="toggle('bipolar')",
         title="Bipolar / unipolar") +/-
-      select.curve-sel(:value="play", title="What a gate edge starts",
+      select.curve-sel(v-if="timed", :value="play",
+        title="What a gate edge starts",
         @change="setValue('play', $event.target.value)")
         option(v-for="m in playChoices", :value="m") {{m}}
     CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",

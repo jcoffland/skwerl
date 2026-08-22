@@ -31,6 +31,14 @@ const EXPECTED = {
   modulated: svfTables,
   poly:      svfTables,
   disabled:  svfTables,
+  verb: 'Freeverb and Allpass do not exist in the reference, so the graph ' +
+    'cannot be built there.  Remove this once they are committed.',
+  fdn: 'FDNReverb does not exist in the reference, so the graph cannot be ' +
+    'built there.  Remove this once it is committed.',
+  strings: 'StringModel and Pickup do not exist in the reference, so the ' +
+    'graph cannot be built there.  Remove this once they are committed.',
+  bowed: 'Bowed, Body and OpenStrings do not exist in the reference, so the ' +
+    'graph cannot be built there.  Remove this once they are committed.',
 }
 
 
@@ -136,7 +144,16 @@ for (const [name, build] of Object.entries(ALL)) {
       merged, BLOCKS)
   } catch (e) {err = e}
 
-  if (err) {console.log(`  ${name.padEnd(12)} ERROR ${err.message}`); failed++; continue}
+  // A graph the reference cannot even build -- a new component's first run --
+  // is covered by EXPECTED the same way a sample diff is
+  if (err) {
+    const why = EXPECTED[name]
+    if (!why) failed++
+    console.log(`  ${name.padEnd(12)} ${why ? 'EXPECTED' : 'ERROR'} cannot run: ${
+      err.message ?? err}`)
+    if (why) console.log(`               ${why}`)
+    continue
+  }
 
   let max = 0, at = -1
   for (let ch = 0; ch < a.length; ch++)

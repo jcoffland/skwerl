@@ -25,6 +25,7 @@ import ChordGrid        from '../ui/ChordGrid.vue'
 import BeatSeq          from '../ui/BeatSeq.vue'
 import VoiceSpread      from '../ui/VoiceSpread.vue'
 import Curve            from '../ui/Curve.vue'
+import Harmonics        from '../ui/Harmonics.vue'
 import FilterView       from '../ui/FilterView.vue'
 import Wavetable3D      from '../ui/Wavetable3D.vue'
 import Comment          from '../ui/Comment.vue'
@@ -44,6 +45,7 @@ export default {
     uiEdit:    {default: false},  // subgraph UI-edit mode (drag elements to a face)
     faceState: {default: null},   // {sel}: the FaceEditor's selected element index
     onFace:    {default: false},  // rendered on a compound face (owned by FaceEditor)
+    faceEdit:  {default: true},   // ...and that face is editable right now
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
     faceDrag:   {default: null},  // {el}: what's being dragged onto the face
@@ -54,7 +56,7 @@ export default {
     SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
     ValueDisplay,
     Goniometer, Envelope, PianoRoll, NoteMask, ChordGrid, BeatSeq, VoiceSpread,
-    Curve, FilterView,
+    Curve, Harmonics, FilterView,
     Wavetable3D, Comment, Missing
   },
 
@@ -101,6 +103,7 @@ export default {
         beatseq:    'BeatSeq',
         spread:     'VoiceSpread',
         curve:      'Curve',
+        harmonics:  'Harmonics',
         filterview: 'FilterView',
         wavetable:  'Wavetable3D',
         comment:    'Comment',
@@ -137,7 +140,7 @@ export default {
         selected:      this.faceSelected,
         hovering:      this.hovered,
         dropping:      this.dropping,
-        'has-overlay': this.onFace || this.isAddSrc,
+        'has-overlay': this.blocked,
       }
     },
 
@@ -151,6 +154,13 @@ export default {
     // compound face (FaceEditor handles the drop).  Face elements are laid out
     // by FaceEditor, not here.
     isAddSrc()     {return !!this.uiEdit && !this.onFace && !!this.compoundPath && !!this.id},
+
+    // Whether the control is covered.  On a face the overlay is what makes the
+    // element selectable and draggable -- and it is also what makes the control
+    // dead, so it is only laid down while the face is being EDITED.  With it
+    // gone the face is the live component face: its knobs turn and its scopes
+    // are the real thing (see FaceEditor's two modes).
+    blocked()      {return (this.onFace && this.faceEdit) || this.isAddSrc},
     faceSelected() {return this.onFace && !!this.faceState?.selected?.has(this.uiIndex)},
     faceSingle()   {return this.faceSelected && this.faceState?.selected?.size == 1},
 
@@ -158,9 +168,17 @@ export default {
     // The inner (id, port) this element represents -- a face proxy/port and its
     // subgraph twin share the same key, so hovering one highlights the other.
     // An element feeding several inner inputs answers to any of them.
+    //
+    // A decoration identifies nothing: no ref, and on a face no id or port
+    // either.  So it gets NO key rather than `{undefined, undefined}` -- that
+    // one compared equal to every other decoration's, and hovering any panel
+    // lit up all of them at once.  It has no subgraph twin to link to anyway,
+    // which is the whole point of the link.
     hoverKeys() {
       const refs = elRefs(this.ui)
-      return refs.length ? refs : [{id: this.id, port: this.port}]
+      if (refs.length) return refs
+      return this.id != undefined && this.port != undefined
+        ? [{id: this.id, port: this.port}] : []
     },
     hoverKey() {return this.hoverKeys[0]},
     hovered() {
@@ -226,9 +244,15 @@ export default {
     onAddDown(e) {if (this.isAddSrc) e.stopPropagation()},
 
 
-    // Element-level hover link (both panes share hoverState)
-    onEnter() {if (this.onFace || this.compoundPath) this.setHover?.(this.hoverKey)},
-    onLeave() {this.setHover?.(null)},
+    // Element-level hover link (both panes share hoverState).  An element with
+    // no key has nothing to link, so it leaves the shared state alone rather
+    // than clearing whatever else was hovered.
+    onEnter() {
+      if (this.hoverKey && (this.onFace || this.compoundPath))
+        this.setHover?.(this.hoverKey)
+    },
+    // Symmetric with onEnter: only clear what this element could have set
+    onLeave() {if (this.hoverKey) this.setHover?.(null)},
 
 
     // Start an add-to-face drag: hand the element off to FaceEditor's drop.
@@ -314,7 +338,7 @@ export default {
   //- pointer-events:none doesn't stop control internals.  It carries no logic:
   //- on a face FaceEditor drives it via the bubbled pointerdown + data-index;
   //- in a subgraph it's the HTML5 add-drag handle.
-  .face-overlay(v-if="onFace || isAddSrc", :class="{'add-src': isAddSrc}",
+  .face-overlay(v-if="blocked", :class="{'add-src': isAddSrc}",
     :data-face-index="onFace ? uiIndex : undefined",
     :draggable="isAddSrc", @dragstart="onDragStart", @dragend="onDragEnd",
     @pointerdown="onAddDown")

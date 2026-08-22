@@ -116,7 +116,9 @@ export default {
 
 <style lang="stylus">
 .grid-minimap
-  position fixed
+  // Absolute, not fixed: it belongs to the grid, so it stays inside the grid's
+  // own bottom right whatever sits under it (the face panel does)
+  position absolute
   bottom 20px
   right 20px
   background rgba(0, 0, 0, 0.1)

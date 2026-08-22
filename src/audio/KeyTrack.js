@@ -18,14 +18,16 @@ export default class KeyTrack {
       inputs: {
         signal: {type: 'signal', bypass: 'signal'},
         freq:   {type: 'signal'},
-        root:   {type: 'scalar', min: 0, max: 127, step: 1, default: 60},
-        amount: {type: 'signal', min: -1, max: 2, default: 1},
+        root:   {type: 'scalar', min: 0, max: 127, step: 1, default: 60,
+          format: 'note'},
+        amount: {type: 'signal', min: -1, max: 2, default: 1,
+          format: 'percent'},
       },
       outputs: {signal: {type: 'signal'}},
       ui: [
-        {input: 'amount', ui: 'knob', format: 'percent', label: ' ',
+        {input: 'amount', ui: 'knob', label: ' ',
           l: 0, t: 0, h: 0.6},
-        {input: 'root', ui: 'number', format: 'note', align: 'center',
+        {input: 'root', ui: 'number', align: 'center',
           l: 0, b: 0, h: 0.4},
       ],
     }

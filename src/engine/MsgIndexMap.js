@@ -32,6 +32,15 @@ export default class MsgIndexMap {
   get(index) {return this.index.get(index)?.[1]}
 
 
+  // What an index was handed out for, whether or not it is registered now.  An
+  // index on its own says nothing about what went wrong; the key names the port
+  // (see AudioProcessor.warnStaleIndex).  A walk, since it is only ever a
+  // report -- the map itself is never read this way.
+  keyOf(index) {
+    for (const [key, i] of this.keys) if (i == index) return key
+  }
+
+
   // Unregister, keeping the key's index reserved for its return.  Dropping what
   // isn't registered is a no-op: a teardown shouldn't care whether a rebuild or
   // a reset got there first.

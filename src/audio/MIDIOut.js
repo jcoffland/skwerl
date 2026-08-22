@@ -33,7 +33,7 @@ export default class MIDIOut {
         vel:     {type: 'signal'},
         channel: channelInput(false),
       },
-      ui: [{input: 'channel', ui: 'knob', format: 'uint'}],
+      ui: [{input: 'channel', ui: 'knob'}],
     }
   }
 

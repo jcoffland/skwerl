@@ -1,25 +1,26 @@
 <script>
 import Input        from './Input.vue'
-import FaceEditor   from './FaceEditor.vue'
 import LibraryTree  from './LibraryTree.vue'
 import CompControls from './CompControls.vue'
 import {SPIKE_RATE} from '../ui/cpuColor.js'
 
 
 // Left panel, in two tabs: the component libraries, and the inspector -- info
-// on the current grid selection, its controls laid out generically, plus,
-// inside a compound, its FaceEditor.  Face editing is owned by FaceEditor;
-// this panel only relays its `edit`/`msg` up.
+// on the current grid selection and its controls laid out generically.
+//
+// The face used to live at the bottom of this column, under those rows.  It is
+// its own panel across the bottom of the window now (see GraphPane): in here
+// the element inspector grew downward and pushed the face out of sight, which
+// moved the thing being edited every time it was selected.
 export default {
   name:       'SidePanel',
-  components: {Input, FaceEditor, LibraryTree, CompControls},
+  components: {Input, LibraryTree, CompControls},
   inject:     {compoundPath: {default: ''}},
 
 
   props: {
     graph:       {type: Object, default: () => ({components: {}, connections: []})},
     selectedIds: {type: Array,  default: () => []},
-    compound:    {type: Object, default: null},   // current compound face, or null
   },
 
 
@@ -54,22 +55,14 @@ export default {
     },
 
 
-    // The tab actually shown.  With no compound and nothing selected the
-    // inspector has nothing in it, so the library takes its place -- coming
-    // back out of a subgraph lands there rather than on an empty panel.
+    // The tab actually shown.  With nothing selected the inspector has nothing
+    // in it, so the library takes its place.  It used to hold the face editor
+    // as well, which is why being inside a compound counted as content; the
+    // face has its own panel now, so the selection is all that is left.
     shown() {
-      return this.tab == 'inspector' && !this.compound && !this.selected.length
+      return this.tab == 'inspector' && !this.selected.length
         ? 'library' : this.tab
     },
-  },
-
-
-  watch: {
-    // Opening a compound means editing it -- show the face editor.  Not
-    // remembered: the pane remounts per level, so persisting this would leave
-    // an empty inspector behind on the way back out.
-    compound: {immediate: true,
-      handler(c) {if (c) this.setTab('inspector', false)}},
   },
 
 
@@ -170,9 +163,12 @@ export default {
     },
 
 
-    setTab(tab, remember = true) {
+    // Always remembered now.  The one caller that opted out was the watcher
+    // that forced this panel to the inspector on entering a compound, so the
+    // face editor below it would be on screen; the face has its own panel.
+    setTab(tab) {
       this.tab = tab
-      if (remember) localStorage.setItem('sidePanelTab', tab)
+      localStorage.setItem('sidePanelTab', tab)
     },
 
 
@@ -235,9 +231,6 @@ export default {
           span.sp-value {{cpuText(totalCPU)}}
           span.sp-spike(:class="{on: spiking(totalCPU)}") {{spikeText(totalCPU)}}
 
-    FaceEditor(v-if="compound", :compound="compound",
-      @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
-      @msg="$emit('msg', $event)")
 </template>
 
 

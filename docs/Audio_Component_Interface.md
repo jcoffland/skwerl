@@ -27,6 +27,9 @@ The `ctx` object contains the following:
    `songTimed`, which is how the project set it.  0 is a song with no end.
  - `songTime`: seconds the transport has run, at block start.  `time` is the
    audio clock, whose zero is not the song's and which a loop does not rewind.
+ - `barBeats`: beats in a bar, from the project's time signature.  What a length
+   in bars is worth to a component keeping one of its own -- an Automation lane
+   -- since the transport counts beats and nothing else.
  - `nextSeed()`: A fresh u32 PRNG seed.  Call it per generator in the
    constructor -- two instances of a component must not share a stream.
  - `update(index, buffer)`: Callback from the component `update()` function.
@@ -371,6 +374,14 @@ component binds an `input`, an `output` or a `state` element **by name**, and
 that name is the whole of what the UI addresses it by -- `(component id, name)`,
 for a value, an edit, a message subscription or a media drop alike.
 
+What a control *is* belongs to the port, not to the widget over it: its range,
+`scale`, `default`, `choices` and `format` are declared in the port's spec, so
+every view of that value reads the same way -- the face, the inspector row, the
+value dialog.  An element may narrow any of them for itself (`SPEC_KEYS` in
+`src/components/uiElement.js`); what it owns outright is presentation of its own,
+like `label` and `icon`.  A compound's face element therefore inherits the format
+and the range of the port it drives, and never stores a copy of them.
+
 A compound's element carries a `ref: {id, port}` as well, naming the internal
 endpoint it stands for -- the one source of truth mapping outside to inside.
 That is the worker's business, not the UI's:
@@ -445,7 +456,16 @@ is all there is (see *The Face*) -- so there is no drilling in and no Ungroup.
 Import it to detach a private, editable copy; Save to Library publishes one
 back, its current control values becoming the entry's defaults.
 
-The default library ships in `public/default.skwerl-lib`.  It can be edited like
-any other, but it is never written to storage: the shipped file is re-fetched on
-load and replaces the edit.  To keep a change, save the library and drop the file
-back into `public/`.
+The shipped libraries live under `media/libraries/`.  They are read-only: the
+files are re-fetched on load, so nothing may be published into one -- neither
+Save to Library nor the tree's Edit offers a built-in slot (`Libraries.writable`).
+To change a shipped component, drop it in a project, Import it and save it into a
+library of your own; a same-named user library shadows the shipped one.
+
+Nothing is linked to a slot until the entry is on disk.  Linking replaces the
+component with a reference and takes its internals out of the project, so a
+publish that did not persist would leave nothing to resolve.
+
+A reference whose library is not loaded stays exactly as it is -- `expandRefs`
+marks it `_missing` and the component draws as *Missing lib / name* rather than
+an empty box.  Load the library and it comes back.

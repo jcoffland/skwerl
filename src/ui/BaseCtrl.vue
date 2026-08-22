@@ -54,7 +54,7 @@ const BaseCtrl = {
     step()      {return this.spec.step || 0.000001},
     percent()   {return this.getScaledValue(this.value)},
     restPct()   {return restPercent(this.spec)},
-    formatter() {return this.$fmts[this.ui.format || 'float']},
+    formatter() {return this.$fmts[this.spec.format || 'float']},
     display()   {return this.formatter.format(this.value)},
     modEnabled(){return this.modMode != 'raw'},
 
@@ -375,7 +375,7 @@ export default BaseCtrl
   slot {{display}}
 
   CtrlDialog(v-if="edit", :label="ui.label || port", :spec="spec",
-    :format="ui.format || 'float'", :value="value", :mod="modValue",
+    :format="spec.format || 'float'", :value="value", :mod="modValue",
     :mode="modMode", :base="modBase", :depth="modDepth",
     :midi="config.midi", :learning="learning",
     @value="onEditValue", @mod="onEditMod", @mode="onEditMode",

@@ -101,8 +101,9 @@ export default {
       const fit   = many ? this.growTo(at + want.length) - at : 1
       const patch = [], inverse = []
 
+      // `want` was sliced from the front of `uris`, so the two agree by index
       want.slice(0, Math.max(1, fit)).forEach((next, n) => {
-        if (next) this.mediaOps(this.elAt(n), next, patch, inverse)
+        if (next) this.mediaOps(this.elAt(n), next, patch, inverse, uris[n])
       })
 
       if (patch.length) {
@@ -132,7 +133,7 @@ export default {
     // inverse.  The subtree may not be there at all -- an Automation lane that
     // has never been drawn on has no bag -- and a patch op cannot create one on
     // the way past (see engine/Patch.js), so the first op lays it down.
-    mediaOps(ui, next, patch, inverse) {
+    mediaOps(ui, next, patch, inverse, uri) {
       const bag = elValue(this.comp, ui)
       const d   = bag ?? {}
       const at  = ['data', ...elPath(ui)]
@@ -146,6 +147,11 @@ export default {
         patch.push(['set', [...at, key], value])
         inverse.push(['set', [...at, key], raw(d[key])])
       }
+
+      // Anything the load sets OUTSIDE the element's own bag: an Automation
+      // lane's name lives beside the curves rather than in one, so the bag ops
+      // above cannot reach it.  Part of the same edit, so it is one undo step.
+      this.mediaAlso?.(ui, uri, patch, inverse)
     },
 
 

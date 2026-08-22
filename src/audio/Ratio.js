@@ -11,6 +11,7 @@ export default class Ratio {
           min:     1,
           max:     100,
           default: 1,
+          format:  'uint',
         },
         denom: {
           type:    'scalar',
@@ -18,15 +19,16 @@ export default class Ratio {
           min:     1,
           max:     100,
           default: 1,
+          format:  'uint',
         }
       },
       outputs: {signal: {}},
       ui: [
-        {input: 'numer', ui: 'number', format: 'uint', align: 'right',
+        {input: 'numer', ui: 'number', align: 'right',
           fontSize: '10pt', l: 0.03, t: 0, w: 0.44},
         {ui: 'label', text: ':', align: 'center', fontSize: '10pt',
           l: 0.47, t: 0, w: 0.1},
-        {input: 'denom', ui: 'number', format: 'uint', align: 'left',
+        {input: 'denom', ui: 'number', align: 'left',
           fontSize: '10pt', l: 0.57, t: 0, w: 0.43},
       ]
     }

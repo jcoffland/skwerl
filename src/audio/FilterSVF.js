@@ -24,6 +24,7 @@ export default class FilterSVF {
         audio: {type: 'audio', bypass: 'audio'},
         freq:  {
           type: 'signal', min: 20, max: 20000, scale: 'log', default: 1000,
+          format: 'freq',
         },
         res:  {
           type: 'signal', scale: 'log', min: 0.1, max: 10, default: 1,
@@ -31,7 +32,7 @@ export default class FilterSVF {
         drive:  {
           type: 'signal', scale: 'log', min: 1, max: 50, default: 1,
         },
-        gain:  {type: 'signal', min: -24, max: 24, default: 0},
+        gain:  {type: 'signal', min: -24, max: 24, default: 0, format: 'db'},
         type: {
           type:    'enum',
           choices: ['lp6', 'lp12', 'lp18', 'lp24', 'hp6', 'hp12', 'hp18',
@@ -44,10 +45,10 @@ export default class FilterSVF {
 
       ui: [
         {ui: 'filterview', l: 0, t: 0, w: 3, h: 1.5},
-        {input: 'freq',  ui: 'knob', format: 'freq', l: 0,   t: 1.6, w: 1.2, h: 1.35},
-        {input: 'res',   ui: 'knob',                 l: 1.3, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'drive', ui: 'knob',                 l: 1.9, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'gain',  ui: 'knob', format: 'db',   l: 2.5, t: 1.5, w: 0.6, h: 0.95},
+        {input: 'freq',  ui: 'knob', l: 0,   t: 1.6, w: 1.2, h: 1.35},
+        {input: 'res',   ui: 'knob', l: 1.3, t: 1.5, w: 0.6, h: 0.95},
+        {input: 'drive', ui: 'knob', l: 1.9, t: 1.5, w: 0.6, h: 0.95},
+        {input: 'gain',  ui: 'knob', l: 2.5, t: 1.5, w: 0.6, h: 0.95},
         {
           input:  'type',
           ui:     'select',

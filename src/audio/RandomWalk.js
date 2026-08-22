@@ -40,8 +40,7 @@ export default class RandomWalk {
       },
       outputs: {signal: {type: 'signal'}},
       ui: [
-        {input: 'mag', ui: 'knob', format: 'percent', l: 0, t: 0, w: 0.62,
-          h: 1},
+        {input: 'mag', ui: 'knob', l: 0, t: 0, w: 0.62, h: 1},
         {input: 'bipolar', ui: 'button', icon: 'Bipolar', r: 0, t: 0.28,
           w: 0.36, h: 0.44},
       ],

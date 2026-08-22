@@ -16,6 +16,7 @@ export const NOTE_MATCH_DELTA = 0.1
 // input has a use for.
 export const channelInput = omni => ({
   type: 'scalar', min: omni ? 0 : 1, max: 16, step: 1, default: omni ? 0 : 1,
+  format: 'uint',
   help: omni ? 'Channel to listen on, 0 for any' : 'Channel to send on',
 })
 

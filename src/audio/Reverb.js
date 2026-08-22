@@ -41,8 +41,10 @@ export default class Reverb {
         },
         size:  {type: 'signal', min: 0.1, max: 1.0,   default: 0.5},
         decay: {type: 'signal', min: 0,   max: 0.99,  default: 0.8},
-        pre:   {type: 'signal', min: 0,   max: 0.2,   default: 0.02},
-        damp:  {type: 'signal', min: 20,  max: 20000, default: 5000},
+        pre:   {type: 'signal', min: 0,   max: 0.2,   default: 0.02,
+          format: 'duration'},
+        damp:  {type: 'signal', min: 20,  max: 20000, default: 5000,
+          format: 'freq'},
         diff:  {type: 'signal', min: 0,   max: 1,     default: 0.7},
         mod:   {type: 'signal', min: 0,   max: 1,     default: 0.2},
         mix:   {type: 'signal', min: 0,   max: 1,     default: 0.3}
@@ -58,14 +60,12 @@ export default class Reverb {
         {
           input:  'pre',
           ui:     'knob',
-          format: 'duration',
           l: 0, t: 1.4, w: 0.5, h: 0.66
         },
         {input: 'mod',   ui: 'knob', l: 0.5, t: 1.4, w: 0.5, h: 0.66},
         {
           input:  'damp',
           ui:     'knob',
-          format: 'freq',
           l: 1, t: 1.4, w: 0.5, h: 0.66
         },
         {input: 'diff',  ui: 'knob', l: 1.5, t: 1.4, w: 0.5, h: 0.66}

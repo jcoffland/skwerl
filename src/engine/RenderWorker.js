@@ -64,12 +64,12 @@ async function build({graph, media, bpm, rate, nVoices}) {
 
 
 async function render(opts) {
-  const {length, timed, maxFrames, rate} = opts
+  const {length, timed, barBeats, maxFrames, rate} = opts
   const {proc, send} = await build(opts)
 
   // The song's own end is what stops this, so it must not wrap here whatever
   // the project says.
-  send('song', {length, timed, loop: false})
+  send('song', {length, timed, barBeats, loop: false})
 
   const inputs  = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
   const outputs = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]

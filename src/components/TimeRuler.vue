@@ -8,7 +8,8 @@ const TIP_PAD = 4     // hover readout box padding (px)
 
 // Neither gesture is visible until you try it, so the ruler says what they are
 const TIP = 'Drag the top strip to mark a loop region, its ends to resize it; ' +
-  'drag below to move the play head.  Shift for no snap.'
+  'drag below to move the play head, double-click to play from there.  ' +
+  'Shift for no snap.'
 
 
 // The song's timeline: bar ticks, the loop region, the play head and a hover
@@ -34,7 +35,7 @@ export default {
   },
 
 
-  emits: ['seek', 'loop', 'hover', 'commit'],
+  emits: ['seek', 'loop', 'hover', 'commit', 'play'],
 
 
   data() {return {TIP}},
@@ -138,6 +139,14 @@ export default {
       this.$refs.canvas.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
       this.onMove(e)
+    },
+
+
+    // Double-click plays from where it lands.  Not in the loop strip: a drag
+    // there marks a region, so a double-click is the tail of one of those.
+    onDouble(e) {
+      if (this.loopStrip && this.ey(e) < LOOP_H) return
+      this.$emit('play', this.at(e))
     },
 
 
@@ -369,6 +378,7 @@ export default {
 .time-ruler(ref="root")
   canvas(ref="canvas", :title="loopStrip ? TIP : ''",
     @pointerdown="onDown",
+    @dblclick="onDouble",
     @pointermove="onMove",
     @pointerup="onUp",
     @pointercancel="onUp",

@@ -402,6 +402,8 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="steps", :vals="laneVals",
       select(:value="mode", title="What a drag edits",
         @change="mode = $event.target.value")
         option(v-for="l in lanes", :value="l.key") {{l.label}}
+    span.bg-sep
+    span.ss-hint(title="A drag stays on the step it started on") shift = sweep
 </template>
 
 
@@ -413,4 +415,9 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="steps", :vals="laneVals",
   .ss-bank
     min-width 30px
     text-align center
+
+  .ss-hint
+    color #777
+    font-size 8pt
+    white-space nowrap
 </style>

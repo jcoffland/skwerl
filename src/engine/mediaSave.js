@@ -7,10 +7,15 @@ import MIDIFile from '../algo/MIDIFile.js'
 
 // Component type -> what it saves as
 export const SAVABLE = {
+  // `bars` is how long the shape is, and only the kind of curve that has a
+  // length of its own writes one -- an Automation lane (see audio/Automation.js).
+  // A Curve component's shape is one cycle of whatever its time base says, so
+  // the length is the patch's business and not the file's.
   Curve: {
     kind: 'curve',
     ext:  '.skwerl-curve',
-    data: comp => JSON.stringify({points: comp.data?.points ?? []}, null, 2) + '\n',
+    data: comp => JSON.stringify({points: comp.data?.points ?? [],
+      ...(0 < comp.data?.bars ? {bars: comp.data.bars} : {})}, null, 2) + '\n',
   },
 
   PianoRoll: {

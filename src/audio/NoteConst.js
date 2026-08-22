@@ -11,12 +11,13 @@ export default class NoteConst {
       cat:    'note',
       width:  1,
       height: 1,
-      inputs: {note: {type: 'scalar', min: 0, max: 127, step: 1, default: 60}},
+      inputs: {note: {type: 'scalar', min: 0, max: 127, step: 1, default: 60,
+        format: 'note'}},
       outputs: {
         freq: {type: 'signal'},
         note: {type: 'scalar'},
       },
-      ui: [{ui: 'number', input: 'note', format: 'note', align: 'center'}],
+      ui: [{ui: 'number', input: 'note', align: 'center'}],
     }
   }
 

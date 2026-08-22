@@ -46,33 +46,39 @@ export default class Compressor {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         side:    {type: 'audio'},
-        thresh:  {type: 'signal', min: -60, max: 0, default: -20},
+        thresh:  {type: 'signal', min: -60, max: 0, default: -20, format: 'db'},
         ratio:   {type: 'signal', min: 1, max: 20, default: 4},
         attack:  {
           type: 'signal',
           scale: 'log',
-          min: 0.0001, max: 0.5, default: 0.01
+          min: 0.0001, max: 0.5, default: 0.01,
+          format: 'duration',
         },
         hold: {
           type: 'signal',
-          min: 0, max: 0.5, default: 0
+          min: 0, max: 0.5, default: 0,
+          format: 'duration',
         },
         release: {
           type: 'signal',
           scale: 'log',
-          min: 0.001, max: 5, default: 0.1
+          min: 0.001, max: 5, default: 0.1,
+          format: 'duration',
         },
         knee: {
           type: 'signal',
-          min: 0, max: 24, default: 6
+          min: 0, max: 24, default: 6,
+          format: 'db',
         },
         look: {
           type: 'signal',
-          min: 0, max: 0.01, default: 0
+          min: 0, max: 0.01, default: 0,
+          format: 'duration',
         },
         makeup: {
           type: 'signal',
-          min: 0, max: 24, default: 0
+          min: 0, max: 24, default: 0,
+          format: 'db',
         },
         mix: {
           type: 'signal',
@@ -92,7 +98,6 @@ export default class Compressor {
         {
           input:  'thresh',
           ui:     'knob',
-          format: 'db',
           l: 0, t: 1.5, w: 0.75, h: 0.75
         },
         {
@@ -103,14 +108,12 @@ export default class Compressor {
         {
           input:  'knee',
           ui:     'knob',
-          format: 'db',
           l: 1.5, t: 1.5, w: 0.75, h: 0.75
         },
 
         {
           input:  'makeup',
           ui:     'knob',
-          format: 'db',
           l: 2.25, t: 0, w: 0.6, h: 0.75, w: 0.75,
         },
         {
@@ -151,19 +154,16 @@ export default class Compressor {
         {
           input:  'attack',
           ui:     'knob',
-          format: 'duration',
           l: 0, t: 2.25, w: 0.75, h: 0.75
         },
         {
           input:  'hold',
           ui:     'knob',
-          format: 'duration',
           l: 0.75, t: 2.25, w: 0.75, h: 0.75
         },
         {
           input:  'release',
           ui:     'knob',
-          format: 'duration',
           l: 1.5, t: 2.25, w: 0.75, h: 0.75
         },
         {
@@ -171,7 +171,6 @@ export default class Compressor {
           ui:     'knob',
           label:  'Lookahead',
           title:  'Lookahead buffer',
-          format: 'duration',
           l: 2.25, t: 1.875, w: 0.75, h: 0.75
         },
       ]

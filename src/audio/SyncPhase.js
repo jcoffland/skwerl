@@ -43,7 +43,8 @@ export default class SyncPhase {
           min:     -1,
           max:     1,
           default: 0,
-          help:    'L/R channel phase offset [-1, 1]'
+          help:    'L/R channel phase offset [-1, 1]',
+          format:  'percent',
         },
       },
 
@@ -54,8 +55,7 @@ export default class SyncPhase {
 
       ui: [
         {input: 'rate',   ui: 'knob', l: 0, t: 0, w: 0.5, h: 1},
-        {input: 'stereo', ui: 'knob', format: 'percent', r: 0, t: 0,
-          w: 0.5, h: 1},
+        {input: 'stereo', ui: 'knob', r: 0, t: 0, w: 0.5, h: 1},
         {input: 'div',    ui: 'select', l: 0.5, b: 0.1, w: 1, h: 1},
       ]
     }

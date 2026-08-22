@@ -14,10 +14,11 @@ export default class NoteGate {
       height:   1,
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-        match: {type: 'scalar', default: 60, min: 0, max: 127, step: 1},
+        match: {type: 'scalar', default: 60, min: 0, max: 127, step: 1,
+          format: 'note'},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-      ui: [{ui: 'number', input: 'match', format: 'note', align: 'center'}],
+      ui: [{ui: 'number', input: 'match', align: 'center'}],
     }
   }
 

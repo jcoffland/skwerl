@@ -145,6 +145,7 @@ export default class Wavetable {
           min:     0,
           max:     1,
           default: 0,
+          format:  'percent',
           help:    'Wavetable index; interpolates between frames',
         },
 
@@ -155,6 +156,7 @@ export default class Wavetable {
           max:     UNISON_MAX,
           step:    1,
           default: 0,
+          format:  'unison',
           help:    'Detuned copies per channel, 2n + 1 (1 to 63)',
         },
 
@@ -164,6 +166,7 @@ export default class Wavetable {
           min:     0,
           max:     100,
           default: 10,
+          format:  'int',
           help:    'Unison detune in cents',
         },
 
@@ -179,6 +182,7 @@ export default class Wavetable {
           min:     0,
           max:     1,
           default: 0.5,
+          format:  'percent',
           help:    'Unison stereo spread',
         },
 
@@ -188,6 +192,7 @@ export default class Wavetable {
           min:     0,
           max:     1,
           default: 0,
+          format:  'percent',
           help:    'Unison phase spread',
         },
 
@@ -210,13 +215,10 @@ export default class Wavetable {
           l: 0, t: 0, w: 4, h: 1.6},
 
         {input: 'index',  ui: 'knob', l: 0, t: 1.65, w: 0.8, h: 0.85},
-        {input: 'unison', ui: 'knob', format: 'unison',
-          l: 0.8, t: 1.65, w: 0.8, h: 0.85},
-        {input: 'detune', ui: 'knob', format: 'int',
-          l: 1.6, t: 1.65, w: 0.8, h: 0.85},
-        {input: 'width', ui: 'knob', format: 'percent',
-          l: 2.4, t: 1.65, w: 0.8, h: 0.85},
-        {input: 'phspread', ui: 'knob', label: 'phase', format: 'percent',
+        {input: 'unison', ui: 'knob', l: 0.8, t: 1.65, w: 0.8, h: 0.85},
+        {input: 'detune', ui: 'knob', l: 1.6, t: 1.65, w: 0.8, h: 0.85},
+        {input: 'width', ui: 'knob', l: 2.4, t: 1.65, w: 0.8, h: 0.85},
+        {input: 'phspread', ui: 'knob', label: 'phase',
           l: 3.2, t: 1.65, w: 0.8, h: 0.85},
 
         {input: 'spread',  ui: 'select', l: 0, t: 2.55, w: 1.8, h: 0.4},

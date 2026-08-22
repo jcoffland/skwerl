@@ -25,14 +25,15 @@ export default class StereoWidener {
           scale:   'log',
           min:     200,
           max:     8000,
-          default: 1000
+          default: 1000,
+          format:  'freq',
         }
       },
       outputs: {audio: {type: 'audio'}},
       ui: [
         {input: 'width', ui: 'knob', l: 0, t: 0, w: 0.66},
         {input: 'comb',  ui: 'knob', l: 0.66, t: 0, w: 0.66},
-        {input: 'freq',  ui: 'knob', format: 'freq', l: 1.33, t: 0, w: 0.66}
+        {input: 'freq',  ui: 'knob', l: 1.33, t: 0, w: 0.66}
       ]
     }
   }
