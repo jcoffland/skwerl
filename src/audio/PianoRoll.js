@@ -33,8 +33,8 @@ export default class PianoRoll {
       name:       'Piano Roll',
       cat:        'note',
       polySource: true,
-      width:      8,
-      height:     4,
+      width:      6,
+      height:     3,
       resize:     {minX: 4, maxX: 24, minY: 3, maxY: 12},
 
       inputs: {

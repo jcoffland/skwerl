@@ -21,7 +21,7 @@ import {sampleCurve} from '../algo/CurveShape.js'
 // Every lane exists from the start -- the count only decides how many are drawn
 // -- so growing is a UI change and nothing else.
 
-const LANES = 32
+const LANES = 64
 
 // A lane's own default, and what one is read as before it has been drawn on
 const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]

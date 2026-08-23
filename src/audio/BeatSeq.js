@@ -36,7 +36,7 @@ export default class BeatSeq {
       // it -- into running once per voice.
       voiceless: true,
       width:  4,
-      height: 2,
+      height: 1,
       resize: {minX: 2, maxX: 24, minY: 1, maxY: 8},
 
       inputs: {

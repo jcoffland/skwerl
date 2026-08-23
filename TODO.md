@@ -4,6 +4,11 @@
 # UI
 - Easier editing of component layouts
 
+# Render
+- Add dialog allows selecting format and full track or marked range.
+- No render dialog during render.
+- Progress + cancel displayed in status bar.
+
 # Audio Components
 - 8 to 1 Signal selector
 - 1 to 8 Signal switch
@@ -11,8 +16,8 @@
 + Chorus
 + Step Quantizer
 - SoundFont player
-- ChordMaker: Incoming notes are automatically turned into chords
 - Arp
+- EQ component with multiple filters
 
 # Sampler
 - Sample banks
@@ -37,3 +42,4 @@
 - Some quick mouse nudges of UI elements don't make it into undo history.
 - Cannot look at UI element settings in non-Edit UI mode.
 - Face's "CATEGORY" overlaps the input box.
+- Inspector panel shows unused Console channels.
