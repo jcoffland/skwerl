@@ -1,16 +1,18 @@
 <script>
-import Grid       from './Grid.vue'
-import SidePanel  from './SidePanel.vue'
-import FaceEditor from './FaceEditor.vue'
+import Grid         from './Grid.vue'
+import LibraryTree  from './LibraryTree.vue'
+import TransportBar from './TransportBar.vue'
+import PanelDivider from './PanelDivider.vue'
+import BottomPanel  from './BottomPanel.vue'
 
 
-// The graph editor and, under it, the compound's face.  The face is its own
-// resizable panel across the bottom rather than a section of the side panel:
-// stacked in that column under the element inspector, selecting an element grew
-// the inspector and pushed the face down out of sight.
+// The whole editing area: the library down the left, and beside it the column
+// that holds the song's timeline, the graph, and the tabbed panel across the
+// bottom.  The panel is in the same column as the grid, not the window, so the
+// library stays full height beside all of it.
 export default {
   name:       'GraphPane',
-  components: {Grid, SidePanel, FaceEditor},
+  components: {Grid, LibraryTree, TransportBar, PanelDivider, BottomPanel},
 
   // Scope internal controls to the flattened leaf ids.  App keys this pane by
   // path, so a fresh instance (and provide) is created per level.  hoverState is
@@ -25,9 +27,10 @@ export default {
 
 
   props: {
-    graph:    {type: Object, default: () => ({components: {}, connections: []})},
-    path:     {type: String, default: ''},
-    compound: {type: Object, default: null},   // current compound face, or null
+    graph:      {type: Object, default: () => ({components: {}, connections: []})},
+    path:       {type: String, default: ''},
+    compound:   {type: Object, default: null},   // current compound face, or null
+    components: {type: Array,  default: () => []},   // palette entries
   },
 
 
@@ -54,7 +57,7 @@ export default {
     onSelection(ids)   {this.selectedIds = ids},
     onRename(e)        {this.$refs.grid.rename(e.oldId, e.newId)},
 
-    // Palette lives above this pane (in App); relay its drag to the grid
+    // Palette lives in the bottom panel; relay its drag to the grid
     setPendingComp(comp) {this.$refs.grid.pendingComp = comp},
     paletteDragEnd()     {this.$refs.grid.onDragEnd()},
 
@@ -94,12 +97,13 @@ export default {
 
 <template lang="pug">
 .graph-pane
-  .gp-main
-    SidePanel(:style="{width: `${panelWidth}px`}", :graph="graph",
-      :selectedIds="selectedIds", @rename="onRename",
-      @msg="$emit('msg', $event)")
+  .gp-side(:style="{width: `${panelWidth}px`}")
+    LibraryTree
 
-    .pane-grip(@pointerdown="startResize")
+  .pane-grip(@pointerdown="startResize")
+
+  .gp-col
+    TransportBar
 
     Grid(ref="grid", :graph="graph",
       @cmd="command", @msg="$emit('msg', $event)",
@@ -110,10 +114,12 @@ export default {
       @media-drop="$emit('media-drop', $event)",
       @selection="onSelection")
 
-  //- Only inside a compound: at the top level there is no face to show
-  FaceEditor(v-if="compound", :compound="compound",
-    @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
-    @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
+    PanelDivider
+
+    BottomPanel(:graph="graph", :selectedIds="selectedIds",
+      :compound="compound", :components="components", @rename="onRename",
+      @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
+      @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
 </template>
 
 
@@ -121,17 +127,17 @@ export default {
 .graph-pane
   flex 1
   display flex
-  flex-direction column
   min-height 0
   min-width 0
 
-  // The graph itself: side panel, grip, grid.  The face panel sits under all
-  // three, so it spans the window rather than the width of one column.
-  .gp-main
-    flex 1
+  .gp-side
+    flex none
     display flex
+    flex-direction column
     min-height 0
-    min-width 0
+    background #141414
+    border-right 1px solid #3a3a3a
+    overflow hidden
 
   .pane-grip
     width 5px
@@ -141,4 +147,13 @@ export default {
 
     &:hover
       background #4a9eff
+
+  // The timeline, the graph, the grip and the panel: one column, so the panel
+  // spans exactly what the graph does and the library stays beside all of it
+  .gp-col
+    flex 1
+    display flex
+    flex-direction column
+    min-height 0
+    min-width 0
 </style>

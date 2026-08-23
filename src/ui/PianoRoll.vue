@@ -1,8 +1,8 @@
 <script>
 import MIDIFile from '../algo/MIDIFile.js'
-import Dialog   from '../components/Dialog.vue'
 import registry from '../engine/MediaRegistry.js'
 import mediaHolder from './mediaHolder.js'
+import panelView   from './panelView.js'
 import {midiPattern, patternLen} from '../engine/mediaDrop.js'
 import {NOTE_NAMES, SCALES} from '../engine/note.js'
 import {elData} from '../components/uiElement.js'
@@ -26,8 +26,7 @@ let clipboard = null                        // shared across piano rolls
 
 export default {
   name: 'PianoRoll',
-  components: {Dialog},
-  mixins:     [mediaHolder],
+  mixins:     [mediaHolder, panelView],
   mediaKind:  'midi',
   inheritAttrs: false,                       // teleport root; forwarded below
 
@@ -56,19 +55,31 @@ export default {
       selected:  new Set(),
       drag:      null,
       importData: null,
-      expanded:  false,                      // fullscreen editing overlay
-      slot:      null,                       // the dialog body, once mounted
       lane:      '',                         // '' | vel | pres | glide
       recording: false,                      // capturing live MIDI
     }
   },
 
 
-  created() {this.recPending = new Map()},   // note -> {beat, vel} while held
+  // None of it reactive: the canvases are drawn imperatively.
+  //  - recPending: note -> {beat, vel} while held
+  //  - scenes:     one cached scene per canvas; they are different sizes
+  //  - pview:      the face preview's own fitted view (see fitView)
+  //  - vp:         that view, while it is the one being drawn against
+  created() {
+    this.recPending = new Map()
+    this.scenes     = new Map
+    this.pview      = null
+    this.vp         = null
+    this.editCv     = null
+  },
 
 
   computed: {
     data() {return elData(this.comp, this.ui)},
+
+    viewLabel() {return this.comp.name || 'Piano Roll'},
+    viewIcon()  {return 'fa-music'},
 
 
     pattern() {
@@ -120,16 +131,37 @@ export default {
     // back, so the markers have to be redrawn then, not on release
     start()     {this.draw()},
     end()       {this.draw()},
+
+    // The editor comes and goes; opening it fits the notes to it, which the
+    // preview's own fit is not
+    expanded(on) {
+      if (on) window.addEventListener('keydown', this.onEscKey)
+      else {
+        window.removeEventListener('keydown', this.onEscKey)
+        this.ro?.unobserve(this.editCv)
+        this.editRoot?.removeEventListener('wheel', this.onWheel)
+        this.scenes.delete(this.editCv)
+        this.editCv = this.editRoot = null
+      }
+
+      this.$nextTick(() => {
+        if (on) {
+          this.ro.observe(this.editCv = this.$refs.editCanvas)
+          // Non-passive so preventDefault() blocks page scroll / browser zoom
+          this.editRoot = this.$refs.editRoot
+          this.editRoot.addEventListener('wheel', this.onWheel, {passive: false})
+        }
+
+        this.draw()
+        if (on) this.fitToNotes()
+      })
+    },
   },
 
 
   mounted() {
-    this.slot = this.$refs.slot              // teleport target, once it exists
     this.ro = new ResizeObserver(() => this.draw())   // draw refits the view
     this.ro.observe(this.$refs.canvas)
-
-    // Non-passive so preventDefault() blocks page scroll / browser zoom
-    this.$refs.root.addEventListener('wheel', this.onWheel, {passive: false})
 
     if (this.config?._index != undefined)
       this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
@@ -140,7 +172,7 @@ export default {
 
   unmounted() {
     this.ro?.disconnect()
-    this.$refs.root?.removeEventListener('wheel', this.onWheel)
+    this.editRoot?.removeEventListener('wheel', this.onWheel)
     window.removeEventListener('keydown', this.onEscKey)
 
     if (this.recording) {
@@ -157,22 +189,29 @@ export default {
     onPlayhead(msg) {this.playhead = msg.data},
 
 
+    // The view a render is drawn against: the preview's fitted one while that is
+    // what is being drawn, else the editor's own zoom and scroll
+    v() {return this.vp ?? this},
+
+
     // Coordinate mapping
-    beatToX(b)  {return KEYW + (b - this.scrollX) * this.pxPerBeat},
-    noteToY(n)  {return (this.topNote - n) * this.rowH},
+    beatToX(b)  {const v = this.v(); return KEYW + (b - v.scrollX) * v.pxPerBeat},
+    noteToY(n)  {const v = this.v(); return (v.topNote - n) * v.rowH},
+    // The other way round is only ever asked by the pointer, which is the
+    // editor's, so these two need no override
     xToBeat(x)  {return this.scrollX + (x - KEYW) / this.pxPerBeat},
     yToNote(y)  {return Math.ceil(this.topNote - y / this.rowH)},
     // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
     // (pan/zoom), so the displayed rect differs from the drawing buffer.
     px(e) {
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
       const r = c.getBoundingClientRect()
       return (e.clientX - r.left) * (c.width / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
       const r = c.getBoundingClientRect()
       return (e.clientY - r.top) * (c.height / r.height)
     },
@@ -215,22 +254,25 @@ export default {
     },
 
 
+    // A press on the face opens the editor, whether or not it is already open --
+    // it brings its tab back to the front.  Ctrl is the grid's copy drag and the
+    // right button the component's menu; neither is ours to eat.
+    onPreviewDown(e) {
+      if (e.button || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      this.open()
+    },
+
+
     onPointerDown(e) {
       if (e.button == 2) return              // right button: context menu
 
-      // Collapsed: a preview only.  Ctrl is the grid's copy drag, not ours.
-      if (!this.expanded) {
-        if (e.ctrlKey || e.metaKey) return
-        e.preventDefault()
-        e.stopPropagation()
-        return this.open()
-      }
-
       e.preventDefault()
       e.stopPropagation()
-      this.$refs.root.setPointerCapture(e.pointerId)
+      this.$refs.editRoot.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
-      this.$refs.root.focus()
+      this.$refs.editRoot.focus()
       this.clearGridSelection()              // editing notes deselects comps
 
       const x = this.startX = this.px(e)
@@ -243,7 +285,7 @@ export default {
         const n = this.yToNote(y)
         this.sendPreview(n)
         this.drag = {mode: 'key', note: n}
-        this.$refs.root.style.cursor = 'pointer'
+        this.$refs.editRoot.style.cursor = 'pointer'
         this.draw()
         return
       }
@@ -276,7 +318,7 @@ export default {
         this.sendPreview(this.drag.note.note)   // audition while drawing
       }
 
-      this.$refs.root.style.cursor = this.cursor(this.drag.mode)
+      this.$refs.editRoot.style.cursor = this.cursor(this.drag.mode)
       this.draw()
     },
 
@@ -289,7 +331,6 @@ export default {
 
 
     onPointerMove(e) {
-      if (!this.expanded) return
       const x = this.px(e)
       const y = this.py(e)
       const d = this.drag
@@ -444,9 +485,9 @@ export default {
     },
 
 
-    // Collapsed the roll is inert, so the component's own menu should open
+    // Only on the editor's root: on the face the component's own menu should
+    // open, which is what a preview leaves alone
     onContextMenu(e) {
-      if (!this.expanded) return
       e.preventDefault()
       e.stopPropagation()                    // don't open the component menu
       const hit = this.hitTest(this.px(e), this.py(e))
@@ -461,7 +502,7 @@ export default {
       const k = e.key
 
       if (k == 'Escape') {                   // abort an in-progress drag
-        if (!this.drag) return               // else let it bubble (close dialog)
+        if (!this.drag) return               // else let it bubble (close the view)
         e.preventDefault()
         e.stopPropagation()
         return this.cancelDrag()
@@ -605,26 +646,11 @@ export default {
     },
 
 
-    async open() {
-      if (this.expanded) return
-      this.expanded = true
-      window.addEventListener('keydown', this.onEscKey)
-      await this.$nextTick()                  // the roll has landed inside
-
-      const closed = this.$refs.dialog.open()
-      this.draw()                             // the body has a size only now
-      this.fitToNotes()                       // ... which the preview's fit isn't
-      await closed
-
-      window.removeEventListener('keydown', this.onEscKey)
-      this.expanded = false
-      if (this.$refs.root) this.$refs.root.style.cursor = ''
-      this.$nextTick(() => this.draw())
-    },
+    open() {this.openView()},
 
 
-    // The dialog closes itself on Escape; this only has to get in the way of
-    // that while a note is being drawn, which Escape abandons instead.
+    // App closes the view on Escape; this only has to get in the way of that
+    // while a note is being drawn, which Escape abandons instead.
     onEscKey(e) {
       if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()
@@ -640,7 +666,7 @@ export default {
       if (this.drag.mode == 'resize') this.revertResize()
       if (this.drag.mode == 'lane')   this.revertLane()
       this.drag = null
-      const el = this.$refs.root
+      const el = this.$refs.editRoot
       if (el) {
         if (this.dragId != null && el.hasPointerCapture?.(this.dragId))
           el.releasePointerCapture(this.dragId)
@@ -696,12 +722,13 @@ export default {
 
 
     // Expression lane (velocity/pressure/glide) at the bottom of the canvas
-    // Grid height: the canvas less whatever the expression lane takes
-    gridH(h) {return this.laneOn ? h - LANEH : h},
+    // Grid height: the canvas less whatever the expression lane takes.  A
+    // preview has no lane -- it is the editor's.
+    gridH(h) {return this.v().laneOn ? h - LANEH : h},
 
 
     laneTop() {
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
       return c ? this.gridH(c.height) : 0
     },
 
@@ -748,7 +775,7 @@ export default {
       const targets = this.laneTargets(x)
       if (!targets) return this.draw()
       this.drag = {mode: 'lane', targets, val: this.laneVal(y)}
-      this.$refs.root.style.cursor = 'ns-resize'
+      this.$refs.editRoot.style.cursor = 'ns-resize'
       this.draw()
     },
 
@@ -1026,7 +1053,7 @@ export default {
     startMarker(port) {
       this.drag = {mode: 'marker', port,
         frac: port == 'start' ? this.start : this.end}
-      this.$refs.root.style.cursor = 'ew-resize'
+      this.$refs.editRoot.style.cursor = 'ew-resize'
       this.draw()
     },
 
@@ -1058,7 +1085,7 @@ export default {
       else if (keys) this.tip = this.noteName(this.yToNote(y))
       else           this.tip = ''
 
-      this.$refs.root.style.cursor = mark ? 'ew-resize'
+      this.$refs.editRoot.style.cursor = mark ? 'ew-resize'
         : keys ? 'pointer' : hit ? (hit.edge ? 'ew-resize' : 'move')
           : 'crosshair'
     },
@@ -1078,9 +1105,8 @@ export default {
     },
 
 
-    // Collapsed the roll is a preview: the wheel belongs to the grid
+    // Bound to the editor's root only: on the face the wheel is the grid's
     onWheel(e) {
-      if (!this.expanded) return
       e.preventDefault()
       e.stopPropagation()
 
@@ -1118,7 +1144,7 @@ export default {
 
     // Clamp the top-edge note so the visible window stays within MIDI 0-127
     clampTop(top) {
-      const el   = this.$refs.canvas
+      const el   = this.$refs.editCanvas
       const gh   = this.gridH(el ? el.clientHeight : 0)
       // Lowest top-edge note that keeps C-1 (note 0) flush with the bottom;
       // fractional, so the bottom row lands exactly (no partial strip)
@@ -1157,7 +1183,8 @@ export default {
         maxB = this.pattern.len || 1
       }
 
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
+      if (!c) return
       const {hi, rows} = this.noteRange()
       this.pxPerBeat = clamp((c.width - KEYW) / ((maxB - minB) * 1.1), 8, 200)
       this.rowH      = clamp((c.height - 8) / (rows + 4), 6, 32)
@@ -1166,17 +1193,23 @@ export default {
     },
 
 
-    // Collapsed the roll is a preview: exactly the pattern's own length across
-    // the width, with its notes framed vertically.  No interaction reaches it,
-    // so it owns the view outright.
-    fitPreview(w, h) {
+    // The face's preview: exactly the pattern's own length across the width,
+    // with its notes framed vertically.  A view of its own, handed back rather
+    // than written to the component -- the editor's zoom and scroll are the
+    // user's, and drawing a small preview must not move them (see v()).
+    fitView(w, h) {
       const {hi, rows} = this.noteRange()
-      this.pxPerBeat = (w - KEYW) / (this.pattern.len || 1)
-      this.scrollX   = 0
       // Exactly the note rows, however thin (drawNote keeps them visible), but
       // capped so a one-note pattern isn't a single fat row.  Centered then.
-      this.rowH      = Math.min(32, h / rows)
-      this.topNote   = Math.min(127, hi + (h / this.rowH - rows) / 2)
+      const rowH = Math.min(32, h / rows)
+
+      return {
+        laneOn:    false,                    // the expression lane is the editor's
+        pxPerBeat: (w - KEYW) / (this.pattern.len || 1),
+        scrollX:   0,
+        rowH,
+        topNote:   Math.min(127, hi + (h / rowH - rows) / 2),
+      }
     },
 
 
@@ -1207,8 +1240,19 @@ export default {
 
     // Rebuild the cached static scene, then paint it plus the playhead.  Runs
     // only when notes/view/scale/size change — NOT on every playhead frame.
+    //
+    // Both canvases, always: the preview on the component's face and, while it
+    // is open, the editor in the bottom panel.  A face gone blank hides the very
+    // thing being edited.
     draw() {
-      const el = this.$refs.canvas
+      this.drawOn(this.$refs.editCanvas)
+      this.drawOn(this.$refs.canvas, true)
+    },
+
+
+    // `fit` asks for the preview: drawn against a view fitted to its own canvas,
+    // so the editor's zoom neither shrinks it nor is moved by it.
+    drawOn(el, fit) {
       if (!el) return
       const w = el.clientWidth
       const h = el.clientHeight
@@ -1216,28 +1260,37 @@ export default {
       if (el.width  != w) el.width  = w
       if (el.height != h) el.height = h
 
-      if (this.expanded) this.clampView(w, h)
-      else this.fitPreview(w, h)
+      if (fit) this.vp = this.pview = this.fitView(w, h)
+      else this.clampView(w, h)
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
+      let s = this.scenes.get(el)
+      if (!s) this.scenes.set(el, s = document.createElement('canvas'))
       if (s.width  != w) s.width  = w
       if (s.height != h) s.height = h
 
       this.renderScene(s.getContext('2d'), w, h)
-      this.paint()
+      this.paintOn(el)
+      this.vp = null
     },
 
 
     // Blit the cached scene, then overlay the moving playhead and lit keys.
     // Cheap enough to run every animation frame.
     paint() {
-      const el = this.$refs.canvas
-      if (!el || !this.scene) return
+      this.paintOn(this.$refs.editCanvas)
+      this.vp = this.pview
+      this.paintOn(this.$refs.canvas)
+      this.vp = null
+    },
+
+
+    paintOn(el) {
+      const scene = el && this.scenes.get(el)
+      if (!scene) return
       const ctx  = el.getContext('2d')
       const gh   = this.gridH(el.height)
-      const rowH = this.rowH
-      ctx.drawImage(this.scene, 0, 0)
+      const rowH = this.v().rowH
+      ctx.drawImage(scene, 0, 0)
 
       // Currently-sounding keys highlight (scene holds only the base keys)
       ctx.fillStyle = '#4a9eff'
@@ -1257,8 +1310,9 @@ export default {
 
 
     renderScene(ctx, w, h) {
-      const rowH = this.rowH
-      const ppb  = this.pxPerBeat
+      const v    = this.v()
+      const rowH = v.rowH
+      const ppb  = v.pxPerBeat
       const pat  = this.pattern
       const gh   = this.gridH(h)               // grid height above the lane
       ctx.fillStyle = '#1e1e1e'
@@ -1266,7 +1320,7 @@ export default {
 
       // Pitch rows, top-down from the topmost visible note to C-1.  Rows off
       // the selected scale are darker: nothing can be put there.
-      for (let n = Math.ceil(this.topNote); 0 <= n; n--) {
+      for (let n = Math.ceil(v.topNote); 0 <= n; n--) {
         const y = this.noteToY(n)
         if (gh <= y) break
         ctx.fillStyle = (this.inScale(n) ? ROW : ROWOFF)[isBlack(n) ? 1 : 0]
@@ -1278,7 +1332,7 @@ export default {
       // Grid: bars (4 beats), then beats and 1/16 lines once they're wide
       // enough -- zoomed out (the preview) that leaves just the bars
       const step  = 5 <= ppb * 0.25 ? 0.25 : 5 <= ppb ? 1 : 4
-      const first = Math.floor(this.scrollX / step)
+      const first = Math.floor(v.scrollX / step)
       for (let i = first; ; i++) {
         const b = i * step
         const x = this.beatToX(b)
@@ -1316,8 +1370,9 @@ export default {
           })
         }
 
-      // Marquee
-      if (this.drag?.mode == 'marquee') {
+      // Marquee.  Its corners are in the editor's own pixels, so it means
+      // nothing on the preview.
+      if (!this.vp && this.drag?.mode == 'marquee') {
         const d  = this.drag
         const rx = Math.min(d.x0, d.x1)
         const ry = Math.min(d.y0, d.y1)
@@ -1328,7 +1383,7 @@ export default {
       }
 
       this.drawKeys(ctx, gh)
-      if (this.laneOn) this.drawLane(ctx, w, h)
+      if (v.laneOn) this.drawLane(ctx, w, h)
     },
 
 
@@ -1363,14 +1418,14 @@ export default {
 
 
     drawKeys(ctx, h) {
-      const rowH  = this.rowH
+      const rowH  = this.v().rowH
       const scale = this.scaleSet
 
       ctx.fillStyle    = '#000'
       ctx.fillRect(0, 0, KEYW, h)
       ctx.textBaseline = 'middle'
 
-      for (let n = Math.ceil(this.topNote); 0 <= n; n--) {
+      for (let n = Math.ceil(this.v().topNote); 0 <= n; n--) {
         const y = this.noteToY(n)
         if (h <= y) break
         ctx.fillStyle = isBlack(n) ? '#1a1a1a' : '#e6e6e6'
@@ -1409,7 +1464,7 @@ export default {
 
       const notes  = this.pattern.notes
       const base   = h - 2
-      const ppb    = this.pxPerBeat
+      const ppb    = this.v().pxPerBeat
       const hasSel = 0 < this.selected.size
 
       for (let i = 0; i < notes.length; i++) {
@@ -1445,34 +1500,38 @@ export default {
 
 
 <template lang="pug">
-//- The expanded editor is the shared frame (see Dialog.vue).  The roll is
-//- teleported into it rather than re-rendered there, so expanding never
-//- rebuilds the canvas or loses the scroll position.  The frame itself lives on
-//- the body: left inline it would be a second root, and so a direct child of
-//- the UI cell, whose sizing rules are not meant for a dialog.
+//- The gallery goes on the body: left inline it would be a second root, and so
+//- a direct child of the UI cell.
+//- No audition: a MIDI file has to be asked how its tracks map onto banks (see
+//- the import dialog below), so there is no one thing to preview
 teleport(to="body")
-  //- No audition: a MIDI file has to be asked how its tracks map onto banks
-  //- (see the import dialog below), so there is no one thing to preview
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @close="onCloseBrowser")
-  Dialog.pr-dialog(ref="dialog")
-    template(#header)
-      h2
-        .fa.fa-music
-        span {{comp.name || 'Piano Roll'}}
-      .md-tools
-        i.fa.fa-folder-open(@click="browsing = true",
-          title="Browse the library")
-        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
-        i.fa.fa-eraser(@click="clearPattern", title="Clear the pattern")
-    .pr-dialog-body(ref="slot")
 
-teleport(:to="slot || 'body'", :disabled="!expanded")
-  .piano-roll(
-    v-bind="$attrs",
-    ref="root",
-    :class="{'pr-expanded': expanded}",
-    :title="expanded ? tip : 'Click to edit'",
+  //- How a MIDI file's tracks map onto banks.  Modal, so it lives here rather
+  //- than in the editor's own layout -- and so it is there for a drop on the
+  //- face, with no editor open.
+  dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
+    @pointerdown.stop="noop")
+    .pr-import-body
+      p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
+      button(@click="applyImport('bank')") One bank per track
+      button(@click="applyImport('merge')") One new merged bank
+      button(@click="applyImport('replace')") Replace current bank
+      button.pr-cancel(@click="closeImport") Cancel
+
+//- The preview on the component's face.  It stays there while the editor is
+//- open -- a face gone blank hides the very thing being edited -- drawn against
+//- its own fitted view, so neither one's zoom moves the other (see fitView).
+.piano-roll(v-bind="$attrs", title="Click to edit",
+  @pointerdown="onPreviewDown")
+  canvas(ref="canvas")
+
+//- ...and the editor, in the bottom panel (see panelView.js)
+teleport(v-if="expanded", :to="viewSlot")
+  .piano-roll.pr-expanded(
+    ref="editRoot",
+    :title="tip",
     tabindex="0",
     @pointerdown="onPointerDown",
     @pointermove="onPointerMove",
@@ -1483,8 +1542,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     @contextmenu="onContextMenu",
     @keydown="onKeyDown"
   )
-    //- Editing is the dialog's; collapsed there is nothing for a toolbar to do
-    .pr-toolbar(v-if="expanded", @pointerdown.stop="noop", @wheel.stop="noop")
+    .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
       button(@click="toggleRecord", :class="{'pr-rec': recording}",
         title="Record live MIDI") ●
       select.pr-sel(:value="channel", @change="setChannel(+$event.target.value)",
@@ -1531,15 +1589,14 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
         option(:value="0.0625") 1/64
       span.pr-sep
       button(@click="fitToNotes", title="Fit view") Fit
-    canvas(ref="canvas")
-    dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport",
-      @pointerdown.stop="noop")
-      .pr-import-body
-        p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
-        button(@click="applyImport('bank')") One bank per track
-        button(@click="applyImport('merge')") One new merged bank
-        button(@click="applyImport('replace')") Replace current bank
-        button.pr-cancel(@click="closeImport") Cancel
+      //- The library pair and the eraser act on the whole pattern, so they sit
+      //- at the far end, away from what is being edited
+      .pr-tools
+        i.fa.fa-folder-open(@click="browsing = true",
+          title="Browse the library")
+        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+        i.fa.fa-eraser(@click="clearPattern", title="Clear the pattern")
+    canvas(ref="editCanvas")
 </template>
 
 
@@ -1554,7 +1611,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
   outline none
   touch-action none
 
-  // Inside the dialog it just fills the body; the frame does the rest
+  // In the panel it just fills the tab; the panel does the rest
   &.pr-expanded
     width 100%
     height 100%
@@ -1635,42 +1692,19 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
       margin 0 3px
       background #444
 
-  .pr-import
-    padding 0
-    color #e0e0e0
-    background #2e2e2e
-    border 1px solid #3a3a3a
-
-    &::backdrop
-      background rgba(0, 0, 0, 0.4)
-
-    .pr-import-body
+    // The pattern-wide actions, pushed to the far end
+    .pr-tools
       display flex
-      flex-direction column
-      gap 6px
-      padding 16px
-      min-width 200px
+      gap 8px
+      margin-left auto
+      padding-left 8px
 
-      p
-        margin 0 0 4px 0
-        font-size 12px
-
-      button
-        font-size 12px
-        padding 6px 10px
-        text-align left
-        color #e0e0e0
-        background #3a3a3a
-        border none
-        border-radius 4px
+      i
+        color #9cf
         cursor pointer
 
         &:hover
-          background #4a4a4a
-
-      .pr-cancel
-        text-align center
-        margin-top 4px
+          color #fff
 
   canvas
     flex 1
@@ -1678,23 +1712,44 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     width 100%
     height 100%
     display block
-    cursor pointer                  // collapsed it is a preview: click to edit
+    cursor pointer                  // on the face it is a preview: click to edit
 
 
-// The shared frame (see Dialog.vue), sized for the roll
-.pr-dialog
-  width 94vw
-  max-width none
-  height 94vh
-  max-height none
+// The MIDI import dialog, on the body (see the template)
+.pr-import
+  padding 0
+  color #e0e0e0
+  background #2e2e2e
+  border 1px solid #3a3a3a
 
-  .dialog-content
+  &::backdrop
+    background rgba(0, 0, 0, 0.4)
+
+  .pr-import-body
     display flex
-    padding 0
-    overflow hidden
+    flex-direction column
+    gap 6px
+    padding 16px
+    min-width 200px
 
-  .pr-dialog-body
-    display flex
-    flex 1
-    min-width 0
+    p
+      margin 0 0 4px 0
+      font-size 12px
+
+    button
+      font-size 12px
+      padding 6px 10px
+      text-align left
+      color #e0e0e0
+      background #3a3a3a
+      border none
+      border-radius 4px
+      cursor pointer
+
+      &:hover
+        background #4a4a4a
+
+    .pr-cancel
+      text-align center
+      margin-top 4px
 </style>

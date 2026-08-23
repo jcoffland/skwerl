@@ -51,14 +51,6 @@ export default {
   button.snap(@click="$emit('action', 'snap')", title="Zoom to fit (Ctrl-0)")
     .fa.fa-plus-square-o
 
-  button.midimap(@click="$emit('action', 'open-midi-map')",
-    title="MIDI mappings")
-    .fa.fa-sliders
-
-  button.recordings(@click="$emit('action', 'open-recordings')",
-    title="Recordings")
-    .fa.fa-microphone
-
   button.profile(@click="$emit('action', 'toggle-profile')",
     :class="{on: $root.profiling}", title="Profile CPU load")
     .fa.fa-tachometer

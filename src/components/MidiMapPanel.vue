@@ -1,5 +1,4 @@
 <script>
-import Dialog from './Dialog.vue'
 import {derivedFace} from '../engine/Compound.js'
 import {parseControl, controlLabel} from '../engine/MIDIHandler.js'
 
@@ -11,9 +10,11 @@ const GAP  = 80                             // wiring gap
 const RW   = 230                            // right column width
 
 
+// The control mappings, as a tab of the bottom panel.  Mounted only while its
+// tab is on show (see BottomPanel), so listening for MIDI activity is the whole
+// of what it has to set up and tear down.
 export default {
-  name: 'MidiMapDialog',
-  components: {Dialog},
+  name: 'MidiMapPanel',
 
 
   data() {
@@ -27,6 +28,16 @@ export default {
       hoverComp: null,    // component id whose submenu is open
       subPos:    {x: 0, y: 0},
     }
+  },
+
+
+  mounted() {this.midiHandler?.on('control', this.onControl)},
+
+
+  unmounted() {
+    this.midiHandler?.off('control', this.onControl)
+    clearTimeout(this._flash)
+    this.closeMenu()
   },
 
 
@@ -185,19 +196,6 @@ export default {
       const name = comp.name
       const same = !name || name == id || name == this.typeNames[comp.type]
       return same ? id : `${id} (${name})`
-    },
-
-
-    open() {
-      const mh = this.midiHandler
-      if (mh) mh.on('control', this.onControl)
-      this.$refs.dialog.open().then(() => {
-        if (mh) mh.off('control', this.onControl)
-        clearTimeout(this._flash)
-        this.activeId = null
-        this.drag = null
-        this.closeMenu()
-      })
     },
 
 
@@ -366,8 +364,8 @@ export default {
 
 
 <template lang="pug">
-Dialog(ref="dialog", icon="sliders", title="MIDI Mappings")
-  .midi-map
+.midi-map
+  .mm-scroll
     p.mm-empty(v-if="!controls.length && !targets.length")
       | Move a MIDI control, or Alt-click a knob, to create a mapping.
 
@@ -421,7 +419,16 @@ Dialog(ref="dialog", icon="sliders", title="MIDI Mappings")
 
 <style lang="stylus">
 .midi-map
-  min-width 540px
+  flex 1
+  display flex
+  min-height 0
+  min-width 0
+
+  .mm-scroll
+    flex 1
+    min-width 0
+    overflow auto
+    padding 8px 12px
 
   .mm-empty
     color #999
@@ -432,6 +439,7 @@ Dialog(ref="dialog", icon="sliders", title="MIDI Mappings")
   .mm-cols
     position relative
     display flex
+    min-width 540px
     touch-action none
     user-select none
 

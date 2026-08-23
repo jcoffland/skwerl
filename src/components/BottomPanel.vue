@@ -1,0 +1,195 @@
+<script>
+import ComponentPalette from './ComponentPalette.vue'
+import Inspector        from './Inspector.vue'
+import MediaPanel       from './MediaPanel.vue'
+import FaceEditor       from './FaceEditor.vue'
+import MidiMapPanel     from './MidiMapPanel.vue'
+import ProjectPanel     from './ProjectPanel.vue'
+import panel            from './panelState.js'
+
+
+// The tabbed panel across the bottom of the graph column.  Everything that used
+// to be a dialog or a strip of its own lives here: the component palette, the
+// inspector for what is selected, the library's preview, a compound's face, the
+// MIDI mappings, the project's settings -- and whatever component view has
+// claimed it (see panelState.js).
+//
+// It owns no height of its own; the divider above it does.
+//
+// Panes with something to keep -- a canvas, a scroll position, a decoded clip,
+// a live subscription -- are hidden rather than unmounted.  The two that have
+// nothing to keep are built when their tab is picked, which is also what stops
+// the MIDI matrix re-rendering on every control message while out of sight.
+//
+// Which tab is shown follows the selection rather than sitting where it was
+// left: the face is what there is to look at while nothing in the compound is
+// selected, and the component the moment something is.
+export default {
+  name: 'BottomPanel',
+
+  components: {ComponentPalette, Inspector, MediaPanel, FaceEditor,
+    MidiMapPanel, ProjectPanel},
+
+  inject: {uiEdit: {default: false}},
+  emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg'],
+
+
+  props: {
+    graph:       {type: Object, default: () => ({components: {}, connections: []})},
+    selectedIds: {type: Array,  default: () => []},
+    compound:    {type: Object, default: null},   // the open compound, or null
+    components:  {type: Array,  default: () => []},   // palette entries
+  },
+
+
+  data() {return {panel}},
+
+
+  // The teleport target a component view lands in (see panelState.claim)
+  mounted()   {panel.slot = this.$refs.slot},
+  unmounted() {if (panel.slot == this.$refs.slot) panel.slot = null},
+
+
+  computed: {
+    tabs() {
+      const out = [
+        {key: 'palette',   label: 'Palette',   icon: 'fa-th'},
+        {key: 'inspector', label: 'Inspector', icon: 'fa-info-circle'},
+        {key: 'media',     label: 'Media',     icon: 'fa-folder-open-o'},
+      ]
+
+      if (this.compound)
+        out.push({key: 'face', label: 'Face', icon: 'fa-id-card-o'})
+
+      if (panel.view)
+        out.push({...panel.view, key: 'view', close: true})
+
+      out.push({key: 'midi',    label: 'MIDI',    icon: 'fa-sliders'},
+        {key: 'project', label: 'Project', icon: 'fa-flag-checkered'})
+
+      return out
+    },
+
+
+    // Fall back rather than showing an empty panel: a tab can go away under the
+    // user, as the face does on the way out of a compound
+    tab() {
+      return this.tabs.some(t => t.key == panel.tab) ? panel.tab : 'palette'
+    },
+
+
+    // The face is the compound's own, so it is what to show while nothing inside
+    // it is selected -- and while its own elements are what is being selected.
+    want() {
+      if (this.compound && (this.uiEdit || !this.selectedIds.length))
+        return 'face'
+      return this.selectedIds.length ? 'inspector' : null
+    },
+
+
+    // Collapsed to nothing, or grown over the graph: see panelState.  Shrink is
+    // on so the divider's own 6px comes out of the panel at full height rather
+    // than overflowing the column.
+    style() {return {flex: `0 1 ${panel.frac * 100}%`}},
+  },
+
+
+  watch: {
+    want: {immediate: true, handler(tab) {
+      if (tab) panel.setTab(tab)
+      else if (panel.tab == 'face') panel.setTab('palette')
+    }},
+  },
+}
+</script>
+
+
+<template lang="pug">
+.bottom-panel(:style="style")
+  .bp-tabs
+    .bp-tab(v-for="t in tabs", :key="t.key", :class="{active: tab == t.key}",
+      @click="panel.setTab(t.key)")
+      .fa(:class="t.icon")
+      span {{t.label}}
+      //- A component's own view is the one tab you can put away: the rest are
+      //- the panel's and are always there to come back to
+      .fa.fa-times.bp-close(v-if="t.close",
+        @click.stop="panel.release(panel.view.key)")
+
+  .bp-body
+    ComponentPalette(v-show="tab == 'palette'", :components="components",
+      @start-drag="$root.onPaletteStart", @end-drag="$root.onPaletteEnd")
+
+    Inspector(v-show="tab == 'inspector'", :graph="graph",
+      :selectedIds="selectedIds", @rename="$emit('rename', $event)",
+      @msg="$emit('msg', $event)")
+
+    MediaPanel(v-show="tab == 'media'", @msg="$emit('msg', $event)")
+
+    FaceEditor(v-if="compound", v-show="tab == 'face'", :compound="compound",
+      @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
+      @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
+
+    //- Always rendered: the view teleports itself in, and it must have somewhere
+    //- to land before its own tab is the one on show
+    .bp-slot(ref="slot", v-show="tab == 'view'")
+
+    MidiMapPanel(v-if="tab == 'midi'")
+    ProjectPanel(v-if="tab == 'project'")
+</template>
+
+
+<style lang="stylus">
+.bottom-panel
+  display flex
+  flex-direction column
+  min-height 0
+  overflow hidden
+  background #101010
+
+  .bp-tabs
+    display flex
+    flex none
+    background #0a0a0a
+    border-bottom 1px solid #2a2a2a
+
+    .bp-tab
+      display flex
+      align-items center
+      gap 5px
+      padding 3px 12px
+      font-size 9pt
+      color #999
+      cursor pointer
+      border-bottom 2px solid rgba(#000, 0)
+      white-space nowrap
+
+      &:hover
+        color #fff
+
+      &.active
+        color #5ccacb
+        border-color #5ccacb
+
+      > .fa
+        font-size 8pt
+
+      .bp-close
+        margin-left 2px
+        opacity 0.5
+
+        &:hover
+          opacity 1
+
+  .bp-body
+    flex 1
+    display flex
+    min-height 0
+    min-width 0
+
+  .bp-slot
+    flex 1
+    display flex
+    min-height 0
+    min-width 0
+</style>

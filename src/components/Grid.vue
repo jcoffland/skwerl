@@ -580,7 +580,8 @@ export default {
 
 <template lang="pug">
 .modular-grid(@contextmenu.prevent="")
-  GridMinimap(:width="width", :height="height", :gridSize="gridSize",
+  GridMinimap(v-if="$root.settings.minimap !== false",
+    :width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
     :containerRef="$refs.container", @navigate="panTo",
     @wheel.prevent="onWheel")

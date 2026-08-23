@@ -36,8 +36,8 @@ const wanted = (items, opts) =>
 // the only thing writing to the origin -- a browser extension's keys sit in
 // the same storage -- and none of that belongs in a workspace.  A preference
 // added elsewhere has to be added here to travel.
-const PREFS = ['settings', 'libOpen', 'libPreviewHeight', 'sidePanelWidth',
-  'sidePanelTab', 'faceHeight', 'recExportFormat']
+const PREFS = ['settings', 'libOpen', 'sidePanelWidth', 'panelTab', 'panelFrac',
+  'panelMid', 'recExportFormat']
 
 
 function readPrefs() {

@@ -3,10 +3,10 @@ import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
 import CurveEditor   from './CurveEditor.vue'
 import KnobCtrl      from './KnobCtrl.vue'
-import Dialog        from '../components/Dialog.vue'
 import AutomationEditor from '../components/AutomationEditor.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
+import panelView     from './panelView.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
@@ -14,7 +14,7 @@ import {clamp}       from '../engine/transport.js'
 
 
 // Front-panel adapter for the `curve` face element.  Shows a compact preview of
-// the shape; clicking it opens a dialog holding the reusable CurveEditor plus
+// the shape; clicking it opens the bottom panel on the reusable CurveEditor plus
 // the timing controls.  Editor `change` events become undoable `edit` commands;
 // `preview` events drive live worker audio during a drag.
 //
@@ -25,11 +25,12 @@ import {clamp}       from '../engine/transport.js'
 // anything against the others (see components/AutomationEditor.vue).
 export default {
   name:       'Curve',
-  components: {CurveEditor, KnobCtrl, Dialog, AutomationEditor},
-  mixins:     [liveInputs, mediaHolder],
+  components: {CurveEditor, KnobCtrl, AutomationEditor},
+  mixins:     [liveInputs, mediaHolder, panelView],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
   mediaType:  'Curve',
+  inheritAttrs: false,                       // teleport root; forwarded below
 
 
   props: {
@@ -41,7 +42,7 @@ export default {
   },
 
 
-  data() {return {expanded: false, heads: null}},   // one head per voice
+  data() {return {heads: null}},   // one head per voice
 
 
   watch: {
@@ -76,6 +77,9 @@ export default {
 
   computed: {
     name()            {return this.comp.name || 'Curve'},
+    autoName()        {return this.comp.name || 'Automation'},
+    viewLabel()       {return this.song ? this.autoName : this.name},
+    viewIcon()        {return this.song ? 'fa-sliders' : 'fa-line-chart'},
     data()            {return elValue(this.comp, this.ui)},
     points()          {return this.data?.points ?? []},
     // Where each sounding voice's head is, the newest last (see voiceValues).
@@ -132,15 +136,8 @@ export default {
     onClick(e) {if (this.grabbed(e)) this.open()},
 
 
-    // The dialog owns Escape and the backdrop; it only has to exist first.  A
-    // palette preview has no component behind it, so there is nothing to edit.
-    async open() {
-      if (!this.compID) return
-      this.expanded = true
-      await this.$nextTick()
-      await this.$refs.dialog.open()
-      this.expanded = false
-    },
+    // A palette preview has no component behind it, so there is nothing to edit
+    open() {if (this.compID) this.openView()},
 
 
     setValue(port, end) {
@@ -286,23 +283,19 @@ export default {
 
 
 <template lang="pug">
-.curve
+.curve(v-bind="$attrs")
   canvas.curve-preview(ref="preview", @pointerdown="onDown", @click="onClick",
     title="Click to edit")
   MediaGallery(v-if="browsing && !song", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
-  AutomationEditor(v-if="expanded && song", ref="dialog", :compID="compID",
-    :comp="comp", :lane="ui.index ?? 0")
-  Dialog.curve-dialog(v-else-if="expanded", ref="dialog")
-    template(#header)
-      h2
-        .fa.fa-line-chart
-        span {{name}}
-      .md-tools
-        i.fa.fa-folder-open(@click="browsing = true",
-          title="Browse the library")
-        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
 
+//- The editor opens in the bottom panel (see panelView.js).  An Automation lane
+//- opens the whole stack instead: a lane is only worth anything against the
+//- others (see components/AutomationEditor.vue).
+teleport(v-if="expanded", :to="viewSlot")
+  AutomationEditor(v-if="song", :compID="compID", :comp="comp",
+    :lane="ui.index ?? 0")
+  .curve-view(v-else)
     .curve-bar
       select.curve-sel(v-if="timed", :value="timebase",
         @change="setValue('timebase', $event.target.value)")
@@ -319,6 +312,10 @@ export default {
         title="What a gate edge starts",
         @change="setValue('play', $event.target.value)")
         option(v-for="m in playChoices", :value="m") {{m}}
+      .curve-tools
+        i.fa.fa-folder-open(@click="browsing = true",
+          title="Browse the library")
+        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
     CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
       :scaleLabel="scaleLabel", :playheads="playheads",
       :logTime="logTime", @update:logTime="v => setData('logTime', v)",
@@ -345,22 +342,17 @@ export default {
     display block
     cursor pointer
 
-// The shared frame (see Dialog.vue), sized for an editor
-.curve-dialog
-  width 80vw
-  max-width none
-  height 70vh
-  max-height none
+// The editor, as a tab of the bottom panel
+.curve-view
+  flex 1
+  display flex
+  flex-direction column
+  min-height 0
+  min-width 0
 
-  .dialog-content
-    display flex
-    flex-direction column
-    padding 0
-    overflow hidden
-
-    > .curve-editor
-      flex 1
-      min-height 0
+  > .curve-editor
+    flex 1
+    min-height 0
 
   .curve-bar
     display flex
@@ -398,4 +390,18 @@ export default {
         background #00ccff
         color #000
         border-color #00ccff
+
+    // The library pair, at the far end: it acts on the whole shape, where the
+    // rest of the bar is what is being edited
+    .curve-tools
+      display flex
+      gap 12px
+      margin-left auto
+
+      i
+        color #9cf
+        cursor pointer
+
+        &:hover
+          color #fff
 </style>

@@ -1,7 +1,7 @@
 <script>
 import {cycle, binsOf, MAX_HARM} from '../algo/Harmonics.js'
 import HarmonicsEditor from './HarmonicsEditor.vue'
-import Dialog          from '../components/Dialog.vue'
+import panelView       from './panelView.js'
 import {elValue}       from '../components/uiElement.js'
 
 
@@ -15,7 +15,9 @@ import {elValue}       from '../components/uiElement.js'
 // knowing which it has.
 export default {
   name:       'Harmonics',
-  components: {HarmonicsEditor, Dialog},
+  components: {HarmonicsEditor},
+  mixins:     [panelView],
+  inheritAttrs: false,                       // teleport root; forwarded below
 
 
   props: {
@@ -25,9 +27,6 @@ export default {
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
   },
-
-
-  data() {return {expanded: false}},
 
 
   watch: {
@@ -47,6 +46,8 @@ export default {
 
   computed: {
     name()   {return this.comp.name || 'Harmonics'},
+    viewLabel() {return this.name},
+    viewIcon()  {return 'fa-bar-chart'},
     data()   {return elValue(this.comp, this.ui)},
     amps()   {return this.data?.amps ?? [1]},
     phases() {return this.data?.phases ?? []},
@@ -60,15 +61,8 @@ export default {
     onClick(e) {if (this.grabbed(e)) this.open()},
 
 
-    // The dialog owns Escape and the backdrop; it only has to exist first.  A
-    // palette preview has no component behind it, so there is nothing to edit.
-    async open() {
-      if (!this.compID) return
-      this.expanded = true
-      await this.$nextTick()
-      await this.$refs.dialog.open()
-      this.expanded = false
-    },
+    // A palette preview has no component behind it, so there is nothing to edit
+    open() {if (this.compID) this.openView()},
 
 
     dataPath() {return ['data']},
@@ -153,16 +147,14 @@ export default {
 
 
 <template lang="pug">
-.harmonics
+.harmonics(v-bind="$attrs")
   canvas.harmonics-preview(ref="preview", @pointerdown="onDown",
     @click="onClick", title="Click to edit the harmonics")
-  Dialog.harmonics-dialog(v-if="expanded", ref="dialog")
-    template(#header)
-      h2
-        .fa.fa-bar-chart
-        span {{name}}
-    HarmonicsEditor(:amps="amps", :phases="phases", @preview="onPreview",
-      @change="onChange")
+
+//- The editor opens in the bottom panel (see panelView.js)
+teleport(v-if="expanded", :to="viewSlot")
+  HarmonicsEditor.harmonics-view(:amps="amps", :phases="phases",
+    @preview="onPreview", @change="onChange")
 </template>
 
 
@@ -183,20 +175,9 @@ export default {
     display block
     cursor pointer
 
-// The shared frame (see Dialog.vue), sized for an editor
-.harmonics-dialog
-  width 80vw
-  max-width none
-  height 62vh
-  max-height none
-
-  .dialog-content
-    display flex
-    flex-direction column
-    padding 0
-    overflow hidden
-
-    > .harmonics-editor
-      flex 1
-      min-height 0
+// The editor, as a tab of the bottom panel
+.harmonics-view
+  flex 1
+  min-height 0
+  min-width 0
 </style>

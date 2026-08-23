@@ -1,14 +1,11 @@
 <script>
 import MenuBar          from './components/MenuBar.vue'
-import TransportBar     from './components/TransportBar.vue'
 import Breadcrumb       from './components/Breadcrumb.vue'
-import ComponentPalette from './components/ComponentPalette.vue'
 import GraphPane        from './components/GraphPane.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
-import ProjectDialog    from './components/ProjectDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
-import MidiMapDialog    from './components/MidiMapDialog.vue'
+import panel            from './components/panelState.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 import MidiMap          from './engine/MidiMap.js'
@@ -16,7 +13,6 @@ import SaveLibDialog    from './components/SaveLibDialog.vue'
 import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import PromptDialog     from './components/PromptDialog.vue'
-import RecordingsDialog from './components/RecordingsDialog.vue'
 import ProgressDialog   from './components/ProgressDialog.vue'
 import WorkspaceDialog  from './components/WorkspaceDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
@@ -104,20 +100,15 @@ export default {
 
   components: {
     MenuBar,
-    TransportBar,
     Breadcrumb,
-    ComponentPalette,
     GraphPane,
     StatusBar,
     SettingsDialog,
-    ProjectDialog,
     AboutDialog,
-    MidiMapDialog,
     SaveLibDialog,
     SaveMediaDialog,
     ConfirmDialog,
     PromptDialog,
-    RecordingsDialog,
     ProgressDialog,
     WorkspaceDialog,
   },
@@ -1441,32 +1432,17 @@ export default {
     },
 
 
-    async openProjectSettings() {
-      const out = await this.$refs.projectDialog.open({
-        headroom: this.headroom, softClip: this.softClip,
-        length: this.length, unit: this.lengthUnit, loop: this.loop,
-        bars: parseInt(this.timeSig) || 4, bpm: this.bpm,
-      })
-      if (!out) return
-
-      this.setOutput(out.headroom, out.softClip)
-      this.setSong(out.length, out.unit, out.loop)
-      this.message('Project settings updated')
-    },
-
-
     // Render the song to a clip, faster than real time.  The engine that plays
     // keeps playing: the render runs the same code in a worker of its own (see
     // renderSong.js), so it neither waits for the transport nor disturbs it.
     async renderSong() {
       if (this.rendering) return this.message('Already rendering')
 
-      // Nothing to render until the song has an end, so ask for one here rather
-      // than leaving the menu greyed out with no way to find out why
+      // Nothing to render until the song has an end, so show where that is set
+      // rather than leaving the menu greyed out with no way to find out why
       if (!this.length) {
-        this.message('Set a song length to render')
-        await this.openProjectSettings()
-        if (!this.length) return
+        panel.setTab('project')
+        return this.message('Set a song length to render')
       }
 
       const dialog = this.$refs.progressDialog
@@ -1483,8 +1459,7 @@ export default {
           stopped:    () => dialog.stopped(),
         })
 
-        this.message('Rendered — see Recordings')
-        this.openRecordings()
+        this.message('Rendered — see Recordings in the library')
 
       } catch (e) {
         if (e.name == 'AbortError') this.message('Render cancelled')
@@ -1498,8 +1473,6 @@ export default {
 
 
     async openAbout() {await this.$refs.aboutDialog.open()},
-    openMidiMap()     {this.$refs.midiMapDialog.open()},
-    openRecordings()  {this.$refs.recordingsDialog.open()},
 
 
     async exportSpace() {
@@ -1581,6 +1554,14 @@ export default {
         // compound with a half-finished edit on screen.  This pane mounts after
         // App, so its own handler cannot be relied on to run first.
         if (this.$refs.pane?.abortAction()) return e.preventDefault()
+
+        // Then an open component view, as the dialog it replaced did.  A view
+        // that is not the tab on show is already put away.
+        if (panel.tab == 'view' && panel.view) {
+          e.preventDefault()
+          return panel.release(panel.view.key)
+        }
+
         if (!this.compoundStack.length) return
 
         e.preventDefault()
@@ -1670,11 +1651,8 @@ export default {
       case 'save-project':  return this.saveProject()
       case 'save-project-lib': return this.saveProjectToLibrary()
       case 'open-settings': return this.openSettings()
-      case 'open-project-settings': return this.openProjectSettings()
       case 'render-song':   return this.renderSong()
       case 'open-about':    return this.openAbout()
-      case 'open-midi-map': return this.openMidiMap()
-      case 'open-recordings': return this.openRecordings()
       case 'toggle-profile': return this.toggleProfile()
       case 'export-space':  return this.exportSpace()
       case 'import-space':  return this.importSpace()
@@ -1692,16 +1670,10 @@ export default {
 <template lang="pug">
 .app
   MenuBar(@action="action", @msg="message")
-  TransportBar
-
-  Breadcrumb(:stack="compoundStack", :libEdit="libEdit",
-    @jump="jumpCompound", @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
-
-  ComponentPalette(:components="componentTypes",
-    @start-drag="onPaletteStart", @end-drag="onPaletteEnd")
 
   GraphPane(ref="pane", :key="activePath()", :graph="activeGraph",
     :path="activePath()", :compound="activeCompound",
+    :components="componentTypes",
     @cmd="onGridCommand", @open-compound="openCompound",
     @import="importCompound", @edit-comp="openCompound",
     @save-lib="saveToLibrary", @save-media="saveComponentMedia",
@@ -1709,15 +1681,14 @@ export default {
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
+    Breadcrumb(:stack="compoundStack", :libEdit="libEdit",
+      @jump="jumpCompound", @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
   SettingsDialog(ref="settingsDialog")
-  ProjectDialog(ref="projectDialog")
   AboutDialog(ref="aboutDialog")
-  MidiMapDialog(ref="midiMapDialog")
   SaveLibDialog(ref="saveLibDialog")
   SaveMediaDialog(ref="saveMediaDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
-  RecordingsDialog(ref="recordingsDialog")
   ProgressDialog(ref="progressDialog")
   WorkspaceDialog(ref="workspaceDialog")
 </template>

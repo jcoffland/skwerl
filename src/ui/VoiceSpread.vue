@@ -223,7 +223,7 @@ teleport(to="body")
 
 BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
   :range="range", :render="renderScene", icon="sliders",
-  dialogClass="vs-dialog", :label="comp.name || 'Voice Spread'",
+  :label="comp.name || 'Voice Spread'",
   @preview="onPreview", @commit="onCommit", @cancel="onCancel")
   template(#tools)
     i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")
@@ -240,11 +240,3 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
     span.bg-sep
     span.vs-voices {{cols}} voice{{cols == 1 ? '' : 's'}}
 </template>
-
-
-<style lang="stylus">
-// Narrower than the sequencer's: there are voices here, not steps
-.dialog.vs-dialog
-  width 60vw
-  height 40vh
-</style>

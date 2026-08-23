@@ -1,21 +1,24 @@
 <script>
-import Dialog from '../components/Dialog.vue'
+import panelView from './panelView.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 
 // A bar per column, dragged with the mouse: the frame under both the step
-// sequencer (see StepSeq.vue) and the Voice Spread.  Collapsed it is a
-// read-only preview; clicking it opens the dialog, which is where the toolbar
-// and all editing live.  The grid is teleported into the dialog rather than
-// re-rendered there, so opening never rebuilds the canvas.
+// sequencer (see StepSeq.vue) and the Voice Spread.
+//
+// It draws in TWO places and always both: a read-only preview on the
+// component's own face, and -- while it is open -- the editor in the bottom
+// panel, which is where the toolbar and all editing live (see panelView.js).
+// The face is where the pattern is read at a glance, so it keeps showing it
+// while it is being edited rather than going blank.
 //
 // What a column MEANS is the host's -- a step, a voice -- and so is where the
 // values are kept: this draws through the host's `render` and hands back an
 // array to commit.  Nothing here touches the command layer.
 export default {
   name: 'BarGrid',
-  components: {Dialog},
+  mixins: [panelView],
   inheritAttrs: false,                       // teleport root; forwarded below
   emits: ['preview', 'commit', 'cancel'],
 
@@ -31,40 +34,57 @@ export default {
     overlay: {type: Function},               // (ctx, w, h) over the cache
     icon:    {type: String, default: 'th'},
     label:   {type: String, default: 'Edit'},
-    dialogClass: {type: String, default: ''},
   },
 
 
-  data() {
-    return {
-      expanded: false,                       // the editing dialog is open
-      slot:     null,                        // the dialog body, once mounted
-    }
+  // Neither is reactive: nothing renders from them (the canvas is drawn
+  // imperatively), and a reactive proxy of the drag's value array cannot be
+  // postMessage'd to the worker.  One scene cache per canvas -- the preview and
+  // the editor are different sizes.
+  created() {
+    this.drag   = null
+    this.scenes = new Map
+    this.editCv = null
   },
 
 
-  // Drag state is deliberately not reactive: nothing renders from it (the
-  // canvas is drawn imperatively) and a reactive proxy of its value array
-  // cannot be postMessage'd to the worker.
-  created() {this.drag = null},
+  computed: {
+    viewLabel() {return this.label},
+    viewIcon()  {return `fa-${this.icon}`},
+  },
 
 
   watch: {
     cols()  {this.redraw()},
     vals()  {this.redraw()},
     range() {this.redraw()},
+
+    // The editor comes and goes; only Escape-during-a-drag is ours to intercept
+    // while it is there
+    expanded(on) {
+      if (on) window.addEventListener('keydown', this.onEscKey)
+      else {
+        window.removeEventListener('keydown', this.onEscKey)
+        this.drop(this.editCv)
+        this.editCv = null
+      }
+
+      this.$nextTick(() => {
+        if (on) this.ro.observe(this.editCv = this.$refs.editCanvas)
+        this.redraw()
+      })
+    },
   },
 
 
   mounted() {
-    this.slot = this.$refs.slot             // teleport target, once it exists
     this.ro = new ResizeObserver(() => this.redraw())
     this.ro.observe(this.$refs.canvas)
     this.redraw()
   },
 
 
-  unmounted() {
+  beforeUnmount() {
     this.ro?.disconnect()
     window.removeEventListener('keydown', this.onEscKey)
   },
@@ -74,50 +94,53 @@ export default {
     noop() {},
 
 
-    // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
-    // (pan/zoom), so the displayed rect differs from the drawing buffer.
+    // A press on the face opens the editor, whether or not it is already open --
+    // it brings its tab back to the front.  The right button is the component's
+    // menu and Ctrl is the grid's copy drag; neither is ours to eat.
+    onPreviewDown(e) {
+      if (e.button || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      this.open()
+    },
+
+
+    // Map client coords to editor-canvas-buffer coords.  The grid may be
+    // CSS-scaled (pan/zoom), so the displayed rect differs from the buffer.
+    // Only the editor is dragged on -- the face stays a preview.
     px(e) {
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
       const r = c.getBoundingClientRect()
       return (e.clientX - r.left) * (c.width / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.canvas
+      const c = this.$refs.editCanvas
       const r = c.getBoundingClientRect()
       return (e.clientY - r.top) * (c.height / r.height)
     },
 
 
-    barW()    {return this.$refs.canvas.width / this.cols},
+    barW()    {return this.$refs.editCanvas.width / this.cols},
     colAt(x)  {return clamp(Math.floor(x / this.barW()), 0, this.cols - 1)},
 
 
     // The canvas height spans `range`, top first
     valAt(y) {
       const [lo, hi] = this.range
-      return clamp(hi - (hi - lo) * y / this.$refs.canvas.height, lo, hi)
+      return clamp(hi - (hi - lo) * y / this.$refs.editCanvas.height, lo, hi)
     },
 
 
     onPointerDown(e) {
       if (e.button && e.button != 2) return
 
-      // Collapsed: a preview only.  The right button is the component's menu,
-      // and Ctrl is the grid's copy drag -- neither is ours to eat.
-      if (!this.expanded) {
-        if (e.button || e.ctrlKey || e.metaKey) return
-        e.preventDefault()
-        e.stopPropagation()
-        return this.open()
-      }
-
       e.preventDefault()
       e.stopPropagation()
-      this.$refs.root.setPointerCapture(e.pointerId)
+      this.$refs.editRoot.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
-      this.$refs.root.focus()
+      this.$refs.editRoot.focus()
 
       // Holes filled, and whatever lies past the columns kept: shrinking is not
       // this editor's business to make destructive
@@ -195,7 +218,7 @@ export default {
 
 
     release() {
-      const el = this.$refs.root
+      const el = this.$refs.editRoot
       if (!el) return
       if (this.dragId != null && el.hasPointerCapture?.(this.dragId))
         el.releasePointerCapture(this.dragId)
@@ -207,11 +230,12 @@ export default {
     onLostCapture() {this.cancelDrag()},
 
 
-    // Collapsed the grid is inert, so the component's own menu should open
+    // The right button erases in the editor, so it must not also open the
+    // component's menu.  On the face it still should, which is why this is only
+    // on the editor's root.
     onContextMenu(e) {
-      if (!this.expanded) return
       e.preventDefault()
-      e.stopPropagation()                    // don't open the component menu
+      e.stopPropagation()
     },
 
 
@@ -223,60 +247,67 @@ export default {
     },
 
 
-    async open() {
-      if (this.expanded) return
-      this.expanded = true
-      window.addEventListener('keydown', this.onEscKey)
-      await this.$nextTick()                 // the grid has landed inside
-
-      const closed = this.$refs.dialog.open()
-      this.redraw()                          // the body has a size only now
-      await closed
-
-      window.removeEventListener('keydown', this.onEscKey)
-      this.expanded = false
-      this.$nextTick(() => this.redraw())
-    },
+    open() {this.openView()},
 
 
-    // The dialog closes itself on Escape; this only has to get in the way of
-    // that while a drag is running, which Escape abandons instead.
+    // App closes the view on Escape; this only has to get in the way of that
+    // while a drag is running, which Escape abandons instead.
     onEscKey(e) {
       if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()
+      e.stopPropagation()
       this.cancelDrag()
+    },
+
+
+    // Every canvas this grid draws on: the face's preview, and the editor's
+    // while it is open.  Both always show the same thing.
+    canvases() {
+      return [this.$refs.canvas, this.$refs.editCanvas].filter(Boolean)
     },
 
 
     // Rebuild the cached scene, then paint it.  Runs when something changes --
     // NOT on every animation frame; that is what repaint() is for.
-    redraw() {
-      const el = this.$refs.canvas
-      if (!el) return
+    redraw() {for (const el of this.canvases()) this.redrawOn(el)},
+
+
+    redrawOn(el) {
       const w = el.clientWidth
       const h = el.clientHeight
       if (!w || !h) return
       if (el.width  != w) el.width  = w
       if (el.height != h) el.height = h
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
+      let s = this.scenes.get(el)
+      if (!s) this.scenes.set(el, s = document.createElement('canvas'))
       if (s.width  != w) s.width  = w
       if (s.height != h) s.height = h
 
       this.render(s.getContext('2d'), w, h, this.drag?.vals ?? null)
-      this.repaint()
+      this.paintOn(el)
     },
 
 
     // Blit the cached scene and let the host draw what moves over it.  Cheap
     // enough to run every animation frame.
-    repaint() {
-      const el = this.$refs.canvas
-      if (!el || !this.scene) return
+    repaint() {for (const el of this.canvases()) this.paintOn(el)},
+
+
+    paintOn(el) {
+      const s = this.scenes.get(el)
+      if (!s) return
       const ctx = el.getContext('2d')
-      ctx.drawImage(this.scene, 0, 0)
+      ctx.drawImage(s, 0, 0)
       this.overlay?.(ctx, el.width, el.height)
+    },
+
+
+    // A canvas that has gone away takes its cache and its observer with it
+    drop(el) {
+      if (!el) return
+      this.ro?.unobserve(el)
+      this.scenes.delete(el)
     },
   },
 }
@@ -284,26 +315,19 @@ export default {
 
 
 <template lang="pug">
-//- The editor is the shared frame (see Dialog.vue).  The grid is teleported
-//- into it rather than re-rendered there, so opening never rebuilds the canvas.
-//- The frame itself lives on the body: left inline it would be a second root,
-//- and so a direct child of the UI cell, whose sizing rules are not meant for a
-//- dialog.
-teleport(to="body")
-  Dialog.bg-dialog(ref="dialog", :class="dialogClass")
-    template(#header)
-      h2
-        .fa(:class="`fa-${icon}`")
-        span {{label}}
-      .md-tools
-        slot(name="tools")
-    .bg-dialog-body(ref="slot")
+//- The preview on the component's face.  It stays there while the editor is
+//- open -- a face gone blank hides the very thing being edited -- and a press on
+//- it opens the editor, or brings its tab back to the front.
+.bar-grid(v-bind="$attrs", @pointerdown="onPreviewDown")
+  canvas(ref="canvas")
 
-teleport(:to="slot || 'body'", :disabled="!expanded")
-  .bar-grid(
-    v-bind="$attrs",
-    ref="root",
-    :class="{'bg-expanded': expanded}",
+//- ...and the editor, in the bottom panel, which is where the toolbar and all
+//- editing live (see panelView.js).  The library pair sits at the far end of the
+//- toolbar -- it acts on the whole thing, where the rest of the bar is what is
+//- being edited.
+teleport(v-if="expanded", :to="viewSlot")
+  .bar-grid.bg-expanded(
+    ref="editRoot",
     tabindex="0",
     @pointerdown="onPointerDown",
     @pointermove="onPointerMove",
@@ -313,10 +337,11 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     @contextmenu="onContextMenu",
     @keydown="onKeyDown"
   )
-    //- Editing is the dialog's; collapsed there is nothing for a toolbar to do
-    .bg-toolbar(v-if="expanded", @pointerdown.stop="noop", @wheel.stop="noop")
+    .bg-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
       slot(name="toolbar")
-    canvas(ref="canvas")
+      .bg-tools
+        slot(name="tools")
+    canvas(ref="editCanvas")
 </template>
 
 
@@ -331,7 +356,7 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
   outline none
   touch-action none
 
-  // Inside the dialog it just fills the body; the frame does the rest
+  // In the panel it just fills the tab; the panel does the rest
   &.bg-expanded
     width 100%
     height 100%
@@ -386,6 +411,20 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
       margin 0 3px
       background #444
 
+    // The library pair, pushed to the far end (see the tools slot)
+    .bg-tools
+      display flex
+      gap 8px
+      margin-left auto
+      padding-left 8px
+
+      i
+        color #9cf
+        cursor pointer
+
+        &:hover
+          color #fff
+
   canvas
     flex 1
     min-height 0
@@ -393,22 +432,4 @@ teleport(:to="slot || 'body'", :disabled="!expanded")
     height 100%
     display block
     cursor pointer
-
-
-// The shared frame (see Dialog.vue), sized for an editor
-.bg-dialog
-  width 92vw
-  max-width none
-  height 50vh
-  max-height none
-
-  .dialog-content
-    display flex
-    padding 0
-    overflow hidden
-
-  .bg-dialog-body
-    display flex
-    flex 1
-    min-width 0
 </style>

@@ -1,5 +1,4 @@
 <script>
-import Dialog       from './Dialog.vue'
 import TimeRuler    from './TimeRuler.vue'
 import CurveEditor  from '../ui/CurveEditor.vue'
 import mediaHolder  from '../ui/mediaHolder.js'
@@ -15,7 +14,7 @@ import {barBeats, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp, spanOf,
 // at 0 on the next lane down are two whole handles apart.  The gap between the
 // rows (GAP) sits between them and is what actually shows.
 const LANE  = {l: 0, r: 0, t: 6, b: 6}
-const GAP   = 4       // px between lane rows, drawn as the dialog's own dark
+const GAP   = 4       // px between lane rows, drawn as the panel's own dark
 const RULER = 30      // the shared ruler's row, as the grid template has it
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
@@ -62,7 +61,7 @@ const wheelPx = e =>
 const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 
 
-// Every Automation lane in one dialog, on one time axis.  That is the whole
+// Every Automation lane in one view, on one time axis.  That is the whole
 // point of it: lanes are only worth anything against each other and against the
 // arrangement, so they share a ruler, a cursor, the play head and the loop
 // region -- all of them the transport's own (see engine/transport.js).
@@ -75,7 +74,7 @@ const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 // `axis` prop of ui/CurveEditor.vue).
 export default {
   name:       'AutomationEditor',
-  components: {Dialog, TimeRuler, CurveEditor, Input},
+  components: {TimeRuler, CurveEditor, Input},
   mixins:     [mediaHolder],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -129,7 +128,7 @@ export default {
 
 
   watch: {
-    // ...and again if the song grows while the dialog is open
+    // ...and again if the song grows while the view is open
     songBars() {this.extendLanes()},
   },
 
@@ -307,18 +306,17 @@ export default {
     },
 
 
-    // The cursor, or the play head when there is none
+    // The play head, always.  Where the cursor is has a readout of its own,
+    // under the cursor (see TimeRuler.readout) -- so letting the mouse take this
+    // one over left nowhere showing where the transport actually is.
     readout() {
-      const at = this.hoverPos ?? this.$root.pos
+      const at = this.$root.pos
       return `${fmtBar(this.view, at)}   ${fmtTime(secondsAt(this.view, at))}`
     },
   },
 
 
   methods: {
-    open() {return this.$refs.dialog.open()},
-
-
     points(i) {return this.comp.data?.curves?.[i]?.points ?? FLAT},
     label(i)  {return this.comp.data?.labels?.[i] ?? ''},
 
@@ -637,17 +635,7 @@ export default {
 
 
 <template lang="pug">
-Dialog.automation-dialog(ref="dialog")
-  template(#header)
-    h2
-      .fa.fa-sliders
-      span {{name}}
-    .md-tools
-      i.fa.fa-folder-open(@click="browsing = true",
-        :title="`Browse the library for lane ${sel + 1}`")
-      i.fa.fa-floppy-o(@click="saveToLibrary",
-        :title="`Save lane ${sel + 1} to the library`")
-
+.automation-editor
   .auto-bar
     button(:class="{on: snap}", @click="setSnap(!snap)",
       title="Snap to bars") snap
@@ -666,6 +654,11 @@ Dialog.automation-dialog(ref="dialog")
       .fa.fa-search-plus
     .auto-sep
     .auto-readout {{readout}}
+    .auto-tools
+      i.fa.fa-folder-open(@click="browsing = true",
+        :title="`Browse the library for lane ${sel + 1}`")
+      i.fa.fa-floppy-o(@click="saveToLibrary",
+        :title="`Save lane ${sel + 1} to the library`")
 
   .auto-grid(ref="grid", @wheel="onWheel",
     :style="{gridAutoRows: laneH + 'px', rowGap: gap + 'px'}")
@@ -707,17 +700,14 @@ Dialog.automation-dialog(ref="dialog")
 
 
 <style lang="stylus">
-.automation-dialog
-  width 88vw
-  max-width none
-  height 76vh
-  max-height none
-
-  .dialog-content
-    display flex
-    flex-direction column
-    padding 0
-    overflow hidden
+// A tab of the bottom panel: the toolbar, the lane stack, and the timeline's own
+// scroll bar under it
+.automation-editor
+  flex 1
+  display flex
+  flex-direction column
+  min-height 0
+  min-width 0
 
   .auto-bar
     display flex
@@ -770,6 +760,19 @@ Dialog.automation-dialog(ref="dialog")
       font-size 11px
       color #aaa
 
+    // The selected lane's library pair, at the far end
+    .auto-tools
+      display flex
+      gap 12px
+      padding-left 4px
+
+      i
+        color #9cf
+        cursor pointer
+
+        &:hover
+          color #fff
+
   // One column of labels and one of lanes, so every lane and the ruler above
   // them land on exactly the same x
   .auto-grid
@@ -807,7 +810,7 @@ Dialog.automation-dialog(ref="dialog")
         background #4d4d4d
 
   // The shared ruler stays put while the lanes scroll under it: a stack taller
-  // than the dialog is exactly when the timeline is most needed, and it was the
+  // than the panel is exactly when the timeline is most needed, and it was the
   // first thing to go off the top.  Opaque, since the lanes pass beneath it.
   .auto-corner, .auto-ruler
     height 30px

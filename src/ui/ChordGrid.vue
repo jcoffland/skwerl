@@ -213,11 +213,10 @@ export default {
 .chord-grid
   BarGrid(ref="grid", :cols="cols", :vals="vals", :fill="spec.fill",
     :range="range", :render="renderScene", icon="sliders",
-    dialogClass="cg-dialog", :label="comp.name || 'Chord Maker'",
+    :label="comp.name || 'Chord Maker'",
     @preview="onPreview", @commit="onCommit", @cancel="onCancel")
-    //- Native, not the styled Select: the editor is a modal <dialog>, which
-    //- the browser puts in the top layer, and a teleported popup menu has no
-    //- z-index that can reach over one (see Voice Spread's toolbar).
+    //- Native, not the styled Select: the toolbar styles native controls, which
+    //- is what every other BarGrid toolbar is built from
     template(#toolbar)
       select(:value="lane", title="Which value the columns show",
         @change="setLane($event.target.value)")

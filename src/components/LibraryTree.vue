@@ -1,11 +1,8 @@
 <script>
-import MediaPreview  from './MediaPreview.vue'
-import GridComponent from './GridComponent.vue'
-import GridPortMap   from './GridPortMap.js'
 import PopupMenu     from './PopupMenu.vue'
 import pickList      from './pickList.js'
+import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
-import {GRID_SIZE}   from '../engine/Compound.js'
 import registry, {KINDS, parseQuery} from '../engine/MediaRegistry.js'
 import {sources, kindRows}           from '../engine/mediaTree.js'
 import {hideDragImage}  from './dragImage.js'
@@ -15,11 +12,15 @@ import {ACCEPT, importFiles} from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
 
 
-// Browse everything Skwerl holds: source over kind over folders over items,
-// with a preview of the selection below.  Component libraries are the one kind
-// shown by what is loaded rather than by its files -- a library is a container
-// the tree opens, and only a loaded one has contents to show.  Dropping a
-// library component on the grid inserts a reference to it, not a copy.
+// Browse everything Skwerl holds: source over kind over folders over items.
+// Component libraries are the one kind shown by what is loaded rather than by
+// its files -- a library is a container the tree opens, and only a loaded one
+// has contents to show.  Dropping a library component on the grid inserts a
+// reference to it, not a copy.
+//
+// What is picked is previewed in the bottom panel's media tab, not here: a
+// column this narrow could show a waveform but not an editor for one (see
+// MediaPanel.vue).
 //
 // Folders start closed: the media tree runs to thousands of files and only what
 // is open is rendered.  A search opens everything, but filters first.
@@ -33,11 +34,8 @@ const OPEN_DEFAULT =
 
 export default {
   name:       'LibraryTree',
-  components: {MediaPreview, GridComponent, PopupMenu},
+  components: {PopupMenu},
   mixins:     [pickList],
-
-  // The inert GridComponent in the preview injects a portMap, so give it one
-  provide() {return {portMap: new GridPortMap}},
 
 
   data() {
@@ -46,7 +44,6 @@ export default {
       query:   '',
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
-      height:  +localStorage.getItem('libPreviewHeight') || 180,
       target:  null,          // context menu subject
       error:   null,
       overKey: null,          // branch a file drop would land in
@@ -62,6 +59,11 @@ export default {
 
 
   unmounted() {this.off?.()},
+
+
+  // Every pick reaches the media tab, and brings it to the front: looking at
+  // what you just clicked on is the whole reason for clicking on it
+  watch: {sel(sel) {if (sel) panel.showMedia(sel)}},
 
 
   computed: {
@@ -112,15 +114,18 @@ export default {
     },
 
 
-    // What the preview shows, one or the other: the last row clicked
-    sel()     {return this.focused?.type == 'item' ? this.focused.item : null},
-    selComp() {return this.focused?.type == 'comp' ? this.focused.comp : null},
+    // What the media tab shows, one or the other: the last row clicked.  A
+    // component entry is resolved against the loaded libraries here, since only
+    // the tree knows the row was one.
+    sel() {
+      const row = this.focused
+      if (row?.type == 'item') return {item: row.item}
 
-
-    selected() {
-      const ref = this.selComp?.ref
-      return ref && this.$root.libComps.find(c =>
+      const ref = row?.type == 'comp' ? row.comp.ref : null
+      const comp = ref && this.$root.libComps.find(c =>
         c.ref.lib == ref.lib && c.ref.name == ref.name)
+
+      return comp ? {comp} : null
     },
 
 
@@ -305,17 +310,15 @@ export default {
 
 
     // A component opens for editing, a project opens as the project; anything
-    // that plays, plays.  The preview decides what qualifies -- but the click
-    // that selected this row is still only in the model, so let it reach the
-    // preview before asking.
-    async onDblClick(row) {
+    // that plays, plays.  What qualifies is the media tab's business -- it holds
+    // the transport -- so this only asks.
+    onDblClick(row) {
       if (row.type == 'comp') return this.$root.editLibComponent(row.comp)
       if (row.type != 'item') return
       if (row.item.kind == 'project')
         return this.$root.openProjectMedia(row.item.uri)
 
-      await this.$nextTick()
-      this.$refs.preview?.togglePlay()
+      panel.playMedia()
     },
 
 
@@ -566,38 +569,6 @@ export default {
     },
 
 
-    // --- Preview -------------------------------------------------------------
-    gridSize() {return GRID_SIZE},
-
-
-    // Rendered at GRID_SIZE and scaled: px-positioned face elements don't
-    // follow the grid size, so any other size splits the face from its body.
-    compStyle(comp) {
-      const scale = Math.min(1, 110 / (comp.height * GRID_SIZE))
-      return {width: `${comp.width * GRID_SIZE * scale}px`,
-        height: `${comp.height * GRID_SIZE * scale}px`, '--scale': scale}
-    },
-
-
-    startResize(e) {
-      this._startY = e.clientY
-      this._startH = this.height
-      document.addEventListener('pointermove', this.onResize)
-      document.addEventListener('pointerup',   this.endResize)
-    },
-
-
-    onResize(e) {
-      const dy = this._startY - e.clientY
-      this.height = Math.max(60, Math.min(500, this._startH + dy))
-    },
-
-
-    endResize() {
-      document.removeEventListener('pointermove', this.onResize)
-      document.removeEventListener('pointerup',   this.endResize)
-      localStorage.setItem('libPreviewHeight', this.height)
-    },
   },
 }
 </script>
@@ -639,14 +610,6 @@ export default {
       span.lt-label {{row.label}}
       span.lt-tag(v-if="row.type == 'lib' && row.lib.builtin") built-in
       span.lt-count(v-if="row.count != null") {{row.count}}
-
-  .lt-divider(@pointerdown="startResize")
-
-  .lt-preview(:style="{height: `${height}px`}")
-    .lt-comp(v-if="selected", :style="compStyle(selected)")
-      GridComponent(:comp="selected", inert, noMenu, :positioned="false",
-        :gridSize="gridSize()")
-    MediaPreview(v-else, ref="preview", :item="sel", transport)
 
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 </template>
@@ -813,26 +776,4 @@ export default {
       &:active
         cursor grabbing
 
-  .lt-divider
-    height 5px
-    flex-shrink 0
-    cursor ns-resize
-    background #2a2a2a
-
-    &:hover
-      background #4a9eff
-
-  .lt-preview
-    flex-shrink 0
-    display flex
-    align-items center
-    justify-content center
-    overflow hidden
-
-    .lt-comp
-      cursor grab
-
-      .grid-component
-        transform-origin top left
-        scale var(--scale)
 </style>

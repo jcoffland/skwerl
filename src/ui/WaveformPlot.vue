@@ -3,7 +3,7 @@ import Canvas       from './Canvas.js'
 import liveInputs   from './liveInputs.js'
 import MediaGallery from '../components/MediaGallery.vue'
 import CompControls from '../components/CompControls.vue'
-import Dialog       from '../components/Dialog.vue'
+import panelView    from './panelView.js'
 import MsgType      from '../engine/MsgType.js'
 import WaveFile     from '../algo/WaveFile.js'
 import registry, {parse, baseName} from '../engine/MediaRegistry.js'
@@ -38,8 +38,9 @@ const TAB_H = 7
 
 export default {
   name:       'WaveformPlot',
-  mixins:     [liveInputs],
-  components: {MediaGallery, CompControls, Dialog},
+  mixins:     [liveInputs, panelView],
+  components: {MediaGallery, CompControls},
+  inheritAttrs: false,                       // teleport root; forwarded below
 
   props: {
     compID: {type: String},
@@ -97,6 +98,8 @@ export default {
 
 
     name() {return this.own?.name || this.comp.name || this.comp.type},
+    viewLabel() {return this.name},
+    viewIcon()  {return 'fa-file-audio-o'},
 
 
     // CompControls joins the compound path onto the id itself, so it wants the
@@ -111,7 +114,6 @@ export default {
       states:   {},        // a state marker's payload, by element name
       browsing: false,
       busy:     false,
-      expanded: false,
     }
   },
 
@@ -244,14 +246,7 @@ export default {
 
 
     // --- Enlarged view ----------------------------------------------------
-    // The dialog owns Escape and the backdrop; it only has to exist first
-    async open() {
-      if (!this.ui.expand || this.expanded) return
-      this.expanded = true
-      await this.$nextTick()
-      await this.$refs.dialog.open()
-      this.expanded = false
-    },
+    open() {if (this.ui.expand) this.openView()},
 
 
     // --- Marker drag ------------------------------------------------------
@@ -455,7 +450,7 @@ export default {
 
 
 <template lang="pug">
-.waveform-plot
+.waveform-plot(v-bind="$attrs")
   canvas(ref="canvas", @pointerdown="onPointerDown",
     @pointermove="onPointerMove", @pointerup="onPointerUp",
     @pointercancel="onPointerUp")
@@ -472,26 +467,21 @@ export default {
     @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
     @close="onCloseBrowser")
 
-  //- The same plot, large, with the component's controls down the side -- a row
-  //- of them across the bottom stretches every slider the width of the dialog
-  Dialog.waveform-dialog(v-if="expanded", ref="dialog")
-    template(#header)
-      h2
-        .fa.fa-file-audio-o
-        span {{name}}
-      .md-tools(v-if="ui.browse || ui.save")
+//- The same plot, large, with the component's controls down the side -- a row
+//- of them across the bottom stretches every slider the width of the panel
+teleport(v-if="expanded", :to="viewSlot")
+  .wf-body
+    .wf-big
+      canvas(ref="big", @pointerdown="onPointerDown",
+        @pointermove="onPointerMove", @pointerup="onPointerUp",
+        @pointercancel="onPointerUp")
+    .wf-side
+      .wf-side-tools(v-if="ui.browse || ui.save")
         i.fa.fa-folder-open(v-if="ui.browse", title="Browse the library",
           @click="browsing = true")
         i.fa.fa-floppy-o(v-if="ui.save", title="Save to the library",
           @click="onSave")
-
-    .wf-body
-      .wf-big
-        canvas(ref="big", @pointerdown="onPointerDown",
-          @pointermove="onPointerMove", @pointerup="onPointerUp",
-          @pointercancel="onPointerUp")
-      .wf-side
-        CompControls(:id="rawID", :comp="comp")
+      CompControls(:id="rawID", :comp="comp")
 </template>
 
 
@@ -535,22 +525,12 @@ export default {
     inset 0
     background rgba(0, 0, 0, 0.4)
 
-// The shared frame (see Dialog.vue), sized for a waveform
-.waveform-dialog
-  width 80vw
-  max-width none
-  height 70vh
-  max-height none
-
-  .dialog-content
-    display flex
-    padding 0
-    overflow hidden
-
-  .wf-body
-    display flex
-    flex 1
-    min-width 0
+// The enlarged plot, as a tab of the bottom panel
+.wf-body
+  display flex
+  flex 1
+  min-height 0
+  min-width 0
 
   .wf-big
     flex 1
@@ -566,12 +546,24 @@ export default {
       display block
 
   // Fixed width: the controls are label-plus-widget rows, and stretching them
-  // across the whole dialog is what made them unreadable
+  // across the whole panel is what made them unreadable
   .wf-side
     flex 0 0 260px
     overflow-y auto
     padding 8px 10px
     border-left 1px solid #3a3a3a
+
+    .wf-side-tools
+      display flex
+      justify-content flex-end
+      gap 12px
+
+      i
+        color #9cf
+        cursor pointer
+
+        &:hover
+          color #fff
 
     .comp-controls
       margin-top 0

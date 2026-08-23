@@ -127,7 +127,6 @@ export default {
     return {
       faceState:  {selected: new Set()},   // reactive; injected so elements draw
       band:       null,          // rubber-band rect {left, top, width, height} (px)
-      faceHeight: +localStorage.getItem('faceHeight') || 240,
       FACE_GRID:  GRID_SIZE,     // face px are grid px; see GRID_SIZE
       resetKey:   0,             // bumped to re-sync the name field after a reject
       tools:      TOOLS,
@@ -893,26 +892,6 @@ export default {
     },
 
 
-    // Drag the divider to resize the face panel height
-    onDivDown(e) {
-      e.currentTarget.setPointerCapture(e.pointerId)
-      this._div = {y0: e.clientY, h0: this.faceHeight}
-    },
-    // The height is the whole panel's now, not just the face's, so the floor
-    // has to leave room for the header and a usable strip of face under it
-    onDivMove(e) {
-      if (this._div)
-        this.faceHeight = Math.max(140,
-          Math.min(900, this._div.h0 + (this._div.y0 - e.clientY)))
-    },
-    onDivUp(e) {
-      if (!this._div) return
-      this._div = null
-      try {e.currentTarget.releasePointerCapture(e.pointerId)} catch (_) {}
-      localStorage.setItem('faceHeight', this.faceHeight)
-    },
-
-
     // Resize the compound's own face (its grid width/height) via its grip.  The
     // face converts to px up front, against the size it starts from, so the
     // elements hold their place through the drag instead of scaling with it.
@@ -956,11 +935,7 @@ export default {
 
 
 <template lang="pug">
-.face-editor(:class="{editing}", :style="{height: `${faceHeight}px`}",
-  @wheel="onWheel")
-  .fe-divider(@pointerdown="onDivDown", @pointermove="onDivMove",
-    @pointerup="onDivUp")
-
+.face-editor(:class="{editing}", @wheel="onWheel")
   .fe-head
     span.fe-title {{compoundName || 'Face'}}
     //- Decorations are the one kind of element with no endpoint to drag from,
@@ -1158,25 +1133,17 @@ export default {
   pointer-events none
   opacity 0.8
 
-// The bottom panel: a grip, a header, then the face and the inspector side by
+// A tab of the bottom panel: a header, then the face and the inspector side by
 // side.  Side by side is the point -- stacked, selecting an element grew the
-// inspector and pushed the face out of view.
+// inspector and pushed the face out of view.  The height is the panel's (see
+// panelState.js).
 .face-editor
-  flex-shrink 0
+  flex 1
   display flex
   flex-direction column
   min-height 0
+  min-width 0
   background #101010
-  border-top 1px solid #3a3a3a
-
-  .fe-divider
-    height 6px
-    flex-shrink 0
-    cursor ns-resize
-    background #2a2a2a
-
-    &:hover
-      background #4a9eff
 
   .fe-head
     display flex

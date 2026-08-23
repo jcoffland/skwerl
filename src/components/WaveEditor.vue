@@ -612,8 +612,7 @@ export default {
 
     span.info {{busy || selInfo}}
 
-    //- A native select, not our Select: a teleported popup would land under
-    //- the dialog, which showModal() has lifted into the top layer.
+    //- A native select, not our Select: nothing here needs a teleported popup
     select.fmt(:value="fmt", @change="setFormat($event.target.value)")
       option(v-for="f in fmts", :key="f.id", :value="f.id")
         | {{f.label}} (.{{f.ext}})
@@ -639,6 +638,7 @@ export default {
 .wave-editor
   display flex
   flex-direction column
+  min-height 0
   gap 6px
 
   .wave-tools
@@ -698,9 +698,11 @@ export default {
         outline none
         border-color #4a9eff
 
+  // Fills whatever the panel gives it, down to a strip still worth drawing on
   canvas
+    flex 1
     width 100%
-    height 200px
+    min-height 80px
     background #111
     border-radius 4px
     touch-action none

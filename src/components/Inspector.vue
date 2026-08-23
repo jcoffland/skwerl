@@ -1,21 +1,21 @@
 <script>
 import Input        from './Input.vue'
-import LibraryTree  from './LibraryTree.vue'
-import CompControls from './CompControls.vue'
+import CompFace     from './CompFace.vue'
 import {SPIKE_RATE} from '../ui/cpuColor.js'
 
 
-// Left panel, in two tabs: the component libraries, and the inspector -- info
-// on the current grid selection and its controls laid out generically.
+// What is selected on the grid: the facts on the left, the component's own face
+// enlarged beside them.  A tab of the bottom panel now -- it was the side
+// panel's second tab, a column too narrow to show a face in.
 //
-// The face used to live at the bottom of this column, under those rows.  It is
-// its own panel across the bottom of the window now (see GraphPane): in here
-// the element inspector grew downward and pushed the face out of sight, which
-// moved the thing being edited every time it was selected.
+// It lists no controls.  Every one of them is on the face to the right, at a
+// size worth reaching for, so a second column of sliders was the same thing said
+// twice.
 export default {
-  name:       'SidePanel',
-  components: {Input, LibraryTree, CompControls},
+  name:       'Inspector',
+  components: {Input, CompFace},
   inject:     {compoundPath: {default: ''}},
+  emits:      ['rename', 'msg'],
 
 
   props: {
@@ -24,12 +24,7 @@ export default {
   },
 
 
-  data() {
-    return {
-      resetKey: 0,
-      tab:      localStorage.getItem('sidePanelTab') || 'library',
-    }
-  },
+  data() {return {resetKey: 0}},
 
 
   computed: {
@@ -38,6 +33,27 @@ export default {
         .map(id => ({id, comp: this.graph.components?.[id],
           cost: this.cost([id]), cpu: this.cpuFor([id])}))
         .filter(x => x.comp)
+    },
+
+
+    // The face is one component's, so several selected leaves nothing to show:
+    // picking one of them arbitrarily would be worse than showing none
+    one() {return this.selected.length == 1 ? this.selected[0] : null},
+
+
+    // Which of its ports have something on them, by side -- a growing component
+    // greys the channels that do not (see engine/grow.js)
+    wired() {
+      const w = {in: new Set(), out: new Set()}
+      const id = this.one?.id
+      if (!id) return w
+
+      for (const con of this.graph.connections ?? []) {
+        if (con.dstID == id) w.in.add(con.dstPort)
+        if (con.srcID == id) w.out.add(con.srcPort)
+      }
+
+      return w
     },
 
 
@@ -52,16 +68,6 @@ export default {
     totalCPU() {
       return this.selected.length < 2
         ? null : this.cpuFor(this.selected.map(s => s.id))
-    },
-
-
-    // The tab actually shown.  With nothing selected the inspector has nothing
-    // in it, so the library takes its place.  It used to hold the face editor
-    // as well, which is why being inside a compound counted as content; the
-    // face has its own panel now, so the selection is all that is left.
-    shown() {
-      return this.tab == 'inspector' && !this.selected.length
-        ? 'library' : this.tab
     },
   },
 
@@ -163,15 +169,6 @@ export default {
     },
 
 
-    // Always remembered now.  The one caller that opted out was the watcher
-    // that forced this panel to the inspector on entering a compound, so the
-    // face editor below it would be on screen; the face has its own panel.
-    setTab(tab) {
-      this.tab = tab
-      localStorage.setItem('sidePanelTab', tab)
-    },
-
-
     rename(oldId, newId) {
       newId = String(newId ?? '').trim()
       if (newId == oldId) return
@@ -190,114 +187,85 @@ export default {
 
 
 <template lang="pug">
-.side-panel(@contextmenu.prevent="")
-  .sp-tabs
-    .sp-tab(:class="{active: shown == 'library'}",
-      @click="setTab('library')") Library
-    .sp-tab(:class="{active: shown == 'inspector'}",
-      @click="setTab('inspector')") Inspector
+.inspector(@contextmenu.prevent="")
+  .in-data
+    .in-empty(v-if="!selected.length") No selection
+    .in-item(v-for="s in selected", :key="s.id")
+      .in-row
+        span.in-label Type
+        span.in-value {{s.comp.type}}
+      .in-row
+        span.in-label Name
+        Input.in-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
+          @change="rename(s.id, $event)")
+      .in-row(v-if="s.cost")
+        span.in-label Voices
+        span.in-value {{voiceText(s.cost)}}
+      .in-row(v-if="s.cost")
+        span.in-label Memory
+        span.in-value {{byteText(s.cost.bytes)}}
+      .in-row(v-if="s.cpu")
+        span.in-label CPU
+        span.in-value {{cpuText(s.cpu)}}
+        span.in-spike(:class="{on: spiking(s.cpu)}") {{spikeText(s.cpu)}}
 
-  LibraryTree(v-show="shown == 'library'")
+    .in-item(v-if="total || totalCPU")
+      .in-row(v-if="total")
+        span.in-label Selection
+        span.in-value {{byteText(total.bytes)}}
+      .in-row(v-if="totalCPU")
+        span.in-label CPU
+        span.in-value {{cpuText(totalCPU)}}
+        span.in-spike(:class="{on: spiking(totalCPU)}") {{spikeText(totalCPU)}}
 
-  template(v-if="shown == 'inspector'")
-    .sp-selected
-      .sp-empty(v-if="!selected.length") No selection
-      .sp-item(v-for="s in selected", :key="s.id")
-        .sp-row
-          span.sp-label Type
-          span.sp-value {{s.comp.type}}
-        .sp-row
-          span.sp-label Name
-          Input.sp-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
-            @change="rename(s.id, $event)")
-        .sp-row(v-if="s.cost")
-          span.sp-label Voices
-          span.sp-value {{voiceText(s.cost)}}
-        .sp-row(v-if="s.cost")
-          span.sp-label Memory
-          span.sp-value {{byteText(s.cost.bytes)}}
-        .sp-row(v-if="s.cpu")
-          span.sp-label CPU
-          span.sp-value {{cpuText(s.cpu)}}
-          span.sp-spike(:class="{on: spiking(s.cpu)}") {{spikeText(s.cpu)}}
-        CompControls(:id="s.id", :comp="s.comp")
-
-      .sp-item(v-if="total || totalCPU")
-        .sp-row(v-if="total")
-          span.sp-label Selection
-          span.sp-value {{byteText(total.bytes)}}
-        .sp-row(v-if="totalCPU")
-          span.sp-label CPU
-          span.sp-value {{cpuText(totalCPU)}}
-          span.sp-spike(:class="{on: spiking(totalCPU)}") {{spikeText(totalCPU)}}
-
+  //- One component's face, enlarged.  Keyed by id so switching selection builds
+  //- a fresh face rather than re-pointing the old one's controls.
+  CompFace(v-if="one", :key="one.id", :id="one.id", :comp="one.comp",
+    :wired="wired")
 </template>
 
 
 <style lang="stylus">
-.side-panel
-  flex-shrink 0
+.inspector
+  flex 1
   display flex
-  flex-direction column
-  background #141414
-  border-right 1px solid #3a3a3a
-  overflow hidden
+  min-height 0
+  min-width 0
 
-  .sp-tabs
-    display flex
-    flex-shrink 0
-    border-bottom 1px solid #3a3a3a
-    background #0e0e0e
-
-    .sp-tab
-      flex 1
-      padding 4px 0
-      text-align center
-      font-size 9pt
-      color #aaa
-      cursor pointer
-      border-bottom 2px solid rgba(#000, 0)
-
-      &:hover
-        color #fff
-
-      &.active
-        color #5ccacb
-        border-color #5ccacb
-
-  .sp-selected
-    flex 1
+  .in-data
+    width 260px
+    flex none
     overflow auto
-    padding 10px
+    padding 8px 10px
+    border-right 1px solid #2a2a2a
 
-    .sp-empty
+    .in-empty
       color #666
       font-size 9pt
-      text-align center
-      padding 20px
+      padding 12px 0
 
-    .sp-item
+    .in-item
       margin-bottom 12px
       padding-bottom 10px
       border-bottom 1px solid #2a2a2a
 
-      .sp-row
+      .in-row
         display flex
         align-items center
         gap 8px
         margin-bottom 4px
 
-        .sp-label
+        .in-label
           width 72px
           font-size 8pt
           color #888
           text-transform uppercase
 
-        .sp-value
+        .in-value
           font-size 10pt
           color #ddd
 
-        .sp-spike
+        .in-spike
           margin-left auto
           font-size 8pt
           color #666
@@ -305,7 +273,7 @@ export default {
           &.on
             color #ffcc33
 
-        .sp-name
+        .in-name
           flex 1
           text-align left
           color #ddd

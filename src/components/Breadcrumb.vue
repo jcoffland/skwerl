@@ -36,7 +36,6 @@ export default {
     span.crumb(:class="{current: i == crumbs.length - 1}",
       @click="$emit('jump', c.depth)") {{c.label}}
 
-  .spacer
   template(v-if="libEdit")
     .lib-btn.save(@click="$emit('save-lib')") Save
     .lib-btn(@click="$emit('discard-lib')") Discard
@@ -48,17 +47,9 @@ export default {
   display flex
   align-items center
   gap 6px
-  // Fixed: what the bar holds changes with the depth -- the Edit UI toggle
-  // appears once there is a component to be inside of, and it is taller than
-  // the text -- so a bar sized to its content moves the whole graph down a few
-  // px on the way in and back up on the way out.
-  height 30px
-  box-sizing border-box
-  padding 0 12px
-  background #0e0e0e
-  border-bottom 1px solid #3a3a3a
-  font-size 10pt
-  flex-shrink 0
+  flex none
+  font-size 9pt
+  white-space nowrap
 
   .sep
     color #555
@@ -75,9 +66,6 @@ export default {
       cursor default
       text-decoration none
 
-  .spacer
-    flex 1
-
   .lib-tag
     font-size 8pt
     color #888
@@ -85,11 +73,11 @@ export default {
 
   .lib-btn
     cursor pointer
-    padding 2px 10px
+    padding 0 8px
     border-radius 3px
     border 1px solid #3a3a3a
     color #ccc
-    font-size 9pt
+    font-size 8pt
 
     &:hover
       color #fff

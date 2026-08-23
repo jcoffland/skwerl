@@ -1,4 +1,7 @@
 <script>
+// The message on the left, the breadcrumb on the right (see App.vue).  The
+// breadcrumb is where you are, which belongs with the status rather than in a
+// bar of its own between the toolbar and the graph.
 export default {
   name: 'StatusBar',
 
@@ -13,6 +16,7 @@ export default {
 <template lang="pug">
 .status-bar
   .status-message {{ message }}
+  slot
 </template>
 
 
@@ -29,4 +33,7 @@ export default {
 
   .status-message
     flex 1
+    overflow hidden
+    white-space nowrap
+    text-overflow ellipsis
 </style>

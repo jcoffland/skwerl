@@ -29,8 +29,6 @@ export default {
         cats[comp.cat].push(comp)
       }
 
-      this.updateScrollArrows()
-
       return cats
     },
 
@@ -48,45 +46,25 @@ export default {
 
   data() {
     return {
-      active:      'all',
-      scrollLeft:  false,
-      scrollRight: false,
-      search:      '',
+      active: 'all',
+      search: '',
     }
   },
 
 
-  mounted() {this.$nextTick(this.updateScrollArrows)},
-
-
   methods: {
-    updateScrollArrows() {
-      if (!this.$refs.items) return
-      const {scrollLeft, scrollWidth, clientWidth} = this.$refs.items
-      this.scrollLeft  = 0 < scrollLeft
-      this.scrollRight = scrollLeft + clientWidth < scrollWidth - 1
-    },
-
-
-    scroll(amount) {
-      this.$refs.items.scrollLeft += amount
-      this.updateScrollArrows()
-    },
-
-
-    onWheel(e) {this.scroll(e.deltaY + e.deltaX)},
-
-
     showCategory(cat) {
       if (!this.categories[cat]?.length) return false
       return cat == this.active || this.active == 'all' || this.search
     },
 
 
-    setCategory(cat) {
-      this.active = cat
-      this.$nextTick(this.updateScrollArrows)
-    },
+    // Named only where there is more than one on show; one category on its own
+    // is already named by the strip above it
+    showName(cat) {return this.active == 'all' || !!this.search},
+
+
+    setCategory(cat) {this.active = cat},
 
 
     onDragStart(e, comp) {
@@ -137,13 +115,11 @@ export default {
       Input(v-model="search", @keyup.esc="search = ''", :immediate="true")
       XIcon.icon.clear-search(@click="search = ''")
 
-  .items-container
-    ChevronLeftIcon.icon-left(v-if="scrollLeft", @click="scroll(-200)")
-    ChevronRightIcon.icon-right(v-if="scrollRight", @click="scroll(200)")
-
-    .items(ref="items", @wheel.prevent="onWheel")
-      template(v-for="cat in categoryNames")
-        .category(v-if="showCategory(cat)")
+  .items(ref="items")
+    template(v-for="cat in categoryNames")
+      .cat-block(v-if="showCategory(cat)")
+        .cat-name(v-if="showName(cat)") {{cat}}
+        .cat-items
           .palette-item(v-for="comp in categories[cat]", draggable="true",
               @dragstart="onDragStart($event, comp)", @dragend="onDragEnd")
 
@@ -156,12 +132,14 @@ export default {
 
 
 <style lang="stylus">
+// A tab of the bottom panel: the category strip down the left, and the
+// components beside it in as many rows as it takes, scrolling vertically.
 .component-palette
+  flex 1
   display flex
-  height 90px
+  min-height 0
+  min-width 0
   background #0e0e0e
-  border-bottom 1px solid #3a3a3a
-  flex-shrink 0
 
   .categories-container
     display flex
@@ -170,21 +148,20 @@ export default {
     min-width max-content
     flex-shrink 0
 
+    // One per row: the panel is tall now, so the strip is a list rather than a
+    // grid of columns squeezed into a toolbar
     .categories
       flex 1
-      display grid
-      grid-template-rows repeat(3, 1fr)
-      grid-auto-flow column
-      grid-auto-columns 1fr
-      column-gap 8px
-      align-items end
-      font-size 8pt
-      padding 2px
+      display flex
+      flex-direction column
+      gap 1px
+      overflow-y auto
+      font-size 9pt
+      padding 4px 6px
 
       .category
         cursor pointer
         border-bottom 2px solid rgba(#000, 0)
-        text-align center
         text-transform capitalize
 
         &:hover
@@ -214,73 +191,52 @@ export default {
       > .clear-search
         cursor pointer
 
-  .items-container
+  .items
+    flex 1
+    min-width 0
     display flex
-    position relative
-    overflow hidden
+    flex-direction column
+    gap 4px
+    padding 4px 6px
+    overflow-y auto
 
-    > .icon-left, > .icon-right
-      position absolute
-      color #bbb
-      z-index 100
-      top 50%
-      transform translate(0, -50%) scale(1.5)
-      cursor pointer
+    .cat-name
+      font-size 8pt
+      color #667
+      text-transform uppercase
+      letter-spacing 0.5px
+      border-bottom 1px solid #2a2a2a
 
-      &:hover
-        font-weight bold
-        color #fff
-
-      &.icon-left
-        left 2px
-
-      &.icon-right
-        right 2px
-
-    .items
-      flex 1
+    .cat-items
       display flex
-      position relative
-      padding 0 6px
-      overflow-x auto
-      overflow-y hidden
-      scrollbar-width none
-      &::-webkit-scrollbar
-        display none
+      flex-wrap wrap
+      align-items flex-end
+      gap 10px
+      padding 4px 0
 
-      .category
+      .palette-item
         display flex
-        gap 10px
-        padding 4px
+        text-align center
+        align-items center
+        flex-direction column
+        justify-content end
+        gap 5px
+        cursor grab
+        border 1px solid rgba(#000, 0)
 
-        &:not(:last-child)
-          border-right 1px solid #3a3a3a
-          margin-right 20px
-          padding-right 20px
+        &:hover > .component-wrapper
+          border-color #4a9eff
 
-        .palette-item
-          display flex
-          text-align center
-          align-items center
-          flex-direction column
-          justify-content end
-          gap 5px
-          cursor grab
-          border 1px solid rgba(#000, 0)
+        &:active
+          cursor grabbing
 
-          &:hover > .component-wrapper
-            border-color #4a9eff
+        .grid-component
+          transform-origin top left
 
-          &:active
-            cursor grabbing
+          .component-wrapper
+            overflow hidden
 
-          .grid-component
-            transform-origin top left
-
-            .component-wrapper
-              overflow hidden
-
-          .palette-label
-            font-size 7pt
-            color #ccc
+        .palette-label
+          font-size 7pt
+          color #ccc
 </style>

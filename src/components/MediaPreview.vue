@@ -53,7 +53,14 @@ export default {
     this.ro = new ResizeObserver(() => this.draw())
     this.ro.observe(this.$el)
 
-    if (!this.lazy) return this.seen = true
+    // The load is gated on `seen`, and the immediate watcher above has already
+    // run and found it false -- so becoming seen is what asks for the item.
+    // Mounted with one already selected is the normal case now that the panel
+    // builds this only for what it shows.
+    if (!this.lazy) {
+      this.seen = true
+      return this.load()
+    }
 
     this.io = new IntersectionObserver(entries => {
       if (!entries.some(e => e.isIntersecting)) return

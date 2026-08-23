@@ -1,10 +1,11 @@
 <script>
 import Dialog from './Dialog.vue'
+import Toggle from './Toggle.vue'
 
 
 export default {
   name: 'SettingsDialog',
-  components: {Dialog},
+  components: {Dialog, Toggle},
 
 
   data() {
@@ -32,7 +33,9 @@ export default {
   methods: {
     async open(settings, config) {
       this.config   = config
-      this.settings = {...settings}
+      // A setting added after a session was stored has no value in it, so the
+      // default belongs here rather than only in whatever reads it
+      this.settings = {minimap: true, ...settings}
       await this.$refs.dialog.open()
       return this.settings
     },
@@ -52,6 +55,17 @@ Dialog.settings-dialog(ref="dialog", icon="cog", title="Settings")
       span Author Name
 
     input(type="text", v-model="settings.author")
+
+  .setting-group
+    label.section-label
+      .fa.fa-desktop
+      span Interface
+
+    .setting-subgroup
+      label Minimap
+      .row
+        Toggle(v-model="settings.minimap")
+        .value {{settings.minimap ? 'On' : 'Off'}}
 
   .setting-group(:inert="!audioEnabled")
     label.section-label
@@ -148,6 +162,15 @@ Dialog.settings-dialog(ref="dialog", icon="cog", title="Settings")
           color #fff
           i
             color #4a9eff
+
+      .row
+        display flex
+        align-items center
+        gap 12px
+
+        .value
+          color #e0e0e0
+          font-size 14px
 
       input[type="text"], select
         width 100%
