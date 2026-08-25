@@ -52,8 +52,9 @@ const audio  = wired => Object.assign(
 const inputsFor = (time, wired, hold = 0) => {
   const ins = {
     trigger: signal(0), trigtype: 'rising',
-    time:   scalar(time), hold:  scalar(hold), level: scalar(0),
-    offset: scalar(0),    scale: scalar(1),    sum:   scalar(0),
+    time:   scalar(time), hold:  scalar(hold), level:  scalar(0),
+    offset: scalar(0),    scale: scalar(1),    sum:    scalar(0),
+    freeze: scalar(0),
   }
   for (let ch = 0; ch < 4; ch++) ins[`input${ch}`] = audio(ch < wired)
   return ins
@@ -150,6 +151,54 @@ const floats = bytes =>
   let live = 0
   for (const v of ch1) if (v) live++
   check('an unwired channel draws flat', !live, `${live} non-zero`)
+}
+
+
+// ---- freeze blocks the trigger, and nothing else ---------------------------
+// What the view's freeze switch drives (see ui/ScopeView.vue): the capture on
+// screen has to stay where it is, while the rings go on taking audio so a zoom
+// or a pan still reads it.
+{
+  const ctx   = makeCtx2()
+  const scope = new Oscilloscope(ctx)
+  const ins   = inputsFor(0.02, 1)
+  const drive = source()
+
+  const run = n => {
+    for (let b = 0; b < n; b++) {drive(ins); scope.process(ins, {}, ctx)}
+  }
+
+  run(200)
+  const trigPos = scope.trigPos
+  check('it triggers while running', scope.triggered)
+
+  ins.freeze.fill(1)
+  const wrPos = scope.wrPos
+  run(200)
+
+  check('frozen, the trigger does not move', scope.trigPos == trigPos,
+    `${scope.trigPos} vs ${trigPos}`)
+  check('...but the rings keep taking audio', scope.wrPos != wrPos)
+
+  // A held capture re-draws over a new window, which is what a frozen scope
+  // zooming depends on.  `time` reaches update() through process(), so the
+  // blocks still have to run -- and while frozen they do, all but the trigger.
+  const [uctx, sent] = grab(ctx)
+  scope.update(CFG, uctx)
+  const at20ms = floats(sent()).slice()
+
+  ins.time.fill(0.002)
+  run(2)
+  scope.update(CFG, uctx)
+
+  check('...and a frozen capture re-draws at another time base',
+    at20ms.some((v, i) => v !== floats(sent())[i]), 'window followed `time`')
+  check('...off the same trigger', scope.trigPos == trigPos)
+
+  ins.freeze.fill(0)
+  run(200)
+  check('running again, it triggers', scope.trigPos != trigPos,
+    `${scope.trigPos} vs ${trigPos}`)
 }
 
 

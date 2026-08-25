@@ -27,11 +27,16 @@
 
 import {makeVector, nextPowerOf2} from '../algo/util.js'
 
+// Pixels a trace is resampled to.  Must be a power of 2, and it is published on
+// the state so the view can tell a trace of one value per pixel from one of a
+// min and a max per pixel (see update, and ui/ScopeView.vue).
+const OUT_SIZE = 1024
+
 
 export default class Oscilloscope {
   constructor(ctx) {
     const channels     = 4
-    const outSize      = 1024       // Must be a power of 2
+    const outSize      = OUT_SIZE
     const maxSecs      = 8
     const size         = nextPowerOf2(2 * maxSecs * ctx.rate)
 
@@ -124,28 +129,40 @@ export default class Oscilloscope {
           default: 0,
           format:  'duration',
         },
+        // Display gain: the window is +/-1, so this is what fits a signal that
+        // is not.  True geometric rather than `log`, whose shift-by-1 form put
+        // unity a twentieth of the way round the knob -- here it is the middle
+        // of the travel, and the same range the Signal Scope uses.
         scale: {
-          scale:   'log',
-          min:     0,
-          max:     100000,
+          scale:   'ratio',
+          min:     0.001,
+          max:     1000,
           default: 1,
+          rest:    1,     // a multiplier rests at unity, not at its floor
         },
         sum: {
           min:     0,
           max:     1,
           default: 0,
         },
+        // Holds what is on screen by blocking the trigger, not the writing:
+        // the rings go on taking audio, so the capture stays where it was and
+        // a zoom or a pan still reads it (see process).
+        freeze: {
+          min:     0,
+          max:     1,
+          default: 0,
+        },
       },
 
-      state: {waveform: {channels: 4}},
+      state: {waveform: {channels: 4, points: OUT_SIZE}},
 
       ui: [
+        // The trigger level and the trigger itself are drawn by the view: they
+        // are what a scope is, not decoration on a plot (see ui/ScopeView.vue)
         {
           state:  'waveform',
-          ui:     'waveform',
-          markers: [
-            {input: 'level', vertical: false},
-          ],
+          ui:     'scopeview',
           l: 0, t: 0, b: 0, r: 0.7
         },
         {
@@ -182,7 +199,13 @@ export default class Oscilloscope {
           input:  'sum',
           ui:     'button',
           icon:   'sum',
-          r: 0.05, b: 0, h: 0.4, w: 0.4,
+          r: 0, b: 0, h: 0.4, w: 0.3,
+        },
+        {
+          input:  'freeze',
+          ui:     'button',
+          icon:   'Snowflake',
+          r: 0.3, b: 0, h: 0.4, w: 0.3,
         },
       ]
     }
@@ -315,6 +338,7 @@ export default class Oscilloscope {
     const trigtype  = inputs.trigtype
     const level     = inputs.level[0]
     const hold      = inputs.hold[0]
+    const freeze    = inputs.freeze[0]
     const channels  = this.channels
     const mask      = this.mask
     const postMax   = this.postMax
@@ -384,8 +408,11 @@ export default class Oscilloscope {
       if (holdSamples < this.hold) this.hold = holdSamples
       if (!this.hold) this.armed = true
 
-      // Trigger detection
-      if (this.armed && this._triggered(trigtype, trigger[i], level)) {
+      // Trigger detection.  Frozen, the edge is still detected -- what it fires
+      // is what is held back, so `prevTrig` stays current and running again
+      // does not trigger on an edge that passed while it was stopped.
+      if (this.armed && this._triggered(trigtype, trigger[i], level) &&
+          !freeze) {
         this.armed = false
         this.hold  = holdSamples
 

@@ -2,7 +2,8 @@
 import MediaPreview from './MediaPreview.vue'
 import Dialog       from './Dialog.vue'
 import pickList     from './pickList.js'
-import registry, {KINDS, parseQuery, parse} from '../engine/MediaRegistry.js'
+import registry, {KINDS, parseQuery, parse, joinPath}
+  from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {startMediaDrag} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
@@ -17,6 +18,10 @@ import {importFiles, ACCEPT} from '../engine/mediaImport.js'
 // Selecting auditions; only picking commits.  Emits `audition` and `close` with
 // the item the selection is on, and `pick` with every selected item -- what a
 // holder of a list does with more than one is its own (see ui/mediaHolder.js).
+//
+// `folders` makes it a folder picker instead: the user's own library only, the
+// grid showing what is already in the folder under the cursor, and `folder`
+// emitted with the one chosen.  It is how an item is moved (see LibraryTree).
 
 // Arrow keys move the selection; up/down are resolved to a row at use
 const STEPS = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}
@@ -32,12 +37,13 @@ export default {
 
 
   props: {
-    kind:  {type: String, default: null},   // restrict to one kind
-    src:   {type: String, default: null},   // uri already loaded, to open at
-    title: {type: String, default: null},
+    kind:    {type: String,  default: null},  // restrict to one kind
+    src:     {type: String,  default: null},  // uri already loaded, to open at
+    title:   {type: String,  default: null},
+    folders: {type: Boolean, default: false}, // pick a folder, not an item
   },
 
-  emits: ['pick', 'audition', 'close'],
+  emits: ['pick', 'folder', 'audition', 'close'],
 
 
   data() {
@@ -49,6 +55,7 @@ export default {
       filter:  '',
       error:   null,
       loading: true,
+      busy:    false,     // a dialog of our own is up over this one
     }
   },
 
@@ -63,7 +70,7 @@ export default {
     this.$refs.dialog.open().then(() => this.$emit('close'))
 
     try {
-      this.items = await registry.list(this.kind ? {kind: this.kind} : {})
+      await this.fetch()
     } catch (e) {
       this.error = `No media library (${e.message})`
     }
@@ -88,13 +95,21 @@ export default {
     query() {return parseQuery(this.filter)},
 
 
+    // The library without the folder markers, which exist to be turned back
+    // into folders (see MediaRegistry.tree) and are not items
+    shown() {return this.items.filter(i => !i.dir)},
+
+
     // Tree rows.  With a kind filter the kind level stays: it is what shows
     // that the same table exists built-in and in the user's own library.
+    // Picking a folder is picking one to write into, so only Local is offered.
     rows() {
       const q   = {...this.query, kind: this.kind ?? this.query.kind}
       const out = []
 
       for (const {source, label} of sources()) {
+        if (this.folders && source != 'user') continue
+
         const kids = kindRows(this.items, source,
           {filter: q, isOpen: this.isOpen, dirsOnly: true})
         if (!kids.length) continue
@@ -110,7 +125,7 @@ export default {
     // A search spans the library; otherwise show what the tree has selected
     files() {
       if (this.searching)
-        return this.items.filter(i => matches(i, this.query.text) &&
+        return this.shown.filter(i => matches(i, this.query.text) &&
           (!this.query.kind || i.kind == this.query.kind)).slice(0, LIMIT)
 
       return (this.node?.files ?? []).slice(0, LIMIT)
@@ -119,7 +134,7 @@ export default {
 
     // Say so when there is more here than the gallery will show
     capped() {
-      const all = this.searching ? this.items.length : this.node?.files.length
+      const all = this.searching ? this.shown.length : this.node?.files.length
       return all > LIMIT ? all : 0
     },
 
@@ -133,6 +148,13 @@ export default {
     picked() {
       const n = this.picks.length
       return n < 2 ? this.sel?.name ?? 'select an item' : `${n} selected`
+    },
+
+
+    // What the footer names: where a move would land, or what is selected
+    footing() {
+      if (!this.folders) return this.picked
+      return this.canWrite() ? this.crumbs.join(' / ') : 'pick a folder'
     },
 
 
@@ -171,14 +193,15 @@ export default {
 
 
     // Open where the current item lives, else at the first source and kind
-    // that has anything in it
+    // that has anything in it.  Picking a folder, an empty one is as good a
+    // place to land as any -- it may be the very one just made.
     start(src = this.src) {
       const at = src && parse(src)
 
       for (const row of this.rows) {
         if (row.type != 'kind' && row.type != 'dir') continue
         const node = this.under(row)
-        if (!node.files.length) continue
+        if (!node.files.length && !this.folders) continue
 
         if (!at) return this.select(node, row.key)
         if (node.kind == at.kind && node.source == at.source) {
@@ -190,19 +213,25 @@ export default {
     },
 
 
-    // Expand down to the folder holding `at`, and show it
-    openTo(at) {
-      const parts = at.path.split('/')
-      parts.pop()
-      let key = `${at.source}/${at.kind}`
+    // Expand down to a folder and show it; '' is the kind's own root
+    showDir(source, kind, path) {
+      let key = `${source}/${kind}`
 
-      for (const part of parts) {
+      for (const part of path ? path.split('/') : []) {
         this.open[key] = true
         key = `${key}/${part}`
       }
 
       const row = this.rows.find(r => r.key == key)
       if (row) this.select(this.under(row), row.key)
+    },
+
+
+    // Open where `at` lives, and select it
+    openTo(at) {
+      const parts = at.path.split('/')
+      parts.pop()
+      this.showDir(at.source, at.kind, parts.join('/'))
 
       const file = this.items.find(i => i.uri == this.src)
       if (file) this.pickOnly(file)
@@ -232,6 +261,7 @@ export default {
 
 
     onKey(e) {
+      if (this.busy) return    // a prompt of ours is up: the keys are its own
       if (e.target.tagName == 'INPUT' && e.key != 'Escape') return
 
       if (e.key == 'Escape') {
@@ -240,10 +270,10 @@ export default {
         return this.cancel()
       }
 
-      if (e.key == 'Enter' && this.sel) {
+      if (e.key == 'Enter' && (this.folders || this.sel)) {
         e.preventDefault()
         e.stopPropagation()
-        return this.load()
+        return this.folders ? this.moveHere() : this.load()
       }
 
       const step = STEPS[e.key]
@@ -277,7 +307,9 @@ export default {
     },
 
 
-    canDrag(file) {return DROPPABLE.has(file.kind)},
+    // Nothing leaves a folder picker: the grid is there to show what is
+    // already in the folder under the cursor
+    canDrag(file) {return !this.folders && DROPPABLE.has(file.kind)},
 
 
     // A drag off a tile outside the selection replaces it; off one inside it
@@ -305,8 +337,46 @@ export default {
 
     // A double click means that tile and nothing else, whatever was selected
     loadOne(file) {
+      if (this.folders) return
       this.pickOnly(file)
       this.load()
+    },
+
+
+    // --- Folders -------------------------------------------------------------
+    // What a folder can be made in, and moved into: the user's own library,
+    // where a kind's root is a folder like any other.  Built-in is what
+    // shipped.
+    canWrite() {return this.node?.source == 'user'},
+
+
+    moveHere() {
+      if (this.canWrite())
+        this.$emit('folder', {kind: this.node.kind, path: this.node.path})
+    },
+
+
+    // Made under whatever is selected, and shown once it is there -- an empty
+    // folder you cannot see is one you cannot move anything into
+    async newFolder() {
+      if (!this.canWrite()) return
+      const {source, kind, path} = this.node
+
+      this.busy  = true
+      const name = await this.$root.prompt(
+        {title: 'New Folder', label: 'Folder'})
+      this.busy  = false
+      if (!name) return
+
+      const dir = joinPath(path, name.replace(/\//g, '-'))
+
+      try {
+        await registry.mkdir(kind, dir)
+        await this.fetch()
+      } catch (e) {return this.error = `Could not create: ${e.message}`}
+
+      this.error = null
+      this.showDir(source, kind, dir)
     },
 
 
@@ -345,11 +415,19 @@ export default {
     },
 
 
+    // Folder markers included: they are what the tree makes an empty folder
+    // out of, and it is the tree that sorts them back out (MediaRegistry.tree)
+    async fetch() {
+      this.items = await registry.list(
+        {...(this.kind ? {kind: this.kind} : {}), dirs: true})
+    },
+
+
     // Re-read the library and open where `at` lives, so something just imported
     // is what the selection lands on
     async reload(at = null) {
       this.node = null
-      this.items = await registry.list(this.kind ? {kind: this.kind} : {})
+      await this.fetch()
       this.start(at ?? this.src)
     },
   },
@@ -379,7 +457,7 @@ Dialog.media-gallery(ref="dialog")
     .mg-main
       .mg-bar
         template(v-if="searching")
-          span {{files.length}} of {{items.length}} in the library
+          span {{files.length}} of {{shown.length}} in the library
         template(v-else)
           span.mg-crumb(v-for="(c, i) in crumbs", :key="i") {{c}}
           span.mg-num ({{node ? node.files.length : 0}})
@@ -401,13 +479,18 @@ Dialog.media-gallery(ref="dialog")
               :folder="searching ? folder(f) : ''")
 
   template(#footer)
-    span.mg-sel {{picked}}
-    button.cancel-button(@click="onImport",
-      title="Import a file from disk into the library") Import…
-    button.cancel-button(:inert="!picks.length", @click="onExport",
-      title="Write the selected items out to disk") Export
+    span.mg-sel {{footing}}
+    button.cancel-button(:inert="!canWrite()", @click="newFolder",
+      title="Make a folder under the one selected") New Folder…
+    template(v-if="!folders")
+      button.cancel-button(@click="onImport",
+        title="Import a file from disk into the library") Import…
+      button.cancel-button(:inert="!picks.length", @click="onExport",
+        title="Write the selected items out to disk") Export
     button.cancel-button(@click="cancel") Cancel
-    button.accept-button(:inert="!picks.length", @click="load") Load
+    button.accept-button(v-if="folders", :inert="!canWrite()",
+      @click="moveHere") Move Here
+    button.accept-button(v-else, :inert="!picks.length", @click="load") Load
 </template>
 
 

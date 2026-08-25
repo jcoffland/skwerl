@@ -12,6 +12,7 @@
 import {worklet}   from './workletShim.js'
 import './AudioProcessor.js'
 import {floatTo16} from './wav.js'
+import {encoder, findFormat} from './encode.js'
 import FFT         from '../algo/FFT.js'
 import WaveKernel  from '../algo/WaveKernel.js'
 import MsgQueue    from './MsgQueue.js'
@@ -64,12 +65,20 @@ async function build({graph, media, bpm, rate, nVoices}) {
 
 
 async function render(opts) {
-  const {length, timed, barBeats, maxFrames, rate} = opts
+  const {start, end, timed, barBeats, maxFrames, rate, fmt} = opts
   const {proc, send} = await build(opts)
+  const format = findFormat(fmt)
+  const enc    = format.codec ? encoder(format, rate, CHS) : null
+  const span   = end - start
 
-  // The song's own end is what stops this, so it must not wrap here whatever
-  // the project says.
-  send('song', {length, timed, barBeats, loop: false})
+  // Where the render stops -- the song's end, or a marked region's -- which
+  // must not wrap here whatever the project says.
+  send('song', {length: end, timed, barBeats, loop: false})
+
+  // A region starts where it starts: nothing has run up to it, so a delay's
+  // tail, an envelope in its release and a free-running phase are all cold.
+  // Exactly what playing from that bar sounds like (see AudioProcessor.seek).
+  if (start) send('seek', start)
 
   const inputs  = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
   const outputs = [[new Float32Array(BLOCK), new Float32Array(BLOCK)]]
@@ -80,10 +89,20 @@ async function render(opts) {
   let seq    = 0
   let blocks = 0
 
-  const flush = () => {
+  // A WAV's samples go straight out to be written as they arrive; a codec takes
+  // them here and hands back one file at the end.
+  const flush = async () => {
     if (!held) return
-    const pcm = floatTo16(chans, 0, held)
-    self.postMessage({status: 'chunk', seq: seq++, pcm}, [pcm.buffer])
+
+    if (enc) {
+      enc.push(chans, 0, held)
+      await enc.drain()
+
+    } else {
+      const pcm = floatTo16(chans, 0, held)
+      self.postMessage({status: 'chunk', seq: seq++, pcm}, [pcm.buffer])
+    }
+
     held = 0
   }
 
@@ -106,34 +125,40 @@ async function render(opts) {
     held += n
     done += n
 
-    if (CHUNK - BLOCK < held) flush()
+    if (CHUNK - BLOCK < held) await flush()
 
     // A NaN reaching the bus also stops the processor, and there is no
     // recovering from it -- an accumulator that has taken one holds it (see
     // onBadAudio).  That is a failure; the song's own end is not.
     const halt = worklet.posted.find(m => m.type == 'halt')
     if (halt) {
-      flush()
+      enc?.close()
       return self.postMessage({status: 'failed', error: halt.data})
     }
 
     // A tempo the graph drives could be slow enough to render for hours
     if (maxFrames <= done) {
-      flush()
+      enc?.close()
       return self.postMessage({status: 'failed',
         error: 'Render too long — check what is driving the tempo'})
     }
 
-    // Measured in whatever the song's end is measured in.  A length in bars
+    // Measured in whatever the render's end is measured in.  A length in bars
     // cannot be turned into a time up front -- that is the whole point of it --
     // so the beat is what says how far along this is.
     if (!(++blocks % 64))
-      self.postMessage({status: 'progress',
-        fraction: Math.min(1, (timed ? done / rate : proc.beat) / length)})
+      self.postMessage({status: 'progress', fraction:
+        Math.min(1, (timed ? done / rate : proc.beat - start) / span)})
   }
 
-  flush()
-  self.postMessage({status: 'complete', frames: done})
+  await flush()
+
+  // A muxed file cannot be streamed, so that one arrives whole
+  if (enc) {
+    const blob = await enc.finish()
+    self.postMessage({status: 'file', blob, frames: done})
+
+  } else self.postMessage({status: 'complete', frames: done})
 }
 
 

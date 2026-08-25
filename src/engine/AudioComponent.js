@@ -25,6 +25,13 @@ const autoType = cfg => {
 }
 
 
+// An auto output may follow more than one input -- Math's follows both of its
+// operands -- and then it is the WIDEST of them: an audio pair times a mono
+// envelope is a pair.  Ranked, so the fold does not depend on the order.
+const TYPE_RANK = {scalar: 0, signal: 1, audio: 2}
+const widest = (a, b) => TYPE_RANK[b] > TYPE_RANK[a] ? b : a
+
+
 const defaultPortUI = (type, name, index, input) => {
   return {
     [input ? 'input' : 'output']: name,
@@ -248,7 +255,7 @@ class AudioComponent {
 
 
   // What this component's auto ports resolve to: an input takes the type of
-  // what feeds it, an output the type of the input it names.  True when
+  // what feeds it, an output the widest of the inputs it names.  True when
   // anything moved, so the graph can settle a chain of them (see
   // AudioGraph.resolveTypes).  Nothing is reallocated here -- the resolution is
   // applied to the buffers afterwards, by applyTypes.
@@ -269,8 +276,10 @@ class AudioComponent {
 
     for (const cfg of Object.values(this.config.outputs))
       if (cfg.type == 'auto') {
-        const from = this.config.inputs[cfg.from]
-        set(cfg, from ? portType(from) : (cfg.auto ?? 'signal'))
+        const from = [cfg.from].flat()
+          .map(p => this.config.inputs[p]).filter(Boolean).map(portType)
+
+        set(cfg, from.length ? from.reduce(widest) : (cfg.auto ?? 'signal'))
       }
 
     return moved

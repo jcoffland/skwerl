@@ -12,3 +12,6 @@
 # Generated engine test trees (test/build.sh)
 test/.work
 test/.work-*
+
+# Test audio, made by test/media.sh
+test/.media

@@ -1,4 +1,4 @@
-import user, {hidden} from './UserMedia.js'
+import user, {hidden, isDir} from './UserMedia.js'
 import {KINDS}        from './MediaRegistry.js'
 import {ZipWriter, ZipReader} from './zip.js'
 
@@ -22,10 +22,11 @@ const STORE_OVER = 64 << 20
 
 
 // The three groups the export dialog can turn off; everything else travels.
-// A dotted item is the app's own state, which is the autosaved session.
+// A dotted item is the app's own state, which is the autosaved session -- a
+// folder marker is dotted too, but it is part of the library it names.
 const groupOf = item =>
   item.kind == 'recording' ? 'recordings'
-    : hidden(item.path) ? 'session' : 'media'
+    : hidden(item.path) && !isDir(item.path) ? 'session' : 'media'
 
 
 const wanted = (items, opts) =>

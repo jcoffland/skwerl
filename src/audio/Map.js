@@ -27,7 +27,7 @@ export default class MapCurve {
   static get config() {
     return {
       name:   'Map',
-      cat:    'utility',
+      cat:    'fx',
       width:  2,
       height: 1,
       resize: {minX: 2, minY: 1, maxX: 16, maxY: 8},

@@ -208,7 +208,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     case 'play': return this.playing = true
     case 'stop': return this.playing = false
     case 'kill': return this.kill()
-    case 'note': return this.graph.onMIDINote(data)
+    // A key held while the engine is off is not a note waiting to sound: the
+    // pool would keep the gate raised and the note would arrive the moment the
+    // transport started, with its key-up already long gone.  Dropped rather
+    // than queued -- what was not playing did not hear it.
+    case 'note': return this.playing ? this.graph.onMIDINote(data) : undefined
     case 'comp-note': return this.graph.note(data.id, data.note)
     case 'comp-edit': return this.graph.onEdit(data)
     // Answered whether the component had anything or not, so a caller waiting

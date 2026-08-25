@@ -8,6 +8,11 @@ import Input       from './Input.vue'
 export default {
   name: 'MenuBar',
   components: {MainMenu, RecordTimer, LevelMeter, Input},
+
+
+  computed: {
+    percent() {return Math.round(this.$root.render.fraction * 100)},
+  },
 }
 </script>
 
@@ -54,6 +59,23 @@ export default {
   button.profile(@click="$emit('action', 'toggle-profile')",
     :class="{on: $root.profiling}", title="Profile CPU load")
     .fa.fa-tachometer
+
+  //- The render reports here, in the button's own place: it is not modal, so
+  //- the project stays there to work on while it runs (see App.renderSong).
+  .render-prog(v-if="$root.render.on")
+    .render-lines
+      .render-what {{$root.render.label}} · {{percent}}%
+
+      .render-track
+        .render-bar(:style="{width: percent + '%'}")
+
+    button.render-stop(@click="$emit('action', 'cancel-render')",
+      title="Cancel the render")
+      .fa.fa-times
+
+  button.render(v-else, @click="$emit('action', 'render-song')",
+    title="Render the song to a clip")
+    .fa.fa-forward
 
   .spacer
 
@@ -134,6 +156,43 @@ export default {
 
   .profile.on:not(:disabled)
     color #ffcc33
+
+  .render-prog
+    display flex
+    align-items center
+    gap 4px
+    padding-left 6px
+    background #111
+    border-radius 4px
+
+    .render-lines
+      display flex
+      flex-direction column
+      justify-content center
+      gap 3px
+      width 9.5em
+
+      .render-what
+        font-size 10px
+        color #ccc
+        white-space nowrap
+        overflow hidden
+        text-overflow ellipsis
+
+      .render-track
+        height 5px
+        background #000
+        border-radius 3px
+        overflow hidden
+
+        .render-bar
+          height 100%
+          background #00f7ff
+          box-shadow 0 0 8px #00f7ff
+          transition width 0.1s linear
+
+    button.render-stop
+      font-size 16px
 
   .level-meter
     width 26px

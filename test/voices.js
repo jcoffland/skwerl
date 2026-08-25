@@ -8,7 +8,7 @@
 // to themselves however their audio meets.
 import {join} from 'path'
 import {installGlobals, Engine, WORK, summarize} from './harness.js'
-import {basic, poly} from './graphs.js'
+import {basic, poly, mixed} from './graphs.js'
 
 await installGlobals()
 
@@ -92,6 +92,31 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
   e.run(120)   // past the 0.2s release and the 50ms grace
   check('released keys give their voices back, leaving the kept one',
     active(pool) === 1, `${active(pool)} active`)
+}
+
+
+// What a mono branch contributes cannot follow what is held on another one.
+// The mixer runs the keyboard's voices, so the mono side reached them by
+// broadcast -- an identical copy in each -- and the Audio Out summing them
+// multiplied it: two keys on a played part made a free-running pattern 6 dB
+// louder, three 9.5 dB.  The graph's envelope sustains at zero, so past its
+// decay the only thing left in the mix is the mono branch.
+{
+  const alone = await load(mixed())
+  const keys  = await load(mixed())
+
+  alone.run(40)
+  keys.run(5)
+  keys.noteOn(60); keys.noteOn(64)
+  keys.run(35)
+
+  const a = summarize(alone.run(40)).rms[0]
+  const b = summarize(keys.run(40)).rms[0]
+
+  check('a mono branch is added once, not once per key',
+    Math.abs(b - a) < 1e-3 * a, `${a.toFixed(4)} vs ${b.toFixed(4)}`)
+  check('...and it is the mixer that runs those voices',
+    1 < width(keys, 'mix'), `${width(keys, 'mix')} wide`)
 }
 
 
@@ -814,6 +839,12 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const mono = voiceMap(e.ctx.mono, poolOf(e, 'mix'))
   check('...while a one-voice input does broadcast',
     mono.every(v => v === 0), mono.join(' '))
+
+  // ...except into a port that ADDS it to something else, where the copies
+  // would only be summed back together
+  const sum = voiceMap(e.ctx.mono, poolOf(e, 'mix'), true)
+  check('...but not into one that sums it',
+    sum[0] === 0 && [...sum].slice(1).every(v => v === ABSENT), sum.join(' '))
 }
 
 

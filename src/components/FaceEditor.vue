@@ -7,8 +7,8 @@ import PopupMenu     from './PopupMenu.vue'
 import Select        from './Select.vue'
 import UIView        from './UIView.vue'
 import {faceElement, faceTarget, faceTargetSet, faceTargetDel, faceDecoration,
-  faceReorder, elRefs, uiCell, GRID_SIZE, DECORATIONS, FACE_TINTS, tintStyle,
-  tintOf} from '../engine/Compound.js'
+  faceReorder, elRefs, elDir, srcDir, refKey, uiCell, GRID_SIZE, DECORATIONS,
+  FACE_TINTS, tintStyle, tintOf} from '../engine/Compound.js'
 import {elConfig}    from './uiElement.js'
 import {alignBoxes, distributeBoxes, inFace, pxGeometry} from './faceLayout.js'
 
@@ -56,23 +56,46 @@ const SPEC_ROWS = [
 ]
 
 
-// Align / distribute buttons, in toolbar order
+// Elements that are only what they look like, so never a source for anything
+const NOT_SRC = ['panel', 'label', 'icon', 'comment']
+
+
+// The face toolbar, in order.  `need` is what makes a button live, on top of
+// Edit UI itself: everything here makes or moves something, which is what that
+// mode gates.  `sel` a selection, `one` a single element, `dist` enough of them
+// to spread out, `multi` more than one.
 const TOOLS = [
+  {icon: 'RectangleHorizontalIcon', title: 'Add a panel',
+    fn: 'addDecoration', arg: 'panel'},
+  {icon: 'TypeIcon', title: 'Add a label', fn: 'addDecoration', arg: 'label'},
+  {sep: true},
   {icon: 'AlignFaceIcon', title: 'Align and distribute within the face',
-    toggle: true},
+    toggle: true, need: 'multi'},
   {sep: true},
-  {icon: 'AlignLeftIcon',   title: 'Align left',   fn: 'align', arg: 'left'},
-  {icon: 'AlignCenterIcon', title: 'Align center', fn: 'align', arg: 'center'},
-  {icon: 'AlignRightIcon',  title: 'Align right',  fn: 'align', arg: 'right'},
+  {icon: 'AlignLeftIcon',   title: 'Align left',   fn: 'align', arg: 'left',   need: 'sel'},
+  {icon: 'AlignCenterIcon', title: 'Align center', fn: 'align', arg: 'center', need: 'sel'},
+  {icon: 'AlignRightIcon',  title: 'Align right',  fn: 'align', arg: 'right',  need: 'sel'},
   {sep: true},
-  {icon: 'AlignTopIcon',    title: 'Align top',    fn: 'align', arg: 'top'},
-  {icon: 'AlignMiddleIcon', title: 'Align middle', fn: 'align', arg: 'middle'},
-  {icon: 'AlignBottomIcon', title: 'Align bottom', fn: 'align', arg: 'bottom'},
+  {icon: 'AlignTopIcon',    title: 'Align top',    fn: 'align', arg: 'top',    need: 'sel'},
+  {icon: 'AlignMiddleIcon', title: 'Align middle', fn: 'align', arg: 'middle', need: 'sel'},
+  {icon: 'AlignBottomIcon', title: 'Align bottom', fn: 'align', arg: 'bottom', need: 'sel'},
   {sep: true},
   {icon: 'DistributeHIcon', title: 'Distribute horizontally',
-    fn: 'distribute', arg: 'h', dist: true},
+    fn: 'distribute', arg: 'h', need: 'dist'},
   {icon: 'DistributeVIcon', title: 'Distribute vertically',
-    fn: 'distribute', arg: 'v', dist: true},
+    fn: 'distribute', arg: 'v', need: 'dist'},
+  {sep: true},
+  // A face draws in order, so where an element sits IS whether it is behind its
+  // group or over it.  The depth readout is what makes "behind" checkable: a
+  // panel at 1/12 is a backdrop, the same panel at 12/12 covers the group.
+  {icon: 'SendToBackIcon', title: 'Send to back (drawn first)',
+    fn: 'reorder', arg: 0, need: 'one'},
+  {icon: 'BringToFrontIcon', title: 'Bring to front (drawn last)',
+    fn: 'reorder', arg: -1, need: 'one'},
+  {depth: true},
+  {sep: true},
+  {icon: 'Trash2Icon', title: 'Remove the selected elements',
+    fn: 'removeSelected', need: 'sel', danger: true},
 ]
 
 
@@ -94,10 +117,11 @@ const TOOLS = [
 //  - on: the face is editable -- select, drag, resize, nudge, delete, add a
 //    decoration, and drop elements dragged in from the subgraph.
 //
-// The inspector works in BOTH: a selection survives the toggle, so a value or a
-// range can be edited while listening to what it does.  What the mode really
-// gates is UIView's transparent overlay -- with it gone the controls beneath are
-// live and there is nothing carrying a data-face-index to select.
+// What the mode really gates is UIView's transparent overlay -- with it gone the
+// controls beneath are live and there is nothing carrying a data-face-index to
+// select.  Leaving the mode drops the selection with it: out there every tool
+// that acts on one is dead, and there is no overlay left to click beside it on
+// to let it go -- so it would sit in the inspector with nothing able to move it.
 export default {
   name:       'FaceEditor',
   components: {GridComponent, Input, PopupMenu, Select, UIView},
@@ -131,7 +155,6 @@ export default {
       resetKey:   0,             // bumped to re-sync the name field after a reject
       tools:      TOOLS,
       kinds:      KINDS,
-      decor:      DECOR,
       tints:      TINTS,
       tintLabels: TINT_LABELS,
       aligns:     ALIGNS,
@@ -159,6 +182,12 @@ export default {
     // through this; the inspector deliberately does not, so a selection made
     // while editing can still be worked on while listening.
     editing() {return !!this.uiEdit},
+
+
+    // The library entry the main pane is editing, if it is editing one rather
+    // than the project (see App.editLibComponent).  Finishing that edit belongs
+    // here: the face IS what a library component is to everything that uses it.
+    libEdit() {return this.$root.libEdit},
 
 
     // The inspector edits the whole selection; facts that are inherently
@@ -211,27 +240,45 @@ export default {
     // Formatters, by the name a face element names one with
     formats() {return ['', ...Object.keys(this.$fmts).sort()]},
 
-    // The inner endpoints the selected element stands for.  Only an external
-    // input fans out: an output has one source and a view one subject.
-    targets()    {return elRefs(this.selEl)},
-    canFanOut()  {return !!this.selEl?.input && !this.selEl.state},
+    // The inner endpoints the selected element stands for, and which of the
+    // compound's three maps it is named in -- which is also the inner map its
+    // sources come from.
+    targets() {return elRefs(this.selEl)},
+    dir()     {return this.selEl ? elDir(this.selEl) : null},
+
+    // Only an external input fans out (see elRefs).  An output has one source
+    // and a view one subject; those are re-pointed, never added to.
+    canFanOut() {return this.dir == 'input' && !this.selEl.state},
+    canRemap()  {return !!this.dir && !this.isDecor && !this.canFanOut &&
+      this.targets.length == 1},
+
+    // What this element's sources are called, for the menu and the messages
+    srcNoun() {
+      return {input: 'input', output: 'output', state: 'view'}[this.dir]
+    },
+    menuLabel() {
+      if (this.dir == 'state') return 'Show instead…'
+      return this.targetAt == null ? 'Also drive…' : 'Drive instead…'
+    },
 
 
-    // Every inner input not already on the face: components at the top, their
-    // ports in a flyout.  When re-pointing a target, that target's own endpoint
-    // stays on offer -- it is only "taken" by the row being edited.
+    // Every inner endpoint of this element's kind not already on the face:
+    // components at the top, their endpoints in a flyout.  When re-pointing a
+    // target, that target's own endpoint stays on offer -- it is only "taken"
+    // by the row being edited.
     targetMenu() {
+      const dir = this.dir
+      if (!dir) return []
       const comps = this.compound?.data?.graph?.components || {}
       const taken = this.faceSources()
       const keep  = this.targetAt == null ? null : this.targets[this.targetAt]
-      const free  = (id, port, cfg) => cfg.port !== false &&    // never wired
-        (!taken.has(`${id}.${port}`) ||
-          (keep?.id == id && keep?.port == port))
+      const free  = (id, port) => !taken.has(`${dir}:${refKey({id, port})}`) ||
+        (keep?.id == id && keep?.port === port)
 
       return Object.entries(comps).map(([id, comp]) => {
-        const items = Object.entries(comp.inputs || {})
-          .filter(([port, cfg]) => free(id, port, cfg))
-          .map(([port]) => ({label: port, id, port}))
+        const items = this.srcItems(comp, dir)
+          .filter(it => free(id, it.port))
+          .map(it => ({...it, id}))
 
         return items.length ? {label: id, items} : null
       }).filter(Boolean)
@@ -289,7 +336,7 @@ export default {
       const el = this.selEl
       if (!el) return ''
       const refs = elRefs(el)
-      if (refs.length) return refs.map(r => `${r.id}.${r.port}`).join(', ')
+      if (refs.length) return refs.map(refKey).join(', ')
       return el.input ?? el.output ?? el.state ?? ''
     },
   },
@@ -298,6 +345,15 @@ export default {
   // The drag begins over the grid, so the ghost has to follow the pointer
   // everywhere, not only once it reaches the face
   watch: {
+    // Nothing outside the mode can act on a selection, so it goes with it --
+    // and a nudge that hasn't settled is committed rather than lost
+    editing(on) {
+      if (on) return
+      this.commitNudge()
+      this.faceState.selected = new Set()
+    },
+
+
     'faceDrag.el'(el) {
       if (el) document.addEventListener('dragover', this.onDocDrag)
       else {
@@ -321,6 +377,9 @@ export default {
 
 
   methods: {
+    refKey,      // how a ref reads, for the template (see Compound.js)
+
+
     // Deselect when pressing outside the face editor entirely (its own presses
     // are handled by onDown).  A press inside a popup belongs to whatever opened
     // it: `Popup` teleports its menu to the body, so an inspector dropdown is
@@ -425,6 +484,7 @@ export default {
       if (!d) return
       if (3 < Math.abs(e.clientX - d.x0) || 3 < Math.abs(e.clientY - d.y0))
         d.moved = true
+      if (!d.moved) return          // below the threshold it's a click, not a move
       const dx = (e.clientX - d.x0) / z
       const dy = (e.clientY - d.y0) / z
 
@@ -604,9 +664,25 @@ export default {
     toggleFace() {if (this.multi) this.withinFace = !this.withinFace},
 
 
-    onTool(tool) {
-      if (tool.toggle) return this.toggleFace()
-      this[tool.fn](tool.arg)
+    // Whether a toolbar button has anything to act on.  Greyed rather than
+    // hidden: where a tool sits must not change with what is selected.
+    toolOn(t) {
+      if (!this.editing) return false
+
+      switch (t.need) {
+      case 'sel':   return !!this.selEls.length
+      case 'one':   return this.sel != null
+      case 'dist':  return this.canDist
+      case 'multi': return this.multi
+      default:      return true
+      }
+    },
+
+
+    onTool(t) {
+      if (!this.toolOn(t)) return
+      if (t.toggle) return this.toggleFace()
+      this[t.fn](t.arg)
     },
 
 
@@ -681,7 +757,42 @@ export default {
     },
 
 
-    // --- mapping: which inner inputs this element drives -------------------
+    // --- mapping: what this element stands for inside ----------------------
+    // What one inner component offers as a source.  A port comes from the map
+    // that names it; a view is not a port at all but one of the component's own
+    // elements, so that list comes from its face -- including an element bound
+    // to nothing, which draws the whole data bag (see elData) and so is offered
+    // under its kind.
+    srcItems(comp, dir) {
+      if (dir != 'state')
+        return Object.entries(comp[`${dir}s`] || {})
+          .filter(([, cfg]) => cfg.port !== false)          // never wired
+          .map(([port, cfg]) => ({label: port, port, type: cfg.type}))
+
+      const seen = new Set()
+      const out  = []
+      let   bag  = null       // the one entry for the component's own bag
+
+      for (const ui of comp.ui || []) {
+        if (ui.input || ui.output || NOT_SRC.includes(ui.ui)) continue
+
+        // Every element bound to nothing draws the same bag, so they are one
+        // source -- named after the one that matches what is being re-pointed,
+        // since that is the element it would have been dragged from.
+        if (ui.state == undefined) {
+          if (!bag || ui.ui == this.selEl?.ui) bag = ui.ui
+          continue
+        }
+
+        if (seen.has(ui.state)) continue
+        seen.add(ui.state)
+        out.push({label: ui.state, port: ui.state})
+      }
+
+      return bag ? [...out, {label: bag}] : out
+    },
+
+
     // Pointing an element at another endpoint is the same thing the graph does
     // with a fan-out, so it is offered the two ways an element gets onto a face
     // in the first place: pick one from the menu, or drag it in from the
@@ -690,25 +801,46 @@ export default {
       this.targetAt = at
 
       if (!this.targetMenu.length)
-        return this.$emit('msg', 'Every inner input is already on the face')
+        return this.$emit('msg',
+          `Every inner ${this.srcNoun} is already on the face`)
 
       await this.$refs.targets.open(e)
     },
 
 
-    setTarget(ref) {
+    // `item` comes from the menu or a drop, so it carries the source's type as
+    // well as the endpoint; only the endpoint is stored.
+    setTarget(item) {
       const at = this.targetAt
       if (this.sel == null) return
 
+      const ref = {id: item.id, port: item.port}
       const cur = at == null ? null : this.targets[at]
-      if (cur?.id == ref.id && cur?.port == ref.port) return
+      if (cur?.id == ref.id && cur?.port === ref.port) return
 
-      if (this.faceSources().has(`${ref.id}.${ref.port}`))
-        return this.$emit('msg', `${ref.id}.${ref.port} is already on the face`)
+      if (this.faceSources().has(`${this.dir}:${refKey(ref)}`))
+        return this.$emit('msg', `${refKey(ref)} is already on the face`)
 
-      this.$emit('edit', at == null
+      this.$emit('edit', this.withPortType(at == null
         ? faceTarget(this.compound, this.sel, ref)
-        : faceTargetSet(this.compound, this.sel, at, ref))
+        : faceTargetSet(this.compound, this.sel, at, ref), item.type))
+    },
+
+
+    // A port with one source carries whatever that source carries, so its
+    // declared type follows it -- left behind, the face lies about what it is.
+    withPortType(edit, type) {
+      const el = this.selEl
+      if (!this.isPort || this.canFanOut || !type) return edit
+
+      const dir  = el.output ? 'outputs' : 'inputs'
+      const name = el.output ?? el.input
+      const was  = this.compound[dir]?.[name]?.type
+      if (was === type) return edit
+
+      return {...edit,
+        patch:   [...edit.patch,   ['set', [dir, name, 'type'], type]],
+        inverse: [...edit.inverse, ['set', [dir, name, 'type'], was]]}
     },
 
 
@@ -719,7 +851,9 @@ export default {
     },
 
 
-    // Dropped on a target it replaces that one, on the Add row it adds
+    // Dropped on a target it replaces that one, on the Add row it adds.  The
+    // source has to be the same kind of thing the element stands for: an output
+    // cannot drive an input, and neither of them is a view.
     onTargetDrop(e, at = null) {
       e.preventDefault()
       this.overTarget = null
@@ -728,10 +862,11 @@ export default {
       if (!raw) return
       const el = JSON.parse(raw)
 
-      if (el.out) return this.$emit('msg', 'An output cannot drive an input')
+      if (srcDir(el.ui, el.out) != this.dir)
+        return this.$emit('msg', `This element takes an inner ${this.srcNoun}`)
 
       this.targetAt = at
-      this.setTarget({id: el.id, port: el.port})
+      this.setTarget({id: el.id, port: el.port, type: el.type})
     },
 
 
@@ -813,13 +948,19 @@ export default {
     },
 
 
-    // Every inner (id, port) already exposed on the face, so the same element
+    // Every inner endpoint already exposed on the face, so the same element
     // can't be added twice -- adding a duplicate would share its external port,
-    // and deleting one would orphan both.
+    // and deleting one would orphan both.  Keyed by the direction that uses it:
+    // an inner component's input and its output routinely share a name (audio
+    // in, audio out), and they are not the same endpoint.
     faceSources() {
       const set = new Set()
-      for (const u of this.compound?.ui || [])
-        for (const r of elRefs(u)) set.add(`${r.id}.${r.port}`)
+
+      for (const u of this.compound?.ui || []) {
+        const dir = elDir(u)
+        for (const r of elRefs(u)) set.add(`${dir}:${refKey(r)}`)
+      }
+
       return set
     },
 
@@ -872,7 +1013,7 @@ export default {
       if (!raw || !this.compound || !compUI) return
       const el = JSON.parse(raw)
 
-      if (this.faceSources().has(`${el.id}.${el.port}`))
+      if (this.faceSources().has(`${srcDir(el.ui, el.out)}:${refKey(el)}`))
         return this.$emit('msg', 'That element is already on the face')
 
       const pos = this.dropPos(e)
@@ -937,13 +1078,25 @@ export default {
 <template lang="pug">
 .face-editor(:class="{editing}", @wheel="onWheel")
   .fe-head
-    span.fe-title {{compoundName || 'Face'}}
-    //- Decorations are the one kind of element with no endpoint to drag from,
-    //- so they are added here -- and only while the face is editable
-    template(v-if="editing")
-      button.fe-add(v-for="d in decor", :key="d", :title="`Add a ${d}`",
-        @click="addDecoration(d)") + {{d}}
+    //- Everything that makes, orders or moves an element, on one bar over the
+    //- face it acts on -- rather than in the inspector beside it, where half of
+    //- it appeared and disappeared with the selection.  Decorations belong here
+    //- too: they are the one kind with no endpoint to drag in from.
+    .fe-tools
+      template(v-for="(t, i) in tools", :key="i")
+        .fe-sep(v-if="t.sep")
+        span.fe-depth(v-else-if="t.depth") {{depth}}/{{faceDepth}}
+        .fe-tool(v-else, :title="t.title", @click="onTool(t)",
+          :class="{off: !toolOn(t), active: t.toggle && toFace, danger: t.danger}")
+          component(:is="t.icon", :size="16")
     .fe-spacer
+    //- Text, not icons like the tools: these two decide what becomes of the
+    //- work, and that is not guessable from a glyph
+    template(v-if="libEdit")
+      .fe-lib.save(title="Save the library component and close the editor",
+        @click="$root.saveLibEdit()") Save
+      .fe-lib(title="Close the editor without saving",
+        @click="$root.closeLibEdit()") Discard
     span.fe-hint(v-if="!editing") controls are live
     .fe-mode(:class="{active: editing}",
       title="Edit the face: move elements, and drag them in from the graph",
@@ -955,73 +1108,67 @@ export default {
     //- on the left, under the side panel it used to be part of -- the details
     //- for what is selected stay on the same edge wherever they are shown.
     .fe-inspect
-      .fe-row
-        span.fe-label Name
-        Input.fe-name(:modelValue="compoundName", @change="setCompoundName")
-      .fe-row
-        span.fe-label Category
-        Input.fe-name(:modelValue="compoundCat", @change="setCompoundCat")
-
-      .fe-none(v-if="!selEls.length")
-        | {{editing ? 'Select an element' :
-        |   'Turn on Edit UI to select an element'}}
+      //- The compound's own identity, only while nothing on it is selected: the
+      //- inspector answers for one thing at a time, and once an element is
+      //- picked that is the thing being asked about.
+      template(v-if="!selEls.length")
+        .fe-row
+          span.fe-label Name
+          Input.fe-name(:modelValue="compoundName", @change="setCompoundName")
+        .fe-row
+          span.fe-label Category
+          Input.fe-name(:modelValue="compoundCat", @change="setCompoundCat")
+        .fe-none
+          | {{editing ? 'Select an element' :
+          |   'Turn on Edit UI to select an element'}}
       template(v-else)
         .fe-row(v-if="multi")
           span.fe-label Selected
           span.fe-value {{selEls.length}} elements
-        //- The whole selection gets the tools; what is inherently per-element --
-        //- type, source, port name, its spec -- needs a single one.  (`v-if` on the
-        //- tools would pair the `v-else` below with it, not with the multi row.)
-        .fe-tools
-          template(v-for="(t, i) in tools", :key="i")
-            .fe-sep(v-if="t.sep")
-            .fe-tool(v-else, :title="t.title", @click="onTool(t)",
-              :class="{off: t.dist && !canDist, active: t.toggle && toFace}")
-              component(:is="t.icon", :size="16")
+        //- First, because it is what the element says on the face and the most
+        //- changed thing about one
+        .fe-row(v-if="!isDecor")
+          span.fe-label Label
+          Input.fe-name(:modelValue="common('label')", placeholder="—",
+            @change="setProp({label: $event})")
+        //- What is inherently per-element -- type, source, port name, its spec --
+        //- needs a single one; the geometry below takes the whole selection.
         template(v-if="selEl")
           .fe-row
             span.fe-label Type
             Select.fe-sel(v-if="isCtrl", :modelValue="selEl.ui", :choices="kinds",
               @change="setProp({ui: $event})")
             span.fe-value(v-else) {{selEl.ui}}
-          //- A face draws in order, so where an element sits IS whether it is
-          //- behind or in front -- which is the whole of making a panel a backdrop
-          .fe-row
-            span.fe-label Order
-            .fe-order
-              button(title="Send to back (drawn first)",
-                @click="reorder(0)") Back
-              button(title="Bring to front (drawn last)",
-                @click="reorder(-1)") Front
-              span.fe-depth {{depth}}/{{faceDepth}}
-          //- Every inner input this element drives.  Click one to point it
-          //- somewhere else, or drop one on it; the last one can't be given up.
-          .fe-row.fe-src(v-if="canFanOut")
-            span.fe-label Source
-            .fe-targets
-              .fe-target(v-for="(t, i) in targets", :key="`${t.id}.${t.port}`",
-                  :class="{over: overTarget == i}",
-                  @dragenter="onTargetOver($event, i)",
-                  @dragover="onTargetOver($event, i)",
-                  @dragleave="overTarget = null", @drop="onTargetDrop($event, i)")
-                span.fe-tname(:title="`${t.id}.${t.port}`",
-                  @click="openTargets($event, i)") {{t.id}}.{{t.port}}
-                .fe-tdel(v-if="1 < targets.length", title="Remove target",
-                  @click="delTarget(i)") ×
-              .fe-tadd(:class="{over: overTarget == -1}", @click="openTargets",
-                @dragenter="onTargetOver", @dragover="onTargetOver",
-                @dragleave="overTarget = null", @drop="onTargetDrop") + Add target
-              PopupMenu(ref="targets",
-                :label="targetAt == null ? 'Also drive…' : 'Drive instead…'",
-                :menu="targetMenu", @select="setTarget")
-          //- A decoration has no source at all -- that is what it is for
-          .fe-row(v-else-if="!isDecor")
-            span.fe-label Source
-            span.fe-value {{srcLabel}}
           .fe-row(v-if="isPort")
             span.fe-label Name
             Input.fe-name(:key="`pn:${resetKey}`", :modelValue="portName",
               @change="renamePort")
+          //- What this element stands for inside.  An external input drives every
+          //- inner input listed; an output and a view have one subject, which can
+          //- still be re-pointed.  Click one to send it somewhere else, or drop
+          //- one on it; the last of a fan-out can't be given up.
+          .fe-row.fe-src.wide(v-if="canFanOut || canRemap")
+            span.fe-label Source
+            .fe-targets
+              .fe-target(v-for="(t, i) in targets", :key="refKey(t)",
+                  :class="{over: overTarget == i}",
+                  @dragenter="onTargetOver($event, i)",
+                  @dragover="onTargetOver($event, i)",
+                  @dragleave="overTarget = null", @drop="onTargetDrop($event, i)")
+                span.fe-tname(:title="refKey(t)",
+                  @click="openTargets($event, i)") {{refKey(t)}}
+                .fe-tdel(v-if="canFanOut && 1 < targets.length",
+                  title="Remove target", @click="delTarget(i)") ×
+              .fe-tadd(v-if="canFanOut", :class="{over: overTarget == -1}",
+                @click="openTargets", @dragenter="onTargetOver",
+                @dragover="onTargetOver", @dragleave="overTarget = null",
+                @drop="onTargetDrop") + Add target
+              PopupMenu(ref="targets", :label="menuLabel", :menu="targetMenu",
+                @select="setTarget")
+          //- A decoration has no source at all -- that is what it is for
+          .fe-row.wide(v-else-if="!isDecor")
+            span.fe-label Source
+            span.fe-value(:title="srcLabel") {{srcLabel}}
         .fe-row
           span.fe-label Left
           Input.fe-num(:modelValue="common('l')", format="int", placeholder="—",
@@ -1038,10 +1185,6 @@ export default {
           span.fe-label Height
           Input.fe-num(:modelValue="common('h')", format="int", placeholder="—",
             @change="setProp({h: $event})")
-        .fe-row(v-if="!isDecor")
-          span.fe-label Label
-          Input.fe-name(:modelValue="common('label')", placeholder="—",
-            @change="setProp({label: $event})")
 
         //- A decoration's only content is how it looks.  A heading reads its own
         //- `text` (not `label`, which belongs to a control's port), and a panel
@@ -1099,9 +1242,6 @@ export default {
                 :choices="scales", :labels="scaleLabels",
                 @change="setProp({scale: $event || undefined})")
 
-        .fe-row
-          button.fe-remove(@click="removeSelected") Remove
-
     .fe-stage(@pointerdown="onDown", @pointermove="onMove", @pointerup="onUp",
       @pointercancel="onUp", @dragstart.prevent="",
       @dragenter="acceptDrag", @dragover="acceptDrag", @drop="onDrop")
@@ -1154,10 +1294,6 @@ export default {
     background #0e0e0e
     border-bottom 1px solid #2a2a2a
 
-    .fe-title
-      font-size 9pt
-      color #aaa
-
     .fe-spacer
       flex 1
 
@@ -1165,20 +1301,73 @@ export default {
       font-size 8pt
       color #666
 
-    // Add a decoration.  Only while editing, and beside the title rather than
-    // in the align toolbar, which appears only once something is selected.
-    .fe-add
-      background #2e2e2e
-      color #bbb
-      border 1px solid #444
-      border-radius 3px
-      padding 1px 6px
-      font-size 8pt
+    // Make / align / order / remove.  Greyed out rather than dropped when there
+    // is nothing for one to act on, so no button moves under the pointer.
+    .fe-tools
+      display flex
+      align-items center
+      gap 1px
+
+      .fe-tool
+        display flex
+        padding 3px
+        color #bbb
+        cursor pointer
+        border-radius 3px
+
+        &:hover
+          color #fff
+          background #333
+
+        &.active
+          background #2b4a6b
+          color #fff
+
+        &.danger:hover
+          color #f88
+          background #411
+
+        &.off
+          opacity 0.25
+          cursor default
+
+          &:hover
+            color #bbb
+            background none
+
+      .fe-sep
+        width 1px
+        align-self stretch
+        margin 2px 5px
+        background #3a3a3a
+
+      // Where the selected element sits in the draw order (see TOOLS)
+      .fe-depth
+        margin 0 3px
+        font-size 8pt
+        color #777
+
+    // Finish a library edit.  Same shape as the mode toggle beside it, since
+    // the two are the same kind of thing: what this panel is doing right now.
+    .fe-lib
       cursor pointer
+      padding 2px 8px
+      border-radius 3px
+      border 1px solid #3a3a3a
+      color #ccc
+      font-size 9pt
 
       &:hover
-        background #3a3a3a
         color #fff
+        border-color #666
+
+      &.save
+        background #2b6b3a
+        border-color #3a8a4c
+        color #fff
+
+        &:hover
+          background #37804a
 
     // The mode toggle, in the panel's own corner -- it belongs to the face, not
     // to the breadcrumb, where it used to sit a long way from what it affects
@@ -1220,67 +1409,64 @@ export default {
   &.editing .fe-stage
     box-shadow inset 0 0 0 1px rgba(#4a9eff, 0.45)
 
+  // Two columns: every field here is short -- a number, a name, a dropdown --
+  // and one per line ran the ones that matter off the bottom of the panel.
+  // What wants the room says so (`wide`): a source list, a label, a text.
   .fe-inspect
     flex-shrink 0
-    width 250px
+    width 330px
     overflow-y auto
     padding 8px 10px
     border-right 1px solid #2a2a2a
+    display grid
+    grid-template-columns 1fr 1fr
+    align-content start
+    gap 4px 10px
 
     .fe-none
+      grid-column 1 / -1
       padding 6px 0
       font-size 8.5pt
       color #666
 
-    .fe-tools
-      display flex
-      align-items center
-      gap 1px
-      margin 2px 0 6px
-
-      .fe-tool
-        display flex
-        padding 3px
-        color #bbb
-        cursor pointer
-        border-radius 3px
-
-        &:hover
-          color #fff
-          background #333
-
-        &.active
-          background #2b4a6b
-          color #fff
-
-        &.off
-          opacity 0.3
-          pointer-events none
-
-      .fe-sep
-        width 1px
-        align-self stretch
-        margin 2px 5px
-        background #3a3a3a
-
     .fe-row
       display flex
       align-items center
-      gap 8px
-      margin-bottom 4px
+      gap 6px
+      min-width 0
+
+      &.wide
+        grid-column 1 / -1
+
+        // A source is a name, not a field: it takes the room the row gives it
+        .fe-value
+          max-width none
 
       .fe-label
-        width 44px
+        flex 0 0 54px      // never squeezed, so every field starts on one line
         font-size 8pt
         color #888
         text-transform uppercase
+        white-space nowrap
+        overflow hidden
+
+      // A field is a number, a short name or a dropdown, and one column wide.
+      // `min-width 0` is what lets it be: an <input> is a flex item whose
+      // automatic minimum is the browser's intrinsic width for it, which is
+      // wider than the column -- so every row overflowed into the next one.
+      .fe-name, .fe-num, .fe-sel, .fe-value
+        flex 1
+        min-width 0
+        max-width 104px
 
       .fe-value
         font-size 10pt
         color #ddd
+        white-space nowrap
+        overflow hidden
+        text-overflow ellipsis
 
       .fe-name, .fe-num
-        flex 1
         text-align left
         color #ddd
         background #000
@@ -1288,7 +1474,6 @@ export default {
         border-radius 3px
 
       .fe-sel
-        flex 1
         height 22px
 
       // One row per inner endpoint the element drives, plus the way to add one
@@ -1354,43 +1539,5 @@ export default {
             border-color #4a9eff
             border-style solid
             background rgba(#4a9eff, 0.15)
-
-      // Draw order.  The depth readout is what makes "behind" checkable: a
-      // panel at 1/12 is a backdrop, the same panel at 12/12 covers its group.
-      .fe-order
-        display flex
-        align-items center
-        gap 4px
-        flex 1
-
-        button
-          padding 2px 8px
-          color #ccc
-          background #2e2e2e
-          border 1px solid #444
-          border-radius 3px
-          font-size 8pt
-          cursor pointer
-
-          &:hover
-            background #3a3a3a
-            color #fff
-
-        .fe-depth
-          margin-left auto
-          color #777
-          font-size 8pt
-
-      .fe-remove
-        flex 1
-        padding 3px
-        color #eee
-        background #611
-        border 1px solid #a33
-        border-radius 3px
-        cursor pointer
-
-        &:hover
-          background #833
 
 </style>

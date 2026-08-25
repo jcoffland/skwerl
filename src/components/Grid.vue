@@ -13,6 +13,8 @@ import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
+import panel, {faceKey}  from './panelState.js'
+import {modalOpen}       from './Dialog.vue'
 import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
@@ -58,9 +60,11 @@ export default {
 
   data() {
     return {
-      action:   null,
-      snapPort: null,
-      portMap:  new GridPortMap
+      action:      null,
+      snapPort:    null,
+      portMap:     new GridPortMap,
+      pendingComp: null,  // palette drag on its way here (see GraphPane)
+      dragPos:     null,  // the pointer, in window px, while it is still off us
     }
   },
 
@@ -155,11 +159,38 @@ export default {
     // Reliable dependency for watching selection changes (iterating the Set
     // tracks add/delete/clear); emitted up so the side panel can follow.
     selectedArray() {return [...this.selection]},
+
+
+    // The palette drag before it gets here: the component itself under the
+    // pointer, at the size and zoom it will land at, so the drag action's
+    // snapped preview takes over without anything changing (see onDocDrag).
+    ghost() {
+      const comp = this.pendingComp
+      if (!comp || !this.dragPos) return null
+      const cell = this.scaledGridSize
+
+      return {comp, style: {
+        left: `${this.dragPos.x - comp.width  * cell / 2}px`,
+        top:  `${this.dragPos.y - comp.height * cell / 2}px`,
+      }}
+    },
   },
 
 
   watch: {
     selectedArray(v) {this.$emit('selection', v)},
+
+
+    // The palette is a tab of the bottom panel, so a drag out of it spends most
+    // of its life off the grid, where nothing is drawing it: follow the pointer
+    // there too, wherever it goes.
+    pendingComp(comp) {
+      if (comp) document.addEventListener('dragover', this.onDocDrag)
+      else {
+        document.removeEventListener('dragover', this.onDocDrag)
+        this.dragPos = null
+      }
+    },
   },
 
 
@@ -173,6 +204,7 @@ export default {
   beforeUnmount() {
     document.removeEventListener('keydown', this.onKeyDown)
     for (const t of CLIP_EVENTS) document.removeEventListener(t, this.onClipboard)
+    document.removeEventListener('dragover', this.onDocDrag)
   },
 
 
@@ -209,7 +241,21 @@ export default {
     capturePointer(e) {this.$refs.canvas.setPointerCapture(e.pointerId)},
 
 
+    // A press on a component that ended where it started: a click.  Which opens
+    // the component's face in the bottom panel, for a class whose face is worth
+    // one -- a spectrum, a Lissajous, a mixer (see PanelFace.vue).
+    componentClicked() {
+      const comp = this._clickID && this.components[this._clickID]
+      if (!comp?.expand) return
+
+      panel.claim(faceKey(this._clickID), comp.name ?? comp.type,
+        'fa-window-maximize')
+    },
+
+
     onKeyDown(e) {
+      if (modalOpen()) return
+
       if (e.key == 'Escape' && this.action) {
         e.preventDefault()
         return this.abortAction()
@@ -236,6 +282,12 @@ export default {
         e.stopPropagation()
         return this.$emit('open-compound', id)
       }
+
+      // A press on a component's body -- its plot, or anywhere its controls do
+      // not take the press -- opens the component's own panel view, for the
+      // classes that have one.  Remembered rather than acted on: it is a click
+      // only if nothing moved (see MoveGridAction.onEnd).
+      this._clickID = e.target.closest('.component-body') ? id : null
 
       this.capturePointer(e)
 
@@ -293,7 +345,23 @@ export default {
 
     onPointerUp(e)     {this.endAction(e)},
     onPointerCancel(e) {this.endAction(e)},
-    onDragEnd()        {this.cancelAction()},
+
+
+    // The drag is over, wherever it ended: a component dropped anywhere but
+    // here never arrives, so drop the ghost with it.
+    onDragEnd() {
+      this.cancelAction()
+      this.pendingComp = null
+    },
+
+
+    // Where to draw the ghost while the drag is still off the grid.  It stops
+    // as soon as the pointer arrives: `dragover` on the canvas starts the drag
+    // action, which takes the pending component (see DragGridAction) and
+    // previews it snapped to cells.  Both happen on the one event -- the
+    // canvas' handler first, this after it -- so the handover is one render
+    // and the component does not blink.
+    onDocDrag(e) {this.dragPos = {x: e.clientX, y: e.clientY}},
 
 
     // A media item builds its own component, which needs the item read first,
@@ -654,10 +722,32 @@ export default {
         GridPort(v-for="d in inputPorts", :key="d.key", :id="d.label",
           :config="d.config", :active="d.active",
           :style="{left: `${d.pos.x}px`, top: `${d.pos.y}px`}")
+
+  //- Drag preview: the native drag image is hidden (see dragImage.js).  On the
+  //- body, so it shows over the panel the palette is in; no id, so nothing of
+  //- it reaches the port map.
+  teleport(to="body")
+    .grid-ghost(v-if="ghost", :style="ghost.style")
+      GridComponent(:comp="ghost.comp", inert, :gridSize="gridSize",
+        :style="{scale: zoom}")
 </template>
 
 
 <style lang="stylus">
+// The pending component under the pointer, at the grid's zoom
+.grid-ghost
+  position fixed
+  z-index 200
+  pointer-events none
+  opacity 0.8
+
+  .grid-component
+    transform-origin top left
+
+    .component-wrapper
+      overflow hidden
+
+
 .modular-grid
   flex 1
   display flex

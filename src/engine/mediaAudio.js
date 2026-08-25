@@ -1,4 +1,5 @@
-import registry, {parse} from './MediaRegistry.js'
+import registry, {parse, format} from './MediaRegistry.js'
+import user     from './UserMedia.js'
 import WaveFile from '../algo/WaveFile.js'
 
 // Listening to a sample or a recording straight from the library.  Deliberately
@@ -50,6 +51,17 @@ export function load(uri) {
 
   return hit
 }
+
+
+export function forget(uri) {buffers.delete(uri)}
+
+
+// A written item is no longer the audio this decoded, and the cache is for the
+// life of the page -- so saving over a sample would go on playing what it used
+// to be, everywhere but the editor it was saved from.  The same hook the
+// previews use (see mediaPreview).
+user.onChange((kind, path) =>
+  kind ? forget(format('user', kind, path)) : buffers.clear())
 
 
 // Play from the start.  The context is resumed before anything is awaited, so

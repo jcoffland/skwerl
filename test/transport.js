@@ -145,6 +145,22 @@ console.log('\na loop region')
   check('...without being pulled back into it', beats.every(b => 16 <= b))
 }
 
+console.log('\nrendering a marked region')
+{
+  // What RenderWorker does for a region: its end is the song's, its start is a
+  // seek, and nothing wraps.  Beats 8..16 of what the project calls 32.
+  const t = transport({length: 16, timed: false, loop: false})
+  t.send('seek', 8)
+  const beats = t.run(4000)
+  const ran   = beats.length * BEATS_PER_BLOCK
+
+  check('starts where the region does', near(beats[0], 8, BEATS_PER_BLOCK * 2),
+    `beat ${beats[0].toFixed(4)}`)
+  check('...and stops where it ends', !t.proc.playing, `beat ${beats.at(-1)}`)
+  check('...so it is the region long, not the song',
+    near(ran, 8, BEATS_PER_BLOCK * 2), `${ran.toFixed(3)} beats`)
+}
+
 console.log('\nseeking')
 {
   const t = transport({length: 64, timed: false, loop: false})

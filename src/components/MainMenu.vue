@@ -76,7 +76,7 @@ export default {
     .menu-divider
 
     .menu-option(@click="$emit('action', 'render-song')",
-      :inert="$root.rendering")
+      :inert="$root.render.on")
       .fa.fa-forward
       label Render Song…
 

@@ -94,6 +94,40 @@ export const poly = () => ({
 })
 
 
+// A mono branch and a poly one meeting at a mixer, which is what a free-running
+// pattern next to a played part looks like.  The mono side is one voice wide,
+// so it reaches the mixer's voices by broadcast -- and the Audio Out summing
+// them multiplied it by the number of keys held on the other branch.  The
+// envelope sustains at zero, so past its decay only the mono side is left and
+// its level is what the run measures (see test/voices.js).
+export const mixed = () => ({
+  components: {
+    hz:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 220}}},
+    ph:   {type: 'PhaseGen', x: 2, y: 0},
+    ws:   {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'saw'}}},
+    midi: {type: 'MIDIIn', x: 0, y: 6},
+    ph2:  {type: 'PhaseGen', x: 2, y: 6},
+    ws2:  {type: 'Waveshaper', x: 4, y: 6, inputs: {mode: {value: 'saw'}}},
+    env:  {type: 'ADSREnvelope', x: 6, y: 6,
+      inputs: {attack: {value: 0.001}, decay: {value: 0.02},
+        sustain: {value: 0}, release: {value: 0.005}}},
+    mix:  {type: 'Mixer', x: 10, y: 0},
+    out:  {type: 'AudioOut', x: 14, y: 0},
+  },
+  connections: [
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'mix', 'audio1'),
+    con('midi', 'freq', 'ph2', 'freq'),
+    con('midi', 'gate', 'env', 'gate'),
+    con('ph2', 'phase', 'ws2', 'phase'),
+    con('ws2', 'signal', 'env', 'audio'),
+    con('env', 'audio', 'mix', 'audio2'),
+    con('mix', 'audio', 'out', 'audio'),
+  ],
+})
+
+
 // Wavetable unison, the engine's most expensive component: its cost is the
 // product of lanes x channels x samples.  Both of its read paths run here --
 // `wt` holds its index still and takes the morphed-cycle path, `wtm` has an
@@ -213,7 +247,9 @@ export const disabled = () => ({
 
 
 // Cross-type port conversions, which is where _acc earns its keep:
-// audio->audio, audio->signal, signal->audio and signal->scalar.
+// audio->audio, audio->signal, audio->scalar, signal->audio and scalar->scalar.
+// Math is here for its auto ports too -- it takes the audio and stays audio,
+// which is what the two conversions after it are (see test/math.js).
 //
 // Not covered, because it cannot happen: an enum input.  allocBuf returns
 // nothing for an enum and AudioComponent.connect refuses a port with no buffer,
@@ -236,9 +272,9 @@ export const ports = () => ({
     con('ph', 'phase', 'ws', 'phase'),
     con('k', 'value', 'ws', 'pw'),            // scalar -> scalar
     con('ws', 'signal', 'mix', 'audio0'),     // audio -> audio
-    con('nz', 'audio', 'math', 'x'),          // audio -> signal
-    con('math', 'signal', 'rat', 'signal'),   // signal -> signal
-    con('math', 'signal', 'rat', 'numer'),    // signal -> scalar
+    con('nz', 'audio', 'math', 'x'),          // audio -> audio
+    con('math', 'signal', 'rat', 'signal'),   // audio -> signal
+    con('math', 'signal', 'rat', 'numer'),    // audio -> scalar
     con('rat', 'signal', 'mix', 'audio1'),    // signal -> audio
     con('mix', 'audio', 'out', 'audio'),
   ],
@@ -508,13 +544,18 @@ export const bowed = () => ({
 })
 
 
-export const ALL = {basic, modulated, poly, unison, compound, disabled, ports,
-  faceEdit, bigGraph, comb, verb, fdn, strings, bowed}
+export const ALL = {basic, modulated, poly, mixed, unison, compound, disabled,
+  ports, faceEdit, bigGraph, comb, verb, fdn, strings, bowed}
 
 
 // What each graph gets driven with.  Notes exercise the voice lifecycle;
 // knob moves exercise cache invalidation in the port scaler.
 export const SCRIPTS = {
+  mixed: {
+    5:  e => {e.noteOn(60); e.noteOn(64)},
+    50: e => e.noteOn(67),
+    70: e => e.noteOff(60),
+  },
   poly: {
     2:  e => {e.noteOn(60); e.noteOn(64)},
     10: e => e.noteOn(67),

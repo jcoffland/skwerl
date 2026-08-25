@@ -15,6 +15,15 @@ const LIVE_RMS = 1 / 60
 // the source has none to give it.
 const portVal = cfg => cfg.value ?? cfg.default ?? 0
 
+// Does this component add what arrives at an audio input to something else?  A
+// mixer adds its inputs to each other, an Audio Out (`hold`) and a Voice Sum
+// (`collapse`) add the voices together.  That is what a mono source must not be
+// broadcast into -- see VoicePool.voiceMap.  Audio only: nothing sums
+// modulation, and a Math in `add` mode is a mixer as well but says so in a port
+// rather than in its config, so there is nothing static to read.
+const summed = (cfg, type) =>
+  type == 'audio' && !!(cfg.mix || cfg.hold || cfg.collapse)
+
 
 // What a connected signal does to a port.  `raw` is the wire itself: the value
 // in the port's own units, clamped to its range, with the control ignored --
@@ -309,11 +318,13 @@ export default class BufferEngine {
 
     const srcType = srcCfg && portType(srcCfg)
     const srcComp = con && this.components.get(con.srcID)
+    const dstType = portType(dstCfg)
 
     // Where each of this component's voices reads from in the source's.  Null
     // means the same set of voices -- they line up and go idle together, so an
     // audio input can simply BE the source's buffer.  See VoicePool.voiceMap.
-    const map = srcComp ? voiceMap(srcComp.pool, pool) : null
+    const map = srcComp
+      ? voiceMap(srcComp.pool, pool, summed(comp.config, dstType)) : null
 
     // Only needed alongside a map: two different sets do not go idle together,
     // so whether the SOURCE is running a voice has to be checked as well.
@@ -328,8 +339,6 @@ export default class BufferEngine {
     }
 
     // An enum is not a buffer: it is resolved into ins[port] as a plain value
-    const dstType = portType(dstCfg)
-
     if (dstType == 'enum') {
       const tmp = {connected: con != null}
 
@@ -581,10 +590,11 @@ export default class BufferEngine {
     for (const [port, src] of comp.sources) {
       const cfg     = comp.config.inputs[port]
       const srcComp = this.components.get(src.con.srcID)
-      if (!cfg || portType(cfg) == 'enum' || !srcComp) continue
+      const type    = cfg && portType(cfg)
+      if (!cfg || type == 'enum' || !srcComp) continue
 
       edges.push({port, srcId: src.con.srcID, carry: null,
-        map: voiceMap(srcComp.pool, pool),
+        map: voiceMap(srcComp.pool, pool, summed(comp.config, type)),
         rms: meas.has(port) ? new Float32Array(width) : null})
     }
 

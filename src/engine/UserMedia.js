@@ -41,6 +41,13 @@ const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
 // autosaved session out of the project listing.
 export const hidden = path => path.split('/').pop().startsWith('.')
 
+// A folder is part of a path, so one with anything in it needs nothing to
+// exist.  An empty one is this: a marker item the tree turns back into a
+// folder (see MediaRegistry.tree).  Being an item is also what carries a
+// folder through a workspace export.
+export const DIR   = '.dir'
+export const isDir = path => path.endsWith(`/${DIR}`)
+
 
 class UserMedia {
   constructor() {
@@ -127,7 +134,7 @@ class UserMedia {
 
   async scan(kind) {
     const files = (await this.all(kind))
-      .filter(i => i.done && !hidden(i.path))
+      .filter(i => i.done && (isDir(i.path) || !hidden(i.path)))
       .sort((a, b) => a.path.localeCompare(b.path))
 
     return {kind, files}
@@ -192,6 +199,57 @@ class UserMedia {
   }
 
 
+  // The same item under another path: the record, its chunks and its preview,
+  // re-keyed in one transaction so a move interrupted half way cannot leave a
+  // clip split between two names.  The chunks go one at a time -- a twelve
+  // hour recording is thousands of them and reading them all in to write them
+  // back out is the one thing chunked storage exists to avoid.
+  async move(kind, path, dest) {
+    const db = await this.open()
+    const tx = db.transaction([ITEM, DATA, PREV], 'readwrite')
+    const items = tx.objectStore(ITEM)
+    const data  = tx.objectStore(DATA)
+    const prevs = tx.objectStore(PREV)
+
+    const [item, taken] = await Promise.all(
+      [req(items.get([kind, path])), req(items.get([kind, dest]))])
+
+    if (!item)  throw new Error(`No such user media: ${kind}/${path}`)
+    if (taken)  throw new Error(`Already here: ${dest}`)
+
+    items.delete([kind, path])
+    items.put({...item, path: dest})
+
+    // The cursor's range is this path's chunks, and what is written is under
+    // another one, so a re-keyed chunk cannot come back around
+    await new Promise((resolve, reject) => {
+      const cur = data.openCursor(chunkRange(kind, path))
+
+      cur.onsuccess = () => {
+        if (!cur.result) return resolve()
+        data.put({...cur.result.value, path: dest})
+        cur.result.delete()
+        cur.result.continue()
+      }
+
+      cur.onerror = () => reject(cur.error)
+    })
+
+    const prev = await req(prevs.get([kind, path]))
+    if (prev) {
+      prevs.delete([kind, path])
+      prevs.put({...prev, path: dest})
+    }
+
+    await done(tx)
+    this.invalidate(kind)
+    this.changed(kind, path)
+    this.changed(kind, dest)
+
+    return dest
+  }
+
+
   // What was put comes back, unless it was written in pieces -- then it is the
   // Blob they add up to, which is what a recording is.  An item created but
   // not yet written to is empty, not missing: recovery has to be able to look
@@ -207,6 +265,16 @@ class UserMedia {
 
     return new Blob(rows.sort((a, b) => a.seq - b.seq).map(r => r.chunk),
       {type: item?.meta?.mime || 'application/octet-stream'})
+  }
+
+
+  // One chunk, by the number it was appended under.  What `load` does for an
+  // item small enough to want all of at once, for one that is not: a clip
+  // cached in pages is read a page at a time and never assembled (see
+  // PageStore).
+  async chunk(kind, path, seq) {
+    return (await req((await this.store(DATA)).get([kind, path, seq])))?.chunk
+      ?? null
   }
 
 
@@ -227,6 +295,28 @@ class UserMedia {
   async clear(kind) {
     for (const item of (await this.scan(kind)).files)
       await this.remove(kind, item.path)
+  }
+
+
+  // --- Folders -------------------------------------------------------------
+  // Idempotent: a folder that already holds the marker is one that exists, and
+  // rewriting it would tell every listener the library moved
+  async mkdir(kind, path) {
+    const marker = `${path}/${DIR}`
+    if (!await this.get(kind, marker))
+      await this.put(kind, marker, new Blob([]))
+
+    return path
+  }
+
+
+  // A folder is its contents: what is under it, its own marker, and the
+  // markers of any folder nested in it
+  async removeDir(kind, path) {
+    const prefix = `${path}/`
+
+    for (const item of await this.all(kind))
+      if (item.path.startsWith(prefix)) await this.remove(kind, item.path)
   }
 
 

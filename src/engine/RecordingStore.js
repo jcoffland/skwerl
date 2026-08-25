@@ -1,4 +1,4 @@
-import user from './UserMedia.js'
+import user, {isDir} from './UserMedia.js'
 
 // Automatic recordings are user media like anything else -- kind `recording` in
 // the shared store (UserMedia.js), which is where the chunked writes this needs
@@ -9,11 +9,19 @@ import user from './UserMedia.js'
 // identity is its name, only a finalized clip counts, and there is a limit on
 // how many are kept.  A recording is `done` only once it is finalized; anything
 // else is an orphan for recover() to close out on the next load.
+//
+// A take is written into `recent`, and that folder is the whole of what the
+// limit and the quota act on.  Moving a clip out of it -- into a folder of the
+// user's own -- is what keeping one means: nothing here can then reach it.
 
 const KIND = 'recording'
 
+export const FOLDER = 'recent'
 export const MAX_RECORDINGS = 10
 export const MIN_SECONDS    = 2      // shorter than this isn't worth keeping
+
+const PREFIX = `${FOLDER}/`
+const recent = path => path.startsWith(PREFIX) && !isDir(path)
 
 
 // The dialog wants one flat record, and `id` is the store's path
@@ -30,7 +38,7 @@ class RecordingStore {
   // repeat within the same second gets a suffix rather than overwriting the
   // take in progress.
   async path(name) {
-    name = name.replace(/\//g, '-').replace(/^\.+/, '')
+    name = PREFIX + name.replace(/\//g, '-').replace(/^\.+/, '')
 
     const taken = new Set((await user.all(KIND)).map(i => i.path))
     if (!taken.has(name)) return name
@@ -43,6 +51,11 @@ class RecordingStore {
   // meta: {name, project, mime, ext, slice}
   async create(meta) {
     const path = await this.path(meta.name)
+
+    // So the folder is there to move clips out of before there is anything in
+    // it to move, and stays once the last take has been pruned
+    await user.mkdir(KIND, FOLDER)
+
     return user.create(KIND, path,
       {...meta, date: Date.now(), sec: 0, chunks: 0})
   }
@@ -70,10 +83,12 @@ class RecordingStore {
   async get(id) {return record(await user.get(KIND, id))}
 
 
-  // Newest first, which is the order the dialog lists them in
+  // Newest first, which is the order the dialog lists them in.  Only what is
+  // in `recent`: a clip moved elsewhere is one the user asked to keep, and
+  // this is what prune() and the quota guard act on.
   async list() {
-    return (await user.all(KIND)).filter(i => i.done).map(record)
-      .sort((a, b) => b.date - a.date)
+    return (await user.all(KIND)).filter(i => i.done && recent(i.path))
+      .map(record).sort((a, b) => b.date - a.date)
   }
 
 

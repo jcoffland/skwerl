@@ -163,11 +163,10 @@ export default class Sampler {
           browse: 'sample',      // the folder icon's gallery
           save:   'sample',      // ...and what the save icon writes
           expand: true,          // click to open the enlarged view
-          markers: [
-            {input: 'start',    vertical: true, color: '#0f0'},
-            {input: 'end',      vertical: true, color: '#f00'},
-            {state: 'position', vertical: true, color: '#bbb'},
-          ],
+          edit:   true,          // ...which is the editor, not just the plot
+          range:   ['start', 'end'],   // ...and the region marking one out sets
+          record:  'rec',        // the input whose falling edge keeps a take
+          markers: [{state: 'position', vertical: true, color: '#bbb'}],
           l: 0.75, t: 0, r: 0.75, b: 0.5
         },
 
@@ -310,13 +309,21 @@ export default class Sampler {
   update(config, ctx) {
     if (this.dirty) {
       this.dirty = false
-      const step = Math.max(1, Math.floor(this.recLen / this.vizRes))
 
-      for (let ch = 0; ch < _CHS_; ch++)
-        for (let i = 0; i < this.vizRes; i++) {
-          const extreme = this.resamp.extreme(this.buf[ch], i * step, step)
-          this.viz[ch * this.vizRes + i] = extreme
-        }
+      // Fractional, and the bucket bounds taken from it: a floored step covers
+      // vizRes * step samples, and the plot draws what it is sent across its
+      // whole width -- so the waveform came out stretched against the markers,
+      // which address [0, recLen).  At 4800 samples that is 17% out.
+      const step = this.recLen / this.vizRes
+
+      for (let i = 0; i < this.vizRes; i++) {
+        const a = Math.floor(i * step)
+        const b = Math.max(a + 1, Math.floor((i + 1) * step))
+
+        for (let ch = 0; ch < _CHS_; ch++)
+          this.viz[ch * this.vizRes + i] =
+            this.resamp.extreme(this.buf[ch], a, b - a)
+      }
 
       ctx.update(config.state.waveform._index, this.vout)
     }

@@ -360,6 +360,7 @@ widening one can bring another within reach.
 | `voiceless` | pinned to one voice by class (Beat Seq) |
 | `shared` | pinned to one voice by instance, from the context menu |
 | `hold` | audio here leaves the engine, so its level says a voice is sounding |
+| `mix` | its audio inputs are added to each other, so a mono one is added once |
 
 `perVoice` is deliberately a **short list** -- `RandomWalk`, `Noise` and
 `VoiceSpread`.  It is not "has per-voice state"; it is "diverges in a way worth
@@ -379,8 +380,8 @@ opening it.
 
 ### How a voice is read across
 
-`voiceMap(src, dst)` gives, for each destination voice, the source voice it
-reads:
+`voiceMap(src, dst, summed)` gives, for each destination voice, the source voice
+it reads:
 
 | | | |
 |---|---|---|
@@ -388,12 +389,23 @@ reads:
 | src is an ancestor | `v / N` | a stack replicates each parent voice |
 | dst is an ancestor | `v * N` | a collapse reads the first of each group |
 | src is one voice wide | `0` | mono broadcasts to every voice |
+| ...into a summed port | `0` or `ABSENT` | voice 0 alone: the copies would be added back together |
 | otherwise | `v` or `ABSENT` | index for index, absent past src's width |
 
 `ABSENT` is what makes widths work: voice 3 of a 4-voice mixer holds only what
 actually has a voice 3, and gets the port's unconnected value otherwise.
 Broadcasting voice 0 there would put one note's audio underneath every other
 note's.
+
+`summed` is the audio input of a `mix`, `hold` or `collapse` component -- the
+places where contributions are ADDED, to each other or across the voices.  A
+mono source broadcast into one of those is summed once per active voice, so a
+free-running pattern got 6 dB louder while two keys were held on an unrelated
+part of the project, 9.5 dB at three.  Everything that PROCESSES per voice still
+broadcasts: a paraphonic VCA, a per-voice filter, a ring modulator's carrier.
+There the copies come out different, which is the reason to make them.  (`Math`
+in `add` mode is a mixer too, but says so in a port rather than in its config,
+so there is nothing static to read.)
 
 `null` is the only case that may **alias** -- the destination input simply IS
 the source's buffer, no copy.  Every other case must also check that the source

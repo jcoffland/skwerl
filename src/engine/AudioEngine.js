@@ -87,7 +87,12 @@ export default class AudioEngine {
 
     // Get MIDI access
     await this.midiHandler.init()
-    this.midiHandler.on('note', data => this.post('note', data))
+    // Dropped rather than posted while the engine is down: a note landing
+    // between here and `initialized` below, or after a halt tore the chain
+    // down, would otherwise throw out of onmidimessage with nothing to catch it
+    this.midiHandler.on('note', data => {
+      if (this.initialized) this.post('note', data)
+    })
 
     // Start message queue
     this.block = new Uint8Array(1 << 20)
@@ -162,6 +167,7 @@ export default class AudioEngine {
 
     cancelAnimationFrame(this.aid)
     this.releaseAudioInput()
+    this.midiHandler.close()
     this.node?.port.close()
     this.node?.disconnect()
     this.out?.disconnect()

@@ -1,3 +1,8 @@
+// One side of the operation, for one channel: an audio buffer holds a channel
+// pair, and anything narrower is read into every channel.
+const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf
+
+
 export default class MathComp {
   static get config() {
     return {
@@ -6,8 +11,11 @@ export default class MathComp {
       height: 1,
 
       inputs: {
-        x:  {bypass: 'signal'},
-        y:  {},
+        // Both operands carry whatever they are wired to, and the output is the
+        // wider of the two (see portType).  As a signal node this was a VCA
+        // that silently collapsed its audio to mono.
+        x:  {type: 'auto', bypass: 'signal'},
+        y:  {type: 'auto'},
         op: {
           type:    'enum',
           choices: [
@@ -25,7 +33,7 @@ export default class MathComp {
           default: '+',
         }
       },
-      outputs: {signal: {}},
+      outputs: {signal: {type: 'auto', from: ['x', 'y']}},
       ui: [{input: 'op', ui: 'select'}],
     }
   }
@@ -66,7 +74,7 @@ export default class MathComp {
     case 'cosh':  return Math.cosh(x)
 
     case 'atan':  return Math.atan(x)
-    case 'atan2': return Math.atan2(x)
+    case 'atan2': return Math.atan2(x, y)
     case 'acos':  return Math.acos(x)
     case 'asin':  return Math.asin(x)
 
@@ -81,13 +89,36 @@ export default class MathComp {
   // the previous one rather than passing what came out.  isFinite, not isNaN:
   // x/0 is Infinity, which reads as a number all the way downstream until an
   // accumulator turns it into a NaN and latches (see PhaseGen).
+  //
+  // The shape is read off the buffers, since the ports take it from whatever
+  // they were wired to (see AutoBuffer).  A stereo side against a mono one runs
+  // the same mono value against each channel, which is what makes this a VCA.
   process(inputs, outputs, ctx) {
+    const op  = inputs.op
+    const dst = outputs.signal
+    const chs = Array.isArray(dst[0]) ? _CHS_ : 1
+    const one = typeof dst[0] == 'number'   // both sides scalar
+
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      for (let s = 0; s < _BLOCK_; s++) {
-        const v = this.op(inputs.op, inputs.x[vo][s], inputs.y[vo][s])
-        if (isFinite(v)) outputs.signal[vo][s] = v
+      if (one) {
+        const v = this.op(op, inputs.x[vo], inputs.y[vo])
+        if (isFinite(v)) dst[vo] = v
+        continue
+      }
+
+      for (let ch = 0; ch < chs; ch++) {
+        const out = chan(dst[vo], ch)
+        const x   = chan(inputs.x[vo], ch)
+        const y   = chan(inputs.y[vo], ch)
+        const xk  = typeof x == 'number'   // a scalar side is one value
+        const yk  = typeof y == 'number'
+
+        for (let s = 0; s < _BLOCK_; s++) {
+          const v = this.op(op, xk ? x : x[s], yk ? y : y[s])
+          if (isFinite(v)) out[s] = v
+        }
       }
     }
   }

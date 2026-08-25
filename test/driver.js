@@ -35,14 +35,21 @@ export async function driver(name, values = {}, opts = {}) {
     ? Array.from({length: CHS}, () => new Float32Array(BLOCK))
     : new Float32Array(BLOCK))
 
-  for (const [port, spec] of Object.entries(cfg.inputs)) {
-    const val = values[port] ?? spec.default ?? 0
+  // A port with a range and no type of its own is a scalar, as getConfig makes
+  // it: one value per voice, not a buffer.  Delay's `smooth` is one, and handed
+  // a buffer it takes the whole array as its coefficient.
+  const portType = spec => spec.type ??
+    ((spec.min ?? spec.max ?? spec.default) == undefined ? 'signal' : 'scalar')
 
-    if (spec.type == 'scalar') inputs[port] = new Float32Array(voices).fill(val)
-    else if (spec.type == 'enum') inputs[port] = val
+  for (const [port, spec] of Object.entries(cfg.inputs)) {
+    const val  = values[port] ?? spec.default ?? 0
+    const type = portType(spec)
+
+    if (type == 'scalar') inputs[port] = new Float32Array(voices).fill(val)
+    else if (type == 'enum') inputs[port] = val
     else {
-      inputs[port] = alloc(spec.type)
-      if (spec.type != 'audio')
+      inputs[port] = alloc(type)
+      if (type != 'audio')
         for (const buf of inputs[port]) buf.fill(val)
     }
   }

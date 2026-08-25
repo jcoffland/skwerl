@@ -1,5 +1,5 @@
 import disk from './MediaLibrary.js'
-import user from './UserMedia.js'
+import user, {isDir} from './UserMedia.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
 // Sources are `disk` (shipped, read-only), `user` (this browser) and, later,
@@ -52,6 +52,9 @@ export const format = (source, kind, path) => `${source}:${kind}/${path}`
 
 export const baseName = path => path.split('/').pop()
 
+// A name in a folder, where the library's root is the empty folder
+export const joinPath = (dir, name) => dir ? `${dir}/${name}` : name
+
 // ...and without its extension: what the item was CALLED when it was saved.
 // That is the only name a media file carries -- the contents of a curve or a
 // pattern hold none -- so it is what anything naming itself after one uses.
@@ -73,7 +76,9 @@ export function parseQuery(query) {
 }
 
 
-// Group a flat listing into {name, path, dirs, files} for a folder view
+// Group a flat listing into {name, path, dirs, files} for a folder view.  A
+// folder marker makes the folder it names and nothing else, which is how an
+// empty one is reached at all (see UserMedia.mkdir).
 export function tree(files) {
   const root = {name: '', path: '', dirs: [], files: []}
 
@@ -90,7 +95,7 @@ export function tree(files) {
       node = next
     }
 
-    node.files.push({...file, name})
+    if (!file.dir) node.files.push({...file, name})
   }
 
   return root
@@ -131,6 +136,9 @@ class MediaRegistry {
   // Every item a filter allows, flat.  A source that cannot be reached is
   // reported as empty rather than failing the whole listing: no media server
   // in a bare checkout must not empty the user's own library.
+  //
+  // `dirs` asks for folder markers along with the files -- what a tree wants
+  // and a listing of media does not.
   async list(filter = {}) {
     const jobs = [...this.slots(filter)].map(async ({source, kind}) => {
       let files = []
@@ -141,11 +149,12 @@ class MediaRegistry {
         return []
       }
 
-      return files.map(f => ({...f, source, kind,
+      return files.map(f => ({...f, source, kind, dir: isDir(f.path),
         name: baseName(f.path), uri: format(source, kind, f.path)}))
     })
 
     const items = (await Promise.all(jobs)).flat()
+      .filter(i => filter.dirs || !i.dir)
     const want  = filter.text?.toLowerCase()
 
     return want
@@ -210,6 +219,25 @@ class MediaRegistry {
     if (source != 'user') throw new Error('Built-in media is read-only')
     return user.remove(kind, path)
   }
+
+
+  // Somewhere else in the same kind.  What an item IS does not change with the
+  // folder it sits in, and a project references it by uri -- so a move breaks
+  // that reference exactly as a rename would.
+  async move(uri, dest) {
+    const {source, kind, path} = parse(uri)
+    if (source != 'user') throw new Error('Built-in media is read-only')
+    if (dest == path) return uri
+
+    await user.move(kind, path, dest)
+
+    return format(source, kind, dest)
+  }
+
+
+  // Folders exist in the user's library only: disk is what shipped
+  mkdir(kind, path)     {return user.mkdir(kind, path)}
+  removeDir(kind, path) {return user.removeDir(kind, path)}
 
 
   // Anything that adds or drops an item says so here, so a view of the library

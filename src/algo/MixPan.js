@@ -40,6 +40,7 @@ export default n => {
     static get config() {
       const config = {
         cat:     'mix',
+        mix:     true,      // a mono input is added once (VoicePool.voiceMap)
         width:   2,
         height:  INPUTS,
         inputs:  {},

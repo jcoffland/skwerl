@@ -96,9 +96,15 @@ export default class PhaseVocoderDR {
 
     // Centered tgrad at frame n-1. Backward difference uses prev-frame
     // analysis hop (hopAPrev), forward uses current (hopA). Each principalArg
-    // is normalized by its analysis hop (giving per-sample phase deriv); the
-    // difference yields the gradient of phase deviation across time, scaled by
-    // hopS.
+    // is normalized by its analysis hop, giving the per-sample deviation from
+    // the bin centre; the centered estimate is the MEAN of the two, which is
+    // then scaled by hopS and put back on the bin's own advance.
+    //
+    // Subtracting them instead cancels: a steady tone deviates by the same
+    // amount forwards and backwards, so tgrad came out as `stationary * i`
+    // alone and every partial was dragged onto its nearest bin centre.  At
+    // 2048/48k that is 23.4Hz apart, and 440Hz came back as 445.3 -- a fifth
+    // of a semitone sharp, whatever the stretch ratio (see test/wavedoc.js).
     const expectPrev = 2 * Math.PI * hopAPrev / size
     const expectNext = 2 * Math.PI * hopA     / size
     const stationary = 2 * Math.PI * hopS     / size
@@ -108,7 +114,7 @@ export default class PhaseVocoderDR {
     for (let i = 0; i < bins; i++) {
       const dF = principalArg(phaseN2[i] - phaseN1[i] - expectNext * i)
       const dB = principalArg(phaseN1[i] - phaseN0[i] - expectPrev * i)
-      tgradN1[i] = hopS * (dF * invNext - dB * invPrev) + stationary * i
+      tgradN1[i] = hopS * (dF * invNext + dB * invPrev) + stationary * i
     }
 
     // Interior bins use avg of forward and backward principalArgs

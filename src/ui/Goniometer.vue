@@ -13,7 +13,6 @@ export default {
 
 
   mounted() {
-    this.canvas = new Canvas(this.$refs.canvas, true)
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
     this.draw()
   },
@@ -71,13 +70,30 @@ export default {
     },
 
 
-    draw() {
-      const canvas = this.canvas
-      const ctx    = canvas.ctx
-      const w      = canvas.w
-      const h      = canvas.h
+    // The bitmap is kept between frames: the fade trail IS the frames before
+    // this one, and a Canvas clears as it is built.  So it is rebuilt only when
+    // the box has actually changed size -- which loses the trail, there being
+    // nowhere to have kept it -- and not once per frame.
+    //
+    // Which also means it cannot be built once at mount: an element mounted
+    // into a box with no size yet would hold a canvas of no size for good, and
+    // draw nothing into it ever after.
+    surface() {
+      const el = this.$refs.canvas
+      if (!el?.clientWidth || !el.clientHeight) return null
 
-      if (this.audio) this.drawXYTrace(ctx, w, h)
+      if (this.canvas?.w != el.clientWidth || this.canvas?.h != el.clientHeight)
+        this.canvas = new Canvas(el, true)
+
+      return this.canvas
+    },
+
+
+    draw() {
+      const canvas = this.surface()
+      if (!canvas || !this.audio) return
+
+      this.drawXYTrace(canvas.ctx, canvas.w, canvas.h)
     }
   }
 }

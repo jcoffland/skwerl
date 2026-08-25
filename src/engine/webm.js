@@ -101,6 +101,92 @@ const opusHead = (rate, channels) => [...str('OpusHead'), 1, channels,
   0, 0, 0]
 
 
+// A webm written as the packets arrive.
+//
+// The easiest of the three to stream, and for a reason worth knowing: a
+// Matroska Segment may declare an unknown length -- all ones -- and a Cluster
+// carries the timecode its blocks are relative to, so nothing at the front has
+// to know anything about what follows.  That is how a live stream is written,
+// and it means no index to keep and nothing to seek back and patch.
+//
+// The Duration goes out as zero for the same reason.  A player works the
+// length out from the clusters; what it costs is a seek bar that only settles
+// once the file has been read.
+export function webmStream(sink, rate, channels, head = null) {
+  head ??= opusHead(rate, channels)
+
+  let open = null       // the cluster being filled
+  let at   = 0          // samples written
+
+  const flush = async () => {
+    if (!open) return
+
+    await sink.write(new Uint8Array(
+      el(ID.cluster, el(ID.timecode, uint(open.ms)), open.blocks)))
+
+    open = null
+  }
+
+  return {
+    async start() {
+      await sink.write(new Uint8Array([
+        ...el(ID.ebml,
+          el(ID.version, uint(1)),
+          el(ID.readVersion, uint(1)),
+          el(ID.maxID, uint(4)),
+          el(ID.maxSize, uint(8)),
+          el(ID.docType, str('webm')),
+          el(ID.docVersion, uint(4)),
+          el(ID.docRead, uint(2))),
+
+        // The Segment, with a length of all ones: unknown, so everything after
+        // this belongs to it, to the end of the file
+        ...ID.segment, 0xff,
+      ]))
+
+      await sink.write(new Uint8Array([
+        ...el(ID.info,
+          el(ID.scale, uint(SCALE)),
+          el(ID.muxApp, str('skwerl')),
+          el(ID.writeApp, str('skwerl')),
+          el(ID.duration, f64(0))),
+
+        ...el(ID.tracks,
+          el(ID.entry,
+            el(ID.number, uint(1)),
+            el(ID.uid, uint(1)),
+            el(ID.type, uint(2)),
+            el(ID.codec, str('A_OPUS')),
+            el(ID.private, [...head]),
+            el(ID.delay,
+              uint(Math.round((head[10] | head[11] << 8) * 1e9 / rate))),
+            el(ID.preRoll, uint(PRE_ROLL)),
+            el(ID.audio,
+              el(ID.rate, f64(rate)),
+              el(ID.channels, uint(channels))))),
+      ]))
+    },
+
+
+    async packet(p) {
+      const ms = Math.round(at * 1000 / rate)
+
+      if (!open || CLUSTER <= ms - open.ms) {
+        await flush()
+        open = {ms, blocks: []}
+      }
+
+      open.blocks.push(el(ID.block, [0x81], i16(ms - open.ms), [0x80],
+        [...p.data]))
+      at += p.duration
+    },
+
+
+    finish: flush,
+  }
+}
+
+
 // packets: [{data: Uint8Array, duration: samples}], head: OpusHead bytes
 export function muxWebM(packets, head, rate, channels) {
   head ??= opusHead(rate, channels)

@@ -16,7 +16,7 @@ import {elConfig, elData, elPort, elCompID}
 
 const w = p => join(WORK, p)
 const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
-  tintOf} = await import(w('engine/Compound.js'))
+  tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
@@ -323,6 +323,68 @@ check('  the back-pointer does not',     !echoFace._owner)
 const around = await load({type: 'compound', ref: {lib: 'gone', name: 'Nope'}})
 eq('a dangling link loads as an empty compound',
   Object.keys(around.graph.graph.components).length, 1)
+
+
+// ---- 14. a view bound to nothing ------------------------------------------
+// Some class views name no port at all: they draw the component's whole data
+// bag (see elData).  Dragged onto a face there is no port to name the element
+// after, and a name it must have -- one that came out `undefined` left an
+// element the UI could not address and a source that read "cm.undefined".
+{
+  const CG_EL = {ui: 'chordgrid', l: 0, t: 0, r: 0, b: 0}   // ChordMaker's own
+
+  const c = {
+    type: 'compound', name: 'Chords', width: 4, height: 2,
+    inputs: {}, outputs: {}, state: {}, ui: [],
+    data: {graph: {components: {cm: {type: 'ChordMaker', x: 0, y: 0}},
+      connections: []}},
+  }
+
+  // What UIView hands over: elPort of that element is undefined
+  Patch.apply(c, faceElement(c,
+    {id: 'cm', port: undefined, kind: 'control', ui: CG_EL, w: 200, h: 120},
+    {x: 0, y: 0}).patch)
+
+  const el = c.ui[0]
+  eq('an unbound view is named after its component', el.state, 'cm')
+  eq('  and declared on the face',      typeof c.state.cm, 'object')
+  check('  its ref names the component alone', !elRefs(el)[0].port)
+  eq('  which is how it reads',        refKey(elRefs(el)[0]), 'cm')
+
+  const ce = (await load(c)).graph.graph.components.wtc
+  check('the hoist publishes the leaf bag',
+    ce.state.cm.data === ce.data.graph.components.cm.data)
+  eq('  under the leaf kind',          ce.state.cm.type, 'ChordMaker')
+
+  // A save keeps the name alone; the load has to leave it there.  The rule that
+  // dropped it took every portless ref for the old undefined-named ones.
+  const round = faceStrip(ce)
+  normalizeCompound(round)
+  eq('a round trip keeps the name',    round.ui[0].state, 'cm')
+  eq('  and does not rename it',       Object.keys(round.state).join(), 'cm')
+
+  // A leftover `undefined` entry is still swept up
+  const dirty = faceStrip(ce)
+  dirty.state.undefined = {}
+  normalizeCompound(dirty)
+  eq('an undefined entry is dropped',  Object.keys(dirty.state).join(), 'cm')
+
+  // An inner component's input and its output routinely share a name, so what
+  // is "already on the face" is only the same endpoint in the same direction
+  // (see FaceEditor.faceSources)
+  for (const [port, out] of [['freq', false], ['freq', true]])
+    Patch.apply(c, faceElement(c, {id: 'cm', port, kind: 'port', out,
+      type: 'signal'}, {x: 0, y: 0}).patch)
+
+  const key = u => `${elDir(u)}:${refKey(elRefs(u)[0])}`
+  eq('an inner input and output are distinct sources',
+    new Set(c.ui.slice(1).map(key)).size, 2)
+  eq('  named apart on the face',      `${c.ui[1].input},${c.ui[2].output}`,
+    'freq,freq')
+  eq('srcDir reads a source the same way',
+    [srcDir({input: 'freq'}, false), srcDir({output: 'freq'}, true),
+      srcDir(CG_EL)].join(), 'input,output,state')
+}
 
 
 // ---- decorations: elements that bind nothing ------------------------------

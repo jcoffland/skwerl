@@ -178,6 +178,18 @@ export default {
         padding 0
         background none
 
+    table
+      margin 0.35em 0
+      border-collapse collapse
+
+      th, td
+        padding 1px 5px
+        border 1px solid #444
+
+      th
+        background #2a2a2a
+        color #eee
+
     blockquote
       margin 0.35em 0
       padding-left 6px

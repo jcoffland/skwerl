@@ -2,6 +2,7 @@
 import GridPort         from './GridPort.vue'
 import PopupMenu        from './PopupMenu.vue'
 import UIView           from './UIView.vue'
+import PanelFace        from './PanelFace.vue'
 import KnobCtrl         from '../ui/KnobCtrl.vue'
 import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
@@ -25,7 +26,7 @@ export default {
 
   components: {
     GridPort,
-    PopupMenu, UIView,
+    PopupMenu, UIView, PanelFace,
     KnobCtrl, ButtonCtrl,  SelectCtrl,
     SignalPlot, SpectrumAnalyzer, WaveformPlot
   },
@@ -51,6 +52,12 @@ export default {
       const ref = this.comp._missing && this.comp.ref
       return ref ? `${ref.lib} / ${ref.name}` : null
     },
+
+
+    // The class says its face is worth a panel of its own -- a spectrum, a
+    // Lissajous, a mixer.  Not for the copies drawn inside the panels: one of
+    // those claiming the panel it is drawn in would teleport itself away.
+    panelFace() {return !!this.comp.expand && this.positioned},
 
 
     menu() {
@@ -250,6 +257,11 @@ export default {
   PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
     @select="onMenu")
 
+  //- Its face in the bottom panel, for a component a grid cell is too small
+  //- for.  Only from the grid: the copies drawn in the panels are already as
+  //- big as they get.
+  PanelFace(v-if="panelFace", :id="id", :comp="comp", :wired="wired")
+
   .component-wrapper(:inert="comp.disabled")
     .component-header
       AudioWaveformIcon.component-modulation(
@@ -324,6 +336,7 @@ export default {
         white-space nowrap
         overflow hidden
         text-overflow ellipsis
+
 
     .component-body
       flex 1

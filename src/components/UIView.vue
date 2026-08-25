@@ -15,6 +15,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import ScopePlot        from '../ui/ScopePlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
+import ScopeView        from '../ui/ScopeView.vue'
 import CompressorView   from '../ui/CompressorView.vue'
 import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
@@ -53,7 +54,8 @@ export default {
   components: {
     Port, Icon, Label, TextCtrl, Panel,
     KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
-    SignalPlot, ScopePlot, SpectrumAnalyzer, WaveformPlot, CompressorView,
+    SignalPlot, ScopePlot, ScopeView, SpectrumAnalyzer, WaveformPlot,
+    CompressorView,
     ValueDisplay,
     Goniometer, Envelope, PianoRoll, NoteMask, ChordGrid, BeatSeq, VoiceSpread,
     Curve, Harmonics, FilterView,
@@ -80,6 +82,7 @@ export default {
         port:       'Port',
         sigplot:    'SignalPlot',
         scope:      'ScopePlot',
+        scopeview:  'ScopeView',
         fft:        'SpectrumAnalyzer',
         waveform:   'WaveformPlot',
         compressor: 'CompressorView',
@@ -181,6 +184,16 @@ export default {
         ? [{id: this.id, port: this.port}] : []
     },
     hoverKey() {return this.hoverKeys[0]},
+
+
+    // What this element shows, as a key.  A face element can be re-pointed at
+    // another endpoint, and every view subscribes to its leaf on mount (see
+    // SignalPlot) -- so one that moved would go on drawing the old one.  Remade
+    // when the subject moves, which is the one thing that has to resubscribe.
+    subject() {
+      const r = this.hoverKey
+      return `${r?.id}.${r?.port}:${this.config?._index}`
+    },
     hovered() {
       const k = this.hoverState?.key
       return !!k && (this.onFace || !!this.compoundPath) &&
@@ -331,8 +344,8 @@ export default {
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")
-  component(:is="uiComp", ref="ctrl", :compID="compID", :comp="comp",
-    :port="port", :config="config", :ui="ui", :title="title",
+  component(:is="uiComp", ref="ctrl", :key="subject", :compID="compID",
+    :comp="comp", :port="port", :config="config", :ui="ui", :title="title",
     :class="{highlight}")
   //- A transparent overlay reliably blocks the (leaky) control -- CSS
   //- pointer-events:none doesn't stop control internals.  It carries no logic:

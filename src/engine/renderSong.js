@@ -1,21 +1,25 @@
-// Renders the project to a WAV in the recordings, faster than real time.
+// Renders the project to a clip in the recordings, faster than real time.
 //
 // The audio comes from RenderWorker, which drives the shipping engine with no
-// audio clock; what lives here is everything that needs the main thread: the
-// media a project only references, the store row, and the WAV itself.
+// audio clock and encodes what it produces; what lives here is everything that
+// needs the main thread: the media a project only references, the store row and
+// the writing.
 //
-// The clip is written as it arrives, the way an automatic recording is: a
-// render is the same kind of thing and lands in the same list.  How long it
-// will be is not known ahead of it, though -- a song's end is a number of bars,
+// A render lands in the same list as an automatic recording, being the same
+// kind of thing.  A WAV is written as it arrives, the way a recording is; how
+// long it will be is not known ahead of it -- a song's end is a number of bars,
 // and what the tempo does through them is the graph's business -- so the header
 // goes out with an estimate and is rewritten with the truth at the end.  Chunk
-// 0 is keyed like any other, so writing it again replaces it (UserMedia).
+// 0 is keyed like any other, so writing it again replaces it (UserMedia).  A
+// compressed format cannot be muxed before its last packet, so that one arrives
+// whole and is written once.
 
 import RenderWorkerURL from './RenderWorker.js?worker&url'
 import recordings      from './RecordingStore.js'
 import resolveMedia    from './MediaResolve.js'
 import {expandRefs}    from './Libraries.js'
 import {stamp}         from './AutoRecorder.js'
+import {findFormat}    from './encode.js'
 import {wavHeader}     from './wav.js'
 
 const CHANNELS = 2
@@ -50,7 +54,7 @@ function prepare(project) {
 }
 
 
-// Roughly how many frames the song comes to.  Exact for a length in seconds;
+// Roughly how many frames a span comes to.  Exact for one in seconds;
 // for one in beats it is the tempo the song starts at, and what the tempo does
 // once the graph owns it cannot be known from here -- which is the whole reason
 // a song's end can be set in bars.  Used for the header a crashed render leaves
@@ -75,14 +79,17 @@ async function collectMedia(graph, rate) {
 }
 
 
-// `project` is what App.getProject() returns.  `length` is the song's end, in
-// beats or in seconds when `timed`, exactly as the transport takes it.
-// Resolves to the finished recording's id.
+// `project` is what App.getProject() returns.  `start` and `end` bound what is
+// rendered -- the whole song, or a marked region -- in beats or in seconds when
+// `timed`, exactly as the transport takes them.  `fmt` is a format id (see
+// encode.js).  Resolves to the finished recording's id.
 export default async function renderSong(project, opts = {}) {
-  const {length, timed = false, barBeats = 4, rate = 48000, nVoices = 4,
-    onProgress = () => {}, stopped = () => false} = opts
-  const bpm = project.bpm
-  const est = estimateFrames(length, timed, bpm, rate)
+  const {start = 0, end, timed = false, barBeats = 4, rate = 48000,
+    nVoices = 4, fmt = 'wav', onProgress = () => {},
+    stopped = () => false} = opts
+  const format = findFormat(fmt)
+  const bpm    = project.bpm
+  const est    = estimateFrames(end - start, timed, bpm, rate)
 
   const graph = prepare(project)
   const media = await collectMedia(graph, rate)
@@ -90,18 +97,19 @@ export default async function renderSong(project, opts = {}) {
   const id = await recordings.create({
     name:    `${project.project} render ${stamp()}`,
     project: project.project,
-    mime:    'audio/wav',
-    ext:     'wav',
+    mime:    format.mime,
+    ext:     format.ext,
   })
 
-  // Chunk 0 is the header; the PCM follows it.  Its size is the estimate until
-  // the render says otherwise, so a clip a crash leaves behind still plays.
+  // Chunk 0 is the WAV header; the PCM follows it.  Its size is the estimate
+  // until the render says otherwise, so a clip a crash leaves behind still
+  // plays.
   const header = frames =>
     recordings.append(id, 0, new Blob([wavHeader(frames * CHANNELS * 2,
       CHANNELS, rate)]))
 
   let seq  = 1
-  let size = wavHeader(0).byteLength
+  let size = format.codec ? 0 : wavHeader(0).byteLength
   const write = async pcm => {
     await recordings.append(id, seq++, new Blob([pcm]))
     size += pcm.byteLength
@@ -129,9 +137,9 @@ export default async function renderSong(project, opts = {}) {
         queue = queue.then(() => write(data.pcm)).catch(reject)
         break
       case 'progress':
-        // Where a cancel lands, which is the only place it can: the worker's
-        // render loop never yields, so it hears nothing and only terminate()
-        // ends it -- left running it renders the song out and keeps the clip.
+        // Where a cancel lands, which is the only place it can: nothing in the
+        // worker's render loop is listening, so only terminate() ends it --
+        // left running it renders the song out and keeps the clip.
         if (stopped()) {
           worker.terminate()
           return reject(new DOMException('Render cancelled', 'AbortError'))
@@ -143,6 +151,14 @@ export default async function renderSong(project, opts = {}) {
         frames = data.frames
         queue.then(resolve, reject)
         break
+      // A compressed render, muxed whole: it is the whole clip, so it goes in
+      // as chunk 0 with nothing before or after it
+      case 'file':
+        frames = data.frames
+        size   = data.blob.size
+        queue  = queue.then(() => recordings.append(id, 0, data.blob))
+        queue.then(resolve, reject)
+        break
       case 'failed':
         reject(new Error(data.error))
         break
@@ -151,14 +167,14 @@ export default async function renderSong(project, opts = {}) {
   })
 
   try {
-    await header(est)
+    if (!format.codec) await header(est)
 
-    worker.postMessage({graph, media, bpm, rate, nVoices, length, timed,
-      barBeats, maxFrames: MAX_SECONDS * rate})
+    worker.postMessage({graph, media, bpm, rate, nVoices, start, end, timed,
+      barBeats, fmt, maxFrames: MAX_SECONDS * rate})
     await done
 
     // What it turned out to be, now that the song has run
-    await header(frames)
+    if (!format.codec) await header(frames)
     await recordings.finish(id, frames / rate, size)
     await recordings.prune()
     onProgress(1)

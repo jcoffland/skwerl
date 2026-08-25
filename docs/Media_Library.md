@@ -135,6 +135,31 @@ load exactly as it does now.
 Session state that is not media — settings, panel sizes, the open breadcrumb —
 stays in localStorage.
 
+### Folders
+
+A folder is part of a path, so one with anything in it needs nothing to exist.
+An empty one is a marker item, `<folder>/.dir`: dotted, so it is hidden like
+the autosaved session, and turned back into a folder by `tree()`.  Being an
+item is also what carries a folder through a workspace export.
+
+Moving an item is `UserMedia.move`, which re-keys the record, its chunks and
+its preview in one transaction — a chunk at a time, since a twelve hour
+recording is thousands of them.  The uri changes, so a project referencing what
+moved no longer finds it; that is why what a move asks for is a folder rather
+than a name.
+
+New Folder, Move… and Delete Folder are on the tree's context menu; the gallery
+takes a `folders` flag that makes it a folder picker (the user's own library
+only) and is what Move… opens.
+
+### Recordings and `recent`
+
+Automatic recordings are written into `recent`, and that folder is the whole of
+what the ten-clip limit and the quota guard can see (`RecordingStore`).  Moving
+a clip anywhere else is what keeping it means: nothing in the recorder can
+reach it again.  The folder is created with the first take and outlives the
+last one.
+
 ### The autosaved project
 
 `storeProject()` currently writes synchronously to localStorage on every graph

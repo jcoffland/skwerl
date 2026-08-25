@@ -70,10 +70,12 @@ export function kindRows(items, source, opts) {
     // is the answer, and the branch a file is dropped on to force its kind
     if (!files.length && filter.kind != kind) continue
 
+    // Counted in files: a folder marker is how an empty folder exists, not
+    // something in the library (see UserMedia.mkdir)
     const key = `${source}/${kind}`
     out.push({key, depth, type: 'kind', kind, source,
       label: KINDS[kind].label, icon: KINDS[kind].icon,
-      count: files.length, files})
+      count: files.filter(f => !f.dir).length, files})
 
     if (!isOpen(key)) continue
 

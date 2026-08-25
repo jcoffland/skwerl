@@ -1,6 +1,6 @@
-import {muxMP4, makeASC} from './mp4.js'
-import {muxWebM}        from './webm.js'
-import {encodeWAV}      from './wav.js'
+import {muxMP4, makeASC, mp4Stream} from './mp4.js'
+import {muxWebM, webmStream}         from './webm.js'
+import {encodeWAV, wavStream}        from './wav.js'
 
 // Export a range of decoded audio.  Compressed formats go through WebCodecs,
 // which encodes far faster than real time -- MediaRecorder cannot, it only
@@ -12,6 +12,7 @@ import {encodeWAV}      from './wav.js'
 
 const FRAME = 1024        // samples per AudioData handed to the encoder
 const YIELD = 64          // frames between breaths, to bound the encode queue
+const QUEUE = 32          // ...and how deep the queue may be after one
 
 // `codec` is what WebCodecs is asked for, `mux` what wraps its packets
 const FORMATS = [
@@ -30,6 +31,13 @@ const FORMATS = [
 
   {id: 'wav', label: 'WAV', ext: 'wav', mime: 'audio/wav'},
 ]
+
+
+export const findFormat = id => {
+  const fmt = FORMATS.find(f => f.id == id)
+  if (!fmt) throw new Error(`Unknown export format: ${id}`)
+  return fmt
+}
 
 
 export async function formats(rate = 48000, channels = 2) {
@@ -56,13 +64,16 @@ export async function formats(rate = 48000, channels = 2) {
 }
 
 
-// Raw packets plus whatever the encoder says a decoder would need to know
-async function encodePackets(fmt, chans, rate, start, end, onProgress,
-    stopped) {
-  const chs     = chans.length
+// A codec fed as the audio arrives, for a caller that does not have all of it:
+// a render hands over what it has just produced (see RenderWorker).  Nothing
+// can be muxed before the last packet -- an MP4's sample table describes every
+// one of them -- so what is held is the packets, which is the compressed size
+// and not the song.
+export function encoder(fmt, rate, chs) {
   const packets = []
   let desc      = null
   let failed    = null
+  let at        = 0     // frames handed over, which is where the next one is
 
   const enc = new AudioEncoder({
     output: (chunk, meta) => {
@@ -82,50 +93,162 @@ async function encodePackets(fmt, chans, rate, start, end, onProgress,
   enc.configure({codec: fmt.codec, sampleRate: rate, numberOfChannels: chs,
     bitrate: fmt.bitrate})
 
-  for (let s = start, i = 0; s < end; s += FRAME, i++) {
-    const n   = Math.min(FRAME, end - s)
-    const buf = new Float32Array(n * chs)
+  const close = () => {if (enc.state != 'closed') enc.close()}
 
-    for (let ch = 0; ch < chs; ch++)
-      buf.set(chans[ch].subarray(s, s + n), ch * n)
+  return {
+    // planar floats, `start`..`end` of each channel
+    push(chans, start, end) {
+      for (let s = start; s < end; s += FRAME) {
+        const n   = Math.min(FRAME, end - s)
+        const buf = new Float32Array(n * chs)
 
-    const frame = new AudioData({format: 'f32-planar', sampleRate: rate,
-      numberOfFrames: n, numberOfChannels: chs, data: buf,
-      timestamp: Math.round((s - start) * 1e6 / rate)})
+        for (let ch = 0; ch < chs; ch++)
+          buf.set(chans[ch].subarray(s, s + n), ch * n)
 
-    enc.encode(frame)
-    frame.close()
+        const frame = new AudioData({format: 'f32-planar', sampleRate: rate,
+          numberOfFrames: n, numberOfChannels: chs, data: buf,
+          timestamp: Math.round(at * 1e6 / rate)})
 
-    // The only place long enough to matter, so also where a cancel lands
-    if (!(i % YIELD)) {
-      await new Promise(resolve => setTimeout(resolve))
-      onProgress?.((s - start) / (end - start))
-
-      if (stopped?.()) {
-        enc.close()
-        throw new DOMException('Export cancelled', 'AbortError')
+        enc.encode(frame)
+        frame.close()
+        at += n
       }
-    }
+
+      if (failed) {
+        close()
+        throw failed
+      }
+    },
+
+
+    // Encoding happens off this thread, so a pusher that never waits holds the
+    // whole song as float in the queue.  One breath, then as many as the queue
+    // needs to come back down -- also the only place a cancel can land.
+    async drain() {
+      do {await new Promise(resolve => setTimeout(resolve))}
+      while (QUEUE < enc.encodeQueueSize)
+    },
+
+
+    // Whatever has been encoded, handed over and dropped.  A streaming export
+    // must not let these pile up: they are the compressed file, and for twelve
+    // hours that is most of a gigabyte.
+    async drainTo(fn) {
+      while (packets.length) await fn(packets.shift(), desc)
+    },
+
+
+    // The encoder emptied and shut, with nothing muxed: what a caller that is
+    // writing the container itself needs (see encodeStream)
+    async end() {
+      await enc.flush()
+      close()
+      if (failed) throw failed
+    },
+
+
+    async finish() {
+      await this.end()
+
+      return fmt.mux(packets, desc, rate, chs)
+    },
+
+    get desc() {return desc},
+
+    close,
   }
+}
 
-  await enc.flush()
-  enc.close()
 
-  if (failed) throw failed
+// A muxer that writes as it goes, for the format asked for.  Every one of
+// these takes the packets one at a time and hands them to a sink; what differs
+// is only how much each container has to be told before the audio (see
+// wav.js, mp4.js, webm.js).
+function streamer(fmt, sink, rate, channels, frames) {
+  if (!fmt.codec) return wavStream(sink, rate, channels, frames)
+  if (fmt.mux == muxWebM) return webmStream(sink, rate, channels)
 
-  return {packets, desc}
+  return mp4Stream(sink, rate, channels, fmt.codec == 'opus' ? 'opus' : 'aac')
+}
+
+
+// An export that never holds what it is exporting.
+//
+// `blocks` is an async iterator of {chans, from, len} -- decoded a piece at a
+// time from the original file for a paged clip, or handed straight out of
+// memory for one that is held (see waveStream).  What comes back off the
+// encoder goes to the sink and is gone.
+//
+// This is what removes the limit on how much can be exported at once: the
+// twelve hours never exists, in either direction.
+export async function encodeStream(id, blocks, rate, channels, sink,
+    {frames = 0, onProgress = null, stopped = null} = {}) {
+  const fmt  = findFormat(id)
+  const out  = streamer(fmt, sink, rate, channels, frames)
+  const wav  = !fmt.codec
+  let done   = 0
+
+  await sink.open()
+
+  try {
+    await out.start()
+
+    // The compressed formats go through WebCodecs; a wav is the samples
+    const enc = wav ? null : encoder(fmt, rate, channels)
+
+    for await (const b of blocks) {
+      if (wav) await out.write(b.chans, b.from, b.len)
+      else {
+        enc.push(b.chans, b.from, b.from + b.len)
+        await enc.drain()
+        await enc.drainTo(p => out.packet(p, enc.desc))
+      }
+
+      done += b.len
+      onProgress?.(frames ? Math.min(1, done / frames) : 0)
+
+      if (stopped?.()) throw new DOMException('Export cancelled', 'AbortError')
+    }
+
+    if (enc) {
+      await enc.end()
+      await enc.drainTo(p => out.packet(p, enc.desc))
+    }
+
+    await out.finish()
+    await sink.close()
+
+    return sink
+
+  } catch (e) {
+    await sink.abort()
+    throw e
+  }
 }
 
 
 // chans: planar Float32Arrays.  start/end are sample offsets.
 export async function encodeRange(id, chans, rate, start, end,
     {onProgress = null, stopped = null} = {}) {
-  const fmt = FORMATS.find(f => f.id == id)
-  if (!fmt) throw new Error(`Unknown export format: ${id}`)
+  const fmt = findFormat(id)
   if (!fmt.codec) return encodeWAV(chans, rate, start, end)
 
-  const {packets, desc} =
-    await encodePackets(fmt, chans, rate, start, end, onProgress, stopped)
+  const enc  = encoder(fmt, rate, chans.length)
+  const step = FRAME * YIELD
 
-  return fmt.mux(packets, desc, rate, chans.length)
+  try {
+    for (let s = start; s < end; s += step) {
+      enc.push(chans, s, Math.min(s + step, end))
+      await enc.drain()
+      onProgress?.((s - start) / (end - start))
+
+      if (stopped?.()) throw new DOMException('Export cancelled', 'AbortError')
+    }
+
+    return await enc.finish()
+
+  } catch (e) {
+    enc.close()
+    throw e
+  }
 }

@@ -49,6 +49,28 @@ export function wavHeader(bytes, channels = 2, rate = 48000) {
 }
 
 
+// A wav written as the samples arrive.  The one container whose length is
+// arithmetic rather than a discovery -- samples times channels times two -- so
+// the header goes out first and complete, and nothing has to be seeked back to
+// (see sink.js).  That is what lets a twelve hour export go straight into the
+// user's library, which is written in chunks and cannot seek at all.
+export function wavStream(sink, rate, channels, frames) {
+  const bytes = frames * channels * 2
+
+  return {
+    start: () => sink.write(new Uint8Array(wavHeader(bytes, channels, rate))),
+
+    // planar floats: `from`..`from + len` of each channel
+    write(chans, from, len) {
+      return sink.write(new Uint8Array(
+        floatTo16(chans, from, from + len).buffer))
+    },
+
+    finish: () => {},
+  }
+}
+
+
 export function encodeWAV(chans, rate, start = 0, end = chans[0].length) {
   const pcm = floatTo16(chans, start, end)
 

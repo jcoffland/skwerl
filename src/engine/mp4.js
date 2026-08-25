@@ -77,6 +77,118 @@ const stts = durations => {
 }
 
 
+// An mp4 written as the packets arrive.
+//
+// The one in muxMP4 holds every packet, because the sample table describes all
+// of them and it is written ahead of the audio.  Twelve hours is two million
+// packets and most of a gigabyte, so this turns the file round instead:
+//
+//   ftyp | mdat (streamed) | moov
+//
+// which is as legal and reads the same.  Only two things have to be kept: how
+// big each packet was and how long it lasted, which for two million packets is
+// eight megabytes of typed array rather than the packets themselves.  The mdat
+// header cannot say its size until the last packet has gone past, so it goes
+// out as a hole and is patched at the end -- four bytes, one seek.
+export function mp4Stream(sink, rate, channels, codec = 'aac') {
+  const ftyp = box('ftyp', str('M4A '), u32(0x200), str('M4A '), str('mp42'),
+    str('isom'))
+
+  let sizes = new Uint32Array(1 << 16)
+  let times = new Uint32Array(1 << 16)
+  let count = 0
+  let bytes = 0
+  let desc  = null
+
+  const room = () => {
+    if (count < sizes.length) return
+
+    const s = new Uint32Array(sizes.length * 2)
+    const t = new Uint32Array(times.length * 2)
+
+    s.set(sizes)
+    t.set(times)
+    sizes = s
+    times = t
+  }
+
+  return {
+    async start() {
+      await sink.write(new Uint8Array(ftyp))
+      // A placeholder: the size is only known once the audio has all gone by
+      await sink.write(new Uint8Array([...u32(0), ...str('mdat')]))
+    },
+
+
+    async packet(p, description) {
+      desc ??= description
+
+      room()
+      sizes[count] = p.data.length
+      times[count] = p.duration
+      count++
+      bytes += p.data.length
+
+      await sink.write(p.data)
+    },
+
+
+    async finish() {
+      const runs     = stts(times.subarray(0, count))
+      const duration = times.subarray(0, count).reduce((n, d) => n + d, 0)
+      const bitrate  = duration ? Math.round(bytes * 8 * rate / duration) : 0
+      const opus     = codec == 'opus'
+      const mdatAt   = ftyp.length + 8
+
+      const stsz = [...u32(0), ...u32(0), ...u32(count)]
+      for (let i = 0; i < count; i++) stsz.push(...u32(sizes[i]))
+
+      const moov = box('moov',
+        box('mvhd', u32(0), u32(0), u32(0), u32(rate), u32(duration),
+          u32(0x10000), u16(0x100), u16(0), zeros(8), MATRIX, zeros(24),
+          u32(2)),
+
+        box('trak',
+          box('tkhd', u32(3), u32(0), u32(0), u32(1), u32(0), u32(duration),
+            zeros(8), u16(0), u16(0), u16(0x100), u16(0), MATRIX, u32(0),
+            u32(0)),
+
+          box('mdia',
+            box('mdhd', u32(0), u32(0), u32(0), u32(rate), u32(duration),
+              u16(0x55c4), u16(0)),
+            box('hdlr', u32(0), u32(0), str('soun'), zeros(12),
+              str('SoundHandler'), [0]),
+
+            box('minf',
+              box('smhd', u32(0), u16(0), u16(0)),
+              box('dinf', box('dref', u32(0), u32(1), box('url ', u32(1)))),
+
+              box('stbl',
+                box('stsd', u32(0), u32(1),
+                  box(opus ? 'Opus' : 'mp4a', zeros(6), u16(1), u16(0), u16(0),
+                    u32(0), u16(channels), u16(16), u16(0), u16(0),
+                    u16(rate), u16(0),
+                    opus ? dOps(desc) : box('esds', u32(0),
+                      descr(0x03, u16(1), [0],
+                        descr(0x04, [0x40, 0x15], u24(1536 * channels),
+                          u32(bitrate), u32(bitrate),
+                          descr(0x05, desc ?? makeASC(rate, channels))),
+                        descr(0x06, [0x02]))))),
+
+                box('stts', u32(0), u32(runs.length),
+                  runs.flatMap(r => [...u32(r.count), ...u32(r.delta)])),
+                box('stsc', u32(0), u32(1), u32(1), u32(count), u32(1)),
+                box('stsz', stsz),
+                box('stco', u32(0), u32(1), u32(mdatAt)))))))
+
+      await sink.write(new Uint8Array(moov))
+      // ...and the hole the audio was written into
+      await sink.patch(ftyp.length, new Uint8Array(u32(bytes + 8)))
+    },
+  }
+}
+
+
 // packets: [{data: Uint8Array, duration: samples}].  `desc` is the encoder's
 // decoder description: an AudioSpecificConfig for AAC, an OpusHead for Opus.
 export function muxMP4(packets, desc, rate, channels, codec = 'aac') {

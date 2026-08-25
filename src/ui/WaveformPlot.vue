@@ -1,45 +1,57 @@
 <script>
-import Canvas       from './Canvas.js'
+import {markRaw}     from 'vue'
+import WaveView      from './WaveView.vue'
+import WaveEditor    from '../components/WaveEditor.vue'
 import liveInputs   from './liveInputs.js'
 import MediaGallery from '../components/MediaGallery.vue'
-import CompControls from '../components/CompControls.vue'
 import panelView    from './panelView.js'
 import MsgType      from '../engine/MsgType.js'
 import WaveFile     from '../algo/WaveFile.js'
 import registry, {parse, baseName} from '../engine/MediaRegistry.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
+import {partName, putPart}         from '../engine/projectParts.js'
+import {samples}    from '../engine/mediaAudio.js'
+import WaveDoc      from '../algo/WaveDoc.js'
+import {replay}     from '../algo/waveEdit.js'
 import {clamp}      from '../engine/portScale.js'
 import {marksOf}    from './voiceValues.js'
 import {elData}     from '../components/uiElement.js'
-import {voicePen}   from './voiceColor.js'
+import {voiceColor} from './voiceColor.js'
+import {EnvelopeSource, ChannelSource} from './waveSource.js'
+import {applyParams, paramsOf} from '../algo/waveParams.js'
 
 
 // Waveform display for whatever holds one: a Sampler's buffer, an oscilloscope
 // trace.  What it can do beyond drawing is declared on the element, since the
 // same plot is a control surface on one component and a readout on another:
 //
-//  - `markers` bound to an input get a drag handle (a loop range set by hand)
+//  - `range` names the two inputs the selected region is: marking one out with
+//    the pointer IS moving them, and either edge drags on its own
+//  - `markers` are read-only lines over the wave, one per voice for a state
 //  - `browse` opens the library gallery for that kind, auditioning as it goes
 //  - `save` writes what the component holds back to the library
+//  - `record` names the input whose falling edge keeps a take
 //  - `expand` opens the same plot large, with the component's controls
+//  - `edit` makes that enlarged view the sample editor.  The component's buffer
+//    is its base plus its own list of edits, so what comes back from the editor
+//    is a description to add to that list and never the samples themselves --
+//    which is what lets a project carry it and undo walk it back
 //
 // A marker's value is not read out of the config: it is the value the DSP used,
 // so a modulated one tracks (see liveInputs).
+//
+// The wave itself is WaveView, which the library's editor draws with too.  What
+// it is handed here is the worker's decimated envelope, so a bucket is the only
+// unit there is and every value on this plot is a fraction of the buffer.
 
-// How near the pointer has to land to grab a marker, and how far it has to
-// travel before a press stops counting as a click
-const GRAB = 6
-const SLOP = 3
-
-// Handle tab, drawn at the top of a draggable marker
-const TAB_W = 9
-const TAB_H = 7
+// Start green, end red, as the range has always been drawn
+const EDGES = ['#0f0', '#f00']
 
 
 export default {
   name:       'WaveformPlot',
   mixins:     [liveInputs, panelView],
-  components: {MediaGallery, CompControls},
+  components: {WaveView, WaveEditor, MediaGallery},
   inheritAttrs: false,                       // teleport root; forwarded below
 
   props: {
@@ -52,9 +64,24 @@ export default {
 
 
   watch: {
-    markers:  {handler() {this.draw()}, deep: true},
-    liveVals: {handler() {this.draw()}, deep: true},
-    expanded() {this.$nextTick(() => this.draw())},
+    // What the component's buffer IS: the base it loaded, with its own edits
+    // replayed onto it.  Rebuilt whenever either changes, which is how an edit
+    // made in the editor comes back -- it is committed to the component, and
+    // the component hands back what that produced (see onEdit).
+    editKey: {immediate: true, handler() {this.rebuild()}},
+
+    expanded(open) {
+      if (open) this.rebuild()
+      else this.editing = null
+    },
+
+
+    // A take is kept when the record button lets go.  Until then it lives only
+    // in the worker, which is the one thing in a project nothing else holds a
+    // copy of -- so this is where it becomes something a save can carry.
+    recording(now, was) {
+      if (was && !now) this.keepTake()
+    },
   },
 
 
@@ -62,34 +89,120 @@ export default {
     // Markers bound to an input follow the value the DSP used, so a modulated
     // one tracks (the mixin's own list is static; this replaces it)
     livePorts() {
-      return (this.ui.markers || []).filter(m => m.input).map(m => m.input)
+      return [...(this.ui.markers || []).filter(m => m.input).map(m => m.input),
+        ...this.range, ...(this.ui.record ? [this.ui.record] : [])]
     },
 
 
+    // Whether the component is recording right now, where it says which input
+    // means that (see Sampler's `record`)
+    recording() {return this.ui.record ? 0 < this.live(this.ui.record) : false},
+
+
+    // Both ends have to resolve for the region to mean anything -- marking one
+    // out IS setting them, and where they do not resolve there is nothing to
+    // set.  On a compound face they do not: the element's own name is hoisted
+    // and these are not (see CompoundMap.hoistFace).
+    range() {
+      const range = this.ui.range ?? []
+      return range.every(p => this.comp.inputs?.[p]) ? range : []
+    },
+
+
+    // Everything the buffer is derived from, as one comparable value
+    editKey() {
+      return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.edits ?? [])}` +
+        `#${JSON.stringify(this.own?.params ?? {})}`
+    },
+
+
+    edges() {return EDGES},
+
+
+    // The worker sends the whole buffer decimated, and nothing here knows how
+    // many samples that was -- so the plot counts in buckets and a marker,
+    // which arrives as a fraction of the buffer, scales onto the same axis
+    // Worked out here whenever it can be, and only fetched from the worker
+    // when it cannot.
+    //
+    // The worker's is a decimated envelope: one signed extreme a bucket, and
+    // always the element's declared channel count, so a mono clip comes back as
+    // two identical channels drawn over each other.  What is worked out here is
+    // the real thing -- true peaks, the channels the clip actually has, and
+    // deep enough to zoom into.  Preferring it also stops the plot changing
+    // appearance the moment the transport starts, which is the same component
+    // drawn two ways for no reason the user can see.
+    //
+    // A take being recorded is the exception: that audio exists only in the
+    // worker, so its envelope is the only account of it there is.
+    source() {
+      if (this.shown && !this.recording) return this.shown
+
+      if (this.data)
+        return new EnvelopeSource(this.data, this.config.channels || 2)
+
+      return this.shown
+    },
+
+
+    sel() {
+      const len = this.source?.length
+      if (!this.range.length || !len) return null
+
+      const [a, b] = this.range.map(port => this.live(port) * len)
+      if (!isFinite(a) || !isFinite(b)) return null
+
+      return {start: Math.min(a, b), end: Math.max(a, b)}
+    },
+
+
+    // Everything over the wave that is not the range.  A state marker is a
+    // readout and the component sends one value per voice (see voiceValues),
+    // so a poly Sampler shows where every note is playing.
+    marks() {
+      const len = this.source?.length ?? 0
+      const out = []
+
+      for (const marker of this.markers) {
+        if (this.range.includes(marker.input)) continue
+
+        for (const m of this.marksFor(marker)) {
+          const at = this.fracOf(marker, m.value) * len
+          if (!isFinite(at)) continue
+
+          const color = marker.input ? marker.color || '#bbbb00'
+            : voiceColor(m.vo, m.live ? 1 : 0.45)
+          const width = marker.input ? marker.width || 1 : m.live ? 1.5 : 1
+
+          out.push({at, color, width})
+        }
+      }
+
+      return out
+    },
+
+
+    // A name the component does not publish is not drawable: there is no port
+    // behind it to take a range or an index from, so the marker is dropped
+    // rather than carried as far as the deref.  A compound face is where this
+    // happens -- see `range` above.
     markers() {
       const l = []
 
       for (let marker of this.ui.markers || []) {
         const m = Object.assign({}, marker)
-        if (m.input) m.port = this.comp.inputs[m.input]
-        else if (m.state) m.port = this.comp.state[m.state]
-        l.push(m)
+        m.port  = m.input ? this.comp.inputs?.[m.input]
+          : this.comp.state?.[m.state]
+        if (m.port) l.push(m)
       }
 
       return l
     },
 
 
-    // Only an input can be dragged: a state marker is a readout of where the
-    // component is, not somewhere to put it
-    handles() {
-      return this.markers.filter(m => m.input && m.vertical)
-    },
-
-
     // A plot with nothing to grab and nothing to open stays a display, and the
     // pointer goes on through to the grid so the component still drags by it
-    interactive() {return !!this.handles.length || !!this.ui.expand},
+    interactive() {return !!this.range.length || !!this.ui.expand},
 
 
     // The element's config bag.  `data` is taken here: this view is sent the
@@ -102,15 +215,14 @@ export default {
     viewIcon()  {return 'fa-file-audio-o'},
 
 
-    // CompControls joins the compound path onto the id itself, so it wants the
-    // component's own name rather than the resolved path this element was given
-    rawID() {return String(this.compID).split('/').pop()},
   },
 
 
   data() {
     return {
       data:     null,
+      shown:    null,      // what to draw before the worker has spoken
+      editing:  null,      // the buffer handed to the editor, when open
       states:   {},        // a state marker's payload, by element name
       browsing: false,
       busy:     false,
@@ -118,16 +230,16 @@ export default {
   },
 
 
-  // Not reactive: drag and audition bookkeeping only
+  // Not reactive: drag and audition bookkeeping only.  `was` is the range as it
+  // stood when a drag began, which is what its undo entry puts back.
   created() {
-    this.drag        = null
+    this.was         = null
     this.auditioning = false
     this.token       = 0
   },
 
 
   mounted() {
-    this.draw()
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
 
     for (let marker of this.markers)
@@ -152,8 +264,6 @@ export default {
       else for (let marker of this.markers)
         if (msg.index == marker.port._index)
           this.states[marker.state] = msg.data
-
-      this.draw()
     },
 
 
@@ -170,8 +280,18 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
+      // The edits and the values belonged to whatever was loaded before, and
+      // this is not it.  Keeping the values is worse than keeping the edits: a
+      // clip saved with its stretch already in it, loaded back in, would be
+      // stretched by the same amount a second time.
+      this.commit({src: uri, name: name.replace(/\.wav$/i, ''), edits: [],
+        params: {}}, 'load sample')
+    },
+
+
+    // Fields of the element's own bag, as one undoable edit
+    commit(next, desc) {
       const d     = this.own ?? {}
-      const next  = {src: uri, name: name.replace(/\.wav$/i, '')}
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {
@@ -180,7 +300,7 @@ export default {
       }
 
       this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc: 'load sample'})
+        {id: this.compID, port: this.port, patch, inverse, desc})
     },
 
 
@@ -245,13 +365,96 @@ export default {
     },
 
 
+    // --- Recording ----------------------------------------------------------
+    // What was just recorded, written where the project can reach it.  It goes
+    // in as an ordinary hidden sample and is pointed at by `src`, so from here
+    // on it resolves exactly as a library sample does and the worker needs no
+    // route of its own (see projectParts.js).
+    //
+    // The edits and the values go with it: they described what to do to the
+    // sample that was loaded before, and a take is not that sample.
+    async keepTake() {
+      this.busy = true
+
+      try {
+        const dump = await this.$root.engine.dump(this.compID)
+        if (!dump?.channels?.[0]?.length) return
+
+        const name = partName(this.compID)
+        const uri  = await putPart(name,
+          new Blob([WaveFile.write(dump.channels, dump.rate)]),
+          {rate: dump.rate, channels: dump.channels.length,
+            sec: dump.channels[0].length / dump.rate})
+
+        this.commit({src: uri, name: 'recording', edits: [], params: {}},
+          'keep recording')
+
+      } catch (e) {
+        this.$root.message(`Could not keep the recording: ${e.message}`)
+
+      } finally {this.busy = false}
+    },
+
+
+    // --- Editing ------------------------------------------------------------
+    // The same derivation MediaResolve does for the worker, done here so the
+    // editor draws exactly what is being heard
+    rebuild() {this.buildDoc()},
+
+
+    async buildDoc() {
+      const src = this.own?.src
+      if (!src) return this.editing = this.shown = null
+
+      const key = this.editKey
+      this.busy = true
+
+      try {
+        const rate = this.$root.engine?.ctx?.sampleRate ?? 48000
+        const {channels} = await samples(src, rate)
+        if (key != this.editKey) return          // an edit overtook this one
+
+        const doc = new WaveDoc(channels.map(ch => ch.slice()), rate)
+        replay(doc, this.own.edits)
+
+        // Edits only.  The values go to the editor as values, not baked into
+        // what it is shown -- it puts them on itself, so dragging one moves it
+        // instead of adding another (see algo/waveParams.js).
+        if (this.expanded)
+          this.editing = {name: this.name, chans: doc.chans, rate}
+
+        // ...whereas the plot wants the finished thing, values and all
+        this.shown = markRaw(new ChannelSource(
+          applyParams(doc.chans, rate, paramsOf(this.own.params)), rate))
+
+      } catch (e) {
+        this.$root.message(`Cannot show sample: ${e.message}`)
+        this.editing = this.shown = null
+
+      } finally {this.busy = false}
+    },
+
+
+    // An edit is appended to the list rather than applied to anything: that
+    // list is what the project carries and what undo walks back, and both the
+    // worker and the editor derive from it (see waveEdit.compile)
+    onEdit(desc) {
+      this.commit({edits: [...(this.own?.edits ?? []), desc]},
+        `${desc.op} sample`)
+    },
+
+
+    // A value moved, not an edit made: what arrives is the whole set as it now
+    // stands, so this replaces rather than appends
+    onParams(params) {this.commit({params}, 'sample settings')},
+
+
     // --- Enlarged view ----------------------------------------------------
     open() {if (this.ui.expand) this.openView()},
 
 
-    // --- Marker drag ------------------------------------------------------
-    // 0..1 across the plot, from the marker's own range -- the inverse of what
-    // draw() does, so the handle lands where it was drawn
+    // --- Markers ----------------------------------------------------------
+    // 0..1 across the plot, from the marker's own range
     fracOf(marker, value) {
       const min = marker.port.min || 0
       const max = marker.port.max || 1
@@ -259,44 +462,15 @@ export default {
     },
 
 
-    // Where a handle sits: the current voice's value, since one thing is being
-    // dragged however many voices are reading it (see `handles`)
-    markerAt(marker) {return this.fracOf(marker, this.live(marker.input))},
-
-
     // Every voice's mark, the newest last so it draws on top.  A state marker
     // is a readout and the component sends one value per voice (see
     // voiceValues), so a poly Sampler shows where every note is playing.  An
-    // input marker is a handle and stays single.
+    // input marker is one line wherever the voices are.
     marksFor(marker) {
       if (marker.input)
         return [{value: this.live(marker.input), vo: 0, live: true}]
 
       return marksOf(this.states[marker.state])
-    },
-
-
-    valueAt(marker, frac) {
-      const min = marker.port.min || 0
-      const max = marker.port.max || 1
-      return clamp(marker.port, min + frac * (max - min))
-    },
-
-
-    // The marker nearest the pointer, if the pointer is near one at all.  Its
-    // tab counts as the whole way down to it, so a thin line is still easy to
-    // grab at the top.
-    hit(w, x, y) {
-      let best = null, dist = GRAB
-
-      for (const marker of this.handles) {
-        const dx = Math.abs(x - Math.round(w * this.markerAt(marker)))
-
-        if (y <= TAB_H && dx <= TAB_W / 2) return marker    // its tab
-        if (dx < dist) {dist = dx; best = marker}
-      }
-
-      return best
     },
 
 
@@ -306,144 +480,54 @@ export default {
     onToolDown(e) {if (!e.ctrlKey && !e.metaKey) e.stopPropagation()},
 
 
-    onPointerDown(e) {
-      if (!this.interactive || e.ctrlKey || e.metaKey) return
-      e.stopPropagation()
+    // --- Range drag ---------------------------------------------------------
+    // Straight to the worker so the drag is heard, and into the mixin's own
+    // values so the edges follow without waiting for the 30Hz echo.  One
+    // voice's worth is the whole of it: the drag is one value per end, and the
+    // echo replaces it with what every voice actually used.
+    onSel(sel) {
+      const len = this.source?.length
+      if (!this.range.length || !len) return
 
-      const canvas = e.currentTarget
-      const box    = canvas.getBoundingClientRect()
-      const marker =
-        this.hit(box.width, e.clientX - box.left, e.clientY - box.top)
+      const at = [sel.start / len, sel.end / len]
+      // The set values, not the live ones: they are what an undo puts back
+      this.was ??= this.range.map(p => this.comp.inputs[p].value)
 
-      canvas.setPointerCapture(e.pointerId)
-      // The set value, not the live one: it is what an undo has to put back
-      this.drag = {marker, canvas, x: e.clientX, moved: false,
-        start: marker && this.comp.inputs[marker.input].value}
-    },
+      for (let i = 0; i < this.range.length; i++) {
+        const name = this.range[i]
+        const port = this.comp.inputs[name]
+        const val  = clamp(port, at[i])
 
-
-    onPointerMove(e) {
-      const drag = this.drag
-      if (!drag) return
-      if (SLOP < Math.abs(e.clientX - drag.x)) drag.moved = true
-      if (!drag.marker || !drag.moved) return
-
-      const box  = drag.canvas.getBoundingClientRect()
-      const frac = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width))
-      const port = drag.marker.input
-      const val  = this.valueAt(drag.marker, frac)
-
-      // Straight to the worker so the drag is heard, and into the mixin's own
-      // values so the marker follows without waiting for the 30Hz echo.  One
-      // voice's worth is the whole of it here: the drag is one value, and the
-      // echo replaces it with what every voice actually used.
-      this.$root.engine.sendMsg(MsgType.VALUE, drag.marker.port._index, val)
-      this.comp.inputs[port].value = val
-      this.liveVals[port] = Float32Array.of(0, val)
-    },
-
-
-    // One command for the whole gesture, so it undoes in one step.  A press
-    // that never moved is a click, which opens the enlarged view.
-    onPointerUp() {
-      const drag = this.drag
-      if (!drag) return
-      this.drag = null
-
-      if (!drag.moved) return this.open()
-      if (!drag.marker) return
-
-      const port = drag.marker.input
-      const end  = this.comp.inputs[port].value
-      if (drag.start != end)
-        this.$root.command('set-value',
-          {id: this.compID, port, key: 'value', start: drag.start, end})
-    },
-
-
-    // --- Drawing ----------------------------------------------------------
-    draw() {
-      this.render(this.$refs.canvas)
-      this.render(this.$refs.big)
-    },
-
-
-    render(el) {
-      if (!el) return
-
-      const canvas = new Canvas(el)
-      const ctx  = canvas.ctx
-      const w    = canvas.w
-      const h    = canvas.h
-
-      canvas.clear()
-      canvas.drawGrid(7, 7)
-
-      // Markers.  A handle keeps the color the component gave it -- start
-      // green, end red, one of each -- while a readout takes its voice's.
-      for (let marker of this.markers)
-        for (const m of this.marksFor(marker)) {
-          const value = this.fracOf(marker, m.value)
-          if (!isFinite(value)) continue
-
-          ctx.beginPath()
-
-          if (marker.input) {
-            ctx.strokeStyle = marker.color || '#bbbb00'
-            ctx.lineWidth   = marker.width || 1
-
-          } else voicePen(ctx, m.vo, m.live)
-
-          if (marker.vertical) {
-            const x = Math.round(w * value)
-            ctx.moveTo(x, 0)
-            ctx.lineTo(x, h)
-
-          } else {
-            const y = h - Math.round(h * value)
-            ctx.moveTo(0, y)
-            ctx.lineTo(w, y)
-          }
-
-          ctx.stroke()
-
-          // Grab tab, so what can be dragged looks like it can
-          if (marker.input && marker.vertical) {
-            const x = Math.round(w * value)
-            ctx.beginPath()
-            ctx.moveTo(x - TAB_W / 2, 0)
-            ctx.lineTo(x + TAB_W / 2, 0)
-            ctx.lineTo(x, TAB_H)
-            ctx.closePath()
-            ctx.fillStyle = marker.color || '#bbbb00'
-            ctx.fill()
-          }
-        }
-
-      if (!this.data) return
-
-      // Signal
-      const channels = this.config.channels || 2
-      const samples  = this.data.length / channels
-
-      for (let ch = 0; ch < channels; ch++) {
-        ctx.beginPath()
-
-        for (let i = 0; i < samples; i++) {
-          const x = (i / samples) * w
-          const v = this.data[ch * samples + i]
-          const y = h / 2 - v * h * 0.5
-
-          if (i) ctx.lineTo(x, y)
-          else ctx.moveTo(x, y)
-        }
-
-        // multi-channel coloring
-        ctx.strokeStyle = `hsl(${300 + ch * 60}, 70%, 60%)`
-        ctx.lineWidth   = 1.5
-        ctx.stroke()
+        this.$root.engine.sendMsg(MsgType.VALUE, port._index, val)
+        port.value          = val
+        this.liveVals[name] = Float32Array.of(0, val)
       }
-    }
+    },
+
+
+    // One block for the whole gesture, so both ends undo in one step
+    onSelDone() {
+      const was = this.was
+      this.was  = null
+      if (!was) return
+
+      const moved = this.range
+        .map((port, i) => ({port, start: was[i],
+          end: this.comp.inputs[port].value}))
+        .filter(m => m.start != m.end)
+
+      if (!moved.length) return
+
+      this.$root.command('begin-block', 'sample range')
+
+      for (const {port, start, end} of moved)
+        this.$root.command('set-value',
+          {id: this.compID, port, key: 'value', start, end})
+
+      this.$root.command('end-block')
+    },
+
+
   }
 }
 </script>
@@ -451,9 +535,9 @@ export default {
 
 <template lang="pug">
 .waveform-plot(v-bind="$attrs")
-  canvas(ref="canvas", @pointerdown="onPointerDown",
-    @pointermove="onPointerMove", @pointerup="onPointerUp",
-    @pointercancel="onPointerUp")
+  WaveView(:source="source", :sel="sel", :marks="marks", :edges="edges",
+    layout="overlap", grid, :interactive="interactive", @update:sel="onSel",
+    @sel-done="onSelDone", @click="open")
 
   .wf-tools(v-if="ui.browse || ui.save", @pointerdown="onToolDown")
     i.fa.fa-folder-open(v-if="ui.browse", title="Browse the library",
@@ -467,21 +551,22 @@ export default {
     @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
     @close="onCloseBrowser")
 
-//- The same plot, large, with the component's controls down the side -- a row
-//- of them across the bottom stretches every slider the width of the panel
+//- The same plot, large.  The editor carries its own toolbar, so there is no
+//- column of generic controls beside it.
 teleport(v-if="expanded", :to="viewSlot")
   .wf-body
     .wf-big
-      canvas(ref="big", @pointerdown="onPointerDown",
-        @pointermove="onPointerMove", @pointerup="onPointerUp",
-        @pointercancel="onPointerUp")
-    .wf-side
-      .wf-side-tools(v-if="ui.browse || ui.save")
-        i.fa.fa-folder-open(v-if="ui.browse", title="Browse the library",
-          @click="browsing = true")
-        i.fa.fa-floppy-o(v-if="ui.save", title="Save to the library",
-          @click="onSave")
-      CompControls(:id="rawID", :comp="comp")
+      //- The component's own buffer, editable.  What comes back is a
+      //- description of the edit, which the component keeps (see onEdit).
+      //- Browsing and saving are on its toolbar rather than beside it.
+      WaveEditor(v-if="ui.edit && editing", :audio="editing",
+        :values="own?.params", report, @edit="onEdit", @params="onParams",
+        @browse="browsing = true",
+        @msg="$root.message($event)")
+      WaveView(v-else, :source="source", :sel="sel", :marks="marks",
+        :edges="edges", layout="overlap", grid,
+        :interactive="!!range.length", @update:sel="onSel",
+        @sel-done="onSelDone")
 </template>
 
 
@@ -494,12 +579,9 @@ teleport(v-if="expanded", :to="viewSlot")
   width 100%
   height 100%
 
-  > canvas
+  > .wave-view
     flex 1
     min-height 0
-    width 100%
-    height 100%
-    display block
 
   .wf-tools
     position absolute
@@ -538,33 +620,8 @@ teleport(v-if="expanded", :to="viewSlot")
     display flex
     background #000
 
-    canvas
+    .wave-view
       flex 1
       min-height 0
-      width 100%
-      height 100%
-      display block
 
-  // Fixed width: the controls are label-plus-widget rows, and stretching them
-  // across the whole panel is what made them unreadable
-  .wf-side
-    flex 0 0 260px
-    overflow-y auto
-    padding 8px 10px
-    border-left 1px solid #3a3a3a
-
-    .wf-side-tools
-      display flex
-      justify-content flex-end
-      gap 12px
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
-
-    .comp-controls
-      margin-top 0
 </style>

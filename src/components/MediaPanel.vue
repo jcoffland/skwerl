@@ -3,7 +3,7 @@ import MediaPreview from './MediaPreview.vue'
 import WaveEditor   from './WaveEditor.vue'
 import CompFace     from './CompFace.vue'
 import panel        from './panelState.js'
-import registry, {stemName} from '../engine/MediaRegistry.js'
+import {stemName} from '../engine/MediaRegistry.js'
 
 // Kinds that get the wave editor rather than a picture: anything you might want
 // to hear, cut a piece out of, and export.  A recording is one of these -- it is
@@ -20,21 +20,48 @@ export default {
   emits:      ['msg'],
 
 
-  data() {return {panel, clip: null, error: null, loading: false}},
+  // `shown` is what is on screen, which is not always what is selected: an
+  // editor with unsaved work in it holds the panel until it has been asked.
+  data() {
+    return {panel, shown: null, was: null, clip: null, error: null,
+      loading: false, backing: false}
+  },
 
 
   computed: {
     sel()  {return panel.media.sel},
     item() {return this.sel?.item ?? null},
     comp() {return this.sel?.comp ?? null},
-    audio() {return AUDIO.has(this.item?.kind)},
+    audio() {return AUDIO.has(this.shown?.kind)},
   },
 
 
   watch: {
     // Keyed on the uri, so a selection that moves on while a read is in flight
-    // discards it
-    'item.uri': {immediate: true, handler() {this.load()}},
+    // discards it.
+    //
+    // The editor is asked before the panel lets go of it, and `shown` is what
+    // keeps it alive to be asked: the selection has already moved, so keying
+    // the editor on that would have Vue tear it down -- and the document with
+    // it -- in the render that follows this handler, before the dialog is
+    // even answered.  Refusing puts the selection back, and the tree jumps to
+    // where it was, which is what cancelling the move means.
+    'item.uri': {immediate: true, async handler() {
+      if (this.backing) return this.backing = false
+
+      const wave = this.$refs.wave
+
+      if (wave?.dirty && !await wave.confirmLeave()) {
+        this.backing = true
+        panel.media.sel = this.was
+
+        return
+      }
+
+      this.was   = this.sel
+      this.shown = this.item
+      this.load()
+    }},
 
     // The tree's double-click: the transport is here, so it asks rather than
     // reaching for a preview it no longer holds.  The wave editor plays from its
@@ -52,23 +79,22 @@ export default {
       this.clip = this.error = null
       if (!this.audio) return
 
-      const item = this.item
+      const item = this.shown
       this.loading = true
 
       try {
-        const bytes = await registry.bytes(item.uri)
-        if (this.item?.uri != item.uri) return
-
-        // `sec` is what the wave editor refuses to decode an hour of audio on.
-        // A recording knows its own length; a sample file does not say.
-        this.clip = {name: stemName(item.path), sec: item.meta?.sec ?? 0,
-          blob: new Blob([bytes])}
+        // The uri, not the bytes.  The editor decides for itself whether the
+        // clip is short enough to decode into memory, and reading a twelve
+        // hour recording in here to find out would be the very thing it is
+        // avoiding (see WaveEditor.seconds).
+        this.clip = {name: stemName(item.path), uri: item.uri,
+          sec: item.meta?.sec ?? 0}
 
       } catch (e) {
-        if (this.item?.uri == item.uri) this.error = e.message
+        if (this.shown?.uri == item.uri) this.error = e.message
 
       } finally {
-        if (this.item?.uri == item.uri) this.loading = false
+        if (this.shown?.uri == item.uri) this.loading = false
       }
     },
   },
@@ -78,20 +104,26 @@ export default {
 
 <template lang="pug">
 .media-panel
-  .mn-empty(v-if="!item && !comp") Select an item in the library
+  .mn-empty(v-if="!shown && !comp") Select an item in the library
 
   //- A library entry is not media: it is the component, drawn inert -- there is
-  //- nothing behind it to make its controls live
-  CompFace(v-else-if="comp", :key="`${comp.ref.lib}/${comp.ref.name}`",
-    :comp="comp", inert)
+  //- nothing behind it to make its controls live.  Double-click opens it for
+  //- editing, the same as double-clicking its row in the tree: the face is what
+  //- the entry IS, so it is the thing you reach for.  The catcher sits OVER the
+  //- face rather than around it -- `inert` does not dispatch events at all, so
+  //- a handler on an ancestor would never hear a press on the face itself.
+  .mn-comp(v-else-if="comp")
+    CompFace(:key="`${comp.ref.lib}/${comp.ref.name}`", :comp="comp", inert)
+    .mn-open(title="Double-click to edit this library component",
+      @dblclick="$root.editLibComponent(comp)")
 
   template(v-else-if="audio")
     .mn-msg(v-if="loading") Loading…
     .mn-msg(v-else-if="error") {{error}}
-    WaveEditor(v-else-if="clip", ref="wave", :key="item.uri", :clip="clip",
+    WaveEditor(v-else-if="clip", ref="wave", :key="shown.uri", :clip="clip",
       @msg="$emit('msg', $event)")
 
-  MediaPreview(v-else, ref="preview", :item="item", transport)
+  MediaPreview(v-else, ref="preview", :item="shown", transport)
 </template>
 
 
@@ -111,4 +143,16 @@ export default {
   .wave-editor
     flex 1
     min-width 0
+
+  // The inert face, with a live layer over it to catch the double-click
+  .mn-comp
+    position relative
+    flex 1
+    display flex
+    min-width 0
+    min-height 0
+
+    .mn-open
+      position absolute
+      inset 0
 </style>

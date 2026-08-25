@@ -1,4 +1,11 @@
 <script>
+// Whether a modal dialog is up.  It draws in the top layer and makes the rest
+// of the page inert, but a key still reaches the document -- so the global
+// handlers ask this before taking one, or Escape closes the dialog and exits
+// the compound behind it (see App.onKeyDown, Grid.onKeyDown).
+export const modalOpen = () => !!document.querySelector('dialog:modal')
+
+
 export default {
   name: 'Dialog',
 
@@ -65,6 +72,11 @@ dialog.dialog(ref="dialog", @cancel.prevent="close(false)",
 // The one dialog frame.  Everything modal is this, sized by its own class --
 // the enlarged views want most of the viewport, a prompt wants a strip.
 .dialog
+  // Takes its own clicks wherever it was rendered from.  pointer-events is
+  // inherited and a control turns it off on its own root (see KnobCtrl,
+  // ui/Panel) to let a drag through to the grid -- which the dialog opened
+  // from it would otherwise inherit, leaving it visible and click-through.
+  pointer-events auto
   background #1e1e1e
   border 1px solid #222
   width 90%

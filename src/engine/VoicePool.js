@@ -66,12 +66,21 @@ class StackVoice {
 // there, not smeared across it -- broadcasting voice 0 would put one note's
 // audio under every other note's.
 //
+// `summed` says the destination ADDS what arrives to something else: a mixer's
+// audio inputs to each other, an Audio Out's or a collapse's across the voices.
+// There a mono source takes the same route as a narrow poly one -- voice 0 and
+// nowhere else -- because a broadcast hands every voice an identical copy for
+// the sum to multiply, and a mono patch got louder by the number of keys held
+// somewhere else in the project.  Anything that PROCESSES per voice broadcasts
+// as before: a paraphonic VCA, a per-voice filter, a ring modulator's carrier.
+// The copies come out different there, which is the point of making them.
+//
 // A chain of stacks multiplies, so the factor is the product of everything
 // between the two -- which is why this walks the parent links rather than
 // looking at one `stack`.
 export const ABSENT = -1
 
-export function voiceMap(src, dst) {
+export function voiceMap(src, dst, summed = false) {
   if (src === dst) return null
 
   const n   = dst.voices.length
@@ -98,7 +107,7 @@ export function voiceMap(src, dst) {
   }
 
   const w = src.voices.length
-  if (w == 1) return map              // all zeros: mono broadcasts voice 0
+  if (w == 1 && !summed) return map   // all zeros: mono broadcasts voice 0
 
   for (let v = 0; v < n; v++) map[v] = v < w ? v : ABSENT
   return map

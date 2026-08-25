@@ -12,8 +12,9 @@ import MidiMap          from './engine/MidiMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
+import {modalOpen}      from './components/Dialog.vue'
 import PromptDialog     from './components/PromptDialog.vue'
-import ProgressDialog   from './components/ProgressDialog.vue'
+import RenderDialog     from './components/RenderDialog.vue'
 import WorkspaceDialog  from './components/WorkspaceDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
@@ -24,6 +25,8 @@ import user             from './engine/UserMedia.js'
 import registry, {parse, baseName} from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData}      from './engine/mediaDrop.js'
 import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
+import {packProject, unpackProject}      from './engine/projectFile.js'
+import {collectParts, installParts}      from './engine/projectParts.js'
 import resolveMedia     from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
@@ -109,7 +112,7 @@ export default {
     SaveMediaDialog,
     ConfirmDialog,
     PromptDialog,
-    ProgressDialog,
+    RenderDialog,
     WorkspaceDialog,
   },
 
@@ -137,7 +140,9 @@ export default {
       loopStart: 0,
       loopEnd:   0,
       pos:       0,          // where the transport is, in that same unit
-      rendering: false,      // an offline render is running
+      // An offline render, which reports into the toolbar rather than over the
+      // project: what it is doing, how far along, and the cancel it polls
+      render:    {on: false, label: '', fraction: 0, stop: false},
 
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
@@ -756,7 +761,9 @@ export default {
       this.project = projectName(name)
 
       try {
-        const uri = await saveProject(name, serializeJSON(this.getProject(), 2))
+        const data = this.getProject()
+        const uri  = await saveProject(name, await packProject(
+          serializeJSON(data, 2), await collectParts(data)))
 
         if (uri) {
           this.modified = false
@@ -802,7 +809,12 @@ export default {
       if (!await this.leaveLibEdit()) return
 
       const name = projectName(parse(uri).path)
-      this.loadProject(await registry.json(uri))
+      // Whatever the library holds it as: a project with media in it was
+      // stored as the container, not as text (see projectFile.js)
+      const {project, parts} = await unpackProject(await registry.raw(uri))
+      if (parts.size) await installParts(parts)
+
+      this.loadProject(project)
       this.project  = name
       this.modified = false
       this.message(`Opened ${name}`)
@@ -1276,25 +1288,27 @@ export default {
       input.type   = 'file'
       input.accept = '.skwerl'
 
-      input.onchange = (e) => {
+      // The file itself, not its text: a project carrying media is a zip, and
+      // reading that as text is what would corrupt it (see projectFile.js)
+      input.onchange = async e => {
         const file = e.target.files[0]
+        if (!file) return
 
-        if (file) {
-          const reader = new FileReader()
+        try {
+          const {project, parts} = await unpackProject(file)
 
-          reader.onload = event => {
-            try {
-              const project = JSON.parse(event.target.result)
-              this.loadProject(project)
-              this.project = removeExt(file.name)
-              this.modified = false
-              this.message(`Opened ${file.name}`)
+          // Before the load: the components resolve their media as they come
+          // up, and a recording that is not in the store yet is one they find
+          // missing (see projectParts.js)
+          if (parts.size) await installParts(parts)
 
-            } catch (err) {
-              this.message(`Error loading project: ${err.message}`)
-            }
-          }
-          reader.readAsText(file)
+          this.loadProject(project)
+          this.project  = removeExt(file.name)
+          this.modified = false
+          this.message(`Opened ${file.name}`)
+
+        } catch (err) {
+          this.message(`Error loading project: ${err.message}`)
         }
       }
 
@@ -1357,14 +1371,25 @@ export default {
     },
 
 
-    saveProject() {
-      this.downloadFile(this.project + '.skwerl',
-        serializeJSON(this.getProject(), 2))
+    // A project holding media of its own goes out as the container; one that
+    // does not stays the text it has always been (see projectFile.js)
+    async saveProject() {
+      try {
+        const data = this.getProject()
+        const out  = await packProject(serializeJSON(data, 2),
+          await collectParts(data))
 
-      this.modified = false
-      this.storeProject() // Save modified state
+        this.downloadFile(this.project + '.skwerl', out,
+          typeof out == 'string' ? 'application/json' : 'application/zip')
 
-      this.message('Project saved')
+        this.modified = false
+        this.storeProject() // Save modified state
+
+        this.message('Project saved')
+
+      } catch (e) {
+        this.message(`Could not save: ${e.message}`)
+      }
     },
 
 
@@ -1432,11 +1457,17 @@ export default {
     },
 
 
-    // Render the song to a clip, faster than real time.  The engine that plays
-    // keeps playing: the render runs the same code in a worker of its own (see
-    // renderSong.js), so it neither waits for the transport nor disturbs it.
+    // Render the song, or a marked region of it, to a clip -- faster than real
+    // time.  The engine that plays keeps playing: the render runs the same code
+    // in a worker of its own (see renderSong.js), so it neither waits for the
+    // transport nor disturbs it.
+    //
+    // Nothing stays modal while it runs.  The dialog asks what to render and
+    // gets out of the way; the toolbar carries it from there, so the project is
+    // still there to work on -- the worker was handed its own copy of it.
     async renderSong() {
-      if (this.rendering) return this.message('Already rendering')
+      const r = this.render
+      if (r.on) return this.message('Already rendering')
 
       // Nothing to render until the song has an end, so show where that is set
       // rather than leaving the menu greyed out with no way to find out why
@@ -1445,18 +1476,20 @@ export default {
         return this.message('Set a song length to render')
       }
 
-      const dialog = this.$refs.progressDialog
-      this.rendering = true
-      dialog.open(`Rendering ${this.length} ` +
-        `${this.timedLength ? 'seconds' : 'bars'}…`)
+      const rate = this.engine.ctx.sampleRate
+      const opts = await this.$refs.renderDialog.open(rate)
+      if (!opts) return
+
+      const span = opts.end - opts.start
+      Object.assign(r, {on: true, fraction: 0, stop: false,
+        label: this.timedLength ? `Rendering ${span.toFixed(1)}s`
+          : `Rendering ${Math.round(span / barBeats(this.timeSig))} bars`})
 
       try {
-        await renderSong(this.getProject(), {
-          length: this.songLength, timed: this.timedLength,
-          barBeats: barBeats(this.timeSig),
-          rate: this.engine.ctx.sampleRate,
-          onProgress: f => dialog.set(f),
-          stopped:    () => dialog.stopped(),
+        await renderSong(this.getProject(), {...opts,
+          timed: this.timedLength, barBeats: barBeats(this.timeSig), rate,
+          onProgress: f => r.fraction = f,
+          stopped:    () => r.stop,
         })
 
         this.message('Rendered — see Recordings in the library')
@@ -1465,11 +1498,12 @@ export default {
         if (e.name == 'AbortError') this.message('Render cancelled')
         else this.message(`Render failed: ${e.message}`)
 
-      } finally {
-        this.rendering = false
-        dialog.close()
-      }
+      } finally {r.on = false}
     },
+
+
+    // Polled by the render itself, which is the only thing that can stop it
+    cancelRender() {this.render.stop = true},
 
 
     async openAbout() {await this.$refs.aboutDialog.open()},
@@ -1538,6 +1572,8 @@ export default {
 
 
     onKeyDown(e) {
+      if (modalOpen()) return          // a modal owns the keyboard while it is up
+
       const tag = e.target.tagName
       if (/^(INPUT|TEXTAREA)$/.test(tag) || e.target.isContentEditable) return
 
@@ -1652,6 +1688,7 @@ export default {
       case 'save-project-lib': return this.saveProjectToLibrary()
       case 'open-settings': return this.openSettings()
       case 'render-song':   return this.renderSong()
+      case 'cancel-render': return this.cancelRender()
       case 'open-about':    return this.openAbout()
       case 'toggle-profile': return this.toggleProfile()
       case 'export-space':  return this.exportSpace()
@@ -1681,15 +1718,14 @@ export default {
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
-    Breadcrumb(:stack="compoundStack", :libEdit="libEdit",
-      @jump="jumpCompound", @save-lib="saveLibEdit", @discard-lib="closeLibEdit")
+    Breadcrumb(:stack="compoundStack", :libEdit="libEdit", @jump="jumpCompound")
   SettingsDialog(ref="settingsDialog")
   AboutDialog(ref="aboutDialog")
   SaveLibDialog(ref="saveLibDialog")
   SaveMediaDialog(ref="saveMediaDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
-  ProgressDialog(ref="progressDialog")
+  RenderDialog(ref="renderDialog")
   WorkspaceDialog(ref="workspaceDialog")
 </template>
 

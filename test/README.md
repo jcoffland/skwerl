@@ -18,11 +18,14 @@ node test/ports.js [Comp]  # list real port names
 node test/song.js          # Curve against the song, and settings changed live
 node test/render.js        # the graph a render is handed: library refs expanded
 node test/picks.js         # plain/Ctrl/Shift click selection in the library
+node test/folders.js       # library folders, and what `recent` means for a take
 node test/verb.js          # Freeverb, the FDN and the Schroeder primitives
 node test/string.js        # the string, the pickup, the guitar library entry
 node test/bowed.js         # the bowed string, the body, the cello library entry
 node test/harmonics.js     # the additive osc, Map, the phase-swept scope, Sub Bass
+node test/echo.js          # Echo's note-division times, against Delay's seconds
 node test/face.js          # what a compound publishes on its face, both sides
+node test/math.js          # Math's auto ports: every operand pairing, stereo
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.

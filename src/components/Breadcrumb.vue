@@ -1,9 +1,10 @@
 <script>
 export default {
   name:  'Breadcrumb',
-  // `Edit UI` used to live here.  It moved to the face panel's own corner: the
-  // toggle only means anything when there is a face to edit, and it belongs
-  // next to the thing it changes rather than at the top of the window.
+  // `Edit UI` used to live here, and so did a library edit's Save and Discard.
+  // Both moved to the face panel's own bar: they only mean anything when there
+  // is a face, and they belong next to it rather than at the top of the window.
+  // What is left is what a breadcrumb is -- where you are, and the way back.
   props: {
     stack:   {type: Array,   default: () => []},   // [{id, name}]
     libEdit: {type: Object,  default: null},       // {lib, name, dirty}
@@ -35,10 +36,6 @@ export default {
     span.sep(v-if="i") /
     span.crumb(:class="{current: i == crumbs.length - 1}",
       @click="$emit('jump', c.depth)") {{c.label}}
-
-  template(v-if="libEdit")
-    .lib-btn.save(@click="$emit('save-lib')") Save
-    .lib-btn(@click="$emit('discard-lib')") Discard
 </template>
 
 
@@ -70,25 +67,5 @@ export default {
     font-size 8pt
     color #888
     text-transform uppercase
-
-  .lib-btn
-    cursor pointer
-    padding 0 8px
-    border-radius 3px
-    border 1px solid #3a3a3a
-    color #ccc
-    font-size 8pt
-
-    &:hover
-      color #fff
-      border-color #666
-
-    &.save
-      background #2b6b3a
-      border-color #3a8a4c
-      color #fff
-
-      &:hover
-        background #37804a
 
 </style>

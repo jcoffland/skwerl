@@ -1,6 +1,7 @@
 import registry, {parse} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
+import {derive, isDefault} from '../algo/waveParams.js'
 
 // A project references a media table by path rather than embedding it, and the
 // samples never travel through the command system either: the undo history is
@@ -22,9 +23,14 @@ const loaded   = new Map()     // component id -> the table the worker has
 const inflight = new Set()
 
 
-// What a component's config asks for, as a comparable key
+// What a component's config asks for, as a comparable key.  The edits are part
+// of it: they are what turns the base into the buffer, so changing them asks
+// for something the worker is not holding (see decode).
 const wanted = data => {
-  if (typeof data?.src == 'string' && data.src) return data.src
+  const edits = (data?.edits?.length ? `#${JSON.stringify(data.edits)}` : '') +
+    (isDefault(data?.params) ? '' : `#${JSON.stringify(data.params)}`)
+
+  if (typeof data?.src == 'string' && data.src) return data.src + edits
   if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
   return null
 }
@@ -105,8 +111,18 @@ async function decode(data, engine) {
     return {_levels: table.levels, _size: table.size}
   }
 
-  const {channels} = await samples(data.src, engine?.ctx?.sampleRate ?? 44100)
-  return {_samples: channels}
+  const rate = engine?.ctx?.sampleRate ?? 44100
+  const {channels} = await samples(data.src, rate)
+  if (!data.edits?.length && isDefault(data.params)) return {_samples: channels}
+
+  // A component's own edits, replayed onto what it loaded.  Copied first --
+  // these are the decode cache's own arrays, and every other component loading
+  // the same sample is handed them too (see mediaAudio.load).
+  //
+  // This is where a Sampler's buffer comes from: a base it never writes to,
+  // plus a list of what was done to it.  The library item is left alone, the
+  // edits ride in the project, and undoing one is an ordinary command.
+  return {_samples: derive(channels, rate, data.edits, data.params)}
 }
 
 

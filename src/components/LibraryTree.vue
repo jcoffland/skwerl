@@ -1,9 +1,11 @@
 <script>
 import PopupMenu     from './PopupMenu.vue'
+import MediaGallery  from './MediaGallery.vue'
 import pickList      from './pickList.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
-import registry, {KINDS, parseQuery} from '../engine/MediaRegistry.js'
+import registry, {KINDS, parseQuery, baseName, joinPath}
+  from '../engine/MediaRegistry.js'
 import {sources, kindRows}           from '../engine/mediaTree.js'
 import {hideDragImage}  from './dragImage.js'
 import {startMediaDrag} from './mediaDrag.js'
@@ -34,13 +36,14 @@ const OPEN_DEFAULT =
 
 export default {
   name:       'LibraryTree',
-  components: {PopupMenu},
+  components: {PopupMenu, MediaGallery},
   mixins:     [pickList],
 
 
   data() {
     return {
       items:   [],            // every media item, from every source
+      moving:  null,          // rows the folder picker is open for
       query:   '',
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
@@ -135,6 +138,21 @@ export default {
     pickedComps() {return this.picks.filter(p => p.type == 'comp')},
 
 
+    // Only the user's own move, and only all of one kind: what is picked is a
+    // folder, and a folder belongs to a kind
+    movable() {
+      const rows = this.pickedItems.filter(p => p.item.source == 'user')
+
+      return rows.every(r => r.item.kind == rows[0]?.item.kind) ? rows : []
+    },
+
+
+    moveTitle() {
+      const n = this.moving?.length ?? 0
+      return `Move ${n == 1 ? `“${this.moving[0].item.name}”` : `${n} items`}`
+    },
+
+
     menu() {
       const t = this.target
       if (!t) return []
@@ -160,9 +178,23 @@ export default {
       // own -- and it says how many that is (see delItems)
       if (t.type == 'item') {
         const n   = this.pickedItems.length
+        const mv  = this.movable.length
         const del = this.pickedItems.filter(p => p.item.source == 'user').length
         const items = [{name: 'export', label: `${this.verb('Save', n)}…`}]
+        if (mv)  items.push({name: 'move', label: `${this.verb('Move', mv)}…`})
         if (del) items.push({name: 'del-item', label: this.verb('Delete', del)})
+        return items
+      }
+
+      // Folders are the user's own to make and unmake.  A component library
+      // is a container of components rather than files, so it has none.
+      if (t.type == 'kind' || t.type == 'dir') {
+        if (t.source != 'user' || t.kind == 'library') return []
+
+        const items = [{name: 'new-dir', label: 'New Folder…'}]
+        if (t.type == 'dir')
+          items.push({name: 'del-dir', label: 'Delete Folder'})
+
         return items
       }
 
@@ -191,7 +223,9 @@ export default {
 
     async reload() {
       try {
-        this.items = await registry.list({})
+        // Folder markers included: an empty folder is nothing but its marker,
+        // and the tree is what turns it back into a folder
+        this.items = await registry.list({dirs: true})
         this.error = null
 
       } catch (e) {
@@ -449,6 +483,9 @@ export default {
       case 'remove-lib': this.removeLib(t.lib.name);          break
       case 'export':     this.exportItems(this.pickedItems);  break
       case 'del-item':   this.delItems(this.pickedItems);     break
+      case 'move':       this.moving = this.movable;          break
+      case 'new-dir':    this.newFolder(t);                   break
+      case 'del-dir':    this.delFolder(t);                   break
       }
     },
 
@@ -501,6 +538,79 @@ export default {
       await this.reload()
       this.message(`Deleted ${del.length == 1 ? del[0].item.name :
         `${del.length} items`}`)
+    },
+
+
+    // --- Folders -------------------------------------------------------------
+    // Where the gallery says, keeping each item's own name.  A project holds
+    // the uri, so this breaks a reference to what moved -- the same as a
+    // rename would, and the reason a folder is chosen rather than a name.
+    async onMoveTo({kind, path}) {
+      const rows  = this.moving ?? []
+      this.moving = null
+      const moved = []
+
+      for (const {item} of rows) {
+        const dest = joinPath(path, baseName(item.path))
+        if (dest == item.path) continue
+
+        try {
+          await registry.move(item.uri, dest)
+          moved.push(item)
+        } catch (e) {return this.message(`Could not move: ${e.message}`)}
+      }
+
+      if (!moved.length) return this.message('Already there')
+
+      this.dropPicks(rows)
+      await this.reload()
+      this.message(`Moved ${moved.length == 1 ? moved[0].name :
+        `${moved.length} items`} to ${path || KINDS[kind].label}`)
+    },
+
+
+    async newFolder(row) {
+      const {kind, dir} = this.dropTarget(row.key)
+      if (!kind) return
+
+      const name = await this.$root.prompt(
+        {title: 'New Folder', label: 'Folder'})
+      if (!name) return
+
+      const path = joinPath(dir, name.replace(/\//g, '-'))
+
+      try {
+        await registry.mkdir(kind, path)
+      } catch (e) {return this.message(`Could not create: ${e.message}`)}
+
+      if (!this.isOpen(row.key)) this.toggle(row.key)
+      await this.reload()
+      this.message(`Created folder ${path}`)
+    },
+
+
+    // Everything under it goes with it, which is the one delete that is not
+    // simply what is highlighted -- so it says how much that is
+    async delFolder(row) {
+      const {kind, dir} = this.dropTarget(row.key)
+      if (!kind) return
+
+      const under = this.pickedItems.filter(p =>
+        p.item.kind == kind && p.item.path.startsWith(`${dir}/`))
+      const n = this.items.filter(i => i.source == 'user' && i.kind == kind &&
+        !i.dir && i.path.startsWith(`${dir}/`)).length
+
+      if (!await this.$root.confirm({title: 'Delete Folder', label: 'Delete',
+        message: `Delete “${row.label}”` +
+          (n ? ` and the ${n} item${n == 1 ? '' : 's'} in it?` : '?')})) return
+
+      try {
+        await registry.removeDir(kind, dir)
+      } catch (e) {return this.message(`Could not delete: ${e.message}`)}
+
+      this.dropPicks(under)
+      await this.reload()
+      this.message(`Deleted folder ${dir}`)
     },
 
 
@@ -612,6 +722,11 @@ export default {
       span.lt-count(v-if="row.count != null") {{row.count}}
 
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
+
+  //- Which folder to move into: the same gallery, showing folders to pick
+  //- from rather than items (see MediaGallery)
+  MediaGallery(v-if="moving", folders, :kind="moving[0].item.kind",
+    :title="moveTitle", @folder="onMoveTo", @close="moving = null")
 </template>
 
 

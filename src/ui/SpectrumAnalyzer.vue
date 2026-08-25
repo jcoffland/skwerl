@@ -2,6 +2,12 @@
 import Canvas from './Canvas.js'
 
 
+// Rows of waterfall kept, whatever the view showing it is: it lives in a buffer
+// of its own so a resize -- or a second view of the same component -- re-blits
+// the history instead of starting again from black.
+const HIST = 256
+
+
 export default {
   name: 'SpectrumAnalyzer',
 
@@ -104,31 +110,44 @@ export default {
     },
 
 
+    // One bar per pixel and one frame per row, then blitted to whatever the
+    // view is now.  The history is the buffer's, not the canvas's, so nothing
+    // it is drawn into can lose it -- and the shift is over HIST rows rather
+    // than over the panel's, whatever size that has become.
     drawFall(intensities) {
-      const canvas = this.$refs.fall
-      const ctx    = canvas.getContext('2d')
-      const width  = canvas.width
-      const height = canvas.height
-
       if (!intensities.length) return
 
-      // Shift
-      ctx.drawImage(canvas, 0, 0, width, height, 0, 1, width, height)
+      const buf = this.fall
+      const bx  = buf.getContext('2d')
 
-      // Draw scanlines
+      bx.drawImage(buf, 0, 0, buf.width, HIST - 1, 0, 1, buf.width, HIST - 1)
+
       intensities.forEach((intensity, i) => {
         const hue     = (1 - intensity) * 200 // 200 (Blue) to 0 (Red)
-        ctx.fillStyle = `hsla(${hue}, 100%, ${intensity * 60}%, 1)`
-        ctx.fillRect(i * (width / this.bars), 0, (width / this.bars), 1)
+        bx.fillStyle = `hsla(${hue}, 100%, ${intensity * 60}%, 1)`
+        bx.fillRect(i, 0, 1, 1)
       })
+
+      const canvas = new Canvas(this.$refs.fall)
+      if (!canvas.w || !canvas.h) return
+
+      // Columns are what they are: smoothing a bar across a wide panel blurs
+      // the one thing the waterfall is showing
+      canvas.ctx.imageSmoothingEnabled = false
+      canvas.ctx.drawImage(buf, 0, 0, buf.width, HIST, 0, 0, canvas.w, canvas.h)
     },
 
 
+    // The buffer the waterfall accumulates in, sized in bars and rows rather
+    // than in pixels of whatever is showing it
     initFall() {
-      const canvas  = new Canvas(this.$refs.fall)
-      const ctx     = canvas.ctx
+      const buf  = this.fall = document.createElement('canvas')
+      buf.width  = this.bars
+      buf.height = HIST
+
+      const ctx     = buf.getContext('2d')
       ctx.fillStyle = '#000'
-      ctx.fillRect(0, 0, canvas.w, canvas.h)
+      ctx.fillRect(0, 0, buf.width, buf.height)
     },
 
 

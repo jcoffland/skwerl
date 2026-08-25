@@ -69,8 +69,9 @@ export default class MIDIHandler {
     this.mapped    = new Map()
     this.armed     = null           // pending MIDI-learn {callback, onBound}
     this.names     = new Map()      // stable port id -> friendly device name
+    this.onUnload  = () => this.allNotesOff()
 
-    window.addEventListener('beforeunload', () => this.allNotesOff())
+    window.addEventListener('beforeunload', this.onUnload)
   }
 
 
@@ -81,6 +82,26 @@ export default class MIDIHandler {
       this.scan()
 
     } catch (e) {console.error('MIDI denied:', e)}
+  }
+
+
+  // Every requestMIDIAccess() hands back its own MIDIInput objects, so a new
+  // handler's binding does not replace this one's: left alone, a discarded
+  // handler goes on delivering notes to whatever it closed over -- in dev, one
+  // more dead engine per reload.  Unbound here rather than left to the GC,
+  // which cannot collect a port the platform still holds.
+  close() {
+    this.allNotesOff()
+
+    for (const dev of this.inputs.values()) dev.onmidimessage = null
+    if (this.midi) this.midi.onstatechange = null
+    window.removeEventListener('beforeunload', this.onUnload)
+
+    this.midi = this.outputDev = null
+    this.inputs.clear()
+    this.outputs.clear()
+    this.listeners.note.clear()
+    this.listeners.control.clear()
   }
 
 

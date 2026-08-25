@@ -1,8 +1,8 @@
 // Minimal Markdown to HTML, for comment boxes on the patch.  Hand rolled to
 // stay dependency free and, more to the point, safe: a project file is
 // untrusted input, so the source is escaped up front and no raw HTML is ever
-// passed through.  Covers headings, emphasis, code, links, lists, quotes and
-// rules -- the subset a note on a patch needs.
+// passed through.  Covers headings, emphasis, code, links, lists, quotes,
+// tables and rules -- the subset a note on a patch needs.
 
 const escapeHTML = s => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -37,6 +37,18 @@ const inline = text => {
 
   return text.replace(/\x00(\d+)\x00/g, (_, i) => code[i])
 }
+
+
+// Table cells, with the outer pipes optional
+const cells = row =>
+  row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+
+
+// A delimiter row is all dashes; leading and trailing colons set the alignment
+const isDelim = line => line.includes('|') &&
+  cells(line).every(c => /^:?-+:?$/.test(c))
+
+const ALIGN = {':-': 'left', ':-:': 'center', '-:': 'right'}
 
 
 // Block structure.  Lists nest by indent (2 spaces per level); a run of plain
@@ -86,6 +98,37 @@ export const renderMarkdown = src => {
       endBlock()
       out.push(`<h${m[1].length}>${inline(m[2].trim())}</h${m[1].length}>`)
       continue
+    }
+
+    // Tables: a header row, a delimiter row that sets the column alignment,
+    // then body rows up to the first line without a pipe.  A header and
+    // delimiter that disagree on the column count is not a table.
+    if (line.includes('|') && isDelim(lines[i + 1] ?? '')) {
+      const head = cells(line)
+      const spec = cells(lines[i + 1])
+
+      if (head.length == spec.length) {
+        endBlock()
+
+        const cell = (tag, text, j) => {
+          const align = ALIGN[spec[j].replace(/-+/g, '-')]
+          return `<${tag}${align ? ` style="text-align:${align}"` : ''}>` +
+            `${inline(text)}</${tag}>`
+        }
+
+        const row = (tag, vals) => '<tr>' +
+          head.map((_, j) => cell(tag, vals[j] ?? '', j)).join('') + '</tr>'
+
+        out.push(`<table><thead>${row('th', head)}</thead><tbody>`)
+
+        i++                                 // the delimiter row
+        while (++i < lines.length && lines[i].includes('|'))
+          out.push(row('td', cells(lines[i])))
+        i--                                 // the line that ended the table
+
+        out.push('</tbody></table>')
+        continue
+      }
     }
 
     if ((m = line.match(/^\s*&gt;\s?(.*)$/))) {

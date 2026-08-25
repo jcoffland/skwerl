@@ -11,6 +11,11 @@ import {reactive} from 'vue'
 // snapping to a default.
 export const DEFAULT = 0.34      // the divider at 66% from the top
 
+// The key a component's own face claims the panel under.  The grid is what
+// claims it -- a click on a component lands there -- and the face is what draws
+// under it, so both name it from here (see PanelFace.vue).
+export const faceKey = id => `face:${id}`
+
 const num = (key, dflt) => {
   const v = parseFloat(localStorage.getItem(key))
   return isFinite(v) ? v : dflt

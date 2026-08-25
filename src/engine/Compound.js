@@ -32,8 +32,8 @@ export function newCompound() {
     type:   'compound',
     name:   'Compound',
     cat:    'utility',
-    width:  2,
-    height: 2,
+    width:  1,
+    height: 1,
     resize: {minX: 1, minY: 1, maxX: 16, maxY: 16},
     inputs:  {},
     outputs: {},
@@ -58,6 +58,21 @@ export const elRefs = el =>
   !el?.ref ? [] : Array.isArray(el.ref) ? el.ref : [el.ref]
 
 export const elRef = el => elRefs(el)[0]
+
+
+// How a ref reads and keys.  An element bound to nothing draws its component's
+// whole data bag (see elData), so its ref names the component alone -- there is
+// no port to qualify it with.
+export const refKey = r => r.port == undefined ? r.id : `${r.id}.${r.port}`
+
+
+// Which of `inputs`, `outputs` or `state` an element is named in -- and so which
+// inner map its source comes from.  `elDir` reads a face element, `srcDir` the
+// inner element one is being made from.
+export const elDir = el => el?.input ? 'input' : el?.output ? 'output' : 'state'
+
+export const srcDir = (ui, out) =>
+  ui?.input && !out ? 'input' : ui?.output ? 'output' : 'state'
 
 
 // What a compound with internals publishes on its face is hoisted from its
@@ -228,12 +243,16 @@ export function faceElement(compound, el, pos) {
   // CompoundMap.hoistFace).  A control over an inner INPUT is named there, so
   // it is a wireable external input as well; a visualization gets a state name.
   const taken = {...compound.inputs, ...compound.outputs, ...compound.state}
-  const name  = dedup(el.port, taken)
+  // A view bound to nothing has no port to be named after, so it takes the
+  // component's id.  It must have a name of some kind: that name is the whole
+  // of what the UI addresses it by, and one that came out `undefined` left an
+  // element nothing could reach (see normalizeCompound).
+  const name  = dedup(el.port ?? el.id, taken)
 
   // Which of the three it is named in: a control over an inner input is a
   // wireable external input, a view of an inner output an external output,
   // anything else a state element.
-  const key  = src.input && !el.out ? 'input' : src.output ? 'output' : 'state'
+  const key  = srcDir(src, el.out)
   const dir  = key == 'state' ? 'state' : `${key}s`
   const decl = key == 'state' ? {} : {type: el.type ?? 'scalar'}
 
@@ -520,24 +539,23 @@ export function normalizeCompound(config) {
   }
 
   // Naming those refs wrote an `undefined` entry and renamed them on every
-  // load, since the name itself came out undefined.  Drop what it left behind.
+  // load, since the name itself came out undefined.  Drop what it left behind --
+  // the ref itself is sound: with no port it names the component's own bag, and
+  // is named after the component below.
   for (const el of ui)
-    if (el.state != undefined && !elRef(el)?.port) {
-      delete config.state[el.state]
-      delete el.state
-    }
+    if (el.state != undefined && /^undefined\d*$/.test(el.state)) delete el.state
 
   for (const name of Object.keys(config.state))
     if (/^undefined\d*$/.test(name)) delete config.state[name]
 
   for (const el of ui) {
     const ref = elRef(el)
-    if (!ref?.port || el.ui == 'port') continue
+    if (!ref || el.ui == 'port') continue
     if (el.input || el.output || el.state) continue
     const key = ref.id + '/' + ref.port
     if (mapped.has(key)) continue
 
-    const name = dedup(ref.port, taken)
+    const name = dedup(ref.port ?? ref.id, taken)
     taken[name] = true
     mapped.add(key)
 

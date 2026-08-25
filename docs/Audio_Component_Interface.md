@@ -46,8 +46,8 @@ The `ctx` object contains the following:
      it gets no port of its own.
    - How wide a component runs is decided from its inputs, and a handful of
      config flags change that -- `polySource`, `perVoice`, `voiceStack`,
-     `collapse`, `voiceless`, `hold`.  See Engine_Architecture.md, "polyphony is
-     a width, not a domain".
+     `collapse`, `voiceless`, `hold`, `mix`.  See Engine_Architecture.md,
+     "polyphony is a width, not a domain".
 
  - `constructor(ctx)`: Initialize state.  All allocations should be done here.
  - `reset()`: A function which resets the component state.
@@ -269,6 +269,12 @@ outputs: {signal: {type: 'auto', from: 'signal'}},
 That is the whole of Voice Stack's wiring, where it used to be a signal pair
 AND an audio pair to carry either.  Unwired, a port falls back to `auto:
 '<type>'` on the declaration, or to `signal`.
+
+An output may follow more than one input, and is then the WIDEST of them --
+audio over signal over scalar.  Math's does (`from: ['x', 'y']`), which is what
+lets one be a VCA: an audio pair against a mono envelope stays a pair, each
+channel run against the same envelope.  A component wanting that reads the
+narrower side once per channel rather than per sample -- `chan()` in Math.js.
 
 Resolution runs on every shape change, before the domain analysis and the
 plan (`AudioGraph.resolveTypes`), and settles a chain by repetition.  What it

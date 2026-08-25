@@ -1,4 +1,5 @@
 import registry, {parse, format} from './MediaRegistry.js'
+import {unpackProject} from './projectFile.js'
 import user      from './UserMedia.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
@@ -110,8 +111,11 @@ const info = (title, rows) => ({type: 'info', title, rows})
 
 // A saved project names itself in `project`; the autosaved session puts the
 // whole project there instead, under its own `name`.
+//
+// Read through the container: one carrying a recording is a zip, and reading
+// that as text is a parse error where a fact sheet should be.
 async function projectPreview(uri) {
-  const raw  = await registry.json(uri)
+  const raw  = (await unpackProject(await registry.raw(uri))).project
   const d    = typeof raw.project == 'object' ? raw.project : raw
   const name = typeof d.project == 'string' ? d.project : raw.name
 
