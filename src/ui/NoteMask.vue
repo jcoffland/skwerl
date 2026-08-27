@@ -1,7 +1,7 @@
 <script>
 import {NOTE_NAMES} from '../engine/note.js'
-import {CUSTOM, noteFlags} from '../algo/quantize.js'
-import {elData} from '../components/uiElement.js'
+import {CUSTOM, BYPASS, noteFlags, bypassFlags} from '../algo/quantize.js'
+import {elData, elPortValue} from '../components/uiElement.js'
 
 // Where the twelve keys sit, in white-key widths.  The whites run left to
 // right; each black one straddles the boundary its `x` names, which is what
@@ -12,6 +12,11 @@ const BLACK = [[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]]
 const KEY_W   = 100 / WHITE.length
 const BLACK_W = KEY_W * 0.7
 
+// Where a click takes each state, indexed by it: in the scale -> out of it ->
+// bypassed.  Removing a degree is what a key is mostly for, so that stays the
+// first click and the third state sits behind it.
+const NEXT = [BYPASS, 0, 1]
+
 
 // The twelve keys of a Note Quantize, laid out like a keyboard: which degrees
 // of the scale sound.  The flags are held against the root rather than as pitch
@@ -20,6 +25,11 @@ const BLACK_W = KEY_W * 0.7
 // A named scale keeps no flags of its own, so turning a key off is what makes
 // the set custom, and it starts from whatever that scale was showing.  One undo
 // block covers both halves of that.
+//
+// A face whose component has something to bypass says `bypass` and gets the
+// third state on every key (see AutoTune): in the scale, but left alone once a
+// pitch lands there.  Everything reading the flags sees it as in the scale, so
+// a face that does not ask never shows one.
 export default {
   name: 'NoteMask',
 
@@ -33,12 +43,24 @@ export default {
 
 
   computed: {
-    scale() {return this.comp.inputs?.scale?.value ?? CUSTOM},
+    // The scale and root are the COMPONENT's, not this element's, so they are
+    // read the one way that works on a compound face too (see elPortValue).
+    // Defaulting to CUSTOM where they cannot be found draws the stored flags,
+    // which is a plausible-looking lie about a component in a named scale.
+    scale() {return elPortValue(this.comp, this.ui, 'scale') ?? CUSTOM},
     data()  {return elData(this.comp, this.ui)},
     flags() {return noteFlags(this.scale, this.data?.notes)},
 
+    // A degree's state: 0 out of the scale, 1 in it, BYPASS in it and left
+    // uncorrected.  Both halves come from algo/quantize.js, so a key shows
+    // exactly what the audio node reads.
+    states() {
+      const byp = bypassFlags(this.scale, this.data?.notes)
+      return this.flags.map((on, d) => on ? (byp[d] ? BYPASS : 1) : 0)
+    },
+
     root() {
-      const v = Math.round(this.comp.inputs?.root?.value || 0)
+      const v = Math.round(elPortValue(this.comp, this.ui, 'root') || 0)
       return ((v % 12) + 12) % 12
     },
 
@@ -58,8 +80,12 @@ export default {
     // A key is an absolute pitch class; its degree is where that falls against
     // the root
     key(pc) {
-      const d = (pc - this.root + 12) % 12
-      return {pc, d, on: this.flags[d], isRoot: !d, name: NOTE_NAMES[pc]}
+      const d     = (pc - this.root + 12) % 12
+      const state = this.states[d]
+      const name  = NOTE_NAMES[pc]
+
+      return {pc, d, state, isRoot: !d, name,
+        hint: state == BYPASS ? `${name} bypassed` : name}
     },
 
 
@@ -83,8 +109,8 @@ export default {
 
 
     onToggle(k) {
-      const notes = this.flags.slice()
-      notes[k.d]  = !notes[k.d]
+      const notes = this.states.slice()
+      notes[k.d]  = this.ui.bypass ? NEXT[k.state] : (k.state ? 0 : 1)
 
       this.$root.command('begin-block', 'set notes')
 
@@ -107,19 +133,20 @@ export default {
 //- say so (see ValueDisplay); absent, the stylesheet's own size stands
 .note-mask(:style="{fontSize: ui.fontSize}")
   .key-row.black
-    .key(v-for="k in black", :key="k.pc", :style="style(k)", :title="k.name",
-      :class="{on: k.on, root: k.isRoot}", @pointerdown.stop,
-      @click.stop="onToggle(k)") {{k.name}}
+    .key(v-for="k in black", :key="k.pc", :style="style(k)", :title="k.hint",
+      :class="{on: k.state, byp: k.state == 2, root: k.isRoot}",
+      @pointerdown.stop, @click.stop="onToggle(k)") {{k.name}}
 
   .key-row.white
-    .key(v-for="k in white", :key="k.pc", :style="style(k)", :title="k.name",
-      :class="{on: k.on, root: k.isRoot}", @pointerdown.stop,
-      @click.stop="onToggle(k)") {{k.name}}
+    .key(v-for="k in white", :key="k.pc", :style="style(k)", :title="k.hint",
+      :class="{on: k.state, byp: k.state == 2, root: k.isRoot}",
+      @pointerdown.stop, @click.stop="onToggle(k)") {{k.name}}
 </template>
 
 
 <style lang="stylus" scoped>
 $on   = #4a9eff
+$byp  = #e8a33d
 $root = #ffd700
 
 .note-mask
@@ -166,10 +193,16 @@ $root = #ffd700
       background $on
       color #08182b
 
+    &.byp
+      background $byp
+
   .black .key
     background #1a1a1a
 
     &.on
       background darken($on, 25%)
       color #08182b
+
+    &.byp
+      background darken($byp, 25%)
 </style>

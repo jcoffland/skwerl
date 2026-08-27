@@ -125,8 +125,9 @@ export default class DeClicker {
     this.a.fill(0)
     this.R.fill(0)
     this.a[0]   = this.R[0] = 1
-    this.look   = this.want
-    this.w      = this.look   // primed with that many zeros: the latency
+    this.primed = false  // the lookahead is adopted on the first sample, not
+    this.look   = this.want   // here, so a width set before playback costs no
+    this.w      = this.look   // seam whatever the sample rate makes of it
     this.r      = 0
     this.fade   = 0      // samples left of a lookahead crossfade
     this.seam   = 0      // ...and where the old lookahead was reading
@@ -143,6 +144,17 @@ export default class DeClicker {
   // the input that came out with it and `fixing` whether it was replaced.
   process(sample) {
     const x = this.x, y = this.y
+
+    // Nothing has been emitted yet, so the lookahead the caller wants can
+    // simply be taken.  Without this the constructor's guess stood until the
+    // first relook, and a rate where the default width is not the guess -- 96k,
+    // where 0.15ms is 14 samples and not 7 -- crossfaded a seam at startup for
+    // no reason.
+    if (!this.primed) {
+      this.primed = true
+      this.look   = this.want
+      this.w      = this.look
+    }
 
     x[this.w++ & MASK] = sample
     if (this.want != this.look && !this.hold && !this.fade) this.relook()
@@ -199,7 +211,13 @@ export default class DeClicker {
   // The alternative was a lookahead fixed at the maximum, which every instance
   // would pay in latency whether it repairs 0.15ms of damage or 100ms.
   relook() {
-    const at = this.w - this.want
+    // `w` has been advanced for this sample and `r` has not, so the position
+    // that reads `want` behind is one further back than it looks.  Off by one
+    // here and the latency is want - 1 while lookFor() promises want: nothing
+    // sounds wrong, every test that lines up against lookFor() silently
+    // compares to the wrong sample, and a whole afternoon's measurements read
+    // as catastrophic damage that was not there.
+    const at = this.w - this.want - 1
     if (at < WIN) return          // not enough history at the new position yet
 
     this.seam = this.r
@@ -391,12 +409,18 @@ export default class DeClicker {
 
   // Wide damage: run the model out from each edge and crossfade the two.
   //
-  // The exact solve arrives at the same place -- measured, for a stable model
-  // both extrapolations decay to silence within a few hundred samples of the
-  // edge, and past that the expensive part of a wide Cholesky is computing
-  // zero.  It just costs O(n * ORDER^2) to do it: 3.5ms for 100ms of damage,
-  // which is past a whole audio block's budget and would drop the block.  This
-  // is O(n * ORDER), 0.3ms for the same gap.
+  // Close enough to the exact solve to stand in for it, and cheap enough to
+  // run: O(n * ORDER) and 0.3ms for 100ms of damage, against O(n * ORDER^2) and
+  // 3.5ms, which is past a whole audio block's budget and would drop the block.
+  //
+  // "Close enough" is measured, and is not a match (test/declickref.js): the two
+  // fills differ by around a tenth of the fill at every width.  What they agree
+  // on to a fraction of a dB is the PEAK, which is what matters here -- no
+  // overshoot and no step at either seam.  Neither is authoritative anyway,
+  // because the interpolation matrix is ill-conditioned at every width: a 100x
+  // change in the diagonal ridge moves the exact solution by about half the
+  // fill.  For damage this wide the fill conceals rather than reconstructs, and
+  // a tenth of a concealment is not worth 3.5ms.
   //
   // What a gap this wide gets is therefore a smooth hole rather than a
   // reconstruction, and that IS the useful answer: a scratch is gone, and what

@@ -58,6 +58,34 @@ export const elConfig = (comp, ui) => {
 }
 
 
+// What this element does, as Markdown, for the inspector's help box.  A port
+// says it once in its own spec, where it is declared beside the range and the
+// format, and every view of that port answers with it -- the face element, a
+// compound's face, which inherits the port it hoists.
+//
+// The element's own `help` wins, which is what a decoration needs (a trace or a
+// keyboard drives no port, so it has nowhere else to say it) and what lets one
+// of several views of the same port explain its own angle on it.  NOT a
+// SPEC_KEY: those fork the spec object, and a control writes its live value
+// back through that identity (see elSpec).
+export const elHelp = (comp, ui) => ui.help ?? elConfig(comp, ui)?.help
+
+
+// A SIBLING port's value, read from the component the element belongs to: a
+// keyboard needs the scale whose degrees it is lighting, which is not the thing
+// it drives.  On a class component that is the component's own input; on a
+// compound face the inner component's, which the element does not otherwise
+// have -- so the hoist puts the ports it declared in `reads` where this can
+// find them (see CompoundMap.hoistFace).
+//
+// Without this a view fell back to whatever it defaults to and drew something
+// wrong but plausible -- a keyboard showing a custom set on a face whose
+// component was in a named scale.
+export const elPortValue = (comp, ui, port) =>
+  (ui.state ? comp?.state?.[ui.state]?.reads?.[port] : null)?.value ??
+    comp?.inputs?.[port]?.value
+
+
 // The data bag an element's view draws and edits: the one published under the
 // element's own name, or the component's own where the element publishes
 // none -- a class component keeps one bag, each element reading its part of it.

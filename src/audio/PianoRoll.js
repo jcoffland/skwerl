@@ -35,7 +35,7 @@ export default class PianoRoll {
       polySource: true,
       width:      6,
       height:     3,
-      resize:     {minX: 4, maxX: 24, minY: 3, maxY: 12},
+      resize:     {minX: 2, maxX: 24, minY: 2, maxY: 12},
 
       inputs: {
         // Structural: it decides how wide everything downstream is (see MIDIIn).

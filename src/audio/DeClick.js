@@ -10,11 +10,15 @@ import VoiceValues from '../engine/VoiceValues.js'
 //
 // `thresh` is the one to reach for when clicks get through: it is how far above
 // the LOCAL prediction-error floor a spike has to stand, so it means the same
-// thing in a quiet passage and a loud one, and every dB off it is a dB further
-// down into the material.  Measured on dense tonal material, 12 catches
-// everything within 12dB of the signal's own level and leaves clean audio
-// bit-identical; 9 reaches a further 8dB down for -60dB of harm; under about 6
-// it starts repairing the music instead.
+// thing in a quiet passage and a loud one.
+//
+// It is NOT monotonic, which is worth knowing before turning it down.  Measured
+// across five kinds of material (test/declick.js), 18 catches the most on four
+// of them AND leaves clean audio bit-identical at any width; below that the
+// catch rate falls rather than rises, because a lower floor inflates the
+// measured extent of every click until the width cap declines it.  The
+// exception is percussive material, where 9-12 catches half again as much for
+// no measurable harm.  Above 24 it goes deaf.
 //
 // `width` is the other question, and it is not "how big are the clicks" but how
 // much this is allowed to destroy.  Nothing local tells a 100ms scratch from a
@@ -60,11 +64,12 @@ export default class DeClick {
           type:    'scalar',
           min:     0,
           max:     40,
-          default: 12,
+          default: 18,
           format:  'db',
           help:    'How far a spike must stand above the local '
-            + 'prediction-error floor to count as damage.  Lower catches '
-            + 'quieter clicks; under about 6 it starts repairing the music',
+            + 'prediction-error floor to count as damage.  18 suits most '
+            + 'material; 9-12 catches more on percussive tracks, and under 6 '
+            + 'it repairs the music instead of the damage',
         },
         width: {
           type:    'scalar',

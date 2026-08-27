@@ -64,7 +64,6 @@ export default class OutputSelect {
       // box has to hold it as well as the count (see engine/grow.js, growSize)
       grow: {count: 'outs', port: 'out', side: 'output', max: OUTS, y: PORT,
         base: PORT, noun: 'output'},
-      resize: {minX: 1, minY: 1, maxX: 6, maxY: Math.ceil(OUTS * PORT) + 1},
 
       inputs: {
         in:    {type: 'auto', bypass: 'out0'},

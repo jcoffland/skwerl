@@ -3,6 +3,10 @@
 # Vite's `define` constants substituted, and a Node stand-in for the component
 # registry's import.meta.glob.
 #
+# `components` is in it for the plain .js glue a test can reach -- how a face
+# element resolves against its component (uiElement.js).  The .vue files come
+# along because they are in the directory, and nothing imports them.
+#
 #   test/build.sh              working tree -> test/.work
 #   test/build.sh HEAD         a git ref    -> test/.work-HEAD
 #
@@ -24,7 +28,7 @@ fi
 
 rm -rf "$work"
 mkdir -p "$work"
-cp -r "$src/algo" "$src/audio" "$src/engine" "$work/"
+cp -r "$src/algo" "$src/audio" "$src/engine" "$src/components" "$work/"
 cp "$root/src/algo/pffft.wasm" "$work/algo/" 2>/dev/null || true
 cp "$root/src/algo/wavetable.wasm" "$work/algo/" 2>/dev/null || true
 

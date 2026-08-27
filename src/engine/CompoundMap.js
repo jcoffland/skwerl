@@ -200,6 +200,25 @@ export default class CompoundMap {
   // Runs for every compound, not just a linked one.  A local compound's
   // internals are in reach of the UI, but reaching into them is exactly the
   // special case this removes.
+  // The sibling ports a view needs besides the thing it draws -- a keyboard
+  // needs the scale whose degrees it lights, and on a face it has no other way
+  // to reach it.  The element says which, because only the view knows.
+  //
+  // The leaf's own spec OBJECTS, as a port element gets, so a value set inside
+  // the compound is on the face with nothing to re-publish.  Only what was
+  // asked for: the whole input map would put every port's help in every face
+  // message for the sake of two values.
+  _reads(ui, c) {
+    if (!ui.reads?.length) return undefined
+
+    const out = {}
+    for (const port of ui.reads)
+      if (c.inputs?.[port]) out[port] = c.inputs[port]
+
+    return out
+  }
+
+
   hoistFace(id, config, components) {
     const leafConfig = (ref, out) => {
       const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
@@ -221,9 +240,14 @@ export default class CompoundMap {
         // entry itself, not a copy of it: it is where the instance keeps what
         // was set on the element (see refConfig), so an edit arriving through
         // this face has to land in it.
+        // A view bound to NOTHING draws its component's whole bag, so it stands
+        // for the component and answers with the component's own help (see
+        // refKey).  A named one has a spec of its own and that wins -- which is
+        // how a trace's help reaches a face live instead of being copied onto
+        // it (see Compound.faceElement).
         const pub = (c && c.state?.[e.port]) ?? {}
-        if (c) config.state[ui.state] = pub.type ? pub : {...pub,
-          type: c.type,
+        if (c) config.state[ui.state] = pub.type ? pub : {help: c.help, ...pub,
+          type: c.type, reads: this._reads(ui, c),
           data: faceData(config, e.id.split('/').slice(depth(id)), c.data)}
         continue
       }

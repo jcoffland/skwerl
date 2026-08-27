@@ -66,7 +66,7 @@ export default class BeatSeq {
       // held, so a wired gate must not drag it -- and everything downstream of
       // it -- into running once per voice.
       voiceless: true,
-      width:  6,
+      width:  3,
       height: 1,        // one lane; `grow` keeps this in step
       // The height is the lane count's, and the grip leaves a grown axis alone
       // (see ResizeGridAction)

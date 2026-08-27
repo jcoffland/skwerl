@@ -39,6 +39,20 @@ const inline = text => {
 }
 
 
+// Markdown written inside source carries the indentation of the code holding
+// it, which is the code's and not the text's -- so the COMMON indent comes off
+// (a port's `help`, see AutoTune).  Blank lines don't count towards it, and
+// what is indented past it keeps the difference, so a nested list still nests.
+const dedent = lines => {
+  let min = Infinity
+
+  for (const line of lines)
+    if (line.trim()) min = Math.min(min, line.length - line.trimStart().length)
+
+  return min && isFinite(min) ? lines.map(line => line.slice(min)) : lines
+}
+
+
 // Table cells, with the outer pipes optional
 const cells = row =>
   row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
@@ -53,8 +67,14 @@ const ALIGN = {':-': 'left', ':-:': 'center', '-:': 'right'}
 
 // Block structure.  Lists nest by indent (2 spaces per level); a run of plain
 // lines is one paragraph, its line breaks kept so the text reads as written.
-export const renderMarkdown = src => {
-  const lines = escapeHTML(src ?? '').split('\n')
+//
+// `soft` wraps that run instead, which is Markdown's own rule and what prose
+// wants: a paragraph wrapped to fit the SOURCE should not come out broken at
+// the same places in a box of another width (see Inspector's help).  A break
+// inside one is then a blank line's job -- trailing spaces are trimmed off a
+// line before anything looks at them, in either mode.
+export const renderMarkdown = (src, soft = false) => {
+  const lines = dedent(escapeHTML(src ?? '').split('\n'))
   const out   = []
   const lists = []                    // open list tags, outermost first
   let para    = []
@@ -65,7 +85,7 @@ export const renderMarkdown = src => {
 
   const closePara = () => {
     if (!para.length) return
-    out.push(`<p>${para.join('<br>')}</p>`)
+    out.push(`<p>${para.join(soft ? ' ' : '<br>')}</p>`)
     para = []
   }
 

@@ -3,7 +3,7 @@ import Canvas       from './Canvas.js'
 import {voiceColor} from './voiceColor.js'
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, noteFlags} from '../algo/quantize.js'
-import {elData} from '../components/uiElement.js'
+import {elData, elPortValue} from '../components/uiElement.js'
 
 
 // The autotune graph: note lanes with the scale's degrees lit, the detected
@@ -40,11 +40,14 @@ export default {
 
 
   computed: {
-    scale() {return this.comp?.inputs?.scale?.value ?? CUSTOM},
+    // The component's, not this element's -- and read the one way that also
+    // works on a compound face, where the element declares them (see
+    // elPortValue, and `reads` on the face element)
+    scale() {return elPortValue(this.comp, this.ui, 'scale') ?? CUSTOM},
     flags() {return noteFlags(this.scale, elData(this.comp, this.ui)?.notes)},
 
     root() {
-      const v = Math.round(this.comp?.inputs?.root?.value || 0)
+      const v = Math.round(elPortValue(this.comp, this.ui, 'root') || 0)
       return ((v % 12) + 12) % 12
     },
   },

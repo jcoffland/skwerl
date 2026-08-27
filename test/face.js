@@ -11,7 +11,7 @@
 //   node test/face.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
 import {installGlobals, Engine, WORK} from './harness.js'
-import {elConfig, elData, elPort, elCompID}
+import {elConfig, elData, elPort, elCompID, elHelp, elPortValue}
   from '../src/components/uiElement.js'
 
 const w = p => join(WORK, p)
@@ -458,6 +458,86 @@ eq('a dangling link loads as an empty compound',
     faceDecoration(c, 'nope', {x: 0, y: 0}) == null)
   eq('clearing a tint clears both',
     [tintStyle('').color, tintStyle('').border].join(), ',')
+}
+
+
+// ---- help is inherited, never copied --------------------------------------
+//
+// A face element must not carry its own copy: a copy freezes, so a typo fixed
+// in the source would never reach a face that proxied it.  Three routes in, one
+// per kind of element, and all three have to answer.
+{
+  const {default: AutoTune} = await import(w('audio/AutoTune.js'))
+  const at   = AutoTune.config
+  const elOf = pick => at.ui.find(e =>
+    e.ui == pick || e.state == pick || e.input == pick)
+
+  const c = {
+    type: 'compound', name: 'Tuner', width: 4, height: 3,
+    inputs: {}, outputs: {}, state: {}, ui: [],
+    data: {graph: {components: {at: {type: 'AutoTune', x: 0, y: 0}},
+      connections: []}},
+  }
+
+  // A port control, a NAMED view, and a decoration bound to nothing -- which
+  // takes the component's id for a name (see Compound.faceElement)
+  for (const [i, pick] of ['retune', 'trace', 'notemask'].entries()) {
+    const src = elOf(pick)
+    Patch.apply(c, faceElement(c, {id: 'at', port: elPort(src),
+      kind: 'control', ui: src, w: 40, h: 40}, {x: 0, y: i * 50}).patch)
+  }
+
+  const [knob, trace, keys] = c.ui
+  check('no help is copied onto the face',
+    !knob.help && !trace.help && !keys.help)
+  eq('a nameless view takes the id',      keys.state, 'at')
+
+  const fe   = await load(c)
+  const face = fe.graph.graph.components.wtc     // what `load` names it
+  const leaf = face.data.graph.components.at
+
+  // Identity, not equality: the face holds the leaf's OWN spec, so a change to
+  // the source is on the face the moment it is made
+  check('a port control shares the leaf spec',
+    face.inputs.retune === leaf.inputs.retune)
+  check('  so its help is the leaf\'s',
+    elHelp(face, knob) === leaf.inputs.retune.help)
+  check('a named view takes the state spec\'s',
+    elHelp(face, trace) === leaf.state.trace.help)
+  check('one bound to nothing takes the component\'s',
+    elHelp(face, keys) === leaf.help)
+
+  // ...and a face that wants to say something else still can
+  Patch.apply(face, [['set', ['ui', 0, 'help'], 'Ours.']])
+  eq('an override on the element wins', elHelp(face, face.ui[0]), 'Ours.')
+
+  // ---- the sibling ports a view needs come with it -------------------------
+  //
+  // A keyboard lights the degrees `scale` and `root` decide, and neither is
+  // what it drives.  Without them it fell back to CUSTOM and drew the stored
+  // flags -- wrong, and plausible enough to be believed.
+  check('reads survives onto the face', !!keys.reads)
+  check('the hoist publishes those ports',
+    face.state.at.reads.scale === leaf.inputs.scale)
+  eq('  and only those',
+    Object.keys(face.state.at.reads).sort().join(), 'root,scale')
+
+  leaf.inputs.scale.value = 'Major'
+  leaf.inputs.root.value  = 2
+  eq('a keyboard on a face sees the scale',
+    elPortValue(face, keys, 'scale'), 'Major')
+  eq('  and the root',   elPortValue(face, keys, 'root'), 2)
+  eq('a named view too', elPortValue(face, trace, 'scale'), 'Major')
+
+  // Set inside the compound with nothing re-published: the face holds the
+  // leaf's own spec, so there is nothing to go stale
+  leaf.inputs.scale.value = 'Blues'
+  eq('a value set inside is live on the face',
+    elPortValue(face, keys, 'scale'), 'Blues')
+
+  // On a class component's own face the same call reads its own input
+  eq('and on a class face it reads its own',
+    elPortValue(leaf, elOf('notemask'), 'scale'), 'Blues')
 }
 
 

@@ -37,7 +37,7 @@ import {hideDragImage}  from './dragImage.js'
 import {dragKinds, mediaURIs} from './mediaDrag.js'
 import {parse}           from '../engine/MediaRegistry.js'
 import {elRefs}         from '../engine/Compound.js'
-import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
+import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
 
 
@@ -52,6 +52,7 @@ export default {
     faceEdit:  {default: true},   // ...and that face is editable right now
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
+    setHelp:    {default: null},  // fn({label, help}): what to explain
     faceDrag:   {default: null},  // {el}: what's being dragged onto the face
   },
   components: {
@@ -157,6 +158,15 @@ export default {
     isIn()   {return !!this.ui.input},
     isOut()  {return !!this.ui.output},
     title()  {return this.ui.title ?? this.port},
+
+
+    // What the help box says this is, when there is one asking (see Inspector).
+    // The label the element already shows, so the box names what the pointer is
+    // over rather than the port behind it.
+    helpOf() {
+      return {label: this.ui.label ?? this.title ?? this.ui.ui,
+        help: elHelp(this.comp, this.ui)}
+    },
 
 
     // A subgraph element is an add-source in edit mode: HTML5-drag it onto a
@@ -286,7 +296,13 @@ export default {
     // Element-level hover link (both panes share hoverState).  An element with
     // no key has nothing to link, so it leaves the shared state alone rather
     // than clearing whatever else was hovered.
+    //
+    // The help box is a separate signal, and not the same one narrowed: it is
+    // keyed by the ELEMENT and not by (id, port), so a decoration -- which has
+    // no key on purpose, having nothing to link to -- still explains itself.
     onEnter() {
+      this.setHelp?.(this.helpOf)
+
       if (this.hoverKey && (this.onFace || this.compoundPath))
         this.setHover?.(this.hoverKey)
     },

@@ -31,6 +31,7 @@ node test/select.js        # the two switches: round robin, phase, port shapes
 node test/sampler.js      # the sample window: exact against the old flat reader
 node test/window.js       # pinning, streaming and recording, against a slow disk
 node test/declick.js      # De-Click: what it repairs, and what it must not touch
+node test/declickref.js   # ...and its maths against slow reference implementations
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.

@@ -74,7 +74,6 @@ export default class InputSelect {
       // box has to hold it as well as the count (see engine/grow.js, growSize)
       grow: {count: 'ins', port: 'in', max: INS, y: PORT,
         base: (FIXED + 1) * PORT, noun: 'input'},
-      resize: {minX: 1, minY: 1, maxX: 6, maxY: Math.ceil(INS * PORT) + 1},
 
       inputs: {
         gate:  {type: 'signal'},   // rising edge = the next input

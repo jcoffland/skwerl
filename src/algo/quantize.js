@@ -14,6 +14,13 @@ import {SCALES} from '../engine/note.js'
 export const CUSTOM        = 'Custom'
 export const SCALE_CHOICES = [...Object.keys(SCALES), CUSTOM]
 
+// A degree's third state, for the components that have something to bypass: in
+// the scale, so pitches still snap to it, but left uncorrected when they land
+// there -- which is what keeps a blue note in a tuned line.  Anything truthy is
+// in the scale (see noteFlags), so a project written before this reads back the
+// same way.
+export const BYPASS = 2
+
 // The names too long to read in a select the width of three grid cells.  The
 // two pentatonics are why: clipped, both say `Pentatonic M`.  Anything absent
 // here shows its own name.
@@ -34,6 +41,14 @@ export function noteFlags(scale, notes) {
   const degs = SCALES[scale] ?? SCALES.Chromatic
   return Array.from({length: 12}, (_, d) => degs.includes(d))
 }
+
+
+// Which degrees are bypassed.  Only a custom set carries them, exactly as the
+// flags do: a named scale answers from its own degrees and has nothing to say
+// about a third state.
+export const bypassFlags = (scale, notes) =>
+  Array.from({length: 12},
+    (_, d) => scale == CUSTOM && notes?.[d] == BYPASS)
 
 
 // The enabled degrees, as the offsets snapOffset searches
@@ -74,4 +89,30 @@ export function snapOffset(note, root, degs) {
   }
 
   return best
+}
+
+
+// How far `note` is from the nearest enabled degree on ONE side of it: above
+// when `up`, below otherwise.  With snapOffset's distance that gives the width
+// of the gap the note is sitting in, which is what a drift has to be measured
+// against -- a chromatic scale's walls are a semitone apart and a pentatonic's
+// three or four, and only a position normalized to the gap reads the same in
+// both.
+//
+// A degree whose wrapped image is on the wrong side is taken an octave along
+// instead, so a scale of one note answers 12 rather than its own distance.
+export function degreeGap(note, root, degs, up) {
+  let gap = 12
+
+  for (let i = 0; i < degs.length; i++) {
+    let o = degs[i] - (note - root)
+    o -= 12 * Math.round(o / 12)
+    if (!o) continue                       // the note is on this degree
+    if (up ? o < 0 : 0 < o) o += up ? 12 : -12
+
+    const d = o < 0 ? -o : o
+    if (d < gap) gap = d
+  }
+
+  return gap
 }

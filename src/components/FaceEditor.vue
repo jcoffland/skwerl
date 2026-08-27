@@ -230,6 +230,16 @@ export default {
     // all: anything resolving to one is a control, the rule the inspector uses.
     // Only a control can be swapped for another kind or narrowed.
     selCfg() {return this.selEl ? elConfig(this.compound, this.selEl) : null},
+
+
+    // What the Help row shows through when it is empty: what this element would
+    // say with no override, which is what the hoist put on the port or the view
+    // (see CompoundMap.hoistFace).  Trimmed to a placeholder -- it is there to
+    // say there IS help, not to be read here.
+    inheritedHelp() {
+      const help = this.selCfg?.help
+      return help ? help.trim().replace(/\s+/g, ' ').slice(0, 120) : '—'
+    },
     isCtrl() {return !this.isPort && this.selCfg?.value != undefined},
     isEnum() {return this.selCfg?.type == 'enum'},
 
@@ -1186,6 +1196,16 @@ export default {
           Input.fe-num(:modelValue="common('h')", format="int", placeholder="—",
             @change="setProp({h: $event})")
 
+        //- What the inspector's help box says about this element (Markdown).
+        //- Blank inherits what it drives -- the port's or the view's own help,
+        //- live, so a fix in the source reaches every face that shows it.  Set
+        //- here it is an override, and this face keeps saying this.
+        .fe-row.wide.fe-helprow
+          span.fe-label Help
+          textarea.fe-help(:value="common('help') ?? ''",
+            :placeholder="inheritedHelp", spellcheck="false",
+            @change="setProp({help: $event.target.value.trim() || undefined})")
+
         //- A decoration's only content is how it looks.  A heading reads its own
         //- `text` (not `label`, which belongs to a control's port), and a panel
         //- takes a tint rather than raw CSS -- one hue, fill and border together.
@@ -1441,6 +1461,29 @@ export default {
         // A source is a name, not a field: it takes the room the row gives it
         .fe-value
           max-width none
+
+      // Markdown, so it is written on more than one line -- the label goes to
+      // the top of it rather than the middle of a box three rows tall
+      &.fe-helprow
+        align-items flex-start
+
+      .fe-help
+        flex 1
+        min-width 0
+        height 54px
+        padding 2px 4px
+        resize vertical
+        color #ddd
+        background #000
+        border 1px solid #3a3a3a
+        border-radius 3px
+        font-family inherit
+        font-size 9pt
+        line-height 1.3
+
+        &::placeholder
+          color #666
+          font-style italic
 
       .fe-label
         flex 0 0 54px      // never squeezed, so every field starts on one line

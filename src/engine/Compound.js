@@ -229,11 +229,20 @@ export function faceElement(compound, el, pos) {
 
   // Proxy: copy the source's full UI config (choices, label, icon, scale, …)
   // minus its binding/geometry; position at the drop, size from the source's
-  // rendered px dims.  Not `format`: how a value reads belongs to the port, so
-  // the face inherits it through the hoist -- a copy here would freeze it (see
-  // SPEC_KEYS).
+  // rendered px dims.
+  //
+  // Not `format`, and not `help`: both describe the THING rather than this view
+  // of it, so the face inherits them through the hoist -- a copy here would
+  // freeze them, and a typo fixed in the source would never reach a face that
+  // proxied it (see SPEC_KEYS, elHelp).  What IS copied is presentation the
+  // element owns outright: its label, its icon, its size.
+  //
+  // A face may still override either by setting it here afterwards, which is
+  // what the face editor's own rows do -- an override is a decision, not a
+  // side effect of dragging something in.
   const src = el.ui || {}
-  const {input, output, state, format, l, r, t, b, w, h, units, ...cfg} = src
+  const {input, output, state, format, help, l, r, t, b, w, h, units, ...cfg} =
+    src
   const entry = {...cfg, ref: {id: el.id, port: el.port},
     units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
 

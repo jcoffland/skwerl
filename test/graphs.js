@@ -544,13 +544,38 @@ export const bowed = () => ({
 })
 
 
+// A declicker on a mono chain, with its width moved while it runs.  Width sizes
+// the lookahead, so moving it re-primes the delay line -- the one component here
+// whose latency is not constant, and the reason it is in this suite at all.
+export const declick = () => ({
+  components: {
+    hz:  {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: 220}}},
+    ph:  {type: 'PhaseGen', x: 2, y: 0},
+    ws:  {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'saw'}}},
+    dc:  {type: 'DeClick', x: 8, y: 0},
+    out: {type: 'AudioOut', x: 12, y: 0},
+  },
+  connections: [
+    con('hz', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'dc', 'audio'),
+    con('dc', 'audio', 'out', 'audio'),
+  ],
+})
+
+
 export const ALL = {basic, modulated, poly, mixed, unison, compound, disabled,
-  ports, faceEdit, bigGraph, comb, verb, fdn, strings, bowed}
+  ports, faceEdit, bigGraph, comb, verb, fdn, strings, bowed, declick}
 
 
 // What each graph gets driven with.  Notes exercise the voice lifecycle;
 // knob moves exercise cache invalidation in the port scaler.
 export const SCRIPTS = {
+  declick: {
+    20: e => e.setValue('dc', 'thresh', 9),
+    40: e => e.setValue('dc', 'width', 0.02),    // 0.15ms -> 20ms of lookahead
+    70: e => e.setValue('dc', 'width', 0.00015),
+  },
   mixed: {
     5:  e => {e.noteOn(60); e.noteOn(64)},
     50: e => e.noteOn(67),
