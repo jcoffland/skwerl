@@ -1,4 +1,5 @@
 import registry, {parse, baseName, format} from './MediaRegistry.js'
+import {saveStream} from './mediaSave.js'
 import user from './UserMedia.js'
 
 // Media a project owns rather than references.
@@ -40,6 +41,14 @@ export async function putPart(name, blob, meta = {}) {
   await user.put(KIND, name, blob, {mime: 'audio/wav', ...meta})
 
   return format('user', KIND, name)
+}
+
+
+// ...and one written as it is read, for a take too long to hold: its pages are
+// on disk already and the wav is built from them in chunks (see mediaSave.
+// saveStream, waveStream.streamStore)
+export function putPartStream(name, blocks, info) {
+  return saveStream(KIND, name, blocks, info)
 }
 
 

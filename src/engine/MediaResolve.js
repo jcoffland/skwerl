@@ -1,6 +1,8 @@
 import registry, {parse} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
+import {clipSeconds} from './WaveCache.js'
+import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
 
 // A project references a media table by path rather than embedding it, and the
@@ -21,6 +23,15 @@ import {derive, isDefault} from '../algo/waveParams.js'
 // how every project written before the library existed stores one.
 const loaded   = new Map()     // component id -> the table the worker has
 const inflight = new Set()
+
+// ...and the samples themselves, where the holder was handed some.  For the one
+// side that needs the audio rather than a note of which sample it was: a
+// Sampler's take appends to what it was holding, and this is where that comes
+// from (see AudioEngine.onTake).  They are the decode cache's own arrays, so
+// this costs a reference.
+const sent = new Map()
+
+export const sentSamples = cid => sent.get(cid) ?? null
 
 
 // What a component's config asks for, as a comparable key.  The edits are part
@@ -82,9 +93,13 @@ export default async function resolveMedia(graph, engine, path = '',
 
   walk(graph, path)
 
-  // Holders that went away
+  // Holders that went away, and whatever was being kept filled for them
   if (!path) for (const key of held.keys())
-    if (!live.has(key) && !inflight.has(key)) held.delete(key)
+    if (!live.has(key) && !inflight.has(key)) {
+      held.delete(key)
+      sent.delete(key)
+      closeSample(key)
+    }
 
   if (jobs.length) await Promise.all(jobs)
   return jobs.length
@@ -93,14 +108,16 @@ export default async function resolveMedia(graph, engine, path = '',
 
 // Every cache key the worker might be holding.  All of them are sent every
 // time, so switching a component from one kind of media to another leaves
-// nothing of the old behind.
-const CLEAR = {_levels: null, _size: null, _samples: null}
+// nothing of the old behind -- including a take, which a newly loaded sample
+// replaces.
+const CLEAR = {_levels: null, _size: null, _samples: null, _window: null,
+  _take: null}
 
 
 // What the uri says it is decides how it is decoded, so nothing here has to
 // know which component asked -- a Wavetable takes a band-limited pyramid, a
 // Sampler takes plain channel data at the engine's rate.
-async function decode(data, engine) {
+async function decode(data, engine, cid) {
   if (!data.src) {
     const table = WaveTable.fromBase64(data.table, data.frameSize || 2048)
     return {_levels: table.levels, _size: table.size}
@@ -112,6 +129,19 @@ async function decode(data, engine) {
   }
 
   const rate = engine?.ctx?.sampleRate ?? 44100
+
+  // A sample too long to hold is not decoded at all: what goes over is a window
+  // over its page cache, which a worker keeps filled (see samplePages).  Its
+  // own edits do not come with it -- reading a piece list per sample is not what
+  // a grain cloud should be doing -- so the region ports are the trim there.
+  if (HOLD_SECONDS < await clipSeconds(data.src)) {
+    if (data.edits?.length || !isDefault(data.params))
+      console.log(`Sample ${data.src} is too long to edit; playing it as it is`)
+
+    return {_window: await openPaged(data.src, cid,
+      {onProgress: p => engine?.onCaching?.(cid, p), serve: !engine?.offline})}
+  }
+
   const {channels} = await samples(data.src, rate)
   if (!data.edits?.length && isDefault(data.params)) return {_samples: channels}
 
@@ -134,11 +164,14 @@ async function load(data, key, want, engine, cid, port, held) {
 
   if (want)
     try {
-      Object.assign(values, await decode(data, engine))
+      Object.assign(values, await decode(data, engine, cid))
 
     } catch (e) {
       console.log(`Media ${want} unavailable: ${e.message}`)
     }
+
+  if (values._samples) sent.set(key, values._samples)
+  else sent.delete(key)
 
   held.set(key, want)
   engine?.previewEdit(cid,
@@ -152,7 +185,7 @@ async function load(data, key, want, engine, cid, port, held) {
 // and puts it back, so cancelling an audition needs no bookkeeping of its own.
 export async function audition(cid, port, src, engine) {
   try {
-    const values = {...CLEAR, ...await decode({src}, engine)}
+    const values = {...CLEAR, ...await decode({src}, engine, cid)}
 
     // Forget both keys this holder could be tracked under rather than claiming
     // one of them holds `src`.  A class component takes the edit on its own

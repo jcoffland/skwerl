@@ -26,6 +26,11 @@ node test/harmonics.js     # the additive osc, Map, the phase-swept scope, Sub B
 node test/echo.js          # Echo's note-division times, against Delay's seconds
 node test/face.js          # what a compound publishes on its face, both sides
 node test/math.js          # Math's auto ports: every operand pairing, stereo
+node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape
+node test/select.js        # the two switches: round robin, phase, port shapes
+node test/sampler.js      # the sample window: exact against the old flat reader
+node test/window.js       # pinning, streaming and recording, against a slow disk
+node test/declick.js      # De-Click: what it repairs, and what it must not touch
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.
@@ -69,3 +74,13 @@ would only cost resolution.  `output.js` covers that stage directly.
 
 An oracle that cannot fail is worse than none.  Both of these were caught by
 perturbing the engine on purpose and confirming the suite noticed.
+
+A third, from `window.js`: **a latency the audio thread outruns is not a
+latency.**  Blocks here run as fast as the machine will do them -- three seconds
+of audio in about ten milliseconds -- so a store told to wait 20ms per read was
+never waited for and the test proved nothing.  Latency there is counted in
+audio blocks instead, which is exact and the same on every machine.
+
+`driver.js` also runs no transport: `ctx.frame` stays at 0 unless a test moves
+it, and `PlayHead`'s clock IS the frame counter -- so anything with a play head
+restarts on every block until the test advances it (see `sampler.js`).

@@ -130,3 +130,21 @@ export async function *streamChans(chans, from, to, size = 1 << 15) {
   for (let at = from; at < to; at += size)
     yield {chans, from: at, len: Math.min(size, to - at)}
 }
+
+
+// ...and for a clip whose PAGES are the master, which is a recording: there is
+// no source to decode again, and none is needed -- a take's pages are float32
+// and are the audio itself (see wavePage.js, SampleServer).
+export async function *streamStore(store, from = 0, to = store.length) {
+  for (let at = Math.max(0, from); at < Math.min(to, store.length);) {
+    const i    = store.pageOf(at)
+    const got  = await store.page(i)
+    const off  = at - store.pageAt(i)
+    const len  = Math.min(to - at, (got?.[0]?.length ?? 0) - off)
+
+    if (!got || len <= 0) return
+
+    yield {chans: got, from: off, len}
+    at += len
+  }
+}

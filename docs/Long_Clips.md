@@ -258,6 +258,153 @@ Sinks (`sink.js`): `fileSink` (seekable, for `showSaveFilePicker`), `mediaSink`
 saved was not what you heard.  They are applied over the clip's own timeline in
 `WaveEditor.outFor` now, for both kinds of document.
 
+## The Sampler plays them too
+
+The same storage, a different reader.  A Sampler is random access -- a head per
+voice, eight grains each landing anywhere, reverse, a scrubbed position -- so
+there is nothing to read *ahead* of.  What it gets is a resident window instead
+of a ring: `algo/SampleWindow.js`, filled by a worker straight into shared
+memory.
+
+```
+SampleWindow            slots x channels x pageSamples float32, in a SAB
+  meta[slot]            the page each slot holds, -1 while it is being filled
+  meta[slots + slot]    ...and the page the audio thread wants there
+SampleFeed              reads what is wanted, writes the take   (in SampleServer)
+samplePages.js          the main thread's half: windows, takes, the worker
+```
+
+### What it cost before
+
+`1 << 22` samples, allocated in the constructor: **32MiB for every Sampler in
+the project**, whatever it held, and a ceiling of 87 seconds at 48k.  A one
+second kick paid the same as an eighty second loop, `reset()` zeroed all 32MiB
+on the audio thread, and `update()` rescanned the whole buffer thirty times a
+second while recording.
+
+| the sample | window | pages? | worker? | can miss? |
+|---|---|---|---|---|
+| 1 s kick | 384KB, exact | no | no | never |
+| 40 s loop | 15MB, exact | no | no | never |
+| 4 min song | 57MB, exact | no | no | never |
+| 12 h recording | 32MiB | yes | yes | only outside the pin |
+
+`HOLD_SECONDS` (5 minutes) decides, and the length is read off the container
+(`clipSeconds`) rather than taken from the library, for the same reason the
+editor reads it there.
+
+### One reader, two shapes
+
+A held sample is a window with ONE slot, as long as the sample, and `pageBits`
+of 31 -- so `pos >>> pageBits` is always 0, `pos & pageMask` is `pos`, and the
+page arithmetic folds away without a branch or a second code path.  A held
+sample cannot miss, and `test/sampler.js` holds the reader against
+`FastResample` over the old flat buffer: **bit-identical at every fractional
+position in both channels**.  The interpolation itself is one function now
+(`lagrange4`), because two readers of the same samples must not disagree.
+
+Slots are **direct mapped** -- `page & slotMask` -- which is what makes the
+guarantee worth stating: a contiguous run of at most `slots` pages is resident
+all at once with nothing evicting anything.
+
+### Glitch-free means bounded, not lucky
+
+ - **A region that fits is pinned.**  Then every read -- any grain, any jitter,
+   reverse, any scrub -- is in a pinned slot, and there is no prefetch heuristic
+   to be wrong.  This is what nearly every musical use is.
+ - **A region that does not fit is streamed**, with a second of lookahead per
+   voice, the same depth `WaveFeed` uses.  A loop's turn is a jump, so where it
+   lands is asked for too.
+ - **Everything else is clamped into what is resident** (`Sampler.ok`) rather
+   than allowed to miss.  Over twelve hours that bounds grain jitter to the
+   window instead of the clip, which nobody can hear, and it is the only way
+   case two is glitch-free.
+ - Two samples in from the edge, because the interpolator takes four taps: a
+   position clamped to the last resident sample still reads the two after it.
+   That was measured, not reasoned about -- it was 942,000 misses in 400 blocks.
+
+`test/window.js` is the oracle.  The store is given a latency **counted in
+audio blocks** rather than milliseconds -- the audio thread there runs hundreds
+of times faster than real time, so a wall-clock delay would either be skipped
+or turn the test into a stopwatch -- and every guaranteed case asserts **zero**
+misses.
+
+A read that misses anyway holds the last resident position rather than falling
+silent, and a Sampler missing half a second's worth says so through `ctx.warn`:
+nothing filling the window at all is a component playing silence, and it should
+not do that quietly.
+
+### An offline render waits
+
+A render is the one place in the codebase where audio may wait for the disk, and
+the only place it has to: it produces faster than any timer would answer, and
+there is nothing to read *ahead* of.  So `RenderWorker` owns the feeds itself
+and pumps them **between blocks, awaiting** -- every page a block asked for is
+in hand before the next block runs.  `renderSong` marks its resolve `offline`,
+which is what stops the page worker being given the same window to fill as well;
+two fillers writing the same slots would race.
+
+The first block is covered by the window asking for the head of the clip the
+moment it loads (`fill`) rather than on the block that first reads it -- a
+hardware sampler's preload, and it takes the warm-up miss out of the live path
+too.
+
+`test/window.js` renders ten seconds of a paged clip this way and asserts zero
+misses, including the first block.
+
+### Recording
+
+The window is the take's buffer, with a flusher trailing the record head.
+
+ - **Pages are 8192 samples** (170ms, 64KB) -- the flush granularity, so also
+   what a crash can lose.  The window is 64 of them, 11s: sized by the flush
+   lag and not by the take, and deliberately deeper than the ring it flushes
+   down, so a writer that stalls is caught up with rather than losing the take.
+ - **The window is allocated by the audio thread**, on the rising edge, and the
+   main thread attaches a store and a ring whenever it gets there.  A take that
+   waited for the main thread would start whenever the event loop allowed --
+   tens of milliseconds late on a punch-in.
+ - **The flusher reads the WINDOW**, not the record loop.  So a session that
+   arrived late, or a ring that filled, catches up by reading what the window
+   still holds, and there is one account of the take rather than two that can
+   disagree.
+ - **A take's pages are float32**: the argument for int16 is that a region saved
+   comes from the source, and a take HAS no source -- these pages are the master.
+   Twice the disk for the one case where the alternative is losing the only copy.
+ - The audio it appends to is written by the **main thread**, from the samples it
+   handed the component in the first place.  Nothing is read back out of the
+   audio thread, and priming a store the recorder is also writing stays one
+   writer, in order (`prime` then `primed`).
+ - **Keeping a take** streams it out of its store into a wav in the library
+   (`streamStore` -> `encodeStream` -> `mediaSink`), so twelve hours never
+   exists in one piece.  `dump()` is only for a held sample now.
+ - Recording is **not per voice** any more.  It was inside the voice loop, so
+   two sounding notes advanced the record head twice per sample and wrote the
+   input into the buffer twice.  There is one buffer; the lowest sounding voice
+   is where the input is read from.
+
+### The envelope
+
+The plot's 1024 columns are **accumulated as the audio arrives**, with the
+bucket doubling when they run out (`envSeek`/`envAdd`/`envStep`), because a take
+has no buffer to rescan -- what was recorded is on disk.  The bucket stays
+FRACTIONAL so the columns come out full: a floored one covers
+`1024 * floor(bucket)` samples and leaves the rest of the plot empty, which is
+the stretch against the position markers that `test/wave.js` pins.
+
+A paged sample publishes no envelope at all.  The UI draws it from the coarse
+level beside its pages, the same `PagedSource` the editor uses -- shared through
+`ui/clipSource.js`, which is also what makes the caches shared: open a clip in
+the editor and the Sampler's is already built.
+
+### What a paged sample gives up
+
+Its own edit list.  A Sampler's edits are replayed onto decoded channels, and
+paged there is nothing to replay them onto -- reading a piece list per sample is
+not what a grain cloud should be doing.  The region ports are the trim, and
+loading a long sample with edits already on it says so in the console.  The
+piece list is ready for it if it is ever wanted; `WaveFeed` already reads one.
+
 ## What is not done
 
  - **Stretch and pitch on a paged clip.**  Rendering twelve hours through a

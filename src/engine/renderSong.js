@@ -67,10 +67,16 @@ export const estimateFrames = (length, timed, bpm, rate) =>
 // samples and wavetables are fetched, decoded and handed to the component that
 // asked (see MediaResolve), so they are collected here and sent with the graph.
 // Its own cache, since the worker holding them is not the one playing.
+//
+// `offline` is what stops a sample too long to hold being put on the page
+// worker as well: the render is not realtime, so it fills its own window and
+// waits for the pages between blocks, and two fillers would race for the same
+// slots (see samplePages.openPaged, RenderWorker).
 async function collectMedia(graph, rate) {
   const media = []
 
   await resolveMedia(graph, {
+    offline: true,
     ctx: {sampleRate: rate},
     previewEdit: (id, patch, port) => media.push({id, patch, port}),
   }, '', new Map())

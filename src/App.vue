@@ -36,6 +36,9 @@ import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
 import {barBeats, fixLaneBars, LANE_BARS} from './engine/transport.js'
+import {fixBeatSeqs}    from './engine/seqData.js'
+import AudioComponent   from './engine/AudioComponent.js'
+import {growCount, growSize} from './engine/grow.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
 
@@ -340,6 +343,11 @@ export default {
       }
       // What each component runs and holds; the inspector reads it off the root
       this.engine.onVoiceStats = rows => this.voiceStats = rows
+      // A sample too long to decode being written to disk in pages, which for
+      // a twelve hour one takes minutes (see engine/samplePages.js)
+      this.engine.onCaching = (id, p) => {
+        if (p < 1) this.message(`Preparing sample: ${Math.round(p * 100)}%`)
+      }
       // Per component CPU, while the toolbar toggle is on
       this.engine.onCPUIds  = ids => this._cpuIds = ids
       this.engine.onCPU     = values => this.onCPU(values)
@@ -654,8 +662,15 @@ export default {
         if (!tmpl) {this.message(`Nothing holds a ${kind}`); continue}
 
         try {
-          const config = deepRaw(tmpl)
-          config.data  = {...config.data, ...await mediaData(uri)}
+          // Built from the class rather than from the palette's template: what
+          // the item holds may decide the port set and the footprint both -- a
+          // file of four sequences is a four lane Beat Seq (see strips.js)
+          const data   = {...tmpl.data, ...await mediaData(uri)}
+          const config = deepRaw(AudioComponent.getConfig(type, data))
+
+          if (config.grow)
+            Object.assign(config, growSize(config, growCount(config)))
+
           built.push({type, config})
 
         } catch (e) {
@@ -695,6 +710,12 @@ export default {
     // A growing component reaching past the strips it shows: the grid owns the
     // footprint and what has to move for it (see Grid.resize and grow.js)
     growComp(id, n) {return !!this.$refs.pane?.growTo(id, n)},
+
+
+    // ...and a strip explicitly added or deleted, which for a component that
+    // creates them takes its ports and its wires with it (see stripEdit.js)
+    insStrip(id, at) {return !!this.$refs.pane?.insStrip(id, at)},
+    delStrip(id, at) {return !!this.$refs.pane?.delStrip(id, at)},
 
 
     // Ask for one line of text.  Anything nested reaches it through $root, the
@@ -1420,6 +1441,11 @@ export default {
       // graph goes down -- after this every lane has a length and nothing
       // touches it again (see engine/transport.js).
       fixLaneBars(project.components, this.songBars)
+
+      // A Beat Seq drawn before it had lanes is one lane, and its wires name
+      // the outputs it had then (see engine/seqData.js)
+      fixBeatSeqs(project)
+
       this.command('load', project)
     },
 

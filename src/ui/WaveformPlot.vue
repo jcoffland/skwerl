@@ -9,7 +9,12 @@ import MsgType      from '../engine/MsgType.js'
 import WaveFile     from '../algo/WaveFile.js'
 import registry, {parse, baseName} from '../engine/MediaRegistry.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
-import {partName, putPart}         from '../engine/projectParts.js'
+import {partName, putPart, putPartStream} from '../engine/projectParts.js'
+import {takeStore, HOLD_SECONDS} from '../engine/samplePages.js'
+import {saveStream}  from '../engine/mediaSave.js'
+import {streamStore} from '../engine/waveStream.js'
+import {clipSeconds} from '../engine/WaveCache.js'
+import {openPagedClip} from './clipSource.js'
 import {samples}    from '../engine/mediaAudio.js'
 import WaveDoc      from '../algo/WaveDoc.js'
 import {replay}     from '../algo/waveEdit.js'
@@ -226,6 +231,7 @@ export default {
       states:   {},        // a state marker's payload, by element name
       browsing: false,
       busy:     false,
+      caching:  0,         // a long sample being paged in, 0..1
     }
   },
 
@@ -338,12 +344,16 @@ export default {
     // --- Saving -----------------------------------------------------------
     // What the component holds lives in the worker (a recorded buffer never
     // touches the config), so it has to be asked for -- see AudioEngine.dump.
+    // A take too long to hand over is on disk instead, and is written out from
+    // there a page at a time (see engine/samplePages.js).
     async onSave() {
       this.busy = true
 
       try {
-        const dump = await this.$root.engine.dump(this.compID)
-        if (!dump?.channels?.[0]?.length)
+        const store = await takeStore(this.compID)
+        const dump  = store ? null : await this.$root.engine.dump(this.compID)
+
+        if (!store && !dump?.channels?.[0]?.length)
           return this.$root.message('Nothing recorded to save')
 
         const name = await this.$root.prompt({title: 'Save Sample to Library',
@@ -352,7 +362,13 @@ export default {
         if (!name) return
 
         const path = name.endsWith('.wav') ? name : name + '.wav'
-        await registry.put(this.ui.save, path,
+
+        if (store)
+          await saveStream(this.ui.save, path, streamStore(store),
+            {rate: store.rate, channels: store.channels,
+              frames: store.length})
+
+        else await registry.put(this.ui.save, path,
           new Blob([WaveFile.write(dump.channels, dump.rate)]),
           {rate: dump.rate, channels: dump.channels.length})
 
@@ -373,18 +389,33 @@ export default {
     //
     // The edits and the values go with it: they described what to do to the
     // sample that was loaded before, and a take is not that sample.
+    // A take is flushed to disk as it is recorded, so what is kept is written
+    // from the store rather than handed over: twelve hours of it never exists
+    // in one piece (see engine/samplePages.js, waveStream.streamStore).
     async keepTake() {
       this.busy = true
 
       try {
-        const dump = await this.$root.engine.dump(this.compID)
-        if (!dump?.channels?.[0]?.length) return
+        const name  = partName(this.compID)
+        const store = await takeStore(this.compID)
+        let uri = null
 
-        const name = partName(this.compID)
-        const uri  = await putPart(name,
-          new Blob([WaveFile.write(dump.channels, dump.rate)]),
-          {rate: dump.rate, channels: dump.channels.length,
-            sec: dump.channels[0].length / dump.rate})
+        if (store)
+          uri = await putPartStream(name, streamStore(store),
+            {rate: store.rate, channels: store.channels,
+              frames: store.length})
+
+        else {
+          // Nothing was flushed: a take short enough to still be in the
+          // component, which hands it over as it always did
+          const dump = await this.$root.engine.dump(this.compID)
+          if (!dump?.channels?.[0]?.length) return
+
+          uri = await putPart(name,
+            new Blob([WaveFile.write(dump.channels, dump.rate)]),
+            {rate: dump.rate, channels: dump.channels.length,
+              sec: dump.channels[0].length / dump.rate})
+        }
 
         this.commit({src: uri, name: 'recording', edits: [], params: {}},
           'keep recording')
@@ -411,6 +442,26 @@ export default {
 
       try {
         const rate = this.$root.engine?.ctx?.sampleRate ?? 48000
+
+        // A sample too long to hold is not decoded here either: it is drawn
+        // from the envelope beside its pages, which is the same source the
+        // library's editor draws a long clip with (see ui/clipSource.js).
+        // Nothing is editable -- the component plays the pages as they are, so
+        // there is nowhere for an edit to go (see MediaResolve.decode).
+        if (HOLD_SECONDS < await clipSeconds(src)) {
+          const {source} = await openPagedClip(src,
+            {onProgress: p => this.caching = p,
+              onReady: () => this.$forceUpdate()})
+
+          this.caching = 0
+          if (key != this.editKey) return
+
+          this.editing = null
+          this.shown   = markRaw(source)
+
+          return
+        }
+
         const {channels} = await samples(src, rate)
         if (key != this.editKey) return          // an edit overtook this one
 
@@ -545,7 +596,9 @@ export default {
     i.fa.fa-floppy-o(v-if="ui.save", title="Save to the library",
       @click.stop="onSave")
 
+  //- Paging a long sample in takes minutes, so it says how far it has got
   .wf-busy(v-if="busy")
+    .wf-caching(v-if="caching") {{Math.round(caching * 100)}}%
 
   MediaGallery(v-if="browsing", :kind="ui.browse", :src="own?.src",
     @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
@@ -606,6 +659,13 @@ teleport(v-if="expanded", :to="viewSlot")
     position absolute
     inset 0
     background rgba(0, 0, 0, 0.4)
+    display flex
+    align-items center
+    justify-content center
+
+    .wf-caching
+      font-size 0.8em
+      color #ccc
 
 // The enlarged plot, as a tab of the bottom panel
 .wf-body

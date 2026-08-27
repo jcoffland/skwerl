@@ -1,5 +1,6 @@
 import registry, {parse, baseName} from './MediaRegistry.js'
-import MIDIFile from '../algo/MIDIFile.js'
+import MIDIFile    from '../algo/MIDIFile.js'
+import {BLANK_SEQ} from './seqData.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -62,11 +63,15 @@ export async function mediaData(uri) {
   case 'curve':
     return {points: (await registry.json(uri)).points ?? []}
 
-  // The step size travels with the steps: a bank alone would be played on
-  // whatever grid the new component happens to start with
+  // A file is a list of sequences, and a lane holds one: dropped on the grid
+  // the whole file becomes a beat, a lane per sequence in it.  The step size
+  // travels with them -- a pattern alone would be played on whatever grid the
+  // new component happens to start with.
   case 'seq': {
     const {div, patterns} = await registry.json(uri)
-    return {div, patterns: patterns ?? [], pattern: 0}
+    const seqs = patterns?.length ? patterns : [BLANK_SEQ()]
+
+    return {div, lanes: seqs.length, labels: [], bank: 0, banks: [{seqs}]}
   }
 
   case 'midi':

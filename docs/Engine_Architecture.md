@@ -724,7 +724,7 @@ could easily break it if implemented carelessly.
 
 The load-bearing fact is that **auditioning only ever writes `config.data`.**
 Every audition path -- `mediaHolder.previewMedia`, `MediaResolve.audition`,
-`MediaResolve.load`, and the `previewEdit` calls in `Curve.vue`, `StepSeq.vue`
+`MediaResolve.load`, and the `previewEdit` calls in `Curve.vue`, `BeatSeqEditor.vue`
 and `PianoRoll.vue` -- emits patches of exactly one shape:
 
 ```js
@@ -785,7 +785,8 @@ is a good Phase 4 candidate on its own merits, not just a risk to manage.
 (true geometric, needs min > 0) -- but the port scaler only ever distinguished
 `log`, so a `ratio` port's *modulation* was applied linearly.  Three ports use
 it, all of them a `rate`, all symmetric about 1: `SyncPhase.rate` (1/32..32),
-`Curve.rate` (0.01..100) and `BeatSeq.rate` (0.0625..16).
+`Curve.rate` (0.01..100) and Beat Seq's own, since removed -- a step rate is
+what its phase input is for.
 
 The symptom was worse than a wrong curve.  A value of 1 sits at 50% on a
 geometric knob but normalizes to 3.0%, 1.0% and 5.9% linearly, so with a mod

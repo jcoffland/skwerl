@@ -1,6 +1,7 @@
 <script>
 import Input        from './Input.vue'
 import CompFace     from './CompFace.vue'
+import CompControls from './CompControls.vue'
 import {SPIKE_RATE} from '../ui/cpuColor.js'
 
 
@@ -8,12 +9,14 @@ import {SPIKE_RATE} from '../ui/cpuColor.js'
 // enlarged beside them.  A tab of the bottom panel now -- it was the side
 // panel's second tab, a column too narrow to show a face in.
 //
-// It lists no controls.  Every one of them is on the face to the right, at a
-// size worth reaching for, so a second column of sliders was the same thing said
-// twice.
+// It lists no port controls: every one of them is on the face to the right, at
+// a size worth reaching for, so a second column of sliders was the same thing
+// said twice.  What it does list is the SETTINGS a component declares
+// (`controls`, which address config.data) -- those have no port and no face
+// element, so this is the only place they can be reached (see CompControls).
 export default {
   name:       'Inspector',
-  components: {Input, CompFace},
+  components: {Input, CompFace, CompControls},
   inject:     {compoundPath: {default: ''}},
   emits:      ['rename', 'msg'],
 
@@ -208,6 +211,9 @@ export default {
         span.in-label CPU
         span.in-value {{cpuText(s.cpu)}}
         span.in-spike(:class="{on: spiking(s.cpu)}") {{spikeText(s.cpu)}}
+
+      //- What the component keeps in `data`: a button's text, a step size
+      CompControls(v-if="one", :id="s.id", :comp="s.comp", settingsOnly)
 
     .in-item(v-if="total || totalCPU")
       .in-row(v-if="total")

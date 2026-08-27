@@ -30,6 +30,7 @@ const {default: AudioGraph}     = await load('engine/AudioGraph.js')
 const {default: VoiceManager}   = await load('engine/VoiceManager.js')
 const {default: AudioComponent} = await load('engine/AudioComponent.js')
 const {growShown, growCount}    = await load('engine/grow.js')
+const {stripsTo}                = await load('engine/strips.js')
 
 
 class FakeMsgIdx {
@@ -103,12 +104,12 @@ console.log('a Console through the worker')
 graph.command('load', {components: {mix: stored}, connections: []})
 check('loaded at three channels', echoed(), 3)
 
-// Growing it, exactly as Grid.resize() emits: the count, then the footprint.
-// Live, the width is set explicitly; on the way back in it is derived (see
-// AudioComponent) -- and the two have to agree.
-graph.command('edit', {id: 'mix', desc: 'strips',
-  patch:   [['set', ['data', 'strips'], 5]],
-  inverse: [['set', ['data', 'strips'], 3]]})
+// Growing it, exactly as Grid.resize() emits: the count and the ports that come
+// with it (see engine/strips.js), then the footprint.  Live, the width is set
+// explicitly; on the way back in it is derived (see AudioComponent) -- and the
+// two have to agree.
+const grow = stripsTo(graph.graph.components.mix, 5)
+graph.command('edit', {id: 'mix', desc: 'strips', ...grow})
 graph.command('rsz-comp',
   {id: 'mix', width: 6, height: 5, oldWidth: 4, oldHeight: 5})
 

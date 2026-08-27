@@ -26,13 +26,14 @@ export default class NoteFormat extends Formatter {
 
 
   parse(s) {
-    if (typeof s !== 'string') return -1
-
-    const match = s.match(/^([A-G][#b]?)(-?\d+)$/)
+    // Trimmed and case-insensitive, as valid() already accepts: the letter is
+    // a note and a lone `b` is a flat, so the two halves normalize the other
+    // way from each other
+    const match = String(s).trim().match(/^([a-g])([#b]?)(-?\d+)$/i)
     if (!match) return -1
 
-    const name   = match[1]
-    const octave = parseInt(match[2])
+    const name   = match[1].toUpperCase() + match[2].toLowerCase()
+    const octave = parseInt(match[3])
 
     if (notes[name] === undefined) return -1
 

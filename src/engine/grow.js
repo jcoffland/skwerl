@@ -1,10 +1,9 @@
 // A component that grows a strip at a time as its inputs are wired.
 //
-// Every strip is allocated from the start -- up to `max`, all its ports and all
-// its buffers -- so growing is a UI change and nothing else: no port set moves,
-// no node is rebuilt, and the DSP already skips a channel nothing is wired to.
-// What the count decides is how much of the FACE is shown and how big the
-// footprint is.  A strip nobody has reached yet costs a branch per block.
+// What is here is what the count DECIDES: how much of the face is shown and how
+// big the footprint is.  What each strip is made of, and when it comes into
+// being, is strips.js -- a strip is built when it is counted, plus the one spare
+// whose port is the reach for the next (see `stripsFor`).
 //
 // The count lives in `config.data`, so it persists with the project and moves
 // through the undoable `edit` command like any other setting.
@@ -22,6 +21,16 @@
 // `side: 'output'` grows on a wired OUTPUT instead -- an Automation lane is
 // revealed by patching it somewhere, not by feeding it.  Only which end of a
 // connection counts changes; everything else here is the same either way.
+//
+// `explicit: true` takes the wiring out of it: the count is changed by asking
+// (see Grid.insStrip and delStrip), never by reaching a port -- so there is no
+// spare, and a Beat Seq lane is added and deleted where it is edited.  Only the
+// footprint side of this file applies to one: what it holds is what shows.
+//
+// Nothing here ever takes a strip AWAY.  Wiring reaches for the next one;
+// unwiring leaves what it found, because pulling a lead out of a channel is not
+// a decision to delete the channel.  That decision is made where the strip is
+// named, from the component's own menu (Grid.delStrip).
 //
 // The grown axis belongs to the count: `growSize` recomputes it, so the resize
 // grip leaves it alone and only moves the other one (see ResizeGridAction).
@@ -43,16 +52,27 @@
 // shown beside the only strip is placed by what that strip leaves.
 
 
+// Which end of a connection reveals a strip: `wired` is {in, out}, the sets of
+// the component's connected port names on each side (see Grid.wired).
+export const growWires = (g, wired) =>
+  g?.side == 'output' ? wired?.out : wired?.in
+
+
 // A strip's own elements show while it is within the count; one spare port
 // shows past it, because that is what there is to wire to reach the next one.
-export function growShown(comp, ui) {
+//
+// Not before it is any use, though: the spare is the reach for the strip AFTER
+// the last one, so while the last one is still free there is nothing to reach
+// for.  A component dropped on the grid is one port, not one and a spare.
+export function growShown(comp, ui, wired) {
   const g = comp?.grow
   if (!g || ui.grow == undefined) return true
 
   const n = growCount(comp)
   if (ui.grow < n) return true
+  if (!ui.spare || ui.grow != n || g.max <= n) return false
 
-  return !!ui.spare && ui.grow == n && n < g.max
+  return !!growWires(g, wired)?.has(g.port + (n - 1))
 }
 
 
@@ -76,21 +96,16 @@ export const growEl = (comp, ui) => {
 }
 
 
-// Which end of a connection reveals a strip: `wired` is {in, out}, the sets of
-// the component's connected port names on each side (see Grid.wired).
-export const growWires = (g, wired) =>
-  g?.side == 'output' ? wired?.out : wired?.in
-
-
-// A channel with nothing on it: drawn, but reading as inactive.  The count only
-// shrinks from the top, so unwiring one in the middle leaves a hole, and a hole
-// has to say so.
+// A channel with nothing on it: drawn, but reading as inactive.  Unwiring one
+// does not take it away -- a strip is deleted where it is named (see
+// Grid.delStrip) -- so a hole in the middle is an ordinary thing to be in, and
+// it has to say so.
 //
 // Only the controls dim -- the port stays as it was, since it is where the wire
 // that would bring the strip to life goes.
 export function growDim(comp, ui, wired) {
   const g = comp?.grow
-  if (!g || ui.grow == undefined || ui.ui == 'port') return false
+  if (!g || g.explicit || ui.grow == undefined || ui.ui == 'port') return false
 
   return !growWires(g, wired)?.has(g.port + ui.grow)
 }
@@ -101,6 +116,21 @@ export function growCount(comp) {
   if (!g) return 0
 
   return Math.max(1, Math.min(g.max, Math.round(comp.data?.[g.count] ?? 1)))
+}
+
+
+// Whether this component's strips are created rather than revealed
+export const isExplicit = comp => !!comp?.grow?.explicit
+
+
+// How many strips a component HOLDS, as against how many it counts: one more
+// than the count where a strip is revealed by wiring, since the spare has to
+// have a port to be reached by.  A strip is only built once it is one of these
+// (see strips.js), so this is what decides the cost of a component -- its
+// buffers, its face elements and its share of a saved project.
+export const stripsFor = comp => {
+  const n = growCount(comp)
+  return isExplicit(comp) ? n : Math.min(comp.grow.max, n + 1)
 }
 
 
@@ -117,6 +147,25 @@ export function growSize(comp, n) {
     width:  g.x ? Math.ceil(base + n * g.x) : comp.width,
     height: g.y ? Math.ceil(base + n * g.y) : comp.height,
   }
+}
+
+
+// Which strip a point inside the component's box is over, or -1 where it is
+// over none.  `at` is a fraction of the box on each axis, so the caller need
+// not know what the grid's zoom is doing.
+//
+// The strips start at the near edge and run in order, so the cell is the whole
+// of it.  `base` is not subtracted: the part of a component that is not a strip
+// is at the FAR edge (a console's master), which is past the last strip and so
+// out of range already.
+export function growHit(comp, at) {
+  const g = comp?.grow
+  if (!g) return -1
+
+  const cells = g.x ? at.x * comp.width : at.y * comp.height
+  const i     = Math.floor(cells / (g.x || g.y))
+
+  return 0 <= i && i < growCount(comp) ? i : -1
 }
 
 
@@ -138,27 +187,10 @@ export function growIndex(comp, port) {
 // change.  A component already at `max` has no spare to wire.
 export function growOn(comp, port) {
   const g = comp?.grow
-  if (!g) return 0
+  if (!g || g.explicit) return 0
 
   const n = growCount(comp)
   return growIndex(comp, port) == n && n < g.max ? n + 1 : 0
 }
 
 
-// The count after unwiring: the highest strip still connected, never none.  0
-// for no change.  `cons` is the whole connection list; `id` whose it is.
-export function shrinkOff(comp, cons, id) {
-  const g = comp?.grow
-  if (!g) return 0
-
-  const out = g.side == 'output'
-  let top = 0
-  for (const con of cons)
-    if ((out ? con.srcID : con.dstID) == id) {
-      const i = growIndex(comp, out ? con.srcPort : con.dstPort)
-      if (top < i + 1) top = i + 1
-    }
-
-  const n = Math.max(1, Math.min(g.max, top))
-  return n < growCount(comp) ? n : 0
-}

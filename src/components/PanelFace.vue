@@ -6,11 +6,31 @@ import {faceKey}    from './panelState.js'
 import {isPortEl}   from './uiElement.js'
 import {pxGeometry} from './faceLayout.js'
 import {uiCell, GRID_SIZE} from '../engine/Compound.js'
-import {growShown, growDim, growEl} from '../engine/grow.js'
+import PopupMenu from './PopupMenu.vue'
+import {growShown, growDim, growEl, growCount, growHit} from '../engine/grow.js'
 
 // Shortest a stretching band is squeezed to.  A panel dragged down to nothing
 // would otherwise leave a fader with no travel at all.
 const MIN_BAND = 40
+
+// What `panel` replaces
+const GEOMETRY = ['l', 'r', 't', 'b', 'w', 'h']
+
+
+// An element's layout here, where it may want another one: a stack a 3-cell
+// face has no choice but to build downwards is one row in a panel a screen
+// wide.  `panel` states the geometry WHOLE rather than merging into it -- an
+// `r` the grid layout set would otherwise survive into a placement stated as
+// `l` and `w`, and stretch the element across the panel between them.  Any
+// other key it carries just overrides that key.
+function panelEl(el) {
+  if (!el.panel) return el
+
+  const out = {...el}
+  for (const key of GEOMETRY) delete out[key]
+
+  return Object.assign(out, el.panel)
+}
 
 
 // A component's face alone, filling the bottom panel: no box, no header, no
@@ -32,13 +52,17 @@ const MIN_BAND = 40
 //              would otherwise strand at either edge.  The height left over
 //              goes to the elements marked `stretch`; the rest keep their size.
 //
+// An element with more room than it was laid out for can also ask for a layout
+// of its own here -- see panelEl.
+//
 // Live, like any other face: the elements are the real controls and the real
 // views, subscribed the same way, so this is the component and not a picture of
 // it.  A second copy of a face is fine -- engine subscriptions are refcounted.
 export default {
   name:       'PanelFace',
-  components: {UIView},
+  components: {UIView, PopupMenu},
   mixins:     [panelView],
+  emits:      ['del-strip'],
 
   // A port map of its own, and not the grid's.  A teleport keeps its logical
   // parent, so the grid's would be injected here -- and every element bound to
@@ -55,12 +79,23 @@ export default {
   },
 
 
-  data() {return {w: 0, h: 0}},
+  // `menuStrip` is the strip the context menu was opened over, or -1
+  data() {return {w: 0, h: 0, menuStrip: -1}},
 
 
   computed: {
     viewLabel() {return this.comp.name ?? this.comp.type},
     viewIcon()  {return 'fa-window-maximize'},
+
+
+    // Deleting the strip the pointer landed on, and nothing else: everything a
+    // component's own menu carries belongs on the grid, where the component is
+    // (see GridComponent)
+    menu() {
+      return 0 <= this.menuStrip && 1 < growCount(this.comp)
+        ? [{name: 'del-strip', label: `Delete ${this.comp.grow.noun ?? 'strip'}` +
+          ` ${this.menuStrip + 1}`}] : []
+    },
 
 
     // Claimed by the grid, which is where the click that opens this lands (see
@@ -120,9 +155,9 @@ export default {
     // grid (see engine/grow.js).
     shownUI() {
       return (this.comp.ui || [])
-        .map((el, i) => ({el: growEl(this.comp, el), i,
+        .map((el, i) => ({el: panelEl(growEl(this.comp, el)), i,
           dim: growDim(this.comp, el, this.wired)}))
-        .filter(({el}) => growShown(this.comp, el) && !isPortEl(el))
+        .filter(({el}) => growShown(this.comp, el, this.wired) && !isPortEl(el))
     },
 
 
@@ -198,6 +233,26 @@ export default {
 
 
   methods: {
+    // Where the menu was opened, as the strip it landed on.  The face here is
+    // the component at panel size, so the box still spans its own cells and the
+    // hit is the same fraction of it that it is on the grid (see growHit).
+    onContextMenu(e) {
+      const r = this.$refs.face?.getBoundingClientRect()
+      if (!r) return
+
+      this.menuStrip = growHit(this.comp, {x: (e.clientX - r.left) / r.width,
+        y: (e.clientY - r.top) / r.height})
+
+      if (this.menu.length) this.$refs.menu.open(e)
+    },
+
+
+    onMenu(item) {
+      if (item.name == 'del-strip')
+        this.$emit('del-strip', {id: this.id, at: this.menuStrip})
+    },
+
+
     onResize([e]) {
       this.w = e.contentRect.width
       this.h = e.contentRect.height
@@ -235,7 +290,13 @@ export default {
 //- The body is what is measured, so it is outside the wait for a measurement
 teleport(v-if="expanded", :to="viewSlot")
   .pf-body(ref="body")
-    .pf-face(v-if="measured", :style="boxStyle")
+    //- The face here is the one worth working on -- a console's channels at a
+    //- size the grid cannot give them -- so a strip is deleted from it too.
+    //- Teleported, so the grid component's own menu is nowhere near it.
+    PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
+      @select="onMenu")
+    .pf-face(v-if="measured", ref="face", :style="boxStyle",
+      @contextmenu.prevent="onContextMenu")
       UIView(v-for="e of laidOut", :key="e.i", :id="id", :comp="comp",
         :ui="e.el", :uiIndex="e.i", :block="block", :dim="e.dim")
 </template>

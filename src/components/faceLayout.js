@@ -1,3 +1,5 @@
+import {PORT_PX} from '../engine/portConfig.js'
+
 // Align / distribute geometry for the face editor.  Boxes are {l, t, w, h} in
 // face-space px and are repositioned in place; sizes are never changed.
 //
@@ -15,8 +17,13 @@ export const inFace = (b, face) =>
 // Grid units -> px for one element, preserving what it resolves to: the anchors
 // it sets stay the ones it sets, and w/h default to one cell, like UIView.  px
 // is the unit the editor works in, so a face converts on its first edit.
+//
+// A port is the exception both ways: it is a fixed square, so its size is
+// neither the element's to say nor a cell's to scale (see UIView.dims).
 export function pxGeometry(el, cell) {
-  const px = {units: 'px', w: (el.w ?? 1) * cell.w, h: (el.h ?? 1) * cell.h}
+  const port = el.ui == 'port'
+  const px = port ? {units: 'px', w: PORT_PX, h: PORT_PX}
+    : {units: 'px', w: (el.w ?? 1) * cell.w, h: (el.h ?? 1) * cell.h}
 
   for (const k of ['l', 'r']) if (el[k] != null) px[k] = el[k] * cell.w
   for (const k of ['t', 'b']) if (el[k] != null) px[k] = el[k] * cell.h

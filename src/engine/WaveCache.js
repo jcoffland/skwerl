@@ -1,6 +1,6 @@
-import PageStore, {PAGE, PEAK_CHUNK, COARSE_MAX} from './PageStore.js'
+import PageStore   from './PageStore.js'
+import CacheWriter from './CacheWriter.js'
 import {idbPages, cacheKey, sweep} from './idbPages.js'
-import {PeakSink, BUCKET} from '../algo/peaks.js'
 import openSource from './audioSource.js'
 import registry, {parse} from './MediaRegistry.js'
 import user       from './UserMedia.js'
@@ -22,10 +22,11 @@ import user       from './UserMedia.js'
 // hours.  The spacing is also the pre-roll -- a decoder started mid-stream
 // takes a few frames to come right, and what is between the entry and the
 // wanted audio is thrown away, which is far more than any codec needs.
-
-// Seconds between index entries.  Every one costs a few dozen bytes and buys
-// that much less decoding on a seek.
-const INDEX_EVERY = 5
+//
+// A Sampler now plays these pages too, where the sample is longer than it can
+// hold (see algo/SampleWindow.js).  That does not change the argument above: a
+// region SAVED still comes from the source, and what a paged sample is played
+// through is a monitor path with a pinned window in front of it.
 
 
 // Where a clip is cached, and whether it still matches what it was built from
@@ -43,6 +44,21 @@ export async function blobOf(uri) {
   const raw = await registry.raw(uri)
 
   return raw instanceof Blob ? raw : new Blob([raw])
+}
+
+
+// How long a clip really is, read off the container.  What the library recorded
+// is not good enough to decide anything on: a recording knows its own length
+// and a sample file does not say, and being wrong is either a needless import
+// or a tab that runs out of memory.  A container nothing here can read answers
+// zero, and so gets decoded.
+export async function clipSeconds(uri) {
+  try {
+    const src = await openSource(await blobOf(uri))
+
+    return src.length / src.rate
+
+  } catch (e) {return 0}
 }
 
 
@@ -67,87 +83,35 @@ export async function buildCache(uri, {onProgress, signal} = {}) {
 // makes this the part worth testing is that a wav needs no decoder, so the
 // pages, the envelope and the index can all be checked against the samples
 // they were built from (see test/cache.js).
+//
+// The writing itself is CacheWriter, which a live recording pushes into as well
+// (see SampleServer).  What is here is the decode loop and the index's token.
 export async function writeCache(back, src, {onProgress, signal, source} = {}) {
   const {rate, channels} = src
-  const store = new PageStore(back, {rate, channels, length: 0,
-    bucket: BUCKET, page: PAGE, chunk: PEAK_CHUNK})
+  const out = new CacheWriter(back, {rate, channels})
+  let token = null
 
-  await back.setMeta(store.meta)
-
-  const index = []
-  const jobs  = []
-  const peaks = new PeakSink(channels, {bucket: BUCKET, chunk: PEAK_CHUNK,
-    max: COARSE_MAX,
-    onChunk: (i, level, n) => jobs.push(store.putPeaks(i, level, 0, n))})
-
-  // The page being filled, and what has gone into it
-  const page  = Array.from({length: channels}, () => new Float32Array(PAGE))
-  let held    = 0        // samples in `page`
-  let at      = 0        // ...and where the page starts in the clip
-  let n       = 0        // ...and which page that is
-  let bytes   = 0
-  let marked  = -Infinity
-  let token   = null
-
-  const flush = async () => {
-    if (!held) return
-
-    await store.putPage(n++, page, held)
-    bytes += 4 * channels + 2 * channels * held
-    at    += held
-    held   = 0
-  }
+  await out.open()
 
   for await (const block of src.blocks()) {
     if (signal?.aborted) throw new Error('Cancelled')
 
-    // One entry every few seconds, naming where this block came from.  Taken
-    // at the START of the block that carries a new token, which is exactly
-    // where resuming from that token begins (see audioSource).
+    // Marked at the START of the block that carries a new token, which is
+    // exactly where resuming from that token begins (see audioSource)
     if (block.token != token) {
       token = block.token
-
-      if (INDEX_EVERY * rate <= at + held - marked) {
-        marked = at + held
-        index.push({at: marked, token})
-      }
+      out.mark(token)
     }
 
-    peaks.push(block.chans, block.len)
-
-    for (let done = 0; done < block.len;) {
-      const take = Math.min(PAGE - held, block.len - done)
-
-      for (let c = 0; c < channels; c++)
-        page[c].set(
-          (block.chans[c] ?? block.chans[0]).subarray(done, done + take), held)
-
-      held += take
-      done += take
-
-      if (held == PAGE) await flush()
-    }
+    await out.push(block.chans, block.len)
 
     // A decoded length is only known once it is decoded, so what is reported
     // is against the container's estimate and only ever an estimate itself
-    onProgress?.(src.length ? Math.min(1, (at + held) / src.length) : 0,
-      (at + held) / rate)
-
-    await Promise.all(jobs.splice(0))
+    onProgress?.(src.length ? Math.min(1, out.length / src.length) : 0,
+      out.length / rate)
   }
 
-  await flush()
-
-  const coarse = peaks.finish()
-
-  await Promise.all(jobs.splice(0))
-  await store.putCoarse(coarse)
-
-  store.meta.length = at
-  await store.finish({length: at, coarseSpp: coarse.spp, pages: store.pages,
-    index, source, bytes})
-
-  return store
+  return out.finish(source)
 }
 
 

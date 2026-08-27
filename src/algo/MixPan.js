@@ -21,6 +21,10 @@ export default n => {
     // component's state is, so the same view draws them with nothing added --
     // see Console, which appends the master's.
     constructor(ctx, meter) {
+      // How many inputs to mix.  All of them, unless the component says
+      // otherwise: a Console's strips are created as they are counted, so past
+      // the last one there is no port to read (see engine/strips.js).
+      this.strips = INPUTS
       this.dbLUT  = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 20)
       this.pan    = new Float32Array(ctx.voices.length * INPUTS)
       this.gain   = new Float32Array(ctx.voices.length * INPUTS)
@@ -103,8 +107,10 @@ export default n => {
 
       if (blk) blk.fill(0)
 
+      const n = this.strips
+
       let isSolo = false
-      for (let i = 0; i < INPUTS; i++)
+      for (let i = 0; i < n; i++)
         if (1 < INPUTS && inputs[`solo${i}`][0]) isSolo = true
 
       for (let vo = 0; vo < ctx.voices.length; vo++) {
@@ -115,7 +121,7 @@ export default n => {
         for (let ch = 0; ch < _CHS_; ch++)
           output[ch].fill(0)
 
-        for (let i = 0; i < INPUTS; i++) {
+        for (let i = 0; i < n; i++) {
           if (!inputs[`audio${i}`].connected) continue
 
           const enable = inputs[`enable${i}`][vo]
@@ -157,7 +163,7 @@ export default n => {
       // Released rather than replaced, so a transient is still there when the
       // UI next looks -- an unconnected input just fades out
       if (blk)
-        for (let i = 0; i < INPUTS; i++) {
+        for (let i = 0; i < n; i++) {
           const level = this.levels[i]
           for (let ch = 0; ch < _CHS_; ch++)
             level[ch] = hold(level[ch], blk[i * _CHS_ + ch])

@@ -10,7 +10,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
-import {growShown, growDim, growEl} from '../engine/grow.js'
+import {growShown, growDim, growEl, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 
@@ -43,6 +43,10 @@ export default {
   },
 
 
+  // The strip the context menu was opened over, or -1 (see onContextMenu)
+  data() {return {menuStrip: -1}},
+
+
   computed: {
     // A linked compound whose library is not loaded: there is no face to draw,
     // so it says which reference is dangling.  It keeps its place and its
@@ -69,6 +73,16 @@ export default {
           active: !this.comp.disabled,
         },
       ]
+
+      // The strip the menu was opened over, where the component has strips at
+      // all and more than one of them.  Deleting one takes its wires with it,
+      // and the ones above it come down a place (see Grid.delStrip) -- which is
+      // why it names the strip rather than saying "delete strip": the number is
+      // the whole of what makes it unambiguous.
+      if (0 <= this.menuStrip && 1 < growCount(this.comp))
+        items.push({name: 'del-strip',
+          label: `Delete ${this.comp.grow.noun ?? 'strip'} ` +
+            `${this.menuStrip + 1}`})
 
       // Only where it means anything: a component that renders differently in
       // every voice, or a compound that may contain one.  Pinned, it runs once
@@ -170,7 +184,7 @@ export default {
       return (this.comp.ui || [])
         .map((el, i) => ({el: growEl(this.comp, el), i,
           dim: growDim(this.comp, el, this.wired)}))
-        .filter(({el}) => growShown(this.comp, el))
+        .filter(({el}) => growShown(this.comp, el, this.wired))
     },
 
 
@@ -216,7 +230,20 @@ export default {
     },
 
 
-    onContextMenu(e) {this.$refs.menu.open(e)},
+    // Where the menu was opened, as the strip it landed on.  Measured against
+    // the UI box rather than the component's: the header and the chrome are not
+    // part of the face, and a lane half a cell tall is nowhere near where the
+    // whole box would put it.  A fraction of it, since the grid's zoom scales
+    // what is on screen.
+    onContextMenu(e) {
+      const r = this.$refs.ui?.getBoundingClientRect()
+
+      this.menuStrip = r ?
+        growHit(this.comp, {x: (e.clientX - r.left) / r.width,
+          y: (e.clientY - r.top) / r.height}) : -1
+
+      this.$refs.menu.open(e)
+    },
 
 
     onMenu(item) {
@@ -233,6 +260,10 @@ export default {
           {id: this.id, key: 'shared', start: was, end: !was})
         break
       }
+
+      case 'del-strip':
+        this.$emit('del-strip', {id: this.id, at: this.menuStrip})
+        break
 
       case 'ungroup':    this.$emit('ungroup',    this.id); break
       case 'save-media': this.$emit('save-media', this.id); break
@@ -260,7 +291,8 @@ export default {
   //- Its face in the bottom panel, for a component a grid cell is too small
   //- for.  Only from the grid: the copies drawn in the panels are already as
   //- big as they get.
-  PanelFace(v-if="panelFace", :id="id", :comp="comp", :wired="wired")
+  PanelFace(v-if="panelFace", :id="id", :comp="comp", :wired="wired",
+    @del-strip="$emit('del-strip', $event)")
 
   .component-wrapper(:inert="comp.disabled")
     .component-header
@@ -273,7 +305,7 @@ export default {
         .fa.fa-unlink
         label Missing {{missing}}
 
-      .component-ui(v-else, :style="uiStyle")
+      .component-ui(v-else, ref="ui", :style="uiStyle")
         UIView(v-for="e of shownUI", :key="e.i", :id="id", :comp="comp",
           :ui="e.el", :uiIndex="e.i", :block="uiBlock", :dim="e.dim",
           :highlight="isPortActive(e.el.input ?? e.el.output, !!e.el.output)")

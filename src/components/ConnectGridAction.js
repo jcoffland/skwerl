@@ -86,19 +86,16 @@ export default class ConnectGridAction extends GridAction {
     // The del-con re-records the (already-applied) cut so undo restores the
     // original wire; a move then adds the new connection in the same block.
     //
-    // The wire just made is what the shrink has to be told about: commands go
-    // out to the worker and only come back as graph state, so the connection
-    // list the grid is holding here is still the one from before this gesture
-    // (see App.onEngineCommand).  A shrink blind to the new wire collapses the
-    // very strip the move revealed.
+    // Unwiring a strip does NOT take it away: a strip is a thing that was made,
+    // and pulling a lead out of a channel is not a decision to delete it.  It
+    // is deleted where it is named, from the component's own menu (see
+    // Grid.delStrip).
     grid.command('begin-block', snap ? 'move connection' : 'disconnect')
     grid.command('del-con', w)
 
-    const made = snap ? this.connectTo(snap) : null
-    if (!snap) grid.message('Connection removed')
+    if (snap) this.connectTo(snap)
+    else grid.message('Connection removed')
 
-    grid.shrink(w.dstID, w, made)
-    grid.shrink(w.srcID, w, made)
     grid.command('end-block')
   }
 

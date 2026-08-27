@@ -614,6 +614,16 @@ export default {
     resetLane() {this.onChange(this.sel, FLAT.map(p => ({...p})))},
 
 
+    // A lane out of the stack, its wires with it: the lanes above it come down
+    // a place and their wires move with them (see Grid.delStrip).  Wiring is
+    // what ADDS one -- patch the spare port at the bottom -- so this is the
+    // only way the count comes down.
+    delLane() {
+      if (this.lanes < 2) return this.$root.message('The last lane stays')
+      this.$root.delStrip(this.compID, this.sel)
+    },
+
+
     // What a library curve replaces on the selected lane (see mediaHolder).  A
     // file that says how long it is keeps its own length; one that does not was
     // drawn over a whole song, so the song here is the length its points cover.
@@ -640,6 +650,8 @@ export default {
     button(:class="{on: snap}", @click="setSnap(!snap)",
       title="Snap to bars") snap
     button(@click="resetLane", :title="`Clear lane ${sel + 1}`") Reset lane
+    button(@click="delLane",
+      :title="`Delete lane ${sel + 1} and its wires`") Delete lane
     label.auto-bars(:title="`How many bars lane ${sel + 1} is drawn over`")
       | bars
       input(type="number", step="any", :min="minBars", :max="maxBars",

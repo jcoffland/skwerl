@@ -486,7 +486,25 @@ class AudioGraph extends ComponentGraph {
       this._rewire(id, before, after)
       return this._reanalyze()
     }
-    this.components.get(id)?.onEdit(patch)
+
+    const comp  = this.components.get(id)
+    // A strip created or deleted takes its ports with it, so this edit may be a
+    // shape change where most are not (see strips.js).  The indices the UI
+    // addresses the new ports by are handed out here, where the map lives.
+    const moved = comp?.onEdit(patch, this.ctx)
+    if (!moved) return
+
+    for (const port of moved.removed) comp.unmapPort(this.msgIdx, port, moved.was)
+    for (const port of moved.added)   comp.mapPort(this.msgIdx, port)
+
+    // The graph holds a config of its own, filled from the component's when it
+    // was added (see onAddComponent).  A patch that REPLACES a key rather than
+    // reaching into it -- the face, which is rebuilt whole -- lands on the
+    // component's copy alone, so put the two back in step.
+    const held = this.graph.components[id]
+    if (held) Object.assign(held, comp.config)
+
+    this._reanalyze()
   }
 
 

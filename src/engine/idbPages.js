@@ -15,6 +15,11 @@ const KIND = 'wavecache'
 // edited is the one that matters.
 const KEEP = 3
 
+// Stores the sweep must not take, whatever their age.  A take being recorded is
+// one: its pages are the master and there is no source to build them again from
+// (see SampleServer).
+export const keep = new Set()
+
 
 // What identifies a cache.  The source's own mtime and size are in it, so a
 // clip written again does not read back the pages of what it used to be.
@@ -50,11 +55,12 @@ export const caches = async () =>
 // Drop the ones past KEEP, and anything a crash left half written.  Run before
 // an import rather than after: the point is to have the room.
 export async function sweep(except = '') {
-  const all  = await caches()
-  const live = all.filter(i => i.done && i.path != except)
+  const spare = path => path == except || keep.has(path)
+  const all   = await caches()
+  const live  = all.filter(i => i.done && !spare(i.path))
 
   for (const item of all)
-    if (item.path != except && (!item.done || KEEP <= live.indexOf(item)))
+    if (!spare(item.path) && (!item.done || KEEP <= live.indexOf(item)))
       await user.remove(KIND, item.path)
 }
 

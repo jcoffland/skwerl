@@ -1,216 +1,322 @@
-// Streaming TD-PSOLA pitch shift, matching sannawag/TD-PSOLA reference.
+// Streaming TD-PSOLA pitch shift, after Moulines & Charpentier.
 //
-// Reference (offline) algorithm:
-//   peaks       = analysis pitch marks at period spacing on input.
-//   new_peaks   = output pitch marks; peak-index advances 1/ratio per fire,
-//                 sample position linear-interpolated between adjacent input peaks.
-//   For each new_peak[j]:
-//     i = nearest input peak.
-//     P1[0], P1[1] = distances to adjacent new_peaks (left, right).
-//     OLA signal[peaks[i] - P1[0] : peaks[i] + P1[1]] (triangular window)
-//     into  new_signal[new_peaks[j] - P1[0] : new_peaks[j] + P1[1]].
+// Analysis marks are CHAINED by cross-correlation, as Praat marks pulses:
+// each new mark is the position near the predicted one (previous mark + the
+// tracked period) whose neighbourhood best matches the previous mark's.
+// Self-similarity is the one thing a periodic component keeps on composite
+// material -- peak-picking instead (raw or lowpassed) snaps to whatever else
+// is loud, and a mark stream with 30% quarter-period errors turns every
+// grain width and synthesis step to garbage.  The search stays within
+// per/5 of the prediction, so mark spacing is bounded by construction, and
+// placement waits until every candidate's window is fully written.  The
+// chain is ANCHORED at the amplitude extremum on every voiced onset, as
+// Praat anchors its pulse chain: the window must centre the pulse, or every
+// grain carries its energy where the window weighs it down.
 //
-// Streaming bookkeeping:
-//   ptr           input write head, advances 1/sample.
-//   outWritePtr   shared-time position where grains land; lags ptr by maxPeriod
-//                 so grain reads stay in already-written buf region.
-//   outReadPtr    output read head; lags outWritePtr by maxPeriod so all grains
-//                 reaching a sample have fired before it's emitted.
+// Synthesis marks are a NEW grid whose step is the local
+// MARK-MEASURED period over the ratio -- so at ratio 1 the grid tracks the
+// marks exactly and reconstruction is exact -- and each takes the grain of
+// the nearest analysis mark in time.  Two ways to get this wrong, both
+// audible: stepping the grid by the integer detector's period instead of the
+// marks' lets it drift against the signal, so the source flips mid-stream
+// and the phase wanders; and anchoring the grid TO the mark times hands
+// every grain src == dst, which windows the input instead of shifting it.
 //
-//   Right-neighbor distance P1[1] isn't known at fire j until fire j+1 happens.
-//   We defer: each fire computes P1 for the *previous* new_peak and splats it.
+// Grain half-widths follow Praat's copyBell2: the spacing to the adjacent
+// SYNTHESIS mark, clamped by the spacing to the adjacent SOURCE mark --
+// min(target, source) per side.  Complementary halves then sum to ~1 on
+// their own.  Wider than the source period buries the new comb (an octave
+// down stops shifting); the window sum is still divided out where it tops 1,
+// and never boosted where it does not: amplifying a lone taper would hand
+// the gaps between grains the input's periodicity back.
+//
+// Unpitched input (period 0) flows through the SAME grain pipeline with the
+// ratio forced to 1: identity through the grid is exact, so it emerges as a
+// clean delayed copy, and every voiced/unvoiced boundary is a windowed
+// overlap-add rather than a stream switch.  That is Praat's policy -- shift
+// the pitched material, pass the rest -- and granulating noise at a held
+// period instead is precisely what makes a mix squeal.  The raw passthrough
+// plays only while a fresh grid's first grains have yet to reach the read
+// head.
+//
+// Streaming bookkeeping, in absolute sample time:
+//   time            input write head.
+//   time-maxPeriod  where grains land as it passes their centre, so grain
+//                   reads stay in already-written buf region.
+//   time-2*maxPeriod  the output read head; every grain reaching a sample
+//                   has fired before it is emitted.
 
 export default class PSOLA {
-  constructor(size, anaSize, anaHop, minPeriod = 48, maxPeriod = 800) {
+  constructor(size = 4096, maxPeriod = 800) {
     this.size      = size
-    this.anaSize   = anaSize
-    this.anaHop    = anaHop
-    this.minPeriod = minPeriod
     this.maxPeriod = maxPeriod
 
-    this.mask        = size - 1
-    this.buf         = new Float32Array(size)
-    this.outBuf      = new Float32Array(size)
-    this.ptr         = 0
-    this.outWritePtr = (size -     maxPeriod) & this.mask
-    this.outReadPtr  = (size - 2 * maxPeriod) & this.mask
+    this.mask   = size - 1
+    this.buf    = new Float32Array(size)
+    this.outBuf = new Float32Array(size)
+    this.winBuf = new Float32Array(size)
+    this.ccRef  = new Float32Array(200)   // last mark's neighbourhood
 
-    this.anaBuf    = new Float32Array(anaSize)
-    this.anaPtr    = 0
+    this.markT = new Float64Array(16)   // absolute mark times, markN counted
+    this.reset()
+  }
+
+
+  reset() {
+    this.buf.fill(0)
+    this.outBuf.fill(0)
+    this.winBuf.fill(0)
+    this.markT.fill(0)
+    this.time      = 0
     this.period    = 0
-
-    this.marks     = new Int32Array(8).fill(-1)
-    this.markHead  = 0
+    this.markN     = 0
     this.sinceMark = 0
-
-    // Output mark scheduling.
-    // peakIdxRef advances by 1/ratio per fire, in peak-index space.
-    // Sample position derived as peaks[left]*(1-w) + peaks[right]*w.
-    this.peakIdxRef    = 0
-    this.outMarkAccum  = 0
-    this.prevNewPeak   = -1   // sample position of previous new_peak (deferred splat)
-    this.prevOldPeak   = -1   // input mark chosen for the previous new_peak
-    this.prevSpacingL  = 0    // left half-width for the deferred grain
+    this.synthT    = -1    // next synthesis mark; -1 = no grid
+    this.lastT     = -1    // previous synthesis mark
+    this.srcI      = 0     // analysis mark the last grain came from
+    this.readyT    = 0     // where the grid's grains start covering
+    this.heldPer   = 480   // mark clock while unpitched, ~10ms until known
+    this.wasVoiced = false
+    this.rechain   = true  // anchor the mark chain on the next placement
   }
 
 
-  detectPeriod(buf, len) {
-    const min = this.minPeriod
-    const max = Math.min(this.maxPeriod, len >> 1)
+  // The next mark: the position within per/5 of the prediction whose
+  // W-sample neighbourhood best correlates with the last mark's.  Coarse
+  // search every 2 samples, then the two neighbours of the winner.
+  _ccMark(last, per, W) {
+    const mask = this.mask
+    const half = W >> 1
+    const ref  = this.ccRef
 
-    let r0 = 0
-    for (let i = 0; i < len; i++)
-      r0 += buf[i] * buf[i]
+    let ra = 0
+    for (let i = 0; i < W; i++) {
+      const v = this.buf[(last - half + i) & mask]
+      ref[i] = v
+      ra += v * v
+    }
 
-    if (r0 < 1e-8) return 0
+    const reach = (per / 5) | 0
+    const p     = last + Math.round(per)
+    let best = -Infinity, bestT = p
 
-    let crossed = false
-    let bestLag = 0
-    let bestVal = 0
-
-    for (let lag = min; lag <= max; lag++) {
-      let sum = 0
-      for (let i = 0; i < len - lag; i++)
-        sum += buf[i] * buf[i + lag]
-
-      if (!crossed && sum < 0) crossed = true
-
-      if (crossed && bestVal < sum) {
-        bestVal = sum
-        bestLag = lag
+    const score = t => {
+      let num = 0, bb = 0
+      for (let i = 0; i < W; i++) {
+        const v = this.buf[(t - half + i) & mask]
+        num += ref[i] * v
+        bb  += v * v
       }
-
-      if (crossed && 0 < bestLag && sum < bestVal * 0.9) break
+      return num / Math.sqrt((ra + 1e-9) * (bb + 1e-9))
     }
 
-    return bestVal < r0 * 0.3 ? 0 : bestLag
+    for (let t = p - reach; t <= p + reach; t += 2) {
+      const c = score(t)
+      if (best < c) {best = c; bestT = t}
+    }
+    for (const t of [bestT - 1, bestT + 1]) {
+      const c = score(t)
+      if (best < c) {best = c; bestT = t}
+    }
+    return bestT
   }
 
 
-  // Refine mark to local |x| peak within ±range of ptr.
-  refineMark(ptr, range) {
+  // OLA grain: signal around `src` under a raised-cosine window rising over L
+  // and falling over R, into outBuf around `dst`; the window into winBuf.
+  // Complementary rise and fall sum to 1, so at ratio 1 the overlap-add is
+  // exact; the smooth ends keep grain edges out of the spectrum.
+  splatGrain(src, dst, L, R) {
     const mask = this.mask
-    let   best  = 0
-    let   bestI = ptr
+    const wL   = Math.PI / L
+    const wR   = Math.PI / R
 
-    for (let i = -range; i <= range; i++) {
-      const p = (ptr + i + this.size) & mask
-      const a = Math.abs(this.buf[p])
-      if (best < a) { best = a; bestI = p }
-    }
-    return bestI
-  }
-
-
-  // Find input mark whose ring position is nearest to target.
-  nearestMark(target) {
-    const size = this.size
-    const mask = this.mask
-    let   best  = -1
-    let   bestD = size
-
-    for (let i = 0; i < this.marks.length; i++) {
-      const m = this.marks[i]
-      if (m < 0) continue
-      let d = (target - m + size) & mask
-      if (size >> 1 < d) d = size - d
-      if (d < bestD) { bestD = d; best = m }
-    }
-    return best
-  }
-
-
-  // OLA grain: read signal[oldPeak - L : oldPeak + R] (triangular window
-  // ramping 0->1 over L, then 1->0 over R) into outBuf[newPeak - L : newPeak + R].
-  splatGrain(oldPeak, newPeak, L, R) {
-    const mask = this.mask
-    const size = this.size
-    const invL = 1 / L
-    const invR = 1 / R
-
-    for (let i = -L; i < 0; i++) {
-      const w  = (L + i) * invL
-      const ip = (oldPeak + i + size) & mask
-      const op = (newPeak + i + size) & mask
+    for (let i = -L; i <= R; i++) {
+      const w  = 0.5 + 0.5 * Math.cos(i < 0 ? i * wL : i * wR)
+      const ip = (src + i) & mask
+      const op = (dst + i) & mask
       this.outBuf[op] += w * this.buf[ip]
-    }
-    for (let i = 0; i <= R; i++) {
-      const w  = (R - i) * invR
-      const ip = (oldPeak + i + size) & mask
-      const op = (newPeak + i + size) & mask
-      this.outBuf[op] += w * this.buf[ip]
+      this.winBuf[op] += w
     }
   }
 
 
-  process(input, output, pitch) {
-    const size = this.size
+  // `period` is the caller's fractional period for this block -- a
+  // PitchTracker's, shared across channels -- and 0 means unvoiced.  PSOLA
+  // does no detection of its own: an integer autocorrelation lag is ±29
+  // cents at 800Hz and falls octaves on real audio, and every caller
+  // already tracks pitch better than that.
+  process(input, output, pitch, period) {
     const mask = this.mask
+
+    this.period = period
+
+    // Worst-case bound: a legitimate +60st splats ~64 grain samples per
+    // sample, and a degenerate mark stream -- a period flip-flopping on
+    // polyphonic material -- must cost a re-anchor, not a half-million-sample
+    // burst
+    let budget = 64 * _BLOCK_
 
     for (let s = 0; s < _BLOCK_; s++) {
-      // Period analysis
-      this.anaBuf[this.anaPtr++] = input[s]
-      if (this.anaSize <= this.anaPtr) {
-        this.period = this.detectPeriod(this.anaBuf, this.anaSize)
-        this.anaBuf.copyWithin(0, this.anaHop)
-        this.anaPtr = this.anaSize - this.anaHop
-      }
+      this.buf[this.time & mask] = input[s]
 
-      this.buf[this.ptr] = input[s]
+      // The mark clock never stops: unpitched input keeps the last good
+      // period, so it flows through the grid as identity grains
+      const per = this.period
+      if (per) this.heldPer = per
+      const markPer = this.heldPer
 
-      const period = this.period
-      if (period) {
-        // Place input pitch mark every `period` samples, refined to local peak.
+      const readP = (this.time - 2 * this.maxPeriod) & mask
+      const pass  = this.buf[readP]
+
+      {
+        // Chain the next mark once every candidate's window has been
+        // written: prediction, plus per/5 of search, plus half a window
+        const W     = Math.min(markPer & ~1, 200)
+        const reach = ((markPer / 5) | 0) + (W >> 1) + 2
+
+        // Each voiced onset re-anchors the chain on the energy peak: the
+        // window must CENTRE the pulse, or every grain carries its energy
+        // where the window weighs it down and the shift loses level.  Praat
+        // anchors its pulse chain at the amplitude extremum the same way.
+        if (per && !this.wasVoiced) this.rechain = true
+        this.wasVoiced = !!per
+
         this.sinceMark++
-        if (period <= this.sinceMark) {
-          const m = this.refineMark(this.ptr, period >> 2)
-          this.marks[this.markHead] = m
-          this.markHead = (this.markHead + 1) % this.marks.length
-          this.sinceMark = (this.ptr - m + size) & mask
+        if (markPer + reach <= this.sinceMark) {
+          const last = this.markN ? this.markT[(this.markN - 1) & 15] : -1
+          let m
+          // The anchor still owes the grid a sane spacing: a peak right
+          // beside the previous mark would make 2-sample grains at 4-sample
+          // steps -- a zap at every voicing boundary.  If the window has
+          // not opened yet, keep the chain and retry next period.
+          const from = Math.max(last + Math.round(0.7 * markPer),
+            this.time - (markPer | 0))
+
+          if ((this.rechain || last < 0) && from < this.time) {
+            let best = -1
+            m = from
+            for (let t = from; t <= this.time; t++) {
+              const v = Math.abs(this.buf[t & mask])
+              if (best < v) {best = v; m = t}
+            }
+            this.rechain = false
+          } else m = this._ccMark(last, markPer, W)
+          this.markT[this.markN++ & 15] = m
+          this.sinceMark = this.time - m
         }
 
-        // Fire output marks at period/ratio spacing in sample time.
-        this.outMarkAccum--
-        if (this.outMarkAccum <= 0) {
-          const ratio   = Math.pow(2, pitch[s] / 12)
-          const spacing = period / ratio
+        // Fire every synthesis mark the landing position has reached
+        const wt = this.time - this.maxPeriod
 
-          // New synthesis peak position = outWritePtr (shared-time).
-          const newPeak = this.outWritePtr
-          const oldPeak = this.nearestMark(newPeak)
+        if (this.markN) {
+          const newestI = this.markN - 1
+          const newest  = this.markT[newestI & 15]
+          const lo      = Math.max(0, this.markN - 14)
 
-          // If we have a previous new_peak, splat it now that we know its right
-          // half-width (= distance from prevNewPeak to newPeak).
-          if (0 <= this.prevNewPeak && 0 <= this.prevOldPeak) {
-            let R = (newPeak - this.prevNewPeak + size) & mask
-            if (R < 1) R = 1
-            this.splatGrain(this.prevOldPeak, this.prevNewPeak, this.prevSpacingL, R)
+          // A missing or stale grid restarts at the newest mark, which is
+          // always still ahead of the landing position since a period never
+          // exceeds maxPeriod.  Only a FRESH pipe plays passthrough until
+          // its grains arrive; a mid-stream restart leaves readyT alone --
+          // the old grains' tails taper out on their own, and switching to
+          // the raw stream mid-tail is a splice, audible as a zap wherever
+          // the two differ.
+          if (this.synthT < 0) {
+            this.synthT = newest
+            this.lastT  = -1
+            this.srcI   = newestI
+            this.readyT = newest
+          } else if (this.synthT < wt - this.maxPeriod ||
+              newest + 2 * this.maxPeriod < this.synthT) {
+            this.synthT = newest
+            this.lastT  = -1
+            this.srcI   = newestI
           }
 
-          this.prevSpacingL = (this.prevNewPeak < 0)
-            ? Math.max(1, Math.round(spacing))
-            : ((newPeak - this.prevNewPeak + size) & mask)
-          this.prevNewPeak  = newPeak
-          this.prevOldPeak  = oldPeak
+          if (this.srcI < lo) this.srcI = lo
 
-          this.outMarkAccum += spacing
+          // The burst cap is a backstop: leftover fires carry into the next
+          // sample, so a degenerate state costs bounded time, never a spike
+          let burst = 4
+          while (this.synthT <= wt && burst--) {
+            // No pitch, no shift: identity grains, windowed into the same
+            // stream, so the boundary is an overlap-add and not a splice
+            const ratio = per ? Math.pow(2, pitch[s] / 12) : 1
+
+            // The nearest analysis mark to this synthesis mark
+            let i = this.srcI
+            while (i < newestI &&
+                Math.abs(this.markT[(i + 1) & 15] - this.synthT) <=
+                Math.abs(this.markT[i & 15] - this.synthT)) i++
+            while (lo < i &&
+                Math.abs(this.markT[(i - 1) & 15] - this.synthT) <
+                Math.abs(this.markT[i & 15] - this.synthT)) i--
+
+            // Never read past the write head: with a long period the
+            // nearest mark's fall reaches into ring-stale audio from a lap
+            // ago -- a faint zipper under bass.  An earlier mark carries
+            // the same content one cycle sooner.
+            while (lo < i && this.time < this.markT[i & 15] +
+                (i < newestI ? this.markT[(i + 1) & 15] - this.markT[i & 15]
+                  : markPer))
+              i--
+            this.srcI = i
+
+            const m     = this.markT[i & 15]
+            const mPrev = lo < i      ? this.markT[(i - 1) & 15] : m - markPer
+            const mNext = i < newestI ? this.markT[(i + 1) & 15] : m + markPer
+            const step  = (mNext - m) / ratio
+
+            // A degenerate step -- marks gone bad under a period jump --
+            // jumps the grid to the newest mark rather than spinning; the
+            // pipe stays live, so nothing splices
+            if (!(1 <= step)) {
+              this.synthT = newest
+              this.srcI   = newestI
+              break
+            }
+
+            // Praat's copyBell2 rule: the requested half-width is the
+            // spacing to the adjacent SYNTHESIS mark, clamped by the
+            // spacing to the adjacent SOURCE mark -- min(target, source)
+            // per side.  Complementary halves then sum to ~1 on their own;
+            // wider than the source period buries the new comb, wider than
+            // the target spacing stacks overlap that only normalization
+            // can take back out.
+            const Lout = this.lastT < 0 ? step : this.synthT - this.lastT
+            let L = Math.round(Math.min(Lout, m - mPrev))
+            let R = Math.round(Math.min(step, mNext - m))
+            if (L < 2) L = 2
+            if (R < 2) R = 2
+            if (this.maxPeriod < L) L = this.maxPeriod
+            if (this.maxPeriod < R) R = this.maxPeriod
+            // Last resort at the chain's very start: taper what exists
+            if (this.time < m + R) R = Math.max(2, this.time - m)
+
+            if ((budget -= L + R) < 0) {
+              this.synthT = newest
+              this.srcI   = newestI
+              break
+            }
+
+            this.splatGrain(Math.round(m), Math.round(this.synthT), L, R)
+
+            this.lastT  = this.synthT
+            this.synthT += step
+          }
         }
 
-        output[s] = this.outBuf[this.outReadPtr]
-      } else {
-        // Unvoiced: passthrough delayed by 2*maxPeriod to match voiced latency.
-        const dp = (this.ptr - 2 * this.maxPeriod + size) & mask
-        output[s] = this.buf[dp]
-        this.sinceMark    = 0
-        this.outMarkAccum = 0
-        this.prevNewPeak  = -1
-        this.prevOldPeak  = -1
+        // An empty pipe -- a grid whose first grain has not reached the read
+        // head yet -- plays the raw passthrough instead of silence
+        if (this.readyT <= this.time - 2 * this.maxPeriod) {
+          const wsum = this.winBuf[readP]
+          output[s] = 1 < wsum ? this.outBuf[readP] / wsum : this.outBuf[readP]
+        } else output[s] = pass
       }
 
-      this.outBuf[this.outReadPtr] = 0
-      this.outReadPtr  = (this.outReadPtr  + 1) & mask
-      this.outWritePtr = (this.outWritePtr + 1) & mask
-      this.ptr         = (this.ptr         + 1) & mask
+      this.outBuf[readP] = 0
+      this.winBuf[readP] = 0
+      this.time++
     }
   }
 }

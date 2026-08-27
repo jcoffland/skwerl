@@ -70,13 +70,25 @@ export const elData = (comp, ui) => comp.state?.[ui.state]?.data ?? comp.data
 // class component keeps one bag and each element reads its part of it, so most
 // address the bag itself; `data` names a key within it and `index` an entry of
 // that key -- one lane of an Automation, one label of a Console.
-export const elPath = ui =>
-  ui.data == undefined ? []
-    : ui.index == undefined ? [ui.data] : [ui.data, ui.index]
+//
+// `data` may be a PATH of keys rather than one, and a '@key' segment in it is
+// an index read from the bag itself -- exactly as a component's `controls`
+// address one.  That is what reaches a Beat Seq lane, which lives inside
+// whichever bank is on show: ['banks', '@bank', 'seqs'].
+export const elPath = (ui, data) => {
+  if (ui.data == undefined) return []
+
+  const at = [ui.data].flat().map(key =>
+    typeof key == 'string' && key[0] == '@' ? data?.[key.slice(1)] ?? 0 : key)
+
+  return ui.index == undefined ? at : [...at, ui.index]
+}
 
 
 // That subtree.  Views read and patch through this pair, so the same view draws
 // a component's own bag and one entry of a growing component's list without
 // knowing which it has been given.
-export const elValue = (comp, ui) =>
-  elPath(ui).reduce((at, key) => at?.[key], elData(comp, ui))
+export const elValue = (comp, ui) => {
+  const data = elData(comp, ui)
+  return elPath(ui, data).reduce((at, key) => at?.[key], data)
+}

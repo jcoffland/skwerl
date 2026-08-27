@@ -13,12 +13,14 @@ import PanGridAction     from './PanGridAction.js'
 import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
+import ComponentRegistry from '../engine/ComponentRegistry.js'
 import panel, {faceKey}  from './panelState.js'
 import {modalOpen}       from './Dialog.vue'
 import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
-import {growOn, shrinkOff, growSize} from '../engine/grow.js'
+import {growOn, growSize, growCount} from '../engine/grow.js'
+import {stripEdit, stripsTo, stripWire} from '../engine/strips.js'
 import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 
@@ -502,30 +504,95 @@ export default {
     },
 
 
-    // A disconnect gives a strip back -- but only as far as the wiring the
-    // whole gesture leaves behind.  Commands round-trip through the worker and
-    // come back as graph state, so `connections` here is what was true before
-    // this gesture started: the one going away may still be in it, and one just
-    // made is certainly not.  Both are named by the caller.
-    shrink(id, gone, added) {
-      const comp = this.components[id]
-      const left = this.connections
-        .filter(c => !gone || !Connection.equals(c, gone))
-      if (added) left.push(added)
+    // --- Strips ---------------------------------------------------------------
+    // The count, the ports, the face elements and the footprint move together:
+    // a strip is created when it is counted and goes when it is not (see
+    // engine/strips.js).  Everything here answers false when there is no room,
+    // which is the caller's cue to drop the edit that asked.
 
-      return this.resize(id, shrinkOff(comp, left, id))
+    // Take `id` to `n` strips, adding at the end or trimming from it.  Where a
+    // media drop past the last strip goes, and where a component that reveals
+    // strips by wiring ends up too -- via resize, which is what the wiring
+    // calls.
+    setStrips(id, n) {
+      return this.resize(id, n)
     },
 
 
-    // Take `id` to `n` strips, moving whatever is in the way.  False when there
-    // is no room for it, which is the caller's cue to drop the edit that asked.
-    resize(id, n) {
+    // A strip inserted.  It is the ports, the face and the footprint together,
+    // and the footprint may move the neighbours: one block, so it is one step
+    // to undo.
+    insStrip(id, at, add = 1) {
+      const edit = stripEdit(this.components[id], at, 0, add)
+      if (!edit) return false
+
+      this.command('begin-block',
+        `add ${this.components[id].grow.noun ?? 'strip'}`)
+      const ok = this.resize(id, edit.n, edit)
+      this.command('end-block')
+
+      return ok
+    },
+
+
+    // A strip out of the middle, its wires with it.  The ones above it come
+    // down a place, so their wires move with them rather than being left
+    // pointing at the strip that took their name (see strips.js).  All of it is
+    // one undo step.
+    delStrip(id, at) {
+      const comp = this.components[id]
+      const edit = stripEdit(comp, at, 1)
+      if (!edit) return false
+
+      // Where each end of a wire on this component ends up (see stripWire)
+      const wire = stripWire(ComponentRegistry[comp.type], comp, at)
+      const to   = (cid, port) => cid == id ? wire(port) : port
+
+      // Read before anything is issued: this list is what the worker will echo
+      // back, and none of these commands has landed in it yet
+      const cons = this.connections.filter(c =>
+        to(c.srcID, c.srcPort) != c.srcPort || to(c.dstID, c.dstPort) != c.dstPort)
+
+      this.command('begin-block', `delete ${comp.grow.noun ?? 'strip'}`)
+
+      for (const con of cons) this.command('del-con', con)
+
+      if (!this.resize(id, edit.n, edit)) {
+        this.command('end-block')
+        return false
+      }
+
+      for (const con of cons) {
+        const src = to(con.srcID, con.srcPort)
+        const dst = to(con.dstID, con.dstPort)
+        if (!src || !dst) continue      // the deleted strip's own
+
+        this.command('add-con', Connection.create(con.srcID, src, con.dstID, dst))
+      }
+
+      this.command('end-block')
+
+      return true
+    },
+
+
+    // Take `id` to `n` strips, moving whatever is in the way.  `edit` is the
+    // patch that gets it there; without one it is worked out here, which is
+    // what the wiring path asks for -- reaching a spare port names a count and
+    // nothing else (see grow.js).
+    resize(id, n, edit) {
       const comp = this.components[id]
       if (!n) return true
 
       // Nothing this grid holds: a face element hoisted out of a compound
       // addresses the leaf inside it, whose footprint is the subgraph's
       if (!comp?.grow) return false
+      if (n == growCount(comp)) return true
+
+      // A component whose strips are built on demand needs its ports moved
+      // with the count; one that declares them all needs only the count
+      edit = edit ?? stripsTo(comp, n)
+      if (edit && edit.n != n) return false   // clamped: not the count asked for
 
       const size  = growSize(comp, n)
       const dx    = size.width  - comp.width
@@ -539,8 +606,8 @@ export default {
 
       const path = ['data', comp.grow.count]
       this.command('edit', {id, desc: 'strips',
-        patch:   [['set', path, n]],
-        inverse: [['set', path, comp.data[comp.grow.count]]]})
+        patch:   edit?.patch   ?? [['set', path, n]],
+        inverse: edit?.inverse ?? [['set', path, comp.data[comp.grow.count]]]})
 
       if (dx || dy)
         this.command('rsz-comp', {id, ...size,
@@ -714,6 +781,7 @@ export default {
         :wired="wired[id]",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
+        @del-strip="delStrip($event.id, $event.at)",
         @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
         @save-lib="$emit('save-lib', $event)",
         @save-media="$emit('save-media', $event)")

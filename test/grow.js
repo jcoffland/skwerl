@@ -1,10 +1,20 @@
 // A growing component's rules: how much of its face shows, how big it is, and
-// what wiring or unwiring a strip does to the count (see src/engine/grow.js).
+// what wiring one reaches for (see src/engine/grow.js).  Unwiring does NOT take
+// a strip away -- a strip is deleted where it is named (see Grid.delStrip).
 //
-//   node test/grow.js
-import {growShown, growCount, growSize, growIndex, growOn, shrinkOff, growDim,
-  growEl, growSpare} from '../src/engine/grow.js'
+//   node test/grow.js       (regenerate test/.work first: test/build.sh)
+import {growShown, growCount, growSize, growIndex, growOn, growDim, growEl,
+  growSpare, growHit} from '../src/engine/grow.js'
 import Automation from '../src/audio/Automation.js'
+import {stripsFor} from '../src/engine/grow.js'
+import {join}      from 'path'
+import {WORK}      from './harness.js'
+
+// strips.js reaches the component registry, which is Vite's glob until the
+// mirror rewrites it -- so that one comes from the built tree (test/build.sh)
+const {applyStrips, stripEdit, stripWire} =
+  await import(join(WORK, 'engine/strips.js'))
+const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
 
 let failed = 0
 
@@ -40,13 +50,22 @@ check('an element with no strip always does',
 check('strip 0 of two', growShown(con(2), el(0)), true)
 check('strip 1 of two', growShown(con(2), el(1)), true)
 check('strip 2 of two does not', growShown(con(2), el(2)), false)
-check('but its spare port does, which is how it is reached',
-  growShown(con(2), el(2, true)), true)
+// The spare is the reach for the strip after the last one, so it waits until
+// the last one is actually being used: a component nobody has wired is one
+// port, not one and a spare
+const feeds = (...ports) => ({in: new Set(ports), out: new Set()})
+
+check('its spare port does once the last strip is wired',
+  growShown(con(2), el(2, true), feeds('audio1')), true)
+check('...but not while that strip is still free',
+  growShown(con(2), el(2, true), feeds('audio0')), false)
+check('...nor with nothing wired at all',
+  growShown(con(2), el(2, true)), false)
 check('and no spare past the maximum',
-  growShown(con(4), el(4, true)), false)
+  growShown(con(4), el(4, true), feeds('audio3')), false)
 
 console.log('\nwhat is greyed')
-const wired = {in: new Set(['audio0', 'audio2']), out: new Set()}
+const wired = feeds('audio0', 'audio2')
 
 check('a channel with a wire is not', growDim(con(3), el(0), wired), false)
 check('one with nothing feeding it is', growDim(con(3), el(1), wired), true)
@@ -78,42 +97,6 @@ check('nor does one past the spare', growOn(con(1), 'audio3'), 0)
 check('nor a port of another kind', growOn(con(1), 'gain1'), 0)
 check('and not past the maximum', growOn(con(4), 'audio4'), 0)
 
-console.log('\nunwiring')
-const cons = (...ports) => ports.map(p => ({dstID: 'c', dstPort: p}))
-
-check('the last strip goes',
-  shrinkOff(con(3), cons('audio0', 'audio1'), 'c'), 2)
-check('one in the middle does not',
-  shrinkOff(con(3), cons('audio0', 'audio2'), 'c'), 0)
-check('the last one leaves a strip behind',
-  shrinkOff(con(2), cons(), 'c'), 1)
-check('another component`s wires are not counted',
-  shrinkOff(con(3), [{dstID: 'other', dstPort: 'audio2'}], 'c'), 1)
-check('nothing to do when it is already that small',
-  shrinkOff(con(1), cons('audio0'), 'c'), 0)
-
-
-// Moving a wire is a disconnect and a connect in one gesture, and the shrink
-// runs after both.  What it is handed has to be the wiring the gesture leaves
-// behind -- the grid's own list is a round-trip behind it, so ConnectGridAction
-// names the wire going and the wire made (see Grid.shrink).
-console.log('\nmoving a wire, not just cutting one')
-{
-  // Strips 0 and 3 wired, the wire on 3 dragged onto the spare
-  const was  = cons('audio0', 'audio3')
-  const gone = was[1]
-  const made = {dstID: 'c', dstPort: 'audio4'}
-  const left = was.filter(c => c != gone)
-
-  check('blind to the wire just made, it collapses what the move revealed',
-    shrinkOff(con(4), left, 'c'), 1)
-  check('told about it, there is nothing to give back',
-    shrinkOff(con(4), [...left, made], 'c'), 0)
-  check('and a move to a lower strip still gives the rest back',
-    shrinkOff(con(4), [...left, {dstID: 'c', dstPort: 'audio1'}], 'c'), 2)
-}
-
-
 // An Automation, which grows on a wired OUTPUT: the same rules, read off the
 // other end of the wire
 console.log('\ngrowing on an output')
@@ -141,7 +124,6 @@ const laneCurve = i => ({
   soloUI: {h: 1 - 2 * PAD},
 })
 
-const outs = (...ports) => ports.map(p => ({srcID: 'a', srcPort: p}))
 
 check('the spare grows it', growOn(aut(1), 'out1'), 2)
 check('one already there does not', growOn(aut(2), 'out0'), 0)
@@ -186,10 +168,6 @@ check('an unwired one is',
 check('the input side is not what it reads',
   growDim(aut(2), {ui: 'curve', grow: 0},
     {in: new Set(['out0']), out: new Set()}), true)
-check('unwiring the last lane gives it back',
-  shrinkOff(aut(3), outs('out0', 'out1'), 'a'), 2)
-check('a wire into it is not a lane',
-  shrinkOff(aut(3), [{dstID: 'a', dstPort: 'out2'}], 'a'), 1)
 check('two lanes to a row, downwards', growSize(aut(3), 3),
   {width: 6, height: 2})
 check('one lane still takes a whole row', growSize(aut(1), 1),
@@ -200,13 +178,22 @@ check('a resized width survives growing', growSize(
 
 
 // What the component actually declares, so the stand-in above cannot drift from
-// it without something saying so
+// it without something saying so.  Its face is not in the class config at all
+// any more -- a lane is built when it is counted (see engine/strips.js) -- so
+// this builds one the way the engine does.
 console.log('\nthe real thing')
 {
-  const cfg  = Automation.config
-  const port = i => cfg.ui.find(e => e.ui == 'port'  && e.grow == i)
-  const curve = i => cfg.ui.find(e => e.ui == 'curve' && e.grow == i)
-  const lanes = n => ({...cfg, data: {...cfg.data, lanes: n}})
+  const built = n => {
+    const cfg = {...Automation.config}
+    cfg.data  = {...cfg.data, lanes: n}
+    applyStrips(Automation, cfg, stripsFor(cfg))
+    return cfg
+  }
+
+  const cfg   = built(1)
+  const el    = (c, ui, i) => c.ui.find(e => e.ui == ui && e.grow == i)
+  const port  = (c, i) => el(c, 'port', i)
+  const curve = (c, i) => el(c, 'curve', i)
 
   check('half a cell per lane', cfg.grow.y, LANE)
   check('as tall as its lanes need', [1, 2, 3, 16].map(
@@ -214,17 +201,86 @@ console.log('\nthe real thing')
   check('...and no taller than that', cfg.resize.maxY,
     Math.ceil(cfg.grow.max * LANE))
   check('a lane`s port is where the mirror says',
-    port(1).t, lanePort(1).t)
+    port(cfg, 1).t, lanePort(1).t)
   check('...and its spare, and its solo',
-    [port(1).spareUI.t, port(1).soloUI.t],
+    [port(cfg, 1).spareUI.t, port(cfg, 1).soloUI.t],
     [lanePort(1).spareUI.t, lanePort(1).soloUI.t])
   check('one lane fills the row it is given',
-    growEl(lanes(1), curve(0)).h, 0.94)
-  check('...and two share it', growEl(lanes(2), curve(0)).h, 0.44)
+    growEl(built(1), curve(built(1), 0)).h, 0.94)
+  check('...and two share it', growEl(built(2), curve(built(2), 0)).h, 0.44)
   check('every lane is drawn inside the box', [1, 3, 16].every(n =>
-    growEl(lanes(n), curve(n - 1)).t + growEl(lanes(n), curve(n - 1)).h <=
-      growSize(cfg, n).height), true)
+    growEl(built(n), curve(built(n), n - 1)).t +
+    growEl(built(n), curve(built(n), n - 1)).h <= growSize(cfg, n).height), true)
 }
+
+
+// A lane is BUILT when it is counted, and one more so the spare has a port to
+// be reached by (see engine/strips.js).  That is the whole cost of a component:
+// what it holds, not what it could hold.
+console.log('\nwhat a component holds')
+{
+  const holds = n => {
+    const cfg = {...Automation.config}
+    cfg.data  = {...cfg.data, lanes: n}
+    applyStrips(Automation, cfg, stripsFor(cfg))
+    return {outs: Object.keys(cfg.outputs).length,
+      lanes: cfg.ui.filter(e => e.ui == 'curve').length}
+  }
+
+  check('one lane, and the spare', holds(1), {outs: 2, lanes: 2})
+  check('three lanes, and the spare', holds(3), {outs: 4, lanes: 4})
+  check('at the maximum there is no spare left',
+    holds(Automation.config.grow.max),
+    {outs: Automation.config.grow.max, lanes: Automation.config.grow.max})
+}
+
+
+// Which strip a right-click landed on, as a fraction of the box: what the
+// component menu names when it offers to delete one (see GridComponent)
+console.log('\nwhat the pointer is over')
+{
+  const c = con(3)     // three strips of a cell each, past the master's own
+  const a = aut(4)     // four lanes of half a cell, two to a row
+
+  // Three strips of a cell each from the left, the master past them: four
+  // cells, so a channel is a quarter of the box
+  check('the first channel is at the near edge',
+    growHit(c, {x: 0.1, y: 0.5}), 0)
+  check('...and the third is the last of them',
+    growHit(c, {x: 0.6, y: 0.5}), 2)
+  check('the master past them is no channel',
+    growHit(c, {x: 0.95, y: 0.5}), -1)
+  check('a lane is read down the box', growHit(a, {x: 0.5, y: 0.1}), 0)
+  check('...half a cell at a time', growHit(a, {x: 0.5, y: 0.3}), 1)
+  check('...and the last one is the last one', growHit(a, {x: 0.5, y: 0.9}), 3)
+  check('a component that does not grow has no strips to hit',
+    growHit({}, {x: 0.5, y: 0.5}), -1)
+}
+
+
+// A lane out of the MIDDLE of an Automation: the same machinery a Beat Seq lane
+// is deleted by (see test/seq.js), on a component that grows by wiring
+console.log('\na lane out of the middle')
+{
+  const cfg = {...Automation.config}
+  cfg.data  = {lanes: 3, labels: ['a', 'b', 'c'],
+    curves: [{bars: 1}, {bars: 2}, {bars: 3}], snap: true, laneH: 60}
+  applyStrips(Automation, cfg, stripsFor(cfg))
+
+  const wire = stripWire(Automation, cfg, 1)
+  check('the deleted lane`s wire goes', wire('out1'), null)
+  check('...and the one above it comes down', wire('out2'), 'out1')
+
+  Patch.apply(cfg, stripEdit({...cfg, type: 'Automation'}, 1, 1).patch)
+
+  check('the count comes down', growCount(cfg), 2)
+  check('...the curves close up',
+    cfg.data.curves.map(c => c?.bars), [1, 3])
+  check('...and the names with them', cfg.data.labels, ['a', 'c'])
+  check('the top lane`s port is the one that goes',
+    Object.keys(cfg.outputs), ['out0', 'out1', 'out2'])
+}
+
 
 console.log(failed ? `\ngrow: ${failed} FAILED` : '\ngrow ok')
 process.exit(failed ? 1 : 0)

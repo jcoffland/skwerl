@@ -1,5 +1,8 @@
 import registry, {KINDS, format, parse, baseName} from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
+import {encodeStream} from './encode.js'
+import {mediaSink}    from './sink.js'
+import {bankOf, laneCount} from './seqData.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -28,11 +31,17 @@ export const SAVABLE = {
 
   // Steps keep their own format rather than going out as MIDI: the step grid is
   // half of what a beat is, and a file of notes cannot carry it.
+  //
+  // A file is a list of SEQUENCES, which is what a lane holds one of: the bank
+  // on show goes out a lane at a time, and a lane saved on its own goes out as
+  // a beat with one lane in it (see ui/BeatSeq.vue, mediaComp).  The other
+  // banks stay behind -- what is saved is what is on show.
   BeatSeq: {
     kind: 'seq',
     ext:  '.skwerl-seq',
     data: comp => JSON.stringify({seq: 1, div: comp.data?.div,
-      patterns: comp.data?.patterns ?? []}, null, 2) + '\n',
+      patterns: bankOf(comp.data).seqs.slice(0, laneCount(comp.data))},
+    null, 2) + '\n',
   },
 
   // One bank, one lane, a voice where a step would be -- which is what makes a
@@ -78,6 +87,22 @@ export async function saveMedia(comp, name) {
   if (!await registry.put(spec.kind, path, spec.data(comp))) return null
 
   return format('user', spec.kind, path)
+}
+
+
+// A wav written into the library as it is read, for audio too long to hold as
+// a Blob: a twelve hour take is sixteen gigabytes, and the whole point of the
+// paged path is that no part of it is ever assembled (see engine/sink.js).
+//
+// `blocks` is an async iterator of {chans, from, len}, the same shape an export
+// takes (see encodeStream, waveStream.streamStore).
+export async function saveStream(kind, path, blocks, {rate, channels, frames}) {
+  const meta = {mime: 'audio/wav', rate, channels, sec: frames / rate}
+
+  await encodeStream('wav', blocks, rate, channels,
+    mediaSink(kind, path, meta), {frames})
+
+  return format('user', kind, path)
 }
 
 

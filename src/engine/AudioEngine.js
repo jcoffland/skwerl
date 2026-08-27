@@ -8,6 +8,8 @@ import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
+import {openTake, endTake} from './samplePages.js'
+import {sentSamples}     from './MediaResolve.js'
 import {GATE, RES, WORDS} from './ProfileClock.js'
 import WaveKernel from '../algo/WaveKernel.js'
 import FFT               from '../algo/FFT.js'
@@ -281,6 +283,9 @@ export default class AudioEngine {
   onHalt(msg) {}
   onEnded() {}
   onVoiceStats(rows) {}
+  // A component's media being paged in, 0..1: decoding twelve hours takes long
+  // enough to say so (see MediaResolve, samplePages.openPaged)
+  onCaching(id, progress) {}
   onCPU(values) {}
   onCPUIds(ids) {}
   onPos(pos) {}
@@ -350,6 +355,12 @@ export default class AudioEngine {
     case 'comp-dump':
       this.dumps.get(data.tag)?.(data.dump)
       this.dumps.delete(data.tag)
+      break
+
+    // A component started or finished recording something it will not be
+    // holding all of
+    case 'take':
+      this.onTake(data)
       break
 
     // The graph was torn down and rebuilt, so the worker has lost track of what
@@ -428,6 +439,27 @@ export default class AudioEngine {
       this.dumps.set(tag, resolve)
       this.post('comp-dump', {id, tag})
     })
+  }
+
+
+  // A component recording a take.  It allocated the window itself so nothing
+  // after the button is lost; what goes back is somewhere to flush it to, and
+  // how much of it this side has already written (see samplePages.openTake).
+  //
+  // The audio the take appends to is what the component was handed in the first
+  // place, so it is written from here rather than read back out of the worker.
+  async onTake({id, msg}) {
+    try {
+      if (msg.open)
+        this.previewEdit(id, [['set', ['data', '_take'],
+          await openTake(id, msg.open, {rate: this.ctx.sampleRate,
+            channels: msg.open.chans, samples: sentSamples(id)})]])
+
+      if (msg.done != undefined) endTake(id)
+
+    } catch (e) {
+      this.onWarn(`Could not record: ${e.message}`)
+    }
   }
 
 

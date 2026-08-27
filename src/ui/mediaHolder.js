@@ -2,7 +2,7 @@ import MediaGallery  from '../components/MediaGallery.vue'
 import {saveMedia}   from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
 import {growCount}       from '../engine/grow.js'
-import {elConfig, elValue, elPath} from '../components/uiElement.js'
+import {elConfig, elData, elValue, elPath} from '../components/uiElement.js'
 
 // Detached from Vue's proxies before it goes to the worker
 const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
@@ -136,7 +136,7 @@ export default {
     mediaOps(ui, next, patch, inverse, uri) {
       const bag = elValue(this.comp, ui)
       const d   = bag ?? {}
-      const at  = ['data', ...elPath(ui)]
+      const at  = ['data', ...elPath(ui, elData(this.comp, ui))]
 
       if (bag == undefined) {
         patch.push(['set', at, {}])
@@ -204,7 +204,9 @@ export default {
 
     // Where this element's settings live in config.data (see elPath): the bag
     // itself, or one entry of it -- a single lane of an Automation
-    dataPath() {return ['data', ...elPath(this.ui)]},
+    dataPath() {
+      return ['data', ...elPath(this.ui, elData(this.comp, this.ui))]
+    },
 
 
     onCloseBrowser() {

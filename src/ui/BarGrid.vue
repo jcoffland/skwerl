@@ -4,8 +4,10 @@ import panelView from './panelView.js'
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 
-// A bar per column, dragged with the mouse: the frame under both the step
-// sequencer (see StepSeq.vue) and the Voice Spread.
+// A bar per column, dragged with the mouse: the frame under the Voice Spread
+// and the Chord Grid.  A Beat Seq lane is the same gesture over its own canvas,
+// since a stack of lanes shares one frame rather than each carrying one (see
+// ui/SeqRow.vue).
 //
 // It draws in TWO places and always both: a read-only preview on the
 // component's own face, and -- while it is open -- the editor in the bottom

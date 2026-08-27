@@ -33,6 +33,10 @@ The `ctx` object contains the following:
  - `nextSeed()`: A fresh u32 PRNG seed.  Call it per generator in the
    constructor -- two instances of a component must not share a stream.
  - `update(index, buffer)`: Callback from the component `update()` function.
+ - `warn(msg)`: Something the patch should know about that is not an error.
+ - `take(id, msg)`: For a component holding audio the main thread has to find
+   somewhere to put -- a Sampler recording something too long to keep.  `this.cid`
+   is the component's own id, set after construction.  See docs/Long_Clips.md.
 
 ## Class Methods
 
@@ -276,6 +280,12 @@ lets one be a VCA: an audio pair against a mono envelope stays a pair, each
 channel run against the same envelope.  A component wanting that reads the
 narrower side once per channel rather than per sample -- `chan()` in Math.js.
 
+A trailing `*` names every input with that prefix, which is how an output
+follows a set that GROWS: an Input Select declares `from: 'in*'` and its output
+is the widest of `in0`, `in1`, ... however many of them there are.  The inputs
+still resolve one by one, so a switch may hold a mix of shapes and has to read
+each as it finds it (`sample()` in InputSelect.js).
+
 Resolution runs on every shape change, before the domain analysis and the
 plan (`AudioGraph.resolveTypes`), and settles a chain by repetition.  What it
 decides lands in `_type`, and everything that switches on a port's type reads
@@ -318,11 +328,15 @@ connections arriving in any order still settle (`_rewired`).
 
 ## Inspector Controls
 
-The inspector lays every component's controls out the same way: one labelled row
-each, a slider where the face has a knob (a select or a button keeps its kind).
-It finds them itself, and identically for every component: each face element
-that resolves to a value is a control, plus any input still carrying a value
-that the face exposes as a bare port.  An input with no value is just a wire.
+The inspector shows one component's face enlarged, so its ports and knobs are
+reached there rather than listed twice.  What it DOES list is the settings a
+component declares in `controls`: those live in `config.data`, have no port and
+no face element, and this is the only place they can be reached.
+
+`src/components/CompControls.vue` lays them out -- one labelled row each -- and
+can lay out a component's port controls the same way (a slider where the face
+has a knob, a select or a button keeping its kind), which is what
+`settingsOnly` turns off.
 
 A compound is not a special case: its face publishes what its internals hold, so
 `src/components/uiElement.js` resolves an element the same way there as anywhere
@@ -332,18 +346,84 @@ Settings kept in `config.data` have no port, so a component declares those:
 
 ```js
 controls: [
-  {path: ['patterns', '@pattern', 'steps'], label: 'Steps', ui: 'number',
-    min: 1, max: 1024},
+  {path: ['patterns', '@pattern', 'len'], label: 'Beats', ui: 'number',
+    min: 1, max: 4096},
   {path: ['mod'],       label: 'Division',      ui: 'select', choices: [...]},
   {path: ['scaleLock'], label: 'Snap to Scale', ui: 'toggle'},
 ]
 ```
 
 `path` addresses `config.data`, where a `'@key'` segment is an index read from
-`data[key]` -- so `['patterns', '@pattern', 'steps']` follows the active
-pattern.  `ui` is `number`, `select` or `toggle`; a `select` may carry `labels`
-mapping each choice to its display text.  Edits go through the undoable `edit`
-command, like any other change to `data`.
+`data[key]` -- so `['patterns', '@pattern', 'len']` follows the active
+pattern.  `ui` is `number`, `text`, `select` or `toggle`; a `select` may carry
+`labels` mapping each choice to its display text.  Edits go through the
+undoable `edit` command, like any other change to `data`.  A Button's caption
+is one of these: what it says on it is the instance's, not the class's.
+
+A face element addresses `data` the same way: `data` is the key its settings
+live under -- or a PATH of keys, `'@key'` and all -- and `index` which entry of
+what that names.  A Beat Seq lane's steps live in whichever bank is on show, so
+its element says `data: ['banks', '@bank', 'seqs'], index: i`
+(`src/components/uiElement.js`, `elPath`).
+
+## Strips Created On Demand
+
+A component may hold a stack of the same thing -- an Automation's lanes, a
+console's strips, a Beat Seq's lanes -- and grow it.  Two halves:
+
+ - **`grow`** (`src/engine/grow.js`) decides how much of the face SHOWS and how
+   big the footprint is.  The count lives in `config.data`, so it persists and
+   moves through the `edit` command like any other setting.
+ - **`strips`** (`src/engine/strips.js`) decides how much of it EXISTS.
+
+A strip is built when it is COUNTED, so a component costs what it uses rather
+than what it could hold -- a Console with three channels carries three strips'
+ports and elements, not 32:
+
+```js
+grow: {count: 'lanes', explicit: true, max: 128, y: 1},
+
+static strip(i) {          // the ports and elements strip i owns
+  return {outputs: {[`gate${i}`]: {type: 'signal'}}, ui: [...]}
+}
+
+static get stripLists() {  // the config.data arrays with one entry per strip
+  return [{at: ['labels'], blank: () => ''},
+    {at: ['banks', '*', 'seqs'], blank: BLANK_SEQ}]   // '*' = every bank
+}
+```
+
+How it GROWS is the other question.  Automation and Console are grown by wiring,
+so they hold one strip more than they count -- the spare, whose port is the
+reach for the next (`stripsFor`).  `explicit` takes the wiring out of it: a Beat
+Seq holds exactly what it counts, `growOn` refuses, and lanes are added by
+asking (`Grid.insStrip`, `Grid.setStrips`).
+
+Nothing ever takes a strip away by itself.  Unwiring one leaves it where it is:
+pulling a lead out of a channel is not a decision to delete the channel.  A
+strip is deleted where it is NAMED -- the component's context menu offers
+`Delete <noun> N` for the strip the pointer is over (`growHit`, `grow.noun`),
+and the Automation and Beat Seq editors offer the same for the selected lane.
+`Grid.delStrip` is the one path: it takes that strip's wires with it and moves
+the wires above it down.
+
+Both sides build the same port set from the count.  The worker builds one from
+the `data` a project arrives with (`buildConfig`); the UI builds the patch that
+changes it (`stripEdit`), and the worker applies that same patch, allocating the
+buffers the new ports need and dropping the ones that went
+(`AudioComponent._syncPorts`).  So an add or a delete is one ordinary `edit`,
+undoable like any other.
+
+A strip is named by its POSITION, which is what makes a delete from the middle
+work: the data and the port values come DOWN a place and the top strip's ports
+go.  Every surviving port keeps its name, and so its message index, and so
+whatever the UI subscribed on it.  The connections move to match -- that part is
+the grid's (`stripWire`, `Grid.delStrip`), inside the same undo block.
+
+The `data` lists move only when something ABOVE the change has to move.  A strip
+appended, or trimmed off the end, leaves them alone -- which is what makes
+unwiring the top lane of an Automation and wiring it again non-destructive: its
+curve was never taken out of the list, only the count came down past it.
 
 ## Compound Components
 
@@ -429,7 +509,12 @@ Element geometry, in the component's UI box:
    alternatives; setting both stretches the element between them.  Negative
    values hang outside the box -- edge ports sit at `-10`.
  - `w`, `h`: size, one grid cell by default.  Ignored on an axis anchored at
-   both edges.
+   both edges -- and ignored outright on a `port`, which is a fixed square
+   wherever it is placed (`PORT_PX`).  A cell is not square, so a port sized in
+   cells came out an oval on any component that is not as wide as it is tall;
+   an element says where a port goes and nothing else.  Anchoring a port on
+   BOTH edges of an axis centres it in that span rather than stretching it, so
+   `t: 0, b: 0` is half way down the component whatever the component is.
 
 A grid cell inside the UI box is slightly smaller than the grid size: the box is
 the component's footprint less its chrome (`uiCell` in `src/engine/Compound.js`).

@@ -10,8 +10,9 @@ import WaveDoc, {copyOf, isShared} from '../algo/WaveDoc.js'
 import * as edit              from '../algo/waveEdit.js'
 import * as pieceEdit         from '../algo/pieceEdit.js'
 import {formats, encodeStream} from '../engine/encode.js'
-import {ChannelSource, PagedSource, clampView, clock} from '../ui/waveSource.js'
-import {cacheOf, buildCache, blobOf} from '../engine/WaveCache.js'
+import {ChannelSource, clampView, clock} from '../ui/waveSource.js'
+import {openPagedClip}    from '../ui/clipSource.js'
+import {cacheOf, blobOf, clipSeconds} from '../engine/WaveCache.js'
 import {streamPieces, streamChans}   from '../engine/waveStream.js'
 import {fileSink, mediaSink}         from '../engine/sink.js'
 import PagedDoc  from '../engine/PagedDoc.js'
@@ -358,8 +359,8 @@ export default {
         // Asked of the file rather than of the library: a recording knows how
         // long it is and a sample file does not say, and the difference
         // between those two matters here more than anywhere else
-        if (MEM_SECONDS < await this.seconds(blob))
-          return this.openPaged(blob)
+        if (MEM_SECONDS < await this.seconds(this.clip.uri))
+          return this.openPaged()
 
         this.busy = 'Decoding'
 
@@ -386,40 +387,36 @@ export default {
     },
 
 
-    // How long the clip really is, read off the container.  What the library
-    // recorded is not good enough to decide this on: a recording knows its own
-    // length and a sample file does not say, and being wrong here is either a
-    // needless import or a tab that runs out of memory.  A container nothing
-    // here can read falls back to what was recorded, and to being decoded.
-    async seconds(blob) {
-      try {
-        const src = await openSource(blob)
-
-        return src.length / src.rate
-
-      } catch (e) {return this.clip?.sec || 0}
+    // How long the clip really is, read off the container rather than taken
+    // from what the library recorded (see WaveCache.clipSeconds, which the
+    // Sampler decides the same question with).  A container nothing here can
+    // read answers zero, and falls back to what was recorded.
+    async seconds(uri) {
+      return await clipSeconds(uri) || this.clip?.sec || 0
     },
 
 
     // The clip stays on disk.  Building the cache is the long part -- twelve
     // hours to decode and gigabytes to write -- so it is only done once and
     // the next open of the same clip finds it already there.
-    async openPaged(blob) {
+    async openPaged() {
       const uri = this.clip.uri
 
       try {
-        const {key, store} = await cacheOf(uri)
+        const {store} = await cacheOf(uri)
 
         this.busy = store ? '' : 'Preparing'
 
-        const held = store ??
-          await buildCache(uri, {onProgress: p => this.caching = p})
+        // The same open a component's plot does, so the cache and the source
+        // are built one way (see ui/clipSource.js)
+        const {key, store: held, doc, source} = await openPagedClip(uri,
+          {params: this.values, onProgress: p => this.caching = p,
+            onReady: () => this.$refs.view?.draw()})
 
         this.caching = 0
-        this.paged   = markRaw({key})
-        this.doc     = markRaw(new PagedDoc(held, paramsOf(this.values)))
-        this.source  = markRaw(await PagedSource.open(this.doc,
-          {onReady: () => this.$refs.view?.draw()}))
+        this.paged   = markRaw({key, store: held})
+        this.doc     = markRaw(doc)
+        this.source  = markRaw(source)
 
         this.sel  = {start: 0, end: this.doc.length}
         this.busy = ''

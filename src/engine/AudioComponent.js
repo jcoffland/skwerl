@@ -4,25 +4,7 @@ import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
 import {growCount, growSize} from './grow.js'
-
-
-const defaultPortColor = type => {
-  switch (type) {
-  case 'audio':   return '#4ade80'
-  case 'control': return '#fbbf24'
-  case 'phase':   return '#f87171'
-  case 'gate':    return '#a78bfa'
-  default:        return '#888'
-  }
-}
-
-
-// An auto port answers with something concrete from the start: the graph is not
-// wired yet at this point, and the first thing built asks for a buffer.  What
-// it settles on once it IS wired is resolveTypes' business.
-const autoType = cfg => {
-  if (cfg.type == 'auto') cfg._type = cfg._type ?? cfg.auto ?? 'signal'
-}
+import {buildConfig}     from './strips.js'
 
 
 // An auto output may follow more than one input -- Math's follows both of its
@@ -30,20 +12,6 @@ const autoType = cfg => {
 // envelope is a pair.  Ranked, so the fold does not depend on the order.
 const TYPE_RANK = {scalar: 0, signal: 1, audio: 2}
 const widest = (a, b) => TYPE_RANK[b] > TYPE_RANK[a] ? b : a
-
-
-const defaultPortUI = (type, name, index, input) => {
-  return {
-    [input ? 'input' : 'output']: name,
-    ui:    'port',
-    color: defaultPortColor(type),
-    units: 'px',
-    w:     8,
-    h:     8,
-    t:     index * 16 + 5,
-    [input ? 'l' : 'r']: -10,
-  }
-}
 
 
 // Port buffers come out of the graph's arena (see Arena.js) so the whole graph's
@@ -137,7 +105,12 @@ class AudioComponent {
 
     this.klass = ComponentRegistry[config.type]
     if (!this.klass) throw new Error(`Unknown component: ${config.type}`)
-    this.config  = AudioComponent.getConfig(config.type)
+
+    // The persistent data subtree goes in before anything is built from it: a
+    // component whose strips are created on demand has a port set that is a
+    // function of it, so the ports have to exist before their saved values are
+    // read back below (see strips.js)
+    this.config = AudioComponent.getConfig(config.type, config.data)
 
     const resize = this.config.resize
     if (resize) {
@@ -176,9 +149,6 @@ class AudioComponent {
       } else if (isNaN(cfg.value)) cfg.value = 0
     }
 
-    // Restore the persistent data subtree before the node is built from it
-    if (config.data != undefined) this.config.data = config.data
-
     // A growing component's footprint is a function of how many strips it
     // shows, so it is worked out from the data that just landed rather than
     // restored.  There is nothing to clamp it against either -- a size that
@@ -208,6 +178,12 @@ class AudioComponent {
       // tail, and this only happens on an edit that moves it between domains.
       if (this.comp?.setVoices) this.comp.setVoices(ctx)
       else this.comp = new this.klass(ctx)
+
+      // Its own id, for the few components that have something to say to the
+      // main thread about themselves -- a Sampler announcing a take (see
+      // ctx.take).  Path-keyed inside a compound, which is what the UI and
+      // MediaResolve address it by.
+      this.comp.cid = this.id
 
       // A relay's consumers read the producer it stands in front of, so it is
       // never in the plan and nothing ever reads a buffer of its own (see Node)
@@ -274,9 +250,16 @@ class AudioComponent {
         set(cfg, src ? portType(src) : (cfg.auto ?? 'signal'))
       }
 
+    const ins = Object.keys(this.config.inputs)
+
     for (const cfg of Object.values(this.config.outputs))
       if (cfg.type == 'auto') {
+        // A trailing '*' names every input with that prefix, which is how an
+        // output follows a set that GROWS: an Input Select's out is the widest
+        // of `in0`, `in1`, ... however many of them there are (see strips.js).
         const from = [cfg.from].flat()
+          .flatMap(p => p?.endsWith('*')
+            ? ins.filter(n => n.startsWith(p.slice(0, -1))) : [p])
           .map(p => this.config.inputs[p]).filter(Boolean).map(portType)
 
         set(cfg, from.length ? from.reduce(widest) : (cfg.auto ?? 'signal'))
@@ -305,62 +288,11 @@ class AudioComponent {
   }
 
 
-  static getConfig(type) {
-    const config   = ComponentRegistry[type].config
-    config.type    = type
-    config.cat     = config.cat ?? 'utility'
-    config.x       = 0
-    config.y       = 0
-    config.width   = config.width   || 3
-    config.height  = config.height  || 2
-    config.inputs  = config.inputs  || {}
-    config.outputs = config.outputs || {}
-    config.state   = config.state   || {}
-    config.ui      = config.ui      || []
-
-    // Find port UIs
-    const inputUI  = new Map
-    const outputUI = new Map
-    for (const ui of config.ui)
-      if (ui.input) inputUI.set(ui.input, ui)
-      else if (ui.output) outputUI.set(ui.output, ui)
-
-    // Normalize inputs
-    let index = 0
-    const normPortUI = (name, ui, type, input) => {
-      if (!ui || ui.ui == 'port') {
-        const defUI = defaultPortUI(type, name, index++, input)
-        if (ui) Object.assign(ui, {...defUI, ...ui})
-        else config.ui.push(defUI)
-      }
-    }
-
-    for (const [port, cfg] of Object.entries(config.inputs)) {
-      if (cfg.min != undefined || cfg.max != undefined ||
-          cfg.default != undefined || cfg.type == 'scalar') {
-        if (!cfg.type) cfg.type = 'scalar'
-        cfg.min     = cfg.min ?? 0
-        cfg.max     = cfg.max ?? 1
-        cfg.default = cfg.default ?? cfg.min
-        cfg.value   = cfg.default
-      }
-
-      if (!cfg.type) cfg.type = 'signal'
-      autoType(cfg)
-      // `port: false` is a value-only input: set on the face, never wired
-      if (cfg.port ?? true) normPortUI(port, inputUI.get(port), cfg.type, true)
-    }
-
-    // Normalize outputs
-    index = 0
-    for (const [port, cfg] of Object.entries(config.outputs)) {
-      if (!cfg.type) cfg.type = 'signal'
-      autoType(cfg)
-      normPortUI(port, outputUI.get(port), cfg.type, false)
-    }
-
-    return config
-  }
+  // The class's own config, normalized -- and, for a component whose strips are
+  // created on demand, carrying the strips `data` asks for (see strips.js).
+  // Called with the data a project holds when one is built from it, and without
+  // for the palette's own template, which is the component before anything.
+  static getConfig(type, data) {return buildConfig(type, data)}
 
 
   // Disabled directly, or by an enclosing compound.  A compound has no DSP
@@ -418,16 +350,19 @@ class AudioComponent {
   }
 
 
-  _mapInputParams(msgIdx) {
-    for (const [name, cfg] of Object.entries(this.config.inputs)) {
-      const key = `in:${this.id}.${name}`
-      cfg._index = msgIdx.add(key, msg => this.onInputMsg(msg, name, cfg))
+  _mapInput(msgIdx, name, cfg) {
+    cfg._index =
+      msgIdx.add(`in:${this.id}.${name}`, msg => this.onInputMsg(msg, name, cfg))
 
-      if (cfg.value != undefined) {
-        const key = `mod:${this.id}.${name}`
-        cfg._modIndex = msgIdx.add(key, msg => cfg.mod = msg.data)
-      }
-    }
+    if (cfg.value != undefined)
+      cfg._modIndex =
+        msgIdx.add(`mod:${this.id}.${name}`, msg => cfg.mod = msg.data)
+  }
+
+
+  _mapInputParams(msgIdx) {
+    for (const [name, cfg] of Object.entries(this.config.inputs))
+      this._mapInput(msgIdx, name, cfg)
   }
 
 
@@ -482,9 +417,89 @@ class AudioComponent {
   }
 
 
-  onEdit(patch) {
+  // An edit may move the PORT SET, not just the data: a strip created on demand
+  // brings its ports with it and takes them away again (see strips.js).  What
+  // the patch added is allocated here and what it removed is dropped; the
+  // caller re-analyzes when either happened, since the plan and the voice
+  // domains are both decided from the port set.
+  //
+  // Answers the input and state ports that came and went, which are the ones
+  // the UI addresses by message index -- the graph owns that map, not this.
+  onEdit(patch, ctx) {
+    const was = {inputs: {...this.config.inputs}, state: {...this.config.state}}
+    const out = {...this.config.outputs}
+
     Patch.apply(this.config, patch)
+
+    const moved = ctx && this._syncPorts(was, out, ctx)
     this.comp.onEdit?.(this.config)
+
+    return moved
+  }
+
+
+  // Bring the buffers into line with the ports the config now has.  A port that
+  // is gone gives up its buffer and whatever was feeding it; the arena keeps the
+  // memory, exactly as it does for a deleted component -- nothing is freed
+  // before the graph is rebuilt (see Arena).
+  _syncPorts(was, outWas, ctx) {
+    const added = [], removed = []
+    const saved = ctx.voices
+    ctx.voices  = this.pool.voices
+
+    try {
+      for (const [port, cfg] of Object.entries(this.config.inputs))
+        if (!was.inputs[port]) {
+          this.owned[port] = this.inputs[port] = this._alloc(port, cfg, ctx)
+          added.push(port)
+        }
+
+      for (const [port, cfg] of Object.entries(this.config.outputs))
+        if (!outWas[port]) this.outputs[port] = this._alloc(port, cfg, ctx)
+
+      for (const [port, cfg] of Object.entries(was.inputs))
+        if (!this.config.inputs[port]) {
+          delete this.inputs[port]
+          delete this.owned[port]
+          this.sources.delete(port)
+          this.updaters.delete(`in:${port}`)
+          this.autos?.delete(cfg)
+          removed.push(port)
+        }
+
+      for (const [port, cfg] of Object.entries(outWas))
+        if (!this.config.outputs[port]) {
+          delete this.outputs[port]
+          this.autos?.delete(cfg)
+        }
+
+      for (const port of Object.keys(this.config.state))
+        if (!was.state[port]) added.push(port)
+
+      for (const port of Object.keys(was.state))
+        if (!this.config.state[port]) removed.push(port)
+
+    } finally {ctx.voices = saved}
+
+    return added.length || removed.length ? {added, removed, was} : null
+  }
+
+
+  // One port's message index, for a port that arrived or left after the
+  // component was mapped.  Which side it is on is read from the config, so a
+  // caller with a name is enough.
+  mapPort(msgIdx, port) {
+    const cfg = this.config.inputs[port]
+    if (cfg) return this._mapInput(msgIdx, port, cfg)
+
+    const state = this.config.state[port]
+    if (state) state._index = msgIdx.add(`state:${this.id}.${port}`)
+  }
+
+
+  unmapPort(msgIdx, port, was) {
+    const cfg = was.inputs[port] ?? was.state[port]
+    if (cfg) this._unmapPortParams(msgIdx, {[port]: cfg})
   }
 
 

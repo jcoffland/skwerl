@@ -67,6 +67,10 @@ export default class PageStore {
   get rate()     {return this.meta.rate}
   get channels() {return this.meta.channels}
   get length()   {return this.meta.length}
+
+  // 16 for a cache built from a file, 32 for a recording -- which has no file
+  // to be a cache of (see wavePage.js)
+  get bits()     {return this.meta.bits ?? 16}
   get bucket()   {return this.meta.bucket ?? BUCKET}
   get buckets()  {return Math.ceil(this.length / this.bucket)}
 
@@ -91,10 +95,10 @@ export default class PageStore {
 
 
   // --- Reading --------------------------------------------------------------
-  async page(i) {
+  async page(i, into = null) {
     const buf = await this.backend.get(i)
 
-    return buf ? decodePage(buf, this.channels) : null
+    return buf ? decodePage(buf, this.channels, into, this.bits) : null
   }
 
 
@@ -118,7 +122,13 @@ export default class PageStore {
 
   // --- Writing --------------------------------------------------------------
   putPage(i, chans, len, from = 0) {
-    return this.backend.put(i, encodePage(chans, len, from))
+    return this.backend.put(i, encodePage(chans, len, from, this.bits))
+  }
+
+
+  // What a page of `len` costs on disk, for the meta's byte count
+  pageBytes(len) {
+    return 4 * this.channels + (this.bits >> 3) * this.channels * len
   }
 
 

@@ -1,6 +1,25 @@
 import {isPowerOfTwo} from './util.js'
 
 
+// The 4-point cubic Lagrange kernel over taps the caller gathered.  Split out
+// because a Sampler's samples are not always in one flat buffer -- a clip too
+// long to hold is read page by page (see SampleWindow) -- and the two readers
+// must interpolate identically or the same sample sounds different depending on
+// how it happens to be stored.
+export function lagrange4(s0, s1, s2, s3, frac) {
+  const f1 = frac - 1
+  const f2 = frac - 2
+  const f3 = frac + 1
+
+  const l0 = frac * f1   * f2 / -6
+  const l1 = f3   * f1   * f2 /  2
+  const l2 = f3   * frac * f2 / -2
+  const l3 = f3   * frac * f1 /  6
+
+  return s0 * l0 + s1 * l1 + s2 * l2 + s3 * l3
+}
+
+
 export default class FastResample {
   constructor(size) {
     if (!isPowerOfTwo(size))
@@ -53,21 +72,7 @@ export default class FastResample {
     const i2   = (i1 + 1) & mask
     const i3   = (i2 + 1) & mask
 
-    const s0   = buf[i0]
-    const s1   = buf[i1]
-    const s2   = buf[i2]
-    const s3   = buf[i3]
-
-    const f1   = frac - 1
-    const f2   = frac - 2
-    const f3   = frac + 1
-
-    const l0   = frac * f1    * f2 / -6
-    const l1   = f3   * f1    * f2 /  2
-    const l2   = f3   * frac  * f2 / -2
-    const l3   = f3   * frac  * f1 /  6
-
-    return s0 * l0 + s1 * l1 + s2 * l2 + s3 * l3
+    return lagrange4(buf[i0], buf[i1], buf[i2], buf[i3], frac)
   }
 
 

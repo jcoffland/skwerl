@@ -1,0 +1,429 @@
+// The Beat Seq's lanes: patterns of their own lengths on one clock, the data
+// shape they live in, and what a project drawn before lanes existed becomes
+// (see src/audio/BeatSeq.js and src/engine/seqData.js).
+//
+//   node test/seq.js
+//
+// Run test/build.sh first.
+import {join} from 'path'
+import {installGlobals, makeCtx, summarize, Engine, WORK} from './harness.js'
+// Straight from src, as the grid-side tests do (see room.js): this is the UI's
+// half of the element, and nothing about it is in the A/B
+import {elPath, elValue} from '../src/components/uiElement.js'
+
+await installGlobals()
+
+const {default: BeatSeq} = await import(join(WORK, 'audio/BeatSeq.js'))
+const {upgradeSeqData, fixBeatSeqs, bankOf, seqOf} =
+  await import(join(WORK, 'engine/seqData.js'))
+const {buildConfig, stripEdit, stripWire} =
+  await import(join(WORK, 'engine/strips.js'))
+const {growOn} = await import(join(WORK, 'engine/grow.js'))
+const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
+
+
+let failed = 0
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++
+  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
+}
+
+const same = (name, got, want) =>
+  check(name, JSON.stringify(got) == JSON.stringify(want),
+    JSON.stringify(got))
+
+const RATE  = 48000
+const BLOCK = 128
+const BPM   = 120
+const BPS   = BPM / (60 * RATE)
+
+// One lane: `steps` long, every step of `vels` at full length
+const lane = (steps, vels) => ({steps, vels, lens: []})
+
+const dataOf = (seqs, div = '1/4') => ({
+  lanes: seqs.length, labels: [], div, bank: 0, banks: [{seqs}],
+})
+
+
+function setup(seqs, div) {
+  const ctx = makeCtx(RATE, 1)
+  ctx.voices    = [{active: true, on: true}]
+  ctx.lastVoice = 0
+  ctx.bps.fill(BPS)
+  ctx.bpm.fill(BPM)
+
+  const bs = new BeatSeq(ctx)
+  bs.onEdit({data: dataOf(seqs, div)})
+
+  const outputs = {}
+  for (let i = 0; i < seqs.length; i++) {
+    outputs[`gate${i}`] = [new Float32Array(BLOCK)]
+    outputs[`vel${i}`]  = [new Float32Array(BLOCK)]
+  }
+
+  const inputs = {
+    phase: Object.assign([new Float32Array(BLOCK)], {connected: false}),
+    gate:  Object.assign([new Float32Array(BLOCK)], {connected: false}),
+    play:  'loop',
+  }
+
+  return {ctx, bs, inputs, outputs, phase: 0}
+}
+
+
+// Run `blocks` blocks; every onset seen on each lane, as {beat, vel}.  A wired
+// clock is filled here rather than once at setup: a phase is CONTINUOUS across
+// blocks, and one that restarts every block is a clock running backwards.
+function run(s, blocks) {
+  const seen = Object.keys(s.outputs).filter(k => k.startsWith('gate'))
+    .map(() => [])
+  let was = seen.map(() => 0)
+
+  for (let b = 0; b < blocks; b++) {
+    if (s.inputs.phase.connected)
+      for (let i = 0; i < BLOCK; i++)
+        s.inputs.phase[0][i] = (s.phase += BPS) % 1
+
+    s.bs.process(s.inputs, s.outputs, s.ctx)
+
+    for (let i = 0; i < BLOCK; i++) {
+      seen.forEach((list, n) => {
+        const g = s.outputs[`gate${n}`][0][i]
+        if (0 < g && !was[n])
+          list.push({beat: +(s.ctx.beat + i * BPS).toFixed(4),
+            vel: +s.outputs[`vel${n}`][0][i].toFixed(3)})
+        was[n] = g
+      })
+    }
+
+    s.ctx.beat += BLOCK * BPS
+  }
+
+  return seen
+}
+
+
+console.log('one lane, quarter notes')
+{
+  // Four steps at 1/4, so a pattern is one bar and every onset is on a beat
+  // 400 blocks is 2.13 beats, so one pass and a bit
+  const s = setup([lane(4, [1, 0, 0.5, 0])])
+  const [hits] = run(s, 400)
+
+  same('onsets land on the beat', hits.map(h => h.beat), [0, 2])
+  same('...carrying the step velocity', hits.map(h => h.vel), [1, 0.5])
+}
+
+
+console.log('\nlanes of different lengths')
+{
+  // One hit at the top of each: four beats long against three, so they only
+  // come back together every twelve
+  const s = setup([lane(4, [1, 0, 0, 0]), lane(3, [1, 0, 0])])
+  const [four, three] = run(s, 2400)   // ~12.8 beats
+
+  same('the long lane wraps on its own length',
+    four.map(h => h.beat), [0, 4, 8, 12])
+  same('...and the short one on its',
+    three.map(h => h.beat), [0, 3, 6, 9, 12])
+}
+
+
+console.log('\none clock, whatever the lanes')
+{
+  // A wired phase is a delta, and it is integrated ONCE however many lanes read
+  // it: two lanes on the same clock must onset together, not at twice the rate
+  const s = setup([lane(4, [1, 1, 1, 1]), lane(4, [1, 1, 1, 1])])
+  s.inputs.phase.connected = true
+  const [a, b] = run(s, 400)
+
+  same('the second lane hears exactly what the first does',
+    a.map(h => h.beat), b.map(h => h.beat))
+  check('...and the clock is integrated once, not once per lane',
+    a.length == 3, `${a.length} onsets in 2.1 beats`)
+}
+
+
+console.log('\nthe step size is shared')
+{
+  const s = setup([lane(4, [1, 1, 1, 1]), lane(8, [1, 1, 1, 1, 1, 1, 1, 1])],
+    '1/8')
+  const [a, b] = run(s, 400)
+
+  same('an eighth note step halves the spacing',
+    a.map(h => h.beat).slice(0, 3), [0, 0.5, 1])
+  same('...on a lane of another length too',
+    a.map(h => h.beat), b.map(h => h.beat))
+}
+
+
+console.log('\nadding a lane leaves the others playing')
+{
+  const s = setup([lane(4, [1, 1, 1, 1])])
+  run(s, 200)
+  const at = s.bs.state[0].head.pos
+
+  s.bs.onEdit({data: dataOf([lane(4, [1, 1, 1, 1]), lane(4, [1, 0, 0, 0])])})
+
+  check('the lane that was there did not restart',
+    s.bs.state[0].head.pos == at, `${at}`)
+  check('...and the new one has a head of its own', !!s.bs.state[1])
+}
+
+
+console.log('\nthe old shape')
+{
+  const old = {patterns: [{steps: 8, vels: [1], lens: [0.5]},
+    {steps: 4, vels: [], lens: []}], pattern: 1, div: '1/8'}
+  const next = upgradeSeqData(old)
+
+  check('a pattern becomes a bank of one lane', next.lanes == 1 &&
+    next.banks.length == 2, JSON.stringify(next.banks?.length))
+  same('...keeping its steps', next.banks[0].seqs[0],
+    {steps: 8, vels: [1], lens: [0.5]})
+  check('the bank on show follows `pattern`', next.bank == 1, `${next.bank}`)
+  check('the step size is untouched', next.div == '1/8', next.div)
+  check('`patterns` is gone', !('patterns' in next))
+  check('the new shape is left alone', upgradeSeqData(next) == null)
+
+  // What the component makes of one that reaches it anyway -- an undo that puts
+  // an old component back, a paste, a library entry.  It writes the upgrade
+  // back into the config, which is the copy the UI is handed.
+  const ctx = makeCtx(RATE, 1)
+  ctx.voices = [{active: true, on: true}]
+  const bs     = new BeatSeq(ctx)
+  const config = {data: {...old}}
+  bs.onEdit(config)
+  check('...and the component reads one directly', bs.seqs[0].steps == 4,
+    `${bs.seqs[0].steps}`)
+  check('...leaving the new shape behind it', !!config.data.banks &&
+    !config.data.patterns)
+}
+
+
+console.log('\na project drawn before lanes')
+{
+  const project = {
+    components: {
+      seq: {type: 'BeatSeq', data: {patterns: [{steps: 4, vels: [1]}],
+        pattern: 0, div: '1/16'}},
+      lfo: {type: 'Oscillator'},
+      env: {type: 'ADSREnvelope'},
+    },
+    connections: [
+      {srcID: 'seq', srcPort: 'gate', dstID: 'env', dstPort: 'gate'},
+      {srcID: 'seq', srcPort: 'vel',  dstID: 'env', dstPort: 'velocity'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'seq', dstPort: 'rate'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'env', dstPort: 'attack'},
+    ],
+  }
+
+  fixBeatSeqs(project)
+
+  same('its wires name lane 0',
+    project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
+    ['gate0->gate', 'vel0->velocity', 'signal->attack'])
+  check('...and what fed the rate knob is dropped with it',
+    !project.connections.some(c => c.dstPort == 'rate'))
+  check('the data is the lane model',
+    project.components.seq.data.banks?.[0].seqs[0].steps == 4)
+  check('nothing else is touched',
+    project.components.lfo.data == undefined)
+}
+
+
+console.log('\nthe port set follows the count')
+{
+  const one = buildConfig('BeatSeq', dataOf([lane(4, [])]))
+  same('one lane, one pair of outputs', Object.keys(one.outputs),
+    ['gate0', 'vel0'])
+  check('no rate knob any more', one.inputs.rate == undefined)
+  check('...and one set of inputs however many lanes',
+    Object.keys(one.inputs).join() == 'phase,gate,play',
+    Object.keys(one.inputs).join())
+
+  const three = buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, []),
+    lane(4, [])]))
+  same('three lanes, three pairs', Object.keys(three.outputs),
+    ['gate0', 'vel0', 'gate1', 'vel1', 'gate2', 'vel2'])
+
+  const ports = three.ui.filter(el => el.ui == 'port' && el.output)
+  check('every lane port is on its own row, in cells',
+    ports.every(el => el.units == 'cells'), `${ports.length} ports`)
+  check('...one row apart', Math.abs(ports[2].t - ports[0].t - 1) < 1e-9,
+    `${ports[2].t - ports[0].t}`)
+  check('a lane port is coloured like any other', !!ports[0].color,
+    ports[0].color)
+}
+
+
+console.log('\nadding a lane')
+{
+  const comp = {type: 'BeatSeq',
+    ...buildConfig('BeatSeq', dataOf([lane(4, [1]), lane(8, [1])]))}
+  const edit = stripEdit(comp, 2, 0, 1)
+
+  Patch.apply(comp, edit.patch)
+
+  check('the count moves', comp.data.lanes == 3, `${comp.data.lanes}`)
+  same('...and the new lane has ports', Object.keys(comp.outputs).slice(-2),
+    ['gate2', 'vel2'])
+  same('the lanes that were there are untouched',
+    bankOf(comp.data).seqs.map(s => s.steps), [4, 8])
+  check('...and the new one is a blank pattern, bag or no bag',
+    seqOf(comp.data, 2).steps == 16, `${seqOf(comp.data, 2).steps}`)
+
+  Patch.apply(comp, edit.inverse)
+  check('undo puts the count back', comp.data.lanes == 2)
+  check('...and takes the ports with it', !comp.outputs.gate2)
+  same('...leaving the lanes as they were',
+    bankOf(comp.data).seqs.map(s => s.steps), [4, 8])
+}
+
+
+console.log('\ndeleting one from the middle')
+{
+  // Three lanes, told apart by their lengths, and a second bank to check that
+  // a lane's entry goes from every one of them
+  const data = dataOf([lane(4, [1]), lane(8, [1]), lane(16, [1])])
+  data.labels = ['kick', 'snare', 'hat']
+  data.banks.push({seqs: [lane(2, []), lane(3, []), lane(5, [])]})
+
+  const comp = {type: 'BeatSeq', ...buildConfig('BeatSeq', data)}
+  const was  = JSON.parse(JSON.stringify(comp))
+  const edit = stripEdit(comp, 1, 1)
+
+  Patch.apply(comp, edit.patch)
+
+  same('the lanes above it come down a place',
+    bankOf(comp.data).seqs.map(s => s.steps), [4, 16])
+  same('...in every bank', comp.data.banks[1].seqs.map(s => s.steps), [2, 5])
+  same('...names and all', comp.data.labels, ['kick', 'hat'])
+  same('the TOP strip is the one whose ports go', Object.keys(comp.outputs),
+    ['gate0', 'vel0', 'gate1', 'vel1'])
+  check('the face loses a row too',
+    comp.ui.filter(el => el.ui == 'beatseq').length == 2)
+
+  Patch.apply(comp, edit.inverse)
+  check('undo puts the lane back, ports, face and all',
+    JSON.stringify(comp) == JSON.stringify(was))
+}
+
+
+console.log('\nthe wires a delete moves')
+{
+  const comp = {type: 'BeatSeq',
+    ...buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, []), lane(4, []),
+      lane(4, [])]))}
+  const wire = stripWire(BeatSeq, comp, 1)
+
+  check('the deleted lane\'s wires go', wire('gate1') == null &&
+    wire('vel1') == null)
+  same('...and the ones above come down a place',
+    ['gate2', 'vel2', 'gate3', 'vel3'].map(wire),
+    ['gate1', 'vel1', 'gate2', 'vel2'])
+  same('a lane below it stays where it is',
+    ['gate0', 'vel0'].map(wire), ['gate0', 'vel0'])
+  check('...and so does a port that is no lane\'s', wire('phase') == 'phase')
+}
+
+
+console.log('\nwiring cannot grow it')
+{
+  // The spare-port rules are for a component that reveals its strips; one that
+  // creates them has no spare to reach (see engine/grow.js)
+  const comp = buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, [])]))
+
+  check('reaching a port adds nothing', growOn(comp, 'gate1') == 0)
+  check('...and there is no port past the last lane', !comp.outputs.gate2)
+}
+
+
+console.log('\nwhat cannot happen')
+{
+  const one = {type: 'BeatSeq', ...buildConfig('BeatSeq', dataOf([lane(4, [])]))}
+  check('the last lane stays', stripEdit(one, 0, 1) == null)
+
+  const full = dataOf(Array.from({length: 128}, () => lane(4, [])))
+  const max  = {type: 'BeatSeq', ...buildConfig('BeatSeq', full)}
+  check('and 128 is the ceiling', stripEdit(max, 0, 0, 1) == null)
+}
+
+
+console.log('\na lane added to a running graph')
+{
+  // The ports a lane brings with it are allocated on the edit, and the plan is
+  // dropped with them: nothing here is rebuilt, and the wire made afterwards
+  // has to carry audio through the lane that did not exist a moment ago
+  const graph = {
+    components: {
+      seq: {type: 'BeatSeq', x: 0, y: 0,
+        data: dataOf([lane(4, [1, 1, 1, 1])], '1/16')},
+      nz:  {type: 'Noise', x: 8, y: 0},
+      env: {type: 'ADSREnvelope', x: 12, y: 0,
+        inputs: {attack: {value: 0.001}, release: {value: 0.01}}},
+      out: {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      {srcID: 'nz', srcPort: 'audio', dstID: 'env', dstPort: 'audio'},
+      {srcID: 'env', srcPort: 'audio', dstID: 'out', dstPort: 'audio'},
+    ],
+  }
+
+  const e = new Engine()
+  await e.load(graph)
+
+  const comp = e.graph.graph.components.seq
+  const edit = stripEdit(comp, 1, 0, 1)
+
+  check('one lane, so there is nothing to wire a second to',
+    !e.graph.components.get('seq').outputs.gate1)
+  e.run(20)
+
+  e.graph.command('edit', {id: 'seq', patch: edit.patch,
+    inverse: edit.inverse})
+
+  const node = e.graph.components.get('seq')
+  check('the new lane has a buffer', !!node.outputs.gate1)
+  check('...as wide as the ones it was built with',
+    node.outputs.gate1.length == node.outputs.gate0.length)
+
+  e.graph.command('add-con',
+    {srcID: 'seq', srcPort: 'gate1', dstID: 'env', dstPort: 'gate'})
+
+  check('...and the wire on it carries', !!summarize(e.run(40)).peak)
+  check('nothing went wrong on the way', !summarize(e.run(20)).nan)
+
+  // ...and taking it away again takes the wire with it, which is the grid's
+  // half of the job (see Grid.delStrip)
+  const gone = stripEdit(e.graph.graph.components.seq, 1, 1)
+  e.graph.command('del-con',
+    {srcID: 'seq', srcPort: 'gate1', dstID: 'env', dstPort: 'gate'})
+  e.graph.command('edit', {id: 'seq', patch: gone.patch,
+    inverse: gone.inverse})
+
+  check('the port goes with the lane', !node.outputs.gate1)
+  check('...and the graph still runs', !summarize(e.run(20)).nan)
+}
+
+
+console.log('\nwhere a lane element points')
+{
+  const data = dataOf([lane(4, []), lane(8, [])])
+  data.bank  = 1
+  data.banks.push({seqs: [lane(2, []), lane(3, [])]})
+
+  const comp  = buildConfig('BeatSeq', data)
+  const lanes = comp.ui.filter(el => el.ui == 'beatseq')
+
+  same('a lane addresses its seq in the bank on show',
+    elPath(lanes[1], comp.data), ['banks', 1, 'seqs', 1])
+  same('...which is the pattern it draws', elValue(comp, lanes[1]),
+    lane(3, []))
+  same('lane 0 of the other bank is not it', elPath(lanes[0], comp.data),
+    ['banks', 1, 'seqs', 0])
+}
+
+
+console.log(failed ? `\nseq: ${failed} FAILED` : '\nseq ok')
+process.exit(failed ? 1 : 0)

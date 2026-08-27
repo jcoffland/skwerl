@@ -103,7 +103,9 @@ export default {
 
 
 <template lang="pug">
-.note-mask
+//- The keys inherit their label size, so a face that lays this out small can
+//- say so (see ValueDisplay); absent, the stylesheet's own size stands
+.note-mask(:style="{fontSize: ui.fontSize}")
   .key-row.black
     .key(v-for="k in black", :key="k.pc", :style="style(k)", :title="k.name",
       :class="{on: k.on, root: k.isRoot}", @pointerdown.stop,
@@ -130,6 +132,7 @@ $root = #ffd700
   height 100%
   gap 2px
   padding 2px
+  font-size 8pt
   user-select none
   pointer-events auto
 
@@ -146,7 +149,6 @@ $root = #ffd700
     justify-content center
     border 1px solid #3d3d3d
     border-radius 2px
-    font-size 8pt
     color #888
     cursor pointer
     overflow hidden

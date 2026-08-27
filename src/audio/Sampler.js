@@ -1,28 +1,61 @@
-import FastResample from '../algo/FastResample.js'
+import SampleWindow from '../algo/SampleWindow.js'
 import VoiceValues  from '../engine/VoiceValues.js'
+import RingBuffer   from '../engine/RingBuffer.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
-
+import {HEAD, BLOCK, blockLen} from '../engine/waveBlock.js'
 
 // `gate` starts playback and `play` says what follows (see PlayHead).  An
 // unwired gate falls back to the voice's own, so a sample plays on its note
 // without anything patched.  Position is in samples within [start, end).
+//
+// The audio itself is a SampleWindow, and how much of it is in memory is a
+// property of the sample rather than of this class: a short one is held whole
+// and costs its own length, a long one is a window over the pages of its cache
+// which a worker keeps filled (see algo/SampleWindow.js, SampleServer.js).
+// Recording is the same window, written into rather than read, with a flusher
+// trailing the record head -- so a take is bounded by the disk and not by what
+// a tab can hold.
+//
+// Playing a window that is not all here is only glitch-free if nothing can read
+// outside it, which is what `pin` is for: a region that fits is made resident
+// whole and then no grain, jump or reversal can miss, and one that does not is
+// streamed with every read clamped into what is resident.
+
+// Seconds of audio requested ahead of a streaming head.  The same depth the
+// wave editor's ring holds, and for the same reason: a read that takes its time
+// has to be absorbed rather than heard (see WaveFeed).
+const LEAD = 1
+
+// The window a take is recorded into: 64 pages of 8192 samples, 11s at 48k and
+// 4MB.  It is sized by the flush lag and not by the take -- what has been
+// recorded is on disk, and comes back through the same window as any other page
+// -- so this is allocated when recording starts rather than held by every
+// Sampler against the chance that it might.
+//
+// Deliberately deeper than the ring it flushes down (see samplePages): a writer
+// that stalls fills the ring, and the room past that is what lets the recorder
+// carry on and catch up rather than losing the take.
+export const TAKE_PAGE  = 8192
+export const TAKE_SLOTS = 64
+
+// Missed reads that mean something is wrong rather than a page still on its way
+const MISS_WARN = 24000
+
+
 export default class Sampler {
-  constructor(ctx, length = 1 << 22) {
-    this.len       = length
+  constructor(ctx) {
     this.nVoices   = ctx.voices.length
     this.maxGrains = 8
     this.rate      = ctx.rate
     this.vizRes    = 1024
-    this.resamp    = new FastResample(length)
 
-    // allocate buffers
-    this.viz  = new Float32Array(this.vizRes * _CHS_)
-    this.vout = new Uint8Array(this.viz.buffer)
-    this._buf = new Float32Array(_CHS_ * length)
-    this.buf  = new Array(_CHS_)
-
-    for (let ch = 0; ch < _CHS_; ch++)
-      this.buf[ch] = this._buf.subarray(ch * length, (ch + 1) * length)
+    this.viz     = new Float32Array(this.vizRes * _CHS_)
+    this.vout    = new Uint8Array(this.viz.buffer)
+    this.env     = new Float32Array(this.vizRes * _CHS_)
+    this.win     = null      // the audio, held or paged
+    this.samples = null      // ...as channel data, where it is held
+    this.paged   = null      // ...or as a window descriptor, where it is not
+    this.take    = null      // the flush to disk, while recording
 
     this.init()
   }
@@ -30,10 +63,13 @@ export default class Sampler {
 
   init() {
     this.recHead = 0 // record head
-    this.recLen  = 0 // total recorded length
+    this.flushed = 0 // ...and how much of it has reached the disk
     this.dirty   = true
+    this.warned  = false
+    this.recording = false
     this.voices  = this._makeVoices()
     this.heads   = new VoiceValues(this.nVoices)
+    this.envInit()
   }
 
 
@@ -51,6 +87,8 @@ export default class Sampler {
     return Array.from({length: this.nVoices}, () => ({
       pos:     0,
       head:    new PlayHead,
+      from:    0,       // the resident span it may read, while streaming
+      to:      0,
       grain: Array.from({length: this.maxGrains}, () => ({
         pos:    0,
         offset: 0,
@@ -65,8 +103,8 @@ export default class Sampler {
   // Reset clears what was recorded, but a sample loaded from the library is
   // what the component is set to -- it comes back rather than leaving silence.
   reset() {
-    this._buf.fill(0)
     this.viz.fill(0)
+    this.take = null
     this.init()
     this.fill()
   }
@@ -74,40 +112,66 @@ export default class Sampler {
 
   // A library sample arrives as channel data already at the engine's rate (see
   // MediaResolve): decoding here would stall the audio thread.  Mono fills both
-  // channels; anything longer than the buffer is truncated to it.
+  // channels.  One too long to hold arrives as a window over its cache instead,
+  // and a take being recorded arrives as somewhere to flush it to.
   onEdit(config) {
-    const samples = config.data?._samples ?? null
-    if (samples === this.samples) return
+    const data = config.data ?? {}
 
-    this.samples = samples
+    if (data._take !== this.taken) this.setTake(data._take ?? null)
+    if (data._samples === this.samples && data._window === this.paged) return
+
+    this.samples = data._samples ?? null
+    this.paged   = data._window ?? null
     this.reset()
   }
 
 
+  // What the component is set to, as a window over it
   fill() {
+    if (this.paged) {
+      this.win = new SampleWindow(this.paged)
+      this.win.length = this.paged.length
+      this.recHead    = this.flushed = this.win.length
+      this.envOff     = true       // twelve hours is not scanned; see update
+
+      // The head of the clip, asked for straight away rather than on the first
+      // block that reads it -- a hardware sampler's preload.  So a note played
+      // the moment a long sample loads has something to read, and an offline
+      // render can have the pages in hand before its first block (see
+      // RenderWorker).
+      this.win.want(0, this.win.capacity)
+
+      return
+    }
+
+    this.envOff   = false
     const samples = this.samples
-    if (!samples?.length) return
+    const len     = samples?.[0]?.length ?? 0
 
-    const len = Math.min(this.len, samples[0].length)
+    this.win = len ? SampleWindow.hold(_CHS_, len) : null
+    if (!len) return
 
-    for (let ch = 0; ch < _CHS_; ch++)
-      this.buf[ch].set((samples[ch] ?? samples[0]).subarray(0, len))
-
-    this.recLen  = len
-    this.recHead = len % this.len
-    this.dirty   = true
+    this.win.write(samples, len)
+    this.recHead = this.flushed = len
+    this.envFill(samples, len)
   }
 
 
   // What the component is holding, for saving it to the library (see
-  // AudioEngine.dump).  Copied, since these are the live playback buffers, and
-  // linear over [0, recLen) -- which is exactly what playback reads, so a
-  // wrapped record head saves as what you hear rather than in arrival order.
+  // AudioEngine.dump).  Copied, since these are the live playback buffers.  A
+  // window that is not all here has nothing to hand over: what a long sample or
+  // a long take IS lives on disk, and is streamed from there instead (see
+  // engine/waveStream.js, streamStore).
   dump() {
-    if (!this.recLen) return null
+    const win = this.win
+    if (!win?.length || !win.held) return null
 
-    return {rate: this.rate, channels: this.buf.map(ch =>
-      new Float32Array(ch.subarray(0, this.recLen)))}
+    const channels = Array.from({length: _CHS_},
+      () => new Float32Array(win.length))
+
+    win.read(channels, win.length)
+
+    return {rate: this.rate, channels}
   }
 
 
@@ -215,13 +279,344 @@ export default class Sampler {
   }
 
 
+  // --- The envelope the plot draws -------------------------------------------
+  // 1024 columns of signed extreme, stretched across the plot's whole width
+  // (see ui/waveSource.js, EnvelopeSource) -- so what is sent always spans the
+  // buffer, whatever its length.
+  //
+  // Accumulated as the audio arrives, with the bucket doubling when it runs out
+  // of columns, because a take has no buffer to rescan: what has been recorded
+  // is on disk.  The old code rescanned the whole buffer on every update, which
+  // for an eighty second one is four million samples thirty times a second.
+  // The bucket is FRACTIONAL, and a column ends where the buffer's own scale
+  // says it does -- `floor((c + 1) * bucket)`.  A floored bucket would cover
+  // 1024 * floor(bucket) samples and leave the rest of the plot empty, which is
+  // the stretch against the markers that was fixed once already.
+  envInit(bucket = 1) {
+    this.env.fill(0)
+    this.envBucket = bucket
+    this.envUsed   = 0     // the column being filled
+    this.envAt     = 0     // samples taken
+    this.envOff    = false
+  }
+
+
+  envAdd(ch, v) {
+    const at = ch * this.vizRes + this.envUsed
+    if (Math.abs(this.env[at]) < Math.abs(v)) this.env[at] = v
+  }
+
+
+  envStep() {this.envAt++}
+
+
+  // The column the next sample belongs to, reached before it is added and not
+  // after: a buffer whose last sample lands exactly on the final boundary would
+  // otherwise fold the whole envelope in half with nothing left to put in it
+  envSeek() {
+    const res = this.vizRes
+
+    while (Math.floor((this.envUsed + 1) * this.envBucket) <= this.envAt) {
+      if (++this.envUsed < res) continue
+
+      // Out of columns: fold pairs and take twice as many samples each
+      const env = this.env
+
+      for (let ch = 0; ch < _CHS_; ch++) {
+        const off = ch * res
+
+        for (let i = 0; i < res >> 1; i++) {
+          const a = env[off + 2 * i]
+          const b = env[off + 2 * i + 1]
+
+          env[off + i] = Math.abs(b) < Math.abs(a) ? a : b
+        }
+
+        env.fill(0, off + (res >> 1), off + res)
+      }
+
+      this.envUsed    = res >> 1
+      this.envBucket *= 2
+    }
+  }
+
+
+  // A whole buffer at once, for a sample that has just been loaded.  Its bucket
+  // is known here, so the columns come out full and recording carries on from
+  // where this left off.
+  envFill(chans, len) {
+    this.envInit(Math.max(1, len / this.vizRes))
+
+    for (let i = 0; i < len; i++) {
+      this.envSeek()
+
+      for (let ch = 0; ch < _CHS_; ch++)
+        this.envAdd(ch, (chans[ch] ?? chans[0])[i])
+
+      this.envStep()
+    }
+
+    this.dirty = true
+  }
+
+
+  // Out to the plot, stretched over the full width: the columns in hand cover
+  // the buffer, and there are between half and all of them
+  envSend(config, ctx) {
+    const res  = this.vizRes
+    const used = Math.min(res, this.envUsed + 1)
+    if (!this.envAt) return
+
+    for (let ch = 0; ch < _CHS_; ch++)
+      for (let x = 0; x < res; x++) {
+        const a = Math.floor(x * used / res)
+        const b = Math.max(a + 1, Math.floor((x + 1) * used / res))
+        let extreme = 0
+
+        for (let i = a; i < b; i++) {
+          const v = this.env[ch * res + i]
+          if (Math.abs(extreme) < Math.abs(v)) extreme = v
+        }
+
+        this.viz[ch * res + x] = extreme
+      }
+
+    ctx.update(config.state.waveform._index, this.vout)
+  }
+
+
+  // --- Recording -------------------------------------------------------------
+  // Somewhere to flush a take to, from the main thread: a ring the worker
+  // drains into the take's own store, and how much of the take is already there
+  // -- what the component was holding when recording started is written by the
+  // side that still has it (see engine/samplePages.js).
+  setTake(desc) {
+    this.taken = desc
+    if (!desc) return this.take = null
+
+    this.take = {
+      ring:  new RingBuffer(desc.ring, Float32Array),
+      block: new Float32Array(blockLen(_CHS_)),
+      run:   desc.run ?? 1,
+    }
+
+    this.flushed = desc.from ?? 0
+  }
+
+
+  // Recording begins: a window of its own, since a take is not bounded by what
+  // the component was holding.  Reads below the take window come back from the
+  // store once the flush has been there (see fill).
+  //
+  // Allocated HERE, on the audio thread, rather than asked for -- four
+  // megabytes once, at a button press -- because the alternative is a take that
+  // starts
+  // whenever the main thread got round to answering.  A punch-in is worth more
+  // than the allocation.
+  startTake(ctx) {
+    const held = this.win
+
+    this.win = new SampleWindow(SampleWindow.allocate(_CHS_,
+      {length: 0, pageSamples: TAKE_PAGE, slots: TAKE_SLOTS, shared: true}))
+
+    // The take appends to what the component holds, as it always has.  Those
+    // samples are not copied here -- the main thread writes them into the
+    // store, which is where this window reads them back from -- so only the
+    // length carries over.
+    //
+    // Only from a HELD sample though: appending to one that is itself paged
+    // would mean copying hours of it into a second store, so recording over one
+    // starts a take of its own and says so.
+    if (held && !held.held)
+      ctx.warn('Sampler: recording over a long sample starts a new take')
+
+    this.win.length = this.recHead = held?.held ? held.length : 0
+    this.flushed    = this.recHead
+    this.recording  = true
+
+    return this.win.desc
+  }
+
+
+  // The take down the ring, headed with where it belongs so the writer needs no
+  // counter of its own (see waveBlock.js, WaveFeed).
+  //
+  // Read out of the WINDOW rather than gathered in the record loop, because the
+  // window is what holds the take: a flush that fell behind -- a full ring, or
+  // a session that only arrived a moment after the button -- catches up by
+  // reading it again, and there is one account of what was recorded instead of
+  // two that could disagree.
+  flush(force = false) {
+    const take = this.take
+    if (!take) return
+
+    const win = this.win
+    const len = take.block.length
+
+    while (this.flushed < this.recHead) {
+      const n = Math.min(BLOCK, this.recHead - this.flushed)
+
+      if (n < BLOCK && !force) return         // a part block waits for the rest
+      if (take.ring.space() < len) return     // the writer is behind; try later
+
+      for (let i = 0; i < n; i++) {
+        const base = win.baseOf(this.flushed + i)
+
+        for (let ch = 0; ch < _CHS_; ch++)
+          take.block[HEAD + i * _CHS_ + ch] =
+            base < 0 ? 0 : win.data[base + ch * win.stride]
+      }
+
+      take.block[0] = take.run
+      take.block[1] = n
+      take.block[2] = this.flushed
+      take.block[3] = 0
+
+      take.ring.push(take.block, len)
+      this.flushed += n
+    }
+
+    // The one that says the take is over, so the writer finishes rather than
+    // waiting on audio that is not coming (see WaveFeed.finish)
+    if (force && take.ring.space() >= len) {
+      take.block.fill(0)
+      take.block[0] = take.run
+      take.block[3] = 1
+      take.ring.push(take.block, len)
+    }
+  }
+
+
+  // What is recorded goes into the window and, a block at a time, down the ring
+  // -- and the window is only allowed to run as far ahead of the flush as it
+  // holds, or a page would be evicted before it reached the disk.  Hitting that
+  // is the take ending, not audio glitching.
+  record(ins, rec, dub, ctx) {
+    const win = this.win
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      if (rec[s] <= 0) continue
+
+      const at = this.recHead
+
+      if (!win.held) {
+        if (win.capacity <= at - this.flushed) {
+          if (this.recording)
+            ctx.warn('Sampler: recording stopped, the disk is behind')
+          this.recording = false
+
+          return
+        }
+
+        win.claim(at)
+      }
+
+      const base = win.baseOf(at)
+      if (base < 0) return
+
+      this.envSeek()
+
+      for (let ch = 0; ch < _CHS_; ch++) {
+        const to = base + ch * win.stride
+        const v  = ins[ch][s] + (0 < dub[s] ? win.data[to] : 0)
+
+        win.data[to] = v
+        this.envAdd(ch, v)
+      }
+
+      this.envStep()
+
+      this.recHead++
+      if (win.held && win.capacity <= this.recHead) this.recHead = 0
+      if (win.length < this.recHead) win.length = this.recHead
+    }
+
+    this.flush()
+    this.dirty = true
+  }
+
+
+  // --- Residency -------------------------------------------------------------
+  // What this block may read, and asking for what it will need.  A held sample
+  // is all here; a window is pinned to the region where the region fits, and
+  // streamed where it does not -- and then every read is clamped into the run
+  // that is actually resident, so a miss cannot be heard.
+  pin(inputs, ctx) {
+    const win = this.win
+    if (win.held) return this.pinned = true
+
+    const len   = win.length
+    const start = Math.max(0, Math.floor(inputs.start[0][0] * len))
+    const end   = Math.min(len, Math.ceil(inputs.end[0][0] * len))
+
+    if (start < end && win.fits(start, end)) {
+      win.want(start, end, this.flushed)
+
+      return this.pinned = win.resident(start) && win.resident(end - 1)
+    }
+
+    // Streaming: each sounding voice's own lookahead, and the span it may read
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
+      const voice = this.voices[vo]
+      const speed = inputs.speed[vo][0]
+      const lead  = LEAD * this.rate * Math.max(0.05, Math.abs(speed))
+      const back  = speed < 0
+
+      win.want(back ? voice.pos - lead : voice.pos,
+        back ? voice.pos : voice.pos + lead, this.flushed)
+
+      // A loop's turn is a jump, and the lookahead has to cover where it lands
+      // or the first block after it is a read nothing asked for
+      const left = back ? voice.pos - start : end - voice.pos
+
+      if (left < lead) {
+        const rest = lead - left
+
+        if (back) win.want(end - rest, end, this.flushed)
+        else win.want(start, start + rest, this.flushed)
+      }
+
+      const span = win.span(voice.pos)
+      voice.from = span.from
+      voice.to   = span.to
+    }
+
+    return this.pinned = false
+  }
+
+
+  // A position this voice can actually read.  Inside the pin, or inside the
+  // resident run while streaming -- a jittered grain or a scrubbed position
+  // that would land outside is brought to the edge of what is here, which is
+  // the nearest audio there is.
+  //
+  // The edge is two samples in from the boundary, because the interpolator
+  // reads four taps around the position: clamping to the last resident sample
+  // still reads the two after it, which are in the page that is not here.  Only
+  // where the run ends inside the clip, though -- past the clip's own end there
+  // is nothing to be resident, and a tap there is silence by rights.
+  ok(voice, pos) {
+    if (this.pinned) return pos
+
+    const win = this.win
+    const lo  = voice.from ? voice.from + 1 : 0
+    const hi  = voice.to < win.length ? voice.to - 3 : win.length - 1
+
+    if (hi < lo) return pos
+
+    return pos < lo ? lo : hi < pos ? hi : pos
+  }
+
+
   window(t, type) {
     if (type == 'tri') return 1 - Math.abs(2 * t - 1)
     return 0.5 * (1 - Math.cos(6.283 * t))
   }
 
 
-  sampler(ch, offset) {return this.resamp.lagrange4(this.buf[ch], offset)}
+  sampler(ch, offset) {return this.win.sample(ch, offset)}
 
 
   wrap(pos, start, len) {
@@ -236,7 +631,7 @@ export default class Sampler {
 
 
   processGrains(voice, s, gran, out, speed, ratio, _grsize, density, start, len,
-      win, jitter, pitchjit, spread) {
+      shape, jitter, pitchjit, spread) {
 
     const grsize  = Math.abs(_grsize[s] * this.rate)
     const step    = grsize / this.maxGrains
@@ -272,17 +667,17 @@ export default class Sampler {
         if (spread[s]) grain.pan += (Math.random() * 2 - 1) * spread[s] * 0.5
         if (jitter[s]) grain.pos += (Math.random() * 2 - 1) * jitter[s] * len
 
-        grain.pos = this.wrap(grain.pos, start, len)
+        grain.pos = this.ok(voice, this.wrap(grain.pos, start, len))
       }
 
       if (!grain.active) continue
 
       // Compute grain sample position with robust wrapping
       let gpos = grain.pos + grain.offset * grain.dir * grain.speed
-      gpos = this.wrap(gpos, start, len)
+      gpos = this.ok(voice, this.wrap(gpos, start, len))
 
       // Grain envelop window
-      const w = this.window(grain.offset / grsize, win)
+      const w = this.window(grain.offset / grsize, shape)
 
       // Sample the grain
       for (let ch = 0; ch < _CHS_; ch++) {
@@ -307,32 +702,48 @@ export default class Sampler {
 
 
   update(config, ctx) {
-    if (this.dirty) {
+    // A paged sample is not scanned: its envelope is on disk beside its pages
+    // and the UI draws from there (see ui/clipSource.js)
+    if (this.dirty && !this.envOff) {
       this.dirty = false
+      this.envSend(config, ctx)
+    }
 
-      // Fractional, and the bucket bounds taken from it: a floored step covers
-      // vizRes * step samples, and the plot draws what it is sent across its
-      // whole width -- so the waveform came out stretched against the markers,
-      // which address [0, recLen).  At 4800 samples that is 17% out.
-      const step = this.recLen / this.vizRes
-
-      for (let i = 0; i < this.vizRes; i++) {
-        const a = Math.floor(i * step)
-        const b = Math.max(a + 1, Math.floor((i + 1) * step))
-
-        for (let ch = 0; ch < _CHS_; ch++)
-          this.viz[ch * this.vizRes + i] =
-            this.resamp.extreme(this.buf[ch], a, b - a)
-      }
-
-      ctx.update(config.state.waveform._index, this.vout)
+    // Reads the window could not answer.  A handful are the pages being fetched
+    // for a note played the moment a long sample was loaded, and are not worth
+    // mentioning; half a second's worth means nothing is filling the window at
+    // all -- no worker, or a disk that has stopped answering -- and the
+    // component is playing silence rather than the sample it was given.
+    if (this.win && !this.warned && MISS_WARN < this.win.misses) {
+      this.warned = true
+      ctx.warn('Sampler: sample pages are not arriving; it is playing silence')
     }
 
     // Where each voice is playing.  Every note reads its own position -- its
     // own start, its own speed, its own place in a loop -- so the plot draws a
     // line for each rather than voice 0's and a guess (see VoiceValues).
+    const len = this.win?.length ?? 0
+
     this.heads.update(config, ctx, 'position',
-      vo => this.recLen ? this.voices[vo].pos / this.recLen : NaN)
+      vo => len ? this.voices[vo].pos / len : NaN)
+  }
+
+
+  // Recording is not per voice: there is one buffer, and a note is not a reason
+  // to write what is on the input twice.  The lowest sounding voice is where it
+  // is read from -- the whole block, so a gate that rises inside one starts the
+  // take on the sample it rose on and not on the next boundary.
+  recVoice(inputs, ctx) {
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
+      const rec = inputs.rec[vo]
+
+      for (let s = 0; s < _BLOCK_; s++)
+        if (0 < rec[s]) return vo
+    }
+
+    return -1
   }
 
 
@@ -345,16 +756,52 @@ export default class Sampler {
       return this.reset()
     }
 
+    // Recording, which owns the window while it runs.  The take is announced
+    // rather than asked for: this side allocates it so the first sample after
+    // the edge is kept, and the main thread attaches somewhere to flush it to
+    // whenever it gets there (see setTake, engine/samplePages.js).
+    const rv = this.recVoice(inputs, ctx)
+
+    if (0 <= rv) {
+      // Not inside the optional call: an absent `take` would skip the argument
+      // with it, and the take is what is being started
+      if (!this.recording) {
+        const desc = this.startTake(ctx)
+
+        ctx.take?.(this.cid, {open: desc})
+      }
+
+      this.record(inputs.audio[rv], inputs.rec[rv], inputs.dub[rv], ctx)
+
+    } else if (this.recording) {
+      this.recording = false
+      this.flush(true)
+      ctx.take?.(this.cid, {done: this.recHead})
+    }
+
+    const win = this.win
+
+    if (!win?.length) {
+      for (let vo = 0; vo < ctx.voices.length; vo++)
+        for (let ch = 0; ch < _CHS_; ch++)
+          outputs.audio[vo][ch].fill(0)
+
+      return
+    }
+
     const mode    = inputs.mode
     const play    = inputs.play
-    const win     = inputs.window
+    const shape   = inputs.window
     const repitch = mode == 'repitch'
+    const recLen  = win.length
 
     // A connected position input takes the play head over: freeze mode, which
     // overrides the gated play modes.
     const frozen   = inputs.position.connected
     const shift    = inputs.freq.connected
     const gateConn = inputs.gate.connected
+
+    this.pin(inputs, ctx)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       const voice    = this.voices[vo]
@@ -368,11 +815,8 @@ export default class Sampler {
 
       const head     = voice.head
       const outs     = outputs.audio[vo]
-      const ins      = inputs.audio[vo]
       const gate     = inputs.gate[vo]
       const freq     = inputs.freq[vo]
-      const rec      = inputs.rec[vo]
-      const dub      = inputs.dub[vo]
       const speed    = inputs.speed[vo]
       const pos      = inputs.position[vo]
       const grsize   = inputs.grsize[vo]
@@ -385,26 +829,9 @@ export default class Sampler {
       const root = 440 * Math.pow(2, (inputs.root[vo] - 69) / 12)
 
       for (let s = 0; s < _BLOCK_; s++) {
-        // Record
-        if (0 < rec[s]) {
-          this.dirty = true
-
-          const rh = this.recHead
-          for (let ch = 0; ch < _CHS_; ch++) {
-            const bc = this.buf[ch]
-            bc[rh]   = ins[ch][s] + (0 < dub[s] ? bc[rh] : 0)
-          }
-
-          this.recHead++
-          if (this.len <= this.recHead) this.recHead = 0
-
-          // Track total recorded length (capped at buffer size)
-          if (this.recLen < this.len) this.recLen++
-        }
-
         // Playback
-        const start = inputs.start[vo][s] * this.recLen
-        const end   = Math.max(inputs.end[vo][s] * this.recLen, start)
+        const start = inputs.start[vo][s] * recLen
+        const end   = Math.max(inputs.end[vo][s] * recLen, start)
         const len   = Math.max(0, end - start)
 
         if (!len) {
@@ -419,7 +846,10 @@ export default class Sampler {
         // Advance the play head.  Freeze takes it over; otherwise the play mode
         // says where a gated run starts, turns around and ends.  Its clock is
         // the frame counter, so the rate is buffer samples per output sample.
-        if (frozen) voice.pos = this.wrap(start + pos[s] * len, start, len)
+        if (frozen)
+          voice.pos =
+            this.ok(voice, this.wrap(start + pos[s] * len, start, len))
+
         else {
           const now  = ctx.frame + s
           const rate = speed[s] * (repitch ? ratio : 1)
@@ -433,7 +863,8 @@ export default class Sampler {
           }
 
           // The last frame is end - 1; the head pins to the edge itself
-          voice.pos = start + (head.pos < len ? head.pos : len - 1)
+          voice.pos = this.ok(voice,
+            start + (head.pos < len ? head.pos : len - 1))
         }
 
         if (repitch)
@@ -442,7 +873,7 @@ export default class Sampler {
 
         else
           this.processGrains(voice, s, mode == 'granular', outs, speed, ratio,
-            grsize, density, start, len, win, jitter, pitchjit, spread)
+            grsize, density, start, len, shape, jitter, pitchjit, spread)
       }
     }
   }

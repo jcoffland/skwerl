@@ -1,27 +1,58 @@
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
+import {BLANK_SEQ, laneCount, seqOf, upgradeSeqData}
+  from '../engine/seqData.js'
 
-const GAP = 1   // samples the gate is forced low at each step onset
+const LANES = 128
+const GAP   = 1   // samples the gate is forced low at each step onset
+
+// Face geometry, in cells.  A lane is a WHOLE cell tall: an Automation lane is
+// half of one, but a step grid holds far more than a curve does -- 16 or 32
+// bars across a row half a cell high leaves each step a couple of pixels wide,
+// with two ports to fit beside it.  The layout is otherwise Automation's (see
+// audio/Automation.js).
+const LABEL = 0.75    // the name column
+const LANE  = 1       // a lane's own row
+const PAD   = 0.06    // ...and what separates one lane's grid from the next
+const DOT   = 0.12    // a port, for centring it on its lane
+const SPLIT = 0.04    // half the gap between a lane's two ports
+const TEXT  = 0.3     // the name field
 
 
-// Velocity step sequencer.  Per-step velocities and gate lengths live in
-// config.data (persisted) and are edited via the generic `edit` command; the
-// audio side tracks a position in steps (see PlayHead) and emits a gate +
-// velocity pair.  The gate drops for GAP samples at every onset so repeated
-// steps retrigger a downstream envelope, and stays up for the step's length
-// whenever it has velocity.
+// A stack of velocity step sequencers on one clock.
+//
+// Each lane is a pattern of its own length with a gate and a velocity output of
+// its own; the step size and the play mode are the component's, so the lanes
+// line up bar for bar however long each one is.  A shorter lane simply runs out
+// -- it wraps on its own steps, and the grid draws the rest of the row empty.
+//
+// Per-step velocities and gate lengths live in config.data (persisted) and are
+// edited via the generic `edit` command; a BANK is one whole stack, so
+// switching banks changes every lane together (see engine/seqData.js).  The
+// audio side tracks a position in steps per lane (see PlayHead) and emits a
+// gate + velocity pair for each.  The gate drops for GAP samples at every onset
+// so repeated steps retrigger a downstream envelope, and stays up for the
+// step's length whenever it has velocity.
 //
 // `gate` starts it and `play` says what follows.  With no gate wired the
 // looping modes free-run against the song's own beat count, so every pattern
 // lands on the transport's grid whatever its length and whenever it was added.
+//
+// Lanes are CREATED, not revealed: a lane's ports and its row of the face come
+// into being when it is added and go when it is deleted (see engine/strips.js),
+// so a two-lane beat costs two lanes rather than 128.
 export default class BeatSeq {
   constructor(ctx) {
     this.gateBuf = new Float32Array(_BLOCK_)
     this.velBuf  = new Float32Array(_BLOCK_)
-    this.head      = new PlayHead
-    this.steps     = 1             // pattern, all replaced by onEdit()
-    this.vels      = []
-    this.lens      = []
+    this.now     = new Float64Array(_BLOCK_)  // the shared clock, in beats
+    this.pos     = new Float32Array(LANES)    // where each lane is, for the UI
+    this.bytes   = new Uint8Array(this.pos.buffer)
+    this.shown   = this.bytes.subarray(0, 4)  // ...the part of it in use
+    this.lanes   = 1                // all replaced by onEdit()
+    this.seqs    = []               // {steps, vels, lens} per lane
+    this.state   = []               // what each lane is playing right now
+    this.ports   = []               // {gate, vel} port names, per lane
     this.stepBeats = 1
     this.reset()
   }
@@ -35,130 +66,216 @@ export default class BeatSeq {
       // held, so a wired gate must not drag it -- and everything downstream of
       // it -- into running once per voice.
       voiceless: true,
-      width:  4,
-      height: 1,
-      resize: {minX: 2, maxX: 24, minY: 1, maxY: 8},
+      width:  6,
+      height: 1,        // one lane; `grow` keeps this in step
+      // The height is the lane count's, and the grip leaves a grown axis alone
+      // (see ResizeGridAction)
+      resize: {minX: 3, minY: 1, maxX: 24, maxY: Math.ceil(LANES * LANE)},
+      grow:   {count: 'lanes', explicit: true, max: LANES, y: LANE,
+        noun: 'lane'},
 
       inputs: {
         phase: {type: 'signal'},       // clock; the internal groove if unwired
         gate:  {type: 'signal'},       // rising edge = play from the top
         play:  playInput('loop'),
-
-        rate: {
-          type:    'scalar',
-          scale:   'ratio',
-          min:     0.0625,
-          max:     16,
-          default: 1,
-          rest:    1,     // a multiplier rests at unity, not at its floor
-          help:    'Step rate multiplier',
-        },
-      },
-
-      outputs: {
-        gate: {type: 'signal'},
-        vel:  {type: 'signal'},
       },
 
       state: {playhead: {}},
 
-      // Persistent, edited via the `edit` command.  One velocity (0-1) per
-      // step, 0 = rest, and one gate length (0-1 of a step, default 1 = held
-      // right up to the next onset); values past `steps` are kept so shrinking
-      // a pattern and growing it again is non-destructive.  `div` is the step
-      // size, a note division; it is a setting, not a modulation target.
+      // Persistent, edited via the `edit` command.  A bank holds one pattern
+      // per lane: one velocity (0-1) per step, 0 = rest, and one gate length
+      // (0-1 of a step, default 1 = held right up to the next onset).  Values
+      // past `steps` are kept, so shrinking a pattern and growing it again is
+      // non-destructive.  `div` is the step size, a note division shared by
+      // every lane; it is a setting, not a modulation target.
       data: {
-        patterns: [{steps: 16, vels: [], lens: []}],
-        pattern:  0,
-        div:      '1/16',
+        lanes:  1,
+        labels: [],
+        div:    '1/16',
+        bank:   0,
+        banks:  [{seqs: [BLANK_SEQ()]}],
       },
 
-      ui: [
-        {ui: 'beatseq', state: 'playhead', l: 0, t: 0, r: 0.75, b: 0},
-        {input: 'rate', ui: 'knob', r: -0.05, t: 0, w: 0.75, h: 1},
-      ],
-
-      // The data settings above, for the inspector's generic control list
+      // The data settings above, for the inspector's generic control list.  How
+      // long a lane is belongs to the lane, so it lives in the editor.
       controls: [
-        {path: ['patterns', '@pattern', 'steps'], label: 'Steps',
-          ui: 'number', min: 1, max: 1024},
         {path: ['div'], label: 'Step', ui: 'select', choices: DIVISIONS},
       ],
     }
   }
 
 
-  // Transport and runtime state only; the pattern comes from onEdit()
+  // What lane `i` owns.  Its ports sit on its own row so which drives which is
+  // never in doubt -- in cells, not the px the default port layout uses, since
+  // that stacks them at a pitch of its own and a lane's have to land on the
+  // lane (see audio/Automation.js).  The gate is the upper of the pair, as it
+  // is the one a lane is usually taken by.
+  static strip(i) {
+    const y   = i * LANE
+    const mid = y + LANE / 2
+
+    return {
+      outputs: {[`gate${i}`]: {type: 'signal'}, [`vel${i}`]: {type: 'signal'}},
+
+      ui: [{
+        ui: 'port', output: `gate${i}`, units: 'cells',
+        r: -0.13, t: mid - DOT - SPLIT,
+
+      }, {
+        ui: 'port', output: `vel${i}`, units: 'cells',
+        r: -0.13, t: mid + SPLIT,
+
+      }, {
+        ui: 'text', data: 'labels', index: i, placeholder: `${i + 1}`,
+        l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
+
+      }, {
+        // The lane's own steps, which live in whichever bank is on show -- the
+        // '@bank' segment is read from the data itself (see uiElement.elPath).
+        // Clicking one opens the whole stack, since a lane is only worth
+        // anything against the others (see components/BeatSeqEditor.vue).
+        ui: 'beatseq', state: 'playhead', data: ['banks', '@bank', 'seqs'],
+        index: i, media: ['seq'],
+        l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
+      }],
+    }
+  }
+
+
+  // The config.data arrays holding one entry per lane.  A lane's seq is one per
+  // BANK -- every bank has a pattern for it -- so deleting a lane takes its
+  // pattern out of each of them (see engine/strips.js).
+  static get stripLists() {
+    return [
+      {at: ['labels'], blank: () => ''},
+      {at: ['banks', '*', 'seqs'], blank: BLANK_SEQ},
+    ]
+  }
+
+
+  // Transport and runtime state only; the patterns come from onEdit()
   reset() {
-    this.head.reset()
-    this.step      = -1
-    this.cycle     = 0          // which pass over the pattern, for onsets
-    this.gap       = 0
-    this.vel       = 0
-    this.len       = 1
+    for (const st of this.state) {
+      st.head.reset()
+      st.step  = -1
+      st.cycle = 0
+      st.gap   = 0
+      st.vel   = 0
+      st.len   = 1
+    }
+
     this.clock     = 0          // beats, from a wired phase input
     this.phasePrev = 0          // last clock phase, for delta integration
   }
 
 
   onEdit(config) {
-    const {patterns, pattern, div} = config.data
-    const pat  = patterns[pattern]
-    this.steps = Math.max(1, Math.round(pat.steps || 0))
-    this.vels  = pat.vels || []
-    this.lens  = pat.lens || []
+    // The old single-pattern shape, wherever it still comes from -- an undo
+    // that puts a component back, a paste, a library entry -- read as the lane
+    // model and WRITTEN BACK, so the UI is handed the same shape the DSP is
+    // (the config it gets is this one; see AudioGraph.onAddComponent).  A
+    // project's wires need the same treatment, which only the project can do
+    // (see engine/seqData.js, fixBeatSeqs).
+    const data = upgradeSeqData(config.data)
+    if (data) config.data = data
 
-    // Step length in beats at rate 1 (see MusicalTime)
-    this.stepBeats = Math.max(1e-6, beatsFor(div) ?? 0.25)
+    this.lanes = Math.max(1, Math.min(LANES, laneCount(config.data)))
+    this.seqs  = []
+
+    for (let i = 0; i < this.lanes; i++) {
+      // seqOf, not the bank's array: a lane that has never been written to has
+      // no bag of its own, and what it plays is a blank pattern rather than a
+      // one step one
+      const seq = seqOf(config.data, i)
+
+      this.seqs.push({
+        steps: Math.max(1, Math.round(seq.steps || 0)),
+        vels:  seq.vels ?? [],
+        lens:  seq.lens ?? [],
+      })
+
+      // A lane added is a lane that has never played; the ones already here
+      // keep where they are, so adding one does not restart the beat
+      if (this.state.length <= i) {
+        this.state.push({head: new PlayHead, step: -1, cycle: 0, gap: 0,
+          vel: 0, len: 1})
+        this.ports.push({gate: `gate${i}`, vel: `vel${i}`})
+      }
+    }
+
+    // A lane deleted takes its runtime state with it.  Only ever from the top:
+    // the lanes are positions, so deleting one from the middle is the ones
+    // above it coming down a place (see engine/strips.js), and each keeps the
+    // state of the position it now holds.
+    this.state.length = this.ports.length = this.lanes
+
+    // Step length in beats (see MusicalTime), shared by every lane -- which is
+    // what makes their beats line up whatever each one's length
+    this.stepBeats = Math.max(1e-6, beatsFor(config.data.div) ?? 0.25)
+    this.shown     = this.bytes.subarray(0, this.lanes * 4)
   }
 
 
-  update(config, ctx) {
-    ctx.update(config.state.playhead._index, this.head.pos / this.steps)
-  }
+  update(config, ctx) {ctx.update(config.state.playhead._index, this.shown)}
 
 
   process(inputs, outputs, ctx) {
-    const steps     = this.steps
-    const gate      = this.gateBuf
-    const vel       = this.velBuf
-    const head      = this.head
-    const play      = inputs.play
-    const phase     = inputs.phase
-    const trig      = inputs.gate
-    const clockConn = phase.connected
-    const gateConn  = trig.connected
+    const phase = inputs.phase
+    const now   = this.now
+    let clock   = this.clock
+    let beat    = ctx.beat
 
-    // Rate multiplies the step rate: steps per beat
-    const rate = Math.max(1e-6, inputs.rate[0]) / this.stepBeats
-
-    // Ungated, the looping modes free-run from the song's own beat 0; trigger
-    // and one-shot have nothing to start them, so they sit idle
-    if (!gateConn) {
-      if (play == 'loop' || play == 'bounce') head.run(0, rate, ctx.beat)
-      else head.playing = false
-    }
-
-    let clock = this.clock
-    let beat  = ctx.beat
-
+    // The clock, once for the block.  A wired phase is a per-beat position with
+    // no absolute count, so its beats are accumulated here -- and exactly once,
+    // however many lanes are following it; ctx.beat is the song's own count,
+    // which is what an ungated pattern locks to.
     for (let s = 0; s < _BLOCK_; s++) {
       beat += ctx.bps[s]
-      let now
 
-      // A wired clock is a per-beat phase with no absolute position, so its
-      // beats are accumulated here; ctx.beat is the song's own count, which is
-      // what an ungated pattern locks to
-      if (clockConn) {
+      if (phase.connected) {
         let d = phase[0][s] - this.phasePrev
         if (d < -0.5) d += 1
         else if (0.5 < d) d -= 1
         this.phasePrev = phase[0][s]
-        now = clock += d
-      } else now = beat + ctx.grooveOut[s]
+        now[s] = clock += d
 
-      if (gateConn) head.gate(trig[0][s], play, now, rate)
-      head.at(now, rate, steps, play)
+      } else now[s] = beat + ctx.grooveOut[s]
+    }
+
+    this.clock = clock
+
+    // Steps per beat: what the division is worth, with no rate of its own.  A
+    // pattern is run faster or slower by the clock it is given.
+    const rate = 1 / this.stepBeats
+
+    for (let i = 0; i < this.lanes; i++) this._lane(i, rate, inputs, outputs, ctx)
+  }
+
+
+  _lane(i, rate, inputs, outputs, ctx) {
+    const seq   = this.seqs[i]
+    const st    = this.state[i]
+    const head  = st.head
+    const steps = seq.steps
+    const gate  = this.gateBuf
+    const vel   = this.velBuf
+    const now   = this.now
+    const play  = inputs.play
+    const trig  = inputs.gate
+    const gated = trig.connected
+
+    // Ungated, the looping modes free-run from the song's own beat 0; trigger
+    // and one-shot have nothing to start them, so they sit idle
+    if (!gated) {
+      if (play == 'loop' || play == 'bounce') head.run(0, rate, ctx.beat)
+      else head.playing = false
+    }
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      const at = now[s]
+
+      if (gated) head.gate(trig[0][s], play, at, rate)
+      head.at(at, rate, steps, play)
 
       // Onset: a new step, or the same one entered again -- a one step pattern,
       // a loop wrap or a bounce turnaround must still retrigger.  `e` is
@@ -166,30 +283,34 @@ export default class BeatSeq {
       const step  = Math.min(steps - 1, Math.floor(head.pos))
       const cycle = Math.floor(head.e / steps)
 
-      if (step != this.step || cycle != this.cycle) {
-        this.step  = step
-        this.cycle = cycle
-        this.gap   = GAP
-        this.vel   = this.vels[step] || 0
-        this.len   = this.lens[step] ?? 1
+      if (step != st.step || cycle != st.cycle) {
+        st.step  = step
+        st.cycle = cycle
+        st.gap   = GAP
+        st.vel   = seq.vels[step] || 0
+        st.len   = seq.lens[step] ?? 1
       }
 
       // Held for the step's length, so a short step ends before the next onset
-      if (0 < this.gap) {
-        this.gap--
+      if (0 < st.gap) {
+        st.gap--
         gate[s] = 0
-      } else gate[s] = head.playing && 0 < this.vel &&
-        head.pos - step < this.len ? 1 : 0
 
-      vel[s] = this.vel
+      } else gate[s] = head.playing && 0 < st.vel &&
+        head.pos - step < st.len ? 1 : 0
+
+      vel[s] = st.vel
     }
 
-    this.clock = clock
+    const port  = this.ports[i]
+    const outG  = outputs[port.gate]
+    const outV  = outputs[port.vel]
+    this.pos[i] = head.pos / steps
 
     for (let vo = 0; vo < ctx.voices.length; vo++)
       if (ctx.voices[vo].active) {
-        outputs.gate[vo].set(gate)
-        outputs.vel[vo].set(vel)
+        outG[vo].set(gate)
+        outV[vo].set(vel)
       }
   }
 }

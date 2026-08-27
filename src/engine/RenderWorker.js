@@ -15,6 +15,10 @@ import {floatTo16} from './wav.js'
 import {encoder, findFormat} from './encode.js'
 import FFT         from '../algo/FFT.js'
 import WaveKernel  from '../algo/WaveKernel.js'
+import SampleWindow from '../algo/SampleWindow.js'
+import SampleFeed  from './SampleFeed.js'
+import PageStore   from './PageStore.js'
+import {idbPages}  from './idbPages.js'
 import MsgQueue    from './MsgQueue.js'
 import RingBuffer  from './RingBuffer.js'
 
@@ -64,9 +68,39 @@ async function build({graph, media, bpm, rate, nVoices}) {
 }
 
 
+// A sample too long to hold is not in the media that arrived -- what arrived is
+// a window over its page cache, and something has to fill it (see
+// algo/SampleWindow.js).  The playing engine has a worker doing that on a
+// timer, which is no use here: a render produces audio faster than the timer
+// would answer, and there is nothing to read ahead OF.
+//
+// So the render owns the feeds and pumps them itself, between blocks, waiting.
+// It can afford to -- it is the one place in the codebase where the audio is
+// allowed to wait for the disk -- and with a second of lookahead ahead of every
+// head, plus the preload the window asks for the moment it loads, every page a
+// block reads was asked for long before it.
+async function pagedFeeds(media) {
+  const feeds = []
+
+  for (const {patch} of media || [])
+    for (const [op, at, value] of patch || []) {
+      if (at?.[1] != '_window' || !value?.key) continue
+
+      const store = await PageStore.open(idbPages(value.key))
+      const win   = new SampleWindow(value)
+
+      win.length = value.length ?? 0
+      if (store) feeds.push(new SampleFeed({win, store}))
+    }
+
+  return feeds
+}
+
+
 async function render(opts) {
   const {start, end, timed, barBeats, maxFrames, rate, fmt} = opts
   const {proc, send} = await build(opts)
+  const feeds  = await pagedFeeds(opts.media)
   const format = findFormat(fmt)
   const enc    = format.codec ? encoder(format, rate, CHS) : null
   const span   = end - start
@@ -106,12 +140,19 @@ async function render(opts) {
     held = 0
   }
 
+  // The preload the windows asked for when they loaded, before the first block
+  // reads anything
+  for (const feed of feeds) await feed.tick()
+
   // The transport is what says when the song is over -- it counts beats, so the
   // render is as long as the song's bars however the tempo moved through them.
   // A BPM Out driving the transport from inside the graph therefore comes out
   // right, which a frame count worked out ahead of time could not.
   while (proc.playing) {
     proc.process(inputs, outputs)
+
+    // Every page the block just asked for, in hand before the next one runs
+    for (const feed of feeds) await feed.tick()
 
     globalThis.currentFrame += BLOCK
     globalThis.currentTime  += BLOCK / rate

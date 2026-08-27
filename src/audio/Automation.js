@@ -18,8 +18,9 @@ import {sampleCurve} from '../algo/CurveShape.js'
 // bars into one in seconds would need a tempo held fixed for the length of the
 // arrangement, which is not a thing that can be assumed.
 //
-// Every lane exists from the start -- the count only decides how many are drawn
-// -- so growing is a UI change and nothing else.
+// A lane is CREATED when it is counted, plus one spare whose port is the reach
+// for the next: see engine/strips.js, which owns that, and grow.js for what is
+// drawn.  So an Automation costs the lanes it has rather than all 64 of them.
 
 const LANES = 64
 
@@ -39,7 +40,7 @@ const BARS = 4
 const LABEL = 0.75    // the name column
 const LANE  = 0.5     // a lane's own row
 const PAD   = 0.03    // ...and what separates one lane's plot from the next
-const DOT   = 0.12    // a port, square
+const DOT   = 0.12    // a port, for centring it on its lane
 const TEXT  = 0.3     // the name field
 
 
@@ -52,13 +53,14 @@ export default class Automation {
 
 
   static get config() {
-    const config = {
+    return {
       name:      'Automation',
       cat:       'envelope',
       width:     3,
       height:    1,        // a row of two lanes; `grow` keeps this in step
       voiceless: true,     // one lane value, the same for every voice
-      grow: {count: 'lanes', port: 'out', side: 'output', max: LANES, y: LANE},
+      grow: {count: 'lanes', port: 'out', side: 'output', max: LANES, y: LANE,
+        noun: 'lane'},
       // Lanes run the length of an arrangement, so the width is worth having;
       // the height is the lane count's, and the grip leaves a grown axis alone
       // (see ResizeGridAction).
@@ -68,24 +70,26 @@ export default class Automation {
       // as it does a Curve's (see uiElement.elValue), and a lane saved to the
       // library carries its length with it.  `snap` and `laneH` are editor prefs
       // that ride along so they survive close and reload, as a Curve's do.
-      data:      {lanes: 1, labels: [], curves: [], snap: true, laneH: 60},
-      outputs:   {},
-      ui:        [],
+      data: {lanes: 1, labels: [], curves: [], snap: true, laneH: 60},
     }
+  }
 
-    const ui = config.ui
 
-    for (let i = 0; i < LANES; i++) {
-      config.outputs[`out${i}`] = {type: 'signal'}
+  // What lane `i` owns.  Only the lanes there are exist -- plus the spare one
+  // whose port is the reach for the next (see engine/strips.js) -- so an
+  // Automation with two lanes costs two lanes rather than 64.
+  static strip(i) {
+    const y = i * LANE      // the top of this lane
 
-      const y = i * LANE      // the top of this lane
+    // Only lane 1's port can be the spare while there is a single lane, and
+    // where it waits then is the bottom of a whole row rather than of half of
+    // one.  Every other lane's is left alone: lane 0's is shown as itself.
+    const solo = i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : null
 
-      // Only lane 1's port can be the spare while there is a single lane, and
-      // where it waits then is the bottom of a whole row rather than of half of
-      // one.  Every other lane's is left alone: lane 0's is shown as itself.
-      const solo = i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : null
+    return {
+      outputs: {[`out${i}`]: {type: 'signal'}},
 
-      ui.push({
+      ui: [{
         // Centred on its own lane, so which port drives which is never in doubt.
         // In cells, not the px the default port layout uses: a lane is a
         // fraction of a cell, so cells are what keep the dot on its lane at any
@@ -94,12 +98,12 @@ export default class Automation {
         // While it is the spare its lane does not exist yet, so it waits at the
         // bottom of the last one -- visible, and where the lane it would add is
         // about to appear (see `spareUI` in engine/grow.js).
-        ui: 'port', output: `out${i}`, grow: i, spare: true,
-        units: 'cells', r: -0.13, t: y + (LANE - DOT) / 2, w: DOT, h: DOT,
+        ui: 'port', output: `out${i}`, spare: true,
+        units: 'cells', r: -0.13, t: y + (LANE - DOT) / 2,
         spareUI: {t: y - PAD - DOT}, ...solo,
 
       }, {
-        ui: 'text', data: 'labels', index: i, grow: i, placeholder: `${i + 1}`,
+        ui: 'text', data: 'labels', index: i, placeholder: `${i + 1}`,
         l: 0.02, t: y + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
 
       }, {
@@ -109,14 +113,23 @@ export default class Automation {
         //
         // The one lane there is has the row to itself; every other count draws
         // half a row each (see growEl).
-        ui: 'curve', data: 'curves', index: i, grow: i, song: true,
+        ui: 'curve', data: 'curves', index: i, song: true,
         media: ['curve'],
         l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
         soloUI: {h: 1 - 2 * PAD},
-      })
+      }],
     }
+  }
 
-    return config
+
+  // The config.data arrays holding one entry per lane, for a lane inserted or
+  // deleted in the middle (see engine/strips.js).  A lane never drawn on has no
+  // bag at all, which is what the Curve view reads as an empty one.
+  static get stripLists() {
+    return [
+      {at: ['labels'], blank: () => ''},
+      {at: ['curves'], blank: () => null},
+    ]
   }
 
 

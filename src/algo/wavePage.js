@@ -16,13 +16,31 @@
 // Nothing that leaves the editor comes from here.  A region exported or saved
 // is decoded again from the source at full resolution (see WaveCache.decode),
 // because that is what a Sampler will play.
+//
+// A RECORDING is the exception, and takes `bits` of 32.  The argument above
+// rests on there being a source to decode again, and a take has none -- these
+// pages are the master, so they are float32 and the scales are unity.  Twice
+// the disk for the one case where the alternative is losing the only copy.
 
 const FULL = 32767
 
 
 // `chans` may be longer than `len`: a page is written out of a running buffer
-export function encodePage(chans, len, from = 0) {
+export function encodePage(chans, len, from = 0, bits = 16) {
   const ch  = chans.length
+
+  if (bits == 32) {
+    const buf = new ArrayBuffer(4 * ch + 4 * ch * len)
+    const out = new Float32Array(buf, 4 * ch, ch * len)
+
+    new Float32Array(buf, 0, ch).fill(1)
+
+    for (let c = 0; c < ch; c++)
+      out.set((chans[c] ?? chans[0]).subarray(from, from + len), c * len)
+
+    return buf
+  }
+
   const buf = new ArrayBuffer(4 * ch + 2 * ch * len)
   const sc  = new Float32Array(buf, 0, ch)
   const out = new Int16Array(buf, 4 * ch, ch * len)
@@ -54,16 +72,18 @@ export function encodePage(chans, len, from = 0) {
 }
 
 
-export const pageLength = (buf, channels) =>
-  (buf.byteLength - 4 * channels) / (2 * channels)
+export const pageLength = (buf, channels, bits = 16) =>
+  (buf.byteLength - 4 * channels) / ((bits >> 3) * channels)
 
 
 // Into arrays the caller owns.  `into` is reused where the reader keeps its
 // own, which a cache walking thousands of pages wants.
-export function decodePage(buf, channels, into = null) {
-  const len = pageLength(buf, channels)
+export function decodePage(buf, channels, into = null, bits = 16) {
+  const len = pageLength(buf, channels, bits)
   const sc  = new Float32Array(buf, 0, channels)
-  const src = new Int16Array(buf, 4 * channels, channels * len)
+  const src = bits == 32
+    ? new Float32Array(buf, 4 * channels, channels * len)
+    : new Int16Array(buf, 4 * channels, channels * len)
   const out = into ?? Array.from({length: channels},
     () => new Float32Array(len))
 

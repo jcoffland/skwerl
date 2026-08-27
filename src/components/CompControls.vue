@@ -13,10 +13,10 @@ const ctrlUI = el => {
 }
 
 
-// The inspector's generic view of one component's controls: a labelled row per
-// control, laid out the same for every component -- sliders where the face has
-// knobs.  A control is anything that carries a value, found the same way for
-// every component:
+// A generic view of one component's controls: a labelled row per control, laid
+// out the same for every component -- sliders where the face has knobs.  A
+// control is anything that carries a value, found the same way for every
+// component:
 //
 //  - each face element resolving to one (a compound's face carries what its
 //    internals publish, so its elements resolve like any other component's)
@@ -36,6 +36,10 @@ export default {
   props: {
     id:   {type: String},
     comp: {type: Object},
+    // Only the `controls` settings, which is what the inspector wants: every
+    // port control is on the face beside it, at a size worth reaching for, and
+    // a second column of sliders would be the same thing said twice
+    settingsOnly: {type: Boolean, default: false},
   },
 
 
@@ -45,6 +49,8 @@ export default {
 
 
     controls() {
+      if (this.settingsOnly) return []
+
       const out  = []
       const seen = new Set()
 
@@ -114,6 +120,7 @@ export default {
 
     // Coerce a widget's string back to the declared type
     parse(c, raw) {
+      if (c.ui == 'text')   return String(raw ?? '')
       if (c.ui == 'toggle') return !!raw
       if (c.ui == 'select')
         return typeof c.choices?.[0] == 'number' ? +raw : raw
@@ -147,7 +154,7 @@ export default {
     SelectCtrl(v-if="c.ui == 'select'", :compID="c.compID", :port="c.port",
       :config="c.cfg", :ui="c.ctrlUI")
     ButtonCtrl(v-else-if="c.ui == 'button'", :compID="c.compID",
-      :port="c.port", :config="c.cfg", :ui="c.ctrlUI")
+      :port="c.port", :comp="comp", :config="c.cfg", :ui="c.ctrlUI")
     SliderCtrl(v-else, :compID="c.compID", :port="c.port", :config="c.cfg",
       :ui="c.ctrlUI")
 
@@ -158,6 +165,8 @@ export default {
       option(v-for="ch in c.choices", :value="ch") {{c.labels?.[ch] ?? ch}}
     input.cc-check(v-else-if="c.ui == 'toggle'", type="checkbox",
       :checked="!!c.value", @change="setData(c, $event.target.checked)")
+    input.cc-num(v-else-if="c.ui == 'text'", type="text", :value="c.value",
+      :placeholder="c.placeholder", @change="setData(c, $event.target.value)")
     input.cc-num(v-else, type="number", :value="c.value", :min="c.min",
       :max="c.max", :step="c.step ?? 1",
       @change="setData(c, $event.target.value)")
@@ -195,9 +204,11 @@ export default {
       margin 0
       accent-color #cf0f76
 
-    // Share the widget column with the sliders, without their row height
+    // Square like every other button, so it keeps its shape in the row
     .button-ctrl
-      flex 1
+      flex none
+      width 22px
+      height 22px
       height 20px
       min-height 20px
 

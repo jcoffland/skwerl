@@ -78,6 +78,11 @@ class AudioProcessor extends AudioWorkletProcessor {
       // Per-component voice widths and memory, for the inspector.  Posted on a
       // shape change only -- see AudioGraph._reanalyze.
       voiceStats: rows => this.postPortMessage('voices', rows),
+      // A component recording something too long to hold.  It allocates the
+      // window itself, so the take starts on the sample the button was pressed
+      // on; this asks the main thread for somewhere to flush it (see Sampler,
+      // engine/samplePages.js).
+      take: (id, msg) => this.postPortMessage('take', {id, msg}),
     }
 
     FFT.attach(fftWASM)

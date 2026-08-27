@@ -21,10 +21,12 @@ import Goniometer       from '../ui/Goniometer.vue'
 import Envelope         from '../ui/Envelope.vue'
 import ValueDisplay     from '../ui/ValueDisplay.vue'
 import PianoRoll        from '../ui/PianoRoll.vue'
+import PitchTrace       from '../ui/PitchTrace.vue'
 import NoteMask         from '../ui/NoteMask.vue'
 import ChordGrid        from '../ui/ChordGrid.vue'
 import BeatSeq          from '../ui/BeatSeq.vue'
 import VoiceSpread      from '../ui/VoiceSpread.vue'
+import PortLED          from '../ui/PortLED.vue'
 import Curve            from '../ui/Curve.vue'
 import Harmonics        from '../ui/Harmonics.vue'
 import FilterView       from '../ui/FilterView.vue'
@@ -36,6 +38,7 @@ import {dragKinds, mediaURIs} from './mediaDrag.js'
 import {parse}           from '../engine/MediaRegistry.js'
 import {elRefs}         from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
+import {PORT_PX} from '../engine/portConfig.js'
 
 
 export default {
@@ -57,7 +60,8 @@ export default {
     SignalPlot, ScopePlot, ScopeView, SpectrumAnalyzer, WaveformPlot,
     CompressorView,
     ValueDisplay,
-    Goniometer, Envelope, PianoRoll, NoteMask, ChordGrid, BeatSeq, VoiceSpread,
+    Goniometer, Envelope, PianoRoll, PitchTrace, NoteMask, ChordGrid, BeatSeq,
+    VoiceSpread, PortLED,
     Curve, Harmonics, FilterView,
     Wavetable3D, Comment, Missing
   },
@@ -80,6 +84,7 @@ export default {
 
       uis: {
         port:       'Port',
+        led:        'PortLED',
         sigplot:    'SignalPlot',
         scope:      'ScopePlot',
         scopeview:  'ScopeView',
@@ -101,6 +106,7 @@ export default {
         envelope:   'Envelope',
         value:      'ValueDisplay',
         pianoroll:  'PianoRoll',
+        pitchtrace: 'PitchTrace',
         notemask:   'NoteMask',
         chordgrid:  'ChordGrid',
         beatseq:    'BeatSeq',
@@ -220,10 +226,30 @@ export default {
       w *= scaleX
       h *= scaleY
 
-      w = (isFinite(l) && isFinite(r)) ? compW - r - l : (isFinite(w) ? w : 1)
-      h = (isFinite(t) && isFinite(b)) ? compH - t - b : (isFinite(h) ? h : 1)
-      const x = isFinite(l) ? l : (isFinite(r) ? compW - r - w : 0)
-      const y = isFinite(t) ? t : (isFinite(b) ? compH - b - h : 0)
+      // The span an element anchored on both edges is given
+      const spanW = (isFinite(l) && isFinite(r)) ? compW - r - l
+        : (isFinite(w) ? w : 1)
+      const spanH = (isFinite(t) && isFinite(b)) ? compH - t - b
+        : (isFinite(h) ? h : 1)
+
+      // A port is a dot: the element says where it goes and nothing else.  The
+      // size is fixed here, so one placed in cells is as round as one placed in
+      // px -- a cell is not square, so a port sized in cells stretched with the
+      // component it was on (see engine/portConfig.js).  It is also what the
+      // wire anchor is measured from, which is the other reason it is settled
+      // here rather than left to CSS.
+      const port = this.isPortEl
+      w = port ? PORT_PX : spanW
+      h = port ? PORT_PX : spanH
+
+      let x = isFinite(l) ? l : (isFinite(r) ? compW - r - w : 0)
+      let y = isFinite(t) ? t : (isFinite(b) ? compH - b - h : 0)
+
+      // ...so an axis it anchors on BOTH edges of centres it in that span
+      // rather than stretching it: `t: 0, b: 0` is half way down the component,
+      // whatever the component is.
+      if (port && isFinite(l) && isFinite(r)) x = l + (spanW - w) / 2
+      if (port && isFinite(t) && isFinite(b)) y = t + (spanH - h) / 2
 
       return {x, y, w, h}
     },

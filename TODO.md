@@ -2,8 +2,6 @@
 - Save to cloud
 
 # Audio Components
-- 8 to 1 Signal selector
-- 1 to 8 Signal switch
 - 2 to 1 fader
 + Chorus
 + Step Quantizer
@@ -39,4 +37,3 @@
 
 # WaveEditor
 - Show the "Decoding" message floating over the center of the wave view.
--

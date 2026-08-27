@@ -84,7 +84,9 @@ export default {
     // App-level actions delegate to the grid
     newCompID(type)  {return this.$refs.grid.newCompID(type)},
     canPlace(bb)     {return this.$refs.grid.canPlaceComponent(bb)},
-    growTo(id, n)    {return this.$refs.grid.resize(id, n)},
+    growTo(id, n)    {return this.$refs.grid.setStrips(id, n)},
+    insStrip(id, at) {return this.$refs.grid.insStrip(id, at)},
+    delStrip(id, at) {return this.$refs.grid.delStrip(id, at)},
     snap()           {this.$refs.grid.snap()},
     selectAll()      {this.$refs.grid.selectAll()},
     groupSelection() {this.$refs.grid.groupSelection()},
