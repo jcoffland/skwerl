@@ -3,7 +3,7 @@ import LevelMeter from '../components/LevelMeter.vue'
 
 
 export default {
-  name: 'Meter',
+  name:       'Meter',
   components: {LevelMeter},
 
 
@@ -15,22 +15,37 @@ export default {
 
 
   computed: {
-    segs() {return 16 * this.comp.height}
+    // One segment per ~6px of the METER's own box, so the ladder reads at the
+    // same density wherever it is put.  It used to be 16 per cell of the
+    // component, which is a face measurement: a Console is five cells tall, so
+    // its meters came out at eighty segments and a mixer strip in the panel was
+    // a mush of hairlines.  The component's height is still the guess before
+    // the first measurement arrives.
+    segs() {
+      return this.boxH ? Math.max(4, Math.round(this.boxH / 6))
+        : 16 * this.comp.height
+    }
   },
 
 
   data() {
-    return {left: 0, right: 0}
+    return {left: 0, right: 0, boxH: 0}
   },
 
 
   mounted() {
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
+    // Its own, and the only one of these views that needs one: `segs` is a
+    // question about the box rather than about the signal, so nothing else it
+    // draws on would answer it (see segs)
+    this.ro = new ResizeObserver(([e]) => this.boxH = e.contentRect.height)
+    this.ro.observe(this.$el)
   },
 
 
   unmounted() {
     this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
+    this.ro?.disconnect()
   },
 
 

@@ -123,10 +123,12 @@ export default class CompGraphHistory extends ComponentGraph {
   onDelConnection(con) {this._push('add-con', con, Connection.toString(con))}
 
 
-  onSetValue(id, port, key, newVal, oldVal) {
-    const desc = id + (port ? `.${port}` : '') + `.${key}`
-    const data = {id, port, key, start: newVal, end: oldVal}
-    this._push('set-value', data, desc)
+  // The inverse carries `sib` with it: what it undoes is the sibling port, not
+  // the element it was set through (see ComponentGraph.setValue).
+  onSetValue(data) {
+    const {id, port, sib, key, start, end} = data
+    const desc = [id, sib ?? port, key].filter(v => v != undefined).join('.')
+    this._push('set-value', {...data, start: end, end: start}, desc)
   }
 
 

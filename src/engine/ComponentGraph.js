@@ -1,5 +1,6 @@
 import Connection        from './Connection.js'
 import {normalizeCompound} from './Compound.js'
+import {faceLeaf}        from './CompoundMap.js'
 
 
 export default class ComponentGraph {
@@ -39,7 +40,7 @@ export default class ComponentGraph {
   onMovComponents(id, newPos, oldPos) {}
   onAddConnection(con) {}
   onDelConnection(oldCon) {}
-  onSetValue(id, port, key, newVal, oldVal) {}
+  onSetValue(data) {}
   onEdit(data) {}
 
 
@@ -160,23 +161,40 @@ export default class ComponentGraph {
   }
 
 
+  // `sib` names a port of the component the element `port` shows, rather than
+  // what the element itself drives: a view setting something it draws around --
+  // a scope's window, a keyboard's scale, a plot's range.  Addressed by
+  // (component, element, port) and never by the leaf's path, so a face element
+  // re-pointed or a library restructured cannot strand it; the element resolves
+  // to its leaf again on load (see CompoundMap.faceLeaf).
   setValue(data) {
-    const {id, port, key = 'value', start, end} = data
+    const {id, port, sib, key = 'value', start, end} = data
 
     const comp = this._resolveComp(id)
     if (!comp) throw `Component ${id} not found`
 
-    if (port != undefined) {
-      const p = comp.inputs[port]
-      if (!p) throw `Input ${port} on component ${id} not found`
+    const target = sib == undefined ? comp : faceLeaf(comp, port)
+    const name   = sib ?? port
+
+    if (name != undefined) {
+      const p = target.inputs?.[name]
+      if (!p) throw `Input ${name} on component ${id} not found`
 
       p[key] = end
 
-    } else comp[key] = end
+    } else target[key] = end
 
-    //console.log(`Set ${id}.inputs.${port}.${value}=${end}`)
+    //console.log(`Set ${id}.inputs.${name}.${key}=${end}`)
 
-    this.onSetValue(id, port, key, end, start)
+    // A linked compound stores its face and nothing else, so a sibling write
+    // made through one has nowhere else to live (see refConfig).  Kept for
+    // every compound, since a save takes only what its own kind needs.
+    if (sib != undefined && comp.type == 'compound') {
+      const el = ((comp.state ??= {})[port] ??= {})
+      ;((el.writes ??= {})[sib] ??= {})[key] = end
+    }
+
+    this.onSetValue({...data, key})
     this.onCommand('set-value', data)
   }
 

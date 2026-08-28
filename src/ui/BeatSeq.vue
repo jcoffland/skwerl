@@ -2,22 +2,27 @@
 import SeqRow          from './SeqRow.vue'
 import BeatSeqEditor   from '../components/BeatSeqEditor.vue'
 import seqMedia        from './seqMedia.js'
-import panelView       from './panelView.js'
+import elBox           from './elBox.js'
 import {beatsFor}      from '../engine/MusicalTime.js'
 import {barBeats}      from '../engine/transport.js'
 import {elData}        from '../components/uiElement.js'
 import {bankOf, laneCount, seqOf} from '../engine/seqData.js'
 
 
-// Front-panel adapter for one Beat Seq lane.  Shows the lane's steps as they
-// are, on the stack's shared grid (see SeqRow.vue); clicking it opens the whole
-// stack in the bottom panel, since a lane is only worth anything against the
-// others (see components/BeatSeqEditor.vue).
+// The `beatseq` face element: one lane of the stack, on the stack's shared grid
+// (see SeqRow.vue) -- or, given room for it, the whole stack, since a lane is
+// only worth anything against the others (see components/BeatSeqEditor.vue).
+//
+// One view, two sizes, and no flag saying which: the panel is a big box and a
+// grid cell is a small one (see elBox.js).  Which is also what lets a
+// compound's face bring the editor with it -- the element is the only thing a
+// compound HAS, and it is the same element either way.
 export default {
-  name: 'BeatSeq',
+  name:       'BeatSeq',
+  panel:      true,
+  panelIcon:  'fa-th',
   components: {SeqRow, BeatSeqEditor},
-  mixins:     [seqMedia, panelView],
-  inheritAttrs: false,                       // two roots; forwarded below
+  mixins:     [seqMedia, elBox],
 
 
   props: {
@@ -45,9 +50,6 @@ export default {
 
 
   computed: {
-    viewLabel() {return this.comp.name || 'Beat Seq'},
-    viewIcon()  {return 'fa-th'},
-
     data()  {return elData(this.comp, this.ui)},
     index() {return this.ui.index ?? 0},
     lanes() {return laneCount(this.data)},
@@ -75,35 +77,21 @@ export default {
   },
 
 
-  methods: {
-    onPlayhead(msg) {this.heads = msg.data},
-
-
-    // Ctrl is the grid's copy drag; the right button is the component's menu.
-    // Neither is ours to eat.
-    onDown(e) {
-      if (e.button || e.ctrlKey || e.metaKey || !this.compID) return
-      e.preventDefault()
-      e.stopPropagation()
-      this.openView()
-    },
-  },
+  methods: {onPlayhead(msg) {this.heads = msg.data}},
 }
 </script>
 
 
 <template lang="pug">
-.beat-lane(v-bind="$attrs", @pointerdown="onDown", title="Click to edit")
-  SeqRow(:seq="seq", :span="span", :head="head", :perBeat="perBeat",
+.beat-lane.el-stack(:class="{'bl-big': roomy}", title="Click to edit")
+  BeatSeqEditor(v-if="roomy", :compID="compID", :port="port", :comp="comp",
+    :el="ui", :lane="index", :heads="heads")
+
+  SeqRow(v-else, :seq="seq", :span="span", :head="head", :perBeat="perBeat",
     :perBar="perBar")
 
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
-
-//- The whole stack, in the bottom panel (see panelView.js)
-teleport(v-if="expanded", :to="viewSlot")
-  BeatSeqEditor(:compID="compID", :port="port", :comp="comp", :el="ui",
-    :lane="index", :heads="heads")
 </template>
 
 
@@ -112,6 +100,7 @@ teleport(v-if="expanded", :to="viewSlot")
   display flex
   flex 1
   min-height 0
+  min-width 0
   width 100%
   height 100%
   background #1e1e1e

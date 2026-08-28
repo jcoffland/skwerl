@@ -3,7 +3,8 @@ import Canvas       from './Canvas.js'
 import {voiceColor} from './voiceColor.js'
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, noteFlags} from '../algo/quantize.js'
-import {elData, elPortValue} from '../components/uiElement.js'
+import {elData}    from '../components/uiElement.js'
+import elemLeaf     from './elemLeaf.js'
 
 
 // The autotune graph: note lanes with the scale's degrees lit, the detected
@@ -28,7 +29,10 @@ const MIN_LABEL = 9
 
 
 export default {
-  name: 'PitchTrace',
+  name:      'PitchTrace',
+  panel:     true,
+  panelIcon: 'fa-music',
+  mixins: [elemLeaf],
 
 
   props: {
@@ -40,14 +44,13 @@ export default {
 
 
   computed: {
-    // The component's, not this element's -- and read the one way that also
-    // works on a compound face, where the element declares them (see
-    // elPortValue, and `reads` on the face element)
-    scale() {return elPortValue(this.comp, this.ui, 'scale') ?? CUSTOM},
+    // The component's, not this element's -- so off the leaf, which is what
+    // also works on a compound face (see elemLeaf)
+    scale() {return this.leaf.inputs?.scale?.value ?? CUSTOM},
     flags() {return noteFlags(this.scale, elData(this.comp, this.ui)?.notes)},
 
     root() {
-      const v = Math.round(elPortValue(this.comp, this.ui, 'root') || 0)
+      const v = Math.round(this.leaf.inputs?.root?.value || 0)
       return ((v % 12) + 12) % 12
     },
   },
@@ -156,6 +159,11 @@ export default {
 
 
     draw() {
+      // Nothing to draw into: the view is on its way out, or has not been
+      // laid out yet.  A message arriving in that window used to throw out of
+      // the engine's queue and take every other listener's update with it.
+      if (!this.$refs.canvas) return
+
       const canvas = new Canvas(this.$refs.canvas)
       const ctx    = canvas.ctx
       const d      = this.data

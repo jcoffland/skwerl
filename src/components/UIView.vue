@@ -1,38 +1,6 @@
 <script>
-import Port             from '../ui/Port.vue'
-import Icon             from '../ui/Icon.vue'
-import Label            from '../ui/Label.vue'
-import TextCtrl         from '../ui/TextCtrl.vue'
-import Panel            from '../ui/Panel.vue'
-import KnobCtrl         from '../ui/KnobCtrl.vue'
-import FaderCtrl        from '../ui/FaderCtrl.vue'
-import ButtonCtrl       from '../ui/ButtonCtrl.vue'
-import NumberCtrl       from '../ui/NumberCtrl.vue'
-import Meter            from '../ui/Meter.vue'
-import BarMeter         from '../ui/BarMeter.vue'
-import SelectCtrl       from '../ui/SelectCtrl.vue'
-import SignalPlot       from '../ui/SignalPlot.vue'
-import ScopePlot        from '../ui/ScopePlot.vue'
-import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
-import WaveformPlot     from '../ui/WaveformPlot.vue'
-import ScopeView        from '../ui/ScopeView.vue'
-import CompressorView   from '../ui/CompressorView.vue'
-import Goniometer       from '../ui/Goniometer.vue'
-import Envelope         from '../ui/Envelope.vue'
-import ValueDisplay     from '../ui/ValueDisplay.vue'
-import PianoRoll        from '../ui/PianoRoll.vue'
-import PitchTrace       from '../ui/PitchTrace.vue'
-import NoteMask         from '../ui/NoteMask.vue'
-import ChordGrid        from '../ui/ChordGrid.vue'
-import BeatSeq          from '../ui/BeatSeq.vue'
-import VoiceSpread      from '../ui/VoiceSpread.vue'
-import PortLED          from '../ui/PortLED.vue'
-import Curve            from '../ui/Curve.vue'
-import Harmonics        from '../ui/Harmonics.vue'
-import FilterView       from '../ui/FilterView.vue'
-import Wavetable3D      from '../ui/Wavetable3D.vue'
-import Comment          from '../ui/Comment.vue'
-import Missing          from '../ui/Missing.vue'
+import uiKinds, {Missing} from '../ui/uiKinds.js'
+import {openPanel}      from '../ui/panels/index.js'
 import {hideDragImage}  from './dragImage.js'
 import {dragKinds, mediaURIs} from './mediaDrag.js'
 import {parse}           from '../engine/MediaRegistry.js'
@@ -55,19 +23,6 @@ export default {
     setHelp:    {default: null},  // fn({label, help}): what to explain
     faceDrag:   {default: null},  // {el}: what's being dragged onto the face
   },
-  components: {
-    Port, Icon, Label, TextCtrl, Panel,
-    KnobCtrl, FaderCtrl, ButtonCtrl, NumberCtrl, Meter, BarMeter, SelectCtrl,
-    SignalPlot, ScopePlot, ScopeView, SpectrumAnalyzer, WaveformPlot,
-    CompressorView,
-    ValueDisplay,
-    Goniometer, Envelope, PianoRoll, PitchTrace, NoteMask, ChordGrid, BeatSeq,
-    VoiceSpread, PortLED,
-    Curve, Harmonics, FilterView,
-    Wavetable3D, Comment, Missing
-  },
-
-
   props: {
     id:        {type: String},
     comp:      {type: Object},
@@ -82,45 +37,8 @@ export default {
   data() {
     return {
       dropping: false,      // a media drag this element will take is over it
-
-      uis: {
-        port:       'Port',
-        led:        'PortLED',
-        sigplot:    'SignalPlot',
-        scope:      'ScopePlot',
-        scopeview:  'ScopeView',
-        fft:        'SpectrumAnalyzer',
-        waveform:   'WaveformPlot',
-        compressor: 'CompressorView',
-        goniometer: 'Goniometer',
-        knob:       'KnobCtrl',
-        fader:      'FaderCtrl',
-        number:     'NumberCtrl',
-        button:     'ButtonCtrl',
-        select:     'SelectCtrl',
-        meter:      'Meter',
-        barMeter:   'BarMeter',
-        icon:       'Icon',
-        label:      'Label',
-        text:       'TextCtrl',
-        panel:      'Panel',
-        envelope:   'Envelope',
-        value:      'ValueDisplay',
-        pianoroll:  'PianoRoll',
-        pitchtrace: 'PitchTrace',
-        notemask:   'NoteMask',
-        chordgrid:  'ChordGrid',
-        beatseq:    'BeatSeq',
-        spread:     'VoiceSpread',
-        curve:      'Curve',
-        harmonics:  'Harmonics',
-        filterview: 'FilterView',
-        wavetable:  'Wavetable3D',
-        comment:    'Comment',
-      }
     }
   },
-
 
   computed: {
     // What this element drives, and where -- see uiElement.js, which the
@@ -131,7 +49,7 @@ export default {
     compID()   {return elCompID(this.id, this.compoundPath)},
 
 
-    uiComp() {return this.uis[this.ui.ui] ?? 'Missing'},
+    uiComp() {return uiKinds[this.ui.ui] ?? Missing},
 
 
     // Which library kinds this element takes on a drop.  The component declares
@@ -288,6 +206,19 @@ export default {
 
 
   methods: {
+    // A view asking for its own panel.  Normally nobody does: a press on a
+    // component claims it along with the selection (see Grid.openPanel).  A view
+    // that stops the press never lets it get that far, though -- a wave plot
+    // with a region to drag is one -- so that view says so instead.
+    //
+    // Here rather than in the view, so the routing stays in one place and no
+    // view has to know how a panel is opened.
+    onOpenPanel() {
+      if (this.compID)
+        openPanel({id: this.compID, comp: this.comp, ui: this.ui})
+    },
+
+
     // Keep the grid from starting a component-move (its pointer capture would
     // block the HTML5 dragstart) when this element is an add-source.
     onAddDown(e) {if (this.isAddSrc) e.stopPropagation()},
@@ -382,13 +313,14 @@ export default {
 
 
 <template lang="pug">
-.ui-view(:style="style", :class="classes",
+.ui-view.el-box(:style="style", :class="classes",
+  :data-ui-index="uiIndex",
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")
   component(:is="uiComp", ref="ctrl", :key="subject", :compID="compID",
     :comp="comp", :port="port", :config="config", :ui="ui", :title="title",
-    :class="{highlight}")
+    :class="{highlight}", @open="onOpenPanel")
   //- A transparent overlay reliably blocks the (leaky) control -- CSS
   //- pointer-events:none doesn't stop control internals.  It carries no logic:
   //- on a face FaceEditor drives it via the bubbled pointerdown + data-index;
@@ -457,23 +389,6 @@ export default {
       border-top none
       clip-path polygon(100% 15%, 100% 100%, 15% 100%)
 
-  > *
-    display flex
-    flex 1 1 auto
-    min-height 0
-    min-width 0
-    width 100%
-    height 100%
-    box-sizing border-box
-    align-items center
-    justify-content center
-    // border 1px solid #ff0
-
-    > canvas
-      flex 1
-      min-height 0
-      width 100%
-      height 100%
-      display block
-      background #00
+  // What the box does for the element inside it is shared with the panel, which
+  // draws the same elements (see `.el-box` in base.styl)
 </style>

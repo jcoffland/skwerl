@@ -14,7 +14,8 @@ import SelectGridAction  from './SelectGridAction.js'
 import DragGridAction    from './DragGridAction.js'
 import Connection        from '../engine/Connection.js'
 import ComponentRegistry from '../engine/ComponentRegistry.js'
-import panel, {faceKey}  from './panelState.js'
+import panel             from './panelState.js'
+import {openPanel}       from '../ui/panels/index.js'
 import {modalOpen}       from './Dialog.vue'
 import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
@@ -53,6 +54,9 @@ export default {
   name: 'Grid',
   mixins: [GridPanZoom, GridSelection],
   components: {GridComponent, GridConnection, GridPort, GridMinimap},
+  // Where in a compound this graph is, so what a click opens is addressed the
+  // way everything else addresses a leaf (see GraphPane, uiElement.elCompID)
+  inject: {compoundPath: {default: ''}},
 
 
   props: {
@@ -243,18 +247,6 @@ export default {
     capturePointer(e) {this.$refs.canvas.setPointerCapture(e.pointerId)},
 
 
-    // A press on a component that ended where it started: a click.  Which opens
-    // the component's face in the bottom panel, for a class whose face is worth
-    // one -- a spectrum, a Lissajous, a mixer (see PanelFace.vue).
-    componentClicked() {
-      const comp = this._clickID && this.components[this._clickID]
-      if (!comp?.expand) return
-
-      panel.claim(faceKey(this._clickID), comp.name ?? comp.type,
-        'fa-window-maximize')
-    },
-
-
     onKeyDown(e) {
       if (modalOpen()) return
 
@@ -285,11 +277,15 @@ export default {
         return this.$emit('open-compound', id)
       }
 
-      // A press on a component's body -- its plot, or anywhere its controls do
-      // not take the press -- opens the component's own panel view, for the
-      // classes that have one.  Remembered rather than acted on: it is a click
-      // only if nothing moved (see MoveGridAction.onEnd).
-      this._clickID = e.target.closest('.component-body') ? id : null
+      // Where on the component the press landed: its body -- the plot, or
+      // anywhere its controls do not take the press -- or its header, which
+      // counts as much, since a component whose body is all canvas has views
+      // that take the press for themselves.  And which of its ELEMENTS, so
+      // pressing one opens what THAT is a view of where the class has no panel
+      // of its own (an Automation opens on the lane you pressed).
+      const el   = e.target.closest('[data-ui-index]')
+      const onIt = !!e.target.closest('.component-body, .component-header')
+      const at   = el ? +el.dataset.uiIndex : -1
 
       this.capturePointer(e)
 
@@ -311,6 +307,28 @@ export default {
         this.groupSelect(id)
         this.startAction(new MoveGridAction(this), e)
       }
+
+      // The panel follows the selection, and it is claimed HERE -- in the same
+      // tick the selection is made, so one render settles both.  Waiting for
+      // the release to tell a click from a drag meant the selection reached the
+      // panel first and the inspector came up for the length of the click.
+      //
+      // So a drag opens the panel too, which is right: the panel is about what
+      // is selected, and a drag selects.
+      if (onIt) this.openPanel(id, at)
+    },
+
+
+    // Its own panel, or -- for a component that has none -- the inspector.  One
+    // decision, in one place: nothing else may set the tab for a component (see
+    // BottomPanel.applyTab).
+    openPanel(id, at) {
+      const comp = this.components[id]
+      if (!comp) return
+
+      const path = [this.compoundPath, id].filter(Boolean).join('/')
+      if (!openPanel({id: path, comp, ui: comp.ui?.[at]}))
+        panel.setTab('inspector')
     },
 
 

@@ -474,8 +474,9 @@ That is the worker's business, not the UI's:
 
  - `CompoundMap.hoistFace` publishes the resolved leaf's config under the
    element's name: the spec and value for a port, and for a `state` element the
-   leaf's kind and the data bag its view draws.  It runs for every compound, so
-   a local one and a linked one publish the same thing.
+   leaf's kind, the data bag its view draws, and the leaf's own `inputs`.  It
+   runs for every compound, so a local one and a linked one publish the same
+   thing.
  - `CompoundMap.resolveElement` turns the name back into the leaf when a value
    or an edit arrives.
  - `src/components/uiElement.js` therefore says nothing about compounds: it
@@ -521,6 +522,150 @@ the component's footprint less its chrome (`uiCell` in `src/engine/Compound.js`)
 The face editor works in px -- it converts whatever grid units a face still has
 on the first geometry edit -- and a compound is resized there, where its face is,
 not from the parent grid.
+
+#### Sibling Ports
+
+A view usually needs more of its component than the one thing it is bound to: a
+keyboard lights the degrees `scale` and `root` decide, a scope's window is
+`time` and `offset`, a wave plot's region is a pair of inputs.  None of those is
+what the element *drives*, and on a compound's face they have no name at all --
+only the element itself was published.
+
+So the hoist publishes the leaf's whole input map under the element, and a view
+reads through `elLeaf` (the `elemLeaf` mixin's `leaf` computed) rather than off
+`comp` directly:
+
+```js
+mixins: [elemLeaf],
+computed: {scale() {return this.leaf.inputs?.scale?.value}},
+```
+
+On a class component `leaf` IS the component, so that is the same read it always
+was.  On a compound's face it is the leaf, and the view draws the same thing
+wherever the element is put.
+
+A **write** is addressed `(component, face element, sibling port)` and never by
+the leaf's path -- `setSib('scale', 'Custom')`, which emits
+`set-value {id, port: <element>, sib: 'scale'}`.  A path would be stranded the
+moment a face element were re-pointed or a library restructured; the element is
+re-resolved from its `ref` every time.  On a linked compound the project stores
+no leaves at all, so the write is also recorded on the element as
+`state[name].writes` and `expandRefs` pushes it back down on load.
+
+#### Panels
+
+A component may also have a **panel view**: the whole component in the bottom
+panel, at a size a grid cell cannot give it.  It is one `.vue` file per class in
+`src/ui/panels/`, named after the class -- nothing declares one anywhere else,
+because the file *is* the declaration.
+
+A panel is not a face.  A face is a fixed-aspect canvas because it has to be
+editable and composable into a compound; a panel has neither requirement and one
+the face lacks -- it resizes.  So a panel is written in plain HTML and CSS, and
+composes the elements the class already declares:
+
+ - `<PanelView name="trace">` -- one of its views (`kind="notemask"` for a class
+   element with no name of its own, `:el="ui"` for the one that was clicked).
+ - `<PanelCtrl port="rate">` -- one of its controls, as the *face* draws it: the
+   same widget, label, range and format.  A port with no element of its own
+   still gets a knob.
+ - `<PanelCtrls>` -- every control it declares, or `:only="[...]"` for a group.
+
+`panelHost` gives a panel its three props (`id`, `comp`, `ui`) and provides them
+to those helpers, so a panel says only which element it wants and where it goes.
+
+**Which panel opens** is `panelFor(comp, ui)`, and nothing works it out a second
+time:
+
+ 1. the class's own file, if there is one.  It wins even when an element is what
+    was clicked: the panel is the whole component, and the element is on it.
+ 2. otherwise the clicked view over a bar of the component's controls
+    (`PanelStack.vue`) -- the shape most classes want, so most need no file.
+
+Only five have one, and each because 2 would be wrong for it: **Curve** wants a
+curated bar rather than every control (and a Map, which has none of those
+controls, correctly falls through to 2); **Automation**, because clicking one
+lane opens the whole stack; **AutoTune**, whose bar wraps under a trace that
+takes the rest; **Console**, which is not a view at all; and **StereoScope**,
+which has two views to arrange.
+
+A **compound** is not a special case: it can never have a file, having no class
+to name one after, so it always takes 2 -- the view its element brings, over the
+controls its own face publishes.  That is how a compound holding a curve editor
+opens the curve editor with its knobs beside it.
+
+A view has a panel form iff it says `panel: true` in its own options (with
+`panelIcon` for the tab); a knob does not, which is what keeps an ordinary
+component from opening a panel of its knobs.
+
+**Opening it** happens with the SELECTION, in `Grid.openPanel`, called from
+`onComponentPointerDown` -- so one render settles both, and a component with no
+panel gets the inspector from the same call.  Deciding it on RELEASE instead, to
+tell a click from a drag, split the decision in two: the selection sent the tab
+to the inspector on the way down and the click sent it to the panel on the way
+up, so the inspector showed for the length of every click.  A drag opens the
+panel too, which is right once the panel is about what is selected.
+
+`BottomPanel.applyTab` then has only one thing to say: a panel about what *is*
+selected stays, and anything else gives way to the ordinary rule.
+
+A view that takes the press for itself -- a wave plot with a region to drag --
+never lets it reach the grid, so it emits `open` and `UIView` makes that call.
+
+Two things the panel does that are easy to undo by accident:
+
+ - **The element is keyed by its subject** (`id.element:_index`).  Every one of
+   these views subscribes to its leaf in `mounted()`, and two components that
+   resolve to the same panel would otherwise be patched in place -- the view
+   keeps the old subscription and goes on drawing the component you left, under
+   the new one's name.  `UIView` keys for the same reason.
+ - **It is mounted hidden and revealed a tick later** (`pv-settling`, which is
+   `visibility` and not `display`, so the box stays laid out).  A view that
+   answers `roomy` from a measurement cannot know it on its first render; hiding
+   for that one tick is the difference between a settled panel and a visible
+   jump.
+
+#### Drawing a Face Element
+
+The same element is drawn in three places -- a cell of the grid, the Inspector's
+face (a real `GridComponent`, scaled) and the panel -- and what the box does for
+it is shared, in `.el-box` (see `src/base.styl`).  Anything that draws a face
+element sets that class.  Half of these views carry no stylesheet at all and
+lean on it entirely: a scope is a bare `div` and a `canvas`, and the canvas
+fills its box only because `.el-box` says so.  A spectrum adds one line of its
+own -- `flex-direction: column`, so its two canvases stack -- and that line does
+nothing without the `display: flex` that `.el-box` gives it.
+
+`.el-box` centres its child, which is what a **control** wants -- a knob in the
+middle of its cell.  A **view that lays out its own children** wants the
+opposite and says `el-stack` on its root, which makes it a column and stretches
+them.  This is not cosmetic: a child left at its content size hands a canvas a
+box derived from the canvas, and an editor that measures itself with a
+ResizeObserver then grows without bound, a pixel a frame.
+
+Beyond that, four things are worth knowing before adding a view:
+
+ - **A resize needs no observer.**  `Canvas` (`src/ui/Canvas.js`) re-measures
+   `clientWidth`/`clientHeight` and resizes the bitmap on *every* draw, so a box
+   that changed is corrected by the next one -- and these views draw from a
+   message that arrives repeatedly.  `elBox` exists only for the views that draw
+   two *different* things by size, and answers `roomy` for them; it redraws too,
+   because their scenes are cached at the size they were drawn.
+ - **Zero is hidden, not tiny.**  A `v-show`n panel reports 0x0; taking that
+   as a size tears the element down and rebuilds it on the way back, losing its
+   canvas, its scroll position and its live subscription.
+ - **Guard the canvas ref before drawing.**  A message arriving while a view is
+   on its way out throws out of `AudioEngine.readMsgQueue` and takes every other
+   listener's update for that tick with it.
+ - **Draw the empty state.**  A canvas nothing has painted is transparent, which
+   reads as broken rather than as idle, so a view draws its frame before the
+   transport has ever run.
+
+State that is worth more than the view holding it has to outlive it, because the
+panel holds one view at a time: an analyzer's waterfall is history, so it is
+borrowed from a pool kept per component and returned on unmount (see
+`src/ui/fallCache.js`).  A pool rather than one shared buffer, since two views
+of the same analyzer both draw.
 
 ### Libraries
 

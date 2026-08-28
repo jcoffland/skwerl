@@ -433,7 +433,7 @@ class AudioGraph extends ComponentGraph {
 
   // A compound has no DSP node: a face port is an alias for an inner leaf, so
   // a value set on it lands there (see CompoundMap.hoistFace).
-  onSetValue(id, port, key, end, start) {
+  onSetValue({id, port, sib, key, end}) {
     // Disabling a component is a value in name only: it decides what the plan
     // reaches and what each step does, so the plan has to be rebuilt.  Toggling
     // it is a deliberate click, not a drag, so the compile is not in anyone's way.
@@ -447,12 +447,24 @@ class AudioGraph extends ComponentGraph {
         return
       }
 
-      for (const e of this.resolveInputs(id, port))
-        this.components.get(e.id)?.setValue(e.port, key, end)
-      return
+      // A sibling write names a port of the leaf the ELEMENT stands for, and
+      // there is no face port for it to fan out over -- one endpoint, not a
+      // set (see ComponentGraph.setValue).
+      if (sib == undefined) {
+        for (const e of this.resolveInputs(id, port))
+          this.components.get(e.id)?.setValue(e.port, key, end)
+        return
+      }
+
+      const e = this.resolveElement(id, port)
+      return this._setValue(e && this.components.get(e.id), sib, key, end)
     }
 
-    const comp = this.components.get(id)
+    this._setValue(this.components.get(id), sib ?? port, key, end)
+  }
+
+
+  _setValue(comp, port, key, end) {
     comp?.setValue(port, key, end)
 
     // Pinning a component mono decides whether it -- and the chain between it

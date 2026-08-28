@@ -1,5 +1,6 @@
 <script>
 import drawWaveTable    from './WaveTableView.js'
+import elBox           from './elBox.js'
 import voiceDraw        from './voiceDraw.js'
 import {valOf}          from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
@@ -24,7 +25,12 @@ import {elData}     from '../components/uiElement.js'
 // src/name persist, and MediaResolve fetches the samples from there.
 export default {
   name:       'Wavetable3D',
-  mixins:     [voiceDraw],
+  panel:      true,
+  panelIcon:  'fa-signal',
+  // Its own panel, asked for rather than opened: the canvas takes the press so
+  // it can be spun, so the grid never sees the click (see UIView.onOpenPanel)
+  emits:      ['open'],
+  mixins:     [voiceDraw, elBox],
   components: {MediaGallery},
 
 
@@ -85,7 +91,17 @@ export default {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there
     grabbed(e) {return !e.ctrlKey && !e.metaKey},
     onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
-    onClick(e) {if (this.grabbed(e)) this.browsing = true},
+
+
+    // On the face, a click opens the panel -- there is a bigger place to look at
+    // the table, and going straight to the browser meant there was no way to
+    // look at the one you already had.  IN the panel there is nowhere further to
+    // go, so a click there browses, which is what it always did.
+    onClick(e) {
+      if (!this.grabbed(e)) return
+      if (this.roomy) this.browsing = true
+      else this.$emit('open')
+    },
 
 
     onMessage(msg) {
@@ -198,8 +214,14 @@ export default {
 <template lang="pug">
 .wavetable-3d
   canvas(ref="canvas", @pointerdown="onDown", @click="onClick",
-    title="Click to browse wavetables")
+    :title="roomy ? 'Click to browse wavetables' : 'Click to open'")
   .wt-label {{name}}
+  //- How the table is changed, wherever this is drawn -- the same folder a
+  //- Sampler's plot carries, in the same corner (see WaveformPlot).  The whole
+  //- canvas used to be the button, which left no way to just look at the table.
+  .wt-tools(v-if="compID", @pointerdown.stop)
+    i.fa.fa-folder-open(title="Browse wavetables",
+      @click.stop="browsing = true")
   .wt-busy(v-if="busy")
   MediaGallery(v-if="browsing", kind="wavetable", :src="data.src",
     @pick="onPick", @audition="onAudition", @close="onClose")
@@ -219,9 +241,25 @@ export default {
   > canvas
     flex 1
     min-height 0
-    width 100%
     height 100%
+    width 100%
     display block
+
+  .wt-tools
+    position absolute
+    right 5px
+    top 3px
+    z-index 2
+    display flex
+    gap 10px
+
+    i
+      color #9cf
+      cursor pointer
+      text-shadow 0 0 3px #000
+
+      &:hover
+        color #fff
 
   .wt-label
     position absolute

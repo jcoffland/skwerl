@@ -58,16 +58,17 @@ export default {
     },
 
 
+    // Drawn whether or not anything has arrived yet.  The background, the scale
+    // and the labels are what say what this IS, and a canvas nothing has painted
+    // is transparent -- which reads as broken, not as idle.  At rest the needle
+    // sits at zero, which for a correlation meter is the middle and for a
+    // unipolar one is the bottom: in both, where nothing is.
     draw() {
       const canvas = this.canvas
-      const ctx    = canvas.ctx
-      const w      = canvas.w
-      const h      = canvas.h
+      if (!canvas) return
 
-      if (this.audio) this.drawXYTrace(ctx, w, h)
-
-      if (this.data != undefined)
-        this.drawMeter(ctx, this.data[0], this.ui.labels ?? [], w, h)
+      this.drawMeter(canvas.ctx, this.data?.[0] ?? 0, this.ui.labels ?? [],
+        canvas.w, canvas.h)
     }
   }
 }

@@ -1,7 +1,8 @@
 <script>
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, BYPASS, noteFlags, bypassFlags} from '../algo/quantize.js'
-import {elData, elPortValue} from '../components/uiElement.js'
+import {elData} from '../components/uiElement.js'
+import elemLeaf from './elemLeaf.js'
 
 // Where the twelve keys sit, in white-key widths.  The whites run left to
 // right; each black one straddles the boundary its `x` names, which is what
@@ -31,7 +32,8 @@ const NEXT = [BYPASS, 0, 1]
 // pitch lands there.  Everything reading the flags sees it as in the scale, so
 // a face that does not ask never shows one.
 export default {
-  name: 'NoteMask',
+  name:   'NoteMask',
+  mixins: [elemLeaf],
 
 
   props: {
@@ -44,10 +46,10 @@ export default {
 
   computed: {
     // The scale and root are the COMPONENT's, not this element's, so they are
-    // read the one way that works on a compound face too (see elPortValue).
-    // Defaulting to CUSTOM where they cannot be found draws the stored flags,
-    // which is a plausible-looking lie about a component in a named scale.
-    scale() {return elPortValue(this.comp, this.ui, 'scale') ?? CUSTOM},
+    // read off the leaf, which is what works on a compound face too (see
+    // elemLeaf).  Defaulting to CUSTOM where they cannot be found draws the
+    // stored flags -- a plausible-looking lie about one in a named scale.
+    scale() {return this.leaf.inputs?.scale?.value ?? CUSTOM},
     data()  {return elData(this.comp, this.ui)},
     flags() {return noteFlags(this.scale, this.data?.notes)},
 
@@ -60,7 +62,7 @@ export default {
     },
 
     root() {
-      const v = Math.round(elPortValue(this.comp, this.ui, 'root') || 0)
+      const v = Math.round(this.leaf.inputs?.root?.value || 0)
       return ((v % 12) + 12) % 12
     },
 
@@ -115,10 +117,10 @@ export default {
       this.$root.command('begin-block', 'set notes')
 
       // Editing the keys is what makes the set custom: the named scales answer
-      // from their own degrees and would go on ignoring these
-      if (this.scale != CUSTOM)
-        this.$root.command('set-value',
-          {id: this.compID, port: 'scale', start: this.scale, end: CUSTOM})
+      // from their own degrees and would go on ignoring these.  `scale` is a
+      // sibling of what this element drives, and on a compound face it has no
+      // name of its own at all (see elemLeaf.setSib).
+      if (this.scale != CUSTOM) this.setSib('scale', CUSTOM, this.scale)
 
       this.edit(notes)
       this.$root.command('end-block')

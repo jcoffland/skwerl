@@ -226,7 +226,6 @@ export default class Sampler {
           media: ['sample', 'recording'],
           browse: 'sample',      // the folder icon's gallery
           save:   'sample',      // ...and what the save icon writes
-          expand: true,          // click to open the enlarged view
           edit:   true,          // ...which is the editor, not just the plot
           range:   ['start', 'end'],   // ...and the region marking one out sets
           record:  'rec',        // the input whose falling edge keeps a take

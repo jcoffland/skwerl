@@ -1,18 +1,25 @@
 <script>
 import Canvas from './Canvas.js'
+import {borrowFall, returnFall} from './fallCache.js'
 
 
 // Rows of waterfall kept, whatever the view showing it is: it lives in a buffer
-// of its own so a resize -- or a second view of the same component -- re-blits
-// the history instead of starting again from black.
+// of its own, sized in bars and rows, so a resize -- or a second view of the
+// same component, or the same view reopened -- re-blits the history instead of
+// starting again from black (see fallCache.js).
 const HIST = 256
 
 
 export default {
-  name: 'SpectrumAnalyzer',
+  name:      'SpectrumAnalyzer',
+  panel:     true,
+  panelIcon: 'fa-signal',
 
 
   props: {
+    // Which component's analyzer this is, so its waterfall is found again when
+    // the view is closed and opened (see fallCache.js)
+    compID:  {type: String, default: ''},
     config:  {type: Object, required: true},
     bars:    {type: Number, default: 512},
     minFreq: {type: Number, default: 20},
@@ -24,8 +31,14 @@ export default {
   },
 
 
+  // Not reactive: the canvases are drawn imperatively.  Empty until the first
+  // message, which reads as the floor rather than as an error.
+  created() {this.fft = []},
+
+
   mounted() {
-    this.initFall()
+    this.fall = borrowFall(this.compID,
+      buf => buf.width == this.bars, () => this.newFall())
 
     // Pre-calculate log-bin mapping
     this.binMap = Array.from({length: this.bars}, (_, i) => {
@@ -40,11 +53,22 @@ export default {
     })
 
     this.$root.engine.addMsgListener(this.config._index, this.onMessage)
+
+    // ...and if that turned up nothing -- the transport has never run -- an
+    // empty spectrum is drawn anyway, so there is something to look at.  Every
+    // bin reads as the floor, which is what an idle analyzer IS (see
+    // computeIntensities, where an empty bin takes the floor).
+    //
+    // Only if nothing arrived: `addMsgListener` replays the last message it has
+    // (see AudioEngine), which already drew -- and drawing a second time would
+    // advance the waterfall by a row nothing sent.
+    if (!this.fft.length) this.draw()
   },
 
 
   unmounted() {
     this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
+    returnFall(this.compID, this.fall)
   },
 
 
@@ -139,19 +163,28 @@ export default {
 
 
     // The buffer the waterfall accumulates in, sized in bars and rows rather
-    // than in pixels of whatever is showing it
-    initFall() {
-      const buf  = this.fall = document.createElement('canvas')
+    // than in pixels of whatever is showing it -- so a resize re-blits the
+    // history instead of throwing it away, and so does a reopened view, which
+    // gets the same buffer back (see fallCache.js).
+    newFall() {
+      const buf  = document.createElement('canvas')
       buf.width  = this.bars
       buf.height = HIST
 
       const ctx     = buf.getContext('2d')
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, buf.width, buf.height)
+
+      return buf
     },
 
 
     draw() {
+      // Nothing to draw into: the view is on its way out, or has not been laid
+      // out yet.  A message arriving in that window used to throw out of the
+      // engine's queue and take every other listener's update with it.
+      if (!this.$refs.spec || !this.$refs.fall) return
+
       const intensities = this.computeIntensities()
       this.drawSpec(intensities)
       this.drawFall(intensities)

@@ -3,7 +3,9 @@ import Canvas from './Canvas.js'
 
 
 export default {
-  name: 'Goniometer',
+  name:      'Goniometer',
+  panel:     true,
+  panelIcon: 'fa-circle-o',
 
 
   props: {
@@ -91,7 +93,12 @@ export default {
 
     draw() {
       const canvas = this.surface()
-      if (!canvas || !this.audio) return
+      if (!canvas) return
+
+      // An empty FIELD before there is a signal, rather than an empty canvas:
+      // this one is alpha and fades rather than clears (see drawXYTrace), so
+      // with nothing to plot it never paints itself at all and shows through.
+      if (!this.audio) return canvas.clear()
 
       this.drawXYTrace(canvas.ctx, canvas.w, canvas.h)
     }

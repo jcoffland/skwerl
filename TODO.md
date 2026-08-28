@@ -2,7 +2,6 @@
 - Save to cloud
 
 # Audio Components
-- 2 to 1 fader
 + Chorus
 + Step Quantizer
 - SoundFont player
@@ -23,7 +22,6 @@
 - Change SHIFT sweep mode to a mode toggle.
 - Shift + mouse to select region.  Select copy, cut, paste, drag.
 - Horizontal zoom & pan.
-- Multiple lanes like Automation
 
 # Audio editor
 - In loop play mode, allow audition other audio via gallery.
@@ -37,3 +35,6 @@
 
 # WaveEditor
 - Show the "Decoding" message floating over the center of the wave view.
+
+1. Both StereoScope and Analyzer show nothing before the play button is pressed.  They should show empty views.
+2. Both panel flashing problems are still there.  The code needs to decide which to show the Inspector or Panel view before switching.  Sizing the panel view may be a two step process but it should not display to the user until it's sized right.  Remove any ugly hacks you added.  None of them have worked.  Also, don't add new ugly hacks.  This needs to be solved cleanly.

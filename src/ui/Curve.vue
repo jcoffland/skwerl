@@ -2,35 +2,38 @@
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
 import CurveEditor   from './CurveEditor.vue'
-import KnobCtrl      from './KnobCtrl.vue'
-import AutomationEditor from '../components/AutomationEditor.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
-import panelView     from './panelView.js'
+import elBox         from './elBox.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import {clamp}       from '../engine/transport.js'
 
 
-// Front-panel adapter for the `curve` face element.  Shows a compact preview of
-// the shape; clicking it opens the bottom panel on the reusable CurveEditor plus
-// the timing controls.  Editor `change` events become undoable `edit` commands;
+// The `curve` face element: the shape, and nothing about the component around
+// it.  A thumbnail in a grid cell, the reusable CurveEditor wherever there is
+// room for one -- in the bottom panel, or on a grid component made big enough
+// (see elBox.js).  Editor `change` events become undoable `edit` commands;
 // `preview` events drive live worker audio during a drag.
+//
+// The timing controls are NOT here: they belong to the component, which is
+// what a panel is a panel for, and a Map has none of them at all.  Its panel
+// puts them around this (see panels/Curve.vue).
 //
 // The element says where its shape lives (see uiElement.elValue), so the same
 // view draws a Curve's own and one lane of an Automation.  A lane declares
 // `song`: it runs on the transport rather than on a play head of its own, and
-// clicking one opens the whole stack at once, since a lane is only worth
-// anything against the others (see components/AutomationEditor.vue).
+// its whole stack is edited together (see components/AutomationEditor.vue).
 export default {
   name:       'Curve',
-  components: {CurveEditor, KnobCtrl, AutomationEditor},
-  mixins:     [liveInputs, mediaHolder, panelView],
+  panel:      true,             // worth a panel of its own (see panels/index.js)
+  panelIcon:  'fa-line-chart',
+  components: {CurveEditor},
+  mixins:     [liveInputs, mediaHolder, elBox],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
   mediaType:  'Curve',
-  inheritAttrs: false,                       // teleport root; forwarded below
 
 
   props: {
@@ -57,9 +60,6 @@ export default {
 
 
   mounted() {
-    this.ro = new ResizeObserver(() => this.draw())
-    this.ro.observe(this.$refs.preview)
-
     if (this.config?._index != undefined)
       this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
 
@@ -68,8 +68,6 @@ export default {
 
 
   unmounted() {
-    this.ro?.disconnect()
-
     if (this.config?._index != undefined)
       this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
   },
@@ -77,9 +75,6 @@ export default {
 
   computed: {
     name()            {return this.comp.name || 'Curve'},
-    autoName()        {return this.comp.name || 'Automation'},
-    viewLabel()       {return this.song ? this.autoName : this.name},
-    viewIcon()        {return this.song ? 'fa-sliders' : 'fa-line-chart'},
     data()            {return elValue(this.comp, this.ui)},
     points()          {return this.data?.points ?? []},
     // Where each sounding voice's head is, the newest last (see voiceValues).
@@ -97,18 +92,15 @@ export default {
     // curve but reads it against the signal itself, so it has no time base, no
     // rate and no play mode -- and the toolbar has to leave those out rather
     // than hand a KnobCtrl an undefined port.
-    timed()           {return !!this.comp.inputs?.timebase},
-    timebaseChoices() {return this.comp.inputs.timebase?.choices ?? []},
-    timebase() {return this.comp.inputs.timebase?.value ?? this.timebaseChoices[0]},
+    timed()           {return !!this.leaf.inputs?.timebase},
+    timebaseChoices() {return this.leaf.inputs.timebase?.choices ?? []},
+    timebase() {return this.leaf.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
     // No bipolar switch on the component means there is nothing to be bipolar
     // about: an Automation lane is 0..1 and is drawn from the bottom
     bipolarOn() {
-      return !!this.comp.inputs?.bipolar && 0.5 < this.live('bipolar', 1)
+      return !!this.leaf.inputs?.bipolar && 0.5 < this.live('bipolar', 1)
     },
-    playChoices()     {return this.comp.inputs.play?.choices ?? []},
-    play()            {return this.comp.inputs.play?.value ?? this.playChoices[0]},
-
     // Persisted editor prefs (config.data)
     // An Automation lane: on the song's own axis, and edited with its siblings
     song()            {return !!this.ui.song},
@@ -130,26 +122,6 @@ export default {
 
 
   methods: {
-    // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    grabbed(e) {return !e.ctrlKey && !e.metaKey},
-    onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
-    onClick(e) {if (this.grabbed(e)) this.open()},
-
-
-    // A palette preview has no component behind it, so there is nothing to edit
-    open() {if (this.compID) this.openView()},
-
-
-    setValue(port, end) {
-      const start = this.comp.inputs[port]?.value
-      if (start === end) return
-      this.$root.command('set-value', {id: this.compID, port, start, end})
-    },
-
-
-    toggle(port) {this.setValue(port, this.comp.inputs[port]?.value ? 0 : 1)},
-
-
     // Persist an editor pref into config.data (undoable, survives reload)
     setData(key, value) {
       const prev = this.data?.[key]
@@ -283,45 +255,25 @@ export default {
 
 
 <template lang="pug">
-.curve(v-bind="$attrs")
-  canvas.curve-preview(ref="preview", @pointerdown="onDown", @click="onClick",
-    title="Click to edit")
+.curve.el-stack
+  //- With room, the editor itself -- the same one the panel and the Automation
+  //- stack use.  The library pair goes at the far end of its bar: the shape is
+  //- what this element owns, so loading and saving one belongs here, and the
+  //- timing controls do not (see panels/Curve.vue).
+  CurveEditor(v-if="roomy", :points="points", :bipolar="bipolarOn",
+    :name="name", :scaleLabel="scaleLabel", :playheads="playheads",
+    :logTime="logTime", @update:logTime="v => setData('logTime', v)",
+    :snap="snap", @update:snap="v => setData('snap', v)",
+    :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
+    @preview="onPreview", @change="onChange")
+    template(#tools, v-if="compID")
+      i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")
+      i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+
+  canvas.curve-preview(v-else, ref="preview", title="Click to edit")
+
   MediaGallery(v-if="browsing && !song", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
-
-//- The editor opens in the bottom panel (see panelView.js).  An Automation lane
-//- opens the whole stack instead: a lane is only worth anything against the
-//- others (see components/AutomationEditor.vue).
-teleport(v-if="expanded", :to="viewSlot")
-  AutomationEditor(v-if="song", :compID="compID", :comp="comp",
-    :lane="ui.index ?? 0")
-  .curve-view(v-else)
-    .curve-bar
-      select.curve-sel(v-if="timed", :value="timebase",
-        @change="setValue('timebase', $event.target.value)")
-        option(v-for="m in timebaseChoices", :value="m") {{m}}
-      .curve-knob(v-if="timed")
-        KnobCtrl(:compID="compID", port="rate", :config="comp.inputs.rate",
-          :ui="{label: 'Rate', format: 'float'}")
-      .curve-knob(v-if="comp.inputs.mix")
-        KnobCtrl(:compID="compID", port="mix", :config="comp.inputs.mix",
-          :ui="{label: 'Mix'}")
-      button(:class="{on: bipolarOn}", @click="toggle('bipolar')",
-        title="Bipolar / unipolar") +/-
-      select.curve-sel(v-if="timed", :value="play",
-        title="What a gate edge starts",
-        @change="setValue('play', $event.target.value)")
-        option(v-for="m in playChoices", :value="m") {{m}}
-      .curve-tools
-        i.fa.fa-folder-open(@click="browsing = true",
-          title="Browse the library")
-        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
-    CurveEditor(:points="points", :bipolar="bipolarOn", :name="name",
-      :scaleLabel="scaleLabel", :playheads="playheads",
-      :logTime="logTime", @update:logTime="v => setData('logTime', v)",
-      :snap="snap", @update:snap="v => setData('snap', v)",
-      :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
-      @preview="onPreview", @change="onChange")
 </template>
 
 
@@ -330,78 +282,23 @@ teleport(v-if="expanded", :to="viewSlot")
   display flex
   flex 1
   min-height 0
+  min-width 0
   width 100%
   height 100%
+  position relative
   background #000
-
-  .curve-preview
-    flex 1
-    min-height 0
-    width 100%
-    height 100%
-    display block
-    cursor pointer
-
-// The editor, as a tab of the bottom panel
-.curve-view
-  flex 1
-  display flex
-  flex-direction column
-  min-height 0
-  min-width 0
 
   > .curve-editor
     flex 1
     min-height 0
+    min-width 0
 
-  .curve-bar
-    display flex
-    align-items center
-    gap 10px
-    padding 6px 10px
-    background #111
-    border-bottom 1px solid #333
+  .curve-preview
+    flex 1
+    min-height 0
+    height 100%
+    width 100%
+    display block
+    cursor pointer
 
-    .curve-sel
-      background #2e2e2e
-      color #ccc
-      border 1px solid #444
-      border-radius 3px
-      padding 3px 6px
-      font-size 12px
-
-    .curve-knob
-      width 44px
-      height 44px
-
-    button
-      background #2e2e2e
-      color #ccc
-      border 1px solid #444
-      border-radius 3px
-      padding 3px 10px
-      font-size 12px
-      cursor pointer
-
-      &:hover
-        background #3a3a3a
-
-      &.on
-        background #00ccff
-        color #000
-        border-color #00ccff
-
-    // The library pair, at the far end: it acts on the whole shape, where the
-    // rest of the bar is what is being edited
-    .curve-tools
-      display flex
-      gap 12px
-      margin-left auto
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
 </style>

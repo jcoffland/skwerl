@@ -21,7 +21,9 @@ const MIN_DIV  = 6
 
 
 export default {
-  name: 'ScopePlot',
+  name:      'ScopePlot',
+  panel:     true,
+  panelIcon: 'fa-area-chart',
 
 
   props: {
@@ -126,6 +128,11 @@ export default {
 
 
     draw() {
+      // Nothing to draw into: the view is on its way out, or has not been
+      // laid out yet.  A message arriving in that window used to throw out of
+      // the engine's queue and take every other listener's update with it.
+      if (!this.$refs.canvas) return
+
       const canvas = new Canvas(this.$refs.canvas)
       const ctx    = canvas.ctx
       const d      = this.data

@@ -31,11 +31,6 @@ export default class StereoScope {
       width:  2,
       height: 2,
       resize: {minX: 1, maxX: 20, minY: 1, maxY: 20},
-      // Its face opens in the bottom panel, laid out as the component resized
-      // to it: the plot takes the room, the correlation bar under it stays the
-      // quarter cell it is here (see PanelFace.vue)
-      expand: true,
-
       inputs:  {audio: {type: 'audio', bypass: 'audio'}},
       state:   {corr:  {}, audio: {}},
 

@@ -126,7 +126,6 @@ export default class AutoTune {
         Set \`min\` and \`max\` around the part first: everything else is
         downstream of the detector being right.
       `,
-      expand: true,        // the trace opens in the bottom panel (PanelFace)
 
       inputs: {
         audio: {
@@ -461,33 +460,28 @@ export default class AutoTune {
       },
 
       // The trace stretches between the top and the bottom stack, so a resize
-      // -- or the panel -- gives it the slack; everything else keeps its size
-      // on the bottom edge.  The controls are anchored left, all of them, so
-      // that stack stays one block at any width instead of the row spreading
-      // to both edges of a wide panel.
+      // gives it the slack; everything else keeps its size on the bottom edge.
+      // The controls are anchored left, all of them, so that stack stays one
+      // block at any width instead of the row spreading to both edges.
       //
       // The keys are square, at one size wherever they are shown -- a keyboard
       // given a whole row to stretch across is not.  The size is a trade the
       // face makes against the trace: two key rows, so a taller key costs the
       // trace twice what it gains.
       //
-      // Three knob rows on the grid, in the order a part is set up: what the
-      // correction sounds like at the bottom, where it aims above that, then
-      // the grid it aims at.  In the panel the same stack is two rows
-      // (`panel`, see PanelFace), which is what the width is for -- and every
-      // cell the controls give back is trace, which is why the trace is here.
-      // On the grid it is a thumbnail.  Two rows and not one: a row of all
-      // thirteen would run past the right edge of a narrow panel.
+      // Three knob rows, in the order a part is set up: what the correction
+      // sounds like at the bottom, where it aims above that, then the grid it
+      // aims at.  This is the FACE, and the face alone -- what a panel does
+      // with the same elements is the panel's own layout, in its own CSS (see
+      // ui/panels/AutoTune.vue).
       ui: [
-        // Both shade the scale's degrees, so both need the two ports that
-        // decide them -- which is not what either DRIVES, and on a compound
-        // face is out of reach unless it is asked for (see elPortValue)
-        {state: 'trace', ui: 'pitchtrace', l: 0, r: 0, t: 0, b: 2.92,
-          panel: {l: 0, r: 0, t: 0, b: 1.20}, label: 'Pitch trace',
-          reads: ['scale', 'root']},
+        // Both shade the scale's degrees, which `scale` and `root` decide --
+        // neither of which either element DRIVES.  They read them off the
+        // component, which works on a compound face too (see elemLeaf).
+        {state: 'trace', ui: 'pitchtrace', l: 0, r: 0, t: 0, b: 2.92, label: 'Pitch trace'},
         {ui: 'notemask', bypass: true, l: 0, b: 2.18, w: 3, h: 0.68,
-          fontSize: '7pt', panel: {l: 6.06, b: 0.03, w: 2.19, h: 0.68},
-          label: 'Degrees', reads: ['scale', 'root'],
+          fontSize: '7pt',
+          label: 'Degrees',
           help: `
             Which degrees a note may land on, laid out like a keyboard.  Held
             against \`root\` rather than as pitch classes, so the lit keys
@@ -508,30 +502,22 @@ export default class AutoTune {
             one undo covers both halves of that.
           `},
         {input: 'scale',  ui: 'select', l: 0.02, b: 1.81, w: 1.25, h: 0.3,
-          labels: SCALE_LABELS, panel: {l: 1.90, b: 0.73, w: 1.25, h: 0.3}},
+          labels: SCALE_LABELS},
         {input: 'root',   ui: 'select', l: 1.4,  b: 1.81, w: 0.5, h: 0.3,
-          choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS,
-          panel: {l: 3.20, b: 0.73, w: 0.5, h: 0.3}},
-        {input: 'mode',   ui: 'select', l: 2.06, b: 1.81, w: 0.9, h: 0.3,
-          panel: {l: 3.73, b: 0.73, w: 0.9, h: 0.3}},
+          choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
+        {input: 'mode',   ui: 'select', l: 2.06, b: 1.81, w: 0.9, h: 0.3},
 
         {input: 'transpose', ui: 'knob', l: 0.03, b: 1.19, w: 0.58, h: 0.55,
-          label: 'Trans', panel: {l: 0.03, b: 0.61, w: 0.58, h: 0.55}},
-        {input: 'ref',    ui: 'knob', l: 0.62, b: 1.19, w: 0.58, h: 0.55,
-          panel: {l: 0.62, b: 0.61, w: 0.58, h: 0.55}},
-        {input: 'track',  ui: 'knob', l: 1.21, b: 1.19, w: 0.58, h: 0.55,
-          panel: {l: 1.21, b: 0.61, w: 0.58, h: 0.55}},
+          label: 'Trans'},
+        {input: 'ref',    ui: 'knob', l: 0.62, b: 1.19, w: 0.58, h: 0.55},
+        {input: 'track',  ui: 'knob', l: 1.21, b: 1.19, w: 0.58, h: 0.55},
 
-        {input: 'lock',   ui: 'knob', l: 0.03, b: 0.61, w: 0.58, h: 0.55,
-          panel: {l: 3.02, b: 0.03, w: 0.58, h: 0.55}},
-        {input: 'hold',   ui: 'knob', l: 0.62, b: 0.61, w: 0.58, h: 0.55,
-          panel: {l: 3.61, b: 0.03, w: 0.58, h: 0.55}},
-        {input: 'flex',   ui: 'knob', l: 1.21, b: 0.61, w: 0.58, h: 0.55,
-          panel: {l: 4.20, b: 0.03, w: 0.58, h: 0.55}},
-        {input: 'center', ui: 'knob', l: 1.80, b: 0.61, w: 0.58, h: 0.55,
-          panel: {l: 4.79, b: 0.03, w: 0.58, h: 0.55}},
+        {input: 'lock',   ui: 'knob', l: 0.03, b: 0.61, w: 0.58, h: 0.55},
+        {input: 'hold',   ui: 'knob', l: 0.62, b: 0.61, w: 0.58, h: 0.55},
+        {input: 'flex',   ui: 'knob', l: 1.21, b: 0.61, w: 0.58, h: 0.55},
+        {input: 'center', ui: 'knob', l: 1.80, b: 0.61, w: 0.58, h: 0.55},
         {input: 'vibrato', ui: 'knob', l: 2.39, b: 0.61, w: 0.58, h: 0.55,
-          label: 'Vib', panel: {l: 5.38, b: 0.03, w: 0.58, h: 0.55}},
+          label: 'Vib'},
 
         {input: 'min',    ui: 'knob', l: 0.03, b: 0.03, w: 0.58, h: 0.55},
         {input: 'max',    ui: 'knob', l: 0.62, b: 0.03, w: 0.58, h: 0.55},

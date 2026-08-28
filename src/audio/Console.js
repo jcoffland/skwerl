@@ -50,9 +50,6 @@ export default class Console extends MixPan(STRIPS) {
       height:  5,
       grow:    {count: 'strips', port: 'audio', max: STRIPS, x: 1, base: 1,
         noun: 'channel'},
-      // Its face opens in the bottom panel: a strip stays a strip wide however
-      // wide that is, and the height goes to the faders (see PanelFace.vue)
-      expand:  {fit: 1},
       data:    {strips: 1, labels: []},
       inputs:  {gain: {...GAIN}},
       outputs: {audio: {type: 'audio'}},
@@ -68,11 +65,11 @@ export default class Console extends MixPan(STRIPS) {
         r: 0.02, t: 0, b: 0, w: 0.96,
 
       }, {
-        ui: 'meter', state: 'level', stretch: true,
+        ui: 'meter', state: 'level',
         r: 0.15, t: TOP, w: 0.7, h: FADER,
 
       }, {
-        ui: 'fader', input: 'gain', marker: 0, stretch: true,
+        ui: 'fader', input: 'gain', marker: 0,
         r: 0.15, t: TOP, w: 0.7, h: FADER,
 
       }, {
@@ -108,14 +105,12 @@ export default class Console extends MixPan(STRIPS) {
         units: 'px', l: -10, t: i * 12 + 5,
 
       }, {
-        // `stretch`: the fader band is what a taller panel goes to, the rows
-        // under it keeping their size (see PanelFace.vue)
-        ui: 'meter', state: `level${i}`, stretch: true,
+        ui: 'meter', state: `level${i}`,
         l: i + 0.15, t: TOP, w: 0.7, h: FADER,
 
       }, {
         // Over its meter, so the fader reads against what it is riding
-        ui: 'fader', input: `gain${i}`, marker: 0, stretch: true,
+        ui: 'fader', input: `gain${i}`, marker: 0,
         l: i + 0.15, t: TOP, w: 0.7, h: FADER,
 
       }, {

@@ -714,16 +714,26 @@ export default {
 <template lang="pug">
 .curve-editor(ref="root", tabindex="0", @keydown="onKey")
   .ce-bar(v-if="!bare", ref="bar")
+    //- Icons, not words: the bar sits over the shape and every other tool bar
+    //- in the app is icons, so words here read as three more things to parse
     button(:class="{on: logTime}",
       @click="$emit('update:logTime', !logTime)",
-      title="Logarithmic time display") log
+      title="Logarithmic time display")
+      .fa.fa-line-chart
     button(:class="{on: snap}", @click="$emit('update:snap', !snap)",
-      title="Snap to grid") snap
+      title="Snap to grid")
+      .fa.fa-plus-square-o
     select.ce-sel(:value="gridDiv",
       @change="$emit('update:gridDiv', +$event.target.value)", title="Grid size")
       option(v-for="d in [4, 8, 16, 32, 64, 128]", :value="d") 1/{{d}}
     span.ce-sep
-    button(@click="reset", title="Reset to default curve") Reset
+    button(@click="reset", title="Reset to default curve")
+      .fa.fa-undo
+    //- Whatever the host wants at the far end.  It acts on the whole shape --
+    //- loading one, saving one -- where the rest of the bar is what is being
+    //- edited, so it sits apart from it rather than over it.
+    .ce-tools
+      slot(name="tools")
   canvas(ref="canvas",
     @pointerdown="onDown",
     @pointermove="onMove",
@@ -749,6 +759,21 @@ export default {
     display flex
     align-items center
     gap 4px
+
+    // The host's own, at the far end: it acts on the whole shape where the rest
+    // of the bar acts on what is being edited
+    .ce-tools
+      display flex
+      gap 12px
+      margin-left auto
+      padding-right 4px
+
+      i
+        color #9cf
+        cursor pointer
+
+        &:hover
+          color #fff
     padding 4px
     background #111
     border-bottom 1px solid #333

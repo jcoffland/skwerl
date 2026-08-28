@@ -62,7 +62,5 @@ export default class MoveGridAction extends GridAction {
 
     if (failed) this.restore()
     else if (moved) grid.command('mov-comps', this.comps)
-    // Nothing moved, so the press was a click on whatever was under it
-    else grid.componentClicked()
   }
 }

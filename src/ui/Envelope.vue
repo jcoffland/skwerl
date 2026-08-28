@@ -20,7 +20,9 @@ const MARGIN = 5
 // The stage/level payload (`[stage, level]` per voice) says where the dots go;
 // which envelope each dot runs along comes from the ports (see liveInputs).
 export default {
-  name:       'Envelope',
+  name:      'Envelope',
+  panel:     true,
+  panelIcon: 'fa-bar-chart',
   mixins:     [voiceDraw],
   liveInputs: ['attack', 'decay', 'sustain', 'release'],
 
@@ -168,6 +170,11 @@ export default {
 
 
     draw() {
+      // Nothing to draw into: the view is on its way out, or has not been
+      // laid out yet.  A message arriving in that window used to throw out of
+      // the engine's queue and take every other listener's update with it.
+      if (!this.$refs.canvas) return
+
       const canvas = new Canvas(this.$refs.canvas)
       const ctx    = canvas.ctx
       const w      = canvas.w - 2 * MARGIN

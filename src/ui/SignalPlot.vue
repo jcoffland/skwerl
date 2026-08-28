@@ -14,7 +14,9 @@ const HEAD = 3
 // newest bright on top and the rest faint behind it, the way the Scope and the
 // filter response do (see VoicePlot).
 export default {
-  name: 'SignalPlot',
+  name:      'SignalPlot',
+  panel:     true,
+  panelIcon: 'fa-line-chart',
 
 
   props: {
@@ -84,6 +86,11 @@ export default {
 
 
     draw() {
+      // Nothing to draw into: the view is on its way out, or has not been
+      // laid out yet.  A message arriving in that window used to throw out of
+      // the engine's queue and take every other listener's update with it.
+      if (!this.$refs.canvas) return
+
       const canvas = new Canvas(this.$refs.canvas)
       const ctx    = canvas.ctx
       const d      = this.signal

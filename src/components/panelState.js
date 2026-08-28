@@ -11,11 +11,6 @@ import {reactive} from 'vue'
 // snapping to a default.
 export const DEFAULT = 0.34      // the divider at 66% from the top
 
-// The key a component's own face claims the panel under.  The grid is what
-// claims it -- a click on a component lands there -- and the face is what draws
-// under it, so both name it from here (see PanelFace.vue).
-export const faceKey = id => `face:${id}`
-
 const num = (key, dflt) => {
   const v = parseFloat(localStorage.getItem(key))
   return isFinite(v) ? v : dflt
@@ -32,11 +27,15 @@ export default reactive({
   // where a double-click lands but the transport is the panel's.
   media: {sel: null, play: 0},
 
-  // The component view holding the panel: {key, label, icon}.  One at a time --
-  // a second component clicked takes it over -- and the view itself teleports
-  // into `slot`, so opening one never rebuilds its canvas.
+  // What is open in the panel's own tab: {key, label, icon, id, comp, ui}.  One
+  // at a time -- a second component clicked takes it over.  `id` and `comp` are
+  // what it is a panel FOR, and `ui` the element that brought it where the
+  // class has no panel of its own (see ui/panels/index.js).
+  //
+  // Which .vue that comes to is resolved where it is drawn, not here: this is a
+  // store, and everything that touches the panel imports it.
   view: null,
-  slot: null,
+
 
 
   setTab(tab) {
@@ -54,19 +53,29 @@ export default reactive({
   playMedia() {this.media.play++},
 
 
-  // A component's own view of itself, claimed by clicking its face
-  claim(key, label, icon) {
-    this.view = {key, label, icon}
+  // A component's own view of itself, claimed by clicking it
+  claim(view) {
+    this.view = view
     this.setTab('view')
   },
 
 
   // Only its own claim: a view that has already been taken over must not close
-  // the one that took it (unmount order is not the order they were claimed in)
+  // the one that took it
   release(key) {
     if (this.view?.key != key) return
     this.view = null
     if (this.tab == 'view') this.setTab('inspector')
+  },
+
+
+  // Whatever a component took with it.  A panel outlives the face that opened
+  // it -- that is the point of it -- so nothing unmounts to let go of the claim
+  // when the component is deleted, or a project is loaded over it.
+  releaseID(id) {
+    const at = this.view?.id
+    if (at != undefined && (id == undefined || at == id ||
+      at.startsWith(id + '/'))) this.release(this.view.key)
   },
 
 

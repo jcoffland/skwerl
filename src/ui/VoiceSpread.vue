@@ -18,7 +18,9 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // own, and entries past the current voice count are kept so losing voices and
 // getting them back restores what was there.
 export default {
-  name: 'VoiceSpread',
+  name:       'VoiceSpread',
+  panel:      true,
+  panelIcon:  'fa-sliders',
   components: {BarGrid},
   mixins:     [mediaHolder],
   mediaKind:  'seq',
@@ -222,8 +224,7 @@ teleport(to="body")
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
-  :range="range", :render="renderScene", icon="sliders",
-  :label="comp.name || 'Voice Spread'",
+  :range="range", :render="renderScene",
   @preview="onPreview", @commit="onCommit", @cancel="onCancel")
   template(#tools)
     i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")

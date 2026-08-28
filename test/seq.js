@@ -7,11 +7,13 @@
 // Run test/build.sh first.
 import {join} from 'path'
 import {installGlobals, makeCtx, summarize, Engine, WORK} from './harness.js'
-// Straight from src, as the grid-side tests do (see room.js): this is the UI's
-// half of the element, and nothing about it is in the A/B
-import {elPath, elValue} from '../src/components/uiElement.js'
 
 await installGlobals()
+
+// The UI's half of the element -- from the mirror, since it reaches into the
+// engine, which only imports outside a browser through build.sh's stand-ins
+const {elPath, elValue} =
+  await import(join(WORK, 'components/uiElement.js'))
 
 const {default: BeatSeq} = await import(join(WORK, 'audio/BeatSeq.js'))
 const {upgradeSeqData, fixBeatSeqs, bankOf, seqOf} =

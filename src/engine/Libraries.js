@@ -236,6 +236,27 @@ const pushData = (graph, ref, data) => {
 }
 
 
+// A sibling write goes inward to the LEAF the element stands for, not to the
+// endpoint the element names: it sets a port of that component the element does
+// not itself drive (see ComponentGraph.setValue).  So this walks the same way
+// the hoist resolved it -- through a nested compound's own element, and into a
+// linked one's face for its expansion to carry deeper.
+const pushWrites = (graph, ref, writes) => {
+  const inner = graph?.components?.[ref.id]
+  if (!inner || !writes) return
+
+  if (inner.type == 'compound') {
+    const next = elRef((inner.ui || []).find(u => u.state == ref.port))
+    if (inner.data?.graph && next)
+      return pushWrites(inner.data.graph, next, writes)
+    return void (((inner.state ??= {})[ref.port] ??= {}).writes = writes)
+  }
+
+  for (const [port, v] of Object.entries(writes))
+    Object.assign((inner.inputs ??= {})[port] ??= {}, v)
+}
+
+
 // Put that state back on the freshly expanded internals
 function applyInner(graph, state) {
   for (const [key, {inputs, data}] of Object.entries(state || {})) {
@@ -290,9 +311,10 @@ export function expandRefs(config) {
       if (config[key] != undefined) full[key] = config[key]
 
     for (const ui of full.ui || [])
-      if (ui.state && ui.ref)
+      if (ui.state && ui.ref) {
         pushData(full.data?.graph, elRef(ui), state[ui.state]?.data)
-      else for (const ref of elRefs(ui))     // an input may feed several
+        pushWrites(full.data?.graph, elRef(ui), state[ui.state]?.writes)
+      } else for (const ref of elRefs(ui))   // an input may feed several
         pushDown(full.data?.graph, ref, face[ui.input])
 
     // Projects written before element data lived on the face
@@ -330,11 +352,17 @@ export function refConfig(config) {
   if (Object.keys(inputs).length) out.inputs = inputs
 
   // Element data (a wavetable choice, a curve's points) belongs to the element
-  // it was set on, exactly like a port's value belongs to its port
+  // it was set on, exactly like a port's value belongs to its port.  So does a
+  // sibling write made through it -- a scope's window, set on a face whose
+  // leaves the project does not store at all (see ComponentGraph.setValue).
   const state = {}
   for (const [name, cfg] of Object.entries(config.state || {})) {
+    const out  = {}
     const data = ownData(cfg?.data)
-    if (data) state[name] = {data}
+
+    if (data)        out.data   = data
+    if (cfg?.writes) out.writes = cfg.writes
+    if (Object.keys(out).length) state[name] = out
   }
 
   if (Object.keys(state).length) out.state = state

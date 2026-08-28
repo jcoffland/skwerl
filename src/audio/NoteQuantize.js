@@ -61,9 +61,9 @@ export default class NoteQuantize {
       // Scale and root share the line below the keys, the knobs take the rest
       ui: [
         // The keys light the degrees `scale` and `root` decide, which is not
-        // what they drive: on a compound face those are only in reach if the
-        // element asks for them (see elPortValue)
-        {ui: 'notemask', l: 0, t: 0, r: 0, b: 0.5, reads: ['scale', 'root']},
+        // what they drive: they read them off the component, so a compound's
+        // face lights the same keys (see elemLeaf)
+        {ui: 'notemask', l: 0, t: 0, r: 0, b: 0.5},
         {input: 'scale',  ui: 'select', l: 0.02, b: 0.05, w: 1.25, h: 0.3,
           labels: SCALE_LABELS},
         {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3,

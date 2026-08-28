@@ -1,0 +1,85 @@
+import Port             from './Port.vue'
+import Icon             from './Icon.vue'
+import Label            from './Label.vue'
+import TextCtrl         from './TextCtrl.vue'
+import Panel            from './Panel.vue'
+import KnobCtrl         from './KnobCtrl.vue'
+import FaderCtrl        from './FaderCtrl.vue'
+import ButtonCtrl       from './ButtonCtrl.vue'
+import NumberCtrl       from './NumberCtrl.vue'
+import Meter            from './Meter.vue'
+import BarMeter         from './BarMeter.vue'
+import SelectCtrl       from './SelectCtrl.vue'
+import SignalPlot       from './SignalPlot.vue'
+import ScopePlot        from './ScopePlot.vue'
+import SpectrumAnalyzer from './SpectrumAnalyzer.vue'
+import WaveformPlot     from './WaveformPlot.vue'
+import ScopeView        from './ScopeView.vue'
+import CompressorView   from './CompressorView.vue'
+import Goniometer       from './Goniometer.vue'
+import Envelope         from './Envelope.vue'
+import ValueDisplay     from './ValueDisplay.vue'
+import PianoRoll        from './PianoRoll.vue'
+import PitchTrace       from './PitchTrace.vue'
+import NoteMask         from './NoteMask.vue'
+import ChordGrid        from './ChordGrid.vue'
+import BeatSeq          from './BeatSeq.vue'
+import VoiceSpread      from './VoiceSpread.vue'
+import PortLED          from './PortLED.vue'
+import Curve            from './Curve.vue'
+import Harmonics        from './Harmonics.vue'
+import FilterView       from './FilterView.vue'
+import Wavetable3D      from './Wavetable3D.vue'
+import Comment          from './Comment.vue'
+import Missing          from './Missing.vue'
+
+
+// Every kind of face element there is, by the name a class calls it: what `ui`
+// on a face entry names.  One list, because a face element is drawn in more
+// than one place -- on the grid (UIView), and in the bottom panel, where a
+// component's panel puts the same element at a size a grid cell cannot give it
+// (see PanelView.vue).
+//
+// Components rather than names, so a place that draws one needs no registration
+// of its own -- `:is` takes what is here.
+export default {
+  port:       Port,
+  led:        PortLED,
+  sigplot:    SignalPlot,
+  scope:      ScopePlot,
+  scopeview:  ScopeView,
+  fft:        SpectrumAnalyzer,
+  waveform:   WaveformPlot,
+  compressor: CompressorView,
+  goniometer: Goniometer,
+  knob:       KnobCtrl,
+  fader:      FaderCtrl,
+  number:     NumberCtrl,
+  button:     ButtonCtrl,
+  select:     SelectCtrl,
+  meter:      Meter,
+  barMeter:   BarMeter,
+  icon:       Icon,
+  label:      Label,
+  text:       TextCtrl,
+  panel:      Panel,
+  envelope:   Envelope,
+  value:      ValueDisplay,
+  pianoroll:  PianoRoll,
+  pitchtrace: PitchTrace,
+  notemask:   NoteMask,
+  chordgrid:  ChordGrid,
+  beatseq:    BeatSeq,
+  spread:     VoiceSpread,
+  curve:      Curve,
+  harmonics:  Harmonics,
+  filterview: FilterView,
+  wavetable:  Wavetable3D,
+  comment:    Comment,
+}
+
+
+// What is drawn in place of a kind nothing here answers to: a project saved by
+// a newer build, or a class renamed under one.  Named rather than left blank,
+// so the face says what is missing instead of showing a hole.
+export {Missing}

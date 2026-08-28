@@ -47,3 +47,58 @@ input, textarea
 
     &:hover
       background-color #888
+
+
+// The box a face element is drawn in, wherever it is drawn: a cell of the grid
+// (see components/UIView.vue), the Inspector's face, or the bottom panel (see
+// ui/PanelView.vue).
+//
+// It has to be shared, because the element views LEAN on it.  Half of them carry
+// no stylesheet at all -- a spectrum is two canvases and stacks only because
+// this says the box is a column; a scope's canvas fills its box only because
+// this says so.  A canvas takes its bitmap from clientWidth and clientHeight
+// (see ui/Canvas.js) and its intrinsic size is 300x150, so an unstated canvas is
+// not small: it is wrong, and at the wrong aspect.
+//
+// Verbatim what `.ui-view > *` was, at the same specificity, so the grid's faces
+// cascade exactly as they did -- these views were written against these rules
+// and several of them tie with them on purpose.  Do not weaken it to `:where`
+// and do not "improve" a declaration here: a view that wants something else
+// says so, and `.el-stack` below is how.
+.el-box > *
+  display flex
+  flex 1 1 auto
+  min-height 0
+  min-width 0
+  width 100%
+  height 100%
+  box-sizing border-box
+  // Centred, which is what a CONTROL wants: a knob in the middle of its cell.
+  // A view that lays out its own children wants the opposite -- see `.el-stack`.
+  align-items center
+  justify-content center
+
+
+.el-box > * > canvas
+  flex 1
+  min-height 0
+  width 100%
+  height 100%
+  display block
+
+
+// A view that lays out its own children -- a toolbar over a canvas, a stack of
+// rows -- says so with `el-stack` on its root.
+//
+// Stated HERE, after the centring, rather than in the view's own stylesheet:
+// `.curve` and `.el-box > *` have the same specificity, and the view loses that
+// tie on injection order.  That is how this went unnoticed.
+//
+// It matters because a child left at its CONTENT size hands a canvas a box
+// derived from the canvas -- and an editor that measures itself with a
+// ResizeObserver then grows without bound, a pixel per frame.  Which is what a
+// Curve did once its editor moved inside `.curve`: the box came from the canvas,
+// and the canvas came from the box.
+.el-box > .el-stack
+  flex-direction column
+  align-items stretch

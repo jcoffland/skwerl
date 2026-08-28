@@ -1,4 +1,5 @@
 <script>
+import elBox   from './elBox.js'
 import BarGrid from './BarGrid.vue'
 import Select  from '../components/Select.vue'
 import {elData} from '../components/uiElement.js'
@@ -18,8 +19,11 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // sits on the face as well as in the editor's toolbar, since collapsed the grid
 // is a preview and the lane is the only thing saying what it is a preview of.
 export default {
-  name: 'ChordGrid',
+  name:       'ChordGrid',
+  panel:      true,
+  panelIcon:  'fa-sliders',
   components: {BarGrid, Select},
+  mixins:     [elBox],
 
 
   props: {
@@ -212,8 +216,7 @@ export default {
 <template lang="pug">
 .chord-grid
   BarGrid(ref="grid", :cols="cols", :vals="vals", :fill="spec.fill",
-    :range="range", :render="renderScene", icon="sliders",
-    :label="comp.name || 'Chord Maker'",
+    :range="range", :render="renderScene",
     @preview="onPreview", @commit="onCommit", @cancel="onCancel")
     //- Native, not the styled Select: the toolbar styles native controls, which
     //- is what every other BarGrid toolbar is built from
@@ -222,8 +225,10 @@ export default {
         @change="setLane($event.target.value)")
         option(v-for="l in lanes", :value="l") {{labels[l]}}
 
-  Select.cg-lane(:modelValue="lane", :choices="lanes", :labels="labels",
-    @change="setLane")
+  //- Its own picker only while the grid has no toolbar to hold one: with room
+  //- the BarGrid shows the same select on its bar (see the #toolbar slot above)
+  Select.cg-lane(v-if="!roomy", :modelValue="lane", :choices="lanes",
+    :labels="labels", @change="setLane")
 </template>
 
 

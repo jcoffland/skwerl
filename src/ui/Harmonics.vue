@@ -1,23 +1,25 @@
 <script>
 import {cycle, binsOf, MAX_HARM} from '../algo/Harmonics.js'
 import HarmonicsEditor from './HarmonicsEditor.vue'
-import panelView       from './panelView.js'
+import elBox           from './elBox.js'
 import {elValue}       from '../components/uiElement.js'
 
 
-// Front-panel adapter for the `harmonics` face element.  Shows the cycle the
-// bins add up to with the amplitude row under it; clicking opens the full
-// editor.  Editor `change` events become undoable `edit` commands and `preview`
-// events drive live worker audio during a drag -- the same split Curve uses.
+// The `harmonics` face element: the cycle the bins add up to with the amplitude
+// row under it in a grid cell, the full editor wherever there is room for one
+// (see elBox.js).  Editor `change` events become undoable `edit` commands and
+// `preview` events drive live worker audio during a drag -- the same split
+// Curve uses.
 //
 // The element says where its bins live (see uiElement.elValue), so this draws a
 // Harmonics component's own bag and a compound face's published one without
 // knowing which it has.
 export default {
   name:       'Harmonics',
+  panel:      true,
+  panelIcon:  'fa-bar-chart',
   components: {HarmonicsEditor},
-  mixins:     [panelView],
-  inheritAttrs: false,                       // teleport root; forwarded below
+  mixins:     [elBox],
 
 
   props: {
@@ -30,24 +32,15 @@ export default {
 
 
   watch: {
-    data: {handler() {this.draw()}, deep: true},
+    data:  {handler() {this.draw()}, deep: true},
   },
 
 
-  mounted() {
-    this.ro = new ResizeObserver(() => this.draw())
-    this.ro.observe(this.$refs.preview)
-    this.draw()
-  },
-
-
-  unmounted() {this.ro?.disconnect()},
+  mounted() {this.draw()},
 
 
   computed: {
     name()   {return this.comp.name || 'Harmonics'},
-    viewLabel() {return this.name},
-    viewIcon()  {return 'fa-bar-chart'},
     data()   {return elValue(this.comp, this.ui)},
     amps()   {return this.data?.amps ?? [1]},
     phases() {return this.data?.phases ?? []},
@@ -55,16 +48,6 @@ export default {
 
 
   methods: {
-    // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    grabbed(e) {return !e.ctrlKey && !e.metaKey},
-    onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
-    onClick(e) {if (this.grabbed(e)) this.open()},
-
-
-    // A palette preview has no component behind it, so there is nothing to edit
-    open() {if (this.compID) this.openView()},
-
-
     dataPath() {return ['data']},
 
 
@@ -147,14 +130,12 @@ export default {
 
 
 <template lang="pug">
-.harmonics(v-bind="$attrs")
-  canvas.harmonics-preview(ref="preview", @pointerdown="onDown",
-    @click="onClick", title="Click to edit the harmonics")
-
-//- The editor opens in the bottom panel (see panelView.js)
-teleport(v-if="expanded", :to="viewSlot")
-  HarmonicsEditor.harmonics-view(:amps="amps", :phases="phases",
+.harmonics.el-stack
+  HarmonicsEditor.harmonics-view(v-if="roomy", :amps="amps", :phases="phases",
     @preview="onPreview", @change="onChange")
+
+  canvas.harmonics-preview(v-else, ref="preview",
+    title="Click to edit the harmonics")
 </template>
 
 
@@ -163,15 +144,21 @@ teleport(v-if="expanded", :to="viewSlot")
   display flex
   flex 1
   min-height 0
+  min-width 0
   width 100%
   height 100%
   background #000
 
+  > .harmonics-view
+    flex 1
+    min-height 0
+    min-width 0
+
   .harmonics-preview
     flex 1
     min-height 0
-    width 100%
     height 100%
+    width 100%
     display block
     cursor pointer
 

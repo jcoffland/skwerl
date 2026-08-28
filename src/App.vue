@@ -583,6 +583,12 @@ export default {
     onEngineCommand(cmd, data) {
       //console.log('App -> Engine', cmd, data)
 
+      // A component deleted, or a project loaded over it, takes its panel with
+      // it.  A panel outlives the face that opened it -- that is the point of
+      // one -- so nothing unmounts to let go of the claim (see panelState).
+      if (cmd == 'del-comp') panel.releaseID(data)
+      else if (cmd == 'reset') panel.releaseID()
+
       // While a compound editor is open, worker echoes for that compound's
       // path-keyed leaves route into its isolated sub-editor (see design).
       if (this._subGraph && this.toSub(cmd, data)) {

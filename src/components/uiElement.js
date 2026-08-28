@@ -10,6 +10,8 @@
 // Shared by the grid (UIView) and the inspector's generic control list
 // (CompControls).
 
+import {faceLeaf} from '../engine/CompoundMap.js'
+
 
 export const isPortEl = ui => ui.ui == 'port'
 
@@ -71,19 +73,20 @@ export const elConfig = (comp, ui) => {
 export const elHelp = (comp, ui) => ui.help ?? elConfig(comp, ui)?.help
 
 
-// A SIBLING port's value, read from the component the element belongs to: a
-// keyboard needs the scale whose degrees it is lighting, which is not the thing
-// it drives.  On a class component that is the component's own input; on a
-// compound face the inner component's, which the element does not otherwise
-// have -- so the hoist puts the ports it declared in `reads` where this can
-// find them (see CompoundMap.hoistFace).
+// The component this element shows, for everything BESIDES the thing it draws:
+// a keyboard's scale, a scope's time base, a plot's range.  On a class
+// component that is the component itself; on a compound face it is the leaf the
+// element stands for, which the element has no other way to reach -- so the
+// hoist publishes its ports under the element's name (see CompoundMap.faceLeaf).
 //
 // Without this a view fell back to whatever it defaults to and drew something
 // wrong but plausible -- a keyboard showing a custom set on a face whose
 // component was in a named scale.
-export const elPortValue = (comp, ui, port) =>
-  (ui.state ? comp?.state?.[ui.state]?.reads?.[port] : null)?.value ??
-    comp?.inputs?.[port]?.value
+//
+// Reads only.  A write still goes to the component the UI addresses -- this
+// compound, this element -- and names the sibling port (see the `sib` half of
+// ComponentGraph.setValue), so no path is ever stored and nothing strands it.
+export const elLeaf = (comp, ui) => faceLeaf(comp, ui?.state)
 
 
 // The data bag an element's view draws and edits: the one published under the

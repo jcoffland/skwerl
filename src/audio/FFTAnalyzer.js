@@ -17,7 +17,6 @@ export default class FFTAnalyzer {
       width:  2,
       height: 2,
       resize: {minX: 2, maxX: 20, minY: 2, maxY: 12},
-      expand: true,        // its face fills the bottom panel (see PanelFace)
       inputs: {audio: {type: 'audio'}},
       state:  {fft: {}},
       ui: [{state: 'fft', ui: 'fft', l: 0, t: 0, r: 0, b: 0}]

@@ -5,6 +5,7 @@ import MediaPanel       from './MediaPanel.vue'
 import FaceEditor       from './FaceEditor.vue'
 import MidiMapPanel     from './MidiMapPanel.vue'
 import ProjectPanel     from './ProjectPanel.vue'
+import PanelSlot        from '../ui/PanelSlot.vue'
 import panel            from './panelState.js'
 
 
@@ -28,7 +29,7 @@ export default {
   name: 'BottomPanel',
 
   components: {ComponentPalette, Inspector, MediaPanel, FaceEditor,
-    MidiMapPanel, ProjectPanel},
+    MidiMapPanel, ProjectPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
   emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg'],
@@ -43,11 +44,6 @@ export default {
 
 
   data() {return {panel}},
-
-
-  // The teleport target a component view lands in (see panelState.claim)
-  mounted()   {panel.slot = this.$refs.slot},
-  unmounted() {if (panel.slot == this.$refs.slot) panel.slot = null},
 
 
   computed: {
@@ -87,6 +83,16 @@ export default {
     },
 
 
+    // Whether the open panel is about what is selected.  Its id is a full path
+    // and the selection is local ids, so it is the last segment that is
+    // comparable (see uiElement.elCompID).
+    viewSelected() {
+      const at = panel.view?.id
+      return at != undefined &&
+        this.selectedIds.includes(at.split('/').pop())
+    },
+
+
     // Collapsed to nothing, or grown over the graph: see panelState.  Shrink is
     // on so the divider's own 6px comes out of the panel at full height rather
     // than overflowing the column.
@@ -95,10 +101,23 @@ export default {
 
 
   watch: {
-    want: {immediate: true, handler(tab) {
-      if (tab) panel.setTab(tab)
+    // One rule, re-applied wherever its inputs move
+    want:         {immediate: true, handler() {this.applyTab()}},
+    selectedIds() {this.applyTab()},
+  },
+
+
+  methods: {
+    applyTab() {
+      // A panel already open about what IS selected stays: it is the more
+      // specific view of the same thing, and the press that selected it claimed
+      // the panel in the same tick (see Grid.openPanel).  One about something
+      // else is stale, and gives way.
+      if (panel.tab == 'view' && this.viewSelected) return
+
+      if (this.want) panel.setTab(this.want)
       else if (panel.tab == 'face') panel.setTab('palette')
-    }},
+    },
   },
 }
 </script>
@@ -130,9 +149,12 @@ export default {
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
       @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
 
-    //- Always rendered: the view teleports itself in, and it must have somewhere
-    //- to land before its own tab is the one on show
-    .bp-slot(ref="slot", v-show="tab == 'view'")
+    //- Kept mounted while it is claimed, not while its tab is on show: a panel
+    //- holds a canvas, a scroll position and a live subscription, and going to
+    //- the inspector and back must not throw them away.
+    .bp-slot(v-if="panel.view", v-show="tab == 'view'")
+      PanelSlot(:id="panel.view.id", :comp="panel.view.comp",
+        :ui="panel.view.ui")
 
     MidiMapPanel(v-if="tab == 'midi'")
     ProjectPanel(v-if="tab == 'project'")

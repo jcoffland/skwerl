@@ -2,7 +2,8 @@
 import MIDIFile from '../algo/MIDIFile.js'
 import registry from '../engine/MediaRegistry.js'
 import mediaHolder from './mediaHolder.js'
-import panelView   from './panelView.js'
+import elemLeaf     from './elemLeaf.js'
+import elBox       from './elBox.js'
 import {midiPattern, patternLen} from '../engine/mediaDrop.js'
 import {NOTE_NAMES, SCALES} from '../engine/note.js'
 import {elData} from '../components/uiElement.js'
@@ -26,9 +27,12 @@ let clipboard = null                        // shared across piano rolls
 
 export default {
   name: 'PianoRoll',
-  mixins:     [mediaHolder, panelView],
+  panel:      true,
+  panelIcon:  'fa-music',
+  // The import dialog is teleported to the body, so this has two root nodes
+  inheritAttrs: false,
+  mixins:     [mediaHolder, elBox, elemLeaf],
   mediaKind:  'midi',
-  inheritAttrs: false,                       // teleport root; forwarded below
 
 
   props: {
@@ -61,26 +65,18 @@ export default {
   },
 
 
-  // None of it reactive: the canvases are drawn imperatively.
+  // Neither is reactive: the canvas is drawn imperatively.
   //  - recPending: note -> {beat, vel} while held
-  //  - scenes:     one cached scene per canvas; they are different sizes
-  //  - pview:      the face preview's own fitted view (see fitView)
-  //  - vp:         that view, while it is the one being drawn against
+  //  - scene:      the cached scene, blitted every animation frame
   created() {
     this.recPending = new Map()
-    this.scenes     = new Map
-    this.pview      = null
-    this.vp         = null
-    this.editCv     = null
+    this.scene      = null
+    this.fitted     = null
   },
 
 
   computed: {
     data() {return elData(this.comp, this.ui)},
-
-    viewLabel() {return this.comp.name || 'Piano Roll'},
-    viewIcon()  {return 'fa-music'},
-
 
     pattern() {
       const d = this.data
@@ -89,11 +85,11 @@ export default {
 
 
     notesPath() {return ['data', 'patterns', this.data.pattern, 'notes']},
-    start()     {return this.comp.inputs.start?.value ?? 0},
-    end()       {return this.comp.inputs.end?.value ?? 1},
+    start()     {return this.leaf.inputs.start?.value ?? 0},
+    end()       {return this.leaf.inputs.end?.value ?? 1},
 
-    // The expression lane belongs to the editor; the preview is all pattern
-    laneOn()    {return this.expanded && !!this.lane},
+    // The expression lane belongs to the editor; the thumbnail is all pattern
+    laneOn()    {return this.roomy && !!this.lane},
 
 
     bankLabel() {
@@ -132,26 +128,19 @@ export default {
     start()     {this.draw()},
     end()       {this.draw()},
 
-    // The editor comes and goes; opening it fits the notes to it, which the
-    // preview's own fit is not
-    expanded(on) {
+    // Given room it becomes the editor: the notes are fitted to it once, and
+    // from there the zoom is the user's.  Taken away again it is a thumbnail,
+    // which fits itself on every draw.
+    roomy(on) {
       if (on) window.addEventListener('keydown', this.onEscKey)
       else {
         window.removeEventListener('keydown', this.onEscKey)
-        this.ro?.unobserve(this.editCv)
-        this.editRoot?.removeEventListener('wheel', this.onWheel)
-        this.scenes.delete(this.editCv)
-        this.editCv = this.editRoot = null
+        this.$refs.room?.removeEventListener('wheel', this.onWheel)
       }
 
       this.$nextTick(() => {
-        if (on) {
-          this.ro.observe(this.editCv = this.$refs.editCanvas)
-          // Non-passive so preventDefault() blocks page scroll / browser zoom
-          this.editRoot = this.$refs.editRoot
-          this.editRoot.addEventListener('wheel', this.onWheel, {passive: false})
-        }
-
+        // Non-passive so preventDefault() blocks page scroll / browser zoom
+        if (on) this.$refs.room.addEventListener('wheel', this.onWheel, {passive: false})
         this.draw()
         if (on) this.fitToNotes()
       })
@@ -160,9 +149,6 @@ export default {
 
 
   mounted() {
-    this.ro = new ResizeObserver(() => this.draw())   // draw refits the view
-    this.ro.observe(this.$refs.canvas)
-
     if (this.config?._index != undefined)
       this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
 
@@ -171,8 +157,7 @@ export default {
 
 
   unmounted() {
-    this.ro?.disconnect()
-    this.editRoot?.removeEventListener('wheel', this.onWheel)
+    this.$refs.room?.removeEventListener('wheel', this.onWheel)
     window.removeEventListener('keydown', this.onEscKey)
 
     if (this.recording) {
@@ -191,7 +176,11 @@ export default {
 
     // The view a render is drawn against: the preview's fitted one while that is
     // what is being drawn, else the editor's own zoom and scroll
-    v() {return this.vp ?? this},
+    // The view the canvas is drawn against.  A thumbnail is fitted to its own
+    // box on every draw, so the zoom of an editor open on the same pattern
+    // neither shrinks it nor is moved by it; an editor keeps the view the user
+    // put it in (see drawOn).
+    v() {return this.fitted ?? this},
 
 
     // Coordinate mapping
@@ -204,14 +193,14 @@ export default {
     // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
     // (pan/zoom), so the displayed rect differs from the drawing buffer.
     px(e) {
-      const c = this.$refs.editCanvas
+      const c = this.$refs.canvas
       const r = c.getBoundingClientRect()
       return (e.clientX - r.left) * (c.width / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.editCanvas
+      const c = this.$refs.canvas
       const r = c.getBoundingClientRect()
       return (e.clientY - r.top) * (c.height / r.height)
     },
@@ -226,14 +215,6 @@ export default {
     edit(patch, inverse, desc) {
       this.$root.command('edit',
         {id: this.compID, port: this.port, patch, inverse, desc})
-    },
-
-
-    // Ports, as opposed to edit's config.data settings
-    setValue(port, end) {
-      const start = this.comp.inputs[port]?.value
-      if (start === end) return
-      this.$root.command('set-value', {id: this.compID, port, start, end})
     },
 
 
@@ -254,25 +235,17 @@ export default {
     },
 
 
-    // A press on the face opens the editor, whether or not it is already open --
-    // it brings its tab back to the front.  Ctrl is the grid's copy drag and the
-    // right button the component's menu; neither is ours to eat.
-    onPreviewDown(e) {
-      if (e.button || e.ctrlKey || e.metaKey) return
-      e.preventDefault()
-      e.stopPropagation()
-      this.open()
-    },
-
-
+    // A thumbnail is not dragged on: the press goes through to the grid, which
+    // moves the component by it and opens the panel on a click that did not
+    // move (see Grid.openPanel).
     onPointerDown(e) {
-      if (e.button == 2) return              // right button: context menu
+      if (!this.roomy || e.button == 2) return   // right button: context menu
 
       e.preventDefault()
       e.stopPropagation()
-      this.$refs.editRoot.setPointerCapture(e.pointerId)
+      this.$refs.room.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
-      this.$refs.editRoot.focus()
+      this.$refs.room.focus()
       this.clearGridSelection()              // editing notes deselects comps
 
       const x = this.startX = this.px(e)
@@ -285,7 +258,7 @@ export default {
         const n = this.yToNote(y)
         this.sendPreview(n)
         this.drag = {mode: 'key', note: n}
-        this.$refs.editRoot.style.cursor = 'pointer'
+        this.$refs.room.style.cursor = 'pointer'
         this.draw()
         return
       }
@@ -318,7 +291,7 @@ export default {
         this.sendPreview(this.drag.note.note)   // audition while drawing
       }
 
-      this.$refs.editRoot.style.cursor = this.cursor(this.drag.mode)
+      this.$refs.room.style.cursor = this.cursor(this.drag.mode)
       this.draw()
     },
 
@@ -400,9 +373,7 @@ export default {
 
       if (d.mode == 'marker') {
         const cur = d.port == 'start' ? this.start : this.end
-        if (d.frac != cur)
-          this.$root.command('set-value', {id: this.compID, port: d.port,
-            key: 'value', start: cur, end: d.frac})
+        this.setSib(d.port, d.frac, cur)
         return this.draw()
       }
 
@@ -498,7 +469,7 @@ export default {
 
 
     onKeyDown(e) {
-      if (!this.expanded) return
+      if (!this.roomy) return
       const k = e.key
 
       if (k == 'Escape') {                   // abort an in-progress drag
@@ -646,9 +617,6 @@ export default {
     },
 
 
-    open() {this.openView()},
-
-
     // App closes the view on Escape; this only has to get in the way of that
     // while a note is being drawn, which Escape abandons instead.
     onEscKey(e) {
@@ -666,7 +634,7 @@ export default {
       if (this.drag.mode == 'resize') this.revertResize()
       if (this.drag.mode == 'lane')   this.revertLane()
       this.drag = null
-      const el = this.$refs.editRoot
+      const el = this.$refs.room
       if (el) {
         if (this.dragId != null && el.hasPointerCapture?.(this.dragId))
           el.releasePointerCapture(this.dragId)
@@ -728,7 +696,7 @@ export default {
 
 
     laneTop() {
-      const c = this.$refs.editCanvas
+      const c = this.$refs.canvas
       return c ? this.gridH(c.height) : 0
     },
 
@@ -775,7 +743,7 @@ export default {
       const targets = this.laneTargets(x)
       if (!targets) return this.draw()
       this.drag = {mode: 'lane', targets, val: this.laneVal(y)}
-      this.$refs.editRoot.style.cursor = 'ns-resize'
+      this.$refs.room.style.cursor = 'ns-resize'
       this.draw()
     },
 
@@ -817,7 +785,7 @@ export default {
 
     // Double-click a lane bar resets the param to its default
     onDblClick(e) {
-      if (!this.expanded || !this.lane) return
+      if (!this.roomy || !this.lane) return
       const x = this.px(e)
       const y = this.py(e)
       if (x < KEYW || y < this.laneTop()) return
@@ -1053,7 +1021,7 @@ export default {
     startMarker(port) {
       this.drag = {mode: 'marker', port,
         frac: port == 'start' ? this.start : this.end}
-      this.$refs.editRoot.style.cursor = 'ew-resize'
+      this.$refs.room.style.cursor = 'ew-resize'
       this.draw()
     },
 
@@ -1085,7 +1053,7 @@ export default {
       else if (keys) this.tip = this.noteName(this.yToNote(y))
       else           this.tip = ''
 
-      this.$refs.editRoot.style.cursor = mark ? 'ew-resize'
+      this.$refs.room.style.cursor = mark ? 'ew-resize'
         : keys ? 'pointer' : hit ? (hit.edge ? 'ew-resize' : 'move')
           : 'crosshair'
     },
@@ -1144,7 +1112,7 @@ export default {
 
     // Clamp the top-edge note so the visible window stays within MIDI 0-127
     clampTop(top) {
-      const el   = this.$refs.editCanvas
+      const el   = this.$refs.canvas
       const gh   = this.gridH(el ? el.clientHeight : 0)
       // Lowest top-edge note that keeps C-1 (note 0) flush with the bottom;
       // fractional, so the bottom row lands exactly (no partial strip)
@@ -1183,7 +1151,7 @@ export default {
         maxB = this.pattern.len || 1
       }
 
-      const c = this.$refs.editCanvas
+      const c = this.$refs.canvas
       if (!c) return
       const {hi, rows} = this.noteRange()
       this.pxPerBeat = clamp((c.width - KEYW) / ((maxB - minB) * 1.1), 8, 200)
@@ -1245,47 +1213,37 @@ export default {
     // is open, the editor in the bottom panel.  A face gone blank hides the very
     // thing being edited.
     draw() {
-      this.drawOn(this.$refs.editCanvas)
-      this.drawOn(this.$refs.canvas, true)
-    },
-
-
-    // `fit` asks for the preview: drawn against a view fitted to its own canvas,
-    // so the editor's zoom neither shrinks it nor is moved by it.
-    drawOn(el, fit) {
+      const el = this.$refs.canvas
       if (!el) return
+
       const w = el.clientWidth
       const h = el.clientHeight
       if (!w || !h) return
       if (el.width  != w) el.width  = w
       if (el.height != h) el.height = h
 
-      if (fit) this.vp = this.pview = this.fitView(w, h)
-      else this.clampView(w, h)
+      // A thumbnail is fitted to its own box every time; an editor keeps the
+      // view the user put it in, clamped to what is still reachable.
+      if (this.roomy) {this.fitted = null; this.clampView(w, h)}
+      else this.fitted = this.fitView(w, h)
 
-      let s = this.scenes.get(el)
-      if (!s) this.scenes.set(el, s = document.createElement('canvas'))
-      if (s.width  != w) s.width  = w
-      if (s.height != h) s.height = h
+      let sc = this.scene
+      if (!sc) sc = this.scene = document.createElement('canvas')
+      if (sc.width  != w) sc.width  = w
+      if (sc.height != h) sc.height = h
 
-      this.renderScene(s.getContext('2d'), w, h)
-      this.paintOn(el)
-      this.vp = null
+      this.renderScene(sc.getContext('2d'), w, h)
+      this.paint()
     },
 
 
     // Blit the cached scene, then overlay the moving playhead and lit keys.
     // Cheap enough to run every animation frame.
-    paint() {
-      this.paintOn(this.$refs.editCanvas)
-      this.vp = this.pview
-      this.paintOn(this.$refs.canvas)
-      this.vp = null
-    },
+    paint() {this.paintOn(this.$refs.canvas)},
 
 
     paintOn(el) {
-      const scene = el && this.scenes.get(el)
+      const scene = el && this.scene
       if (!scene) return
       const ctx  = el.getContext('2d')
       const gh   = this.gridH(el.height)
@@ -1372,7 +1330,7 @@ export default {
 
       // Marquee.  Its corners are in the editor's own pixels, so it means
       // nothing on the preview.
-      if (!this.vp && this.drag?.mode == 'marquee') {
+      if (!this.fitted && this.drag?.mode == 'marquee') {
         const d  = this.drag
         const rx = Math.min(d.x0, d.x1)
         const ry = Math.min(d.y0, d.y1)
@@ -1520,83 +1478,76 @@ teleport(to="body")
       button(@click="applyImport('replace')") Replace current bank
       button.pr-cancel(@click="closeImport") Cancel
 
-//- The preview on the component's face.  It stays there while the editor is
-//- open -- a face gone blank hides the very thing being edited -- drawn against
-//- its own fitted view, so neither one's zoom moves the other (see fitView).
-.piano-roll(v-bind="$attrs", title="Click to edit",
-  @pointerdown="onPreviewDown")
+//- One roll, at whatever size it is given: a thumbnail fitted to a grid cell,
+//- the editor -- toolbar, drag, zoom -- wherever there is room for one.  A face
+//- element and its panel are two INSTANCES of this, so the face goes on showing
+//- the pattern while the panel is what it is edited in (see elBox.js).
+.piano-roll.el-stack(v-bind="$attrs", ref="room", :class="{'pr-big': roomy}",
+  :title="roomy ? tip : 'Click to edit'",
+  tabindex="0",
+  @pointerdown="onPointerDown",
+  @pointermove="onPointerMove",
+  @pointerup="onPointerUp",
+  @pointercancel="onPointerUp",
+  @lostpointercapture="onLostCapture",
+  @dblclick="onDblClick",
+  @contextmenu="onContextMenu",
+  @keydown="onKeyDown")
+  .pr-toolbar(v-if="roomy", @pointerdown.stop="noop", @wheel.stop="noop")
+    button(@click="toggleRecord", :class="{'pr-rec': recording}",
+      title="Record live MIDI") ●
+    select.pr-sel(:value="channel", @change="setChannel(+$event.target.value)",
+      title="MIDI channel")
+      option(value="0") Omni
+      option(v-for="c in 16", :value="c") Ch{{c}}
+    span.pr-sep
+    button(@click="setBank(data.pattern - 1)", title="Previous bank") ‹
+    span.pr-bank {{bankLabel}}
+    button(@click="setBank(data.pattern + 1)", title="Next bank") ›
+    button(@click="addBank", title="Add bank") +
+    button(@click="dupBank", title="Duplicate bank") ⧉
+    button(@click="delBank", title="Delete bank") ✕
+    span.pr-len(title="Pattern length (bars)")
+      | Bars
+      input.pr-bars(type="number", min="1", :value="bars",
+        @change="setLen($event.target.value)", @keydown.stop="noop")
+    button(@click="double", title="Double the length, pattern and all") ×2
+    select.pr-sel(v-if="leaf.inputs.play", :value="leaf.inputs.play.value",
+      title="What a gate edge starts",
+      @change="setSib('play', $event.target.value)")
+      option(v-for="m in leaf.inputs.play.choices", :value="m") {{m}}
+    span.pr-sep
+    select.pr-sel(:value="scaleRoot",
+      @change="setRoot(+$event.target.value)", title="Scale root")
+      option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
+    select.pr-sel(:value="scaleName",
+      @change="setScale($event.target.value)", title="Scale")
+      option(v-for="nm in scaleNames", :value="nm") {{nm}}
+    button(@click="toggleLock", :class="{'pr-on': scaleLock}",
+      title="Snap notes to scale") 🔒
+    select.pr-sel(:value="lane", @change="lane = $event.target.value",
+      title="Edit lane")
+      option(value="") Lane
+      option(value="vel") Vel
+      option(value="pres") Press
+      option(value="glide") Glide
+    select.pr-sel(:value="snap", @change="snap = +$event.target.value",
+      title="Snap step")
+      option(:value="1") 1/4
+      option(:value="0.5") 1/8
+      option(:value="0.25") 1/16
+      option(:value="0.125") 1/32
+      option(:value="0.0625") 1/64
+    span.pr-sep
+    button(@click="fitToNotes", title="Fit view") Fit
+    //- The library pair and the eraser act on the whole pattern, so they sit
+    //- at the far end, away from what is being edited
+    .pr-tools
+      i.fa.fa-folder-open(@click="browsing = true",
+        title="Browse the library")
+      i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+      i.fa.fa-eraser(@click="clearPattern", title="Clear the pattern")
   canvas(ref="canvas")
-
-//- ...and the editor, in the bottom panel (see panelView.js)
-teleport(v-if="expanded", :to="viewSlot")
-  .piano-roll.pr-expanded(
-    ref="editRoot",
-    :title="tip",
-    tabindex="0",
-    @pointerdown="onPointerDown",
-    @pointermove="onPointerMove",
-    @pointerup="onPointerUp",
-    @pointercancel="onPointerUp",
-    @lostpointercapture="onLostCapture",
-    @dblclick="onDblClick",
-    @contextmenu="onContextMenu",
-    @keydown="onKeyDown"
-  )
-    .pr-toolbar(@pointerdown.stop="noop", @wheel.stop="noop")
-      button(@click="toggleRecord", :class="{'pr-rec': recording}",
-        title="Record live MIDI") ●
-      select.pr-sel(:value="channel", @change="setChannel(+$event.target.value)",
-        title="MIDI channel")
-        option(value="0") Omni
-        option(v-for="c in 16", :value="c") Ch{{c}}
-      span.pr-sep
-      button(@click="setBank(data.pattern - 1)", title="Previous bank") ‹
-      span.pr-bank {{bankLabel}}
-      button(@click="setBank(data.pattern + 1)", title="Next bank") ›
-      button(@click="addBank", title="Add bank") +
-      button(@click="dupBank", title="Duplicate bank") ⧉
-      button(@click="delBank", title="Delete bank") ✕
-      span.pr-len(title="Pattern length (bars)")
-        | Bars
-        input.pr-bars(type="number", min="1", :value="bars",
-          @change="setLen($event.target.value)", @keydown.stop="noop")
-      button(@click="double", title="Double the length, pattern and all") ×2
-      select.pr-sel(v-if="comp.inputs.play", :value="comp.inputs.play.value",
-        title="What a gate edge starts",
-        @change="setValue('play', $event.target.value)")
-        option(v-for="m in comp.inputs.play.choices", :value="m") {{m}}
-      span.pr-sep
-      select.pr-sel(:value="scaleRoot",
-        @change="setRoot(+$event.target.value)", title="Scale root")
-        option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
-      select.pr-sel(:value="scaleName",
-        @change="setScale($event.target.value)", title="Scale")
-        option(v-for="nm in scaleNames", :value="nm") {{nm}}
-      button(@click="toggleLock", :class="{'pr-on': scaleLock}",
-        title="Snap notes to scale") 🔒
-      select.pr-sel(:value="lane", @change="lane = $event.target.value",
-        title="Edit lane")
-        option(value="") Lane
-        option(value="vel") Vel
-        option(value="pres") Press
-        option(value="glide") Glide
-      select.pr-sel(:value="snap", @change="snap = +$event.target.value",
-        title="Snap step")
-        option(:value="1") 1/4
-        option(:value="0.5") 1/8
-        option(:value="0.25") 1/16
-        option(:value="0.125") 1/32
-        option(:value="0.0625") 1/64
-      span.pr-sep
-      button(@click="fitToNotes", title="Fit view") Fit
-      //- The library pair and the eraser act on the whole pattern, so they sit
-      //- at the far end, away from what is being edited
-      .pr-tools
-        i.fa.fa-folder-open(@click="browsing = true",
-          title="Browse the library")
-        i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
-        i.fa.fa-eraser(@click="clearPattern", title="Clear the pattern")
-    canvas(ref="editCanvas")
 </template>
 
 
@@ -1612,7 +1563,7 @@ teleport(v-if="expanded", :to="viewSlot")
   touch-action none
 
   // In the panel it just fills the tab; the panel does the rest
-  &.pr-expanded
+  &.pr-big
     width 100%
     height 100%
 
@@ -1709,8 +1660,8 @@ teleport(v-if="expanded", :to="viewSlot")
   canvas
     flex 1
     min-height 0
-    width 100%
     height 100%
+    width 100%
     display block
     cursor pointer                  // on the face it is a preview: click to edit
 

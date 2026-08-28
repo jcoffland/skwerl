@@ -11,10 +11,12 @@
 //   node test/face.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
 import {installGlobals, Engine, WORK} from './harness.js'
-import {elConfig, elData, elPort, elCompID, elHelp, elPortValue}
-  from '../src/components/uiElement.js'
 
 const w = p => join(WORK, p)
+// From the mirror, not from src: it reaches into the engine, and that half only
+// imports outside a browser through the stand-ins build.sh puts there
+const {elConfig, elData, elPort, elCompID, elHelp, elLeaf}
+  = await import(w('components/uiElement.js'))
 const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
   tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
@@ -515,29 +517,84 @@ eq('a dangling link loads as an empty compound',
   //
   // A keyboard lights the degrees `scale` and `root` decide, and neither is
   // what it drives.  Without them it fell back to CUSTOM and drew the stored
-  // flags -- wrong, and plausible enough to be believed.
-  check('reads survives onto the face', !!keys.reads)
-  check('the hoist publishes those ports',
-    face.state.at.reads.scale === leaf.inputs.scale)
-  eq('  and only those',
-    Object.keys(face.state.at.reads).sort().join(), 'root,scale')
+  // flags -- wrong, and plausible enough to be believed.  Nothing declares
+  // them: the element stands for a component, and a component has ports.
+  check('the hoist publishes the leaf\'s ports',
+    face.state.at.inputs === leaf.inputs)
+  check('  so the element resolves to it', elLeaf(face, keys) === face.state.at)
+  check('  and a class element to its own component',
+    elLeaf(leaf, elOf('notemask')) === leaf)
 
   leaf.inputs.scale.value = 'Major'
   leaf.inputs.root.value  = 2
   eq('a keyboard on a face sees the scale',
-    elPortValue(face, keys, 'scale'), 'Major')
-  eq('  and the root',   elPortValue(face, keys, 'root'), 2)
-  eq('a named view too', elPortValue(face, trace, 'scale'), 'Major')
+    elLeaf(face, keys).inputs.scale.value, 'Major')
+  eq('  and the root',   elLeaf(face, keys).inputs.root.value, 2)
+  eq('a named view too', elLeaf(face, trace).inputs.scale.value, 'Major')
 
   // Set inside the compound with nothing re-published: the face holds the
-  // leaf's own spec, so there is nothing to go stale
+  // leaf's own map, so there is nothing to go stale
   leaf.inputs.scale.value = 'Blues'
   eq('a value set inside is live on the face',
-    elPortValue(face, keys, 'scale'), 'Blues')
+    elLeaf(face, keys).inputs.scale.value, 'Blues')
 
-  // On a class component's own face the same call reads its own input
-  eq('and on a class face it reads its own',
-    elPortValue(leaf, elOf('notemask'), 'scale'), 'Blues')
+  // ---- and a write to one lands on the leaf --------------------------------
+  //
+  // The UI addresses the compound and the element; `sib` names the port.  A
+  // path would be stranded by a face re-pointed or a library restructured --
+  // this is re-resolved from the element's ref every time.
+  fe.graph.command('set-value',
+    {id: 'wtc', port: 'at', sib: 'scale', start: 'Blues', end: 'Custom'})
+
+  eq('a sibling write reaches the leaf config', leaf.inputs.scale.value,
+    'Custom')
+  eq('  and the DSP node',
+    fe.graph.components.get('wtc/at').config.inputs.scale.value, 'Custom')
+  eq('  recorded on the element it went through',
+    face.state.at.writes.scale.value, 'Custom')
+
+  // On a class component the same command names no element at all
+  fe.graph.command('set-value',
+    {id: 'wtc/at', sib: 'root', start: 2, end: 5})
+  eq('a class component takes it directly', leaf.inputs.root.value, 5)
+  check('  with nothing recorded on it',    !leaf.state?.root)
+}
+
+
+// ---- a sibling write on a LINKED compound survives the project ------------
+//
+// The leaves are the library's, and the project stores none of them: without
+// this the setting is lost on reload, which is the whole reason a write is
+// addressed by element and not by path.
+{
+  libraries.publish('mine', 'Tuned', {
+    type: 'compound', name: 'Tuned', width: 4, height: 3,
+    inputs: {}, outputs: {}, state: {},
+    ui: [{state: 'at', ui: 'notemask', ref: {id: 'at'},
+      units: 'px', l: 0, t: 0, w: 180, h: 60}],
+    data: {graph: {components: {at: {type: 'AutoTune', x: 0, y: 0}},
+      connections: []}},
+  })
+
+  const link = (await load(instance({type: 'compound',
+    ref: {lib: 'mine', name: 'Tuned'}, x: 1, y: 1}))).graph
+  const lc   = link.graph.components.wtc
+
+  link.command('set-value', {id: 'wtc', port: 'at', sib: 'scale',
+    start: lc.state.at.inputs.scale.value, end: 'Blues'})
+
+  eq('a sibling write on a linked face reaches its leaf',
+    link.components.get('wtc/at').config.inputs.scale.value, 'Blues')
+
+  const kept = JSON.parse(JSON.stringify(refConfig(lc)))
+  eq('the project stores it under the element', kept.state.at.writes.scale.value,
+    'Blues')
+
+  const again = (await load(instance(kept))).graph
+  eq('and a reload puts it back on the leaf',
+    again.components.get('wtc/at').config.inputs.scale.value, 'Blues')
+  eq('  so the face reads it again',
+    again.graph.components.wtc.state.at.inputs.scale.value, 'Blues')
 }
 
 

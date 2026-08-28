@@ -1,6 +1,7 @@
 <script>
 import SeqRow       from '../ui/SeqRow.vue'
 import Input        from './Input.vue'
+import elemLeaf     from '../ui/elemLeaf.js'
 import seqMedia     from '../ui/seqMedia.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats}   from '../engine/transport.js'
@@ -35,7 +36,7 @@ const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
 export default {
   name: 'BeatSeqEditor',
   components: {SeqRow, Input},
-  mixins:     [seqMedia],
+  mixins:     [seqMedia, elemLeaf],
 
 
   props: {
@@ -82,8 +83,8 @@ export default {
     canGrow()   {return this.laneH < MAX_H},
 
     bankLabel() {return `${this.bank + 1}/${Math.max(1, this.banks.length)}`},
-    playChoices() {return this.comp.inputs?.play?.choices ?? []},
-    play() {return this.comp.inputs?.play?.value ?? this.playChoices[0]},
+    playChoices() {return this.leaf.inputs?.play?.choices ?? []},
+    play() {return this.leaf.inputs?.play?.value ?? this.playChoices[0]},
 
 
     // Bar numbers over the grid, while there is room to read them
@@ -259,12 +260,8 @@ export default {
     },
 
 
-    // Ports, as opposed to setData's config.data settings
-    setValue(port, end) {
-      const start = this.comp.inputs[port]?.value
-      if (start === end) return
-      this.$root.command('set-value', {id: this.compID, port, start, end})
-    },
+    // Ports, as opposed to setData's config.data settings (see elemLeaf)
+    setValue(port, end) {this.setSib(port, end)},
 
 
     // --- Lanes ---------------------------------------------------------------
@@ -373,7 +370,7 @@ export default {
     select(:value="data.div", title="Step size, in note values",
       @change="setData('div', $event.target.value)")
       option(v-for="d in divs", :value="d") {{d}}
-    select(v-if="comp.inputs.play", :value="play",
+    select(v-if="leaf.inputs.play", :value="play",
       title="What a gate edge starts",
       @change="setValue('play', $event.target.value)")
       option(v-for="m in playChoices", :value="m") {{m}}

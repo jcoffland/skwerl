@@ -26,7 +26,9 @@ const EQ = new Set(['ls', 'hs', 'bell'])   // the modes that run as a biquad
 // the newest note bright and filled, every other one a faint line behind it.
 // Modulate the cutoff per note and that is what the plot shows.
 export default {
-  name:       'FilterView',
+  name:      'FilterView',
+  panel:     true,
+  panelIcon: 'fa-filter',
   mixins:     [voiceDraw],
   liveInputs: ['freq', 'res', 'gain'],   // plot what the DSP used, not the knob
 

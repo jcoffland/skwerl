@@ -1,4 +1,5 @@
 import {curOf, valOf, soundingOf} from './voiceValues.js'
+import elemLeaf from './elemLeaf.js'
 
 
 // Live input values for a visualization.  An input's `value` is only what its
@@ -19,6 +20,7 @@ import {curOf, valOf, soundingOf} from './voiceValues.js'
 // compound's face has no inner component to subscribe to, so a view that has to
 // work on one takes its values from a state message instead (see Wavetable3D).
 export default {
+  mixins: [elemLeaf],
   data() {return {liveVals: {}}},
 
 
@@ -28,7 +30,7 @@ export default {
 
     // Message indexes are reallocated on load, so a view follows its ports
     liveIndexes() {
-      return this.livePorts.map(p => this.comp?.inputs?.[p]?._index).join()
+      return this.livePorts.map(p => this.leaf?.inputs?.[p]?._index).join()
     },
   },
 
@@ -53,7 +55,7 @@ export default {
       const vos = soundingOf(d)          // the current voice is last
 
       return valOf(d, vos[vos.length - 1]) ??
-        this.comp?.inputs?.[port]?.value ?? dflt
+        this.leaf?.inputs?.[port]?.value ?? dflt
     },
 
 
@@ -70,7 +72,7 @@ export default {
     liveSub() {
       this._liveSubs = new Map
       for (const port of this.livePorts) {
-        const index = this.comp?.inputs?.[port]?._index
+        const index = this.leaf?.inputs?.[port]?._index
         if (index == undefined) continue
 
         const cb = msg => this.liveVals[port] = msg.data

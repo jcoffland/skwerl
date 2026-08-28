@@ -24,6 +24,15 @@ const ownData = data => {
 const depth = id => id.split('/').length
 
 
+// The component a face element stands for, as far as anything outside the
+// worker needs it: its ports, and its class.  On an ordinary component that is
+// the component itself; on a compound's face it is what the hoist published
+// under the element's name.  A view reads the SIBLINGS of what it draws through
+// this, and a sibling write is applied to it (see ComponentGraph.setValue).
+export const faceLeaf = (comp, name) =>
+  name != undefined && comp?.state?.[name]?.inputs ? comp.state[name] : comp
+
+
 // The data bag a face element publishes.  The resolved bag itself where the UI
 // can see it anyway, so an edit through the face and an edit inside the
 // compound are two names for one bag and neither view can go stale.  A copy
@@ -200,25 +209,6 @@ export default class CompoundMap {
   // Runs for every compound, not just a linked one.  A local compound's
   // internals are in reach of the UI, but reaching into them is exactly the
   // special case this removes.
-  // The sibling ports a view needs besides the thing it draws -- a keyboard
-  // needs the scale whose degrees it lights, and on a face it has no other way
-  // to reach it.  The element says which, because only the view knows.
-  //
-  // The leaf's own spec OBJECTS, as a port element gets, so a value set inside
-  // the compound is on the face with nothing to re-publish.  Only what was
-  // asked for: the whole input map would put every port's help in every face
-  // message for the sake of two values.
-  _reads(ui, c) {
-    if (!ui.reads?.length) return undefined
-
-    const out = {}
-    for (const port of ui.reads)
-      if (c.inputs?.[port]) out[port] = c.inputs[port]
-
-    return out
-  }
-
-
   hoistFace(id, config, components) {
     const leafConfig = (ref, out) => {
       const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
@@ -239,15 +229,25 @@ export default class CompoundMap {
         // publishes, which is that same pair hoisted one level down.  That
         // entry itself, not a copy of it: it is where the instance keeps what
         // was set on the element (see refConfig), so an edit arriving through
-        // this face has to land in it.
+        // this face has to land in it.  It already carries the ports of the
+        // leaf behind IT, so publishing it as it stands chains them out.
+        //
         // A view bound to NOTHING draws its component's whole bag, so it stands
         // for the component and answers with the component's own help (see
         // refKey).  A named one has a spec of its own and that wins -- which is
         // how a trace's help reaches a face live instead of being copied onto
         // it (see Compound.faceElement).
+        //
+        // The leaf's PORTS come with it either way, because a view needs more
+        // of its component than the one thing it draws -- a keyboard lights the
+        // degrees `scale` decides, a scope's window is `time` -- and on a face
+        // it has no other way to reach them (see faceLeaf).  The leaf's own
+        // map, so a value set inside the compound is on the face with nothing
+        // to re-publish; a copy where the UI cannot see it anyway, which is the
+        // echo's doing and the same rule the data bag follows (see faceData).
         const pub = (c && c.state?.[e.port]) ?? {}
         if (c) config.state[ui.state] = pub.type ? pub : {help: c.help, ...pub,
-          type: c.type, reads: this._reads(ui, c),
+          type: c.type, inputs: c.inputs ?? {},
           data: faceData(config, e.id.split('/').slice(depth(id)), c.data)}
         continue
       }

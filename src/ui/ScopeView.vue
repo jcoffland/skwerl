@@ -1,19 +1,16 @@
 <script>
 import Canvas     from './Canvas.js'
 import liveInputs from './liveInputs.js'
-import panelView  from './panelView.js'
-import KnobCtrl   from './KnobCtrl.vue'
-import FaderCtrl  from './FaderCtrl.vue'
-import NumberCtrl from './NumberCtrl.vue'
-import SelectCtrl from './SelectCtrl.vue'
-import ButtonCtrl from './ButtonCtrl.vue'
+import elBox      from './elBox.js'
 import MsgType    from '../engine/MsgType.js'
 import {clamp}    from '../engine/portScale.js'
 
 
-// The Oscilloscope's display: a trace on the face, and a scope proper in the
-// bottom panel -- a labelled graticule, the trigger, a channel legend that is
-// also its switches, and a cursor readout.
+// The `scopeview` face element: the trace.  A bare line in a grid cell, and the
+// scope proper wherever there is room for one -- a labelled graticule, the
+// trigger, a channel legend that is also its switches, and a cursor readout
+// (see elBox.js).  The component's own controls are not here; its panel puts
+// them beside this (see panels/Oscilloscope.vue).
 //
 // The window is not the view's: `time` and `offset` are inputs the DSP builds
 // the trace from, so zooming and panning here write them (see setWin) and what
@@ -23,15 +20,6 @@ import {clamp}    from '../engine/portScale.js'
 //
 // The channel switches are the view's own: they say what is looked at, not what
 // is captured, and they are not worth an undo entry.
-
-// The controls the component declares, as it declares them.  The panel puts
-// them down its side, so a scope is driven from the view rather than from the
-// face it is enlarged from.
-const WIDGETS = {knob: 'KnobCtrl', fader: 'FaderCtrl', number: 'NumberCtrl',
-  select: 'SelectCtrl', button: 'ButtonCtrl'}
-
-// ...and which of them want a knob's worth of height rather than a row's
-const TALL = ['knob', 'fader']
 
 // What the window is: what a zoom or a pan moves, and what a reset puts back
 const WINDOW = ['time', 'offset', 'scale']
@@ -72,9 +60,9 @@ const fmtAmp = v => {
 
 export default {
   name:         'ScopeView',
-  mixins:       [liveInputs, panelView],
-  components:   {KnobCtrl, FaderCtrl, NumberCtrl, SelectCtrl, ButtonCtrl},
-  inheritAttrs: false,                       // teleport root; forwarded below
+  panel:        true,
+  panelIcon:    'fa-area-chart',
+  mixins:       [liveInputs, elBox],
   liveInputs:   ['time', 'offset', 'scale', 'level'],
 
 
@@ -98,7 +86,6 @@ export default {
 
   watch: {
     liveVals: {handler() {this.draw()}, deep: true},
-    expanded() {this.$nextTick(() => this.draw())},
   },
 
 
@@ -109,14 +96,10 @@ export default {
     points() {return this.config.points || 0},
     name()   {return this.comp.name || this.comp.type},
 
-    viewLabel() {return this.name},
-    viewIcon()  {return 'fa-area-chart'},
-
-
     // What each channel draws in, as the component declared it
     colors() {
       return [...Array(this.chans).keys()].map(ch =>
-        this.comp.inputs[`input${ch}`]?.color ??
+        this.leaf.inputs[`input${ch}`]?.color ??
           `hsl(${300 + ch * 60}, 70%, 60%)`)
     },
 
@@ -146,7 +129,7 @@ export default {
     // there is to reset
     moved() {
       return WINDOW.filter(port => {
-        const cfg = this.comp.inputs[port]
+        const cfg = this.leaf.inputs[port]
         return cfg && cfg.value != cfg.default
       })
     },
@@ -160,23 +143,6 @@ export default {
         off: this.live('offset', 0)}
     },
 
-
-    // The component's controls, in the order it declares them, each as the
-    // widget it declares (see WIDGETS).  A port with no element of its own is
-    // not one: the class puts what it wants driven on the face.
-    ctrls() {
-      const out = []
-
-      for (const el of this.comp.ui || []) {
-        const cfg = el.input && this.comp.inputs[el.input]
-        if (!cfg || cfg.value == undefined || !WIDGETS[el.ui]) continue
-
-        out.push({key: el.input, port: el.input, cfg, ui: el,
-          widget: WIDGETS[el.ui], tall: TALL.includes(el.ui)})
-      }
-
-      return out
-    },
 
 
     // What the trace was multiplied by on its way out, so a readout can undo it
@@ -258,11 +224,7 @@ export default {
 
       this.$root.command('begin-block', 'reset scope window')
 
-      for (const port of moved) {
-        const cfg = this.comp.inputs[port]
-        this.$root.command('set-value',
-          {id: this.compID, port, start: cfg.value, end: cfg.default})
-      }
+      for (const port of moved) this.setSib(port, this.leaf.inputs[port].default)
 
       this.$root.command('end-block')
     },
@@ -282,7 +244,7 @@ export default {
 
 
     chTip(ch) {
-      const port = this.comp.inputs[`input${ch}`]?.label
+      const port = this.leaf.inputs[`input${ch}`]?.label
       const name = port ?? `Channel ${ch + 1}`
 
       return this.wired && !this.wired[ch] ? `${name} — nothing wired` : name
@@ -304,7 +266,7 @@ export default {
     // axis and the knob all move with the gesture rather than waiting for the
     // 30Hz echo.  The set value goes with them: it is what an undo puts back.
     send(port, val) {
-      const p = this.comp.inputs[port]
+      const p = this.leaf.inputs[port]
       val     = clamp(p, val)
 
       this.$root.engine.sendMsg(MsgType.VALUE, p._index, val)
@@ -317,8 +279,8 @@ export default {
     // notch would fill the undo stack, and the two ports move together, so they
     // land as one entry (see NoteMask.onToggle for the block idiom).
     setWin(time, off) {
-      this.from ??= {time: this.comp.inputs.time.value,
-        offset: this.comp.inputs.offset.value}
+      this.from ??= {time: this.leaf.inputs.time.value,
+        offset: this.leaf.inputs.offset.value}
 
       this.send('time', time)
       this.send('offset', off)
@@ -336,16 +298,14 @@ export default {
       this.from  = null
       if (!from) return
 
-      const now = {time: this.comp.inputs.time.value,
-        offset: this.comp.inputs.offset.value}
+      const now = {time: this.leaf.inputs.time.value,
+        offset: this.leaf.inputs.offset.value}
       const moved = Object.keys(from).filter(p => from[p] != now[p])
       if (!moved.length) return
 
       this.$root.command('begin-block', 'scope window')
 
-      for (const port of moved)
-        this.$root.command('set-value',
-          {id: this.compID, port, start: from[port], end: now[port]})
+      for (const port of moved) this.setSib(port, now[port], from[port])
 
       this.$root.command('end-block')
     },
@@ -370,7 +330,7 @@ export default {
       // makes zooming in on something feel like zooming in on it.  `time` is
       // the width of the window, so the offset takes up the difference.
       const f    = this.fracOf(e, e.currentTarget)
-      const next = clamp(this.comp.inputs.time, time * Math.exp(d * ZOOM))
+      const next = clamp(this.leaf.inputs.time, time * Math.exp(d * ZOOM))
 
       this.setWin(next, off + (next - time) * (f - 0.5))
     },
@@ -401,31 +361,8 @@ export default {
 
 
     // --- The face ---------------------------------------------------------
-    // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    onFaceDown(e) {
-      if (e.ctrlKey || e.metaKey) return
-      e.stopPropagation()
-      e.currentTarget.setPointerCapture(e.pointerId)
-      this.press = {x: e.clientX, y: e.clientY}
-    },
-
-
-    // A press that never moved is a click, which opens the panel view
-    onFaceUp(e) {
-      const press = this.press
-      this.press  = null
-      if (!press) return
-
-      if (Math.abs(e.clientX - press.x) < SLOP &&
-          Math.abs(e.clientY - press.y) < SLOP) this.openView()
-    },
-
-
     // --- Drawing ----------------------------------------------------------
-    draw() {
-      this.render(this.$refs.canvas, false)
-      this.render(this.$refs.big, true)
-    },
+    draw() {this.render(this.$refs.canvas, this.roomy)},
 
 
     render(el, big) {
@@ -577,78 +514,55 @@ export default {
 
 
 <template lang="pug">
-.scope-view(v-bind="$attrs")
-  canvas(ref="canvas", @pointerdown="onFaceDown", @pointerup="onFaceUp",
-    @pointercancel="onFaceUp")
+//- One trace, at whatever size it is given: a bare line in a grid cell, and the
+//- scope proper -- graticule, trigger, legend, cursor readout -- wherever there
+//- is room for one (see elBox.js).  The component's controls are NOT here:
+//- they belong to the component, and its panel puts them beside this (see
+//- panels/Oscilloscope.vue).
+.scope-view.el-stack(:class="{'sv-big': roomy}")
+  .sv-toolbar(v-if="roomy")
+    button.sv-reset(@click="reset", :disabled="!moved.length",
+        title="Time, offset and gain back to their defaults")
+      RotateCcwIcon(:size="15")
 
-//- The scope proper, as a tab of the bottom panel: the trace with its own
-//- graticule, and the component's controls down the side
-teleport(v-if="expanded", :to="viewSlot")
-  .sv-body
-    .sv-main
-      .sv-toolbar
-        button.sv-reset(@click="reset", :disabled="!moved.length",
-            title="Time, offset and gain back to their defaults")
-          RotateCcwIcon(:size="15")
+    //- The legend is the switches: a channel with no wire on it is greyed,
+    //- since switching it on shows nothing
+    .sv-chans
+      button.sv-ch(v-for="(color, ch) in colors", :key="ch",
+          :class="{off: hidden[ch], unwired: wired && !wired[ch]}",
+          :disabled="wired && !wired[ch]", :style="{color}",
+          @click="toggle(ch)", :title="chTip(ch)")
+        | {{ch + 1}}
 
-        //- The legend is the switches: a channel with no wire on it is greyed,
-        //- since switching it on shows nothing
-        .sv-chans
-          button.sv-ch(v-for="(color, ch) in colors", :key="ch",
-              :class="{off: hidden[ch], unwired: wired && !wired[ch]}",
-              :disabled="wired && !wired[ch]", :style="{color}",
-              @click="toggle(ch)", :title="chTip(ch)")
-            | {{ch + 1}}
+    .sv-hint Ctrl-wheel zooms, Shift-wheel or drag pans
 
-        .sv-hint Ctrl-wheel zooms, Shift-wheel or drag pans
+    .sv-read(v-if="cursor != null")
+      .sv-t {{cursorTime}}
+      .sv-v(v-for="v in cursorVals", :key="v.ch",
+        :style="{color: colors[v.ch]}") {{v.text}}
 
-        .sv-read(v-if="cursor != null")
-          .sv-t {{cursorTime}}
-          .sv-v(v-for="v in cursorVals", :key="v.ch",
-            :style="{color: colors[v.ch]}") {{v.text}}
-
-      .sv-plot
-        canvas(ref="big", @wheel="onWheel", @pointerdown="onPanDown",
-          @pointermove="onPanMove", @pointerup="onPanUp",
-          @pointercancel="onPanUp", @pointerleave="cursor = null")
-
-    //- The component's own controls, as it declares them: the real ctrls, so
-    //- modulation, typing and MIDI all keep working here
-    .sv-side
-      .sv-ctrl(v-for="c in ctrls", :key="c.key", :class="{tall: c.tall}")
-        component(:is="c.widget", :compID="compID", :port="c.port",
-          :config="c.cfg", :ui="c.ui")
+  .sv-plot
+    canvas(ref="canvas", @wheel="roomy && onWheel($event)",
+      @pointerdown="roomy && onPanDown($event)",
+      @pointermove="roomy && onPanMove($event)",
+      @pointerup="roomy && onPanUp($event)",
+      @pointercancel="roomy && onPanUp($event)",
+      @pointerleave="cursor = null")
 </template>
 
 
 <style lang="stylus">
 .scope-view
   display flex
-  flex 1
-  min-height 0
-  width 100%
-  height 100%
-
-  > canvas
-    flex 1
-    min-height 0
-    width 100%
-    height 100%
-    display block
-
-// The scope, as a tab of the bottom panel
-.sv-body
-  display flex
+  flex-direction column
   flex 1
   min-height 0
   min-width 0
-  user-select none
+  width 100%
+  height 100%
 
-  .sv-main
-    display flex
-    flex-direction column
-    flex 1
-    min-width 0
+  &.sv-big
+    user-select none
 
     .sv-toolbar
       display flex
@@ -715,30 +629,22 @@ teleport(v-if="expanded", :to="viewSlot")
       canvas
         flex 1
         min-height 0
-        width 100%
         height 100%
+        width 100%
         display block
 
-  // One column of the component's own controls.  Narrow: a knob is as wide as
-  // it is tall, and the plot wants everything else.
-  .sv-side
-    flex 0 0 92px
+  // Without the toolbar the plot IS the element, and a grid cell has no room
+  // for a field around it
+  .sv-plot
+    flex 1
+    min-height 0
     display flex
-    flex-direction column
-    gap 6px
-    overflow-y auto
-    padding 8px
-    border-left 1px solid #3a3a3a
+    background #000
 
-    .sv-ctrl
-      display flex
-      flex 0 0 auto
-      height 30px
-
-      &.tall
-        height 64px
-
-      > *
-        flex 1
-        min-width 0
+    canvas
+      flex 1
+      min-height 0
+      height 100%
+      width 100%
+      display block
 </style>
