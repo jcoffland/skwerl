@@ -63,7 +63,7 @@ export default class Curve {
         env:   {type: 'signal'},
       },
 
-      state: {playhead: {}},
+      state: {curve: {}},
 
       // Persistent state, edited via the `edit` command.  points = the shape
       // (see CurveShape.js); logTime/snap/gridDiv are UI-only editor prefs that
@@ -76,7 +76,7 @@ export default class Curve {
       },
 
       ui: [
-        {ui: 'curve',   media: ['curve'],  state: 'playhead',
+        {ui: 'curve',   media: ['curve'],  state: 'curve',
           l: 0, t: 0, r: 0.75, b: 0},
         {ui: 'knob',    input: 'rate',
           r: -0.05, t: 0, w: 0.75, h: 1},
@@ -113,7 +113,7 @@ export default class Curve {
   // own (started by its own gate, at its own rate), so a poly curve draws a
   // line per note rather than the lowest voice's (see VoiceValues).
   update(config, ctx) {
-    this.shown.update(config, ctx, 'playhead', vo => this.heads[vo].pos)
+    this.shown.update(config, ctx, 'curve', vo => this.heads[vo].pos)
   }
 
 

@@ -8,6 +8,7 @@
 // and not a settling failure.
 //
 //   test/build.sh && node test/autotune.js
+import {readFileSync}  from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 import {installGlobals} from './harness.js'
@@ -340,19 +341,36 @@ console.log('\nAuto Tune: every element explains itself')
   const {normalizeConfig}   = await work('engine/portConfig.js')
   const {elHelp}            = await work('components/uiElement.js')
   const {renderMarkdown}    = await work('algo/markdown.js')
+  const {parseHelp}         = await import(join(here, '../src/help/parse.js'))
+  const {splitRef}          = await work('engine/helpRef.js')
 
-  // The port dots the worker adds are elements too, so normalize first
-  const comp = normalizeConfig(AutoTune.config)
+  // What the elements ask for, answered from the file itself -- the same
+  // lookup the UI does (see src/help/index.js), with one file to look in
+  const file = parseHelp(
+    readFileSync(join(here, '../src/help/en/AutoTune.md'), 'utf8'))
+
+  // The port dots the worker adds are elements too, so normalize first.  The
+  // type is what says which file answers for it, and buildConfig is what
+  // usually puts it there (see helpWho).
+  const comp = normalizeConfig({...AutoTune.config, type: 'AutoTune'})
+
+  const text = el => {
+    for (const c of elHelp(comp, el)) {
+      if (c.text != undefined) return c.text
+      const t = file[splitRef(c.ref).key]
+      if (t != undefined) return t
+    }
+  }
   const name = el => el.label ?? el.input ?? el.output ?? el.state ?? el.ui
-  const bare = comp.ui.filter(el => !elHelp(comp, el))
+  const bare = comp.ui.filter(el => !text(el))
 
-  check('component help', !!comp.help)
+  check('component help', !!file[''])
   check(`all ${comp.ui.length} face elements`, !bare.length,
     bare.map(name).join(' '))
 
   // Markdown that renders to nothing is help that is not there
   const empty = comp.ui.filter(el =>
-    renderMarkdown(elHelp(comp, el), true).length < 40)
+    renderMarkdown(text(el), true).length < 40)
   check('none of it renders empty', !empty.length, empty.map(name).join(' '))
 }
 

@@ -90,16 +90,18 @@ export default class Console extends MixPan(STRIPS) {
   // console with three channels costs three rather than 32.
   static strip(i) {
     return {
+      // `base` is the name the family shares: what documents one channel
+      // documents every channel (see engine/helpRef.js)
       inputs: {
-        [`audio${i}`]:  {type: 'audio'},
-        [`gain${i}`]:   {...GAIN},
-        [`pan${i}`]:
-          {type: 'signal', min: -1, max: 1, default: 0, format: 'percent'},
-        [`enable${i}`]: {type: 'scalar', default: 1},
-        [`solo${i}`]:   {type: 'scalar', default: 0},
+        [`audio${i}`]:  {type: 'audio', base: 'audio'},
+        [`gain${i}`]:   {...GAIN, base: 'gain'},
+        [`pan${i}`]:    {type: 'signal', min: -1, max: 1, default: 0,
+          format: 'percent', base: 'pan'},
+        [`enable${i}`]: {type: 'scalar', default: 1, base: 'enable'},
+        [`solo${i}`]:   {type: 'scalar', default: 0, base: 'solo'},
       },
 
-      state: {[`level${i}`]: {}},
+      state: {[`level${i}`]: {base: 'level'}},
 
       ui: [{
         // The audio port reveals the next strip, so it is the spare.  Down the

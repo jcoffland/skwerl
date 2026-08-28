@@ -503,16 +503,20 @@ eq('a dangling link loads as an empty compound',
   // the source is on the face the moment it is made
   check('a port control shares the leaf spec',
     face.inputs.retune === leaf.inputs.retune)
-  check('  so its help is the leaf\'s',
-    elHelp(face, knob) === leaf.inputs.retune.help)
-  check('a named view takes the state spec\'s',
-    elHelp(face, trace) === leaf.state.trace.help)
-  check('one whose entry is empty takes the component\'s',
-    elHelp(face, keys) === leaf.help)
+
+  // Help is not on the face either: each element asks the leaf's class for it,
+  // by the name the leaf knows it by (see test/help.js for the whole of that)
+  const ref = el => JSON.stringify(elHelp(face, el))
+  eq('  and asks its class for the help',
+    ref(knob),  '[{"ref":"AutoTune:input.retune"}]')
+  eq('a named view asks under its own name',
+    ref(trace), '[{"ref":"AutoTune:state.trace"}]')
+  eq('so does one whose entry is empty',
+    ref(keys),  '[{"ref":"AutoTune:state.degrees"}]')
 
   // ...and a face that wants to say something else still can
   Patch.apply(face, [['set', ['ui', 0, 'help'], 'Ours.']])
-  eq('an override on the element wins', elHelp(face, face.ui[0]), 'Ours.')
+  eq('an override on the element wins', ref(face.ui[0]), '[{"text":"Ours."}]')
 
   // ---- the sibling ports a view needs come with it -------------------------
   //

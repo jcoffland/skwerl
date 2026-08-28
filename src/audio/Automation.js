@@ -75,7 +75,7 @@ export default class Automation {
       // What a lane's two elements are called.  One name for every lane, not
       // one per lane: they are the same thing repeated, and which lane an
       // element shows is its `data` path's business, not its name's (see
-      // audio/BeatSeq.js, whose lanes share `playhead` for the same reason).
+      // audio/BeatSeq.js, whose lanes share `lane` for the same reason).
       state: {label: {}, curve: {}},
     }
   }
@@ -93,7 +93,7 @@ export default class Automation {
     const solo = i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : null
 
     return {
-      outputs: {[`out${i}`]: {type: 'signal'}},
+      outputs: {[`out${i}`]: {type: 'signal', base: 'out'}},
 
       ui: [{
         // Centred on its own lane, so which port drives which is never in doubt.

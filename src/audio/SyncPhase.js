@@ -34,7 +34,6 @@ export default class SyncPhase {
           max:     32,
           default: 1,
           rest:    1,     // a multiplier rests at unity, not at its floor
-          help:    'Cycle rate multiplier',
         },
 
         stereo: {
@@ -43,7 +42,6 @@ export default class SyncPhase {
           min:     -1,
           max:     1,
           default: 0,
-          help:    'L/R channel phase offset [-1, 1]',
           format:  'percent',
         },
       },

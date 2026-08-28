@@ -80,10 +80,11 @@ export default class BeatSeq {
         play:  playInput('loop'),
       },
 
-      // One playhead message carries every lane's position, and a lane's name
-      // field is the same thing repeated -- so both are one name for the whole
-      // stack, and which lane an element shows is its `data` path's business
-      state: {playhead: {}, label: {}},
+      // A lane's steps and a lane's name field: one name for the whole stack
+      // rather than one per lane, since which lane an element shows is its
+      // `data` path's business (see the strip below).  One playhead message
+      // carries every lane's position, so `lane` is what that is pushed to.
+      state: {lane: {}, label: {}},
 
       // Persistent, edited via the `edit` command.  A bank holds one pattern
       // per lane: one velocity (0-1) per step, 0 = rest, and one gate length
@@ -118,7 +119,10 @@ export default class BeatSeq {
     const mid = y + LANE / 2
 
     return {
-      outputs: {[`gate${i}`]: {type: 'signal'}, [`vel${i}`]: {type: 'signal'}},
+      outputs: {
+        [`gate${i}`]: {type: 'signal', base: 'gate'},
+        [`vel${i}`]:  {type: 'signal', base: 'vel'},
+      },
 
       ui: [{
         ui: 'port', output: `gate${i}`, units: 'cells',
@@ -138,7 +142,7 @@ export default class BeatSeq {
         // '@bank' segment is read from the data itself (see uiElement.elPath).
         // Clicking one opens the whole stack, since a lane is only worth
         // anything against the others (see components/BeatSeqEditor.vue).
-        ui: 'beatseq', state: 'playhead', data: ['banks', '@bank', 'seqs'],
+        ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
         index: i, media: ['seq'],
         l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
       }],
@@ -220,7 +224,7 @@ export default class BeatSeq {
   }
 
 
-  update(config, ctx) {ctx.update(config.state.playhead._index, this.shown)}
+  update(config, ctx) {ctx.update(config.state.lane._index, this.shown)}
 
 
   process(inputs, outputs, ctx) {

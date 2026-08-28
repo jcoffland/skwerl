@@ -251,7 +251,7 @@ something moved:
 this.shown = new VoiceValues(ctx.voices.length)
 
 update(config, ctx) {
-  this.shown.update(config, ctx, 'playhead', vo => this.heads[vo].pos)
+  this.shown.update(config, ctx, 'curve', vo => this.heads[vo].pos)
 }
 ```
 
@@ -389,6 +389,83 @@ came from.
 A view that names its own key instead is a view that cannot be used twice on one
 component: both copies would draw and edit the same entry.
 
+## Help
+
+What a component and each of its elements ARE is written in Markdown, one file
+per component, outside the code:
+
+```
+src/help/en/AutoTune.md                       a class, by its type
+src/help/en/lib/strings/Electric Guitar.md    a library entry, by its name
+```
+
+The file opens with what the component is, then a section per element, named
+exactly as the UI addresses it:
+
+```md
+Pitch correction: track what the audio is singing, and shift it there.
+
+## input.audio
+The audio to tune.
+
+## state.trace
+Where the note was found and where it was put.
+```
+
+A class declares none of this.  A port's range and format are in its spec
+because they are what the port IS; the prose about it is documentation, and it
+lives with the rest of the documentation -- which is also what makes another
+language a directory rather than a rewrite.
+
+The inspector shows it: hovering any element of a face puts its text in the help
+box (`UIView.helpOf` -> `Inspector`), and with nothing hovered the box explains
+the component.
+
+**Where a text lives** is said as a ref, `<who>:<section>.<name>` --
+`AutoTune:input.audio`, or `AutoTune:` for the component itself
+(`src/engine/helpRef.js`).  A port created by a strip keys off `base`, the name
+its family shares, so one section documents every lane of an Automation and
+every channel of a Console.
+
+**What an element asks for** is not one ref but a list of CANDIDATES, nearest
+first, of which the first with anything to say wins (`elHelp`, resolved by
+`src/help/index.js`).  Three sources, in order:
+
+ 1. `help` on the element itself -- an override, written as text.  A compound
+    authored by a user has nowhere else to put one, and one authored anywhere
+    can say something truer about a knob than its innards do.
+ 2. what the hoist worked out for a compound's face (`_help`).
+ 3. this component's own file -- a class by its type, a library instance by its
+    entry.
+
+A list rather than an answer because the two halves are known in different
+places: what a face element inherits is resolved where the compounds are (the
+worker), and which of these files exists is known only where they are (the UI).
+
+**A compound's face inherits.**  `CompoundMap.helpChain` walks from the face
+element down towards the leaf one level at a time -- unlike the rest of that
+file, which jumps straight to the leaf -- and:
+
+ - an override on any level ends the walk there.  The nearest thing said about
+   the element is the answer: a compound that renamed a knob is not describing
+   what its innards call it.
+ - every level with docs of its own is somewhere to look, outermost first.  So a
+   library entry's own file is asked before the class inside it, and the class
+   is still there behind it for what the entry does not mention.
+
+None of that is stored.  A face element carries a copy of no ref and no text
+(unless it IS an override), `_help` is rebuilt by every hoist and dropped by
+every save, and a library whose docs improve reaches every instance of it.
+
+Adding a component means adding its file -- and nothing enforces that, since an
+element with no help simply says so.  What IS enforced is drift: `test/help.js`
+fails on a section that names an element the component does not have, so a port
+renamed cannot leave its documentation pointing at nothing.
+
+Only the UI ever loads any of this, and only what is asked for: a file is
+fetched the first time something wants it.  The worker knows where a help text
+lives and never what it says.
+
 ## Strips Created On Demand
 
 A component may hold a stack of the same thing -- an Automation's lanes, a
@@ -500,7 +577,7 @@ a component may hold two of them.  Decorations are the exception: `panel`,
 and nothing to say about the component.
 
 An element's name is not per-instance.  Where a strip repeats the same element
-down a stack, all of them share one name -- a Beat Seq's `playhead`, an
+down a stack, all of them share one name -- a Beat Seq's `lane`, an
 Automation's `label` and `curve` -- and which one an element shows is its `data`
 path's business, not its name's.  A per-strip name is for a per-strip SIGNAL:
 each Console channel's meter is its own live push from the worker, so each needs
@@ -610,8 +687,9 @@ editable and composable into a compound; a panel has neither requirement and one
 the face lacks -- it resizes.  So a panel is written in plain HTML and CSS, and
 composes the elements the class already declares:
 
- - `<PanelView name="trace">` -- one of its views (`kind="notemask"` for a class
-   element with no name of its own, `:el="ui"` for the one that was clicked).
+ - `<PanelView name="trace">` -- one of its views, by the name it answers to
+   (`:el="ui"` for the one that was clicked, `kind="notemask"` for a view the
+   face has no element for at all).
  - `<PanelCtrl port="rate">` -- one of its controls, as the *face* draws it: the
    same widget, label, range and format.  A port with no element of its own
    still gets a knob.

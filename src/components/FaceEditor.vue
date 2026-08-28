@@ -9,7 +9,8 @@ import UIView        from './UIView.vue'
 import {faceElement, faceTarget, faceTargetSet, faceTargetDel, faceDecoration,
   faceReorder, elRefs, elDir, srcDir, refKey, uiCell, GRID_SIZE, DECORATIONS,
   FACE_TINTS, tintStyle, tintOf} from '../engine/Compound.js'
-import {elConfig}    from './uiElement.js'
+import {elConfig, elHelp} from './uiElement.js'
+import {helpText}    from '../help/index.js'
 import {alignBoxes, distributeBoxes, inFace, pxGeometry} from './faceLayout.js'
 
 
@@ -233,11 +234,14 @@ export default {
 
 
     // What the Help row shows through when it is empty: what this element would
-    // say with no override, which is what the hoist put on the port or the view
-    // (see CompoundMap.hoistFace).  Trimmed to a placeholder -- it is there to
-    // say there IS help, not to be read here.
+    // say with no override, which is the nearest thing said about it between
+    // here and the leaf (see CompoundMap.helpChain).  Asked for without the
+    // override, since that is the one candidate this row is offering to
+    // replace.  Trimmed to a placeholder -- it is there to say there IS help,
+    // not to be read here.
     inheritedHelp() {
-      const help = this.selCfg?.help
+      if (!this.selEl) return '—'
+      const help = helpText(elHelp(this.compound, {...this.selEl, help: null}))
       return help ? help.trim().replace(/\s+/g, ' ').slice(0, 120) : '—'
     },
     isCtrl() {return !this.isPort && this.selCfg?.value != undefined},

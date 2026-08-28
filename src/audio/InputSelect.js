@@ -96,7 +96,10 @@ export default class InputSelect {
   // a Math is (see BufferEngine, bypass).
   static strip(i) {
     return {
-      inputs: {[`in${i}`]: {type: 'auto', ...(i ? null : {bypass: 'out'})}},
+      inputs: {
+        [`in${i}`]: {type: 'auto', base: 'in',
+          ...(i ? null : {bypass: 'out'})},
+      },
       ui: [dot('input', `in${i}`, FIXED + i, {spare: true}),
         led('input', i, FIXED + i)],
     }

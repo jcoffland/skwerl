@@ -44,7 +44,6 @@ export default class PianoRoll {
         voices: {
           type: 'scalar', port: false, structural: true, format: 'uint',
           min: 1, max: 16, step: 1, default: 4,
-          help: 'Notes this pattern can hold at once',
         },
         phase: {type: 'signal'},
         gate:  {type: 'signal'},       // rising edge = play from the top
@@ -55,7 +54,9 @@ export default class PianoRoll {
 
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
 
-      state: {playhead: {}},
+      // The roll itself: the pattern on show, drawn and edited.  Named for
+      // what it holds, not for the position the worker pushes to it.
+      state: {pattern: {}},
 
       // Persistent, edited via the `edit` command.  len is in beats; each note
       // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1
@@ -69,7 +70,7 @@ export default class PianoRoll {
         channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
       },
 
-      ui: [{ui: 'pianoroll', state: 'playhead', media: ['midi'],
+      ui: [{ui: 'pianoroll', state: 'pattern', media: ['midi'],
         l: 0, t: 0, r: 0, b: 0}],
 
       // The data settings above, for the inspector's generic control list
@@ -181,7 +182,7 @@ export default class PianoRoll {
 
 
   update(config, ctx) {
-    if (this.len) ctx.update(config.state.playhead._index, this.pos / this.len)
+    if (this.len) ctx.update(config.state.pattern._index, this.pos / this.len)
   }
 
 

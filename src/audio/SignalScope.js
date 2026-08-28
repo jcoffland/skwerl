@@ -87,7 +87,6 @@ export default class SignalScope {
           max:     32,
           step:    1,
           default: 8,
-          help:    'Window length, in clock or phase cycles',
         },
 
         time: {
@@ -97,7 +96,6 @@ export default class SignalScope {
           max:     8,
           default: 2,
           format:  'duration',
-          help:    'Window length when no clock is wired',
         },
 
         // The window is +/-1, which is what a control signal usually is.  This
@@ -111,7 +109,6 @@ export default class SignalScope {
           max:     100,
           default: 1,
           rest:    1,     // a multiplier rests at unity, not at its floor
-          help:    'Display gain, for a signal that is not +/-1',
         },
 
         show: {type: 'enum', choices: ['all', 'current', 'stack']},

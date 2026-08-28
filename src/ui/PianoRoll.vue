@@ -39,7 +39,7 @@ export default {
     compID: {type: String},
     port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
-    config: {type: Object, default: {}},    // state.playhead port
+    config: {type: Object, default: {}},    // state.pattern port
     ui:     {type: Object, default: {}},
     // Declared so the generic element title (see UIView) stays off the root:
     // one native tooltip over the whole canvas can't name what it points at

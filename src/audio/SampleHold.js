@@ -37,7 +37,7 @@ export default class SampleHold {
         gate:   {type: 'signal'},
         smooth: {
           type: 'scalar', scale: 'linear', min: 0, max: 1, default: 0,
-          format: 'percent', help: 'Glide, as a fraction of the gate interval',
+          format: 'percent',
         },
       },
       outputs: {signal: {type: 'signal'}},

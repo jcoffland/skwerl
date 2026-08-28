@@ -25,7 +25,6 @@ export default class MIDIIn {
         voices: {
           type: 'scalar', port: false, structural: true, format: 'uint',
           min: 1, max: 16, step: 1, default: 4,
-          help: 'Notes this keyboard can hold at once',
         },
       },
       outputs: {

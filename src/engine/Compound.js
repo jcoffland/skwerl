@@ -232,10 +232,11 @@ export function faceElement(compound, el, pos) {
   // rendered px dims.
   //
   // Not `format`, and not `help`: both describe the THING rather than this view
-  // of it, so the face inherits them through the hoist -- a copy here would
-  // freeze them, and a typo fixed in the source would never reach a face that
-  // proxied it (see SPEC_KEYS, elHelp).  What IS copied is presentation the
-  // element owns outright: its label, its icon, its size.
+  // of it, so the face inherits them -- the format from the port the hoist
+  // publishes, the help from whatever the element resolves to (see SPEC_KEYS,
+  // CompoundMap.helpChain).  A copy would freeze them, and a typo fixed in the
+  // source would never reach a face that proxied it.  What IS copied is
+  // presentation the element owns outright: its label, its icon, its size.
   //
   // A face may still override either by setting it here afterwards, which is
   // what the face editor's own rows do -- an override is a decision, not a

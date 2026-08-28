@@ -41,7 +41,6 @@ export default class MapCurve {
           max:     1,
           default: 1,
           format:  'percent',
-          help:    'Blend between the input and the mapped value',
         },
 
         // The curve is drawn over 0..1 both ways, so a bipolar signal has to be

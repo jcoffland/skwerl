@@ -10,7 +10,9 @@
 // Shared by the grid (UIView) and the inspector's generic control list
 // (CompControls).
 
-import {faceLeaf} from '../engine/CompoundMap.js'
+import {faceLeaf}          from '../engine/CompoundMap.js'
+import {elDir}             from '../engine/Compound.js'
+import {helpRef, specKey}  from '../engine/helpRef.js'
 
 
 export const isPortEl = ui => ui.ui == 'port'
@@ -60,17 +62,58 @@ export const elConfig = (comp, ui) => {
 }
 
 
-// What this element does, as Markdown, for the inspector's help box.  A port
-// says it once in its own spec, where it is declared beside the range and the
-// format, and every view of that port answers with it -- the face element, a
-// compound's face, which inherits the port it hoists.
+// What this element does, for the inspector's help box -- as a list of
+// CANDIDATES, nearest first, of which the first that has anything to say wins
+// (see src/help/index.js, which turns one into Markdown).  Each is either
+// `{text}` -- said outright, here -- or `{ref}` -- a place to look it up.
 //
-// The element's own `help` wins, which is what a decoration needs (a trace or a
-// keyboard drives no port, so it has nowhere else to say it) and what lets one
-// of several views of the same port explain its own angle on it.  NOT a
-// SPEC_KEY: those fork the spec object, and a control writes its live value
-// back through that identity (see elSpec).
-export const elHelp = (comp, ui) => ui.help ?? elConfig(comp, ui)?.help
+// A candidate list rather than an answer because the two halves are worked out
+// in different places: what a face element inherits is resolved where the
+// compounds are (the worker), and which of those files exists is known only
+// where they are (the UI).
+//
+//  1. the element's own `help`, which is an override and the one thing a
+//     user-authored compound has nowhere else to put
+//  2. what the hoist worked out for a compound's face: the nearest override on
+//     the way down to the leaf, then every level with docs of its own
+//     (CompoundMap.helpChain, `_help`, runtime only -- never stored)
+//  3. this component's own docs, for a class component or a library instance --
+//     keyed by the element's name, or by its family's where a port is one of a
+//     strip's (see specKey)
+//
+// No class says any of this in its config: a port declares its range and its
+// format there because they are what the port IS, and the text about it lives
+// with the rest of the documentation (see src/help/en/).
+export function elHelp(comp, ui) {
+  if (ui.help != undefined) return [{text: ui.help}]
+
+  const dir  = elDir(ui)
+  const name = elPort(ui)
+
+  // A decoration binds nothing and holds nothing, so there is nothing to look
+  // up: a panel behind a group of knobs is not a thing to explain (see
+  // Compound.DECORATIONS).  One on a compound's face may still say something
+  // outright, which is the case above.
+  if (name == undefined) return []
+
+  const key = specKey(dir, name, elConfig(comp, ui))
+
+  const chain = comp?._help?.[key]
+  if (chain) return chain
+
+  const ref = helpRef(comp, key)
+  return ref ? [{ref}] : []
+}
+
+
+// The same for the component itself, which is what the box says with nothing
+// hovered.  A compound of one project's own has no file to look in, so what it
+// says is what was written on it.
+export const compHelp = comp => {
+  if (comp?.help != undefined) return [{text: comp.help}]
+  const ref = helpRef(comp)
+  return ref ? [{ref}] : []
+}
 
 
 // The component this element shows, for everything BESIDES the thing it draws:

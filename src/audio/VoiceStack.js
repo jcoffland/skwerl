@@ -38,7 +38,6 @@ export default class VoiceStack {
         stack: {
           type: 'scalar', port: false, structural: true,
           min: 1, max: 16, step: 1, default: 2,
-          help: 'Voices per voice',
           format: 'uint',
         },
       },

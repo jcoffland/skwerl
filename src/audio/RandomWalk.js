@@ -34,7 +34,7 @@ export default class RandomWalk {
         gate: {type: 'signal'},
         mag: {
           type: 'scalar', scale: 'linear', min: 0, max: 1, default: 0.3,
-          format: 'percent', help: 'Step size, as a fraction of the range',
+          format: 'percent',
         },
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},
       },

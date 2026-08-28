@@ -85,7 +85,7 @@ export default class OutputSelect {
   // through (see BufferEngine, bypass).
   static strip(i) {
     return {
-      outputs: {[`out${i}`]: {type: 'auto', from: 'in'}},
+      outputs: {[`out${i}`]: {type: 'auto', from: 'in', base: 'out'}},
       ui: [dot('output', `out${i}`, i, {spare: true}), led('output', i, i)],
     }
   }

@@ -7,10 +7,11 @@
 - SoundFont player
 - Arp
 - EQ component with multiple filters
+- Vocoder
 
 # Sampler
 - Sample banks
-- PSOLA
+- PSOLA?
 - Grain spatial effects (3D reverb, etc.)
 - Root key setting and key tracking.
 
@@ -36,5 +37,5 @@
 # WaveEditor
 - Show the "Decoding" message floating over the center of the wave view.
 
-1. Both StereoScope and Analyzer show nothing before the play button is pressed.  They should show empty views.
-2. Both panel flashing problems are still there.  The code needs to decide which to show the Inspector or Panel view before switching.  Sizing the panel view may be a two step process but it should not display to the user until it's sized right.  Remove any ugly hacks you added.  None of them have worked.  Also, don't add new ugly hacks.  This needs to be solved cleanly.
+# Filter SVF
+- "type" drop down is not wide enough in panel view.  Should be about 120px.

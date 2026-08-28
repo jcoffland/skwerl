@@ -33,7 +33,6 @@ export default class PitchTrack {
           max:     2000,
           default: 60,
           format:  'freq',
-          help:    'Lowest pitch searched for',
         },
         max: {
           type:    'scalar',
@@ -42,7 +41,6 @@ export default class PitchTrack {
           max:     4000,
           default: 1200,
           format:  'freq',
-          help:    'Highest pitch searched for',
         },
       },
 

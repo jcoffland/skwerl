@@ -8,7 +8,13 @@
 // Nothing here touches the graph or the DSP: it reads configs and returns
 // endpoints, which is what makes it testable on its own.
 
-import {elRefs, elRef} from './Compound.js'
+import {elRefs, elRef, elDir} from './Compound.js'
+import {helpWho, helpKey, specKey, dirMap} from './helpRef.js'
+
+
+// Which map a face element is named in, and under what name: the pair the help
+// walk follows, and the pair a help file is keyed by
+const elAt = ui => ({dir: elDir(ui), port: ui.state ?? ui.input ?? ui.output})
 
 
 // A leaf's own data without the caches -- `_levels` alone is megabytes, and this
@@ -136,8 +142,13 @@ export default class CompoundMap {
   // Build a compound's external-port -> internal-endpoint map from its `ui`
   // entries that carry a `ref`.  `ref.id` is relative to the compound.  An
   // input holds every target it feeds; an output has exactly one source.
+  //
+  // `help` comes along: an override written on one of these elements is what
+  // the level above it inherits, and the walk that works that out has only this
+  // map to read (see helpChain).  Collected here rather than held as a config
+  // reference, so it is exactly as fresh as the port map itself.
   portMap(config) {
-    const pm = {in: {}, out: {}, state: {}}
+    const pm = {in: {}, out: {}, state: {}, help: {}}
 
     for (const ui of config.ui || []) {
       const refs = elRefs(ui)
@@ -145,6 +156,11 @@ export default class CompoundMap {
       if (ui.input) pm.in[ui.input] = [...(pm.in[ui.input] || []), ...refs]
       else if (ui.output) pm.out[ui.output] = refs[0]
       else if (ui.state) pm.state[ui.state] = refs[0]
+
+      if (ui.help != undefined) {
+        const {dir, port} = elAt(ui)
+        pm.help[helpKey(dir, port)] = ui.help
+      }
     }
 
     return pm
@@ -153,7 +169,9 @@ export default class CompoundMap {
 
   set(id, config) {
     const portMap = this.portMap(config)
-    this.map.set(id, {portMap})
+    // What this level's own docs are filed under, where it has any: a library
+    // entry is documented by its name in the library (see helpWho)
+    this.map.set(id, {portMap, who: helpWho(config)})
     return portMap
   }
 
@@ -195,6 +213,73 @@ export default class CompoundMap {
   }
 
 
+  // One level down from a face element, and which map it was found in -- the
+  // section a help file would document it under.  An input maps to an inner
+  // input and an output to an inner output; a visualization has no direction of
+  // its own, so all three are searched, exactly as resolveElement does.
+  //
+  // Resolution one level at a time, where the rest of this file jumps straight
+  // to the leaf: help is answered by the NEAREST level with something to say,
+  // and a library entry between here and the leaf is one of them.
+  step({id, dir, port}) {
+    const pm = this.map.get(id)?.portMap
+    if (!pm) return null
+
+    const at = dir == 'input' ? pm.in[port]?.[0]
+      : dir == 'output' ? pm.out[port]
+        : pm.state[port] ?? pm.in[port]?.[0] ?? pm.out[port]
+    if (!at) return null
+
+    const to = dir != 'state' ? dir
+      : pm.state[port] ? 'state' : pm.in[port]?.[0] ? 'input' : 'output'
+
+    return {id: id + '/' + at.id, dir: to, port: at.port}
+  }
+
+
+  // Where the help for one face element could come from, nearest first.  The UI
+  // takes the first candidate that answers (see uiElement.elHelp), because
+  // which of these files exists is known only there.
+  //
+  //  - an override on a level between here and the leaf ends it: the nearest
+  //    thing said about the element IS the answer, and a compound that renamed
+  //    a knob is not describing what its innards call it
+  //  - every level that has docs of its own -- a library entry, and the leaf's
+  //    class -- is somewhere to look, outermost first
+  //
+  // Nothing here is stored: `_help` is rebuilt by the hoist, so a library
+  // updated under a project reaches every instance of it.
+  helpChain(id, dir, port, components) {
+    const chain = []
+    let at = {id, dir, port}
+
+    while (this.map.has(at.id)) {
+      const c    = this.map.get(at.id)
+      const over = c.portMap.help[helpKey(at.dir, at.port)]
+
+      if (over != undefined) return [...chain, {text: over}]
+      if (c.who) chain.push({ref: `${c.who}:${helpKey(at.dir, at.port)}`})
+
+      const next = this.step(at)
+      if (!next) return chain
+      at = next
+    }
+
+    // The leaf.  Its class documents the port under the name its family shares,
+    // where a strip created it (see specKey).  An element the leaf publishes
+    // nothing for stands for the whole component, and answers with what the
+    // component itself says -- which is the file's opening text.
+    const cfg = components.get(at.id)?.config
+    const who = helpWho(cfg)
+    if (!who) return chain
+
+    const spec = cfg[dirMap[at.dir]]?.[at.port]
+    chain.push({ref: `${who}:${spec ? specKey(at.dir, at.port, spec) : ''}`})
+
+    return chain
+  }
+
+
   prefixCon(id, con) {
     return {...con, srcID: id + '/' + con.srcID, dstID: id + '/' + con.dstID}
   }
@@ -216,10 +301,21 @@ export default class CompoundMap {
       return c && (c.inputs?.[e.port] ?? c.outputs?.[e.port] ?? c.state?.[e.port])
     }
 
+    // Where each element's help could come from, keyed as the UI asks for it.
+    // Beside the specs rather than in them: a spec is published as the leaf's
+    // OWN object, so that a value set inside the compound is on the face with
+    // nothing to re-publish -- and writing into it here would be writing on the
+    // leaf.  Runtime only, dropped by every save (see App.serializeJSON).
+    config._help = {}
+
     for (const ui of config.ui || []) {
       // A face element's spec comes from its primary target (see elRef)
       const ref = elRef(ui)
       if (!ref) continue
+
+      const {dir, port} = elAt(ui)
+      const chain = this.helpChain(id, dir, port, components)
+      if (chain.length) config._help[helpKey(dir, port)] = chain
 
       if (ui.state) {
         const e = this.resolveElement(id + '/' + ref.id, ref.port)
@@ -232,12 +328,6 @@ export default class CompoundMap {
         // this face has to land in it.  It already carries the ports of the
         // leaf behind IT, so publishing it as it stands chains them out.
         //
-        // A view bound to NOTHING draws its component's whole bag, so it stands
-        // for the component and answers with the component's own help (see
-        // refKey).  A named one has a spec of its own and that wins -- which is
-        // how a trace's help reaches a face live instead of being copied onto
-        // it (see Compound.faceElement).
-        //
         // The leaf's PORTS come with it either way, because a view needs more
         // of its component than the one thing it draws -- a keyboard lights the
         // degrees `scale` decides, a scope's window is `time` -- and on a face
@@ -246,7 +336,7 @@ export default class CompoundMap {
         // to re-publish; a copy where the UI cannot see it anyway, which is the
         // echo's doing and the same rule the data bag follows (see faceData).
         const pub = (c && c.state?.[e.port]) ?? {}
-        if (c) config.state[ui.state] = pub.type ? pub : {help: c.help, ...pub,
+        if (c) config.state[ui.state] = pub.type ? pub : {...pub,
           type: c.type, inputs: c.inputs ?? {},
           data: faceData(config, e.id.split('/').slice(depth(id)), c.data)}
         continue
@@ -258,6 +348,8 @@ export default class CompoundMap {
       if (ui.input)       config.inputs[ui.input]   = cfg
       else if (ui.output) config.outputs[ui.output] = cfg
     }
+
+    if (!Object.keys(config._help).length) delete config._help
   }
 
 

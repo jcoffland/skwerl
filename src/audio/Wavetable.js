@@ -146,7 +146,6 @@ export default class Wavetable {
           max:     1,
           default: 0,
           format:  'percent',
-          help:    'Wavetable index; interpolates between frames',
         },
 
         unison: {
@@ -157,7 +156,6 @@ export default class Wavetable {
           step:    1,
           default: 0,
           format:  'unison',
-          help:    'Detuned copies per channel, 2n + 1 (1 to 63)',
         },
 
         detune: {
@@ -167,7 +165,6 @@ export default class Wavetable {
           max:     100,
           default: 10,
           format:  'int',
-          help:    'Unison detune in cents',
         },
 
         spread: {
@@ -183,7 +180,6 @@ export default class Wavetable {
           max:     1,
           default: 0.5,
           format:  'percent',
-          help:    'Unison stereo spread',
         },
 
         phspread: {
@@ -193,7 +189,6 @@ export default class Wavetable {
           max:     1,
           default: 0,
           format:  'percent',
-          help:    'Unison phase spread',
         },
 
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},

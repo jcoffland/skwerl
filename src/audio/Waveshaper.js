@@ -41,7 +41,6 @@ export default class Waveshaper {
           min:     0.01,
           max:     0.99,
           default: 0.5,
-          help:    'Pulse width',
         },
 
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},

@@ -40,7 +40,6 @@ export default class PhaseGen {
           min:     0,
           max:     1,
           default: 0,
-          help:    'Tempo sync: 0 free-run, 1 hard sync, (0, 1) offset sync'
         },
 
         stereo: {
@@ -49,7 +48,6 @@ export default class PhaseGen {
           min:     -1,
           max:     1,
           default: 0,
-          help:    'L/R channel phase offset [-1, 1]',
           format:  'percent',
         },
 
@@ -59,7 +57,6 @@ export default class PhaseGen {
           min:     0,
           max:     1,
           default: 0,
-          help:    '0 = linear FM, 1 = exponential FM'
         },
       },
 

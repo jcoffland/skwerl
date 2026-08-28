@@ -29,7 +29,7 @@ export default {
     compID: {type: String},
     port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
-    config: {type: Object, default: {}},    // state.playhead port
+    config: {type: Object, default: {}},    // state.lane port
     ui:     {type: Object, default: {}},
   },
 

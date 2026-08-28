@@ -1,0 +1,46 @@
+// Where a help text lives, said as a string the UI can turn into a file and a
+// section: `<who>:<section>.<name>`, and `<who>:` for the component itself.
+//
+//   AutoTune:input.audio            src/help/en/AutoTune.md, `## input.audio`
+//   lib/strings/Electric Guitar:    that entry's own file, its opening text
+//
+// No help TEXT is ever stored in a component, and no ref is either: a class is
+// named by its type and a library entry by its reference, both of which the
+// config already carries.  What a compound's face inherits is worked out live
+// (see CompoundMap.helpChain), so an element carries a copy of nothing.
+//
+// A face element may still hold text outright -- that is an override, and the
+// one thing a user-authored compound has nowhere else to put (see elHelp).
+
+// Which file answers for a component.  A local compound has no file: it is one
+// project's own, so anything said about it is said on the compound itself.
+export const helpWho = config =>
+  config?.ref ? `lib/${config.ref.lib}/${config.ref.name}`
+    : config?.type == 'compound' ? null : config?.type
+
+
+// Which section of it, by the element's name.  A port created on demand keys off
+// the name its class gave the family rather than its own numbered one, so one
+// section documents every strip (see `base` in strips.js).
+export const helpKey = (dir, name) => `${dir}.${name}`
+
+export const specKey = (dir, name, spec) => helpKey(dir, spec?.base ?? name)
+
+
+// The pair, as a ref.  Null where nothing answers, which is what a chain of
+// candidates skips (see helpChain).
+export const helpRef = (config, key = '') => {
+  const who = helpWho(config)
+  return who ? `${who}:${key}` : null
+}
+
+
+// Split one back into the file it names and the section in it
+export const splitRef = ref => {
+  const at = ref.lastIndexOf(':')
+  return {who: ref.slice(0, at), key: ref.slice(at + 1)}
+}
+
+
+// Which of `inputs`, `outputs` or `state` a section name reads from
+export const dirMap = {input: 'inputs', output: 'outputs', state: 'state'}

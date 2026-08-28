@@ -4,6 +4,8 @@ import CompFace     from './CompFace.vue'
 import CompControls from './CompControls.vue'
 import Markdown     from '../ui/Markdown.vue'
 import {SPIKE_RATE} from '../ui/cpuColor.js'
+import {helpText}   from '../help/index.js'
+import {compHelp}   from './uiElement.js'
 
 // Said in the box rather than left blank: an empty panel reads as a broken one
 const NONE = '*Nothing written for this one yet.*'
@@ -49,12 +51,18 @@ export default {
     // anything is.  What has none says so under its OWN name rather than
     // falling back to the component's text, which would read as an answer to
     // the wrong question.
+    //
+    // `helpText` is looking a file up, so it answers undefined while one is on
+    // its way and this fills in when it lands (see src/help/index.js).  Blank
+    // rather than "nothing written" in the meantime: the placeholder would
+    // flash on every hover.
     help() {
       const el   = this.hovered
       const comp = this.one?.comp
+      const text = helpText(el ? el.help : compHelp(comp))
 
-      return el ? {label: el.label, text: el.help ?? NONE}
-        : {label: comp?.name ?? this.one?.id, text: comp?.help ?? NONE}
+      return {label: el ? el.label : comp?.name ?? this.one?.id,
+        text: text === undefined ? '' : text ?? NONE}
     },
 
 

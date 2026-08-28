@@ -38,16 +38,14 @@ export default class NoteQuantize {
         scale: {type: 'enum', choices: SCALE_CHOICES, default: 'Major'},
         root: {
           type: 'scalar', min: 0, max: 11, step: 1, default: 0,
-          help: 'The key the scale is measured from',
         },
         amount: {
           type: 'signal', min: 0, max: 1, default: 1,
-          help: 'How far a note moves towards the scale',
           format: 'percent',
         },
         glide: {
           type: 'scalar', min: 0, max: 2, default: 0, scale: 'log',
-          format: 'duration', help: 'Time to slide between notes',
+          format: 'duration',
         },
       },
 

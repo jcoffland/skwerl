@@ -1343,7 +1343,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     ],
   })
 
-  const cfg = e.graph.components.get('cv').config.state.playhead
+  const cfg = e.graph.components.get('cv').config.state.curve
   let last  = null
 
   e.ctx.update = (index, data) => {
