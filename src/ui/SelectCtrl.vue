@@ -5,6 +5,7 @@ import {elSpec} from '../components/uiElement.js'
 
 export default {
   name: 'SelectCtrl',
+  ctrl:      true,
   components: {Select},
 
 

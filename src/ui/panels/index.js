@@ -41,7 +41,7 @@ const viewFor = ui => ui?.ui && uiKinds[ui.ui]?.panel ? uiKinds[ui.ui] : null
 // Without this a component whose class has a file opened from anywhere on it
 // while one that relies on the fallback had to be hit exactly on its plot, and
 // the two behaved differently for no reason a user could see.
-export const panelEl = (comp, ui) =>
+const panelEl = (comp, ui) =>
   viewFor(ui) ? ui : (comp?.ui || []).find(e => viewFor(e))
 
 

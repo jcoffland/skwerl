@@ -12,6 +12,7 @@ import {elValue, elListPath} from '../components/uiElement.js'
 // else.
 export default {
   name: 'TextCtrl',
+  ctrl:      true,
 
   props: {
     compID: {type: String},

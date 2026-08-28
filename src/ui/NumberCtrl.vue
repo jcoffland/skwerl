@@ -4,6 +4,7 @@ import BaseCtrl from './BaseCtrl.vue'
 
 export default {
   name:    'NumberCtrl',
+  ctrl:      true,
   extends: BaseCtrl,
 
 

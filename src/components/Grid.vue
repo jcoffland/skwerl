@@ -315,14 +315,18 @@ export default {
       //
       // So a drag opens the panel too, which is right: the panel is about what
       // is selected, and a drag selects.
-      if (onIt) this.openPanel(id, at)
+      if (onIt) this.showInPanel(id, at)
     },
 
 
     // Its own panel, or -- for a component that has none -- the inspector.  One
     // decision, in one place: nothing else may set the tab for a component (see
     // BottomPanel.applyTab).
-    openPanel(id, at) {
+    //
+    // Not `openPanel`: that is the import this calls, and a method of the same
+    // name resolves to the import from in here but to the method from anywhere
+    // else -- which is a trap rather than a convenience.
+    showInPanel(id, at) {
       const comp = this.components[id]
       if (!comp) return
 

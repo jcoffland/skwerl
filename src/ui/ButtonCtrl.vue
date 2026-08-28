@@ -6,6 +6,7 @@ import {elData} from '../components/uiElement.js'
 
 export default {
   name: 'ButtonCtrl',
+  ctrl:      true,
   emits: ['change'],
   components: {Icon},
 

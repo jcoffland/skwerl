@@ -1,5 +1,6 @@
 <script>
 import PanelCtrl          from './PanelCtrl.vue'
+import uiKinds            from './uiKinds.js'
 import {elPort, elConfig} from '../components/uiElement.js'
 
 
@@ -7,18 +8,23 @@ import {elPort, elConfig} from '../components/uiElement.js'
 // that wants the lot -- down a side, along a bar -- says so in one tag; a panel
 // that wants them arranged names each with `<PanelCtrl>` and leaves this alone.
 //
-// What counts as a control is what the FACE draws as one: a port with an
-// element of a kind you turn, type in or press.  A port with no element of its
-// own is not one -- a class puts what it wants driven on its face, and a panel
-// showing every port would show its wires as knobs.
+// What counts as a control is what the WIDGET says it is -- `ctrl: true` in its
+// own options, the same way a view says `panel: true` (see uiKinds.js).  It used
+// to be a list of kind names here, which is a second place to remember: add a
+// widget and the bar silently left it out.
 //
-// NOT "and a value already set": a port that has only its default has never
-// been touched, which is the normal state of most of them.  Testing for one
-// emptied the bar of every class whose knobs were where the class left them
-// (an ADSR's four times, to name the one that showed it).
-const WIDGETS = ['knob', 'fader', 'number', 'select', 'button', 'text']
-
-
+// Each one carries its kind as a class, so how a knob and a name field want to
+// be sized in a bar is said once, in the CSS below, and not in a second list up
+// here either.
+//
+// A port with no element of its own is still not one -- a class puts what it
+// wants driven on its face, and a panel showing every port would show its wires
+// as knobs.
+//
+// NOT "and a value already set": a port that has only its default has never been
+// touched, which is the normal state of most of them.  Testing for one emptied
+// the bar of every class whose knobs were where the class left them (an ADSR's
+// four times, to name the one that showed it).
 export default {
   name:       'PanelCtrls',
   components: {PanelCtrl},
@@ -36,7 +42,7 @@ export default {
       const ui   = comp?.ui || []
       const els  = this.only
         ? this.only.map(p => ui.find(e => elPort(e) == p)).filter(Boolean)
-        : ui.filter(e => e.input && WIDGETS.includes(e.ui) &&
+        : ui.filter(e => e.input && uiKinds[e.ui]?.ctrl &&
           !!elConfig(comp, e))
 
       return els.map(e => ({port: elPort(e), class: `${e.ui}-widget`}))
@@ -47,7 +53,11 @@ export default {
 
 
 <template lang="pug">
-.panel-ctrls
+//- Nothing at all where the component drives nothing -- an analyzer is its
+//- spectrum.  Stated here rather than left to `:empty` on the box around it: an
+//- empty `v-for` still leaves Vue's fragment anchors behind, and whether those
+//- count as children is the browser's business, not ours.
+.panel-ctrls(v-if="ctrls.length")
   PanelCtrl.pcs-one(v-for="c in ctrls", :key="c.port", :port="c.port",
     :class="c.class")
 </template>

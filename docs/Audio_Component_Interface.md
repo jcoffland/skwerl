@@ -642,7 +642,9 @@ opens the curve editor with its knobs beside it.
 
 A view has a panel form iff it says `panel: true` in its own options (with
 `panelIcon` for the tab); a knob does not, which is what keeps an ordinary
-component from opening a panel of its knobs.
+component from opening a panel of its knobs.  A widget says `ctrl: true` the
+same way, which is what `<PanelCtrls>` gathers -- so adding either kind is one
+line in the thing itself, and never a list somewhere else to remember.
 
 **Opening it** happens with the SELECTION, in `Grid.openPanel`, called from
 `onComponentPointerDown` -- so one render settles both, and a component with no

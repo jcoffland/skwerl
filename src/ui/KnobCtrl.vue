@@ -8,6 +8,7 @@ let knobID = 0
 
 export default {
   name:    'KnobCtrl',
+  ctrl:      true,      // a control, so a panel's bar shows it (PanelCtrls)
   extends: BaseCtrl,
 
 

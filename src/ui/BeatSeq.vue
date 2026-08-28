@@ -83,7 +83,7 @@ export default {
 
 
 <template lang="pug">
-.beat-lane.el-stack(:class="{'bl-big': roomy}", title="Click to edit")
+.beat-lane.el-stack(title="Click to edit")
   BeatSeqEditor(v-if="roomy", :compID="compID", :port="port", :comp="comp",
     :el="ui", :lane="index", :heads="heads")
 

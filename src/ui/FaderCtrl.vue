@@ -15,6 +15,7 @@ const CAP = 13
 // its travel is the box less the cap, so the ends are min and max exactly.
 export default {
   name:    'FaderCtrl',
+  ctrl:      true,
   extends: BaseCtrl,
 
 

@@ -60,9 +60,4 @@ export default {
     padding 6px 10px
     background #141414
     border-top 1px solid #333
-
-    // A class with nothing to drive -- an analyzer is its spectrum -- gets no
-    // bar rather than an empty strip along the bottom
-    &:empty
-      display none
 </style>
