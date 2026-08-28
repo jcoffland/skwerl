@@ -12,7 +12,7 @@ await installGlobals()
 
 // The UI's half of the element -- from the mirror, since it reaches into the
 // engine, which only imports outside a browser through build.sh's stand-ins
-const {elPath, elValue} =
+const {elPath, elValue, elDataPath, elListPath} =
   await import(join(WORK, 'components/uiElement.js'))
 
 const {default: BeatSeq} = await import(join(WORK, 'audio/BeatSeq.js'))
@@ -424,6 +424,24 @@ console.log('\nwhere a lane element points')
     lane(3, []))
   same('lane 0 of the other bank is not it', elPath(lanes[0], comp.data),
     ['banks', 1, 'seqs', 0])
+
+  // What a view WRITES through, which has to be the same place it reads from:
+  // a view that names its own key cannot be used twice on one component (see
+  // uiElement.elDataPath).  Rooted at the config, since that is where an edit
+  // is applied -- on a compound face, to the leaf the element stands for.
+  same('a lane writes where it reads', elDataPath(comp, lanes[1]),
+    ['data', 'banks', 1, 'seqs', 1])
+
+  const labels = comp.ui.filter(el => el.ui == 'text')
+  same('a label addresses its own entry', elDataPath(comp, labels[1]),
+    ['data', 'labels', 1])
+  same('...and the list it is one of, for a whole-array write',
+    elListPath(comp, labels[1]), ['data', 'labels'])
+
+  // An element bound to nothing in particular draws the component's own
+  // config.data, so both answer with the root of it
+  same('an element with no subtree is the bag itself',
+    elDataPath(comp, {state: 'nothing'}), ['data'])
 }
 
 

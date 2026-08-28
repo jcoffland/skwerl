@@ -1,5 +1,5 @@
 <script>
-import {elData} from '../components/uiElement.js'
+import {elValue, elListPath} from '../components/uiElement.js'
 
 
 // An editable line of text on a face, for naming a thing the component holds --
@@ -22,7 +22,8 @@ export default {
 
 
   computed: {
-    list()  {return elData(this.comp, this.ui)?.[this.ui.data] ?? []},
+    // The list itself, which is the element's own path without its entry index
+    list()  {return elValue(this.comp, {...this.ui, index: undefined}) ?? []},
     index() {return this.ui.index ?? 0},
     text()  {return this.list[this.index] ?? ''},
   },
@@ -36,7 +37,7 @@ export default {
       const text = e.target.value.trim()
       if (text == this.text) return
 
-      const path = ['data', this.ui.data]
+      const path = elListPath(this.comp, this.ui)
       const next = [...this.list]
       next[this.index] = text
       while (next.length && !next[next.length - 1]) next.pop()

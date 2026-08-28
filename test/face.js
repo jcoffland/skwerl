@@ -481,9 +481,10 @@ eq('a dangling link loads as an empty compound',
       connections: []}},
   }
 
-  // A port control, a NAMED view, and a decoration bound to nothing -- which
-  // takes the component's id for a name (see Compound.faceElement)
-  for (const [i, pick] of ['retune', 'trace', 'notemask'].entries()) {
+  // A port control, a view with a spec of its own, and one whose state entry
+  // is empty -- a view of the whole component, which is what the keys are: the
+  // degrees they edit are the component's own data, not theirs
+  for (const [i, pick] of ['retune', 'trace', 'degrees'].entries()) {
     const src = elOf(pick)
     Patch.apply(c, faceElement(c, {id: 'at', port: elPort(src),
       kind: 'control', ui: src, w: 40, h: 40}, {x: 0, y: i * 50}).patch)
@@ -492,7 +493,7 @@ eq('a dangling link loads as an empty compound',
   const [knob, trace, keys] = c.ui
   check('no help is copied onto the face',
     !knob.help && !trace.help && !keys.help)
-  eq('a nameless view takes the id',      keys.state, 'at')
+  eq('a view is named after what it shows', keys.state, 'degrees')
 
   const fe   = await load(c)
   const face = fe.graph.graph.components.wtc     // what `load` names it
@@ -506,7 +507,7 @@ eq('a dangling link loads as an empty compound',
     elHelp(face, knob) === leaf.inputs.retune.help)
   check('a named view takes the state spec\'s',
     elHelp(face, trace) === leaf.state.trace.help)
-  check('one bound to nothing takes the component\'s',
+  check('one whose entry is empty takes the component\'s',
     elHelp(face, keys) === leaf.help)
 
   // ...and a face that wants to say something else still can
@@ -520,8 +521,8 @@ eq('a dangling link loads as an empty compound',
   // flags -- wrong, and plausible enough to be believed.  Nothing declares
   // them: the element stands for a component, and a component has ports.
   check('the hoist publishes the leaf\'s ports',
-    face.state.at.inputs === leaf.inputs)
-  check('  so the element resolves to it', elLeaf(face, keys) === face.state.at)
+    face.state.degrees.inputs === leaf.inputs)
+  check('  so the element resolves to it', elLeaf(face, keys) === face.state.degrees)
   check('  and a class element to its own component',
     elLeaf(leaf, elOf('notemask')) === leaf)
 
@@ -544,14 +545,14 @@ eq('a dangling link loads as an empty compound',
   // path would be stranded by a face re-pointed or a library restructured --
   // this is re-resolved from the element's ref every time.
   fe.graph.command('set-value',
-    {id: 'wtc', port: 'at', sib: 'scale', start: 'Blues', end: 'Custom'})
+    {id: 'wtc', port: 'degrees', sib: 'scale', start: 'Blues', end: 'Custom'})
 
   eq('a sibling write reaches the leaf config', leaf.inputs.scale.value,
     'Custom')
   eq('  and the DSP node',
     fe.graph.components.get('wtc/at').config.inputs.scale.value, 'Custom')
   eq('  recorded on the element it went through',
-    face.state.at.writes.scale.value, 'Custom')
+    face.state.degrees.writes.scale.value, 'Custom')
 
   // On a class component the same command names no element at all
   fe.graph.command('set-value',

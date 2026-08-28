@@ -1,7 +1,7 @@
 <script>
 import Dialog   from '../components/Dialog.vue'
 import Markdown from './Markdown.vue'
-import {elData} from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 
 
 // Front panel of the Comment component: renders config.data.text as Markdown.
@@ -25,7 +25,7 @@ export default {
 
   computed: {
     name() {return this.comp.name || 'Comment'},
-    text() {return elData(this.comp, this.ui)?.text ?? ''},
+    text() {return elValue(this.comp, this.ui)?.text ?? ''},
   },
 
 
@@ -77,10 +77,12 @@ export default {
       const text = this.draft
       if (prev === text) return
 
+      const at = [...elDataPath(this.comp, this.ui), 'text']
+
       this.$root.command('edit', {id: this.compID, port: this.port,
         desc:    'edit comment',
-        patch:   [['set', ['data', 'text'], text]],
-        inverse: [['set', ['data', 'text'], prev]]})
+        patch:   [['set', at, text]],
+        inverse: [['set', at, prev]]})
     },
   },
 }

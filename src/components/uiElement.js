@@ -123,3 +123,26 @@ export const elValue = (comp, ui) => {
   const data = elData(comp, ui)
   return elPath(ui, data).reduce((at, key) => at?.[key], data)
 }
+
+
+// The same subtree as an `edit` path, which is how a view WRITES what it draws.
+//
+// An edit is applied from the config root of the component the command
+// addresses -- on a compound face that is the leaf behind the element, which
+// the port name resolves to (see AudioGraph.onEdit) -- so this is a path into
+// that component's own `config.data` and never names `state`.
+//
+// Every view goes through this rather than naming its key outright: a view that
+// hardcodes one is a view that cannot appear twice on a component, since both
+// copies would draw and edit the same entry.  Keys the COMPONENT owns rather
+// than the element -- which bank is on show, the list of lane names, the strip
+// count -- are the other root, `['data', ...]` itself.
+export const elDataPath = (comp, ui) =>
+  ['data', ...elPath(ui, elData(comp, ui))]
+
+
+// The list an element addresses one entry OF, without that entry's index: what
+// a whole-array write targets, since an entry may not exist yet and a patch on
+// a missing index has nothing to invert (see TextCtrl).
+export const elListPath = (comp, ui) =>
+  elDataPath(comp, {...ui, index: undefined})

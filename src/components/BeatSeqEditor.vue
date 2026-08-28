@@ -5,7 +5,7 @@ import elemLeaf     from '../ui/elemLeaf.js'
 import seqMedia     from '../ui/seqMedia.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats}   from '../engine/transport.js'
-import {elData}     from './uiElement.js'
+import {elData, elDataPath} from './uiElement.js'
 import {BLANK_SEQ, SEQ_MODES, bankOf, laneCount, seqOf}
   from '../engine/seqData.js'
 
@@ -131,30 +131,40 @@ export default {
     },
 
 
-    // Where one lane's pattern lives: inside the bank on show
+    // Where one lane's pattern lives: the face element for that lane already
+    // says it -- ['banks', '@bank', 'seqs'] and the index -- so this asks it
+    // rather than repeating the path (see uiElement.elDataPath)
     lanePath(i, key) {
-      return ['data', 'banks', this.bank, 'seqs', i, ...(key ? [key] : [])]
+      return [...elDataPath(this.comp, {...this.el, index: i}),
+        ...(key ? [key] : [])]
     },
 
 
     // A lane's bag may not be there at all -- a bank holds what has been
     // written to it -- and a patch op cannot create one on the way past (see
-    // engine/Patch.js), so laying down whatever is missing comes first.  Read
-    // from the store rather than through bankOf, which answers with a blank for
-    // exactly the lane this has to create.
-    layDown(i, patch, inverse) {
-      const put = (at, value, was) => {
-        patch.push(['set', at, value])
-        inverse.push(['set', at, was])
+    // engine/Patch.js), so laying down whatever is missing comes first.  Every
+    // level of the lane's own path, outermost first: a level an index reads
+    // from is an array, one a name reads from an object.  Read from the config
+    // rather than through bankOf, which answers with a blank for exactly the
+    // lane this has to create.
+    //
+    // Answers the ops that take it away again, innermost first, which the
+    // caller appends AFTER its own: a level is given up only once nothing below
+    // it is being written any more, since a patch op cannot reach through one
+    // that is gone.
+    layDown(i, patch) {
+      const at   = this.lanePath(i)
+      const get  = n => at.slice(0, n).reduce((o, k) => o?.[k], this.comp)
+      const undo = []
+
+      for (let n = 1; n <= at.length; n++) {
+        if (get(n) != undefined) continue
+        patch.push(['set', at.slice(0, n),
+          n == at.length ? BLANK_SEQ() : typeof at[n] == 'number' ? [] : {}])
+        undo.unshift(['set', at.slice(0, n), undefined])
       }
 
-      if (!this.data?.banks) put(['data', 'banks'], [], undefined)
-
-      const bank = this.banks[this.bank]
-      if (!bank?.seqs) put(['data', 'banks', this.bank], {seqs: []}, bank)
-
-      if (bank?.seqs?.[i] == undefined)
-        put(this.lanePath(i), BLANK_SEQ(), undefined)
+      return undo
     },
 
 
@@ -162,10 +172,10 @@ export default {
     // shrinking a pattern is not destructive) and holes filled
     setVals(i, key, vals, desc) {
       const patch = [], inverse = []
-      this.layDown(i, patch, inverse)
+      const undo  = this.layDown(i, patch)
       patch.push(['set', this.lanePath(i, key), vals])
       inverse.push(['set', this.lanePath(i, key), this.seq(i)[key] ?? []])
-      this.edit(patch, inverse, desc)
+      this.edit(patch, [...inverse, ...undo], desc)
     },
 
 
@@ -194,10 +204,10 @@ export default {
       const steps = clamp(Math.round(+val || 1), 1, MAXSTEPS)
       if (steps == this.steps(i)) return
       const patch = [], inverse = []
-      this.layDown(i, patch, inverse)
+      const undo  = this.layDown(i, patch)
       patch.push(['set', this.lanePath(i, 'steps'), steps])
       inverse.push(['set', this.lanePath(i, 'steps'), this.seq(i).steps])
-      this.edit(patch, inverse, 'set steps')
+      this.edit(patch, [...inverse, ...undo], 'set steps')
     },
 
 
@@ -207,8 +217,8 @@ export default {
       if (MAXSTEPS < steps) return
       const seq   = this.seq(i)
       const patch = [], inverse = []
+      const undo  = this.layDown(i, patch)
 
-      this.layDown(i, patch, inverse)
       patch.push(['set', this.lanePath(i, 'steps'), steps])
       inverse.push(['set', this.lanePath(i, 'steps'), seq.steps])
 
@@ -219,7 +229,7 @@ export default {
         inverse.push(['set', this.lanePath(i, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, inverse, 'double steps')
+      this.edit(patch, [...inverse, ...undo], 'double steps')
     },
 
 
@@ -227,7 +237,7 @@ export default {
     clear(i) {
       const seq   = this.seq(i)
       const patch = [], inverse = []
-      this.layDown(i, patch, inverse)
+      const undo  = this.layDown(i, patch)
 
       for (const m of SEQ_MODES) {
         const vals = (seq[m.key] ?? []).slice()
@@ -236,7 +246,7 @@ export default {
         inverse.push(['set', this.lanePath(i, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, inverse, 'clear lane')
+      this.edit(patch, [...inverse, ...undo], 'clear lane')
     },
 
 
@@ -251,7 +261,9 @@ export default {
 
 
     // Settings that live in data rather than on a port (they are not
-    // modulation targets)
+    // modulation targets).  The COMPONENT's, not one lane's -- the step size and
+    // the bank on show are shared by the stack -- so these address the root of
+    // config.data and not the element's own subtree of it (see elDataPath).
     setData(key, val) {
       const cur = this.data?.[key]
       if (val === cur) return

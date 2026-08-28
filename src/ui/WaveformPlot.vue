@@ -20,7 +20,7 @@ import WaveDoc      from '../algo/WaveDoc.js'
 import {replay}     from '../algo/waveEdit.js'
 import {clamp}      from '../engine/portScale.js'
 import {marksOf}    from './voiceValues.js'
-import {elData}     from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 import {voiceColor} from './voiceColor.js'
 import {EnvelopeSource, ChannelSource} from './waveSource.js'
 import {applyParams, paramsOf} from '../algo/waveParams.js'
@@ -220,7 +220,7 @@ export default {
 
     // The element's config bag.  `data` is taken here: this view is sent the
     // samples it draws under that name (see onMessage).
-    own() {return elData(this.comp, this.ui)},
+    own() {return elValue(this.comp, this.ui)},
 
 
     name() {return this.own?.name || this.comp.name || this.comp.type},
@@ -302,11 +302,12 @@ export default {
     // Fields of the element's own bag, as one undoable edit
     commit(next, desc) {
       const d     = this.own ?? {}
+      const at    = elDataPath(this.comp, this.ui)
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {
-        patch.push(['set', ['data', key], value])
-        inverse.push(['set', ['data', key], d[key] ?? null])
+        patch.push(['set', [...at, key], value])
+        inverse.push(['set', [...at, key], d[key] ?? null])
       }
 
       this.$root.command('edit',

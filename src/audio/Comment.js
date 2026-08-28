@@ -10,7 +10,8 @@ export default class Comment {
       height: 1,
       resize: {minX: 1, minY: 1, maxX: 32, maxY: 32},
       data:   {text: ''},
-      ui:     [{ui: 'comment', l: 0, t: 0, r: 0, b: 0}],
+      state:  {note: {}},        // the element's name; the text itself is above
+      ui:     [{state: 'note', ui: 'comment', l: 0, t: 0, r: 0, b: 0}],
     }
   }
 }

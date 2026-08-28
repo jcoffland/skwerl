@@ -728,8 +728,12 @@ Every audition path -- `mediaHolder.previewMedia`, `MediaResolve.audition`,
 and `PianoRoll.vue` -- emits patches of exactly one shape:
 
 ```js
-['set', ['data', key], value]
+['set', ['data', ...], value]
 ```
+
+The path reaches wherever in `config.data` the element keeps what it draws --
+one lane of an Automation, one bank of a Beat Seq (`elDataPath`) -- but it
+starts at `data` and stays inside it.
 
 It never touches `inputs`, `outputs`, `ui`, the component set, or the
 connections.  Decoding happens on the main thread first: `MediaResolve` pushes a

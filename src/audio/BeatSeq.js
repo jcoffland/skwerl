@@ -80,7 +80,10 @@ export default class BeatSeq {
         play:  playInput('loop'),
       },
 
-      state: {playhead: {}},
+      // One playhead message carries every lane's position, and a lane's name
+      // field is the same thing repeated -- so both are one name for the whole
+      // stack, and which lane an element shows is its `data` path's business
+      state: {playhead: {}, label: {}},
 
       // Persistent, edited via the `edit` command.  A bank holds one pattern
       // per lane: one velocity (0-1) per step, 0 = rest, and one gate length
@@ -126,7 +129,8 @@ export default class BeatSeq {
         r: -0.13, t: mid + SPLIT,
 
       }, {
-        ui: 'text', data: 'labels', index: i, placeholder: `${i + 1}`,
+        state: 'label', ui: 'text', data: 'labels', index: i,
+        placeholder: `${i + 1}`,
         l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
 
       }, {

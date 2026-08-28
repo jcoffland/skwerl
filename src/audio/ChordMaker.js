@@ -39,7 +39,11 @@ export default class ChordMaker {
       // stack voices and getting them back is not destructive.
       data: defaults(),
 
-      ui: [{ui: 'chordgrid', l: 0, t: 0, r: 0, b: 0}],
+      // The grid answers to a name of its own, as every element does; what it
+      // draws is the component's own data, above
+      state: {chords: {}},
+
+      ui: [{state: 'chords', ui: 'chordgrid', l: 0, t: 0, r: 0, b: 0}],
     }
   }
 

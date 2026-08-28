@@ -53,7 +53,12 @@ export default class Console extends MixPan(STRIPS) {
       data:    {strips: 1, labels: []},
       inputs:  {gain: {...GAIN}},
       outputs: {audio: {type: 'audio'}},
-      state:   {level: {}},
+      // The master's meter, and what a channel's name field is called -- one
+      // name for every channel, since they are the same thing repeated and
+      // which one a field shows is its `data` path's business (see the strip
+      // below).  The meters are the other way round: each is its own live
+      // signal from the worker, so each needs an address of its own.
+      state:   {level: {}, label: {}},
 
       // The master.  It is not a strip, so it is shown whatever the count is,
       // and every offset is from the RIGHT edge rather than the left: that way
@@ -126,7 +131,8 @@ export default class Console extends MixPan(STRIPS) {
         l: i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
 
       }, {
-        ui: 'text', data: 'labels', index: i, placeholder: `${i + 1}`,
+        state: 'label', ui: 'text', data: 'labels', index: i,
+        placeholder: `${i + 1}`,
         l: i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
       }],
     }

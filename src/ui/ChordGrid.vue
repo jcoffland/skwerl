@@ -2,7 +2,7 @@
 import elBox   from './elBox.js'
 import BarGrid from './BarGrid.vue'
 import Select  from '../components/Select.vue'
-import {elData} from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 import {LANE, LANE_KEYS, LANE_LABELS, defaults, snap, laneVals}
   from '../algo/chord.js'
 
@@ -35,7 +35,7 @@ export default {
 
 
   computed: {
-    data()   {return {...defaults(), ...elData(this.comp, this.ui)}},
+    data()   {return {...defaults(), ...elValue(this.comp, this.ui)}},
     lane()   {return this.data.lane},
     spec()   {return LANE[this.lane] ?? LANE.pitch},
     range()  {return [this.spec.min, this.spec.max]},
@@ -75,10 +75,14 @@ export default {
     },
 
 
+    // Where this element keeps what it draws (see elDataPath)
+    at(key) {return [...elDataPath(this.comp, this.ui), key]},
+
+
     setData(key, val) {
       if (val === this.data[key]) return
-      this.edit([['set', ['data', key], val]],
-        [['set', ['data', key], this.data[key]]], 'set ' + key)
+      this.edit([['set', this.at(key), val]],
+        [['set', this.at(key), this.data[key]]], 'set ' + key)
     },
 
 
@@ -88,7 +92,7 @@ export default {
     // Live audio while dragging: worker only, no undo entry
     preview(vals) {
       this.$root.engine.previewEdit(this.compID,
-        [['set', ['data', this.lane], vals]], this.port)
+        [['set', this.at(this.lane), vals]], this.port)
     },
 
 
@@ -102,9 +106,9 @@ export default {
 
 
     onCommit(vals) {
-      const lane = this.lane
-      this.edit([['set', ['data', lane], this.snapped(vals)]],
-        [['set', ['data', lane], this.data[lane] ?? []]],
+      const at = this.at(this.lane)
+      this.edit([['set', at, this.snapped(vals)]],
+        [['set', at, this.data[this.lane] ?? []]],
         'set ' + this.spec.label.toLowerCase())
     },
 

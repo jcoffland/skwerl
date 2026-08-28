@@ -3,6 +3,7 @@ import TimeRuler    from './TimeRuler.vue'
 import CurveEditor  from '../ui/CurveEditor.vue'
 import mediaHolder  from '../ui/mediaHolder.js'
 import registry, {parse, stemName} from '../engine/MediaRegistry.js'
+import {elValue, elDataPath} from './uiElement.js'
 import Input        from './Input.vue'
 import {MAX_BARS}    from '../engine/MusicalTime.js'
 import {barBeats, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp, spanOf,
@@ -340,12 +341,18 @@ export default {
     posT(i) {return this.$root.pos / this.spans[i]},
 
 
+    // Where lane i's curve lives: its face element already says it -- `curves`
+    // and the index -- so this asks it rather than repeating the path (see
+    // uiElement.elDataPath)
+    lanePath(i) {return elDataPath(this.comp, {...this.ui, index: i})},
+
+
     // A lane's bag, detached from Vue's proxies so it can go to the worker.
     // Undefined for a lane that has never been drawn on -- which is why edits
     // replace the whole bag: a patch op cannot create one on the way past (see
     // engine/Patch.js), and `curves` starts empty.
     bag(i) {
-      const at = this.comp.data?.curves?.[i]
+      const at = elValue(this.comp, {...this.ui, index: i})
       return at == undefined ? undefined : JSON.parse(JSON.stringify(at))
     },
 
@@ -389,8 +396,8 @@ export default {
 
     // Committed edit: the lane's whole bag (see bag)
     laneSet(i, next, prev, desc) {
-      this.edit([['set', ['data', 'curves', i], next]],
-        [['set', ['data', 'curves', i], prev]], desc)
+      const at = this.lanePath(i)
+      this.edit([['set', at, next]], [['set', at, prev]], desc)
     },
 
 
@@ -421,8 +428,8 @@ export default {
         const next = extendLane(prev, song)
         if (!next) continue
 
-        patch.push(['set', ['data', 'curves', i], next])
-        inverse.push(['set', ['data', 'curves', i], prev])
+        patch.push(['set', this.lanePath(i), next])
+        inverse.push(['set', this.lanePath(i), prev])
       }
 
       // One undo step for the lot, and none at all when nothing was short
@@ -445,7 +452,7 @@ export default {
     // Live worker-only shape while dragging (no undo entry)
     onPreview(i, pts) {
       this.$root.engine?.previewEdit(this.compID,
-        [['set', ['data', 'curves', i], {...this.bag(i), points: pts}]],
+        [['set', this.lanePath(i), {...this.bag(i), points: pts}]],
         this.port)
     },
 

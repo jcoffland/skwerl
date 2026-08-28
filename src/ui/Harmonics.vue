@@ -2,7 +2,7 @@
 import {cycle, binsOf, MAX_HARM} from '../algo/Harmonics.js'
 import HarmonicsEditor from './HarmonicsEditor.vue'
 import elBox           from './elBox.js'
-import {elValue}       from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 
 
 // The `harmonics` face element: the cycle the bins add up to with the amplitude
@@ -48,7 +48,8 @@ export default {
 
 
   methods: {
-    dataPath() {return ['data']},
+    // Written where it is read from, so the two cannot disagree (see elDataPath)
+    dataPath() {return elDataPath(this.comp, this.ui)},
 
 
     // Committed edit: both rows at once, so one drag is one undo step

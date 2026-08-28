@@ -84,6 +84,10 @@ export default {
     },
 
 
+    // Everything this writes is the COMPONENT's own -- the patterns, which one
+    // is on show, the scale -- and not one element's subtree of config.data, so
+    // it addresses the root of it and not `elDataPath`.  A Piano Roll has no
+    // per-element division of its data: the element IS the component's view.
     notesPath() {return ['data', 'patterns', this.data.pattern, 'notes']},
     start()     {return this.leaf.inputs.start?.value ?? 0},
     end()       {return this.leaf.inputs.end?.value ?? 1},

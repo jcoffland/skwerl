@@ -2,7 +2,7 @@
 import BarGrid       from './BarGrid.vue'
 import mediaHolder   from './mediaHolder.js'
 import registry      from '../engine/MediaRegistry.js'
-import {elData}      from '../components/uiElement.js'
+import {elValue}     from '../components/uiElement.js'
 import {MODES, defaults, isRandom, spreadValues} from '../algo/spread.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -36,7 +36,7 @@ export default {
 
 
   computed: {
-    data() {return elData(this.comp, this.ui)},
+    data() {return elValue(this.comp, this.ui)},
 
     // An older project has no data subtree; see edit()
     spread() {return {...defaults(), ...this.data}},
@@ -76,8 +76,9 @@ export default {
     // edit lays the whole thing down.
     edit(patch, inverse, desc) {
       if (!this.data) {
-        patch   = [['set', ['data'], defaults()], ...patch]
-        inverse = [...inverse, ['del', ['data']]]
+        const at = this.dataPath()
+        patch   = [['set', at, defaults()], ...patch]
+        inverse = [...inverse, ['del', at]]
       }
 
       this.$root.command('edit',
@@ -87,8 +88,9 @@ export default {
 
     setData(key, val) {
       if (val === this.spread[key]) return
-      this.edit([['set', ['data', key], val]],
-        [['set', ['data', key], this.spread[key]]], 'set ' + key)
+      const at = [...this.dataPath(), key]
+      this.edit([['set', at, val]], [['set', at, this.spread[key]]],
+        'set ' + key)
     },
 
 
@@ -100,9 +102,10 @@ export default {
     // Live audio while dragging: worker only, no undo entry.  The mode travels
     // with the values -- left fixed, the worker would go on computing its own.
     preview(vals, mode) {
+      const at = this.dataPath()
       this.$root.engine.previewEdit(this.compID,
-        [['set', ['data', 'values'], vals],
-          ['set', ['data', 'mode'], mode]], this.port)
+        [['set', [...at, 'values'], vals],
+          ['set', [...at, 'mode'], mode]], this.port)
     },
 
 
@@ -113,12 +116,13 @@ export default {
     // the moment one of them is moved by hand
     onCommit(vals) {
       const mode  = this.spread.mode
-      const patch = [['set', ['data', 'values'], vals]]
-      const inv   = [['set', ['data', 'values'], this.spread.values ?? []]]
+      const at    = this.dataPath()
+      const patch = [['set', [...at, 'values'], vals]]
+      const inv   = [['set', [...at, 'values'], this.spread.values ?? []]]
 
       if (mode != 'free') {
-        patch.push(['set', ['data', 'mode'], 'free'])
-        inv.push(['set', ['data', 'mode'], mode])
+        patch.push(['set', [...at, 'mode'], 'free'])
+        inv.push(['set', [...at, 'mode'], mode])
       }
 
       this.edit(patch, inv, 'set spread')

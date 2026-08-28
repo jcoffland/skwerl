@@ -43,8 +43,12 @@ export default class FilterSVF {
 
       outputs: {audio: {type: 'audio'}},
 
+      // The curve is a view of the ports around it and holds nothing itself; it
+      // is named all the same, as every element is
+      state: {response: {}},
+
       ui: [
-        {ui: 'filterview', l: 0, t: 0, w: 3, h: 1.5},
+        {state: 'response', ui: 'filterview', l: 0, t: 0, w: 3, h: 1.5},
         {input: 'freq',  ui: 'knob', l: 0,   t: 1.6, w: 1.2, h: 1.35},
         {input: 'res',   ui: 'knob', l: 1.3, t: 1.5, w: 0.6, h: 0.95},
         {input: 'drive', ui: 'knob', l: 1.9, t: 1.5, w: 0.6, h: 0.95},

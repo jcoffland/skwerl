@@ -457,6 +457,11 @@ export default class AutoTune {
             line should sit on one.
           `,
         },
+
+        // The keys, which hold nothing of their own: the flags they edit are
+        // the component's (above).  Named all the same, as every element is --
+        // that name is what a compound's face resolves them by.
+        degrees: {},
       },
 
       // The trace stretches between the top and the bottom stack, so a resize
@@ -479,7 +484,8 @@ export default class AutoTune {
         // neither of which either element DRIVES.  They read them off the
         // component, which works on a compound face too (see elemLeaf).
         {state: 'trace', ui: 'pitchtrace', l: 0, r: 0, t: 0, b: 2.92, label: 'Pitch trace'},
-        {ui: 'notemask', bypass: true, l: 0, b: 2.18, w: 3, h: 0.68,
+        {state: 'degrees', ui: 'notemask', bypass: true,
+          l: 0, b: 2.18, w: 3, h: 0.68,
           fontSize: '7pt',
           label: 'Degrees',
           help: `

@@ -8,7 +8,7 @@ import mediaPreview     from '../engine/mediaPreview.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
 import resolveMedia, {audition} from '../engine/MediaResolve.js'
-import {elData}     from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
@@ -54,7 +54,7 @@ export default {
 
 
   computed: {
-    data() {return elData(this.comp, this.ui) ?? {}},
+    data() {return elValue(this.comp, this.ui) ?? {}},
     name() {return this.data.name || 'default'},
 
 
@@ -192,12 +192,13 @@ export default {
       this.token++               // strand any audition still in flight
 
       const d    = this.data
+      const at   = elDataPath(this.comp, this.ui)
       const next = {src: uri, table: null, name: name.replace(/\.wav$/i, '')}
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {
-        patch.push(['set', ['data', key], value])
-        inverse.push(['set', ['data', key], d[key] ?? null])
+        patch.push(['set', [...at, key], value])
+        inverse.push(['set', [...at, key], d[key] ?? null])
       }
 
       this.$root.command('edit',

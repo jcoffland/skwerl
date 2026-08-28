@@ -1,7 +1,7 @@
 <script>
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, BYPASS, noteFlags, bypassFlags} from '../algo/quantize.js'
-import {elData} from '../components/uiElement.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
 import elemLeaf from './elemLeaf.js'
 
 // Where the twelve keys sit, in white-key widths.  The whites run left to
@@ -50,7 +50,7 @@ export default {
     // elemLeaf).  Defaulting to CUSTOM where they cannot be found draws the
     // stored flags -- a plausible-looking lie about one in a named scale.
     scale() {return this.leaf.inputs?.scale?.value ?? CUSTOM},
-    data()  {return elData(this.comp, this.ui)},
+    data()  {return elValue(this.comp, this.ui)},
     flags() {return noteFlags(this.scale, this.data?.notes)},
 
     // A degree's state: 0 out of the scale, 1 in it, BYPASS in it and left
@@ -97,12 +97,13 @@ export default {
     // A project written before this component had a data subtree cannot be
     // patched inside one that is not there (see VoiceSpread)
     edit(notes) {
-      const patch   = [['set', ['data', 'notes'], notes]]
-      const inverse = [['set', ['data', 'notes'], this.data?.notes ?? null]]
+      const at      = elDataPath(this.comp, this.ui)
+      const patch   = [['set', [...at, 'notes'], notes]]
+      const inverse = [['set', [...at, 'notes'], this.data?.notes ?? null]]
 
       if (!this.data) {
-        patch.unshift(['set', ['data'], {}])
-        inverse.push(['del', ['data']])
+        patch.unshift(['set', at, {}])
+        inverse.push(['del', at])
       }
 
       this.$root.command('edit',

@@ -71,6 +71,12 @@ export default class Automation {
       // library carries its length with it.  `snap` and `laneH` are editor prefs
       // that ride along so they survive close and reload, as a Curve's do.
       data: {lanes: 1, labels: [], curves: [], snap: true, laneH: 60},
+
+      // What a lane's two elements are called.  One name for every lane, not
+      // one per lane: they are the same thing repeated, and which lane an
+      // element shows is its `data` path's business, not its name's (see
+      // audio/BeatSeq.js, whose lanes share `playhead` for the same reason).
+      state: {label: {}, curve: {}},
     }
   }
 
@@ -103,7 +109,8 @@ export default class Automation {
         spareUI: {t: y - PAD - DOT}, ...solo,
 
       }, {
-        ui: 'text', data: 'labels', index: i, placeholder: `${i + 1}`,
+        state: 'label', ui: 'text', data: 'labels', index: i,
+        placeholder: `${i + 1}`,
         l: 0.02, t: y + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
 
       }, {
@@ -113,7 +120,7 @@ export default class Automation {
         //
         // The one lane there is has the row to itself; every other count draws
         // half a row each (see growEl).
-        ui: 'curve', data: 'curves', index: i, song: true,
+        state: 'curve', ui: 'curve', data: 'curves', index: i, song: true,
         media: ['curve'],
         l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
         soloUI: {h: 1 - 2 * PAD},

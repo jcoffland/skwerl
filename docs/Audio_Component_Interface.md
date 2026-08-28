@@ -360,11 +360,34 @@ pattern.  `ui` is `number`, `text`, `select` or `toggle`; a `select` may carry
 undoable `edit` command, like any other change to `data`.  A Button's caption
 is one of these: what it says on it is the instance's, not the class's.
 
-A face element addresses `data` the same way: `data` is the key its settings
-live under -- or a PATH of keys, `'@key'` and all -- and `index` which entry of
-what that names.  A Beat Seq lane's steps live in whichever bank is on show, so
-its element says `data: ['banks', '@bank', 'seqs'], index: i`
+## Where a View's Data Lives
+
+A face element addresses `data` the same way `controls` does: `data` is the key
+its settings live under -- or a PATH of keys, `'@key'` and all -- and `index`
+which entry of what that names.  A Beat Seq lane's steps live in whichever bank
+is on show, so its element says `data: ['banks', '@bank', 'seqs'], index: i`
 (`src/components/uiElement.js`, `elPath`).
+
+That is where the view READS, and so where it has to write.  There are two roots
+and a view must say which it means:
+
+ - **the element's own subtree**, `elDataPath(comp, ui)` -- what the element
+   itself holds: a lane's pattern, a curve's points, a clip and its edits.
+   `elListPath` is the same without the entry index, for the whole-array write a
+   list needs (an entry that does not exist yet has nothing to invert).
+ - **the component's own keys**, `['data', ...]` -- which bank is on show, the
+   list of lane names, the step size, an editor preference.  These belong to the
+   component and are shared by every element of it.
+
+Both are paths into the `config.data` of the component the `edit` command
+ADDRESSES, because that is where a patch is applied from.  On a compound face
+that component is the leaf behind the element -- the element's name resolves to
+it (`AudioGraph.onEdit`) -- which is why what an element holds is written under
+`data` and never under `state[name].data`, whichever side of a face the edit
+came from.
+
+A view that names its own key instead is a view that cannot be used twice on one
+component: both copies would draw and edit the same entry.
 
 ## Strips Created On Demand
 
@@ -414,6 +437,11 @@ buffers the new ports need and dropping the ones that went
 (`AudioComponent._syncPorts`).  So an add or a delete is one ordinary `edit`,
 undoable like any other.
 
+A strip's PORTS are named per strip; its ELEMENTS need not be.  The same view
+repeated down a stack shares one name and tells the strips apart by its `data`
+path -- one name for the whole stack, one message index, one place to document
+it.  A per-strip name is for a per-strip signal (see The Face).
+
 A strip is named by its POSITION, which is what makes a delete from the middle
 work: the data and the port values come DOWN a place and the top strip's ports
 go.  Every surviving port keeps its name, and so its message index, and so
@@ -455,10 +483,28 @@ stack; the worker never rebuilds the compound, it patches the leaves.
 
 ### The Face
 
-`ui` is a component's face: a flat list of elements.  Every element of every
-component binds an `input`, an `output` or a `state` element **by name**, and
-that name is the whole of what the UI addresses it by -- `(component id, name)`,
-for a value, an edit, a message subscription or a media drop alike.
+`ui` is a component's face: a flat list of elements.  Every element that IS
+something on the component binds an `input`, an `output` or a `state` element
+**by name**, and that name is the whole of what the UI addresses it by --
+`(component id, name)`, for a value, an edit, a message subscription or a media
+drop alike.  The engine keys the message index off it (`state:<id>.<name>`,
+`AudioComponent._mapStateParams`), so the name is not a label beside the
+addressing: it IS the addressing, and an unnamed element has no index at all.
+
+Two things follow.  A view of the component as a whole -- a Note Quantize's
+keys, a Chord Maker's grid, a filter's response curve -- is named all the same,
+with an empty entry in `state`: it holds nothing of its own (what it draws is
+the component's `data` and the ports around it), but it must be reachable, and
+a component may hold two of them.  Decorations are the exception: `panel`,
+`label` and `icon` bind nothing and hold nothing, so they have no name, no index
+and nothing to say about the component.
+
+An element's name is not per-instance.  Where a strip repeats the same element
+down a stack, all of them share one name -- a Beat Seq's `playhead`, an
+Automation's `label` and `curve` -- and which one an element shows is its `data`
+path's business, not its name's.  A per-strip name is for a per-strip SIGNAL:
+each Console channel's meter is its own live push from the worker, so each needs
+an address of its own (`level0`, `level1`, ...).
 
 What a control *is* belongs to the port, not to the widget over it: its range,
 `scale`, `default`, `choices` and `format` are declared in the port's spec, so
@@ -474,7 +520,7 @@ That is the worker's business, not the UI's:
 
  - `CompoundMap.hoistFace` publishes the resolved leaf's config under the
    element's name: the spec and value for a port, and for a `state` element the
-   leaf's kind, the data bag its view draws, and the leaf's own `inputs`.  It
+   leaf's kind, the `data` its view draws, and the leaf's own `inputs`.  It
    runs for every compound, so a local one and a linked one publish the same
    thing.
  - `CompoundMap.resolveElement` turns the name back into the leaf when a value
@@ -496,9 +542,9 @@ Elements are named where they are created (`faceElement`), and
  - **Control over an inner input**: named in `inputs`, so it is wireable like a
    control on a class component, and a second view of the same value -- both
    drive the inner input.
- - **Visualization**: named in `state`, where the leaf's bag is published.  A
+ - **Visualization**: named in `state`, where the leaf's `data` is published.  A
    view reads it with `elData`, which is the component's own `data` on a class
-   component and the published bag on a compound face.
+   component and the published one on a compound face.
 
 Element geometry, in the component's UI box:
 

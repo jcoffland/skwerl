@@ -44,7 +44,12 @@ export default class VoiceSpread {
       // what Refresh moves.
       data: defaults(),
 
-      ui: [{ui: 'spread', media: ['seq'], l: 0, t: 0, r: 0, b: 0}],
+      // The bars answer to a name of their own, as every element does; what
+      // they draw is the component's own data, above
+      state: {spread: {}},
+
+      ui: [{state: 'spread', ui: 'spread', media: ['seq'],
+        l: 0, t: 0, r: 0, b: 0}],
 
       controls: [
         {path: ['mode'], label: 'Mode', ui: 'select', labels: MODE_LABELS,
