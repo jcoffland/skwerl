@@ -8,6 +8,7 @@
 - Arp
 - EQ component with multiple filters
 - Vocoder
+- Spectral filter - filter with wave tables across the freq spectrum
 
 # Sampler
 - Sample banks
@@ -39,3 +40,8 @@
 
 # Filter SVF
 - "type" drop down is not wide enough in panel view.  Should be about 120px.
+
+
+# Help
+- Component help only displays when the Inspector is first loaded.  After hover over any UI elem the help panel will only show the last UI help.
+- Icons, panels and labels do not have help but hovering over them triggers a help message.  They should be transparent to the help hover.

@@ -54,7 +54,12 @@ export default class BiquadFilter {
 
       if (mode == 'ls' || mode == 'hs') {
         const sqrtA = Math.sqrt(A)
-        alpha = (sw / 2) * Math.sqrt((A + 1 / A) * (1 / this.res - 1) + 2)
+        // `res` is a shelf slope here, and past the steepest the corner goes
+        // the argument turns negative -- NaN coefficients, which latch.  It is
+        // reachable: above res 1.9 at +/-24dB of gain (see FilterView, which
+        // draws the same clamp)
+        alpha = (sw / 2) *
+          Math.sqrt(Math.max(0, (A + 1 / A) * (1 / this.res - 1) + 2))
 
         switch (mode) {
         case 'ls':
@@ -112,6 +117,8 @@ export default class BiquadFilter {
             const off = (ch * nStages + stage) * 4
             let y     = 0
 
+            // The odd pole, which only a low- or high-pass has: a band-pass
+            // needs its pair (see Filter.parseType)
             if (isOnePole && stage == nStages - 1) {
               const lp = (1 - x) * sample + x * this.stages[off]
               this.stages[off] = lp

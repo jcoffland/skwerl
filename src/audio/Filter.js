@@ -49,10 +49,13 @@ export default class Filter {
         },
         type: {
           type:    'enum',
+          // A band-pass has no odd orders: its pole pair is what makes the two
+          // skirts, so `bp6` and `bp18` would be half a filter.  They were
+          // here, and the odd pole fell through to a plain one-pole low-pass
           choices: [
             'lp6', 'lp12', 'lp18', 'lp24', 'ls',
             'hp6', 'hp12', 'hp18', 'hp24', 'hs',
-            'bp6', 'bp12', 'bp18', 'bp24',
+            'bp12', 'bp24',
             'notch', 'bell'],
           default: 'lp12',
         }
@@ -96,9 +99,7 @@ export default class Filter {
             hp18:  'High-pass 18dB',
             hp24:  'High-pass 24dB',
             hs:    'High-shelf',
-            bp6:   'Band-pass 6dB',
             bp12:  'Band-pass 12dB',
-            bp18:  'Band-pass 18dB',
             bp24:  'Band-pass 24dB',
             notch: 'Notch',
             bell:  'Bell',
@@ -119,9 +120,7 @@ export default class Filter {
       case 'hp12':   return ['hp',     2]
       case 'hp18':   return ['hp',     3]
       case 'hp24':   return ['hp',     4]
-      case 'bp6':    return ['bp',     1]
       case 'bp12':   return ['bp',     2]
-      case 'bp18':   return ['bp',     3]
       case 'bp24':   return ['bp',     4]
       case 'notch':  return ['notch',  2]
       case 'ls':     return ['ls',     2]

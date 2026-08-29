@@ -27,6 +27,22 @@ export const helpKey = (dir, name) => `${dir}.${name}`
 export const specKey = (dir, name, spec) => helpKey(dir, spec?.base ?? name)
 
 
+// Every section a component can answer to: itself, then each port and element
+// under the name its family shares.  What is written about a component is
+// written against this list, and both the drift test and the coverage tool
+// check the files against it (see test/help.js, tools/HelpCheck.js).
+export function helpKeys(config) {
+  const keys = ['']
+
+  for (const [dir, map] of [['input', config?.inputs],
+    ['output', config?.outputs], ['state', config?.state]])
+    for (const [name, spec] of Object.entries(map || {}))
+      keys.push(specKey(dir, name, spec))
+
+  return [...new Set(keys)]
+}
+
+
 // The pair, as a ref.  Null where nothing answers, which is what a chain of
 // candidates skips (see helpChain).
 export const helpRef = (config, key = '') => {

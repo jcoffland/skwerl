@@ -1,0 +1,103 @@
+A stack of step lanes on one clock.  Each lane is a row of steps with a
+velocity and a gate length apiece, and puts out a gate and a velocity.
+
+The step size, the clock and the play mode belong to the component, so lanes
+line up bar for bar however long each one is -- a 12-step lane against a
+16-step one is a polyrhythm, not a mess.  A lane says when and how hard, never
+what note; pitch is a Piano Roll's job.
+
+Set `Step` before writing anything.  It is what a step is worth in beats, it
+is shared by the whole stack, and moving it later moves every pattern.
+
+## input.phase
+
+A clock to run on, as a phase ramp: 0 to 1 once per beat.  Wire-only.
+
+With nothing here it follows the song's own beat count, with the groove in it;
+a wired clock gets no groove.  Under `loop` and `bounce` a backwards ramp runs
+the patterns backwards.
+
+## input.gate
+
+A rising edge plays every lane from the top.  What happens after the edge is
+`play`'s.  Wire-only, and ungated the looping modes free-run instead.
+
+One gate for the whole stack: the component is pinned to a single voice, so a
+polyphonic gate wired in cannot drag everything downstream into running once
+per note.
+
+## input.play
+
+What a gate edge starts.
+
+- `trigger` -- once through, whatever the gate does after
+- `one-shot` -- once through, or stops on the falling edge
+- `loop` -- wraps until the falling edge
+- `bounce` -- forward, then backward, until the falling edge
+
+The two that run once need a gate; ungated they sit idle.  The mode is the
+stack's, but each lane runs its own head over its own step count, so a short
+lane finishes while a long one is still going.
+
+## output.gate
+
+A lane's gate: **1** while its step sounds, **0** between.  One per lane,
+numbered by position from the top of the stack.
+
+It drops for a single sample at every onset, so a row of full-length steps
+retriggers a downstream envelope instead of reading as one long note.  A step
+with no velocity never rises, and neither does one whose Length is **0**.
+
+Length is measured from the onset -- which under `bounce` means from the end of
+the step on the way back.
+
+## output.vel
+
+The step's velocity, **0** to **1**, one per lane.  A rest reads **0**.
+
+Held for the whole STEP rather than for the note, so multiplying an instrument
+by it cuts anything that outlasts a step.  Take it through a Sample Hold
+clocked by the same lane's gate instead, and let the amp envelope decide the
+length.
+
+## state.lane
+
+One lane's steps, a bar per step, its height the value being edited.  On the
+face it is a picture; a click opens the whole stack in the panel, which is
+where it is edited.
+
+- **Drag** up and down to set the step pressed on.
+- **Shift-drag** sweeps across steps, ramping any the pointer skipped.
+- **Right-drag** erases, to no velocity or to full length.
+
+A drag stays on the step it started on, sounds while it happens, and lands as
+one undo step.
+
+Rows are drawn over the longest lane in the stack, so beats read straight down
+the component.  Past a short lane's last step the row goes dark -- but a press
+there still edits that last step.
+
+**What a drag edits** is Velocity or Length.  Editing Length ghosts the
+velocities behind it, and draws a bar only where a step actually sounds.
+
+**The selected lane** is whichever was last pressed, or whose name was clicked.
+`steps`, `x2`, `Clear lane` and the library pair act on it alone; `Step`, the
+play mode and the banks act on the stack.  A lane runs **1** to **1024** steps,
+and shrinking one keeps the values past the new end in case it grows again.
+
+**Banks** hold whole stacks side by side.  **Lane height** is the two zoom
+buttons, `fit`, or Ctrl-Shift-wheel, **18** to **200** pixels, saved with the
+project.
+
+A sequence dropped from the library replaces one lane; several dropped together
+fill forward onto the lanes after it and grow the component if they have to.  A
+whole kit goes on the grid instead, where it builds the component outright.
+
+## state.label
+
+A lane's name, in the column beside its steps.  Blank, it shows the lane's
+number.
+
+The ports are `gate0`, `vel0` and so on by POSITION, so renaming a lane does
+not rename them -- and deleting one out of the middle moves every lane after it
+up a place, taking its name, its pattern and its wires along.

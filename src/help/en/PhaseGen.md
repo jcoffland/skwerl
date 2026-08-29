@@ -1,11 +1,72 @@
+Half an oscillator: the half that makes the phase.  A frequency in Hz is
+integrated into a ramp that runs 0 to 1 once per cycle; a shaper turns it
+into a waveform.
+
+There is no sound in this half: a Phase Gen with nothing after it is
+silence with a number in it.  The shipped Oscillator is this and a
+Waveshaper already wired together.
+
+Wire `freq` first: unwired, the ramp stands still.
+
+## input.freq
+
+How fast the ramp runs, in Hz, read per sample.  Wire-only: no default,
+so unwired it reads **0** and the phase never moves.
+
+A frequency that is not finite is dropped, so the phase holds rather than
+latching a bad number into the bus.
+
+## input.fm
+
+Added to `freq` before the integration, per sample.  Wire-only, like
+`freq`; `fmMode` decides what the number means.
+
+Linear, a fixed depth is a fixed number of Hz and moves a low note by a
+wider interval than a high one.  Exponential keeps the part in tune.
+
+## input.gate
+
+A rising edge restarts the phase and pulses `reset`.  Unwired it never
+fires and the phase free-runs, which is what an LFO wants.
+
+Phase 0 is a zero crossing, so a gated sine starts near silence.  A
+constant **0.25** into Waveshaper's `pm` starts it at the peak instead.
+
 ## input.sync
 
-Tempo sync: 0 free-run, 1 hard sync, (0, 1) offset sync
+Restarts the phase on the transport's beat, at the value it holds: **0**
+is off and free-running, **1** wraps back to 0.
+
+Above **0** the ramp jumps to this value on every beat and `reset` pulses
+-- the sync sound.  There is no note division here; Sync Phase locks to a
+note value instead.
 
 ## input.stereo
 
-L/R channel phase offset [-1, 1]
+Offsets the two channels' phase in opposite directions, half each way --
+the number is the whole L/R difference, in cycles.
+
+**50%** is as wide as it goes: half a cycle, the two channels inverted.
+Past **50%** they close again, identical at **100%**.  Negative swaps
+which side leads.
 
 ## input.fmMode
 
-0 = linear FM, 1 = exponential FM
+What `fm` means.  **0** adds it to `freq` in Hz.  **1** multiplies `freq`
+by two to its power, so **1** on the `fm` signal is an octave up.
+
+It crossfades rather than switches: **0.5** is the average of the two.
+
+## output.phase
+
+The ramp: 0 to 1 once per cycle, one per voice and one per channel.  Meant
+for a shaper -- Waveshaper, Wavetable, Harmonics -- and not audio.
+
+## output.reset
+
+One sample at **1** whenever the phase restarts, from a gate edge or a
+tempo sync, **0** the rest of the time.
+
+A restart is invisible in the phase itself -- 0.9 to 0.0 reads like any
+other step -- so wire this to Wavetable's `gate` and its unison stack
+re-aligns with the note.

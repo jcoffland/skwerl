@@ -23,15 +23,14 @@ export default class Compressor {
 
       for (let ch = 0; ch < _CHS_; ch++)
         this.voices[vo][ch] = {
-          env:       0,
-          rms:       0,
-          follow:    new Follower(),
-          delay:     new DelayLine(4096),
-          sideDelay: new DelayLine(4096),
-          last:      0,
-          gr:        1,
-          inLevel:   0,
-          outLevel:  0,
+          env:      0,
+          rms:      0,
+          follow:   new Follower(),
+          delay:    new DelayLine(4096),
+          last:     0,
+          gr:       1,
+          inLevel:  0,
+          outLevel: 0,
         }
     }
 
@@ -270,12 +269,12 @@ export default class Compressor {
           state.dry    = dry
 
           // Detection channel
+          // The sidechain is NOT delayed by `look`: delaying it with the audio
+          // aligns the detector with what it is meant to be reading ahead of,
+          // which is lookahead that does nothing at every setting
           let det
-          if (external) {
-            det = ms ? getMidSide(ch, side, s) : side[ch][s]
-            det = state.sideDelay.process(det, this.look)
-
-          } else det = fb ? state.last : sample
+          if (external) det = ms ? getMidSide(ch, side, s) : side[ch][s]
+          else det = fb ? state.last : sample
           state.det = det
 
           // (Un)linked?
@@ -285,7 +284,11 @@ export default class Compressor {
           // Envelope
           let aHz = 1 / attack[s]
           let rHz = 1 / release[s]
-          let envSamp = link ? (det + firstCh.det) * 0.5 : det
+          // One detector drives both channels: the mono sum, which under
+          // mid/side the mid already is -- averaging mid with side is the
+          // left channel alone, and the right one never reaches the detector
+          let envSamp = link ? (ms ? firstCh.det : (det + firstCh.det) * 0.5)
+            : det
           if (auto) { // Auto release
             state.rms += this.rmsC * (envSamp * envSamp - state.rms)
             const rms = Math.abs(envSamp) / (Math.sqrt(state.rms) + 1e-6)

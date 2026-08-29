@@ -21,7 +21,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HELP = join(ROOT, 'src/help/en')
 
 const {parseHelp} = await import(join(ROOT, 'src/help/parse.js'))
-const {specKey} = await import(w('engine/helpRef.js'))
+const {helpKeys} = await import(w('engine/helpRef.js'))
 const {elHelp}   = await import(w('components/uiElement.js'))
 const {faceElement} = await import(w('engine/Compound.js'))
 const {default: Patch}    = await import(w('engine/Patch.js'))
@@ -56,27 +56,10 @@ const walk = dir => {
 walk(HELP)
 
 
-// Which sections a component can answer to: itself, and every port and element
-// under the name its family shares (see specKey)
-const keysOf = config => {
-  const keys = new Set([''])
-
-  for (const [dir, map] of [['input', config.inputs], ['output', config.outputs],
-    ['state', config.state]])
-    for (const [name, spec] of Object.entries(map || {}))
-      keys.add(specKey(dir, name, spec))
-
-  return keys
-}
-
-
-// A class component's keys, with the ports every strip brings -- one strip is
-// enough, since they all key off the same base
-const classKeys = klass => {
-  const keys = keysOf(klass.config)
-  if (klass.strip) for (const k of keysOf(klass.strip(1))) keys.add(k)
-  return keys
-}
+// Which sections a component can answer to, with the ports every strip brings
+// -- one strip is enough, since they all key off the same base (see specKey)
+const classKeys = klass => new Set([...helpKeys(klass.config),
+  ...(klass.strip ? helpKeys(klass.strip(1)) : [])])
 
 
 console.log('a file is split on the headings that name an element')
@@ -125,6 +108,30 @@ console.log('\nhelp files name what they document')
 
   check(`${files.length} files, ${sections} sections, every one addressable`,
     !failed)
+}
+
+
+// A list item is ONE source line: renderMarkdown closes the list on anything
+// that is not another item, so a wrapped bullet turns the rest of the sentence
+// into a paragraph and the bullets either side into two lists.  Easy to write,
+// invisible until it is rendered, so it is checked here.
+console.log('\na list item fits on one line')
+{
+  const ITEM = /^(\s*)([-*+]|\d+[.)])\s+/
+  let wrapped = 0
+
+  for (const {who, path} of files) {
+    const lines = readFileSync(path, 'utf8').split('\n')
+
+    for (let i = 0; i < lines.length - 1; i++) {
+      const next = lines[i + 1]
+      if (!ITEM.test(lines[i]) || !next.trim() || ITEM.test(next)) continue
+      wrapped++
+      check(`${who}:${i + 2}`, false, `wraps: ${next.trim().slice(0, 40)}...`)
+    }
+  }
+
+  if (!wrapped) check(`no wrapped bullets in ${files.length} files`, true)
 }
 
 
