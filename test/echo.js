@@ -6,13 +6,6 @@
 import {driver}         from './driver.js'
 import {peak, finite}   from './measure.js'
 
-// algo/util.js and algo/LUT.js import each other, and entering through LUT --
-// which audio/Delay.js does, by way of MultiDelay -- is the order that leaves
-// util's dbLUT reaching a class that has not been initialized.  The registry
-// never hits it, loading audio/*.js alphabetically, so it only shows up in a
-// test that imports one component first.  Enter through util instead.
-await import('./.work/algo/util.js')
-
 const BLOCK = 128
 const RATE  = 48000
 

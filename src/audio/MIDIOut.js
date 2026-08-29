@@ -10,6 +10,16 @@ import {freqToNote, channelInput, toChannel} from '../engine/note.js'
 // The channel a note went out on is remembered per voice, not re-read at
 // note-off: whatever the port says by then, the device is holding the note on
 // the channel it arrived on.
+// A note is one byte, 0 to 127.  A `freq` outside that names no note, and nor
+// does the 0 a silent note port holds -- so there is nothing to send.  Dropped
+// rather than clamped: a wrong note is worse than a missing one, and handing
+// `send()` a byte outside the range throws out of the port anyway.  -1 = none.
+const noteOf = f => {
+  const n = 0 < f ? Math.round(freqToNote(f)) : -1
+  return 0 <= n && n <= 127 ? n : -1
+}
+
+
 export default class MIDIOut {
   constructor(ctx) {
     const voices = ctx.voices.length
@@ -38,9 +48,6 @@ export default class MIDIOut {
   }
 
 
-  reset() {this.on.fill(0)}
-
-
   _send(vo, velocity, on, ctx) {
     this.on[vo] = on ? 1 : 0
     ctx.onNote?.({channel: this.chan[vo], note: this.note[vo], velocity, on})
@@ -59,11 +66,17 @@ export default class MIDIOut {
       }
 
       for (let s = 0; s < _BLOCK_; s++) {
+        // Nothing is started for a note that cannot be named, so nothing is
+        // owed either.  The gate stays up, so a `freq` that comes back into
+        // range starts the note then.
         if (0 < gate[vo][s] && !this.on[vo]) {
-          const f = freq[vo][s]
-          this.note[vo] = f ? Math.round(freqToNote(f)) : 0
-          this.chan[vo] = toChannel(inputs.channel[vo])
-          this._send(vo, vel[vo][s] || 0.707, true, ctx)
+          const note = noteOf(freq[vo][s])
+
+          if (0 <= note) {
+            this.note[vo] = note
+            this.chan[vo] = toChannel(inputs.channel[vo])
+            this._send(vo, vel[vo][s] || 0.707, true, ctx)
+          }
         }
 
         if (gate[vo][s] <= 0 && this.on[vo]) this._send(vo, 0, false, ctx)

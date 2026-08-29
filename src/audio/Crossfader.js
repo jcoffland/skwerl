@@ -1,5 +1,4 @@
-import LUT       from '../algo/LUT.js'
-import {smooth}  from '../algo/util.js'
+import {LUT, smooth} from '../algo/util.js'
 
 
 // Equal-power crossfade.  One curve does both sides: sin((x + 1)π/4) is
@@ -44,9 +43,6 @@ export default class Crossfader {
       ],
     }
   }
-
-
-  reset() {this.fade.fill(0)}
 
 
   process(inputs, outputs, ctx) {

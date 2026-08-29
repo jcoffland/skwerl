@@ -2,8 +2,7 @@ Two ladders of how loud the audio is: RMS over one 128-sample block --
 **2.7ms** at 48kHz -- released slowly and read about fifteen times a second
 (see `state.levels`).
 
-It is an insert, not a tap: with `audio` in and nothing out it never runs and
-both ladders stay black.
+It works either way: in line, or as a tap with the output left empty.
 
 The scale is amplitude, not dB: a full-scale sine stands at **0.71**, not at
 the top.  For the number itself, a Value.
@@ -15,8 +14,7 @@ The audio to meter.  Every sounding voice is measured and added -- see
 
 ## output.audio
 
-The input, sample for sample.  Feed it to whatever the audio was going to
-anyway; a Meter whose output goes nowhere never runs.
+The input, sample for sample.  Leave it empty and the Meter is a tap.
 
 ## state.levels
 

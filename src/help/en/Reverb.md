@@ -20,16 +20,27 @@ Which tap pattern runs:
 - `hall` -- two long taps, slightly different in each channel
 - `spring` -- two short taps behind a dispersion allpass
 - `plate` -- four taps at **0**, **11**, **22** and **33ms**, crossfed **80%**
-- `reverse` -- one tap, no feedback: `decay` and `damp` do nothing
+- `reverse` -- two heads walking backwards, no feedback
 
 `plate`'s first tap is zero length -- a feedback path, not a tap --
-so it is the loudest.  Only `ambient` reads `diff` or `mod`.
+so it is the loudest.  Only `ambient` reads `diff`.
+
+`reverse` is the odd one: instead of tapping a tail it plays the last
+`size` seconds backwards, so a hit swells up to itself instead of
+decaying away from it.  Two heads half a window apart are crossfaded,
+which is why it never clicks at the turnaround.  Nothing feeds back,
+so `decay` and `damp` do nothing there.
 
 ## input.size
 
 Scales the mode's tap times, half of each at the **0.5** it starts
 on.  The read heads are slew limited, so it can be swept while
 running.
+
+In `reverse` it is the window instead, in seconds: how much is played
+backwards, and so how often the swell repeats.  Those heads are not
+slewed -- they are being swept on purpose -- so sweeping `size` there
+bends the pitch of what is playing.
 
 ## input.decay
 
@@ -63,10 +74,14 @@ ping-pong, not a diffuser.  **0** keeps each channel's repeats in it,
 
 ## input.mod
 
-Detune on `ambient`'s two feeding taps, up to **1.5ms** at **1.2Hz**,
-opposite ways in the two channels, so what it does is widen.
+Detune on the feeding taps, up to **1.5ms** at **1.2Hz** -- opposite
+ways in the two channels, and opposite ways in neighbouring taps, so
+what it does is widen and break up the ringing rather than move the
+whole tail together.
 
-Inert in the other four modes.
+Read by `ambient`, `hall`, `spring` and `plate`.  Inert in `reverse`,
+which has no tail to unstick: modulating a head that is already
+sweeping is vibrato on the material.
 
 ## input.mix
 

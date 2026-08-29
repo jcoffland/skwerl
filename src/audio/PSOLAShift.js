@@ -53,13 +53,6 @@ export default class PSOLAShift {
   }
 
 
-  reset() {
-    for (const t of this.trackers) t.reset()
-    for (const chs of this.voices)
-      for (const p of chs) p.reset()
-  }
-
-
   process(inputs, outputs, ctx) {
     const mono = this.mono
 

@@ -34,7 +34,9 @@ export default {
 
   LevelMeter(:value="$root.playing ? $root.stats.usage : 0")
 
-  .tempo(:inert="!$root.active")
+  //- Not gated on the transport: the tempo and the time signature are
+    project settings, and a project spends most of its life stopped
+  .tempo
     //- Not v-model: the tempo comes back from the engine (a BPM Out component
     //- may own it), so the field displays that and only sends on edit.
     Input.bpm(:modelValue="$root.bpm", format="bpm",
@@ -100,8 +102,11 @@ export default {
     transition background 0.2s
     height 40px
 
+  // Dimmed while the transport is stopped because they have nothing to show
+  // then.  Not the tempo: that is a project setting, and it is as editable
+  // stopped as running.
   &:not(.active)
-    .tempo, .record-timer, .level-meter
+    .record-timer, .level-meter
       opacity 0.4
 
   .transport

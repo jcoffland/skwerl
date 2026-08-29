@@ -59,9 +59,6 @@ export default class PitchTrack {
   }
 
 
-  reset() {for (const t of this.trackers) t.reset()}
-
-
   process(inputs, outputs, ctx) {
     const mono = this.mono
 

@@ -23,7 +23,7 @@ export function lagrange4(s0, s1, s2, s3, frac) {
 export default class FastResample {
   constructor(size) {
     if (!isPowerOfTwo(size))
-      TypeError(`Resample size ${size} is not a power of 2`)
+      throw TypeError(`Resample size ${size} is not a power of 2`)
 
     this.size = size
     this.mask = size - 1

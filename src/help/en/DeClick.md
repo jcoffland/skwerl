@@ -35,12 +35,19 @@ Nothing local separates a 100ms scratch from a 100ms cymbal crash:
 anything wider is passed untouched, which keeps transients safe, and
 opened up a percussive hit counts as damage too.
 
+Past **0.7ms** it is also the MINIMUM repair, and that is what takes out
+a pop as opposed to a click.  A pop is a resonance struck once and left
+to ring; only its onset is unpredictable, and nothing in the signal says
+how long the ring runs.  So loud damage is filled to 0.7ms whatever its
+onset measured -- **16dB** off a ringing 1ms pop -- while quiet damage
+is filled to its own width, since a wide guess at the music costs more
+than it saves.
+
+A click asks nothing of this.  A pop needs it opened, and if one still
+sounds smeared, open it further until it fits.
+
 It also sets the LATENCY: this plus about 100 samples, **2.2ms** at the
 default and **102ms** at the top, at 48kHz.
-
-Damage a little wider than the cap is declined and passed, and the audio
-right behind it can come back worse than untouched.  If a click sounds
-smeared, open this until it fits.
 
 ## output.audio
 

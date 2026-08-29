@@ -1,6 +1,5 @@
-import LUT          from './LUT.js'
-import FastResample from './FastResample.js'
-import {makeVector} from './util.js'
+import FastResample     from './FastResample.js'
+import {LUT, makeVector} from './util.js'
 
 const pongLUT = new LUT(Math.sqrt)
 
@@ -65,9 +64,14 @@ export default class MultiDelay {
     const mask = this.mask
     const wr   = this.wr
 
+    // `smooth` limits how fast a read head may move, which is what keeps a
+    // delay-time change from zippering.  `'exact'` turns that off: a head being
+    // SWEPT on purpose -- Reverb's reverse heads -- wants the time it is given
+    // taken literally, and a one-pole chasing a ramp both lags it and glides
+    // across the saw's jump instead of taking it, which is audible as a chirp.
     if (this.smooth !== smooth) {
       this.smooth = smooth
-      this.sF = Math.pow(10, -2 + (smooth * -3))
+      this.sF = smooth == 'exact' ? 1 : Math.pow(10, -2 + (smooth * -3))
     }
 
     if (this.damp !== damp) {

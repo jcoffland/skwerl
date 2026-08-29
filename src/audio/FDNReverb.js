@@ -55,7 +55,7 @@ export default class FDNReverb {
 
   static get config() {
     return {
-      cat:    'fx',
+      cat:    'delay',
       width:  3,
       height: 2,
 
@@ -172,15 +172,6 @@ export default class FDNReverb {
           l: 2.02, t: 1.15, w: 0.48, h: 0.45
         },
       ]
-    }
-  }
-
-
-  reset() {
-    for (const voice of this.voices) {
-      voice.fdn.reset()
-      for (const pre of voice.pre) pre.reset()
-      for (const chain of voice.diff) for (const ap of chain) ap.reset()
     }
   }
 

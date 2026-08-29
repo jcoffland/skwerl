@@ -209,7 +209,7 @@ console.log('\na project drawn before lanes')
     components: {
       seq: {type: 'BeatSeq', data: {patterns: [{steps: 4, vels: [1]}],
         pattern: 0, div: '1/16'}},
-      lfo: {type: 'Oscillator'},
+      lfo: {type: 'Waveshaper'},
       env: {type: 'ADSREnvelope'},
     },
     connections: [

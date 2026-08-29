@@ -44,7 +44,7 @@ class FakeMsgIdx {
 
 const ctx = {
   debug: false, nVoices: 4, rate: 48000, invRate: 1 / 48000,
-  sigTop: 4, sigBottom: 4, midiCH: 0, seed: 0.5,
+  midiCH: 0, seed: 0.5,
   nextSeed: (await load('algo/seed.js')).default(12345),
   bps: new Float32Array(128), bpm: new Float32Array(128),
   bpmOut: new Float32Array(128), phase: new Float32Array(128), beat: 0,

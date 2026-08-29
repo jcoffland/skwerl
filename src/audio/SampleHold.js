@@ -46,18 +46,6 @@ export default class SampleHold {
   }
 
 
-  reset() {
-    this.held.fill(0)
-    this.out.fill(0)
-    this.lastGate.fill(0)
-    this.period.fill(0)
-    this.since.fill(0)
-    this.left.fill(0)
-    this.inc.fill(0)
-    this.primed.fill(0)
-  }
-
-
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue

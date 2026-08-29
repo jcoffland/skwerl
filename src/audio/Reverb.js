@@ -21,7 +21,12 @@ export default class Reverb {
         // Spring dispersion filters
         allpass: Array.from({length: _CHS_},
           () => new AllpassFilter(6, false, ctx.rate)),
-        lfo:    0
+        lfo:    0,
+        // `reverse` only: the window phase, and the two heads' crossfade.
+        // Written and read in that mode alone, so what another mode leaves in
+        // it does not matter.
+        rev:    0,
+        rgain:  makeVector(2, _BLOCK_),
       }
     }
   }
@@ -29,7 +34,7 @@ export default class Reverb {
 
   static get config() {
     return {
-      cat:    'fx',
+      cat:    'delay',
       width:  2,
       height: 2,
 
@@ -80,6 +85,16 @@ export default class Reverb {
     const decay = inputs.decay[vo][s]
     const diff  = inputs.diff[vo][s]
 
+    // The tail modulation, per tap: neighbouring taps and the two channels all
+    // move opposite ways, so what it does is widen and break up the ringing
+    // rather than detune the whole tail together.  Floored at zero because a
+    // negative delay reads AHEAD of the write head, which is a whole buffer
+    // back -- and `plate`'s first tap sits at zero (see #19).
+    // Odd taps take it positive, which is the sign `ambient` has always used
+    const side = (ch & 1) ? -1 : 1
+    const mv   = (t, base) =>
+      Math.max(0, base + lfo * side * ((t & 1) ? 1 : -1))
+
     switch (mode) {
     case 'ambient':
       // Early reflections
@@ -87,28 +102,27 @@ export default class Reverb {
       voice.feedbk[0][ch][s] = 0
 
       // Late tail A
-      const side = (ch & 1) ? -1 : 1
-      voice.delay[1][ch][s]  = (0.113 * size) + (lfo * side)
+      voice.delay[1][ch][s]  = mv(1, 0.113 * size)
       voice.feedbk[1][ch][s] = decay
       voice.pong[1][s]       = diff
 
       // Late tail B
-      voice.delay[2][ch][s]  = (0.149 * size) - (lfo * side)
+      voice.delay[2][ch][s]  = mv(2, 0.149 * size)
       voice.feedbk[2][ch][s] = decay
       voice.pong[2][s]       = diff
       return 3
 
     case 'hall':
-      voice.delay[0][ch][s]  = (ch & 1 ? 0.131 : 0.127) * size
-      voice.delay[1][ch][s]  = (ch & 1 ? 0.163 : 0.157) * size
+      voice.delay[0][ch][s]  = mv(0, (ch & 1 ? 0.131 : 0.127) * size)
+      voice.delay[1][ch][s]  = mv(1, (ch & 1 ? 0.163 : 0.157) * size)
       voice.feedbk[0][ch][s] = decay
       voice.pong[0][s] = voice.pong[1][s] = 0.5
       return 2
 
     case 'spring':
       // Short delays + high dispersion using allpass delay
-      voice.delay[0][ch][s]  = 0.033 * size
-      voice.delay[1][ch][s]  = 0.047 * size
+      voice.delay[0][ch][s]  = mv(0, 0.033 * size)
+      voice.delay[1][ch][s]  = mv(1, 0.047 * size)
       voice.feedbk[0][ch][s] = decay * 0.8
       voice.feedbk[1][ch][s] = decay * 0.8      // Springs decay faster
       voice.pong[0][s] = voice.pong[1][s] = 0.1 // Springs are mostly mono
@@ -120,23 +134,32 @@ export default class Reverb {
     case 'plate':
       // High initial density: Many short prime taps
       for (let tap = 0; tap < 4; tap++) {
-        voice.delay[tap][ch][s]  = (0.011 * tap * size)
+        voice.delay[tap][ch][s]  = mv(tap, 0.011 * tap * size)
         voice.feedbk[tap][ch][s] = decay
         voice.pong[tap][s]       = 0.8 // Plates diffuse instantly
       }
       return 4
 
-    case 'reverse':
-      // Playback head moves backward from a 2-second window
-      voice.delay[0][ch][s]  = -size
-      voice.feedbk[0][ch][s] = 0 // Reverse usually has no feedback
-      return 1
+    // Two heads half a window apart, each walking BACKWARDS through the buffer
+    // -- see the saw in process(), which is where the phase and the crossfade
+    // are.  No feedback: a reversed tail that fed itself would smear forwards
+    // again, which is the one thing this mode is not.
+    case 'reverse': {
+      const p0 = voice.rev
+      const p1 = p0 < 0.5 ? p0 + 0.5 : p0 - 0.5
+
+      voice.delay[0][ch][s]  = 2 * size * p0
+      voice.delay[1][ch][s]  = 2 * size * p1
+      voice.feedbk[0][ch][s] = voice.feedbk[1][ch][s] = 0
+      return 2
+    }
     }
   }
 
 
   process(inputs, outputs, ctx) {
     const mode = inputs.mode
+    const rev  = mode == 'reverse'
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -151,6 +174,25 @@ export default class Reverb {
         voice.lfo += 7.6 * ctx.invRate
         const lfo  = Math.sin(voice.lfo) * 0.0015 * mod
 
+        // A read head walking backwards through the buffer moves away from the
+        // write head at TWO samples a sample, so the delay ramps 0 to 2*size
+        // over a window and saws back.  The material comes out reversed at its
+        // own pitch, which is what the mode is for.
+        //
+        // Two heads, half a window apart, equal-power crossfaded: sin and cos
+        // are zero at each other's wrap, so the jump back to zero happens where
+        // that head is silent.  The heads run `exact` on top of that -- a
+        // slewed head glides the jump instead of taking it, and measured with a
+        // decaying burst that smeared material across the seam (0.08 rms where
+        // there should be silence) and left a step 2.4x the size.
+        if (rev) {
+          voice.rev += ctx.invRate / inputs.size[vo][s]
+          if (1 <= voice.rev) voice.rev -= 1
+
+          voice.rgain[0][s] = Math.sin(Math.PI * voice.rev)
+          voice.rgain[1][s] = Math.abs(Math.cos(Math.PI * voice.rev))
+        }
+
         for (let ch = 0; ch < _CHS_; ch++) {
           voice.in[ch][s] = inputs.audio[vo][ch][s]
 
@@ -163,7 +205,8 @@ export default class Reverb {
 
       // Use 'allpass' mode for spectral density in the loop
       voice.md.process(voice.in, voice.out, voice.delay, voice.feedbk,
-        voice.pong, 'cubic', 0.2, inputs.damp[vo][0], true, 'tanh')
+        voice.pong, 'cubic', rev ? 'exact' : 0.2, inputs.damp[vo][0],
+        true, 'tanh')
 
       for (let s = 0; s < _BLOCK_; s++) {
         const mix = inputs.mix[vo][s]
@@ -174,7 +217,8 @@ export default class Reverb {
           // Sum taps
           let wet = 0
           for (let tap = 0; tap < nTaps; tap++)
-            wet += voice.out[tap][ch][s] * 0.4
+            wet += voice.out[tap][ch][s] * 0.4 *
+              (rev ? voice.rgain[tap][s] : 1)
 
           outputs.audio[vo][ch][s] = dry + (wet - dry) * mix
         }

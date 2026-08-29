@@ -55,7 +55,7 @@ export default class Body {
   static get config() {
     return {
       name:   'Body',
-      cat:    'fx',
+      cat:    'instrument',
       width:  2,
       height: 2,
 
@@ -96,12 +96,6 @@ export default class Body {
         {input: 'damp', ui: 'knob', l: 1.34, t: 1.00, w: 0.64, h: 0.90},
       ]
     }
-  }
-
-
-  reset() {
-    for (const bank of this.banks) bank.reset()
-    this.last.fill(0)
   }
 
 

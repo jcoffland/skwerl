@@ -91,16 +91,6 @@ export default class Curve {
   }
 
 
-  reset() {
-    for (const head of this.heads) head.reset()
-    this.clock.fill(0)
-    this.phasePrev.fill(0)
-    this.wasActive.fill(false)
-    this.rebase.fill(0)
-    this.measure = ''
-  }
-
-
   // Rebuild the working shape whenever config.data changes
   onEdit(config) {
     const pts = config.data.points

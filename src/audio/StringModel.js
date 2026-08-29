@@ -48,7 +48,7 @@ export default class StringModel {
   static get config() {
     return {
       name:   'String',
-      cat:    'oscillator',
+      cat:    'instrument',
       width:  3,
       height: 2,
 
@@ -146,18 +146,6 @@ export default class StringModel {
         {input: 'symp',    ui: 'knob', l: 1.80, t: 1.00, w: 0.58, h: 0.90},
         {input: 'mute',    ui: 'knob', l: 2.39, t: 1.00, w: 0.58, h: 0.90},
       ]
-    }
-  }
-
-
-  reset() {
-    this.bridge = 0
-
-    for (const v of this.voices) {
-      v.a.reset()
-      v.b.reset()
-      v.gate = v.held = false
-      v.freq = 0
     }
   }
 

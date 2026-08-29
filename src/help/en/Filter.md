@@ -32,8 +32,9 @@ twice the peak in dB a 12dB one does -- until the saturator takes it back; see
 nothing.
 
 On a shelf it is the slope instead: **1** is as steep as the corner goes
-cleanly, below gentler, above steeper with a bump either side.  Past **1.9**
-at high `gain` it stops damping and rings on.
+without a bump, below gentler, above steeper with a peak either side.  The top
+of the travel is the steepest the `gain` allows, so **10** overshoots the shelf
+by **2dB** at **3dB** of gain and by **19dB** at **24dB**.
 
 It also scales what goes in, **1** plus **res/10** per section, so turning it
 up drives the saturator harder too.

@@ -54,7 +54,10 @@ The `ctx` object contains the following:
      "polyphony is a width, not a domain".
 
  - `constructor(ctx)`: Initialize state.  All allocations should be done here.
- - `reset()`: A function which resets the component state.
+   There is no `reset()` hook: a reset IS the constructor, since a transport
+   stop rebuilds the graph and every component with it.  A class that wants to
+   clear its own state part way through -- on a `reset` port, or an edit -- is
+   free to have a method for it and call it, but nothing in the engine will.
  - `update(ctx)`: Called ~30Hz. Populate `state` buffers for UI visualization.
  - `process(inputs, outputs, ctx)`: The high-priority DSP loop.
 
@@ -831,3 +834,32 @@ publish that did not persist would leave nothing to resolve.
 A reference whose library is not loaded stays exactly as it is -- `expandRefs`
 marks it `_missing` and the component draws as *Missing lib / name* rather than
 an empty box.  Load the library and it comes back.
+## Retiring a Component
+
+A project outlives the code that wrote it, so deleting a class is not enough:
+every project holding one still names it, and a type nothing answers to goes
+missing from the graph on load.  What a class became is said in `RETIRED`
+(`engine/upgrade.js`), which names the library entry that replaces it and the
+ports that moved:
+
+```js
+UniversalOscillator: {
+  ref:     {lib: 'default', name: 'Oscillator'},
+  inputs:  {trigger: 'gate'},   // ports that were renamed
+  outputs: {audio: 'signal'},
+  values:  {smooth: 0},         // what the replacement must be told to keep
+  choices: {mode: {esaw: 'saw'}},   // how an enum's values translate
+}
+```
+
+The instance keeps what it owned -- where it sat, what it was called, every
+value set on it -- and the wires that named a moved port follow it.  A port
+renamed while the class was still here belongs in the same entry: a wire naming
+a port nothing answers to is dropped in silence (`ComponentGraph.addConnection`)
+and there is nothing on screen to say so.
+
+Everything that upgrades a loaded file is reached from `upgrade.js`, and the
+rules there hold for anything added to it: an upgrade recognizes its own old
+shape rather than a version number, it runs on the way in and never on the way
+out, and it is idempotent -- over a current file, or twice over the same one,
+it changes nothing.  Test it in `test/upgrade.js`.

@@ -20,7 +20,7 @@ export default class Allpass {
 
   static get config() {
     return {
-      cat:    'fx',
+      cat:    'delay',
       width:  2,
       height: 1,
 
@@ -55,12 +55,6 @@ export default class Allpass {
         {input: 'mix',  ui: 'knob', l: 1.33, t: 0, w: 0.66},
       ]
     }
-  }
-
-
-  reset() {
-    for (const voice of this.voices)
-      for (const ap of voice) ap.reset()
   }
 
 

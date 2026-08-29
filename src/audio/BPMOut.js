@@ -25,5 +25,11 @@ export default class BPMOut {
   }
 
 
-  process(inputs, outputs, ctx) {ctx.bpmOut.set(inputs.bpm[0])}
+  // Holding the bus is what keeps the override alive: the block after the last
+  // one this ran, the transport goes back to the project's own tempo (see
+  // AudioProcessor.computeBlockCtx).
+  process(inputs, outputs, ctx) {
+    ctx.bpmOut.set(inputs.bpm[0])
+    ctx.bpmHeld = true
+  }
 }

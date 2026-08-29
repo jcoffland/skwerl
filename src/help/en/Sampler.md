@@ -140,6 +140,19 @@ In `granular` it jitters around `speed`, so under **1** it reaches past
 zero and those grains play backwards; in `stretch` it jitters around
 `freq`'s ratio instead and `speed` never drives it negative.
 
+## input.spread
+
+Pans a grain across the stereo field when it restarts, up to this much
+either way.  At **0** every grain is centred and the output is what it
+would be without it; at **1** a grain can land hard left or hard right.
+
+The near channel keeps its level and the far one falls away as the
+square of the distance, so spreading a cloud does not quieten it.  On a
+mono sample this is what makes the cloud wide; on a stereo one it is a
+balance, so a hard-panned grain drops the other channel's audio.
+
+Only the granular modes have grains -- `repitch` ignores it.
+
 ## input.rec
 
 Records the audio input into the buffer.  It latches -- press once to
@@ -147,11 +160,27 @@ start, again to stop, and stopping is what keeps the take.  It needs a
 sounding voice; with no note held there is nothing to read.
 
 What is kept becomes an ordinary sample of its own in the project,
-appended to what was loaded and bounded by the disk.
+appended to what was loaded and bounded by the disk -- unless `dub`
+says to record over it instead.
 
 Playback goes on running, but not on what was loaded: the take gets a
 window of its own, so the old audio is silent until the take is kept
 and reloaded.
+
+## input.dub
+
+REC's other half: with this on when REC goes down, the take starts at
+the TOP of what is loaded instead of after it, and what is already
+there is added to what comes in.  It does nothing on its own -- REC is
+what records.
+
+Held down past the end of the loaded audio it just records, there being
+nothing left to add to.  Turn it off mid-take and the rest of the pass
+replaces rather than adds.
+
+A sample too long to hold -- over **five minutes** -- is not on the
+audio thread to add to, and REC over one starts a take of its own and
+says so.
 
 ## input.reset
 

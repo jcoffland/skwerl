@@ -31,7 +31,7 @@ export default class StereoScope {
       width:  2,
       height: 2,
       resize: {minX: 1, maxX: 20, minY: 1, maxY: 20},
-      inputs:  {audio: {type: 'audio', bypass: 'audio'}},
+      inputs:  {audio: {type: 'audio'}},
       state:   {corr:  {}, audio: {}},
 
       ui: [

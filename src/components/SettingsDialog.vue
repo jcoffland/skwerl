@@ -114,6 +114,10 @@ Dialog.settings-dialog(ref="dialog", icon="cog", title="Settings")
         option(v-if="!config.midi?.outputs?.length", disabled)
           | No MIDI outputs found
 
+        //- The way back off.  Inputs have `Any` for this; an output that has
+            been picked would otherwise have no setting that means "do not send"
+        option(value="") None
+
         option(v-for="dev in (config.midi?.outputs ?? [])",
           :key="dev.id", :value="dev.id") {{dev.label}}
 

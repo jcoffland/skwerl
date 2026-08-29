@@ -9,7 +9,8 @@ import Updater        from './Updater.js'
 import WaveKernel from '../algo/WaveKernel.js'
 import FFT            from '../algo/FFT.js'
 import seedSource     from '../algo/seed.js'
-import {MIN_BPM, MAX_BPM} from './MusicalTime.js'
+import {MIN_BPM, MAX_BPM, barBeats, parseSig} from './MusicalTime.js'
+import {releaseBuses}  from './buses.js'
 import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
   from './outputStage.js'
 
@@ -44,8 +45,6 @@ class AudioProcessor extends AudioWorkletProcessor {
       nVoices,
       rate:      sampleRate,
       invRate:   1 / sampleRate,
-      sigTop:    4,
-      sigBottom: 4,
       // A fresh seed on every call, so each component that wants randomness gets
       // its own stream -- genuinely its own; see algo/seed.js for
       // why handing out raw LCG states was not.  Started somewhere new each
@@ -69,8 +68,17 @@ class AudioProcessor extends AudioWorkletProcessor {
       // -- the transport counts beats and nothing else, so a bar is only ever
       // this many of them.
       barBeats:   4,
+      // ...and the signature it came from, for anything that has to COUNT a bar
+      // rather than measure it -- 6/8 is three beats but six pulses.
+      sig:        {top: 4, bottom: 4},
       grooveOut: new Float32Array(_BLOCK_),
       groove:    new Float32Array(_BLOCK_),
+      // ...and whether anything claimed those two buses this block.  A Groove
+      // Out and a BPM Out drive them by writing every block, so a block nobody
+      // wrote is the only sign the engine gets that the writer has gone (see
+      // computeBlockCtx).
+      grooveHeld: false,
+      bpmHeld:    false,
       update: (...args) => this.onStateUpdate(...args),
       // Something the patch should know about but that is not an error -- a
       // voice-domain conflict, say.  Surfaced in the status bar.
@@ -94,6 +102,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.voiceMan   = new VoiceManager(this.ctx)
 
     this.ctx.util = new AudioUtil(this.ctx)
+    this.bpm      = bpm    // the project's own, which a BPM Out overrides
     this.ctx.bpmOut.fill(bpm)
 
     this.phase    = 0
@@ -229,6 +238,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     // same buffer every block, so it wins over this while one exists -- clear
     // the last reported value so the UI hears the effective tempo either way.
     case 'bpm':
+      this.bpm = data
       this.ctx.bpmOut.fill(data)
       this.bpmSent = undefined
       return
@@ -265,7 +275,12 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       this.ctx.songLength = this.length
       this.ctx.songTimed  = this.timed
-      this.ctx.barBeats   = Math.max(1, data.barBeats || 4)
+      // The signature itself, since a bar's length and its count are different
+      // questions and only the pair answers both.  `barBeats` is derived HERE,
+      // once, rather than sent alongside: two numbers on the wire is how
+      // `sigTop` came to disagree with the project it claimed to describe.
+      this.ctx.sig        = parseSig(data.timeSig)
+      this.ctx.barBeats   = Math.max(1e-6, barBeats(data.timeSig))
       return
     case 'seek': return this.seek(data)
     case 'cmd':
@@ -396,6 +411,10 @@ class AudioProcessor extends AudioWorkletProcessor {
     ctx.outputs = outputs
     ctx.frame   = currentFrame
     ctx.time    = currentTime
+
+    // A bus whose writer has gone goes back before the transport reads it
+    if (releaseBuses(ctx, this.bpm))
+      this.bpmSent = undefined     // so the title bar hears the tempo come back
 
     // Compute BPM, phase & groove
     const inv60SR = 1 / (60 * sampleRate)

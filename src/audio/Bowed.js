@@ -75,7 +75,7 @@ export default class Bowed {
   static get config() {
     return {
       name:   'Bowed',
-      cat:    'oscillator',
+      cat:    'instrument',
       width:  3,
       height: 2,
 
@@ -221,18 +221,6 @@ export default class Bowed {
         {input: 'symp',   ui: 'knob', l: 1.21, t: 1.00, w: 0.58, h: 0.90},
         {input: 'mute',   ui: 'knob', l: 1.80, t: 1.00, w: 0.58, h: 0.90},
       ]
-    }
-  }
-
-
-  reset() {
-    this.bridge = 0
-
-    for (const v of this.voices) {
-      v.rails.reset()
-      v.jit  = 0
-      v.gate = v.held = false
-      v.freq = 0
     }
   }
 

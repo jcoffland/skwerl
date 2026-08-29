@@ -5,7 +5,7 @@
   "Electric Guitar": {
    "type": "compound",
    "name": "Electric Guitar",
-   "cat": "oscillator",
+   "cat": "instrument",
    "width": 4,
    "height": 2,
    "resize": {
@@ -608,7 +608,7 @@
   "Cello": {
    "type": "compound",
    "name": "Cello",
-   "cat": "oscillator",
+   "cat": "instrument",
    "width": 4,
    "height": 2,
    "resize": {

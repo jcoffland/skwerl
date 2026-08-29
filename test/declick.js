@@ -231,6 +231,44 @@ console.log('\nDe-Click: a transient is not a click')
 }
 
 
+// Damage the width cap refuses is passed through -- and passing it puts it into
+// `y`, which is the forward predictors' own history.  For ORDER samples behind
+// a declined run the residual is therefore hot for a reason that has nothing to
+// do with the audio there, and since the local floor is taken from the clean
+// side the confirmation cannot save it: clean samples were nominated, confirmed
+// and "repaired" against predictors still holding the click, for error 4.6dB
+// under the signal and an outcome WORSE than leaving the input alone.
+//
+// Two clicks a few samples apart are what provoke it: together they measure
+// wider than the default width, so the pair is declined as one run.
+console.log('\nDe-Click: clean audio behind a declined run is untouched')
+{
+  const clean = music(RATE)
+
+  for (const apart of [8, 12, 20]) {
+    const at = 20000
+    const x  = Float32Array.from(clean)
+
+    x[at] += 0.6
+    x[at + apart] -= 0.6
+
+    const d = await driver('DeClick')
+    const {out} = play(d, x)
+
+    let bad = 0, first = -1
+    for (let i = at - 200; i < at + 600; i++) {
+      if (x[i] !== clean[i]) continue          // the damage itself may differ
+      if (out[i + LOOK] === x[i]) continue
+      bad++
+      if (first < 0) first = i - at
+    }
+
+    check(`two clicks ${apart} apart: the audio around them is bit-identical`,
+      !bad, bad ? `${bad} samples altered, first at click+${first}` : '')
+  }
+}
+
+
 // The case this component lives or dies on in an electronic patch.  A gated
 // note begins with a step to full amplitude out of silence, and the model --
 // fit over that silence -- cannot predict it, so the per-sample test nominates

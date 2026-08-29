@@ -127,5 +127,46 @@ check('a hit that has stopped is still there a publish later',
 check('...and the strip and master fall together',
   close(later, master()[0]), `${later.toFixed(4)} vs ${master()[0].toFixed(4)}`)
 
+
+// The plan is walked back from the sinks (BufferEngine.compile), so a Meter
+// with its output left empty -- a TAP, which is what a meter invites -- used to
+// be no part of it and read zero, silently.  Metered against an in-line copy of
+// the same signal rather than an absolute figure: what a pool of four voices
+// with one sounding reads is a separate question (see docs/help-bugs).
+console.log('\na Meter runs whether or not its output is wired')
+
+const tapped = new Engine()
+await tapped.load({
+  components: {
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    ph:   {type: 'PhaseGen', x: 4, y: 0},
+    ws:   {type: 'Waveshaper', x: 8, y: 0,
+      inputs: {mode: {value: 'square'}, smooth: {value: 0}}},
+    tap:  {type: 'Meter', x: 12, y: 4},   // output goes nowhere
+    ins:  {type: 'Meter', x: 12, y: 0},   // ...the same signal, in-line
+    vsum: {type: 'VoiceSum', x: 16, y: 0},
+    out:  {type: 'AudioOut', x: 20, y: 0},
+  },
+  connections: [
+    con('midi', 'freq', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'tap', 'audio'),
+    con('ws', 'signal', 'ins', 'audio'),
+    con('ins', 'audio', 'vsum', 'audio'),
+    con('vsum', 'audio', 'out', 'audio'),
+  ],
+})
+
+const ladder = id => [...tapped.graph.components.get(id).comp.levels].slice(0, 2)
+
+tapped.run(4, {0: x => x.noteOn(60)})
+tapped.run(150)
+
+const tapLvl = ladder('tap'), insLvl = ladder('ins')
+check('a tap reads what an in-line Meter does',
+  close(tapLvl[0], insLvl[0]) && close(tapLvl[1], insLvl[1]),
+  `${fmt(tapLvl)} vs ${fmt(insLvl)}`)
+check('...and it is not silence', QUIET < tapLvl[0], tapLvl[0].toFixed(4))
+
 console.log(failed ? `\nmeter: ${failed} FAILED` : '\nmeter ok')
 process.exit(failed ? 1 : 0)

@@ -1,3 +1,5 @@
+import {shelfExp, shelfSlope} from './rbj.js'
+
 const DENORM = 1e-15   // bipolar dither keeping IIR states out of denormals
 const SMOOTH = 3e-4    // param-smoothing time constant (s); short = FM-ready
 
@@ -28,9 +30,9 @@ const atRest = (v, target, sm, lo = -Infinity) =>
 
 // tan and tanh from tables rather than Math: both run per sample, both are
 // smooth, and linear interpolation over enough entries lands well under what
-// the f32 output keeps.  Built here rather than with LUT.js, which imports
-// util.js, which builds a LUT of its own at import time -- a cycle SVF must not
-// join.  One entry past the end so the top of the range interpolates in bounds.
+// the f32 output keeps.  Built here rather than with util's `LUT`, which holds
+// f32 -- tan is steep enough at the top of the range to want the f64.  One
+// entry past the end so the top of the range interpolates in bounds.
 function table(fn, top, n) {
   const t = new Float64Array(n + 2)
   for (let i = 0; i < t.length; i++) t[i] = fn(i * top / n)
@@ -367,6 +369,8 @@ export default class SVF {
     let cw = 0, sw = 0, slope = 0
     const A  = Math.pow(10, this.gain / 40)
     const sq = bell ? 0 : Math.sqrt(A)
+    const k  = bell ? 0 : A + 1 / A       // the slope map follows gain alone,
+    const e  = bell ? 0 : shelfExp(k)     // which has settled by here
 
     if (restF) {
       const w = omega(f, rate)
@@ -374,7 +378,7 @@ export default class SVF {
       sw = Math.sin(w)
     }
 
-    if (fixed) slope = shelfSlope(A, r)
+    if (fixed) slope = shelfSlope(k, e, r)
 
     if (once) {
       const alpha = bell ? sw / (2 * r) : (sw / 2) * slope
@@ -392,7 +396,7 @@ export default class SVF {
         if (!restR) r = Math.max(0.05, r + (rA[i] - r) * sm)
 
         const alpha = bell ? sw / (2 * r)
-          : (sw / 2) * (fixed ? slope : shelfSlope(A, r))
+          : (sw / 2) * (fixed ? slope : shelfSlope(k, e, r))
         eqCoefs(mode, cw, A, sq, alpha, i * 6)
       }
 
@@ -457,12 +461,9 @@ export default class SVF {
 }
 
 
-// The EQ's angular frequency, and the shelf's slope term -- which follows gain
-// and res but not freq, so a swept cutoff computes it once
+// The EQ's angular frequency.  The shelf's slope term is in algo/rbj.js, since
+// the biquad filter and the view that draws both of them need the same answer.
 const omega = (f, rate) => 2 * Math.PI * Math.min(f, rate * 0.49) / rate
-
-const shelfSlope = (A, res) =>
-  Math.sqrt(Math.max(0, (A + 1 / A) * (1 / res - 1) + 2))
 
 
 // Every term derived from scratch: the shape for a block whose gain is still
@@ -472,7 +473,9 @@ function eqCoefsAll(mode, freq, res, gain, rate, o) {
   const sw   = Math.sin(w)
   const A    = Math.pow(10, gain / 40)
   const bell = mode == BELL
-  const alpha = bell ? sw / (2 * res) : (sw / 2) * shelfSlope(A, res)
+  const k    = A + 1 / A
+  const alpha = bell ? sw / (2 * res)
+    : (sw / 2) * shelfSlope(k, shelfExp(k), res)
   eqCoefs(mode, Math.cos(w), A, bell ? 0 : Math.sqrt(A), alpha, o)
 }
 

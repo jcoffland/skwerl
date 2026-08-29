@@ -74,14 +74,6 @@ export default class PhaseGen {
   }
 
 
-  reset() {
-    this.phase.fill(0)
-    this.lastGate.fill(0)
-    this.lastSync.fill(0)
-    this.smoothStereo.fill(0)
-  }
-
-
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -109,11 +101,14 @@ export default class PhaseGen {
         }
         lt = gate
 
-        // Instantaneous frequency with FM
+        // Instantaneous frequency with FM.  The exponential half is only taken
+        // where it is asked for: it overflows to Infinity a little past 2^1023,
+        // and `0 * (Infinity - linFM)` is NaN -- which would drop a linear FM
+        // that is perfectly answerable.  A kilohertz of deviation is ordinary.
         const fmSig = inputs.fm[vo][s]
         const linFM = freq[s] + fmSig
-        const expFM = freq[s] * Math.pow(2, fmSig)
-        const instF = linFM + fmMode * (expFM - linFM)
+        const instF = fmMode
+          ? linFM + fmMode * (freq[s] * Math.pow(2, fmSig) - linFM) : linFM
 
         // Phase increment, with tempo sync to the global transport phase.
         // `ph` is an accumulator, so a non-finite increment does not pass

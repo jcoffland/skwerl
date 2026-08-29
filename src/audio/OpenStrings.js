@@ -52,7 +52,7 @@ export default class OpenStrings {
   static get config() {
     return {
       name:   'Open Strings',
-      cat:    'fx',
+      cat:    'instrument',
       width:  2,
       height: 2,
 
@@ -112,12 +112,6 @@ export default class OpenStrings {
         {input: 'tune',   ui: 'knob', l: 1.34, t: 0.05, w: 0.64, h: 0.45},
       ]
     }
-  }
-
-
-  reset() {
-    for (const bank of this.banks)
-      for (const s of bank) s.reset()
   }
 
 

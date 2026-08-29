@@ -12,7 +12,7 @@ What one cycle is, which `rate` multiplies.
 
 - `Hz` -- `rate` in hertz, **0** to **32Hz**
 - `kHz` -- `rate` in kilohertz, up to **32kHz**
-- `bar` -- four beats: a bar in 4/4 only, not the project's time signature
+- `bar` -- one cycle a bar, at the project's own time signature
 - a note division -- one cycle per `1/4`, `1/8`, `2/1` and so on
 
 Dotted (`D`) is SLOWER, triplet (`T`) faster; both only from `1/32` to `1/1`.

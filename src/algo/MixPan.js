@@ -1,6 +1,5 @@
-import LUT      from './LUT.js'
-import {smooth} from './util.js'
-import {hold}   from './meter.js'
+import {LUT, smooth} from './util.js'
+import {hold}        from './meter.js'
 
 
 // One fader's input, shared with the Console it grew into.  A fader rests at

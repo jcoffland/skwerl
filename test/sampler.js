@@ -211,6 +211,58 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 }
 
 
+// --- `spread` pans the grains ----------------------------------------------
+// A MONO sample through the granular mode: the two output channels can only
+// differ if something panned a grain, so the separation IS the measurement.
+// It used to be zero at every setting -- the pan was computed and never read.
+{
+  const N = 8000
+  const m = tone(N)
+
+  // ONE grain -- `density` 0 still leaves the minimum -- so there is no cloud
+  // and no `1/sqrt(count)` normalization over it: what comes out IS that grain
+  // at exactly the gain `spread` gave it.  The grain reads the same places at
+  // either setting, nothing else here being random, so the two runs line up
+  // sample for sample.
+  const one = async spread => {
+    const d = await driver('Sampler', {mode: 'granular', play: 'trigger',
+      gate: 1, speed: 1, start: 0, end: 1, density: 0, grsize: 0.02, spread},
+      {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [m]}, state: {waveform: {_index: 1},
+      position: {_index: 2}}})
+
+    return d.run(60, () => 0, b => d.ctx.frame = b * BLOCK)
+  }
+
+  const flat = await one(0)
+  const wide = await one(1)
+
+  let mono = 0, drift = 0, over = 0, sep = 0, peak = 0
+
+  for (let i = 0; i < flat[0].length; i++) {
+    const was  = Math.abs(flat[0][i])
+    const near = Math.max(Math.abs(wide[0][i]), Math.abs(wide[1][i]))
+    const far  = Math.min(Math.abs(wide[0][i]), Math.abs(wide[1][i]))
+
+    mono  = Math.max(mono,  Math.abs(flat[0][i] - flat[1][i]))
+    drift = Math.max(drift, Math.abs(near - was))
+    over  = Math.max(over,  far - was)
+    sep   = Math.max(sep,   was - far)
+    peak  = Math.max(peak,  was)
+  }
+
+  check('spread 0 leaves a mono sample mono', !mono, mono.toExponential(2))
+  check('...and it is not silence', 0.01 < peak, peak.toFixed(4))
+
+  // The law: the near channel keeps its level exactly and the far one falls
+  // away, so panning takes level OFF a channel and never adds any
+  check('spread 1 keeps the near channel', !drift, drift.toExponential(2))
+  check('...and takes level off the far one', 0.01 < sep, sep.toFixed(4))
+  check('...never adding any', over <= 0, over.toExponential(2))
+}
+
+
 // --- Recording -------------------------------------------------------------
 // A take with nowhere to flush to still records into its own window, and the
 // window is bounded by the flush lag rather than by the take
@@ -239,6 +291,60 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 
   check('the take holds the input', worst < 1e-6, worst.toExponential(2))
   check('the take is not flushed with nowhere to flush', !d.comp.flushed)
+}
+
+
+// --- `dub` records over what is held ---------------------------------------
+// REC appends to the loaded sample; REC with DUB down starts at the TOP of it
+// and adds.  What it adds is the component's own held audio: the take window is
+// fresh and `claim` zeroes each page as the head crosses it, so reading the
+// window back at the record head -- which is what it used to do -- was zero on
+// every path, and DUB could never add to anything.
+{
+  const N = 4000
+  const l = tone(N)
+  const r = tone(N, 0.0071)
+  const IN = 0.25
+  const RUN = 8 * BLOCK
+
+  const take = async dub => {
+    const d = await driver('Sampler', {rec: 1, dub, speed: 1, start: 0, end: 1,
+      mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [l, r]}, state: {waveform: {_index: 1},
+      position: {_index: 2}}})
+
+    d.run(RUN / BLOCK, () => IN)
+    return d.comp
+  }
+
+  const over = await take(1)
+  const app  = await take(0)
+
+  check('a dub starts the take at the top', over.recHead == RUN,
+    `${over.recHead}`)
+  check('...and an append after what is loaded', app.recHead == N + RUN,
+    `${app.recHead}`)
+
+  // The length is the sample's until the dub runs past it, and the DESC carries
+  // it: that is what the other side primes the store from (samplePages.openTake)
+  check('...leaving the length alone', over.win.length == N && app.win.length ==
+    N + RUN, `${over.win.length} vs ${app.win.length}`)
+  check('...and the desc says what is already on disk',
+    over.win.desc.length == N && app.win.desc.length == N,
+    `${over.win.desc.length} ${app.win.desc.length}`)
+
+  let worst = 0, plain = 0
+  for (let i = 0; i < RUN; i++) {
+    worst = Math.max(worst, Math.abs(over.win.at(0, i) - (IN + l[i])),
+      Math.abs(over.win.at(1, i) - (IN + r[i])))
+    plain = Math.max(plain, Math.abs(app.win.at(0, N + i) - IN))
+  }
+
+  check('the dub is the input PLUS what was held', worst < 1e-6,
+    worst.toExponential(2))
+  check('...where an append is the input alone', plain < 1e-6,
+    plain.toExponential(2))
 }
 
 
@@ -284,6 +390,100 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   check('a long buffer folds into the same columns',
     d.comp.envUsed <= res && res / 2 <= d.comp.envUsed,
     `${d.comp.envUsed} columns, bucket ${d.comp.envBucket}`)
+}
+
+
+// A flush that never happens used to end the take and, because `rec` was still
+// high, start another one on the next block: eleven seconds gone, and the only
+// clue two warnings, the second of them wrong.  Writing pauses instead.
+{
+  const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
+    mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
+
+  d.comp.onEdit({data: {}, state: {waveform: {_index: 1},
+    position: {_index: 2}}})
+
+  const warns = [], takes = []
+  d.ctx.warn = m => warns.push(m)
+  d.ctx.take = (cid, msg) => takes.push(Object.keys(msg)[0])
+
+  // Past the window's capacity with nowhere to flush to, so it cannot drain
+  const blocks = 4200
+  d.run(blocks, (ch, s, b) => Math.sin((b * BLOCK + s) / 50))
+
+  const win = d.comp.win
+
+  check('a stalled flush stops at the window, not at zero',
+    d.comp.recHead == win.capacity, `${d.comp.recHead} of ${win.capacity}`)
+  check('...with the take still open', d.comp.recording && d.comp.stalled)
+  check('...announced once, not once per stall', takes.length == 1,
+    takes.join(','))
+  check('...and said so once', warns.length == 1, warns.join(' | '))
+
+  let bad = 0
+  for (let i = 0; i < win.length; i++)
+    if (1e-6 < Math.abs(win.at(0, i) - Math.sin(i / 50))) bad++
+
+  check('...and what it did record is still there', !bad && win.length == win.capacity,
+    `${win.length} samples, ${bad} wrong`)
+
+  // Letting go closes it, once
+  d.set('rec', 0)
+  d.run(4, () => 0)
+
+  check('letting go closes the take', !d.comp.recording && !d.comp.ending)
+  check('...exactly once', takes.join(',') == 'open,done', takes.join(','))
+}
+
+
+// The end marker is what finishes the store (see SampleFeed.drain), so a ring
+// with no room for it at the moment `rec` falls has to be come back to -- it
+// used to be dropped, and the take never finished.
+{
+  const {default: RingBuffer} = await import(join(WORK, 'engine/RingBuffer.js'))
+
+  const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
+    mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
+
+  d.comp.onEdit({data: {}, state: {waveform: {_index: 1},
+    position: {_index: 2}}})
+
+  const takes = []
+  d.ctx.take = (cid, msg) => takes.push(Object.keys(msg)[0])
+
+  d.run(2, () => 0.5)
+  d.comp.setTake({ring: RingBuffer.allocate(1 << 15, Float32Array), run: 1,
+    from: 0})
+  d.run(20, (ch, s, b) => Math.sin((b * BLOCK + s) / 50))
+
+  const take = d.comp.take
+  const len  = take.block.length
+
+  while (len <= take.ring.space()) take.ring.push(take.block, len)
+
+  d.set('rec', 0)
+  d.run(1, () => 0)
+
+  check('a full ring does not end the take', d.comp.recording && d.comp.ending)
+  check('...and nothing is announced yet', takes.join(',') == 'open',
+    takes.join(','))
+
+  // The writer catches up
+  take.ring.pop(new Float32Array(len), len)
+  take.ring.pop(new Float32Array(len), len)
+  d.run(1, () => 0)
+
+  check('...and the next block finishes it',
+    !d.comp.recording && takes.join(',') == 'open,done', takes.join(','))
+
+  const out = new Float32Array(len)
+  let marker = false
+  while (len <= take.ring.fill()) {
+    take.ring.pop(out, len)
+    if (out[3]) marker = true
+  }
+
+  check('...with the end marker down the ring', marker)
 }
 
 

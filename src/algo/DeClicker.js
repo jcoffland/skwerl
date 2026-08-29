@@ -13,7 +13,8 @@
 //    against the floor the fit reports, then a confirmation in flag() against
 //    the local one, which is the test that holds up where the signal is not
 //    stationary.
-//  - The extent is the same residual read BACKWARD, off the lookahead.
+//  - The ONSET is the same residual read BACKWARD, off the lookahead.  How far
+//    the damage rings on past it is not knowable -- see flag().
 //  - Repair is least-squares (LSAR) interpolation under the same model:
 //    minimize the residual over the gap given the known samples each side.
 //    The normal equations come out Toeplitz in R, the coefficients' own
@@ -21,8 +22,12 @@
 //    Cholesky rather than a dense solve.
 //
 // The forward predictors are taken from the repaired output, never the input,
-// so a click cannot corrupt the model or the residual that follows it.  The
-// gap's right-hand known samples come from the lookahead, which is why this
+// so a REPAIRED click cannot corrupt the model or the residual that follows it.
+// Damage that is declined gets no such protection -- it is passed through, and
+// passing it writes it into that same history -- so a decline has to stand down
+// until the run has left the predictors' window.  See flag().
+//
+// The gap's right-hand known samples come from the lookahead, which is why this
 // costs latency at all, and why the latency follows the width setting: filling
 // damage means having seen past it, and nothing gets around that.
 //
@@ -53,6 +58,7 @@ const MASK  = SIZE - 1
 const WATCH = ORDER    // samples of support the repair leans on; see flag()
 const HOTS  = 16       // ...how many of them looking damaged refuse the repair
 const GAP   = 4        // cool samples in a row that end the damage
+const LOUD  = 4        // ...over the bar before a fill may be widened; see flag()
 const SCAN  = 192      // samples of HISTORY the local floor is taken over
 const FADE  = 256      // crossfade when the lookahead moves; see relook()
 const FLOOR = 1e-5     // a residual under this is silence, not a click
@@ -81,7 +87,6 @@ export const workspace = () => {
 
   return {
     win, pow,
-    res: new Float64Array(MAXW + 2 * WATCH + 1),
     mag: new Float64Array(SCAN),
     seg: new Float32Array(WIN),
     ac:  new Float64Array(ORDER + 1),
@@ -108,9 +113,13 @@ export default class DeClicker {
   }
 
 
-  set(threshDB, maxWid) {
+  // `fill` is the shortest repair worth making, in samples -- see flag().  It
+  // is the caller's because it is the one quantity here that is a duration and
+  // not a count, and this class has no sample rate.
+  set(threshDB, maxWid, fill = 1) {
     this.k      = 10 ** (threshDB / 20)
     this.maxWid = Math.max(1, Math.min(MAXW, maxWid | 0))
+    this.fill   = Math.max(1, fill | 0)
     this.want   = lookFor(this.maxWid)
   }
 
@@ -241,6 +250,19 @@ export default class DeClicker {
   }
 
 
+  // Prediction error at `r` + i judged from the samples AFTER it, which the
+  // lookahead holds and which are clean beyond the damage.  Same coefficients:
+  // the optimal backward predictor of a stationary signal is its forward one.
+  back(r, i) {
+    const x = this.x, a = this.a
+    let d = x[(r + i) & MASK]
+
+    for (let k = 1; k <= ORDER; k++) d += a[k] * x[(r + i + k) & MASK]
+
+    return Math.abs(d)
+  }
+
+
   // The median absolute backward residual over the SCAN samples from `from`:
   // a robust estimate of what this stretch of signal leaves unpredicted.
   floor(from) {
@@ -264,15 +286,19 @@ export default class DeClicker {
 
   // How wide the damage is, and whether to touch it at all.
   //
-  // Measured by BACKWARD prediction: each sample judged from the samples AFTER
-  // it, which the lookahead holds and which are clean beyond the damage.  Same
-  // coefficients -- the optimal backward predictor of a stationary signal is
-  // its forward one.  Forward prediction cannot do this job, because its
-  // predictors are the damaged samples themselves: the residual stays hot for
-  // ORDER samples past the end of the damage, so the run overstates the extent
-  // by the model's whole memory.  Measured, that put a one-sample click's
-  // extent at 24 and interpolated straight across the waveform's steepest
-  // edge, for an error LARGER than the click it was sent to remove.
+  // The onset is found by BACKWARD prediction: each sample judged from the
+  // samples AFTER it, which the lookahead holds and which are clean beyond the
+  // damage.  Same coefficients -- the optimal backward predictor of a
+  // stationary signal is its forward one.  Forward prediction cannot do this
+  // job from raw input, because its predictors are the damaged samples
+  // themselves: the residual stays hot for ORDER samples past the end of the
+  // damage, so the run overstates the extent by the model's whole memory.
+  // Measured, that put a one-sample click's extent at 24 and interpolated
+  // straight across the waveform's steepest edge, for an error LARGER than the
+  // click it was sent to remove.
+  //
+  // The onset is not the extent, though, and the rest is converged on rather
+  // than measured -- see the growth loop below.
   //
   // This is also the second half of the detection: the cheap per-sample test
   // in process() only nominates, and `hit` -- the forward residual that
@@ -283,8 +309,7 @@ export default class DeClicker {
   // finds nothing wrong.  Forward and backward residuals of a stationary
   // signal share a variance, so one may be judged against the other's floor.
   flag(r, hit) {
-    const x = this.x, y = this.y, a = this.a
-    const {res, mag} = this.work
+    const y   = this.y
     const max = this.maxWid
     const end = max + WATCH
 
@@ -322,7 +347,7 @@ export default class DeClicker {
     const limit = this.k * local + FLOOR
     const cool  = 0.5 * limit
 
-    // How far the damage goes: the last sample that still looks damaged,
+    // How far the ONSET goes: the last sample that still looks unpredictable,
     // walking out from the flagged one and giving up after GAP cool samples in
     // a row.  A click is an impulse ringing down, so its residual is hot at the
     // ring's peaks and cool between them -- GAP is what bridges those, and
@@ -345,33 +370,14 @@ export default class DeClicker {
     // one-sample clicks that need five -- cost 20% of a core where 1% was
     // enough.  A wide walk still pays for itself: it happens once per damaged
     // region, and the region is that many samples long.
-    let wid = 1, cools = 0, seen = 0
+    let wid = 1, cools = 0
 
     for (let i = 1; i <= end; i++) {
-      let d = x[(r + i) & MASK]
+      const v = this.back(r, i)
 
-      for (let k = 1; k <= ORDER; k++) d += a[k] * x[(r + i + k) & MASK]
-      res[i] = Math.abs(d)
-      seen   = i
-
-      if (cool < res[i]) {wid = i + 1; cools = 0}
+      if (cool < v) {wid = i + 1; cools = 0}
       else if (GAP <= ++cools) break
     }
-
-    // The interpolation leans on the WATCH samples past the gap as known-good,
-    // so they have to BE good.  Constrained to data that is itself still
-    // damaged the repair comes out worse than the click it was sent to remove
-    // -- measured, up to 20dB worse -- and a partial repair of damage this
-    // cannot localize is the one outcome worth refusing outright.
-    for (let i = seen + 1; i < wid + WATCH; i++) {
-      let d = x[(r + i) & MASK]
-
-      for (let k = 1; k <= ORDER; k++) d += a[k] * x[(r + i + k) & MASK]
-      res[i] = Math.abs(d)
-    }
-
-    let bad = 0
-    for (let i = wid; i < wid + WATCH; i++) if (cool < res[i]) bad++
 
     // Two ways to decline, and they must not stand down for the same length.
     //
@@ -389,20 +395,91 @@ export default class DeClicker {
       return
     }
 
-    // Damage this cannot bound is another matter -- wider than the knob allows,
-    // or with no clean ground behind it to repair against.  What runs on and on
+    // Damage wider than the knob allows is another matter.  What runs on and on
     // is not a click but something no model can predict and this must not
     // touch.  That verdict covers the whole run, so stand down for it rather
     // than retrying on every sample.
-    if (max < wid || HOTS <= bad) {
+    //
+    // ...and for ORDER samples past it, which is the difference between passing
+    // damage and passing it harmlessly.  Declining writes the run into `y`, and
+    // `y` is what residual() predicts from, so for ORDER samples behind it the
+    // forward residual is hot for a reason that has nothing to do with the
+    // audio there.  The confirmation cannot save them either: the local floor
+    // comes from the clean side, so every one of those samples was nominated,
+    // confirmed, and repaired against predictors still holding the click.
+    // Measured, two clicks 8 apart came out 2.9dB WORSE than untouched with 18
+    // clean samples altered, against a class header promising damage this wide
+    // is passed untouched.  Standing down until the run leaves the window costs
+    // nothing and made the detector more sensitive, not less -- crackle went
+    // from 29.3 to 38.7dB -- because those repairs were themselves damage.
+    if (max < wid) {
       y[r & MASK] = this.dry
-      this.hold   = Math.max(max, wid) - 1
+      this.hold   = wid - 1 + ORDER
       return
     }
 
-    wid = Math.min(max, wid + PAD)
-    this.repair(r, wid)
-    this.hold   = wid - 1
+    // The interpolation leans on the WATCH samples past the gap as known-good,
+    // so they have to BE good.  Constrained to data that is itself still
+    // damaged the repair comes out worse than the click it was sent to remove
+    // -- measured, up to 20dB worse -- and a partial repair of damage this
+    // cannot localize is the one outcome worth refusing outright.  It stands
+    // down for ORDER past the run for the same reason the decline above does.
+    let bad = 0
+    for (let i = wid; i < wid + WATCH; i++) if (cool < this.back(r, i)) bad++
+
+    if (HOTS <= bad) {
+      y[r & MASK] = this.dry
+      this.hold   = max - 1 + ORDER
+      return
+    }
+
+    // What the walk measured is the ONSET, not the damage.  A real pop is a
+    // resonance struck once and left to ring, and only its first samples are
+    // unpredictable: the tail is a decaying sinusoid, which is exactly what an
+    // AR model predicts well.  Backward prediction is blind to it twice over,
+    // since it judges each sample from the quieter ones after it and so watches
+    // the damage shrink away.  Measured on a 1ms pop, the walk reported 10
+    // samples of 48; the fill was solved against a right-hand anchor still
+    // holding the other 38 and joined smoothly onto it, leaving nothing for the
+    // detector to nominate.  The pop came out untouched at every setting, which
+    // is why clear pops survived this component entirely.
+    //
+    // The tail cannot be measured.  Four statistics were tried and every one of
+    // them is blind: the backward walk above; free-run divergence from the
+    // clean side (clean music parts from its own free-run within 4 samples);
+    // the state of the fill once solved -- its far-edge residual, how far it
+    // had to bend, the residual energy it is left with -- all of which read
+    // CLEAN as soon as the gap covers the onset, because the fill bends into
+    // the tail and music-plus-ring is a perfectly plausible AR signal; and a
+    // forward walk on the raw input less the model's memory, which separates
+    // nothing at any bar.  Nor does the onset predict the tail: a 1ms pop
+    // ringing at 200Hz measures an onset of ONE sample, the same as a
+    // single-sample click that wants a 3-sample fill and is 15dB worse for a
+    // wide one.
+    //
+    // So the fill is given a floor instead, and `width` -- already the knob for
+    // how much this is allowed to destroy -- is what turns it on.  Measured in
+    // HF error (the sharpness that makes a click audible, not its energy)
+    // against six kinds of damage, a floor of about 0.7ms is uniformly good: it
+    // costs a single impulse 26dB it did not need, from -51dB to -25dB, both
+    // far below audibility, and buys 16dB on a 1ms pop and 14dB on a low one.
+    //
+    // The floor stands down entirely rather than being clipped when `width` is
+    // shorter than it.  Clipped, the default width turned every 3-sample repair
+    // into a 7-sample one, which is all cost and no benefit: a quiet click is
+    // 10dB less well removed by a fill wider than it needs, and the shipped
+    // suite lost a third of the clicks it used to catch at -12dB.
+    // It stands down for quiet damage as well.  A fill is a guess at the music,
+    // and a wide one is a big guess: against a click only a few dB clear of the
+    // confirmation bar the guess is the larger error of the two, and a 0.7ms
+    // fill made a quiet click 14dB WORSE where a 3-sample fill had left it 2dB
+    // better.  Loudness does not tell a ring from an impulse -- the two measure
+    // the same -- but it does say whether a wide fill can afford to be wrong.
+    const wide  = LOUD * limit < hit && this.fill <= max
+    const w     = Math.min(max, Math.max(wid + PAD, wide ? this.fill : 0))
+
+    this.repair(r, w)
+    this.hold   = w - 1
     this.fixing = true
   }
 

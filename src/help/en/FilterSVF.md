@@ -31,9 +31,10 @@ Q, so this does nothing on them.
 On a band-pass, notch or bell it IS that section's Q; a band-pass is unity at
 `freq`, so there it is width alone.
 
-On a shelf it is the corner's slope, with a ceiling that closes in as `gain`
-grows: **5** at **12dB**, **1.9** at **24dB**, cut or boost alike.  Past that
-what rings there never decays; keep a large shelf under it.
+On a shelf it is the corner's slope.  **1** is as steep as it goes without a
+bump; above that a peak grows either side of `freq`, and the top of the travel
+is the steepest the `gain` allows -- **2dB** of overshoot at **3dB** of gain,
+**19dB** at **24dB**, cut or boost alike.
 
 ## input.drive
 

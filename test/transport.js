@@ -201,5 +201,55 @@ console.log('\nposition reports')
   check('...and rising', pos.at(-1)[0] > pos[0][0])
 }
 
+// A Groove Out and a BPM Out drive the transport by writing a ctx buffer every
+// block, so nothing used to notice when one stopped running: the offset or the
+// tempo it last wrote stayed in force until the page was reloaded, and in the
+// BPM Out's case got saved into the project.  See engine/buses.js.
+console.log('\na bus whose writer has gone')
+{
+  const con = (srcID, srcPort, dstID, dstPort) =>
+    ({srcID, srcPort, dstID, dstPort})
+
+  const t = transport()
+  const knob = {type: 'Constant', x: 0, y: 0, inputs: {value: {value: 0.25}}}
+  const both = {
+    k: knob,
+    g: {type: 'GrooveOut', x: 2, y: 0},
+    b: {type: 'BPMOut', x: 2, y: 2, inputs: {bpm: {value: 90}}},
+  }
+  const load = (components, connections) =>
+    t.send('cmd', {cmd: 'load', data: {components, connections}})
+
+  const groove = () => t.proc.ctx.grooveOut[0]
+  const bpm    = () => t.proc.ctx.bpm[0]
+
+  load(both, [con('k', 'value', 'g', 'phase')])
+  t.run(4)
+  check('a Groove Out sets the offset', near(groove(), 0.25), `${groove()}`)
+  check('...and a BPM Out the tempo', near(bpm(), 90), `${bpm()}`)
+
+  // Unwired: not asking for an offset of zero, asking for nothing
+  load(both, [])
+  t.run(4)
+  check('cutting its wire gives the offset back', groove() == 0, `${groove()}`)
+  check('...and leaves the tempo alone, that one is still wired', near(bpm(), 90),
+    `${bpm()}`)
+
+  load(both, [con('k', 'value', 'g', 'phase')])
+  t.run(4)
+  check('re-wiring takes it again', near(groove(), 0.25), `${groove()}`)
+
+  // Deleted outright, which is the case no plan can be asked about.  Long
+  // enough for the tempo report too: that one runs at ~30Hz, so a handful of
+  // blocks would pass or fail on where in its cycle this landed.
+  load({k: knob}, [])
+  t.run(32)
+  check('deleting them gives both back', groove() == 0 && near(bpm(), BPM),
+    `groove ${groove()}, bpm ${bpm()}`)
+  check('...and the tempo is re-reported', t.proc.bpmSent == BPM,
+    `${t.proc.bpmSent}`)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
 process.exit(failed ? 1 : 0)

@@ -66,9 +66,6 @@ export default class Waveshaper {
   }
 
 
-  reset() {this.lastPhase.fill(0)}
-
-
   update(config, ctx) {
     const ins = this.ins
     if (!ins) return

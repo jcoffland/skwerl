@@ -422,10 +422,18 @@ export default class AudioEngine {
   async stop() {return this.halt('stop')}
 
 
+  // Held MIDI notes are released after the graph is told to stop, not before:
+  // during the fade a MIDI Out is still running and still sending its own offs
+  // as gates fall, and those are the ones that belong to the music.  What is
+  // left after the stop is what nobody is going to send -- a pause never runs
+  // the component again, and a kill rebuilds it with no memory of the note.
   async halt(what) {
     const mine = ++this.transport
     await this.fade(0)
-    if (mine == this.transport) this.post(what)
+    if (mine != this.transport) return
+
+    this.post(what)
+    this.midiHandler.allNotesOff()
   }
 
 

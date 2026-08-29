@@ -35,8 +35,8 @@ import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
   from './engine/MusicalTime.js'
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
-import {barBeats, fixLaneBars, LANE_BARS} from './engine/transport.js'
-import {fixBeatSeqs}    from './engine/seqData.js'
+import {barBeats, LANE_BARS} from './engine/transport.js'
+import {upgradeProject} from './engine/upgrade.js'
 import AudioComponent   from './engine/AudioComponent.js'
 import {growCount, growSize} from './engine/grow.js'
 import {computed}       from 'vue'
@@ -1259,7 +1259,7 @@ export default {
     // one message, so a length and a region can never be a block out of step.
     sendSong() {
       this.engine?.setSong({length: this.songLength, timed: this.timedLength,
-        barBeats: barBeats(this.timeSig),
+        timeSig: this.timeSig,
         loop: this.loop, loopStart: this.loopStart, loopEnd: this.loopEnd})
     },
 
@@ -1441,16 +1441,11 @@ export default {
         project.loop ?? false, false)
       this.pos = 0
 
-      // An Automation lane drawn before lanes had a length of their own spanned
-      // the song, so the song it was saved with is the length its points cover.
-      // Only the song set above can say what that was, and only before the
-      // graph goes down -- after this every lane has a length and nothing
-      // touches it again (see engine/transport.js).
-      fixLaneBars(project.components, this.songBars)
-
-      // A Beat Seq drawn before it had lanes is one lane, and its wires name
-      // the outputs it had then (see engine/seqData.js)
-      fixBeatSeqs(project)
+      // Whatever wrote this may be older than what reads it (see
+      // engine/upgrade.js).  Here and nowhere else: the song set above is the
+      // only thing that can say how long a lane drawn without a length of its
+      // own was, and after the load every lane has one.
+      upgradeProject(project, this.songBars)
 
       this.command('load', project)
     },
@@ -1519,7 +1514,7 @@ export default {
 
       try {
         await renderSong(this.getProject(), {...opts,
-          timed: this.timedLength, barBeats: barBeats(this.timeSig), rate,
+          timed: this.timedLength, timeSig: this.timeSig, rate,
           onProgress: f => r.fraction = f,
           stopped:    () => r.stop,
         })

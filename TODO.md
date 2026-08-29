@@ -9,6 +9,7 @@
 - EQ component with multiple filters
 - Vocoder
 - Spectral filter - filter with wave tables across the freq spectrum
+- Convolution reverb
 
 # Sampler
 - Sample banks

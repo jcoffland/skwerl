@@ -830,7 +830,7 @@ export default {
       if (this.channel && d.channel != this.channel - 1) return
       const beat = this.qBeat(this.playhead * this.pattern.len)
       if (d.on) {
-        this.recPending.set(d.note, {beat, vel: d.velocity / 127})
+        this.recPending.set(d.note, {beat, vel: d.velocity})
         this.sendPreview(d.note)             // audition through our output
       } else {
         this.sendPreview(d.note, false)

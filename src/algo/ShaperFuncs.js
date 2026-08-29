@@ -1,4 +1,4 @@
-import LUT from './LUT.js'
+import {LUT} from './util.js'
 
 const _lutTanh = new LUT(Math.tanh, -1, 1)
 

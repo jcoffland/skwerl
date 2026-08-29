@@ -1364,5 +1364,58 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 }
 
 
+// A note reader can land where there is no note: two sources meeting makes a
+// VoiceSet, whose voices carry no note bundle at all.  Key Track's own header
+// calls an unwired `freq` the normal case, so this threw off the audio thread.
+{
+  const e = await load({
+    components: {
+      mA:  {type: 'MIDIIn', x: 0, y: 0,
+        inputs: {voices: {value: 4}, channel: {value: 1}}},
+      mB:  {type: 'MIDIIn', x: 0, y: 4,
+        inputs: {voices: {value: 2}, channel: {value: 2}}},
+      pA:  {type: 'PhaseGen', x: 4, y: 0},
+      pB:  {type: 'PhaseGen', x: 4, y: 4},
+      wA:  {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
+      wB:  {type: 'Waveshaper', x: 8, y: 4, inputs: {mode: {value: 'saw'}}},
+      mix: {type: 'Mixer', x: 12, y: 0},
+      kt:  {type: 'KeyTrack', x: 16, y: 0},
+      vs:  {type: 'VoiceSum', x: 20, y: 0},
+      out: {type: 'AudioOut', x: 24, y: 0},
+    },
+    connections: [
+      con('mA', 'freq', 'pA', 'freq'), con('pA', 'phase', 'wA', 'phase'),
+      con('mB', 'freq', 'pB', 'freq'), con('pB', 'phase', 'wB', 'phase'),
+      con('wA', 'signal', 'mix', 'audio0'),
+      con('wB', 'signal', 'mix', 'audio1'),
+      con('mix', 'audio', 'kt', 'signal'),
+      con('kt', 'signal', 'vs', 'audio'),
+      con('vs', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const pool = poolOf(e, 'kt')
+  check('two sources meeting puts a note reader on a VoiceSet',
+    pool.voices[0].freq === undefined)
+
+  let threw = null
+  try {
+    e.run(2)
+    e.noteOn(60, 0.8, 1)
+    e.run(4)
+  } catch (err) {threw = err}
+
+  check('...and an unwired `freq` there does not throw', !threw,
+    threw ? `${threw.constructor.name}: ${threw.message}` : '')
+
+  // Nothing to track is a pass-through, which is what `amount` 0 would give
+  const kt = e.graph.components.get('kt')
+  const sig = kt.inputs.signal[0], out = kt.outputs.signal[0]
+  let same = true
+  for (let i = 0; i < sig.length; i++) if (sig[i] !== out[i]) same = false
+  check('...it passes the signal through untouched', same)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nvoice domains ok')
 process.exit(failed ? 1 : 0)

@@ -12,6 +12,11 @@ export default class Meter {
   static get config() {
     return {
       cat:    'display',
+      // The plan is walked back from the sinks, so without this a Meter with
+      // its output left unwired -- a TAP, which is what a meter invites -- is
+      // never in it and both ladders stay black.  The cost is the pass-through
+      // copy below going nowhere in that case.
+      sink:    true,
       width:   1,
       height:  2,
       resize:  {minX: 1, maxX: 4, minY: 1, maxY: 6},

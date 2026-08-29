@@ -1,6 +1,8 @@
 import DeClicker, {workspace} from '../algo/DeClicker.js'
 import VoiceValues from '../engine/VoiceValues.js'
 
+const FILL = 0.0007   // shortest repair worth making, seconds; see flag()
+
 // Removes clicks and pops from audio: an AR model of the signal flags the
 // samples it cannot predict and interpolates over them (see algo/DeClicker.js).
 // For impulsive damage -- crackle, a dropout, a bad edit -- not for a low
@@ -28,6 +30,14 @@ import VoiceValues from '../engine/VoiceValues.js'
 // damage too.  Measured, a 100ms scratch 11dB above the music drops 30dB with
 // no step the music does not already make, and its own attack survives at the
 // default.
+//
+// Past FILL it is also the MINIMUM repair, and that is what takes out a pop as
+// opposed to a click.  A pop is a resonance struck once and left to ring; only
+// its onset is unpredictable, and no local statistic recovers how long the ring
+// runs -- see the note in flag().  So loud damage is filled to FILL whatever
+// its onset measured, which is worth 16dB of the sharpness that makes a 1ms pop
+// audible, and quiet damage is not, because a wide guess at the music costs
+// more than it saves.  A click asks nothing of this; a pop needs it opened.
 //
 // Width also sets the LATENCY, which is why it is worth leaving low: filling
 // damage means having seen past it, so the delay is the width plus about 100
@@ -97,12 +107,6 @@ export default class DeClick {
   }
 
 
-  reset() {
-    for (const voice of this.chans)
-      for (const dc of voice) dc.reset()
-  }
-
-
   update(config, ctx) {
     this.lit.update(config, ctx, 'lit', vo => this.hit[vo])
     this.hit.fill(0)
@@ -116,9 +120,10 @@ export default class DeClick {
       const chans = this.chans[vo]
       const audio = inputs.audio[vo]
       const wid   = Math.round(inputs.width[vo] * ctx.rate)
+      const fill  = Math.round(FILL * ctx.rate)
       let hit = 0
 
-      for (const dc of chans) dc.set(inputs.thresh[vo], wid)
+      for (const dc of chans) dc.set(inputs.thresh[vo], wid, fill)
 
       for (let s = 0; s < _BLOCK_; s++) {
         let fix = 0

@@ -1,5 +1,6 @@
 <script>
 import {butterQ}    from '../algo/SVF.js'
+import {shelfExp, shelfSlope} from '../algo/rbj.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
 
@@ -78,8 +79,8 @@ export default {
       }
 
       const sq = Math.sqrt(A)
-      const al = (sw / 2) *
-        Math.sqrt(Math.max(0, (A + 1 / A) * (1 / res - 1) + 2))
+      const k  = A + 1 / A
+      const al = (sw / 2) * shelfSlope(k, shelfExp(k), res)
 
       if (this.base == 'ls') return {
         b0: A * ((A + 1) - (A - 1) * cw + 2 * sq * al),

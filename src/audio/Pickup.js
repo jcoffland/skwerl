@@ -57,7 +57,7 @@ export default class Pickup {
 
   static get config() {
     return {
-      cat:    'fx',
+      cat:    'instrument',
       width:  2,
       height: 2,
 
@@ -110,17 +110,6 @@ export default class Pickup {
         {input: 'res',   ui: 'knob', l: 0.68, t: 1.00, w: 0.64, h: 0.90},
         {input: 'drive', ui: 'knob', l: 1.34, t: 1.00, w: 0.64, h: 0.90},
       ]
-    }
-  }
-
-
-  reset() {
-    for (const v of this.voices) {
-      for (const comb of v.combs) comb.reset()
-      v.ap.fill(0)
-      v.x1.fill(0)
-      v.ic1.fill(0)
-      v.ic2.fill(0)
     }
   }
 

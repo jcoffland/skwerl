@@ -1,7 +1,7 @@
 <script>
 import Dialog    from './Dialog.vue'
 import {formats} from '../engine/encode.js'
-import {barBeats, fmtBar, fmtTime, secondsAt}
+import {barBeats, barPulses, fmtBar, fmtTime, secondsAt}
   from '../engine/transport.js'
 
 const FMT_KEY = 'renderFormat'
@@ -29,7 +29,8 @@ export default {
   computed: {
     view() {
       return {timed: this.$root.timedLength, bpm: this.$root.bpm || 120,
-        beats: barBeats(this.$root.timeSig)}
+        beats:  barBeats(this.$root.timeSig),
+        pulses: barPulses(this.$root.timeSig)}
     },
 
 

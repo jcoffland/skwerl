@@ -63,9 +63,6 @@ export default class Harmonics {
   }
 
 
-  reset() {this.lastPhase.fill(0)}
-
-
   // Bins changed.  Building the pyramid is a few hundred microseconds of
   // integer table walks, so it happens here rather than being pushed in from
   // the main thread the way a wavetable file is.

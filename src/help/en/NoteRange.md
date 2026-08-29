@@ -6,9 +6,8 @@ All four note signals go through, and they are what this family passes
 around: `gate` is **1** while held, **0** when not; `freq` the pitch in
 Hz, **0** meaning no note; `vel` how hard it was struck; `pres` how
 hard it is leaned on after.  A pitch stays on the wire once the gate
-drops: `freq` reads the last note played.  `pres` is **0**-**1**;
-`vel` has no single scale -- **0**-**127** from a MIDI In,
-**0**-**1** from a Piano Roll or a Beat Seq.
+drops: `freq` reads the last note played.  `vel` and `pres` are both
+**0**-**1**, whatever the source: a MIDI byte is scaled at the edge.
 
 Wire `freq` as well as `gate`: unwired, the range matches nothing and
 everything is muted.

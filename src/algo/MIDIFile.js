@@ -1,6 +1,7 @@
 // Minimal Standard MIDI File reader/writer.  Times are in beats
 // (ticks / division).  Handles formats 0/1, note on/off, and running status;
 // skips meta / sysex / other channel messages.  SMPTE division unsupported.
+import {velFromMIDI, velToMIDI} from '../engine/note.js'
 
 const PPQ = 480
 
@@ -48,12 +49,16 @@ function parse(buffer) {
       if (cmd == 0x90 || cmd == 0x80) {
         const note = u8()
         const vel  = u8()
-        if (cmd == 0x90 && 0 < vel) on[note] = {tick, vel}
-        else if (on[note]) {
-          const o = on[note]
-          notes.push({t: o.tick / ppq, dur: (tick - o.tick) / ppq,
-            note, vel: o.vel / 127})
-          delete on[note]
+        // A pitch can be sounding more than once at a time -- an overlapping
+        // repeat, or two parts sharing a channel -- so what is held queues per
+        // pitch and an off closes the OLDEST.  One slot per pitch let the
+        // second on overwrite the first, which lost a note and mistimed the
+        // one it kept.
+        if (cmd == 0x90 && 0 < vel) (on[note] ??= []).push({tick, vel})
+        else {
+          const o = on[note]?.shift()
+          if (o) notes.push({t: o.tick / ppq, dur: (tick - o.tick) / ppq,
+            note, vel: velFromMIDI(o.vel)})
         }
 
       } else if (cmd == 0xa0 || cmd == 0xb0 || cmd == 0xe0) {u8(); u8()}
@@ -61,6 +66,13 @@ function parse(buffer) {
       else if (b == 0xff) {u8(); const n = vlq(); p += n}       // meta
       else if (b == 0xf0 || b == 0xf7) {const n = vlq(); p += n}  // sysex
     }
+
+    // Anything still sounding never got its off -- a truncated or badly
+    // written file.  Held to the end of the track rather than lost.
+    for (const [note, held] of Object.entries(on))
+      for (const o of held)
+        notes.push({t: o.tick / ppq, dur: (tick - o.tick) / ppq,
+          note: +note, vel: velFromMIDI(o.vel)})
 
     p = end
     tracks.push({notes})
@@ -98,11 +110,17 @@ function write(banks, channel = 0) {
     if (!bi) events.push({tick: 0, ord: 0, data: [0xff, 0x51, 0x03, 0x07, 0xa1, 0x20]})
 
     for (const n of bank.notes) {
-      const vel = Math.max(1, Math.min(127, Math.round((n.vel ?? 0.8) * 127)))
+      // A pitch outside the MIDI range names no note, so it is dropped rather
+      // than masked into a wrong one (MIDI Out drops it for the same reason)
+      const note = Math.round(n.note)
+      if (!(0 <= note && note <= 127)) continue
+
+      // At least 1: a note-on with velocity 0 reads back as a note-off
+      const vel = Math.max(1, velToMIDI(n.vel ?? 0.8))
       events.push({tick: Math.round(n.t * PPQ),           ord: 2,
-        data: [0x90 | ch, n.note & 0x7f, vel]})
+        data: [0x90 | ch, note, vel]})
       events.push({tick: Math.round((n.t + n.dur) * PPQ), ord: 1,
-        data: [0x80 | ch, n.note & 0x7f, 0]})
+        data: [0x80 | ch, note, 0]})
     }
 
     // Sort by time; at a tie, offs (ord 1) before ons (ord 2)

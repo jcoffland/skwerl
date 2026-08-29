@@ -6,8 +6,9 @@ import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from './uiElement.js'
 import Input        from './Input.vue'
 import {MAX_BARS}    from '../engine/MusicalTime.js'
-import {barBeats, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp, spanOf,
-  posOf, fmtBar, fmtTime, secondsAt, extendLane} from '../engine/transport.js'
+import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
+  spanOf, posOf, fmtBar, fmtTime, secondsAt, extendLane}
+  from '../engine/transport.js'
 
 // The lane column's own margins.  None left or right -- the ruler above labels
 // the shared axis and the readout below is the stack's, so a lane is only its
@@ -165,7 +166,8 @@ export default {
       return {
         timed: this.$root.timedLength,
         bpm:   this.$root.bpm || 120,
-        beats: barBeats(this.$root.timeSig),
+        beats:  barBeats(this.$root.timeSig),
+        pulses: barPulses(this.$root.timeSig),
       }
     },
 

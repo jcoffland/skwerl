@@ -19,7 +19,7 @@ export default class Echo extends Delay {
 
   static get config() {
     return {
-      cat:     'fx',
+      cat:     'delay',
       width:   3,
       height:  2,
 

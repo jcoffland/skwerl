@@ -1,4 +1,4 @@
-import LUT from '../algo/LUT.js'
+import {LUT} from './util.js'
 
 
 export default class AllpassFilter {

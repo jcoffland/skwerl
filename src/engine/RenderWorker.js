@@ -98,7 +98,7 @@ async function pagedFeeds(media) {
 
 
 async function render(opts) {
-  const {start, end, timed, barBeats, maxFrames, rate, fmt} = opts
+  const {start, end, timed, timeSig, maxFrames, rate, fmt} = opts
   const {proc, send} = await build(opts)
   const feeds  = await pagedFeeds(opts.media)
   const format = findFormat(fmt)
@@ -107,7 +107,7 @@ async function render(opts) {
 
   // Where the render stops -- the song's end, or a marked region's -- which
   // must not wrap here whatever the project says.
-  send('song', {length: end, timed, barBeats, loop: false})
+  send('song', {length: end, timed, timeSig, loop: false})
 
   // A region starts where it starts: nothing has run up to it, so a delay's
   // tail, an envelope in its release and a free-running phase are all cold.

@@ -19,16 +19,17 @@ drops.
 
 The pitch, read as the gate rises and rounded to the nearest MIDI note
 (A4 = **440Hz**); a pitch that moves while the note is held sends
-nothing.  **0** goes out as note 0.
+nothing.  A pitch outside the MIDI range, or the **0** a silent note
+port holds, names no note and none is sent -- the gate stays up, so a
+pitch that comes back into range starts the note then.
 
 ## input.vel
 
-How hard the note is struck.  It reaches the device unchanged above
-**0**, so a MIDI velocity, **1** to **127**, belongs here; **0**, or
-an unwired port, sends **0.707**.
+How hard the note is struck, **0** to **1** as everywhere else -- it
+is scaled to a MIDI byte on the way out, so **1** sends **127**.
 
-A MIDI In's `vel` is already in those units; a Piano Roll's **0** to
-**1** wants multiplying by 127.
+**0**, or an unwired port, sends **0.707** instead: a note on with a
+velocity of zero is a note off to the device.
 
 ## input.channel
 

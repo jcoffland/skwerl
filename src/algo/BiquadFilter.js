@@ -1,3 +1,5 @@
+import {shelfExp, shelfSlope} from './rbj.js'
+
 export default class BiquadFilter {
   constructor() {
     this.lastIn = new Float32Array(_CHS_)
@@ -54,12 +56,11 @@ export default class BiquadFilter {
 
       if (mode == 'ls' || mode == 'hs') {
         const sqrtA = Math.sqrt(A)
-        // `res` is a shelf slope here, and past the steepest the corner goes
-        // the argument turns negative -- NaN coefficients, which latch.  It is
-        // reachable: above res 1.9 at +/-24dB of gain (see FilterView, which
-        // draws the same clamp)
-        alpha = (sw / 2) *
-          Math.sqrt(Math.max(0, (A + 1 / A) * (1 / this.res - 1) + 2))
+        // `res` is RBJ's shelf slope here, mapped against the gain and floored
+        // short of the unit circle -- see algo/rbj.js, which FilterView draws
+        // from so the curve and the filter cannot drift apart
+        const k = A + 1 / A
+        alpha = (sw / 2) * shelfSlope(k, shelfExp(k), this.res)
 
         switch (mode) {
         case 'ls':

@@ -44,7 +44,13 @@ export default class KeyTrack {
       const freq   = freqConn ? inputs.freq[vo] : ctx.voices[vo].freq
       const amount = inputs.amount[vo]
       const out    = outputs.signal[vo]
-      const root   = noteToFreq(inputs.root[vo])
+
+      // A VoiceSet's voice carries no note bundle -- only a note source's pool
+      // has one -- so where two of them met downstream there is no note here
+      // to follow, and an unwired `freq` has nothing to track
+      if (!freq) {out.set(signal); continue}
+
+      const root = noteToFreq(inputs.root[vo])
 
       // pow is dear and both operands hold steady while a note sustains
       let lastFreq = NaN, lastAmount = NaN, ratio = 1

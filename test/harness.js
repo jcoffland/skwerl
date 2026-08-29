@@ -30,12 +30,17 @@ export async function installGlobals(rate = 48000) {
   WaveKernel.attach(await WebAssembly.compile(
     readFileSync(join(WORK, 'algo/wavetable.wasm'))))
   seedSource = (await import(join(WORK, 'algo/seed.js'))).default
+  releaseBuses = (await import(join(WORK, 'engine/buses.js'))).releaseBuses
 }
 
 
 // Loaded from the BUILT tree in installGlobals, so the tests exercise the seed
 // source that ships rather than a copy of it here (see algo/seed.js)
 let seedSource
+
+// ...as is the rule for releasing a bus whose writer has gone.  This loop is a
+// second copy of AudioProcessor's, so anything it can share, it shares.
+let releaseBuses
 
 // A context matching what AudioProcessor assembles, minus the message plumbing
 export function makeCtx(rate = 48000, nVoices = 4) {
@@ -44,8 +49,6 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     nVoices,
     rate,
     invRate:   1 / rate,
-    sigTop:    4,
-    sigBottom: 4,
     midiCH:    0,
     seed:      0.5,
     nextSeed:  seedSource(12345),
@@ -57,8 +60,11 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     songLength: 0,      // The song's end, in beats or seconds when songTimed
     songTimed:  false,
     songTime:   0,      // Seconds the transport has run, at block start
-    barBeats:   4,      // Beats in a bar, from the project's time signature
+    barBeats:   4,      // How long a bar is, in beats...
+    sig:        {top: 4, bottom: 4},   // ...and the signature it came from
     grooveOut: new Float32Array(BLOCK),
+    grooveHeld: false,
+    bpmHeld:    false,
     groove:    new Float32Array(BLOCK),
     update:    () => {},
     warn:      () => {},
@@ -96,6 +102,7 @@ export class Engine {
   constructor({rate = 48000, nVoices = 4, bpm = 120} = {}) {
     this.rate = rate
     this.ctx  = makeCtx(rate, nVoices)
+    this.bpm  = bpm    // the project's own, which a BPM Out overrides
     this.ctx.bpmOut.fill(bpm)
     this.phase  = 0
     this.beat   = 0
@@ -151,6 +158,8 @@ export class Engine {
     ctx.time     = globalThis.currentTime
     ctx.beat     = this.beat
     ctx.songTime = this.frames / this.rate
+
+    releaseBuses(ctx, this.bpm)
 
     const inv60SR = 1 / (60 * this.rate)
     for (let i = 0; i < BLOCK; i++) {

@@ -27,6 +27,7 @@ node test/echo.js          # Echo's note-division times, against Delay's seconds
 node test/face.js          # what a compound publishes on its face, both sides
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape
+node test/upgrade.js       # what an older project becomes on the way in
 node test/select.js        # the two switches: round robin, phase, port shapes
 node test/sampler.js      # the sample window: exact against the old flat reader
 node test/window.js       # pinning, streaming and recording, against a slow disk

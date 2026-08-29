@@ -13,6 +13,7 @@ import user     from './UserMedia.js'
 import registry from './MediaRegistry.js'
 import {elRefs, elRef, normalizeCompound} from './Compound.js'
 import {faceStrip, hoistConfig} from './CompoundMap.js'
+import {upgradeGraph} from './upgrade.js'
 
 
 const clean = o =>
@@ -63,6 +64,11 @@ class Libraries {
 
 
   add(lib, builtin = false) {
+    // A library file is as old as what wrote it, and an entry's internals are
+    // an ordinary graph (see upgrade.js)
+    for (const entry of Object.values(lib.components || {}))
+      upgradeGraph(entry.data?.graph)
+
     if (builtin) this.builtins[lib.library] = JSON.stringify(lib)
 
     this.libs[lib.library] = {

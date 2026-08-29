@@ -90,7 +90,7 @@ async function collectMedia(graph, rate) {
 // `timed`, exactly as the transport takes them.  `fmt` is a format id (see
 // encode.js).  Resolves to the finished recording's id.
 export default async function renderSong(project, opts = {}) {
-  const {start = 0, end, timed = false, barBeats = 4, rate = 48000,
+  const {start = 0, end, timed = false, timeSig = '4/4', rate = 48000,
     nVoices = 4, fmt = 'wav', onProgress = () => {},
     stopped = () => false} = opts
   const format = findFormat(fmt)
@@ -176,7 +176,7 @@ export default async function renderSong(project, opts = {}) {
     if (!format.codec) await header(est)
 
     worker.postMessage({graph, media, bpm, rate, nVoices, start, end, timed,
-      barBeats, fmt, maxFrames: MAX_SECONDS * rate})
+      timeSig, fmt, maxFrames: MAX_SECONDS * rate})
     await done
 
     // What it turned out to be, now that the song has run

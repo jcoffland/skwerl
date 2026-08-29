@@ -37,7 +37,7 @@ async function seedFn(work) {
 function makeCtx(rate, nVoices, nextSeed) {
   return {
     debug: !!process.env.DEBUG, nVoices, rate, invRate: 1 / rate,
-    sigTop: 4, sigBottom: 4, midiCH: 0, seed: 0.5, nextSeed,
+    midiCH: 0, seed: 0.5, nextSeed,
     bps:   new Float32Array(BLOCK), bpm:       new Float32Array(BLOCK),
     bpmOut: new Float32Array(BLOCK), phase:    new Float32Array(BLOCK),
     grooveOut: new Float32Array(BLOCK), groove: new Float32Array(BLOCK),

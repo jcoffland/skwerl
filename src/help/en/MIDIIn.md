@@ -39,7 +39,6 @@ note: nothing here sends pitch bend or glide.
 
 ## output.vel
 
-How hard the key was struck, as the device sent it: **0** to **127**.
-
-Not the **0** to **1** a Piano Roll or a Beat Seq puts on its `vel`,
-so anything reading both wants this divided by 127.
+How hard the key was struck, **0** to **1** -- the device's byte
+scaled at the edge, so it is the same scale a Piano Roll or a Beat Seq
+puts on its own `vel`, and reaches an instrument as a level.

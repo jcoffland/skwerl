@@ -1,3 +1,6 @@
+import {velFromMIDI, velToMIDI} from './note.js'
+
+
 // A control's id is `<device>-<channel>-<cc>`, built in handle() below; the
 // device may itself contain dashes.  Anything naming a control to the user
 // takes it apart through these -- the map dialog and a control's own popup.
@@ -68,6 +71,7 @@ export default class MIDIHandler {
     this.listeners = {note: new Set(), control: new Set()}
     this.mapped    = new Map()
     this.armed     = null           // pending MIDI-learn {callback, onBound}
+    this.held      = new Set()      // notes sent out and not yet ended
     this.names     = new Map()      // stable port id -> friendly device name
     this.onUnload  = () => this.allNotesOff()
 
@@ -123,14 +127,17 @@ export default class MIDIHandler {
   getDevInfo(dev) {return {id: dev.id, label: this.getDeviceID(dev)}}
 
 
+  // Arrays rather than the iterators' own `map`, which is recent enough that
+  // node cannot run this getter -- and a device list nothing can test is how
+  // `outputs` came to be built from `this.inputs`, which left MIDI Out with no
+  // selectable value that resolved to a real port.
   get devices() {
-    const all = {id: 'Any', label: 'Any'}
-    const inputs  = this.inputs.values()
-    const outputs = this.inputs.values()
+    const all  = {id: 'Any', label: 'Any'}
+    const info = dev => this.getDevInfo(dev)
 
     return {
-      inputs:  [all].concat([...inputs.map(dev => this.getDevInfo(dev))]),
-      outputs: [...outputs.map(dev => this.getDevInfo(dev))],
+      inputs:  [all, ...[...this.inputs.values()].map(info)],
+      outputs: [...this.outputs.values()].map(info),
     }
   }
 
@@ -202,27 +209,49 @@ export default class MIDIHandler {
     }
 
     // Note messages
+    // Velocity comes off the wire as a byte and goes onto the app's wires as
+    // 0..1 (see note.js).  This is one of the two edges that convert it.
     if (cmd === 0x90 || cmd === 0x80) {
       const note     = data1
-      const velocity = data2
-      const on       = cmd === 0x90 && 0 < velocity
+      const velocity = velFromMIDI(data2)
+      const on       = cmd === 0x90 && 0 < data2
       const data     = {dev: deviceId, channel, note, velocity, on}
       this.listeners.note.forEach(cb => cb(data))
     }
   }
 
 
+  // Every note this side has started and not yet ended.  Kept here because this
+  // is the one place they all pass through: a MIDI Out's own record of what it
+  // is holding lives on the audio thread, where a stop rebuilds the graph and
+  // takes it with it, and a pause simply stops running the component that would
+  // have sent the off.  Either way the device is left holding the note.
+  //
+  // An explicit off per held note first, since that is what every device
+  // honours; the all-notes-off after it is the backstop for anything the count
+  // missed, and reaches notes this side never started.
   allNotesOff() {
-    if (this.outputDev)
-      for (let ch = 0; ch < 16; ch++)
-        this.outputDev.send([0xb0 + ch, 123, 0])
+    if (!this.outputDev) return
+
+    for (const key of this.held)
+      this.outputDev.send([0x80 + (key >> 7), key & 0x7f, 0])
+    this.held.clear()
+
+    for (let ch = 0; ch < 16; ch++)
+      this.outputDev.send([0xb0 + ch, 123, 0])
   }
 
 
   sendNote(data) {
     if (!this.outputDev) return
     const {channel = 0, note, velocity, on} = data
-    const msg = [(on ? 0x90 : 0x80) + channel, note, velocity]
+    const msg = [(on ? 0x90 : 0x80) + channel, note, velToMIDI(velocity)]
+
+    // A note on at velocity 0 is an off by convention, and velToMIDI can round
+    // one there -- so what was sent decides, not what was asked for
+    if (on && msg[2]) this.held.add(channel * 128 + note)
+    else this.held.delete(channel * 128 + note)
+
     this.outputDev.send(msg)
   }
 

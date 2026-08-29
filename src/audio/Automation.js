@@ -140,9 +140,6 @@ export default class Automation {
   }
 
 
-  reset() {}
-
-
   // Rebuild the working shapes whenever config.data changes.  A lane past the
   // count is not drawn and so cannot be wired to; running it would be a curve
   // sampled 128 times a block for nobody.

@@ -7,8 +7,11 @@
 // estimate once the graph owns it, the same caveat a length in bars carries
 // everywhere else (see renderSong.estimateFrames).
 //
-// A `view` is {timed, bpm, beats, start, end}: which unit, the tempo, beats per
-// bar, and the range on show.
+// A `view` is {timed, bpm, beats, pulses, start, end}: which unit, the tempo,
+// how LONG a bar is in beats, how many pulses are COUNTED in it, and the range
+// on show.  The last two differ for any signature that is not over 4 -- 6/8 is
+// three beats and six pulses -- so measuring and counting take different
+// fields (see MusicalTime.barBeats).
 
 // Bars a song with no end shows at a time; it has no scale of its own, so the
 // window pages as the head passes its edge.
@@ -18,8 +21,10 @@ export const WINDOW_BARS = 32
 // one drawn in a patch with no end (see fixLaneBars)
 export const LANE_BARS = 32
 
-// Beats in a bar, from the project's time signature
-export const barBeats = timeSig => parseInt(timeSig) || 4
+// Where a bar's length and its count come from.  Re-exported so the timeline's
+// callers have one import, and defined once in MusicalTime so the two cannot
+// drift apart the way `sigTop` and this did.
+export {barBeats, barPulses} from './MusicalTime.js'
 
 export const unitsPerBeat = v => v.timed ? 60 / v.bpm : 1
 export const unitsPerBar  = v => v.beats * unitsPerBeat(v)
@@ -51,12 +56,15 @@ export function fmtTime(sec) {
 }
 
 
-// bar.beat, both counted from 1 as every sequencer shows them
+// bar.beat, both counted from 1 as every sequencer shows them.  The beat is the
+// signature's own pulse, not a quarter note: 7/8 counts 1 to 7, where counting
+// the beats it LASTS would read 1 to 4 with a half-length last one.
 export function fmtBar(v, pos) {
-  const beats = Math.max(0, beatAt(v, pos))
-  const bar   = Math.floor(beats / v.beats)
+  const beats  = Math.max(0, beatAt(v, pos))
+  const bar    = Math.floor(beats / v.beats)
+  const pulses = v.pulses || v.beats
 
-  return `${bar + 1}.${Math.floor(beats - bar * v.beats) + 1}`
+  return `${bar + 1}.${Math.floor((beats / v.beats - bar) * pulses) + 1}`
 }
 
 
@@ -68,7 +76,8 @@ export function ticks(v, w, minPx = 46) {
   let step  = 1
   while (bar * step < minPx) step *= 2
 
-  return {step, bars: 8 <= bar, beats: 8 <= bar / v.beats}
+  // Beat lines are the counted pulses, so a bar of 6/8 gets six and not three
+  return {step, bars: 8 <= bar, beats: 8 <= bar / (v.pulses || v.beats)}
 }
 
 

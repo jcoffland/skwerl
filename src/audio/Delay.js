@@ -85,7 +85,7 @@ export default class Delay {
 
   static get config() {
     return {
-      cat:     'fx',
+      cat:     'delay',
       width:   3,
       height:  2,
 

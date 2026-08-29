@@ -226,17 +226,6 @@ export default class Wavetable {
   }
 
 
-  reset() {
-    this.lastPhase.fill(0)
-    this.lastDt.fill(0)
-    this.lastGate.fill(0)
-    this.uphase.fill(0)
-    this.fadeFrom = null
-    this.fadePos  = 1
-    for (const l of this.uni) l.n = 0
-  }
-
-
   // config.data changed.  The samples arrive as a prebuilt pyramid (_levels)
   // pushed by MediaResolve -- decoding and building here would stall the audio
   // thread for tens of milliseconds, which is a dropout.  No levels yet means

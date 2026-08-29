@@ -91,12 +91,6 @@ export default class OutputSelect {
   }
 
 
-  reset() {
-    this.pick.reset()
-    this.at.fill(0)
-  }
-
-
   update(config, ctx) {
     this.shown.update(config, ctx, 'sel', vo => this.at[vo])
   }

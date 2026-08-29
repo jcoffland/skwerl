@@ -118,5 +118,43 @@ const load = async values => {
   check('...and a clean one is not accused', clean.graph.findBad() === null)
 }
 
+// An FM depth of a kilohertz is ordinary, and it used to stop the oscillator
+// dead: `Math.pow(2, fmSig)` overflows a little past 2^1023, and the
+// exponential term was computed even at `fmMode` 0, where `0 * Infinity` is
+// NaN.  The phase is an accumulator, so it froze there for every block after.
+{
+  const {driver} = await import('./driver.js')
+  const BLOCK    = 128
+
+  const span = b => {
+    let lo = b[0], hi = b[0]
+    for (const x of b) {lo = Math.min(lo, x); hi = Math.max(hi, x)}
+    return hi - lo
+  }
+
+  for (const fm of [1000, 1023, 4000]) {
+    const d = await driver('PhaseGen', {freq: 440, fmMode: 0, fm, sync: 0})
+    d.ctx.phase = new Float32Array(BLOCK)
+    d.comp.process(d.inputs, d.outputs, d.ctx)
+
+    check(`linear FM of ${fm}Hz keeps a PhaseGen running`,
+      0.5 < span(d.outputs.phase[0][0]))
+  }
+
+  // One non-finite block, then a clean input for ever after
+  const d = await driver('PhaseGen', {freq: 440, fmMode: 0, fm: 0, sync: 0})
+  d.ctx.phase = new Float32Array(BLOCK)
+
+  let ran = true
+  for (let b = 0; b < 6; b++) {
+    d.set('fm', b == 1 ? Infinity : 0)
+    d.comp.process(d.inputs, d.outputs, d.ctx)
+    if (1 < b) ran = ran && 0.5 < span(d.outputs.phase[0][0])
+  }
+
+  check('a Phase Gen survives one non-finite block', ran)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nNaN traps ok')
 process.exit(failed ? 1 : 0)

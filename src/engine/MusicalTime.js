@@ -25,6 +25,32 @@ for (const [name, beats] of BASE) {
 // Beats per cycle for a division name, or undefined for non-note modes
 export const beatsFor = div => DIV_BEATS[div]
 
+
+// A time signature is N notes of value 1/D to the bar.  Anything malformed is
+// 4/4, which is also what a project that never set one gets.
+export const parseSig = sig => {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(sig ?? ''))
+  const top = m && +m[1], bottom = m && +m[2]
+
+  return top && bottom ? {top, bottom} : {top: 4, bottom: 4}
+}
+
+
+// How LONG a bar is, and how many pulses are COUNTED in it.  They are different
+// questions and one number cannot answer both -- which is what the old
+// `parseInt(timeSig)` was trying to do.
+//
+// A beat here is a quarter note (BASE above: `1/4` is one), so a bar of N/D is
+// N*4/D of them: 6/8 lasts three beats, not six.  But nobody counts 6/8 in
+// three -- they count the eighths, one to six -- so a bar.beat readout and a
+// ruler's beat lines want N, and each of those pulses is 4/D beats long.
+export const barBeats = sig => {
+  const {top, bottom} = parseSig(sig)
+  return top * 4 / bottom
+}
+
+export const barPulses = sig => parseSig(sig).top
+
 // Transport tempo limits, shared by the worker (which clamps the tempo it
 // runs at) and the title bar (which sets it).
 export const MIN_BPM = 1

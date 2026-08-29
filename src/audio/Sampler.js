@@ -66,7 +66,9 @@ export default class Sampler {
     this.flushed = 0 // ...and how much of it has reached the disk
     this.dirty   = true
     this.warned  = false
-    this.recording = false
+    this.recording = false // a take is open
+    this.stalled = false   // ...but not being written to, the flush is behind
+    this.ending  = false   // ...or over, once the ring has taken the rest of it
     this.voices  = this._makeVoices()
     this.heads   = new VoiceValues(this.nVoices)
     this.envInit()
@@ -93,7 +95,7 @@ export default class Sampler {
         pos:    0,
         offset: 0,
         speed:  1,
-        pan:    0.5,
+        gain:   new Float32Array(_CHS_).fill(1),   // where `spread` put it
         active: false,
       }))
     }))
@@ -412,16 +414,17 @@ export default class Sampler {
   // starts
   // whenever the main thread got round to answering.  A punch-in is worth more
   // than the allocation.
-  startTake(ctx) {
+  startTake(ctx, over) {
     const held = this.win
 
     this.win = new SampleWindow(SampleWindow.allocate(_CHS_,
       {length: 0, pageSamples: TAKE_PAGE, slots: TAKE_SLOTS, shared: true}))
 
-    // The take appends to what the component holds, as it always has.  Those
-    // samples are not copied here -- the main thread writes them into the
-    // store, which is where this window reads them back from -- so only the
-    // length carries over.
+    // The take appends to what the component holds, as it always has -- or,
+    // where `dub` says so, starts at the top and records OVER it, adding what
+    // is already there in as it goes (see record).  Those samples are not
+    // copied here -- the main thread writes them into the store, which is where
+    // this window reads them back from -- so only the length carries over.
     //
     // Only from a HELD sample though: appending to one that is itself paged
     // would mean copying hours of it into a second store, so recording over one
@@ -429,9 +432,20 @@ export default class Sampler {
     if (held && !held.held)
       ctx.warn('Sampler: recording over a long sample starts a new take')
 
-    this.win.length = this.recHead = held?.held ? held.length : 0
-    this.flushed    = this.recHead
+    const len = held?.held ? held.length : 0
+
+    // Into the DESC as well as into this view of it: that is what the other
+    // side builds its own window from, and how much of the take is already on
+    // disk is read straight off it (see samplePages.openTake)
+    this.win.length = this.win.desc.length = len
+    this.recHead    = this.flushed = over ? 0 : len
     this.recording  = true
+    this.stalled    = false
+
+    // An overdub redraws the plot from the left as it goes over what is there,
+    // on the loaded sample's own scale -- so the bucket stays and only the
+    // cursor goes back.  An append carries on from where the sample left off.
+    if (over && len) this.envInit(this.envBucket)
 
     return this.win.desc
   }
@@ -445,9 +459,13 @@ export default class Sampler {
   // a session that only arrived a moment after the button -- catches up by
   // reading it again, and there is one account of what was recorded instead of
   // two that could disagree.
+  //
+  // Answers whether there is nothing left to send.  A forced flush the ring had
+  // no room for is not the end of anything: the caller has to come back, or the
+  // tail and the marker below it are dropped and the take never finishes.
   flush(force = false) {
     const take = this.take
-    if (!take) return
+    if (!take) return true
 
     const win = this.win
     const len = take.block.length
@@ -455,8 +473,8 @@ export default class Sampler {
     while (this.flushed < this.recHead) {
       const n = Math.min(BLOCK, this.recHead - this.flushed)
 
-      if (n < BLOCK && !force) return         // a part block waits for the rest
-      if (take.ring.space() < len) return     // the writer is behind; try later
+      if (n < BLOCK && !force) return true    // a part block waits for the rest
+      if (take.ring.space() < len) return false  // the writer is behind
 
       for (let i = 0; i < n; i++) {
         const base = win.baseOf(this.flushed + i)
@@ -475,21 +493,39 @@ export default class Sampler {
       this.flushed += n
     }
 
+    if (!force) return true
+    if (take.ring.space() < len) return false
+
     // The one that says the take is over, so the writer finishes rather than
     // waiting on audio that is not coming (see WaveFeed.finish)
-    if (force && take.ring.space() >= len) {
-      take.block.fill(0)
-      take.block[0] = take.run
-      take.block[3] = 1
-      take.ring.push(take.block, len)
-    }
+    take.block.fill(0)
+    take.block[0] = take.run
+    take.block[3] = 1
+    take.ring.push(take.block, len)
+
+    return true
+  }
+
+
+  // What an overdub adds to: the audio the component was holding when the take
+  // opened.  Not the take window -- that one is fresh, and `claim` zeroes each
+  // page as the head crosses into it -- and not the store, which is on the far
+  // side of a disk.  A PAGED sample is not on this thread at all, which is the
+  // case startTake already warns about: there is nothing there to add to, and a
+  // dub over one records plain.
+  heldAt(ch, at) {
+    const chans = this.samples
+    if (!chans) return 0
+
+    const chan = chans[ch] ?? chans[0]
+    return at < chan.length ? chan[at] : 0
   }
 
 
   // What is recorded goes into the window and, a block at a time, down the ring
   // -- and the window is only allowed to run as far ahead of the flush as it
   // holds, or a page would be evicted before it reached the disk.  Hitting that
-  // is the take ending, not audio glitching.
+  // pauses the writing; the take itself carries on.
   record(ins, rec, dub, ctx) {
     const win = this.win
 
@@ -499,14 +535,19 @@ export default class Sampler {
       const at = this.recHead
 
       if (!win.held) {
+        // Everything from `flushed` on is still in the window -- that is what
+        // this limit protects -- so the way out is to drain, not to start
+        // again.  Starting again is what would lose it.
         if (win.capacity <= at - this.flushed) {
-          if (this.recording)
-            ctx.warn('Sampler: recording stopped, the disk is behind')
-          this.recording = false
+          if (!this.stalled)
+            ctx.warn('Sampler: recording paused, the disk is behind')
+          this.stalled = true
 
+          this.flush()
           return
         }
 
+        if (this.stalled) this.stalled = false
         win.claim(at)
       }
 
@@ -517,7 +558,7 @@ export default class Sampler {
 
       for (let ch = 0; ch < _CHS_; ch++) {
         const to = base + ch * win.stride
-        const v  = ins[ch][s] + (0 < dub[s] ? win.data[to] : 0)
+        const v  = ins[ch][s] + (0 < dub[s] ? this.heldAt(ch, at) : 0)
 
         win.data[to] = v
         this.envAdd(ch, v)
@@ -659,12 +700,21 @@ export default class Sampler {
         grain.offset = newGrain ? 0 : grain.offset
         grain.speed  = ratio * (gran ? Math.abs(speed[s]) : 1)
         grain.dir    = speed[s] < 0 ? -1 : 1
-        grain.pan    = 0.5
 
         // Randomizations
         if (pitchjit[s]) grain.speed += (Math.random() * 2 - 1) * pitchjit[s]
-        if (spread[s]) grain.pan += (Math.random() * 2 - 1) * spread[s] * 0.5
         if (jitter[s]) grain.pos += (Math.random() * 2 - 1) * jitter[s] * len
+
+        // ...and where in the field it lands, which the sampling loop below
+        // applies.  The house pan law (see algo/MixPan): the near channel keeps
+        // unity and the far one falls away as the SQUARE of the distance, so
+        // `spread` 0 is identity rather than every grain 3dB down.
+        const pan  = spread[s] ? (Math.random() * 2 - 1) * spread[s] : 0
+        const drop = 1 - Math.abs(pan)
+        const far  = drop * drop
+
+        for (let ch = 0; ch < _CHS_; ch++)
+          grain.gain[ch] = (pan < 0) == !!(ch & 1) ? far : 1
 
         grain.pos = this.ok(voice, this.wrap(grain.pos, start, len))
       }
@@ -678,10 +728,10 @@ export default class Sampler {
       // Grain envelop window
       const w = this.window(grain.offset / grsize, shape)
 
-      // Sample the grain
+      // Sample the grain, where `spread` put it
       for (let ch = 0; ch < _CHS_; ch++) {
         const sample = this.sampler(ch, gpos)
-        out[ch][s]  += sample * w
+        out[ch][s]  += sample * w * grain.gain[ch]
       }
 
       activeCount++
@@ -765,16 +815,27 @@ export default class Sampler {
       // Not inside the optional call: an absent `take` would skip the argument
       // with it, and the take is what is being started
       if (!this.recording) {
-        const desc = this.startTake(ctx)
+        // `dub` at the sample the take opens on decides whether it appends or
+        // records over what is held; recVoice found that sample already
+        const rec = inputs.rec[rv]
+        let at = 0
+        while (rec[at] <= 0) at++
+
+        const desc = this.startTake(ctx, 0 < inputs.dub[rv][at])
 
         ctx.take?.(this.cid, {open: desc})
       }
 
+      this.ending = false
       this.record(inputs.audio[rv], inputs.rec[rv], inputs.dub[rv], ctx)
 
-    } else if (this.recording) {
-      this.recording = false
-      this.flush(true)
+    } else if (this.recording) this.ending = true
+
+    // A take is over when the ring has taken all of it, which is not always the
+    // block the button came up in: the last blocks and the marker that finishes
+    // the store go out here, one attempt a block, until they are away.
+    if (this.ending && this.flush(true)) {
+      this.recording = this.ending = this.stalled = false
       ctx.take?.(this.cid, {done: this.recHead})
     }
 

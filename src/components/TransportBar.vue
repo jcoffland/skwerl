@@ -1,6 +1,6 @@
 <script>
 import TimeRuler from './TimeRuler.vue'
-import {barBeats, viewRange, fmtBar, fmtTime, secondsAt}
+import {barBeats, barPulses, viewRange, fmtBar, fmtTime, secondsAt}
   from '../engine/transport.js'
 
 
@@ -21,7 +21,8 @@ export default {
       const v = {
         timed: this.$root.timedLength,
         bpm:   this.$root.bpm || 120,
-        beats: barBeats(this.$root.timeSig),
+        beats:  barBeats(this.$root.timeSig),
+        pulses: barPulses(this.$root.timeSig),
         start: 0,
         end:   1,
       }

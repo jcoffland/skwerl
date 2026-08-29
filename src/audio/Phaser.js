@@ -1,6 +1,5 @@
-import LUT           from '../algo/LUT.js'
 import AllpassFilter from '../algo/AllpassFilter.js'
-import {smooth, sinLUT, makeVector} from '../algo/util.js'
+import {LUT, smooth, sinLUT, makeVector} from '../algo/util.js'
 
 
 const logLUT = new LUT(f => Math.log2(f), 20, 20000)

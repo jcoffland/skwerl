@@ -73,9 +73,6 @@ export default class MapCurve {
   }
 
 
-  reset() {this.at.fill(0)}
-
-
   // Rebuild the working shape whenever config.data changes
   onEdit(config) {
     const pts = config.data.points

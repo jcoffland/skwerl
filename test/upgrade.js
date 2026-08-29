@@ -1,0 +1,227 @@
+// What an older file becomes on the way in (see src/engine/upgrade.js).
+//
+// A project outlives the code that wrote it, so the shapes here are the ones
+// real .skwerl files on disk still hold.  Two things have to hold for every
+// upgrade: nothing an instance owned is lost -- where it sat, what it was
+// called, every value set on it -- and running the set twice, or over a file
+// that is already current, changes nothing.
+//
+//   node test/upgrade.js
+import {upgradeProject, upgradeGraph, upgradeConfig}
+  from '../src/engine/upgrade.js'
+
+let failed = 0
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++
+  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
+}
+
+const same = (name, got, want) =>
+  check(name, JSON.stringify(got) == JSON.stringify(want),
+    JSON.stringify(got))
+
+const OSC = {lib: 'default', name: 'Oscillator'}
+
+// The whole-oscillator class, as a project written with one holds it: the full
+// config it was saved with, values and all
+const univOsc = () => ({
+  type: 'UniversalOscillator', name: 'Osc', cat: 'oscillator',
+  width: 3, height: 2, x: 12, y: 4, disabled: false,
+  inputs: {
+    freq:    {type: 'signal'},
+    gate:    {type: 'signal'},
+    pm:      {type: 'signal'},
+    fm:      {type: 'signal'},
+    sync:    {type: 'scalar', min: 0, max: 1, default: 0, value: 0.25},
+    stereo:  {type: 'scalar', min: -1, max: 1, default: 0, value: 0},
+    pw:      {type: 'scalar', min: 0.01, max: 0.99, default: 0.5, value: 0.3},
+    fmMode:  {type: 'scalar', min: 0, max: 1, default: 0, value: 0},
+    bipolar: {type: 'scalar', min: 0, max: 1, default: 1, value: 1},
+    smooth:  {type: 'scalar', min: 0, max: 1, default: 1, value: 1},
+    mode:    {type: 'enum', choices: ['sine', 'triangle', 'saw', 'square'],
+      value: 'saw'},
+  },
+  outputs: {audio: {type: 'audio'}},
+  state:   {signal: {}},
+  ui:      [{state: 'signal', ui: 'sigplot', l: 0, t: 0, w: 1.5, h: 1.5}],
+})
+
+
+// The one that predates it: six waves, a phase input and nothing else
+const plainOsc = (type = 'esaw') => ({
+  type: 'Oscillator', cat: 'oscillator', width: 2, height: 2, x: 3, y: 7,
+  inputs: {
+    freq:    {type: 'signal'},
+    phase:   {type: 'signal'},
+    gate:    {type: 'signal'},
+    type:    {type: 'enum', value: type,
+      choices: ['sine', 'saw', 'square', 'triangle', 'esaw', 'psine']},
+    bipolar: {type: 'scalar', min: 0, max: 1, default: 1, value: 0},
+  },
+  outputs: {audio: {type: 'audio'}},
+})
+
+
+console.log('\nthe oscillator that was one component')
+{
+  const graph = {
+    components: {osc: univOsc(), amp: {type: 'GainPan'}},
+    connections: [
+      {srcID: 'osc', srcPort: 'audio', dstID: 'amp', dstPort: 'audio'},
+      {srcID: 'amp', srcPort: 'audio', dstID: 'osc', dstPort: 'fm'},
+    ],
+  }
+
+  upgradeGraph(graph)
+  const osc = graph.components.osc
+
+  same('it links the library entry it became', osc.ref, OSC)
+  check('...as a compound', osc.type == 'compound')
+  same('...keeping where it sat and what it was called',
+    [osc.name, osc.x, osc.y], ['Osc', 12, 4])
+  same('...and every value that was set on it',
+    [osc.inputs.sync.value, osc.inputs.pw.value, osc.inputs.mode.value],
+    [0.25, 0.3, 'saw'])
+  check('nothing of the class travels with it',
+    !osc.ui && !osc.outputs && !osc.state && osc.width == undefined)
+
+  same('the wire off it follows the port that moved',
+    graph.connections.map(c => `${c.srcPort}->${c.dstPort}`),
+    ['signal->audio', 'audio->fm'])
+
+  // Older still: the gate was called `trigger`, and a project written then has
+  // been carrying a wire that connects to nothing since it was renamed
+  const older = {
+    components: {osc: univOsc()},
+    connections: [{srcID: 'seq', srcPort: 'gate', dstID: 'osc',
+      dstPort: 'trigger'}],
+  }
+
+  older.components.osc.inputs.trigger = older.components.osc.inputs.gate
+  delete older.components.osc.inputs.gate
+  upgradeGraph(older)
+
+  same('the gate it first called a trigger is one again',
+    older.connections.map(c => c.dstPort), ['gate'])
+
+  const once = JSON.stringify(graph)
+  upgradeGraph(graph)
+  check('...and a second pass changes nothing', JSON.stringify(graph) == once)
+}
+
+
+console.log('\nthe oscillator before that')
+{
+  const graph = {
+    components: {osc: plainOsc()},
+    connections: [
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'osc', dstPort: 'phase'},
+    ],
+  }
+
+  upgradeGraph(graph)
+  const osc = graph.components.osc
+
+  same('its wave is a mode', osc.inputs.mode, {value: 'saw'})
+  check('...it stays unipolar', osc.inputs.bipolar.value === 0)
+  check('...and it keeps the antialiasing it never had off',
+    osc.inputs.smooth.value === 0)
+  same('its phase input is the shaper\'s pm, and the wire follows',
+    graph.connections.map(c => c.dstPort), ['pm'])
+  check('...which is wire-only, so it stores nothing of its own',
+    osc.inputs.pm == undefined && osc.inputs.phase == undefined)
+
+  const sine = {components: {osc: plainOsc('psine')}}
+  upgradeGraph(sine)
+  check('a wave with no equivalent falls back to the nearest',
+    sine.components.osc.inputs.mode.value == 'sine')
+}
+
+
+console.log('\nwhere else one can be')
+{
+  const inner = {
+    components: {osc: univOsc()},
+    connections: [
+      {srcID: 'osc', srcPort: 'audio', dstID: 'out', dstPort: 'audio'},
+    ],
+  }
+
+  const stack = () => ({
+    undo: [['add-comp', {id: 'osc', config: univOsc()}],
+      ['mov-comps', {osc: {endX: 1, endY: 2}}]],
+    redo: [],
+  })
+
+  const project = {
+    components: {
+      comp: {type: 'compound', data: {graph: inner, history: stack()}},
+    },
+    connections: [],
+    history: stack(),
+  }
+
+  upgradeProject(project, 8)
+
+  check('a compound\'s internals are upgraded with it',
+    inner.components.osc.ref?.name == 'Oscillator')
+  same('...and the wires inside it', inner.connections.map(c => c.srcPort),
+    ['signal'])
+  check('what the undo stack holds is upgraded too',
+    project.history.undo[0][1].config.ref?.name == 'Oscillator')
+  check('...including the stack a compound keeps for its own editor',
+    project.components.comp.data.history.undo[0][1].config.ref?.name
+      == 'Oscillator')
+  check('...and a command carrying no config is left alone',
+    project.history.undo[1][0] == 'mov-comps')
+}
+
+
+console.log('\nthe upgrades that came before')
+{
+  const project = {
+    components: {
+      seq: {type: 'BeatSeq', data: {patterns: [{steps: 4, vels: [1]}],
+        pattern: 0, div: '1/16'}},
+      auto: {type: 'Automation', data: {curves: [{points: [{t: 0, v: 1}]}]}},
+    },
+    connections: [
+      {srcID: 'seq', srcPort: 'gate', dstID: 'auto', dstPort: 'gate'},
+    ],
+  }
+
+  upgradeProject(project, 16)
+
+  check('a Beat Seq drawn before lanes is one lane',
+    project.components.seq.data.banks?.[0].seqs[0].steps == 4)
+  same('...and its wires name lane 0',
+    project.connections.map(c => c.srcPort), ['gate0'])
+  check('a lane drawn before lanes had a length spans the song it was saved with',
+    project.components.auto.data.curves[0].bars == 16)
+}
+
+
+console.log('\na project that is already current')
+{
+  const project = {
+    components: {
+      osc: {type: 'compound', ref: OSC, name: 'Oscillator', x: 0, y: 0,
+        inputs: {mode: {value: 'sine'}}},
+      ws:  {type: 'Waveshaper', x: 4, y: 0},
+    },
+    connections: [
+      {srcID: 'osc', srcPort: 'signal', dstID: 'ws', dstPort: 'phase'},
+    ],
+  }
+
+  const was = JSON.stringify(project)
+  upgradeProject(project, 4)
+  check('nothing is touched', JSON.stringify(project) == was)
+
+  check('a config with nothing to do comes back as it was',
+    upgradeConfig(project.components.ws) === project.components.ws)
+}
+
+
+console.log(failed ? `\n${failed} check(s) failed` : '\nupgrades ok')
+process.exit(failed ? 1 : 0)

@@ -10,6 +10,15 @@ export const noteToFreq = note => 440 * Math.pow(2, (note - 69) / 12)
 // Tolerance, in semitones, when matching a freq-derived note to a target.
 export const NOTE_MATCH_DELTA = 0.1
 
+// Velocity is 0..1 on every wire in the app -- a Piano Roll, a Beat Seq and a
+// MIDI file all speak it -- while MIDI itself carries a byte.  The conversion
+// belongs at the edges that speak MIDI (MIDIHandler in and out, MIDIFile) and
+// nowhere else: raw bytes on the wire used to make an instrument scaled by
+// `vel` 127 times too loud from a keyboard and silent from a sequencer.
+export const velFromMIDI = byte => byte / 127
+export const velToMIDI = vel =>
+  Math.max(0, Math.min(127, Math.round(vel * 127)))
+
 // A MIDI channel as a port: 1-16 on the face, 0-15 on the wire.  A scalar not
 // an enum so it can be wired -- on a MIDI Out a per-voice channel splits a poly
 // part across channels.  `omni` adds 0, meaning any channel, which only an

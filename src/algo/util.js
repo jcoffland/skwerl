@@ -58,7 +58,44 @@ export const base64ToBytes = b64 => {
   return out
 }
 
-import LUT from './LUT.js'
+// A function sampled into a table and read back with linear interpolation.
+//
+// It lives here rather than in a file of its own because the two halves need
+// each other -- a LUT wants `isPowerOfTwo`, and the conversions below are built
+// on LUTs -- so as separate modules they imported in a circle.  That worked
+// only while the bundler happened to reach util.js first: entering through
+// LUT.js instead left `LUT` in its temporal dead zone when `dbLUT` was built,
+// which is a ReferenceError at load.
+export class LUT {
+  constructor(fn, min = 0, max = 1, size = 1024) {
+    if (!isPowerOfTwo(size))
+      throw TypeError(`LUT size ${size} is not a power of 2`)
+    this.size = size
+    this.min  = min
+    this.max  = max
+
+    this.lut  = new Float32Array(size + 1)
+    this.r    = size / (max - min)
+    this.mask = size - 1
+
+    for (let i = 0; i <= this.size; i++)
+      this.lut[i] = fn(i / this.r + min)
+  }
+
+
+  get(x) {
+    const clamped = x < this.min ? this.min : (this.max < x ? this.max : x)
+    const p       = this.r * (clamped - this.min)
+    const i       = p | 0 // Fast floor
+    const frac    = p - i
+    const s0      = this.lut[i]
+    const s1      = this.lut[i + 1] || s0
+
+    return s0 + frac * (s1 - s0)
+  }
+}
+
+
 const dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 60)
 export const dbToLevel = db => dbLUT.get(db)
 

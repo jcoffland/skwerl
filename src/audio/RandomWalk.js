@@ -48,12 +48,6 @@ export default class RandomWalk {
   }
 
 
-  reset() {
-    this.value.fill(0)
-    this.lastGate.fill(0)
-  }
-
-
   _rand(vo) {
     // LCG, same generator as Noise; returns [-1, 1)
     this.seeds[vo] = (this.seeds[vo] * 1664525 + 1013904223) >>> 0

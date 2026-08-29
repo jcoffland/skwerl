@@ -108,6 +108,18 @@ export default {
 
 
   methods: {
+    // Picking the palette hands the keyboard to its search box: what you came
+    // for is a component by name.  Only on a press -- applyTab() falls back to
+    // it on its own, and stealing focus from the grid there would break the
+    // keyboard on every deselect.  After the tick that un-hides it: focusing
+    // something still `display: none` does nothing.
+    onTab(key) {
+      panel.setTab(key)
+      if (key == 'palette')
+        this.$nextTick(() => this.$refs.palette?.focusSearch())
+    },
+
+
     applyTab() {
       // A panel already open about what IS selected stays: it is the more
       // specific view of the same thing, and the press that selected it claimed
@@ -127,7 +139,7 @@ export default {
 .bottom-panel(:style="style")
   .bp-tabs
     .bp-tab(v-for="t in tabs", :key="t.key", :class="{active: tab == t.key}",
-      @click="panel.setTab(t.key)")
+      @click="onTab(t.key)")
       .fa(:class="t.icon")
       span {{t.label}}
       //- A component's own view is the one tab you can put away: the rest are
@@ -136,7 +148,8 @@ export default {
         @click.stop="panel.release(panel.view.key)")
 
   .bp-body
-    ComponentPalette(v-show="tab == 'palette'", :components="components",
+    ComponentPalette(ref="palette", v-show="tab == 'palette'",
+      :components="components",
       @start-drag="$root.onPaletteStart", @end-drag="$root.onPaletteEnd")
 
     Inspector(v-show="tab == 'inspector'", :graph="graph",

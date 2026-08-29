@@ -32,7 +32,7 @@ export default class Freeverb {
 
   static get config() {
     return {
-      cat:    'fx',
+      cat:    'delay',
       width:  3,
       height: 2,
 
@@ -127,15 +127,6 @@ export default class Freeverb {
           l: 2.42, t: 1.15, w: 0.52, h: 0.45
         },
       ]
-    }
-  }
-
-
-  reset() {
-    for (const voice of this.voices) {
-      for (const tank of voice.tanks) tank.reset()
-      for (const pre  of voice.pre)   pre.reset()
-      voice.damp = undefined
     }
   }
 

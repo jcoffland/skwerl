@@ -60,9 +60,6 @@ export default class SyncPhase {
   }
 
 
-  reset() {this.lastFrac.fill(0)}
-
-
   process(inputs, outputs, ctx) {
     const bpc = beatsFor(inputs.div)
     if (!bpc) return

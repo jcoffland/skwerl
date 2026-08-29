@@ -1,5 +1,5 @@
 import FastResample from '../algo/FastResample.js'
-import LUT          from '../algo/LUT.js'
+import {LUT}        from '../algo/util.js'
 
 
 export default class PitchShift {
