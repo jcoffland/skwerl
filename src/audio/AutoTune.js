@@ -1,5 +1,4 @@
-import PSOLA        from '../algo/PSOLA.js'
-import STFTPitch    from '../algo/STFTPitch.js'
+import Shifter      from '../algo/Shifter.js'
 import PitchTracker from '../algo/PitchTracker.js'
 import {freqToNote, NOTE_NAMES} from '../engine/note.js'
 import {SCALE_CHOICES, SCALE_LABELS, noteFlags, bypassFlags, degreeList,
@@ -63,22 +62,13 @@ export default class AutoTune {
     const voices = ctx.voices.length
 
     this.trackers = new Array(voices)
-    this.engines  = new Array(voices)
+    this.shifters = new Array(voices)
     this.state    = Array.from({length: voices}, () =>
       ({ctr: 0, tgt: NaN, cur: 0, held: 0, on: false, root: NaN, gen: -1}))
 
     for (let vo = 0; vo < voices; vo++) {
       this.trackers[vo] = new PitchTracker(ctx.rate)
-
-      const psola = new Array(_CHS_)
-      const stft  = new Array(_CHS_)
-      const pvdr  = new Array(_CHS_)
-      for (let ch = 0; ch < _CHS_; ch++) {
-        psola[ch] = new PSOLA()
-        stft[ch]  = new STFTPitch(8192, 16, 'ipl',  'zerophase', ctx.nextSeed())
-        pvdr[ch]  = new STFTPitch(8192, 16, 'pvdr', 'zerophase', ctx.nextSeed())
-      }
-      this.engines[vo] = {psola, stft, pvdr}
+      this.shifters[vo] = new Shifter(ctx)
     }
 
     this.mono  = new Float32Array(_BLOCK_)
@@ -163,6 +153,11 @@ export default class AutoTune {
         },
         transpose: {
           type: 'signal', min: -24, max: 24, default: 0, format: 'semitones',
+        },
+        // `psola` only -- the other two move the envelope with the pitch and
+        // have no grain to scale (see Shifter)
+        formant: {
+          type: 'signal', min: -12, max: 12, default: 0, format: 'semitones',
         },
         ref: {
           type: 'scalar', min: 415, max: 466, default: 440, format: 'freq',
@@ -259,6 +254,8 @@ export default class AutoTune {
           label: 'Trans'},
         {input: 'ref',    ui: 'knob', l: 0.62, b: 1.19, w: 0.58, h: 0.55},
         {input: 'track',  ui: 'knob', l: 1.21, b: 1.19, w: 0.58, h: 0.55},
+        {input: 'formant', ui: 'knob', l: 1.80, b: 1.19, w: 0.58, h: 0.55,
+          label: 'Formant'},
 
         {input: 'lock',   ui: 'knob', l: 0.03, b: 0.61, w: 0.58, h: 0.55},
         {input: 'hold',   ui: 'knob', l: 0.62, b: 0.61, w: 0.58, h: 0.55},
@@ -282,11 +279,7 @@ export default class AutoTune {
     this.degs  = []
 
     for (const t of this.trackers) t.reset()
-    for (const e of this.engines) {
-      for (const p of e.psola) p.reset()
-      for (const s of e.stft)  s.reset()
-      for (const s of e.pvdr)  s.reset()
-    }
+    for (const s of this.shifters) s.reset()
     for (const st of this.state) {
       st.tgt = NaN
       st.on  = false
@@ -339,7 +332,6 @@ export default class AutoTune {
       if (!ctx.voices[vo].active) continue
 
       const tracker = this.trackers[vo]
-      const engines = this.engines[vo]
       const st      = this.state[vo]
       const audio   = inputs.audio[vo]
       const amount  = inputs.amount[vo]
@@ -355,9 +347,7 @@ export default class AutoTune {
       // correction's all belong to the note before it
       if (ctx.voices[vo].isNew) {
         tracker.reset()
-        for (const p of engines.psola) p.reset()
-        for (const s of engines.stft)  s.reset()
-        for (const s of engines.pvdr)  s.reset()
+        this.shifters[vo].reset()
         st.on = false
         this.rings[vo].det.fill(NaN)
         this.rings[vo].cor.fill(NaN)
@@ -459,13 +449,11 @@ export default class AutoTune {
         shift[s] = st.cur + (vib[s] - 1) * (n - st.ctr) + trans[s]
       }
 
+      this.shifters[vo].process(audio, outputs.audio[vo], shift,
+        tracker.period, inputs.formant[vo], mode)
+
       for (let ch = 0; ch < _CHS_; ch++) {
         const out = outputs.audio[vo][ch]
-
-        if (mode == 'psola')
-          engines.psola[ch].process(audio[ch], out, shift, tracker.period)
-        else
-          engines[mode][ch].process(audio[ch], out, shift[_BLOCK_ - 1])
 
         for (let s = 0; s < _BLOCK_; s++)
           out[s] = out[s] * mix[s] + audio[ch][s] * (1 - mix[s])

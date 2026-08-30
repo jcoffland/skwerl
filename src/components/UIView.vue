@@ -81,9 +81,17 @@ export default {
     // What the help box says this is, when there is one asking (see Inspector).
     // The label the element already shows, so the box names what the pointer is
     // over rather than the port behind it.
+    //
+    // Null where the element has NOTHING to look up -- a decoration binds
+    // nothing, so an icon, a panel or a label has no question to answer.  Those
+    // stay out of the box entirely rather than claiming it to say "nothing
+    // written": one lies across a face between the controls, and passing over it
+    // wiped out what the reader was in the middle of reading.
     helpOf() {
-      return {label: this.ui.label ?? this.title ?? this.ui.ui,
-        help: elHelp(this.comp, this.ui)}
+      const help = elHelp(this.comp, this.ui)
+      if (!help.length) return null
+
+      return {label: this.ui.label ?? this.title ?? this.ui.ui, help}
     },
 
 
@@ -232,7 +240,7 @@ export default {
     // keyed by the ELEMENT and not by (id, port), so a decoration -- which has
     // no key on purpose, having nothing to link to -- still explains itself.
     onEnter() {
-      this.setHelp?.(this.helpOf)
+      if (this.helpOf) this.setHelp?.(this.helpOf)
 
       if (this.hoverKey && (this.onFace || this.compoundPath))
         this.setHover?.(this.hoverKey)

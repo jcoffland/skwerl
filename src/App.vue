@@ -137,7 +137,7 @@ export default {
       softClip:  DEFAULT_SOFT_CLIP,
       length:    DEFAULT_BARS,  // song length; 0 for a song with no end
       lengthUnit: 'bars',    // ...in bars, or in seconds when 'time'
-      loop:      false,      // ...and whether it wraps there, not stopping
+      loop:      true,      // ...and whether it wraps there, not stopping
       // The looped region, in the unit the transport counts in -- beats for a
       // length in bars, seconds for one in time.  Empty is the whole song.
       loopStart: 0,
@@ -165,7 +165,7 @@ export default {
 
       settings: {
         author:  '',
-        audio:   {input: 'Default', output: 'Default'},
+        audio:   {input: '', output: ''},   // empty is "whatever the system uses"
         midi:    {input: '', output: ''},
       },
     }
@@ -1459,7 +1459,16 @@ export default {
 
     restoreSettings() {
       const data = localStorage.getItem('settings')
-      if (data) this.updateSettings(JSON.parse(data))
+      if (!data) return
+      const settings = JSON.parse(data)
+
+      // 'Default' was never a device id, it was the placeholder this file used
+      // to ship with.  getUserMedia and setSinkId both want a real one or none
+      // at all, and asking for that string now fails rather than falling back.
+      for (const key of ['input', 'output'])
+        if (settings.audio?.[key] == 'Default') settings.audio[key] = ''
+
+      this.updateSettings(settings)
     },
 
 

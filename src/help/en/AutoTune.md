@@ -84,6 +84,17 @@ other two.
 Semitones the corrected pitch is moved by, chromatically, so it does not fold
 back into the scale.  A signal: an LFO here is a vibrato.
 
+## input.formant
+
+The spectral envelope, moved independently of the pitch: the size of the
+singer rather than the note being sung.  `psola` only -- the two STFT modes
+carry the envelope along with the pitch and have nothing here to scale.
+
+At **0** the formants stay exactly where they were, which is why a corrected
+voice is still that voice.  It earns its keep against a large `transpose`,
+where correction alone starts to sound like a smaller or larger person: a few
+semitones the other way puts the body back.
+
 ## input.ref
 
 The A the whole grid is measured from.  **440Hz** is concert pitch; moving it

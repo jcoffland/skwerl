@@ -5,12 +5,13 @@ Reach for it where the shape in time is the question: a click, a transient's
 front, two signals' phase.  For a control signal on a compound's face, a
 Scope.
 
-Wire `trigger`: empty it is a flat **0**, so only `free` draws.  The usual
-wiring is the signal you are looking at, into `trigger` and `input0` both.
-
 ## input.trigger
 
 What the capture is timed from; nothing here is drawn.
+
+Left empty it follows the first wired input, so one lead into `input0` is a
+working scope.  Wire it to time the capture from something else -- a gate, a
+clock, the other side of a pair.
 
 Declared a signal, so an audio source arrives as its left channel.
 
@@ -46,8 +47,8 @@ Which edge on `trigger` starts a capture.
 - `edge` -- either of those
 - `free` -- no edge: it re-captures as soon as it re-arms
 
-`free` is the only one that draws with `trigger` unwired, and it will not
-stand still.
+With nothing wired at all the trigger signal is a flat **0**, and only `free`
+draws -- and it will not stand still.
 
 ## input.time
 

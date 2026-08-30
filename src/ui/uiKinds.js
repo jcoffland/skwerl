@@ -23,6 +23,7 @@ import PianoRoll        from './PianoRoll.vue'
 import PitchTrace       from './PitchTrace.vue'
 import NoteMask         from './NoteMask.vue'
 import ChordGrid        from './ChordGrid.vue'
+import ChordBars        from './ChordBars.vue'
 import BeatSeq          from './BeatSeq.vue'
 import VoiceSpread      from './VoiceSpread.vue'
 import PortLED          from './PortLED.vue'
@@ -69,6 +70,7 @@ export default {
   pitchtrace: PitchTrace,
   notemask:   NoteMask,
   chordgrid:  ChordGrid,
+  chordbars:  ChordBars,
   beatseq:    BeatSeq,
   spread:     VoiceSpread,
   curve:      Curve,

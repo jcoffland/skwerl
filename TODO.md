@@ -9,7 +9,6 @@
 - EQ component with multiple filters
 - Vocoder
 - Spectral filter - filter with wave tables across the freq spectrum
-- Convolution reverb
 
 # Sampler
 - Sample banks
@@ -31,6 +30,7 @@
 
 # Library
 - Delete key to delete item(s) but deselect grid items on lib selection.
+- Show file time on saved files in the lib.
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
@@ -42,7 +42,5 @@
 # Filter SVF
 - "type" drop down is not wide enough in panel view.  Should be about 120px.
 
-
-# Help
-- Component help only displays when the Inspector is first loaded.  After hover over any UI elem the help panel will only show the last UI help.
-- Icons, panels and labels do not have help but hovering over them triggers a help message.  They should be transparent to the help hover.
+# Delay
+- Add keep pitch feature.

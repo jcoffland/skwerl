@@ -381,7 +381,10 @@ export default BaseCtrl
     @value="onEditValue", @mod="onEditMod", @mode="onEditMode",
     @learn="learnMIDI", @unmap="unmapMIDI", @close="endEdit")
 
-  .base-ctrl-label {{ui.label || port}}
+  //- `noLabel` is a control that says what it is by where it sits: the only
+    knob on a 1x1 face, under a select naming the mode.  A flag rather than an
+    empty `label`, which is also what the help box titles itself with.
+  .base-ctrl-label(v-if="!ui.noLabel") {{ui.label || port}}
 </template>
 
 

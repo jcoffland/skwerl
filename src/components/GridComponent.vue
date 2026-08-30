@@ -20,6 +20,7 @@ export default {
     portMap: {default: null},
     onFace:  {default: false},   // this is the face being edited (FaceEditor)
     faceEdit: {default: true},   // ...and it is editable right now, not live
+    setHelp: {default: null},    // fn(el): what to explain (see Inspector)
   },
 
 
@@ -282,7 +283,10 @@ export default {
     @select="onMenu")
 
   .component-wrapper(:inert="comp.disabled")
-    .component-header
+    //- The way back to the component's own help once an element has claimed the
+    //- box: null is "explain the component" (see Inspector).  Nothing provides
+    //- setHelp on the grid, so there it does nothing.
+    .component-header(@mouseenter="setHelp?.(null)")
       AudioWaveformIcon.component-modulation(
         v-if="modulation", @click.stop="onModulation")
       .component-title {{comp.name ?? comp.type}}

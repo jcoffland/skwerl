@@ -201,6 +201,76 @@ console.log('\nthe upgrades that came before')
 }
 
 
+console.log('\nthe four shifters that became one')
+{
+  // As a project written with one holds it: same ports on all four, so the
+  // only thing that has to survive is which engine it was
+  const shifter = type => ({
+    type, name: 'Shift', cat: 'fx', width: 1, height: 1, x: 7, y: 3,
+    disabled: false,
+    inputs: {
+      audio: {type: 'audio', bypass: 'audio'},
+      pitch: {type: 'signal', min: -60, max: 60, default: 0, value: -12},
+    },
+    outputs: {audio: {type: 'audio'}},
+  })
+
+  for (const [was, mode] of
+    [['PSOLAShift', 'psola'], ['STFTShift', 'stft'], ['PVDRShift', 'pvdr']]) {
+    const got = upgradeConfig(shifter(was))
+
+    check(`${was} becomes a Pitch Shift`, got.type == 'PitchShift')
+    check(`...set to ${mode}`, got.inputs.mode.value == mode)
+    check('...keeping the shift it was set to', got.inputs.pitch.value == -12)
+    same('...and where it sat and what it was called',
+      [got.name, got.x, got.y], ['Shift', 7, 3])
+  }
+
+  // The fourth was already called PitchShift, so it is recognized by SHAPE:
+  // no `mode` port at all.  A new one arrives with one and must be left be.
+  {
+    const old = shifter('PitchShift')
+    delete old.inputs.mode
+    const got = upgradeConfig(old)
+
+    check('a Pitch Shift older than the merge keeps the OLA head',
+      got.inputs.mode.value == 'ola')
+
+    const twice = JSON.stringify(upgradeConfig(got))
+    check('...and a second pass changes nothing',
+      twice == JSON.stringify(got))
+  }
+
+  {
+    const now = shifter('PitchShift')
+    now.inputs.mode =
+      {type: 'enum', choices: ['ola', 'psola'], default: 'psola',
+        value: 'psola'}
+
+    const was = JSON.stringify(now)
+    upgradeConfig(now)
+    check('a Pitch Shift saved since is left exactly as it was',
+      JSON.stringify(now) == was)
+  }
+
+  // A wire naming one keeps its ports, because none of them moved
+  {
+    const graph = {
+      components: {sh: shifter('PSOLAShift')},
+      connections: [
+        {srcID: 'x', srcPort: 'audio', dstID: 'sh', dstPort: 'audio'},
+        {srcID: 'sh', srcPort: 'audio', dstID: 'y', dstPort: 'audio'},
+      ],
+    }
+
+    upgradeGraph(graph)
+    same('the wires are untouched, no port having moved',
+      graph.connections.map(c => c.srcPort + '>' + c.dstPort),
+      ['audio>audio', 'audio>audio'])
+  }
+}
+
+
 console.log('\na project that is already current')
 {
   const project = {

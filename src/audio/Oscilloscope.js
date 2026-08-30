@@ -364,8 +364,6 @@ export default class Oscilloscope {
 
     // Either sum active voices or choose most recent voice
     const sumVoices = inputs.sum[0]
-    if (sumVoices) ctx.util.sumSignals(trigger, inputs.trigger, false)
-    else trigger.set(inputs.trigger[ctx.lastVoice])
 
     for (let c = 0; c < nCh; c++) {
       const i     = chList[c]
@@ -383,6 +381,15 @@ export default class Oscilloscope {
 
       } else signals[i].set(input[ctx.lastVoice][i & 1])
     }
+
+    // An unwired trigger takes the first wired input, so a scope watching one
+    // signal triggers on what it is drawing without a second lead.  That trace
+    // is already summed or picked by voice, so this follows `sum` too.
+    let trig = trigger
+
+    if (!inputs.trigger.connected && nCh) trig = signals[chList[0]]
+    else if (sumVoices) ctx.util.sumSignals(trigger, inputs.trigger, false)
+    else trigger.set(inputs.trigger[ctx.lastVoice])
 
     const holdSamples = Math.max(hold, this.time * 0.5) * ctx.rate | 0
 
@@ -411,7 +418,7 @@ export default class Oscilloscope {
       // Trigger detection.  Frozen, the edge is still detected -- what it fires
       // is what is held back, so `prevTrig` stays current and running again
       // does not trigger on an edge that passed while it was stopped.
-      if (this.armed && this._triggered(trigtype, trigger[i], level) &&
+      if (this.armed && this._triggered(trigtype, trig[i], level) &&
           !freeze) {
         this.armed = false
         this.hold  = holdSamples

@@ -121,3 +121,67 @@ export function partialT60(buf, f, from = 0, win = 4096, rate = RATE) {
 
   return -60 / ((n * sxy - sx * sy) / (n * sxx - sx * sx))
 }
+
+
+// A pulse train through a 2-pole resonator: a synthetic vowel, whose pitch
+// and whose formant are separate knowns.  What a shifter moves one of can
+// then be measured against the other holding still.
+export function vowel(n, f0 = 200, f1 = 800, q = 0.985, rate = RATE) {
+  const out = new Float32Array(n)
+  const w   = 2 * Math.PI * f1 / rate
+  const a1  = 2 * q * Math.cos(w)
+  const a2  = -q * q
+  const per = rate / f0
+
+  let y1 = 0, y2 = 0, next = per
+
+  for (let i = 0; i < n; i++) {
+    let x = 0
+    if (next <= i) {x = 1; next += per}
+
+    const y = x + a1 * y1 + a2 * y2
+    y2 = y1
+    y1 = y
+    out[i] = y * 0.05
+  }
+
+  return out
+}
+
+
+// The vertex of the parabola through three points, x spacing arbitrary
+const vertex = (x1, y1, x2, y2, x3, y3) => {
+  const d1 = (y2 - y1) / (x2 - x1)
+  const a  = ((y3 - y2) / (x3 - x2) - d1) / (x3 - x1)
+  return -(d1 - a * (x1 + x2)) / (2 * a)
+}
+
+
+// Where the spectral envelope sits, from the harmonics that sample it: the
+// loudest one, refined by a parabola through its neighbours in (log f, dB).
+//
+// A centroid cannot do this job.  It is taken over a bounded band, so it is
+// dragged toward the middle of that band and reads every shift as smaller
+// than it was -- 0.75x for a 0.667x truth.  Log frequency because the shift
+// is multiplicative, and dB because a resonance is a parabola there.
+//
+// `f0` is the OUTPUT's pulse rate, which a pitch shift moves: probing a
+// shifted signal on the input's harmonic grid measures the gaps between its
+// harmonics and not the harmonics.
+export function formantPeak(buf, from, len, f0, rate = RATE) {
+  const mags = [0]
+  const top  = Math.floor(6000 / f0)
+
+  let best = 1
+  for (let k = 1; k <= top; k++) {
+    mags[k] = 20 * Math.log10(dftMag(buf, from, len, k * f0, rate) + 1e-30)
+    if (mags[best] < mags[k]) best = k
+  }
+
+  if (best <= 1 || top <= best) return best * f0
+
+  return Math.exp(vertex(
+    Math.log((best - 1) * f0), mags[best - 1],
+    Math.log(best * f0),       mags[best],
+    Math.log((best + 1) * f0), mags[best + 1]))
+}

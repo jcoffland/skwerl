@@ -271,5 +271,38 @@ const floats = bytes =>
 }
 
 
+// ---- an unwired trigger follows the first wired input ----------------------
+// One lead into `input0` has to be a working scope.  The trigger buffer is left
+// flat here, so anything that fires came from the input and nowhere else.
+{
+  const run = (wired, wire) => {
+    const ctx   = makeCtx2()
+    const scope = new Oscilloscope(ctx)
+    const ins   = inputsFor(0.02, wired)
+    const drive = source()
+
+    ins.trigger.connected = wire
+    for (let b = 0; b < 200; b++) {
+      drive(ins)
+      ins.trigger[0].fill(0)     // flat either way: only the input has an edge
+      scope.process(ins, {}, ctx)
+    }
+    return scope
+  }
+
+  const scope = run(1, false)
+  const buf   = scope.bufs[scope.currentBuf][0]
+  const at    = i => buf[(scope.trigPos + i + scope.size) & scope.mask]
+
+  check('an unwired trigger follows the first wired input', scope.triggered)
+  check('...on the same edge it would have found on `trigger`',
+    at(-2) <= 0 && 0 < at(-1), `${at(-2).toFixed(3)} -> ${at(-1).toFixed(3)}`)
+
+  check('...but a wired one still wins', !run(1, true).triggered)
+  check('...and with nothing wired at all there is no edge',
+    !run(0, false).triggered)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\noscilloscope ok')
 process.exit(failed ? 1 : 0)

@@ -150,6 +150,7 @@ export default {
         .cat-name(v-if="showName(cat)") {{cat}}
         .cat-items
           .palette-item(v-for="comp in categories[cat]", draggable="true",
+              :class="{showing: comp == hovered}",
               @dragstart="onDragStart($event, comp)", @dragend="onDragEnd",
               @mouseenter="hovered = comp")
 
@@ -264,10 +265,16 @@ export default {
         justify-content end
         gap 5px
         cursor grab
+
+        // Marks the one the help box is talking about.  Border and padding are
+        // always there, only the colour changes, so nothing moves.
+        padding 3px
+        border-radius 4px
         border 1px solid rgba(#000, 0)
 
-        &:hover > .component-wrapper
+        &.showing
           border-color #4a9eff
+          background rgba(#4a9eff, 0.12)
 
         &:active
           cursor grabbing

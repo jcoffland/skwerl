@@ -1,4 +1,5 @@
 import pffftUrl from './pffft.wasm?url'
+import {instantiate} from './pffft.js'
 import {fastSqrt} from '../algo/util.js'
 
 
@@ -28,29 +29,10 @@ export default class FFT {
 
 
   _createWASM(size, real) {
-    if (!FFT.module) throw TypeError('FFT WASM module not loaded')
+    const wasm = instantiate(FFT.module)
 
-    const self    = this
-    const imports = {a: {
-      a() {throw new Error('WASM assertion failed')},
-      c(dest, src, num) {self._bytes.copyWithin(dest, src, src + num)},
-
-      b(bytes) {
-        const pages = (bytes - self._memory.buffer.byteLength + 65535) >>> 16
-
-        try {
-          self._memory.grow(pages)
-          return 1
-        } catch (e) {return 0}
-      },
-    }}
-
-    const instance = new WebAssembly.Instance(FFT.module, imports)
-
-    this._exports  = instance.exports
-    this._memory   = this._exports.d  // Module's own memory
-    this._bytes    = new Uint8Array(this._memory.buffer)
-    this._exports.e()                 // __wasm_call_ctors
+    this._exports  = wasm.exports
+    this._memory   = wasm.memory      // Module's own memory
 
     // pffft_new_setup(size, PFFFT_REAL=0)
     this._setup    = this._exports.k(size, real ? 0 : 1)

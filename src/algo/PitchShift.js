@@ -18,6 +18,13 @@ export default class PitchShift {
   }
 
 
+  reset() {
+    this.buf.fill(0)
+    this.ptr   = 0
+    this.phase = 0
+  }
+
+
   process(input, output, pitch) {
     const size = this.resamp.size
     const mask = this.resamp.mask

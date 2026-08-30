@@ -113,13 +113,17 @@ export default class AudioEngine {
   }
 
 
+  // `exact`, because a bare deviceId is an *ideal* constraint: a device that has
+  // gone, or one the browser would rather not open, silently comes back as the
+  // default instead, and a live track from the wrong device looks like a dead
+  // one from the right device.  Failing here is caught and reported below.
   async connectAudioInput(id) {
     this.releaseAudioInput()
 
     try {
       this.inStream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          deviceId:         id,
+          ...(id && {deviceId: {exact: id}}),
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl:  false,

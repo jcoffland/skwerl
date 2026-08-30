@@ -26,16 +26,21 @@ import {fixLaneBars} from './transport.js'
 import {fixBeatSeqs} from './seqData.js'
 
 
-// A retired component class, and what a project holding one gets instead: the
-// library compound the class became, linked exactly as the palette would drop
-// a new one in.  `inputs`/`outputs` name the ports that moved, `values` what
-// the replacement has to be told to keep sounding the same, and `choices` how
-// an enum's values translate.  Anything not named keeps the name it had.
+// A retired component class, and what a project holding one gets instead:
+// `ref` for the library compound the class became, linked exactly as the
+// palette would drop a new one in, or `type` for another class.
+// `inputs`/`outputs` name the ports that moved, `values` what the replacement
+// has to be told to keep sounding the same, and `choices` how an enum's
+// values translate.  Anything not named keeps the name it had.
 //
 // Oscillator and UniversalOscillator both became `default:Oscillator`, which
 // is PhaseGen + Waveshaper and does what either of them did.  The old
 // Oscillator had no antialiasing, so what it drew is `smooth` off; its `esaw`
 // and `psine` have no equivalent and fall back to the wave they are nearest.
+//
+// The three shifters became modes of Pitch Shift, which was the fourth.  They
+// differed in the engine alone -- same ports, same names, same face -- so
+// each keeps everything it had and is told which engine it was.
 const RETIRED = {
   UniversalOscillator: {
     ref:     {lib: 'default', name: 'Oscillator'},
@@ -50,17 +55,38 @@ const RETIRED = {
     values:  {smooth: 0},
     choices: {mode: {esaw: 'saw', psine: 'sine'}},
   },
+
+  PSOLAShift: {type: 'PitchShift', values: {mode: 'psola'}},
+  STFTShift:  {type: 'PitchShift', values: {mode: 'stft'}},
+  PVDRShift:  {type: 'PitchShift', values: {mode: 'pvdr'}},
+}
+
+
+// Pitch Shift was the OLA head alone before the four became one, and a new
+// one defaults to `psola` -- so an instance that predates the merge has to be
+// told what it was doing.  What marks one is having no `mode` port at all,
+// not an unset value: a project stores the port map it was saved with, and a
+// NEW component arrives with `mode` in it already.  Recognizing the old shape
+// rather than the type is what keeps this idempotent -- run over a file that
+// has been saved since, it has nothing to say.
+function fixPitchShift(config) {
+  if (config?.type != 'PitchShift') return
+
+  const inputs = config.inputs ??= {}
+  if (!('mode' in inputs)) inputs.mode = {value: 'ola'}
 }
 
 
 // What a retired component's instance keeps: where it sat, what it was called,
 // and every port value it held under the name the replacement uses.  The rest
 // -- its face, its ports, its size -- comes from the library entry, the way it
-// does for any other linked instance (see Libraries.refConfig, INSTANCE_KEYS).
+// does for any other linked instance (see Libraries.refConfig, INSTANCE_KEYS),
+// or from the class named by `type`, which builds its own ports on load.
 // `shared` travels with them: pinning a component mono is the instance's own,
 // the same way `disabled` is.
 function retire(config, spec) {
-  const out    = {type: 'compound', ref: spec.ref}
+  const out    = spec.ref
+    ? {type: 'compound', ref: spec.ref} : {type: spec.type}
   const inputs = {}
 
   for (const key of ['name', 'x', 'y', 'disabled', 'shared'])
@@ -89,6 +115,7 @@ function retire(config, spec) {
 export function upgradeConfig(config) {
   upgradeGraph(config?.data?.graph)
   upgradeHistory(config?.data?.history)
+  fixPitchShift(config)
 
   const spec = RETIRED[config?.type]
   return spec ? retire(config, spec) : config
