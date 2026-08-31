@@ -31,6 +31,7 @@ export default {
   // it can be spun, so the grid never sees the click (see UIView.onOpenPanel)
   emits:      ['open'],
   mixins:     [voiceDraw, elBox],
+  liveInputs: ['bipolar'],
   components: {MediaGallery},
 
 
@@ -56,6 +57,12 @@ export default {
   computed: {
     data() {return elValue(this.comp, this.ui) ?? {}},
     name() {return this.data.name || 'default'},
+
+
+    // Unipolar output swings about the floor of the box rather than its middle.
+    // A component with no such port -- an LFO table in the gallery -- is
+    // bipolar, which is what every table is stored as.
+    bipolar() {return 0.5 < this.live('bipolar', 1)},
 
 
     // The wave each sounding voice is on, the current one last so it draws in
@@ -138,7 +145,8 @@ export default {
 
     draw() {
       if (this.$refs.canvas)
-        drawWaveTable(this.$refs.canvas, this.preview, {marks: this.marks})
+        drawWaveTable(this.$refs.canvas, this.preview,
+          {marks: this.marks, bipolar: this.bipolar})
     },
 
 

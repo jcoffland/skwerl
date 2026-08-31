@@ -182,6 +182,37 @@ export default class EQ {
   }
 
 
+  // The wet/dry crossfade, in place on `out` against the audio that arrived.
+  // Shaped like `trim` (see algo/gainStage.js), and skipped on the same terms:
+  //
+  //  - settled at fully wet and being asked for it, which is the DEFAULT, so
+  //    there is not even a ramp to run
+  //  - or the ramp came out flat at 1, which is the block or two after it got
+  //    there.  `dry + (wet - dry)` is not `wet` in floating point, so an EQ at
+  //    100% would round every sample it was asked to leave alone.
+  blend(out, dry, was, cfg, vo, sm) {
+    const mixA = cfg[vo]
+    if (cfg.constant && was == 1 && mixA[0] == 1) return was
+
+    was = ramp(MIX, was, mixA, !!cfg.constant, sm)
+
+    for (let s = 0; s < _BLOCK_; s++)
+      if (MIX[s] != 1) {
+        for (let ch = 0; ch < _CHS_; ch++) {
+          const d = dry[ch]
+          const o = out[ch]
+
+          for (let i = 0; i < _BLOCK_; i++)
+            o[i] = d[i] + (o[i] - d[i]) * MIX[i]
+        }
+
+        break
+      }
+
+    return was
+  }
+
+
   // Every voice and channel down to one trace, as the Analyzer does it.  Both
   // spectra are scaled the same way, so the difference between them -- the only
   // thing an EQ display is about -- is exact whatever this is.
@@ -260,6 +291,12 @@ export default class EQ {
         // 0dB, where the biquad is unity.  Nothing is reset on the way in --
         // resetting would clear the smoother, and that is what has to ramp on
         // the way out.
+        //
+        // The tail is kept only while the band is IDLE, which is the only state
+        // it can be resumed from: `idle[i]` is set here and nowhere else, so a
+        // resume always follows a block that came through here and the tail is
+        // always the one before it.  Keeping it on the active path too was eight
+        // bands' worth of stores a block that nothing ever read.
         if (!sp || (isEQType(sp[0]) && gCfg.constant && !gv[0])) {
           idle[i] = 1
           keep(tail, at, bin)
@@ -300,7 +337,6 @@ export default class EQ {
 
         svf.process(bin, out, sp[0], sp[1], fA, rCfg[vo], gv, rate, cIn)
         src = out
-        keep(tail, at, bin)
       }
 
       // Every band idle: the EQ is a wire, and has to say so in its output
@@ -311,21 +347,8 @@ export default class EQ {
       // stays a blend against what arrived and `trim` does not move the dry
       this.trm[vo] = trim(out, this.trm[vo], tCfg[vo], !!tCfg.constant, sm)
 
-      // ...and the blend, skipped while it is exactly wet.  `dry + (wet - dry)`
-      // is not `wet` in floating point, so an EQ at 100% would round every
-      // sample it is supposed to be leaving alone.
-      this.mix[vo] = ramp(MIX, this.mix[vo], mCfg[vo], !!mCfg.constant, sm)
-      let blend = false
-      for (let s = 0; s < _BLOCK_; s++) if (MIX[s] != 1) {blend = true; break}
-
-      if (blend)
-        for (let ch = 0; ch < _CHS_; ch++) {
-          const d = dry[ch]
-          const o = out[ch]
-
-          for (let s = 0; s < _BLOCK_; s++)
-            o[s] = d[s] + (o[s] - d[s]) * MIX[s]
-        }
+      // ...and the blend against what arrived
+      this.mix[vo] = this.blend(out, dry, this.mix[vo], mCfg, vo, sm)
     }
 
     if (this.spectrum) {

@@ -25,6 +25,11 @@ export function ramp(dst, was, buf, constant, sm) {
 // is the default and has to cost nothing -- and the skip is exact either way,
 // since a multiply by 1 is.
 export function trim(out, was, dbA, constant, sm) {
+  // Settled at 0dB and being asked for 0dB: the ramp would fill 128 zeroes for
+  // the scan below to reject, so neither runs.  Exact, not an approximation --
+  // this is the state the ramp is already at its fixed point in.
+  if (constant && !was && !dbA[0]) return was
+
   was = ramp(BUF, was, dbA, constant, sm)
 
   for (let s = 0; s < _BLOCK_; s++)

@@ -43,10 +43,14 @@ function list(kind) {
 }
 
 
-// Content-addressed so a changed file misses the cache instead of going stale
+// Content-addressed so a changed file misses the cache instead of going stale.
+// VER covers the reduction itself: changing how a preview is built has to miss
+// too, or every table already cached keeps the old picture for ever.
+const VER = 2
+
 export function previewKey(kind, full, st) {
   return createHash('sha1')
-    .update(`${kind}|${full}|${st.size}|${st.mtimeMs}|${ROWS}x${COLS}`)
+    .update(`${kind}|${full}|${st.size}|${st.mtimeMs}|${ROWS}x${COLS}|v${VER}`)
     .digest('hex')
 }
 

@@ -200,7 +200,7 @@ export default {
       if (!canvas || !this.data) return
 
       if (this.data.type == 'table')
-        return drawWaveTable(canvas, this.data, {maxRows: 28, margin: 3})
+        return drawWaveTable(canvas, this.data, {maxRows: 28, margin: 0.03})
 
       const cv = new Canvas(canvas)
       cv.clear('#000')

@@ -354,8 +354,15 @@ export default class WaveTable {
       const off = f * size
 
       for (let c = 0; c < cols; c++) {
-        const start = Math.round(c * box)
-        const end   = Math.min(size, Math.round((c + 1) * box))
+        const end = Math.min(size, Math.round((c + 1) * box))
+
+        // Sample 0 sits on the seam, and a series truncated to size/2
+        // harmonics converges there to the MIDPOINT of whatever jump the cycle
+        // has.  Averaged into the first bin, that one sample drags the left
+        // edge of the plot toward zero -- the bent tip on a saw or a square.
+        // It is the end of the cycle as much as the start, so it is left out
+        // of both, unless the bin is that sample alone.
+        const start = c || end < 2 ? Math.round(c * box) : 1
         let acc     = 0
 
         for (let i = start; i < end; i++) acc += data[off + i]
@@ -509,42 +516,28 @@ export class WaveMorph {
 }
 
 
-// sine / triangle / square / saw, built additively so every frame is band
-// limited to size/2 harmonics.  Exported raw for callers that only need to
-// draw them and shouldn't pay for a pyramid.
+// sine / triangle / square / saw as their ideal shapes, at full scale.  A
+// frame does not have to arrive band limited: build() keeps size/4 harmonics
+// at level 0 and half as many at each level above, so what the reader sees is
+// band limited whatever the frame held.  Carrying a band-limited copy only
+// cost amplitude -- a truncated series overshoots a jump by 17.9%, and
+// normalizing THAT to 1 left the square and the saw 1.4dB down and short of
+// the box they are drawn in.  These are the shapes the standard four-frame
+// table carries (media/wavetables/standard-four.wt), to within its int16.
 export function defaultFrames(size = SIZE) {
-  const half = size >> 1
-  const lut  = new Float32Array(size)
   const data = new Float32Array(4 * size)
+  const half = size >> 1
 
-  for (let i = 0; i < size; i++) lut[i] = Math.sin(TAU * i / size)
-  data.set(lut, 0)
+  for (let i = 0; i < size; i++) {
+    const p = i / size                  // phase, 0..1
+    let u = p + 0.25                    // triangle leads the sine by a quarter
+    if (1 <= u) u -= 1
 
-  // [start harmonic, step, amplitude, alternating sign]
-  const waves = [
-    [1, 2, k => 1 / (k * k), true],    // triangle: odd, 1/k^2, alternating
-    [1, 2, k => 1 / k,       false],   // square:   odd, 1/k
-    [1, 1, k => 1 / k,       false],   // saw:      all, 1/k
-  ]
-
-  waves.forEach(([first, step, amp, alt], w) => {
-    const out = data.subarray((w + 1) * size, (w + 2) * size)
-
-    for (let k = first, n = 0; k < half; k += step, n++) {
-      const a = amp(k) * (alt && (n & 1) ? -1 : 1)
-
-      // Walk the sine LUT by k instead of multiplying out the phase
-      for (let i = 0, j = 0; i < size; i++) {
-        out[i] += lut[j] * a
-        j += k
-        if (size <= j) j -= size
-      }
-    }
-
-    let peak = 0
-    for (const v of out) peak = Math.max(peak, Math.abs(v))
-    if (peak) for (let i = 0; i < size; i++) out[i] /= peak
-  })
+    data[i]            = Math.sin(TAU * p)
+    data[size + i]     = 1 - 4 * Math.abs(u - 0.5)
+    data[2 * size + i] = i < half ? 1 : -1
+    data[3 * size + i] = 2 * p - 1
+  }
 
   return data
 }
