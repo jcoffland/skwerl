@@ -110,9 +110,12 @@ export default {
   //- Out of flow, so it can never feed back into the size it came from: a canvas
   //- whose bitmap comes from its box, inside a box that came from its contents,
   //- walks off the screen (see ui/Curve.vue, which did).
+  //- `ref` so a panel with a toolbar of its own can drive the view it is a
+  //- toolbar FOR, rather than growing a second copy of what the view already
+  //- does (see panels/ConvolutionReverb.vue, whose open button is the plot's)
   .pv-el.el-box(v-if="entry", :class="{'pv-settling': !settled}")
-    component(:is="view", :key="subject", :compID="id", :comp="comp",
-      :ui="entry", :port="port", :config="config",
+    component(:is="view", ref="view", :key="subject", :compID="id",
+      :comp="comp", :ui="entry", :port="port", :config="config",
       :title="entry.title ?? port")
 </template>
 

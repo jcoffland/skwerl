@@ -154,10 +154,18 @@ export default class Waveshaper {
         let lp    = this.lastPhase[vo * _CHS_ + ch]
 
         for (let s = 0; s < _BLOCK_; s++) {
-          const p  = pWrap(pch[s] + inputs.pm[vo][s])
-          const dt = pWrap(p - lp)
-          lp       = p
-          out[s]   = this.sample(mode, p, bipolar, pw, smooth, dt)
+          const p = pWrap(pch[s] + inputs.pm[vo][s])
+
+          // The increment, for the polyBLEP.  More than half a cycle of it is
+          // not a rate: it is a restart or a hard sync, and taking it as one
+          // sizes the residual off a jump -- a saw reset from 0.2 reads 0
+          // instead of -1, which is half of full scale in one sample.  Nothing
+          // to correct at a jump that was not a band-limited edge anyway, so
+          // that sample goes through raw (see Wavetable, which resyncs).
+          const step = pWrap(p - lp)
+          const dt   = step < 0.5 ? step : 0
+          lp         = p
+          out[s]     = this.sample(mode, p, bipolar, pw, smooth, dt)
         }
 
         this.lastPhase[vo * _CHS_ + ch] = lp

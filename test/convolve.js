@@ -1,20 +1,22 @@
 // Partitioned convolution against direct convolution written from the
 // definition.  Everything Convolver.js does is a rearrangement of one sum --
-// the impulse cut into partitions, each one transformed once, the input
-// transformed once and reused by every partition, the product accumulated in
-// the frequency domain -- and a rearrangement that agrees with itself proves
-// nothing.  The slow obvious sum is the oracle here.
+// the impulse cut into partitions of SEVERAL sizes, each transformed once, the
+// input transformed once per stage and reused by every partition of it, the
+// products accumulated in the frequency domain and dropped into an output ring
+// at the offset their stage covers -- and a rearrangement that agrees with
+// itself proves nothing.  The slow obvious sum is the oracle here.
 //
-// The parts that a spectrum comparison would NOT catch are the indexing: which
-// frame of the delay line a partition reads, what the ring holds after it
-// grows, and where the crossfade is in its ramp.  Each has a check of its own.
+// The non-uniform scheme is where the indexing can go wrong without sounding
+// obviously broken: a stage reading the wrong frame, or landing its block a
+// partition early, is a plausible reverb that is not the one asked for.  So the
+// impulses here are long enough to occupy every stage, and the delta tests step
+// across each stage boundary one sample at a time.
 //
 // Then the component over it: the shaping pipeline, the level it is normalized
 // to, and the rule that keeps a knob sweep from rebuilding the impulse on every
 // block.
 //
 //   test/build.sh && node test/convolve.js
-import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 import {installGlobals} from './harness.js'
@@ -26,11 +28,12 @@ const HOP  = 128
 await installGlobals()
 const {default: Convolver} = await import(join(here, '.work/algo/Convolver.js'))
 
-// Read off the component rather than restated here, so this breaks loudly if
-// the fade length moves instead of quietly checking the wrong number of blocks
-const FADE_BLOCKS = Number(
-  readFileSync(join(here, '.work/audio/ConvolutionReverb.js'), 'utf8')
-    .match(/^const FADE\s*=\s*(\d+)/m)[1])
+// Where the stages start, from the plan the module builds: two partitions of
+// each size, doubling.  Read off a convolver rather than restated, so a change
+// to the scheme breaks this loudly instead of testing the wrong boundaries.
+const PLAN  = new Convolver(HOP).stages.map(s => ({P: s.P, A: s.A}))
+const DEEP  = PLAN[PLAN.length - 1]
+const SPANS = PLAN.length
 
 let failed = 0
 
@@ -108,17 +111,24 @@ function err(got, want) {
 const dB = v => `${(20 * Math.log10(v)).toFixed(0)} dB`
 
 
+console.log(`\nThe plan: ${SPANS} stages, ` +
+  PLAN.map(s => `${s.P}@${s.A}`).join(' '))
+
+
 console.log('\nAgainst direct convolution')
 {
-  for (const taps of [1, HOP, HOP + 1, 512, 4096, 16384]) {
+  // Through every stage: one partition, a stage boundary, and impulses long
+  // enough that the deepest stage carries most of the tail
+  for (const taps of [1, HOP, HOP + 1, 700, DEEP.A - 1, DEEP.A + 1,
+    DEEP.A + DEEP.P * 3, 60000]) {
     const ir = impulse(taps)
-    const x  = noise(64 * HOP)
+    const x  = noise(Math.max(96, Math.ceil(taps / HOP) + 32) * HOP)
     const c  = new Convolver(HOP)
 
     c.setIR(ir)
 
     const e = err(run(c, x), direct(x, ir))
-    check(`${String(taps).padStart(5)} taps`, e < 1e-5, dB(e))
+    check(`${String(taps).padStart(6)} taps`, e < 1e-5, dB(e))
     c.destroy()
   }
 }
@@ -126,10 +136,10 @@ console.log('\nAgainst direct convolution')
 
 console.log('\nAlignment')
 {
-  const x = noise(8 * HOP)
+  const x = noise(120 * HOP)
 
   // A unit impulse is the identity, and it has to be EXACT: any latency in the
-  // scheme, or a partition read one frame out, shows up here and nowhere else
+  // scheme, or a stage landing its block one partition out, shows up here
   const one = new Float32Array(1)
   one[0] = 1
 
@@ -145,8 +155,14 @@ console.log('\nAlignment')
     `worst ${worst.toExponential(1)}`)
   c.destroy()
 
-  // ...and a delta at k delays by exactly k, across a partition boundary
-  for (const k of [1, 127, 128, 129, 700]) {
+  // ...and a delta at k delays by exactly k.  Every stage boundary is stepped
+  // across, since that is where a plan off by one partition first shows.
+  const ks = [1, 127, 128, 129]
+  for (const s of PLAN.slice(1)) ks.push(s.A - 1, s.A, s.A + 1)
+
+  let bad = 0, at = -1
+
+  for (const k of ks) {
     const d = new Float32Array(k + 1)
     d[k] = 1
 
@@ -154,23 +170,23 @@ console.log('\nAlignment')
     c2.setIR(d)
     const y = run(c2, x)
 
-    let bad = 0
+    let e = 0
     for (let i = k; i < x.length; i++)
-      bad = Math.max(bad, Math.abs(y[i] - x[i - k]))
+      e = Math.max(e, Math.abs(y[i] - x[i - k]))
 
-    check(`delta at ${k} delays by exactly ${k}`, bad < 1e-6,
-      `worst ${bad.toExponential(1)}`)
+    if (bad < e) {bad = e; at = k}
     c2.destroy()
   }
+
+  check(`a delta at k delays by exactly k, ${ks.length} values of k`,
+    bad < 1e-6, `worst ${bad.toExponential(1)} at k=${at}`)
 }
 
 
 console.log('\nTail')
 {
-  // An impulse in gives the impulse response back -- the tail keeps sounding
-  // after the input has stopped, which is the whole reason for the delay line
-  const ir = impulse(5 * HOP)
-  const x  = new Float32Array(8 * HOP)
+  const ir = impulse(DEEP.A + 2 * DEEP.P)
+  const x  = new Float32Array((Math.ceil(ir.length / HOP) + 40) * HOP)
   x[0] = 1
 
   const c = new Convolver(HOP)
@@ -200,100 +216,158 @@ console.log('\nTail')
 }
 
 
-console.log('\nCrossfade')
+console.log('\nSkipping silence cannot cut a tail')
 {
-  const SPAN = 12
-  const A = impulse(4 * HOP)
-  const B = impulse(4 * HOP)          // Same length: no growth, see below
-  const x = noise(40 * HOP)
-  const SWAP = 10
+  // The whole risk in dropping idle: doing it while something is still
+  // sounding.  The guard is that the output is a sum over the last `len`
+  // samples of input, so once THAT much of it is silence there is provably
+  // nothing left -- and this measures the tail against the oracle for its whole
+  // length rather than trusting the argument.
+  const ir = impulse(DEEP.A + 3 * DEEP.P)
+  const blocks = Math.ceil(ir.length / HOP) * 3
+  const x = new Float32Array(blocks * HOP)
 
-  // Three convolvers on the same input: A alone, B alone, and one that changes
-  // over.  The changing one must be the ramp between the other two exactly.
-  const ca = new Convolver(HOP); ca.setIR(A)
+  for (let i = 0; i < 4 * HOP; i++) x[i] = rnd()   // ...then silence
+
+  const c = new Convolver(HOP)
+  c.setIR(ir)
+  const got = run(c, x)
+  const ref = direct(x, ir)
+
+  check('the tail rings out in full against the oracle',
+    err(got, ref) < 1e-5, dB(err(got, ref)))
+
+  // Against a fraction of the peak, not against zero: float32 leaves noise
+  // around 1e-5 behind, and a threshold under that reports the noise floor as
+  // the end of the tail rather than the tail
+  let peak = 0
+  for (const v of got) peak = Math.max(peak, Math.abs(v))
+
+  let last = 0
+  for (let i = 0; i < got.length; i++)
+    if (peak * 1e-3 < Math.abs(got[i])) last = i
+
+  check('...to the very end of the impulse',
+    ir.length - HOP < last, `last sound at ${last} of ${ir.length}`)
+
+  check('...and it does go idle afterwards', c.idle)
+
+  // Audio after a long silence has to come back exactly: the idle state is the
+  // zero state, so what it dropped has to have been nothing
+  const y = new Float32Array(HOP)
+  const z = noise(80 * HOP)
+  const back = run(c, z)
+  const want = direct(z, ir)
+
+  check('and audio after it is exact again', err(back, want) < 1e-5,
+    dB(err(back, want)))
+  check('...having actually skipped work', !c.idle)
+  c.destroy()
+}
+
+
+console.log('\nChangeover')
+{
+  // Long enough to occupy every stage, so the deepest one -- the one that
+  // changes over last -- is carrying most of the tail
+  const A = impulse(DEEP.A + 3 * DEEP.P)
+  const B = impulse(DEEP.A + 3 * DEEP.P)
+  const SWAP = 40
+
+  // When the output is purely the new impulse.  The deepest stage changes over
+  // at its next run, no more than P after the swap, and that run lays down
+  // samples as far as A ahead of it -- so the last blended sample is at
+  // swap + P + A, and not at the swap plus a partition or two.
+  const SETTLE = SWAP + (DEEP.P + DEEP.A) / HOP + 2
+  const x = noise((SETTLE + 80) * HOP)
+
   const cb = new Convolver(HOP); cb.setIR(B)
   const cf = new Convolver(HOP); cf.setIR(A)
 
-  const ya = new Float32Array(HOP), yb = new Float32Array(HOP)
-  const yf = new Float32Array(HOP)
-  let worst = 0
+  const yb = new Float32Array(HOP), yf = new Float32Array(HOP)
+  let worst = 0, jump = 0, last = 0, quiet = 0
 
-  for (let b = 0; b < 40; b++) {
-    if (b == SWAP) cf.setIR(B, SPAN)
+  for (let b = 0; b < SETTLE + 80; b++) {
+    if (b == SWAP) cf.setIR(B)
+    if (b == SWAP + 1) check('busy while it works through the stages', cf.busy)
 
     const blk = x.subarray(b * HOP, (b + 1) * HOP)
-    ca.process(blk, ya)
     cb.process(blk, yb)
     cf.process(blk, yf)
 
-    const done = b - SWAP
     for (let i = 0; i < HOP; i++) {
-      const t = b < SWAP ? 0
-        : done < SPAN ? done / SPAN + i / (SPAN * HOP) : 1
-      worst = Math.max(worst, Math.abs(yf[i] - (ya[i] + (yb[i] - ya[i]) * t)))
+      if (SETTLE <= b) worst = Math.max(worst, Math.abs(yf[i] - yb[i]))
+      if (SWAP <= b) {
+        jump  = Math.max(jump, Math.abs(yf[i] - last))
+        quiet = Math.max(quiet, Math.abs(yf[i]))
+      }
+      last = yf[i]
     }
   }
 
-  check('the output is the ramp between the two impulses', worst < 1e-6,
+  check('every stage is clear once the deepest has run', !cf.busy)
+  check('it lands exactly on the new impulse', worst < 1e-6,
     `worst ${worst.toExponential(1)}`)
-  check('busy is clear once the span is spent', !cf.busy)
+  check('...without the tail dropping out on the way', 0.05 < quiet,
+    `peak ${quiet.toFixed(3)}`)
 
-  // The point of the fade: without one, the swap steps.  Measured on a SINE --
-  // against noise the step is buried under the signal's own sample-to-sample
-  // movement, and the two come out identical whether it is faded or not.
-  const tone = new Float32Array(40 * HOP)
+  // Continuity, on a SINE: against noise a step is buried under the signal's
+  // own sample-to-sample movement and the measurement says nothing
+  const tone = new Float32Array((SETTLE + 40) * HOP)
   for (let i = 0; i < tone.length; i++) tone[i] = Math.sin(i * Math.PI / 32)
 
-  const swing = span => {
+  const swing = swap => {
     const c = new Convolver(HOP)
     c.setIR(A)
 
     const y = new Float32Array(HOP)
-    let jump = 0, last = 0
+    let big = 0, prev = 0, steady = 0
 
-    for (let b = 0; b < 40; b++) {
-      if (b == SWAP) c.setIR(B, span)
+    for (let b = 0; b < SETTLE + 40; b++) {
+      if (b == swap) c.setIR(B)
       c.process(tone.subarray(b * HOP, (b + 1) * HOP), y)
 
       for (let i = 0; i < HOP; i++) {
-        jump = Math.max(jump, Math.abs(y[i] - last))
-        last = y[i]
+        const d = Math.abs(y[i] - prev)
+        if (b < swap - 1) steady = Math.max(steady, d)
+        else if (swap <= b) big = Math.max(big, d)
+        prev = y[i]
       }
     }
 
     c.destroy()
-    return jump
+    return {big, steady}
   }
 
-  const faded = swing(SPAN)
-  const stepped = swing(0)
+  const {big, steady} = swing(SWAP)
+  check('no step at the seam a stage changes over on', big < steady * 2,
+    `${big.toFixed(4)} vs ${steady.toFixed(4)} steady`)
 
-  check('...and it is smoother than swapping outright', faded * 2 < stepped,
-    `${faded.toFixed(3)} vs ${stepped.toFixed(3)}`)
-
-  for (const c of [ca, cb, cf]) c.destroy()
+  cb.destroy()
+  cf.destroy()
 }
 
 
 console.log('\nA longer impulse keeps the history')
 {
-  // The delay line has to grow, and what it already holds has to survive the
-  // move.  The oracle is a convolver whose line was big enough all along: feed
-  // both the same input and install the same long impulse at the same block.
+  // The deepest stage is the one whose partition count moves with the impulse,
+  // so it is the one whose delay line has to grow.  The oracle is a convolver
+  // whose line was big enough all along: the same input, the same long impulse
+  // installed at the same block.
   //
-  // Only the last PA blocks before the swap carry signal, so the history the
-  // grown one never had is silence in the pre-sized one too, and the two are
-  // comparable.
-  const PA = 2, PB = 8
-  const A  = impulse(PA * HOP)
-  const B  = impulse(PB * HOP)
-  const Ap = new Float32Array(PB * HOP)      // A, in a line already PB long
+  // Only the last of the deepest stage's frames carries signal, so the history
+  // the grown one never had is silence in the pre-sized one too.
+  const SHORT = DEEP.A + DEEP.P
+  const LONG  = DEEP.A + 3 * DEEP.P
+  const A  = impulse(SHORT)
+  const Ap = new Float32Array(LONG)      // A, in a line already sized for LONG
   Ap.set(A)
+  const B  = impulse(LONG)
 
-  const SWAP = 6
-  const x    = new Float32Array(30 * HOP)
-  for (let b = SWAP - PA; b < 30; b++)
-    for (let i = 0; i < HOP; i++) x[b * HOP + i] = rnd()
+  const SWAP = Math.ceil(DEEP.P / HOP)
+  const N    = SWAP + 120
+  const x    = new Float32Array(N * HOP)
+  for (let i = 0; i < x.length; i++) x[i] = rnd()
 
   const grown = new Convolver(HOP); grown.setIR(A)
   const sized = new Convolver(HOP); sized.setIR(Ap)
@@ -301,7 +375,7 @@ console.log('\nA longer impulse keeps the history')
   const g = new Float32Array(HOP), s = new Float32Array(HOP)
   let worst = 0
 
-  for (let b = 0; b < 30; b++) {
+  for (let b = 0; b < N; b++) {
     if (b == SWAP) {
       grown.setIR(B)
       sized.setIR(B)
@@ -316,10 +390,9 @@ console.log('\nA longer impulse keeps the history')
       worst = Math.max(worst, Math.abs(g[i] - s[i]))
   }
 
-  check(`${PA} partitions grown to ${PB} matches one sized for ${PB}`,
-    worst < 1e-6, `worst ${worst.toExponential(1)}`)
+  check('a grown delay line matches one sized from the start', worst < 1e-6,
+    `worst ${worst.toExponential(1)}`)
 
-  // And the tail that was already ringing is still there afterwards
   let heard = 0
   for (let i = 0; i < HOP; i++) heard = Math.max(heard, Math.abs(g[i]))
   check('...and the tail is still sounding', 1e-4 < heard,
@@ -412,11 +485,10 @@ console.log('\nThe component')
   }
 
   // Unit energy is what makes a change to the impulse a change of SPACE and
-  // not of level, which is what the crossfade needs to have any hope of
-  // sounding continuous
+  // not of level, which is what the changeover needs to sound continuous
   {
-    const noise = (ch, s, b) => rnd()
-    const level = async values => rms((await load(values)).run(300, noise)[0])
+    const noiseIn = (ch, s, b) => rnd()
+    const level = async values => rms((await load(values)).run(300, noiseIn)[0])
     const flat  = await level({})
     const short = await level({decay: 0.3})
     const gap   = 20 * Math.log10(short / flat)
@@ -468,24 +540,25 @@ console.log('\nThe component')
       `${first} samples, wanted ${0.01 * RATE}`)
   }
 
-  // The coalescing rule: a second change while the first is still fading has
-  // to wait, or every block of a knob sweep would rebuild the impulse
+  // The coalescing rule: a second change while the first is still working its
+  // way out through the stages has to wait, or every block of a knob sweep
+  // would rebuild the impulse
   {
     const d = await load({})
     d.run(1, hit)
 
     d.set('decay', 0.5)
     d.run(1, hit)
-    check('a change starts a fade', d.comp.voices[0].conv[0].busy)
+    check('a change starts a changeover', d.comp.voices[0].conv[0].busy)
 
     d.set('stretch', 2)
     d.run(1, hit)
     check('...and a second one waits for it', d.comp.set[2] == 1,
       `stretch built ${d.comp.set[2]}`)
 
-    d.run(FADE_BLOCKS, hit)
-    check('...then is built once the fade is spent', d.comp.set[2] == 2,
-      `stretch built ${d.comp.set[2]}`)
+    d.run(2 * DEEP.P / HOP + 2, hit)
+    check('...then is built once the stages have caught up',
+      d.comp.set[2] == 2, `stretch built ${d.comp.set[2]}`)
   }
 }
 

@@ -24,6 +24,7 @@ node test/string.js        # the string, the pickup, the guitar library entry
 node test/bowed.js         # the bowed string, the body, the cello library entry
 node test/harmonics.js     # the additive osc, Map, the phase-swept scope, Sub Bass
 node test/echo.js          # Echo's note-division times, against Delay's seconds
+node test/sync.js          # Sync Phase: the grid it locks to, and a modulated rate
 node test/face.js          # what a compound publishes on its face, both sides
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape

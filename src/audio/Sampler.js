@@ -1,4 +1,6 @@
 import SampleWindow from '../algo/SampleWindow.js'
+import STFTStretch  from '../algo/STFTStretch.js'
+import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import RingBuffer   from '../engine/RingBuffer.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
@@ -41,11 +43,43 @@ export const TAKE_SLOTS = 64
 // Missed reads that mean something is wrong rather than a page still on its way
 const MISS_WARN = 24000
 
+// The most grains a voice can run at once.  Cheap to raise -- the loop visits
+// only the ones that are live, and the state is a small object each -- and what
+// it buys is a denser cloud than eight can make.
+const MAX_GRAINS = 32
+
+// The spectral reader's frame.  2048 at 48k is a 43ms window on a 512-sample
+// hop: long enough to resolve a bass note into its own bin, short enough that a
+// transient is smeared rather than lost outright.  Four-fold overlap is what
+// the vocoder's phase advance assumes.
+const STFT_SIZE = 2048
+const STFT_HOPS = 4
+const STFT_HOP  = STFT_SIZE / STFT_HOPS
+
+
+// The grain window, tabulated.  Eight `Math.cos` an output sample was a quarter
+// of what the grain modes cost; a raised cosine this dense, read with linear
+// interpolation, is 1.7e-7 out at worst -- -135dB, a few times a float32
+// sample's own quantization step and nowhere near what a grain window decides.
+//
+// 4096 and not more because the error falls as the SQUARE of the table and the
+// cache does not: eight grains read eight unrelated phases, and 16KiB of them
+// stays in L1 where 64KiB would not.
+//
+// One entry past the end: the phase is below 1 by construction -- a grain
+// restarts before its window runs out -- and the spare means a `grsize` pulled
+// out from under a running grain reads a number rather than `undefined`, which
+// would be a NaN through the whole voice.
+const WIN_BITS = 12
+const WIN_SIZE = 1 << WIN_BITS
+const WIN      = Float32Array.from({length: WIN_SIZE + 2},
+  (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / WIN_SIZE)))
+
 
 export default class Sampler {
   constructor(ctx) {
     this.nVoices   = ctx.voices.length
-    this.maxGrains = 8
+    this.maxGrains = MAX_GRAINS
     this.rate      = ctx.rate
     this.vizRes    = 1024
 
@@ -56,6 +90,24 @@ export default class Sampler {
     this.samples = null      // ...as channel data, where it is held
     this.paged   = null      // ...or as a window descriptor, where it is not
     this.take    = null      // the flush to disk, while recording
+
+    // Scratch for the grain loop: one read out of the window, and the block's
+    // running sum.  Doubles, so the eight grains add at full precision and the
+    // one rounding is the store into the output.
+    this.tap = new Float64Array(_CHS_)
+    this.acc = new Float64Array(_CHS_)
+
+    // The spectral analysis frame, one at a time and one channel at a time,
+    // and the magnitude and envelope the formant warp works over
+    this.frame = new Float32Array(STFT_SIZE)
+    this.fSum  = new Float64Array((STFT_SIZE >> 1) + 1)
+    this.fEnv  = new Float32Array((STFT_SIZE >> 1) + 1)
+
+    // The formant pass shifts the envelope and nothing else, so the pitch it
+    // is handed is a block of zero semitones -- and it cannot write over its
+    // own input, hence somewhere to put the answer
+    this.zeros = new Float32Array(_BLOCK_)
+    this.fOut  = new Float32Array(_BLOCK_)
 
     this.init()
   }
@@ -91,10 +143,19 @@ export default class Sampler {
       head:    new PlayHead,
       from:    0,       // the resident span it may read, while streaming
       to:      0,
+
+      // Spectral, built on the first block that asks for it: an FFT per
+      // channel is a wasm allocation, and no other mode touches it
+      stft:    null,
+      avail:   0,       // output made and not yet handed over
+      psola:   null,    // ...and the formant pass, built the same way
+      forming: false,   // ...once the knob has left centre, for this run
+      top:     0,       // grains past this one have nothing to do
       grain: Array.from({length: this.maxGrains}, () => ({
         pos:    0,
-        offset: 0,
+        offset: 0,       // where in its own window it is, in output samples
         speed:  1,
+        dir:    1,
         gain:   new Float32Array(_CHS_).fill(1),   // where `spread` put it
         active: false,
       }))
@@ -191,22 +252,42 @@ export default class Sampler {
           scale: 'log'},
         gate:     {type: 'signal'},
         play:     playInput('trigger'),
-        mode:     {type: 'enum', choices: ['repitch', 'granular', 'stretch']},
+        mode:     {type: 'enum',
+          choices: ['repitch', 'granular', 'stretch', 'spectral']},
         window:   {type: 'enum', choices: ['hann', 'tri']},
         speed:    {type: 'signal', min: -4,   max: 4, default: 1, rest: 1},
         position: {type: 'signal', min: 0,    max: 1, default: 0},
         root:     {type: 'scalar', min: 0, max: 127, default: 60, step: 1,
           format: 'note'},
-        grsize:   {type: 'signal', min: 0.01, max: 1, default: 0.1},
-        density:  {type: 'signal', min: 0,    max: 1, default: 1},
+        // Down to a millisecond, where the grain RATE is the pitch and the
+        // cloud stops being a texture and becomes an oscillator -- and
+        // geometric, because that bottom decade is where the sound changes
+        // fastest and a linear knob spends 1% of its travel on it
+        // `ratio` and not `log`: log is the shifted form, for a range whose min
+        // can be 0, and over a thousandth to a second it is barely a curve
+        grsize:   {type: 'signal', min: 0.001, max: 1, default: 0.1,
+          scale: 'ratio', format: 'duration'},
+        // Grains, not a fraction of them: the knob says how many are sounding
+        // at once, and what it costs is linear in it
+        density:  {type: 'signal', min: 1, max: MAX_GRAINS, default: 8,
+          step: 1, format: 'uint'},
         start:    {type: 'signal', min: 0,    max: 1, default: 0},
         end:      {type: 'signal', min: 0,    max: 1, default: 1},
-        jitter:   {type: 'signal', min: 0,    max: 1, default: 0},
-        pitchjit: {type: 'signal', min: 0,    max: 1, default: 0},
-        spread:   {type: 'signal', min: 0,    max: 1, default: 0},
+        // A time and not a fraction of the region: a spray measured against
+        // `start`..`end` means something different the moment either is dragged
+        jitter:   {type: 'signal', min: 0, max: 1, default: 0,
+          format: 'duration'},
+        // An interval, so it reads as one: semitones either way
+        pitchjit: {type: 'signal', min: 0, max: 12, default: 0,
+          format: 'semitones'},
+        // The envelope, moved without moving the pitch.  An octave either way
+        // is the whole useful range of one (see algo/PSOLA).
+        formant:  {type: 'signal', min: -12, max: 12, default: 0,
+          format: 'semitones'},
+        spread:   {type: 'signal', min: 0, max: 1, default: 0,
+          format: 'percent'},
         rec:      {type: 'signal'},
         dub:      {type: 'signal'},
-        reset:    {type: 'scalar'},
       },
 
       outputs: {audio: {type: 'audio'}},
@@ -238,18 +319,12 @@ export default class Sampler {
         // Left column
         {ui: 'knob',     input: 'speed',    l: 0, t: 0.00, w: 0.75, h: 0.75},
         {ui: 'knob',     input: 'spread',   l: 0, t: 0.75, w: 0.75, h: 0.75},
+        {ui: 'knob',     input: 'formant',  l: 0, t: 1.50, w: 0.75, h: 0.75},
         {
           ui:     'number',
           input:  'root',
           align:  'center',
-          l: 0, t: 1.50, w: 0.75, h: 0.5
-        },
-        {
-          ui:    'button',
-          input: 'reset',
-          icon:  'RotateCcw',
-          momentary: true,
-          l: 0, t: 2, w: 0.75, h: 0.5
+          l: -0.2, b: 0, w: 0.75, h: 0.5
         },
 
         // Right column
@@ -259,21 +334,21 @@ export default class Sampler {
         {ui: 'knob',     input: 'pitchjit', r: 0, t: 2.25, w: 0.75, h: 0.75},
 
         // Bottom row
-        {ui: 'select',   input: 'mode',     l: 0,    b: 0, h: 0.5},
-        {ui: 'select',   input: 'play',     l: 1.05, b: 0, h: 0.5},
+        {ui: 'select',   input: 'mode',     l: 0.5,  b: 0, h: 0.5},
+        {ui: 'select',   input: 'play',     l: 1.55, b: 0, h: 0.5},
         {
           ui:    'button',
           input: 'rec',
           icon:  'record',
           label: 'REC',
-          l: 2.2, b: 0, h: 0.5
+          l: 2.5, b: 0, h: 0.5
         },
         {
           ui:    'button',
           input: 'dub',
           icon:  'dub',
           label: 'DUB',
-          l: 3.2, b: 0, h: 0.5
+          l: 3.3, b: 0, h: 0.5
         },
       ],
     }
@@ -650,12 +725,6 @@ export default class Sampler {
   }
 
 
-  window(t, type) {
-    if (type == 'tri') return 1 - Math.abs(2 * t - 1)
-    return 0.5 * (1 - Math.cos(6.283 * t))
-  }
-
-
   sampler(ch, offset) {return this.win.sample(ch, offset)}
 
 
@@ -670,40 +739,325 @@ export default class Sampler {
   silence(outs, s) {for (let ch = 0; ch < _CHS_; ch++) outs[ch][s] = 0}
 
 
-  processGrains(voice, s, gran, out, speed, ratio, _grsize, density, start, len,
-      shape, jitter, pitchjit, spread) {
+  // --- Spectral ---------------------------------------------------------------
+  // A phase vocoder over the same play head.  The grain modes cut the sample
+  // into windows and lay them down at a different spacing; this one analyses it
+  // into bins and resynthesises them, which is what holds a sustained tone
+  // together where grains smear it -- and what smears a drum hit where grains
+  // keep it.  The two are worth having for opposite material.
+  //
+  // Same machinery as the wave editor's stretch and as WavePlayer, and the same
+  // arithmetic driven from the same end as WavePlayer's: the synthesis hop is
+  // fixed, because the block always wants the same number of samples, and the
+  // ANALYSIS hop moves instead.
+  //
+  // What makes it fit the Sampler is that the analysis hop is not computed from
+  // `speed` at all -- it is HOW FAR THE HEAD ACTUALLY MOVED since the last
+  // frame.  A loop turn, a bounce, a freeze, a modulated `speed` and a wired
+  // `position` then all come out right without the vocoder being told that any
+  // of them exist.
+  // The spectral envelope, moved without moving the harmonics under it.  Every
+  // bin is divided by the envelope it sits on, the envelope is resampled by
+  // `form`, and the product goes back: the peaks stay where they are, so the
+  // pitch does not move, and only the shape over them does.
+  //
+  // The envelope is a moving average one harmonic wide.  That width is what
+  // makes it an envelope rather than a blurred spectrum, and the Sampler is the
+  // one place it is KNOWN rather than estimated -- `root` says what the
+  // sample's pitch is and `ratio` says what it is being played at.  Shifter's
+  // note that the STFT pair "would need the spectral envelope divided out and
+  // re-applied, which is a different piece of work" is this, done where the
+  // pitch does not have to be guessed at.
+  warpFormant(fft, form, f0) {
+    const bins = (STFT_SIZE >> 1) + 1
+    const re   = fft.real
+    const im   = fft.imag
+    const sum  = this.fSum
+    const env  = this.fEnv
 
-    const grsize  = Math.abs(_grsize[s] * this.rate)
-    const step    = grsize / this.maxGrains
-    const grcount = Math.max(1, Math.floor(density[s] * this.maxGrains))
+    let run = 0
 
-    // Count active grains for amplitude normalization
-    let activeCount = 0
+    for (let i = 0; i < bins; i++) {
+      run   += Math.sqrt(re[i] * re[i] + im[i] * im[i])
+      sum[i] = run
+    }
 
-    for (let ch = 0; ch < _CHS_; ch++)
-      out[ch][s] = 0
+    // Prefix summed, so the average is two reads however wide the window is
+    const w = Math.max(1, Math.round(f0 * STFT_SIZE / this.rate))
 
-    for (let j = 0; j < this.maxGrains; j++) {
+    for (let i = 0; i < bins; i++) {
+      const a = i < w ? 0 : i - w
+      const b = bins <= i + w ? bins - 1 : i + w
+
+      env[i] = (sum[b] - (a ? sum[a - 1] : 0)) / (b - a + 1)
+    }
+
+    for (let i = 0; i < bins; i++) {
+      const at = i / form
+      const e  = env[i]
+      let   to = 0
+
+      if (at < bins - 1) {
+        const j = at | 0
+        to = env[j] + (env[j + 1] - env[j]) * (at - j)
+      }
+
+      // Capped, or a bin where the envelope is near nothing turns into a
+      // division by the noise floor.  Sixteen and not four: a formant moved UP
+      // is asking a quiet part of the spectrum to carry a loud one, so a low
+      // ceiling reads as the knob running out of travel -- measured on a 900Hz
+      // vowel, +12 semitones landed at 1443Hz under a cap of 4 and 1746Hz under
+      // 16, and 64 bought nothing more.
+      let g = 1e-9 < e ? to / e : 0
+      if (16 < g) g = 16
+
+      re[i] *= g
+      im[i] *= g
+    }
+  }
+
+
+  stftFill(voice, speed, ratio, start, len, form, f0) {
+    const st  = voice.stft
+    const f   = this.frame
+    const win = this.win
+
+    // Frame samples the head covers per output sample: it moves at `speed`
+    // source samples, and the read steps at `ratio`, so a frame sample is
+    // `ratio` source samples wide.
+    //
+    // Taken from `speed` and NOT from how far the head actually moved.
+    // Measuring the head is tempting -- a loop turn and a freeze would need no
+    // special case -- but it only holds while frames are rarer than blocks: as
+    // soon as one block needs two of them the head has barely moved between
+    // them, and the measurement reads as a standstill.  The head still decides
+    // where to READ; only the hop comes from the rate.
+    const r   = Math.abs(speed) / ratio
+    const dir = speed < 0 ? -1 : 1
+
+    // The two hops' ratio is the time scaling, and there are two ways to get
+    // it.  Growing the ANALYSIS hop past `STFT_HOP` drops the analysis overlap
+    // below the fourfold the phase estimate assumes, and it costs a partial at
+    // a time: a harmonic landing between two bins stops being a peak the
+    // vocoder can lock to and loses its energy to its neighbours -- measured,
+    // the third partial of a saw sits at bin 33.5 and fell 26dB at `speed` 2
+    // and nothing at all at `speed` 1.  So past unity the SYNTHESIS hop shrinks
+    // instead: same ratio, fourfold overlap at every speed, and the cost is
+    // more frames a second, which is the honest price of running faster.
+    //
+    // Never zero either: the vocoder divides the measured phase error by the
+    // hop it expected (IPLVocoder, `err = delta / expect`), so a stopped head
+    // would put a NaN into `cumPhase` and leave it there for the rest of the
+    // note.  A freeze is the longest stretch there is, not a standstill.
+    let hopS = STFT_HOP
+    let hopA = hopS * r
+
+    if (STFT_HOP < hopA) {
+      hopS = Math.max(1, Math.round(STFT_HOP / r))
+      hopA = hopS * r
+    }
+
+    if (hopA < 1) hopA = 1
+
+    for (let ch = 0; ch < _CHS_; ch++) {
+      for (let i = 0; i < STFT_SIZE; i++)
+        f[i] = win.sample(ch,
+          this.ok(voice, this.wrap(voice.pos + i * ratio * dir, start, len)))
+
+      st[ch].start(f, hopA, hopS)
+
+      // The pipeline is run a stage at a time so the warp can sit between the
+      // transform and the vocoder: the first `next` is the window and the FFT,
+      // and what it leaves in `fft.real`/`fft.imag` is the spectrum to bend
+      st[ch].next()
+      if (form != 1) this.warpFormant(st[ch].fft, form, f0)
+
+      while (st[ch].next());
+    }
+
+    voice.avail = hopS
+  }
+
+
+  // The vocoder's ring is primed by running it over the audio about to play and
+  // throwing that away: an overlap-add divides by the window energy that has
+  // landed, so the first frames out are a ramp and not the sample (see
+  // WavePlayer.seek, which does the same on a seek).
+  stftStart(voice, speed, ratio, start, len, form, f0) {
+    if (!voice.stft) {
+      voice.stft = Array.from({length: _CHS_},
+        () => new STFTStretch(STFT_SIZE, 'ipl', 'hann'))
+
+      // A hop of output, drained out of the ring in one go: the sample loop
+      // takes it one at a time, and a ring read per sample per channel is a
+      // call for every one of them
+      voice.stftOut = Array.from({length: _CHS_},
+        () => new Float32Array(STFT_HOP))
+    }
+
+    for (const st of voice.stft) {
+      st.reset()
+      st.ola.output.consume(st.ola.output.fill)
+    }
+
+    voice.avail = 0
+
+    // Over the audio about to play, at the rate it is about to play at
+    for (let i = 0; i < STFT_HOPS; i++)
+      this.stftFill(voice, speed, ratio, start, len, form, f0)
+
+    for (const st of voice.stft) st.ola.output.consume(st.ola.output.fill)
+
+    voice.avail = 0
+  }
+
+
+  // --- Formants where the pitch is the read rate ------------------------------
+  // `repitch`, `granular` and `stretch` all set pitch by HOW FAST they read, so
+  // reading faster carries the envelope up with it and there is nothing there
+  // to move on its own.  `spectral` divides the envelope out of the spectrum
+  // and can simply put it back somewhere else (see warpFormant); these three
+  // need a pitch-synchronous resynthesis, which is what PSOLA is.
+  //
+  // The Sampler is the one caller of it that does not have to DETECT the
+  // period: `root` says what the sample's pitch is, `freq` what it is being
+  // played at, and `speed` whether the read rate moves it too.  Everywhere else
+  // that number is a tracker's guess, and a wrong guess is what makes PSOLA
+  // sound broken (see Shifter, and AutoTune's pitch oracle).
+  //
+  // `pitch` is a block of zero semitones, this being an envelope move and not a
+  // transposition.  `formant` is the port itself -- PSOLA reads semitones, so
+  // the units already agree.
+  formantPass(voice, outs, formant, period) {
+    if (!voice.psola)
+      voice.psola = Array.from({length: _CHS_}, () => new PSOLA())
+
+    for (let ch = 0; ch < _CHS_; ch++) {
+      voice.psola[ch].process(outs[ch], this.fOut, this.zeros, period, formant)
+      outs[ch].set(this.fOut)
+    }
+  }
+
+
+  // What PSOLA has to be told the period is, in samples, or 0 for "unvoiced" --
+  // which is what a pitch it cannot mark is, and what it does with one is leave
+  // it alone rather than chop it up.  Past `maxPeriod` is the same answer: a
+  // note below about 60Hz has no grain grid at this buffer size.
+  formantPeriod(root, ratio, speed, repitch) {
+    const hz  = root * ratio * (repitch ? Math.abs(speed) : 1)
+    const per = 20 < hz ? this.rate / hz : 0
+
+    return per < 800 ? per : 0
+  }
+
+
+  // A run starting over.  Every grain respawns at the new play head instead of
+  // finishing where the last one left off: a grain still running reads on from
+  // where the LAST note was for as long as its window has left, so at `grsize`
+  // 1s the first thing a new note plays is the whole of the old one's tail.
+  newRun(voice) {
+    for (const grain of voice.grain) grain.active = false
+    voice.stftPrime = true
+    voice.forming   = false
+  }
+
+
+  // The grain train, which both grain modes are.  A grain reads at `ratio`
+  // alone -- the pitch and nothing else -- so `speed` moves the play head and
+  // only the play head: that is what preserves pitch through a rate change,
+  // and what makes `speed` 0 a freeze rather than a standstill.
+  //
+  // The two modes differ in how long a grain lasts:
+  //
+  //   granular   `grsize`, so the cloud is what the four knobs make of it
+  //   cycles     the pitch's own period, so the seam between one grain and the
+  //              next falls where the waveform repeats and there is nothing
+  //              there to hear.  A sample whose `root` is right is then read
+  //              out as a wavetable: `freq` plays it and `speed` scans it.
+  //
+  // `density` is the overlap in both -- how many grains sound at once, spread
+  // evenly across the grain period -- and cycles needs two of them, one grain
+  // at a time being a window with gaps in it.
+  processGrains(voice, s, cycles, out, speed, ratio, root, _grsize, density,
+      start, len, shape, jitter, pitchjit, spread) {
+
+    const least  = cycles ? 2 : 1
+    const grains = Math.min(this.maxGrains,
+      Math.max(least, Math.round(density[s])))
+
+    // The sample's own period, which is what `root` declares it to be.  A
+    // cycles grain spans `grains` of them, so its window is that many periods
+    // of the pitch being played and the hop is exactly one.
+    const period = this.rate / root
+    const grsize = cycles ? grains * period / ratio
+      : Math.abs(_grsize[s] * this.rate)
+    const hop    = grsize / grains
+    const back   = speed[s] < 0
+    const win    = this.win
+    const hann   = shape != 'tri'
+
+    // An overlap-add is normalized by the sum of the windows over it, not by a
+    // count of them: `density` grains a hop apart sum to density/2, whichever
+    // window shape it is, so this is unity at every overlap.  A count is what
+    // put the grain modes 9dB over `repitch`.
+    const acc = this.acc
+    const tap = this.tap
+    let   sum = 0
+
+    acc.fill(0)
+
+    // `density` can be lowered under a running cloud and a grain above the new
+    // count finishes its window rather than being cut, so the loop cannot stop
+    // at `grains` -- but it must not walk the whole ceiling either, or raising
+    // that ceiling would cost every patch that does not use it.
+    const top = grains < voice.top ? voice.top : grains
+    let   live = 0
+
+    for (let j = 0; j < top; j++) {
       const grain = voice.grain[j]
-      const kill  = grcount <= j
+      const kill  = grains <= j
+      const born  = !grain.active
 
-      // Restart grains
-      const newGrain = grsize <= grain.offset || !grain.active
-      if (newGrain) {
+      if (born || grsize <= grain.offset) {
         if (kill) {
           grain.active = false
           continue
         }
 
+        // Where in its own window the grain starts.  A newborn is put a hop
+        // behind the one before it, which is what spreads the windows evenly
+        // across the grain period; a restart carries its overshoot instead, so
+        // the phase does not quantize to the sample it happened to cross on.
+        // Nothing re-phases after that -- a grain restarts on its own window
+        // and not on anyone else's -- so the spacing keeps itself.
+        const over   = grain.offset - grsize
+        grain.offset = born ? j * hop : (over < grsize ? over : 0)
         grain.active = true
-        grain.pos    = voice.pos + j * step
-        grain.offset = newGrain ? 0 : grain.offset
-        grain.speed  = ratio * (gran ? Math.abs(speed[s]) : 1)
-        grain.dir    = speed[s] < 0 ? -1 : 1
+        grain.speed  = ratio
+        grain.dir    = back ? -1 : 1
 
-        // Randomizations
-        if (pitchjit[s]) grain.speed += (Math.random() * 2 - 1) * pitchjit[s]
-        if (jitter[s]) grain.pos += (Math.random() * 2 - 1) * jitter[s] * len
+        // An interval and not a rate: symmetric about the pitch the grain
+        // would have played, never negative, and in semitones
+        if (pitchjit[s])
+          grain.speed *= Math.pow(2, (Math.random() * 2 - 1) * pitchjit[s] / 12)
+
+        // Where it reads from now, back-dated to where its window began, so a
+        // grain born mid-window still starts at the play head
+        let at = voice.pos
+        if (jitter[s])
+          at += (Math.random() * 2 - 1) * jitter[s] * this.rate
+
+        // Cycles reads WHOLE cycles out of the sample, so the anchor snaps to
+        // the sample's own period: one grain and the next are then a period
+        // apart in the source however fast the head is scanning it, and the
+        // crossfade between them is between two copies of the same waveform
+        // rather than two phases of it.  Without the snap, half speed anchors
+        // them half a period apart and they cancel -- which is the phasiness
+        // that granular stretching has and a wavetable does not.
+        if (cycles) at = start + Math.floor((at - start) / period) * period
+
+        grain.pos = this.ok(voice,
+          this.wrap(at - grain.offset * grain.dir * grain.speed, start, len))
 
         // ...and where in the field it lands, which the sampling loop below
         // applies.  The house pan law (see algo/MixPan): the near channel keeps
@@ -715,38 +1069,42 @@ export default class Sampler {
 
         for (let ch = 0; ch < _CHS_; ch++)
           grain.gain[ch] = (pan < 0) == !!(ch & 1) ? far : 1
-
-        grain.pos = this.ok(voice, this.wrap(grain.pos, start, len))
       }
-
-      if (!grain.active) continue
 
       // Compute grain sample position with robust wrapping
       let gpos = grain.pos + grain.offset * grain.dir * grain.speed
       gpos = this.ok(voice, this.wrap(gpos, start, len))
 
-      // Grain envelop window
-      const w = this.window(grain.offset / grsize, shape)
+      // Grain envelop window, read out of the table rather than through a call
+      // per grain: `shape` is a block's enum, so the branch on it hoists and
+      // what is left is two loads and a lerp.  Bit-identical to the call.
+      const t  = grain.offset / grsize
+      const x  = t * WIN_SIZE
+      const wi = x | 0
+      const w  = hann ? WIN[wi] + (WIN[wi + 1] - WIN[wi]) * (x - wi)
+        : 1 - Math.abs(2 * t - 1)
 
-      // Sample the grain, where `spread` put it
-      for (let ch = 0; ch < _CHS_; ch++) {
-        const sample = this.sampler(ch, gpos)
-        out[ch][s]  += sample * w * grain.gain[ch]
-      }
+      // Sample the grain, where `spread` put it.  Every channel off one page
+      // resolution, and into the accumulator rather than back through the
+      // output buffer eight times.
+      win.sampleAll(gpos, tap)
 
-      activeCount++
-
-      // Advance the grain
-      grain.offset += gran ? 1 : Math.abs(speed[s])
-    }
-
-    // Normalize by active grain count to prevent amplitude blow-up
-    // Use sqrt scaling: full density should be roughly unity gain
-    if (1 < activeCount) {
-      const gain = 1 / Math.sqrt(activeCount)
       for (let ch = 0; ch < _CHS_; ch++)
-        out[ch][s] *= gain
+        acc[ch] += tap[ch] * w * grain.gain[ch]
+
+      sum += w
+      grain.offset++
+      live = j + 1
     }
+
+    voice.top = live
+
+    // Never below one: a lone grain is its window and nothing more, and
+    // dividing by its own tails would be a burst of noise at each end of it.
+    const gain = 1 < sum ? 1 / sum : 1
+
+    for (let ch = 0; ch < _CHS_; ch++)
+      out[ch][s] = acc[ch] * gain
   }
 
 
@@ -797,14 +1155,6 @@ export default class Sampler {
 
 
   process(inputs, outputs, ctx) {
-    if (inputs.reset[0]) {
-      for (let vo = 0; vo < ctx.voices.length; vo++)
-        for (let ch = 0; ch < _CHS_; ch++)
-          outputs.audio[vo][ch].fill(0)
-
-      return this.reset()
-    }
-
     // Recording, which owns the window while it runs.  The take is announced
     // rather than asked for: this side allocates it so the first sample after
     // the edge is kept, and the main thread attaches somewhere to flush it to
@@ -852,7 +1202,8 @@ export default class Sampler {
     const mode    = inputs.mode
     const play    = inputs.play
     const shape   = inputs.window
-    const repitch = mode == 'repitch'
+    const repitch  = mode == 'repitch'
+    const spectral = mode == 'spectral'
     const recLen  = win.length
 
     // A connected position input takes the play head over: freeze mode, which
@@ -883,6 +1234,7 @@ export default class Sampler {
       const jitter   = inputs.jitter[vo]
       const pitchjit = inputs.pitchjit[vo]
       const spread   = inputs.spread[vo]
+      const formant  = inputs.formant[vo]
       const density  = inputs.density[vo]
 
       // Sample's root pitch, which `freq` shifts from
@@ -913,8 +1265,12 @@ export default class Sampler {
         else {
           const now  = ctx.frame + s
           const rate = speed[s] * (repitch ? ratio : 1)
+          const lvl  = gateConn ? gate[s] : 1
 
-          head.gate(gateConn ? gate[s] : 1, play, now, rate)
+          // The same edge PlayHead starts on, read before it is handed over
+          if (head.level <= 0 && 0 < lvl) this.newRun(voice)
+
+          head.gate(lvl, play, now, rate)
           head.at(now, rate, len, play)
 
           if (!head.playing) {
@@ -931,10 +1287,58 @@ export default class Sampler {
           for (let ch = 0; ch < _CHS_; ch++)
             outs[ch][s] = this.sampler(ch, voice.pos)
 
-        else
-          this.processGrains(voice, s, mode == 'granular', outs, speed, ratio,
-            grsize, density, start, len, shape, jitter, pitchjit, spread)
+        else if (spectral) {
+          if (!voice.stft || voice.stftPrime) {
+            this.stftStart(voice, speed[s], ratio, start, len,
+              Math.pow(2, formant[s] / 12), ratio * root)
+            voice.stftPrime = false
+          }
+
+          // A frame at a time, drained into the voice's own block.  The head
+          // has moved a hop's worth by the time one runs out, which is what
+          // `stftFill` reads as its analysis hop.
+          if (voice.avail <= 0) {
+            this.stftFill(voice, speed[s], ratio, start, len,
+              Math.pow(2, formant[s] / 12), ratio * root)
+
+            // What the frame made, which is `STFT_HOP` only up to `speed` 1
+            for (let ch = 0; ch < _CHS_; ch++)
+              voice.stft[ch].ola.output.read(voice.stftOut[ch], voice.avail)
+
+            voice.used = 0
+          }
+
+          for (let ch = 0; ch < _CHS_; ch++)
+            outs[ch][s] = voice.stftOut[ch][voice.used]
+
+          voice.used++
+          voice.avail--
+
+        } else
+          this.processGrains(voice, s, mode == 'stretch', outs, speed, ratio,
+            root, grsize, density, start, len, shape, jitter, pitchjit, spread)
       }
+
+      // `spectral` moved the envelope itself, inside the transform.  For the
+      // other three the block is finished first and then resynthesised, which
+      // is the only way to move an envelope out of a read rate.
+      //
+      // Once on, on until the run ends: PSOLA has its own priming and latency,
+      // so dropping in and out as the knob crosses centre would splice the
+      // audio each way.  The same argument WavePlayer makes for not leaving its
+      // straight read once it has left it.
+      if (!spectral && !voice.forming)
+        for (let s = 0; s < _BLOCK_; s++)
+          if (formant[s]) {
+            voice.forming = true
+            break
+          }
+
+      // The block's own ratio: PSOLA is told one period a block, so a `freq`
+      // moving inside one is read where the grid is laid down
+      if (!spectral && voice.forming)
+        this.formantPass(voice, outs, formant, this.formantPeriod(root,
+          shift ? freq[0] / root : 1, speed[0], repitch))
     }
   }
 }

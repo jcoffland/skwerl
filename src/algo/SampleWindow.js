@@ -158,6 +158,55 @@ export default class SampleWindow {
   }
 
 
+  // Every channel at one position, which is what a grain reads: the page and
+  // the four Lagrange weights are resolved once and applied to each, where
+  // calling sample() per channel redoes both.  Sixteen of those an output
+  // sample is most of what the grain modes cost.
+  //
+  // The weights are spelled out rather than taken from lagrange4, the same way
+  // BufferEngine inlines its port curve: INLINING IS the optimization, and a
+  // call that fills an array would put back what it saves.  Same expressions in
+  // the same order, so the two agree to the bit -- test/sampler.js holds them
+  // to each other, which is what stops them drifting.
+  sampleAll(pos, out) {
+    const i    = Math.floor(pos)
+    const frac = pos - i
+    const bits = this.pageBits
+    const chs  = this.chans
+
+    if (0 < i && i + 2 < this.length && (i - 1) >>> bits == (i + 2) >>> bits) {
+      const base = this.baseOf(i)
+
+      if (0 <= base) {
+        const d  = this.data
+        const f1 = frac - 1
+        const f2 = frac - 2
+        const f3 = frac + 1
+
+        const l0 = frac * f1   * f2 / -6
+        const l1 = f3   * f1   * f2 /  2
+        const l2 = f3   * frac * f2 / -2
+        const l3 = f3   * frac * f1 /  6
+
+        for (let ch = 0; ch < chs; ch++) {
+          const at = base + ch * this.stride - 1
+
+          out[ch] = d[at] * l0 + d[at + 1] * l1 + d[at + 2] * l2 + d[at + 3] * l3
+        }
+
+        return
+      }
+
+      this.meta[this.missAt]++
+      out.fill(0, 0, chs)
+
+      return
+    }
+
+    for (let ch = 0; ch < chs; ch++) out[ch] = this.sample(ch, pos)
+  }
+
+
   // --- Writing ---------------------------------------------------------------
   set(ch, i, v) {
     const base = this.baseOf(i)

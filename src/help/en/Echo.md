@@ -62,17 +62,12 @@ bypass.
 
 ## input.mode
 
-Which interpolator reads the fraction of a sample, if there is one.
-At 120 BPM every division but **1/512** is a whole number of samples
-and none of these runs; 140 BPM puts a **1/4** at **20571.43**.
+Fractional sample interpolator.
 
 - `cubic` -- Catmull-Rom, four points.  The default and the flattest.
 - `lagrange` -- four points, a little softer up top.
 - `allpass` -- keeps the level, spends it on time instead.
 - `linear` -- two points, the darkest.
-
-`allpass` carries state from the delay it was last set to -- the
-wrong one to hold through a tempo ramp.
 
 ## output.audio
 

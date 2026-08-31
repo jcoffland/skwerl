@@ -5,8 +5,9 @@ whole range without sticking at the rails.
 A random modulator with memory: where a fresh number every step jumps,
 this drifts.  Into an S&H on the same gate it is the shipped Random LFO.
 
-Per voice, with a stream of its own, and the streams start somewhere new
-each session: the same patch does not make the same walk twice.
+Per voice, with a stream of its own and a starting point of its own,
+both new each session: the same patch does not make the same walk
+twice, and the voices of a chord do not set off together.
 
 ## input.gate
 
@@ -15,14 +16,12 @@ them, so nothing moves without one.
 
 ## input.mag
 
-Step size, as a fraction of the range.
+Step size, in output units: at **100%** one step may travel a full unit
+either way, half the range.  At **0** nothing moves.
 
-The character knob, not a depth: what changes is how far one step may
-travel.  Small drifts, large jumps.
-
-At **100%** the step is +/-2, so the new value lands anywhere in the
-range whatever the old one was -- pick at random, with no memory.  At
-**0** nothing moves.
+The character knob, not a depth.  What changes is how far one step goes,
+not how far the walk gets -- the output covers **-1..1** whatever it is
+set to.  Small drifts, large jumps.
 
 ## input.bipolar
 

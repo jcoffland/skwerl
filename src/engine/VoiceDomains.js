@@ -303,27 +303,49 @@ function assign(components, inp, order, pools, pull, cache, ctx, prev) {
 }
 
 
+// A stack DECLARES a width -- the notes it can hold, times `stack` -- rather
+// than multiplying whatever happens to reach it.  So it is resolved against the
+// domain that owns the notes and never against its own input, and two of them
+// in series do not fan out: each says how wide its own domain is, and the wider
+// one wins the way any join does (see deepest).
+//
+// That is also what makes `assign` converge.  A free-running component wired
+// into a stack is pulled forward into the domain the stack creates -- which is
+// how a second Random LFO gets the right width without a stack of its own (see
+// repull) -- and its width then arrives back here as this stack's input.
+// Multiplying that squared the patch: one Voice Stack at 8 ran 8x8 = 64 voices,
+// while the SAME patch at 16 ran 16, the second widening having been refused
+// for passing the cap.  Resolving from the root is idempotent, so the round
+// settles at the width the stack asked for however many times it is visited.
 function stack(comp, base, cache, prev, ctx) {
   const n = Math.max(1, Math.round(comp.config.inputs.stack?.value ?? 1))
   if (n < 2) return base
 
+  let root = base
+  while (root.parent) root = root.parent
+
   // Refused rather than clamped: clamping would quietly change how many voices
   // a patch has, and being visible is the whole point of the limit.
-  if (STACK_CAP < base.nVoices * n) {
+  if (STACK_CAP < root.nVoices * n) {
     comp.stackOver = true
     return base
   }
 
+  // Already at least this wide -- this stack's own domain coming back around,
+  // or a wider one from somewhere else.  Either way there is nothing to widen,
+  // and narrowing is a collapse's job and not a stack's.
+  if (root.nVoices * n <= base.nVoices) return base
+
   // Its voices are proxies onto the parent's, so it survives exactly as long
-  // as the parent object does -- which the `parent === base` test is already
+  // as the parent object does -- which the `parent === root` test is already
   // checking.  `cache` is this run, `keep` the last one.
   const had = cache.get(comp.id) ?? prev?.stacks?.get(comp.id)
-  if (had?.parent === base && had.stack == n) {
+  if (had?.parent === root && had.stack == n) {
     cache.set(comp.id, had)
     return had
   }
 
-  const pool = stackPool(ctx, base, n)
+  const pool = stackPool(ctx, root, n)
   cache.set(comp.id, pool)
   return pool
 }

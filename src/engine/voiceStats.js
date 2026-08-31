@@ -67,8 +67,9 @@ function portBytes(config, voices) {
 
 
 // Where a component's width comes from: how many notes can sound at once, and
-// how many copies of each.  A chain of stacks multiplies, so the factor is the
-// product of every level between here and whatever owns the notes.
+// how many copies of each.  A stack declares its width against the notes rather
+// than multiplying its input, so there is one level between here and whatever
+// owns them -- the walk stays because the chain is what says which pool that is.
 //
 // `group` is the other question the same pool answers: how many voices a
 // per-voice difference is spread across -- the stack alone -- which is what a

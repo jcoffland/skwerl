@@ -6,13 +6,18 @@ Drop a sample on the plot, or browse for one.  Nothing else is
 needed -- an impulse is a recording of a room answering a bang, and
 any sample will serve as one, musically or not.
 
-**Nothing is delayed.**  The impulse is cut into partitions of one
-block, so the first of them covers the very samples being produced and
-this can sit in a dry path.
+**Nothing is delayed.**  The impulse is cut into partitions, the first
+of them one block long, so it covers the very samples being produced
+and this can sit in a dry path.
 
-Cost is the length of the impulse: **6.3%** of a core for **4s** in
-stereo at 48k, **13.8%** for **8s**, and double that for the **32ms**
-a change takes to crossfade.  Longer than **10s** is cut.
+Those partitions double in length as they go back into the tail, where
+there is slack to compute them in, which is what keeps the cost nearly
+flat in the length of the reverb: **0.77%** of a core for **4s** in
+stereo at 48k, **0.88%** for **8s**.  Longer than **10s** is cut.
+
+**With nothing going in it costs nothing** -- about **0.005%**.  Once
+the input has been silent for the length of the impulse there is
+provably no tail left, so it stops until something arrives.
 
 Every voice carries its own tail, and its own copy of the impulse:
 sixteen of them cost sixteen times this.  Put it downstream of a Voice
@@ -50,13 +55,18 @@ Where the impulse is taken from, as a fraction of the file.  Trimming
 the head off is how a recording with its own pre-delay baked in is
 brought forward.
 
-Drag across the plot to set this and `end` together.
+**No knob.**  Open the panel and mark the region out across the plot,
+which sets this and `end` together and is the only place with room to
+put an edge.  There is still a port: wired, it rebuilds the impulse
+whenever it moves, at most once per crossfade.
 
 ## input.end
 
 Where the impulse stops.  Shortening it shortens the tail, and
 `decay`'s envelope is re-fitted to whatever survives -- so half an
 impulse is not the first half of the whole one, it is steeper.
+
+Marked out with `start`, and a port for the same reason.
 
 ## input.stretch
 
@@ -83,17 +93,24 @@ The impulse as it is being used, after trimming, stretching, the decay
 envelope and any reversal.  Drawn against its own peak, so a tail that
 decays to nothing is still visible.
 
-Drop a sample here, or use the folder to browse for one.
+Drop a sample here, or use the folder to browse for one.  Clicking it
+opens the panel, which is where the impulse is big enough to trim: the
+region there is `start` and `end`, and either edge drags on its own.
 
 ## output.audio
 
 The reverb, `mix` already applied.
 
-Every setting below the top row rebuilds the impulse, a few
-milliseconds of work, and the result is crossfaded in over **32ms** --
-so one can be moved while the tail is ringing.  A change arriving
-while that fade is running waits for it, which is what keeps a swept
-knob to one rebuild per fade instead of one per block.
+Every setting except `mix`, `pre` and `width` rebuilds the impulse,
+**1-2ms** of work, and it is changed over while the tail is ringing.
+Each group of partitions swaps at a seam of its own and ramps across
+it, so the change reaches the early reflections within **2.7ms** and
+the late tail up to **250ms** later -- in the order a room would.
+
+A change arriving before the last of them has swapped waits, which is
+what keeps a swept control to about **12** rebuilds a second instead
+of one per block.  That is also the ceiling on what wiring `start` or
+`end` costs: roughly **1.3%** of a core on top of the reverb itself.
 
 The impulse is normalized to unit energy, so changing space or
 shortening a tail does not change how loud the send is.  Held within

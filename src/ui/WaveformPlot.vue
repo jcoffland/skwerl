@@ -487,6 +487,13 @@ export default {
     onOpen() {if (this.ui.edit) this.$emit('open')},
 
 
+    // The gallery, opened from the corner icon or from outside.  A panel with a
+    // toolbar of its own drives this rather than carrying a second loader: the
+    // corner icon is hidden at panel size, since with room this is usually the
+    // editor and its toolbar takes over (see the template).
+    browse() {this.browsing = true},
+
+
     // --- Markers ----------------------------------------------------------
     // 0..1 across the plot, from the marker's own range
     fracOf(marker, value) {
@@ -587,7 +594,7 @@ export default {
   //- whose own toolbar carries both loading and saving, and a second pair
   //- floating over the corner just covers the readout (see WaveEditor).
   .wf-tools(v-if="!roomy && ui.browse", @pointerdown="onToolDown")
-    i.fa.fa-folder-open(title="Browse the library", @click.stop="browsing = true")
+    i.fa.fa-folder-open(title="Browse the library", @click.stop="browse")
 
   //- Paging a long sample in takes minutes, so it says how far it has got
   .wf-busy(v-if="busy")

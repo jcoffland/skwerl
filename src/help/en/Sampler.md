@@ -19,12 +19,13 @@ through, as every bypassing input does.
 
 ## input.freq
 
-Read only where something is wired; unwired the sample plays at `speed`
-alone.
+Read only where something is wired; unwired the sample plays at the
+pitch it was recorded at.
 
 Wired, it is a pitch against `root`, and the ratio of the two
 multiplies the read rate: the play head in `repitch`, the grains alone
-in the grain modes.
+in the grain modes -- which is why only there does it transpose without
+also changing how long the sample takes.
 
 ## input.gate
 
@@ -53,27 +54,36 @@ forward either way.
 
 Which reader runs.
 
-- `repitch` -- one interpolated read at the play head
-- `granular` -- eight reads through the region, faded over `grsize`
-- `stretch` -- the same eight, each lasting `grsize` over `speed`
+- `repitch` -- one read at the play head, `speed` the pitch with it
+- `granular` -- a cloud of grains `grsize` long over the head
+- `stretch` -- grains locked to the period `root` declares
+- `spectral` -- analysed into bins and resynthesised
 
-None of the three separates pitch from rate -- `speed` moves the pitch
-in all of them, `stretch` included -- and the grain modes are not level
-matched: `granular` at `density` **1** measures **9dB** hotter.
+All but `repitch` separate pitch from rate: `speed` moves the play head
+and nothing else, `freq` plays it, and `speed` **0** is a freeze.
+
+`stretch` locks the grain to one period, so the seam falls where the
+waveform repeats -- it reads the sample out as a wavetable, and it is
+only as good as `root`.  `spectral` holds a sustained tone together
+where grains smear it, and smears a drum hit where grains keep it: the
+two are worth having for opposite material.  It is the dearest of the
+four and the only one with latency.
 
 ## input.window
 
 The fade a grain opens and closes with: `hann` a raised cosine, `tri`
-straight sided.  Read by the grain modes only.
+straight sided.  Read by the grain modes only -- `repitch` and
+`spectral` have no grains.
 
 ## input.speed
 
-The read rate, and the pitch with it: **1** is the sample as recorded,
-**2** an octave up and half as long, **-1** backwards from `end`.
+How fast the play head runs: **1** is the sample as recorded, **2**
+twice as fast, **-1** backwards from `end`.  In `repitch` it is the
+pitch with it; the grain modes hold the pitch and change only the rate.
 
-At **0** the head stops.  In `repitch` the output is then the one
-sample it is parked on -- a constant, not silence; `granular` leaves
-the grain envelope running, and `stretch` freezes both.
+At **0** the head stops.  `repitch` is then the one sample it is parked
+on -- a constant, not silence -- and the grain modes go on sounding
+where they stand, which is the freeze.
 
 ## input.position
 
@@ -87,24 +97,31 @@ buffer.
 The note the sample already plays at, so `freq` has something to be an
 interval from; **60** is C4.
 
-Read only where `freq` is wired, and set wrong it transposes every note
-by the same error -- a tuning problem that looks like a bad sample.
+Set wrong it transposes every note by the same error -- a tuning
+problem that looks like a bad sample.  `stretch` reads it whether or
+not `freq` is wired, and wrong there it also buzzes: the grain is one
+period of what this claims, so a wrong claim puts the seam somewhere
+the waveform does not repeat.
 
 ## input.grsize
 
-How long a grain lasts, in seconds.  The eight sit an eighth of this
-apart, ahead of the play head.
+How long a grain lasts, **1ms** to **1s**.  Long is a smear, short is
+a texture, and below about **20ms** the grain rate is itself a pitch --
+which is why the knob is geometric, so that bottom decade gets a third
+of the travel instead of a hundredth.
 
-A `stretch` grain lasts this divided by `speed`, a `granular` one lasts
-this whatever `speed` is: the whole difference between the two modes.
+Read by `granular` only.  `stretch` takes its grain length from the
+pitch being played instead, which is what separates the two modes, and
+`spectral` has no grains at all.
 
 ## input.density
 
-How many of the eight grains run: this times **8**, rounded down, never
-fewer than one.
+How many grains overlap, **1** to **8** -- never fewer than two in
+`stretch`, which needs a pair to cross fade.
 
-Level follows it as the square root of the grain count -- the
-normalization is there, it just does not reach unity.
+More is smoother and blurrier, fewer is grainier.  Level does not
+follow it: the overlap is normalized out, so the knob changes the
+texture and not the volume.
 
 ## input.start
 
@@ -124,21 +141,36 @@ silence rather than a region played backwards.  Backwards is `speed`'s.
 
 ## input.jitter
 
-Moves a grain's start by up to this much of the region either way,
-redrawn each time that grain restarts.
+Moves a grain's start by up to this much either way, redrawn each time
+that grain restarts.  It is a time, so what it sprays over does not
+change when `start` or `end` is dragged; past the region it wraps.
 
-It is a fraction of `start`..`end` and not of the grain, so at **1** a
-grain lands anywhere in the region.
+A little of it -- **2ms** -- is what keeps a `granular` stretch from
+cancelling: away from `speed` **1** the grains sit a fixed distance
+apart in the sample, and on a tonal one that distance is a phase.  It
+costs level, grains that do not line up summing to less than grains
+that do.
 
 ## input.pitchjit
 
-Added to a grain's read rate when it restarts, up to this much either
-way -- a rate, not an interval: at `speed` **1** the range is **0** to
-**2**.
+Detunes each grain when it restarts, up to this many semitones either
+way.
 
-In `granular` it jitters around `speed`, so under **1** it reaches past
-zero and those grains play backwards; in `stretch` it jitters around
-`freq`'s ratio instead and `speed` never drives it negative.
+It is an interval and not a rate, so it is symmetric about the pitch
+the grain would have played and never reverses one.
+
+## input.formant
+
+Moves the sample's tone colour without moving its pitch, in semitones:
+up makes it smaller and thinner, down bigger and darker.
+
+`spectral` moves it inside the transform and holds to the full range.
+The other three set pitch by how fast they read, so the colour is only
+separable by resynthesising: past about **7** either way the note
+starts losing its fundamental, and at **12** it is an octave up.
+
+Off it costs nothing.  Away from **0** it stays engaged until the note
+ends, since switching mid-note would splice the audio.
 
 ## input.spread
 
@@ -182,15 +214,11 @@ A sample too long to hold -- over **five minutes** -- is not on the
 audio thread to add to, and REC over one starts a take of its own and
 says so.
 
-## input.reset
-
-Clears what was recorded.  What was loaded comes back rather than
-leaving silence.
-
 ## output.audio
 
-The sample, at whatever `speed`, `mode` and `density` leave it at; the
-grain modes are not level matched with `repitch`.
+The sample, at whatever `speed` and `mode` leave it at.  All three
+modes are level matched: a sample peaking at **1** comes out peaking at
+**1**, whatever `density` is set to.
 
 ## state.waveform
 

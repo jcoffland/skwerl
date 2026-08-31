@@ -19,7 +19,6 @@ import FracDelay from '../algo/FracDelay.js'
 
 const MAX_PRE  = 0.5       // Seconds of pre-delay
 const MAX_SECS = 10        // Longest impulse taken from a file
-const FADE     = 12        // Blocks of crossfade on a change, 32ms at 48k
 const SLEW     = 1e-3      // Pre-delay one-pole, as FDNReverb
 const VIZ      = 1024      // Columns in the plot
 const LN1000   = 6.907755  // ln(1000): the exponent that reaches -60dB
@@ -41,8 +40,13 @@ export default class ConvolutionReverb {
     // One convolver per channel per voice: each carries its own history of the
     // input, which is what a tail IS.  The impulse spectra are the same in all
     // of them, so a wide instance pays for them more than once -- see the help.
-    this.voices = Array.from({length: ctx.voices.length}, () => ({
-      conv: Array.from({length: _CHS_}, () => new Convolver(_BLOCK_)),
+    //
+    // Each gets a seat of its own so their deep partitions fall on different
+    // blocks: left and right doing theirs together doubles the worst block for
+    // no reason, and a poly instance would multiply it by the voice count.
+    this.voices = Array.from({length: ctx.voices.length}, (_, vo) => ({
+      conv: Array.from({length: _CHS_},
+        (_, ch) => new Convolver(_BLOCK_, vo * _CHS_ + ch)),
       pre:  Array.from({length: _CHS_},
         () => new FracDelay(MAX_PRE * ctx.rate + 2)),
     }))
@@ -52,9 +56,9 @@ export default class ConvolutionReverb {
   static get config() {
     return {
       cat:    'delay',
-      width:  6,
-      height: 3,
-      resize: {minX: 4, minY: 2, maxX: 20, maxY: 12},
+      width:  3,
+      height: 2,
+      resize: {minX: 3, minY: 2, maxX: 20, maxY: 12},
 
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
@@ -68,9 +72,14 @@ export default class ConvolutionReverb {
         },
         width: {type: 'signal', min: 0, max: 1, default: 1},
 
-        // No port on any of these: each one rebuilds the impulse
-        start:   {type: 'scalar', port: false, min: 0, max: 1, default: 0},
-        end:     {type: 'scalar', port: false, min: 0, max: 1, default: 1},
+        // Where the impulse is taken from, as a fraction of the file.  These
+        // two have no knob: the region dragged across the plot in the panel IS
+        // them, which is the only place there is room to place an edge.
+        start:   {type: 'scalar', min: 0, max: 1, default: 0},
+        end:     {type: 'scalar', min: 0, max: 1, default: 1},
+
+        // No port on either of these: each one rebuilds the impulse, so a wire
+        // that moved one per sample could not be honoured
         stretch: {
           type:    'scalar',
           port:    false,
@@ -99,30 +108,33 @@ export default class ConvolutionReverb {
       state: {waveform: {channels: _CHS_}},
 
       // The impulse across the top, what plays it underneath: the three that
-      // can be modulated first, then the five that rebuild it
+      // can be modulated first, then the three that rebuild it.
+      //
+      // No `range` here.  It would make the plot take the press for itself, and
+      // a readout that swallows the click has nothing to give back -- the
+      // region belongs where there is room to place its edges, so the panel
+      // adds one and the face stays a display that opens it (see
+      // ui/panels/ConvolutionReverb.vue).
       ui: [
         {
           ui:     'waveform',
           state:  'waveform',
           media:  ['sample', 'recording'],
           browse: 'sample',
-          range:  ['start', 'end'],
-          l: 0, t: 0, r: 0, b: 1.05
+          l: 0, t: 0, r: 0, b: 0.8
         },
 
-        {ui: 'knob', input: 'mix',     l: 0.00, b: 0, w: 0.75, h: 0.85},
-        {ui: 'knob', input: 'pre',     l: 0.75, b: 0, w: 0.75, h: 0.85},
-        {ui: 'knob', input: 'width',   l: 1.50, b: 0, w: 0.75, h: 0.85},
+        {ui: 'knob', input: 'mix',     l: 0.0, b: 0, w: 0.6, h: 0.75},
+        {ui: 'knob', input: 'pre',     l: 0.6, b: 0, w: 0.6, h: 0.75},
+        {ui: 'knob', input: 'width',   l: 1.2, b: 0, w: 0.6, h: 0.75},
 
-        {ui: 'knob', input: 'start',   l: 2.25, b: 0, w: 0.75, h: 0.85},
-        {ui: 'knob', input: 'end',     l: 3.00, b: 0, w: 0.75, h: 0.85},
-        {ui: 'knob', input: 'stretch', l: 3.75, b: 0, w: 0.75, h: 0.85},
-        {ui: 'knob', input: 'decay',   l: 4.50, b: 0, w: 0.75, h: 0.85},
+        {ui: 'knob', input: 'stretch', l: 1.8, b: 0, w: 0.6, h: 0.75},
+        {ui: 'knob', input: 'decay',   l: 2.4, b: 0, w: 0.6, h: 0.75},
         {
           ui:    'button',
           input: 'reverse',
           icon:  'FlipHorizontal',
-          l: 5.30, b: 0.2, w: 0.6, h: 0.45
+          l: 3.95, b: 0.2, w: 0.6, h: 0.45
         },
       ],
     }
@@ -201,11 +213,12 @@ export default class ConvolutionReverb {
   }
 
 
-  // Rebuild when a setting has moved, and never while a crossfade from the last
-  // change is still running: a fade cannot be redirected part way without the
-  // step it exists to avoid.  So a knob swept across its range is heard as a
-  // run of fades, one per FADE blocks, rather than as a rebuild per block --
-  // which would cost more than the audio does and still sound worse.
+  // Rebuild when a setting has moved, and never while the last change is still
+  // working its way out through the stages: each holds one impulse and one
+  // replacement, and a third would have nowhere to go.  So a knob swept across
+  // its range is heard as a run of changeovers, one per longest partition,
+  // rather than as a rebuild per block -- which would cost more than the audio
+  // does and still sound worse.
   _reshape(inputs, ctx) {
     const set = this.set
 
@@ -227,12 +240,13 @@ export default class ConvolutionReverb {
     this.ir    = this._build(inputs, ctx)
     this.dirty = true
 
-    // A mono impulse is used for both channels.  Whether this fades or simply
-    // starts is the convolver's to decide -- there is nothing to fade from on
-    // the first one (see Convolver.setIR).
+    // A mono impulse is used for both channels.  How the changeover is made is
+    // the convolver's business: each of its stages ramps across a seam of its
+    // own, so the early reflections change at once and the late tail follows a
+    // few tens of milliseconds behind (see Convolver._runStage).
     for (const v of this.voices)
       for (let ch = 0; ch < _CHS_; ch++)
-        v.conv[ch].setIR(this.ir[ch] ?? this.ir[0], FADE)
+        v.conv[ch].setIR(this.ir[ch] ?? this.ir[0])
   }
 
 

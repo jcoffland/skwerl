@@ -1,0 +1,117 @@
+<script>
+import panelHost  from '../panelHost.js'
+import PanelView  from '../PanelView.vue'
+import PanelCtrls from '../PanelCtrls.vue'
+
+
+// A Convolution Reverb at panel size: the impulse across the whole panel with
+// the region that trims it, the controls in a bar under it as every other panel
+// has them, and a strip above for loading one.
+//
+// The trim is why this file exists.  `start` and `end` have no knobs -- marking
+// the region out IS setting them -- and a region needs room to place an edge,
+// so the face declares no range and this adds one through PanelView's override.
+// That leaves the face plot a plain display, whose click reaches the grid and
+// opens this, instead of being swallowed by a drag it has no room for (see
+// audio/ConvolutionReverb.js).
+export default {
+  name:       'ConvolutionReverbPanel',
+  components: {PanelView, PanelCtrls},
+  mixins:     [panelHost],
+  panelIcon:  'fa-file-audio-o',
+
+
+  computed: {
+    // What is loaded.  The element's bag is the component's own here -- this
+    // panel is a class's, so there is no leaf between them (see elValue).
+    loaded() {return this.comp?.data?.name || 'No impulse response'},
+
+    // Added here and not on the face; see above
+    trim() {return {range: ['start', 'end']}},
+  },
+
+
+  methods: {
+    // The plot's own gallery.  A loader here would be a second copy of
+    // browsing, auditioning and committing a sample, so the toolbar drives the
+    // view it is a toolbar FOR (see WaveformPlot.browse).
+    browse() {this.$refs.plot?.$refs?.view?.browse()},
+  },
+}
+</script>
+
+
+<template lang="pug">
+.cr-panel
+  .cr-tools
+    button.cr-open(title="Load an impulse response", @click="browse")
+      i.fa.fa-folder-open
+
+    .cr-name(:title="loaded") {{loaded}}
+
+  PanelView.cr-view(ref="plot", name="waveform", :ui="trim")
+
+  PanelCtrls.cr-bar
+</template>
+
+
+<style lang="stylus">
+.cr-panel
+  display flex
+  flex 1
+  flex-direction column
+  min-height 0
+  min-width 0
+  overflow-y auto
+
+  // A floor under the plot: the bar below wraps on a narrow panel, and `flex 1`
+  // against two rows of it took the wave to nothing (see PanelStack, same sum)
+  .cr-view
+    flex 1 0 160px
+    min-height 160px
+
+  // What loading is reached from, above the wave it loads into
+  .cr-tools
+    flex none
+    display flex
+    align-items center
+    gap 10px
+    padding 6px 10px
+    background #111
+    border-bottom 1px solid #333
+
+  .cr-open
+    flex none
+    background #2e2e2e
+    color #ccc
+    border 1px solid #444
+    border-radius 3px
+    padding 3px 10px
+    font-size 13px
+    cursor pointer
+
+    &:hover
+      background #3a3a3a
+
+  // Off to the right, and the first thing to give way: it takes the slack the
+  // button does not want, so a long name ellipsizes instead of pushing anything
+  .cr-name
+    flex 1 1 auto
+    min-width 0
+    text-align right
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
+    color #ccc
+    font-size 12px
+
+  // Under the wave, where every other panel puts them
+  .cr-bar
+    flex none
+    flex-wrap wrap
+    align-items center
+    gap 6px 12px
+    padding 6px 10px
+    background #141414
+    border-top 1px solid #333
+</style>

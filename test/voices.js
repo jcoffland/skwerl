@@ -410,10 +410,59 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       con('stk2', 'signal', 'vsum', 'audio')],
   }), warns)
 
-  check('a chained stack past the cap does not widen',
+  // A stack declares a width against the notes rather than multiplying what
+  // reaches it, so a second one asking for the same width is already satisfied.
+  // This used to widen to 8 x 8 and be refused by the cap, which is why the
+  // check below is that nothing is said: there is no cap here to reach.
+  check('a second stack does not widen what the first made',
     width(e, 'stk2') === width(e, 'flt'), `${width(e, 'stk2')}`)
-  check('...and says so', warns.some(w => /voices/.test(w)),
-    warns[0] ? `"${warns[0].slice(0, 40)}..."` : 'none')
+  check('...and says nothing, no cap being involved', !warns.length,
+    warns[0] ? `"${warns[0].slice(0, 40)}..."` : '')
+}
+
+
+// A free-running component wired INTO a stack is pulled forward into the domain
+// the stack makes -- that pull is the feature, it is how a second Random LFO
+// gets the right width without a stack of its own -- and its width then arrives
+// back at the stack as the stack's own input.  Widening THAT squared the patch:
+// one Voice Stack at 8 ran 64 voices, while the same patch at 16 ran 16 because
+// the second widening was refused for passing the cap, so the lower setting
+// cost four times the higher one.
+//
+// Every setting, because the old fault was invisible at exactly the ones that
+// happened to be refused.
+{
+  // The stack is fed by the free runner and nothing else, which is the shape
+  // that showed it: no note source, so the width IS the stack setting
+  const cycle = n => ({
+    components: {
+      rnd:  {type: 'RandomWalk', x: 0, y: 0},
+      stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: n}}},
+      ph:   {type: 'PhaseGen', x: 8, y: 0},
+      ws:   {type: 'Waveshaper', x: 12, y: 0, inputs: {mode: {value: 'saw'}}},
+      vsum: {type: 'VoiceSum', x: 20, y: 0, inputs: {mode: {value: 'all'}}},
+      out:  {type: 'AudioOut', x: 28, y: 0},
+    },
+    connections: [
+      con('rnd', 'signal', 'stk', 'signal'),
+      con('stk', 'signal', 'ph', 'freq'),
+      con('ph', 'phase', 'ws', 'phase'),
+      con('ws', 'signal', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const bad = []
+
+  for (const n of [2, 3, 4, 6, 8, 16]) {
+    const e   = await load(cycle(n))
+    const got = width(e, 'ph')
+
+    if (got != n) bad.push(`stack ${n} gave ${got}`)
+  }
+
+  check('a free runner into a stack does not stack it twice',
+    !bad.length, bad.length ? bad.join(', ') : 'exact at 2, 3, 4, 6, 8 and 16')
 }
 
 // Voice Spread is what makes the copies differ
@@ -546,15 +595,18 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const all4  = await ratio(4, 'all')
   const stk4  = await ratio(4, 'stack')
   const all16 = await ratio(16, 'all')
-  const both  = await ratio(2, 'all', chain)   // 2 x 2: the chain multiplies
+  const one2  = await ratio(2, 'all')
+  const both  = await ratio(2, 'all', chain)   // 2 then 2: no fan-out, still 2
 
   check('`all` folds a stack at equal power',
     Math.abs(all4 - 2) < 1e-6, all4.toFixed(4))
   check('...as does `stack`', Math.abs(stk4 - 2) < 1e-6, stk4.toFixed(4))
   check('...and the level holds as the stack grows',
     Math.abs(all16 - 4) < 1e-6, all16.toFixed(4))
-  check('...over every level a chain of stacks adds',
-    Math.abs(both - 2) < 1e-6, both.toFixed(4))
+  // Stacks do not fan out: two of them in series is the width they both ask
+  // for, not the product, so the level is a single stack of 2 and not of 4
+  check('...and a chain of stacks adds no level',
+    Math.abs(both - one2) < 1e-6, `${both.toFixed(4)} vs ${one2.toFixed(4)}`)
 }
 
 // The riskiest path: changing a structural value re-analyzes, which resizes and

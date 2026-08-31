@@ -77,6 +77,36 @@ function fixPitchShift(config) {
 }
 
 
+// The Sampler's grain knobs were fractions of nothing in particular and now
+// carry units: `density` is a count of grains 1..8 where it was 0..1 of the
+// eight, and `pitchjit` is semitones where it was a playback rate an octave
+// either way at 1.  Both old ranges sit inside the new ones, so recognizing the
+// old shape means recognizing a value that could only have been written by the
+// old scale -- which is why this is idempotent only where it needs to be: a
+// `density` of 1 means one grain now and meant all eight before, and there is
+// no way to tell those apart.  One grain is taken, since that is what the file
+// says and a patch that reads wrong is better than one that quietly reallocates
+// eight times the work.
+function fixSamplerGrains(config) {
+  if (config?.type != 'Sampler') return
+
+  const inputs = config.inputs
+  const at     = port => inputs?.[port]?.value
+
+  // A fraction: everything below 1 was the old scale, and only the old scale
+  // could write it.  `mod` travels with the value, being the same units.
+  if (0 < at('density') && at('density') < 1) {
+    inputs.density.value = Math.max(1, Math.round(inputs.density.value * 8))
+    if (inputs.density.mod) inputs.density.mod *= 8
+  }
+
+  if (0 < at('pitchjit') && at('pitchjit') <= 1) {
+    inputs.pitchjit.value *= 12
+    if (inputs.pitchjit.mod) inputs.pitchjit.mod *= 12
+  }
+}
+
+
 // What a retired component's instance keeps: where it sat, what it was called,
 // and every port value it held under the name the replacement uses.  The rest
 // -- its face, its ports, its size -- comes from the library entry, the way it
@@ -116,6 +146,7 @@ export function upgradeConfig(config) {
   upgradeGraph(config?.data?.graph)
   upgradeHistory(config?.data?.history)
   fixPitchShift(config)
+  fixSamplerGrains(config)
 
   const spec = RETIRED[config?.type]
   return spec ? retire(config, spec) : config

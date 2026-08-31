@@ -12,9 +12,6 @@
 
 # Sampler
 - Sample banks
-- PSOLA?
-- Grain spatial effects (3D reverb, etc.)
-- Root key setting and key tracking.
 
 # Curve
 - Shift should temporarily disable snap
@@ -31,6 +28,7 @@
 # Library
 - Delete key to delete item(s) but deselect grid items on lib selection.
 - Show file time on saved files in the lib.
+- Allow dragging file(s) to a different directory.
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
@@ -38,6 +36,8 @@
 
 # WaveEditor
 - Show the "Decoding" message floating over the center of the wave view.
+- Add undo/redo buttons
+- Fade curve handle shows wrong mouse icon.
 
 # Filter SVF
 - "type" drop down is not wide enough in panel view.  Should be about 120px.

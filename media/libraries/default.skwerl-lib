@@ -539,6 +539,12 @@
         },
         "smooth": {
           "type": "scalar"
+        },
+        "reset": {
+          "type": "signal"
+        },
+        "sync": {
+          "type": "scalar"
         }
       },
       "outputs": {
@@ -661,7 +667,7 @@
           },
           "l": 0,
           "t": 95,
-          "w": 40,
+          "w": 27,
           "h": 21,
           "icon": "Bipolar",
           "units": "px",
@@ -675,14 +681,42 @@
             "id": "ws",
             "port": "smooth"
           },
-          "l": 42,
+          "l": 29,
           "t": 95,
-          "w": 40,
+          "w": 27,
           "h": 21,
           "icon": "Smooth",
           "units": "px",
           "r": null,
           "b": null
+        },
+        {
+          "ui": "button",
+          "input": "sync",
+          "ref": {
+            "id": "sp",
+            "port": "sync"
+          },
+          "l": 58,
+          "t": 95,
+          "w": 27,
+          "h": 21,
+          "icon": "unlock",
+          "onIcon": "lock",
+          "units": "px"
+        },
+        {
+          "ui": "port",
+          "input": "reset",
+          "ref": {
+            "id": "sp",
+            "port": "reset"
+          },
+          "l": -10,
+          "t": 6,
+          "w": 8,
+          "h": 8,
+          "units": "px"
         }
       ],
       "data": {
@@ -747,6 +781,16 @@
                   "help": "L/R channel phase offset [-1, 1]",
                   "format": "percent",
                   "value": 0
+                },
+                "reset": {
+                  "type": "signal"
+                },
+                "sync": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "value": 1
                 }
               },
               "outputs": {

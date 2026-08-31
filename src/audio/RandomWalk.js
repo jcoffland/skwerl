@@ -4,20 +4,46 @@
 // rails.  Feed it into a SampleHold (clocked by the same gate) to snapshot/glide
 // it into a tempo-synced random LFO.
 //
-// `mag` is the STEP SIZE as a fraction of the whole range -- it sets the walk's
-// character, not its amplitude.  The output spans [-1, 1] at any setting; what
-// changes is how far one step may travel, so a small `mag` drifts and a large
-// one jumps.  At 100% the step is +/-2, a window of exactly one period of the
-// reflection above (a period-4 triangle fold), which lands the new value
-// uniformly anywhere in the range whatever the old one was -- so 100% is
-// literally "pick at random", with no memory of where it had got to.
+// `mag` is the STEP SIZE, in output units: at 100% one step may travel a full
+// unit either way.  It sets the walk's character, not its amplitude -- the
+// output spans [-1, 1] at any setting, because the reflection above leaves the
+// walk uniform over the range -- so a small `mag` drifts and a large one jumps.
+//
+// Each voice starts at a random point, not at 0.  Reaching that same uniform
+// spread from a standing start takes on the order of (2/step)^2 steps, so
+// voices that begin together stay together for thousands of them, and what you
+// see meanwhile is a wiggle whose width is `mag` -- a step knob behaving like a
+// depth knob, over exactly the window anyone actually watches.
 export default class RandomWalk {
   constructor(ctx) {
-    this.value    = new Float32Array(ctx.voices.length)  // Walk position
-    this.lastGate = new Float32Array(ctx.voices.length)
-    this.seeds    = new Uint32Array(ctx.voices.length)
-    for (let i = 0; i < this.seeds.length; i++)
-      this.seeds[i] = ctx.nextSeed()
+    this.value    = new Float32Array(0)  // Walk position
+    this.lastGate = new Float32Array(0)
+    this.seeds    = new Uint32Array(0)
+    this.setVoices(ctx)
+  }
+
+
+  // The domain's width changed.  Every voice that already has a walk keeps its
+  // position and its stream: a width change comes from an edit somewhere else
+  // in the patch -- the polyphony, a rewiring -- and the walk must not jump
+  // because of one.  Only the new slots start somewhere fresh.
+  setVoices(ctx) {
+    const n   = ctx.voices.length
+    const had = Math.min(this.seeds.length, n)
+    const fit = a => {
+      const b = new a.constructor(n)
+      b.set(a.subarray(0, had))
+      return b
+    }
+
+    this.value    = fit(this.value)
+    this.lastGate = fit(this.lastGate)
+    this.seeds    = fit(this.seeds)
+
+    for (let vo = had; vo < n; vo++) {
+      this.seeds[vo] = ctx.nextSeed()
+      this.value[vo] = this._rand(vo)
+    }
   }
 
 
@@ -62,7 +88,7 @@ export default class RandomWalk {
       const gate    = inputs.gate[vo]
       const out     = outputs.signal[vo]
       const bipolar = 0 < inputs.bipolar[vo]
-      const mag     = inputs.mag[vo] * 2   // A fraction of the range's width
+      const mag     = inputs.mag[vo]       // The step's half width, in units
 
       let v  = this.value[vo]
       let lt = this.lastGate[vo]

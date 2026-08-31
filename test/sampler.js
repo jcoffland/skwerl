@@ -13,10 +13,12 @@
 //  - the memory is the sample's own.  A one second sample used to cost 32MiB.
 //
 //   test/build.sh && node test/sampler.js
+import {readFileSync} from 'fs'
 import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
 import {driver} from './driver.js'
+import {dftMag, formantPeak, peak, rms, vowel} from './measure.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -25,6 +27,11 @@ const BLOCK = 128
 
 const {default: SampleWindow} = await import(join(WORK, 'algo/SampleWindow.js'))
 const {default: FastResample} = await import(join(WORK, 'algo/FastResample.js'))
+
+// The spectral mode builds an FFT, and a worklet hands the module over on the
+// way up (AudioProcessor).  The driver does not, so it is done here.
+const {default: FFT} = await import(join(WORK, 'algo/FFT.js'))
+FFT.attach(await WebAssembly.compile(readFileSync(join(WORK, 'algo/pffft.wasm'))))
 
 let failed = 0
 const check = (name, ok, detail = '') => {
@@ -81,6 +88,30 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     win.data.byteLength == 8 * N,
     `${mib(win.data.byteLength)} vs ${mib(8 * SIZE)}`)
   check('held window never misses', !win.misses)
+
+  // ...and the multi-channel read is the same reader.  `sampleAll` spells the
+  // Lagrange weights out instead of calling `lagrange4` -- inlining them IS
+  // what makes it worth having -- so the two can drift, and this is what stops
+  // them.  Every fractional position, both channels, and the page boundaries
+  // and clip ends where it falls back to a tap at a time.
+  const tap = new Float64Array(2)
+  let  apart = 0, awry = 0
+
+  for (let i = -2; i < N + 2; i++)
+    for (const f of [0, 0.25, 1 / 3, 0.5, 0.75, 0.999]) {
+      const pos = i + f
+
+      win.sampleAll(pos, tap)
+
+      for (let ch = 0; ch < 2; ch++) {
+        const d = Math.abs(win.sample(ch, pos) - tap[ch])
+
+        if (apart < d) {apart = d; awry = pos}
+      }
+    }
+
+  check('sampleAll reads what sample does, to the bit', !apart,
+    apart ? `worst ${apart.toExponential(2)} at ${awry}` : '')
 }
 
 
@@ -219,14 +250,14 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const N = 8000
   const m = tone(N)
 
-  // ONE grain -- `density` 0 still leaves the minimum -- so there is no cloud
-  // and no `1/sqrt(count)` normalization over it: what comes out IS that grain
-  // at exactly the gain `spread` gave it.  The grain reads the same places at
-  // either setting, nothing else here being random, so the two runs line up
-  // sample for sample.
+  // ONE grain -- `density` is a count now, and 1 is the fewest -- so there is
+  // no cloud and the window sum stays under the normalizer's floor: what is
+  // out IS that grain at exactly the gain `spread` gave it.  The grain reads
+  // the same places at either setting, nothing else here being random, so the
+  // two runs line up sample for sample.
   const one = async spread => {
     const d = await driver('Sampler', {mode: 'granular', play: 'trigger',
-      gate: 1, speed: 1, start: 0, end: 1, density: 0, grsize: 0.02, spread},
+      gate: 1, speed: 1, start: 0, end: 1, density: 1, grsize: 0.02, spread},
       {rate: RATE})
 
     d.comp.onEdit({data: {_samples: [m]}, state: {waveform: {_index: 1},
@@ -260,6 +291,450 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   check('spread 1 keeps the near channel', !drift, drift.toExponential(2))
   check('...and takes level off the far one', 0.01 < sep, sep.toFixed(4))
   check('...never adding any', over <= 0, over.toExponential(2))
+}
+
+
+// --- The grain modes --------------------------------------------------------
+// The cloud used to be eight taps sharing one window phase: a comb that passed
+// only multiples of 8/grsize and annihilated everything else -- a 200Hz sine
+// through it was digital silence -- under a 100% tremolo at 1/grsize, and 9dB
+// hot because the count it divided by is the wrong divisor for grains that add
+// coherently.  Flatness is the oracle for all three at once: a cloud that is
+// continuous, phase-spread and normalized by its window sum passes a sine at
+// unity, and no other arrangement of those three does.
+//
+// `ctx.frame` has to move.  test/driver.js leaves it at 0, which pins the play
+// head inside the first block and measures nothing.
+{
+  const N    = 2 * RATE
+  const sine = f => Float32Array.from({length: N},
+    (_, i) => Math.sin(2 * Math.PI * f * i / RATE))
+
+  const play = async (values, src, blocks = 400) => {
+    const d = await driver('Sampler',
+      {play: 'loop', gate: 1, root: 60, ...values}, {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [src, src]}})
+    if (values.freq) d.inputs.freq.connected = true
+
+    return d.run(blocks, () => 0, b => d.ctx.frame = b * BLOCK)
+  }
+
+  let worst = 0
+
+  for (const f of [40, 80, 120, 160, 200, 240, 320, 400]) {
+    const out = await play({mode: 'granular', grsize: 0.1, density: 8}, sine(f))
+    const db  = 20 * Math.log10(rms(out[0], 20000, 45000) / Math.SQRT1_2 + 1e-30)
+
+    worst = Math.max(worst, Math.abs(db))
+  }
+
+  check('the grain cloud passes a sine at unity, 40Hz to 400Hz',
+    worst < 0.2, `worst ${worst.toFixed(2)}dB`)
+
+  // ...and nothing is riding on it.  One cycle of the tone per window, or the
+  // window's own ragged edge reads as a tremolo that is not there.
+  {
+    const out = await play({mode: 'granular', grsize: 0.1, density: 8}, sine(240))
+    let lo = Infinity, hi = 0
+
+    for (let t = 20000; t < 44800; t += 200) {
+      const r = rms(out[0], t, t + 200)
+      lo = Math.min(lo, r)
+      hi = Math.max(hi, r)
+    }
+
+    check('...with no tremolo left on it', hi - lo < 0.01,
+      `${lo.toFixed(3)}..${hi.toFixed(3)}`)
+  }
+
+  // Level, which the window sum is what makes right.  `density` is the overlap,
+  // so it must not be a volume control either.
+  for (const mode of ['repitch', 'granular', 'stretch']) {
+    let worst = 0
+
+    for (const density of [2, 4, 8]) {
+      const out = await play({mode, grsize: 0.1, density}, sine(240))
+      worst = Math.max(worst, Math.abs(1 - peak(out[0])))
+    }
+
+    check(`${mode} peaks where the source does, at every density`,
+      worst < 0.02, worst.toFixed(4))
+  }
+}
+
+
+// --- `stretch` is a wavetable read out of the sample -------------------------
+// It is Bitwig's Cycles: the grain is one period of what `root` declares and
+// its anchor snaps to that period's grid, so the seam between one grain and the
+// next falls where the waveform repeats.  Then `speed` is pure time and `freq`
+// is pure pitch -- it used to be neither, both modes reading at ratio*|speed|.
+//
+// A SAW, because a sine has nothing to smear: the test is that the harmonics
+// come through in the same proportion, which a stretch that drifts off the
+// period grid cannot do.
+{
+  const C4  = 440 * Math.pow(2, (60 - 69) / 12)
+  const N   = 2 * RATE
+  const saw = f => Float32Array.from({length: N},
+    (_, i) => 2 * ((i * f / RATE) % 1) - 1)
+
+  const src = saw(C4)
+
+  const play = async values => {
+    const d = await driver('Sampler',
+      {mode: 'stretch', play: 'loop', gate: 1, root: 60, density: 4,
+        ...values}, {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [src, src]}})
+    if (values.freq) d.inputs.freq.connected = true
+
+    return d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
+  }
+
+  const at   = (buf, f) => dftMag(buf, 20000, 32768, f, RATE)
+  const want = [1, 2, 3, 4].map(k => at(src, k * C4))
+
+  let worst = 0, at2 = 0
+
+  for (const speed of [0.25, 0.5, 1, 2, -1]) {
+    const out = await play({speed})
+
+    for (let k = 0; k < 4; k++) {
+      const db = 20 * Math.log10(at(out[0], (k + 1) * C4) / want[k] + 1e-30)
+
+      if (worst < Math.abs(db)) {
+        worst = Math.abs(db)
+        at2   = speed
+      }
+    }
+  }
+
+  check('cycles holds the spectrum through a speed change',
+    worst < 0.5, `worst ${worst.toFixed(2)}dB at speed ${at2}`)
+
+  // ...and the other half of it: `freq` moves the pitch while `speed` holds
+  let off = 0
+
+  for (const semis of [-12, -5, 7, 12]) {
+    const f   = C4 * Math.pow(2, semis / 12)
+    const out = await play({speed: 0.5, freq: f})
+
+    let best = 0, top = -1
+
+    for (let hz = f * 0.7; hz < f * 1.4; hz += 0.5) {
+      const m = at(out[0], hz)
+      if (top < m) {top = m; best = hz}
+    }
+
+    off = Math.max(off, Math.abs(1200 * Math.log2(best / f)))
+  }
+
+  check('...and transposes exactly while it does', off < 15,
+    `${off.toFixed(1)} cents`)
+
+  // Freeze: the head stops and a grain mode goes on sounding.  `stretch` at
+  // speed 0 IS an oscillator -- one cycle of the sample, held.
+  for (const mode of ['granular', 'stretch']) {
+    const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+      speed: 0, start: 0.3, density: 4}, {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [src, src]}})
+
+    const out = d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
+
+    check(`${mode} at speed 0 is a freeze, not silence`,
+      0.1 < rms(out[0], 20000, 50000), rms(out[0], 20000, 50000).toFixed(4))
+  }
+
+  // `speed` still moves the play head -- it is the pitch it no longer moves.
+  //
+  // This is not the spectrum test above dressed differently: that one is a
+  // steady saw, and a steady saw scanned at any rate is the same steady saw,
+  // so it would pass with `speed` disconnected entirely.  Once the grains read
+  // at `ratio` alone there is nothing left in the OUTPUT of a periodic sample
+  // that says how fast the head is going, so the head is what gets measured.
+  //
+  // Exactly, not approximately: the gate rises at `now` 0 so the origin is 0,
+  // and `PlayHead` is closed form off it -- the head after n samples at rate r
+  // is `n * r` folded into the region, and nothing here is allowed to drift.
+  {
+    const BLOCKS = 188
+    const last   = BLOCKS * BLOCK - 1
+    const fold   = e => ((e % (2 * RATE)) + 2 * RATE) % (2 * RATE)
+
+    const headAt = async (mode, speed) => {
+      const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+        speed, start: 0, end: 1}, {rate: RATE})
+
+      d.comp.onEdit({data: {_samples: [src, src]}})
+      d.run(BLOCKS, () => 0, b => d.ctx.frame = b * BLOCK)
+
+      return d.comp.voices[0].pos
+    }
+
+    for (const mode of ['repitch', 'granular', 'stretch']) {
+      let worst = 0
+
+      for (const speed of [0.5, 1, 2])
+        worst = Math.max(worst,
+          Math.abs(await headAt(mode, speed) - fold(last * speed)))
+
+      check(`${mode}: the head advances at \`speed\``, worst < 1,
+        `worst ${worst.toFixed(2)} samples`)
+    }
+
+    // The two ends of it, which are the settings a stuck head would still pass
+    check('...standing still at speed 0', !(await headAt('granular', 0)))
+
+    const back = await headAt('granular', -1)
+
+    check('...and running back from `end` at a negative one',
+      Math.abs(back - fold(-last)) < 1, back.toFixed(0))
+  }
+
+  // A new note starts the cloud over.  A grain left running from the last note
+  // reads on from where THAT note was for as long as its window has left, so
+  // the first thing a new note played was the old one's tail -- at `grsize` 1s,
+  // all of it.  Measured on a sample that is 200Hz for its first second and
+  // 900Hz after: note one runs into the 900Hz half, then note two starts at the
+  // top, and 900Hz in what note two plays is the fault.
+  {
+    const two = Float32Array.from({length: 2 * RATE}, (_, i) =>
+      Math.sin(2 * Math.PI * (i < RATE ? 200 : 900) * i / RATE))
+
+    const bad = []
+
+    for (const grsize of [0.05, 1]) {
+      const d = await driver('Sampler', {mode: 'granular', play: 'one-shot',
+        root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
+
+      d.comp.onEdit({data: {_samples: [two, two]}})
+      d.inputs.gate.connected = true
+
+      // Held to block 500 -- past the 900Hz boundary at sample 48000 -- then
+      // released for 40 blocks, then a fresh note
+      const out = d.run(700, () => 0, b => {
+        d.ctx.frame = b * BLOCK
+        d.set('gate', (b < 500 || 540 <= b) ? 1 : 0)
+      })
+
+      const at    = 540 * BLOCK
+      const stale = dftMag(out[0], at, 4096, 900, RATE)
+      const fresh = dftMag(out[0], at, 4096, 200, RATE)
+
+      if (stale > 0.1 * fresh)
+        bad.push(`grsize ${grsize}: 900Hz ${stale.toFixed(3)} vs ` +
+          `200Hz ${fresh.toFixed(3)}`)
+    }
+
+    check('a new note does not finish the last note\'s grains',
+      !bad.length, bad.length ? bad.join('; ') : 'clean at 50ms and 1s')
+  }
+
+  // --- Spectral ------------------------------------------------------------
+  // The phase vocoder holds pitch and rate apart the same way the grain modes
+  // do, and the oracle is the same: a saw's harmonics have to come through in
+  // the same proportion whatever `speed` is, and `freq` has to move them
+  // without moving the rate.
+  //
+  // The 3rd partial is left out of the tolerance on purpose.  C4's third
+  // harmonic lands on bin 33.5 at this frame size -- exactly between two bins,
+  // where the vocoder's 4-neighbour peak test cannot lock to it -- so it is the
+  // one that wanders.  That is what a peak-locking vocoder does, not a defect
+  // here, and pretending otherwise would make this test a liar.
+  {
+    const C4  = 440 * Math.pow(2, (60 - 69) / 12)
+    const N   = 4 * RATE
+    const saw = Float32Array.from({length: N},
+      (_, i) => 2 * ((i * C4 / RATE) % 1) - 1)
+
+    const play = async values => {
+      const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
+        gate: 1, root: 60, ...values}, {rate: RATE})
+
+      d.comp.onEdit({data: {_samples: [saw, saw]}})
+      if (values.freq) d.inputs.freq.connected = true
+
+      return d.run(900, () => 0, b => d.ctx.frame = b * BLOCK)
+    }
+
+    const at   = (b, f) => dftMag(b, 40000, 32768, f, RATE)
+    const ks   = [1, 2, 4, 5, 6]
+    const want = ks.map(k => at(saw, k * C4))
+
+    let worst = 0, awry = 0
+
+    for (const speed of [0.25, 0.5, 1, 2]) {
+      const out = await play({speed})
+
+      for (let i = 0; i < ks.length; i++) {
+        const db = Math.abs(20 * Math.log10(at(out[0], ks[i] * C4) / want[i]))
+
+        if (worst < db) {worst = db; awry = speed}
+      }
+    }
+
+    check('spectral holds the spectrum through a speed change',
+      worst < 1.5, `worst ${worst.toFixed(2)}dB at speed ${awry}`)
+
+    let off = 0
+
+    for (const semis of [-12, -5, 7, 12]) {
+      const f   = C4 * Math.pow(2, semis / 12)
+      const out = await play({speed: 0.5, freq: f})
+
+      let best = 0, top = -1
+
+      for (let hz = f * 0.7; hz < f * 1.4; hz += 0.5) {
+        const m = at(out[0], hz)
+        if (top < m) {top = m; best = hz}
+      }
+
+      off = Math.max(off, Math.abs(1200 * Math.log2(best / f)))
+    }
+
+    check('...and transposes exactly while it does', off < 15,
+      `${off.toFixed(1)} cents`)
+
+    // A stopped head is the longest stretch there is, not a division by zero:
+    // the vocoder divides the phase error by the hop it expected, so `speed` 0
+    // used to put a NaN in `cumPhase` and leave it there
+    const still = await play({speed: 0})
+
+    // Formant: the envelope has to move and the pitch has to NOT.  A synthetic
+    // vowel -- a pulse train at a fixed F0 through a fixed resonance -- so the
+    // two have separate known truths (the oracle test/formant.js uses on
+    // PSOLA, and where the two ways of misreading it are written down).
+    {
+      const F0   = 220
+      const F1   = 900
+      const vow  = vowel(4 * RATE, F0, F1, 0.985, RATE)
+      const note = Math.round(69 + 12 * Math.log2(F0 / 440))
+
+      let moved = 0, drift = 0
+
+      for (const st of [-7, 0, 7, 12]) {
+        const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
+          gate: 1, root: note, formant: st}, {rate: RATE})
+
+        d.comp.onEdit({data: {_samples: [vow, vow]}})
+
+        const out = d.run(400, () => 0, b => d.ctx.frame = b * BLOCK)
+        const got = formantPeak(out[0], 20000, 16384, F0, RATE)
+        const aim = F1 * Math.pow(2, st / 12)
+
+        // Against where it should land, in semitones -- a ratio is what the
+        // knob promises, so an absolute Hz tolerance would be meaningless at
+        // one end of the range and useless at the other
+        moved = Math.max(moved, Math.abs(12 * Math.log2(got / aim)))
+
+        let best = 0, top = -1
+
+        for (let f = F0 * 0.7; f < F0 * 1.4; f += 0.5) {
+          const m = dftMag(out[0], 20000, 16384, f, RATE)
+          if (top < m) {top = m; best = f}
+        }
+
+        drift = Math.max(drift, Math.abs(12 * Math.log2(best / F0)))
+      }
+
+      check('spectral moves the formant where it is asked to',
+        moved < 1.5, `worst ${moved.toFixed(2)} semitones out`)
+      check('...and leaves the pitch exactly alone',
+        drift < 0.05, `worst ${drift.toFixed(3)} semitones`)
+
+      // The other three read at a rate, so their pitch IS that rate and the
+      // envelope cannot be moved out of it -- they resynthesise through PSOLA
+      // instead (see formantPass).  Checked on `granular`, where the grain
+      // train is not pitch synchronous and so has the least help.
+      //
+      // To +-7 and no further ON PURPOSE: that is the range PSOLA's own
+      // formant test claims, and past it the axis loses the fundamental --
+      // an octave up at exactly +12, reproduced with no Sampler in the way,
+      // so it is PSOLA's and not this component's.  Feeding it a grain cloud
+      // rather than a clean tone brings that on sooner, the marks having less
+      // periodicity to lock to: +9 already fails here.
+      // Against this component's OWN reading at 0 semitones, not against the
+      // resonance: `formantPeak` reads 845Hz for a 900Hz formant, so an
+      // absolute target would charge the warp for the meter's bias.  The same
+      // baselining test/formant.js does.
+      const vrun = async st => {
+        const d = await driver('Sampler', {mode: 'granular', play: 'loop',
+          gate: 1, root: note, grsize: 0.05, density: 4, formant: st},
+          {rate: RATE})
+
+        d.comp.onEdit({data: {_samples: [vow, vow]}})
+
+        return d.run(400, () => 0, b => d.ctx.frame = b * BLOCK)[0]
+      }
+
+      // Odd harmonics against even: an octave up is what losing the odd ones
+      // IS, and it is the failure PSOLA's formant axis has at the top of its
+      // range.  A level test cannot see it -- on a vowel the second harmonic
+      // outweighs the first to begin with.
+      const odds = b => {
+        const m = f => dftMag(b, 20000, 16384, f, RATE)
+
+        return (m(F0) + m(3 * F0) + m(5 * F0)) / (m(2 * F0) + m(4 * F0))
+      }
+
+      const flat = await vrun(0)
+      const base = formantPeak(flat, 20000, 16384, F0, RATE)
+      const wasO = odds(flat)
+
+      let far = 0, bend = 0
+
+      // To +-7 and no further ON PURPOSE: that is the range PSOLA's own formant
+      // test claims, and past it the axis loses the fundamental -- a clean
+      // octave up at exactly +12, reproduced with no Sampler in the way, so it
+      // is PSOLA's and not this component's.  Feeding it a grain cloud brings
+      // that on sooner, the marks having less periodicity to lock to.
+      for (const st of [-7, -4, 4, 7]) {
+        const out = await vrun(st)
+        const got = formantPeak(out, 20000, 16384, F0, RATE) / base
+
+        far = Math.max(far, Math.abs(12 * Math.log2(got) - st))
+        if (odds(out) < 0.3 * wasO) bend = st
+      }
+
+      check('the rate modes move it through PSOLA', far < 1.5,
+        `worst ${far.toFixed(2)} semitones out`)
+      check('...without losing the fundamental to an octave', !bend,
+        bend ? `odd harmonics collapsed at ${bend}st` : 'holds at -7..+7')
+    }
+
+    check('...and a stopped head is a freeze, not a NaN',
+      still[0].every(Number.isFinite) && 0.1 < rms(still[0], 40000, 90000),
+      rms(still[0], 40000, 90000).toFixed(4))
+  }
+
+  // `pitchjit` is an interval and not a rate, so it cannot reverse a grain --
+  // it used to, on 23.4% of grain-samples at speed 0.5
+  {
+    const d = await driver('Sampler', {mode: 'granular', play: 'loop', gate: 1,
+      speed: 0.5, pitchjit: 1, grsize: 0.02}, {rate: RATE})
+
+    d.comp.onEdit({data: {_samples: [src, src]}})
+
+    const orig = d.comp.processGrains.bind(d.comp)
+    let neg = 0, seen = 0
+
+    d.comp.processGrains = (voice, ...rest) => {
+      const r = orig(voice, ...rest)
+
+      for (const g of voice.grain) if (g.active) {
+        seen++
+        if (g.speed < 0) neg++
+      }
+
+      return r
+    }
+
+    d.run(400, () => 0, b => d.ctx.frame = b * BLOCK)
+
+    check('pitchjit never reverses a grain', !neg, `${neg} of ${seen}`)
+  }
 }
 
 
