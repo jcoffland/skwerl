@@ -30,6 +30,7 @@ import PortLED          from './PortLED.vue'
 import Curve            from './Curve.vue'
 import Harmonics        from './Harmonics.vue'
 import FilterView       from './FilterView.vue'
+import EQView           from './EQView.vue'
 import Wavetable3D      from './Wavetable3D.vue'
 import Comment          from './Comment.vue'
 import Missing          from './Missing.vue'
@@ -76,6 +77,7 @@ export default {
   curve:      Curve,
   harmonics:  Harmonics,
   filterview: FilterView,
+  eq:         EQView,
   wavetable:  Wavetable3D,
   comment:    Comment,
 }

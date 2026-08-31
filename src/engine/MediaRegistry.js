@@ -20,6 +20,10 @@ export const KINDS = {
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
     icon: 'fa-th', text: true},
+  // No shipped side: what would be in one is the EQ's built-in presets, and
+  // those are a module rather than files (see ui/eqPresets.js)
+  eq:        {label: 'EQ Settings', disk: false, exts: ['.skwerl-eq'],
+    icon: 'fa-sliders', text: true},
   project:   {label: 'Projects',   disk: true,  exts: ['.skwerl'],
     icon: 'fa-sitemap', text: true},
   library:   {label: 'Libraries',  disk: true,  exts: ['.skwerl-lib'],

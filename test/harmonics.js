@@ -296,8 +296,16 @@ console.log('\nScope, swept by phase')
     }
 
     if (!got) return null
+
+    // A column is a min/max pair; its middle is the sample itself wherever it
+    // holds one, which a phase sweep at these rates does (see SignalScope)
     const points = got[2] | 0
-    return {points, ring: got.subarray(4 + 1, 4 + 1 + points)}
+    const pairs  = got.subarray(4 + 1, 4 + 1 + 2 * points)
+    const ring   = new Float32Array(points)
+    for (let i = 0; i < points; i++)
+      ring[i] = (pairs[2 * i] + pairs[2 * i + 1]) * 0.5
+
+    return {points, ring}
   }
 
   const t = await trace(46.25)
@@ -315,7 +323,9 @@ console.log('\nScope, swept by phase')
       n++
     }
     check(n == t.points, 'every column was written', `${n}/${t.points}`)
-    check(worst < 0.05, 'the trace is one stable cycle of the sine',
+    // 0.05 while a column held whichever sample landed last: the middle of its
+    // min/max is the sample it actually spans, and lands an order nearer
+    check(worst < 0.01, 'the trace is one stable cycle of the sine',
       `max err ${worst.toFixed(3)}`)
 
     // ... and the same picture two and a half octaves up.  This is the property
@@ -328,7 +338,7 @@ console.log('\nScope, swept by phase')
       w2 = Math.max(w2, Math.abs(v -
         Math.sin(2 * Math.PI * (i + 0.5) / hi.points)))
     }
-    check(w2 < 0.12, 'and the same cycle at 262 Hz', `max err ${w2.toFixed(3)}`)
+    check(w2 < 0.02, 'and the same cycle at 262 Hz', `max err ${w2.toFixed(3)}`)
   }
 }
 

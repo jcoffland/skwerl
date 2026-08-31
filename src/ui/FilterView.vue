@@ -1,27 +1,14 @@
 <script>
-import {butterQ}    from '../algo/SVF.js'
-import {shelfExp, shelfSlope} from '../algo/rbj.js'
+import {bandParams, bandDb, FMIN, FMAX} from '../algo/svfMag.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
 
-const FMIN = 20
-const FMAX = 20000
 const DBTOP = 18
 const DBBOT = -42
-const RATE  = 48000                       // display rate for EQ biquad eval
-
-const TYPES = {
-  lp6: ['lp', 1], lp12: ['lp', 2], lp18: ['lp', 3], lp24: ['lp', 4],
-  hp6: ['hp', 1], hp12: ['hp', 2], hp18: ['hp', 3], hp24: ['hp', 4],
-  bp: ['bp', 2], notch: ['notch', 2], ls: ['ls', 2], hs: ['hs', 2],
-  bell: ['bell', 2],
-}
-
-const EQ = new Set(['ls', 'hs', 'bell'])   // the modes that run as a biquad
 
 
-// Live magnitude-response plot for FilterSVF.  lp/hp/bp/notch use the analog
-// prototype (matches the TPT filter); shelf/bell evaluate the exact RBJ biquad.
+// Live magnitude-response plot for FilterSVF.  The maths is in algo/svfMag.js,
+// shared with the EQ's curve so a filter drawn on either reads the same.
 //
 // One curve per sounding voice, colored the way the Scope colors its traces:
 // the newest note bright and filled, every other one a faint line behind it.
@@ -44,9 +31,6 @@ export default {
 
   computed: {
     typ()  {return this.comp.inputs.type?.value ?? 'lp12'},   // enum: set value
-    base() {return (TYPES[this.typ] ?? TYPES.lp12)[0]},
-    order(){return (TYPES[this.typ] ?? TYPES.lp12)[1]},
-    Qs()   {return butterQ(this.order)},
 
 
     curves() {return this.voiceDraws('freq', vo => this.params(vo))},
@@ -56,90 +40,8 @@ export default {
   methods: {
     // One voice's parameters, and the coefficients they make
     params(vo) {
-      const freq = this.liveAt('freq', vo, 1000)
-      const res  = Math.max(0.05, this.liveAt('res', vo, 1))
-      const gain = this.liveAt('gain', vo, 0)
-
-      return {freq, res, gain,
-        eq: EQ.has(this.base) ? this.eqCoeffs(freq, res, gain) : null}
-    },
-
-
-    // RBJ biquad coefficients for the shelf/bell modes (matches SVF.processEQ)
-    eqCoeffs(freq, res, gain) {
-      const w  = 2 * Math.PI * Math.min(freq, RATE * 0.49) / RATE
-      const cw = Math.cos(w)
-      const sw = Math.sin(w)
-      const A  = Math.pow(10, gain / 40)
-
-      if (this.base == 'bell') {
-        const al = sw / (2 * res)
-        return {b0: 1 + al * A, b1: -2 * cw, b2: 1 - al * A,
-          a0: 1 + al / A, a1: -2 * cw, a2: 1 - al / A}
-      }
-
-      const sq = Math.sqrt(A)
-      const k  = A + 1 / A
-      const al = (sw / 2) * shelfSlope(k, shelfExp(k), res)
-
-      if (this.base == 'ls') return {
-        b0: A * ((A + 1) - (A - 1) * cw + 2 * sq * al),
-        b1: 2 * A * ((A - 1) - (A + 1) * cw),
-        b2: A * ((A + 1) - (A - 1) * cw - 2 * sq * al),
-        a0: (A + 1) + (A - 1) * cw + 2 * sq * al,
-        a1: -2 * ((A - 1) + (A + 1) * cw),
-        a2: (A + 1) + (A - 1) * cw - 2 * sq * al}
-
-      return {
-        b0: A * ((A + 1) + (A - 1) * cw + 2 * sq * al),
-        b1: -2 * A * ((A - 1) + (A + 1) * cw),
-        b2: A * ((A + 1) + (A - 1) * cw - 2 * sq * al),
-        a0: (A + 1) - (A - 1) * cw + 2 * sq * al,
-        a1: 2 * ((A - 1) - (A + 1) * cw),
-        a2: (A + 1) - (A - 1) * cw - 2 * sq * al}
-    },
-
-
-    // Analog 2-pole section magnitude, r = f/fc
-    sect(base, r, Q) {
-      const rr = r * r
-      const d  = Math.sqrt((1 - rr) * (1 - rr) + (r / Q) * (r / Q))
-      if (base == 'lp') return 1 / d
-      if (base == 'hp') return rr / d
-      if (base == 'bp') return (r / Q) / d
-      return Math.abs(1 - rr) / d          // notch
-    },
-
-
-    onePole(base, r) {
-      const d = Math.sqrt(1 + r * r)
-      return base == 'hp' ? r / d : 1 / d
-    },
-
-
-    eqMag(f, c) {
-      const w  = 2 * Math.PI * f / RATE
-      const nr = c.b0 + c.b1 * Math.cos(w) + c.b2 * Math.cos(2 * w)
-      const ni = -(c.b1 * Math.sin(w) + c.b2 * Math.sin(2 * w))
-      const dr = c.a0 + c.a1 * Math.cos(w) + c.a2 * Math.cos(2 * w)
-      const di = -(c.a1 * Math.sin(w) + c.a2 * Math.sin(2 * w))
-      return Math.sqrt((nr * nr + ni * ni) / (dr * dr + di * di))
-    },
-
-
-    mag(f, p) {
-      const base = this.base
-      if (p.eq) return this.eqMag(f, p.eq)
-
-      const r = f / p.freq
-      if (base == 'bp' || base == 'notch') return this.sect(base, r, p.res)
-
-      let m = 1
-      const Qs = this.Qs
-      for (let i = 0; i < Qs.length; i++)
-        m *= this.sect(base, r, i == Qs.length - 1 ? Qs[i] * p.res : Qs[i])
-      if (this.order & 1) m *= this.onePole(base, r)
-      return m
+      return bandParams(this.typ, this.liveAt('freq', vo, 1000),
+        Math.max(0.05, this.liveAt('res', vo, 1)), this.liveAt('gain', vo, 0))
     },
 
 
@@ -151,13 +53,10 @@ export default {
     // One voice's response.  The sounding one is filled and marks its cutoff;
     // the rest are the plain trace the mixin draws.
     curve(ctx, p, w, h, live) {
-      const y = x => {
-        const m  = this.mag(this.xToFreq(x, w), p)
-        const db = 20 * Math.log10(Math.max(1e-6, m))
-        return Math.max(-2, Math.min(h + 2, this.dbToY(db, h)))
-      }
+      const y = x => Math.max(-2, Math.min(h + 2,
+        this.dbToY(bandDb(p, this.xToFreq(x, w)), h)))
 
-      if (live && (this.base != 'bell' || p.gain)) {
+      if (live && (p.base != 'bell' || p.gain)) {
         ctx.strokeStyle = 'rgba(255,170,0,0.4)'
         ctx.lineWidth   = 1
         const fx = this.freqToX(p.freq, w)

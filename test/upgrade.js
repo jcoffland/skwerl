@@ -271,6 +271,52 @@ console.log('\nthe four shifters that became one')
 }
 
 
+console.log('\nthe drive knobs that became a trim')
+{
+  // A linear 1..50 gain into a tanh that no longer exists, as dB.  The wires
+  // that named it have to follow, or a modulated drive is silently unpatched.
+  const project = {
+    version: '1.0',
+    components: {
+      flt: {type: 'FilterSVF', x: 0, y: 0, inputs: {
+        freq:  {value: 800},
+        gain:  {value: 6},                       // the shelf gain, untouched
+        drive: {value: 20, mod: 0.5, midi: {cc: 7}},
+      }},
+      eq:  {type: 'EQ', x: 4, y: 0, inputs: {drive: {value: 1}}},
+      lfo: {type: 'Noise', x: 8, y: 0},
+    },
+    connections: [
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'flt', dstPort: 'drive'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'flt', dstPort: 'freq'},
+    ],
+  }
+
+  upgradeProject(project, 4)
+  const flt = project.components.flt.inputs
+  const eq  = project.components.eq.inputs
+
+  check('`drive` is gone', flt.drive === undefined)
+  check('...and its gain is `trim`, in dB', flt.trim?.value == 26.02,
+    `${flt.trim?.value}`)
+  check('...the shelf `gain` is left alone', flt.gain?.value == 6)
+  check('...the MIDI mapping rides along', flt.trim?.midi?.cc == 7)
+  check('...and the depth is scaled to the new travel',
+    Math.abs(flt.trim?.mod - 0.5 * 34 / 58) < 1e-9, `${flt.trim?.mod}`)
+
+  same('the wire follows the rename',
+    project.connections.map(c => c.dstPort), ['trim', 'freq'])
+
+  check('the old default converts to the new one', eq.trim?.value === 0,
+    `${eq.trim?.value}`)
+
+  // Twice over the same file changes nothing, and a current file is untouched
+  const once = JSON.stringify(project)
+  upgradeProject(project, 4)
+  check('idempotent', JSON.stringify(project) == once)
+}
+
+
 console.log('\na project that is already current')
 {
   const project = {

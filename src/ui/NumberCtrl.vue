@@ -21,6 +21,9 @@ export default {
       return {
         textAlign: this.ui.align ?? 'right',
         fontSize:  this.ui.fontSize ?? '11pt',
+        // A readout that belongs to something the component colors elsewhere:
+        // an EQ band, whose dot and curve wear the same hue
+        color:     this.ui.color,
       }
     }
   }

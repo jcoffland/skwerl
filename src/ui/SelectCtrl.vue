@@ -29,7 +29,11 @@ export default {
     // A face element may offer a subset of the port's choices (see elSpec).  It
     // still sends a real choice, so the port is none the wiser.
     choices()       {return elSpec(this.config, this.ui).choices ?? []},
-    defaultChoice() {return this.choices[0]}
+    defaultChoice() {return this.choices[0]},
+
+
+    // An element may own the color of its control (see Select.vue)
+    style() {return this.ui.color ? {'--sel-color': this.ui.color} : {}},
   },
 
 
@@ -54,7 +58,7 @@ export default {
 
 <template lang="pug">
 Select(:modelValue="value", :choices="choices", :labels="ui.labels",
-  @change="onChange")
+  :style="style", @change="onChange")
 </template>
 
 <style lang="stylus" scoped>

@@ -89,7 +89,9 @@ $text   = #e0e0e0
     border 1px solid #3d3d3d
     border-radius 3px
     padding 0 4px
-    color $text
+    // Whoever puts a select somewhere may own its color -- an EQ band's, which
+    // its dot and its curve wear too.  Unset everywhere else, which is $text.
+    color var(--sel-color, $text)
     cursor pointer
     font-size 9pt
     transition border-color 0.2s

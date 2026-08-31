@@ -5,6 +5,7 @@ import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
 import MIDIFile  from '../algo/MIDIFile.js'
+import {eqCurve} from './eqCurve.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -15,6 +16,7 @@ import MIDIFile  from '../algo/MIDIFile.js'
 // tools/MediaServer.js) and this only asks for them.
 
 const COLS = 512   // peak-envelope resolution
+const ECOL = 160   // ...and points across an EQ curve
 const ROWS = 64    // wavetable preview frames
 const TCOL = 128   // ...and samples per frame
 
@@ -154,6 +156,18 @@ async function seqPreview(uri) {
 }
 
 
+// An EQ setting is its curve, sampled here rather than in the view so a preview
+// is drawn without doing any of the filter maths -- and cached having done it
+// once.  The sampling itself is the format's (see eqFile.eqCurve).
+async function eqPreview(uri) {
+  const d = await registry.json(uri)
+
+  return {type: 'eq', ...eqCurve(d, ECOL),
+    trim: +d.trim || 0, mix: d.mix == undefined ? 1 : +d.mix,
+    shift: +d.shift || 0}
+}
+
+
 async function libraryPreview(uri) {
   const lib   = await registry.json(uri)
   const comps = Object.values(lib.components || {})
@@ -177,6 +191,7 @@ async function make(uri, kind) {
     return {type: 'curve', points: points ?? [], bars}
   }
   case 'seq':       return seqPreview(uri)
+  case 'eq':        return eqPreview(uri)
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)
   case 'library':   return libraryPreview(uri)

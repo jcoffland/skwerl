@@ -96,6 +96,18 @@ export class LUT {
 }
 
 
+// The same idea in f64, for a table the caller reads itself.  `LUT` holds f32
+// and rounds on the way in, which is not enough for a function steep over its
+// range -- tan at the top of the audio band, where an f32 entry costs more than
+// the interpolation does (see algo/SVF.js).  One entry past the end, so the top
+// of the range interpolates in bounds.
+export function f64Table(fn, top, n) {
+  const t = new Float64Array(n + 2)
+  for (let i = 0; i < t.length; i++) t[i] = fn(i * top / n)
+  return t
+}
+
+
 const dbLUT = new LUT(x => x <= -60 ? 0 : Math.pow(10, x / 20), -60, 60)
 export const dbToLevel = db => dbLUT.get(db)
 

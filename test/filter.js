@@ -136,5 +136,41 @@ for (const cls of ['FilterSVF', 'Filter']) {
 }
 
 
+console.log('\nFilterSVF: trim is a plain output gain, and nothing saturates')
+{
+  const {driver}       = await import('./driver.js')
+  const {peak, dftMag} = await import('./measure.js')
+  const LEN = 16384
+  const F   = Math.round(300 * LEN / RATE) * RATE / LEN
+  const tone = amp => (ch, s, b) =>
+    amp * Math.sin(2 * Math.PI * F * (b * BLOCK + s) / RATE)
+
+  // An lp24 well above the tone is unity in its passband, so what is left in
+  // the output is the trim and nothing else
+  for (const db of [-24, -6, 0, 6, 12, 34]) {
+    const d   = await driver('FilterSVF', {type: 'lp24', freq: 18000, trim: db})
+    const out = d.run(64, tone(0.5))
+    const got = 20 * Math.log10(peak(out[0].subarray(4096)) / 0.5)
+
+    check(`trim ${String(db).padStart(3)}dB`, Math.abs(got - db) < 0.15,
+      `${got.toFixed(3)}dB`)
+  }
+
+  // The tanh is gone: a loud input with a big trim comes out loud and clean.
+  // Measured on an exact DFT bin -- 300Hz is 102.4 cycles of this frame, and a
+  // rectangular window leaks that to the third harmonic at -57dB, which reads
+  // as distortion that is not there.
+  const d   = await driver('FilterSVF', {type: 'lp24', freq: 18000, trim: 12})
+  const out = d.run(200, tone(0.9))
+  const top = peak(out[0].subarray(8192))
+  const h3  = 20 * Math.log10(dftMag(out[0], 8192, LEN, 3 * F, RATE) /
+    dftMag(out[0], 8192, LEN, F, RATE))
+
+  check('a loud input is passed, not clipped', 3.5 < top,
+    `peak ${top.toFixed(3)}`)
+  check('...and stays clean', h3 < -100, `h3 ${h3.toFixed(0)}dB`)
+}
+
+
 console.log(failed ? `\n${failed} FAILED` : '\nall ok')
 process.exit(failed ? 1 : 0)

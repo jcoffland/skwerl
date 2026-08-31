@@ -8,6 +8,9 @@
 /*.skwerl*
 /tools
 /*.wav
+/*.mp3
+/*.mp4
+/*.ogg
 
 # Generated engine test trees (test/build.sh)
 test/.work

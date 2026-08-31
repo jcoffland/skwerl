@@ -2,11 +2,13 @@ Cutoff, resonance and slope, low-pass through bell: a state-variable filter
 that stays out of the way.
 
 The transparent one of the pair; Filter is the colored sibling.  Nothing here
-saturates until `drive` leaves **1**, and the cutoff is smoothed rather than
-slew limited, so a fast envelope arrives with its shape.
+saturates at all -- this filter is linear throughout, and Filter's `drive` is a
+pre-gain into its cascade, which is why that one is never transparent.  Put a
+Shaper after this for saturation.  The cutoff is smoothed rather than slew
+limited, so a fast envelope arrives with its shape.
 
-Set `type` first: it fixes how many sections run, and whether `res`, `drive`
-and `gain` do anything.
+Set `type` first: it fixes how many sections run, and whether `res` and `gain`
+do anything.
 
 ## input.audio
 
@@ -36,23 +38,22 @@ bump; above that a peak grows either side of `freq`, and the top of the travel
 is the steepest the `gain` allows -- **2dB** of overshoot at **3dB** of gain,
 **19dB** at **24dB**, cut or boost alike.
 
-## input.drive
-
-**1** to **50**, or **0dB** to **+34dB**, into a tanh.  Read by the low- and
-high-passes and `bp` only; on `notch`, the shelves and the bell it is inert.
-
-At **1**, the default, the saturator is skipped -- most of why this one is
-transparent.  The tanh is after the filter, so a driven low-pass still puts
-harmonics above its own cutoff.
-
-Above **1** it crossfades in, fully wet by **2**.  Its gain is uncompensated --
-as much a level control as a distortion -- and it darkens the top end.
-
 ## input.gain
 
 Read by `ls`, `hs` and `bell` only; on every other type it is inert.  On a
 shelf it is the plateau; on a bell the height of the peak at `freq`, negative
 for a dip.
+
+This is a filter parameter and not a level -- it is `trim` that sets the output.
+
+## input.trim
+
+The output level, **-24dB** to **+34dB**, after the filter and read by every
+type.  Exactly transparent at **0dB**, where it is skipped rather than computed.
+
+This was `drive` in earlier versions, where the same gain fed a waveshaper
+after the filter.  A project holding one opens with the gain it had, in dB, and
+no saturation; put a Shaper after the filter to get that back.
 
 ## input.type
 
@@ -71,17 +72,17 @@ puts the same Q on every section instead, so its corner moves with the slope.
 
 ## output.audio
 
-The filtered audio.  A Butterworth passband is unity at `drive` **1**; above it
-the saturator's gain is in here too.
+The filtered audio.  A Butterworth passband is unity, times `trim`.
 
 ## state.response
 
 The magnitude response of the settings the DSP is running: **20Hz** to
-**20kHz** across, **-42dB** to **+18dB** up.  Drawn from the analog prototype,
-so it is exact at and below the corner and optimistic in the top octave.
+**20kHz** across, **-42dB** to **+18dB** up.  Drawn on the prewarped frequency
+axis the filter itself is built on, so it is the response that is running and
+not an analog approximation of it.
 
 One curve per distinct set of voice parameters -- an unmodulated poly patch is
 one curve, not sixteen -- newest on top, with an amber line at its `freq`
 unless it is a `bell` at `gain` **0**.
 
-`drive` is not in it: the saturator is after the filter.
+`trim` is not in it: it is a level, and this is a response.

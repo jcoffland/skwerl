@@ -1,19 +1,56 @@
 import {shelfExp, shelfSlope} from './rbj.js'
+import {f64Table} from './util.js'
 
 const DENORM = 1e-15   // bipolar dither keeping IIR states out of denormals
-const SMOOTH = 3e-4    // param-smoothing time constant (s); short = FM-ready
+
+// Param-smoothing time constant (s); short = FM-ready.  Exported because
+// anything applying a stage of its own around this filter -- an output `trim`
+// -- has to smooth to the same place, or one knob steps where its neighbour
+// glides (see algo/gainStage.js).
+export const SMOOTH = 3e-4
 
 // Modes as numbers: the cascade picks its output per sample, and a string
 // compare there costs more than the arithmetic around it
 const LP = 0, HP = 1, BP = 2, NOTCH = 3, BELL = 4, LS = 5, HS = 6
 const MODE = {lp: LP, hp: HP, bp: BP, notch: NOTCH, bell: BELL, ls: LS, hs: HS}
 
+// What a type name is: the shape, and how many poles of it.  Here because it is
+// the filter's own vocabulary -- the DSP that runs one, and the view that draws
+// its response, have to agree on it or the drawn curve is not the filter.
+const TYPES = {
+  lp6: ['lp', 1], lp12: ['lp', 2], lp18: ['lp', 3], lp24: ['lp', 4],
+  hp6: ['hp', 1], hp12: ['hp', 2], hp18: ['hp', 3], hp24: ['hp', 4],
+  bp: ['bp', 2], notch: ['notch', 2], ls: ['ls', 2], hs: ['hs', 2],
+  bell: ['bell', 2],
+}
+
+export const SVF_TYPES = Object.keys(TYPES)
+
+
+// Strict, for the DSP: a type nothing answers to is a bug, and running the
+// wrong filter silently is worse than stopping
+export function svfType(type) {
+  const t = TYPES[type]
+  if (!t) throw TypeError(`Invalid filter type ${type}`)
+  return t
+}
+
+
+// ...and tolerant, for a view: a project saved by a newer build may name a type
+// this one has never heard of, and a curve that throws takes the whole face down
+// with it
+export const svfShape = type => TYPES[type] ?? TYPES.lp12
+
+
+// The modes that run as an RBJ biquad rather than as the TPT cascade: the ones
+// with a gain, and so the only ones a band's `gain` reaches at all
+export const isEQType = base => base == 'ls' || base == 'hs' || base == 'bell'
+
 // Block scratch, shared by every instance: the audio thread runs one process()
 // at a time and none of this outlives the call.  f64 throughout, because these
 // hold values the sample loop used to carry in a register.
 const G  = new Float64Array(_BLOCK_)       // tan(pi f / rate) per sample
 const RS = new Float64Array(_BLOCK_)       // smoothed res
-const DR = new Float64Array(_BLOCK_)       // smoothed drive
 const CF = new Float64Array(_BLOCK_ * 4)   // k, a1, a2, a3 per sample
 const EC = new Float64Array(_BLOCK_ * 6)   // b0, b1, b2, a0, a1, a2 per sample
 const SC = []                              // one stage's output to the next
@@ -28,24 +65,13 @@ const atRest = (v, target, sm, lo = -Infinity) =>
   Math.max(lo, v + (target - v) * sm) == v
 
 
-// tan and tanh from tables rather than Math: both run per sample, both are
-// smooth, and linear interpolation over enough entries lands well under what
-// the f32 output keeps.  Built here rather than with util's `LUT`, which holds
-// f32 -- tan is steep enough at the top of the range to want the f64.  One
-// entry past the end so the top of the range interpolates in bounds.
-function table(fn, top, n) {
-  const t = new Float64Array(n + 2)
-  for (let i = 0; i < t.length; i++) t[i] = fn(i * top / n)
-  return t
-}
-
+// tan from a table rather than from Math: it runs per sample, it is smooth, and
+// linear interpolation over enough entries lands well under what the f32 output
+// keeps.  f64 rather than util's `LUT`, which holds f32 -- tan is steep enough
+// at the top of the range to want the wider entry.
 const TAN_N  = 8192
 const TAN_K  = TAN_N / 0.49            // f / rate -> table position
-const TAN    = table(Math.tan, Math.PI * 0.49, TAN_N)
-const TANH_TOP = 9                     // where tanh is 1 to within 3.0e-8
-const TANH_N   = 8192
-const TANH_K   = TANH_N / TANH_TOP
-const TANH     = table(Math.tanh, TANH_TOP, TANH_N)
+const TAN    = f64Table(Math.tan, Math.PI * 0.49, TAN_N)
 
 
 // The TPT frequency warp.  Also used on the block-constant path, which is the
@@ -56,16 +82,6 @@ const warp = (f, rate) => {
   const p = Math.min(f, rate * 0.49) * TAN_K / rate
   const i = p | 0
   return TAN[i] + (TAN[i + 1] - TAN[i]) * (p - i)
-}
-
-
-// tanh is odd, and flat enough past the top of the table to stop there
-const tanh = x => {
-  const a = x < 0 ? -x : x
-  const p = TANH_TOP < a ? TANH_N : a * TANH_K
-  const i = p | 0
-  const y = TANH[i] + (TANH[i + 1] - TANH[i]) * (p - i)
-  return x < 0 ? -y : y
 }
 
 
@@ -85,9 +101,10 @@ export function butterQ(order) {
 // against the canonical SVF).  Resonant modes (lp/hp/bp/notch) run through
 // cascaded 2-pole TPT sections at 1x; higher-order lp/hp use Butterworth
 // per-section Q (res scales the last section, so res=1 is maximally flat).  A
-// post-filter tanh drive (locally 2x-oversampled) crossfades in above drive=1,
-// so the filter is transparent at default and has no switching discontinuity.
-// Shelf/bell are linear RBJ biquads (no drive).
+// Shelf/bell are linear RBJ biquads.  Linear throughout: a component wanting a
+// nonlinearity puts one after this (see audio/Shaper.js), and one wanting it
+// INSIDE the resonance -- which is what a driven analog filter has -- wants
+// Filter, whose drive is a pre-gain into the cascade.
 //
 // A block runs as one pass per stage rather than one pass per sample, so the
 // filter states stay in registers and the coefficients are built once for both
@@ -100,8 +117,6 @@ export default class SVF {
     this.ic2   = new Float32Array(_CHS_ * 2)
     this.op    = new Float32Array(_CHS_)        // one-pole state (odd orders)
     this.bq    = new Float32Array(_CHS_ * 4)    // EQ biquad DF-I state
-    this.zPrev = new Float32Array(_CHS_)        // drive-OS upsampler state
-    this.sPrev = new Float32Array(_CHS_)        // drive-OS decimator state
     this._order = -1
     this.first  = true
   }
@@ -112,9 +127,35 @@ export default class SVF {
     this.ic2.fill(0)
     this.op.fill(0)
     this.bq.fill(0)
-    this.zPrev.fill(0)
-    this.sPrev.fill(0)
     this.first = true
+  }
+
+
+  // Coming back after being skipped, which is what an EQ does with a band
+  // sitting at 0dB (see audio/EQ.js).  The cutoff and the resonance take their
+  // targets -- at unity gain neither is audible -- but the GAIN starts at 0dB
+  // and ramps in from there, which is the whole point: `first` would jump the
+  // smoother to the target instead, and the band would step into place.
+  //
+  // `tail` holds the last two samples of what fed the band, per channel from
+  // `at`, and the biquad is seeded as though it had been running on them.  At
+  // 0dB the b coefficients equal the a coefficients, so a running biquad's
+  // output IS its input and its history is the input's -- which makes the two
+  // stores here worth the 128 iterations of actually running it, and makes the
+  // resume exact rather than a cold start.  Cold cost 1.5% of the gain change
+  // in transient, all of it in the first millisecond.
+  resume(freq, res, tail, at) {
+    this.first = false
+    this.freq  = freq
+    this.res   = res
+    this.gain  = 0
+
+    for (let ch = 0; ch < _CHS_; ch++) {
+      const b = ch * 4
+      const o = at + ch * 2
+      this.bq[b]     = this.bq[b + 2] = tail[o]
+      this.bq[b + 1] = this.bq[b + 3] = tail[o + 1]
+    }
   }
 
 
@@ -126,23 +167,21 @@ export default class SVF {
   }
 
 
-  // `constIn` says which of the caller's freq/res/drive/gain hold one value
-  // for the whole block, per port -- which, with the smoother at its fixed
-  // point, is what lets a coefficient term be built once.  See atRest.
-  process(input, output, base, order, fA, rA, dA, gA, rate, constIn) {
+  // `constIn` says which of the caller's freq/res/gain hold one value for the
+  // whole block, per port -- which, with the smoother at its fixed point, is
+  // what lets a coefficient term be built once.  See atRest.
+  process(input, output, base, order, fA, rA, gA, rate, constIn) {
     if (this.first) {
       this.first = false
       this.freq  = fA[0]
       this.res   = rA[0]
-      this.drive = dA[0]
       this.gain  = gA[0]
     }
 
-    if (base == 'ls' || base == 'hs' || base == 'bell')
+    if (isEQType(base))
       return this.processEQ(input, output, base, fA, rA, gA, rate, constIn)
 
     const resAsQ = base == 'bp' || base == 'notch'
-    const canDrv = base == 'lp' || base == 'hp' || base == 'bp'
     const mode   = MODE[base]
     let nSec, onePole
 
@@ -152,11 +191,9 @@ export default class SVF {
     const sm    = 1 - Math.exp(-1 / (rate * SMOOTH))
     const restF = constIn.freq  && atRest(this.freq, fA[0], sm)
     const restR = constIn.res   && atRest(this.res, rA[0], sm, 0.05)
-    const restD = constIn.drive && atRest(this.drive, dA[0], sm)
-    let drv
 
-    // A loop each, because the three settle separately: a swept cutoff over an
-    // untouched drive knob still decides the drive once.  A settled parameter
+    // A loop each, because the two settle separately: a swept cutoff over an
+    // untouched resonance knob still decides the Q once.  A settled parameter
     // fills index 0 alone and its readers take a stride of zero.  The smoothed
     // value is a local across the loop -- it is read and written every sample,
     // and a property store there is not free.
@@ -184,28 +221,10 @@ export default class SVF {
       this.res = r
     }
 
-    if (restD) {
-      DR[0] = this.drive
-      drv   = canDrv && 1 < this.drive
-
-    } else {
-      let d = this.drive
-      let hot = false
-
-      for (let i = 0; i < _BLOCK_; i++) {
-        d += (dA[i] - d) * sm
-        DR[i] = d
-        if (1 < d) hot = true
-      }
-
-      this.drive = d
-      drv = canDrv && hot
-    }
-
     // Which pass writes the output: everything before the last one hands off
     // through SC, so no intermediate is rounded to f32
     const once   = restF && restR   // one coefficient set for the whole block
-    const nStage = nSec + (onePole ? 1 : 0) + (drv ? 1 : 0)
+    const nStage = nSec + (onePole ? 1 : 0)
     let stage = 0
 
     for (let sec = 0; sec < nSec; sec++) {
@@ -218,10 +237,6 @@ export default class SVF {
       const first = !stage
       this.pole(input, output, mode, restF, first, ++stage == nStage)
     }
-
-    if (drv) this.saturate(output, restD)
-    else for (let ch = 0; ch < _CHS_; ch++)
-      this.zPrev[ch] = this.sPrev[ch] = output[ch][_BLOCK_ - 1]
   }
 
 
@@ -306,46 +321,7 @@ export default class SVF {
   }
 
 
-  // Post-filter saturation, 2x-oversampled, crossfaded by drive (>1).  Below
-  // drive=1 the crossfade discards it entirely, so the whole pass is skipped
-  // and the states are left carrying `dry`: `wgt` lifts off zero gradually
-  // (drive is smoothed), and at that point drive is ~1 where tanh(x*drive) ~ x,
-  // so the handover is continuous.  Every mode that can drive has a stage
-  // before it, so this one always reads SC.
-  saturate(output, restD) {
-    for (let ch = 0; ch < _CHS_; ch++) {
-      const src = SC[ch]
-      const dst = output[ch]
-      let z  = this.zPrev[ch]
-      let sp = this.sPrev[ch]
-
-      for (let i = 0; i < _BLOCK_; i++) {
-        const dry   = src[i]
-        const drive = restD ? DR[0] : DR[i]
-        const wgt   = Math.min(1, Math.max(0, drive - 1))
-
-        if (!wgt) {
-          z = sp = Math.fround(dry)
-          dst[i] = dry
-          continue
-        }
-
-        const mid = (dry + z) * 0.5
-        z = Math.fround(dry)
-        const a   = tanh(mid * drive)
-        const b   = tanh(dry * drive)
-        const wet = (a + sp) * 0.5
-        sp = Math.fround(b)
-        dst[i] = dry + (wet - dry) * wgt
-      }
-
-      this.zPrev[ch] = z
-      this.sPrev[ch] = sp
-    }
-  }
-
-
-  // Linear RBJ shelf/bell (no drive, no oversampling).  cos/sin follow freq
+  // Linear RBJ shelf/bell.  cos/sin follow freq
   // alone and pow/sqrt follow gain alone, so each is lifted out of the loop as
   // soon as its own parameter settles: a swept cutoff over an untouched gain
   // knob pays for the trig and nothing else.

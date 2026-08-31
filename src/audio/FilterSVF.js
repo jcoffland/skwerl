@@ -1,15 +1,21 @@
-import SVF from '../algo/SVF.js'
+import SVF, {SVF_TYPES, svfType, SMOOTH} from '../algo/SVF.js'
+import {trim} from '../algo/gainStage.js'
 
 
 // State-variable (TPT) filter — transparent by default, Butterworth lp/hp
-// slopes, opt-in oversampled drive.  Sibling of Filter for comparison.
+// slopes, and linear throughout.  Sibling of Filter for comparison: Filter's
+// drive is a pre-gain into its cascade and it is never transparent, where this
+// one adds nothing the settings do not ask for.  `trim` is an output level and
+// not a drive -- put a Shaper after this for saturation.
 export default class FilterSVF {
   constructor(ctx) {
     this.svf = new Array(ctx.voices.length)
     for (let vo = 0; vo < ctx.voices.length; vo++) this.svf[vo] = new SVF
+    this.trm = new Float32Array(ctx.voices.length)
+    this.started = false
     // Refilled each block rather than rebuilt: allocating here runs on the
     // audio thread, and this is the only thing process() would allocate
-    this.constIn = {freq: false, res: false, drive: false, gain: false}
+    this.constIn = {freq: false, res: false, gain: false}
   }
 
 
@@ -29,16 +35,9 @@ export default class FilterSVF {
         res:  {
           type: 'signal', scale: 'log', min: 0.1, max: 10, default: 1,
         },
-        drive:  {
-          type: 'signal', scale: 'log', min: 1, max: 50, default: 1,
-        },
         gain:  {type: 'signal', min: -24, max: 24, default: 0, format: 'db'},
-        type: {
-          type:    'enum',
-          choices: ['lp6', 'lp12', 'lp18', 'lp24', 'hp6', 'hp12', 'hp18',
-            'hp24', 'bp', 'notch', 'ls', 'hs', 'bell'],
-          default: 'lp12',
-        },
+        trim:  {type: 'signal', min: -24, max: 34, default: 0, format: 'db'},
+        type: {type: 'enum', choices: SVF_TYPES, default: 'lp12'},
       },
 
       outputs: {audio: {type: 'audio'}},
@@ -51,8 +50,8 @@ export default class FilterSVF {
         {state: 'response', ui: 'filterview', l: 0, t: 0, w: 3, h: 1.5},
         {input: 'freq',  ui: 'knob', l: 0,   t: 1.6, w: 1.2, h: 1.35},
         {input: 'res',   ui: 'knob', l: 1.3, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'drive', ui: 'knob', l: 1.9, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'gain',  ui: 'knob', l: 2.5, t: 1.5, w: 0.6, h: 0.95},
+        {input: 'gain',  ui: 'knob', l: 1.9, t: 1.5, w: 0.6, h: 0.95},
+        {input: 'trim',  ui: 'knob', l: 2.5, t: 1.5, w: 0.6, h: 0.95},
         {
           input:  'type',
           ui:     'select',
@@ -78,28 +77,10 @@ export default class FilterSVF {
   }
 
 
-  parseType(type) {
-    switch (type) {
-      case 'lp6':   return ['lp',    1]
-      case 'lp12':  return ['lp',    2]
-      case 'lp18':  return ['lp',    3]
-      case 'lp24':  return ['lp',    4]
-      case 'hp6':   return ['hp',    1]
-      case 'hp12':  return ['hp',    2]
-      case 'hp18':  return ['hp',    3]
-      case 'hp24':  return ['hp',    4]
-      case 'bp':    return ['bp',    2]
-      case 'notch': return ['notch', 2]
-      case 'ls':    return ['ls',    2]
-      case 'hs':    return ['hs',    2]
-      case 'bell':  return ['bell',  2]
-      default: throw TypeError(`Invalid filter type ${type}`)
-    }
-  }
-
-
   process(inputs, outputs, ctx) {
-    const [base, order] = this.parseType(inputs.type)
+    const [base, order] = svfType(inputs.type)
+    const tCfg = inputs.trim
+    const sm   = 1 - Math.exp(-1 / (ctx.rate * SMOOTH))
 
     // Which coefficient terms hold for the whole block.  Reported per port
     // rather than as one flag, because each term follows its own parameter --
@@ -107,13 +88,24 @@ export default class FilterSVF {
     const constIn = this.constIn
     constIn.freq  = inputs.freq.constant
     constIn.res   = inputs.res.constant
-    constIn.drive = inputs.drive.constant
     constIn.gain  = inputs.gain.constant
 
-    for (let vo = 0; vo < ctx.voices.length; vo++)
-      if (ctx.voices[vo].active)
-        this.svf[vo].process(inputs.audio[vo], outputs.audio[vo], base, order,
-          inputs.freq[vo], inputs.res[vo], inputs.drive[vo], inputs.gain[vo],
-          ctx.rate, constIn)
+    // The trim smoother starts where its port is, not at 0dB, or a patch loads
+    // with a level ramp nobody asked for
+    if (!this.started) {
+      this.started = true
+      for (let vo = 0; vo < ctx.voices.length; vo++)
+        this.trm[vo] = tCfg[vo][0]
+    }
+
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
+      this.svf[vo].process(inputs.audio[vo], outputs.audio[vo], base, order,
+        inputs.freq[vo], inputs.res[vo], inputs.gain[vo], ctx.rate, constIn)
+
+      this.trm[vo] = trim(outputs.audio[vo], this.trm[vo], tCfg[vo],
+        !!tCfg.constant, sm)
+    }
   }
 }

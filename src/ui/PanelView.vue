@@ -1,5 +1,6 @@
 <script>
 import uiKinds, {Missing} from './uiKinds.js'
+import mediaTarget from '../components/mediaTarget.js'
 import {elPort, elConfig} from '../components/uiElement.js'
 
 
@@ -18,6 +19,7 @@ import {elPort, elConfig} from '../components/uiElement.js'
 // way it would lay out anything.
 export default {
   name:   'PanelView',
+  mixins: [mediaTarget],
   inject: {panelHost: {default: null}},
 
 
@@ -94,6 +96,14 @@ export default {
     },
     port()   {return elPort(this.entry)},
     config() {return elConfig(this.comp, this.entry)},
+
+
+    // What takes a media drop here (see components/mediaTarget.js).  The same
+    // entry the grid cell uses, so an element that takes a kind takes it
+    // wherever it is drawn -- an EQ setting goes onto the curve on the face or
+    // in the panel, and the class said `media` once.
+    dropEntry() {return this.entry},
+    dropView()  {return this.$refs.view},
   },
 }
 </script>
@@ -113,7 +123,9 @@ export default {
   //- `ref` so a panel with a toolbar of its own can drive the view it is a
   //- toolbar FOR, rather than growing a second copy of what the view already
   //- does (see panels/ConvolutionReverb.vue, whose open button is the plot's)
-  .pv-el.el-box(v-if="entry", :class="{'pv-settling': !settled}")
+  .pv-el.el-box(v-if="entry", :class="{'pv-settling': !settled, dropping}",
+    @dragenter="onMediaOver", @dragover="onMediaOver",
+    @dragleave="onMediaLeave", @drop="onMediaDrop")
     component(:is="view", ref="view", :key="subject", :compID="id",
       :comp="comp", :ui="entry", :port="port", :config="config",
       :title="entry.title ?? port")
@@ -137,4 +149,9 @@ export default {
     // Laid out, so it can be measured -- just not shown (see `settled`)
     &.pv-settling
       visibility hidden
+
+    // As the grid cell marks one (see UIView)
+    &.dropping
+      outline 2px solid #00ccff
+      outline-offset -1px
 </style>

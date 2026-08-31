@@ -2,8 +2,7 @@
 import uiKinds, {Missing} from '../ui/uiKinds.js'
 import {openPanel}      from '../ui/panels/index.js'
 import {hideDragImage}  from './dragImage.js'
-import {dragKinds, mediaURIs} from './mediaDrag.js'
-import {parse}           from '../engine/MediaRegistry.js'
+import mediaTarget      from './mediaTarget.js'
 import {elRefs}         from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
@@ -11,6 +10,7 @@ import {PORT_PX} from '../engine/portConfig.js'
 
 export default {
   name:   'UIView',
+  mixins: [mediaTarget],
   inject: {
     portMap:      {default: null},
     compoundPath: {default: ''},
@@ -34,11 +34,6 @@ export default {
   },
 
 
-  data() {
-    return {
-      dropping: false,      // a media drag this element will take is over it
-    }
-  },
 
   computed: {
     // What this element drives, and where -- see uiElement.js, which the
@@ -52,13 +47,15 @@ export default {
     uiComp() {return uiKinds[this.ui.ui] ?? Missing},
 
 
-    // Which library kinds this element takes on a drop.  The component declares
-    // it (`media` on the ui entry) rather than the element type implying it: a
-    // waveform on a Sampler is loadable, the same waveform on an Oscilloscope
-    // is a display.  The element does the work through onMediaDrop(uri, uris),
-    // since it owns what its data means -- the list for one that holds a list,
-    // the first item for one that holds a single thing.
-    accepts() {return this.ui.media ?? null},
+    // What takes a media drop here, for mediaTarget: the face entry, whose
+    // `media` says which kinds this element takes, and the view inside it,
+    // which is what the drop is handed to.
+    //
+    // The component declares the kinds (`media` on the ui entry) rather than the
+    // element type implying them: a waveform on a Sampler is loadable, the same
+    // waveform on an Oscilloscope is a display.
+    dropEntry() {return this.ui},
+    dropView()  {return this.$refs.ctrl},
 
 
     // Merged rather than written inline: the list outgrew a Pug attribute
@@ -267,37 +264,6 @@ export default {
 
 
     onDragEnd() {if (this.faceDrag) this.faceDrag.el = null},
-
-
-    // A media drag this element takes stops here: let it reach the grid too and
-    // the drop would also build a second component behind this one.  One item
-    // it takes is enough -- the rest are dropped on the way in (see onMediaDrop).
-    takes(e) {return dragKinds(e).some(k => this.accepts?.includes(k))},
-
-
-    onMediaOver(e) {
-      if (!this.takes(e)) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      e.dataTransfer.dropEffect = 'copy'
-      this.dropping = true
-    },
-
-
-    onMediaLeave() {this.dropping = false},
-
-
-    onMediaDrop(e) {
-      if (!this.takes(e)) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      this.dropping = false
-
-      const uris = mediaURIs(e).filter(u => this.accepts.includes(parse(u).kind))
-      this.$refs.ctrl?.onMediaDrop?.(uris[0], uris)
-    },
   },
 
 

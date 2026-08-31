@@ -69,6 +69,75 @@ const RETIRED = {
 // NEW component arrives with `mode` in it already.  Recognizing the old shape
 // rather than the type is what keeps this idempotent -- run over a file that
 // has been saved since, it has nothing to say.
+// A modulation depth is a fraction of a port's TRAVEL, and the travel changed.
+// A log-scaled port is linear in dB, so the old knob spanned 0..34dB and the
+// new one spans -24..+34: the same sweep in dB is this fraction of the new one.
+const MOD_DB = 34 / 58
+
+
+// A port that MOVED on a class that is still here.  A rename needs the same two
+// halves a retired class does -- the config's own entry, and every wire that
+// named it -- but the component keeps its type, so RETIRED cannot carry it.
+//
+// `value` converts what was stored, since a rename is usually a change of units
+// too.  Filter SVF and the EQ both had a `drive` that was a linear 1..50 gain
+// into a post-filter tanh; the tanh is gone (a filter here is linear, and
+// saturation is Shaper's job) and `trim` is that gain in dB.
+//
+// A stored 1 -- the old default, and what all but a handful of projects hold --
+// converts to 0dB, the new default, so most files come through unchanged.
+const RENAMED = {
+  FilterSVF: {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
+  EQ:        {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
+}
+
+
+// A linear gain as dB, over the range `trim` holds.  Guarded at the bottom
+// because a stored 0 is -Infinity and a missing one is the old default.
+function linDb(v) {
+  const db = 20 * Math.log10(Math.max(1e-6, +v || 1))
+  return Math.max(-24, Math.min(34, Math.round(db * 100) / 100))
+}
+
+
+// The ports RENAMED moves on this config, applied in place.  Everything the
+// instance owned rides along on the port's own entry -- its value, its
+// modulation, its MIDI mapping -- so only the value and the depth are touched.
+function renamePorts(config) {
+  const spec   = RENAMED[config?.type]
+  const inputs = config?.inputs
+  if (!spec || !inputs) return
+
+  for (const [from, rule] of Object.entries(spec)) {
+    const cfg = inputs[from]
+    if (!cfg) continue
+
+    delete inputs[from]
+    if (inputs[rule.to]) continue     // both present: neither old nor new, so
+                                      // the current name is the one to keep
+    if (cfg.value != undefined) cfg.value = rule.value(cfg.value)
+    if (cfg.mod   != undefined) cfg.mod  *= rule.mod ?? 1
+
+    inputs[rule.to] = cfg
+  }
+}
+
+
+// Which of this component's ports are ABOUT to move, old name -> new, for the
+// wires that name them.  Read before the config is upgraded, since upgrading is
+// what takes the old names away.
+function portMoves(config) {
+  const spec = RENAMED[config?.type]
+  if (!spec) return null
+
+  const out = {}
+  for (const [from, rule] of Object.entries(spec))
+    if (config.inputs?.[from]) out[from] = rule.to
+
+  return Object.keys(out).length ? out : null
+}
+
+
 function fixPitchShift(config) {
   if (config?.type != 'PitchShift') return
 
@@ -147,6 +216,7 @@ export function upgradeConfig(config) {
   upgradeHistory(config?.data?.history)
   fixPitchShift(config)
   fixSamplerGrains(config)
+  renamePorts(config)
 
   const spec = RETIRED[config?.type]
   return spec ? retire(config, spec) : config
@@ -175,8 +245,12 @@ export function upgradeGraph(graph) {
   if (!graph) return
 
   const retired = new Map
+  const moved   = new Map
 
   for (const [id, config] of Object.entries(graph.components || {})) {
+    const ports = portMoves(config)
+    if (ports) moved.set(id, ports)
+
     const next = upgradeConfig(config)
     if (next == config) continue
 
@@ -184,7 +258,7 @@ export function upgradeGraph(graph) {
     retired.set(id, RETIRED[config.type])
   }
 
-  if (!retired.size) return
+  if (!retired.size && !moved.size) return
 
   for (const con of graph.connections || []) {
     const src = retired.get(con.srcID)
@@ -192,6 +266,11 @@ export function upgradeGraph(graph) {
 
     if (src) con.srcPort = src.outputs?.[con.srcPort] ?? con.srcPort
     if (dst) con.dstPort = dst.inputs?.[con.dstPort] ?? con.dstPort
+
+    // ...and a port renamed on a class that stayed (see RENAMED).  Inputs
+    // only, which is all that has moved.
+    const to = moved.get(con.dstID)
+    if (to) con.dstPort = to[con.dstPort] ?? con.dstPort
   }
 }
 

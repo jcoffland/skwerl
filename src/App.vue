@@ -23,7 +23,7 @@ import renderSong       from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import user             from './engine/UserMedia.js'
 import registry, {parse, baseName} from './engine/MediaRegistry.js'
-import {DROP_COMP, mediaData}      from './engine/mediaDrop.js'
+import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
 import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
@@ -673,6 +673,9 @@ export default {
           // file of four sequences is a four lane Beat Seq (see strips.js)
           const data   = {...tmpl.data, ...await mediaData(uri)}
           const config = deepRaw(AudioComponent.getConfig(type, data))
+
+          // ...and the kinds whose settings are port values and not data
+          await mediaValues(uri, config)
 
           if (config.grow)
             Object.assign(config, growSize(config, growCount(config)))

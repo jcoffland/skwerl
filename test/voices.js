@@ -752,23 +752,98 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   })
 
   const scope = e.graph.components.get('scope').comp
+  // Two entries per column, a min and a max, so the count is of bounds
+  const cells = scope.rings[1].length
   const gaps  = vo =>
     scope.rings[vo].reduce((n, x) => n + (isFinite(x) ? 0 : 1), 0)
 
   e.run(2)
   e.noteOn(60); e.noteOn(64)
   e.run(60)
-  check('a sounding voice fills its window', gaps(1) === 0, `${gaps(1)}/128`)
+  check('a sounding voice fills its window', gaps(1) === 0, `${gaps(1)}/${cells}`)
 
   e.noteOff(64)
   e.run(60)                       // past release and grace: voice 1 goes idle
   e.noteOn(67)                    // ...and is handed to a new note
   e.run(6)
 
-  check('a restarted voice shows no history', 100 < gaps(1), `${gaps(1)}/128`)
+  check('a restarted voice shows no history', cells * 0.75 < gaps(1),
+    `${gaps(1)}/${cells}`)
 
   e.run(60)
-  check('...and fills in again over one sweep', gaps(1) === 0, `${gaps(1)}/128`)
+  check('...and fills in again over one sweep', gaps(1) === 0,
+    `${gaps(1)}/${cells}`)
+}
+
+// A Scope's clock is per VOICE.  One shared clock was measured from whichever
+// voice sounded last, so every other voice had its samples bucketed onto a grid
+// that did not fit its period -- and a Voice Spread on the rate is exactly what
+// makes the periods differ.  What came out was an alias of the clock voice's
+// window: sharp corners on a sine, and a zigzag where the rate was double.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: 4}}},
+      spr:  {type: 'VoiceSpread', x: 4, y: 8},
+      // +/-2 octaves of rate across the stack, so all four periods sit well
+      // inside the 4 samples .. 8s a clock can be measured over
+      lp:   {type: 'SyncPhase', x: 8, y: 8,
+        inputs: {rate: {value: 4, mod: 0.2}, div: {value: '1/4'}}},
+      lw:   {type: 'Waveshaper', x: 12, y: 8, inputs: {mode: {value: 'sine'}}},
+      sc:   {type: 'SignalScope', x: 16, y: 8, inputs: {cycles: {value: 1}}},
+      ph:   {type: 'PhaseGen', x: 8, y: 0},
+      ws:   {type: 'Waveshaper', x: 12, y: 0, inputs: {mode: {value: 'sine'}}},
+      vsum: {type: 'VoiceSum', x: 20, y: 0},
+      out:  {type: 'AudioOut', x: 24, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'stk', 'signal'),
+      con('stk', 'signal', 'ph', 'freq'),
+      con('ph', 'phase', 'ws', 'phase'),
+      con('spr', 'signal', 'lp', 'rate'),
+      con('lp', 'phase', 'lw', 'phase'),
+      con('lp', 'gate', 'sc', 'gate'),
+      con('lw', 'signal', 'sc', 'signal'),
+      // The LFO has to reach the audio, or it is in no domain the stack owns
+      con('lw', 'signal', 'ph', 'fm'),
+      con('ws', 'signal', 'vsum', 'audio'),
+      con('vsum', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  e.run(2); e.noteOn(60)
+  e.run(800)          // two cycles of the slowest voice, measured then swept
+
+  const sc    = e.graph.components.get('sc').comp
+  const rates = e.graph.components.get('lp').inputs.rate
+  const hz    = [0, 1, 2, 3].map(vo => +rates[vo][0].toFixed(2))
+
+  // A symmetric graph proves nothing: the rates have to actually differ
+  check('a Spread gives every stack voice its own LFO rate',
+    new Set(hz).size === 4, hz.join(' '))
+
+  // One cycle fills the window, so the trace IS a sine of the column -- for
+  // every voice, whatever its rate.  A column carries a min and a max; the
+  // middle is what the plot reads out (see ui/ScopePlot).
+  const err = vo => {
+    const ring = sc.rings[vo]
+    const n    = ring.length / 2
+    let worst  = 0
+
+    for (let i = 0; i < n; i++) {
+      const v = (ring[2 * i] + ring[2 * i + 1]) * 0.5
+      if (!isFinite(v)) return Infinity
+      worst = Math.max(worst,
+        Math.abs(v - Math.sin(2 * Math.PI * (i + 0.5) / n)))
+    }
+
+    return worst
+  }
+
+  const worst = [0, 1, 2, 3].map(err)
+  check('...and the Scope draws each one its own cycle',
+    Math.max(...worst) < 0.02, worst.map(w => w.toFixed(3)).join(' '))
 }
 
 // What the Scope draws in a stacked domain.

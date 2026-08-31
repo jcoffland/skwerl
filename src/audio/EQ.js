@@ -1,0 +1,338 @@
+import SVF, {SMOOTH, SVF_TYPES, svfType, isEQType} from '../algo/SVF.js'
+import {ramp, trim} from '../algo/gainStage.js'
+import FFT      from '../algo/FFT.js'
+import {BANDS, bandColor} from '../algo/eqBands.js'
+
+const FSIZE = 4096            // analysis window
+const BINS  = FSIZE / 2       // ...and what one spectrum of it is
+
+// Block scratch, shared by every instance: the audio thread runs one process()
+// at a time and none of this outlives the call
+const SHIFT = new Float32Array(_BLOCK_)   // one band's shifted cutoff
+const RATIO = new Float32Array(_BLOCK_)   // 2^(shift/12), which all bands share
+const MIX   = new Float32Array(_BLOCK_)   // smoothed wet/dry
+
+// Face geometry, in grid cells: the graph, the gutter of global knobs beside it,
+// and a row per band control under both
+const GRAPH  = 3.15
+const GUTTER = 1.1
+const ROWS   = {type: [3.22, 0.33], freq: [3.60, 0.41], res: [4.04, 0.41],
+  gain: [4.48, 0.41]}
+
+// A console EQ's layout, and transparent as it stands: shelves at the ends,
+// bells between them, every gain at 0dB.  The frequencies have to differ or the
+// eight dots land on top of each other.
+const DEF_FREQ = [60, 150, 350, 800, 1600, 3200, 6400, 12000]
+const DEF_TYPE = ['ls', 'bell', 'bell', 'bell', 'bell', 'bell', 'bell', 'hs']
+
+// Short enough for a column an eighth of the component wide
+const LABELS = {
+  off: 'Off', lp6: 'LP 6', lp12: 'LP 12', lp18: 'LP 18', lp24: 'LP 24',
+  hp6: 'HP 6', hp12: 'HP 12', hp18: 'HP 18', hp24: 'HP 24', bp: 'Band',
+  notch: 'Notch', ls: 'Lo Shf', hs: 'Hi Shf', bell: 'Bell',
+}
+
+const clampF = f => f < 1 ? 1 : (20000 < f ? 20000 : f)
+
+
+// The last two samples of what fed band `at`, per channel.  A skipped band is
+// at unity, where a biquad's output is its input and so its history is the
+// input's -- so keeping this is keeping the band's state warm, at two stores
+// instead of the 128 iterations running it would take (see SVF.resume).
+function keep(tail, at, buf) {
+  for (let ch = 0; ch < _CHS_; ch++) {
+    tail[at + ch * 2]     = buf[ch][_BLOCK_ - 1]
+    tail[at + ch * 2 + 1] = buf[ch][_BLOCK_ - 2]
+  }
+}
+
+
+// Eight SVF bands in series, drawn and dragged as one curve.
+//
+// Each band is a full Filter SVF -- any of its types, at any of its slopes -- so
+// what the EQ is depends entirely on what its bands are set to: a pair of
+// shelves, eight bells, a steep pass filter at each end.  `shift` moves every
+// band's cutoff together, in semitones, which is also the one control that
+// modulates the whole curve from a single wire.
+//
+// Linear throughout, like the bands it is made of: `trim` is an output level in
+// dB and nothing here saturates.  Put a Shaper after it for that.
+//
+// Idle bands cost nothing.  A band set to `off`, or a gain mode sitting at
+// exactly 0dB, is skipped outright -- so the component as it arrives on the grid
+// is eight bands of nothing and does no work at all.  The bands that do run are
+// chained in place on the output, which every SVF pass supports: each reads and
+// writes one sample at the same index.
+export default class EQ {
+  constructor(ctx) {
+    const n = ctx.voices.length
+
+    this.svf = Array.from({length: n},
+      () => Array.from({length: BANDS}, () => new SVF))
+    this.idle = Array.from({length: n}, () => new Uint8Array(BANDS))
+    this.tail = Array.from({length: n},
+      () => new Float32Array(BANDS * _CHS_ * 2))
+    this.trm  = new Float32Array(n)
+    this.mix  = new Float32Array(n)
+    this.started = false      // the smoothers have been put where their ports are
+
+    // Port names, built once: `inputs[`freq${i}`]` inside the loop would be a
+    // fresh string per band per voice per block, on the audio thread
+    this.names = Array.from({length: BANDS}, (_, i) =>
+      ({type: `type${i}`, freq: `freq${i}`, res: `res${i}`, gain: `gain${i}`}))
+
+    this.shape = new Array(BANDS)      // each band's [base, order], per block
+
+    this.pre   = new FFT(FSIZE, BINS, 0.85, -100, 0)
+    this.post  = new FFT(FSIZE, BINS, 0.85, -100, 0)
+    this.mono  = new Float32Array(_BLOCK_)
+    this.spec  = new Float32Array(BINS * 2)
+    this.bytes = new Uint8Array(this.spec.buffer)
+    this.spectrum = true
+
+    // Refilled per band rather than rebuilt, for the same reason as `names`
+    this.constIn = {freq: false, res: false, gain: false}
+  }
+
+
+  static get config() {
+    const inputs = {
+      audio: {type: 'audio', bypass: 'audio'},
+      trim:  {type: 'signal', min: -24, max: 34, default: 0, format: 'db'},
+      mix:   {type: 'signal', min: 0, max: 1, default: 1, format: 'percent'},
+      shift: {
+        type: 'signal', min: -24, max: 24, default: 0, format: 'semitones',
+      },
+    }
+
+    const ui = [
+      {state: 'curve', ui: 'eq', media: ['eq'],
+        l: 0, t: 0, r: GUTTER, h: GRAPH},
+      {input: 'trim',  ui: 'knob', r: 0.05, t: 0.05, w: 1, h: 1},
+      {input: 'mix',   ui: 'knob', r: 0.05, t: 1.10, w: 1, h: 1},
+      {input: 'shift', ui: 'knob', r: 0.05, t: 2.15, w: 1, h: 1},
+    ]
+
+    // A column each, in the band's own color.  Every one of these elements is a
+    // wire endpoint as it stands -- anything bound to an input is (see
+    // UIView.isIn) -- so 32 wireable band parameters add no ports to the edge.
+    for (let i = 0; i < BANDS; i++) {
+      const color = bandColor(i)
+      const col   = {l: i + 0.03, w: 0.94, color}
+      const num   = {ui: 'number', align: 'center', fontSize: '10pt'}
+
+      // `base` is what the family is called, so one section of the help
+      // documents all eight bands rather than the same paragraph eight times
+      // (see engine/helpRef.js)
+      inputs[`type${i}`] = {
+        type: 'enum', base: 'type', default: DEF_TYPE[i],
+        choices: ['off', ...SVF_TYPES],
+      }
+      inputs[`freq${i}`] = {
+        type: 'signal', base: 'freq', min: 20, max: 20000, scale: 'log',
+        format: 'freq', default: DEF_FREQ[i],
+      }
+      inputs[`res${i}`] = {
+        type: 'signal', base: 'res', min: 0.1, max: 10, scale: 'log',
+        default: 1,
+      }
+      inputs[`gain${i}`] = {
+        type: 'signal', base: 'gain', min: -24, max: 24, default: 0,
+        format: 'db',
+      }
+
+      ui.push({...col, input: `type${i}`, ui: 'select', labels: LABELS,
+        t: ROWS.type[0], h: ROWS.type[1]})
+
+      for (const row of ['freq', 'res', 'gain'])
+        ui.push({...col, ...num, input: `${row}${i}`,
+          t: ROWS[row][0], h: ROWS[row][1]})
+    }
+
+    return {
+      name:   'EQ',
+      cat:    'fx',
+      width:  8,
+      height: 5,
+
+      inputs,
+      outputs: {audio: {type: 'audio'}},
+
+      // The graph is a view of the ports around it and of the spectra this
+      // component sends; it holds nothing itself, and is named all the same
+      state: {curve: {}},
+
+      controls: [{path: ['spectrum'], label: 'Spectrum', ui: 'toggle'}],
+      data:     {spectrum: true},
+
+      ui,
+    }
+  }
+
+
+  onEdit(config) {this.spectrum = config.data?.spectrum ?? true}
+
+
+  update(config, ctx) {
+    if (!this.spectrum) return
+
+    this.spec.set(this.pre.bins, 0)
+    this.spec.set(this.post.bins, BINS)
+    ctx.update(config.state.curve._index, this.bytes)
+  }
+
+
+  // Every voice and channel down to one trace, as the Analyzer does it.  Both
+  // spectra are scaled the same way, so the difference between them -- the only
+  // thing an EQ display is about -- is exact whatever this is.
+  sum(bufs, ctx) {
+    const mono = this.mono
+    mono.fill(0)
+
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+      const buf = bufs[vo]
+
+      for (let ch = 0; ch < _CHS_; ch++)
+        for (let s = 0; s < _BLOCK_; s++) mono[s] += buf[ch][s]
+    }
+
+    const k = 1 / Math.sqrt(_CHS_ * ctx.voices.length)
+    for (let s = 0; s < _BLOCK_; s++) mono[s] *= k
+  }
+
+
+  process(inputs, outputs, ctx) {
+    const rate  = ctx.rate
+    const sm    = 1 - Math.exp(-1 / (rate * SMOOTH))
+    const tCfg  = inputs.trim
+    const mCfg  = inputs.mix
+    const sCfg  = inputs.shift
+    const names = this.names
+    const shape = this.shape
+    const cIn   = this.constIn
+
+    // The types belong to the component rather than to a voice, so they are read
+    // once for the block
+    for (let i = 0; i < BANDS; i++) {
+      const type = inputs[names[i].type]
+      shape[i]   = type == 'off' ? null : svfType(type)
+    }
+
+    // The smoothers start where their ports are, not at zero: the alternative is
+    // every project opening with a level sweep nobody asked for
+    if (!this.started) {
+      this.started = true
+      for (let vo = 0; vo < ctx.voices.length; vo++) {
+        this.trm[vo] = tCfg[vo][0]
+        this.mix[vo] = mCfg[vo][0]
+      }
+    }
+
+    const shConst = !!sCfg.constant
+
+    for (let vo = 0; vo < ctx.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
+      const dry  = inputs.audio[vo]
+      const out  = outputs.audio[vo]
+      const svfs = this.svf[vo]
+      const idle = this.idle[vo]
+      const tail = this.tail[vo]
+      let src    = dry
+
+      // The shift ratio once for the voice, since all eight bands share it
+      const sh    = sCfg[vo]
+      const ratio = shConst ? Math.pow(2, sh[0] / 12) : 1
+      if (!shConst)
+        for (let s = 0; s < _BLOCK_; s++) RATIO[s] = Math.pow(2, sh[s] / 12)
+
+      for (let i = 0; i < BANDS; i++) {
+        const nm   = names[i]
+        const sp   = shape[i]
+        const gCfg = inputs[nm.gain]
+        const gv   = gCfg[vo]
+        const svf  = svfs[i]
+        const bin  = src               // what feeds this band
+        const at   = i * _CHS_ * 2
+
+        // A band with nothing to do: `off`, or a gain mode sitting at exactly
+        // 0dB, where the biquad is unity.  Nothing is reset on the way in --
+        // resetting would clear the smoother, and that is what has to ramp on
+        // the way out.
+        if (!sp || (isEQType(sp[0]) && gCfg.constant && !gv[0])) {
+          idle[i] = 1
+          keep(tail, at, bin)
+          continue
+        }
+
+        // Shifted cutoff.  With shift at rest the port's own buffer goes
+        // straight through, so the default costs nothing; otherwise the whole
+        // block is filled, because a band whose smoother has not settled reads
+        // every sample of it (see SVF.process).
+        const fCfg = inputs[nm.freq]
+        const fv   = fCfg[vo]
+        let fA     = fv
+        let fConst = !!fCfg.constant
+
+        if (!shConst || ratio != 1) {
+          if (shConst && fConst) SHIFT.fill(clampF(fv[0] * ratio))
+          else for (let s = 0; s < _BLOCK_; s++)
+            SHIFT[s] = clampF(fv[s] * (shConst ? ratio : RATIO[s]))
+
+          fA     = SHIFT
+          fConst = fConst && shConst
+        }
+
+        const rCfg = inputs[nm.res]
+
+        // Switched back in: the gain ramps from unity rather than jumping to
+        // wherever the knob now is, over states warmed from the block before
+        // (see SVF.resume)
+        if (idle[i]) {
+          idle[i] = 0
+          svf.resume(fA[0], rCfg[vo][0], tail, at)
+        }
+
+        cIn.freq = fConst
+        cIn.res  = !!rCfg.constant
+        cIn.gain = !!gCfg.constant
+
+        svf.process(bin, out, sp[0], sp[1], fA, rCfg[vo], gv, rate, cIn)
+        src = out
+        keep(tail, at, bin)
+      }
+
+      // Every band idle: the EQ is a wire, and has to say so in its output
+      if (src !== out)
+        for (let ch = 0; ch < _CHS_; ch++) out[ch].set(src[ch])
+
+      // The output level, between the chain and the dry blend -- so the blend
+      // stays a blend against what arrived and `trim` does not move the dry
+      this.trm[vo] = trim(out, this.trm[vo], tCfg[vo], !!tCfg.constant, sm)
+
+      // ...and the blend, skipped while it is exactly wet.  `dry + (wet - dry)`
+      // is not `wet` in floating point, so an EQ at 100% would round every
+      // sample it is supposed to be leaving alone.
+      this.mix[vo] = ramp(MIX, this.mix[vo], mCfg[vo], !!mCfg.constant, sm)
+      let blend = false
+      for (let s = 0; s < _BLOCK_; s++) if (MIX[s] != 1) {blend = true; break}
+
+      if (blend)
+        for (let ch = 0; ch < _CHS_; ch++) {
+          const d = dry[ch]
+          const o = out[ch]
+
+          for (let s = 0; s < _BLOCK_; s++)
+            o[s] = d[s] + (o[s] - d[s]) * MIX[s]
+        }
+    }
+
+    if (this.spectrum) {
+      this.sum(inputs.audio, ctx)
+      this.pre.add(this.mono)
+      this.sum(outputs.audio, ctx)
+      this.post.add(this.mono)
+    }
+  }
+}

@@ -17,10 +17,23 @@
 // written this sweep, those right of it during the previous one, which is what
 // lets the UI dim the older half and mark the current value at the cursor.
 //
-// One ring per voice but ONE clock for all of them, so a poly domain reads as
-// several traces over a single window.  Per-voice clocks would put voices that
-// started at different times at different places in the window -- the same
-// signal drawn twice, offset, which is exactly the mess to avoid.
+// One ring per voice, and a CLOCK per voice: a gate sweep is measured from that
+// voice's own edges, as a phase sweep is from its own phase.  Voices sharing a
+// clock signal share its edges and so land on the same window anyway, which is
+// what one shared clock used to buy; where they do NOT -- a Voice Spread on the
+// rate is the ordinary case -- bucketing every voice onto the clock voice's grid
+// point-sampled them off their own period, and what came out was an alias of
+// that grid rather than the voice's signal: sharp corners on a sine, and a
+// zigzag at twice the rate.  A free-running sweep stays shared, since wall time
+// is not per voice and per-voice sweeps could only offset it by each note's own
+// start.
+//
+// A column holds the MIN and the MAX of the samples that landed in it, and the
+// plot spans between them -- what the Oscilloscope sends per pixel, for the same
+// reason.  128 columns can cover an 8s window, so a column can span thousands of
+// samples; keeping the last of them drew whatever that decimation aliased to.
+// Where a column covers one sample the two bounds are equal and the trace is a
+// plain line, which is every phase sweep.
 //
 // A column no voice has written yet holds NaN, not 0, and the plot leaves a gap
 // there rather than drawing it.  Zero would be a lie -- a flat line reads as
@@ -28,8 +41,9 @@
 // its ring then belongs to a previous note, and is not this one's past.
 //
 // State payload (f32): [current voice, cycles, points, cursor] then, per voice,
-// [live, ...points].  Self-describing, so a face element needs nothing from the
-// config -- and the rings are views into it, so update() only stamps the flags.
+// [live, ...points min/max pairs].  Self-describing, so a face element needs
+// nothing from the config -- and the rings are views into it, so update() only
+// stamps the flags.
 
 const POINTS  = 128
 const MIN_PER = 4       // Shortest measurable clock period, in samples
@@ -39,7 +53,7 @@ export default class SignalScope {
     const voices = ctx.voices.length
 
     this.voices  = voices
-    this.stride  = POINTS + 1
+    this.stride  = 2 * POINTS + 1
     this.maxPer  = 8 * ctx.rate
     this.nCycles = 1
     this.show    = 'all'   // which voices the trace draws
@@ -49,15 +63,26 @@ export default class SignalScope {
     this.rings  = new Array(voices)
     for (let vo = 0; vo < voices; vo++)
       this.rings[vo] = this.out.subarray(this._base(vo) + 1,
-        this._base(vo) + 1 + POINTS)
+        this._base(vo) + 1 + 2 * POINTS)
 
     this.cols   = new Int32Array(_BLOCK_)   // column each sample lands in
     this.defPer = 0.5 * ctx.rate            // until a clock has been measured
     this.wasOn  = new Uint8Array(voices)    // to catch a voice starting
 
-    // The phase sweep runs per voice, since a phase bus does
-    this.pphase = new Float32Array(voices)
-    this.pcycle = new Int32Array(voices)
+    // Both clocked sweeps run per voice: the gate's measured period and where
+    // it has got to, and the phase's own wrap count
+    this.period   = new Float32Array(voices)
+    // f64: a wired gate that never fires counts samples for as long as the
+    // patch runs, and an i32 would wrap negative half a day in
+    this.since    = new Float64Array(voices)
+    this.cycle    = new Int32Array(voices)
+    this.lastGate = new Float32Array(voices)
+    this.pphase   = new Float32Array(voices)
+    this.pcycle   = new Int32Array(voices)
+
+    // The column a voice is accumulating into, so entering a new one starts its
+    // bounds from the sample that entered it rather than widening them forever
+    this.pcol = new Int32Array(voices)
 
     this.reset()
   }
@@ -138,13 +163,22 @@ export default class SignalScope {
   reset() {
     for (const ring of this.rings) ring.fill(NaN)
     this.wasOn.fill(0)
-    this.pphase.fill(0)
-    this.pcycle.fill(0)
-    this.period   = this.defPer
-    this.since    = 0     // samples since the cycle began
-    this.cycle    = 0     // which cycle of the window is being written
-    this.cursor   = 0
-    this.lastGate = 0
+    this.period.fill(this.defPer)
+    for (let vo = 0; vo < this.voices; vo++) this._restart(vo)
+    this.freeSince = 0    // samples the shared free-running sweep has run
+    this.cursor    = 0
+  }
+
+
+  // One voice's sweep, back to its start.  The measured period stays: it is a
+  // fact about the clock, not about the note.
+  _restart(vo) {
+    this.since[vo]    = 0     // samples since the cycle began
+    this.cycle[vo]    = 0     // which cycle of the window is being written
+    this.lastGate[vo] = 0
+    this.pphase[vo]   = 0
+    this.pcycle[vo]   = 0
+    this.pcol[vo]     = -1
   }
 
 
@@ -193,16 +227,17 @@ export default class SignalScope {
   }
 
 
-  // The clocked sweep: one window for every voice, measured from the gate of
-  // the one driving it, or free-running over `time` when nothing is wired.
-  _clockCols(inputs, ctx, clock, synced, nCyc, scale) {
+  // The gate-clocked sweep, for ONE voice: `nCyc` cycles of its own gate,
+  // measured from its own edges.  Per voice because the rate is -- a Voice
+  // Spread is what makes it so -- and a voice swept on another's grid draws that
+  // grid's alias instead of its signal.
+  _gateCols(gate, vo, nCyc, scale) {
     const cols = this.cols
-    const gate = inputs.gate[clock]
 
-    let per   = synced ? this.period : inputs.time[clock] * ctx.rate
-    let since = this.since
-    let cyc   = this.cycle
-    let lt    = this.lastGate
+    let per   = this.period[vo]
+    let since = this.since[vo]
+    let cyc   = this.cycle[vo]
+    let lt    = this.lastGate[vo]
     let inv   = 1 / per
 
     if (nCyc <= cyc) cyc = 0     // `cycles` was turned down under us
@@ -210,9 +245,9 @@ export default class SignalScope {
     for (let s = 0; s < _BLOCK_; s++) {
       const g = gate[s]
 
-      if (synced ? (0 < g && lt <= 0) : per <= since) {
+      if (0 < g && lt <= 0) {
         // Measure the clock from the edge that starts each cycle
-        if (synced && MIN_PER <= since && since <= this.maxPer) {
+        if (MIN_PER <= since && since <= this.maxPer) {
           per = since
           inv = 1 / per
         }
@@ -230,10 +265,33 @@ export default class SignalScope {
       since++
     }
 
-    if (synced) this.period = per
-    this.since    = since
-    this.cycle    = cyc
-    this.lastGate = lt
+    this.period[vo]   = per
+    this.since[vo]    = since
+    this.cycle[vo]    = cyc
+    this.lastGate[vo] = lt
+  }
+
+
+  // The free-running sweep: `time` seconds, and ONE window for every voice.
+  // Wall time is not per voice, and all a per-voice sweep could add here is an
+  // offset by where each note started.  Always one cycle (see process), so
+  // there is no cycle count to carry.
+  _freeCols(per, scale) {
+    const cols = this.cols
+    const inv  = 1 / per
+    let since  = this.freeSince
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      if (per <= since) since = 0
+
+      const frac = since * inv
+      let col    = (frac < 1 ? frac : 1) * scale | 0
+      if (POINTS <= col) col = POINTS - 1
+      cols[s] = col
+      since++
+    }
+
+    this.freeSince = since
   }
 
 
@@ -281,8 +339,9 @@ export default class SignalScope {
     this.show    = inputs.show ?? 'all'
     this.nCycles = nCyc
 
-    if (!swept) {
-      this._clockCols(inputs, ctx, clock, synced, nCyc, scale)
+    // Unclocked, one sweep serves every voice, so it runs once
+    if (!swept && !synced) {
+      this._freeCols(inputs.time[clock] * ctx.rate, scale)
       this.cursor = cols[_BLOCK_ - 1]
     }
 
@@ -304,18 +363,34 @@ export default class SignalScope {
       if (!this.wasOn[vo]) {
         ring.fill(NaN)
         this.wasOn[vo] = 1
-        this.pphase[vo] = 0
-        this.pcycle[vo] = 0
+        this._restart(vo)
       }
 
-      // Every voice sweeps its own phase, so the columns are this voice's
-      if (swept) {
-        this._phaseCols(inputs.phase[vo], vo, nCyc, scale)
+      // A clocked sweep is this voice's own: its phase, or its own gate.  The
+      // cursor is still the clock voice's, since there is one window on show and
+      // the write head marks where it is.
+      if (swept || synced) {
+        if (swept) this._phaseCols(inputs.phase[vo], vo, nCyc, scale)
+        else       this._gateCols(inputs.gate[vo], vo, nCyc, scale)
         if (vo == clock) this.cursor = cols[_BLOCK_ - 1]
       }
 
+      // Both bounds of every column, so one covering thousands of samples says
+      // what the signal did across it rather than which sample landed last
       const sig = inputs.signal[vo]
-      for (let s = 0; s < _BLOCK_; s++) ring[cols[s]] = sig[s] * gain
+      let pc    = this.pcol[vo]
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        const c  = cols[s]
+        const v  = sig[s] * gain
+        const at = 2 * c
+
+        if (c != pc) {ring[at] = ring[at + 1] = v; pc = c}
+        else if (v < ring[at])     ring[at]     = v
+        else if (ring[at + 1] < v) ring[at + 1] = v
+      }
+
+      this.pcol[vo] = pc
     }
   }
 }

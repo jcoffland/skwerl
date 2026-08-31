@@ -104,6 +104,13 @@ export default {
         `${d.beats.toFixed(0)} beats`]
       case 'seq':   return [`${d.count} bank${d.count == 1 ? '' : 's'}`,
         `${d.steps} steps`, d.div, `${d.hits} hits`].filter(Boolean)
+      // Only what is set: a preset's whole point is that most of this is at
+      // its default, and a row of zeroes says nothing
+      case 'eq':    return [`${d.bands} band${d.bands == 1 ? '' : 's'}`,
+        d.range ? `±${d.range.toFixed(1)} dB` : 'flat',
+        d.trim  ? `trim ${d.trim > 0 ? '+' : ''}${d.trim.toFixed(1)} dB` : '',
+        d.shift ? `shift ${d.shift > 0 ? '+' : ''}${d.shift} st` : '',
+        d.mix != 1 ? `mix ${(d.mix * 100).toFixed(0)}%` : ''].filter(Boolean)
       }
 
       return []
@@ -204,6 +211,7 @@ export default {
       case 'curve': return this.drawCurve(cv)
       case 'midi':  return this.drawMidi(cv)
       case 'seq':   return this.drawSeq(cv)
+      case 'eq':    return this.drawEq(cv)
       }
     },
 
@@ -246,6 +254,65 @@ export default {
           ctx.fillRect(x, y + bh - hv, cwg, hv)
         }
       })
+    },
+
+
+    // The curve, over a grid that says what the dB are.  Scaled to the setting
+    // rather than to a fixed range: a preset that only lifts the top by 2dB is a
+    // flat line on a ±27dB ruler, and a preview that cannot be told from another
+    // preview is not one.  The 0dB line is always the middle, so a boost and a
+    // cut still read as up and down.
+    drawEq(cv) {
+      const {ctx, w, h} = cv
+      const db  = this.data.db
+      if (!db?.length) return
+
+      const m    = 3
+      const span = Math.max(3, Math.ceil(this.data.range * 1.25))
+      const y    = v => m + (span - v) / (2 * span) * (h - 2 * m)
+      const x    = i => m + i / (db.length - 1) * (w - 2 * m)
+
+      // A line per 6dB while they are far enough apart to read as separate
+      const step = span <= 6 ? 3 : span <= 15 ? 6 : 12
+      ctx.strokeStyle = '#1b252b'
+      ctx.lineWidth   = 1
+      ctx.beginPath()
+
+      for (let v = -span + step; v < span; v += step) {
+        if (!v) continue
+        ctx.moveTo(m, y(v))
+        ctx.lineTo(w - m, y(v))
+      }
+
+      ctx.stroke()
+
+      ctx.strokeStyle = '#2f4149'
+      ctx.beginPath()
+      ctx.moveTo(m, y(0))
+      ctx.lineTo(w - m, y(0))
+      ctx.stroke()
+
+      // Filled from the 0dB line, so which way a band went is the shape and not
+      // something to trace along
+      ctx.beginPath()
+      ctx.moveTo(x(0), y(0))
+      for (let i = 0; i < db.length; i++) ctx.lineTo(x(i), y(db[i]))
+      ctx.lineTo(x(db.length - 1), y(0))
+      ctx.closePath()
+      ctx.fillStyle = 'rgba(92, 202, 203, 0.16)'
+      ctx.fill()
+
+      ctx.beginPath()
+      for (let i = 0; i < db.length; i++) {
+        const px = x(i), py = y(db[i])
+        if (i) ctx.lineTo(px, py)
+        else ctx.moveTo(px, py)
+      }
+
+      ctx.strokeStyle = '#5ccacb'
+      ctx.lineWidth   = 1.5
+      ctx.lineJoin    = 'round'
+      ctx.stroke()
     },
 
 

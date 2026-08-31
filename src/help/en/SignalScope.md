@@ -22,15 +22,16 @@ tempo.
 
 An interval shorter than **4 samples** or longer than **8s** is ignored.
 
-One clock drives every voice; `phase` overrides this.
+Per voice: each one's window is measured from its own edges, so a Voice Spread
+on the rate draws every copy's own cycle rather than the newest note's grid.
 
 ## input.phase
 
 An oscillator's phase bus, the best clock of the three: the column IS the
-phase, so the window holds exactly `cycles` turns however fast it runs.
+phase, so the window holds exactly `cycles` turns however fast it runs -- with
+no period to measure, so nothing to measure it wrong.
 
-Per voice, unlike `gate`: every note draws its own cycle.  An audio phase bus
-arrives as its left channel.
+An audio phase bus arrives as its left channel.
 
 ## input.cycles
 
@@ -64,10 +65,14 @@ With no stack in the domain, `stack` is the same as `current`.
 
 One window, 128 columns wide, swept in place rather than scrolled.
 
+- A column is a tick over what fell in it, the line through its middle.
 - The cursor is the write head; right of it is the last sweep, drawn dim.
-- The dot on it is the value now, printed in the corner after `scale`.
+- The dot on it is that column's middle, printed in the corner after `scale`.
 - One line per sounding voice, in its colour, the newest heavier and brighter.
 - A break in a line is a column not written yet, not a zero.
 - Faint verticals divide the window into `cycles` equal parts.
+
+A column of an 8s window covers thousands of samples, which is what the ticks
+are for; where it covers one there is nothing to tick and the line is plain.
 
 Divisions vanish below 6 pixels apart, the number below 34 pixels.

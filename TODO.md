@@ -6,7 +6,6 @@
 + Step Quantizer
 - SoundFont player
 - Arp
-- EQ component with multiple filters
 - Vocoder
 - Spectral filter - filter with wave tables across the freq spectrum
 
@@ -22,9 +21,6 @@
 - Shift + mouse to select region.  Select copy, cut, paste, drag.
 - Horizontal zoom & pan.
 
-# Audio editor
-- In loop play mode, allow audition other audio via gallery.
-
 # Library
 - Delete key to delete item(s) but deselect grid items on lib selection.
 - Show file time on saved files in the lib.
@@ -35,6 +31,7 @@
 - Waveeditor playback head looping in wrong place after reverse+stretch.
 
 # WaveEditor
+- In loop play mode, allow audition other audio via gallery.
 - Show the "Decoding" message floating over the center of the wave view.
 - Add undo/redo buttons
 - Fade curve handle shows wrong mouse icon.

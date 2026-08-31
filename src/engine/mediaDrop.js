@@ -1,6 +1,7 @@
 import registry, {parse, baseName} from './MediaRegistry.js'
 import MIDIFile    from '../algo/MIDIFile.js'
 import {BLANK_SEQ} from './seqData.js'
+import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -18,6 +19,7 @@ export const DROP_COMP = {
   curve:     'Curve',
   seq:       'BeatSeq',
   midi:      'PianoRoll',
+  eq:        'EQ',
 }
 
 // Kinds a drop does something with.  A project is not a component but replaces
@@ -28,6 +30,25 @@ export const DROP_COMP = {
 // Libraries are absent on purpose: every library file is loaded at startup, so
 // there is never one sitting in the tree waiting to be dropped.
 export const DROPPABLE = new Set([...Object.keys(DROP_COMP), 'project'])
+
+
+// Port VALUES a kind lands as, applied to a config that has just been built.
+// The one kind whose settings are ports rather than `config.data` (see
+// eqFile.js), so `mediaData` -- which answers with data -- has nothing to say
+// about it and this is the other half.
+//
+// Over the config's own defaults, exactly as a drop on the component itself
+// lands (see ui/eqApply.js), so a file and a preset behave the same wherever
+// they are dropped.
+export async function mediaValues(uri, config) {
+  if (parse(uri).kind != 'eq') return
+
+  const file = await registry.json(uri)
+
+  for (const [port, value] of
+      eqPorts(eqMerge(eqDefaults(config), file), config))
+    if (config.inputs[port]) config.inputs[port].value = value
+}
 
 
 // Notes are in beats; a pattern is a whole number of bars

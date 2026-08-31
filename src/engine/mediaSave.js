@@ -3,6 +3,7 @@ import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream} from './encode.js'
 import {mediaSink}    from './sink.js'
 import {bankOf, laneCount} from './seqData.js'
+import {eqSnapshot} from './eqFile.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -42,6 +43,16 @@ export const SAVABLE = {
     data: comp => JSON.stringify({seq: 1, div: comp.data?.div,
       patterns: bankOf(comp.data).seqs.slice(0, laneCount(comp.data))},
     null, 2) + '\n',
+  },
+
+  // The one kind whose settings are PORT VALUES rather than `config.data`, so
+  // what is handed over is the component itself and not one element's bag (see
+  // eqFile.js).  Which is also why the EQ uses none of the media mixins: a load
+  // is `set-value` per port, not a patch into a data subtree.
+  EQ: {
+    kind: 'eq',
+    ext:  '.skwerl-eq',
+    data: comp => JSON.stringify(eqSnapshot(comp), null, 2) + '\n',
   },
 
   // One bank, one lane, a voice where a step would be -- which is what makes a
