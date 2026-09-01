@@ -32,7 +32,7 @@ export default {
   name:       'Inspector',
   components: {Input, CompFace, CompControls, Markdown},
   inject:     {compoundPath: {default: ''}},
-  emits:      ['rename', 'msg'],
+  emits:      ['rename', 'msg', 'edit-face'],
 
   provide() {return {setHelp: el => {this.hovered = el}}},
 
@@ -77,6 +77,11 @@ export default {
     // The face is one component's, so several selected leaves nothing to show:
     // picking one of them arbitrarily would be worse than showing none
     one() {return this.selected.length == 1 ? this.selected[0] : null},
+
+
+    // The same rule the component's own menu uses, asked in one place so the
+    // two cannot drift apart (see App.canEditFace)
+    canEditFace() {return this.$root.canEditFace(this.one?.comp)},
 
 
     // Which of its ports have something on them, by side -- a growing component
@@ -266,8 +271,12 @@ export default {
 
   //- One component's face, enlarged.  Keyed by id so switching selection builds
   //- a fresh face rather than re-pointing the old one's controls.
-  CompFace(v-if="one", :key="one.id", :id="one.id", :comp="one.comp",
-    :wired="wired")
+  .in-face(v-if="one")
+    CompFace(:key="one.id", :id="one.id", :comp="one.comp", :wired="wired")
+    //- This face IS what the editor lays out, so laying it out is reached from
+    //- the corner of it rather than from the panel's (see App.editClassFace)
+    .in-edit-face(v-if="canEditFace", title="Lay out this component`s face",
+      @click="$emit('edit-face', {id: one.id, comp: one.comp})") Edit
 
   .in-help(v-if="one")
     .in-help-title {{help.label}}
@@ -281,6 +290,33 @@ export default {
   display flex
   min-height 0
   min-width 0
+
+  // The face's own column, so the button sits in its corner and not over the
+  // help beside it
+  .in-face
+    flex 1
+    display flex
+    min-width 0
+    min-height 0
+    position relative
+
+    .in-edit-face
+      position absolute
+      top 4px
+      right 6px
+      z-index 2
+      padding 1px 8px
+      font-size 8pt
+      color #aaa
+      border 1px solid #3a3a3a
+      border-radius 3px
+      background #1a1a1a
+      cursor pointer
+      user-select none
+
+      &:hover
+        color #fff
+        border-color #4a9eff
 
   .in-data
     width 260px

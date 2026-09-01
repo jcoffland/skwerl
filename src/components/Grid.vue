@@ -804,7 +804,7 @@ export default {
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @del-strip="delStrip($event.id, $event.at)",
-        @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
+        @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
         @save-lib="$emit('save-lib', $event)",
         @save-media="$emit('save-media', $event)")
 

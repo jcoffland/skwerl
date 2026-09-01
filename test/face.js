@@ -15,7 +15,7 @@ import {installGlobals, Engine, WORK} from './harness.js'
 const w = p => join(WORK, p)
 // From the mirror, not from src: it reaches into the engine, and that half only
 // imports outside a browser through the stand-ins build.sh puts there
-const {elConfig, elData, elPort, elCompID, elHelp, elLeaf}
+const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec, specChoices}
   = await import(w('components/uiElement.js'))
 const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
   tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
@@ -600,6 +600,60 @@ eq('a dangling link loads as an empty compound',
     again.components.get('wtc/at').config.inputs.scale.value, 'Blues')
   eq('  so the face reads it again',
     again.graph.components.wtc.state.at.inputs.scale.value, 'Blues')
+}
+
+
+// ---- an element narrows its port and never widens it ----------------------
+//
+// What values a port takes is the component's type definition: the worker
+// validates against it and every other view of the same input reads it.  So an
+// element that would offer more than the port has is brought back inside --
+// which has to hold for a face arriving from a library file or a hand edit and
+// not only for one a class declares (see uiElement.elSpec).
+{
+  const port = {min: 0, max: 10, step: 1, default: 5, choices: ['a', 'b', 'c']}
+  const el   = ui => elSpec(port, ui)
+
+  check('an element that overrides nothing gets the port itself',
+    elSpec(port, {}) === port)
+
+  eq('a raised min narrows',       el({min: 3}).min,  3)
+  eq('a lowered one cannot widen', el({min: -5}).min, 0)
+  eq('a lowered max narrows',      el({max: 7}).max,  7)
+  eq('a raised one cannot widen',  el({max: 99}).max, 10)
+
+  // Coarser is FEWER values, so that is the direction a step may go
+  eq('a coarser step narrows',     el({step: 2}).step,   2)
+  eq('a finer one cannot widen',   el({step: 0.1}).step, 1)
+
+  const some = el({choices: ['c', 'a', 'z']}).choices
+  eq('choices intersect, in the element`s order', some.join(), 'c,a')
+  eq('and a choice the port lacks is dropped',
+    el({choices: ['z']}).choices.length, 0)
+
+  // Whoever set it, the default has to be one of the values on offer
+  eq('a narrowed range takes the default with it', el({max: 2}).default, 2)
+  eq('and an out of range default is clamped', el({default: 99}).default, 10)
+
+  // How a value READS reaches nothing outside the element
+  eq('scale is a plain override', el({scale: 'log'}).scale, 'log')
+
+  check('the port itself is untouched',
+    port.min == 0 && port.max == 10 && port.choices.length == 3)
+
+  // Nothing to narrow against: a port that declares no contract for a key
+  eq('an element decides what the port does not say',
+    elSpec({}, {min: 2}).min, 2)
+
+  // A stepped range IS a choice list written the long way, which is what a root
+  // note picker is: the element supplies the labels and no values at all
+  const roots = specChoices({type: 'scalar', min: 0, max: 11, step: 1})
+  eq('a stepped range enumerates its own choices', roots.length, 12)
+  eq('  from its min',                             roots[0],     0)
+  eq('  to its max',                               roots[11],    11)
+  eq('choices win over a range', specChoices(port).join(), 'a,b,c')
+  eq('and a range with no step enumerates nothing',
+    specChoices({min: 0, max: 1}).length, 0)
 }
 
 

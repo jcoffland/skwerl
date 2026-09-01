@@ -1,6 +1,6 @@
 import {sampleCurve} from '../algo/CurveShape.js'
 import VoiceValues   from '../engine/VoiceValues.js'
-import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
+import {beatsFor} from '../engine/MusicalTime.js'
 import PlayHead, {playInput, runsOnce} from '../algo/PlayHead.js'
 
 
@@ -41,7 +41,7 @@ export default class Curve {
         timebase: {
           // 'Hz' = absolute frequency; 'Song' = one cycle spans the whole song
           type:    'enum',
-          choices: [...DIVISIONS, 'Hz', 'Song'],
+          choices: ['<divisions>', 'Hz', 'Song'],
           default: '1/4',
         },
         rate: {

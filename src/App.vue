@@ -38,6 +38,9 @@ import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
 import {barBeats, LANE_BARS} from './engine/transport.js'
 import {upgradeProject} from './engine/upgrade.js'
 import AudioComponent   from './engine/AudioComponent.js'
+import {loadFaces}      from './engine/faces.js'
+import ComponentRegistry from './engine/ComponentRegistry.js'
+import Patch            from './engine/Patch.js'
 import {growCount, growSize} from './engine/grow.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
@@ -153,6 +156,7 @@ export default {
       graph:          {components: {}, connections: []},
       libGraph:       {components: {}, connections: []},   // library-edit scratch
       libEdit:        null, // {lib, name, dirty} while editing a library entry
+      classFace:      null, // {type, config} while laying out a CLASS's face
       compoundStack:  [],   // open compound editors: [{id, name}], deepest last
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
@@ -174,6 +178,23 @@ export default {
 
   computed: {
     playing() {return this.state == 'playing'},
+
+
+    // A face with edits since it was last written.  The undo DEPTH says it: back
+    // at the depth it was saved at is back at what was saved, and a fresh edit
+    // past that clears the redo stack, so the depth can never coincide by
+    // accident (see editClassFace).
+    faceDirty() {
+      const cf = this.classFace
+      return !!cf && cf.undo.length != cf.mark
+    },
+
+
+    // What the face editor's undo and redo buttons read
+    faceUndo() {
+      return {canUndo: !!this.classFace?.undo.length,
+        canRedo: !!this.classFace?.redo.length, dirty: this.faceDirty}
+    },
 
     // A length in time is a length in time, whatever the tempo does with it; a
     // length in bars is sent as beats, which is what the transport counts, so
@@ -308,6 +329,11 @@ export default {
 
   methods: {
     async init() {
+      // Before anything is built from a face: the palette entries are built in
+      // the engine's constructor, and a component built from a stale face would
+      // have to be re-drawn afterwards (see engine/faces.js)
+      await loadFaces()
+
       this._graph = new CompGraphHistory(this.graph)
       this._graph.addListener(this.onGraphCommand)
       this._libGraph = new CompGraphHistory(this.libGraph)
@@ -441,10 +467,25 @@ export default {
 
     // Tree "Edit": open the library component itself, under its own scratch
     // root, so the project is untouched until it is explicitly saved.
-    editLibComponent(comp) {
+    async editLibComponent(comp) {
+      const lib = comp.ref.lib
       if (this.libEdit) return this.message('Already editing a library component')
-      if (!libraries.writable(comp.ref.lib))
-        return this.message(`${comp.ref.lib} is built-in and cannot be changed`)
+      if (!await this.enterEditor()) return
+
+      // A shipped library is read-only, which in DEV is in the way: the shipped
+      // libraries are part of what is being built.  Shadowed instead -- a
+      // changeable copy under the same name, the shipped one kept behind it --
+      // and said out loud, because the copy is where the change now lives and
+      // the file it shipped in is untouched (see Libraries.shadow).
+      if (!libraries.writable(lib)) {
+        if (!import.meta.env.DEV)
+          return this.message(`${lib} is built-in and cannot be changed`)
+
+        libraries.shadow(lib)
+        this.refreshLibs()
+        this.message(`Editing a local copy of ${lib}; ` +
+          'its shipped file is not written')
+      }
 
       const config = deepRaw(comp)
       delete config.ref
@@ -925,7 +966,31 @@ export default {
     },
 
 
-    openCompound(id) {
+    // Moving into a component editor -- a compound, or a library entry.  Both
+    // of them replace what the panel is ABOUT, so whatever it was about has to
+    // give way first, in one place rather than at each door:
+    //
+    //  - a class face being laid out.  The Face tab has one subject and a class
+    //    face wins it, so leaving one open showed the face of a component that
+    //    is not even in the graph being entered.
+    //  - a component's panel view, which is a view of something in the graph
+    //    being left -- and outlives its face on purpose, so nothing unmounts to
+    //    let it go (see panelState.releaseID).
+    //
+    // False where the move must not happen: an unsaved face said Cancel.  The
+    // caller does nothing at all in that case -- half a move is worse than none.
+    async enterEditor() {
+      if (!await this.askClassFace()) return false
+
+      this.classFace = null
+      this.uiEdit    = false
+      panel.releaseID()
+
+      return true
+    },
+
+
+    async openCompound(id) {
       const parent = this.activeCompound
       const comps  = parent ? parent.data.graph.components
         : this.rootGraph.components
@@ -935,6 +1000,8 @@ export default {
       // A linked compound is a black box: the UI holds only its face
       if (cfg.ref) return this.message(
         `${cfg.name} is a library component — import it to edit`)
+
+      if (!await this.enterEditor()) return
 
       this.$refs.pane?.clearSelection()
       this.compoundStack.push({id, name: cfg.name ?? id})
@@ -952,10 +1019,10 @@ export default {
 
     // Re-open the compound path a reload interrupted.  Only the ids are stored;
     // the names and sub-editors come from the configs, as on a fresh drill-in.
-    restoreStack(ids) {
+    async restoreStack(ids) {
       for (const id of ids || []) {
         const depth = this.compoundStack.length
-        this.openCompound(id)
+        await this.openCompound(id)
         if (this.compoundStack.length == depth) break   // gone, or not editable
       }
     },
@@ -972,7 +1039,249 @@ export default {
     // sub-editor as a self-edit (id ''), so it applies to the compound config
     // and lands in its isolated history -- undone by Ctrl+Z while inside it.
     editActiveCompound({patch, inverse, desc}) {
+      // A CLASS's face is not part of the project: it is a file under
+      // `src/faces`, so the same patch goes to the draft the editor is holding
+      // and the file is written when it is saved (see editClassFace).  Nothing
+      // is sent to the worker -- what is on the grid is still the old face
+      // until the file is written and the module reloads.
+      if (this.classFace) {
+        const cf = this.classFace
+        Patch.apply(cf.config, patch)
+        cf.undo.push({patch, inverse, desc})
+        cf.redo.length = 0
+        return
+      }
+
       if (this._subGraph) this.command('edit', {id: this.activePath(), patch, inverse, desc})
+    },
+
+
+    // Whether this component's face can be laid out here, which is the whole of
+    // what offers Edit -- on the inspector and in the component's own menu, so
+    // the two cannot drift apart (see Inspector, GridComponent).
+    //
+    // A compound's face is the project's, or the library entry's, so laying one
+    // out is an ordinary thing to do.  A CLASS's is a file under `src/faces`
+    // that only a dev server can write, and a SHIPPED library's is read-only
+    // outside dev, where it is shadowed instead (see editLibComponent).
+    canEditFace(comp) {
+      if (!comp) return false
+      if (comp.type != 'compound') return import.meta.env.DEV
+
+      return !comp.ref || libraries.writable(comp.ref.lib) || import.meta.env.DEV
+    },
+
+
+    // Lay out the selected component's face, from the inspector's Edit button.
+    // Three kinds of face and three places one lives:
+    //
+    //  - a CLASS's is a file under `src/faces`, laid out in a draft here
+    //  - a LOCAL compound's is part of the project, laid out inside it
+    //  - a LINKED one's belongs to the library entry, not to this instance --
+    //    the project holds only the face, so there is nothing here to edit and
+    //    the entry is opened instead, exactly as the library tree's Edit does
+    async editFace({id, comp}) {
+      if (comp.type != 'compound') return this.editClassFace(comp.type)
+
+      if (comp.ref) {
+        const entry = libraries.get(comp.ref)
+        if (!entry) return this.message('Missing library component')
+
+        return this.editLibComponent({...deepRaw(entry), ref: comp.ref})
+      }
+
+      // uiEdit AFTER the move: entering an editor clears it, along with
+      // whatever else the panel was about (see enterEditor)
+      await this.openCompound(id)
+      if (this.compoundStack[this.compoundStack.length - 1]?.id != id) return
+
+      this.uiEdit = true
+      panel.setTab('face')
+    },
+
+
+    // Lay out a class's face (dev only -- see tools/FaceServer.js).  The draft
+    // is built from the class the way any instance of it is, so what is being
+    // dragged is exactly what a component of that type shows: the file that
+    // designs it, or the class's own `ui`, or the automatic layout.
+    //
+    // Its own undo stack, like a compound's sub-editor: these edits are not the
+    // project's, so they do not belong on the project's history -- undoing a
+    // face nudge must not undo the component that was added before it.  `mark`
+    // is the depth it was last written at, which is the whole of whether there
+    // is anything unsaved (see faceDirty).
+    async editClassFace(type) {
+      if (!ComponentRegistry[type])
+        return this.message(`${type} has no class to lay out`)
+
+      if (this.classFace?.type == type) return panel.setTab('face')
+      if (!await this.askClassFace()) return
+
+      // Takes the Face tab's one subject, so a panel view of something else
+      // goes with it -- the same rule entering a component editor follows
+      panel.releaseID()
+
+      this.classFace = {type, config: AudioComponent.getConfig(type),
+        undo: [], redo: [], mark: 0}
+      this.uiEdit    = true
+      panel.setTab('face')
+    },
+
+
+    undoClassFace() {
+      const cf   = this.classFace
+      const edit = cf?.undo.pop()
+      if (!edit) return
+
+      Patch.apply(cf.config, edit.inverse)
+      cf.redo.push(edit)
+    },
+
+
+    redoClassFace() {
+      const cf   = this.classFace
+      const edit = cf?.redo.pop()
+      if (!edit) return
+
+      Patch.apply(cf.config, edit.patch)
+      cf.undo.push(edit)
+    },
+
+
+    // `src/faces/<Class>.json`, written or taken away.  What is loaded moves
+    // with it, so the editor shows what the file now says instead of what it
+    // said at startup -- which is what made Revert look like it did nothing.
+    async putClassFace(method, body) {
+      const {type} = this.classFace
+
+      try {
+        const res = await fetch(`/faces/${type}`,
+          {method, headers: {'Content-Type': 'application/json'},
+            body: body && JSON.stringify(body)})
+        const out = await res.json()
+
+        if (!res.ok) throw new Error(out.error || res.statusText)
+
+        return out
+
+      } catch (e) {
+        this.message(`Could not write the face: ${e.message}`)
+      }
+    },
+
+
+    async saveClassFace() {
+      const cf = this.classFace
+      const c  = cf.config
+
+      // The whole face, ports included: where a port sits IS the layout, and
+      // moving them is half of what the editor is for.  `resize` is written even
+      // when there is none, so a range given up here stays given up rather than
+      // falling back to what the class declares (see engine/faces.js).
+      const face = deepRaw({width: c.width, height: c.height,
+        resize: c.resize ?? null, ui: c.ui})
+      const out  = await this.putClassFace('PUT', face)
+      if (!out) return
+
+      this.engine.setFace(cf.type, face)
+      this.relayout(cf.type)
+      cf.mark = cf.undo.length
+
+      this.message(`Wrote ${out.written}`)
+
+      // Saving finishes the job, the way finishing a library edit does: what
+      // was being laid out is now what every component of this type shows, so
+      // there is nothing left to be in the middle of.  Clean by now, so this
+      // asks nothing.
+      await this.closeClassFace()
+    },
+
+
+    // Every component of `type`, wherever it is, re-drawn from the face that is
+    // now current -- the palette's entry and every instance already on the grid,
+    // at any depth, since a class component may sit inside a compound.
+    //
+    // A redraw and not an edit: a class's face is never stored in the project
+    // (it is rebuilt from the class on every load), and the worker never draws,
+    // so nothing goes on the undo stack and nothing is sent to the engine.
+    //
+    // Its own `data` goes back in, so a grown component keeps the strips it
+    // holds -- and its footprint is left alone for the same reason: the grown
+    // axis is decided by the strip count, not by the face (see grow.js).
+    relayout(type) {
+      const walk = comps => {
+        for (const comp of Object.values(comps || {})) {
+          if (comp.type == type) {
+            const fresh = AudioComponent.getConfig(type, comp.data)
+            comp.ui = fresh.ui
+
+            // The range travels with the face: without this an instance already
+            // on the grid keeps whatever it was built with, so a face just made
+            // resizable is not resizable until the project is loaded again
+            if (fresh.resize) comp.resize = fresh.resize
+            else delete comp.resize
+
+            if (!comp.grow) {
+              comp.width  = fresh.width
+              comp.height = fresh.height
+            }
+          }
+
+          walk(comp.data?.graph?.components)
+        }
+      }
+
+      walk(this.graph.components)
+      walk(this.libGraph.components)
+    },
+
+
+    // Back to what the class declares, or to the automatic layout where it
+    // declares nothing.  The draft is rebuilt rather than left as it was: the
+    // file is gone, so what is on screen has to be what a component of this
+    // type now shows.
+    async revertClassFace() {
+      const cf  = this.classFace
+      const out = await this.putClassFace('DELETE')
+      if (!out) return
+
+      this.engine.setFace(cf.type, null)
+      this.relayout(cf.type)
+
+      cf.config = AudioComponent.getConfig(cf.type)
+      cf.undo.length = cf.redo.length = 0
+      cf.mark = 0
+
+      this.message(out.removed ? 'Face file removed'
+        : 'There was no face file; this is what the class declares')
+    },
+
+
+    // Nothing here is on the project's undo stack and nothing is autosaved, so
+    // leaving with a layout unwritten loses it outright
+    async askClassFace() {
+      if (!this.faceDirty) return true
+
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Unsaved face',
+        message: `Write the layout of ${this.classFace.type} to its file?`,
+        buttons: [{name: 'save', label: 'Save', accept: true},
+          {name: 'discard', label: 'Discard'},
+          {name: 'cancel', label: 'Cancel'}],
+      })
+
+      if (choice == 'save') await this.saveClassFace()
+
+      return choice == 'save' || choice == 'discard'
+    },
+
+
+    async closeClassFace() {
+      if (!await this.askClassFace()) return
+
+      this.classFace = null
+      this.uiEdit    = false
+      panel.setTab('inspector')
     },
 
 
@@ -1698,6 +2007,10 @@ export default {
     snap() {this.$refs.pane?.snap()},
 
 
+    // A class face keeps its own history, but it does NOT take these: the graph
+    // stays live behind the editor, so undo here has to go on meaning the
+    // graph.  The face's own is reached from inside the editor, which takes the
+    // keyboard while it is being worked in (see FaceEditor.onKeys).
     undo() {
       if (this._subGraph) this._subGraph.undo(this.subCommand)
       else this._graph.undo(this.command)
@@ -1749,11 +2062,12 @@ export default {
 
   GraphPane(ref="pane", :key="activePath()", :graph="activeGraph",
     :path="activePath()", :compound="activeCompound",
-    :components="componentTypes",
+    :components="componentTypes", :classFace="classFace",
     @cmd="onGridCommand", @open-compound="openCompound",
-    @import="importCompound", @edit-comp="openCompound",
+    @import="importCompound",
     @save-lib="saveToLibrary", @save-media="saveComponentMedia",
     @media-drop="onMediaDrop", @toggle-ui-edit="toggleUIEdit",
+    @edit-face="editFace",
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")

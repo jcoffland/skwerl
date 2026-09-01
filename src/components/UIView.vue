@@ -3,7 +3,7 @@ import uiKinds, {Missing} from '../ui/uiKinds.js'
 import {openPanel}      from '../ui/panels/index.js'
 import {hideDragImage}  from './dragImage.js'
 import mediaTarget      from './mediaTarget.js'
-import {elRefs}         from '../engine/Compound.js'
+import {elRefs, elDir}  from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
 
@@ -117,10 +117,16 @@ export default {
     // lit up all of them at once.  It has no subgraph twin to link to anyway,
     // which is the whole point of the link.
     hoverKeys() {
+      // Which side it is on comes along: an input and an output of the same
+      // component routinely share a name -- `audio` in and `audio` out -- and
+      // they are not the same endpoint, so a key without it lit both up.
+      const dir  = elDir(this.ui)
       const refs = elRefs(this.ui)
-      if (refs.length) return refs
+
+      if (refs.length) return refs.map(r => ({...r, dir}))
+
       return this.id != undefined && this.port != undefined
-        ? [{id: this.id, port: this.port}] : []
+        ? [{id: this.id, port: this.port, dir}] : []
     },
     hoverKey() {return this.hoverKeys[0]},
 
@@ -136,7 +142,8 @@ export default {
     hovered() {
       const k = this.hoverState?.key
       return !!k && (this.onFace || !!this.compoundPath) &&
-        this.hoverKeys.some(h => k.id == h.id && k.port == h.port)
+        this.hoverKeys.some(h =>
+          k.id == h.id && k.port == h.port && k.dir == h.dir)
     },
 
 

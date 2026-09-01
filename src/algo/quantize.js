@@ -11,8 +11,9 @@ import {SCALES} from '../engine/note.js'
 // The audio node and its face both read from here, so the keys that are lit are
 // the notes that sound.
 
-export const CUSTOM        = 'Custom'
-export const SCALE_CHOICES = [...Object.keys(SCALES), CUSTOM]
+// The set that carries its own flags, which a component offers on top of the
+// named scales: `choices: ['<scales>', CUSTOM]` (see engine/enums.js)
+export const CUSTOM = 'Custom'
 
 // A degree's third state, for the components that have something to bypass: in
 // the scale, so pitches still snap to it, but left uncorrected when they land

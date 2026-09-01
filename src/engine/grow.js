@@ -52,6 +52,39 @@
 // shown beside the only strip is placed by what that strip leaves.
 
 
+// A size held inside a component's resize range.  A corner the range does not
+// name is NO LIMIT that way, not a limit of `undefined` -- destructuring the
+// four and clamping with them turned a range of `{}` into a width of NaN, and a
+// component sized NaN draws as nothing and takes the layout with it.
+//
+// Whoever clamps a component's size goes through here: the worker on the size a
+// project arrives with (AudioComponent), and the grid on the size a grip is
+// being dragged to (ResizeGridAction).
+export function clampSize(resize, w, h) {
+  // Anything that is not a number is nothing said.  `null` especially: it is
+  // finite as far as isFinite is concerned (it reads as 0), so a maximum of
+  // null clamped every component down to one cell.
+  const num = v => {
+    const n = Math.round(Number(v))
+    return v == null || v === '' || !Number.isFinite(n) ? undefined : n
+  }
+
+  const one = (v, lo, hi) => {
+    const min = Math.max(1, num(lo) ?? 1)
+    const max = num(hi)
+    const at  = num(v) ?? min
+
+    // The floor wins a range whose ends cross, rather than answering NaN
+    return Math.max(min, max == undefined ? at : Math.min(at, max))
+  }
+
+  return {
+    width:  one(w, resize?.minX, resize?.maxX),
+    height: one(h, resize?.minY, resize?.maxY),
+  }
+}
+
+
 // Which end of a connection reveals a strip: `wired` is {in, out}, the sets of
 // the component's connected port names on each side (see Grid.wired).
 export const growWires = (g, wired) =>

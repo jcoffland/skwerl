@@ -137,6 +137,24 @@ class Libraries {
   writable(name) {return !!this.libs[name] && !this.libs[name].builtin}
 
 
+  // A shipped library made changeable: the same library, under the same name,
+  // no longer marked built-in -- so it stores like any other one (see `store`).
+  // The shipped copy is kept, so dropping the shadow brings it back exactly as
+  // it was (see `remove`).
+  //
+  // What this does NOT do is write the file the library shipped in: the shadow
+  // lives in the user's own storage, and getting a change back into
+  // `media/libraries/` is a separate step.
+  shadow(name) {
+    const lib = this.libs[name]
+    if (!lib?.builtin) return false
+
+    this.add(JSON.parse(this.builtins[name]))
+
+    return true
+  }
+
+
   // Publish a compound into a library slot.  Instance state is stripped; the
   // internals it carries -- with their current values -- become the defaults.
   // Returns the write, so the caller can wait for it: what links a component to

@@ -1,11 +1,11 @@
 import {IDLE, ACTIVE}                  from '../engine/VoicePool.js'
-import {NOTE, NOTE_NAMES, SCALES}      from '../engine/note.js'
+import {NOTE}                          from '../engine/note.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
 
 const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
 
-// Inspector choices: pitch classes by number, and 0 = omni + the 16 channels
-const ROOTS    = Object.fromEntries(NOTE_NAMES.map((n, i) => [i, n]))
+// Inspector choices: 0 = omni + the 16 channels.  The scales and the pitch
+// classes are named sets (see engine/enums.js)
 const CHANNELS = {0: 'Omni'}
 for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 
@@ -78,9 +78,9 @@ export default class PianoRoll {
         {path: ['patterns', '@pattern', 'len'], label: 'Beats', ui: 'number',
           min: 1, max: 4096},
         {path: ['scale'],     label: 'Scale', ui: 'select',
-          choices: Object.keys(SCALES)},
+          choices: ['<scales>']},
         {path: ['root'],      label: 'Root',  ui: 'select',
-          choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
+          choices: ['<notes>']},
         {path: ['scaleLock'], label: 'Snap to Scale', ui: 'toggle'},
         {path: ['channel'],   label: 'Channel', ui: 'select',
           choices: Object.keys(CHANNELS).map(Number), labels: CHANNELS},

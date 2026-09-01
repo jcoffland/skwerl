@@ -1,5 +1,5 @@
 <script>
-import {resolveDynamicComponent} from 'vue'
+import {hasIcon} from '../icons.js'
 
 
 export default {
@@ -10,20 +10,21 @@ export default {
   computed: {
     name() {return this.ui.icon ?? this.ui.name},
     comp() {return `${this.name}Icon`},
+
+
+    // Whether nothing is registered under that name, in which case it is a Font
+    // Awesome class instead.
+    //
+    // Asked of the icon registry rather than of Vue: `resolveDynamicComponent`
+    // may only be called inside a render or setup, and a computed is neither
+    // when something else invalidates it -- which is what picking an icon does.
+    //
+    // Computed, not settled once in `mounted`: the name changes under a live
+    // element, and an instance that decided it was Font Awesome on the way in
+    // went on drawing an `fa-` class that matches nothing, so a picked icon
+    // only appeared after a reload.
+    isFA() {return !hasIcon(this.name)},
   },
-
-
-  data() {
-    return {
-      isFA: true
-    }
-  },
-
-
-  mounted() {
-    const resolved = resolveDynamicComponent(this.comp)
-    this.isFA = typeof resolved == 'string'
-  }
 }
 </script>
 

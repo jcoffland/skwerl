@@ -21,6 +21,16 @@ export default {
 
 
   computed: {
+    // A boxed button is square by default -- a thing to press rather than a
+    // bar.  One anchored on BOTH edges of an axis was given its size on
+    // purpose, though, and staying square inside it is not filling the space
+    // that was asked for (see UIView.dims, which resolves the span).
+    fills() {
+      const {l, r, t, b} = this.ui
+      return (l != null && r != null) || (t != null && b != null)
+    },
+
+
     // What it says on it.  A component that lets the text be edited keeps it in
     // its own data, where the inspector can reach it (see Button.js); the rest
     // take what the face element says.  A port name is the last resort, and
@@ -116,7 +126,7 @@ export default {
 <template lang="pug">
 .button-ctrl(@click="onClick", @pointerdown="onDown", @pointerup="onUp",
   @pointercancel="onUp", @lostpointercapture="onUp",
-  :class="{active: value, boxed: ui.boxed}")
+  :class="{active: value, boxed: ui.boxed, fill: fills}")
   Icon(v-if="ui.icon", :ui="iconUI")
   span(v-if="text") {{text}}
 </template>
@@ -163,6 +173,14 @@ export default {
     border-radius 3px
     white-space nowrap
     overflow hidden
+
+    // ...and one that was given a shape takes it
+    &.fill
+      width 100%
+      height 100%
+      max-height none
+      aspect-ratio auto
+      margin 0
 
     &:hover
       background #333

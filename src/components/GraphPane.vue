@@ -30,6 +30,8 @@ export default {
     graph:      {type: Object, default: () => ({components: {}, connections: []})},
     path:       {type: String, default: ''},
     compound:   {type: Object, default: null},   // current compound face, or null
+    classFace:  {type: Object, default: null},   // {type, config} while laying
+                                                 // out a class's face
     components: {type: Array,  default: () => []},   // palette entries
   },
 
@@ -110,7 +112,7 @@ export default {
     Grid(ref="grid", :graph="graph",
       @cmd="command", @msg="$emit('msg', $event)",
       @open-compound="$emit('open-compound', $event)",
-      @import="$emit('import', $event)", @edit-comp="$emit('edit-comp', $event)",
+      @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
       @save-lib="$emit('save-lib', $event)",
       @save-media="$emit('save-media', $event)",
       @media-drop="$emit('media-drop', $event)",
@@ -119,8 +121,9 @@ export default {
     PanelDivider
 
     BottomPanel(:graph="graph", :selectedIds="selectedIds",
-      :compound="compound", :components="components", @rename="onRename",
-      @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
+      :compound="compound", :components="components", :classFace="classFace",
+      @rename="onRename", @edit="$emit('edit', $event)",
+      @rename-port="$emit('rename-port', $event)", @edit-face="$emit('edit-face', $event)",
       @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
 </template>
 

@@ -1,4 +1,4 @@
-import SVF, {SVF_TYPES, svfType, SMOOTH} from '../algo/SVF.js'
+import SVF, {svfType, SMOOTH} from '../algo/SVF.js'
 import {trim} from '../algo/gainStage.js'
 
 
@@ -37,7 +37,7 @@ export default class FilterSVF {
         },
         gain:  {type: 'signal', min: -24, max: 24, default: 0, format: 'db'},
         trim:  {type: 'signal', min: -24, max: 34, default: 0, format: 'db'},
-        type: {type: 'enum', choices: SVF_TYPES, default: 'lp12'},
+        type: {type: 'enum', choices: ['<svf>'], default: 'lp12'},
       },
 
       outputs: {audio: {type: 'audio'}},

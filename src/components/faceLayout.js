@@ -88,6 +88,31 @@ export function alignBoxes(boxes, edge, face) {
 // Even out the gaps along `axis` ('h' or 'v').  Across the selection the two
 // outermost boxes stay put; across the face the run spans the whole face, so
 // two boxes are already enough to have a gap between them.
+// Push them together along an axis: the order they are in already, laid end to
+// end from where the first one starts.  Distribute spreads a selection over the
+// room it has; this takes the room OUT of it, which is what a row of knobs
+// wants once they are the right size.
+//
+// The other axis is not touched -- packing is one decision, and a row that also
+// jumped into line would be two.
+export function packBoxes(boxes, axis) {
+  if (boxes.length < 2) return false
+
+  const pos  = axis == 'h' ? 'l' : 't'
+  const size = axis == 'h' ? 'w' : 'h'
+
+  const order = [...boxes].sort((a, b) => a[pos] - b[pos])
+
+  let at = order[0][pos]
+  for (const box of order) {
+    box[pos] = at
+    at += box[size]
+  }
+
+  return true
+}
+
+
 export function distributeBoxes(boxes, axis, face) {
   if (boxes.length < (face ? 2 : 3)) return false
 

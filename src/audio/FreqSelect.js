@@ -1,4 +1,4 @@
-import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
+import {beatsFor} from '../engine/MusicalTime.js'
 
 
 export default class FreqSelect {
@@ -9,7 +9,7 @@ export default class FreqSelect {
       inputs: {
         mode: {
           type:    'enum',
-          choices: ['Hz', 'kHz', 'bar', ...DIVISIONS],
+          choices: ['Hz', 'kHz', 'bar', '<divisions>'],
           default: '1/4',
         },
         rate: {

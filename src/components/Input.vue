@@ -7,6 +7,11 @@ export default {
   props: {
     modelValue:  {},
     immediate:   {type: Boolean, default: false},
+    // Blank is a value: "nothing set", committed as undefined.  Off, an empty
+    // box is a typo and the field snaps back to what it held -- which is right
+    // for a number that must be one, and wrong for a face element's `top`,
+    // where clearing it is how the element is anchored to the bottom instead.
+    optional:    {type: Boolean, default: false},
     disabled:    {type: Boolean, default: false},
     format:      {type: String,  default: 'null'},
     placeholder: {type: String,  default: ''},
@@ -50,7 +55,7 @@ export default {
 
 
     commit(raw) {
-      if (!this.valid(raw)) {
+      if (!(this.optional && raw === '') && !this.valid(raw)) {
         this.$el.value = this.value = this.fmt(this.modelValue)
         return
       }

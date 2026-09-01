@@ -8,6 +8,7 @@ import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
+import {setFace as applyFaceFile, dropFace, allFaces} from './faces.js'
 import {openTake, endTake} from './samplePages.js'
 import {sentSamples}     from './MediaResolve.js'
 import {GATE, RES, WORDS} from './ProfileClock.js'
@@ -45,6 +46,28 @@ export default class AudioEngine {
       this.components.push(AudioComponent.getConfig(type))
 
     this.components.push(newCompound())   // palette entry for a blank compound
+  }
+
+
+  // A face file written or taken away while the app runs (see engine/faces.js).
+  // Three copies of what is on disk have to move together, or a saved layout
+  // shows in one place and not another:
+  //
+  //  - this thread's, which is what the editor and the palette read
+  //  - the palette ENTRY, already built from the old one
+  //  - the WORKER's, which is the one that decides a new component's face:
+  //    AudioGraph.onAddComponent rebuilds the config from the class and that
+  //    rebuild rides the echo back over whatever the UI sent
+  //
+  // `face` null takes it away.
+  setFace(type, face) {
+    if (face) applyFaceFile(type, face)
+    else dropFace(type)
+
+    this.post('face', {type, face})
+
+    const at = this.components.findIndex(c => c.type == type)
+    if (0 <= at) this.components[at] = AudioComponent.getConfig(type)
   }
 
 
@@ -101,6 +124,13 @@ export default class AudioEngine {
     this.readMsgQueue()
 
     this.initialized = true
+
+    // The worker builds every component's config from its own copy of the
+    // designed faces, and in dev those were read off disk on this side (see
+    // engine/faces.js).  After `initialized`, which is what `post` waits for,
+    // and before anything is added -- or the first component of a type is laid
+    // out by whatever the worker's own bundle happened to hold.
+    this.post('faces', allFaces())
   }
 
 

@@ -1,3 +1,5 @@
+import {expandSpec} from './enums.js'
+
 // Port defaults, and the face elements that come with them.
 //
 // Everything a component config needs before anything can be built from it: a
@@ -78,6 +80,8 @@ export function normalizeConfig(config) {
   }
 
   for (const [port, cfg] of Object.entries(config.inputs)) {
+    expandSpec(cfg)
+
     if (cfg.min != undefined || cfg.max != undefined ||
         cfg.default != undefined || cfg.type == 'scalar') {
       if (!cfg.type) cfg.type = 'scalar'
@@ -100,6 +104,10 @@ export function normalizeConfig(config) {
     autoType(cfg)
     normPortUI(port, outputUI.get(port), cfg.type, false)
   }
+
+  // A data setting names a set the same way a port does, and is the only other
+  // place a component declares what values it takes (see CompControls)
+  for (const c of config.controls || []) expandSpec(c)
 
   return config
 }

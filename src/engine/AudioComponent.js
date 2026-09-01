@@ -3,7 +3,7 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
-import {growCount, growSize} from './grow.js'
+import {growCount, growSize, clampSize} from './grow.js'
 import {buildConfig}     from './strips.js'
 
 
@@ -112,12 +112,12 @@ class AudioComponent {
     // read back below (see strips.js)
     this.config = AudioComponent.getConfig(config.type, config.data)
 
-    const resize = this.config.resize
-    if (resize) {
-      const {minX, minY, maxX, maxY} = resize
-      this.config.width  = Math.max(minX, Math.min(maxX, config.width  || 0))
-      this.config.height = Math.max(minY, Math.min(maxY, config.height || 0))
-    }
+    // A saved size held inside whatever range the face allows.  A range that
+    // names no corners is "resizable, no limits", which is what the face editor
+    // writes -- so the clamp has to survive one (see grow.clampSize).
+    if (this.config.resize)
+      Object.assign(this.config, clampSize(this.config.resize,
+        config.width ?? this.config.width, config.height ?? this.config.height))
 
     this.config.x = config.x || 0
     this.config.y = config.y || 0

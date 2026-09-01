@@ -1,4 +1,4 @@
-import SVF, {SMOOTH, SVF_TYPES, svfType, isEQType} from '../algo/SVF.js'
+import SVF, {SMOOTH, svfType, isEQType} from '../algo/SVF.js'
 import {ramp, trim} from '../algo/gainStage.js'
 import FFT      from '../algo/FFT.js'
 import {BANDS, bandColor} from '../algo/eqBands.js'
@@ -126,7 +126,7 @@ export default class EQ {
       // (see engine/helpRef.js)
       inputs[`type${i}`] = {
         type: 'enum', base: 'type', default: DEF_TYPE[i],
-        choices: ['off', ...SVF_TYPES],
+        choices: ['off', '<svf>'],
       }
       inputs[`freq${i}`] = {
         type: 'signal', base: 'freq', min: 20, max: 20000, scale: 'log',

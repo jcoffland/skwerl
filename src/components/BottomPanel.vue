@@ -32,13 +32,16 @@ export default {
     MidiMapPanel, ProjectPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
-  emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg'],
+  emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg',
+    'edit-face'],
 
 
   props: {
     graph:       {type: Object, default: () => ({components: {}, connections: []})},
     selectedIds: {type: Array,  default: () => []},
     compound:    {type: Object, default: null},   // the open compound, or null
+    // {type, config} while a CLASS's face is being laid out (see App)
+    classFace:   {type: Object, default: null},
     components:  {type: Array,  default: () => []},   // palette entries
   },
 
@@ -54,7 +57,7 @@ export default {
         {key: 'media',     label: 'Media',     icon: 'fa-folder-open-o'},
       ]
 
-      if (this.compound)
+      if (this.compound || this.classFace)
         out.push({key: 'face', label: 'Face', icon: 'fa-id-card-o'})
 
       if (panel.view)
@@ -77,6 +80,7 @@ export default {
     // The face is the compound's own, so it is what to show while nothing inside
     // it is selected -- and while its own elements are what is being selected.
     want() {
+      if (this.classFace) return 'face'
       if (this.compound && (this.uiEdit || !this.selectedIds.length))
         return 'face'
       return this.selectedIds.length ? 'inspector' : null
@@ -154,11 +158,17 @@ export default {
 
     Inspector(v-show="tab == 'inspector'", :graph="graph",
       :selectedIds="selectedIds", @rename="$emit('rename', $event)",
-      @msg="$emit('msg', $event)")
+      @edit-face="$emit('edit-face', $event)", @msg="$emit('msg', $event)")
 
     MediaPanel(v-show="tab == 'media'", @msg="$emit('msg', $event)")
 
-    FaceEditor(v-if="compound", v-show="tab == 'face'", :compound="compound",
+    //- Keyed so a class face and a compound face never share an instance: the
+    //- selection and the zoom are the editor's own, and one carried over would
+    //- point at elements the other does not have
+    FaceEditor(v-if="compound || classFace", v-show="tab == 'face'",
+      :key="classFace ? `class:${classFace.type}` : 'compound'",
+      :compound="classFace ? classFace.config : compound",
+      :classType="classFace?.type",
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
       @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
 

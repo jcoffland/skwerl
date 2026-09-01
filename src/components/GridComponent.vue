@@ -89,11 +89,18 @@ export default {
           active: !!this.comp.shared,
         })
 
+      // Laying out this component's face, wherever its face lives -- the same
+      // thing the inspector's Edit button does, offered by the same rule, so a
+      // component that can be edited says so in both places (see
+      // App.canEditFace).  A compound is still drilled into by double-clicking
+      // it, which is the way in that does not turn Edit UI on.
+      if (this.$root.canEditFace(this.comp))
+        items.push({name: 'edit-face', label: 'Edit'})
+
       if (this.comp.type == 'compound') {
         // A linked compound is a black box: import it to get its internals
         if (this.comp.ref) items.push({name: 'import', label: 'Import'})
-        else items.push({name: 'edit-comp', label: 'Edit'},
-          {name: 'ungroup', label: 'Ungroup'})
+        else items.push({name: 'ungroup', label: 'Ungroup'})
 
         items.push({name: 'save-lib', label: 'Save to Library…'})
       }
@@ -213,9 +220,13 @@ export default {
     // edited -- not from the grid, where a library instance can't own a size.
     // And only while it IS being edited: out of edit mode the face is the live
     // component, which nothing on the grid can be resized from either.
+    // A face being laid out is always resizable: the size IS part of what is
+    // being decided there, and a class that declares no range on the grid still
+    // has one to set here (see FaceEditor's Width and Height).
     canResize() {
-      return this.comp.resize != undefined &&
-        (this.comp.type != 'compound' || (this.onFace && this.faceEdit))
+      if (this.onFace) return this.faceEdit
+
+      return this.comp.resize != undefined && this.comp.type != 'compound'
     },
 
 
@@ -262,7 +273,10 @@ export default {
       case 'ungroup':    this.$emit('ungroup',    this.id); break
       case 'save-media': this.$emit('save-media', this.id); break
       case 'import':    this.$emit('import',    this.id); break
-      case 'edit-comp': this.$emit('edit-comp', this.id); break
+      // Carries the config: the face to lay out may be the library entry's
+      // rather than this instance's, which only the config says (see editFace)
+      case 'edit-face':
+        this.$emit('edit-face', {id: this.id, comp: this.comp}); break
       case 'save-lib':  this.$emit('save-lib',  this.id); break
       }
     },

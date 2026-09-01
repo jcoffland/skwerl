@@ -1,0 +1,8 @@
+{
+  "width": 1,
+  "height": 1,
+  "resize": {"minX":1,"minY":1,"maxX":32,"maxY":32},
+  "ui": [
+    {"state":"note","ui":"comment","l":0,"t":0,"r":0,"b":0,"units":"px","w":71,"h":62}
+  ]
+}

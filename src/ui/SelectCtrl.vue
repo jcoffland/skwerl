@@ -1,6 +1,6 @@
 <script>
-import Select   from '../components/Select.vue'
-import {elSpec} from '../components/uiElement.js'
+import Select from '../components/Select.vue'
+import {elSpec, specChoices} from '../components/uiElement.js'
 
 
 export default {
@@ -26,10 +26,22 @@ export default {
 
 
   computed: {
+    spec() {return elSpec(this.config, this.ui)},
+
+
     // A face element may offer a subset of the port's choices (see elSpec).  It
-    // still sends a real choice, so the port is none the wiser.
-    choices()       {return elSpec(this.config, this.ui).choices ?? []},
+    // still sends a real choice, so the port is none the wiser.  A stepped
+    // range enumerates its own, which is what a root note picker is.
+    choices()       {return specChoices(this.spec)},
     defaultChoice() {return this.choices[0]},
+
+
+    // What the values are called: the port's own names for them, which a set
+    // brings with it (see engine/enums.js), under this element's remap of them
+    labels() {
+      const {labels} = this.spec
+      return labels || this.ui.labels ? {...labels, ...this.ui.labels} : null
+    },
 
 
     // An element may own the color of its control (see Select.vue)
@@ -57,7 +69,7 @@ export default {
 </script>
 
 <template lang="pug">
-Select(:modelValue="value", :choices="choices", :labels="ui.labels",
+Select(:modelValue="value", :choices="choices", :labels="labels",
   :style="style", @change="onChange")
 </template>
 

@@ -1,6 +1,7 @@
 import ComponentRegistry from './ComponentRegistry.js'
 import {normalizeConfig}  from './portConfig.js'
 import Patch              from './Patch.js'
+import {applyFace}        from './faces.js'
 import {growCount, stripsFor} from './grow.js'
 
 // Strips that are CREATED on demand.
@@ -71,6 +72,11 @@ export function applyStrips(klass, config, n) {
   config.state   = {...base.state}
   config.ui      = [...(base.ui ?? [])]
 
+  // ...and then the file that designs it, if there is one: the base comes from
+  // the class, which would otherwise put the class's own face back over the
+  // file's every time a strip is added (see faces.js)
+  applyFace(config.type, config)
+
   for (let i = 0; i < n; i++) {
     const strip = klass.strip(i)
 
@@ -96,7 +102,9 @@ export function buildConfig(type, data) {
   config.type  = type
 
   if (data != undefined) config.data = data
+
   if (klass.strip) applyStrips(klass, config, stripsFor(config))
+  else applyFace(type, config)
 
   return normalizeConfig(config)
 }

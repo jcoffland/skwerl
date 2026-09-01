@@ -1,4 +1,4 @@
-import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
+import {beatsFor} from '../engine/MusicalTime.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 import {BLANK_SEQ, laneCount, seqOf, upgradeSeqData}
   from '../engine/seqData.js'
@@ -103,7 +103,8 @@ export default class BeatSeq {
       // The data settings above, for the inspector's generic control list.  How
       // long a lane is belongs to the lane, so it lives in the editor.
       controls: [
-        {path: ['div'], label: 'Step', ui: 'select', choices: DIVISIONS},
+        {path: ['div'], label: 'Step', ui: 'select',
+          choices: ['<divisions>']},
       ],
     }
   }

@@ -2,6 +2,7 @@ import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import mediaServer from './tools/MediaServer.js'
 import mediaBuild  from './tools/BuildMedia.js'
+import faceServer  from './tools/FaceServer.js'
 
 
 export default defineConfig({
@@ -15,6 +16,10 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
+    // The face editor writes these and has already moved what is loaded to
+    // match, and reads them back over HTTP at startup (see tools/FaceServer.js).
+    // Nothing here is a source change the page has to be reloaded for.
+    watch: {ignored: ['**/src/faces/*.json']},
   },
-  plugins: [vue({}), mediaServer(), mediaBuild()]
+  plugins: [vue({}), mediaServer(), mediaBuild(), faceServer()]
 })

@@ -1,4 +1,5 @@
 import GridAction from './GridAction.js'
+import {clampSize} from '../engine/grow.js'
 
 
 export default class ResizeGridAction extends GridAction {
@@ -31,13 +32,12 @@ export default class ResizeGridAction extends GridAction {
     // the other one -- an Automation is as wide as you like, as tall as it has
     // lanes.
     const grow   = comp.grow
+    const held   = clampSize(resize, newW, newH)
     const bounds = {
       x:      comp.x,
       y:      comp.y,
-      width:  grow?.x ? comp.width
-        : Math.max(resize.minX, Math.min(resize.maxX, newW)),
-      height: grow?.y ? comp.height
-        : Math.max(resize.minY, Math.min(resize.maxY, newH)),
+      width:  grow?.x ? comp.width  : held.width,
+      height: grow?.y ? comp.height : held.height,
     }
 
     if (grid.canPlaceComponent(bounds, this.id)) {

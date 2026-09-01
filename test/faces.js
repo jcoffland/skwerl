@@ -1,0 +1,175 @@
+// Where a component's face comes from, in order: the file that designs it, the
+// `ui` the class declares, and -- with neither -- what autoFace makes of the
+// ports and state the class does declare.
+//
+// The file is what lets a layout be dragged instead of edited (see
+// components/FaceEditor.vue), and the automatic answer is what keeps writing
+// one optional: a class gains a port and the port arrives with a control on it,
+// with nobody having to reopen the editor.
+//
+//   node test/faces.js      (regenerate test/.work first: test/build.sh)
+import {join} from 'path'
+import {WORK} from './harness.js'
+
+const w = p => join(WORK, p)
+
+// Registered BEFORE anything pulls in faces.js, which reads this list once, at
+// its own first import -- which is the whole of how a face file is picked up
+const {default: FILES} = await import(w('engine/faceFiles.js'))
+
+const DESIGNED = {
+  width: 5, height: 4,
+  ui: [{input: 'freq', ui: 'fader', l: 1, t: 1, w: 2, h: 2}],
+}
+
+FILES['../faces/Filter.json'] = DESIGNED
+
+const {applyFace, faceFile, designed} = await import(w('engine/faces.js'))
+const {autoFace}        = await import(w('engine/autoFace.js'))
+const {clampSize}       = await import(w('engine/grow.js'))
+const {default: AudioComponent} = await import(w('engine/AudioComponent.js'))
+const {default: ComponentRegistry} = await import(w('engine/ComponentRegistry.js'))
+
+let failed = 0
+
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` + (detail ? '   ' + detail : ''))
+}
+
+const eq = (name, got, want) =>
+  check(name, got === want, got === want ? '' : `${want} -> ${got}`)
+
+
+// ---- a file wins over what the class declares ----------------------------
+{
+  eq('the file is found by class name', faceFile('Filter'), DESIGNED)
+  check('and it is listed as designed', designed().includes('Filter'))
+
+  const cfg = AudioComponent.getConfig('Filter')
+  const own = ComponentRegistry.Filter.config.ui
+
+  check('the class still declares a face of its own', 1 < own.length)
+  eq('the file replaces it', cfg.ui.filter(u => u.ui != 'port').length, 1)
+  eq('  with what the file holds', cfg.ui[0].ui, 'fader')
+
+  // A face is laid out AT a size: the same elements in a smaller box are a
+  // different layout, so the size comes with the file
+  eq('the size comes with it',  cfg.width,  5)
+  eq('  on both axes',          cfg.height, 4)
+
+  // Every port still gets its dot, wherever the rest of the face came from
+  check('ports the file does not place are still placed',
+    cfg.ui.some(u => u.ui == 'port' && u.output))
+
+  // The file is a module singleton and a config is written on -- normalizeConfig
+  // pushes the missing port elements straight into it
+  cfg.ui[0].l = 99
+  eq('a component gets a copy of it, not the file itself', DESIGNED.ui[0].l, 1)
+  eq('  so the next one is laid out the same',
+    AudioComponent.getConfig('Filter').ui[0].l, 1)
+}
+
+
+// ---- nothing designed, nothing declared ----------------------------------
+{
+  // What a class says it has, with no `ui` anywhere
+  const config = {
+    width: 3, height: 1,
+    state:  {vis: {ui: 'sigplot', h: 1}, quiet: {}},
+    inputs: {
+      audio: {type: 'audio'},                          // a port, nothing to set
+      gate:  {type: 'signal'},                         // ...and so is this
+      freq:  {type: 'signal', min: 20, max: 2000, default: 440},
+      mode:  {type: 'enum', choices: ['a', 'b']},
+      depth: {type: 'scalar'},
+    },
+  }
+
+  const ui = autoFace(config)
+  const at = name => ui.find(u => u.input == name || u.state == name)
+
+  check('a view goes across the top',
+    at('vis').l == 0 && at('vis').r == 0 && at('vis').t == 0)
+  check('a state entry naming no view is left out', !at('quiet'))
+
+  check('an audio input gets no control', !at('audio'))
+  check('a bare signal gets none either', !at('gate'))
+  eq('a port with a range gets a knob',   at('freq').ui,  'knob')
+  eq('a scalar gets one too',             at('depth').ui, 'knob')
+  eq('an enum gets a picker',             at('mode').ui,  'select')
+
+  check('the controls sit under the view', at('freq').t >= 1)
+
+  // The flow wraps rather than running off the side, and the box grows to hold
+  // what the flow needed
+  check('nothing hangs outside the width',
+    ui.every(u => u.r != undefined || u.l + u.w <= config.width + 0.001))
+  check('the component grew to fit its own face', 1 < config.height)
+
+  // A second control is beside the first while there is room for it
+  const conf2 = {width: 3, height: 1, inputs: {
+    a: {type: 'scalar'}, b: {type: 'scalar'}, c: {type: 'scalar'}}}
+  const row = autoFace(conf2)
+  check('controls fill a row before starting another',
+    row[0].t == row[1].t && row[1].t == row[2].t)
+
+  const conf3 = {width: 1, height: 1, inputs: {
+    a: {type: 'scalar'}, b: {type: 'scalar'}}}
+  const wrap = autoFace(conf3)
+  check('and wrap when the row is full', wrap[0].t < wrap[1].t)
+}
+
+
+// ---- a resize range that names nothing -----------------------------------
+//
+// The face editor writes a range for a face that may be resized, and a corner
+// it does not name is NO LIMIT that way.  Destructuring the four and clamping
+// with them turned a range of `{}` into a size of NaN -- a component drawn as
+// nothing, which took the whole layout with it and survived a reload, since
+// the range was in the face file by then.
+{
+  const size = (r, w, h) => {
+    const got = clampSize(r, w, h)
+    return `${got.width}x${got.height}`
+  }
+
+  eq('a range with no corners holds nothing back', size({}, 3, 2), '3x2')
+  eq('and neither does no range at all', size(undefined, 3, 2), '3x2')
+  eq('a floor alone raises',   size({minX: 5}, 3, 2), '5x2')
+  eq('a ceiling alone lowers', size({maxY: 1}, 3, 2), '3x1')
+  eq('the pair hold it between them', size({minX: 2, maxX: 4}, 9, 2), '4x2')
+
+  // Whatever it is asked, it answers a size a component can be drawn at
+  eq('never smaller than one cell', size({}, 0, -3), '1x1')
+  eq('a size that is not a number takes the floor',
+    size({minX: 2}, NaN, undefined), '2x1')
+  eq('a corner that is not a number says nothing',
+    size({minX: 'x', maxY: null}, 3, 2), '3x2')
+  eq('and ends that cross give the floor', size({minX: 4, maxX: 2}, 3, 3), '4x3')
+}
+
+
+// ---- what autoFace must NOT touch ----------------------------------------
+{
+  // A grown component's face IS its strips, laid out from the strip index by
+  // the class; there is nothing to make up for it
+  for (const type of ['Automation', 'BeatSeq']) {
+    const config = ComponentRegistry[type].config
+    check(`${type} declares no base face`, !config.ui?.length)
+
+    applyFace(type, config)
+    check(`  and none is invented for it`, !config.ui.length)
+  }
+
+  // A class that declares one keeps exactly it
+  const own  = ComponentRegistry.Compressor.config
+  const kept = ComponentRegistry.Compressor.config
+  applyFace('Compressor', kept)
+  eq('a declared face is left alone',
+    JSON.stringify(kept.ui), JSON.stringify(own.ui))
+}
+
+
+console.log(failed ? `\n${failed} check(s) failed` : '\nfaces ok')
+process.exit(failed ? 1 : 0)

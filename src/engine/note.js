@@ -36,6 +36,13 @@ export const toChannel = v => (Math.round(v) | 0) - 1
 export const NOTE_NAMES = [
   'C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 
+// The same by number, which is how a pitch class is carried: a root is a value
+// 0..11 on a port or in a data setting, and this is what it reads as.  What the
+// values ARE, so it belongs on the spec that holds them and not on the widget
+// over it (see engine/enums.js and components/uiElement.js).
+export const NOTE_LABELS =
+  Object.fromEntries(NOTE_NAMES.map((n, i) => [i, n]))
+
 export const SCALES = {
   Chromatic:        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   Major:            [0, 2, 4, 5, 7, 9, 11],

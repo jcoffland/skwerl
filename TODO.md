@@ -41,3 +41,10 @@
 
 # Delay
 - Add keep pitch feature.
+
+# UI
+- Help text should be selectable/copyable.
+- Block the browser's context menu.  Only show app's context menus.
+
+
+- Hovering over the "audio" port in the face editor, highlights both input and output ports because they have the same name.

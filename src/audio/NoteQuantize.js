@@ -1,9 +1,6 @@
-import {NOTE_NAMES, freqToNote, noteToFreq} from '../engine/note.js'
-import {SCALE_CHOICES, SCALE_LABELS, noteFlags, degreeList, snapOffset}
+import {NOTE_LABELS, freqToNote, noteToFreq} from '../engine/note.js'
+import {CUSTOM, SCALE_LABELS, noteFlags, degreeList, snapOffset}
   from '../algo/quantize.js'
-
-// Inspector choices: pitch classes by number
-const ROOTS = Object.fromEntries(NOTE_NAMES.map((n, i) => [i, n]))
 
 
 // Snaps a note frequency to a scale.  The scale and its root are ports like
@@ -35,9 +32,12 @@ export default class NoteQuantize {
 
       inputs: {
         freq:  {type: 'signal', bypass: 'freq'},
-        scale: {type: 'enum', choices: SCALE_CHOICES, default: 'Major'},
+        scale: {type: 'enum', choices: ['<scales>', CUSTOM], default: 'Major'},
+        // A stepped range IS its own choice list, so the select over it needs
+        // no choices -- only what the values are called (see specChoices)
         root: {
           type: 'scalar', min: 0, max: 11, step: 1, default: 0,
+          labels: NOTE_LABELS,
         },
         amount: {
           type: 'signal', min: 0, max: 1, default: 1,
@@ -69,8 +69,7 @@ export default class NoteQuantize {
         {state: 'degrees', ui: 'notemask', l: 0, t: 0, r: 0, b: 0.5},
         {input: 'scale',  ui: 'select', l: 0.02, b: 0.05, w: 1.25, h: 0.3,
           labels: SCALE_LABELS},
-        {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3,
-          choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
+        {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3},
         {input: 'amount', ui: 'knob', label: ' ',
           r: 0.55, b: 0, w: 0.5, h: 0.5},
         {input: 'glide',  ui: 'knob', label: ' ',

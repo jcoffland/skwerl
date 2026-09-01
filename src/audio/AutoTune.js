@@ -1,11 +1,8 @@
 import Shifter      from '../algo/Shifter.js'
 import PitchTracker from '../algo/PitchTracker.js'
-import {freqToNote, NOTE_NAMES} from '../engine/note.js'
-import {SCALE_CHOICES, SCALE_LABELS, noteFlags, bypassFlags, degreeList,
+import {freqToNote, NOTE_LABELS} from '../engine/note.js'
+import {CUSTOM, SCALE_LABELS, noteFlags, bypassFlags, degreeList,
   snapOffset, degreeGap} from '../algo/quantize.js'
-
-// Inspector choices: pitch classes by number
-const ROOTS = Object.fromEntries(NOTE_NAMES.map((n, i) => [i, n]))
 
 // The pitch trace: one column per tracker hop, so the window is
 // POINTS * HOP / rate seconds (~1.4s at 48k).  Like the Scope's, the window
@@ -116,10 +113,13 @@ export default class AutoTune {
         },
 
         scale: {
-          type: 'enum', choices: SCALE_CHOICES, default: 'Chromatic',
+          type: 'enum', choices: ['<scales>', CUSTOM], default: 'Chromatic',
         },
+        // A stepped range IS its own choice list, so the select over it needs
+        // no choices -- only what the values are called (see specChoices)
         root: {
           type: 'scalar', min: 0, max: 11, step: 1, default: 0,
+          labels: NOTE_LABELS,
         },
         amount: {
           type: 'signal', min: 0, max: 1, default: 1,
@@ -246,8 +246,7 @@ export default class AutoTune {
           },
         {input: 'scale',  ui: 'select', l: 0.02, b: 1.81, w: 1.25, h: 0.3,
           labels: SCALE_LABELS},
-        {input: 'root',   ui: 'select', l: 1.4,  b: 1.81, w: 0.5, h: 0.3,
-          choices: NOTE_NAMES.map((_, i) => i), labels: ROOTS},
+        {input: 'root',   ui: 'select', l: 1.4,  b: 1.81, w: 0.5, h: 0.3},
         {input: 'mode',   ui: 'select', l: 2.06, b: 1.81, w: 0.9, h: 0.3},
 
         {input: 'transpose', ui: 'knob', l: 0.03, b: 1.19, w: 0.58, h: 0.55,

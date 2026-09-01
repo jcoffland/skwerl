@@ -276,6 +276,24 @@ export function faceElement(compound, el, pos) {
 }
 
 
+// The same for a CLASS component's face, which is a much smaller thing: the
+// port or the state entry is already the class's own, so nothing is declared
+// and nothing is referred to -- an element binds by the name it is already
+// called (see engine/faces.js).  `src` = {dir, name, ui, w, h}.
+export function faceClassElement(comp, src, pos) {
+  const entry = {[src.dir]: src.name, ui: src.ui, units: 'px',
+    l: pos.x, t: pos.y, w: src.w, h: src.h}
+
+  const n = (comp.ui || []).length
+
+  return {
+    patch:   [['ins', ['ui', n], entry]],
+    inverse: [['del', ['ui', n]]],
+    desc:    `add ${src.ui} ${src.name}`,
+  }
+}
+
+
 // Decorations: face elements that bind nothing and are only what they look
 // like.  A panel behind a group of knobs and a heading over it are what say
 // which controls belong together -- which is not guessable from their names,

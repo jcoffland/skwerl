@@ -1,5 +1,5 @@
 import Delay, {delayPorts, delayUI, MAX_DELAY} from './Delay.js'
-import {DIVISIONS, beatsFor}                   from '../engine/MusicalTime.js'
+import {beatsFor}                              from '../engine/MusicalTime.js'
 
 
 // A Delay whose times are note divisions of the transport tempo instead of
@@ -25,8 +25,8 @@ export default class Echo extends Delay {
 
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
-        divL:  {type: 'enum', choices: DIVISIONS, default: '1/4'},
-        divR:  {type: 'enum', choices: DIVISIONS, default: '1/4'},
+        divL:  {type: 'enum', choices: ['<divisions>'], default: '1/4'},
+        divR:  {type: 'enum', choices: ['<divisions>'], default: '1/4'},
         ...delayPorts(),
       },
 
@@ -37,11 +37,11 @@ export default class Echo extends Delay {
       ui: [
         {ui: 'label', text: 'Left', align: 'center',
           l: 0, t: 0.3, w: 1, h: 0.25},
-        {input: 'divL', ui: 'select', l: 0, t: 0.6, w: 1, h: 0.25},
+        {input: 'divL', ui: 'select', l: 0, t: 0.7, w: 1, h: 0.25},
 
         {ui: 'label', text: 'Right', align: 'center',
           l: 1.05, t: 0.3, w: 1, h: 0.25},
-        {input: 'divR', ui: 'select', l: 1.05, t: 0.6, w: 1, h: 0.25},
+        {input: 'divR', ui: 'select', l: 1.05, t: 0.7, w: 1, h: 0.25},
 
         ...delayUI(),
       ]

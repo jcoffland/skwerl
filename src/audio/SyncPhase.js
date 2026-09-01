@@ -1,4 +1,4 @@
-import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
+import {beatsFor} from '../engine/MusicalTime.js'
 
 
 // SyncPhase: a transport-locked phase producer for LFOs.  A note-division
@@ -36,7 +36,7 @@ export default class SyncPhase {
       width:  2,
       height: 1,
       inputs: {
-        div:   {type: 'enum', choices: DIVISIONS, default: '1/4'},
+        div:   {type: 'enum', choices: ['<divisions>'], default: '1/4'},
         reset: {type: 'signal'},
 
         sync: {
