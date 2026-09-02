@@ -1,5 +1,6 @@
 <script>
 import {SEQ_MODES} from '../engine/seqData.js'
+import {isPrimary, isRemove, extend} from './pointer.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
@@ -18,7 +19,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // the face just does not let go of `edit`.
 export default {
   name: 'SeqRow',
-  emits: ['preview', 'commit', 'cancel'],
+  emits: ['preview', 'commit', 'cancel', 'region'],
 
 
   props: {
@@ -29,6 +30,13 @@ export default {
     perBeat: {type: Number, default: 4},    // steps to a beat
     perBar:  {type: Number, default: 16},   // ...and to a bar
     edit: {type: Boolean, default: false},
+    // Whether a drag sweeps ACROSS columns or holds the one it began on.  A
+    // mode the host shows on its toolbar, not a held key (see paintAt).
+    sweep: {type: Boolean, default: false},
+    // The steps marked out on THIS lane, as {from, to} half-open, or null.
+    // The host owns it: a region is copied and pasted across lanes, so which
+    // one it belongs to is not this row's business (see BeatSeqEditor).
+    region: {type: Object, default: null},
   },
 
 
@@ -50,6 +58,9 @@ export default {
 
   watch: {
     seq:  {handler() {this.redraw()}, deep: true},
+    // Shallow: a region is a small flat object replaced whole, so there is
+    // nothing inside it to traverse
+    region() {this.redraw()},
     mode()  {this.redraw()},
     cols()  {this.redraw()},
     head()  {this.paint()},
@@ -89,41 +100,66 @@ export default {
 
 
     onDown(e) {
-      if (!this.edit || (e.button && e.button != 2)) return
+      if (!this.edit || (!isPrimary(e) && !isRemove(e))) return
       e.preventDefault()
       e.stopPropagation()
 
       const el = this.$refs.canvas
       el.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
+      el.focus()
 
+      // Shift MARKS OUT steps rather than writing them -- the same "extend the
+      // selection" Shift means everywhere (see docs/Mouse_Input.md).  It used
+      // to be the sweep, which is a toolbar mode now.
+      if (extend(e)) {
+        this.drag = {mark: true, anchor: this.colAt(this.px(e))}
+        return this.markTo(e)
+      }
       // Holes filled, and whatever lies past the steps kept: shrinking a
       // pattern is not this editor's business to make destructive
       const vals = this.vals.slice()
       for (let i = 0; i < this.steps; i++) vals[i] ??= this.lane.default
 
-      this.drag = {vals, erase: e.button == 2,
+      this.drag = {vals, erase: isRemove(e),
         start: this.colAt(this.px(e))}
       this.paintAt(e)
     },
 
 
-    onMove(e) {if (this.drag) this.paintAt(e)},
+    onMove(e) {
+      if (!this.drag) return
+      if (this.drag.mark) return this.markTo(e)
+      this.paintAt(e)
+    },
+
+
+    // The region under the pointer, anchored where the press landed.  Emitted
+    // as it grows so the host can draw it and act on it live.
+    markTo(e) {
+      const d = this.drag
+      if (!this.$refs.canvas) return       // torn down mid-drag
+      const at = this.colAt(this.px(e))
+
+      this.$emit('region', {from: Math.min(d.anchor, at),
+        to: Math.max(d.anchor, at) + 1})
+    },
 
 
     // Set a column's value from the pointer.
     //
     // A drag stays on the column it STARTED on: setting one step's velocity is
     // a vertical gesture, and a hand that strays sideways doing it should not
-    // rewrite the steps either side.  Holding Shift takes the lock off, which
+    // rewrite the steps either side.  The sweep mode takes the lock off, which
     // is what draws a run or a slope across several columns.
     //
-    // Shift is read per move rather than sampled at the press, so it can be
-    // taken hold of part way through a drag.  The ramp then runs from where the
-    // drag began, since nothing outside that column has been touched yet.
+    // Sweep is a MODE, shown on the toolbar, not a held key: Shift means
+    // "extend the selection" everywhere else, and a modifier that silently
+    // changes what a drag writes is invisible until it has done it (Joseph,
+    // 2026-09-02; see docs/Mouse_Input.md).
     paintAt(e) {
       const d   = this.drag
-      const col = e.shiftKey ? this.colAt(this.px(e)) : d.start
+      const col = this.sweep ? this.colAt(this.px(e)) : d.start
       const val = d.erase ? this.lane.default : this.valAt(this.py(e))
       // Columns skipped by a fast drag are ramped from the last value, so a
       // diagonal gesture draws a slope rather than a row of gaps
@@ -145,6 +181,12 @@ export default {
 
     onUp() {
       if (!this.drag) return
+
+      if (this.drag.mark) {
+        this.drag = null
+        return this.release()
+      }
+
       const {vals} = this.drag
       this.drag = null
       this.release()
@@ -185,6 +227,20 @@ export default {
       if (!this.edit) return
       e.preventDefault()
       e.stopPropagation()
+    },
+
+
+    // Double-click puts ONE step back to its default, as it does on a bar grid
+    // and in the piano roll's expression lane (see docs/Mouse_Input.md)
+    onDblClick(e) {
+      if (!this.edit) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      const vals = this.vals.slice()
+      for (let i = 0; i < this.steps; i++) vals[i] ??= this.lane.default
+      vals[this.colAt(this.px(e))] = this.lane.default
+      this.$emit('commit', vals)
     },
 
 
@@ -272,6 +328,16 @@ export default {
         this.bars(ctx, h, bw, this.lane, 1, this.valsOf(gate.key))
       }
 
+      // The marked region, over everything: it is a place, not a value
+      const r = this.region
+      if (r && r.from < r.to) {
+        ctx.fillStyle = 'rgba(255, 210, 74, 0.16)'
+        ctx.fillRect(r.from * bw, 0, (r.to - r.from) * bw, h)
+        ctx.strokeStyle = '#ffd24a'
+        this.line(ctx, r.from * bw + 0.5, 0, r.from * bw + 0.5, h)
+        this.line(ctx, r.to * bw - 0.5, 0, r.to * bw - 0.5, h)
+      }
+
       ctx.strokeStyle = '#444'                // floor, so rests still read
       this.line(ctx, 0, h - 0.5, w, h - 0.5)
     },
@@ -279,8 +345,14 @@ export default {
 
     // The values to draw for one of a lane's arrays: the live drag copy while
     // it is the one being dragged, else what is committed
+    // What a lane is drawn from: the live drag's array while one is WRITING,
+    // else what is committed.
+    //
+    // `drag.vals` and not just `drag`: a Shift-drag marks a region out and
+    // writes nothing, so it carries no array -- and handing `undefined` to the
+    // bars threw on every redraw the marking triggered (Joseph, 2026-09-02).
     valsOf(key) {
-      return this.drag && key == this.mode ? this.drag.vals
+      return this.drag?.vals && key == this.mode ? this.drag.vals
         : this.seq[key] ?? []
     },
 
@@ -339,7 +411,7 @@ export default {
 canvas.seq-row(ref="canvas", tabindex="-1", :class="{editable: edit}",
   @pointerdown="onDown", @pointermove="onMove", @pointerup="onUp",
   @pointercancel="onUp", @lostpointercapture="cancel",
-  @contextmenu="onMenu", @keydown="onKey")
+  @contextmenu="onMenu", @dblclick="onDblClick", @keydown="onKey")
 </template>
 
 

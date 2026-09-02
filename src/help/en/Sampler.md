@@ -229,10 +229,10 @@ that plays.
 - **Drop** a sample or a recording on it to load it.
 - **The folder icon** opens the library gallery, which auditions each sample as you move; closing it restores what was there.
 
-Given a panel, or made large enough on the grid (**560** by **150**
-pixels), it becomes the wave editor: transport, destructive tools, load
-and save, and an info button reporting peak, RMS and root key.  Its
+Given a panel it becomes the wave editor: transport, destructive tools,
+load and save, and an info button reporting peak, RMS and root key.  Its
 edits leave the library item untouched, and one undo takes them off.
+A component on the grid stays the plot however large it is made.
 
 ## state.position
 

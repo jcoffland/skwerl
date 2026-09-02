@@ -1,6 +1,8 @@
-import registry, {parse} from './MediaRegistry.js'
+import registry, {parse, isWaveDoc} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
+import {docSamples} from './wtWave.js'
+import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
 import {clipSeconds} from './WaveCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
@@ -40,6 +42,15 @@ export const sentSamples = cid => sent.get(cid) ?? null
 const wanted = data => {
   const edits = (data?.edits?.length ? `#${JSON.stringify(data.edits)}` : '') +
     (isDefault(data?.params) ? '' : `#${JSON.stringify(data.params)}`)
+
+  // A document held INLINE, which is what an oscillator authoring its own frames
+  // holds instead of a path -- and it wins over one, since a component asked to
+  // edit its frames is no longer playing the file they came from.
+  //
+  // Keyed by the document's FINGERPRINT (see frameDoc.docKey).  Not by its JSON:
+  // this runs on every command, and a 256-frame document is over a megabyte of
+  // it.
+  if (data?.frames?.length) return `doc:${docKey(data.frames)}`
 
   if (typeof data?.src == 'string' && data.src) return data.src + edits
   if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
@@ -111,20 +122,58 @@ export default async function resolveMedia(graph, engine, path = '',
 // nothing of the old behind -- including a take, which a newly loaded sample
 // replaces.
 const CLEAR = {_levels: null, _size: null, _samples: null, _window: null,
-  _take: null}
+  _take: null, _frame: null}
+
+
+// ONE frame of a document rebuilt, as the op to send with the edit that changed
+// it (see ui/FrameEditor.hostPreview).
+//
+// A component playing a document reads the band-limited pyramid, not the
+// descriptions, and building one is an FFT per level per frame -- so it happens
+// here, on the main thread, and only where a committed edit says the document
+// changed (see decode).  Which leaves a DRAG silent until it is released.
+//
+// A frame is that over the frame count, and a drag can only change the frame it
+// is on, so this is what a preview carries and the audio side splices it into
+// the pyramid it is already playing (see audio/Wavetable.onEdit).  Sent in the
+// SAME edit as the description on purpose: two edits would swap the table
+// between them, and a swap crossfades for 10ms off the fast read path.
+export function frameLevelOp(frame, index, count) {
+  const cycle = renderFrame(frameOf(frame), posOf(index, count),
+    new Float32Array(RAW_SIZE), index)
+
+  return ['set', ['data', '_frame'],
+    {index, levels: WaveTable.frameLevels(cycle, RAW_SIZE)}]
+}
 
 
 // What the uri says it is decides how it is decoded, so nothing here has to
 // know which component asked -- a Wavetable takes a band-limited pyramid, a
 // Sampler takes plain channel data at the engine's rate.
 async function decode(data, engine, cid) {
+  // The descriptions rendered to samples and band limited, which is the whole of
+  // what an oscillator needs to play a document it holds.  On the main thread,
+  // like every other table: the pyramid is an FFT per level per frame, and that
+  // on the audio thread is a dropout.
+  if (data.frames?.length) {
+    const table = new WaveTable(docSamples(data), RAW_SIZE)
+    return {_levels: table.levels, _size: table.size}
+  }
+
   if (!data.src) {
     const table = WaveTable.fromBase64(data.table, data.frameSize || 2048)
     return {_levels: table.levels, _size: table.size}
   }
 
   if (parse(data.src).kind == 'wavetable') {
-    const table = WaveTable.fromWav(await registry.bytes(data.src))
+    // Both formats live under that kind, and only this tells them apart.  A
+    // frame document's shapes are DESCRIPTIONS, so they are rendered here where
+    // a .wav is decoded -- which is the whole of what an oscillator needs to
+    // accept one (see engine/frameDoc.js).
+    const table = isWaveDoc(parse(data.src).path)
+      ? new WaveTable(docSamples(await registry.json(data.src)), RAW_SIZE)
+      : WaveTable.fromWav(await registry.bytes(data.src))
+
     return {_levels: table.levels, _size: table.size}
   }
 

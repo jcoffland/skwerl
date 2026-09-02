@@ -9,9 +9,10 @@ export default class DragGridAction extends GridAction {
   connections = []
 
 
-  constructor(grid, isNew) {
+  constructor(grid, isNew, id) {
     super(grid)
     this.isNew = isNew
+    this.id    = id        // the component grabbed, for a copy drag
   }
 
 
@@ -38,7 +39,11 @@ export default class DragGridAction extends GridAction {
   // cannot, and re-resolves instead (see Clipboard.js).
   onCopy(e) {
     const grid = this.grid
-    const ids  = grid.selection
+    // What you grabbed is what you copy: the selection when the component is
+    // in it, else that one component -- WITHOUT selecting it first, so a
+    // Ctrl-click that copies nothing cannot clear the selection either
+    const ids  = this.id != undefined && !grid.selection.has(this.id)
+      ? new Set([this.id]) : grid.selection
     const {x, y} = grid.cellAt(e)
     const clip = {components: {}, connections: []}
 
@@ -68,7 +73,10 @@ export default class DragGridAction extends GridAction {
       this.onNew(grid.pendingComp)
       grid.pendingComp = null
 
-    } else this.onCopy(e)
+    } else {
+      this.onCopy(e)
+      this.from = grid.cellAt(e)     // where it was grabbed (see onEnd)
+    }
   }
 
 
@@ -86,6 +94,17 @@ export default class DragGridAction extends GridAction {
     const grid  = this.grid
     const comps = this.components
     if (!Object.keys(comps).length) return
+
+    // A Ctrl press that never travelled is a selection TOGGLE, not a copy:
+    // Ctrl-click toggles and Ctrl-drag copies, which never collide because a
+    // copy needs travel (see docs/Mouse_Input.md).  Copying in place used to
+    // land the clone on the original's own cell and fail with "Cannot place
+    // component", having already cleared the selection to do it.
+    if (this.from && this.id != undefined) {
+      const at = grid.cellAt(e)
+      if (at.x == this.from.x && at.y == this.from.y)
+        return grid.toggleSelect(this.id)
+    }
 
     // Place at the release point: `dragover` fires ~once a frame, so a fast
     // drag leaves the last one cells behind, on a cell that may be occupied

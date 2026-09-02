@@ -649,6 +649,15 @@ The face editor works in px -- it converts whatever grid units a face still has
 on the first geometry edit -- and a compound is resized there, where its face is,
 not from the parent grid.
 
+Which edges an element is attached to is the editor's four arrow-to-line
+buttons, over the selection: attaching one never moves anything now, it decides
+where the element goes when the face is RESIZED.  An axis always has an edge, so
+pressing its last one does nothing and the button stays lit to say so.  Every
+other tool -- drag, resize, nudge, align, distribute, pack -- re-expresses the
+box in whatever anchors the element already has (`anchorGeom` in
+`src/components/faceLayout.js`), so nothing detaches an element as a side effect
+of moving it.
+
 #### Sibling Ports
 
 A view usually needs more of its component than the one thing it is bound to: a
@@ -748,11 +757,10 @@ Two things the panel does that are easy to undo by accident:
    resolve to the same panel would otherwise be patched in place -- the view
    keeps the old subscription and goes on drawing the component you left, under
    the new one's name.  `UIView` keys for the same reason.
- - **It is mounted hidden and revealed a tick later** (`pv-settling`, which is
-   `visibility` and not `display`, so the box stays laid out).  A view that
-   answers `roomy` from a measurement cannot know it on its first render; hiding
-   for that one tick is the difference between a settled panel and a visible
-   jump.
+ - **It used to be mounted hidden and revealed a tick later**, because a view
+   that answered `roomy` from a MEASUREMENT could not know on its first render
+   whether it was the editor or the picture, so the swap was visible.  `roomy`
+   is a context now (see below) and the hiding is gone with it.
 
 #### Drawing a Face Element
 
@@ -777,9 +785,16 @@ Beyond that, four things are worth knowing before adding a view:
  - **A resize needs no observer.**  `Canvas` (`src/ui/Canvas.js`) re-measures
    `clientWidth`/`clientHeight` and resizes the bitmap on *every* draw, so a box
    that changed is corrected by the next one -- and these views draw from a
-   message that arrives repeatedly.  `elBox` exists only for the views that draw
-   two *different* things by size, and answers `roomy` for them; it redraws too,
-   because their scenes are cached at the size they were drawn.
+   message that arrives repeatedly.  `elBox` exists for the views whose data
+   arrives once and whose box then changes with no draw to follow; it redraws
+   them, because their scenes are cached at the size they were drawn.
+ - **The editor or the picture is decided by WHERE, not by how big.**  `elBox`
+   answers `roomy` as "is there a `panelHost`?" -- provided by every panel and by
+   nothing else -- so a grid cell is always the picture and a panel is always the
+   editor (Joseph, 2026-09-02).  It was a 560 x 150 threshold, which meant a
+   component silently became editable when it was dragged large, and a widget's
+   mode could not be predicted without knowing the number.  A compound works
+   because its panel is the generic one, which is a panel like any other.
  - **Zero is hidden, not tiny.**  A `v-show`n panel reports 0x0; taking that
    as a size tears the element down and rebuilds it on the way back, losing its
    canvas, its scroll position and its live subscription.

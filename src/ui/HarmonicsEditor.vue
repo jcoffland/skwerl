@@ -1,5 +1,6 @@
 <script>
 import {cycle, binsOf, PRESETS, MAX_HARM} from '../algo/Harmonics.js'
+import {isPan, isRemove} from './pointer.js'
 
 // Reusable harmonic bin editor: an amplitude row, a phase row, and the cycle
 // they add up to.  Operates purely on `{amps, phases}` arrays and owns no engine
@@ -13,6 +14,11 @@ import {cycle, binsOf, PRESETS, MAX_HARM} from '../algo/Harmonics.js'
 // The cycle at the top is drawn from the same algo the DSP builds its table
 // with, so it is the waveform that will actually sound -- including the
 // peak-normalization, which is why adding a harmonic moves the whole shape.
+//
+// `wave` turns that pane off, for a host that already draws the shape above the
+// rows and draws it differently: a frame document does not normalize, so this
+// module's cycle would be a picture of a DIFFERENT waveform sitting under the
+// real one (see ui/FrameHarm.vue).
 
 const MARGIN = {l: 30, r: 10, t: 8, b: 18}
 const GAP    = 10        // px between the three panes
@@ -29,6 +35,7 @@ export default {
     phases:   {type: Array, default: () => []},
     readonly: {type: Boolean, default: false},
     bare:     {type: Boolean, default: false},   // the host owns the toolbar
+    wave:     {type: Boolean, default: true},    // ...and the shape, if false
   },
 
 
@@ -41,6 +48,7 @@ export default {
   watch: {
     amps:   {handler() {this.pending = null; this.wantDraw()}, deep: true},
     phases: {handler() {this.pending = null; this.wantDraw()}, deep: true},
+    wave()  {this.wantDraw()},
   },
 
 
@@ -69,6 +77,10 @@ export default {
 
   computed: {
     presets() {return Object.keys(PRESETS)},
+
+    // Cycle / amplitude / phase, of the height.  A zero share is a pane that is
+    // not drawn and takes no gap either (see panes).
+    shares() {return this.wave ? SHARE : [0, 0.56, 0.44]},
   },
 
 
@@ -84,17 +96,22 @@ export default {
 
 
     // --- geometry ---------------------------------------------------------
-    // The three panes, top to bottom, each as {y, h}
+    // The three panes, top to bottom, each as {y, h}.  A share of zero is a pane
+    // the host draws instead, and it costs neither height nor a gap.
     panes() {
-      const top   = MARGIN.t
-      const avail = this.h - MARGIN.t - MARGIN.b - 2 * GAP
-      const hs    = SHARE.map(s => Math.max(1, Math.round(avail * s)))
+      const shares = this.shares
+      const gaps   = shares.filter(s => 0 < s).length - 1
+      const avail  = this.h - MARGIN.t - MARGIN.b - gaps * GAP
+      const out    = []
+      let y = MARGIN.t
 
-      return [
-        {y: top, h: hs[0]},
-        {y: top + hs[0] + GAP, h: hs[1]},
-        {y: top + hs[0] + hs[1] + 2 * GAP, h: hs[2]},
-      ]
+      for (const share of shares) {
+        const h = share ? Math.max(1, Math.round(avail * share)) : 0
+        out.push({y, h})
+        if (h) y += h + GAP
+      }
+
+      return out
     },
 
 
@@ -159,7 +176,7 @@ export default {
 
 
     onDown(e) {
-      if (this.readonly || e.button == 1) return
+      if (this.readonly || isPan(e)) return
       const {x, y} = this.pos(e)
       const row = this.rowAt(y)
       if (row < 0) return
@@ -172,7 +189,7 @@ export default {
         phases: Float32Array.from(b.phases)}
       // Right-click clears rather than draws: a bin is set far more often than
       // it is removed, so removal is the one that gets the modifier
-      this.drag = {row, zero: e.button == 2, last: -1}
+      this.drag = {row, zero: isRemove(e), last: -1}
       this.paint(x, y)
 
       window.addEventListener('pointermove', this.onMove)
@@ -354,7 +371,7 @@ export default {
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, this.w, this.h)
 
-      this.drawCycle(ctx, p[0])
+      if (this.wave) this.drawCycle(ctx, p[0])
       this.drawBins(ctx, p[1], 1)
       this.drawBins(ctx, p[2], 2)
 

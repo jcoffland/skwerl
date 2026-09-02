@@ -5,6 +5,7 @@ import CurveEditor   from './CurveEditor.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
 import elBox         from './elBox.js'
+import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
@@ -30,7 +31,7 @@ export default {
   panel:      true,             // worth a panel of its own (see panels/index.js)
   panelIcon:  'fa-line-chart',
   components: {CurveEditor},
-  mixins:     [liveInputs, mediaHolder, elBox],
+  mixins:     [liveInputs, mediaHolder, elBox, viewTools],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -46,6 +47,12 @@ export default {
 
 
   data() {return {heads: null}},   // one head per voice
+
+
+  // Where its tools go on the bar above (see ui/panelTools.js).  After the
+  // curve editor's own, since these act on the whole SHAPE -- loading one,
+  // saving one -- where those are what is being edited.
+  toolKey: '30:curve-media',
 
 
   watch: {
@@ -107,6 +114,24 @@ export default {
     logTime()         {return this.data?.logTime ?? false},
     snap()            {return this.data?.snap ?? true},
     gridDiv()         {return this.data?.gridDiv ?? 16},
+
+
+    // The library pair, published to whatever toolbar is above -- which is the
+    // one the panel already has, so a Curve gets an Open where a Wavetable has
+    // one (Joseph, 2026-09-02).  Only where there is a component to load into,
+    // and never for an Automation lane: its shape is one of a stack the dialog
+    // saves together.
+    tools() {
+      if (!this.roomy || !this.compID || this.song) return []
+
+      return [
+        {sep: true},
+        {icon: 'folder-open', title: 'Open a curve from the library',
+          act: () => this.browsing = true},
+        {icon: 'floppy-o', title: 'Save this curve to the library',
+          act: () => this.saveToLibrary()},
+      ]
+    },
 
 
     // Effective time scale, shown at the bottom of the editor.  A transfer
@@ -266,11 +291,20 @@ export default {
     :snap="snap", @update:snap="v => setData('snap', v)",
     :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
     @preview="onPreview", @change="onChange")
-    template(#tools, v-if="compID")
-      i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")
-      i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
 
-  canvas.curve-preview(v-else, ref="preview", title="Click to edit")
+  template(v-else)
+    canvas.curve-preview(ref="preview", title="Click to edit")
+    //- On the FACE, where there is no toolbar to put it on -- the same folder in
+    //- the same corner a wavetable and a sample plot carry (see Wavetable3D,
+    //- WaveformPlot).  In a panel it is a toolbar tool instead (see `tools`),
+    //- and it is the same gallery either way.
+    //-
+    //- OPEN alone (Joseph, 2026-09-02): loading is a thing you do while looking
+    //- at a component, and saving is a thing you do having finished editing one
+    //- -- which is in the panel, where the disk is.
+    .cv-tools(v-if="compID && !song", @pointerdown.stop)
+      i.fa.fa-folder-open(title="Open a curve from the library",
+        @click.stop="browsing = true")
 
   MediaGallery(v-if="browsing && !song", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
@@ -300,5 +334,22 @@ export default {
     width 100%
     display block
     cursor pointer
+
+  // As a wavetable's, in the same corner and at the same size (see Wavetable3D)
+  .cv-tools
+    position absolute
+    right 5px
+    top 3px
+    z-index 2
+    display flex
+    gap 10px
+
+    i
+      color #9cf
+      cursor pointer
+      text-shadow 0 0 3px #000
+
+      &:hover
+        color #fff
 
 </style>

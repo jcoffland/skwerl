@@ -31,27 +31,6 @@ export default {
   },                                       // `ui` overrides whichever it found
 
 
-  data() {return {settled: false}},
-
-
-  watch: {
-    // Mounted hidden, revealed one tick later.
-    //
-    // Answering `roomy` takes a measurement of the box (see elBox), so a view
-    // that draws two different things by size cannot know which on its FIRST
-    // render: it renders the small one, then the big one.  That is one tick, and
-    // it is visible.  Hiding for it is not a trick -- there is genuinely nothing
-    // worth showing yet -- and `visibility` rather than `display` keeps the box
-    // laid out, which is what the measurement needs.
-    //
-    // Re-armed when the subject changes, since that replaces the view inside.
-    subject: {immediate: true, handler() {
-      this.settled = false
-      this.$nextTick(() => this.settled = true)
-    }},
-  },
-
-
   computed: {
     comp() {return this.panelHost?.comp},
     id()   {return this.panelHost?.id ?? ''},
@@ -123,7 +102,11 @@ export default {
   //- `ref` so a panel with a toolbar of its own can drive the view it is a
   //- toolbar FOR, rather than growing a second copy of what the view already
   //- does (see panels/ConvolutionReverb.vue, whose open button is the plot's)
-  .pv-el.el-box(v-if="entry", :class="{'pv-settling': !settled, dropping}",
+  //- Not hidden for a tick any more: a view used to answer "editor or picture?"
+  //- from a MEASUREMENT of this box, so its first render was the wrong one and
+  //- the swap was visible.  It answers from where it is drawn now, which is
+  //- known before the first render (see ui/elBox.js).
+  .pv-el.el-box(v-if="entry", :class="{dropping}",
     @dragenter="onMediaOver", @dragover="onMediaOver",
     @dragleave="onMediaLeave", @drop="onMediaDrop")
     component(:is="view", ref="view", :key="subject", :compID="id",
@@ -145,10 +128,6 @@ export default {
     position absolute
     inset 0
     display flex
-
-    // Laid out, so it can be measured -- just not shown (see `settled`)
-    &.pv-settling
-      visibility hidden
 
     // As the grid cell marks one (see UIView)
     &.dropping

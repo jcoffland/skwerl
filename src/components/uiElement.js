@@ -41,7 +41,7 @@ export const isPortEl = ui => ui.ui == 'port'
 // returns it unchanged when nothing is overridden: controls write their live
 // value back through that object, so its identity matters.
 export const SPEC_KEYS =
-  ['min', 'max', 'step', 'scale', 'default', 'choices', 'format']
+  ['min', 'max', 'step', 'scale', 'default', 'choices', 'format', 'labels']
 
 // How each narrows against the port's own.  A key with no entry replaces
 // outright, and so does one the port says nothing about -- there is no contract

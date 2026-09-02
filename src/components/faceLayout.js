@@ -33,6 +33,63 @@ export function pxGeometry(el, cell) {
 }
 
 
+// Which face edges an element is ATTACHED to.  One edge glues it to that edge
+// when the face is resized; both make the span between them its size, except a
+// port, which centres in it instead (see UIView.dims).
+//
+// `l`/`t` is the default and there is no "attached to neither": an element with
+// neither edge of an axis draws at 0 there whatever its box says, so that is not
+// a state to represent, let alone one to offer.
+export function anchorsOf(el) {
+  const a = {l: el?.l != null, r: el?.r != null,
+    t: el?.t != null, b: el?.b != null}
+
+  if (!a.l && !a.r) a.l = true
+  if (!a.t && !a.b) a.t = true
+
+  return a
+}
+
+
+// One box as the geometry keys a given set of anchors asks for: the same place
+// on the face, said the way those edges say it.
+//
+// Which edges an element is attached to is the one thing about its geometry that
+// moving it must NOT decide.  Re-expressing every box as `l`/`t` -- which is
+// what the editor used to write, to be sure an anchor could not derive a
+// conflicting size -- silently turns a stretched element into a fixed one and an
+// edge port into an offset from the left, and it does it on the first drag.
+//
+// `w`/`h` go out either way, even on an axis whose span the anchors derive: it is
+// the size that axis goes back to when it is released.
+export function anchorGeom(box, edges, face) {
+  const g = {units: 'px', w: Math.round(box.w), h: Math.round(box.h)}
+
+  const axis = (lo, hi, size, span) => {
+    g[lo] = edges[lo] ? Math.round(box[lo]) : undefined
+    g[hi] = edges[hi] ? Math.round(span - box[lo] - box[size]) : undefined
+  }
+
+  axis('l', 'r', 'w', face.w)
+  axis('t', 'b', 'h', face.h)
+
+  return g
+}
+
+
+// ...and that set with one edge attached or released.  Null where there is
+// nothing to do, which is releasing the last edge of an axis: see anchorsOf.
+export function anchorSet(el, edge, on) {
+  const edges = anchorsOf(el)
+  if (edges[edge] == on) return null
+
+  const other = {l: 'r', r: 'l', t: 'b', b: 't'}[edge]
+  if (!on && !edges[other]) return null
+
+  return {...edges, [edge]: on}
+}
+
+
 // Align to the outermost edge of the selection (or its center line).  Against
 // the face the selection moves as one block, keeping its internal layout.
 export function alignBoxes(boxes, edge, face) {

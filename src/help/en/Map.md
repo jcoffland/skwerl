@@ -43,10 +43,25 @@ out-of-range input carries its own excess through.
 The shape, and where the signal is sitting on it; both axes **0..1**.
 
 - **Drag** a point to move it, a handle to bend a segment.
+- **Alt-drag** a point for Bezier handles; alt-click one to cycle its mode.
 - **Click** empty space to add one, right-click or Del removes one.
+- **Shift-click** or **shift-drag** selects several; dragging one moves the group, Delete removes it.
+- **Wheel** scrolls, with Shift across the input; **Ctrl-wheel** zooms round the pointer.
+- Drag the scrollbars or **middle-drag** to pan.
 
 The cursor is one vertical line per sounding voice, sampled about **15**
 times a second: on anything fast it strobes single values rather than
 the path between them.
 
-Given room this is the editor, smaller a thumbnail.
+**A Map's panel is a Curve's**, so the shape is authorable four ways -- bars,
+`f(x)`, drawn, or as a wavetable frame -- and has an undo history of its own,
+stepped by the toolbar's arrows or Ctrl-Z while you are in it.  What differs is
+the bottom row: a Map has no time base, no rate and no play mode, so it shows
+`mix` and `+/-` and nothing else.
+
+The folder loads a `.skwerl-curve` -- in the corner of the thumbnail on the
+face, on the toolbar in the panel, where the disk saves one.  A curve saved from
+either goes to the other, and to an Automation lane.
+
+In a panel this is the editor; on the grid it is the thumbnail, whatever size
+the component is made.

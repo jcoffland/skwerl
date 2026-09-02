@@ -1,6 +1,12 @@
 <script>
-import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
-import {voicePen} from './voiceColor.js'
+import {sampleCurve, timeWarp, timeUnwarp, handleMode, pointsOf}
+  from '../algo/CurveShape.js'
+import PanelTools   from './PanelTools.vue'
+import {makeTools}  from './panelTools.js'
+import {zAxis, thumbOf} from './curveZoom.js'
+import {voicePen}   from './voiceColor.js'
+import {wheelAct, wheelPx, NOTCH, freeform, isPrimary, isPan, isRemove,
+  extend} from './pointer.js'
 
 // Default margins.  A host that stacks editors on one shared axis passes its
 // own (see components/AutomationEditor.vue): the ruler and the readouts are the
@@ -8,9 +14,25 @@ import {voicePen} from './voiceColor.js'
 const MARGINS = {l: 34, r: 14, t: 12, b: 26}
 const HR    = 5         // point handle radius (px), at `handles` 1
 const CR    = 4         // curvature handle radius (px), likewise
+const BR    = 3.5       // Bezier handle radius, likewise
+// How far a fresh pair of Bezier handles reaches, as a fraction of the shorter
+// neighbouring span.  A third is the length that makes a cubic exactly the
+// straight line it started from, so anything less is visibly a bend and anything
+// more overshoots before it has been touched.
+const BLEN  = 1 / 3
 const EPS   = 1e-4      // min t gap / flat-segment threshold
 const TICKS = [0, 0.25, 0.5, 0.75, 1]   // labelled axis marks
+const SB    = 9         // scrollbar thickness (px)
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+
+// Wheel zoom: exponential in wheel distance, held at the pointer.  The rate and
+// the deltaMode normalization are the Automation editor's, so one notch means
+// the same everywhere (see components/AutomationEditor.vue); the window
+// arithmetic is in ui/curveZoom.js.
+const ZOOM  = 0.002
+// How far one wheel notch scrolls the window, as a fraction of it
+const PAN   = 0.15
+
 
 
 // Reusable breakpoint-curve editor.  Operates purely on a `points` array
@@ -19,8 +41,40 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // midpoint handle to bend it, click empty space to add, right-click/Del to
 // remove.  Emits `preview` (working shape, live during a drag) and `change`
 // (committed shape + previous) so a host can persist/undo however it likes.
+//
+// A point may carry cubic Bezier handles instead of leaning on `c`, and the two
+// forms live side by side for good (see algo/CurveShape.js).  They belong to the
+// SELECTED point and are drawn only there -- a shape with a dozen points would
+// otherwise be a thicket -- and:
+//
+//  - Alt-drag a point to give it a symmetric pair and pull them out.
+//  - Drag a handle to move it; its opposite follows the mode the pair is in.
+//  - Right-click a handle to cycle that mode: symmetric, smooth, corner, off.
+//
+// The MODE is what decides whether the two move together -- a filled dot is
+// SYMMETRIC (the opposite mirrors it exactly), a hollow one is SMOOTH (the
+// opposite stays in line but keeps its own length), a square is a CORNER
+// (independent) -- and it is STORED on the point, so it only changes when it is
+// cycled.  Inferring it from the handles read well but edited badly: a corner
+// dragged near collinear silently became smooth, and from then on moving one
+// handle moved the other (see algo/CurveShape.handleMode).
+//
+// SHIFT is selection: shift-click toggles a point in and out of the group,
+// shift-drag on empty space bands one, and a plain drag on any grouped point
+// moves the whole group -- Delete removes it.  The mouse wheel zooms both axes
+// around the pointer, the middle button pans, and the toolbar's magnifier puts
+// the whole shape back.
 export default {
-  name: 'CurveEditor',
+  name:       'CurveEditor',
+  components: {PanelTools},
+  inject:     {panelTools: {default: null}},
+
+
+  // Its tools go on the toolbar above where there is one, and on a bar of its
+  // own where there is not -- and that bar is a HOST like any other, so they are
+  // declared once and rendered by one component either way (see
+  // ui/panelTools.js).
+  provide() {return {panelTools: this.bar}},
 
 
   props: {
@@ -39,6 +93,10 @@ export default {
     pos:           {type: Number,  default: null},
     defaultPoints: {type: Array,
       default: () => [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]},
+    // Whether the t axis is TIME.  A transfer curve's is amplitude, so there is
+    // nothing there to compress logarithmically and the toggle for it would be a
+    // control that means nothing (see ui/FrameSpline.vue).
+    timeAxis:      {type: Boolean, default: true},
     // Editor prefs; the host owns them (persists per component)
     logTime:       {type: Boolean, default: false},
     snap:          {type: Boolean, default: true},
@@ -71,13 +129,29 @@ export default {
     'update:gridDiv'],
 
 
+  // What the TOOLBAR needs to know, and nothing else: whether the wheel has
+  // zoomed in, and how many points are selected.  The window and the selection
+  // themselves are not reactive -- both are rewritten per pointer move -- and
+  // none of that should re-render anything, since this editor draws by hand
+  // (see created).  Every write to either goes through a setter that keeps
+  // these in step and redraws, which is also what stops a path from quietly
+  // forgetting to.
+  data() {return {zoomed: false, nPicked: 0}},
+
+
   // Every one of these arrives from the host, and a stack of lanes takes several
   // of them together -- one turn of the wheel moves the window, the grid and the
   // region on all of them at once -- so what they ask for is a draw next frame
   // rather than a draw each (see wantDraw).
   watch: {
-    // The host has caught up, so the committed copy is no longer needed
-    points: {handler() {this.pending = null; this.wantDraw()}, deep: true},
+    // The host has caught up, so the committed copy is no longer needed.  The
+    // group is by index, so whatever no longer exists leaves it.
+    points: {handler() {
+      this.pending = null
+      // The group is by index, so whatever no longer exists leaves it
+      this.pickSet(new Set([...this.picked].filter(i => i < this.points.length)))
+      this.wantDraw()
+    }, deep: true},
     bipolar()    {this.wantDraw()},
     logTime()    {this.wantDraw()},
     scaleLabel() {this.wantDraw()},
@@ -90,16 +164,25 @@ export default {
     playheads()  {this.wantPaint()},   // per-frame: blit cache + playheads
     pos()        {this.wantPaint()},
     hoverT()     {this.wantPaint()},
+
+    // ...and the tools onto whatever bar they belong on.  Keyed so they sit
+    // left of what a host's own views add (see ui/panelTools.js).
+    tools: {immediate: true, handler(items) {this.bar.set('20:curve', items)}},
   },
 
 
   // Not reactive: the shape committed but not yet echoed back (see commit), the
-  // frame a draw is waiting on, and the per-pixel sample buffer (see samples)
+  // frame a draw is waiting on, the per-pixel sample buffer (see samples), the
+  // selection, and the zoom window -- everything here redraws by hand.
   created() {
-    this.pending = null
-    this.raf     = null
-    this.want    = null
-    this._ys     = null
+    this.pending  = null
+    this.raf      = null
+    this.want     = null
+    this._ys      = null
+    this.selected = null
+    this.picked   = new Set()   // the grouped points, by index
+    this.zwin     = null        // {t0, t1, v0, v1}, null = the whole content
+    this.free     = false       // Alt held: this gesture ignores the snap
   },
 
 
@@ -113,14 +196,55 @@ export default {
   unmounted() {
     this.ro?.disconnect()
     if (this.raf) cancelAnimationFrame(this.raf)
+    this.bar.drop('20:curve')
   },
 
 
   computed: {
+    // The toolbar these tools go on: the host's where there is one, else the
+    // one drawn below.  A COMPUTED because `provide` reads it and that runs
+    // before `created` -- and cached, so it is one registry and not one per
+    // read (nothing reactive is in it).
+    bar() {return this.panelTools ?? makeTools()},
+
+
     // Handle radii as drawn.  What can be GRABBED is a separate, fixed reach
     // (see hitPoint): small dots must not be hard to catch.
     pointR() {return HR * this.handles},
     curveR() {return CR * this.handles},
+
+
+    // What this editor puts on the toolbar above it, wherever that is (see
+    // ui/panelTools.js).  Its own bar when there is nowhere to put them.
+    tools() {
+      if (this.bare) return []
+
+      return [
+        this.timeAxis && {icon: 'line-chart', title: 'Logarithmic time display',
+          on: () => this.logTime,
+          act: () => this.$emit('update:logTime', !this.logTime)},
+        {icon: 'plus-square-o', title: 'Snap to grid', on: () => this.snap,
+          act: () => this.$emit('update:snap', !this.snap)},
+        {choices: [4, 8, 16, 32, 64, 128], title: 'Grid size',
+          labels: Object.fromEntries([4, 8, 16, 32, 64, 128]
+            .map(d => [d, `1/${d}`])),
+          value: () => this.gridDiv,
+          act: v => this.$emit('update:gridDiv', +v)},
+        {sep: true},
+        {icon: 'search-minus', title: 'Fit the whole shape',
+          off: () => !this.zoomed, act: () => this.fit()},
+        {icon: 'eraser', title: 'Delete the selected points',
+          off: () => !this.canErase, act: () => this.removePicked()},
+        {icon: 'undo', title: 'Reset to the default shape',
+          act: () => this.reset()},
+      ].filter(Boolean)
+    },
+
+
+    // Whether the erase tool has anything to act on.  Reactive, so the button
+    // is dead until something is selected -- which is also what says the
+    // selection is a thing the toolbar knows about.
+    canErase() {return 0 < this.nPicked},
 
 
     // Grid lines, minor and major.  The time axis takes the host's when it has
@@ -148,18 +272,96 @@ export default {
 
 
   methods: {
+    // The last shape the host has been TOLD about, which is what the next edit
+    // starts from and what abandoning a drag goes back to.
+    //
+    // Not `points` outright: a commit is a worker round trip, so the prop still
+    // holds the shape from before the last edit for a frame or more.  Cloning
+    // `points` to edit -- which every one of these used to do -- silently threw
+    // the last edit away if the two came in quick succession, and could index
+    // past the end of it where that edit had added a point (see commit).
+    settled() {return this.pending ?? this.points},
+
+
     // The shape to render/hit-test: the live working copy while dragging, then
     // the one just committed until the host's `points` catches up with it.
     // A method (not a computed) so it re-reads the non-reactive drag state
     // every draw — a cached computed froze the curve mid-drag.
-    shape() {return this.drag?.working ?? this.pending ?? this.points},
+    shape() {return this.drag?.working ?? this.settled()},
 
 
-    // The plot rect within the canvas buffer
+    // The plot rect within the canvas buffer.  The scrollbars, where there are
+    // any, take a strip off the right and the bottom of it -- inside the plot
+    // rather than outside, so nothing about the margins the host chose changes
+    // when a zoom appears.
     rect() {
       const c = this.$refs.canvas
       const m = this.margins
-      return {x: m.l, y: m.t, w: c.width - m.l - m.r, h: c.height - m.t - m.b}
+      const s = this.bars()
+
+      return {x: m.l, y: m.t,
+        w: c.width  - m.l - m.r - (s.v ? SB : 0),
+        h: c.height - m.t - m.b - (s.h ? SB : 0)}
+    },
+
+
+    // What the view has to be able to REACH: the shape's own 0..1 box, plus
+    // wherever the selected point's handles have got to.
+    //
+    // Bezier handles are not restricted to their segment (Joseph, 2026-09-02):
+    // one dragged past it used to be clamped, which kept the drawn handle and
+    // the curve in agreement but made the gesture fight back.  Unrestricted, a
+    // handle can be somewhere the 0..1 box does not cover -- so the box GROWS
+    // to include it and the view scrolls over that instead.  The format's own
+    // limit is what bounds it: an offset is at most 1 either way (see
+    // CurveShape.handleOf), so the content can never exceed -1..2.
+    //
+    // The evaluator clamps a control point into its segment as it reads it, so
+    // the shape stays a function of t whatever the handle says -- which means a
+    // handle dragged well past its neighbour stops changing the curve.  That is
+    // the trade: reachable and honest about where it is, rather than pinned.
+    content() {
+      const box = {t0: 0, t1: 1, v0: 0, v1: 1}
+      const sel = this.shape()[this.selected]
+
+      for (const side of ['out', 'in']) {
+        const at = sel && this.handleAt(sel, side)
+        if (!at) continue
+
+        box.t0 = Math.min(box.t0, at.t)
+        box.t1 = Math.max(box.t1, at.t)
+        box.v0 = Math.min(box.v0, at.v)
+        box.v1 = Math.max(box.v1, at.v)
+      }
+
+      return box
+    },
+
+
+    // ...and the part of it on show: the zoom window where there is one, and
+    // otherwise the SHAPE's own box and not the content.
+    //
+    // Which is the difference between resizing the plot and rescaling it
+    // (Joseph, 2026-09-02).  Defaulted to the content, a handle dragged off the
+    // top shrank the whole curve to fit it in -- the shape moved because
+    // something beside it did.  The scale is the shape's, the content is what
+    // the scrollbars scroll over, and a handle out there is reached by
+    // scrolling to it (see bars).
+    //
+    // Everything that maps between data and pixels goes through this, so no
+    // gesture code knows the editor zooms or scrolls at all.
+    view() {return this.zwin ?? {t0: 0, t1: 1, v0: 0, v1: 1}},
+
+
+    // Which scrollbars there are: one per axis whose view is a proper part of
+    // the content.  Measured off the two rather than off a flag, so the bar
+    // that appears when a handle leaves the box appears for the same reason the
+    // zoom's does.
+    bars() {
+      const c = this.content(), v = this.view()
+
+      return {h: EPS < (c.t1 - c.t0) - (v.t1 - v.t0),
+        v: EPS < (c.v1 - c.v0) - (v.v1 - v.v0)}
     },
 
 
@@ -192,25 +394,50 @@ export default {
       const a    = this.axis
       const span = a.end - a.start
       const warp = this.logTime
+      const z    = this.view()
+      const ztw  = z.t1 - z.t0
+      const zvw  = z.v1 - z.v0
 
       for (let px = 0; px <= n; px++) {
-        const u = a.start + (px / r.w) * span
+        const u = a.start + (z.t0 + (px / r.w) * ztw) * span
         const t = clamp(warp ? timeUnwarp(u) : u, 0, 1)
-        ys[px] = r.y + (1 - sampleCurve(pts, t)) * r.h
+        ys[px] = r.y + (1 - (sampleCurve(pts, t) - z.v0) / zvw) * r.h
       }
 
       return ys
     },
 
 
-    xOf(t) {const r = this.rect(); return r.x + this.tNorm(t) * r.w},
-    yOf(v) {const r = this.rect(); return r.y + (1 - v) * r.h},
-    vOf(y) {const r = this.rect(); return clamp(1 - (y - r.y) / r.h, 0, 1)},
+    // The view sits between the normalized axis and the pixels, so every reader
+    // and every writer of a position picks it up here and none of the gesture
+    // code knows the editor zooms or scrolls at all
+    xOf(t) {
+      const r = this.rect(), z = this.view()
+      return r.x + (this.tNorm(t) - z.t0) / (z.t1 - z.t0) * r.w
+    },
+
+    yOf(v) {
+      const r = this.rect(), z = this.view()
+      return r.y + (1 - (v - z.v0) / (z.v1 - z.v0)) * r.h
+    },
+
+    // Unclamped, and clamped into the shape's own range: a handle may be
+    // dragged outside 0..1 and a POINT may not (see content)
+    rawV(y) {
+      const r = this.rect(), z = this.view()
+      return z.v0 + (1 - (y - r.y) / r.h) * (z.v1 - z.v0)
+    },
+
+    vOf(y) {return clamp(this.rawV(y), 0, 1)},
 
     // Where the pointer is on the axis, and the same clamped into the curve.
-    // The two differ only for a window wider than the curve, where past its
-    // ends there is a position but nothing of the curve at it.
-    rawT(x) {const r = this.rect(); return this.normT((x - r.x) / r.w)},
+    // The two differ only for a view wider than the curve, where past its ends
+    // there is a position but nothing of the curve at it.
+    rawT(x) {
+      const r = this.rect(), z = this.view()
+      return this.normT(z.t0 + (x - r.x) / r.w * (z.t1 - z.t0))
+    },
+
     tOf(x)  {return clamp(this.rawT(x), 0, 1)},
 
 
@@ -227,15 +454,184 @@ export default {
     },
 
 
-    clone(pts) {return pts.map(p => ({t: p.t, v: p.v, c: p.c || 0}))},
+    // Handles come along.  Copied rather than shared: a drag mutates the working
+    // shape in place, and a handle held by reference would edit the committed one
+    // under it.
+    clone(pts) {
+      return pts.map(p => {
+        const q = {t: p.t, v: p.v, c: p.c || 0}
+        if (p.out)  q.out  = {t: p.out.t, v: p.out.v}
+        if (p.in)   q.in   = {t: p.in.t,  v: p.in.v}
+        if (p.mode) q.mode = p.mode
+        return q
+      })
+    },
+
+
+    // --- Bezier handles -------------------------------------------------------
+    // Where a handle sits on the axis, which is its point plus its offset
+    handleAt(p, side) {
+      const h = p[side]
+      return h && {t: p.t + h.t, v: p.v + h.v}
+    },
+
+
+    // Only the selected point's, since only those are drawn
+    hitHandle(x, y) {
+      const pts = this.shape()
+      const i   = this.selected
+      if (i == null || !pts[i]) return null
+
+      for (const side of ['out', 'in']) {
+        const at = this.handleAt(pts[i], side)
+        if (at && Math.hypot(x - this.xOf(at.t), y - this.yOf(at.v)) < BR + 5)
+          return {index: i, side}
+      }
+
+      return null
+    },
+
+
+    // How far a fresh handle reaches: into its own segment, which is the length
+    // that makes a cubic exactly the straight line it started from
+    reach(pts, i, side) {
+      const n = pts.length - 1
+      if (side == 'out') return i < n ? pts[i + 1].t - pts[i].t : 0
+      return i ? pts[i - 1].t - pts[i].t : 0
+    },
+
+
+    // Both of a point's handles held to the FORMAT's range and nothing tighter:
+    // an offset is at most 1 either way (see CurveShape.handleOf).
+    //
+    // They used to be clamped into their own segment, because past its end t(s)
+    // folds back and the shape stops being a function -- but the evaluator
+    // clamps a control point as it READS it, so that invariant was already
+    // safe, and enforcing it here only made the handle fight the pointer and
+    // sometimes put it somewhere unreachable (Joseph, 2026-09-02).  The cost,
+    // stated: a handle dragged past its neighbour goes where it is put and
+    // stops changing the curve.
+    fitHandles(pts, i) {
+      for (const side of ['out', 'in']) {
+        const h = pts[i][side]
+        if (!h) continue
+
+        h.t = clamp(h.t, -1, 1)
+        h.v = clamp(h.v, -1, 1)
+      }
+    },
+
+
+    // One handle set, with its opposite following the mode the pair is in --
+    // which is what keeps a smooth join smooth while it is dragged.  The mode is
+    // passed in and held for the whole gesture rather than re-read per move (see
+    // onMove).
+    setHandle(pts, i, side, off, mode) {
+      const p     = pts[i]
+      const other = side == 'out' ? 'in' : 'out'
+
+      p[side] = {t: off.t, v: off.v}
+      this.fitHandles(pts, i)
+
+      if (p[other]) this.follow(p, side, mode)
+      this.fitHandles(pts, i)
+    },
+
+
+    // The opposite handle, made to satisfy the mode: mirrored for `sym`,
+    // collinear at its own length for `smooth`, left alone for a corner
+    follow(p, side, mode) {
+      const other = side == 'out' ? 'in' : 'out'
+      const h     = p[side]
+
+      if (mode == 'sym') return void (p[other] = {t: -h.t, v: -h.v})
+      if (mode != 'smooth') return
+
+      const was = Math.hypot(p[other].t, p[other].v)
+      const now = Math.hypot(h.t, h.v)
+      if (now) p[other] = {t: -h.t / now * was, v: -h.v / now * was}
+    },
+
+
+    // A fresh pair, along the chord through the point so the shape does not jump
+    // when they appear -- and on the side there IS a segment, only.
+    //
+    // An endpoint has one, so it gets one handle: a zero-length one on the other
+    // side sat exactly on top of its point, where `hitHandle` runs before
+    // `hitPoint` and so caught every press meant for the point -- an endpoint
+    // that could not be dragged again.
+    freshHandles(pts, i) {
+      const n  = pts.length - 1
+      const a  = pts[Math.max(0, i - 1)]
+      const b  = pts[Math.min(n, i + 1)]
+      const dt = (b.t - a.t) || 1
+      const dv = (b.v - a.v)
+      const at = span => ({t: span * BLEN,
+        v: clamp(span * BLEN * dv / dt, -1, 1)})
+
+      delete pts[i].out
+      delete pts[i].in
+      if (i < n) pts[i].out = at(Math.min(pts[i + 1].t - pts[i].t, dt))
+      if (0 < i) pts[i].in  = at(Math.max(pts[i - 1].t - pts[i].t, -dt))
+
+      this.setMode(pts, i, 'sym')
+    },
+
+
+    // The mode, stored -- and the handles made to satisfy it, which is what
+    // makes the stored one TRUE.  Modes are claims about a PAIR, so a point with
+    // one handle takes none: there is nothing for the other side to mirror.
+    setMode(pts, i, mode) {
+      const p = pts[i]
+      if (!p.out || !p.in) return void delete p.mode
+
+      p.mode = mode
+      if (mode == 'sym' || mode == 'smooth') this.follow(p, 'out', mode)
+      // A quarter turn, which is an angle nobody can mistake for a rounding
+      // error -- and the clamp is what keeps it inside its own segment
+      else p.in = {t: -p.out.v, v: p.out.t}
+
+      this.fitHandles(pts, i)
+    },
+
+
+    // Symmetric, smooth, a corner, off -- and round.  Off first, because a point
+    // without handles is where every shape starts and giving it a mirrored pair
+    // is what "make this curve" means.
+    //
+    // A LIST rather than a derivation from the handles, which is what storing the
+    // mode buys: read back off them, `sym` was unreachable unless the spans
+    // either side of the point happened to be equal, because a fresh pair over
+    // unequal spans is collinear without being mirrored.
+    cycleHandle(i) {
+      const w    = this.clone(this.settled())
+      const next = {sym: 'smooth', smooth: 'corner'}
+      // The RESOLVED mode, so a shape drawn before modes were stored advances
+      // from what its handles say rather than falling straight off the end
+      const mode = handleMode(w[i])
+
+      if (!mode) this.freshHandles(w, i)
+      else if (next[mode]) this.setMode(w, i, next[mode])
+      // A corner, or a single handle on an endpoint, which has nowhere left to
+      // go: off
+      else {delete w[i].out; delete w[i].in; delete w[i].mode}
+
+      this.commit(w)
+    },
 
 
     // Value snaps to the grid's divisions; time to whatever the host says, which
-    // is bars for a lane on the song's axis
-    snapV(v) {return this.snap ? Math.round(v * this.gridDiv) / this.gridDiv : v},
+    // is bars for a lane on the song's axis.
+    //
+    // `free` is Alt held for this gesture, which turns the snap off without
+    // touching the toolbar's toggle (see docs/Mouse_Input.md).  There was no
+    // way to place a point off-grid but to switch snapping off and back.
+    snapV(v) {
+      return this.snap && !this.free ? Math.round(v * this.gridDiv) / this.gridDiv : v
+    },
 
     snapT(t) {
-      if (!this.snap) return t
+      if (!this.snap || this.free) return t
       return this.snapTo ? this.snapTo(t) : Math.round(t * this.gridDiv) / this.gridDiv
     },
 
@@ -249,16 +645,28 @@ export default {
     },
 
 
-    // Curvature handle sits at the segment's midpoint on the drawn curve
-    segMidVisible(a, b) {return EPS < Math.abs(b.v - a.v)},
+    // The exponential bend's handle sits at the segment's midpoint on the drawn
+    // curve -- and only where that is what the segment IS.  A Bezier segment's
+    // shape is in its own handles, so a `c` dot there is a control that draws and
+    // cannot be dragged, which is worse than no control (see algo/CurveShape.js).
+    segMidVisible(a, b) {
+      return !a.out && !b.in && EPS < Math.abs(b.v - a.v)
+    },
 
 
+    // The NEAREST point in reach, not the first: first-in-array-order let an
+    // earlier point shadow a later one anywhere their discs overlap, which made
+    // the later one unselectable at exactly the spacing where selecting matters
     hitPoint(x, y) {
       const pts = this.shape()
-      for (let i = 0; i < pts.length; i++)
-        if (Math.hypot(x - this.xOf(pts[i].t), y - this.yOf(pts[i].v)) < HR + 4)
-          return i
-      return -1
+      let at = -1, best = HR + 4
+
+      for (let i = 0; i < pts.length; i++) {
+        const d = Math.hypot(x - this.xOf(pts[i].t), y - this.yOf(pts[i].v))
+        if (d < best) {best = d; at = i}
+      }
+
+      return at
     },
 
 
@@ -277,27 +685,88 @@ export default {
 
     onDown(e) {
       this.$refs.root.focus()
-      if (this.readonly || e.button == 2) return
+      if (this.readonly || isRemove(e)) return
+      // Held for the whole gesture: the snap is bypassed by the key that was
+      // down when it STARTED, so letting go of Alt mid-drag does not suddenly
+      // snap what is being placed (see snapV/snapT)
+      this.free = freeform(e)
       const x = this.ex(e), y = this.ey(e)
-      let i    = this.hitPoint(x, y)
 
-      if (0 <= i) return this.startDrag(e, 'move', i)
+      // The middle button pans, wherever there is anywhere to pan to
+      if (isPan(e)) {
+        if (!this.bars().h && !this.bars().v) return
+        e.preventDefault()
+        this.drag = {mode: 'pan', x0: x, y0: y, z: {...this.view()}}
+        return this.capture(e)
+      }
+
+      if (!isPrimary(e)) return
+
+      // A scrollbar, which is over the plot and so is tested before anything in
+      // it (see bars)
+      const sb = this.hitBar(x, y)
+      if (sb) {
+        this.drag = {mode: 'scroll', axis: sb.axis, x0: x, y0: y,
+          z: {...this.view()}}
+        // A press off the thumb jumps to it, so the bar works as a bar and not
+        // only as a handle
+        if (!sb.onThumb) this.scrollTo(sb.axis, sb.at, 0.5)
+        return this.capture(e)
+      }
+
+      // Shift is SELECTION: it toggles a point in and out of the group, or bands
+      // one over empty space, and neither moves anything
+      if (extend(e)) {
+        const i = this.hitPoint(x, y)
+
+        if (0 <= i) {
+          this.picked.has(i) ? this.picked.delete(i) : this.picked.add(i)
+          this.selected = this.picked.has(i) ? i : null
+          return this.pickSet(this.picked)
+        }
+
+        this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
+          base: new Set(this.picked)}
+        return this.capture(e)
+      }
+
+      // The selected point's handles are on top of everything, since they are
+      // drawn over the curve and often over a neighbouring point
+      const h = this.hitHandle(x, y)
+
+      if (h) return this.startDrag(e, 'handle', h.index, undefined, h.side)
+
+      let i = this.hitPoint(x, y)
+
+      if (0 <= i) {
+        // A grouped point drags the group; anything else is a single move and
+        // lets the group go
+        if (this.picked.has(i) && 1 < this.picked.size)
+          return this.startDrag(e, 'group', i)
+
+        this.pickSet(new Set())
+        return this.startDrag(e, 'move', i)
+      }
+
+      this.pickSet(new Set())
 
       const s = this.hitCurve(x, y)
       if (0 <= s) return this.startDrag(e, 'curve', s)
 
-      // Empty space: insert a point and drag it (commit on release)
+      // Empty space: insert a point and drag it (commit on release).  The two
+      // ways out of here still have to REDRAW -- the group was just emptied,
+      // and the rings on it are drawn rather than reactive.
       const r = this.rect()
-      if (x < r.x - HR || r.x + r.w + HR < x) return
+      if (x < r.x - HR || r.x + r.w + HR < x) return this.draw()
 
       // Off the ends of the curve itself -- the window either side of a lane
       // shorter than it, or a press that snapped onto an endpoint.  The
       // endpoints are already there and are permanent, so there is nothing to
       // add: dragging one is how either end moves.
       const t = this.snapT(this.tOf(x))
-      if (t <= 0 || 1 <= t) return
+      if (t <= 0 || 1 <= t) return this.draw()
 
-      const working = this.clone(this.points)
+      const working = this.clone(this.settled())
       const p       = {t, v: this.snapV(this.vOf(y)), c: 0}
       let k = working.findIndex(q => p.t < q.t)
       if (k < 0) k = working.length
@@ -306,12 +775,26 @@ export default {
     },
 
 
-    startDrag(e, mode, index, working) {
-      this.selected = mode == 'move' ? index : null
-      this.drag = {mode, index, orig: this.clone(this.points),
-        working: working ?? this.clone(this.points)}
+    capture(e) {
       this.$refs.canvas.setPointerCapture(e.pointerId)
       this.dragId = e.pointerId
+    },
+
+
+    // `moved` starts true only where the press itself already changed the shape
+    // -- a point inserted, a pair of handles pulled out.  On what exists it
+    // waits for the threshold in onMove, so a plain CLICK selects and commits
+    // nothing: it used to snap the point to the grid where it stood.
+    //
+    // `cycle` is what a release without a drag DOES instead of committing,
+    // which is how alt serves both gestures (see onDown).
+    startDrag(e, mode, index, working, side, cycle = false) {
+      if (mode != 'curve') this.selected = index
+      this.drag = {mode, index, side, cycle, moved: !!working,
+        x0: e.clientX, y0: e.clientY,
+        orig: this.clone(this.settled()),
+        working: working ?? this.clone(this.settled())}
+      this.capture(e)
       this.onMove(e)
     },
 
@@ -323,12 +806,74 @@ export default {
       // the pointer actually is even over a lane that ends before it
       this.$emit('hover', this.rawT(x))
 
-      if (!this.drag) return this.draw()
+      const d = this.drag
+      if (!d) return this.draw()
 
-      const w = this.drag.working
+      if (d.mode == 'band') {
+        d.x1 = x
+        d.y1 = y
+        const lo = Math.min(d.x0, x), hi = Math.max(d.x0, x)
+        const to = Math.min(d.y0, y), bo = Math.max(d.y0, y)
+        const pts = this.shape()
 
-      if (this.drag.mode == 'move') {
-        const i    = this.drag.index
+        const next = new Set(d.base)
+        for (let i = 0; i < pts.length; i++) {
+          const px = this.xOf(pts[i].t), py = this.yOf(pts[i].v)
+          if (lo <= px && px <= hi && to <= py && py <= bo) next.add(i)
+        }
+
+        return this.pickSet(next)
+      }
+
+      if (d.mode == 'pan') {
+        const r = this.rect()
+        const z = d.z
+
+        return this.panTo(z.t0 - (x - d.x0) / r.w * (z.t1 - z.t0),
+          z.v0 + (y - d.y0) / r.h * (z.v1 - z.v0))
+      }
+
+      if (d.mode == 'scroll') {
+        const b = this.barRect(d.axis)
+        const t = this.thumb(d.axis)
+        const along = d.axis == 'h' ? (x - b.x) / b.w : (y - b.y) / b.h
+
+        // Held where it was taken hold of, worked out from where the thumb was
+        // when the press landed rather than kept as an offset: the thumb's
+        // LENGTH is fixed for the drag, so the two are the same thing
+        d.grab ??= clamp((clamp(along, 0, 1) - t.at) / t.len, 0, 1)
+        return this.scrollTo(d.axis, clamp(along, 0, 1), d.grab)
+      }
+
+      // A click is not an edit: nothing moves -- and nothing SNAPS -- until the
+      // pointer has actually gone somewhere
+      if (!d.moved &&
+          Math.abs(e.clientX - d.x0) < 3 && Math.abs(e.clientY - d.y0) < 3)
+        return this.draw()
+      d.moved = true
+
+      const w = d.working
+
+      if (d.mode == 'handle') {
+        const i = d.index
+        const p = w[i]
+
+        // The pair's mode, frozen for the whole drag and stamped back on the
+        // point: read per move it could FLIP mid-gesture -- a corner dragged
+        // near collinear started moving the other handle -- and a point from
+        // before the field existed gets it written on first touch
+        d.hmode ??= handleMode(p)
+        // RAW, so a handle follows the pointer outside 0..1 -- what the plot
+        // then has to reach is the plot's business (see content)
+        this.setHandle(w, i, d.side,
+          {t: this.rawT(x) - p.t, v: this.rawV(y) - p.v}, d.hmode)
+        // ...and written down, so a shape from before modes were stored gets
+        // one on first touch.  Only where there is a pair to claim it of (see
+        // setMode).
+        if (p.out && p.in) p.mode = d.hmode
+
+      } else if (d.mode == 'move') {
+        const i    = d.index
         const last = w.length - 1
         const p    = w[i]
         p.v = this.snapV(this.vOf(y))
@@ -336,8 +881,11 @@ export default {
         if (i && i < last)
           p.t = clamp(this.snapT(this.tOf(x)), w[i - 1].t + EPS, w[i + 1].t - EPS)
 
+      } else if (d.mode == 'group') {
+        this.moveGroup(w, d, x, y)
+
       } else {
-        const a = w[this.drag.index], b = w[this.drag.index + 1]
+        const a = w[d.index], b = w[d.index + 1]
         const r = clamp((this.vOf(y) - a.v) / (b.v - a.v), 0.02, 0.98)
         a.c = clamp(Math.log((1 - r) / r) / 3, -1, 1)
       }
@@ -347,10 +895,51 @@ export default {
     },
 
 
+    // The group, moved as one: the anchor's snapped target sets the DELTA, so
+    // the members keep their offsets from each other -- snapping each would
+    // collapse them onto the grid -- and the delta is bounded so no member
+    // crosses anything that does not move with it: an unpicked neighbour, or an
+    // endpoint, which never moves in t.
+    moveGroup(w, d, x, y) {
+      const o    = d.orig
+      const i0   = d.index
+      const last = o.length - 1
+
+      let dt = (i0 && i0 < last ? this.snapT(this.tOf(x)) : o[i0].t) - o[i0].t
+      let dv = this.snapV(this.vOf(y)) - o[i0].v
+
+      let lo = -Infinity, hi = Infinity
+      for (const i of this.picked) {
+        if (!i || i == last) continue
+
+        let a = i - 1
+        while (0 < a && this.picked.has(a)) a--
+        let b = i + 1
+        while (b < last && this.picked.has(b)) b++
+
+        lo = Math.max(lo, o[a].t + EPS - o[i].t)
+        hi = Math.min(hi, o[b].t - EPS - o[i].t)
+      }
+      dt = clamp(dt, lo, hi)
+
+      for (const i of this.picked) dv = clamp(dv, -o[i].v, 1 - o[i].v)
+
+      for (const i of this.picked) {
+        w[i].v = o[i].v + dv
+        if (i && i < last) w[i].t = o[i].t + dt
+      }
+    },
+
+
     onUp() {
-      if (!this.drag) return
-      this.commit(this.drag.working)
+      const d = this.drag
+      if (!d) return
       this.endDrag()
+
+      // An alt-press released where it started cycles the mode instead of
+      // committing a drag that never happened (see onDown)
+      if (d.cycle && !d.moved) return this.cycleHandle(d.index)
+      if (d.working && d.moved) this.commit(d.working)
     },
 
 
@@ -370,10 +959,13 @@ export default {
     },
 
 
-    // Esc: drop the drag and restore the host's audio to the committed shape
+    // Esc: drop the drag and restore the host's audio to the committed shape.
+    // A band never touched the shape, so it only puts the group back.
     cancel() {
-      if (!this.drag) return
-      this.$emit('preview', this.clone(this.points))
+      const d = this.drag
+      if (!d) return
+      if (d.mode == 'band') this.pickSet(new Set(d.base))
+      if (d.working) this.$emit('preview', this.clone(this.settled()))
       this.endDrag()
     },
 
@@ -384,33 +976,213 @@ export default {
     // and then forward again, so what was committed is held until the prop
     // arrives (see shape).
     commit(working) {
+      const was = this.settled()
       this.pending = this.clone(working)
-      this.$emit('change', this.clone(working), this.clone(this.points))
+      this.$emit('change', this.clone(working), this.clone(was))
     },
 
 
+    // The right button REMOVES a point, and that is all it does (Joseph,
+    // 2026-09-02): on a handle it used to cycle the pair's mode, so the same
+    // button meant two things a few pixels apart.  Alt does the mode now (see
+    // onDown), and a press on a handle removes the point it belongs to -- which
+    // is what was under the pointer before the handles appeared.
     onContext(e) {
       e.preventDefault()
       if (this.readonly) return
-      const i = this.hitPoint(this.ex(e), this.ey(e))
-      this.remove(i)
+      const x = this.ex(e), y = this.ey(e)
+
+      this.remove(this.hitHandle(x, y)?.index ?? this.hitPoint(x, y))
     },
 
 
+    // Double-click a POINT to give it Bezier handles, and again to cycle what
+    // they do -- sym, smooth, corner, off.  It was Alt, which now means
+    // "ignore the snap" here as it does everywhere (Joseph, 2026-09-02; see
+    // docs/Mouse_Input.md).
+    //
+    // The point is tried before the curve, since a point sits ON the line it
+    // belongs to and the bend handle is the thing between two of them.
     onDblClick(e) {
       if (this.readonly) return
-      const s = this.hitCurve(this.ex(e), this.ey(e))
+      const x = this.ex(e), y = this.ey(e)
+
+      // `cycleHandle` already covers both: no handles yet means make a pair,
+      // and from there it walks sym -> smooth -> corner -> off
+      const i = this.hitHandle(x, y)?.index ?? this.hitPoint(x, y)
+      if (0 <= i) return this.cycleHandle(i)
+
+      // ...else the dot between two points, which straightens that segment
+      const s = this.hitCurve(x, y)
       if (s < 0) return
-      const w = this.clone(this.points)
+
+      const w = this.clone(this.settled())
       w[s].c  = 0
       this.commit(w)
     },
 
 
+    // The whole SHAPE back on screen, which is what the default view is -- a
+    // handle outside it stays outside it and the scrollbars stay (see view).
+    //
+    // A BUTTON, and shown only while there is something to undo: double-clicking
+    // empty space would have been the obvious gesture, but the first click of it
+    // lands on `onDown`, which adds a point there and commits it -- so the way
+    // out of a zoom would leave a point behind every time.
+    fit() {if (this.zwin) this.setZoom(null)},
+
+
+    // The wheel SCROLLS; Ctrl zooms, held at the pointer -- what is under it
+    // stays under it (see docs/Mouse_Input.md).  A bare wheel used to zoom,
+    // which is the opposite of what it does in the piano roll and the
+    // automation editor over the same kind of picture.
+    //
+    // Only where this editor owns its box: a lane in a stack (`bare`) is
+    // windowed by the stack, whose wheel this must not steal.
+    onWheel(e) {
+      if (this.bare || this.readonly) return
+      const act = wheelAct(e)
+      if (act == 'value') return              // Alt is not ours
+
+      e.preventDefault()
+      e.stopPropagation()
+
+      if (act == 'scroll' || act == 'scrollX') {
+        // Nothing to scroll when the whole content is on screen -- and panning
+        // there would lay down a zoom window identical to the content, which
+        // is what `setZoom(null)` exists to avoid (see onWheel's zoom branch)
+        if (!this.zwin) return
+
+        const z  = this.view()
+        const by = wheelPx(e) / NOTCH * PAN
+
+        // Down scrolls DOWN the value axis and right along time
+        return act == 'scrollX'
+          ? this.panTo(z.t0 + by * (z.t1 - z.t0), z.v0)
+          : this.panTo(z.t0, z.v0 - by * (z.v1 - z.v0))
+      }
+
+      const f = Math.exp(wheelPx(e) * ZOOM)
+      const r = this.rect()
+      const c = this.content()
+      const z = this.view()
+      const nx = clamp((this.ex(e) - r.x) / r.w, 0, 1)
+      const ny = clamp(1 - (this.ey(e) - r.y) / r.h, 0, 1)
+
+      // Ctrl takes both axes; Ctrl-Shift the value axis alone, as it is the
+      // cross axis everywhere else (a piano roll's row height, a lane's)
+      const [t0, t1] = act == 'zoomY' ? [z.t0, z.t1]
+        : zAxis(c.t0, c.t1, z.t0, z.t1, nx, f)
+      const [v0, v1] = zAxis(c.v0, c.v1, z.v0, z.v1, ny, f)
+      const zw = {t0, t1, v0, v1}
+
+      // Wheeling all the way back out IS fitting, so the window goes away
+      // rather than sitting at exactly the content: with none, the view IS the
+      // content and follows it as a handle moves (see view)
+      this.setZoom(c.t1 - c.t0 <= zw.t1 - zw.t0 && c.v1 - c.v0 <= zw.v1 - zw.v0
+        ? null : zw)
+    },
+
+
+    setZoom(z) {
+      this.zwin   = z
+      this.zoomed = !!z
+      this.draw()
+    },
+
+
+    // The group.  Set through here and nowhere else: the set is not reactive, so
+    // its SIZE is what the toolbar reads, and going through one place is what
+    // stops a path from changing the selection without redrawing the rings on it
+    // (see data).
+    pickSet(next) {
+      this.picked  = next
+      this.nPicked = next.size
+      this.draw()
+    },
+
+
+    // Where a scrollbar and its thumb are, in canvas pixels.  Along the bottom
+    // and the right of the plot, inside the box the host gave us: an editor in a
+    // panel has no room to spend on gutters that are empty most of the time.
+    barRect(axis) {
+      const r = this.rect()
+
+      return axis == 'h' ? {x: r.x, y: r.y + r.h, w: r.w, h: SB}
+        : {x: r.x + r.w, y: r.y, w: SB, h: r.h}
+    },
+
+
+    // The thumb, as a fraction of the bar (see ui/curveZoom.js)
+    thumb(axis) {
+      const c = this.content(), z = this.view()
+
+      return axis == 'h' ? thumbOf(c.t0, c.t1, z.t0, z.t1, 'h')
+        : thumbOf(c.v0, c.v1, z.v0, z.v1, 'v')
+    },
+
+
+    hitBar(x, y) {
+      const bars = this.bars()
+
+      for (const axis of ['h', 'v']) {
+        if (!bars[axis]) continue
+
+        const b = this.barRect(axis)
+        if (x < b.x || b.x + b.w < x || y < b.y || b.y + b.h < y) continue
+
+        const along = axis == 'h' ? (x - b.x) / b.w : (y - b.y) / b.h
+        const t     = this.thumb(axis)
+
+        return {axis, at: clamp(along, 0, 1),
+          onThumb: t.at <= along && along <= t.at + t.len}
+      }
+
+      return null
+    },
+
+
+    // Put the view where a press on the bar asks for, `grab` being where in the
+    // thumb it was taken hold of (a half for a jump, the real offset for a drag)
+    scrollTo(axis, along, grab) {
+      const c = this.content(), z = this.view()
+      const t = this.thumb(axis)
+      const f = clamp(along - grab * t.len, 0, 1 - t.len)
+
+      if (axis == 'h')
+        return this.panTo(c.t0 + f * (c.t1 - c.t0), z.v0)
+
+      // The value bar runs the other way: the top of it is the TOP of the range
+      const vs = z.v1 - z.v0
+      this.panTo(z.t0, c.v1 - f * (c.v1 - c.v0) - vs)
+    },
+
+
+    // ...and the same window moved without resizing it, which is what a
+    // scrollbar and a pan drag both do
+    panTo(t0, v0) {
+      const c = this.content(), z = this.view()
+      const ts = z.t1 - z.t0, vs = z.v1 - z.v0
+
+      t0 = clamp(t0, c.t0, c.t1 - ts)
+      v0 = clamp(v0, c.v0, c.v1 - vs)
+
+      this.zwin = {t0, t1: t0 + ts, v0, v1: v0 + vs}
+      this.draw()
+    },
+
+
     onKey(e) {
-      if ((e.key == 'Delete' || e.key == 'Backspace') && this.selected != null) {
+      if (e.key == 'Delete' || e.key == 'Backspace') {
         e.preventDefault()
-        this.remove(this.selected)
+        // The graph deletes the SELECTED COMPONENT on Delete, from a listener on
+        // the document, and it only spares a text field -- so a curve editor
+        // with points selected deleted the component out from under itself (see
+        // components/Grid.onKeyDown)
+        e.stopPropagation()
+
+        if (this.nPicked) this.removePicked()
+        else if (this.selected != null) this.remove(this.selected)
       }
       // Only swallow Esc while dragging; otherwise let the host close its dialog
       if (e.key == 'Escape' && this.drag) {
@@ -423,8 +1195,22 @@ export default {
     remove(i) {
       // Endpoints are permanent
       if (i <= 0 || i >= this.points.length - 1) return
-      const w = this.clone(this.points)
+      const w = this.clone(this.settled())
       w.splice(i, 1)
+      this.selected = null
+      this.pickSet(new Set())   // by index, and the indexes just moved
+      this.commit(w)
+    },
+
+
+    // The group, deleted as one edit -- so one undo puts it all back
+    removePicked() {
+      const last = this.points.length - 1
+      const kill = new Set([...this.picked].filter(i => 0 < i && i < last))
+      if (!kill.size) return
+
+      const w = this.clone(this.settled()).filter((_, i) => !kill.has(i))
+      this.pickSet(new Set())
       this.selected = null
       this.commit(w)
     },
@@ -432,12 +1218,13 @@ export default {
 
     reset() {
       this.selected = null
+      this.pickSet(new Set())
       this.commit(this.clone(this.defaultPoints))
     },
 
 
     onSave() {
-      const data = JSON.stringify({version: 1, points: this.clone(this.points)})
+      const data = JSON.stringify({version: 1, points: this.clone(this.settled())})
       const url  = URL.createObjectURL(new Blob([data], {type: 'application/json'}))
       const a    = document.createElement('a')
       a.href     = url
@@ -457,21 +1244,27 @@ export default {
         file.text().then(txt => {
           let pts
           try {pts = JSON.parse(txt).points} catch (e) {return}
-          if (Array.isArray(pts) && pts.length) this.commit(this.normalize(pts))
+          const out = this.normalize(pts)
+          if (out) this.commit(out)
         })
       }
       inp.click()
     },
 
 
-    // Coerce a loaded array into a valid shape: sorted, endpoints at 0/1
+    // A loaded array as a valid shape, or null for something that is not one.
+    //
+    // Through the format's OWN gate, which sorts, clamps and keeps the Bezier
+    // handles: this used to map each point to `{t, v, c}` by hand and so threw
+    // away every handle the save had just written.  The endpoints are pinned
+    // after it, which is this editor's rule rather than the format's.
     normalize(pts) {
-      const out = pts
-        .map(p => ({t: clamp(+p.t || 0, 0, 1), v: clamp(+p.v || 0, 0, 1),
-          c: clamp(+p.c || 0, -1, 1)}))
-        .sort((a, b) => a.t - b.t)
-      out[0].t             = 0
+      const out = pointsOf(pts)
+      if (!out) return null
+
+      out[0].t              = 0
       out[out.length - 1].t = 1
+
       return out
     },
 
@@ -527,6 +1320,13 @@ export default {
 
       const r = this.rect()
 
+      // Clipped like the scene, and for the same reason: zoomed in, a head or a
+      // cursor outside the window would draw over the axis labels
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(r.x, r.y, r.w, r.h)
+      ctx.clip()
+
       // The host's cursor, so a stack of lanes shows one line down all of them
       if (this.hoverT != null) {
         const x = Math.round(this.xOf(this.hoverT)) + 0.5
@@ -543,6 +1343,33 @@ export default {
       // over the number instead, and nothing is allocated to draw it.
       if (Number.isFinite(this.pos)) this.head(ctx, r, this.pos, 0, true)
       else for (const m of this.playheads) this.head(ctx, r, m.value, m.vo, m.live)
+
+      ctx.restore()
+    },
+
+
+    // The scrollbars, where there are any: one per axis whose view is a part of
+    // the content, which is a zoom or a handle dragged outside the shape's own
+    // box (see bars).  Drawn with the scene rather than per frame -- they move
+    // when the view does, and nothing else moves them.
+    drawBars(ctx) {
+      const bars = this.bars()
+
+      for (const axis of ['h', 'v']) {
+        if (!bars[axis]) continue
+
+        const b = this.barRect(axis)
+        const t = this.thumb(axis)
+
+        ctx.fillStyle = '#141414'
+        ctx.fillRect(b.x, b.y, b.w, b.h)
+
+        ctx.fillStyle = '#4a4a4a'
+        if (axis == 'h')
+          ctx.fillRect(b.x + t.at * b.w + 1, b.y + 2, t.len * b.w - 2, b.h - 4)
+        else
+          ctx.fillRect(b.x + 2, b.y + t.at * b.h + 1, b.w - 4, t.len * b.h - 2)
+      }
     },
 
 
@@ -565,6 +1392,14 @@ export default {
       ctx.clearRect(0, 0, c.width, c.height)
       ctx.fillStyle = '#161616'
       ctx.fillRect(r.x, r.y, r.w, r.h)
+
+      // Everything drawn in data space stays in the plot: zoomed, the curve and
+      // its dots genuinely leave the window, and unclipped they drew over the
+      // margins and the toolbar
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(r.x, r.y, r.w, r.h)
+      ctx.clip()
 
       // Beyond the curve's own end, where the window shows more than the curve
       // covers.  It has to LOOK different: the plot is drawn edge to edge
@@ -662,32 +1497,97 @@ export default {
         ctx.fill()
       }
 
-      // Points
+      // Points, the grouped ones ringed
       for (let i = 0; i < pts.length; i++) {
+        const px = this.xOf(pts[i].t), py = this.yOf(pts[i].v)
         ctx.fillStyle = i === this.selected ? '#fff' : '#00ccff'
         ctx.beginPath()
-        ctx.arc(this.xOf(pts[i].t), this.yOf(pts[i].v), this.pointR, 0, 7)
+        ctx.arc(px, py, this.pointR, 0, 7)
         ctx.fill()
+
+        if (this.picked.has(i)) {
+          ctx.strokeStyle = '#fff'
+          ctx.lineWidth   = 1.5
+          ctx.beginPath()
+          ctx.arc(px, py, this.pointR + 2.5, 0, 7)
+          ctx.stroke()
+        }
       }
 
+      // ...and the selected point's Bezier handles, which are its alone: drawn
+      // for every point they would be a thicket, and only one is being edited
+      const sel = pts[this.selected]
+
+      const mode = sel && handleMode(sel)
+
+      if (mode) {
+        const px = this.xOf(sel.t), py = this.yOf(sel.v)
+        ctx.strokeStyle = '#7fdcff'
+        ctx.fillStyle   = '#7fdcff'
+        ctx.lineWidth   = 1
+
+        for (const side of ['out', 'in']) {
+          const at = this.handleAt(sel, side)
+          if (!at) continue
+
+          const hx = this.xOf(at.t), hy = this.yOf(at.v)
+          ctx.beginPath()
+          ctx.moveTo(px, py)
+          ctx.lineTo(hx, hy)
+          ctx.stroke()
+
+          // The mark says what the pair DOES: filled mirrors, hollow stays in
+          // line, square is independent
+          ctx.beginPath()
+          if (mode == 'corner')
+            ctx.rect(hx - BR, hy - BR, BR * 2, BR * 2)
+          else ctx.arc(hx, hy, BR, 0, 7)
+
+          if (mode == 'smooth') ctx.stroke()
+          else ctx.fill()
+        }
+      }
+
+      // The handles' own lines and dots are drawn above; the BAND is last
+      const d = this.drag
+      if (d?.mode == 'band') {
+        const bx = Math.min(d.x0, d.x1), by = Math.min(d.y0, d.y1)
+        const bw = Math.abs(d.x1 - d.x0), bh = Math.abs(d.y1 - d.y0)
+        ctx.fillStyle   = 'rgba(0, 204, 255, 0.08)'
+        ctx.strokeStyle = 'rgba(0, 204, 255, 0.5)'
+        ctx.lineWidth   = 1
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh)
+      }
+
+      ctx.restore()
+
+      this.drawBars(ctx)
+
       // Axis tick labels, each only where there is a margin to put it in: a
-      // lane in a stack has neither, and the host labels the shared axis once
+      // lane in a stack has neither, and the host labels the shared axis once.
+      // Zoomed, the ones outside the window go with it.
       ctx.font      = '10px sans-serif'
       ctx.fillStyle = '#888'
 
       if (20 < this.margins.l) {
         ctx.textAlign = 'right'
         for (const v of TICKS) {
+          const y = this.yOf(v)
+          if (y < r.y - 1 || r.y + r.h + 1 < y) continue
           const val = this.bipolar ? v * 2 - 1 : v
-          ctx.fillText(val.toFixed(2), r.x - 4, this.yOf(v) + 3)
+          ctx.fillText(val.toFixed(2), r.x - 4, y + 3)
         }
       }
 
       if (this.margins.b < 14) return
 
       ctx.textAlign = 'center'
-      for (const t of TICKS)
-        ctx.fillText(t.toFixed(2), this.xOf(t), r.y + r.h + 12)
+      for (const t of TICKS) {
+        const x = this.xOf(t)
+        if (r.x - 1 <= x && x <= r.x + r.w + 1)
+          ctx.fillText(t.toFixed(2), x, r.y + r.h + 12)
+      }
 
       // Time scale (bottom-left) and hover coords (bottom-right)
       if (this.scaleLabel) {
@@ -700,8 +1600,9 @@ export default {
         const dv = this.bipolar ? this.hover.v * 2 - 1 : this.hover.v
         ctx.fillStyle = '#888'
         ctx.textAlign = 'right'
-        ctx.fillText(`t ${this.hover.t.toFixed(2)}  v ${dv.toFixed(2)}`,
-          c.width - 2, c.height - 4)
+        ctx.fillText(`${mode ? mode + '   ' : ''}t ${
+          this.hover.t.toFixed(2)}  v ${dv.toFixed(2)}`,
+        c.width - 2, c.height - 4)
       }
 
       ctx.textAlign = 'left'
@@ -713,22 +1614,12 @@ export default {
 
 <template lang="pug">
 .curve-editor(ref="root", tabindex="0", @keydown="onKey")
-  .ce-bar(v-if="!bare", ref="bar")
-    //- Icons, not words: the bar sits over the shape and every other tool bar
-    //- in the app is icons, so words here read as three more things to parse
-    button(:class="{on: logTime}",
-      @click="$emit('update:logTime', !logTime)",
-      title="Logarithmic time display")
-      .fa.fa-line-chart
-    button(:class="{on: snap}", @click="$emit('update:snap', !snap)",
-      title="Snap to grid")
-      .fa.fa-plus-square-o
-    select.ce-sel(:value="gridDiv",
-      @change="$emit('update:gridDiv', +$event.target.value)", title="Grid size")
-      option(v-for="d in [4, 8, 16, 32, 64, 128]", :value="d") 1/{{d}}
-    span.ce-sep
-    button(@click="reset", title="Reset to default curve")
-      .fa.fa-undo
+  //- A bar of its own ONLY where there is no toolbar above to put its tools on
+  //- (see ui/panelTools.js).  Every one of them is published either way, so the
+  //- same tools appear whether this is a panel's editor, a stack's lane or a
+  //- thing standing on its own -- and a host that has a bar gets ONE bar.
+  .ce-bar(v-if="!bare && !panelTools", ref="bar")
+    PanelTools
     //- Whatever the host wants at the far end.  It acts on the whole shape --
     //- loading one, saving one -- where the rest of the bar is what is being
     //- edited, so it sits apart from it rather than over it.
@@ -742,6 +1633,7 @@ export default {
     @pointerleave="onLeave",
     @lostpointercapture="onUp",
     @dblclick="onDblClick",
+    @wheel="onWheel",
     @contextmenu="onContext")
 </template>
 
@@ -755,10 +1647,15 @@ export default {
   outline none
   background #000
 
+  // Only up where there is no toolbar above to publish to, so what is in it is
+  // whatever `PanelTools` renders (see ui/panelTools.js) plus the host's slot
   .ce-bar
     display flex
     align-items center
     gap 4px
+    padding 4px
+    background #111
+    border-bottom 1px solid #333
 
     // The host's own, at the far end: it acts on the whole shape where the rest
     // of the bar acts on what is being edited
@@ -774,37 +1671,6 @@ export default {
 
         &:hover
           color #fff
-    padding 4px
-    background #111
-    border-bottom 1px solid #333
-
-    button
-      background #2e2e2e
-      color #ccc
-      border 1px solid #444
-      border-radius 3px
-      padding 2px 8px
-      font-size 12px
-      cursor pointer
-
-      &:hover
-        background #3a3a3a
-
-      &.on
-        background #00ccff
-        color #000
-        border-color #00ccff
-
-    .ce-sel
-      background #2e2e2e
-      color #ccc
-      border 1px solid #444
-      border-radius 3px
-      padding 2px 4px
-      font-size 12px
-
-    .ce-sep
-      flex 1
 
   canvas
     flex 1

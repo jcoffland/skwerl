@@ -15,16 +15,29 @@ const CHS   = 2
 
 // `values` sets a port's starting value, `audio` names the audio input `run()`
 // feeds -- `exc` on a String, `audio` on everything else, and nothing at all on
-// a component that makes its own sound.
+// a component that makes its own sound -- and `out` the output it returns, which
+// an oscillator calls `signal`.
+//
+// `active: false` runs with no voice sounding, which is a stopped transport.
+//
+// `config` is for a class whose port set is not its own declaration: a component
+// with STRIPS holds one set of ports per strip it counts, and those are built
+// from `config.data` rather than declared (see engine/strips.js, buildConfig).
+// Without one the strip ports are simply absent and the component reads
+// undefined off them.
 export async function driver(name, values = {}, opts = {}) {
-  const {voices = 1, rate = 48000, audio = 'audio'} = opts
+  const {voices = 1, rate = 48000, audio = 'audio', out: outPort = 'audio',
+    config, active = true} = opts
   const {default: Klass} = await import(join(work, `audio/${name}.js`))
 
-  const cfg = Klass.config
+  const cfg = config ?? Klass.config
   const ctx = {
     rate, invRate: 1 / rate, nVoices: voices, frame: 0, time: 0, beat: 0,
+    // `active: false` is a stopped transport: every port still has its value and
+    // process() still runs, but no voice is sounding -- which is what a view has
+    // to keep working through (see engine/VoicePlot.js, `ref`).
     voices: Array.from({length: voices},
-      () => ({active: true, live: false, on: true})),
+      () => ({active, live: false, on: true})),
     update: () => {}, warn: () => {}, nextSeed: () => 12345,
   }
 
@@ -95,7 +108,7 @@ export async function driver(name, values = {}, opts = {}) {
         comp.process(inputs, outputs, ctx)
 
         for (let ch = 0; ch < CHS; ch++)
-          out[ch].set(outputs.audio[0][ch], b * BLOCK)
+          out[ch].set(outputs[outPort][0][ch], b * BLOCK)
       }
 
       return out

@@ -52,16 +52,20 @@ const panelEl = (comp, ui) =>
 // A file wins even when an element is what was clicked: the panel is the whole
 // component, and the element is on it (Joseph's rule).
 //
-// A COMPOUND is not a special case, which is the point.  It can never have a
-// file -- it has no class to name one after -- so it always takes the generic
-// shape, and the generic shape is right for it: the view the element brings,
-// over the controls its own FACE publishes.  That is how a compound holding a
-// curve editor opens the curve editor with its knobs beside it.
+// A COMPOUND has no file of its own -- it has no class to name one after -- but
+// the element that was clicked stands for a LEAF that may, and the hoist
+// publishes that leaf's class under the element's name (see
+// CompoundMap.hoistFace).  So the second lookup is what opens the wavetable
+// editor on the library Wavetable Osc: the panel reads and edits the element's
+// published bag through its port, exactly as the face's own views do (see
+// panelHost).  Only past both does a compound take the generic shape -- the
+// view the element brings, over the controls its own face publishes.
 //
-// Both return the same thing, so whatever draws it hands over the same three
-// props (see panelHost.js).
+// All three return the same thing, so whatever draws it hands over the same
+// three props (see panelHost.js).
 export const panelFor = (comp, ui) =>
-  panels[comp?.type] ?? (viewFor(ui) ? PanelStack : null)
+  panels[comp?.type] ?? panels[comp?.state?.[ui?.state]?.type] ??
+    (viewFor(ui) ? PanelStack : null)
 
 
 // Claim the panel for it.  False where there is nothing to open, which is what
@@ -83,13 +87,13 @@ export function openPanel({id, comp, ui}) {
   // elements was clicked reads it (an Automation opens on the lane you picked),
   // and one that does not simply ignores it.
   //
-  // The icon names what is being shown, so it comes from the element's view
-  // where that is what the panel is built round -- PanelStack has no subject of
-  // its own to name.
+  // The icon names what is being shown, so it comes from the resolved panel
+  // where there is one -- the leaf's own file on a compound face included --
+  // and from the element's view otherwise: PanelStack has no subject of its
+  // own to name.
   panel.claim({key, id, comp, ui,
     label: comp.name ?? comp.type,
-    icon:  (own ? view.panelIcon : viewFor(ui)?.panelIcon) ??
-      'fa-window-maximize'})
+    icon:  view.panelIcon ?? viewFor(ui)?.panelIcon ?? 'fa-window-maximize'})
 
   return true
 }

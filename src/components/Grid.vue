@@ -6,6 +6,7 @@ import GridComponent     from './GridComponent.vue'
 import GridConnection    from './GridConnection.vue'
 import GridPort          from './GridPort.vue'
 import GridMinimap       from './GridMinimap.vue'
+import PopupMenu         from './PopupMenu.vue'
 import ConnectGridAction from './ConnectGridAction.js'
 import MoveGridAction    from './MoveGridAction.js'
 import ResizeGridAction  from './ResizeGridAction.js'
@@ -24,6 +25,7 @@ import {growOn, growSize, growCount} from '../engine/grow.js'
 import {stripEdit, stripsTo, stripWire} from '../engine/strips.js'
 import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
+import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -53,7 +55,8 @@ const typing = () => {
 export default {
   name: 'Grid',
   mixins: [GridPanZoom, GridSelection],
-  components: {GridComponent, GridConnection, GridPort, GridMinimap},
+  components: {GridComponent, GridConnection, GridPort, GridMinimap,
+    PopupMenu},
   // Where in a compound this graph is, so what a click opens is addressed the
   // way everything else addresses a leaf (see GraphPane, uiElement.elCompID)
   inject: {compoundPath: {default: ''}},
@@ -70,6 +73,7 @@ export default {
       snapPort:    null,
       portMap:     new GridPortMap,
       pendingComp: null,  // palette drag on its way here (see GraphPane)
+      menuCell:    null,  // where the canvas menu was opened, in cells
       dragPos:     null,  // the pointer, in window px, while it is still off us
     }
   },
@@ -167,6 +171,13 @@ export default {
     selectedArray() {return [...this.selection]},
 
 
+    canvasMenu() {
+      return [{name: 'paste', label: 'Paste here'},
+        {type: 'separator'},
+        {name: 'fit', label: 'Zoom to fit'}]
+    },
+
+
     // The palette drag before it gets here: the component itself under the
     // pointer, at the size and zoom it will land at, so the drag action's
     // snapped preview takes over without anything changing (see onDocDrag).
@@ -218,8 +229,11 @@ export default {
     cancelAction() {this.action = null},
 
 
+    // Whatever was live is BACKED OUT, not merely forgotten: a connect drag
+    // cuts its wire transiently the moment it starts, so dropping the action
+    // without cancelling it lost the wire with nothing to put it back.
     startAction(action, e) {
-      this.cancelAction()
+      this.abortAction()
       this.action = action
       this.action.onStart(e)  // Note, must call via this for reactivity
     },
@@ -264,7 +278,9 @@ export default {
 
 
     onComponentPointerDown(id, e) {
-      if (e.buttons != 1) return
+      // A middle press belongs to the canvas underneath, which pans by it: a
+      // component must not swallow the gesture just by being in the way
+      if (!isPrimary(e)) return
 
       // Double-click a compound to open its editor (pointer capture below
       // swallows the DOM dblclick, so detect it by timing here).
@@ -289,20 +305,25 @@ export default {
 
       this.capturePointer(e)
 
-      // Ctrl is the copy drag, and nothing else -- the controls let it through
-      // rather than opening their editors.  What you grab is what you copy: an
-      // unselected component becomes the selection first.
-      if (e.ctrlKey || e.metaKey) {
-        this.groupSelect(id)
-        this.startAction(new DragGridAction(this), e)
+      // Ctrl DRAGS a copy and CLICKS a selection toggle -- the action decides
+      // which by whether the pointer travelled (see DragGridAction.onEnd), so
+      // nothing is selected up front and a click that copies nothing leaves
+      // the selection alone.  The controls let Ctrl through rather than
+      // opening their editors.
+      if (ctrlKey(e)) {
+        this.startAction(new DragGridAction(this, false, id), e)
         e.stopPropagation()
 
-      } else if (e.shiftKey) {
+      } else if (extend(e)) {
+        // Shift adds; Ctrl toggles (above).  Shift used to toggle too, so two
+        // keys did one job and nothing extended a selection (see
+        // docs/Mouse_Input.md).
         e.stopPropagation()
-        this.toggleSelect(id)
-        if (this.isSelected(id)) this.startAction(new MoveGridAction(this), e)
+        this.addSelect(id)
+        this.startAction(new MoveGridAction(this), e)
 
-      } else if (this.snapPort) this.startAction(new ConnectGridAction(this), e)
+      } else if (this.snapPort)
+        this.startAction(new ConnectGridAction(this, extend(e)), e)
       else {
         this.groupSelect(id)
         this.startAction(new MoveGridAction(this), e)
@@ -337,17 +358,26 @@ export default {
 
 
     onPointerDown(e) {
-      if (e.buttons != 1) return
+      const act = mouseAct(e)
+      if (!act) return
 
       this.capturePointer(e)
       this.onPinchStart(e)
 
       if (this.action) return
 
-      if (e.shiftKey) return this.startAction(new PanGridAction(this), e)
-      if (!e.ctrlKey && !e.metaKey) this.clearSelection()
+      // Middle drags the view, over components as much as over empty space --
+      // which is the point, since at any useful zoom there is no empty space
+      // left to grab.  It was Shift, and only on empty canvas, so panning a
+      // crowded graph meant the minimap or nothing (see docs/Mouse_Input.md).
+      if (act == 'pan') return this.startAction(new PanGridAction(this), e)
+      if (act != 'primary') return
 
-      if (this.snapPort) this.startAction(new ConnectGridAction(this), e)
+      // Shift keeps what is selected and adds to it; a plain drag replaces
+      if (!extend(e) && !ctrlKey(e)) this.clearSelection()
+
+      if (this.snapPort)
+        this.startAction(new ConnectGridAction(this, extend(e)), e)
       else this.startAction(new SelectGridAction(this), e)
     },
 
@@ -367,8 +397,10 @@ export default {
     },
 
 
-    onPointerUp(e)     {this.endAction(e)},
-    onPointerCancel(e) {this.endAction(e)},
+    // The pinch has to be told too, or its pointer map only ever grows (see
+    // GridPanZoom.onPinchEnd)
+    onPointerUp(e)     {this.onPinchEnd(e); this.endAction(e)},
+    onPointerCancel(e) {this.onPinchEnd(e); this.endAction(e)},
 
 
     // The drag is over, wherever it ended: a component dropped anywhere but
@@ -411,13 +443,15 @@ export default {
     },
 
 
-    onDragEnter(e) {this.acceptDrag(e, dragKind(e) ? 'copy' : 'move')},
+    // Always 'copy': every drop here CREATES something and leaves the source
+    // where it was -- a palette entry is not moved out of the palette
+    onDragEnter(e) {this.acceptDrag(e, 'copy')},
 
 
     onDragOver(e) {
       if (dragKind(e)) return this.acceptDrag(e, 'copy')
 
-      this.acceptDrag(e)
+      this.acceptDrag(e, 'copy')
       if (!this.action) this.startAction(new DragGridAction(this, true), e)
       if (this.actionType == 'drag') this.action.onMove(e)
     },
@@ -670,9 +704,52 @@ export default {
       this.snapPort = null
 
       if (!this.action || this.actionType == 'connect') {
-        const inputOnly = this.actionType == 'connect'
         const port = this.portMap.findNearByPort(this.getRelativeCoords(e))
-        if (port && (!inputOnly || !port.out)) this.snapPort = port
+        if (!port) return
+
+        // While wiring, only the kind of port the free end can land on: an
+        // input for a wire going forwards, an OUTPUT for a fan-out whose
+        // source end is the one being moved (see ConnectGridAction)
+        const want = this.actionType == 'connect'
+          ? !!this.action.wires : port.out
+
+        if (!!port.out == want) this.snapPort = port
+      }
+    },
+
+
+    // The canvas' own menu.  Right-click on empty graph used to prevent the
+    // native menu and offer nothing in its place, so there was no way to paste
+    // WHERE you were looking (see docs/Mouse_Input.md).
+    onCanvasMenu(e) {
+      if (e.target.closest('.grid-component, .popup')) return
+
+      this.menuCell = this.cellAt(e)
+      this.$refs.canvasMenu.open(e)
+    },
+
+
+    onCanvasPick(item) {
+      switch (item.name) {
+      case 'paste': return this.pasteAt(this.menuCell)
+      case 'fit':   return this.snap()
+      }
+    },
+
+
+    // A paste that lands where the menu was opened rather than wherever the
+    // pointer last crossed the canvas (see pasteClip)
+    async pasteAt(cell) {
+      try {
+        const text = await navigator.clipboard.readText()
+        const clip = JSON.parse(text)
+        if (!isClip(clip)) return this.message('Nothing to paste')
+
+        this.lastCell = cell ?? this.lastCell
+        this.pasteClip(clip)
+
+      } catch (e) {
+        this.message('Nothing to paste')
       }
     },
 
@@ -736,7 +813,7 @@ export default {
 
 
 <template lang="pug">
-.modular-grid(@contextmenu.prevent="")
+.modular-grid(@contextmenu.prevent="onCanvasMenu")
   GridMinimap(v-if="$root.settings.minimap !== false",
     :width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
@@ -794,7 +871,8 @@ export default {
           :key="getConnectionID(con)", :con="getConnection(con)",
           :hot="hotCons.has(getConnectionID(con))")
 
-        GridConnection(v-if="actionType == 'connect'", :con="action")
+        GridConnection(v-for="(w, i) in (actionType == 'connect' ? action.live : [])",
+          :key="`live-${i}`", :con="w")
 
       .selection-box(v-if="actionType == 'select'", :style="action.style")
 
@@ -814,6 +892,9 @@ export default {
           :style="{left: `${d.pos.x}px`, top: `${d.pos.y}px`}")
 
   //- Drag preview: the native drag image is hidden (see dragImage.js).  On the
+  //- What can be done to the canvas itself, where nothing was under the press
+  PopupMenu(ref="canvasMenu", :menu="canvasMenu", @select="onCanvasPick")
+
   //- body, so it shows over the panel the palette is in; no id, so nothing of
   //- it reaches the port map.
   teleport(to="body")

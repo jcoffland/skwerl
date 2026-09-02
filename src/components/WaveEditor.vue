@@ -739,6 +739,21 @@ export default {
     },
 
 
+    // Escape during a tool or fade drag: drop what was being built and put the
+    // sound back to what is committed.  The worklet has been hearing `pending`
+    // all along (see onToolMove), so clearing it is not enough on its own --
+    // the committed values have to be sent again.
+    onCancel() {
+      if (!this.pending && !this.dragFrom) return
+      this.pending  = this.dragFrom = null
+      this.dragFade = ''
+      this.note     = ''
+      clearTimeout(this.liveAt)
+      this.liveGain()
+      this.sendValues()
+    },
+
+
     // Kept, not applied.  Re-deriving is what makes the change audible, and it
     // starts from the base every time -- so this same call at 1x undoes a 2x
     // rather than stretching a stretched clip back down.
@@ -1331,7 +1346,7 @@ export default {
     :fade-grab="tool == 'fade'", :gutter="gutter", :time-scale="timeScale",
     @click="onClick", @dblclick="onDblClick",
     @tool-move="onToolMove", @tool-done="onToolDone",
-    @fade-drag="onFadeDrag", @fade-done="onFadeDone")
+    @fade-drag="onFadeDrag", @fade-done="onFadeDone", @cancel="onCancel")
 
   ProgressDialog(ref="progress")
   ExportDialog(ref="exportDlg")

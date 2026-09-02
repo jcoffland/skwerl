@@ -1,4 +1,5 @@
 <script>
+import {dismissOn} from '../ui/dismiss.js'
 export default {
   name: 'MainMenu',
 
@@ -14,14 +15,20 @@ export default {
     open() {
       if (this.show) return
       this.show = true
-      document.addEventListener('click', this.onClick)
+      // Armed a tick later, or it hears the press that opened it
+      setTimeout(() => {
+        if (this.show)
+          this.undismiss = dismissOn(t => this.$el.contains(t),
+            () => this.close())
+      })
     },
 
 
     close() {
       if (!this.show) return
       this.show = false
-      document.removeEventListener('click', this.onClick)
+      this.undismiss?.()
+      this.undismiss = null
     },
 
 
@@ -31,10 +38,10 @@ export default {
     },
 
 
-    onClick(e) {
-      if (!this.$el.contains(e.target)) this.show = false
-    }
-  }
+  },
+
+
+  unmounted() {this.close()},
 }
 </script>
 

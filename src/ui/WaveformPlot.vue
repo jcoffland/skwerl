@@ -24,6 +24,7 @@ import {elValue, elDataPath} from '../components/uiElement.js'
 import {voiceColor} from './voiceColor.js'
 import {EnvelopeSource, ChannelSource} from './waveSource.js'
 import {applyParams, paramsOf} from '../algo/waveParams.js'
+import {ctrlKey} from './pointer.js'
 
 
 // Waveform display for whatever holds one: a Sampler's buffer, an oscilloscope
@@ -518,7 +519,7 @@ export default {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there.
     // Letting pointerdown through is enough -- the grid captures the pointer,
     // so the click never lands on the icon either.
-    onToolDown(e) {if (!e.ctrlKey && !e.metaKey) e.stopPropagation()},
+    onToolDown(e) {if (!ctrlKey(e)) e.stopPropagation()},
 
 
     // --- Range drag ---------------------------------------------------------

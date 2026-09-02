@@ -23,8 +23,16 @@ export default {
 
 
 <template lang="pug">
+//- KEYED by what claimed the panel, which is per component and per element (see
+//- panels/index.openPanel).  Without it Vue reuses one instance across two
+//- components of the same class -- the same `:is`, so it patches the props and
+//- nothing mounts or unmounts -- and a panel that keeps session state then
+//- carries the first component's into the second: the frame editor's `opened`
+//- shapes, which are what leaving it commits an inverse from (see
+//- ui/FrameEditor.beforeUnmount).
 .panel-slot
-  component(v-if="view", :is="view", :id="id", :comp="comp", :ui="ui")
+  component(v-if="view", :is="view", :key="id + ':' + (ui && ui.ui)",
+    :id="id", :comp="comp", :ui="ui")
 </template>
 
 

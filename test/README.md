@@ -26,6 +26,8 @@ node test/harmonics.js     # the additive osc, Map, the phase-swept scope, Sub B
 node test/echo.js          # Echo's note-division times, against Delay's seconds
 node test/sync.js          # Sync Phase: the grid it locks to, and a modulated rate
 node test/face.js          # what a compound publishes on its face, both sides
+node test/facelayout.js    # face anchors, and the align/distribute tools
+node test/tools.js         # a view's tools on the panel toolbar; the curve zoom
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape
 node test/upgrade.js       # what an older project becomes on the way in
@@ -35,6 +37,8 @@ node test/window.js       # pinning, streaming and recording, against a slow dis
 node test/declick.js      # De-Click: what it repairs, and what it must not touch
 node test/declickref.js   # ...and its maths against slow reference implementations
 node test/convolve.js     # partitioned convolution against the direct sum
+node test/wtedit.js       # a frame edited while it plays: the spliced pyramid
+node test/unison.js       # the unison stack: pitch against pan, a moving count
 ```
 
 `npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.

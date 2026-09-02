@@ -5,6 +5,7 @@ import elemLeaf     from '../ui/elemLeaf.js'
 import seqMedia     from '../ui/seqMedia.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats}   from '../engine/transport.js'
+import {wheelAct, wheelPx, ctrlKey} from '../ui/pointer.js'
 import {elData, elDataPath} from './uiElement.js'
 import {BLANK_SEQ, SEQ_MODES, bankOf, laneCount, seqOf}
   from '../engine/seqData.js'
@@ -20,6 +21,9 @@ const MAX_H  = 200
 const STEP   = 1.25
 
 const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
+
+// A copied run of steps, shared across every Beat Seq: {len, lanes: {mode: []}}
+let clip = null
 
 
 // Every lane of a Beat Seq in one view, on one grid.  That is the whole point
@@ -50,7 +54,10 @@ export default {
 
 
   data() {
-    return {sel: this.lane, mode: SEQ_MODES[0].key, zoomH: null}
+    // `region` is the marked-out steps of lane `sel`: {from, to}, half-open.
+    // One lane at a time -- what is copied is every MODE over those steps, so
+    // a region carries the gate, the velocity and the length together.
+    return {sel: this.lane, mode: SEQ_MODES[0].key, zoomH: null, region: null}
   },
 
 
@@ -78,6 +85,7 @@ export default {
     perBeat() {return 1 / Math.max(1e-6, beatsFor(this.data?.div) ?? 0.25)},
     perBar()  {return this.perBeat * barBeats(this.$root.timeSig)},
 
+    sweep() {return !!this.data?.sweep},
     laneH() {return this.zoomH ?? clampH(this.data?.laneH ?? LANE_H)},
     canShrink() {return MIN_H < this.laneH},
     canGrow()   {return this.laneH < MAX_H},
@@ -176,6 +184,125 @@ export default {
       patch.push(['set', this.lanePath(i, key), vals])
       inverse.push(['set', this.lanePath(i, key), this.seq(i)[key] ?? []])
       this.edit(patch, [...inverse, ...undo], desc)
+    },
+
+
+    // A press anywhere in a lane selects it and claims the keyboard, so the
+    // region's Ctrl-C/X/V and Delete arrive (cf. SeqRow.onDown, which takes
+    // focus for its own Escape)
+    onLaneDown(i) {
+      this.sel = i
+      this.$el.focus()
+    },
+
+
+    // --- Region ---------------------------------------------------------------
+    onRegion(i, r) {
+      this.sel    = i
+      this.region = r.from < r.to ? r : null
+    },
+
+
+    // Every mode's values over the marked steps, so a copied region carries
+    // what sounds AND how hard AND for how long
+    copyRegion(cut) {
+      const r = this.region
+      if (!r) return
+
+      const seq = this.seq(this.sel)
+      clip = {len: r.to - r.from, lanes: {}}
+
+      for (const m of SEQ_MODES) {
+        const vals = seq[m.key] ?? []
+        clip.lanes[m.key] = Array.from({length: clip.len},
+          (_, k) => vals[r.from + k] ?? m.default)
+      }
+
+      if (cut) this.clearRegion()
+      else this.$root.message(`Copied ${clip.len} steps`)
+    },
+
+
+    // Back to the defaults, over the region only
+    clearRegion() {
+      const r = this.region
+      if (!r) return
+
+      const seq   = this.seq(this.sel)
+      const patch = [], inverse = []
+      const undo  = this.layDown(this.sel, patch)
+
+      for (const m of SEQ_MODES) {
+        const vals = (seq[m.key] ?? []).slice()
+        for (let k = r.from; k < r.to; k++) vals[k] = m.default
+        patch.push(['set', this.lanePath(this.sel, m.key), vals])
+        inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
+      }
+
+      this.edit(patch, [...inverse, ...undo], 'clear steps')
+    },
+
+
+    // Pasted at the region's start, into whichever lane is selected -- so the
+    // same run of steps is moved between lanes by marking, cutting, selecting
+    // another lane and pasting
+    pasteRegion() {
+      if (!clip) return
+      const at    = this.region?.from ?? 0
+      const seq   = this.seq(this.sel)
+      const steps = this.steps(this.sel)
+      const patch = [], inverse = []
+      const undo  = this.layDown(this.sel, patch)
+
+      for (const m of SEQ_MODES) {
+        const vals = (seq[m.key] ?? []).slice()
+        for (let s = 0; s < steps; s++) vals[s] ??= m.default
+
+        clip.lanes[m.key].forEach((v, k) => {
+          if (at + k < steps) vals[at + k] = v
+        })
+
+        patch.push(['set', this.lanePath(this.sel, m.key), vals])
+        inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
+      }
+
+      this.edit(patch, [...inverse, ...undo], 'paste steps')
+      this.region = {from: at, to: Math.min(steps, at + clip.len)}
+    },
+
+
+    // The region's keys, while the editor has the keyboard
+    onKey(e) {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
+
+      if (e.key == 'Escape' && this.region) {
+        e.preventDefault()
+        e.stopPropagation()
+        this.region = null
+        return
+      }
+
+      if ((e.key == 'Delete' || e.key == 'Backspace') && this.region) {
+        e.preventDefault()
+        e.stopPropagation()
+        return this.clearRegion()
+      }
+
+      if (!ctrlKey(e)) return
+      const k = e.key.toLowerCase()
+
+      if (k == 'c' && this.region) {
+        e.preventDefault(); e.stopPropagation()
+        return this.copyRegion(false)
+      }
+      if (k == 'x' && this.region) {
+        e.preventDefault(); e.stopPropagation()
+        return this.copyRegion(true)
+      }
+      if (k == 'v' && clip) {
+        e.preventDefault(); e.stopPropagation()
+        return this.pasteRegion()
+      }
     },
 
 
@@ -343,11 +470,20 @@ export default {
     },
 
 
+    // Ctrl-Shift is the CROSS axis everywhere, which here is the lane height.
+    // Everything else falls through to the stack's own scrolling.
     onWheel(e) {
-      if (!e.ctrlKey || !e.shiftKey) return
+      if (wheelAct(e) != 'zoomY') return
       e.preventDefault()
-      this.zoom(e.deltaY < 0 ? STEP : 1 / STEP)
+      this.zoom(wheelPx(e) < 0 ? STEP : 1 / STEP)
     },
+
+
+    // Sweep: whether a drag writes across the columns it crosses or stays on
+    // the one it began on.  A visible mode rather than the Shift it used to
+    // be, which frees Shift to mean selection as it does everywhere else
+    // (Joseph, 2026-09-02).  Persisted with the other editor settings.
+    toggleSweep() {this.setData('sweep', !this.sweep)},
 
 
     fit() {
@@ -361,7 +497,7 @@ export default {
 
 
 <template lang="pug">
-.beat-editor
+.beat-editor(tabindex="-1", @keydown="onKey")
   .bs-bar
     button(@click="setBank(bank - 1)", title="Previous bank") ‹
     span.bs-bank {{bankLabel}}
@@ -403,7 +539,9 @@ export default {
       title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
 
-    .bs-hint(title="A drag stays on the step it started on") shift = sweep
+    button(@click="toggleSweep", :class="{on: sweep}",
+      title="Draw across the steps a drag crosses, ramping any it skips")
+      | sweep
     .bs-tools
       i.fa.fa-folder-open(@click="browsing = true",
         :title="`Browse the library for lane ${sel + 1}`")
@@ -423,8 +561,10 @@ export default {
       //- Capture, not bubble: the row stops the press to run its own drag, so
       //- selecting the lane has to happen on the way down
       .bs-lane(:style="{height: laneH + 'px'}",
-        @pointerdown.capture="sel = i - 1")
-        SeqRow(:seq="seq(i - 1)", :span="span", :mode="mode",
+        @pointerdown.capture="onLaneDown(i - 1)")
+        SeqRow(:seq="seq(i - 1)", :span="span", :mode="mode", :sweep="sweep",
+          :region="sel == i - 1 ? region : null",
+          @region="onRegion(i - 1, $event)",
           :head="head(i - 1)", :perBeat="perBeat", :perBar="perBar",
           :edit="true", @preview="onPreview(i - 1, $event)",
           @commit="onCommit(i - 1, $event)", @cancel="onCancel(i - 1)")
@@ -442,6 +582,7 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
+  outline none                    // focused for the region keys, not drawn round
 
   .bs-bar
     display flex
@@ -471,6 +612,11 @@ export default {
       &:hover
         background #3a3a3a
 
+      &.on
+        color #fff
+        background #3a5a8a
+        border-color #5a7aaa
+
       &:disabled
         opacity 0.4
         cursor default
@@ -498,17 +644,11 @@ export default {
       margin 0 4px
       background #444
 
-    .bs-hint
-      margin-left auto
-      padding-left 8px
-      color #777
-      font-size 10px
-      white-space nowrap
-
     // The selected lane's library pair, at the far end
     .bs-tools
       display flex
       gap 12px
+      margin-left auto
       padding-left 8px
 
       i

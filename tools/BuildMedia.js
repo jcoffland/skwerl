@@ -33,8 +33,11 @@ function emit(out) {
       write(path.join(dir, 'file', kind, file.path), fs.readFileSync(full))
       bytes += file.size
 
-      if (PREVIEW[kind])
-        write(path.join(dir, 'preview', kind, file.path), preview(kind, full).bytes)
+      // Null where the kind holds a format with no server-side reduction: a
+      // frame document is rendered from its descriptions in the browser
+      const thumb = PREVIEW[kind] && preview(kind, full)
+      if (thumb)
+        write(path.join(dir, 'preview', kind, file.path), thumb.bytes)
     }
 
     console.log(`media: ${kind} ${files.length} files, ${KB(bytes)}`)

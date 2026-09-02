@@ -1,5 +1,6 @@
 <script>
 import elBox   from './elBox.js'
+import {isPrimary, isRemove} from './pointer.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
@@ -36,6 +37,11 @@ export default {
   },
 
 
+  // Whether a drag sweeps across the columns it crosses.  Panel state, not the
+  // document's: it decides what the next gesture writes, not what is stored.
+  data() {return {sweep: false}},
+
+
   // Neither is reactive: nothing renders from them (the canvas is drawn
   // imperatively), and a reactive proxy of the drag's value array cannot be
   // postMessage'd to the worker.
@@ -51,11 +57,17 @@ export default {
     range() {this.redraw()},
 
     // Only Escape-during-a-drag is ours to intercept, and only where there is
-    // dragging to do
-    roomy(on) {
+    // dragging to do.
+    //
+    // `immediate`, or this never runs at all: `roomy` is `!!panelHost`, which
+    // is already true when a panel mounts one of these, so the watcher had
+    // nothing to fire on and the window listener was never added.  Escape then
+    // worked only through the focused canvas, and any path that took focus
+    // away mid-drag lost the cancel.
+    roomy: {immediate: true, handler(on) {
       if (on) window.addEventListener('keydown', this.onEscKey)
       else window.removeEventListener('keydown', this.onEscKey)
-    },
+    }},
   },
 
 
@@ -97,7 +109,7 @@ export default {
 
 
     onPointerDown(e) {
-      if (e.button && e.button != 2) return
+      if (!isPrimary(e) && !isRemove(e)) return
 
       e.preventDefault()
       e.stopPropagation()
@@ -110,13 +122,13 @@ export default {
       const vals = this.vals.slice()
       for (let i = 0; i < this.cols; i++) vals[i] ??= this.fill
 
-      this.drag = {vals, erase: e.button == 2, start: this.colAt(this.px(e))}
-      this.paintAt(this.px(e), this.py(e), e.shiftKey)
+      this.drag = {vals, erase: isRemove(e), start: this.colAt(this.px(e))}
+      this.paintAt(this.px(e), this.py(e))
     },
 
 
     onPointerMove(e) {
-      if (this.drag) this.paintAt(this.px(e), this.py(e), e.shiftKey)
+      if (this.drag) this.paintAt(this.px(e), this.py(e))
     },
 
 
@@ -124,16 +136,16 @@ export default {
     //
     // A drag stays on the column it STARTED on: setting one step's velocity is
     // a vertical gesture, and a hand that strays sideways doing it should not
-    // rewrite the steps either side.  Holding Shift takes the lock off, which
-    // is what draws a run or a slope across several columns -- so the sweep is
-    // still there, but only when it is asked for.
+    // rewrite the steps either side.  The sweep mode takes the lock off, which
+    // is what draws a run or a slope across several columns.
     //
-    // Shift is read per move rather than sampled at the press, so it can be
-    // taken hold of part way through a drag.  The ramp then runs from where the
-    // drag began, since nothing outside that column has been touched yet.
-    paintAt(x, y, shift) {
+    // A MODE on the toolbar, not the Shift it used to be: Shift means "extend
+    // the selection" everywhere else, and a modifier that silently changes
+    // what a drag writes is invisible until it has done it (Joseph,
+    // 2026-09-02; see docs/Mouse_Input.md).
+    paintAt(x, y) {
       const d   = this.drag
-      const col = shift ? this.colAt(x) : d.start
+      const col = this.sweep ? this.colAt(x) : d.start
       const val = d.erase ? this.fill : this.valAt(y)
       // Columns skipped by a fast drag are ramped from the last value, so a
       // diagonal gesture draws a slope rather than a row of gaps
@@ -191,6 +203,21 @@ export default {
 
     // Capture can be lost without a pointerup (e.g. element re-parented)
     onLostCapture() {this.cancelDrag()},
+
+
+    // Double-click puts ONE column back to its default, as a double-click
+    // resets a value everywhere (see docs/Mouse_Input.md).  Right-drag erases
+    // a whole run; this is the single one, which had no gesture at all.
+    onDblClick(e) {
+      if (!this.roomy) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      const vals = this.vals.slice()
+      for (let i = 0; i < this.cols; i++) vals[i] ??= this.fill
+      vals[this.colAt(this.px(e))] = this.fill
+      this.$emit('commit', vals)
+    },
 
 
     // The right button erases in the editor, so it must not also open the
@@ -270,8 +297,14 @@ export default {
   @pointercancel="roomy && onPointerUp($event)",
   @lostpointercapture="roomy && onLostCapture()",
   @contextmenu="roomy && onContextMenu($event)",
-  @keydown="onKeyDown")
+  @dblclick="onDblClick", @keydown="onKeyDown")
+  //- Only where there is something in it: a host that puts the transforms on
+  //- its own toolbar leaves both slots empty, and an empty 18px strip inside the
+  //- grid is 18px of the editor gone (see panels/Distortion.vue)
   .bg-toolbar(v-if="roomy", @pointerdown.stop="noop", @wheel.stop="noop")
+    button.bg-sweep(:class="{on: sweep}", @click="sweep = !sweep",
+      title="Draw across the columns a drag crosses, ramping any it skips")
+      | sweep
     slot(name="toolbar")
     .bg-tools
       slot(name="tools")
@@ -297,6 +330,25 @@ export default {
 
     canvas
       cursor ns-resize
+
+  .bg-sweep
+    flex none
+    font-size 10px
+    line-height 1
+    padding 1px 5px
+    color #ccc
+    background #333
+    border 1px solid #555
+    border-radius 3px
+    cursor pointer
+
+    &:hover
+      background #444
+
+    &.on
+      color #fff
+      background #3a5a8a
+      border-color #5a7aaa
 
   .bg-toolbar
     display flex

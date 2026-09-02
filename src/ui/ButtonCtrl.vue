@@ -2,6 +2,7 @@
 import Icon    from './Icon.vue'
 import MsgType from '../engine/MsgType.js'
 import {elData} from '../components/uiElement.js'
+import {ctrlKey} from './pointer.js'
 
 
 export default {
@@ -70,7 +71,7 @@ export default {
 
   methods: {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    grabbed(e) {return !e.ctrlKey && !e.metaKey},
+    grabbed(e) {return !ctrlKey(e)},
 
 
     onDown(e) {

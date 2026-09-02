@@ -1,6 +1,7 @@
 <script>
 import {ticks, xOf, posOf, snapPos, clamp, fmtBar, fmtTime, secondsAt, spanOf}
   from '../engine/transport.js'
+import {freeform} from '../ui/pointer.js'
 
 const LOOP_H  = 9     // the loop strip, above the ticks (px)
 const HANDLE  = 5     // grab radius of a loop end (px)
@@ -92,10 +93,12 @@ export default {
     },
 
 
-    // Shift drops the snap, as it does in the curve editor
+    // Alt drops the snap for the gesture, as it does everywhere (see
+    // docs/Mouse_Input.md).  It was Shift, over a comment claiming the curve
+    // editor did the same -- which it does not; it has no snap bypass at all.
     at(e) {
       const pos = this.posAt(this.ex(e))
-      return e.shiftKey ? pos : snapPos(this.view, pos)
+      return freeform(e) ? pos : snapPos(this.view, pos)
     },
 
 

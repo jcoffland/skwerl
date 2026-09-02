@@ -382,7 +382,9 @@ export default {
       this.$root.onPaletteStart(comp)
       hideDragImage(e)                  // the grid previews the drop itself
       e.dataTransfer.setData('comp', comp.type)
-      e.dataTransfer.effectAllowed = 'move'
+      // 'copy', not 'move': the grid names the drop 'copy' and a dropEffect
+      // outside effectAllowed kills the drag -- no drop event, nothing added
+      e.dataTransfer.effectAllowed = 'copy'
     },
 
 

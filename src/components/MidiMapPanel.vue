@@ -1,6 +1,8 @@
 <script>
 import {derivedFace} from '../engine/Compound.js'
 import {parseControl, controlLabel} from '../engine/MIDIHandler.js'
+import {isPrimary} from '../ui/pointer.js'
+import {dismissOn} from '../ui/dismiss.js'
 
 
 // Geometry (px) — MUST match the .mm-* CSS below
@@ -242,6 +244,7 @@ export default {
 
     // --- wiring drag ---
     startDrag(side, ref, e) {
+      if (!isPrimary(e)) return       // a right press must not start a wire
       e.preventDefault()
       e.stopPropagation()
       this.$refs.matrix.setPointerCapture(e.pointerId)
@@ -302,7 +305,10 @@ export default {
       this.hoverComp = null
 
       this.$nextTick(() => {
-        document.addEventListener('pointerdown', this.onMenuOutside, true)
+        this.undismiss = dismissOn(
+          t => !!(this.$refs.menu?.contains(t) ||
+            this.$refs.submenu?.contains(t)),
+          () => this.closeMenu())
         const el = this.$refs.menu
         if (!el) return
         const r = el.getBoundingClientRect()
@@ -334,15 +340,8 @@ export default {
     closeMenu() {
       this.menu = null
       this.hoverComp = null
-      document.removeEventListener('pointerdown', this.onMenuOutside, true)
-    },
-
-
-    onMenuOutside(e) {
-      const m = this.$refs.menu
-      const s = this.$refs.submenu
-      if ((m && m.contains(e.target)) || (s && s.contains(e.target))) return
-      this.closeMenu()
+      this.undismiss?.()
+      this.undismiss = null
     },
 
 

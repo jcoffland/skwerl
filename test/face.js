@@ -15,8 +15,8 @@ import {installGlobals, Engine, WORK} from './harness.js'
 const w = p => join(WORK, p)
 // From the mirror, not from src: it reaches into the engine, and that half only
 // imports outside a browser through the stand-ins build.sh puts there
-const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec, specChoices}
-  = await import(w('components/uiElement.js'))
+const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec,
+  specChoices, elValue, elDataPath} = await import(w('components/uiElement.js'))
 const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
   tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
@@ -654,6 +654,58 @@ eq('a dangling link loads as an empty compound',
   eq('choices win over a range', specChoices(port).join(), 'a,b,c')
   eq('and a range with no step enumerates nothing',
     specChoices({min: 0, max: 1}).length, 0)
+}
+
+
+// ---- the published bag is where an element's DOCUMENT lives ---------------
+// Which is what lets a class's PANEL open on a compound that wraps it: the
+// panel is chosen by the type published under the element (see
+// ui/panels/index.panelFor) and then reads and writes that element's bag
+// through its port, exactly as the face's own views do (see ui/panelHost.js and
+// ui/FrameEditor.vue).
+//
+// So the two halves of that are checked here: the bag a class component
+// publishes is NOT a data bag -- a class keeps one, in `config.data`, and what
+// it publishes under a state name is a signal payload -- while a compound's IS,
+// and elData tells them apart with no case of its own.
+{
+  const doc = {frames: [{kind: 'equation', src: 'tanh(3*x)'}], frame: 0}
+  const wtc = (await load(buildFace(newCompound(doc)))).graph
+    .graph.components.wtc
+
+  check('a compound publishes the leaf data as a BAG',
+    !!wtc.state.wave.data && elData(wtc, WT_EL) === wtc.state.wave.data)
+  eq('...which is where the document is',
+    elData(wtc, WT_EL).frames[0].src, 'tanh(3*x)')
+  eq('...and the port that addresses it is the element name',
+    elPort(WT_EL), 'wave')
+
+  // A CLASS component declares state entries too -- a Distortion has `curve`
+  // and `harm` -- and publishes a message index under them, never a bag.  So a
+  // panel over one falls through to the component's own data, which is why the
+  // same panel code serves both with no case of its own.
+  const cls = (await load({type: 'Distortion', x: 0, y: 0}))
+    .graph.graph.components.wtc
+
+  check('a class publishes no bag under its own state names',
+    cls.state.curve.data === undefined &&
+    elData(cls, {state: 'curve'}) === cls.data)
+
+  // ...nor a TYPE, which is the other half of the same asymmetry: the panel a
+  // click opens is looked up by the type published under the element, so a
+  // class naming one there would send its own elements to another class's
+  // panel (see ui/panels/index.panelFor)
+  check('...nor a type', cls.state.curve.type === undefined &&
+    cls.state.harm.type === undefined)
+  check('...so its document is its own data',
+    Array.isArray(elData(cls, {state: 'curve'}).frames))
+
+  // ...and the frame index travels as a NUMBER, not the '@frame' token, so a
+  // stored index past the end cannot make a view read off the document
+  const at = {state: 'wave', data: ['frames', 0]}
+  eq('a numeric frame path resolves', elValue(wtc, at).src, 'tanh(3*x)')
+  eq('...and its write path names the same entry',
+    elDataPath(wtc, at).join('.'), 'data.frames.0')
 }
 
 

@@ -2,6 +2,8 @@
 import Canvas               from './Canvas.js'
 import {clock, clampView}   from './waveSource.js'
 import {curveAt}            from '../algo/waveParams.js'
+import {wheelAct, wheelPx, NOTCH, ctrlKey, isPan, extend}
+  from './pointer.js'
 
 // The one wave display.  The library's editor and a component's own plot are
 // this with different things bound to it (see WaveEditor, WaveformPlot).
@@ -30,6 +32,10 @@ const STEPS = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30,
   60, 120, 300, 600]
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+
+// One wheel notch: how much of the window it scrolls, and how much it zooms
+const PAN  = 0.2
+const ZOOM = 0.002
 
 
 export default {
@@ -68,7 +74,7 @@ export default {
   },
 
   emits: ['update:sel', 'sel-done', 'update:view', 'click', 'dblclick',
-    'tool-move', 'tool-done', 'fade-drag', 'fade-done'],
+    'tool-move', 'tool-done', 'fade-drag', 'fade-done', 'cancel'],
 
 
   watch: {
@@ -116,12 +122,18 @@ export default {
 
 
   mounted() {
-    this.drag = null                 // not reactive: drag bookkeeping only
-    this.buf  = null                 // ...nor the peak scratch buffer
+    this.drag   = null               // not reactive: drag bookkeeping only
+    this.dragId = null               // ...nor the pointer it captured
+    this.buf    = null               // ...nor the peak scratch buffer
 
     this.observer = new ResizeObserver(() => this.draw())
     this.observer.observe(this.$refs.canvas)
     this.$refs.canvas.addEventListener('wheel', this.onWheel, {passive: false})
+    // On the window, not the canvas: the canvas is not focusable and the press
+    // that starts a drag preventDefaults, so a keydown would never arrive.  A
+    // stretch or a pitch shift is the dearest gesture in the app and was the
+    // one that could not be abandoned (see docs/Mouse_Input.md, Escape).
+    window.addEventListener('keydown', this.onEscKey)
     this.draw()
   },
 
@@ -129,6 +141,7 @@ export default {
   beforeUnmount() {
     this.observer?.disconnect()
     this.$refs.canvas?.removeEventListener('wheel', this.onWheel)
+    window.removeEventListener('keydown', this.onEscKey)
   },
 
 
@@ -583,11 +596,12 @@ export default {
     // Ctrl is the grid's copy drag, which a component's face sits inside:
     // leave the press alone so it gets there (see WaveformPlot.onToolDown)
     onPointerDown(e) {
-      if (!this.interactive || e.ctrlKey || e.metaKey) return
+      if (!this.interactive || ctrlKey(e)) return
       e.stopPropagation()
 
       const x = this.localX(e)
       this.$refs.canvas.setPointerCapture(e.pointerId)
+      this.dragId = e.pointerId          // so Escape can give the capture back
 
       // A fade handle wins over everything: it is a small target sitting on top
       // of the wave, and anything else would take the press off it
@@ -610,7 +624,7 @@ export default {
         from:  this.sel && {...this.sel},
         // A pan still gets through with a tool armed: it is how you look at
         // what you are about to change
-        pan:   this.zoom && (e.button == 1 || e.shiftKey),
+        pan:   this.zoom && (isPan(e) || extend(e)),
         view:  {...this.span},
         moved: false,
       }
@@ -678,6 +692,29 @@ export default {
     },
 
 
+    // Back out of whatever is in flight, putting back what the drag has
+    // already changed: the view for a pan, the range for a selection, and --
+    // for a tool or a fade, whose values live on the host and are already
+    // audible -- a `cancel` for it to undo (see WaveEditor.onCancel).
+    onEscKey(e) {
+      if (e.key != 'Escape' || !this.drag) return
+      const drag = this.drag
+      this.drag  = null
+      e.preventDefault()
+      e.stopPropagation()
+
+      if (this.dragId != null &&
+          this.$refs.canvas?.hasPointerCapture?.(this.dragId))
+        this.$refs.canvas.releasePointerCapture(this.dragId)
+      this.dragId = null
+
+      if (drag.knob || (drag.moved && this.tool)) return this.$emit('cancel')
+      if (!drag.moved) return
+      if (drag.pan) return this.$emit('update:view', drag.view)
+      if (drag.from) this.$emit('update:sel', drag.from)
+    },
+
+
     onPointerUp() {
       const drag = this.drag
       if (!drag) return
@@ -698,7 +735,7 @@ export default {
 
     onDblClick(e) {
       if (!this.interactive || !this.source?.length) return
-      if (e.ctrlKey || e.metaKey) return
+      if (ctrlKey(e)) return
 
 
       this.$emit('dblclick',
@@ -709,21 +746,28 @@ export default {
     onLeave() {this.hover = this.onFade = ''},
 
 
+    // The wheel SCROLLS the window along time and Ctrl zooms it, as everywhere
+    // (see docs/Mouse_Input.md).  It was the other way round -- a bare wheel
+    // zoomed and Shift panned -- which is the opposite of the piano roll's
+    // reading of the same gesture over the same kind of picture.
     onWheel(e) {
       if (!this.zoom || !this.source?.length) return
+      const act = wheelAct(e)
+      if (act == 'value') return              // Alt is not ours
+
       e.preventDefault()
 
       const {start, end} = this.span
       const span = end - start
 
-      if (e.shiftKey) {
-        const by = e.deltaY / this.$refs.canvas.width * span
+      if (act == 'scroll' || act == 'scrollX') {
+        const by = wheelPx(e) / NOTCH * PAN * span
         return this.$emit('update:view',
           clampView(start + by, end + by, this.source))
       }
 
       const at   = this.xToSample(this.localX(e))
-      const next = span * Math.exp(e.deltaY * 0.002)
+      const next = span * Math.exp(wheelPx(e) * ZOOM)
       const frac = (at - start) / span
 
       this.$emit('update:view',

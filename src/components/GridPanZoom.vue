@@ -1,5 +1,11 @@
 <script>
 import {GRID_CELLS, GRID_SIZE} from '../engine/Compound.js'
+import {wheelAct, wheelPx, NOTCH} from '../ui/pointer.js'
+
+
+// How far one wheel notch scrolls the view (px), and how much it zooms
+const PAN  = 90
+const ZOOM = 0.1
 
 
 export default {
@@ -104,12 +110,27 @@ export default {
     },
 
 
+    // The wheel SCROLLS and Ctrl zooms, as everywhere (see
+    // docs/Mouse_Input.md).  A plain wheel used to be preventDefaulted and
+    // then thrown away, so the one surface you most want to scroll could only
+    // be moved by the minimap or by Ctrl-wheel.
     onWheel(e) {
-      if (e.ctrlKey || e.metaKey) {
-        const ratio  = 0 < e.deltaY ? 0.9 : 1.1
-        const center = {x: e.clientX, y: e.clientY}
-        this.updateZoom(ratio, center)
+      const by = wheelPx(e) / NOTCH * PAN
+
+      switch (wheelAct(e)) {
+      case 'zoom': case 'zoomY':
+        // Scaled by how far the wheel actually asked to go, so a trackpad and
+        // a notched wheel zoom by the same amount per unit of travel rather
+        // than by the same amount per EVENT
+        return this.updateZoom(Math.exp(-wheelPx(e) / NOTCH * ZOOM),
+          {x: e.clientX, y: e.clientY})
+
+      case 'scrollX': this.panX -= by; break
+      case 'scroll':  this.panY -= by; break
+      default: return                       // Alt is not ours
       }
+
+      this.constrainPan()
     },
 
 
@@ -149,6 +170,20 @@ export default {
 
 
     onPinchStart(e) {this.activePtrs.set(e.pointerId, e)},
+
+
+    // A pointer that has gone up is not part of a pinch any more.  Without
+    // this the map only ever grew: a mouse reuses one pointerId so it stayed
+    // at one entry, but touch and pen allocate a new id per contact, so two
+    // taps left two stale pointers behind and EVERY later move was read as a
+    // pinch -- the canvas zoomed under a single finger.
+    //
+    // `ptrDist` goes with them, or the next real pinch measures its first
+    // ratio against a span from the last one.
+    onPinchEnd(e) {
+      if (!this.activePtrs.delete(e.pointerId)) return
+      if (this.activePtrs.size < 2) this.ptrDist = 0
+    },
 
 
     onPinchMove(e) {

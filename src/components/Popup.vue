@@ -1,4 +1,5 @@
 <script>
+import {dismissOn} from '../ui/dismiss.js'
 export default {
   name: 'Popup',
   inheritAttrs: false,
@@ -46,24 +47,15 @@ export default {
       this.left = x
       this.top  = y
 
-      document.addEventListener('click', this.onClick, true)
-      document.addEventListener('contextmenu', this.onClick, true)
+      this.undismiss = dismissOn(t => this.$refs.popup?.contains(t),
+        () => this.close())
     },
 
 
     close() {
       this.isOpen = false
-      document.removeEventListener('click', this.onClick, true)
-      document.removeEventListener('contextmenu', this.onClick, true)
-    },
-
-
-    onClick(e) {
-      if (!this.$el.contains(e.target)) {
-        e.preventDefault()
-        e.stopPropagation()
-        this.close()
-      }
+      this.undismiss?.()
+      this.undismiss = null
     }
   }
 }

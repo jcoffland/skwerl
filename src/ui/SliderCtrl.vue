@@ -37,13 +37,6 @@ export default {
 
 
   methods: {
-    // The alt-click gesture belongs to the face control; this is the
-    // inspector's second view of the same input.  The mapping itself lives on
-    // the component (see MidiMap), so both views show it either way -- and
-    // either can set it from the dialog, which arms learnMIDI directly.
-    mapMIDI() {},
-
-
     // Absolute: the whole width is the travel (see BaseCtrl.percentAt)
     percentAt(e) {
       const r = this.$el.getBoundingClientRect()

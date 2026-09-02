@@ -2,6 +2,7 @@
 import Dialog   from '../components/Dialog.vue'
 import Markdown from './Markdown.vue'
 import {elValue, elDataPath} from '../components/uiElement.js'
+import {isPrimary, ctrlKey} from './pointer.js'
 
 
 // Front panel of the Comment component: renders config.data.text as Markdown.
@@ -41,7 +42,7 @@ export default {
       const now = Date.now()
       const dbl = now - (this.lastDown || 0) < 400
       this.lastDown = now
-      if (!dbl || e.button || e.ctrlKey || e.metaKey) return
+      if (!dbl || !isPrimary(e) || ctrlKey(e)) return
 
       e.preventDefault()
       e.stopPropagation()

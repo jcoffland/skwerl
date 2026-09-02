@@ -66,7 +66,9 @@ export default {
     document.addEventListener('keydown', this.onKey, true)
 
     // Shown for as long as the caller keeps it mounted; dismissing it through
-    // the frame (its close button, the backdrop) has to say so
+    // the frame (its close button, or Escape) has to say so.  NOT the
+    // backdrop: nothing in the app closes on one, deliberately (Joseph,
+    // 2026-09-02) -- a stray click must not throw away what is being chosen.
     this.$refs.dialog.open().then(() => this.$emit('close'))
 
     try {
@@ -335,10 +337,16 @@ export default {
     },
 
 
-    // A double click means that tile and nothing else, whatever was selected
+    // A double click commits WHAT IS SELECTED, not just the tile it landed on
+    // (Joseph, 2026-09-02).  It used to replace the selection with that one
+    // file first, so eight items picked and then double-clicked to confirm
+    // loaded one, with nothing to say the other seven had been dropped.
+    //
+    // The first click of the pair has already selected it, so a double-click
+    // on an unpicked tile still loads exactly that tile.
     loadOne(file) {
       if (this.folders) return
-      this.pickOnly(file)
+      if (!this.isPicked(file)) this.pickOnly(file)
       this.load()
     },
 

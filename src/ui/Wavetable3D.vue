@@ -5,10 +5,12 @@ import voiceDraw        from './voiceDraw.js'
 import {valOf}          from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
 import mediaPreview     from '../engine/mediaPreview.js'
-import {parse, baseName} from '../engine/MediaRegistry.js'
+import {parse, stemName} from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
 import resolveMedia, {audition} from '../engine/MediaResolve.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
+import {docKey, docPreview} from '../engine/frameDoc.js'
+import {ctrlKey} from './pointer.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
@@ -27,8 +29,10 @@ export default {
   name:       'Wavetable3D',
   panel:      true,
   panelIcon:  'fa-signal',
-  // Its own panel, asked for rather than opened: the canvas takes the press so
-  // it can be spun, so the grid never sees the click (see UIView.onOpenPanel)
+  // Its own panel, asked for rather than opened: the canvas takes the press to
+  // answer the CLICK itself, so the grid never sees it (see UIView.onOpenPanel).
+  // The view does not spin -- it is drawn from one fixed angle -- whatever the
+  // comment here used to say.
   emits:      ['open'],
   mixins:     [voiceDraw, elBox],
   liveInputs: ['bipolar'],
@@ -96,7 +100,7 @@ export default {
 
   methods: {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    grabbed(e) {return !e.ctrlKey && !e.metaKey},
+    grabbed(e) {return !ctrlKey(e)},
     onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
 
 
@@ -125,12 +129,18 @@ export default {
       const d    = this.data
       const b64  = d.table || ''
       const size = d.frameSize || 2048
-      const sig  = `${d.src}|${size}|${b64.length}|${b64.slice(0, 48)}`
+      const doc  = d.frames?.length ? docKey(d.frames) : 0
+      const sig  = `${d.src}|${size}|${b64.length}|${b64.slice(0, 48)}|${doc}`
       if (sig == this.sig) return
       this.sig   = sig
 
       try {
-        if (d.src) this.preview = await mediaPreview(d.src)
+        // A document held inline, which is what this component holds once its
+        // frames are being authored rather than referenced (see
+        // engine/frameDoc.js).  Drawn from the descriptions, as the library's own
+        // preview of the same file is.
+        if (doc) this.preview = docPreview(d.frames)
+        else if (d.src) this.preview = await mediaPreview(d.src)
         else if (b64)
           this.preview = WaveTable.preview(WaveTable.decodeBase64(b64), size)
         else this.preview = WaveTable.preview(defaultFrames(), 2048)
@@ -190,7 +200,7 @@ export default {
 
 
     // Dropped from the library (see UIView): the same commit, no browser open
-    onMediaDrop(uri) {this.load(uri, baseName(parse(uri).path))},
+    onMediaDrop(uri) {this.load(uri, stemName(parse(uri).path))},
 
 
     load(uri, name) {
@@ -201,7 +211,12 @@ export default {
 
       const d    = this.data
       const at   = elDataPath(this.comp, this.ui)
-      const next = {src: uri, table: null, name: name.replace(/\.wav$/i, '')}
+      // `frames` goes too, and that is the whole state machine: OPENING a file
+      // means play that file, whether or not this component was holding its own
+      // frames.  The pencil means the other thing -- take up what is playing --
+      // and between them there is no third state and nothing to cancel.
+      const next = {src: uri, table: null, frames: null,
+        name: stemName(name)}
       const patch = [], inverse = []
 
       for (const [key, value] of Object.entries(next)) {

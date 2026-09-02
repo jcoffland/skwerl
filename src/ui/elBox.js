@@ -1,43 +1,36 @@
-// The box a face element was given, for a view that draws two different things
-// depending on how big it is.
+// The box a face element was given, for a view that has to redraw when it
+// changes -- and WHERE it is drawn, for one that draws two different things.
 //
-// A face element is drawn in more than one place -- a cell of the grid, the
-// Inspector's face, the bottom panel -- and the only difference between them is
-// how big the box is.  So there is no flag saying which; there is a measurement.
-// A Curve two cells wide is a thumbnail, a Curve given a panel is the editor,
-// and so is one simply made big on the grid.
+// `roomy` is the second of those, and it is a CONTEXT and not a measurement
+// (Joseph, 2026-09-02).  It was a size threshold: 560 x 150, so a Curve two
+// cells wide was a thumbnail and one dragged big on the grid became the editor.
+// What that bought was one rule for the panel and the grid; what it cost was a
+// component that silently changed what it was when it was resized, and a widget
+// whose mode nobody could predict without knowing the number.  A panel is an
+// editor, a grid cell is a picture, and that is the whole of it.
 //
-// ONLY for those.  A view that draws one thing needs none of this: `Canvas.js`
-// re-measures clientWidth/clientHeight on every draw and resizes the bitmap, so
-// a box that changed is corrected by the next draw -- and the first draw already
-// has a real box, because a panel element is placed absolutely against one (see
-// PanelView) and a face element is laid out in px.  Nine of these views were
-// given an observer they did not need; do not give them one again.
+// The test is exact: a `panelHost` is provided by every panel and by nothing
+// else -- which is also what makes a COMPOUND work, since a compound can have no
+// panel file and its panel is the generic one (see panels/index.js and
+// ui/PianoRoll.vue, which decided it this way first).
 //
-// What is left over is a view whose data arrives ONCE (an Oscillator publishes
-// its cycle only when the waveform changes) and whose box then changes with no
-// draw to follow: stale until the next change.  That is true on the grid too,
-// and has been all along.
-//
-// Wider than any class asks for by default -- the widest is a Piano Roll at six
-// cells, 482px inside its box -- so a component put on the grid stays the small
-// thing until it is deliberately made big.  A panel is the width of the graph
-// column and clears this by a mile.  The height is the weaker test on purpose: a
-// panel dragged down to a third of its size is still a panel, and a component
-// seven cells wide and two tall is not an editor.
-const BIG_W = 560
-const BIG_H = 150
-
-
+// The OBSERVER half is for a view whose data arrives ONCE -- an Oscillator
+// publishes its cycle only when the waveform changes -- and whose box then
+// changes with no draw to follow: stale until the next change.  A view that
+// draws on every frame needs none of this: `Canvas.js` re-measures
+// clientWidth/clientHeight per draw, and the first draw already has a real box
+// (see PanelView).  Nine of these views were given an observer they did not
+// need; do not give them one again.
 export default {
+  inject: {panelHost: {default: null}},
+
+
   data() {return {roomW: 0, roomH: 0}},
 
 
   computed: {
-    // False until the first measurement, so a view that has not been laid out
-    // yet draws the small thing and grows into the big one.  The other way round
-    // builds an editor into a box the size of a postage stamp.
-    roomy() {return BIG_W <= this.roomW && BIG_H <= this.roomH},
+    // Whether this is the EDITOR or the picture of one
+    roomy() {return !!this.panelHost},
   },
 
 

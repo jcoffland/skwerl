@@ -10,7 +10,11 @@ import user, {isDir} from './UserMedia.js'
 // is what an imported file is recognised by -- .wav belongs to two kinds, which
 // is why importing has to look inside one (see mediaImport.js).
 export const KINDS = {
-  wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav'],
+  // Two formats in one bucket, because they are the same thing to look for: a
+  // `.wav` of raw samples (Serum's, import/export only) and a `.skwerl-wt` frame
+  // document, which is what a shape is KEPT as (see engine/frameDoc.js).  A
+  // reader tells them apart by the extension, not by the kind.
+  wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
     icon: 'fa-area-chart'},
   sample:    {label: 'Samples',    disk: true,  exts: ['.wav'],
     icon: 'fa-file-audio-o'},
@@ -53,6 +57,12 @@ export function parse(uri) {
 
 
 export const format = (source, kind, path) => `${source}:${kind}/${path}`
+
+// Which of the two wavetable formats a path is.  The extension and not the kind,
+// because both live under `wavetable` -- they are the same thing to go looking
+// for, and only a reader cares which it got.
+export const WT_EXT = '.skwerl-wt'
+export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
 
 export const baseName = path => path.split('/').pop()
 

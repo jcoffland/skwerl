@@ -26,7 +26,7 @@ import {isPowerOfTwo, bytesToBase64, base64ToBytes} from './util.js'
 // concatenated, frame size declared in a `clm ` chunk.
 
 const TAU       = Math.PI * 2
-const SIZE      = 2048   // default frame size
+export const SIZE = 2048   // default frame size
 const MIN_LEVEL = 4      // shortest level (holds the fundamental alone)
 const SIZES     = [2048, 4096, 1024, 512, 256, 128, 64]  // frame size guesses
 
@@ -97,6 +97,77 @@ export function sampleFarrow(c, L, ph) {
 export const levelFade = lvl => 2 * (lvl - (lvl | 0)) - 1
 
 
+// The pyramid's shape: level k holds `size >> k` samples per frame, down to the
+// level that carries the fundamental alone.
+function levelsFor(count, size) {
+  const levels = []
+  for (let L = size; MIN_LEVEL <= L; L >>= 1)
+    levels.push(new Float32Array(count * L))
+  return levels
+}
+
+
+// Scratch for a build, per frame size: the forward spectrum, and a truncated one
+// per level.  Module-level rather than per instance because a build is
+// synchronous and single-threaded, and because rebuilding ONE frame has to
+// allocate nothing -- that happens per mouse move (see bandLimit).
+let scratch = null
+
+function scratchOf(size) {
+  if (scratch?.size != size)
+    scratch = {size, fwd: RealFFT.of(size),
+      re:  new Float64Array(size), im: new Float64Array(size),
+      lre: levelsFor(1, size).map(l => new Float64Array(l.length)),
+      lim: levelsFor(1, size).map(l => new Float64Array(l.length))}
+
+  return scratch
+}
+
+
+// One cycle band limited into a pyramid: `into[k]` takes `size >> k` samples at
+// frame `at`.  Truncating harmonics is a brick wall, which no affordable
+// time-domain filter gives us, and it is exactly RBJ's Eq. (11) mapping between
+// additive and wavetable data.
+//
+// A frame at a time because that is the granularity an EDIT has: rebuilding
+// every frame of a 256-frame table is 256 forward transforms and ten times that
+// many inverses, which is why a whole pyramid rides a commit and this rides the
+// drag (see frameLevels and engine/MediaResolve.previewFrame).
+function bandLimit(cycle, size, into, at = 0) {
+  const {fwd, re, im, lre, lim} = scratchOf(size)
+
+  re.set(cycle)
+  im.fill(0)
+  fwd.transform(re, im)
+
+  for (let k = 0; k < into.length; k++) {
+    const L  = size >> k
+    const H  = Math.max(1, L >> 2)      // content: half of this Nyquist
+    const sr = lre[k]
+    const si = lim[k]
+    const g  = L / size                 // fold the inverse scale in here
+
+    sr.fill(0)
+    si.fill(0)
+    sr[0] = re[0] * g
+
+    // Hermitian pairs, so the inverse comes out real
+    for (let h = 1; h <= H; h++) {
+      sr[h]     =  re[h] * g
+      si[h]     =  im[h] * g
+      sr[L - h] =  re[h] * g
+      si[L - h] = -im[h] * g
+    }
+
+    RealFFT.of(L).transform(sr, si, true)
+
+    const out = into[k]
+    const off = at * L
+    for (let i = 0; i < L; i++) out[off + i] = sr[i] / L
+  }
+}
+
+
 // Linear resample of one cycle (periodic, so it wraps)
 function resampleFrame(src, dst) {
   const r = src.length / dst.length
@@ -135,56 +206,44 @@ export default class WaveTable {
   }
 
 
-  // Band-limited pyramid, one forward FFT per frame and one inverse per
-  // level.  Truncating harmonics is a brick wall, which no affordable
-  // time-domain filter gives us, and it is exactly RBJ's Eq. (11) mapping
-  // between additive and wavetable data.
+  // Band-limited pyramid, one forward FFT per frame and one inverse per level
   build() {
     const {size, count} = this
-    const fwd = RealFFT.of(size)
-    const re  = new Float64Array(size)
-    const im  = new Float64Array(size)
 
-    this.levels = []
-    for (let L = size; MIN_LEVEL <= L; L >>= 1)
-      this.levels.push(new Float32Array(count * L))
+    this.levels   = levelsFor(count, size)
     this.maxLevel = this.levels.length - 1
 
-    // Scratch spectrum + signal per level
-    const lre = this.levels.map((_, k) => new Float64Array(size >> k))
-    const lim = this.levels.map((_, k) => new Float64Array(size >> k))
+    for (let f = 0; f < count; f++)
+      bandLimit(this.data.subarray(f * size, (f + 1) * size), size,
+        this.levels, f)
+  }
 
-    for (let f = 0; f < count; f++) {
-      re.set(this.data.subarray(f * size, (f + 1) * size))
-      im.fill(0)
-      fwd.transform(re, im)
 
-      for (let k = 0; k <= this.maxLevel; k++) {
-        const L  = size >> k
-        const H  = Math.max(1, L >> 2)      // content: half of this Nyquist
-        const sr = lre[k]
-        const si = lim[k]
-        const g  = L / size                 // fold the inverse scale in here
+  // One cycle as a pyramid of its own, which is how an EDITED frame travels to
+  // the audio thread: a whole one is far too much to rebuild per mouse move, and
+  // this is that over the frame count (see engine/MediaResolve.previewFrame).
+  static frameLevels(cycle, size = SIZE) {
+    const levels = levelsFor(1, size)
+    bandLimit(cycle, size, levels)
+    return levels
+  }
 
-        sr.fill(0)
-        si.fill(0)
-        sr[0] = re[0] * g
 
-        // Hermitian pairs, so the inverse comes out real
-        for (let h = 1; h <= H; h++) {
-          sr[h]     =  re[h] * g
-          si[h]     =  im[h] * g
-          sr[L - h] =  re[h] * g
-          si[L - h] = -im[h] * g
-        }
+  // ...and spliced in, in place.  A pyramid is per-frame contiguous, so it is a
+  // copy per level and nothing has to be transformed again.
+  //
+  // Returns false where the levels do not describe this table -- a frame added
+  // or deleted, or a document over a table of another size -- rather than
+  // writing part of one: the full pyramid is on its way behind any of those (see
+  // audio/Wavetable.onEdit).
+  setFrame(f, levels) {
+    if (f < 0 || this.count <= f || levels?.[0]?.length != this.size)
+      return false
 
-        RealFFT.of(L).transform(sr, si, true)
+    for (let k = 0; k <= this.maxLevel; k++)
+      this.levels[k].set(levels[k], f * (this.size >> k))
 
-        const out = this.levels[k]
-        const off = f * L
-        for (let i = 0; i < L; i++) out[off + i] = sr[i] / L
-      }
-    }
+    return true
   }
 
 
@@ -471,6 +530,13 @@ export class WaveMorph {
     Object.assign(this, {a0, a1, ff})
     this.ready.fill(0)
   }
+
+
+  // The table's samples changed under us, at the same object and the same frame
+  // position, which is what an edited frame spliced in comes to: the banks are a
+  // function of those samples, so they have to be built again (see
+  // WaveTable.setFrame).
+  invalidate() {this.ready?.fill(0)}
 
 
   // The Farrow bank for one level, read by sampleFarrow()

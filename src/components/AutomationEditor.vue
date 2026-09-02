@@ -5,6 +5,7 @@ import mediaHolder  from '../ui/mediaHolder.js'
 import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from './uiElement.js'
 import Input        from './Input.vue'
+import {wheelAct, wheelPx, isPan} from '../ui/pointer.js'
 import {MAX_BARS}    from '../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
   spanOf, posOf, fmtBar, fmtTime, secondsAt, extendLane}
@@ -53,12 +54,8 @@ const PAN = 0.2
 // reports lines (three to a notch) and a page for a page key, and taking either
 // for pixels is what makes a zoom or a pan crawl.  A notch is ~100px where it is
 // pixels at all, so that is what the other two are worth.
-const LINE  = 100 / 3
-const PAGE  = 400
 const NOTCH = 100
 
-const wheelPx = e =>
-  e.deltaMode ? e.deltaY * (e.deltaMode == 1 ? LINE : PAGE) : e.deltaY
 
 const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 
@@ -99,7 +96,10 @@ export default {
 
   // Not reactive: the scroll bar drag in progress, on which pointer, and the
   // frame its next window move is waiting on (see onBarMove)
-  created() {this.bar = null; this.barID = null; this.barRaf = null},
+  created() {
+    this.bar = null; this.barID = null; this.barRaf = null
+    this.pan = null; this.panID = null     // the middle-drag pan
+  },
 
 
   mounted() {
@@ -517,11 +517,12 @@ export default {
     // height; Shift-wheel pans, and a plain wheel scrolls the stack as it always
     // did.  The piano roll reads the same way: Ctrl zooms, Shift moves.
     onWheel(e) {
-      const zoom = e.ctrlKey || e.metaKey
-      if (!zoom && !e.shiftKey) return
+      const act  = wheelAct(e)
+      const zoom = act == 'zoom' || act == 'zoomY'
+      if (act == 'scroll' || act == 'value') return
       e.preventDefault()
 
-      if (zoom && e.shiftKey) return this.zoom(e.deltaY < 0 ? 1 : -1)
+      if (act == 'zoomY') return this.zoom(wheelPx(e) < 0 ? 1 : -1)
 
       const v    = this.view
       const span = spanOf(v)
@@ -546,6 +547,41 @@ export default {
     // press anywhere else on the track brings it there, which is what a scroll
     // bar does; the width of the thumb is the zoom, and the wheel is what
     // changes that.
+    // Middle-drag pans the timeline from anywhere in the grid, as it does on
+    // every other surface with a view to move (see docs/Mouse_Input.md).  It
+    // was the scroll bar or Shift-wheel and nothing else.
+    onGridDown(e) {
+      if (!isPan(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      this.pan = {x: e.clientX, start: this.view.start}
+      this.$refs.grid.setPointerCapture(e.pointerId)
+      this.panID = e.pointerId
+    },
+
+
+    onGridMove(e) {
+      const p = this.pan
+      if (!p) return
+
+      const r  = this.$refs.grid.getBoundingClientRect()
+      const by = (p.x - e.clientX) / Math.max(1, r.width) * spanOf(this.view)
+      const at = Math.max(0, p.start + by)
+
+      this.setWin(at, at + spanOf(this.view))
+    },
+
+
+    onGridUp() {
+      if (!this.pan) return
+      const el = this.$refs.grid
+      if (this.panID != null && el?.hasPointerCapture?.(this.panID))
+        el.releasePointerCapture(this.panID)
+      this.pan = this.panID = null
+    },
+
+
     onBar(e) {
       const at = this.barAt(e)
       const v  = this.view
@@ -681,7 +717,9 @@ export default {
       i.fa.fa-floppy-o(@click="saveToLibrary",
         :title="`Save lane ${sel + 1} to the library`")
 
-  .auto-grid(ref="grid", @wheel="onWheel",
+  .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
+    @pointermove="onGridMove", @pointerup="onGridUp",
+    @pointercancel="onGridUp", @lostpointercapture="onGridUp",
     :style="{gridAutoRows: laneH + 'px', rowGap: gap + 'px'}")
     .auto-corner
     .auto-ruler(ref="ruler")

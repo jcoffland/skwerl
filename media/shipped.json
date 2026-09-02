@@ -1,5 +1,5 @@
 {
-  "wavetables": ["skwerl/**"],
+  "wavetables": ["skwerl/**", "curves/**", "distortion/**"],
   "samples":    [],
   "curves":     ["**"],
   "midi":       ["**"],

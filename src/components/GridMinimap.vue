@@ -1,4 +1,7 @@
 <script>
+import {isPrimary} from '../ui/pointer.js'
+
+
 export default {
   name: 'GridMinimap',
 
@@ -74,7 +77,11 @@ export default {
     },
 
 
+    // Left only: a right press here used to pan AND have its menu eaten by the
+    // grid's blanket suppression, which is a gesture nothing offered on purpose
+    // (see docs/Mouse_Input.md)
     onPointerDown(e) {
+      if (!isPrimary(e)) return
       this.$el.setPointerCapture(e.pointerId)
       this.dragging = true
       this.navigateTo(e)
@@ -106,7 +113,8 @@ export default {
 
 <template lang="pug">
 .grid-minimap(@pointerdown="onPointerDown", @pointermove="onPointerMove",
-  @pointerup="endDrag", @pontercancel="endDrag",
+  @pointerup="endDrag", @pointercancel="endDrag",
+  @lostpointercapture="endDrag",
   :style="{width: `${minimapWidth}px`, height: `${minimapHeight}px`}")
   .minimap-component(v-for="(comp, id) in components", :key="id",
     :style="getCompStyle(comp)")

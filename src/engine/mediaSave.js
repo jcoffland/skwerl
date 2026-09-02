@@ -1,9 +1,12 @@
-import registry, {KINDS, format, parse, baseName} from './MediaRegistry.js'
+import registry, {KINDS, WT_EXT, format, parse, baseName}
+  from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream} from './encode.js'
 import {mediaSink}    from './sink.js'
 import {bankOf, laneCount} from './seqData.js'
 import {eqSnapshot} from './eqFile.js'
+import {docFile}   from './frameDoc.js'
+import {wavFromDoc} from './wtWave.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -20,6 +23,32 @@ export const SAVABLE = {
     ext:  '.skwerl-curve',
     data: comp => JSON.stringify({points: comp.data?.points ?? [],
       ...(0 < comp.data?.bars ? {bars: comp.data.bars} : {})}, null, 2) + '\n',
+  },
+
+  // A frame document, which is not a component type at all: the view that holds
+  // one reports this as its kind, because the same document is a distortion's
+  // curves and a Skwerl wavetable and belongs to neither (see
+  // engine/frameDoc.js and ui/XferView.vue).
+  //
+  // The DESCRIPTIONS go out, not samples -- that is the whole difference from a
+  // .wav wavetable, which can only hold samples and so could never carry the 3 in
+  // tanh(3*x) back.
+  WaveDoc: {
+    kind: 'wavetable',
+    ext:  WT_EXT,
+    // Bytes, not a string: everything under the `wavetable` kind is bytes, and
+    // `registry.text` decodes a Blob on the way back (see MediaRegistry.KINDS)
+    data: comp =>
+      new Blob([JSON.stringify(docFile(comp.data), null, 2) + '\n']),
+  },
+
+  // ...and the export, which is the same document with everything that made it
+  // editable thrown away.  A separate entry rather than an option, because a
+  // SAVABLE is what an extension and a kind are chosen by.
+  WaveDocWav: {
+    kind: 'wavetable',
+    ext:  '.wav',
+    data: comp => new Blob([wavFromDoc(comp.data)]),
   },
 
   PianoRoll: {
@@ -54,6 +83,7 @@ export const SAVABLE = {
     ext:  '.skwerl-eq',
     data: comp => JSON.stringify(eqSnapshot(comp), null, 2) + '\n',
   },
+
 
   // One bank, one lane, a voice where a step would be -- which is what makes a
   // spread and a beat interchangeable.  The mode rides along so another spread

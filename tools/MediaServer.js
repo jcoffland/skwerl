@@ -3,7 +3,7 @@ import path from 'path'
 import {createHash} from 'crypto'
 import WaveFile  from '../src/algo/WaveFile.js'
 import WaveTable from '../src/algo/WaveTable.js'
-import {KINDS, resolve, list as scan} from './media.js'
+import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
 // and the kinds live in media.js; this only serves them.
@@ -24,7 +24,12 @@ const lists = {}         // kind -> {time, data}
 // Reduced rows x cols grid for 3D display.  Only wavetables have a preview so
 // far; a kind with no entry here answers 404.
 export const PREVIEW = {
-  wavetable(bytes) {
+  // A `.skwerl-wt` has none here.  Its shapes are DESCRIPTIONS and rendering them
+  // is the client's own job either way (see engine/mediaPreview.wtPreview), so
+  // this answers for the .wav half of the kind and nothing else.
+  wavetable(bytes, file = '') {
+    if (file.endsWith('.skwerl-wt')) return null
+
     const wav  = WaveFile.parse(bytes)
     const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
     return WaveTable.encodePreview(
@@ -55,6 +60,8 @@ export function previewKey(kind, full, st) {
 }
 
 
+// Null where the kind holds a format this cannot reduce, which the caller has to
+// answer 404 to rather than cache
 export function preview(kind, full) {
   const st   = fs.statSync(full)
   const key  = previewKey(kind, full, st)
@@ -62,7 +69,8 @@ export function preview(kind, full) {
 
   if (fs.existsSync(file)) return {key, bytes: fs.readFileSync(file)}
 
-  const bytes = PREVIEW[kind](fs.readFileSync(full))
+  const bytes = PREVIEW[kind](fs.readFileSync(full), full)
+  if (!bytes) return null
 
   fs.mkdirSync(CACHE, {recursive: true})
   fs.writeFileSync(file, bytes)
@@ -117,12 +125,13 @@ function handle(req, res) {
 
   if (action == 'preview') {
     if (!PREVIEW[kind]) return fail(res, 404, `No ${kind} previews`)
-    const {key, bytes} = preview(kind, full)
-    return send(req, res, bytes, 'application/octet-stream', key)
+    const got = preview(kind, full)
+    if (!got) return fail(res, 404, `No preview for ${rel}`)
+    return send(req, res, got.bytes, 'application/octet-stream', got.key)
   }
 
   const st = fs.statSync(full)
-  send(req, res, fs.readFileSync(full), KINDS[kind].mime,
+  send(req, res, fs.readFileSync(full), mimeOf(full),
     `${st.size}-${Math.round(st.mtimeMs)}`)
 }
 

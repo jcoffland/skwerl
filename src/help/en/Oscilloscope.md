@@ -113,6 +113,6 @@ Where a column covers more than one sample both bounds are drawn: a vertical
 band is not a thick line but the true excursion of a waveform too fast to
 draw.
 
-- **Ctrl-wheel** zooms at the pointer, **Shift-wheel or a drag** pans.
+- **Wheel or a drag** pans the window; **Ctrl-wheel** zooms at the pointer.
 - Both write `time` and `offset`, so a gesture is one undo step.
 - The corner button resets `time`, `offset` and `scale`.

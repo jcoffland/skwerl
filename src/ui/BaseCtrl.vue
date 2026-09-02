@@ -1,6 +1,8 @@
 <script>
 import CtrlDialog from './CtrlDialog.vue'
+import PopupMenu  from '../components/PopupMenu.vue'
 import MsgType    from '../engine/MsgType.js'
+import {isPrimary, ctrlKey} from './pointer.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {round, clamp, toPercent, fromPercent, restPercent}
@@ -9,7 +11,7 @@ import {round, clamp, toPercent, fromPercent, restPercent}
 
 const BaseCtrl = {
   name: 'BaseCtrl',
-  components: {CtrlDialog},
+  components: {CtrlDialog, PopupMenu},
 
 
   props: {
@@ -75,6 +77,29 @@ const BaseCtrl = {
     },
 
 
+    // What can be done to this control, as its own menu.  Right-click, like
+    // every other structural object in the app -- which is also what freed
+    // Ctrl and Alt here for the meanings they carry everywhere else.
+    //
+    // The component's menu is NOT what should open over a knob: nothing on it
+    // is about the knob, and it used to open without even selecting the
+    // component it acted on.
+    ctrlMenu() {
+      const menu = [{name: 'edit', label: 'Set value…'},
+        {name: 'reset', label: 'Reset to default'}]
+
+      if (this.canMod && this.modValue)
+        menu.push({name: 'clearMod', label: 'Clear modulation'})
+
+      menu.push({type: 'separator'},
+        {name: 'learn', label: this.learning ? 'Listening…' : 'MIDI learn'})
+
+      if (this.config.midi) menu.push({name: 'unmap', label: 'Clear MIDI'})
+
+      return menu
+    },
+
+
     // Where each sounding voice actually is, 0..1 along the control's travel:
     // what a modulated control shows beyond the value it was set to.  The
     // current voice comes last and reads brightest, as everywhere else.
@@ -104,6 +129,12 @@ const BaseCtrl = {
       sensitivity:  200,
       lastClick:    0,
       edit:         false,              // the value/mod/MIDI dialog is open
+      // Whether this control's menu has been laid down yet.  `Popup` renders
+      // with `v-show` and teleports to the body, so mounting one per control
+      // would leave a hidden div for every knob in the app -- the palette
+      // alone draws ninety components' worth.  Laid down on the first
+      // right-click and kept, which costs one per control ever used.
+      menuOn:       false,
       learning:     false,              // armed for MIDI-learn
     }
   },
@@ -189,38 +220,49 @@ const BaseCtrl = {
     modChange(...args)   {this.setValue('mod', ...args)},
 
 
+    // A double-click on a value RESETS it, as it does everywhere (see
+    // docs/Mouse_Input.md).  Shift takes the modulation off the same way.
+    //
+    // Alt used to unmap MIDI here; that is on the control's own menu now,
+    // which is what let Alt go back to meaning "ignore the snap".
     onDblClick(e) {
-      // Shift takes the modulation off, the way a plain one takes the value
-      // back to its default
       if (e.shiftKey && this.canMod) {
         if (!this.modValue) return
         this.modChange(this.modValue, undefined)
         this.modValue = undefined
-
-      } else if (e.altKey) this.unmapMIDI()
-      else if (!e.ctrlKey && !e.metaKey) {
-        const start = this.value
-        const end   = this.spec.default || 0
-        if (start != end) this.valueChange(start, end)
+        return
       }
+
+      const start = this.value
+      const end   = this.spec.default || 0
+      if (start != end) this.valueChange(start, end)
     },
 
 
     onPointerDown(e) {
+      // Ctrl belongs to the SURFACE: it is the grid's copy drag, and a
+      // component has to be copy-draggable by any part of itself.  This used
+      // to claim it for the value dialog -- and stop the press before the grid
+      // could see it -- so Ctrl-dragging a component by its button worked and
+      // by its knob did not (see docs/Mouse_Input.md).  The dialog is on the
+      // control's own menu now.
+      if (ctrlKey(e)) return
+
+      // ...and only what this control actually handles is swallowed, so a
+      // right press reaches `contextmenu` with the component still selectable
+      if (!isPrimary(e)) return
+
       e.preventDefault()
       e.stopPropagation()
 
       this.$el.setPointerCapture(e.pointerId)
-      if (e.buttons != 1 || e.button != 0 || this.edit) return
+      if (this.edit) return
 
       // Detect dblclick
       const now  = new Date().getTime()
       const last = this.lastClick
       this.lastClick = now
       if (now - last < 400) return this.onDblClick(e)
-
-      if (e.ctrlKey || e.metaKey) return this.startEdit()
-      if (e.altKey) return this.mapMIDI()
 
       // Start drag
       this.dragging = true
@@ -229,7 +271,9 @@ const BaseCtrl = {
       this.startV   = this.value
 
       // Shift-drags the depth instead of the value: how far modulation may take
-      // this port, -1..1 of its travel.  The gesture is the same on every
+      // this port, -1..1 of its travel.  The one place in the app that reads a
+      // modifier flag directly, because it is the one documented exception to
+      // what Shift means (see docs/Mouse_Input.md, Known exceptions).  The gesture is the same on every
       // control; what differs is how each one draws the range it opens up.
       //
       // Not in scale mode, which has no depth of its own -- there the reach IS
@@ -310,12 +354,6 @@ const BaseCtrl = {
     },
 
 
-    // Alt-click: arm learn -- the next control moved binds to this input.  The
-    // arming itself is learnMIDI, which the dialog uses: a control may take the
-    // gesture away (see SliderCtrl) without refusing to be mapped at all.
-    mapMIDI() {this.learnMIDI()},
-
-
     learnMIDI() {
       this.learning = true
       this.$root.engine.learnMIDI(() => {}, mapping => {
@@ -331,8 +369,39 @@ const BaseCtrl = {
     },
 
 
-    // Ctrl-click opens the dialog, which owns the value, the depth and the
-    // mapping (see CtrlDialog)
+    onCtrlMenu(e) {
+      if (this.edit) return
+      e.preventDefault()
+      e.stopPropagation()       // not the component's menu -- this one
+
+      if (this.menuOn) return this.$refs.menu.open(e)
+      this.menuOn = true        // ...laid down on first use (see `menuOn`)
+      this.$nextTick(() => this.$refs.menu?.open(e))
+    },
+
+
+    onMenuPick(item) {
+      switch (item.name) {
+      case 'edit':  return this.startEdit()
+      case 'learn': return this.learnMIDI()
+      case 'unmap': return this.unmapMIDI()
+
+      case 'reset': {
+        const start = this.value
+        const end   = this.spec.default || 0
+        if (start != end) this.valueChange(start, end)
+        return
+      }
+
+      case 'clearMod':
+        if (!this.modValue) return
+        this.modChange(this.modValue, undefined)
+        this.modValue = undefined
+      }
+    },
+
+
+    // Opened from the control's own menu now, rather than by Ctrl-click
     startEdit() {this.edit = true},
 
 
@@ -370,9 +439,12 @@ export default BaseCtrl
 <template lang="pug">
 .base-ctrl(:class="[klass, {learning}]", @pointerdown="onPointerDown",
   @pointermove="onPointerMove", @pointerup="onPointerUp",
-  @pointercancel="onPointerUp")
+  @pointercancel="onPointerUp", @contextmenu="onCtrlMenu")
 
   slot {{display}}
+
+  PopupMenu(v-if="menuOn", ref="menu", :label="ui.label || port",
+    :menu="ctrlMenu", @select="onMenuPick")
 
   CtrlDialog(v-if="edit", :label="ui.label || port", :spec="spec",
     :format="spec.format || 'float'", :value="value", :mod="modValue",

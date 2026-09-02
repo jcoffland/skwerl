@@ -1,4 +1,4 @@
-import registry, {parse, format} from './MediaRegistry.js'
+import registry, {parse, format, isWaveDoc} from './MediaRegistry.js'
 import {unpackProject} from './projectFile.js'
 import user      from './UserMedia.js'
 import {context} from './mediaAudio.js'
@@ -6,6 +6,7 @@ import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
 import MIDIFile  from '../algo/MIDIFile.js'
 import {eqCurve} from './eqCurve.js'
+import {docPreview, docKinds, frameCount} from './frameDoc.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -24,7 +25,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 3
+const VERSION = 4
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -88,6 +89,21 @@ async function tablePreview(uri) {
 
   return {type: 'table',
     ...WaveTable.preview(wav.channels[0], size, ROWS, TCOL)}
+}
+
+
+// A frame document is its shapes, waterfalled -- the same picture as a .wav
+// wavetable, because it is the same kind of thing (see frameDoc.docPreview).
+// Rendered here rather than in the view so the gallery draws a file nobody has
+// loaded, and caches having rendered it once.
+//
+// What it says in words is what a table cannot: how the frames were AUTHORED,
+// which is the whole reason this format exists beside the .wav one.
+async function wtPreview(uri) {
+  const d = await registry.json(uri)
+
+  return {type: 'wt', ...docPreview(d.frames, ROWS, TCOL),
+    frames: frameCount(d), kinds: docKinds(d).join(', ')}
 }
 
 
@@ -181,9 +197,9 @@ async function libraryPreview(uri) {
 }
 
 
-async function make(uri, kind) {
+async function make(uri, kind, path) {
   switch (kind) {
-  case 'wavetable': return tablePreview(uri)
+  case 'wavetable': return isWaveDoc(path) ? wtPreview(uri) : tablePreview(uri)
   case 'sample':    return audioPreview(uri, false)
   case 'recording': return audioPreview(uri, true)
   case 'curve':     {
@@ -222,7 +238,7 @@ async function build(uri) {
     if (stored?._v == VERSION) return stored
   }
 
-  const made = await make(uri, kind)
+  const made = await make(uri, kind, path)
   if (made) made._v = VERSION
 
   if (made && source == 'user')

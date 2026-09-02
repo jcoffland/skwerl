@@ -1,3 +1,5 @@
+import {elPort, elData} from '../components/uiElement.js'
+
 // What every component panel is handed, and what the helpers inside one read
 // back: the component the panel is FOR, and the id the UI addresses it by.
 //
@@ -15,6 +17,18 @@ export default {
     // Which of its elements was clicked, for a panel where that is a choice
     // and not decoration: an Automation opens on the lane that was picked.
     ui:   {type: Object, default: null},
+  },
+
+
+  computed: {
+    // The clicked element's data bag, and the port an edit names to reach it.
+    // On a class component the bag is `config.data` and the port is decoration
+    // -- a class takes an edit on its own data whatever port it arrived by.  On
+    // a COMPOUND's face the bag is what the hoist published under the element's
+    // name, the port is what resolves it, and this is what lets a class's panel
+    // open on a compound that wraps one (see panels/index.panelFor).
+    port() {return this.ui ? elPort(this.ui) : undefined},
+    bag()  {return this.ui ? elData(this.comp, this.ui) : this.comp?.data},
   },
 
 

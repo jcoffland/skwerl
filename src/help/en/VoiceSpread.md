@@ -19,7 +19,7 @@ One bar per voice, zero at the line across.  Given room -- a panel, or
 big on the grid -- it is the editor.
 
 - **Drag** a bar to set it, staying on the column it started on.
-- **Shift-drag** draws across columns, ramping through any it skips.
+- **sweep** on the toolbar makes a drag draw across the columns it crosses, ramping any it skips.
 - **Right-click** erases to **0**.
 - **Escape** abandons the drag.
 - **Refresh** redraws `Random` and `Random Wide` from a new seed.

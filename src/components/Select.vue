@@ -1,5 +1,6 @@
 <script>
 import Popup from './Popup.vue'
+import {isPrimary} from '../ui/pointer.js'
 
 
 export default {
@@ -40,6 +41,11 @@ export default {
     getLabel(choice) {return this.labels?.[choice] ?? choice},
 
 
+    // Left button only: a menu row fires on PRESS, so a right-press used to
+    // pick whatever it was over (see PopupMenu.onPick)
+    onPick(value, e) {if (isPrimary(e)) this.onChange(value)},
+
+
     onChange(value) {
       this.close()
       if (value != this.modelValue) {
@@ -61,7 +67,7 @@ export default {
   Popup.select-menu(ref="popup")
     .item(v-for="choice in choices", :key="choice",
         :class="{selected: choice == modelValue}",
-        @pointerdown.stop="onChange(choice)")
+        @pointerdown.stop="onPick(choice, $event)")
       | {{getLabel(choice)}}
 </template>
 

@@ -7,7 +7,7 @@ console strip -- a shelf at each end, six bells between them, every `gain` at
 skipped rather than run.  Set a band to `lp24` or `hp24` and the same component
 is a pair of steep pass filters.
 
-Drag a dot sideways for its `freq` and up for its `gain`; the wheel over one is
+Drag a dot sideways for its `freq` and up for its `gain`; **Alt-wheel** over one is
 its `res`.  Every band has a color, and its dot, its own curve and its column of
 numbers all wear it.
 
@@ -55,7 +55,7 @@ Band *n*'s resonance, and what it means depends on the type -- a Butterworth Q
 multiplier on a pass filter, the Q itself on a band-pass or notch, the corner
 slope on a shelf.  See Filter SVF's `res`, which is the same control.
 
-The wheel over a band's dot sets this.
+**Alt-wheel** over a band's dot sets this, with Shift for finer steps.
 
 ## input.gain
 

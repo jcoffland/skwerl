@@ -12,6 +12,7 @@ import {uiCell}         from '../engine/Compound.js'
 import {growShown, growDim, growEl, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
+import {isPrimary} from '../ui/pointer.js'
 
 
 export default {
@@ -94,8 +95,13 @@ export default {
       // component that can be edited says so in both places (see
       // App.canEditFace).  A compound is still drilled into by double-clicking
       // it, which is the way in that does not turn Edit UI on.
+      // A class's face is a LAYOUT -- its ports and what they do are in its
+      // source -- where a compound's is the component: editing one opens the
+      // library entry or drills in and turns Edit UI on, so what it says has to
+      // be the difference (see App.editFace).
       if (this.$root.canEditFace(this.comp))
-        items.push({name: 'edit-face', label: 'Edit'})
+        items.push({name: 'edit-face',
+          label: this.comp.type == 'compound' ? 'Edit Component' : 'Edit Face'})
 
       if (this.comp.type == 'compound') {
         // A linked compound is a black box: import it to get its internals
@@ -231,7 +237,7 @@ export default {
 
 
     startResize(e) {
-      if (e.buttons == 1) this.$emit('start-resize', e, this.id)
+      if (isPrimary(e)) this.$emit('start-resize', e, this.id)
     },
 
 
@@ -246,6 +252,13 @@ export default {
       this.menuStrip = r ?
         growHit(this.comp, {x: (e.clientX - r.left) / r.width,
           y: (e.clientY - r.top) / r.height}) : -1
+
+      // Select it first, unless it is already in the selection -- a menu that
+      // deletes a strip or ungroups while the inspector and the selection ring
+      // point at another component is how you act on the wrong one.  The press
+      // itself cannot do this: `onComponentPointerDown` takes the left button
+      // only, so a right press never reaches the grid at all.
+      if (!this.$parent.isSelected?.(this.id)) this.$parent.groupSelect?.(this.id)
 
       this.$refs.menu.open(e)
     },

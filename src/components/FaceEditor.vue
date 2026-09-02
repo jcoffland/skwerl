@@ -16,8 +16,10 @@ import {normalizeConfig}   from '../engine/portConfig.js'
 import UI_KINDS    from '../ui/uiKinds.js'
 import {elConfig, elHelp, elPort, specChoices} from './uiElement.js'
 import {helpText}    from '../help/index.js'
-import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry}
+import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
+  anchorsOf, anchorGeom, anchorSet}
   from './faceLayout.js'
+import {extend, ctrlKey, isPrimary} from '../ui/pointer.js'
 
 
 const NUDGE = {
@@ -125,6 +127,10 @@ const sizeOf = ui => ui == 'select' ? ADDED.select : ui == 'led' ? ADDED.led
   : PORT_KINDS.includes(ui) ? ADDED.knob : ADDED.view
 
 
+// What an anchor edit is called on the undo stack
+const EDGE_NAME = {l: 'the left', r: 'the right', t: 'the top', b: 'the bottom'}
+
+
 // The face toolbar, in order.  `need` is what makes a button live, on top of
 // Edit UI itself: everything here makes or moves something, which is what that
 // mode gates.  `sel` a selection, `one` a single element, `dist` enough of them
@@ -162,6 +168,21 @@ const TOOLS = [
     fn: 'pack', arg: 'h', need: 'multi'},
   {icon: 'FoldVerticalIcon', title: 'Push together vertically',
     fn: 'pack', arg: 'v', need: 'multi'},
+  {sep: true},
+  // Which face edges the selection is ATTACHED to, which is what decides where
+  // it goes when the component is RESIZED -- one edge glues it there, both make
+  // the span its size (see UIView.dims).  Toggles, and `lit` is what says their
+  // state comes from the selection rather than from a mode: an element is
+  // attached to one edge of an axis or to two, never to none, so pressing the
+  // last one of an axis does nothing and the icon stays on to say why.
+  {icon: 'ArrowLeftToLineIcon', title: 'Attach to the left edge',
+    fn: 'anchor', arg: 'l', need: 'sel', lit: true},
+  {icon: 'ArrowRightToLineIcon', title: 'Attach to the right edge',
+    fn: 'anchor', arg: 'r', need: 'sel', lit: true},
+  {icon: 'ArrowUpToLineIcon', title: 'Attach to the top edge',
+    fn: 'anchor', arg: 't', need: 'sel', lit: true},
+  {icon: 'ArrowDownToLineIcon', title: 'Attach to the bottom edge',
+    fn: 'anchor', arg: 'b', need: 'sel', lit: true},
   {sep: true},
   // A face draws in order, so where an element sits IS whether it is behind its
   // group or over it.  The depth readout is what makes "behind" checkable: a
@@ -685,7 +706,7 @@ export default {
       e.stopPropagation()
 
       if (!dir) return this.removeSelected()
-      const step = e.shiftKey ? 10 : 1
+      const step = extend(e) ? 10 : 1
       this.nudge(dir[0] * step, dir[1] * step)
     },
 
@@ -704,7 +725,7 @@ export default {
     onDown(e) {
       // Out of edit mode the presses belong to the controls themselves, and
       // there is no overlay carrying a data-face-index to hit anyway
-      if (!this.editing || e.button != 0) return
+      if (!this.editing || !isPrimary(e)) return
 
       // A field being typed in commits FIRST.  It commits on blur, and the
       // browser blurs it as this press's default action -- after every handler
@@ -717,7 +738,7 @@ export default {
       const div = e.target.closest?.('[data-face-index]')
 
       if (!div) {                          // empty: start a rubber-band select
-        if (!e.shiftKey) this.faceState.selected = new Set()
+        if (!extend(e) && !ctrlKey(e)) this.faceState.selected = new Set()
         this._band = {x0: e.clientX, y0: e.clientY, base: new Set(this.faceState.selected)}
         e.currentTarget.setPointerCapture(e.pointerId)
         return
@@ -725,22 +746,34 @@ export default {
 
       const index = +div.dataset.faceIndex
 
-      if (e.shiftKey) {                     // toggle membership, no move
+      // Ctrl toggles one, Shift adds -- the same pair everywhere (see
+      // docs/Mouse_Input.md).  Shift used to toggle, which left nothing that
+      // could only ever add.
+      if (ctrlKey(e)) {
         const s = new Set(this.faceState.selected)
         s.has(index) ? s.delete(index) : s.add(index)
         this.faceState.selected = s
         return
       }
 
+      if (extend(e)) {
+        this.faceState.selected = new Set([...this.faceState.selected, index])
+        return
+      }
+
       if (!this.faceState.selected.has(index))   // plain press on an unselected
         this.faceState.selected = new Set([index])
 
-      // Prepare a move (or resize) of every selected element from its start box
+      // Prepare a move (or resize) of every selected element from its start box.
+      // The face is measured once here: a drag re-expresses each box in the
+      // anchors it already has, and a right anchor is a distance from an edge
+      // (see faceLayout.anchorGeom).
       const resize = !!e.target.closest('.resize-grip')
       const items  = [...this.faceState.selected].map(i => ({index: i,
         orig: {...this.compound.ui[i]},
         start: this.faceBox(this.$el.querySelector(`[data-face-index="${i}"]`))}))
-      this._drag = {x0: e.clientX, y0: e.clientY, moved: false, resize, items}
+      this._drag = {x0: e.clientX, y0: e.clientY, moved: false, resize, items,
+        face: this.faceSize()}
       e.currentTarget.setPointerCapture(e.pointerId)
     },
 
@@ -773,17 +806,16 @@ export default {
       const dx = (e.clientX - d.x0) / z
       const dy = (e.clientY - d.y0) / z
 
-      // Write canonical px {l, t, w, h} (clear r/b so anchors can't derive size)
+      // Write px geometry in the anchors the element already has -- so a resize
+      // of one attached on both edges moves the far anchor, which is what
+      // keeping it attached means (see faceLayout.anchorGeom)
       for (const it of d.items) {
         const ui = this.compound.ui[it.index], s = it.start
-        if (d.resize)
-          Object.assign(ui, {units: 'px', l: Math.round(s.l), t: Math.round(s.t),
-            w: Math.max(6, Math.round(s.w + dx)), h: Math.max(6, Math.round(s.h + dy)),
-            r: undefined, b: undefined})
-        else
-          Object.assign(ui, {units: 'px', w: Math.round(s.w), h: Math.round(s.h),
-            l: Math.round(s.l + dx), t: Math.round(s.t + dy),
-            r: undefined, b: undefined})
+        const box = d.resize
+          ? {...s, w: Math.max(6, s.w + dx), h: Math.max(6, s.h + dy)}
+          : {...s, l: s.l + dx, t: s.t + dy}
+
+        Object.assign(ui, this.geomFor(box, ui, d.face))
       }
     },
 
@@ -798,8 +830,22 @@ export default {
     },
 
 
-    // An element's full canonical geometry: px l/t/w/h, both other anchors
-    // cleared so they can't derive a conflicting size.
+    // One measured box as geometry to STORE: px, in whatever anchors the
+    // element already has (see faceLayout.anchorGeom).  Every write path goes
+    // through this -- drag, resize, nudge, align, distribute, pack -- so there
+    // is no path by which touching an element quietly detaches it.
+    //
+    // With no face measurement there is nothing to measure a right or bottom
+    // anchor FROM, so the box is stored from the left, which is what every path
+    // here used to do unconditionally.
+    geomFor(box, el, face = this.faceSize()) {
+      return anchorGeom(box, face ? anchorsOf(el) : {l: true, t: true},
+        face ?? {w: 0, h: 0})
+    },
+
+
+    // An element's full canonical geometry: px, and every anchor it does not
+    // have written as undefined so none can derive a conflicting size.
     geomOps(index, next, prev, patch, inverse) {
       for (const k of ['units', ...GEOM]) {
         patch.push(['set', ['ui', index, k], next[k]])
@@ -863,11 +909,11 @@ export default {
     // Write the given boxes back as one edit
     applyGeom(items, desc) {
       const patch = [], inverse = []
+      const face  = this.faceSize()
 
       for (const {index, box} of items) {
-        const next = {units: 'px', l: Math.round(box.l), t: Math.round(box.t),
-          w: Math.round(box.w), h: Math.round(box.h)}
-        this.geomOps(index, next, this.compound.ui[index], patch, inverse)
+        const el = this.compound.ui[index]
+        this.geomOps(index, this.geomFor(box, el, face), el, patch, inverse)
       }
 
       this.emitGeomEdit({patch, inverse, desc})
@@ -882,15 +928,14 @@ export default {
         if (!items.length) return
         this._nudge = items.map(it =>
           ({...it, orig: {...this.compound.ui[it.index]}}))
+        this._nudgeFace = this.faceSize()
       }
 
       for (const it of this._nudge) {
         it.box.l += dx
         it.box.t += dy
-        Object.assign(this.compound.ui[it.index], {units: 'px',
-          l: Math.round(it.box.l), t: Math.round(it.box.t),
-          w: Math.round(it.box.w), h: Math.round(it.box.h),
-          r: undefined, b: undefined})
+        Object.assign(this.compound.ui[it.index],
+          this.geomFor(it.box, this.compound.ui[it.index], this._nudgeFace))
       }
 
       clearTimeout(this._nudgeTimer)
@@ -957,6 +1002,48 @@ export default {
     // Only meaningful with a selection to choose for; a single element is
     // always against the face.
     toggleFace() {if (this.multi) this.withinFace = !this.withinFace},
+
+
+    // Whether the whole selection is attached to a face edge.  A mixed
+    // selection reads as OFF, so one press attaches all of it -- the other way
+    // round, a press on a lit button would detach the ones that were and there
+    // would be no gesture that lines a selection up.
+    anchored(edge) {
+      const els = this.selEls
+      return !!els.length && els.every(el => anchorsOf(el)[edge])
+    },
+
+
+    // Attach the selection to a face edge, or release it.  Nothing MOVES: each
+    // element's box is measured and written back through the new anchor set, so
+    // this decides what happens on a resize and nothing about now (see
+    // faceLayout.anchorGeom).
+    anchor(edge) {
+      const face  = this.faceSize()
+      const items = this.selBoxes()
+      if (!face || !items.length) return
+
+      const on    = !this.anchored(edge)
+      const patch = [], inverse = []
+
+      for (const {index, box} of items) {
+        const el    = this.compound.ui[index]
+        const edges = anchorSet(el, edge, on)
+        if (edges) this.geomOps(index, anchorGeom(box, edges, face), el,
+          patch, inverse)
+      }
+
+      if (!patch.length) return
+      this.emitGeomEdit({patch, inverse,
+        desc: `${on ? 'attach to' : 'release'} ${EDGE_NAME[edge]}`})
+    },
+
+
+    // Whether a toolbar button is showing as ON: a mode it is in, or -- for the
+    // anchors -- a state the selection is in.
+    toolActive(t) {
+      return t.toggle ? this.toFace : (t.lit ? this.anchored(t.arg) : false)
+    },
 
 
     // Whether a toolbar button has anything to act on.  Greyed rather than
@@ -1443,7 +1530,7 @@ export default {
     // face -- a compound's edits are commands on its sub-editor's history,
     // which is what App's undo already reaches.
     onKeys(e) {
-      if (!this.classFace || !(e.ctrlKey || e.metaKey)) return
+      if (!this.classFace || !ctrlKey(e)) return
       if (e.key != 'z' && e.key != 'y') return
 
       e.preventDefault()
@@ -1538,7 +1625,7 @@ export default {
 
     // Ctrl-wheel zooms the face
     onWheel(e) {
-      if (!e.ctrlKey) return
+      if (!ctrlKey(e)) return
       this.faceView.zoom =
         Math.max(0.3, Math.min(4, this.zoom * (e.deltaY < 0 ? 1.1 : 0.9)))
     },
@@ -1600,7 +1687,7 @@ export default {
       template(v-for="(t, i) in tools", :key="i")
         .fe-sep(v-if="t.sep")
         .fe-tool(v-else, :title="t.title", @click="onTool(t, $event)",
-          :class="{off: !toolOn(t), active: t.toggle && toFace, danger: t.danger}")
+          :class="{off: !toolOn(t), active: toolActive(t), danger: t.danger}")
           component(:is="t.icon", :size="16")
       PopupMenu(ref="classAdd", label="Add", :menu="classMenu",
         @select="addClassEl")

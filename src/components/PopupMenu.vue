@@ -1,5 +1,6 @@
 <script>
 import Popup from './Popup.vue'
+import {isPrimary} from '../ui/pointer.js'
 
 
 // Room a flyout needs on the right before it opens leftward instead
@@ -72,6 +73,14 @@ export default {
     },
 
 
+    // A row commits on the LEFT button only.  It fires on press rather than on
+    // click so a menu feels immediate, and that is exactly why the button has
+    // to be tested: without it a right-press committed whatever it landed on,
+    // which is the gesture people use to dismiss a menu.
+    onPick(item, e)   {if (isPrimary(e)) this.pick(item)},
+    onSelect(item, e) {if (isPrimary(e)) this.select(item)},
+
+
     // A row with children is only a way in to them
     pick(item) {if (!item.items) this.select(item)},
 
@@ -93,14 +102,15 @@ Popup.popup-menu(ref="popup")
     template(v-for="(item, i) in menu")
       .separator(v-if="item.type == 'separator'")
       .menu-item(v-else, :class="{open: sub == i}",
-          @pointerenter="enter(item, i, $event)", @pointerdown.stop="pick(item)")
+          @pointerenter="enter(item, i, $event)",
+          @pointerdown.stop="onPick(item, $event)")
         CheckIcon.icon(v-if="item.type == 'check' && item.active")
         label {{item.label}}
         span.pm-arrow(v-if="item.items") ▸
 
   .pm-list.pm-sub(v-if="subItems.length", ref="sub", :style="subStyle")
     .menu-item(v-for="child in subItems", :key="child.label",
-        @pointerdown.stop="select(child)")
+        @pointerdown.stop="onSelect(child, $event)")
       label {{child.label}}
 </template>
 

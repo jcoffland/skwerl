@@ -1,0 +1,17 @@
+{
+  "width": 2,
+  "height": 1,
+  "resize": {"minX":2,"maxX":24,"minY":1,"maxY":12},
+  "ui": [
+    {"ui":"pianoroll","state":"pattern","media":["midi"],"l":0,"t":0,"r":0,"b":0,"units":"px","w":80,"h":77},
+    {"input":"phase","ui":"port","color":"#888","units":"px","t":5,"l":-10,"w":8,"h":8},
+    {"input":"gate","ui":"port","color":"#888","units":"px","t":21,"l":-10,"w":8,"h":8},
+    {"input":"start","ui":"port","color":"#888","units":"px","t":37,"l":-10,"w":8,"h":8},
+    {"input":"end","ui":"port","color":"#888","units":"px","t":53,"l":-10,"w":8,"h":8},
+    {"output":"gate","ui":"port","color":"#888","units":"px","t":5,"r":-10,"w":8,"h":8},
+    {"output":"freq","ui":"port","color":"#888","units":"px","t":21,"r":-10,"w":8,"h":8},
+    {"output":"vel","ui":"port","color":"#888","units":"px","t":37,"r":-10,"w":8,"h":8},
+    {"output":"pres","ui":"port","color":"#888","units":"px","t":53,"r":-10,"w":8,"h":8},
+    {"input":"play","ui":"port","color":"#888","units":"px","t":37,"l":-10}
+  ]
+}

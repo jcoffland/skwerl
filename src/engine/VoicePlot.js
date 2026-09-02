@@ -60,7 +60,15 @@ export default class VoicePlot {
 
   // Once a block, from the component's update().  `params(vo)` returns what
   // that voice draws with; `render(curve, vo)` fills its points.
-  update(config, ctx, key, params, render) {
+  //
+  // `ref` is a voice to draw even when it is silent.  Without one, a patch with
+  // nothing sounding publishes no curve at all and the view is blank -- which is
+  // most of a stopped project's life, and exactly when a shape is being
+  // authored.  It is drawn as live because the curve IS what a signal would go
+  // through; what a silent voice has nothing to show is the LEVEL BAND, and that
+  // stays empty on its own (see Distortion, where lo == hi means "nothing sat
+  // here").
+  update(config, ctx, key, params, render, ref = -1) {
     let dirty = false
 
     if (this.out[1] != ctx.lastVoice) {
@@ -70,7 +78,7 @@ export default class VoicePlot {
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       const base = this._base(vo)
-      const live = ctx.voices[vo].active ? 1 : 0
+      const live = ctx.voices[vo].active || vo == ref ? 1 : 0
 
       if (this.out[base] != live) {
         this.out[base] = live

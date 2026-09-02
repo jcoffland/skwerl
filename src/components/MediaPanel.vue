@@ -1,8 +1,9 @@
 <script>
-import MediaPreview from './MediaPreview.vue'
-import WaveEditor   from './WaveEditor.vue'
-import CompFace     from './CompFace.vue'
-import panel        from './panelState.js'
+import MediaPreview  from './MediaPreview.vue'
+import WaveEditor    from './WaveEditor.vue'
+import WaveDocEditor from './WaveDocEditor.vue'
+import CompFace      from './CompFace.vue'
+import panel         from './panelState.js'
 import {stemName} from '../engine/MediaRegistry.js'
 
 // Kinds that get the wave editor rather than a picture: anything you might want
@@ -16,7 +17,7 @@ const AUDIO = new Set(['sample', 'recording'])
 // library entry.
 export default {
   name:       'MediaPanel',
-  components: {MediaPreview, WaveEditor, CompFace},
+  components: {MediaPreview, WaveEditor, WaveDocEditor, CompFace},
   emits:      ['msg'],
 
 
@@ -33,6 +34,17 @@ export default {
     item() {return this.sel?.item ?? null},
     comp() {return this.sel?.comp ?? null},
     audio() {return AUDIO.has(this.shown?.kind)},
+
+    // A wavetable gets an editor of its own, for the same reason a clip does: it
+    // is a thing you WORK on, and a picture of one is no use.  BOTH extensions --
+    // a `.skwerl-wt` as the descriptions it holds and a `.wav` as one `raw` frame
+    // per frame in the table -- because a table is worth editing whichever it
+    // arrived as, and saving one writes a document either way (see
+    // WaveDocEditor.vue).
+    waveDoc() {return this.shown?.kind == 'wavetable'},
+
+    // Whichever editor is up, for the questions the panel asks of one
+    editor() {return this.$refs.wave ?? this.$refs.doc},
   },
 
 
@@ -49,7 +61,7 @@ export default {
     'item.uri': {immediate: true, async handler() {
       if (this.backing) return this.backing = false
 
-      const wave = this.$refs.wave
+      const wave = this.editor
 
       if (wave?.dirty && !await wave.confirmLeave()) {
         this.backing = true
@@ -69,6 +81,8 @@ export default {
     'panel.media.play'() {
       const w = this.$refs.wave
       if (w) return w.playing ? w.stop() : w.play()
+      // A frame document has nothing to play: it is shapes, not a signal
+      if (this.$refs.doc) return
       this.$refs.preview?.togglePlay()
     },
   },
@@ -123,6 +137,10 @@ export default {
     WaveEditor(v-else-if="clip", ref="wave", :key="shown.uri", :clip="clip",
       @msg="$emit('msg', $event)")
 
+  //- A frame document is authored here rather than looked at
+  WaveDocEditor(v-else-if="waveDoc", ref="doc", :key="shown.uri",
+    :item="shown", @msg="$emit('msg', $event)")
+
   MediaPreview(v-else, ref="preview", :item="shown", transport)
 </template>
 
@@ -140,7 +158,7 @@ export default {
     color #666
     font-size 9pt
 
-  .wave-editor
+  .wave-editor, .wd-editor
     flex 1
     min-width 0
 

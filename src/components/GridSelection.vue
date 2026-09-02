@@ -43,6 +43,13 @@ export default {
     },
 
 
+    // Shift ADDS and never removes.  A graph has no order, so there is no
+    // range to extend along -- "extend the selection to here" comes to adding
+    // this one, and taking things back out is Ctrl's job (see toggleSelect and
+    // docs/Mouse_Input.md).
+    addSelect(id) {this.selection.add(id)},
+
+
     selectAll() {this.selection = new Set(Object.keys(this.components))},
   }
 }

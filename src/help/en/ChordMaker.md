@@ -37,11 +37,11 @@ voices as the stack has, all at full velocity.
 ## state.chords
 
 A column per voice of the stack, showing whichever value the select says.  Both
-are always in force, so switching it changes the view and nothing else.  In a
-small box it is a picture; past **560** by **150** pixels it is the editor.
+are always in force, so switching it changes the view and nothing else.  On the
+grid it is a picture; in a panel it is the editor.
 
 - **Drag** up and down: set the column pressed on.
-- **Shift-drag**: sweep across columns, ramping any skipped.
+- **sweep** on the toolbar: a drag then draws across columns, ramping any skipped.
 - **Right-drag**: back to unison, or to full velocity.
 - **Escape**: abandon the drag.
 

@@ -29,6 +29,12 @@ import VoiceSpread      from './VoiceSpread.vue'
 import PortLED          from './PortLED.vue'
 import Curve            from './Curve.vue'
 import Harmonics        from './Harmonics.vue'
+import HarmBars         from './HarmBars.vue'
+import XferView         from './XferView.vue'
+import FrameDoc         from './FrameDoc.vue'
+import FrameCurve       from './FrameCurve.vue'
+import FrameSpline      from './FrameSpline.vue'
+import FrameHarm        from './FrameHarm.vue'
 import FilterView       from './FilterView.vue'
 import EQView           from './EQView.vue'
 import Wavetable3D      from './Wavetable3D.vue'
@@ -76,6 +82,12 @@ export default {
   spread:     VoiceSpread,
   curve:      Curve,
   harmonics:  Harmonics,
+  harmbars:   HarmBars,
+  harmbins:   FrameHarm,
+  xfer:       XferView,
+  framedoc:   FrameDoc,
+  framecurve: FrameCurve,
+  spline:     FrameSpline,
   filterview: FilterView,
   eq:         EQView,
   wavetable:  Wavetable3D,
@@ -92,6 +104,12 @@ export default {
 // dropped on a library Wavetable Osc used to be refused.
 export const MEDIA = {
   curve:     ['curve'],
+  // A bar row IS a curve, only stored as the harmonics it comes to: a curve
+  // file dropped on one is analyzed into them (see ui/HarmBars.vue)
+  harmbars:  ['curve'],
+  // ...and a DRAWN frame is one outright, stored as the same list a curve file
+  // holds, so that drop keeps the shape exactly (see ui/FrameSpline.vue)
+  spline:    ['curve'],
   eq:        ['eq'],
   spread:    ['seq'],
   beatseq:   ['seq'],

@@ -67,7 +67,8 @@ face it is a picture; a click opens the whole stack in the panel, which is
 where it is edited.
 
 - **Drag** up and down to set the step pressed on.
-- **Shift-drag** sweeps across steps, ramping any the pointer skipped.
+- **sweep** on the toolbar makes a drag draw across the steps it crosses, ramping any it skips.
+- **Shift-drag** marks out a run of steps; **Ctrl-C/X/V** copy, cut and paste it, **Delete** clears it, **Escape** drops it.  A region carries every lane value together -- what sounds, how hard and for how long -- so pasting it into another lane moves the whole feel.
 - **Right-drag** erases, to no velocity or to full length.
 
 A drag stays on the step it started on, sounds while it happens, and lands as

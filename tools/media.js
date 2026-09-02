@@ -9,14 +9,23 @@ import path from 'path'
 // `recording` is a user-only kind and has no directory here.
 
 export const KINDS = {
-  wavetable: {dir: 'wavetables', exts: ['.wav'],          mime: 'audio/wav'},
-  sample:    {dir: 'samples',    exts: ['.wav'],          mime: 'audio/wav'},
-  curve:     {dir: 'curves',     exts: ['.skwerl-curve'], mime: 'application/json'},
-  seq:       {dir: 'seqs',       exts: ['.skwerl-seq'],   mime: 'application/json'},
-  midi:      {dir: 'midi',       exts: ['.mid'],          mime: 'audio/midi'},
-  project:   {dir: 'projects',   exts: ['.skwerl'],       mime: 'application/json'},
-  library:   {dir: 'libraries',  exts: ['.skwerl-lib'],   mime: 'application/json'},
+  // A kind may hold more than one FORMAT, and `wavetable` holds two: a .wav
+  // table and a `.skwerl-wt` frame document, which are the same thing to go
+  // looking for (see src/engine/MediaRegistry.js).  So the content type follows
+  // the EXTENSION and not the kind.
+  wavetable: {dir: 'wavetables', exts: ['.wav', '.skwerl-wt']},
+  sample:    {dir: 'samples',    exts: ['.wav']},
+  curve:     {dir: 'curves',     exts: ['.skwerl-curve']},
+  seq:       {dir: 'seqs',       exts: ['.skwerl-seq']},
+  midi:      {dir: 'midi',       exts: ['.mid']},
+  project:   {dir: 'projects',   exts: ['.skwerl']},
+  library:   {dir: 'libraries',  exts: ['.skwerl-lib']},
 }
+
+const MIME = {'.wav': 'audio/wav', '.mid': 'audio/midi'}
+
+export const mimeOf = file =>
+  MIME[path.extname(file).toLowerCase()] ?? 'application/json'
 
 export const ROOT = process.env.SKWERL_MEDIA ||
   path.join(process.cwd(), 'media')

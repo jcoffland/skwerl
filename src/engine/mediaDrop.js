@@ -1,4 +1,4 @@
-import registry, {parse, baseName} from './MediaRegistry.js'
+import registry, {parse, baseName, stemName} from './MediaRegistry.js'
 import MIDIFile    from '../algo/MIDIFile.js'
 import {BLANK_SEQ} from './seqData.js'
 import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
@@ -35,7 +35,7 @@ export const DROPPABLE = new Set([...Object.keys(DROP_COMP), 'project'])
 // Port VALUES a kind lands as, applied to a config that has just been built.
 // The one kind whose settings are ports rather than `config.data` (see
 // eqFile.js), so `mediaData` -- which answers with data -- has nothing to say
-// about it and this is the other half.
+// about it.
 //
 // Over the config's own defaults, exactly as a drop on the component itself
 // lands (see ui/eqApply.js), so a file and a preset behave the same wherever
@@ -45,8 +45,7 @@ export async function mediaValues(uri, config) {
 
   const file = await registry.json(uri)
 
-  for (const [port, value] of
-      eqPorts(eqMerge(eqDefaults(config), file), config))
+  for (const [port, value] of eqPorts(eqMerge(eqDefaults(config), file), config))
     if (config.inputs[port]) config.inputs[port].value = value
 }
 
@@ -75,8 +74,11 @@ export async function mediaData(uri) {
   const {kind, path} = parse(uri)
 
   switch (kind) {
+  // Either wavetable format, and by its URI rather than inline: the samples are
+  // fetched by MediaResolve, which is also what renders a frame document into
+  // them, so nothing here has to know which of the two it got.
   case 'wavetable':
-    return {src: uri, table: null, name: baseName(path).replace(/\.wav$/i, '')}
+    return {src: uri, table: null, name: stemName(path)}
 
   case 'sample': case 'recording':
     return {src: uri, name: baseName(path)}
@@ -97,6 +99,7 @@ export async function mediaData(uri) {
 
   case 'midi':
     return {patterns: [await midiPattern(uri)], pattern: 0}
+
   }
 
   return null

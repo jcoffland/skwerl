@@ -7,9 +7,30 @@ export default class ConnectGridAction extends GridAction {
   id   = 'live-connection'
 
 
+  // `fanOut` is Shift held on the way in: take every wire off this output
+  // rather than starting a new one (see onStart)
+  constructor(grid, fanOut) {
+    super(grid)
+    this.fanOut = fanOut
+  }
+
+
   onStart(e) {
     const grid = this.grid
     const {id, port, out} = grid.snapPort
+
+    // SHIFT on an output takes every wire leaving it and moves their SOURCE
+    // end, which is the one you normally cannot move (Joseph, 2026-09-02).
+    // Each keeps its own destination; dropping on another output re-sources
+    // the lot, dropping on nothing removes them.
+    if (out && this.fanOut) {
+      const wires = grid.graph.connections
+        .filter(c => c.srcID == id && c.srcPort == port)
+        .map(c => ({...c}))
+
+      if (!wires.length) return grid.cancelAction()   // nothing to move
+      return Object.assign(this, {wires, out: true})
+    }
 
     if (!out) {
       // Grab the wire feeding this input to reroute/detach it; anchor the drag
@@ -28,21 +49,38 @@ export default class ConnectGridAction extends GridAction {
     const grid     = this.grid
     const snapPort = grid.snapPort
 
-    // Cut the grabbed wire live, the moment the drag begins (not on release),
-    // as a transient edit -- so dropping it back where it was leaves the undo
-    // and redo stacks completely untouched
-    if (this.wire && !this.cut) {
+    // Cut the grabbed wire (or wires) live, the moment the drag begins -- not
+    // on release -- as a transient edit, so dropping them back where they were
+    // leaves the undo and redo stacks completely untouched
+    if (!this.cut && (this.wire || this.wires)) {
       this.cut = true
       grid.command('begin-transient')
-      grid.command('del-con', this.wire)
+      for (const w of this.wires ?? [this.wire]) grid.command('del-con', w)
       grid.command('end-transient')
     }
 
     let pos = grid.mapScreenCoords(grid.nearest(e))
-    if (snapPort && !snapPort.out) pos = snapPort.pos   // snap to an input dot
 
-    this.start = this.pos
-    this.end   = pos
+    // The free end snaps to whichever KIND of port it is looking for: an
+    // input for a wire being routed forwards, an output for a fan-out whose
+    // source is what moves
+    if (snapPort && !!snapPort.out == !!this.wires) pos = snapPort.pos
+
+    this.end = pos
+    if (!this.wires) this.start = this.pos
+  }
+
+
+  // Every live wire this drag is drawing, as the grid renders one per entry.
+  // A fan-out anchors each at its own DESTINATION and takes the free end to
+  // the pointer; anything else is the single wire.
+  get live() {
+    if (!this.wires) return this.start && this.end ? [this] : []
+
+    return this.wires.map(w => ({
+      start: this.end,
+      end:   this.grid.portMap.getPortPosition(w.dstID, w.dstPort, false),
+    })).filter(w => w.start && w.end)
   }
 
 
@@ -51,7 +89,7 @@ export default class ConnectGridAction extends GridAction {
   restore() {
     const grid = this.grid
     grid.command('begin-transient')
-    grid.command('add-con', this.wire)
+    for (const w of this.wires ?? [this.wire]) grid.command('add-con', w)
     grid.command('end-transient')
   }
 
@@ -63,12 +101,46 @@ export default class ConnectGridAction extends GridAction {
     const grid = this.grid
     const snap = grid.snapPort
 
+    if (this.wires) return this.endFanOut(snap)
     if (this.cut) return this.endReroute(snap)
 
     // New wire from a grabbed output; ignore an un-dragged input grab
     if (this.wire || !snap) return
     grid.command('begin-block', 'connect')
     this.connectTo(snap)
+    grid.command('end-block')
+  }
+
+
+  // Finish a fan-out move: every wire re-sourced from the output it was
+  // dropped on, or all of them gone.  One block, so it is one undo step.
+  endFanOut(snap) {
+    const grid = this.grid
+    const to   = snap?.out ? snap : null
+    const w0   = this.wires[0]
+
+    if (!this.cut) return                    // never dragged: nothing happened
+
+    // Dropped back where they came from: restore transiently, no trace
+    if (to && to.id == w0.srcID && to.port == w0.srcPort) return this.restore()
+
+    grid.command('begin-block',
+      to ? 'move connections' : 'disconnect')
+
+    for (const w of this.wires) grid.command('del-con', w)
+
+    if (to) {
+      if (grid.grow(to.id, to.port))
+        for (const w of this.wires)
+          grid.command('add-con',
+            Connection.create(to.id, to.port, w.dstID, w.dstPort))
+
+      grid.message(`Moved ${this.wires.length} connection` +
+        (this.wires.length == 1 ? '' : 's'))
+
+    } else grid.message(`Removed ${this.wires.length} connection` +
+      (this.wires.length == 1 ? '' : 's'))
+
     grid.command('end-block')
   }
 

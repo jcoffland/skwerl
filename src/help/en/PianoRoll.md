@@ -100,37 +100,78 @@ on.  A per-note constant, not a curve, held past the end as `freq` is.
 
 ## state.pattern
 
-Pitch up the side, beats across, a block per note.  In a small box it is a
-picture and a click opens the panel; past **560** by **150** pixels it is the
-editor.
+Pitch up the side, beats across, a block per note; the brighter the note, the
+harder it was struck.  On the grid it is a picture and a click opens the
+editor, which is where all of the below lives.
 
 - **Press on empty grid and drag right**: a new note.
-- **Drag** a note's body to move it, its right edge to resize; **Ctrl-drag** moves a copy.
-- **Shift-click** adds a note to the selection; **Shift-** or **Ctrl-drag** on empty grid is a marquee.
+- **Drag** a note's body to move it, its right edge to resize; **Ctrl-drag** moves a copy, **Shift** during the drag locks it to one axis.
+- **Shift-click** adds a note to the selection and **Ctrl-click** takes one out; **Shift-drag** on empty grid marquees, adding to what is already picked.
 - **Right-click** a note deletes it, and the rest of the selection if it was in one.
-- **Escape** abandons a drag; **Delete** clears the selection, **Ctrl-A** takes all, **Ctrl-C/X/V** copy, cut and paste.
-- **Arrows** nudge a semitone or a snap step, an octave or four beats with Shift.
-- **Wheel** scrolls the keyboard, with Shift in time, with Ctrl zooms.
-- **Drag the key column** to audition.
+- **Escape** abandons a drag, then clears the selection; **Delete** deletes it, **Ctrl-A** takes all, **Ctrl-C/X/V** copy, cut and paste -- a paste lands where the pointer is.
+- **Ctrl-Z** and **Ctrl-Y** step the roll's own undo, as do the two buttons at the start of the second row.
+- **Arrows** nudge a semitone or a snap step, an octave or a bar with Shift.
+- **Drag the key column** to audition; **double-click** it to select every note of that pitch.
+- **Alt-wheel** over a note is its velocity -- the selection's, if it is in one -- with Shift for fine steps.
 
-**Snap** is the toolbar's step, **1/4** to **1/64**, **1/16** to start with;
-**Alt** turns it off for the gesture.  A resize goes no shorter than **1/256**
-of a note -- 1/64 of a beat.
+**Getting around.**  The wheel scrolls the keyboard, with Shift in time, with
+Ctrl zooms in time about the pointer and with Ctrl-Shift the row height;
+**middle-drag** pans both ways at once.  In the numbered ruler a **drag** zooms
+and a **double-click** fits the view to the notes, as the ⤢ button does.  **⤡**
+folds the roll down to the pitches that actually have notes.
 
-**Vel, Press and Glide** each open a lane of bars along the bottom.  A drag
-sets the whole selection, or the note under the pointer; a double-click
-restores **0.8** for velocity, **0** for the others.  Glide is a fraction of
-the note's length.
+**Snap** is the toolbar's step, **1/4** down to **1/64** with triplets and
+dotted values between; **Alt** turns it off for the gesture.  A resize goes no
+shorter than **1/256** of a note -- 1/64 of a beat.
 
-**Length** is in bars, four beats each; `×2` doubles it and copies the pattern
-into the new half.  A note past the end never sounds, but it is still drawn.
+**The commands** in the middle of the toolbar act on the selection, or on the
+whole pattern when nothing is selected:
+
+- **Q** Quantize -- note starts onto the snap grid (**Ctrl-Q**)
+- **⇥** Legato -- each note runs to the start of the next (**Ctrl-L**)
+- **»** Duplicate -- the selection again, directly after itself (**Ctrl-D**)
+- **⋈** Join -- notes of one pitch that touch become one (**Ctrl-J**)
+- **✂** Chop -- split at every grid line (**Ctrl-E**)
+- **↕ ↔** Invert and Reverse -- mirror the pitches, mirror the timing
+- **≈** Humanize -- a little off the grid and off the velocity
+
+**Step input** (▶| on the toolbar) writes the pattern a step at a time from the
+keyboard instead of against the clock: every note held goes in together, so a
+chord is one press of several keys, and the cue moves on when the last of them
+is let go.  The arrows move the cue by a step -- right for a rest, left to take
+one back.
+
+**Vel, Press, Glide, Chance and Vel range** each open a lane of bars along the
+bottom.  A drag sets the whole selection, or the note under the pointer; a
+double-click restores the lane's resting value -- **0.8** for velocity, **1**
+for chance, **0** for the rest.  Glide is a fraction of the note's length.
+
+**Chance** is how likely a note is to sound, rolled afresh on every pass -- so
+a looping pattern varies instead of repeating.  A note that may not play is
+drawn with a broken outline.  **Vel range** is how far its velocity may wander
+either side of what the Vel lane says, rolled at the same moment.  Both are
+per note and neither is stored in what plays, so a render is not the same twice.
+
+**Length** is in bars of the song's own time signature; `×2` doubles it and
+copies the pattern into the new half.  A note past the end never sounds, but it
+is still drawn.
 
 **Scale.**  The root and scale selects only light the grid, rows off the scale
 darker, until the lock beside them is on -- with it on, an edited note lands on
 the nearest degree.
 
-**Banks** are patterns held side by side; nothing switches one while the song
-runs -- it is an edit, and it undoes like one.
+**Undo.**  The roll keeps its own, so a hundred note edits step one at a time
+in here and count as a single step outside: closing the editor puts one entry
+on the project's stack, and undoing that takes the whole session back.  The
+history is kept with the pattern, so it survives closing the panel -- and is
+thrown away if the notes move while the editor is shut.
+
+Settings are not on it.  The snap, the open lane, the fold, the scale and the
+channel change nothing about the pattern, so they persist without ever
+appearing in an undo.
+
+**Banks** are patterns held side by side, at the end of the second row; nothing
+switches one while the song runs -- it is an edit, and it undoes like one.
 
 **Record** captures live MIDI against the play head, quantized to the snap; the
 select beside it filters by channel.

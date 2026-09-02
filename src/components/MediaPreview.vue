@@ -94,6 +94,10 @@ export default {
 
       switch (d.type) {
       case 'table': return [`${d.count} frames`, `${d.size} samples`]
+      // Not a sample count: a frame document holds descriptions, so what is
+      // worth saying is how many shapes and how they were authored
+      case 'wt':    return [`${d.frames} frame${d.frames == 1 ? '' : 's'}`,
+        d.kinds].filter(Boolean)
       case 'wave':  return [`${d.sec.toFixed(1)}s`,
         `${d.channels == 1 ? 'mono' : 'stereo'}`, `${d.rate} Hz`]
       // A length only where the curve has one of its own (see mediaSave)
@@ -199,7 +203,15 @@ export default {
       const canvas = this.$refs.canvas
       if (!canvas || !this.data) return
 
-      if (this.data.type == 'table')
+      // Both waterfall: a .wav table and a frame document are the same shape
+      // drawn the same way, which is the point of the format (see frameDoc.js).
+      //
+      // Except a document of ONE frame, which has no waterfall to be: a stack of
+      // one drawn in perspective is a single line receding into a picture that
+      // says nothing, where the shape itself is the whole of what there is to
+      // see.  Which is also what a one-frame document IS -- a curve.
+      if (this.data.type == 'table' ||
+        (this.data.type == 'wt' && 1 < this.data.frames))
         return drawWaveTable(canvas, this.data, {maxRows: 28, margin: 0.03})
 
       const cv = new Canvas(canvas)
@@ -208,6 +220,7 @@ export default {
 
       switch (this.data.type) {
       case 'wave':  return this.drawWave(cv)
+      case 'wt':    return this.drawRow(cv)
       case 'curve': return this.drawCurve(cv)
       case 'midi':  return this.drawMidi(cv)
       case 'seq':   return this.drawSeq(cv)
@@ -347,6 +360,37 @@ export default {
       ctx.beginPath()
       ctx.moveTo(x, 0)
       ctx.lineTo(x, h)
+      ctx.stroke()
+    },
+
+
+    // The one row of a single-frame document, on its own: the shape across the
+    // axis, from the samples the waterfall would have drawn (see frameDoc.docPreview)
+    drawRow(cv) {
+      const {ctx, w, h} = cv
+      const row = this.data.data
+      const n   = this.data.cols
+      if (!n) return
+
+      const m  = 4
+      const xs = px => m + px * (w - 2 * m) / (n - 1)
+      const ys = v  => h / 2 - v * (h / 2 - m)
+
+      ctx.strokeStyle = '#2a2a2a'
+      ctx.beginPath()
+      ctx.moveTo(m, Math.round(h / 2) + 0.5)
+      ctx.lineTo(w - m, Math.round(h / 2) + 0.5)
+      ctx.stroke()
+
+      ctx.strokeStyle = '#00ccff'
+      ctx.lineWidth   = 1.5
+      ctx.lineJoin    = 'round'
+      ctx.beginPath()
+      for (let i = 0; i < n; i++) {
+        const y = ys(row[i])
+        if (i) ctx.lineTo(xs(i), y)
+        else ctx.moveTo(xs(i), y)
+      }
       ctx.stroke()
     },
 

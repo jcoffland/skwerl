@@ -2,6 +2,8 @@
 import panelHost  from './panelHost.js'
 import PanelView  from './PanelView.vue'
 import PanelCtrls from './PanelCtrls.vue'
+import PanelTools from './PanelTools.vue'
+import {makeTools} from './panelTools.js'
 
 
 // The panel a class gets when it has no file of its own: the view that was
@@ -20,16 +22,31 @@ import PanelCtrls from './PanelCtrls.vue'
 // A COMPOUND always gets this -- it can never have a file, having no class to
 // name one after -- and it is right for one: the view its element brings, over
 // the controls its own face publishes.
+//
+// It is also a TOOLBAR host, and that is what makes a view's own tools reach a
+// panel nobody wrote (see ui/panelTools.js): a Map has no file, so its curve
+// editor's snap and grid and its load and save arrive here, on a bar this did
+// not have to know the contents of.  Empty, the bar is not drawn at all.
 export default {
   name:       'PanelStack',
-  components: {PanelView, PanelCtrls},
+  components: {PanelView, PanelCtrls, PanelTools},
   mixins:     [panelHost],
+
+
+  // A computed, because `provide` reads it and that runs before `created` (see
+  // ui/CurveEditor.vue)
+  computed: {bar() {return makeTools()}},
+
+
+  provide() {return {panelTools: this.bar}},
 }
 </script>
 
 
 <template lang="pug">
 .panel-stack
+  .ps-tools(v-if="bar.list.length")
+    PanelTools
   PanelView.ps-view(:el="ui")
   PanelCtrls.ps-bar
 </template>
@@ -43,6 +60,18 @@ export default {
   min-height 0
   min-width 0
   overflow-y auto
+
+  // Whatever the view inside is offering, above it -- as the frame editor's one
+  // toolbar is (see ui/FrameEditor.vue)
+  .ps-tools
+    flex none
+    display flex
+    align-items center
+    gap 6px
+    padding 6px 10px
+    background #111
+    border-bottom 1px solid #333
+    flex-wrap wrap
 
   // A floor under the view, because the bar below it wraps: a component with a
   // dozen controls comes to two or three rows, and `flex 1` against that took

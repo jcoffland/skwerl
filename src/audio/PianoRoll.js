@@ -68,6 +68,11 @@ export default class PianoRoll {
         root:      0,
         scaleLock: true,
         channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
+        // Editor settings, kept here so they survive closing the panel and are
+        // one setting however many places draw the roll (cf. Beat Seq's `div`)
+        snap:      0.25,          // the grid an edit lands on, in beats
+        lane:      '',            // the open expression lane: '' vel pres glide
+        fold:      false,         // show only the pitches that have notes
       },
 
       ui: [{ui: 'pianoroll', state: 'pattern', media: ['midi'],
@@ -99,8 +104,10 @@ export default class PianoRoll {
     this.previewNotes = new Map()   // note -> voice, currently auditioned
     this.previewQueue = []          // pending {n, on} from onNote
     this.playing     = new Array(this.maxVoices).fill(false)
+    // `live` and `rvel` are rolled once per onset: whether this occurrence of
+    // the note sounds, and the velocity it sounds at (see process)
     this.hold        = Array.from({length: this.maxVoices},
-      () => ({freq: 0, vel: 0, pres: 0, curT: null,
+      () => ({freq: 0, vel: 0, pres: 0, curT: null, live: true, rvel: 0,
         gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
   }
 
@@ -157,6 +164,10 @@ export default class PianoRoll {
         vel:   n.vel ?? 0.8,
         pres:  n.pres ?? 0,
         glide: (n.glide ?? 0) * n.dur,   // portamento time, in beats
+        // Decided per PASS rather than stored: how likely this note is to
+        // sound at all, and how far its velocity may wander from `vel`
+        chance: n.chance ?? 1,
+        range:  n.range ?? 0,
       })
       voiceEnd[v] = end
     }
@@ -267,6 +278,14 @@ export default class PianoRoll {
               hold.gPos  = 0
             } else hold.gTime = 0
             hold.curT = on.t
+
+            // Rolled HERE and nowhere else: once per onset, so the answer
+            // holds for the note's whole length and a new pass over the same
+            // note asks again.  That is what makes a looping pattern vary.
+            hold.live = 1 <= on.chance || Math.random() < on.chance
+            hold.rvel = on.range
+              ? clamp01(on.vel + (Math.random() * 2 - 1) * on.range)
+              : on.vel
           }
 
           if (0 < hold.gTime && hold.gPos < hold.gTime) {
@@ -275,15 +294,18 @@ export default class PianoRoll {
             hold.gPos += ctx.bps[s]
           } else hold.freq = on.freq
 
-          hold.vel   = on.vel
-          hold.pres  = on.pres
-          playing[v] = true
+          if (hold.live) {
+            hold.vel   = hold.rvel
+            hold.pres  = on.pres
+            playing[v] = true
+          }
 
         } else hold.curT = null            // gap: next hit re-arms glide
 
         // Drop the gate on the onset sample so adjacent notes retrigger the
-        // downstream envelope (it attacks on a gate rising edge)
-        gate[v][s] = on && !trig ? 1 : 0
+        // downstream envelope (it attacks on a gate rising edge).  A note that
+        // lost its roll never raises it at all.
+        gate[v][s] = on && hold.live && !trig ? 1 : 0
         freq[v][s] = hold.freq
         vel[v][s]  = hold.vel
         pres[v][s] = hold.pres

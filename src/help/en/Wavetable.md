@@ -51,28 +51,38 @@ is **2n + 1**: **0** is one lane, the top of the knob **63**.
 Cost is lanes x channels x samples: the first number to look at when the CPU
 meter climbs.
 
+Moving it glides onto the new stack over **100ms** rather than snapping: a lane
+set is not a continuous thing, and stepping it clicks.
+
 ## input.detune
 
 How far apart the stack is spread, in cents: lanes run from minus to plus this,
 so it is the half width, not the total.  Under `octave` and `fifth` it is the
 spread within the ladder.
 
-Decorrelating the lanes takes time (see `phspread`), so a short, wide-stacked
+Decorrelating the lanes takes time, so at a low `phspread` a short, wide-stacked
 note is a loud one.
 
 ## input.spread
 
-How the detunes are laid out.
+How the detunes are laid out.  Like `width`, in pairs outward from the first
+lane, so the first lane is the root and a lane detuned up is panned with its
+pair -- pitch and image go the same way.
 
-- `even` -- evenly over the range, one step per lane
-- `center` -- squared, so lanes cluster near the middle
-- `random` -- a fixed scatter, the same every time
+- `even` -- evenly over the range, one pair per step
+- `center` -- squared, so pairs cluster near the middle
+- `random` -- a fixed scatter, the same every time, panned independently
 - `octave` -- octaves alternating up and down
 - `fifth` -- root, fifth, octave, octave and a fifth
 
-The last two are interval stacks, an organ rather than a supersaw.  Both cycle
-every **4** octaves -- `fifth` from the ninth lane, `octave` from the tenth --
-so past that a new lane doubles a lower one.
+Every mode reaches the full `detune` either side; what differs is where the
+lanes between the extremes sit, so a small stack tells them apart less than a
+large one does.
+
+The last two are interval stacks, an organ rather than a supersaw.  `fifth`
+climbs instead of pairing.  Both cycle every **4** octaves -- `fifth` from the
+ninth lane, `octave` from the tenth -- so past that a new lane doubles a lower
+one.
 
 ## input.width
 
@@ -85,11 +95,15 @@ At `unison` **0** it does nothing.
 ## input.phspread
 
 Where in the cycle each lane starts, as a fraction of a fixed set of offsets.
-**0** starts them together.
+Spread all the way by default; **0** starts every lane together.
 
 It is a level control that does not look like one: n coherent copies summed at
 the stack's **1 / sqrt(n)** come out `sqrt(n)` hot -- a 63-lane stack at **0**
-peaked **18dB** over one lane at the onset.
+peaks **17dB** over one lane at the onset and **-4dB** spread, and nothing after
+the oscillator can undo it.  It settles either way as the detune pulls the lanes
+apart, so **0** is a transient, not a trim.
+
+The offsets are a fixed set, so full spread is still the same sound every time.
 
 Three of the first four offsets land within **0.5%** of a cycle, so on a 5-lane
 stack **100%** is *louder* than **50%**.

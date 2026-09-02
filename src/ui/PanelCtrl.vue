@@ -45,8 +45,23 @@ export default {
     // could always have said outright.
     entry() {
       const {l, r, t, b, w, h, units, ...rest} = this.el ?? {}
-      return {ui: 'knob', input: this.port, orient: this.orient, ...rest,
+      return {ui: this.fallback, input: this.port, orient: this.orient, ...rest,
         ...this.ui}
+    },
+
+
+    // What a port with no element on the face gets drawn as.  A knob, except
+    // for one that takes a CHOICE, which a knob cannot say: an enum's value is
+    // a word, so a knob showed a Distortion's `mode` and `os` as a number with
+    // no way to read it (Joseph, 2026-09-02).
+    //
+    // Reached more often than it looks: a face FILE replaces the class's own
+    // entries, and the one shipped for the Distortion has no `mode` or `os` in
+    // it at all -- so the panel was drawing the fallback for both (see
+    // src/faces/Distortion.json).
+    fallback() {
+      const spec = elConfig(this.comp, {input: this.port})
+      return spec?.choices || spec?.type == 'enum' ? 'select' : 'knob'
     },
 
 

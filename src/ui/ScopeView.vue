@@ -4,6 +4,7 @@ import liveInputs from './liveInputs.js'
 import elBox      from './elBox.js'
 import MsgType    from '../engine/MsgType.js'
 import {clamp}    from '../engine/portScale.js'
+import {wheelAct, wheelPx} from './pointer.js'
 
 
 // The `scopeview` face element: the trace.  A bare line in a grid cell, and the
@@ -37,12 +38,8 @@ const PAN  = 0.2
 // A wheel delta is only pixels when the browser says so: Firefox reports lines
 // (three to a notch) and a page for a page key.  A notch is ~100px where it is
 // pixels at all, so that is what the other two are worth.
-const LINE  = 100 / 3
-const PAGE  = 400
 const NOTCH = 100
 
-const wheelPx = e =>
-  e.deltaMode ? e.deltaY * (e.deltaMode == 1 ? LINE : PAGE) : e.deltaY
 
 // How long after the last notch a gesture commits, and how far a press may
 // travel before it stops counting as a click
@@ -314,9 +311,14 @@ export default {
     // Ctrl-wheel zooms at the pointer and Shift-wheel pans, which is how the
     // Automation editor and the piano roll both read.  Frozen is no obstacle:
     // the capture is still there to be re-drawn over a new window.
+    // The wheel SCROLLS the window and Ctrl zooms it (see
+    // docs/Mouse_Input.md).  Panning was on Shift, which is the cross axis
+    // everywhere else -- and a trace has no cross axis to scroll.
     onWheel(e) {
-      const zoom = e.ctrlKey || e.metaKey
-      if (!zoom && !e.shiftKey) return
+      const act = wheelAct(e)
+      if (act == 'value') return              // Alt is not ours
+
+      const zoom = act == 'zoom' || act == 'zoomY'
 
       e.preventDefault()
       e.stopPropagation()

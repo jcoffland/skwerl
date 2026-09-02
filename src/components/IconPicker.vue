@@ -1,6 +1,7 @@
 <script>
 import {iconNames} from '../icons.js'
 import Icon        from '../ui/Icon.vue'
+import {dismissOn} from '../ui/dismiss.js'
 
 
 // Which icon a face element wears, picked by looking at them.  A grid of the
@@ -10,9 +11,12 @@ import Icon        from '../ui/Icon.vue'
 //
 // A popup rather than a dialog: it is one choice about the element already
 // selected, and a modal over the face would hide the thing being decorated.
-// Closed by choosing, by Escape, or by pressing anywhere else -- the last on
-// the CAPTURE phase, so the press that closes it does not also land on the face
-// behind it and change the selection out from under the choice.
+// Closed by choosing, by Escape, or by pressing anywhere else.
+//
+// That press is NOT swallowed: it closes this and then does whatever it would
+// have done, so pressing on the face behind also moves the selection there.
+// The capture phase is only about being told first -- the face editor's own
+// document listener is registered earlier and would otherwise run before it.
 export default {
   name:       'IconPicker',
   components: {Icon},
@@ -57,28 +61,16 @@ export default {
       this.open   = true
       this.search = ''
 
-      document.addEventListener('pointerdown', this.onOutside, true)
-      document.addEventListener('keydown', this.onKey, true)
+      this.undismiss = dismissOn(t => this.$refs.panel?.contains(t),
+        () => this.close())
       this.$nextTick(() => this.$refs.find?.focus())
     },
 
 
     close() {
       this.open = false
-      document.removeEventListener('pointerdown', this.onOutside, true)
-      document.removeEventListener('keydown', this.onKey, true)
-    },
-
-
-    onOutside(e) {
-      if (!this.$refs.panel?.contains(e.target)) this.close()
-    },
-
-
-    onKey(e) {
-      if (e.key != 'Escape') return
-      e.stopPropagation()
-      this.close()
+      this.undismiss?.()
+      this.undismiss = null
     },
 
 

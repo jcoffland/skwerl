@@ -1,4 +1,5 @@
 import MediaGallery  from '../components/MediaGallery.vue'
+import editHost       from './editHost.js'
 import {saveMedia}   from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
 import {growCount}       from '../engine/grow.js'
@@ -17,13 +18,15 @@ const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 // revert all move that one set of keys, so they cannot drift apart.
 export default {
   components: {MediaGallery},
+  // A load is an edit, and where an edit goes is the host's (see ui/editHost.js)
+  mixins:     [editHost],
 
 
   data() {return {browsing: false}},
 
 
-  // Not reactive: which keys an audition replaced, or false
-  created() {this.auditioning = false},
+  // Not reactive: what an audition replaced, to put back -- or null
+  created() {this.auditioning = null},
 
 
   // A dialog torn down mid-browse must not leave the preview playing
@@ -107,9 +110,8 @@ export default {
       })
 
       if (patch.length) {
-        this.auditioning = false        // the commit supersedes the preview
-        this.$root.command('edit',
-          {id: this.compID, port: this.port, patch, inverse, desc})
+        this.auditioning = null         // the commit supersedes the preview
+        this.hostEdit(patch, inverse, desc)
       }
 
       if (many) this.$root.command('end-block')
@@ -168,25 +170,33 @@ export default {
 
 
     // --- Auditioning ---------------------------------------------------------
+    // Heard in the patch as the selection moves, and put back if nothing is
+    // picked.  What to put back is captured before the FIRST audition of this
+    // browse and kept: a preview may reach the local config as well as the
+    // worker -- the frame editor's does, so every view of the document follows
+    // it -- and reading the values back later would then read the audition
+    // itself and "restore" it (see ui/FrameEditor.hostPreview).
     async onAuditionMedia(file) {
       const next = await this.mediaData(file.uri)
       if (!next) return
 
-      this.auditioning = Object.keys(next)
+      const d = elValue(this.comp, this.ui) ?? {}
+      this.auditioning ??= Object.fromEntries(
+        Object.keys(next).map(k => [k, raw(d[k])]))
+
       this.previewMedia(next)
     },
 
 
     // Back to what is committed.  These kinds live inline in config.data rather
     // than being fetched from it, so MediaResolve has nothing to put back --
-    // the values the UI still holds are the ones to send.
+    // the values captured above are the ones to send.
     revertMedia() {
-      const keys = this.auditioning
-      if (!keys) return
-      this.auditioning = false
+      const was = this.auditioning
+      if (!was) return
+      this.auditioning = null
 
-      const d = elValue(this.comp, this.ui) ?? {}
-      this.previewMedia(Object.fromEntries(keys.map(k => [k, raw(d[k])])))
+      this.previewMedia(was)
     },
 
 
@@ -198,7 +208,7 @@ export default {
       // does -- auditioning onto an empty lane reaches through it too
       if (elValue(this.comp, this.ui) == undefined) patch.unshift(['set', at, {}])
 
-      this.$root.engine?.previewEdit(this.compID, patch, this.port)
+      this.hostPreview(patch)
     },
 
 

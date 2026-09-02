@@ -6,6 +6,7 @@ import {BANDS, bandColor}   from '../algo/eqBands.js'
 import eqApply     from './eqApply.js'
 import voiceDraw   from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
+import {wheelAct, wheelPx, fine, isPrimary} from './pointer.js'
 
 const DBTOP = 27          // ...so a band maxed at +24dB still has its dot inside
 const DBBOT = -27
@@ -39,8 +40,6 @@ const NOTCH = 100         // one wheel notch, in px
 // subscribed, so this one always is (see livePorts).
 const VOICE_SRC = 'freq0'
 
-const wheelPx = e =>
-  e.deltaMode ? e.deltaY * (e.deltaMode == 1 ? 33.33 : 400) : e.deltaY
 
 // How long after the last wheel notch a gesture commits
 const SETTLE = 350
@@ -328,7 +327,7 @@ export default {
 
 
     onPointerDown(e) {
-      if (e.button) return
+      if (!isPrimary(e)) return
 
       const i = this.hit(e)
 
@@ -400,11 +399,12 @@ export default {
     // Res, on the band under the pointer.  Multiplicative, because res is a log
     // port -- a notch is the same fraction of the travel wherever it is taken.
     //
-    // Ctrl and Shift are the grid's zoom and pan, so those go through untouched;
-    // a plain wheel over open graph does too, since there is no band it could
-    // mean.
+    // ALT-wheel, which is what adjusts the value under the pointer everywhere
+    // (see docs/Mouse_Input.md).  It was a bare wheel, so rolling over the
+    // graph on the way past changed the EQ; the bare wheel is the surface's
+    // now and scrolls the graph like any other.
     onWheel(e) {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (wheelAct(e) != 'value') return
 
       const i = this.hit(e)
       if (i < 0) return
@@ -415,7 +415,7 @@ export default {
       const port = `res${i}`
       this.hold(port)
       this.send(port, this.leaf.inputs[port].value *
-        Math.pow(2, -wheelPx(e) / NOTCH / 2))
+        Math.pow(2, -wheelPx(e) / NOTCH / (fine(e) ? 8 : 2)))
       this.draw()
 
       clearTimeout(this.settleT)

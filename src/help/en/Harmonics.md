@@ -50,8 +50,8 @@ rather than adding to it.  All-zero bins give silence.
 ## state.harm
 
 The bins in three panes: the wave, then amplitude, then phase, the two bin rows
-**32** across.  Small, it is the cycle with the amplitude row beneath and a
-click opens the panel; past **560** by **150** pixels it is the editor.
+**32** across.  On the grid it is the cycle with the amplitude row beneath and a
+click opens the panel; in a panel it is the editor.
 
 - **Drag** along a row to draw a run of bins; **right-drag** clears them.
 - **Phase** runs **+/-180 degrees** from a centre line; an untouched bin is a tick on it.
