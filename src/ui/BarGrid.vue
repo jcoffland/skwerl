@@ -301,13 +301,18 @@ export default {
   //- Only where there is something in it: a host that puts the transforms on
   //- its own toolbar leaves both slots empty, and an empty 18px strip inside the
   //- grid is 18px of the editor gone (see panels/Distortion.vue)
-  .bg-toolbar(v-if="roomy", @pointerdown.stop="noop", @wheel.stop="noop")
+  .bg-toolbar.panel-bar(v-if="roomy", @pointerdown.stop="noop",
+    @wheel.stop="noop")
+    //- The host's file pair leads, as it leads every panel toolbar (see
+    //- ui/PanelFile.vue).  It used to sit at the far end as two bare icons.
+    slot(name="tools")
+    //- Only where there is a pair to fence off: three of the four hosts put
+    //- nothing in that slot (see ui/ChordBars.vue, HarmBars, ChordGrid)
+    span.pb-rule(v-if="$slots.tools")
     button.bg-sweep(:class="{on: sweep}", @click="sweep = !sweep",
       title="Draw across the columns a drag crosses, ramping any it skips")
       | sweep
     slot(name="toolbar")
-    .bg-tools
-      slot(name="tools")
   canvas(ref="canvas")
 </template>
 
@@ -350,9 +355,10 @@ export default {
       background #3a5a8a
       border-color #5a7aaa
 
+  // The bar's look, at this bar's size: a grid's strip is 18px because that
+  // height comes out of the editor under it, so the type and the padding stay
+  // its own and only the colours are shared (see `.panel-bar`).
   .bg-toolbar
-    display flex
-    align-items center
     gap 2px
     height 18px
     padding 0 4px
@@ -365,17 +371,18 @@ export default {
     > *
       flex-shrink 0
 
-    button, select, input
+    select, input
       font-size 10px
       line-height 1
       color #ccc
-      background #333
-      border 1px solid #555
+      background #2e2e2e
+      border 1px solid #444
       border-radius 3px
 
     button
+      font-size 10px
       padding 1px 5px
-      cursor pointer
+      min-width 0
 
       &:hover
         background #444
@@ -396,20 +403,6 @@ export default {
       height 12px
       margin 0 3px
       background #444
-
-    // The library pair, pushed to the far end (see the tools slot)
-    .bg-tools
-      display flex
-      gap 8px
-      margin-left auto
-      padding-left 8px
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
 
   canvas
     flex 1

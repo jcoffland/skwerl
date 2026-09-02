@@ -1,11 +1,10 @@
 Cutoff, resonance and slope, low-pass through bell: a state-variable filter
 that stays out of the way.
 
-The transparent one of the pair; Filter is the colored sibling.  Nothing here
-saturates at all -- this filter is linear throughout, and Filter's `drive` is a
-pre-gain into its cascade, which is why that one is never transparent.  Put a
-Shaper after this for saturation.  The cutoff is smoothed rather than slew
-limited, so a fast envelope arrives with its shape.
+Nothing here saturates at all -- this filter is linear throughout, so what
+comes out is what the settings asked for and nothing else.  Put a Shaper after
+it for saturation.  The cutoff is smoothed rather than slew limited, so a fast
+envelope arrives with its shape.
 
 Set `type` first: it fixes how many sections run, and whether `res` and `gain`
 do anything.
@@ -67,8 +66,7 @@ Which response, and how many poles -- one per **6dB** an octave:
 - `bell` -- a peak or dip at `freq`; `gain` sets its height
 
 The low- and high-passes are a Butterworth cascade: each 2-pole section takes
-its OWN Q, so the corner stays at **-3dB** whichever slope is picked.  Filter
-puts the same Q on every section instead, so its corner moves with the slope.
+its OWN Q, so the corner stays at **-3dB** whichever slope is picked.
 
 ## output.audio
 

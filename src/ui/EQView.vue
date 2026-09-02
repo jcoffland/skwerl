@@ -5,6 +5,7 @@ import {bandParams, bandDb, FMIN, FMAX} from '../algo/svfMag.js'
 import {BANDS, bandColor}   from '../algo/eqBands.js'
 import eqApply     from './eqApply.js'
 import voiceDraw   from './voiceDraw.js'
+import stateSub    from './stateSub.js'
 import {voiceColor} from './voiceColor.js'
 import {wheelAct, wheelPx, fine, isPrimary} from './pointer.js'
 
@@ -59,7 +60,7 @@ export default {
   name:      'EQView',
   panel:     true,
   panelIcon: 'fa-sliders',
-  mixins:     [voiceDraw, eqApply],
+  mixins:     [voiceDraw, eqApply, stateSub],
 
 
   props: {
@@ -153,21 +154,13 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-  },
-
-
   // Whatever gesture is still settling owes an edit, and this is the last
   // moment it can be made: the value has already reached the worker, so
   // dropping it here would be a change with nothing to undo it by
   beforeUnmount() {this.commit()},
 
 
-  unmounted() {
-    clearTimeout(this.settleT)
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  unmounted() {clearTimeout(this.settleT)},
 
 
   methods: {

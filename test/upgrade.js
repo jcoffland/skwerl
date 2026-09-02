@@ -210,7 +210,8 @@ console.log('\nthe four shifters that became one')
     disabled: false,
     inputs: {
       audio: {type: 'audio', bypass: 'audio'},
-      pitch: {type: 'signal', min: -60, max: 60, default: 0, value: -12},
+      pitch: {type: 'signal', min: -60, max: 60, default: 0, value: -12,
+        mod: 0.4, modMode: 'add'},
     },
     outputs: {audio: {type: 'audio'}},
   })
@@ -222,6 +223,9 @@ console.log('\nthe four shifters that became one')
     check(`${was} becomes a Pitch Shift`, got.type == 'PitchShift')
     check(`...set to ${mode}`, got.inputs.mode.value == mode)
     check('...keeping the shift it was set to', got.inputs.pitch.value == -12)
+    // Same ports and same ranges on all four, so a depth means what it meant
+    check('...and what was modulating it, at the depth it had',
+      got.inputs.pitch.mod == 0.4 && got.inputs.pitch.modMode == 'add')
     same('...and where it sat and what it was called',
       [got.name, got.x, got.y], ['Shift', 7, 3])
   }
@@ -311,6 +315,68 @@ console.log('\nthe drive knobs that became a trim')
     `${eq.trim?.value}`)
 
   // Twice over the same file changes nothing, and a current file is untouched
+  const once = JSON.stringify(project)
+  upgradeProject(project, 4)
+  check('idempotent', JSON.stringify(project) == once)
+}
+
+
+console.log('\nthe biquad filter that became the SVF')
+{
+  // Same ports, same ranges, so everything but two carries over by name.  The
+  // SVF has ONE band-pass, and `drive` makes the same move to `trim` the SVF's
+  // own did -- which is a RENAMED on a class RETIRED in the same pass, so this
+  // is also the test that the two compose.
+  const project = {
+    version: '1.0',
+    components: {
+      flt: {type: 'Filter', x: 3, y: 5, name: 'lp', disabled: true, inputs: {
+        freq:  {value: 800, mod: 0.7, modMode: 'add'},
+        res:   {value: 2.5},
+        gain:  {value: -6},
+        type:  {value: 'bp24'},
+        drive: {value: 20, mod: 0.5, midi: {cc: 7}},
+      }},
+      lfo: {type: 'Noise', x: 8, y: 0},
+    },
+    connections: [
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'flt', dstPort: 'drive'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'flt', dstPort: 'freq'},
+    ],
+  }
+
+  upgradeProject(project, 4)
+  const flt = project.components.flt
+  const ins = flt.inputs
+
+  check('the class is the SVF', flt.type == 'FilterSVF', flt.type)
+  check('...and what the instance owned rides along',
+    flt.name == 'lp' && flt.disabled === true && flt.x == 3 && flt.y == 5)
+
+  check('the ports that did not move keep their values',
+    ins.freq?.value == 800 && ins.res?.value == 2.5 && ins.gain?.value == -6)
+
+  // The biquad's two band-pass orders are one filter on the SVF: its pole pair
+  // is what makes both skirts, so there is no 6dB-per-side version to keep
+  check('both band-pass orders land on the one the SVF has',
+    ins.type?.value == 'bp', `${ins.type?.value}`)
+
+  check('`drive` is gone', ins.drive === undefined)
+  check('...and its gain is `trim`, in dB', ins.trim?.value == 26.02,
+    `${ins.trim?.value}`)
+  check('...the MIDI mapping rides along', ins.trim?.midi?.cc == 7)
+
+  same('the wire follows the rename',
+    project.connections.map(c => c.dstPort), ['trim', 'freq'])
+
+  // A depth is the port's own, so a retirement keeps it wherever it kept the
+  // units -- and where the units moved, the rename that moved them scales it
+  check('a modulation depth survives the retirement', ins.freq?.mod == 0.7,
+    `${ins.freq?.mod}`)
+  check('...with the mode it was in', ins.freq?.modMode == 'add')
+  check('...and the depth on the renamed port is scaled to its new travel',
+    Math.abs(ins.trim?.mod - 0.5 * 54 / 58) < 1e-9, `${ins.trim?.mod}`)
+
   const once = JSON.stringify(project)
   upgradeProject(project, 4)
   check('idempotent', JSON.stringify(project) == once)

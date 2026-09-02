@@ -43,9 +43,10 @@ out-of-range input carries its own excess through.
 The shape, and where the signal is sitting on it; both axes **0..1**.
 
 - **Drag** a point to move it, a handle to bend a segment.
-- **Alt-drag** a point for Bezier handles; alt-click one to cycle its mode.
+- **Double-click** a point for Bezier handles, and again to cycle its mode.
+- **Alt** while dragging ignores the snap.
 - **Click** empty space to add one, right-click or Del removes one.
-- **Shift-click** or **shift-drag** selects several; dragging one moves the group, Delete removes it.
+- **Shift-click** or **shift-drag** selects several and **Ctrl-click** takes one out; dragging one moves the group, Delete removes it.
 - **Wheel** scrolls, with Shift across the input; **Ctrl-wheel** zooms round the pointer.
 - Drag the scrollbars or **middle-drag** to pan.
 

@@ -20,7 +20,6 @@ export default {
     faceEdit:  {default: true},   // ...and that face is editable right now
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
-    setHelp:    {default: null},  // fn({label, help}): what to explain
     faceDrag:   {default: null},  // {el}: what's being dragged onto the face
   },
   props: {
@@ -75,20 +74,23 @@ export default {
     title()  {return this.ui.title ?? this.port},
 
 
-    // What the help box says this is, when there is one asking (see Inspector).
-    // The label the element already shows, so the box names what the pointer is
-    // over rather than the port behind it.
+    // Where this element's help lives, for `v-help` -- as candidates rather
+    // than a ref, because what a face element inherits is worked out by the
+    // compound hoist and the nearest of them may be text (see elHelp).  Titled
+    // with the label the element already shows, so the panel names what the
+    // pointer is over rather than the port behind it.
     //
     // Null where the element has NOTHING to look up -- a decoration binds
     // nothing, so an icon, a panel or a label has no question to answer.  Those
-    // stay out of the box entirely rather than claiming it to say "nothing
-    // written": one lies across a face between the controls, and passing over it
-    // wiped out what the reader was in the middle of reading.
+    // declare nothing at all rather than claiming the panel to say "nothing
+    // written", which is also what lets the COMPONENT answer for them: one lies
+    // across a face between the controls, and passing over it wiped out what
+    // the reader was in the middle of reading (see help/panel.js).
     helpOf() {
-      const help = elHelp(this.comp, this.ui)
-      if (!help.length) return null
+      const chain = elHelp(this.comp, this.ui)
+      if (!chain.length) return null
 
-      return {label: this.ui.label ?? this.title ?? this.ui.ui, help}
+      return {chain, label: this.ui.label ?? this.title ?? this.ui.ui}
     },
 
 
@@ -240,12 +242,10 @@ export default {
     // no key has nothing to link, so it leaves the shared state alone rather
     // than clearing whatever else was hovered.
     //
-    // The help box is a separate signal, and not the same one narrowed: it is
-    // keyed by the ELEMENT and not by (id, port), so a decoration -- which has
-    // no key on purpose, having nothing to link to -- still explains itself.
+    // Help is not this signal narrowed: it is keyed by the ELEMENT and not by
+    // (id, port), and it is declared on the box rather than set from here (see
+    // helpOf).
     onEnter() {
-      if (this.helpOf) this.setHelp?.(this.helpOf)
-
       if (this.hoverKey && (this.onFace || this.compoundPath))
         this.setHover?.(this.hoverKey)
     },
@@ -295,7 +295,7 @@ export default {
 
 <template lang="pug">
 .ui-view.el-box(:style="style", :class="classes",
-  :data-ui-index="uiIndex",
+  :data-ui-index="uiIndex", v-help="helpOf",
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")

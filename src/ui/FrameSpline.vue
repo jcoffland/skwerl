@@ -35,7 +35,7 @@ export default {
   mediaKind:  'curve',
   mediaType:  'Curve',
   // Where its tools go on the bar above (see ui/panelTools.js)
-  toolKey:    '30:spline-media',
+  toolKey:    '00:spline-media',
   inheritAttrs: false,                     // teleport root; forwarded below
 
 
@@ -57,10 +57,14 @@ export default {
     // there is no toolbar above it (see ui/panelTools.js).
     tools() {
       return [
-        {sep: true},
-        {icon: 'folder-open', title: 'Open a curve from the library',
+        // First on the bar, ahead of Undo and Redo, wherever this view is
+        // drawn -- the leading run is reserved for it (see ui/PanelTools.vue).
+        // No separator: it opens the bar rather than closing it.
+        {key: 'open', icon: 'folder-open',
+          title: 'Open a curve from the library',
           act: () => this.browsing = true},
-        {icon: 'floppy-o', title: 'Save this shape to the library',
+        {key: 'save', icon: 'floppy-o',
+          title: 'Save this shape to the library',
           act: () => this.saveToLibrary()},
       ]
     },

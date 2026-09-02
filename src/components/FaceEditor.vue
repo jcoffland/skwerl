@@ -14,6 +14,7 @@ import {faceElement, faceClassElement, faceTarget, faceTargetSet, faceTargetDel,
 import {autoFace}  from '../engine/autoFace.js'
 import {normalizeConfig}   from '../engine/portConfig.js'
 import UI_KINDS    from '../ui/uiKinds.js'
+import editorKeys  from '../ui/editorKeys.js'
 import {elConfig, elHelp, elPort, specChoices} from './uiElement.js'
 import {helpText}    from '../help/index.js'
 import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
@@ -136,37 +137,43 @@ const EDGE_NAME = {l: 'the left', r: 'the right', t: 'the top', b: 'the bottom'}
 // mode gates.  `sel` a selection, `one` a single element, `dist` enough of them
 // to spread out, `multi` more than one.
 const TOOLS = [
-  {icon: 'RectangleHorizontalIcon', title: 'Add a panel',
+  {key: 'add-panel', icon: 'RectangleHorizontalIcon', title: 'Add a panel',
     fn: 'addDecoration', arg: 'panel'},
-  {icon: 'TypeIcon', title: 'Add a label', fn: 'addDecoration', arg: 'label'},
+  {key: 'add-label', icon: 'TypeIcon', title: 'Add a label',
+    fn: 'addDecoration', arg: 'label'},
   // Beside them because it is the same question -- what goes ON the face.  A
   // compound has no use for it: what an element of one stands for is dragged in
   // from the internals, and there is nothing to pick from a list (see classMenu)
-  {icon: 'PlusIcon', title: 'Add an element for one of this component`s ports',
+  {key: 'add-el', icon: 'PlusIcon',
+    title: 'Add an element for one of this component`s ports',
     fn: 'openClassAdd', classOnly: true},
-  {icon: 'LayoutGridIcon', title: 'Lay the face out from scratch',
+  {key: 'arrange', icon: 'LayoutGridIcon',
+    title: 'Lay the face out from scratch',
     fn: 'autoArrange', classOnly: true},
   {sep: true},
-  {icon: 'AlignFaceIcon', title: 'Align and distribute within the face',
+  {key: 'in-face', icon: 'AlignFaceIcon',
+    title: 'Align and distribute within the face',
     toggle: true, need: 'multi'},
   {sep: true},
-  {icon: 'AlignLeftIcon',   title: 'Align left',   fn: 'align', arg: 'left',   need: 'sel'},
-  {icon: 'AlignCenterIcon', title: 'Align center', fn: 'align', arg: 'center', need: 'sel'},
-  {icon: 'AlignRightIcon',  title: 'Align right',  fn: 'align', arg: 'right',  need: 'sel'},
+  {key: 'align', icon: 'AlignLeftIcon',   title: 'Align left',   fn: 'align', arg: 'left',   need: 'sel'},
+  {key: 'align', icon: 'AlignCenterIcon', title: 'Align center', fn: 'align', arg: 'center', need: 'sel'},
+  {key: 'align', icon: 'AlignRightIcon',  title: 'Align right',  fn: 'align', arg: 'right',  need: 'sel'},
   {sep: true},
-  {icon: 'AlignTopIcon',    title: 'Align top',    fn: 'align', arg: 'top',    need: 'sel'},
-  {icon: 'AlignMiddleIcon', title: 'Align middle', fn: 'align', arg: 'middle', need: 'sel'},
-  {icon: 'AlignBottomIcon', title: 'Align bottom', fn: 'align', arg: 'bottom', need: 'sel'},
+  {key: 'align', icon: 'AlignTopIcon',    title: 'Align top',    fn: 'align', arg: 'top',    need: 'sel'},
+  {key: 'align', icon: 'AlignMiddleIcon', title: 'Align middle', fn: 'align', arg: 'middle', need: 'sel'},
+  {key: 'align', icon: 'AlignBottomIcon', title: 'Align bottom', fn: 'align', arg: 'bottom', need: 'sel'},
   {sep: true},
-  {icon: 'DistributeHIcon', title: 'Distribute horizontally',
+  {key: 'distribute', icon: 'DistributeHIcon',
+    title: 'Distribute horizontally',
     fn: 'distribute', arg: 'h', need: 'dist'},
-  {icon: 'DistributeVIcon', title: 'Distribute vertically',
+  {key: 'distribute', icon: 'DistributeVIcon', title: 'Distribute vertically',
     fn: 'distribute', arg: 'v', need: 'dist'},
   // Beside distribute, which is the same question the other way round: one
   // spreads a selection over the room it has, this takes the room out of it
-  {icon: 'FoldHorizontalIcon', title: 'Push together horizontally',
+  {key: 'pack', icon: 'FoldHorizontalIcon',
+    title: 'Push together horizontally',
     fn: 'pack', arg: 'h', need: 'multi'},
-  {icon: 'FoldVerticalIcon', title: 'Push together vertically',
+  {key: 'pack', icon: 'FoldVerticalIcon', title: 'Push together vertically',
     fn: 'pack', arg: 'v', need: 'multi'},
   {sep: true},
   // Which face edges the selection is ATTACHED to, which is what decides where
@@ -175,24 +182,28 @@ const TOOLS = [
   // state comes from the selection rather than from a mode: an element is
   // attached to one edge of an axis or to two, never to none, so pressing the
   // last one of an axis does nothing and the icon stays on to say why.
-  {icon: 'ArrowLeftToLineIcon', title: 'Attach to the left edge',
+  {key: 'anchor', icon: 'ArrowLeftToLineIcon',
+    title: 'Attach to the left edge',
     fn: 'anchor', arg: 'l', need: 'sel', lit: true},
-  {icon: 'ArrowRightToLineIcon', title: 'Attach to the right edge',
+  {key: 'anchor', icon: 'ArrowRightToLineIcon',
+    title: 'Attach to the right edge',
     fn: 'anchor', arg: 'r', need: 'sel', lit: true},
-  {icon: 'ArrowUpToLineIcon', title: 'Attach to the top edge',
+  {key: 'anchor', icon: 'ArrowUpToLineIcon', title: 'Attach to the top edge',
     fn: 'anchor', arg: 't', need: 'sel', lit: true},
-  {icon: 'ArrowDownToLineIcon', title: 'Attach to the bottom edge',
+  {key: 'anchor', icon: 'ArrowDownToLineIcon',
+    title: 'Attach to the bottom edge',
     fn: 'anchor', arg: 'b', need: 'sel', lit: true},
   {sep: true},
   // A face draws in order, so where an element sits IS whether it is behind its
   // group or over it.  The depth readout is what makes "behind" checkable: a
   // panel at 1/12 is a backdrop, the same panel at 12/12 covers the group.
-  {icon: 'SendToBackIcon', title: 'Send to back (drawn first)',
+  {key: 'order', icon: 'SendToBackIcon', title: 'Send to back (drawn first)',
     fn: 'reorder', arg: 0, need: 'one'},
-  {icon: 'BringToFrontIcon', title: 'Bring to front (drawn last)',
+  {key: 'order', icon: 'BringToFrontIcon',
+    title: 'Bring to front (drawn last)',
     fn: 'reorder', arg: -1, need: 'one'},
   {sep: true},
-  {icon: 'Trash2Icon', title: 'Remove the selected elements',
+  {key: 'remove', icon: 'Trash2Icon', title: 'Remove the selected elements',
     fn: 'removeSelected', need: 'sel', danger: true},
 ]
 
@@ -222,6 +233,7 @@ const TOOLS = [
 // to let it go -- so it would sit in the inspector with nothing able to move it.
 export default {
   name:       'FaceEditor',
+  mixins:     [editorKeys],
   components: {GridComponent, Icon, IconPicker, Input, PopupMenu, Select,
     UIView},
   emits:      ['edit', 'rename-port', 'msg', 'toggle-ui-edit'],
@@ -1508,37 +1520,16 @@ export default {
     },
 
 
-    // A class face has an undo stack of its own, and the graph behind this
-    // panel has the app's -- so which one Ctrl+Z means is decided by where the
-    // keyboard is.  Taken here while the pointer is working in the panel, and
-    // given up the moment anything else is clicked.
+    // A class face has an undo stack of its own, and the graph behind this panel
+    // has the app's -- so which one Ctrl+Z means is decided by where the
+    // keyboard is, which is what `editorKeys` does for every editor here.
     //
-    // Focus follows the pointer into the PANEL rather than onto any one thing:
-    // a face is dragged, and what was last pressed is an element, which is not
-    // something that can hold focus.  A real control keeps its own -- typing
-    // Ctrl+Z in the Label field is the field's undo, not the face's.
-    takeFocus(e) {
-      if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) ||
-          e.target.isContentEditable) return
+    // Only a CLASS face: a compound's edits are commands on its sub-editor's
+    // history, and that is what App's own undo already reaches.
+    keysMine() {return !!this.classFace},
 
-      this.$el.focus({preventScroll: true})
-    },
-
-
-    // Consumed rather than left to bubble: App's own handler is on `document`,
-    // so anything not stopped here reaches the graph as well.  Only a CLASS
-    // face -- a compound's edits are commands on its sub-editor's history,
-    // which is what App's undo already reaches.
-    onKeys(e) {
-      if (!this.classFace || !ctrlKey(e)) return
-      if (e.key != 'z' && e.key != 'y') return
-
-      e.preventDefault()
-      e.stopPropagation()
-
-      if (e.key == 'z') this.$root.undoClassFace()
-      else this.$root.redoClassFace()
-    },
+    hostUndo() {this.$root.undoClassFace()},
+    hostRedo() {this.$root.redoClassFace()},
 
 
     // What this port can be shown as.  A control has to have something to drive:
@@ -1675,18 +1666,20 @@ export default {
 
 <template lang="pug">
 //- Focusable so a class face can take Ctrl+Z for itself: the graph is still
-//- live behind this panel, so undo means the graph everywhere else (see onKeys)
-.face-editor(:class="{editing}", tabindex="-1", @wheel="onWheel",
+//- live behind this panel, so undo means the graph everywhere else (see
+//- ui/editorKeys.js)
+.face-editor(v-help, :class="{editing}", tabindex="-1", @wheel="onWheel",
   @pointerdown="takeFocus", @keydown="onKeys")
   .fe-head
     //- Everything that makes, orders or moves an element, on one bar over the
     //- face it acts on -- rather than in the inspector beside it, where half of
     //- it appeared and disappeared with the selection.  Decorations belong here
     //- too: they are the one kind with no endpoint to drag in from.
-    .fe-tools
+    .fe-tools(v-help)
       template(v-for="(t, i) in tools", :key="i")
         .fe-sep(v-if="t.sep")
-        .fe-tool(v-else, :title="t.title", @click="onTool(t, $event)",
+        .fe-tool(v-else, v-help="`tool.${t.key}`", :title="t.title",
+          @click="onTool(t, $event)",
           :class="{off: !toolOn(t), active: toolActive(t), danger: t.danger}")
           component(:is="t.icon", :size="16")
       PopupMenu(ref="classAdd", label="Add", :menu="classMenu",

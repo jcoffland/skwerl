@@ -9,6 +9,13 @@ answer to.  That list is the assignment, and the names in it are exact.  A
 strip's ports appear once under the name its family shares, so one
 `## input.gain` documents every channel of a Console.
 
+The same tool lists the parts of the UI that are not components -- a toolbar, a
+menu, the status bar -- under `ui/<Area>`.  Those files hold the same three
+sizes as a component's, and one more rule: **write the container, not the
+button**.  The panel walks up from whatever the pointer is over, so one page
+about a toolbar answers for every button on it, and a button earns a section of
+its own only when it has something the page cannot say.
+
 
 ## Length is the hard part
 
@@ -70,7 +77,7 @@ An editor.  A list, because that is what a reader scans:
 ## state.lane
 
 - **Click** a step to place it, drag across to paint.
-- **Shift-drag** sweeps velocity over the steps you cross.
+- **sweep** on the toolbar makes a drag draw across the steps it crosses.
 - **Right-click** clears a step.
 - **Double-click** the label to rename the lane.
 ```
@@ -127,6 +134,6 @@ writes it.  A confident wrong sentence reads exactly like a right one.
     inside one is a blank line's job.
   - **Two trailing spaces do nothing** in a paragraph -- the line is trimmed
     first.  In a list item they emit a stray `<br>`.
-  - **`##` starts a section only when the rest of the line is an element name**
-    (`## input.audio`).  Anything else is a heading in the prose, which a help
-    text has no use for -- bold instead.
+  - **`##` starts a section only when the rest of the line is a `kind.name`**
+    (`## input.audio`, `## tool.undo`).  Anything else is a heading in the
+    prose, which a help text has no use for -- bold instead.

@@ -3,6 +3,8 @@ import {markRaw}     from 'vue'
 import WaveView      from './WaveView.vue'
 import WaveEditor    from '../components/WaveEditor.vue'
 import liveInputs   from './liveInputs.js'
+import stateSub     from './stateSub.js'
+import editHost     from './editHost.js'
 import MediaGallery from '../components/MediaGallery.vue'
 import elBox        from './elBox.js'
 import MsgType      from '../engine/MsgType.js'
@@ -61,7 +63,7 @@ export default {
   // Its own panel, asked for rather than opened: a region to drag makes this
   // take the press, so the grid never sees the click (see UIView.onOpenPanel)
   emits:      ['open'],
-  mixins:     [liveInputs, elBox],
+  mixins:     [liveInputs, elBox, stateSub, editHost],
   components: {WaveView, WaveEditor, MediaGallery},
 
   props: {
@@ -213,6 +215,14 @@ export default {
     },
 
 
+    // Its own samples, plus every marker that is a live push rather than a port
+    // value -- a play position, a record head (see ui/stateSub.js)
+    subIndexes() {
+      return [this.config?._index,
+        ...this.markers.filter(m => m.state).map(m => m.port._index)]
+    },
+
+
     // A plot with nothing to grab stays a display, and the pointer goes on
     // through to the grid -- so the component still drags by it, and a click on
     // it opens the panel (see Grid.openPanel)
@@ -250,23 +260,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-
-    for (let marker of this.markers)
-      if (marker.state)
-        this.$root.engine.addMsgListener(marker.port._index, this.onMessage)
-  },
-
-
-  unmounted() {
-    this.revert()
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-
-    for (let marker of this.markers)
-      if (marker.state)
-        this.$root.engine.removeMsgListener(marker.port._index, this.onMessage)
-  },
+  unmounted() {this.revert()},
 
 
   methods: {
@@ -311,8 +305,7 @@ export default {
         inverse.push(['set', [...at, key], d[key] ?? null])
       }
 
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc})
+      this.hostEdit(patch, inverse, desc)
     },
 
 

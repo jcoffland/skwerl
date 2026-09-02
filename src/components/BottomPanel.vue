@@ -142,7 +142,10 @@ export default {
 <template lang="pug">
 .bottom-panel(:style="style")
   .bp-tabs
+    //- A tab's key is what its help is written under.  Not the claimed view's:
+    //- that one is a component's own panel, and the component explains it.
     .bp-tab(v-for="t in tabs", :key="t.key", :class="{active: tab == t.key}",
+      v-help="t.key == 'view' ? null : `tab.${t.key}`",
       @click="onTab(t.key)")
       .fa(:class="t.icon")
       span {{t.label}}

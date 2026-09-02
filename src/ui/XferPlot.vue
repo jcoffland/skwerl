@@ -2,6 +2,7 @@
 import Canvas      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
 import liveInputs  from './liveInputs.js'
+import stateSub    from './stateSub.js'
 import MsgType     from '../engine/MsgType.js'
 import {elValue}   from '../components/uiElement.js'
 import {docOf, renderFrame, posOf, docKey} from '../engine/frameDoc.js'
@@ -42,7 +43,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // halves of the trace separate exactly when there is memory to show.
 export default {
   name:       'XferPlot',
-  mixins:     [curveAxes, liveInputs],
+  mixins:     [curveAxes, liveInputs, stateSub],
   liveInputs: ['bias'],
 
 
@@ -64,18 +65,7 @@ export default {
   },
 
 
-  mounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-
-    this.draw()
-  },
-
-
-  unmounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   computed: {

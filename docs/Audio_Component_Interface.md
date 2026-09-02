@@ -420,9 +420,9 @@ because they are what the port IS; the prose about it is documentation, and it
 lives with the rest of the documentation -- which is also what makes another
 language a directory rather than a rewrite.
 
-The inspector shows it: hovering any element of a face puts its text in the help
-box (`UIView.helpOf` -> `Inspector`), and with nothing hovered the box explains
-the component.
+The help panel down the right of the window shows it: every element declares
+where its help lives and the panel reads whatever the pointer finds (see
+**The help panel** below).
 
 **Where a text lives** is said as a ref, `<who>:<section>.<name>` --
 `AutoTune:input.audio`, or `AutoTune:` for the component itself
@@ -468,6 +468,67 @@ renamed cannot leave its documentation pointing at nothing.
 Only the UI ever loads any of this, and only what is asked for: a file is
 fetched the first time something wants it.  The worker knows where a help text
 lives and never what it says.
+
+
+### The help panel
+
+The panel is fed from the DOM, because what the pointer is over is a question
+only the DOM can answer.  An element declares where its help lives and the
+nearest ANCESTOR that declares one answers for everything inside it -- so a
+toolbar explains its own buttons, a component explains the gaps between its
+knobs, and neither needs a word said per item.  One `mouseover` listener and a
+`closest()` are the whole lookup (`src/help/panel.js`).
+
+It collapses rather than closing: the divider beside it is the same widget as
+the one over the bottom panel, with the same arrows and the same three stops --
+collapsed, wherever the grip was last left, the whole pane -- driving the help
+panel's store instead (`PanelDivider`'s `store` prop).  **F1** puts it away and
+brings it back at the width it was left.  There is no close button in it, since
+a panel that can only be shut from inside itself is one you cannot get back to.
+
+The `?` in it turns the pointer OFF, and then the box beside it searches: every
+section of every file, by name and by content, ranked so a name matches first
+(`loadAll`, `searchHelp`).  A result IS a ref, so picking one is the same thing
+as hovering whatever answers to it -- which is how to read about a control on a
+component that is not in the patch, or one the pointer would have to travel
+through half the UI to reach.  Searching is the one thing that reads every file,
+so it is the one thing that asks for them all.
+
+A declaration is `v-help`, and the ref is DERIVED rather than typed out: the
+file is the declaring component's own name (`helpArea` where one area spans
+several of them) and the section is the name the thing already has.
+
+```pug
+.menu-bar(v-help)                            ui/MenuBar.md, its opening text
+  button(v-help="'tool.undo'")               ...its `## tool.undo`
+  .thing(v-help="null")                      nothing here; the bar answers
+  .el(v-help="chain")                        candidates worked out elsewhere
+```
+
+So a UI ref is `ui/<area>:<kind>.<name>`, and a section name is any
+`<kind>.<name>` -- `tool.` for a button on a bar, `item.` for a menu entry,
+`tab.` for a tab, `part.` for a region that is not a control.  Nothing checks
+the kinds against a list: what kinds exist is decided by whoever writes the
+refs.
+
+Three things fall out of deriving them:
+
+ - **A name is written once.**  A menu entry sends `save-project`, App switches
+   on it, and `## tool.save-project` documents it.  Render on the menu and
+   Render on the bar are one section, because they are one action.
+ - **A tool descriptor carries a `key`, not a ref** (`ui/panelTools.js`).  The
+   file half is the publishing VIEW's, so a curve editor's tool is documented
+   with the curve editor wherever the bar it lands on happens to be.
+ - **Drift is checked.**  `test/uiRefs.js` reads the refs back out of the
+   source; `test/help.js` fails on a UI section nothing declares, and
+   `tools/HelpCheck.js` lists the refs with nothing written.  A ref built from
+   a variable is known by its kind alone, which is what the check allows for.
+
+An element whose candidates are COMPUTED -- a face element, whose chain the
+compound hoist worked out and whose nearest candidate may be text rather than a
+ref -- hands them over by node instead of by attribute.  `v-help` takes the
+chain, writes `data-help` for the walk to find, and keeps the chain in a
+WeakMap, so nothing has to be taken back out of it.
 
 ## Strips Created On Demand
 

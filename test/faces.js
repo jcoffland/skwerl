@@ -22,7 +22,7 @@ const DESIGNED = {
   ui: [{input: 'freq', ui: 'fader', l: 1, t: 1, w: 2, h: 2}],
 }
 
-FILES['../faces/Filter.json'] = DESIGNED
+FILES['../faces/FilterSVF.json'] = DESIGNED
 
 const {applyFace, faceFile, designed} = await import(w('engine/faces.js'))
 const {autoFace}        = await import(w('engine/autoFace.js'))
@@ -43,11 +43,11 @@ const eq = (name, got, want) =>
 
 // ---- a file wins over what the class declares ----------------------------
 {
-  eq('the file is found by class name', faceFile('Filter'), DESIGNED)
-  check('and it is listed as designed', designed().includes('Filter'))
+  eq('the file is found by class name', faceFile('FilterSVF'), DESIGNED)
+  check('and it is listed as designed', designed().includes('FilterSVF'))
 
-  const cfg = AudioComponent.getConfig('Filter')
-  const own = ComponentRegistry.Filter.config.ui
+  const cfg = AudioComponent.getConfig('FilterSVF')
+  const own = ComponentRegistry.FilterSVF.config.ui
 
   check('the class still declares a face of its own', 1 < own.length)
   eq('the file replaces it', cfg.ui.filter(u => u.ui != 'port').length, 1)
@@ -67,7 +67,7 @@ const eq = (name, got, want) =>
   cfg.ui[0].l = 99
   eq('a component gets a copy of it, not the file itself', DESIGNED.ui[0].l, 1)
   eq('  so the next one is laid out the same',
-    AudioComponent.getConfig('Filter').ui[0].l, 1)
+    AudioComponent.getConfig('FilterSVF').ui[0].l, 1)
 }
 
 

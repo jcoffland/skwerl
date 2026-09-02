@@ -12,6 +12,7 @@ import {startMediaDrag} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {ACCEPT, importFiles} from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
+import {compHelp}            from './uiElement.js'
 
 
 // Browse everything Skwerl holds: source over kind over folders over items.
@@ -331,6 +332,16 @@ export default {
     rowClass(row) {
       return [row.type, {selected: this.isPicked(row),
         'drop-into': this.overKey == row.key && !!this.dropTarget(row.key).kind}]
+    },
+
+
+    // A component the library holds explains ITSELF, out of the entry's own
+    // file -- the same text it has on the grid and in the palette.  Every other
+    // row is a library, a folder or a media item, and what those are is one
+    // thing said about the tree.
+    rowHelp(row) {
+      if (row.type != 'comp') return null
+      return {chain: compHelp(row.comp), label: row.label}
     },
 
 
@@ -687,19 +698,22 @@ export default {
 
 
 <template lang="pug">
-.library-tree
+.library-tree(v-help)
   .lt-header
     span.lt-title Library
     .lt-actions
-      .fa.fa-upload(title="Import files…", @click="pickFiles")
-      .fa.fa-plus(title="New library", @click="newLib")
-      .fa.fa-folder-open(title="Open library", @click="openLib")
-      .fa.fa-refresh(title="Rescan media", @click="reload")
+      .fa.fa-upload(v-help="'tool.import'", title="Import files…",
+        @click="pickFiles")
+      .fa.fa-plus(v-help="'tool.new-lib'", title="New library", @click="newLib")
+      .fa.fa-folder-open(v-help="'tool.open-lib'", title="Open library",
+        @click="openLib")
+      .fa.fa-refresh(v-help="'tool.reload'", title="Rescan media",
+        @click="reload")
 
-  input.lt-search(v-model="query", spellcheck="false",
+  input.lt-search(v-help="'part.search'", v-model="query", spellcheck="false",
     placeholder="search — name, or kind:curve")
 
-  .lt-kinds
+  .lt-kinds(v-help="'part.kinds'")
     .lt-kind(v-for="k in kinds", :key="k.kind", :title="k.label",
       :class="{on: kindOnly == k.kind}", @click="toggleKind(k.kind)")
       .fa(:class="k.icon")
@@ -710,7 +724,7 @@ export default {
     .lt-empty(v-else-if="!rows.length") Nothing here
 
     .lt-row(v-for="row in rows", :key="row.key", :data-key="row.key",
-      :class="rowClass(row)",
+      :class="rowClass(row)", v-help="rowHelp(row)",
       :style="{paddingLeft: `${6 + row.depth * 12}px`}",
       :draggable="canDrag(row)",
       @click="onRow(row, $event)", @dblclick="onDblClick(row)",

@@ -2,6 +2,7 @@
 import panelHost  from '../panelHost.js'
 import PanelView  from '../PanelView.vue'
 import PanelCtrls from '../PanelCtrls.vue'
+import PanelFile  from '../PanelFile.vue'
 
 
 // A Convolution Reverb at panel size: the impulse across the whole panel with
@@ -16,7 +17,7 @@ import PanelCtrls from '../PanelCtrls.vue'
 // audio/ConvolutionReverb.js).
 export default {
   name:       'ConvolutionReverbPanel',
-  components: {PanelView, PanelCtrls},
+  components: {PanelView, PanelCtrls, PanelFile},
   mixins:     [panelHost],
   panelIcon:  'fa-file-audio-o',
 
@@ -43,9 +44,11 @@ export default {
 
 <template lang="pug">
 .cr-panel
-  .cr-tools
-    button.cr-open(title="Load an impulse response", @click="browse")
-      i.fa.fa-folder-open
+  //- Open first, as on every panel toolbar (see ui/PanelFile.vue).  Open ALONE:
+  //- an impulse response is loaded into this component, never written out of it.
+  .cr-tools.panel-bar
+    PanelFile(:save="false", openTitle="Load an impulse response",
+      @open="browse")
 
     .cr-name(:title="loaded") {{loaded}}
 
@@ -70,28 +73,12 @@ export default {
     flex 1 0 160px
     min-height 160px
 
-  // What loading is reached from, above the wave it loads into
+  // What loading is reached from, above the wave it loads into.  Its own layout;
+  // the button on it is the bar's (see `.panel-bar`).
   .cr-tools
-    flex none
-    display flex
-    align-items center
     gap 10px
     padding 6px 10px
-    background #111
     border-bottom 1px solid #333
-
-  .cr-open
-    flex none
-    background #2e2e2e
-    color #ccc
-    border 1px solid #444
-    border-radius 3px
-    padding 3px 10px
-    font-size 13px
-    cursor pointer
-
-    &:hover
-      background #3a3a3a
 
   // Off to the right, and the first thing to give way: it takes the slack the
   // button does not want, so a long name ellipsizes instead of pushing anything

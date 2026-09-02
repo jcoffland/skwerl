@@ -1,6 +1,7 @@
 import {NOTE_NAMES, SCALES} from '../engine/note.js'
 import {elData}   from '../components/uiElement.js'
 import {barBeats} from '../engine/transport.js'
+import stateSub   from './stateSub.js'
 
 // What the thumbnail and the editor share: the pattern, the scale, the view
 // mapping and the whole rendering of a piano roll onto a canvas.  The face
@@ -33,6 +34,7 @@ export const pc      = n => ((n % 12) + 12) % 12   // pitch class
 
 
 export default {
+  mixins: [stateSub],                        // the playhead push (see onMessage)
   data() {return {playhead: 0}},             // 0-1 within pattern
 
 
@@ -97,22 +99,11 @@ export default {
   },
 
 
-  mounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
-
-    this.draw()
-  },
-
-
-  unmounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
-  },
+  mounted() {this.draw()},
 
 
   methods: {
-    onPlayhead(msg) {this.playhead = msg.data},
+    onMessage(msg) {this.playhead = msg.data},
 
 
     // The view the canvas is drawn against.  A thumbnail is fitted to its own

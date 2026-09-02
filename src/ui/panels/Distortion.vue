@@ -101,7 +101,7 @@ export default {
     //- block comment, and these buttons once vanished into one -- silently,
     //- with the mode and os selects after them.
     template(#tools)
-      button.fe-step(title="Export the frames as a .wav table", @click="onExport")
+      button(title="Export the frames as a .wav table", @click="onExport")
         i.fa.fa-download
 
     //- ...and the document as the SIGNAL reads it, in place of the plain

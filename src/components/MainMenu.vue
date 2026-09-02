@@ -1,12 +1,48 @@
 <script>
 import {dismissOn} from '../ui/dismiss.js'
+
+// The menu, as a list rather than as markup repeated once an entry.  The action
+// is the entry's identity: it is what the press sends, what App switches on,
+// and -- being the one name the entry already has -- the section its help is
+// written under (see help/vHelp.js).  So Render on this menu and Render on the
+// bar answer with one text, because they do one thing.
+//
+// `dead` is read live, so an entry that cannot be used right now is dimmed and
+// inert.
+const ITEMS = [
+  {action: 'new-project',      icon: 'file',        label: 'New',
+    hotkey: 'Ctrl-N'},
+  {action: 'open-project',     icon: 'folder-open', label: 'Open',
+    hotkey: 'Ctrl-O'},
+  {action: 'save-project',     icon: 'save',        label: 'Save',
+    hotkey: 'Ctrl-S'},
+  {action: 'save-project-lib', icon: 'book',        label: 'Save to Library…'},
+  {sep: true},
+  {action: 'export-space',     icon: 'download',    label: 'Export Workspace…'},
+  {action: 'import-space',     icon: 'upload',      label: 'Import Workspace…'},
+  {sep: true},
+  {action: 'render-song',      icon: 'forward',     label: 'Render Song…',
+    dead: root => root.render.on},
+  {action: 'open-settings',    icon: 'cog',         label: 'Settings'},
+  {action: 'open-about',       icon: 'question-circle', label: 'About Skwerl'},
+  {sep: true},
+  {action: 'clear-history',    icon: 'eraser',      label: 'Wipe history',
+    dead: root => !root.undoState.canRedo && !root.undoState.canUndo},
+]
+
+
 export default {
   name: 'MainMenu',
+
+  // One area with the bar it drops out of: the menu and the buttons beside it
+  // are one thing to explain (see src/help/en/ui/MenuBar.md)
+  helpArea: 'MenuBar',
 
 
   data() {
     return {
-      show: false
+      items: ITEMS,
+      show:  false,
     }
   },
 
@@ -38,6 +74,9 @@ export default {
     },
 
 
+    dead(item) {return !!item.dead?.(this.$root)},
+
+
   },
 
 
@@ -47,60 +86,20 @@ export default {
 
 
 <template lang="pug">
-.main-menu(@click.stop="this.toggle()")
+.main-menu(v-help="'part.menu'", @click.stop="this.toggle()")
   span #[.fa.fa-bars]
 
   .dropdown-menu(v-if="show")
-    .menu-option(@click="$emit('action', 'new-project')")
-      .fa.fa-file
-      label New
-      .hotkey Ctrl-N
+    template(v-for="(item, i) in items", :key="i")
+      .menu-divider(v-if="item.sep")
 
-    .menu-option(@click="$emit('action', 'open-project')")
-      .fa.fa-folder-open
-      label Open
-      .hotkey Ctrl-O
-
-    .menu-option(@click="$emit('action', 'save-project')")
-      .fa.fa-save
-      label Save
-      .hotkey Ctrl-S
-
-    .menu-option(@click="$emit('action', 'save-project-lib')")
-      .fa.fa-book
-      label Save to Library…
-
-    .menu-divider
-
-    .menu-option(@click="$emit('action', 'export-space')")
-      .fa.fa-download
-      label Export Workspace…
-
-    .menu-option(@click="$emit('action', 'import-space')")
-      .fa.fa-upload
-      label Import Workspace…
-
-    .menu-divider
-
-    .menu-option(@click="$emit('action', 'render-song')",
-      :inert="$root.render.on")
-      .fa.fa-forward
-      label Render Song…
-
-    .menu-option(@click="$emit('action', 'open-settings')")
-      .fa.fa-cog
-      label Settings
-
-    .menu-option(@click="$emit('action', 'open-about')")
-      .fa.fa-question-circle
-      label About Skwerl
-
-    .menu-divider
-
-    .menu-option(@click="$emit('action', 'clear-history')",
-      :inert="!$root.undoState.canRedo && !$root.undoState.canUndo")
-      .fa.fa-eraser
-      label Wipe history
+      //- The section is named after the ACTION, so a menu entry and a button
+      //- that send the same one are explained by the same text
+      .menu-option(v-else, v-help="`tool.${item.action}`",
+        :inert="dead(item)", @click="$emit('action', item.action)")
+        .fa(:class="`fa-${item.icon}`")
+        label {{item.label}}
+        .hotkey(v-if="item.hotkey") {{item.hotkey}}
 </template>
 
 

@@ -2,9 +2,13 @@
 import TimeRuler    from './TimeRuler.vue'
 import CurveEditor  from '../ui/CurveEditor.vue'
 import mediaHolder  from '../ui/mediaHolder.js'
+import docEditor, {docKeyOf} from '../ui/docEditor.js'
+import editorKeys   from '../ui/editorKeys.js'
 import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from './uiElement.js'
 import Input        from './Input.vue'
+import PanelFile    from '../ui/PanelFile.vue'
+import PanelSteps   from '../ui/PanelSteps.vue'
 import {wheelAct, wheelPx, isPan} from '../ui/pointer.js'
 import {MAX_BARS}    from '../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
@@ -73,10 +77,17 @@ const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 // `axis` prop of ui/CurveEditor.vue).
 export default {
   name:       'AutomationEditor',
-  components: {TimeRuler, CurveEditor, Input},
-  mixins:     [mediaHolder],
+  components: {TimeRuler, CurveEditor, Input, PanelFile, PanelSteps},
+  // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
+  mixins:     [mediaHolder, editorKeys, docEditor],
   mediaKind:  'curve',
   mediaType:  'Curve',
+  // An entry here is one lane's whole bag, so the stack is capped as the frame
+  // editor's is rather than as the roll's
+  histMax:    100,
+
+  // A view inside writes through this rather than around it (see ui/editHost.js)
+  provide() {return {editHost: this}},
 
 
   props: {
@@ -145,6 +156,16 @@ export default {
     // exactly as its face element addresses it (see uiElement.elPath)
     ui()   {return {data: 'curves', index: this.sel}},
     port() {return undefined},         // a class component ignores it
+
+
+    // --- the stack's own session (see ui/docEditor.js) ------------------------
+    // Every curve in the stack, and the names beside them: a lane is named for
+    // what it holds, so renaming it is part of the same session's work.
+    docBag()   {return this.comp.data},
+    docStamp() {return docKeyOf(this.comp.data?.curves)},
+    docDesc()  {return 'edit lanes'},
+
+
     name() {return this.comp.name || 'Automation'},
     lanes() {return this.comp.data?.lanes ?? 1},
 
@@ -349,6 +370,27 @@ export default {
     lanePath(i) {return elDataPath(this.comp, {...this.ui, index: i})},
 
 
+    // What one session undoes back TO, and what leaving lays down to say so
+    docOpen() {
+      const d = this.comp.data
+      return JSON.parse(JSON.stringify(
+        {curves: d?.curves ?? null, labels: d?.labels ?? null}))
+    },
+
+
+    docExit(was) {
+      const d = this.comp.data
+      return {
+        patch: [['set', ['data', 'curves'],
+          JSON.parse(JSON.stringify(d?.curves ?? null))],
+        ['set', ['data', 'labels'],
+          JSON.parse(JSON.stringify(d?.labels ?? null))]],
+        inverse: [['set', ['data', 'curves'], was.curves],
+          ['set', ['data', 'labels'], was.labels]],
+      }
+    },
+
+
     // A lane's bag, detached from Vue's proxies so it can go to the worker.
     // Undefined for a lane that has never been drawn on -- which is why edits
     // replace the whole bag: a patch op cannot create one on the way past (see
@@ -356,12 +398,6 @@ export default {
     bag(i) {
       const at = elValue(this.comp, {...this.ui, index: i})
       return at == undefined ? undefined : JSON.parse(JSON.stringify(at))
-    },
-
-
-    edit(patch, inverse, desc) {
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc})
     },
 
 
@@ -391,15 +427,14 @@ export default {
     setLabel(i, text) {
       const prev = this.label(i)
       if (prev === (text ?? '')) return
-      this.edit([['set', ['data', 'labels', i], text]],
-        [['set', ['data', 'labels', i], prev]], 'name lane')
+      this.hostEditAt(['data', 'labels', i], text, prev, 'name lane')
     },
 
 
     // Committed edit: the lane's whole bag (see bag)
     laneSet(i, next, prev, desc) {
       const at = this.lanePath(i)
-      this.edit([['set', at, next]], [['set', at, prev]], desc)
+      this.hostEdit([['set', at, next]], [['set', at, prev]], desc)
     },
 
 
@@ -436,7 +471,8 @@ export default {
 
       // One undo step for the lot, and none at all when nothing was short
       if (patch.length)
-        this.edit(patch, inverse, `extend lane${patch.length > 1 ? 's' : ''}`)
+        this.hostEdit(patch, inverse,
+          `extend lane${patch.length > 1 ? 's' : ''}`)
     },
 
 
@@ -453,9 +489,8 @@ export default {
 
     // Live worker-only shape while dragging (no undo entry)
     onPreview(i, pts) {
-      this.$root.engine?.previewEdit(this.compID,
-        [['set', this.lanePath(i), {...this.bag(i), points: pts}]],
-        this.port)
+      this.hostPreview(
+        [['set', this.lanePath(i), {...this.bag(i), points: pts}]])
     },
 
 
@@ -465,16 +500,15 @@ export default {
     onCommit() {this.$root.setLoop(this.$root.loopStart, this.$root.loopEnd)},
 
 
-    // An editor pref on the component (undoable, survives reload)
-    setData(key, value, desc = key) {
-      const prev = this.comp.data?.[key]
-      if (prev === value) return
-      this.edit([['set', ['data', key], value]],
-        [['set', ['data', key], prev]], desc)
+    // An editor pref on the component: how tall the lanes are and whether the
+    // grid snaps say how the stack is WORKED ON and nothing about the curves in
+    // it, so they persist without an undo entry (see ui/editHost.js)
+    setPref(key, value, desc = key) {
+      this.hostSetAt(['data', key], value, this.comp.data?.[key], desc)
     },
 
 
-    setSnap(on) {this.setData('snap', on)},
+    setSnap(on) {this.setPref('snap', on)},
 
 
     // Vertical zoom, `dir` notches up or down.  The height moves at once so the
@@ -487,7 +521,7 @@ export default {
 
       this._zoomT = setTimeout(() => {
         this.zoomH = null
-        this.setData('laneH', h, 'lane height')
+        this.setPref('laneH', h, 'lane height')
       }, 350)
     },
 
@@ -650,7 +684,7 @@ export default {
     // Both axes to the viewport: the whole timeline, and every lane at once
     fit() {
       this.win = null
-      this.setData('laneH',
+      this.setPref('laneH',
         clampH((this.$refs.grid.clientHeight - RULER) / this.lanes - GAP),
         'fit lanes')
     },
@@ -665,6 +699,7 @@ export default {
     // only way the count comes down.
     delLane() {
       if (this.lanes < 2) return this.$root.message('The last lane stays')
+      this.docCommit()      // structural: the project's, not this session's
       this.$root.delStrip(this.compID, this.sel)
     },
 
@@ -690,32 +725,43 @@ export default {
 
 
 <template lang="pug">
-.automation-editor
-  .auto-bar
-    button(:class="{on: snap}", @click="setSnap(!snap)",
+//- Focusable, so Ctrl-Z steps the STACK's own session while the editor is being
+//- worked in (see ui/editorKeys.js)
+.automation-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
+  //- Open and Save, then Undo and Redo, then this editor -- the run every panel
+  //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
+  //- lane, which is what its tooltips say.
+  .auto-bar.panel-bar(v-help)
+    PanelFile(:openTitle="`Open a curve into lane ${sel + 1}`",
+      :saveTitle="`Save lane ${sel + 1} to the library`",
+      @open="browsing = true", @save="saveToLibrary")
+    PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
+      :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
+      @undo="hostUndo", @redo="hostRedo")
+    .pb-rule
+    button(v-help="'tool.snap'", :class="{on: snap}", @click="setSnap(!snap)",
       title="Snap to bars") snap
-    button(@click="resetLane", :title="`Clear lane ${sel + 1}`") Reset lane
-    button(@click="delLane",
+    button(v-help="'tool.reset-lane'", @click="resetLane",
+      :title="`Clear lane ${sel + 1}`") Reset lane
+    button(v-help="'tool.del-lane'", @click="delLane",
       :title="`Delete lane ${sel + 1} and its wires`") Delete lane
-    label.auto-bars(:title="`How many bars lane ${sel + 1} is drawn over`")
+    label.auto-bars(v-help="'part.bars'",
+      :title="`How many bars lane ${sel + 1} is drawn over`")
       | bars
       input(type="number", step="any", :min="minBars", :max="maxBars",
         :value="+selBars.toFixed(3)", @change="setBars($event.target.value)")
-    button.zoom(@click="fit", title="Fit every lane to the window")
+    button.zoom(v-help="'tool.fit'", @click="fit",
+      title="Fit every lane to the window")
       .fa.fa-expand
-    button.zoom(@click="zoomOut", :disabled="!canShrink",
+    button.zoom(v-help="'tool.zoom'", @click="zoomOut", :disabled="!canShrink",
       title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus
-    button.zoom(@click="zoomIn", :disabled="!canGrow",
+    button.zoom(v-help="'tool.zoom'", @click="zoomIn", :disabled="!canGrow",
       title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
+    //- Not a rule: it pushes the readout to the far end
     .auto-sep
-    .auto-readout {{readout}}
-    .auto-tools
-      i.fa.fa-folder-open(@click="browsing = true",
-        :title="`Browse the library for lane ${sel + 1}`")
-      i.fa.fa-floppy-o(@click="saveToLibrary",
-        :title="`Save lane ${sel + 1} to the library`")
+    .auto-readout(v-help="'part.readout'") {{readout}}
 
   .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
     @pointermove="onGridMove", @pointerup="onGridUp",
@@ -732,7 +778,8 @@ export default {
       //- state and commits on blur as well as on Enter.  A bare input lost the
       //- entry -- clicking away sets `sel` on the way past, and the re-render
       //- that follows put the old value back before `change` could fire.
-      .auto-label(:class="{on: sel == i - 1}", @pointerdown="sel = i - 1")
+      .auto-label(v-help="'part.label'", :class="{on: sel == i - 1}",
+        @pointerdown="sel = i - 1")
         Input(:modelValue="label(i - 1)", :placeholder="`${i}`",
           @change="setLabel(i - 1, $event)")
       .auto-lane(@pointerdown="sel = i - 1")
@@ -767,31 +814,13 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
+  outline none                    // focused for Ctrl-Z, not to be drawn round
 
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
   .auto-bar
-    display flex
-    align-items center
     gap 6px
     padding 4px 8px
-    background #111
     border-bottom 1px solid #333
-
-    button
-      background #2e2e2e
-      color #ccc
-      border 1px solid #444
-      border-radius 3px
-      padding 2px 8px
-      font-size 12px
-      cursor pointer
-
-      &:hover
-        background #3a3a3a
-
-      &.on
-        background #00ccff
-        color #000
-        border-color #00ccff
 
     // A lane's length, in bars.  Next to Reset lane, since both are the
     // selected lane's rather than the stack's.
@@ -811,6 +840,7 @@ export default {
         padding 2px 4px
         font-size 12px
 
+    // The gap that pushes the readout to the far end, not a rule (see .pb-rule)
     .auto-sep
       flex 1
 
@@ -818,19 +848,6 @@ export default {
       font-family monospace
       font-size 11px
       color #aaa
-
-    // The selected lane's library pair, at the far end
-    .auto-tools
-      display flex
-      gap 12px
-      padding-left 4px
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
 
   // One column of labels and one of lanes, so every lane and the ruler above
   // them land on exactly the same x

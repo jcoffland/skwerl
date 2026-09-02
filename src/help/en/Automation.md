@@ -35,11 +35,12 @@ the panel below; the toolbar acts on the selected lane.
 
 - **Drag** a point to move it, **click** to add one, **right-click** to remove.
 - **Drag** a segment's midpoint dot to bend it, double-click to straighten.
-- **Alt-drag** a point for Bezier handles; alt-click one to cycle its mode.
-- **Shift-click** or **shift-drag** selects several points; dragging one moves the group, Delete removes it.
+- **Double-click** a point for Bezier handles, and again to cycle its mode.
+- **Alt** while dragging ignores the snap.
+- **Shift-click** or **shift-drag** selects several points and **Ctrl-click** takes one out; dragging one moves the group, Delete removes it.
 - **Drag** the top strip for a loop region, below it to move the play head.
 - **Double-click** below the strip to play from there.
-- **Ctrl-wheel** zooms, **Shift-wheel** pans, a plain wheel scrolls the stack.
+- **Ctrl-wheel** zooms, **Shift-wheel** pans, a plain wheel scrolls the stack; **middle-drag** pans the timeline from anywhere in the grid.
 - **Ctrl-Shift-wheel** sets lane height, **22** to **400** pixels.
 
 **Length.**  The bars field is the selected lane's own, **0.25** to **65536**.

@@ -11,6 +11,7 @@ import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
 import {growShown, growDim, growEl, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
+import {compHelp}       from './uiElement.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 import {isPrimary} from '../ui/pointer.js'
 
@@ -21,7 +22,6 @@ export default {
     portMap: {default: null},
     onFace:  {default: false},   // this is the face being edited (FaceEditor)
     faceEdit: {default: true},   // ...and it is editable right now, not live
-    setHelp: {default: null},    // fn(el): what to explain (see Inspector)
   },
 
 
@@ -49,6 +49,17 @@ export default {
 
 
   computed: {
+    // Where what this component IS is written: its class, or the library entry
+    // it stands for.  Titled by the name it shows, since that is what a reader
+    // is pointing at -- a renamed instance is still a Filter.
+    helpOf() {
+      const chain = compHelp(this.comp)
+      if (!chain.length) return null
+
+      return {chain, label: this.comp.name ?? this.comp.type}
+    },
+
+
     // A linked compound whose library is not loaded: there is no face to draw,
     // so it says which reference is dangling.  It keeps its place and its
     // reference either way -- loading the library brings the component back
@@ -309,11 +320,12 @@ export default {
   PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
     @select="onMenu")
 
-  .component-wrapper(:inert="comp.disabled")
-    //- The way back to the component's own help once an element has claimed the
-    //- box: null is "explain the component" (see Inspector).  Nothing provides
-    //- setHelp on the grid, so there it does nothing.
-    .component-header(@mouseenter="setHelp?.(null)")
+  //- What the component itself is, which is also the way back to it: an element
+  //- of it declares its own help and this ANSWERS FOR the rest -- the header,
+  //- the gaps between the knobs, a decoration lying across the face (see
+  //- help/panel.js)
+  .component-wrapper(v-help="helpOf", :inert="comp.disabled")
+    .component-header
       AudioWaveformIcon.component-modulation(
         v-if="modulation", @click.stop="onModulation")
       .component-title {{comp.name ?? comp.type}}

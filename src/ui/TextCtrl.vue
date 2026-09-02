@@ -1,4 +1,5 @@
 <script>
+import editHost from './editHost.js'
 import {elValue, elListPath} from '../components/uiElement.js'
 
 
@@ -12,6 +13,7 @@ import {elValue, elListPath} from '../components/uiElement.js'
 // else.
 export default {
   name: 'TextCtrl',
+  mixins:    [editHost],
   ctrl:      true,
 
   props: {
@@ -43,10 +45,8 @@ export default {
       next[this.index] = text
       while (next.length && !next[next.length - 1]) next.pop()
 
-      this.$root.command('edit', {id: this.compID, port: this.port,
-        desc:    'name',
-        patch:   [['set', path, next]],
-        inverse: [['set', path, [...this.list]]]})
+      this.hostEdit([['set', path, next]],
+        [['set', path, [...this.list]]], 'name')
     },
   }
 }

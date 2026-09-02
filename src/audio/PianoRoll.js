@@ -1,5 +1,6 @@
 import {IDLE, ACTIVE}                  from '../engine/VoicePool.js'
 import {NOTE}                          from '../engine/note.js'
+import Random                          from '../algo/Random.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
 
 const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
@@ -24,6 +25,11 @@ export default class PianoRoll {
   constructor(ctx) {
     this.maxVoices = ctx.voices.length
     this.head      = new PlayHead
+    // A stream of this roll's own, from the engine's seed source -- not
+    // `Math.random`, which every component in the patch would be drawing from
+    // at once (see algo/seed.js).  NOT reset with the rest: a reset is a
+    // transport event, and re-seeding there would make the same pass repeat.
+    this.rand      = new Random(ctx.nextSeed?.() ?? 1)
     this.reset()
   }
 
@@ -59,8 +65,10 @@ export default class PianoRoll {
       state: {pattern: {}},
 
       // Persistent, edited via the `edit` command.  len is in beats; each note
-      // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1
-      // (portamento from the previous pitch, as a fraction of the note's dur).
+      // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1 (portamento
+      // from the previous pitch, as a fraction of the note's dur), chance 0-1
+      // (how likely it is to sound, rolled per pass) and range 0-1 (how far
+      // its velocity may wander, rolled with it).
       data: {
         patterns:  [{len: 16, notes: []}],
         pattern:   0,
@@ -71,7 +79,8 @@ export default class PianoRoll {
         // Editor settings, kept here so they survive closing the panel and are
         // one setting however many places draw the roll (cf. Beat Seq's `div`)
         snap:      0.25,          // the grid an edit lands on, in beats
-        lane:      '',            // the open expression lane: '' vel pres glide
+        // the open expression lane: '' vel pres glide chance range
+        lane:      '',
         fold:      false,         // show only the pitches that have notes
       },
 
@@ -282,9 +291,9 @@ export default class PianoRoll {
             // Rolled HERE and nowhere else: once per onset, so the answer
             // holds for the note's whole length and a new pass over the same
             // note asks again.  That is what makes a looping pattern vary.
-            hold.live = 1 <= on.chance || Math.random() < on.chance
+            hold.live = 1 <= on.chance || this.rand.unit() < on.chance
             hold.rvel = on.range
-              ? clamp01(on.vel + (Math.random() * 2 - 1) * on.range)
+              ? clamp01(on.vel + this.rand.bipolar() * on.range)
               : on.vel
           }
 

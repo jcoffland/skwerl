@@ -17,6 +17,9 @@ import {streamPieces, streamChans}   from '../engine/waveStream.js'
 import {fileSink, mediaSink}         from '../engine/sink.js'
 import PagedDoc  from '../engine/PagedDoc.js'
 import openSource from '../engine/audioSource.js'
+import editorKeys from '../ui/editorKeys.js'
+import PanelFile  from '../ui/PanelFile.vue'
+import PanelSteps from '../ui/PanelSteps.vue'
 import feederURL from '../engine/WaveFeeder.js?worker&url'
 import RingBuffer from '../engine/RingBuffer.js'
 import {RING}     from '../engine/waveBlock.js'
@@ -73,7 +76,9 @@ const SLOW = new Set(['stretch', 'pitch'])
 
 export default {
   name: 'WaveEditor',
-  components: {WaveView, ProgressDialog, ExportDialog},
+  mixins: [editorKeys],
+  components: {WaveView, ProgressDialog, ExportDialog, PanelFile,
+    PanelSteps},
   props: {
     // Audio to open, by uri: {name, sec, uri}
     clip:   {type: Object, default: null},
@@ -582,6 +587,11 @@ export default {
       this.sendClip(this.wave, Math.round(at * to))
       this.wave.port.postMessage({values: this.liveValues(), playing: true})
     },
+
+
+    // The stack is the document's, and `editorKeys` is what routes Ctrl-Z to it
+    hostUndo() {this.undo()},
+    hostRedo() {this.redo()},
 
 
     undo() {
@@ -1244,94 +1254,112 @@ export default {
 
 
 <template lang="pug">
-.wave-editor
-  //- One row, in the order the work happens: what it came from, what has been
-  //- done to it, what is playing, the tool in hand, what that tool acts on,
-  //- and where it is going.  The readout takes what is left, on the right.
-  .wave-tools
-    button(v-if="report", @click="$emit('browse')", :disabled="!!busy",
-      title="Load a sample from the library")
-      .fa.fa-folder-open
-    button(@click="saveAudio", :disabled="!ready || !!busy",
-      title="Save to the library, or export a file")
-      .fa.fa-floppy-o
+//- Focusable, so Ctrl-Z steps the CLIP's stack while the editor is being worked
+//- in.  Without it Ctrl-Z here undid the patch behind the panel, which is not
+//- what the editor in front of you should do (see ui/editorKeys.js).
+.wave-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
+  //- One row, in the order the work happens: Open and Save, then Undo and Redo
+  //- -- the run every panel toolbar opens with (see ui/PanelFile.vue) -- then
+  //- what is playing, the tool in hand, what that tool acts on, and where it is
+  //- going.  The readout takes what is left, on the right.
+  .wave-tools.panel-bar(v-help)
+    PanelFile(:open="report", openTitle="Load a sample from the library",
+      saveTitle="Save to the library, or export a file",
+      :openOff="!!busy", :saveOff="!ready || !!busy",
+      @open="$emit('browse')", @save="saveAudio")
+    //- The clip's own stack, which Ctrl-Z reaches from the keyboard.  There were
+    //- no buttons for it at all: `canUndo` and `undoDesc` were computed and
+    //- nothing drew them.
+    PanelSteps(:undoable="canUndo && !busy", :redoable="canRedo && !busy",
+      :undoDesc="stat.undoDesc", :redoDesc="stat.redoDesc",
+      @undo="undo", @redo="redo")
 
-    span.sep
+    span.pb-rule
 
-    button(@click="playing ? stop() : play()", :disabled="!ready",
-      :title="playing ? 'Stop' : 'Play from the playhead'")
+    button(v-help="'tool.play'", @click="playing ? stop() : play()",
+      :disabled="!ready", :title="playing ? 'Stop' : 'Play from the playhead'")
       .fa(:class="playing ? 'fa-stop' : 'fa-play'")
-    button(@click="toggleLoop", :class="{on: loop}", :disabled="!ready",
-      title="Loop what is playing")
+    button(v-help="'tool.loop'", @click="toggleLoop", :class="{on: loop}",
+      :disabled="!ready", title="Loop what is playing")
       .fa.fa-repeat
-    button(@click="toggleOnly", :class="{on: only}", :disabled="!ready || whole",
-      title="Play only the selection")
+    button(v-help="'tool.only'", @click="toggleOnly", :class="{on: only}",
+      :disabled="!ready || whole", title="Play only the selection")
       .fa.fa-compress
 
-    span.sep
+    span.pb-rule
 
     //- The five tools.  Select is where the pointer is unless one of the
     //- others has taken it; the fade shows its curve either way.
-    button(@click="armTool('select')", :class="{on: tool == 'select'}",
+    button(v-help="'tool.select'", @click="armTool('select')",
+      :class="{on: tool == 'select'}",
       :disabled="!!busy", title="Select a range")
       .fa.fa-i-cursor
-    button(@click="armTool('fade')", :class="{on: tool == 'fade'}",
-      :disabled="!!busy",
+    button(v-help="'tool.fade'", @click="armTool('fade')",
+      :class="{on: tool == 'fade'}", :disabled="!!busy",
       title="Fades — drag an end for its length, a middle to bend the curve")
       .fa.fa-sort-amount-asc
-    button(@click="armTool('gain')", :class="{on: tool == 'gain'}",
+    button(v-help="'tool.gain'", @click="armTool('gain')",
+      :class="{on: tool == 'gain'}",
       :disabled="!!busy", title="Gain — drag the wave up or down")
       .fa.fa-arrows-v
-    button(@click="armTool('pitch')", :class="{on: tool == 'pitch'}",
-      :disabled="!!busy || !canRender",
+    button(v-help="'tool.pitch'", @click="armTool('pitch')",
+      :class="{on: tool == 'pitch'}", :disabled="!!busy || !canRender",
       title="Pitch shift — drag the wave up or down")
       .fa.fa-music
-    button(@click="armTool('stretch')", :class="{on: tool == 'stretch'}",
-      :disabled="!!busy || !canRender",
+    button(v-help="'tool.stretch'", @click="armTool('stretch')",
+      :class="{on: tool == 'stretch'}", :disabled="!!busy || !canRender",
       title="Time stretch — drag the wave sideways")
       .fa.fa-arrows-h
 
     //- How a stretch is worked out.  A native select: nothing here needs a
     //- teleported popup.
-    select.algo(:value="params.algo", :disabled="!!busy || !canRender",
+    select.algo(v-help="'part.algo'", :value="params.algo",
+      :disabled="!!busy || !canRender",
       title="How a stretch is worked out",
       @change="setAlgo($event.target.value)")
       option(v-for="a in algos", :key="a.id", :value="a.id") {{a.label}}
 
-    span.sep
+    span.pb-rule
 
-    button(@click="del", :disabled="!!busy", title="Delete")
+    button(v-help="'tool.del'", @click="del", :disabled="!!busy",
+      title="Delete")
       .fa.fa-eraser
-    button(@click="trim", :disabled="whole || !!busy",
+    button(v-help="'tool.trim'", @click="trim", :disabled="whole || !!busy",
       title="Trim to the selection")
       .fa.fa-crop
-    button(@click="silence", :disabled="!!busy", title="Silence")
+    button(v-help="'tool.silence'", @click="silence", :disabled="!!busy",
+      title="Silence")
       .fa.fa-minus-square-o
-    button(@click="reverse", :disabled="!!busy", title="Reverse")
+    button(v-help="'tool.reverse'", @click="reverse", :disabled="!!busy",
+      title="Reverse")
       .fa.fa-exchange
-    button(@click="invert", :disabled="!!busy",
+    button(v-help="'tool.invert'", @click="invert", :disabled="!!busy",
       title="Flip the phase of the selection")
       .fa.fa-adjust
-    button(@click="normalize", :disabled="!!busy", title="Normalize")
+    button(v-help="'tool.normalize'", @click="normalize", :disabled="!!busy",
+      title="Normalize")
       .fa.fa-sliders
-    button(@click="resetParams", :disabled="!!busy || plain",
+    button(v-help="'tool.reset'", @click="resetParams",
+      :disabled="!!busy || plain",
       title="Put the fades, gain, pitch and stretch back to nothing")
       .fa.fa-refresh
 
-    span.sep
+    span.pb-rule
 
-    button(@click="selectAll", :disabled="!ready || whole",
+    button(v-help="'tool.select-all'", @click="selectAll",
+      :disabled="!ready || whole",
       title="Put the markers back around the whole clip")
       .fa.fa-object-group
-    button(@click="layout = layout == 'stack' ? 'overlap' : 'stack'",
+    button(v-help="'tool.layout'",
+      @click="layout = layout == 'stack' ? 'overlap' : 'stack'",
       :disabled="!ready || mono", title="Stack or overlap the channels")
       .fa(:class="layout == 'stack' ? 'fa-bars' : 'fa-minus'")
-    button(@click="measure", :disabled="!!busy",
+    button(v-help="'tool.measure'", @click="measure", :disabled="!!busy",
       title="Level and root key of what is selected")
       .fa.fa-info-circle
 
 
-    span.info(:class="{dirty}") {{busy || selInfo}}
+    span.info(v-help="'part.info'", :class="{dirty}") {{busy || selInfo}}
 
   .too-long(v-if="caching")
     | Preparing {{name}} — {{Math.round(caching * 100)}}%
@@ -1359,39 +1387,17 @@ export default {
   flex-direction column
   min-height 0
   gap 6px
+  outline none                    // focused for Ctrl-Z, not to be drawn round
 
+  // Its own layout; the buttons on it are the bar's -- one look for every panel
+  // toolbar in the app (see `.panel-bar` in src/base.styl).  This bar used to
+  // have a look of its own: borderless, darker and rounder than every other,
+  // so the same Open button was two different controls depending on where you
+  // met it.
   .wave-tools
-    display flex
     gap 4px
-    align-items center
 
     button
-      display flex
-      align-items center
-      justify-content center
-      gap 4px
-      background #3a3a3a
-      color #e0e0e0
-      border 0
-      border-radius 4px
-      padding 6px 8px
-      cursor pointer
-      // A glyph is only as wide as it is, so play and stop are different
-      // buttons and the row shifts under the pointer as it swaps.  The icon is
-      // given the width instead.
-      min-width 32px
-
-      &:hover:not(:disabled)
-        background #4a4a4a
-
-      &:disabled
-        opacity 0.4
-        cursor default
-
-      &.on
-        background #2a4a4a
-        color #5ccacb
-
       .fa
         margin 0
         width 14px
@@ -1403,12 +1409,6 @@ export default {
       label
         cursor inherit
         font-size 12px
-
-    .sep
-      width 1px
-      height 20px
-      background #3a3a3a
-      margin 0 4px
 
     // Takes what the buttons leave and sits hard right, so the row reads
     // left to right and the readout is where the eye ends up
@@ -1428,10 +1428,7 @@ export default {
 
     // Icons only, and a lot of them, so they pack tighter than a labelled row
     button
-      padding 5px 6px
-
-    .sep
-      margin 0 2px
+      padding 3px 6px
 
     select.algo
       background #1a1a1a

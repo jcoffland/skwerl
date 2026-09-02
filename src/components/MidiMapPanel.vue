@@ -363,7 +363,7 @@ export default {
 
 
 <template lang="pug">
-.midi-map
+.midi-map(v-help)
   .mm-scroll
     p.mm-empty(v-if="!controls.length && !targets.length")
       | Move a MIDI control, or Alt-click a knob, to create a mapping.

@@ -1,6 +1,10 @@
 <script>
 export default {
   name:  'Breadcrumb',
+
+  // Explained with the bar it sits in: where you are is part of the status
+  helpArea: 'StatusBar',
+
   // `Edit UI` used to live here, and so did a library edit's Save and Discard.
   // Both moved to the face panel's own bar: they only mean anything when there
   // is a face, and they belong next to it rather than at the top of the window.
@@ -30,7 +34,7 @@ export default {
 
 
 <template lang="pug">
-.breadcrumb
+.breadcrumb(v-help="'part.breadcrumb'")
   span.lib-tag(v-if="libEdit") Library
   template(v-for="(c, i) in crumbs")
     span.sep(v-if="i") /

@@ -3,6 +3,7 @@ import SeqRow          from './SeqRow.vue'
 import BeatSeqEditor   from '../components/BeatSeqEditor.vue'
 import seqMedia        from './seqMedia.js'
 import elBox           from './elBox.js'
+import stateSub        from './stateSub.js'
 import {beatsFor}      from '../engine/MusicalTime.js'
 import {barBeats}      from '../engine/transport.js'
 import {elData}        from '../components/uiElement.js'
@@ -22,7 +23,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-th',
   components: {SeqRow, BeatSeqEditor},
-  mixins:     [seqMedia, elBox],
+  mixins:     [seqMedia, elBox, stateSub],
 
 
   props: {
@@ -35,18 +36,6 @@ export default {
 
 
   data() {return {heads: null}},   // where every lane is, from the worker
-
-
-  mounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
-  },
-
-
-  unmounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
-  },
 
 
   computed: {
@@ -77,7 +66,7 @@ export default {
   },
 
 
-  methods: {onPlayhead(msg) {this.heads = msg.data}},
+  methods: {onMessage(msg) {this.heads = msg.data}},
 }
 </script>
 

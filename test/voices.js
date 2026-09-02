@@ -26,6 +26,10 @@ const load = async (graph, warns) => {
   return e
 }
 
+// Deactivating a component, as the UI does it: a value with no port
+const disable = (e, id, off = true) =>
+  e.graph.command('set-value', {id, key: 'disabled', end: off})
+
 const poolOf = (e, id) => e.graph.components.get(id).pool
 const active = pool => pool.voices.filter(v => v.active).length
 const held   = pool => pool.voices.filter(v => v.on).length
@@ -418,6 +422,73 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     width(e, 'stk2') === width(e, 'flt'), `${width(e, 'stk2')}`)
   check('...and says nothing, no cap being involved', !warns.length,
     warns[0] ? `"${warns[0].slice(0, 40)}..."` : '')
+}
+
+
+// Switched off, neither shapes a domain.  `collapse` and `voiceStack` used to be
+// read straight off the config, so a deactivated Voice Sum still handed mono to
+// everything after it -- and mono reads voice 0, so a chord came out as its
+// first note alone.  Nothing but the flag moves here: it has to take effect on
+// the toggle, which is why the graph is loaded enabled and switched after.
+{
+  const e = await load(poly())
+  const midi = poolOf(e, 'midi')
+
+  disable(e, 'vsum')
+  check('a disabled Voice Sum stops narrowing',
+    poolOf(e, 'dly') === midi && poolOf(e, 'out') === midi)
+
+  disable(e, 'vsum', false)
+  check('...and starts again when it comes back',
+    poolOf(e, 'dly') === e.ctx.mono && poolOf(e, 'out') === e.ctx.mono)
+}
+
+// ...and the voices really do arrive: three keys through a disabled Voice Sum
+// is three notes, not one.  The Audio Out is what sums them, as it does for any
+// poly branch that reaches it.
+{
+  const chord = async disabled => {
+    const e = await load(poly())
+    if (disabled) disable(e, 'vsum')
+    e.run(5)
+    e.noteOn(60); e.noteOn(64); e.noteOn(67)
+    return summarize(e.run(40)).rms[0]
+  }
+
+  const one = async () => {
+    const e = await load(poly())
+    disable(e, 'vsum')
+    e.run(5)
+    e.noteOn(60)
+    return summarize(e.run(40)).rms[0]
+  }
+
+  const [off, on, solo] = [await chord(true), await chord(false), await one()]
+
+  // The bug's signature exactly: three keys measuring what one key measures
+  check('three keys through a disabled Voice Sum are three notes',
+    solo * 1.5 < off, `${off.toFixed(4)} vs ${solo.toFixed(4)} for one key`)
+
+  // And no effect means NO effect: the Audio Out sums the voices itself, so a
+  // unity Voice Sum in `all` mode only moves where that sum happens.  What the
+  // fault did to the level was drop two notes, not change the gain.
+  check('...at the level the enabled one gives', Math.abs(on - off) < 1e-6,
+    `${on.toFixed(6)} summed vs ${off.toFixed(6)} passed through`)
+}
+
+// The same for a stack: switched off it must not multiply.  Its bypass carries
+// the input straight through, so what follows stays as wide as the notes.
+{
+  const e = await load(stacked(4))
+  const midi = width(e, 'midi')
+
+  disable(e, 'stk')
+  check('a disabled Voice Stack stops multiplying',
+    width(e, 'ph') === midi, `${width(e, 'ph')} vs ${midi}`)
+
+  disable(e, 'stk', false)
+  check('...and multiplies again when it comes back',
+    width(e, 'ph') === midi * 4, `${width(e, 'ph')}`)
 }
 
 

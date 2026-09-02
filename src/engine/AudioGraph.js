@@ -434,16 +434,11 @@ class AudioGraph extends ComponentGraph {
   // A compound has no DSP node: a face port is an alias for an inner leaf, so
   // a value set on it lands there (see CompoundMap.hoistFace).
   onSetValue({id, port, sib, key, end}) {
-    // Disabling a component is a value in name only: it decides what the plan
-    // reaches and what each step does, so the plan has to be rebuilt.  Toggling
-    // it is a deliberate click, not a drag, so the compile is not in anyone's way.
-    if (key == 'disabled') this.bufEngine.invalidate()
-
     if (this.compounds.has(id)) {
       // Portless: a compound-level flag, already applied to its config by
       // ComponentGraph -- its leaves read it through their owner chain.
       if (port == undefined) {
-        if (key == 'shared') this._reanalyze()
+        if (key == 'shared' || key == 'disabled') this._reanalyze()
         return
       }
 
@@ -470,9 +465,13 @@ class AudioGraph extends ComponentGraph {
     // Pinning a component mono decides whether it -- and the chain between it
     // and whatever it feeds -- runs per voice.  A structural port (a Voice
     // Stack's count, a Voice Sum's mode) decides how wide a domain is, and so
-    // what everything downstream allocates.  Either way the domains have to be
-    // worked out again -- after the value has landed, not before.
-    if (key == 'shared' || comp?.config.inputs[port]?.structural)
+    // what everything downstream allocates.  Disabling one is the same kind of
+    // statement: it stops shaping the domains at all and becomes a wire, so a
+    // switched-off Voice Sum no longer narrows what follows it.  Any of them
+    // needs the domains worked out again -- and the plan with them, which
+    // _reanalyze drops -- after the value has landed, not before.
+    if (key == 'shared' || key == 'disabled' ||
+        comp?.config.inputs[port]?.structural)
       this._reanalyze()
   }
 

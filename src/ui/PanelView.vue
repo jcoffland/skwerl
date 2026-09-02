@@ -1,7 +1,7 @@
 <script>
 import uiKinds, {Missing} from './uiKinds.js'
 import mediaTarget from '../components/mediaTarget.js'
-import {elPort, elConfig} from '../components/uiElement.js'
+import {elPort, elConfig, elHelp} from '../components/uiElement.js'
 
 
 // One of the host component's own face elements, drawn in its panel.  Named --
@@ -46,6 +46,17 @@ export default {
       const ui = this.comp?.ui || []
       return this.name != null ? ui.find(e => elPort(e) == this.name)
         : ui.find(e => e.ui == this.kind)
+    },
+
+
+    // The same candidates the element has on the face -- this IS that element,
+    // drawn somewhere else (see UIView.helpOf)
+    helpOf() {
+      const chain = this.comp && this.entry ? elHelp(this.comp, this.entry) : []
+      if (!chain.length) return null
+
+      return {chain, label: this.entry.label ?? this.entry.title ??
+        elPort(this.entry)}
     },
 
 
@@ -106,7 +117,7 @@ export default {
   //- from a MEASUREMENT of this box, so its first render was the wrong one and
   //- the swap was visible.  It answers from where it is drawn now, which is
   //- known before the first render (see ui/elBox.js).
-  .pv-el.el-box(v-if="entry", :class="{dropping}",
+  .pv-el.el-box(v-if="entry", v-help="helpOf", :class="{dropping}",
     @dragenter="onMediaOver", @dragover="onMediaOver",
     @dragleave="onMediaLeave", @drop="onMediaDrop")
     component(:is="view", ref="view", :key="subject", :compID="id",

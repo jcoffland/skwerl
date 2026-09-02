@@ -60,17 +60,19 @@ export default {
 
 
 <template lang="pug">
-.transport-bar
-  button.loop(@click="toggleLoop", :class="{on: $root.loop}",
+.transport-bar(v-help)
+  button.loop(v-help="'tool.loop'", @click="toggleLoop", :class="{on: $root.loop}",
     title="Loop the marked region, or the whole song when none is marked")
     .fa.fa-repeat
 
-  TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hover",
+  TimeRuler(v-help="'part.ruler'", :view="view", :pos="$root.pos",
+    :loop="loop", :hover="hover",
     @seek="$root.seek($event)", @play="$root.playFrom($event)",
     @loop="onLoop", @hover="hover = $event",
     @commit="onCommit")
 
-  .readout(:title="hover == null ? 'Play head' : 'Cursor'")
+  .readout(v-help="'part.readout'",
+    :title="hover == null ? 'Play head' : 'Cursor'")
     .bar {{bar}}
     .time {{time}}
 </template>

@@ -6,6 +6,7 @@ import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
 import panel            from './components/panelState.js'
+import help, {installHover} from './help/panel.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 import MidiMap          from './engine/MidiMap.js'
@@ -13,6 +14,7 @@ import SaveLibDialog    from './components/SaveLibDialog.vue'
 import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import {modalOpen}      from './components/Dialog.vue'
+import {typing}         from './ui/keys.js'
 import PromptDialog     from './components/PromptDialog.vue'
 import RenderDialog     from './components/RenderDialog.vue'
 import WorkspaceDialog  from './components/WorkspaceDialog.vue'
@@ -299,6 +301,7 @@ export default {
     registry.confirm = (kind, path) => this.confirmOverwrite(kind, path)
 
     this.init()
+    installHover()      // one listener for the whole app (see help/panel.js)
     document.addEventListener('keydown', this.onKeyDown)
     document.addEventListener('visibilitychange', this.onHide)
     window.addEventListener('wheel', this.onWheel, {passive: false, capture: true})
@@ -1922,8 +1925,16 @@ export default {
     onKeyDown(e) {
       if (modalOpen()) return          // a modal owns the keyboard while it is up
 
+      // Before the typing test: F1 is not a key anything types, and what it
+      // opens onto is whatever the pointer is over -- which is as likely to be
+      // the field being typed in as anything else
+      if (e.key == 'F1') {
+        e.preventDefault()
+        return help.toggle()
+      }
+
       const tag = e.target.tagName
-      if (/^(INPUT|TEXTAREA)$/.test(tag) || e.target.isContentEditable) return
+      if (typing(e.target)) return
 
       // Space is the transport, from anywhere -- except a control that answers
       // space itself.  A focused button or select would otherwise lose its

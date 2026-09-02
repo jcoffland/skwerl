@@ -44,7 +44,7 @@ export default {
   components: {XferPlot, FrameDoc},
   inject:     {panelHost: {default: null}},
   // Where its tools go on the bar above (see ui/panelTools.js)
-  toolKey:    '30:xfer-media',
+  toolKey:    '00:xfer-media',
 
 
   props: {
@@ -91,10 +91,14 @@ export default {
       if (!this.compID || this.onFace) return []
 
       return [
-        {sep: true},
-        {icon: 'folder-open', title: 'Open a wavetable or document',
+        // First on the bar, ahead of Undo and Redo, wherever this view is
+        // drawn -- the leading run is reserved for it (see ui/PanelTools.vue).
+        // No separator: it opens the bar rather than closing it.
+        {key: 'open', icon: 'folder-open',
+          title: 'Open a wavetable or document',
           act: () => this.browsing = true},
-        {icon: 'floppy-o', title: 'Save these shapes to the library',
+        {key: 'save', icon: 'floppy-o',
+          title: 'Save these shapes to the library',
           act: () => this.saveToLibrary()},
       ]
     },

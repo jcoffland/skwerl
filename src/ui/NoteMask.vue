@@ -3,6 +3,7 @@ import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, BYPASS, noteFlags, bypassFlags} from '../algo/quantize.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import elemLeaf from './elemLeaf.js'
+import editHost from './editHost.js'
 
 // Where the twelve keys sit, in white-key widths.  The whites run left to
 // right; each black one straddles the boundary its `x` names, which is what
@@ -33,7 +34,7 @@ const NEXT = [BYPASS, 0, 1]
 // a face that does not ask never shows one.
 export default {
   name:   'NoteMask',
-  mixins: [elemLeaf],
+  mixins: [elemLeaf, editHost],
 
 
   props: {
@@ -106,8 +107,7 @@ export default {
         inverse.push(['del', at])
       }
 
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc: 'set notes'})
+      this.hostEdit(patch, inverse, 'set notes')
     },
 
 

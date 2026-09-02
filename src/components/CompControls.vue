@@ -2,6 +2,7 @@
 import SliderCtrl from '../ui/SliderCtrl.vue'
 import SelectCtrl from '../ui/SelectCtrl.vue'
 import ButtonCtrl from '../ui/ButtonCtrl.vue'
+import editHost   from '../ui/editHost.js'
 import {isPortEl, elCompID, elPort, elConfig} from './uiElement.js'
 
 
@@ -29,6 +30,7 @@ const ctrlUI = el => {
 // modulation, typing and MIDI keep working.
 export default {
   name:       'CompControls',
+  mixins:     [editHost],
   components: {SliderCtrl, SelectCtrl, ButtonCtrl},
   inject:     {compoundPath: {default: ''}},
 
@@ -131,16 +133,12 @@ export default {
     },
 
 
+    // A declared SETTING, not an editor pref: it is what the component is, so
+    // it is undoable like any other change to it (see ui/editHost.js)
     setData(c, raw) {
-      const val = this.parse(c, raw)
-      const cur = this.dataValue(c.path)
-      if (val === cur) return
-
-      const path = ['data', ...this.dataPath(c.path)]
-      this.$root.command('edit', {id: this.compID,
-        patch:   [['set', path, val]],
-        inverse: [['set', path, cur]],
-        desc:    c.label ?? String(c.path[c.path.length - 1])})
+      this.hostEditAt(['data', ...this.dataPath(c.path)], this.parse(c, raw),
+        this.dataValue(c.path),
+        c.label ?? String(c.path[c.path.length - 1]))
     },
   },
 }

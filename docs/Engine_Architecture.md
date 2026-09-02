@@ -454,18 +454,20 @@ analysis moves it to a width it does not already have.
 
 Per-voice cost differs by four orders of magnitude between components:
 
-| per voice | at 8 voices | at 64 |
-|---|---|---|
-| `Delay` | 4.00 MiB | 32 MiB | 256 MiB |
-| `Reverb` | 1.00 MiB | 8.2 MiB | 65 MiB |
-| `FilterSVF`, `CombFilter`, `Phaser` | ~0 | ~0 | ~0 |
+| | per voice | at 8 voices | at 64 |
+|---|---|---|---|
+| `ConvolutionReverb` | 32.6 MiB | 261 MiB | 2.04 GiB |
+| `Delay` | 4.00 MiB | 32.0 MiB | 256 MiB |
+| `Freeverb` | 0.42 MiB | 3.4 MiB | 27.0 MiB |
+| `FDNReverb` | 0.32 MiB | 2.6 MiB | 20.5 MiB |
+| `CombFilter`, `Phaser`, `FilterSVF` | ~0 | ~0 | ~0 |
 
 Which is why the default is one voice wide rather than a global maximum:
 
-| a mono osc -> delay -> reverb -> out | DSP state |
+| a mono osc -> delay -> Freeverb -> out | DSP state |
 |---|---|
-| sized from a global 8 | 40.2 MiB |
-| sized from its width | **5.0 MiB** |
+| sized from a global 8 | 35.4 MiB |
+| sized from its width | **4.4 MiB** |
 
 Two things this constrains:
 

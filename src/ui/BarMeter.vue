@@ -1,9 +1,11 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas   from './Canvas.js'
+import stateSub from './stateSub.js'
 
 
 export default {
-  name: 'BarMeter',
+  name:   'BarMeter',
+  mixins: [stateSub],
 
 
   props: {
@@ -14,13 +16,7 @@ export default {
 
   mounted() {
     this.canvas = new Canvas(this.$refs.canvas, true)
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
     this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
   },
 
 

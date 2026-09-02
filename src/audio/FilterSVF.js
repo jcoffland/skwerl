@@ -3,10 +3,10 @@ import {trim} from '../algo/gainStage.js'
 
 
 // State-variable (TPT) filter — transparent by default, Butterworth lp/hp
-// slopes, and linear throughout.  Sibling of Filter for comparison: Filter's
-// drive is a pre-gain into its cascade and it is never transparent, where this
-// one adds nothing the settings do not ask for.  `trim` is an output level and
-// not a drive -- put a Shaper after this for saturation.
+// slopes, and linear throughout: it adds nothing the settings do not ask for.
+// The only filter of its kind here, the biquad one it was the transparent
+// sibling of having been retired into it (see engine/upgrade.js).  `trim` is an
+// output level and not a drive -- put a Shaper after this for saturation.
 export default class FilterSVF {
   constructor(ctx) {
     this.svf = new Array(ctx.voices.length)

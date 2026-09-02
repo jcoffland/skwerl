@@ -1,11 +1,16 @@
 <script>
 import SeqRow       from '../ui/SeqRow.vue'
 import Input        from './Input.vue'
+import PanelFile    from '../ui/PanelFile.vue'
+import PanelSteps   from '../ui/PanelSteps.vue'
 import elemLeaf     from '../ui/elemLeaf.js'
 import seqMedia     from '../ui/seqMedia.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats}   from '../engine/transport.js'
 import {wheelAct, wheelPx, ctrlKey} from '../ui/pointer.js'
+import {typing}     from '../ui/keys.js'
+import editorKeys   from '../ui/editorKeys.js'
+import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import {elData, elDataPath} from './uiElement.js'
 import {BLANK_SEQ, SEQ_MODES, bankOf, laneCount, seqOf}
   from '../engine/seqData.js'
@@ -39,8 +44,16 @@ let clip = null
 // what that moves).
 export default {
   name: 'BeatSeqEditor',
-  components: {SeqRow, Input},
-  mixins:     [seqMedia, elemLeaf],
+  components: {SeqRow, Input, PanelFile, PanelSteps},
+  // `docEditor` LAST: it owns the edit surface `seqMedia`'s media holder also
+  // brings in
+  mixins:     [seqMedia, elemLeaf, editorKeys, docEditor],
+  // An entry here is a whole lane's steps, so the stack is capped as the frame
+  // editor's is rather than as the roll's
+  histMax:    100,
+
+  // A view inside writes through this rather than around it (see ui/editHost.js)
+  provide() {return {editHost: this}},
 
 
   props: {
@@ -66,6 +79,14 @@ export default {
     // exactly as its face element addresses it (see uiElement.elPath)
     ui()    {return {...this.el, index: this.sel}},
     data()  {return elData(this.comp, this.el)},
+
+
+    // --- the stack's own session (see ui/docEditor.js) ------------------------
+    // Every bank of every lane, which bank is on show and the names beside the
+    // lanes: switching bank mid-session is part of what the session did.
+    docBag()   {return this.data},
+    docStamp() {return docKeyOf(this.data?.banks)},
+    docDesc()  {return 'edit steps'},
     lanes() {return laneCount(this.data)},
     modes() {return SEQ_MODES},
     divs()  {return DIVISIONS},
@@ -119,6 +140,34 @@ export default {
 
 
   methods: {
+    // What one session undoes back TO, and what leaving lays down to say so
+    docOpen() {
+      const d = this.data
+      return JSON.parse(JSON.stringify({banks: d?.banks ?? null,
+        bank: d?.bank ?? 0, labels: d?.labels ?? null}))
+    },
+
+
+    docExit(was) {
+      const d   = this.data
+      const now = JSON.parse(JSON.stringify(
+        {banks: d?.banks ?? null, bank: d?.bank ?? 0, labels: d?.labels ?? null}))
+
+      return {
+        patch: [['set', ['data', 'banks'], now.banks],
+          ['set', ['data', 'bank'], now.bank],
+          ['set', ['data', 'labels'], now.labels]],
+        inverse: [['set', ['data', 'banks'], was.banks],
+          ['set', ['data', 'bank'], was.bank],
+          ['set', ['data', 'labels'], was.labels]],
+      }
+    },
+
+
+    // A region is a span of steps, and a step just rewrote the lane
+    docStep() {this.region = null},
+
+
     seq(i)   {return seqOf(this.data, i)},
     steps(i) {return clamp(Math.round(this.seq(i).steps || 1), 1, MAXSTEPS)},
     label(i) {return this.data?.labels?.[i] ?? ''},
@@ -130,12 +179,6 @@ export default {
     head(i) {
       const at = this.heads?.[i]
       return at == undefined ? -1 : at * this.steps(i)
-    },
-
-
-    edit(patch, inverse, desc) {
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc})
     },
 
 
@@ -183,7 +226,7 @@ export default {
       const undo  = this.layDown(i, patch)
       patch.push(['set', this.lanePath(i, key), vals])
       inverse.push(['set', this.lanePath(i, key), this.seq(i)[key] ?? []])
-      this.edit(patch, [...inverse, ...undo], desc)
+      this.hostEdit(patch, [...inverse, ...undo], desc)
     },
 
 
@@ -239,7 +282,7 @@ export default {
         inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, [...inverse, ...undo], 'clear steps')
+      this.hostEdit(patch, [...inverse, ...undo], 'clear steps')
     },
 
 
@@ -266,14 +309,14 @@ export default {
         inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, [...inverse, ...undo], 'paste steps')
+      this.hostEdit(patch, [...inverse, ...undo], 'paste steps')
       this.region = {from: at, to: Math.min(steps, at + clip.len)}
     },
 
 
     // The region's keys, while the editor has the keyboard
     onKey(e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
+      if (typing(e.target)) return
 
       if (e.key == 'Escape' && this.region) {
         e.preventDefault()
@@ -303,6 +346,10 @@ export default {
         e.preventDefault(); e.stopPropagation()
         return this.pasteRegion()
       }
+
+      // Whatever the region has no use for -- Ctrl-Z and Ctrl-Y, which step
+      // this stack's own session (see ui/editorKeys.js)
+      this.onKeys(e)
     },
 
 
@@ -316,8 +363,7 @@ export default {
 
     // Live audio while dragging: worker only, no undo entry
     onPreview(i, vals) {
-      this.$root.engine.previewEdit(this.compID,
-        [['set', this.lanePath(i, this.mode), vals]], this.port)
+      this.hostPreview([['set', this.lanePath(i, this.mode), vals]])
     },
 
 
@@ -334,7 +380,7 @@ export default {
       const undo  = this.layDown(i, patch)
       patch.push(['set', this.lanePath(i, 'steps'), steps])
       inverse.push(['set', this.lanePath(i, 'steps'), this.seq(i).steps])
-      this.edit(patch, [...inverse, ...undo], 'set steps')
+      this.hostEdit(patch, [...inverse, ...undo], 'set steps')
     },
 
 
@@ -356,7 +402,7 @@ export default {
         inverse.push(['set', this.lanePath(i, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, [...inverse, ...undo], 'double steps')
+      this.hostEdit(patch, [...inverse, ...undo], 'double steps')
     },
 
 
@@ -373,7 +419,7 @@ export default {
         inverse.push(['set', this.lanePath(i, m.key), seq[m.key] ?? []])
       }
 
-      this.edit(patch, [...inverse, ...undo], 'clear lane')
+      this.hostEdit(patch, [...inverse, ...undo], 'clear lane')
     },
 
 
@@ -382,20 +428,25 @@ export default {
     setLabel(i, text) {
       const prev = this.label(i)
       if (prev === (text ?? '')) return
-      this.edit([['set', ['data', 'labels', i], text]],
-        [['set', ['data', 'labels', i], prev]], 'name lane')
+      this.hostEditAt(['data', 'labels', i], text, prev, 'name lane')
     },
 
 
-    // Settings that live in data rather than on a port (they are not
-    // modulation targets).  The COMPONENT's, not one lane's -- the step size and
-    // the bank on show are shared by the stack -- so these address the root of
-    // config.data and not the element's own subtree of it (see elDataPath).
+    // A SETTING that lives in data rather than on a port (it is not a modulation
+    // target).  The COMPONENT's, not one lane's -- the step size is shared by
+    // the stack -- so it addresses the root of config.data and not the element's
+    // own subtree of it (see elDataPath).  Undoable: the step size decides when
+    // a lane fires, and the inspector offers the same one (see BeatSeq.controls).
     setData(key, val) {
-      const cur = this.data?.[key]
-      if (val === cur) return
-      this.edit([['set', ['data', key], val]],
-        [['set', ['data', key], cur]], 'set ' + key)
+      this.hostEditAt(['data', key], val, this.data?.[key], 'set ' + key)
+    },
+
+
+    // ...as against a PREF: how tall the lanes are and whether a drag sweeps say
+    // how the stack is worked on and nothing about what it plays, so they
+    // persist with no undo entry (see ui/editHost.js and PianoRollEditor.setPref)
+    setPref(key, val) {
+      this.hostSetAt(['data', key], val, this.data?.[key], 'set ' + key)
     },
 
 
@@ -407,12 +458,14 @@ export default {
     // The ports and the face come with the count, so this is the grid's to do:
     // it owns the footprint and what has to move for it (see stripEdit.js)
     addLane() {
+      this.docCommit()      // structural: the project's, not this session's
       if (this.$root.insStrip(this.compID, this.sel + 1)) this.sel++
     },
 
 
     delLane() {
       if (this.lanes < 2) return this.$root.message('The last lane stays')
+      this.docCommit()      // structural: the project's, not this session's
       this.$root.delStrip(this.compID, this.sel)
     },
 
@@ -422,7 +475,7 @@ export default {
     setBank(i) {
       i = clamp(i, 0, this.banks.length - 1)
       if (i == this.bank) return
-      this.edit([['set', ['data', 'bank'], i]],
+      this.hostEdit([['set', ['data', 'bank'], i]],
         [['set', ['data', 'bank'], this.bank]], 'switch bank')
     },
 
@@ -433,7 +486,7 @@ export default {
         : Array.from({length: this.lanes},
           (_, n) => ({...BLANK_SEQ(), steps: this.steps(n)}))
 
-      this.edit(
+      this.hostEdit(
         [['ins', ['data', 'banks', i], {seqs}], ['set', ['data', 'bank'], i]],
         [['set', ['data', 'bank'], this.bank], ['del', ['data', 'banks', i]]],
         dup ? 'duplicate bank' : 'add bank')
@@ -446,7 +499,7 @@ export default {
       const removed = this.banks[i]
       const active  = Math.min(i, this.banks.length - 2)
 
-      this.edit(
+      this.hostEdit(
         [['del', ['data', 'banks', i]], ['set', ['data', 'bank'], active]],
         [['ins', ['data', 'banks', i], removed], ['set', ['data', 'bank'], i]],
         'delete bank')
@@ -465,7 +518,7 @@ export default {
       clearTimeout(this._zoomT)
       this._zoomT = setTimeout(() => {
         this.zoomH = null
-        this.setData('laneH', h)
+        this.setPref('laneH', h)
       }, 400)
     },
 
@@ -483,13 +536,13 @@ export default {
     // the one it began on.  A visible mode rather than the Shift it used to
     // be, which frees Shift to mean selection as it does everywhere else
     // (Joseph, 2026-09-02).  Persisted with the other editor settings.
-    toggleSweep() {this.setData('sweep', !this.sweep)},
+    toggleSweep() {this.setPref('sweep', !this.sweep)},
 
 
     fit() {
       const box = this.$refs.grid
       if (!box) return
-      this.setData('laneH', clampH(box.clientHeight / this.lanes - 1))
+      this.setPref('laneH', clampH(box.clientHeight / this.lanes - 1))
     },
   },
 }
@@ -497,58 +550,76 @@ export default {
 
 
 <template lang="pug">
-.beat-editor(tabindex="-1", @keydown="onKey")
-  .bs-bar
-    button(@click="setBank(bank - 1)", title="Previous bank") ‹
-    span.bs-bank {{bankLabel}}
-    button(@click="setBank(bank + 1)", title="Next bank") ›
-    button(@click="addBank(false)", title="Add bank") +
-    button(@click="addBank(true)", title="Duplicate bank") ⧉
-    button(@click="delBank", title="Delete bank") ✕
+//- Focusable, so Ctrl-Z steps the STACK's own session while the editor is being
+//- worked in (see ui/editorKeys.js).  `onKey` runs first for the region's own
+//- keys and lets everything else through to it.
+.beat-editor(tabindex="-1", @keydown="onKey", @pointerdown="takeFocus")
+  //- Open and Save, then Undo and Redo, then this editor -- the run every panel
+  //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
+  //- lane, which is what its tooltips say.
+  .bs-bar.panel-bar(v-help)
+    PanelFile(:openTitle="`Open a sequence into lane ${sel + 1}`",
+      :saveTitle="`Save lane ${sel + 1} to the library`",
+      @open="browsing = true", @save="saveToLibrary")
+    PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
+      :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
+      @undo="hostUndo", @redo="hostRedo")
+    .pb-rule
+    button(v-help="'part.banks'", @click="setBank(bank - 1)",
+      title="Previous bank") ‹
+    span.bs-bank(v-help="'part.banks'") {{bankLabel}}
+    button(v-help="'part.banks'", @click="setBank(bank + 1)",
+      title="Next bank") ›
+    button(v-help="'part.banks'", @click="addBank(false)", title="Add bank") +
+    button(v-help="'part.banks'", @click="addBank(true)",
+      title="Duplicate bank") ⧉
+    button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
     .bs-sep
 
-    label.bs-num(:title="`How many steps lane ${sel + 1} is`")
+    label.bs-num(v-help="'part.steps'",
+      :title="`How many steps lane ${sel + 1} is`")
       | steps
       input(type="number", min="1", :max="1024", :value="steps(sel)",
         @change="setSteps(sel, $event.target.value)")
-    button(@click="double(sel)", title="Double the steps, pattern and all") ×2
-    button(@click="clear(sel)", :title="`Clear lane ${sel + 1}`") Clear lane
+    button(v-help="'tool.double'", @click="double(sel)",
+      title="Double the steps, pattern and all") ×2
+    button(v-help="'tool.clear'", @click="clear(sel)",
+      :title="`Clear lane ${sel + 1}`") Clear lane
     .bs-sep
 
-    select(:value="data.div", title="Step size, in note values",
+    select(v-help="'part.div'", :value="data.div",
+      title="Step size, in note values",
       @change="setData('div', $event.target.value)")
       option(v-for="d in divs", :value="d") {{d}}
-    select(v-if="leaf.inputs.play", :value="play",
-      title="What a gate edge starts",
+    select(v-if="leaf.inputs.play", v-help="'BeatSeq:input.play'",
+      :value="play", title="What a gate edge starts",
       @change="setValue('play', $event.target.value)")
       option(v-for="m in playChoices", :value="m") {{m}}
-    select(v-if="1 < modes.length", :value="mode", title="What a drag edits",
-      @change="mode = $event.target.value")
+    select(v-if="1 < modes.length", v-help="'part.mode'", :value="mode",
+      title="What a drag edits", @change="mode = $event.target.value")
       option(v-for="m in modes", :value="m.key") {{m.label}}
     .bs-sep
 
-    button(@click="addLane", title="Add a lane below the selected one") + lane
-    button(@click="delLane", :title="`Delete lane ${sel + 1} and its wires`")
+    button(v-help="'tool.add-lane'", @click="addLane",
+      title="Add a lane below the selected one") + lane
+    button(v-help="'tool.del-lane'", @click="delLane",
+      :title="`Delete lane ${sel + 1} and its wires`")
       | − lane
-    button.zoom(@click="fit", title="Fit the lanes to the window")
+    button.zoom(v-help="'tool.fit'", @click="fit",
+      title="Fit the lanes to the window")
       .fa.fa-expand
-    button.zoom(@click="zoom(1 / 1.25)", :disabled="!canShrink",
-      title="Shorter lanes (Ctrl-Shift-wheel)")
+    button.zoom(v-help="'tool.zoom'", @click="zoom(1 / 1.25)",
+      :disabled="!canShrink", title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus
-    button.zoom(@click="zoom(1.25)", :disabled="!canGrow",
-      title="Taller lanes (Ctrl-Shift-wheel)")
+    button.zoom(v-help="'tool.zoom'", @click="zoom(1.25)",
+      :disabled="!canGrow", title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
 
-    button(@click="toggleSweep", :class="{on: sweep}",
+    button(v-help="'tool.sweep'", @click="toggleSweep", :class="{on: sweep}",
       title="Draw across the steps a drag crosses, ramping any it skips")
       | sweep
-    .bs-tools
-      i.fa.fa-folder-open(@click="browsing = true",
-        :title="`Browse the library for lane ${sel + 1}`")
-      i.fa.fa-floppy-o(@click="saveToLibrary",
-        :title="`Save lane ${sel + 1} to the library`")
 
-  .bs-grid(ref="grid", @wheel="onWheel")
+  .bs-grid(v-help="'part.lanes'", ref="grid", @wheel="onWheel")
     .bs-corner
     .bs-ruler
       span.bs-mark(v-for="b in bars", :style="{left: b.left}") {{b.n}}
@@ -582,14 +653,14 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-  outline none                    // focused for the region keys, not drawn round
+  outline none                    // focused for the keys, not to be drawn round
 
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`).  It
+  // SCROLLS rather than wraps -- a lane stack is short and a second row of
+  // toolbar would come out of the lanes.
   .bs-bar
-    display flex
-    align-items center
     gap 4px
     padding 4px 8px
-    background #111
     border-bottom 1px solid #333
     overflow-x auto
     font-size 12px
@@ -598,28 +669,12 @@ export default {
     > *
       flex-shrink 0
 
-    button, select, input
+    select, input
       font-size 12px
       color #ccc
       background #2e2e2e
       border 1px solid #444
       border-radius 3px
-
-    button
-      padding 2px 8px
-      cursor pointer
-
-      &:hover
-        background #3a3a3a
-
-      &.on
-        color #fff
-        background #3a5a8a
-        border-color #5a7aaa
-
-      &:disabled
-        opacity 0.4
-        cursor default
 
     select
       padding 2px 4px
@@ -643,20 +698,6 @@ export default {
       height 14px
       margin 0 4px
       background #444
-
-    // The selected lane's library pair, at the far end
-    .bs-tools
-      display flex
-      gap 12px
-      margin-left auto
-      padding-left 8px
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
 
   // One column of labels and one of lanes, so every lane and the ruler above
   // them land on exactly the same x

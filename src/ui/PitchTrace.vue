@@ -5,6 +5,7 @@ import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, noteFlags} from '../algo/quantize.js'
 import {elData}    from '../components/uiElement.js'
 import elemLeaf     from './elemLeaf.js'
+import stateSub     from './stateSub.js'
 
 
 // The autotune graph: note lanes with the scale's degrees lit, the detected
@@ -32,7 +33,7 @@ export default {
   name:      'PitchTrace',
   panel:     true,
   panelIcon: 'fa-music',
-  mixins: [elemLeaf],
+  mixins: [elemLeaf, stateSub],
 
 
   props: {
@@ -56,15 +57,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   methods: {

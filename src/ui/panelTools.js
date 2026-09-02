@@ -1,4 +1,5 @@
-import {reactive} from 'vue'
+import {reactive}          from 'vue'
+import {helpArea, uiRef}   from '../help/uiRef.js'
 
 // A toolbar a VIEW can put its own tools on.
 //
@@ -26,11 +27,21 @@ import {reactive} from 'vue'
 //   {sep}       a rule between groups
 //   {choices}   a select instead of a button, with `value` and `act(v)`
 //   {labels}    ...and what to show each choice as
+//   {key}       a short name of its own, which is where its help lives
 //
 // `on`/`off` are read at render time, so a view may pass either a value or a
 // function of one.
 export const toolState = (t, key) =>
   typeof t[key] == 'function' ? t[key]() : t[key]
+
+
+// ...and `key` turned into the ref the renderer declares (see help/vHelp.js).
+// Here rather than in the descriptor: the file is the VIEW's, and the view is
+// what publishes these -- a tool of the curve editor's is documented with the
+// curve editor wherever the bar it lands on happens to be.  A tool with no key
+// of its own declares nothing, so what CONTAINS the bar answers for it.
+export const withHelp = (inst, items) => (items ?? []).map(t =>
+  t?.key ? {...t, help: uiRef(helpArea(inst), `tool.${t.key}`)} : t)
 
 
 // The HOST half: `provide` one of these and render `tools.list`.
@@ -41,14 +52,21 @@ export function makeTools() {
     // Ordered by the key, so a group's place on the bar does not depend on
     // which view mounted first: `10:curve` sits left of `20:media` whatever
     // order they arrive in.
+    //
+    // The key also decides WHICH of the bar's two slots a group lands in: the
+    // leading Open/Save/Undo/Redo run is reserved, so a view bringing its own
+    // library pair keys it below `10:` to sit in it (see ui/PanelTools.vue).
     set(key, items) {groups.set(key, items ?? [])},
     drop(key)       {groups.delete(key)},
 
-    get list() {
+    // The groups in key order, still keyed -- which is what lets the renderer
+    // split them between the two slots
+    get listing() {
       return [...groups.keys()].sort()
-        .flatMap(k => groups.get(k))
-        .filter(Boolean)
+        .map(k => [k, (groups.get(k) ?? []).filter(Boolean)])
     },
+
+    get list() {return this.listing.flatMap(([, items]) => items)},
   }
 }
 
@@ -70,7 +88,7 @@ export default {
 
   watch: {
     tools: {immediate: true, handler(items) {
-      this.panelTools?.set(this.toolKey, items)
+      this.panelTools?.set(this.toolKey, withHelp(this, items))
     }},
   },
 

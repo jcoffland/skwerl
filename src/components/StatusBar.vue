@@ -14,8 +14,8 @@ export default {
 
 
 <template lang="pug">
-.status-bar
-  .status-message {{ message }}
+.status-bar(v-help)
+  .status-message(v-help="'part.message'") {{ message }}
   slot
 </template>
 

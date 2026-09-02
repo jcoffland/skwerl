@@ -4,15 +4,22 @@ import LibraryTree  from './LibraryTree.vue'
 import TransportBar from './TransportBar.vue'
 import PanelDivider from './PanelDivider.vue'
 import BottomPanel  from './BottomPanel.vue'
+import HelpPanel    from './HelpPanel.vue'
+import help         from '../help/panel.js'
 
 
-// The whole editing area: the library down the left, and beside it the column
-// that holds the song's timeline, the graph, and the tabbed panel across the
-// bottom.  The panel is in the same column as the grid, not the window, so the
-// library stays full height beside all of it.
+// The whole editing area: the library down the left, the help down the right,
+// and between them the column that holds the song's timeline, the graph, and
+// the tabbed panel across the bottom.  The panel is in the same column as the
+// grid, not the window, so both side columns stay full height beside all of it.
+//
+// The help panel's own state is a store and not held here: this pane is keyed
+// by path, so entering a compound builds a fresh one, and a width kept here
+// would have been re-read from storage on the way in and out (see help/panel).
 export default {
   name:       'GraphPane',
-  components: {Grid, LibraryTree, TransportBar, PanelDivider, BottomPanel},
+  components: {Grid, LibraryTree, TransportBar, PanelDivider, BottomPanel,
+    HelpPanel},
 
   // Scope internal controls to the flattened leaf ids.  App keys this pane by
   // path, so a fresh instance (and provide) is created per level.  hoverState is
@@ -38,6 +45,7 @@ export default {
 
   data() {
     return {
+      help,
       selectedIds: [],
       panelWidth:  +localStorage.getItem('sidePanelWidth') || 300,
       hoverState:  {key: null},   // {id, port} of the linked element being hovered
@@ -63,6 +71,9 @@ export default {
     setPendingComp(comp) {this.$refs.grid.pendingComp = comp},
     paletteDragEnd()     {this.$refs.grid.onDragEnd()},
 
+    // The library's own grip.  The help panel's is a PanelDivider: it
+    // collapses, so it has the same arrows and the same stops as the bottom
+    // panel and it drives its own store (see PanelDivider).
     startResize(e) {
       this._startX = e.clientX
       this._startW = this.panelWidth
@@ -125,6 +136,18 @@ export default {
       @rename="onRename", @edit="$emit('edit', $event)",
       @rename-port="$emit('rename-port', $event)", @edit-face="$emit('edit-face', $event)",
       @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
+
+  //- The divider is always there, arrows and all: it is what brings the panel
+    back, so it cannot go away with it.  The panel itself is unmounted while
+    collapsed rather than hidden -- it keeps nothing, what it says being worked
+    out from the ref it is handed, and the ref is tracked whether it is up or
+    not (see help/panel.js).
+  PanelDivider(axis="v", :store="help")
+
+  //- Shrink is on, as the bottom panel's is: at full width the grips and the
+    library come out of the panel rather than overflowing the pane
+  .gp-help(v-if="help.open", :style="{flex: `0 1 ${help.frac * 100}%`}")
+    HelpPanel
 </template>
 
 
@@ -135,14 +158,20 @@ export default {
   min-height 0
   min-width 0
 
-  .gp-side
-    flex none
+  .gp-side, .gp-help
     display flex
     flex-direction column
     min-height 0
+    min-width 0
     background #141414
-    border-right 1px solid #3a3a3a
     overflow hidden
+
+  .gp-side
+    flex none
+    border-right 1px solid #3a3a3a
+
+  .gp-help
+    border-left 1px solid #3a3a3a
 
   .pane-grip
     width 5px

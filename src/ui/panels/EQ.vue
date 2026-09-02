@@ -3,6 +3,7 @@ import panelHost    from '../panelHost.js'
 import PanelView    from '../PanelView.vue'
 import PanelCtrl    from '../PanelCtrl.vue'
 import PanelCtrls   from '../PanelCtrls.vue'
+import PanelFile    from '../PanelFile.vue'
 import Select       from '../../components/Select.vue'
 import MediaGallery from '../../components/MediaGallery.vue'
 import eqApply      from '../eqApply.js'
@@ -31,7 +32,8 @@ const PICK = '—'          // the dropdown's resting label: nothing picked
 // mixins (see engine/eqFile.js).
 export default {
   name:       'EQPanel',
-  components: {PanelView, PanelCtrl, PanelCtrls, Select, MediaGallery},
+  components: {PanelView, PanelCtrl, PanelCtrls, PanelFile, Select,
+    MediaGallery},
   mixins:     [panelHost, eqApply],
   panelIcon:  'fa-sliders',
 
@@ -82,16 +84,17 @@ export default {
 
 <template lang="pug">
 .eq-panel
-  .eq-tools
+  //- Open and Save first, as on every panel toolbar (see ui/PanelFile.vue).
+  //- There is nothing to undo here: an EQ band is a port, so moving one is an
+  //- ordinary edit on the project's own stack.
+  .eq-tools.panel-bar
+    PanelFile(openTitle="Load EQ settings", saveTitle="Save EQ settings",
+      @open="browsing = true", @save="save")
+
+    .pb-rule
+
     Select.eq-presets(:modelValue="picked", :choices="presets",
       @change="onPreset")
-
-    .eq-spacer
-
-    button.eq-btn(title="Load EQ settings", @click="browsing = true")
-      i.fa.fa-folder-open
-    button.eq-btn(title="Save EQ settings", @click="save")
-      i.fa.fa-floppy-o
 
   PanelView.eq-view(name="curve")
 
@@ -120,34 +123,15 @@ export default {
   overflow-y auto
 
   // Above the curve, as the Convolution Reverb panel puts its loader
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
   .eq-tools
-    flex none
-    display flex
-    align-items center
     gap 8px
     padding 6px 10px
-    background #111
     border-bottom 1px solid #333
-
-  .eq-spacer
-    flex 1 1 auto
 
   .eq-presets
     flex none
     width 170px
-
-  .eq-btn
-    flex none
-    background #2e2e2e
-    color #ccc
-    border 1px solid #444
-    border-radius 3px
-    padding 3px 10px
-    font-size 13px
-    cursor pointer
-
-    &:hover
-      background #3a3a3a
 
   // A floor under the curve, as every other panel gives its view: the row below
   // does not shrink, and `flex 1` against it took the graph to nothing

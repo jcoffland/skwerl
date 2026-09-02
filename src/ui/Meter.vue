@@ -1,9 +1,11 @@
 <script>
 import LevelMeter from '../components/LevelMeter.vue'
+import stateSub   from './stateSub.js'
 
 
 export default {
   name:       'Meter',
+  mixins:     [stateSub],
   components: {LevelMeter},
 
 
@@ -34,7 +36,6 @@ export default {
 
 
   mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
     // Its own, and the only one of these views that needs one: `segs` is a
     // question about the box rather than about the signal, so nothing else it
     // draws on would answer it (see segs)
@@ -43,10 +44,7 @@ export default {
   },
 
 
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-    this.ro?.disconnect()
-  },
+  unmounted() {this.ro?.disconnect()},
 
 
   methods: {

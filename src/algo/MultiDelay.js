@@ -66,9 +66,12 @@ export default class MultiDelay {
 
     // `smooth` limits how fast a read head may move, which is what keeps a
     // delay-time change from zippering.  `'exact'` turns that off: a head being
-    // SWEPT on purpose -- Reverb's reverse heads -- wants the time it is given
-    // taken literally, and a one-pole chasing a ramp both lags it and glides
-    // across the saw's jump instead of taking it, which is audible as a chirp.
+    // SWEPT on purpose -- reading a sawtooth of time, as a reverse head does --
+    // wants the time it is given taken literally, and a one-pole chasing a ramp
+    // both lags it and glides across the saw's jump instead of taking it, which
+    // is audible as a chirp.  Nothing asks for it since the multi-tap Reverb was
+    // retired; it is kept because it is a property of a delay line and not of
+    // whatever was using it.
     if (this.smooth !== smooth) {
       this.smooth = smooth
       this.sF = smooth == 'exact' ? 1 : Math.pow(10, -2 + (smooth * -3))

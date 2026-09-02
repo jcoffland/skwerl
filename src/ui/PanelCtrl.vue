@@ -1,7 +1,7 @@
 <script>
 import uiKinds, {Missing} from './uiKinds.js'
 import KnobCtrl           from './KnobCtrl.vue'
-import {elPort, elConfig} from '../components/uiElement.js'
+import {elPort, elConfig, elHelp} from '../components/uiElement.js'
 
 
 // One of the host component's controls, in its panel.  `<PanelCtrl port="rate"/>`
@@ -82,6 +82,16 @@ export default {
     config() {return elConfig(this.comp, this.entry) ?? {}},
 
 
+    // The same candidates the face element has -- this IS that element, drawn
+    // somewhere else, so it answers with the same text (see UIView.helpOf)
+    helpOf() {
+      const chain = this.comp ? elHelp(this.comp, this.entry) : []
+      if (!chain.length) return null
+
+      return {chain, label: this.entry.label ?? this.entry.title ?? this.port}
+    },
+
+
     // As PanelView: a control that subscribes -- a meter -- must remount when it
     // is a different component's, not be patched into pointing at one leaf while
     // still listening to another (see PanelView.subject)
@@ -92,7 +102,7 @@ export default {
 
 
 <template lang="pug">
-.panel-ctrl
+.panel-ctrl(v-help="helpOf")
   //- ...the same box, absolutely placed (see PanelView): a meter is a canvas too
   .pc-el.el-box
     component(:is="widget", :key="subject", :compID="id", :comp="comp",

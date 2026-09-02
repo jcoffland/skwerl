@@ -2,19 +2,18 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import Input         from './Input.vue'
-import Markdown      from '../ui/Markdown.vue'
 import {GRID_SIZE}   from '../engine/Compound.js'
 import {hideDragImage} from './dragImage.js'
-import {helpText}    from '../help/index.js'
 import {compHelp}    from './uiElement.js'
 
-// Said in the box rather than left blank: an empty panel reads as a broken one
-const NONE = '*Nothing written for this one yet.*'
 
-
+// Every component to drop on the grid, by category.  It had a help box of its
+// own down the right; each item now says where its own text lives and the help
+// panel reads it, which is the same text under the pointer whether the
+// component is in here or already on the grid (see src/help/panel.js).
 export default {
   name: 'ComponentPalette',
-  components: {GridComponent, Input, Markdown},
+  components: {GridComponent, Input},
 
   // Rendered outside the grid subtree now; its inert GridComponents inject a
   // portMap, so give them one.
@@ -49,21 +48,6 @@ export default {
     },
 
 
-    // What the help box says, for the component last hovered.  It STAYS on that
-    // one rather than clearing on the way out -- reading it means moving the
-    // pointer off the item, and a box that emptied as you left could not be read
-    // at all (the inspector's box works the same way).
-    //
-    // `helpText` is looking a file up, so it answers undefined while one is on
-    // its way and this fills in when it lands (see src/help/index.js).
-    help() {
-      const comp = this.hovered
-      if (!comp) return null
-
-      const text = helpText(compHelp(comp))
-      return {label: comp.name ?? comp.type,
-        text: text === undefined ? '' : text ?? NONE}
-    },
   },
 
 
@@ -71,12 +55,17 @@ export default {
     return {
       active:  'all',
       search:  '',
-      hovered: null,
     }
   },
 
 
   methods: {
+    // Where the entry's own text lives, as the candidates the panel resolves:
+    // the same pair a component on the grid answers with -- its class, or the
+    // library entry it stands for (see uiElement.compHelp)
+    itemHelp(comp) {return {chain: compHelp(comp), label: comp.name ?? comp.type}},
+
+
     // The tab hands the keyboard straight to the search box (see BottomPanel)
     focusSearch() {this.$refs.search?.focus()},
 
@@ -133,15 +122,15 @@ export default {
 
 
 <template lang="pug", scoped>
-.component-palette
+.component-palette(v-help)
   .categories-container
-    .search
+    .search(v-help="'part.search'")
       SearchIcon.icon
       Input(ref="search", v-model="search", @keyup.esc="search = ''",
         :immediate="true")
       XIcon.icon.clear-search(@click="search = ''")
 
-    .categories
+    .categories(v-help="'part.categories'")
       .category(v-for="cat in ['all'].concat(categoryNames)",
         :class="{active: cat == active && !search}",
         @click="setCategory(cat)") {{cat}}
@@ -151,32 +140,24 @@ export default {
       .cat-block(v-if="showCategory(cat)")
         .cat-name(v-if="showName(cat)") {{cat}}
         .cat-items
+          //- What it IS is read from the help panel before it is dropped rather
+          //- than after (see itemHelp)
           .palette-item(v-for="comp in categories[cat]", draggable="true",
-              :class="{showing: comp == hovered}",
-              @dragstart="onDragStart($event, comp)", @dragend="onDragEnd",
-              @mouseenter="hovered = comp")
+              v-help="itemHelp(comp)",
+              @dragstart="onDragStart($event, comp)", @dragend="onDragEnd")
 
             .palette-component(:style="getComponentStyle(comp)")
               GridComponent(:comp="comp", inert, :gridSize="gridSize()",
                 :style="{scale: getComponentScale(comp)}")
 
             label.palette-label {{comp.name ?? comp.type}}
-
-  //- What the pointer is over, explained.  The same texts the inspector shows,
-  //- read before dropping the thing rather than after (see src/help).
-  .pal-help
-    template(v-if="help")
-      .pal-help-title {{help.label}}
-      Markdown(:text="help.text", soft)
-    .pal-help-hint(v-else) Hover a component to read about it.
 </template>
 
 
 <style lang="stylus">
 // A tab of the bottom panel: the search and the category strip down the left,
-// the components beside them in as many rows as it takes, and the hovered one's
-// help down the right.  Both side columns are fixed; only the middle scrolls
-// horizontally-free.
+// the components beside them in as many rows as it takes.  The left column is
+// fixed; only the items scroll.
 .component-palette
   flex 1
   display flex
@@ -268,13 +249,13 @@ export default {
         gap 5px
         cursor grab
 
-        // Marks the one the help box is talking about.  Border and padding are
-        // always there, only the colour changes, so nothing moves.
+        // Marks the one the help panel is talking about.  Border and padding
+        // are always there, only the colour changes, so nothing moves.
         padding 3px
         border-radius 4px
         border 1px solid rgba(#000, 0)
 
-        &.showing
+        &:hover
           border-color #4a9eff
           background rgba(#4a9eff, 0.12)
 
@@ -291,30 +272,4 @@ export default {
           font-size 7pt
           color #ccc
 
-  // The Markdown scrolls itself, so the column only has to hold it
-  .pal-help
-    width 260px
-    flex none
-    display flex
-    flex-direction column
-    min-height 0
-    padding 4px 10px
-    border-left 1px solid #2a2a2a
-    overflow hidden
-
-    .pal-help-title
-      flex none
-      margin-bottom 4px
-      padding-bottom 4px
-      border-bottom 1px solid #2a2a2a
-      font-size 9pt
-      color #ddd
-      text-transform capitalize
-
-    .pal-help-hint
-      font-size 8pt
-      color #666
-
-    .markdown
-      padding 0
 </style>

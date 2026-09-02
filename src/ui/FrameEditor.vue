@@ -1,11 +1,13 @@
 <script>
 import PanelView    from './PanelView.vue'
 import PanelTools   from './PanelTools.vue'
+import PanelSteps   from './PanelSteps.vue'
 import DropMenu     from '../components/DropMenu.vue'
 import PanelDivider from '../components/PanelDivider.vue'
 import {makeTools}  from './panelTools.js'
 import BAR_TOOLS    from './barTools.js'
-import {ctrlKey, extend} from './pointer.js'
+import editorKeys   from './editorKeys.js'
+import docEditor    from './docEditor.js'
 import Patch        from '../engine/Patch.js'
 import {elPort, elData} from '../components/uiElement.js'
 import {docOf, insFrame, delFrame, asKind, posOf, docKey, framePoints,
@@ -54,13 +56,14 @@ let PAIR = 0.5
 // `editHost` and nothing else here.
 //
 // It is also an edit host ITSELF, which is what gives the in-patch document a
-// scope of its own -- see **the document's own stack**, below.
-const HIST_MAX = 100
+// scope of its own: twenty edits here are twenty entries on the document and one
+// on the project, pushed on the way out (see ui/docEditor.js).
 
 
 export default {
   name:       'FrameEditor',
-  components: {PanelView, PanelTools, DropMenu, PanelDivider},
+  mixins:     [editorKeys, docEditor],
+  components: {PanelView, PanelTools, PanelSteps, DropMenu, PanelDivider},
   inject:     {editHost: {default: null}, panelHost: {default: null}},
 
   // The views ask rather than naming `$root.command`, and what answers is either
@@ -99,36 +102,9 @@ export default {
   data() {return {view: this.single ? 'frame' : 'wave', sel: null, frac: PAIR}},
 
 
-  // Not reactive: what the frames were when this opened, which is what a session
-  // undoes back TO, whether anything has been done since, and the pending stores
-  created() {
-    this.opened = null
-    this.dirty  = false
-    this.store  = null
-    this._pickT = null
-  },
-
-
-  mounted() {
-    // Opened means focused, so Ctrl-Z is the DOCUMENT's from the first
-    // keystroke.  Without it the editor only claimed the keyboard once
-    // something in it had been clicked -- open the panel, press Ctrl-Z, and
-    // the graph undid instead (Joseph, 2026-09-02; the piano roll's editor
-    // does the same, for the same reason).
-    //
-    // Deferred: a panel mounts its view hidden for a tick to measure it (see
-    // PanelView.settled), and a `visibility: hidden` element cannot take focus.
-    setTimeout(() => this.$el?.focus(), 0)
-
-    const d = this.bag
-    if (!d || this.editHost) return
-
-    // A history is only valid for the shapes it was made against.  Anything that
-    // moved them while this was closed -- an undo from outside, a preset, a file
-    // loaded over them -- leaves entries describing a document that is not there,
-    // and the doc's own answer is to throw them away (see Undo, The loose end).
-    if (d.history && d.history.key != docKey(d.frames)) d.history = null
-  },
+  // Not reactive: a frame selection still on its way (see pick).  The session's
+  // own bookkeeping is `docEditor`'s.
+  created() {this._pickT = null},
 
 
   watch: {
@@ -138,47 +114,6 @@ export default {
   },
 
 
-  // Leaving is what puts ONE entry on the project's stack: a session is
-  // fine-grained from inside and a single step from outside, which is the whole
-  // of what the second scope buys (see docs/Wavetable_Editor.md, Undo).
-  //
-  // The patch sets the frames to what they already are, so applying it changes
-  // nothing and only the INVERSE matters.  Unmount is the moment: closing the
-  // panel, picking another component and switching the panel's tab all reach it,
-  // and nothing else has to be defined as "exit".
-  beforeUnmount() {
-    clearTimeout(this.store)
-
-    // A frame selection still on its way commits now: closing must not lose
-    // where the slider was left
-    if (this._pickT) {
-      clearTimeout(this._pickT)
-      this._pickT = null
-      if (this.sel != null) this.hostSet([['set', ['data', 'frame'], this.at]])
-    }
-
-    if (!this.dirty || this.editHost || !this.opened) return
-
-    try {
-      const now = JSON.parse(JSON.stringify(this.frames))
-
-      // Stamped HERE and nowhere else.  An edit is applied through the worker and
-      // arrives back as an echo, so the frames are only settled once the editing
-      // has stopped -- and the stamp is read on the next mount, which is the only
-      // place it is needed.
-      if (this.stack) this.stack.key = docKey(now)
-
-      this.$root.command('edit', {id: this.compID, port: this.port,
-        desc: 'edit curves',
-        patch:   [['set', ['data', 'frames'], now],
-          ...(this.exit?.patch ?? [])],
-        inverse: [['set', ['data', 'frames'], this.opened],
-          ...(this.exit?.inverse ?? [])]})
-
-    } catch (e) {
-      console.log(`Frame editor: could not close the session (${e.message})`)
-    }
-  },
 
 
   computed: {
@@ -248,17 +183,11 @@ export default {
     // descriptions, and a frozen frame is 5.5KB of base64 twice over -- so the
     // ceiling is about what a project can afford to carry rather than about how
     // far back anyone reaches.
-    stack() {return this.editHost ? null : this.bag?.history ?? null},
-
-    hostUndoable() {
-      return this.editHost ? this.editHost.hostUndoable
-        : !!this.stack?.undo?.length
-    },
-
-    hostRedoable() {
-      return this.editHost ? this.editHost.hostRedoable
-        : !!this.stack?.redo?.length
-    },
+    // Where the document and its history live, and what says whether a stored
+    // history still describes the shapes it was made against (see ui/docEditor.js)
+    docBag()   {return this.bag},
+    docStamp() {return docKey(this.frames)},
+    docDesc()  {return 'edit curves'},
 
 
     // Through the document's own gate, so the editor draws what a consumer would
@@ -395,73 +324,57 @@ export default {
     },
 
 
-    // What the undo and redo buttons SAY, which is what they would do.  A stack
-    // of "edit harmonics" entries is otherwise indistinguishable from any other.
-    undoTitle() {return this.stepTitle('Undo', this.hostUndoDesc)},
-    redoTitle() {return this.stepTitle('Redo', this.hostRedoDesc)},
-
-    hostUndoDesc() {
-      return this.editHost ? this.editHost.hostUndoDesc
-        : this.stack?.undo?.[this.stack.undo.length - 1]?.desc ?? ''
-    },
-
-    hostRedoDesc() {
-      return this.editHost ? this.editHost.hostRedoDesc
-        : this.stack?.redo?.[this.stack.redo.length - 1]?.desc ?? ''
-    },
   },
 
 
   methods: {
-    // --- where an edit goes ---------------------------------------------------
-    // An edit inside the document applies to the graph -- the worker hears it, so
-    // it is audible as it is made -- but leaves NO entry on the project's stack.
-    // `begin-transient` is what the app already has for that (see
-    // CompGraphHistory), and it is also what stops the project being stored, so
-    // the autosave is asked for here instead.
-    hostEdit(patch, inverse, desc) {
-      if (this.editHost) return this.editHost.hostEdit(patch, inverse, desc)
+    // --- the session scope (see ui/docEditor.js) ------------------------------
+    // What one session undoes back TO.  Captured on the first EDIT and not on
+    // mount, which is the mixin's business: a host may still be materializing
+    // the document when this mounts -- an oscillator's is read from a file,
+    // which is a promise -- and taken there this would be the one blank frame
+    // `docOf` stands in with, so undoing the session put that over the restored
+    // table (see panels/Wavetable.take).
+    docOpen() {return JSON.parse(JSON.stringify(this.frames))},
 
-      // What this session undoes back TO, captured before its FIRST edit and not
-      // on mount: a host may still be materializing the document when this
-      // mounts -- an oscillator's is read from a file, which is a promise -- and
-      // taken there `opened` was the one blank frame `docOf` stands in with, so
-      // undoing the session put that over the restored table (see
-      // panels/Wavetable.take).
-      this.opened ??= JSON.parse(JSON.stringify(this.frames))
 
-      const stack = this.open()
-
-      if (this.derive) {
-        const at   = ['data', 'points']
-        const was  = JSON.parse(JSON.stringify(this.bag?.points ?? null))
-        const next = {data: JSON.parse(JSON.stringify(this.bag ?? {}))}
-
-        Patch.apply(next, patch)
-        patch   = [...patch, ['set', at, framePoints(docOf(next.data).frames[0])]]
-        inverse = [...inverse, ['set', at, was]]
+    // The patch sets the frames to what they already are, so applying it changes
+    // nothing and only the INVERSE matters.  `exit` is whatever the host had to
+    // change to make the document editable at all (see the prop).
+    docExit(was) {
+      return {
+        patch:   [['set', ['data', 'frames'],
+          JSON.parse(JSON.stringify(this.frames))],
+        ...(this.exit?.patch ?? [])],
+        inverse: [['set', ['data', 'frames'], was],
+          ...(this.exit?.inverse ?? [])],
       }
-
-      this.apply(patch, desc)
-
-      stack.undo.push({patch, inverse, desc})
-      stack.redo.length = 0
-      if (HIST_MAX < stack.undo.length) stack.undo.splice(0, HIST_MAX >> 2)
-
-      this.dirty = true
     },
 
 
-    // Applied and persisted, with NO undo entry: state about the editor rather
-    // than about the document.  Which frame is on show is the only one so far,
-    // and it is exactly the case `begin-transient` exists for.
-    hostSet(patch) {
-      if (this.editHost) return this.editHost.hostSet(patch)
+    // A frame selection still on its way commits now: closing must not lose
+    // where the slider was left
+    docFlush() {
+      if (!this._pickT) return
+      clearTimeout(this._pickT)
+      this._pickT = null
+      if (this.sel != null) this.hostSet([['set', ['data', 'frame'], this.at]])
+    },
 
-      // Not `dirty`: that is what decides whether leaving pushes a session entry,
-      // and clicking through the frames has nothing to undo.  `apply` still asks
-      // for the autosave, so where the selection was does survive a reload.
-      this.apply(patch, 'select frame')
+
+    // The derived polyline goes on every edit, for a host whose DSP and face
+    // read one and know nothing about descriptions (see the `derive` prop)
+    docOps(patch, inverse) {
+      if (!this.derive) return [patch, inverse]
+
+      const at   = ['data', 'points']
+      const was  = JSON.parse(JSON.stringify(this.bag?.points ?? null))
+      const next = {data: JSON.parse(JSON.stringify(this.bag ?? {}))}
+
+      Patch.apply(next, patch)
+
+      return [[...patch, ['set', at, framePoints(docOf(next.data).frames[0])]],
+        [...inverse, ['set', at, was]]]
     },
 
 
@@ -514,61 +427,6 @@ export default {
       // it a moment later (see apply).  The same thing the standalone editor's
       // preview does (see components/WaveDocEditor.hostPreview).
       if (this.bag) Patch.apply({data: this.bag}, patch)
-    },
-
-
-    hostUndo() {
-      if (this.editHost) return this.editHost.hostUndo()
-
-      const stack = this.open()
-      const e     = stack.undo.pop()
-      if (!e) return
-
-      this.apply(e.inverse, e.desc)
-      stack.redo.push(e)
-      this.dirty = true
-    },
-
-
-    hostRedo() {
-      if (this.editHost) return this.editHost.hostRedo()
-
-      const stack = this.open()
-      const e     = stack.redo.pop()
-      if (!e) return
-
-      this.apply(e.patch, e.desc)
-      stack.undo.push(e)
-      this.dirty = true
-    },
-
-
-    // The stack, laid down on first use.  Assigned rather than patched, for the
-    // reasons in `stack` above.
-    open() {
-      const d = this.bag
-      if (!d.history) d.history = {undo: [], redo: [], key: 0}
-
-      return d.history
-    },
-
-
-    apply(patch, desc) {
-      this.$root.command('begin-transient')
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse: [], desc})
-      this.$root.command('end-transient')
-
-      // A transient edit is deliberately not stored (see App.onGraphCommand), so
-      // the autosave is asked for here -- debounced, because an edit reaches the
-      // graph as a worker ECHO and storing it synchronously would serialize the
-      // document as it was a moment ago.  The entry pushed on the way out is not
-      // transient, so it stores by itself and is the backstop for this.
-      clearTimeout(this.store)
-      this.store = setTimeout(() => {
-        this.$root.modified = true
-        this.$root.storeProject()
-      }, 250)
     },
 
 
@@ -708,10 +566,6 @@ export default {
     },
 
 
-    // What a step would do, for the button that takes it
-    stepTitle(what, desc) {return desc ? `${what} ${desc}` : what},
-
-
     // A press that must not take focus off the expression field, so the field
     // does not commit on its way out and the button reads what is typed rather
     // than what was last committed (see sweep)
@@ -729,31 +583,6 @@ export default {
     setFrac(f) {this.frac = PAIR = f},
 
 
-    // Ctrl-Z here steps the DOCUMENT's stack, not the project's, while the
-    // editor has the keyboard -- the same claim the face editor makes on its
-    // own box (see FaceEditor.onKeys).  A text field keeps its native undo.
-    onKeys(e) {
-      if (!ctrlKey(e)) return
-      const k = e.key.toLowerCase()
-      if (k != 'z' && k != 'y') return
-      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      if (k == 'y' || extend(e)) this.hostRedo()
-      else this.hostUndo()
-    },
-
-
-    // A press anywhere in the editor claims the keyboard for it -- unless a
-    // child already took it (the curve editor focuses itself for Delete) or a
-    // field is being typed in, which focusing the root would blur mid-edit
-    takeFocus(e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
-      if (!this.$el.contains(document.activeElement) ||
-          document.activeElement == document.body)
-        this.$el.focus()
-    },
   },
 }
 </script>
@@ -761,67 +590,74 @@ export default {
 
 <template lang="pug">
 //- Focusable, so Ctrl-Z steps the document's own stack while the editor is
-//- being worked in (see onKeys)
+//- being worked in (see ui/editorKeys.js)
 .frame-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
-  //- ONE toolbar, and it starts with UNDO (Joseph, 2026-09-02): what steps the
-  //- work is the first thing on the bar, not the last, and it is the one pair
-  //- that is there whatever is being edited.
+  //- ONE toolbar, and it opens with the run every panel toolbar opens with:
+  //- Open and Save, then Undo and Redo (Joseph, 2026-09-03).  The file pair here
+  //- is whatever the VIEW inside brought -- a curve's library, a spline frame's
+  //- -- since only the view knows what its shapes are (see ui/panelTools.js,
+  //- which reserves the leading slot for exactly this).
   //-
-  //- Then the host's own tools, then the document's, then whatever the VIEWS
-  //- inside put on it -- the curve editor's snap and grid, a view's library pair
-  //- (see ui/panelTools.js).  Nothing here knows what those are.
+  //- Then the host's own tools, then the document's, then the rest of what the
+  //- views put on it: the curve editor's snap and grid, its zoom.
   //-
   //- Menus rather than rows of buttons: converting a frame and transforming a bar
   //- row are ACTIONS, and a toolbar of them reads as a row of modes.
-  .fe-tools
-    button.fe-step(:disabled="!hostUndoable", :title="undoTitle",
-      @click="hostUndo")
-      i.fa.fa-undo
-    button.fe-step(:disabled="!hostRedoable", :title="redoTitle",
-      @click="hostRedo")
-      i.fa.fa-repeat
+  .fe-tools.panel-bar(v-help)
+    //- Open and Save, and nothing else may go here: the host's, where the host
+    //- owns the file (an oscillator's table, a library document), and otherwise
+    //- whatever the VIEW inside brought -- only the view knows what its shapes
+    //- are (see ui/panelTools.js, which reserves the same slot for it).
+    slot(name="file")
+    PanelTools(lead)
+    PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
+      :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
+      @undo="hostUndo", @redo="hostRedo")
 
-    span.fe-vrule
+    span.pb-rule
 
     slot(name="tools")
 
     template(v-if="!single")
-      button.fe-btn(:class="{on: view == 'wave'}",
+      button.fe-btn(v-help="'tool.wave'", :class="{on: view == 'wave'}",
         title="The whole document", @click="view = 'wave'") Wave
-      button.fe-btn(:class="{on: view == 'frame'}",
+      button.fe-btn(v-help="'tool.frame'", :class="{on: view == 'frame'}",
         title="Edit one frame", @click="view = 'frame'") Frame
 
     template(v-if="view == 'frame'")
       template(v-if="!single")
-        span.fe-vrule
+        span.pb-rule
 
-        DropMenu(icon="fa-plus", title="Add a frame after this one",
+        DropMenu(v-help="'tool.add'", icon="fa-plus",
+          title="Add a frame after this one",
           :items="addMenu", @select="add")
-        button.fe-step(:disabled="count < 2", title="Delete this frame",
-          @click="del")
+        button(v-help="'tool.del'", :disabled="count < 2",
+          title="Delete this frame", @click="del")
           i.fa.fa-times
 
-      span.fe-vrule
+      span.pb-rule
 
       //- How this frame is authored, and what changing it costs: every switch is
       //- a conversion, so it is a menu and its entries say what they are
-      DropMenu(:label="modeLabel", title="Convert this frame",
+      DropMenu(v-help="'tool.convert'", :label="modeLabel",
+        title="Convert this frame",
         :items="convertMenu", @select="convert")
-      DropMenu(v-if="toolMenu.length", label="Curve",
+      DropMenu(v-help="'tool.curve'", v-if="toolMenu.length", label="Curve",
         title="Transform this frame's harmonics", :items="toolMenu",
         @select="onBarTool")
 
       //- x is the input, -1..1; m is where this frame sits in the document
       template(v-if="kind == 'equation'")
-        input.fe-eq(ref="eq", :value="src",
+        input.fe-eq(v-help="'part.equation'", ref="eq", :value="src",
           title="An expression in x, and in m or i for where this frame sits",
           placeholder="tanh(3*x)", @change="setSrc($event.target.value)")
         //- Holds focus, so the field does not commit on its way out and the
         //- sweep is one undo step reading what is actually typed (see sweep)
-        button.fe-btn(v-if="sweeps", title="Put this expression on every frame",
+        button.fe-btn(v-if="sweeps", v-help="'tool.sweep'",
+          title="Put this expression on every frame",
           @mousedown="keepFocus", @click="sweep") → all
 
-    span.fe-vrule
+    span.pb-rule
 
     //- ...and whatever the views inside are offering
     PanelTools
@@ -844,8 +680,8 @@ export default {
       //- Which frame, UNDER the plot it selects for: it is a position in a run
       //- of up to 256, and the number is on the plot already (see
       //- ui/FrameCurve.vue), so there is nothing to repeat here
-      input.fe-slider(v-if="!single && 1 < count", type="range",
-        min="0", :max="count - 1", step="1", :value="at",
+      input.fe-slider(v-if="!single && 1 < count", v-help="'part.pick'",
+        type="range", min="0", :max="count - 1", step="1", :value="at",
         title="Which frame is being edited",
         @input="pick(+$event.target.value)")
     PanelDivider(axis="v", :frac="frac", @update:frac="setFrac")
@@ -872,17 +708,15 @@ export default {
   flex 1 0 auto
   flex-direction column
   min-width 0
+  outline none                    // focused for Ctrl-Z, not to be drawn round
 
   // Above everything, as the EQ and the Convolution Reverb put theirs.  One bar
   // and not two: a subtoolbar is 30px of height on a panel that is short far
   // more often than it is narrow.
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
   .fe-tools
-    flex none
-    display flex
-    align-items center
     gap 6px
     padding 6px 10px
-    background #111
     border-bottom 1px solid #333
     flex-wrap wrap
 
@@ -898,32 +732,13 @@ export default {
     border-top 1px solid #333
     accent-color #00ccff
 
-  .fe-btn, .fe-step
-    flex none
-    background #2e2e2e
-    color #ccc
-    border 1px solid #444
-    border-radius 3px
-    padding 3px 10px
-    font-size 13px
-    cursor pointer
-
-    &:hover
-      background #3a3a3a
-
-    // The mode a frame is in, and the picture that is up
-    &.on
-      background #10242c
-      border-color #00ccff
-      color #9ef
-
-    &:disabled
-      opacity 0.35
-      cursor default
-      background #2e2e2e
-
-  .fe-step
-    padding 3px 7px
+  // The look is the bar's -- one for every panel toolbar in the app (see
+  // `.panel-bar` in src/base.styl).  `fe-btn` is a WORD rather than a glyph, so
+  // it takes the room a word needs; `.on` is the mode a frame is in and the
+  // picture that is up, and the bar draws that.
+  .fe-btn
+    padding-left 10px
+    padding-right 10px
 
   // The expression, which is the frame's whole description in that mode
   .fe-eq
@@ -937,13 +752,6 @@ export default {
     padding 3px 7px
     font-family monospace
     font-size 12px
-
-  .fe-vrule
-    flex none
-    width 1px
-    align-self stretch
-    min-height 16px
-    background #333
 
   // The frame's plot and its bars, side by side and even to start with: both
   // want height and a panel has more width than height, so stacking them cost

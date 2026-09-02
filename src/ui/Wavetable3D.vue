@@ -1,6 +1,8 @@
 <script>
 import drawWaveTable    from './WaveTableView.js'
 import elBox           from './elBox.js'
+import stateSub        from './stateSub.js'
+import editHost        from './editHost.js'
 import voiceDraw        from './voiceDraw.js'
 import {valOf}          from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
@@ -34,7 +36,7 @@ export default {
   // The view does not spin -- it is drawn from one fixed angle -- whatever the
   // comment here used to say.
   emits:      ['open'],
-  mixins:     [voiceDraw, elBox],
+  mixins:     [voiceDraw, elBox, stateSub, editHost],
   liveInputs: ['bipolar'],
   components: {MediaGallery},
 
@@ -86,16 +88,8 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.build()
-  },
-
-
-  unmounted() {
-    this.revert()
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted()   {this.build()},
+  unmounted() {this.revert()},
 
 
   methods: {
@@ -224,9 +218,7 @@ export default {
         inverse.push(['set', [...at, key], d[key] ?? null])
       }
 
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse,
-          desc: 'load wavetable'})
+      this.hostEdit(patch, inverse, 'load wavetable')
     },
 
 

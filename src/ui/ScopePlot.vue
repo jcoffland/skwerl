@@ -1,5 +1,6 @@
 <script>
 import Canvas       from './Canvas.js'
+import stateSub     from './stateSub.js'
 import {voiceHue}   from './voiceColor.js'
 
 
@@ -31,6 +32,7 @@ const TICK_PX   = 1     // ...and never below a pixel
 
 export default {
   name:      'ScopePlot',
+  mixins:    [stateSub],
   panel:     true,
   panelIcon: 'fa-area-chart',
 
@@ -41,15 +43,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   methods: {

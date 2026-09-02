@@ -2,6 +2,7 @@
 import Canvas     from './Canvas.js'
 import liveInputs from './liveInputs.js'
 import elBox      from './elBox.js'
+import stateSub   from './stateSub.js'
 import MsgType    from '../engine/MsgType.js'
 import {clamp}    from '../engine/portScale.js'
 import {wheelAct, wheelPx} from './pointer.js'
@@ -59,7 +60,7 @@ export default {
   name:         'ScopeView',
   panel:        true,
   panelIcon:    'fa-area-chart',
-  mixins:       [liveInputs, elBox],
+  mixins:       [liveInputs, elBox, stateSub],
   liveInputs:   ['time', 'offset', 'scale', 'level'],
 
 
@@ -189,16 +190,8 @@ export default {
   },
 
 
-  mounted() {
-    this.draw()
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-  },
-
-
-  unmounted() {
-    clearTimeout(this.settleT)
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted()   {this.draw()},
+  unmounted() {clearTimeout(this.settleT)},
 
 
   methods: {

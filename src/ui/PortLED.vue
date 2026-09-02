@@ -1,5 +1,6 @@
 <script>
 import {marksOf} from './voiceValues.js'
+import stateSub   from './stateSub.js'
 
 
 // A lamp beside one port of a switch, lit while that port is the one on (see
@@ -11,7 +12,8 @@ import {marksOf} from './voiceValues.js'
 // all of them at once -- a chord on a four-way switch is four lamps, which is
 // the thing worth seeing.
 export default {
-  name: 'PortLED',
+  name:   'PortLED',
+  mixins: [stateSub],
 
 
   props: {
@@ -22,18 +24,6 @@ export default {
 
 
   data() {return {at: null}},   // [current voice, ...positions]
-
-
-  mounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-  },
-
-
-  unmounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
 
 
   computed: {

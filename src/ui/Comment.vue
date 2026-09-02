@@ -1,6 +1,7 @@
 <script>
 import Dialog   from '../components/Dialog.vue'
 import Markdown from './Markdown.vue'
+import editHost from './editHost.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {isPrimary, ctrlKey} from './pointer.js'
 
@@ -11,6 +12,7 @@ import {isPrimary, ctrlKey} from './pointer.js'
 // belongs to the grid's copy drag and is never ours.
 export default {
   name:       'Comment',
+  mixins:     [editHost],
   components: {Dialog, Markdown},
 
   props: {
@@ -78,12 +80,8 @@ export default {
       const text = this.draft
       if (prev === text) return
 
-      const at = [...elDataPath(this.comp, this.ui), 'text']
-
-      this.$root.command('edit', {id: this.compID, port: this.port,
-        desc:    'edit comment',
-        patch:   [['set', at, text]],
-        inverse: [['set', at, prev]]})
+      this.hostEditAt([...elDataPath(this.comp, this.ui), 'text'], text, prev,
+        'edit comment')
     },
   },
 }

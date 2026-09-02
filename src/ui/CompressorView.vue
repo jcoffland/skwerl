@@ -1,5 +1,6 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas   from './Canvas.js'
+import stateSub from './stateSub.js'
 
 
 const yPlot = (ctx, points, fill, offset, w, h, speed) => {
@@ -20,6 +21,7 @@ const yPlot = (ctx, points, fill, offset, w, h, speed) => {
 
 export default {
   name:      'CompressorView',
+  mixins:    [stateSub],
   panel:     true,
   panelIcon: 'fa-compress',
 
@@ -30,15 +32,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   methods: {

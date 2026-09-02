@@ -45,7 +45,12 @@ export default {
 
 <template lang="pug">
 .panel-stack
-  .ps-tools(v-if="bar.list.length")
+  //- Whatever the view brought, in the two slots every panel toolbar has: its
+  //- library pair leads, the rest follows (see ui/PanelTools.vue).  There is no
+  //- Undo pair between them -- a component with no editor of its own has no
+  //- second scope, so Ctrl-Z here is the project's.
+  .ps-tools.panel-bar(v-if="bar.list.length")
+    PanelTools(lead)
     PanelTools
   PanelView.ps-view(:el="ui")
   PanelCtrls.ps-bar
@@ -63,13 +68,10 @@ export default {
 
   // Whatever the view inside is offering, above it -- as the frame editor's one
   // toolbar is (see ui/FrameEditor.vue)
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
   .ps-tools
-    flex none
-    display flex
-    align-items center
     gap 6px
     padding 6px 10px
-    background #111
     border-bottom 1px solid #333
     flex-wrap wrap
 

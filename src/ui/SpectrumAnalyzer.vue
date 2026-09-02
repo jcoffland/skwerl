@@ -1,5 +1,6 @@
 <script>
 import Canvas from './Canvas.js'
+import stateSub from './stateSub.js'
 import {borrowFall, returnFall} from './fallCache.js'
 
 
@@ -12,6 +13,7 @@ const HIST = 256
 
 export default {
   name:      'SpectrumAnalyzer',
+  mixins:    [stateSub],
   panel:     true,
   panelIcon: 'fa-signal',
 
@@ -31,12 +33,16 @@ export default {
   },
 
 
-  // Not reactive: the canvases are drawn imperatively.  Empty until the first
-  // message, which reads as the floor rather than as an error.
-  created() {this.fft = []},
-
-
-  mounted() {
+  // Not reactive: the canvases are drawn imperatively.  `fft` is empty until the
+  // first message, which reads as the floor rather than as an error.
+  //
+  // Everything a draw reads, before anything can ask for one.  `stateSub`
+  // subscribes in `mounted`, and the engine replays the last message to a late
+  // listener at once (see AudioEngine.addMsgListener) -- so a `mounted` that
+  // built these would be handed a draw before it had.  Neither needs the DOM:
+  // the waterfall's buffer is an offscreen canvas.
+  created() {
+    this.fft  = []
     this.fall = borrowFall(this.compID,
       buf => buf.width == this.bars, () => this.newFall())
 
@@ -51,25 +57,22 @@ export default {
         end:   Math.ceil ((fEnd   * this.fftSize) / this.rate)
       }
     })
+  },
 
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
 
-    // ...and if that turned up nothing -- the transport has never run -- an
-    // empty spectrum is drawn anyway, so there is something to look at.  Every
-    // bin reads as the floor, which is what an idle analyzer IS (see
+  mounted() {
+    // If the subscription turned up nothing -- the transport has never run --
+    // an empty spectrum is drawn anyway, so there is something to look at.
+    // Every bin reads as the floor, which is what an idle analyzer IS (see
     // computeIntensities, where an empty bin takes the floor).
     //
-    // Only if nothing arrived: `addMsgListener` replays the last message it has
-    // (see AudioEngine), which already drew -- and drawing a second time would
-    // advance the waterfall by a row nothing sent.
+    // Only if nothing arrived: the replayed message already drew, and drawing a
+    // second time would advance the waterfall by a row nothing sent.
     if (!this.fft.length) this.draw()
   },
 
 
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-    returnFall(this.compID, this.fall)
-  },
+  unmounted() {returnFall(this.compID, this.fall)},
 
 
   methods: {

@@ -15,6 +15,7 @@ import {join, dirname, relative} from 'path'
 import {readdirSync, readFileSync, statSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {installGlobals, Engine, WORK} from './harness.js'
+import {collectUIRefs, declared} from './uiRefs.js'
 
 const w    = p => join(WORK, p)
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -95,6 +96,7 @@ console.log('\nhelp files name what they document')
     sections += Object.keys(help).length
 
     if (who.startsWith('lib/')) continue        // a library entry, checked below
+    if (who.startsWith('ui/'))  continue        // a part of the UI, checked below
 
     const klass = registry[who]
     if (!klass) {check(`${who} is a component`, false, 'no such class'); continue}
@@ -132,6 +134,35 @@ console.log('\na list item fits on one line')
   }
 
   if (!wrapped) check(`no wrapped bullets in ${files.length} files`, true)
+}
+
+
+// Every ref the UI declares, read back out of the source (see test/uiRefs.js)
+const areas = collectUIRefs(join(ROOT, 'src'))
+
+
+console.log('\nthe UI names what it documents')
+{
+  let sections = 0
+
+  for (const {who, path} of files) {
+    if (!who.startsWith('ui/')) continue
+
+    const area = areas[who.slice(3)]
+    const help = parseHelp(readFileSync(path, 'utf8'))
+    sections  += Object.keys(help).length
+
+    if (!area) {
+      check(`${who} is declared somewhere`, false, 'no v-help names this file')
+      continue
+    }
+
+    for (const key of Object.keys(help))
+      if (!declared(area, key))
+        check(`${who}: ${key}`, false, 'nothing in the UI declares it')
+  }
+
+  check(`${sections} UI sections, every one declared`, !failed)
 }
 
 

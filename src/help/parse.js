@@ -5,15 +5,21 @@
 //   ## input.audio
 //   The audio to tune.
 //
-// A heading only starts a section when it names an element and says nothing
-// else on the line, so `## Why this warbles` inside the prose is prose.  The
-// opening text is the empty key, which is the ref a component itself answers to
+// A heading only starts a section when it names one thing and says nothing else
+// on the line, so `## Why this warbles` inside the prose is prose.  The opening
+// text is the empty key, which is the ref the file's subject itself answers to
 // (see engine/helpRef.js).
 //
+// A name is `<kind>.<name>`: `input`, `output` and `state` for a component's
+// elements, and whatever a part of the UI calls its own -- `tool.snap`,
+// `item.save-project`, `tab.palette` (see help/vHelp.js).  A kind is not
+// checked against a list here: what kinds exist is decided by whoever declares
+// the refs, and a section naming nothing is caught against them (test/help.js).
+//
 // Kept apart from the loader so it can be read outside a browser: test/help.js
-// checks every section against the component it claims to document.
+// checks every section against the thing it claims to document.
 
-const SECTION = /^##[ \t]+((?:input|output|state)\.[\w#-]+)[ \t]*$/
+const SECTION = /^##[ \t]+([a-z]+\.[\w#-]+)[ \t]*$/
 
 
 export function parseHelp(src) {

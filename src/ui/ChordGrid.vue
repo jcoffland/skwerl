@@ -1,5 +1,6 @@
 <script>
-import elBox   from './elBox.js'
+import elBox     from './elBox.js'
+import editHost  from './editHost.js'
 import BarGrid from './BarGrid.vue'
 import Select  from '../components/Select.vue'
 import {elValue, elDataPath} from '../components/uiElement.js'
@@ -23,7 +24,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-sliders',
   components: {BarGrid, Select},
-  mixins:     [elBox],
+  mixins:     [elBox, editHost],
 
 
   props: {
@@ -69,31 +70,19 @@ export default {
     draw() {this.$refs.grid?.redraw()},
 
 
-    edit(patch, inverse, desc) {
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc})
-    },
-
-
     // Where this element keeps what it draws (see elDataPath)
     at(key) {return [...elDataPath(this.comp, this.ui), key]},
 
 
-    setData(key, val) {
-      if (val === this.data[key]) return
-      this.edit([['set', this.at(key), val]],
-        [['set', this.at(key), this.data[key]]], 'set ' + key)
+    // Which lane is on show is the VIEW's, not the chord's -- both lanes are
+    // always in force -- so it persists with no undo entry (see ui/editHost.js)
+    setLane(lane) {
+      this.hostSetAt(this.at('lane'), lane, this.data.lane, 'set lane')
     },
-
-
-    setLane(lane) {this.setData('lane', lane)},
 
 
     // Live audio while dragging: worker only, no undo entry
-    preview(vals) {
-      this.$root.engine.previewEdit(this.compID,
-        [['set', this.at(this.lane), vals]], this.port)
-    },
+    preview(vals) {this.hostPreview([['set', this.at(this.lane), vals]])},
 
 
     // The grid drags in the lane's own units but off a continuous canvas, so
@@ -107,7 +96,7 @@ export default {
 
     onCommit(vals) {
       const at = this.at(this.lane)
-      this.edit([['set', at, this.snapped(vals)]],
+      this.hostEdit([['set', at, this.snapped(vals)]],
         [['set', at, this.data[this.lane] ?? []]],
         'set ' + this.spec.label.toLowerCase())
     },

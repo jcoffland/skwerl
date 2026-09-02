@@ -115,10 +115,11 @@ console.log('\nthe map keeps the knob live')
 }
 
 
-console.log('\nand the filters themselves do not ring on')
-for (const cls of ['FilterSVF', 'Filter']) {
-  const d = await driver(cls, {type: 'hs', freq: 1000, gain: 24, res: RES_MAX,
-    drive: 1}, {rate: RATE})
+console.log('\nand the filter itself does not ring on')
+{
+  const cls = 'FilterSVF'
+  const d = await driver(cls, {type: 'hs', freq: 1000, gain: 24, res: RES_MAX},
+    {rate: RATE})
 
   const secs = 4
   const l = d.run(RATE * secs / BLOCK, (ch, s, b) => (b == 0 && s == 0) ? 1 : 0)[0]

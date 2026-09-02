@@ -63,14 +63,8 @@ console.log('\nFreeverb: the tail is dense, not a handful of taps')
   const [L] = d.run(200, impulse)
   const fv  = density(L)
 
-  const r = await driver('Reverb', {mix: 1, mod: 0, pre: 0})
-  const [RL] = r.run(200, impulse)
-  const rv   = density(RL)
-
-  console.log(`    200-450ms non-zero: Freeverb ${
-    (100 * fv).toFixed(1)}%   Reverb ${(100 * rv).toFixed(1)}%`)
+  console.log(`    200-450ms non-zero: Freeverb ${(100 * fv).toFixed(1)}%`)
   check('the tank has filled in by 200ms', 0.98 < fv, `${(100 * fv).toFixed(1)}%`)
-  check('denser than the multi-tap Reverb', rv < fv)
 
   // Freeverb has no early reflections: the combs come first, so nothing at all
   // arrives until the shortest one circulates

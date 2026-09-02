@@ -117,7 +117,7 @@ export default {
 
 
 <template lang="pug">
-.media-panel
+.media-panel(v-help)
   .mn-empty(v-if="!shown && !comp") Select an item in the library
 
   //- A library entry is not media: it is the component, drawn inert -- there is

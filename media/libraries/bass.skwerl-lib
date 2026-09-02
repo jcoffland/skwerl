@@ -562,7 +562,7 @@
        }
       },
       "nf": {
-       "type": "Filter",
+       "type": "FilterSVF",
        "x": 3,
        "y": 5,
        "inputs": {

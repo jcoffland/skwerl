@@ -1,5 +1,6 @@
 <script>
 import BarGrid       from './BarGrid.vue'
+import PanelFile     from './PanelFile.vue'
 import mediaHolder   from './mediaHolder.js'
 import registry      from '../engine/MediaRegistry.js'
 import {elValue}     from '../components/uiElement.js'
@@ -21,7 +22,7 @@ export default {
   name:       'VoiceSpread',
   panel:      true,
   panelIcon:  'fa-sliders',
-  components: {BarGrid},
+  components: {BarGrid, PanelFile},
   mixins:     [mediaHolder],
   mediaKind:  'seq',
   inheritAttrs: false,                       // teleport root; forwarded below
@@ -73,7 +74,8 @@ export default {
 
     // An older project's Voice Spread has no data subtree at all, and a patch
     // cannot write a key inside something that is not there -- so the first
-    // edit lays the whole thing down.
+    // edit lays the whole thing down.  Past that it is an ordinary host edit
+    // (see ui/editHost.js).
     edit(patch, inverse, desc) {
       if (!this.data) {
         const at = this.dataPath()
@@ -81,8 +83,7 @@ export default {
         inverse = [...inverse, ['del', at]]
       }
 
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse, desc})
+      this.hostEdit(patch, inverse, desc)
     },
 
 
@@ -103,9 +104,8 @@ export default {
     // with the values -- left fixed, the worker would go on computing its own.
     preview(vals, mode) {
       const at = this.dataPath()
-      this.$root.engine.previewEdit(this.compID,
-        [['set', [...at, 'values'], vals],
-          ['set', [...at, 'mode'], mode]], this.port)
+      this.hostPreview([['set', [...at, 'values'], vals],
+        ['set', [...at, 'mode'], mode]])
     },
 
 
@@ -231,8 +231,9 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
   :range="range", :render="renderScene",
   @preview="onPreview", @commit="onCommit", @cancel="onCancel")
   template(#tools)
-    i.fa.fa-folder-open(@click="browsing = true", title="Browse the library")
-    i.fa.fa-floppy-o(@click="saveToLibrary", title="Save to the library")
+    PanelFile(openTitle="Open a spread from the library",
+      saveTitle="Save this spread to the library",
+      @open="browsing = true", @save="saveToLibrary")
 
   template(#toolbar)
     select(:value="spread.mode", title="How each voice's value is worked out",

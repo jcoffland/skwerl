@@ -20,7 +20,7 @@ big on the grid -- it is the editor.
 
 - **Drag** a bar to set it, staying on the column it started on.
 - **sweep** on the toolbar makes a drag draw across the columns it crosses, ramping any it skips.
-- **Right-click** erases to **0**.
+- **Right-click** erases to **0**; **double-click** puts one column back on its own.
 - **Escape** abandons the drag.
 - **Refresh** redraws `Random` and `Random Wide` from a new seed.
 - **Folder** and **disk** save the mode and the bars to the library.

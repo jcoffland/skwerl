@@ -184,12 +184,18 @@ function sourcePool(comp, ctx, prev) {
 // every voice (see voiceMap) so they reach all of them, but they create none,
 // and letting an LFO's always-on voice 0 in would light up every voice of
 // everything it modulates.
+//
+// Disabled, only the ports that bypass count: the component is a wire from its
+// bypass input to its output, so nothing else it happens to be wired to gets a
+// say in how wide that wire is (the same reading visitDeps takes).
 function feeds(comp, ports, after, ctx) {
   const seen = new Set()
   const list = []
 
   for (const [port, src] of ports ?? []) {
-    if (!voiced(comp.config.inputs[port])) continue
+    const cfg = comp.config.inputs[port]
+    if (!voiced(cfg)) continue
+    if (comp.disabled && !cfg.bypass) continue
 
     const set = after.get(src) ?? ctx.mono
     if (widthOf(set) < 2 || seen.has(set)) continue
@@ -259,14 +265,21 @@ function assign(components, inp, order, pools, pull, cache, ctx, prev) {
     const one  = ins.length ? deepest(ins) : ctx.mono
     const base = one ?? ins[0]      // the widest, for a stack or a collapse
 
-    if (cfg.voiceStack) {
+    // Disabled, neither of the two below applies: a component that does no DSP
+    // must not shape the domains either, or a switched-off Voice Sum still
+    // narrows everything after it to voice 0 and a switched-off Voice Stack
+    // still multiplies.  Falling through hands its input's set straight on,
+    // which is what the bypass carries.
+    const shapes = !comp.disabled
+
+    if (cfg.voiceStack && shapes) {
       take(comp, stack(comp, base, cache, prev, ctx))
       continue
     }
 
     // A collapse reads the wide side and hands on the narrow one: `all` goes to
     // one voice, `stack` to the level above.
-    if (cfg.collapse) {
+    if (cfg.collapse && shapes) {
       take(comp, base, cfg.inputs.mode?.value == 'stack'
         ? (base.parent ?? ctx.mono) : ctx.mono)
       continue

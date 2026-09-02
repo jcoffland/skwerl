@@ -10,28 +10,32 @@ const MIN = 0.15
 
 // A draggable divider.  Two lives, one widget:
 //
-//  - Bare (no `frac`): the grip between the graph and the bottom panel, which
-//    is what it always was -- it drives the shared panel store directly, and
-//    the caret arrows step the panel through its stops.
+//  - Bare (no `frac`): the grip in front of a COLLAPSING panel -- the bottom
+//    panel, the help panel.  It drives that panel's own store, and the caret
+//    arrows step it through its stops: collapsed, wherever the grip was last
+//    left, the whole pane.  `store` says which panel; the default is the one
+//    that was here first.
 //  - With `frac`: a generic splitter.  The host owns the fraction -- the FIRST
 //    pane's share of the container -- and this reports drags as `update:frac`
-//    and a double-click as the even split.  `axis` says which way it divides:
-//    'h' is a horizontal bar between stacked panes, 'v' a vertical one between
-//    side-by-side panes (see ui/FrameEditor.vue).
+//    and a double-click as the even split.
+//
+// `axis` says which way it divides: 'h' is a horizontal bar between stacked
+// panes, 'v' a vertical one between side-by-side panes (see ui/FrameEditor.vue).
+// A collapsing panel is measured from the FAR edge on either axis -- the bottom
+// panel grows upwards and the help panel leftwards -- because what its fraction
+// means is how much of the pane the panel has, not where the grip is.
 export default {
   name: 'PanelDivider',
 
 
   props: {
-    axis: {type: String, default: 'h'},
-    frac: {type: Number, default: null},
+    axis:  {type: String, default: 'h'},
+    frac:  {type: Number, default: null},
+    store: {type: Object, default: () => panel},
   },
 
 
   emits: ['update:frac'],
-
-
-  data() {return {panel}},
 
 
   created() {this.drag = null},
@@ -39,6 +43,10 @@ export default {
 
   computed: {
     own() {return this.frac != null},
+
+    // Which way the arrows point: the one that grows the panel first
+    more() {return this.axis == 'v' ? 'fa-caret-left' : 'fa-caret-up'},
+    less() {return this.axis == 'v' ? 'fa-caret-right' : 'fa-caret-down'},
   },
 
 
@@ -65,9 +73,12 @@ export default {
       if (!this.drag) return
       const r = this.drag.rect
 
-      // The bottom panel's fraction is measured from the bottom -- the panel is
-      // what grows as the grip goes up
-      if (!this.own) return panel.setFrac((r.bottom - e.clientY) / r.height, true)
+      // Measured from the far edge: the panel is what grows as the grip moves
+      // towards the middle (see above)
+      if (!this.own)
+        return this.store.setFrac(this.axis == 'v'
+          ? (r.right - e.clientX) / r.width
+          : (r.bottom - e.clientY) / r.height, true)
 
       const at = (this.axis == 'v' ? e.clientX : e.clientY) - this.drag.off
       const f  = this.axis == 'v' ? (at - r.left) / r.width
@@ -85,7 +96,7 @@ export default {
 
 
     onDbl() {
-      this.own ? this.$emit('update:frac', 0.5) : panel.reset()
+      this.own ? this.$emit('update:frac', 0.5) : this.store.reset()
     },
   },
 }
@@ -98,8 +109,8 @@ export default {
   @pointercancel="onUp", @lostpointercapture="onUp", @dblclick="onDbl",
   title="Drag to resize; double-click to reset")
   .pd-arrows(v-if="!own", @pointerdown.stop="", @dblclick.stop="")
-    .fa.fa-caret-up(title="Show more of the panel", @click="panel.up()")
-    .fa.fa-caret-down(title="Show more of the graph", @click="panel.down()")
+    .fa(:class="more", title="Show more of the panel", @click="store.up()")
+    .fa(:class="less", title="Show more of the graph", @click="store.down()")
 </template>
 
 
@@ -122,11 +133,9 @@ export default {
     background #4a9eff
 
   // Over the grip rather than in it: the grip is 6px, which is nothing to aim
-  // at, so the arrows hang above and below it in their own little box
+  // at, so the arrows hang either side of it in their own little box
   .pd-arrows
     position absolute
-    right 8px
-    bottom -3px
     display flex
     gap 2px
     padding 0 3px
@@ -139,4 +148,14 @@ export default {
 
     > .fa:hover
       color #fff
+
+  &.pd-h .pd-arrows
+    right 8px
+    bottom -3px
+
+  // Near the top of a vertical grip, which is where a panel's own head is
+  &.pd-v .pd-arrows
+    left -3px
+    top 8px
+    flex-direction column
 </style>

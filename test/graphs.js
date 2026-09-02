@@ -210,7 +210,7 @@ export const compound = () => ({
         },
       },
     },
-    flt: {type: 'Filter', x: 8, y: 0},
+    flt: {type: 'FilterSVF', x: 8, y: 0},
     out: {type: 'AudioOut', x: 12, y: 0},
   },
   connections: [

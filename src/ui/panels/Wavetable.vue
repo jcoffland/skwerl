@@ -1,6 +1,8 @@
 <script>
 import panelHost    from '../panelHost.js'
+import editHost     from '../editHost.js'
 import PanelCtrl    from '../PanelCtrl.vue'
+import PanelFile    from '../PanelFile.vue'
 import FrameEditor  from '../FrameEditor.vue'
 import MediaGallery from '../../components/MediaGallery.vue'
 import {saveMedia}  from '../../engine/mediaSave.js'
@@ -41,8 +43,8 @@ const SWITCH = ['bipolar', 'smooth']
 // and that is the case this is for.
 export default {
   name:       'WavetablePanel',
-  components: {PanelCtrl, FrameEditor, MediaGallery},
-  mixins:     [panelHost],
+  components: {PanelCtrl, PanelFile, FrameEditor, MediaGallery},
+  mixins:     [panelHost, editHost],
   panelIcon:  'fa-area-chart',
 
 
@@ -155,12 +157,9 @@ export default {
     // to hold a table and never both -- whichever is taken up clears the other,
     // so `wanted` has one answer and the worker one table (see MediaResolve).
     put({frames = null, src = null, table = null}) {
-      this.$root.command('begin-transient')
-      this.$root.command('edit', {id: this.id, port: this.port, desc: 'frames',
-        inverse: [],
-        patch: [['set', ['data', 'frames'], frames],
-          ['set', ['data', 'src'], src], ['set', ['data', 'table'], table]]})
-      this.$root.command('end-transient')
+      this.hostSet([['set', ['data', 'frames'], frames],
+        ['set', ['data', 'src'], src], ['set', ['data', 'table'], table]],
+      'frames')
     },
 
 
@@ -176,13 +175,11 @@ export default {
       const d = this.bag ?? {}
       this.was = null           // the reference IS what is wanted now
 
-      this.$root.command('edit', {id: this.id, port: this.port,
-        desc: 'load wavetable',
-        patch: [['set', ['data', 'src'], uri],
-          ['set', ['data', 'frames'], null], ['set', ['data', 'table'], null]],
-        inverse: [['set', ['data', 'src'], d.src ?? null],
-          ['set', ['data', 'frames'], d.frames ?? null],
-          ['set', ['data', 'table'], d.table ?? null]]})
+      this.hostEdit([['set', ['data', 'src'], uri],
+        ['set', ['data', 'frames'], null], ['set', ['data', 'table'], null]],
+      [['set', ['data', 'src'], d.src ?? null],
+        ['set', ['data', 'frames'], d.frames ?? null],
+        ['set', ['data', 'table'], d.table ?? null]], 'load wavetable')
     },
 
 
@@ -206,15 +203,17 @@ export default {
 <template lang="pug">
 .wt-panel
   FrameEditor(ref="frames", :exit="exit")
+    //- Open and Save lead the bar, as they do on every panel toolbar (see
+    //- ui/PanelFile.vue)
+    template(#file)
+      PanelFile(openTitle="Open a wavetable or document",
+        saveTitle="Save the frames to the library",
+        @open="browsing = true", @save="onSave")
+
+    //- Export is not Save: it writes a .wav table for something else to read,
+    //- so it goes with the editor's own tools rather than in the file pair
     template(#tools)
-      //- Three things, so three buttons: a menu of three named after what it
-      //- opens is a click nobody needs (see components/DropMenu.vue, which is
-      //- for a list too long or too varied to sit on a bar).
-      button.fe-step(title="Open a wavetable or document", @click="browsing = true")
-        i.fa.fa-folder-open
-      button.fe-step(title="Save the frames to the library", @click="onSave")
-        i.fa.fa-floppy-o
-      button.fe-step(title="Export the frames as a .wav table", @click="onExport")
+      button(title="Export the frames as a .wav table", @click="onExport")
         i.fa.fa-download
 
   .wt-lower

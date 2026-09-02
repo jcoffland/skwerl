@@ -11,6 +11,17 @@ import {installGlobals, WORK} from './harness.js'
 await installGlobals()
 
 const {default: PianoRoll} = await import(join(WORK, 'audio/PianoRoll.js'))
+const {default: seedSource} = await import(join(WORK, 'algo/seed.js'))
+
+// The engine hands every component a seed of its own from one source (see
+// AudioProcessor); a test that skipped it would give every roll the same
+// stream and could not tell a spread from a constant.
+const nextSeed = seedSource(12345)
+const roll = () => {
+  const r = new PianoRoll({voices: [{}], nextSeed})
+  r.reset()
+  return r
+}
 
 let failed = 0
 const check = (name, ok, detail = '') => {
@@ -71,10 +82,9 @@ for (const [label, chance, wantGate] of
 
   let anyUp = false
   for (let i = 0; i < 20; i++) {
-    const roll = new PianoRoll({voices: [{}]})
-    roll.reset()
-    roll.onEdit(config({chance}))
-    if (run(roll, 0.1).up) anyUp = true
+    const r = roll()
+    r.onEdit(config({chance}))
+    if (run(r, 0.1).up) anyUp = true
   }
 
   check(label, anyUp == wantGate, `gate ${anyUp ? 'up' : 'down'}`)
@@ -84,10 +94,9 @@ for (const [label, chance, wantGate] of
 // ...and one in between is neither always nor never, over enough passes
 let hits = 0
 for (let i = 0; i < 200; i++) {
-  const roll = new PianoRoll({voices: [{}]})
-  roll.reset()
-  roll.onEdit(config({chance: 0.5}))
-  if (run(roll, 0.1).up) hits++
+  const r = roll()
+  r.onEdit(config({chance: 0.5}))
+  if (run(r, 0.1).up) hits++
 }
 check('chance 0.5 lands in between', 20 < hits && hits < 180, `${hits}/200`)
 
@@ -97,10 +106,9 @@ console.log('\nvelocity range')
 // No range: exactly what the note says, every time
 const flat = new Set()
 for (let i = 0; i < 20; i++) {
-  const roll = new PianoRoll({voices: [{}]})
-  roll.reset()
-  roll.onEdit(config({range: 0}))
-  flat.add(+run(roll, 0.1).vel.toFixed(4))
+  const r = roll()
+  r.onEdit(config({range: 0}))
+  flat.add(+run(r, 0.1).vel.toFixed(4))
 }
 check('no range is the note\'s own velocity', flat.size == 1 && flat.has(0.5),
   [...flat].join(' '))
@@ -109,10 +117,9 @@ check('no range is the note\'s own velocity', flat.size == 1 && flat.has(0.5),
 const seen = new Set()
 let inRange = true
 for (let i = 0; i < 200; i++) {
-  const roll = new PianoRoll({voices: [{}]})
-  roll.reset()
-  roll.onEdit(config({vel: 0.5, range: 0.4}))
-  const v = run(roll, 0.1).vel
+  const r = roll()
+  r.onEdit(config({vel: 0.5, range: 0.4}))
+  const v = run(r, 0.1).vel
   if (v < 0 || 1 < v) inRange = false
   seen.add(+v.toFixed(3))
 }
@@ -122,13 +129,40 @@ check('...and never leaves 0..1', inRange)
 // A range that would push past the ends is clamped, not wrapped
 let clamped = true
 for (let i = 0; i < 200; i++) {
-  const roll = new PianoRoll({voices: [{}]})
-  roll.reset()
-  roll.onEdit(config({vel: 1, range: 1}))
-  const v = run(roll, 0.1).vel
+  const r = roll()
+  r.onEdit(config({vel: 1, range: 1}))
+  const v = run(r, 0.1).vel
   if (v < 0 || 1 < v) clamped = false
 }
 check('a range at the ceiling clamps', clamped)
+
+
+console.log('\nthe stream')
+
+// What `ctx.nextSeed` buys: a roll of its own, not one shared orbit.  Two rolls
+// asking the same question must not answer it the same way (see algo/seed.js).
+const stream = () => Array.from({length: 24}, () => {
+  const r = roll()
+  r.onEdit(config({chance: 0.5}))
+  return run(r, 0.1).up ? 1 : 0
+}).join('')
+
+const a = stream()
+const b = stream()
+
+check('two rolls do not share one orbit', a != b, `${a} vs ${b}`)
+
+// ...and the stream IS a stream: the same seed replays it exactly
+const seeded = () => {
+  const src = seedSource(999)
+  return Array.from({length: 24}, () => {
+    const x = new PianoRoll({voices: [{}], nextSeed: src})
+    x.reset()
+    x.onEdit(config({chance: 0.5}))
+    return run(x, 0.1).up ? 1 : 0
+  }).join('')
+}
+check('the same seed replays exactly', seeded() == seeded(), seeded())
 
 
 console.log(failed ? `\n${failed} FAILED\n` : '\nchance ok\n')

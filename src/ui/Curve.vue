@@ -5,6 +5,7 @@ import CurveEditor   from './CurveEditor.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
 import elBox         from './elBox.js'
+import stateSub      from './stateSub.js'
 import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
 import {voicePen}    from './voiceColor.js'
@@ -31,7 +32,7 @@ export default {
   panel:      true,             // worth a panel of its own (see panels/index.js)
   panelIcon:  'fa-line-chart',
   components: {CurveEditor},
-  mixins:     [liveInputs, mediaHolder, elBox, viewTools],
+  mixins:     [liveInputs, mediaHolder, elBox, viewTools, stateSub],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -52,7 +53,7 @@ export default {
   // Where its tools go on the bar above (see ui/panelTools.js).  After the
   // curve editor's own, since these act on the whole SHAPE -- loading one,
   // saving one -- where those are what is being edited.
-  toolKey: '30:curve-media',
+  toolKey: '00:curve-media',
 
 
   watch: {
@@ -66,18 +67,7 @@ export default {
   },
 
 
-  mounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.addMsgListener(this.config._index, this.onPlayhead)
-
-    this.draw()
-  },
-
-
-  unmounted() {
-    if (this.config?._index != undefined)
-      this.$root.engine.removeMsgListener(this.config._index, this.onPlayhead)
-  },
+  mounted() {this.draw()},
 
 
   computed: {
@@ -125,10 +115,14 @@ export default {
       if (!this.roomy || !this.compID || this.song) return []
 
       return [
-        {sep: true},
-        {icon: 'folder-open', title: 'Open a curve from the library',
+        // First on the bar, ahead of Undo and Redo, wherever this view is
+        // drawn -- the leading run is reserved for it (see ui/PanelTools.vue).
+        // No separator: it opens the bar rather than closing it.
+        {key: 'open', icon: 'folder-open',
+          title: 'Open a curve from the library',
           act: () => this.browsing = true},
-        {icon: 'floppy-o', title: 'Save this curve to the library',
+        {key: 'save', icon: 'floppy-o',
+          title: 'Save this curve to the library',
           act: () => this.saveToLibrary()},
       ]
     },
@@ -147,25 +141,19 @@ export default {
 
 
   methods: {
-    // Persist an editor pref into config.data (undoable, survives reload)
+    // An editor pref: the axis, the snap and the grid say how the curve is
+    // WORKED ON and nothing about its shape, so they persist without an undo
+    // entry (see ui/editHost.js)
     setData(key, value) {
-      const prev = this.data?.[key]
-      if (prev === value) return
-      const at = this.dataPath()
-      this.$root.command('edit', {id: this.compID, port: this.port, desc: key,
-        patch:   [['set', [...at, key], value]],
-        inverse: [['set', [...at, key], prev]]})
+      this.hostSetAt([...this.dataPath(), key], value, this.data?.[key], key)
     },
 
 
     // Committed edit: replace the whole point set (few points; keeps undo simple)
     onChange(pts, desc = 'edit curve') {
-      const at    = this.dataPath()
-      const prev  = this.points.map(p => ({...p}))
-      const patch = [['set', [...at, 'points'], pts]]
-      const inv   = [['set', [...at, 'points'], prev]]
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse: inv, desc})
+      const at = [...this.dataPath(), 'points']
+      this.hostEdit([['set', at, pts]],
+        [['set', at, this.points.map(p => ({...p}))]], desc)
     },
 
 
@@ -185,12 +173,11 @@ export default {
 
     // Live, worker-only shape while dragging (no undo entry)
     onPreview(pts) {
-      this.$root.engine?.previewEdit(this.compID,
-        [['set', [...this.dataPath(), 'points'], pts]], this.port)
+      this.hostPreview([['set', [...this.dataPath(), 'points'], pts]])
     },
 
 
-    onPlayhead(msg) {this.heads = msg.data},
+    onMessage(msg) {this.heads = msg.data},
 
 
     // Rebuild the cached shape, then paint it plus the playhead.  Runs only

@@ -42,7 +42,7 @@ grid it is a picture; in a panel it is the editor.
 
 - **Drag** up and down: set the column pressed on.
 - **sweep** on the toolbar: a drag then draws across columns, ramping any skipped.
-- **Right-drag**: back to unison, or to full velocity.
+- **Right-drag**: back to unison, or to full velocity; **double-click** puts one column back on its own.
 - **Escape**: abandon the drag.
 
 Pitch grows from a zero line, up for sharp and down for flat, **-36** to

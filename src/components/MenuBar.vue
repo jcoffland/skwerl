@@ -18,47 +18,54 @@ export default {
 
 
 <template lang="pug">
-.menu-bar(:class="{active: $root.active}")
+//- Every part of the bar says where its help lives, and the bar itself answers
+//- for the gaps between them (see src/help/vHelp.js)
+.menu-bar(v-help, :class="{active: $root.active}")
   MainMenu(@action="$emit('action', $event)")
 
   .transport
-    button.play(@click="$emit('action', 'play-pause')",
+    button.play(v-help="'tool.play-pause'", @click="$emit('action', 'play-pause')",
         :class="{on: $root.playing}",
         :title="$root.playing ? 'Pause' : 'Play'")
       .fa(:class="$root.playing ? 'fa-pause' : 'fa-play'")
 
-    button.stop(@click="$emit('action', 'stop-audio')",
+    button.stop(v-help="'tool.stop-audio'", @click="$emit('action', 'stop-audio')",
         :disabled="!$root.active",
         title="Stop and reset the audio engine")
       .fa.fa-stop
 
-  LevelMeter(:value="$root.playing ? $root.stats.usage : 0")
+  LevelMeter(v-help="'part.level'",
+    :value="$root.playing ? $root.stats.usage : 0")
 
   //- Not gated on the transport: the tempo and the time signature are
     project settings, and a project spends most of its life stopped
   .tempo
     //- Not v-model: the tempo comes back from the engine (a BPM Out component
     //- may own it), so the field displays that and only sends on edit.
-    Input.bpm(:modelValue="$root.bpm", format="bpm",
+    Input.bpm(v-help="'part.bpm'", :modelValue="$root.bpm", format="bpm",
       @change="$root.setBPM($event)")
-    Input.time-sig(v-model="$root.timeSig", format="timesig")
+    Input.time-sig(v-help="'part.timesig'", v-model="$root.timeSig",
+      format="timesig")
 
-  RecordTimer(:sec="$root.recSec", :active="$root.recording")
+  RecordTimer(v-help="'part.record'", :sec="$root.recSec",
+    :active="$root.recording")
 
-  button.undo(@click="$emit('action', 'undo')",
+  button.undo(v-help="'tool.undo'", @click="$emit('action', 'undo')",
     :title="`Undo ${$root.undoState.undoDesc || ''} (Ctrl-Z)`",
     :disabled="!$root.undoState.canUndo")
     .fa.fa-undo
 
-  button.redo(@click="$emit('action', 'redo')",
+  button.redo(v-help="'tool.redo'", @click="$emit('action', 'redo')",
     :title="`Redo ${$root.undoState.redoDesc || ''} (Ctrl-Y)`",
     :disabled="!$root.undoState.canRedo")
     .fa.fa-repeat
 
-  button.snap(@click="$emit('action', 'snap')", title="Zoom to fit (Ctrl-0)")
+  button.snap(v-help="'tool.snap'", @click="$emit('action', 'snap')",
+    title="Zoom to fit (Ctrl-0)")
     .fa.fa-plus-square-o
 
-  button.profile(@click="$emit('action', 'toggle-profile')",
+  button.profile(v-help="'tool.toggle-profile'",
+    @click="$emit('action', 'toggle-profile')",
     :class="{on: $root.profiling}", title="Profile CPU load")
     .fa.fa-tachometer
 
@@ -75,15 +82,16 @@ export default {
       title="Cancel the render")
       .fa.fa-times
 
-  button.render(v-else, @click="$emit('action', 'render-song')",
+  button.render(v-else, v-help="'tool.render-song'",
+    @click="$emit('action', 'render-song')",
     title="Render the song to a clip")
     .fa.fa-forward
 
   .spacer
 
-  .project {{$root.project}} {{$root.modified ? '● ' : ''}}
+  .project(v-help="'part.project'") {{$root.project}} {{$root.modified ? '● ' : ''}}
 
-  img.logo(src='/images/skwerl-logo-64x128.png',
+  img.logo(v-help="'tool.open-about'", src='/images/skwerl-logo-64x128.png',
     @click="$emit('action', 'open-about')")
 </template>
 
@@ -161,6 +169,7 @@ export default {
 
   .profile.on:not(:disabled)
     color #ffcc33
+
 
   .render-prog
     display flex

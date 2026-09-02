@@ -2,6 +2,7 @@
 import {cycle, binsOf, MAX_HARM} from '../algo/Harmonics.js'
 import HarmonicsEditor from './HarmonicsEditor.vue'
 import elBox           from './elBox.js'
+import editHost        from './editHost.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 
 
@@ -19,7 +20,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-bar-chart',
   components: {HarmonicsEditor},
-  mixins:     [elBox],
+  mixins:     [elBox, editHost],
 
 
   props: {
@@ -55,20 +56,18 @@ export default {
     // Committed edit: both rows at once, so one drag is one undo step
     onChange({amps, phases}, desc = 'edit harmonics') {
       const at = this.dataPath()
-      this.$root.command('edit', {id: this.compID, port: this.port, desc,
-        patch: [['set', [...at, 'amps'], amps],
-          ['set', [...at, 'phases'], phases]],
-        inverse: [['set', [...at, 'amps'], [...this.amps]],
-          ['set', [...at, 'phases'], [...this.phases]]]})
+      this.hostEdit([['set', [...at, 'amps'], amps],
+        ['set', [...at, 'phases'], phases]],
+      [['set', [...at, 'amps'], [...this.amps]],
+        ['set', [...at, 'phases'], [...this.phases]]], desc)
     },
 
 
     // Live, worker-only bins while dragging (no undo entry)
     onPreview({amps, phases}) {
       const at = this.dataPath()
-      this.$root.engine?.previewEdit(this.compID,
-        [['set', [...at, 'amps'], amps],
-          ['set', [...at, 'phases'], phases]], this.port)
+      this.hostPreview([['set', [...at, 'amps'], amps],
+        ['set', [...at, 'phases'], phases]])
     },
 
 

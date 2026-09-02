@@ -1,9 +1,11 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas   from './Canvas.js'
+import stateSub from './stateSub.js'
 
 
 export default {
   name:      'Goniometer',
+  mixins:    [stateSub],
   panel:     true,
   panelIcon: 'fa-circle-o',
 
@@ -14,15 +16,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   methods: {

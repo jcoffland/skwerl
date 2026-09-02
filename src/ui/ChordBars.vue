@@ -1,5 +1,6 @@
 <script>
-import elBox   from './elBox.js'
+import elBox    from './elBox.js'
+import editHost from './editHost.js'
 import BarGrid from './BarGrid.vue'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {LO, HI, SPAN, semisAt, barsOf, PRESETS, PRESET_NAMES}
@@ -19,7 +20,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-sliders',
   components: {BarGrid},
-  mixins:     [elBox],
+  mixins:     [elBox, editHost],
 
 
   props: {
@@ -65,10 +66,7 @@ export default {
 
 
     // Live audio while dragging: worker only, no undo entry
-    preview(vals) {
-      this.$root.engine.previewEdit(this.compID,
-        [['set', this.at(), this.bagOf(vals)]], this.port)
-    },
+    preview(vals) {this.hostPreview([['set', this.at(), this.bagOf(vals)]])},
 
 
     onPreview(vals) {this.preview(vals)},
@@ -77,12 +75,8 @@ export default {
     // The one write path: a drag, a preset and Clear differ in where the bag
     // comes from and in nothing else, so they undo the same way
     setNotes(bag, desc) {
-      this.$root.command('edit', {
-        id: this.compID, port: this.port,
-        patch:   [['set', this.at(), bag]],
-        inverse: [['set', this.at(), this.data.notes ?? {}]],
-        desc,
-      })
+      this.hostEdit([['set', this.at(), bag]],
+        [['set', this.at(), this.data.notes ?? {}]], desc)
     },
 
 

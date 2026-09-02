@@ -11,6 +11,10 @@
 //
 // A face element may still hold text outright -- that is an override, and the
 // one thing a user-authored compound has nowhere else to put (see elHelp).
+//
+// The parts of the UI that are not components -- a toolbar, a menu, the status
+// bar -- answer to refs of the same shape under a `ui/` area, worked out from
+// where they are declared rather than from a config (see help/uiRef.js).
 
 // Which file answers for a component.  A local compound has no file: it is one
 // project's own, so anything said about it is said on the compound itself.

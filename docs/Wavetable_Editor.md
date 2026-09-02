@@ -539,10 +539,14 @@ Everything else is `ui/FrameEditor.vue` and is shared outright, so the two canno
 drift.  `ui/frameEdit.js` was that shared half as a mixin and is gone: with one
 component owning the logic, a mixin for it was a file for nothing.
 
-The editor has no Ctrl-Z of its own, deliberately: the media panel is a side
-panel, not a place you are inside, and hijacking the key while it happens to be
-open would take undo away from the graph.  Buttons instead -- which is also what
-`WaveEditor` does.
+Ctrl-Z means whichever scope has the KEYBOARD (Joseph, 2026-09-02).  It used to
+be buttons only, on the reasoning that a docked panel is not a place you are
+inside -- but an editor in front of you that does not answer Ctrl-Z is worse than
+one that takes it off the graph while it is being worked in.  So an editor is
+focusable, takes focus when it opens and when it is pressed in, and stops the key
+before it reaches App's handler on `document`.  That is `ui/editorKeys.js`, and
+every editor here uses it -- the frame editor, the piano roll, the face editor,
+the wave editor and the two stack editors.
 
 ### The in-patch scope
 
@@ -551,7 +555,10 @@ it works, because none of it is guessable from the outside:
 
  - **`ui/FrameEditor.vue` is the edit host in a patch**, as `WaveDocEditor` is
    standing alone.  Same methods, same `editHost` injection, so the views below it
-   cannot tell which scope they are in.
+   cannot tell which scope they are in.  The scope itself -- the session
+   snapshot, the dirty flag, the staleness stamp, the transient apply and the
+   exit entry -- is `ui/docEditor.js`, which the piano roll and the Automation
+   and Beat Seq stack editors keep the same way.
  - **An inner edit is TRANSIENT** (`begin-transient` / `end-transient`, which
    `ConnectGridAction` already uses): it reaches the graph and the worker, so it
    is audible as it is made, and leaves nothing on the project's stack.
@@ -576,10 +583,9 @@ it works, because none of it is guessable from the outside:
    come back and it is where you left it -- but it is applied through `hostSet`,
    which is the transient half without the entry.  A stack of "select frame"
    steps between the edits you actually want is worse than no stack.
- - **No Ctrl-Z hijack**, as the standalone editor already refuses one: a docked
-   panel is not a place you are inside, and the grid is live behind it.  The
-   toolbar's buttons step the document, and their tooltips say what they would
-   step.
+ - **Ctrl-Z steps the document while the editor has the keyboard** (see above),
+   and the toolbar's buttons do the same for a pointer, their tooltips saying
+   what they would step.
  - **A transient edit is not stored** (see `App.onGraphCommand`), so the autosave
    is asked for explicitly and debounced 250ms -- storing it synchronously would
    serialize the document as it was a moment ago.  The exit entry is not
@@ -777,7 +783,9 @@ Built and green (`npm test`, `vite build`).
 | `algo/WaveTable.js` | `bandLimit` split out of `build`, and `frameLevels` / `setFrame` over it: one frame's levels, built and spliced |
 | `engine/wtWave.js` | **new** -- `.wav` in and out, `loadDoc` for either format out of the library, and `docSamples` for anything that wants the shapes as samples |
 | `.skwerl-wt` | **new**, under the `wavetable` kind: its preview, its drop, its save, its derived `points`, and `MediaResolve` rendering one into an oscillator's table |
-| `ui/editHost.js` | **new** -- the VIEW half of where an edit goes: ask for a host, fall back to the project |
+| `ui/editHost.js` | **new** -- the VIEW half of where an edit goes: ask for a host, fall back to the project.  Three kinds of write -- `hostEdit` (undoable), `hostSet` (a pref: applied and persisted, no entry) and `hostPreview` |
+| `ui/docEditor.js` | **new** -- the HOST half: the session scope itself, shared by the frame editor, the piano roll and the Automation and Beat Seq stack editors |
+| `ui/editorKeys.js` | **new** -- which stack Ctrl-Z means, decided by where the keyboard is.  Focus on open, focus on press, stop the key before App's handler |
 | `ui/FrameEditor.vue` | **new** -- the whole editor: both views, the switch, the frame nav, both toolbars, the frame logic.  The row axis, what `ui/frameEdit.js` was, and the in-patch document's own edit host |
 | `engine/frameDoc.js` (`docKey`) | **new** -- a document's fingerprint, for the two places that must notice one changed without comparing it |
 | `ui/barTools.js` | **new** -- the transforms, as the editor's toolbar |

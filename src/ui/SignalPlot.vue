@@ -1,5 +1,6 @@
 <script>
 import Canvas       from './Canvas.js'
+import stateSub     from './stateSub.js'
 import {voicePen}   from './voiceColor.js'
 
 const HEAD = 3
@@ -15,6 +16,7 @@ const HEAD = 3
 // filter response do (see VoicePlot).
 export default {
   name:      'SignalPlot',
+  mixins:    [stateSub],
   panel:     true,
   panelIcon: 'fa-line-chart',
 
@@ -25,15 +27,7 @@ export default {
   },
 
 
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-    this.draw()
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this.draw()},
 
 
   methods: {

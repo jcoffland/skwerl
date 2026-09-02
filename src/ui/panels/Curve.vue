@@ -4,6 +4,7 @@ import PanelCtrl   from '../PanelCtrl.vue'
 import Select      from '../../components/Select.vue'
 import FrameEditor from '../FrameEditor.vue'
 import elemLeaf    from '../elemLeaf.js'
+import editHost    from '../editHost.js'
 import {pointsOf}  from '../../algo/CurveShape.js'
 
 
@@ -36,7 +37,7 @@ import {pointsOf}  from '../../algo/CurveShape.js'
 export default {
   name:       'CurvePanel',
   components: {PanelCtrl, FrameEditor, Select},
-  mixins:     [panelHost, elemLeaf],
+  mixins:     [panelHost, elemLeaf, editHost],
   panelIcon:  'fa-line-chart',
 
 
@@ -105,11 +106,7 @@ export default {
       const patch = [['set', ['data', 'frames'], frames]]
       if (points) patch.push(['set', ['data', 'points'], points])
 
-      this.$root.command('begin-transient')
-      this.$root.command('edit',
-        {id: this.id, port: this.port, desc: 'curve document', patch,
-          inverse: []})
-      this.$root.command('end-transient')
+      this.hostSet(patch, 'curve document')
     },
   },
 }

@@ -4,25 +4,29 @@ import registry    from '../engine/MediaRegistry.js'
 import mediaHolder from '../ui/mediaHolder.js'
 import elemLeaf    from '../ui/elemLeaf.js'
 import elBox       from '../ui/elBox.js'
+import editorKeys  from '../ui/editorKeys.js'
+import docEditor   from '../ui/docEditor.js'
 import rollDraw, {KEYW, EDGE, LANEH, MINDUR, clamp, pc}
   from '../ui/rollDraw.js'
 import {extend, ctrlKey, isPan, isRemove, lockAxis, freeform, wheelAct,
   fine} from '../ui/pointer.js'
 import TOOLS, {BY_KEY} from '../ui/rollTools.js'
+import Random       from '../algo/Random.js'
+import {mix32}      from '../algo/seed.js'
 import {patternLen} from '../engine/mediaDrop.js'
 import {SCALES}     from '../engine/note.js'
 
 let clipboard = null                        // shared across piano rolls
 
+// The editor's own stream, for the commands that need a wobble.  Seeded once
+// per session and shared by every roll -- these are one-shot edits, not a DSP
+// stream, so what matters is only that it is not the global `Math.random`
+// every other part of the app is drawing from (see algo/seed.js).
+const rand = new Random(mix32(Date.now()))
+
 // What each expression lane rests at.  `chance` is 1 -- a note plays unless
 // you say otherwise -- and everything else is 0 but velocity.
 const LANE_DEF = {vel: 0.8, pres: 0, glide: 0, chance: 1, range: 0}
-
-
-// How far back the roll's own stack reaches.  Higher than the frame editor's
-// 100: an entry here is a handful of note ops, not a whole frame description,
-// so the same room costs a fraction as much to carry.
-const HIST_MAX = 400
 
 
 // A cheap key over the patterns, for deciding whether a stored history still
@@ -57,8 +61,13 @@ function patKey(patterns) {
 // thumbnail has no use for.
 export default {
   name: 'PianoRollEditor',
-  mixins:    [mediaHolder, elBox, elemLeaf, rollDraw],
+  // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
+  mixins:    [mediaHolder, elBox, elemLeaf, rollDraw, editorKeys, docEditor],
   mediaKind: 'midi',
+  // How far back the roll's own stack reaches.  Higher than the frame editor's
+  // 100: an entry here is a handful of note ops, not a whole frame
+  // description, so the same room costs a fraction as much to carry.
+  histMax:   400,
 
   // The roll owns the scope, so it owns the step: a hundred note edits here are
   // a hundred entries on the pattern and ONE on the project, pushed on the way
@@ -98,17 +107,13 @@ export default {
   },
 
 
-  // None of it reactive:
-  //  - recPending: note -> {beat, vel} while held
-  //  - opened:     the patterns this session undoes back TO
-  //  - dirty:      whether anything has been done since, so leaving is a step
-  //  - store:      the debounced autosave a transient edit has to ask for
+  // Neither reactive: `recPending` is note -> {beat, vel} while held, `held` the
+  // notes down while stepping.  The session's own bookkeeping -- what it undoes
+  // back to, whether anything has been done, the pending autosave -- is
+  // `docEditor`'s (see ui/docEditor.js).
   created() {
     this.recPending = new Map()
-    this.held       = new Set()      // notes down, while stepping
-    this.opened     = null
-    this.dirty      = false
-    this.store      = null
+    this.held       = new Set()
   },
 
 
@@ -164,21 +169,12 @@ export default {
     noteCount() {return this.pattern.notes.length},
 
 
-    // --- the pattern's own stack ---------------------------------------------
-    // It lives in `config.data`, exactly where a compound and a frame document
-    // keep theirs, so closing the panel and coming back resumes where it left
-    // off.  Mutated in place and never patched: the worker never reads it, and
-    // a patch per keystroke carrying the whole history would be most of the
-    // project on every note.
-    stack() {return this.data?.history ?? null},
-
-    hostUndoable() {return !!this.stack?.undo?.length},
-    hostRedoable() {return !!this.stack?.redo?.length},
-
-    // What the buttons SAY, which is what they would do: a stack of "move
-    // notes" and "quantize" is worth naming, and "Undo" alone is not
-    undoTitle() {return this.stepTitle('Undo', this.stack?.undo)},
-    redoTitle() {return this.stepTitle('Redo', this.stack?.redo)},
+    // --- the pattern's own stack (see ui/docEditor.js) ------------------------
+    // Where the notes and the history live, and what says whether a stored
+    // history still describes the notes it was made against
+    docBag()   {return this.data},
+    docStamp() {return patKey(this.data?.patterns)},
+    docDesc()  {return 'edit notes'},
 
 
     // The loop range in bars, which the two markers otherwise only imply
@@ -218,56 +214,6 @@ export default {
     this.$refs.room.addEventListener('wheel', this.onWheel, {passive: false})
     window.addEventListener('keydown', this.onEscKey)
     this.fitToNotes()
-
-    // A history is only valid for the notes it was made against.  Anything
-    // that moved them while this was closed -- a project undo of the session
-    // entry, a MIDI file dropped on the face, a bank loaded over them -- leaves
-    // entries describing a pattern that is not there, and the answer is to
-    // throw them away rather than to apply them to something else.
-    const d = this.data
-    if (d?.history && d.history.key != patKey(d.patterns)) d.history = null
-
-    // Opened means focused, so Ctrl-Z is the ROLL's from the first keystroke.
-    // Without this the editor only claimed the keyboard once something in it
-    // had been clicked -- open the panel, press Ctrl-Z, and the graph undid
-    // instead, which is not what the editor in front of you should do.
-    //
-    // Not in `mounted` directly: a panel mounts its view hidden for a tick to
-    // measure it (see PanelView.settled), and a `visibility: hidden` element
-    // cannot take focus.
-    setTimeout(() => this.$el?.focus(), 0)
-  },
-
-
-  // Leaving is what puts ONE entry on the project's stack: a session is
-  // fine-grained from inside and a single step from outside, which is the whole
-  // of what the second scope buys.  Closing the panel, picking another
-  // component and switching the panel's tab all reach here, so nothing else has
-  // to be defined as "exit" (see ui/FrameEditor.vue).
-  beforeUnmount() {
-    clearTimeout(this.store)
-    if (!this.dirty || !this.opened) return
-
-    try {
-      const d   = this.data
-      const now = JSON.parse(JSON.stringify(d.patterns))
-
-      // Stamped HERE and nowhere else: an edit is applied through the worker
-      // and arrives back as an echo, so the notes are only settled once the
-      // editing has stopped -- and the stamp is read on the next mount, which
-      // is the only place it is needed.
-      if (this.stack) this.stack.key = patKey(now)
-
-      this.$root.command('edit', {id: this.compID, port: this.port,
-        desc: 'edit notes',
-        patch:   [['set', ['data', 'patterns'], now],
-          ['set', ['data', 'pattern'], d.pattern]],
-        inverse: [['set', ['data', 'patterns'], this.opened.patterns],
-          ['set', ['data', 'pattern'], this.opened.pattern]]})
-
-    } catch (e) {
-      console.log(`Piano Roll: could not close the session (${e.message})`)
-    }
   },
 
 
@@ -289,126 +235,43 @@ export default {
     },
 
 
-    // --- where an edit goes ---------------------------------------------------
-    // Every change to the NOTES comes through here.  It applies to the graph --
-    // the worker hears it, so it is audible as it is made -- and goes on the
-    // roll's own stack rather than the project's; leaving pushes the one entry
-    // that stands for the lot (see beforeUnmount).
-    edit(patch, inverse, desc) {
-      // What this session undoes back to, captured before its FIRST edit
-      this.opened ??= JSON.parse(JSON.stringify(
+    // --- the session scope (see ui/docEditor.js) ------------------------------
+    // What one session undoes back TO, and what leaving lays down to say so.
+    // Which pattern is on show goes with the notes: switching bank mid-session
+    // is part of what the session did.
+    docOpen() {
+      return JSON.parse(JSON.stringify(
         {patterns: this.data.patterns, pattern: this.data.pattern}))
-
-      const stack = this.open()
-      this.apply(patch, desc)
-
-      stack.undo.push({patch, inverse, desc})
-      stack.redo.length = 0
-      if (HIST_MAX < stack.undo.length) stack.undo.splice(0, HIST_MAX >> 2)
-
-      this.dirty = true
     },
+
+
+    docExit(was) {
+      const d = this.data
+      return {
+        patch:   [['set', ['data', 'patterns'],
+          JSON.parse(JSON.stringify(d.patterns))],
+        ['set', ['data', 'pattern'], d.pattern]],
+        inverse: [['set', ['data', 'patterns'], was.patterns],
+          ['set', ['data', 'pattern'], was.pattern]],
+      }
+    },
+
+
+    // A note is addressed by its index, and a step just rewrote the list
+    docStep() {this.selected = new Set()},
+
+
+    // Every change to the NOTES comes through here (see docEditor.hostEdit)
+    edit(patch, inverse, desc) {this.hostEdit(patch, inverse, desc)},
 
 
     // ...and a SETTING, which is applied and persisted with no undo entry at
     // all.  Nothing about the pattern changed: the snap an edit lands on, the
     // lane on show, whether the roll is folded, the scale the grid is lit by
-    // and the channel recording listens to are all state about the editor.  A
-    // stack of "set lane" between the edits you actually want to step is worse
-    // than useless (Joseph, 2026-09-02).
-    //
-    // `begin-transient` is exactly what the app has for this, and it is also
-    // what stops the project being stored -- so `apply` asks for the autosave.
+    // and the channel recording listens to are all state about the editor.
     setPref(key, val) {
       if (val === this.data?.[key]) return
-      this.apply([['set', ['data', key], val]], 'set ' + key)
-    },
-
-
-    // Applied to the graph and the worker, with nothing on the project's stack
-    apply(patch, desc) {
-      this.$root.command('begin-transient')
-      this.$root.command('edit',
-        {id: this.compID, port: this.port, patch, inverse: [], desc})
-      this.$root.command('end-transient')
-
-      // A transient edit is deliberately not stored, so the autosave is asked
-      // for here -- debounced, because an edit reaches the graph as a worker
-      // ECHO and storing it synchronously would serialize the pattern as it was
-      // a moment ago.  The entry pushed on the way out is not transient, so it
-      // stores by itself and is the backstop for this.
-      clearTimeout(this.store)
-      this.store = setTimeout(() => {
-        this.$root.modified = true
-        this.$root.storeProject()
-      }, 250)
-    },
-
-
-    // The stack, laid down on first use.  Assigned rather than patched, for the
-    // reasons in `stack` above.
-    open() {
-      const d = this.data
-      if (!d.history) d.history = {undo: [], redo: [], key: 0}
-      return d.history
-    },
-
-
-    hostUndo() {
-      const stack = this.open()
-      const e     = stack.undo.pop()
-      if (!e) return
-
-      this.apply(e.inverse, e.desc)
-      stack.redo.push(e)
-      this.dirty = true
-      this.selected = new Set()
-    },
-
-
-    hostRedo() {
-      const stack = this.open()
-      const e     = stack.redo.pop()
-      if (!e) return
-
-      this.apply(e.patch, e.desc)
-      stack.undo.push(e)
-      this.dirty = true
-      this.selected = new Set()
-    },
-
-
-    // What a step would do, for the button that takes it
-    stepTitle(what, stack) {
-      const desc = stack?.[stack.length - 1]?.desc
-      return desc ? `${what} ${desc}` : what
-    },
-
-
-    // Ctrl-Z here steps the PATTERN's stack, not the project's, while the
-    // editor has the keyboard -- the same claim the frame editor makes on its
-    // own box (see FrameEditor.onKeys).  A text field keeps its native undo.
-    onKeys(e) {
-      if (!ctrlKey(e)) return
-      const k = e.key.toLowerCase()
-      if (k != 'z' && k != 'y') return
-      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      if (k == 'y' || extend(e)) this.hostRedo()
-      else this.hostUndo()
-    },
-
-
-    // A press anywhere in the editor claims the keyboard for it -- unless the
-    // roll itself already took it, or a field is being typed in, which focusing
-    // the root would blur mid-edit
-    takeFocus(e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
-      if (!this.$el.contains(document.activeElement) ||
-          document.activeElement == document.body)
-        this.$el.focus()
+      this.hostSet([['set', ['data', key], val]], 'set ' + key)
     },
 
 
@@ -840,7 +703,7 @@ export default {
       const patch = []
       for (const i of this.selIdx())
         patch.push(['set', [...path, i, 'dur'], this.resizeDur(notes[i], d)])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
+      if (patch.length) this.hostPreview(patch)
     },
 
 
@@ -851,7 +714,7 @@ export default {
       const patch = []
       for (const i of this.selIdx())
         patch.push(['set', [...path, i, 'dur'], notes[i].dur])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
+      if (patch.length) this.hostPreview(patch)
     },
 
 
@@ -1013,7 +876,7 @@ export default {
       const d     = this.drag
       const path  = this.notesPath
       const patch = d.targets.map(i => ['set', [...path, i, this.lane], d.val])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
+      if (patch.length) this.hostPreview(patch)
     },
 
 
@@ -1024,7 +887,7 @@ export default {
       const notes = this.pattern.notes
       const patch = d.targets.map(
         i => ['set', [...path, i, this.lane], this.noteField(notes[i])])
-      if (patch.length) this.$root.engine.previewEdit(this.compID, patch, this.port)
+      if (patch.length) this.hostPreview(patch)
     },
 
 
@@ -1447,18 +1310,24 @@ export default {
 
     // A little off the grid and a little off the velocity.  Bounded by the
     // snap, so it loosens the feel without moving anything to another step.
+    //
+    // The app's generator, not `Math.random`: one stream, seeded once, so
+    // humanizing twice does not draw the same wobble as anything else in the
+    // patch that happens to be asking at the same moment (see algo/seed.js).
     humanize() {
       const by = this.snap * 0.15
 
       this.rewrite('humanize notes', n => ({
-        t:   Math.max(0, +(n.t + (Math.random() * 2 - 1) * by).toFixed(6)),
+        t:   Math.max(0, +(n.t + rand.bipolar() * by).toFixed(6)),
         vel: clamp(Math.round(((n.vel ?? 0.8) +
-          (Math.random() * 2 - 1) * 0.12) * 100) / 100, 0.05, 1),
+          rand.bipolar() * 0.12) * 100) / 100, 0.05, 1),
       }))
     },
 
 
-    clearGridSelection() {this.$root.$refs.grid?.clearSelection?.()},
+    // `pane`, not `grid`: the grid is inside GraphPane, which is what App holds
+    // a ref to (see App.openCompound, which clears it the same way)
+    clearGridSelection() {this.$root.$refs.pane?.clearSelection()},
 
 
     sendPreview(note, on = true) {
@@ -1915,63 +1784,69 @@ export default {
 
 <template lang="pug">
 //- Focusable, so Ctrl-Z steps the pattern's own stack while the editor is being
-//- worked in (see onKeys)
+//- worked in (see ui/editorKeys.js)
 .pr-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
   //- Two rows: what the pattern IS above, what is done TO it below.  One row
   //- of all of it ran off the end of any panel narrower than the graph.
-  .pr-bar
+  .pr-bar(v-help)
     //- The library pair and the eraser act on the whole pattern -- opening,
     //- saving and emptying it -- so they come before anything inside it
-    button(@click="browsing = true", title="Browse the library")
+    button(v-help="'tool.open'", @click="browsing = true",
+      title="Browse the library")
       .fa.fa-folder-open
-    button(@click="saveToLibrary", title="Save to the library")
+    button(v-help="'tool.save'", @click="saveToLibrary",
+      title="Save to the library")
       .fa.fa-floppy-o
-    button(@click="clearPattern", title="Clear the pattern")
+    button(v-help="'tool.clear'", @click="clearPattern",
+      title="Clear the pattern")
       .fa.fa-eraser
     .pr-sep
 
-    button(@click="toggleRecord", :class="{'pr-rec': recording}",
-      title="Record live MIDI") ●
-    button(@click="toggleStep", :class="{on: stepping}",
+    button(v-help="'tool.record'", @click="toggleRecord",
+      :class="{'pr-rec': recording}", title="Record live MIDI") ●
+    button(v-help="'tool.step'", @click="toggleStep", :class="{on: stepping}",
       title="Step input: play notes to write them a step at a time")
       .fa.fa-step-forward
-    select(:value="channel", @change="setChannel(+$event.target.value)",
-      title="MIDI channel")
+    select(v-help="'part.channel'", :value="channel",
+      @change="setChannel(+$event.target.value)", title="MIDI channel")
       option(value="0") Omni
       option(v-for="c in 16", :value="c") Ch{{c}}
     .pr-sep
 
-    label.pr-num(title="Pattern length (bars)")
+    label.pr-num(v-help="'part.bars'", title="Pattern length (bars)")
       | bars
       input(type="number", min="1", :value="bars",
         @change="setLen($event.target.value)")
-    button(@click="double", title="Double the length, pattern and all") ×2
-    select(v-if="leaf.inputs.play", :value="leaf.inputs.play.value",
+    button(v-help="'tool.double'", @click="double",
+      title="Double the length, pattern and all") ×2
+    select(v-if="leaf.inputs.play", v-help="'PianoRoll:input.play'",
+      :value="leaf.inputs.play.value",
       title="What a gate edge starts",
       @change="setSib('play', $event.target.value)")
       option(v-for="m in leaf.inputs.play.choices", :value="m") {{m}}
     .pr-sep
 
-    select(:value="scaleRoot", @change="setRoot(+$event.target.value)",
-      title="Scale root")
+    select(v-help="'part.scale'", :value="scaleRoot",
+      @change="setRoot(+$event.target.value)", title="Scale root")
       option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
-    select(:value="scaleName", @change="setScale($event.target.value)",
-      title="Scale")
+    select(v-help="'part.scale'", :value="scaleName",
+      @change="setScale($event.target.value)", title="Scale")
       option(v-for="nm in scaleNames", :value="nm") {{nm}}
-    button(@click="toggleLock", :class="{on: scaleLock}",
+    button(v-help="'tool.lock'", @click="toggleLock", :class="{on: scaleLock}",
       title="Snap notes to scale")
       .fa.fa-lock
     .pr-sep
 
-    select(:value="lane", @change="setPref('lane', $event.target.value)",
-      title="Edit lane")
+    select(v-help="'part.lane'", :value="lane",
+      @change="setPref('lane', $event.target.value)", title="Edit lane")
       option(value="") Lane
       option(value="vel") Vel
       option(value="pres") Press
       option(value="glide") Glide
       option(value="chance") Chance
       option(value="range") Vel range
-    select(:value="snap", @change="setPref('snap', +$event.target.value)",
+    select(v-help="'part.snap'", :value="snap",
+      @change="setPref('snap', +$event.target.value)",
       title="Snap step (hold Alt to ignore it)")
       option(:value="1") 1/4
       option(:value="0.6667") 1/4T
@@ -1986,53 +1861,62 @@ export default {
 
     //- What the gestures are, at the far end of the row that holds the
     //- settings they modify
-    .pr-hint(title="Ctrl-drag copies · Shift locks the axis · Alt ignores the snap · Alt-wheel sets velocity · right-click deletes")
+    .pr-hint(v-help="'part.gestures'", title="Ctrl-drag copies · Shift locks the axis · Alt ignores the snap · Alt-wheel sets velocity · right-click deletes")
       | ctrl = copy, shift = lock
 
-  .pr-bar
+  .pr-bar(v-help)
     //- What steps the work comes first, as it does on the frame editor's bar.
     //- These are the ROLL's own stack -- the whole session is one step on the
     //- project's (see beforeUnmount).
-    button(:disabled="!hostUndoable", :title="undoTitle", @click="hostUndo")
+    button(v-help="'tool.undo'", :disabled="!hostUndoable",
+      :title="undoTitle", @click="hostUndo")
       .fa.fa-undo
-    button(:disabled="!hostRedoable", :title="redoTitle", @click="hostRedo")
+    button(v-help="'tool.redo'", :disabled="!hostRedoable",
+      :title="redoTitle", @click="hostRedo")
       .fa.fa-repeat
     .pr-sep
 
     //- The commands, all of which act on the selection else the whole pattern
     template(v-for="(t, i) in tools", :key="i")
       .pr-sep(v-if="t.sep")
-      button(v-else, @click="runTool(t)",
+      //- Each command's own name is what its help is written under (rollTools)
+      button(v-else, v-help="`tool.${t.fn}`", @click="runTool(t)",
         :title="`${t.name} — ${t.hint} (${t.key ? 'Ctrl-' + t.key.toUpperCase() + ', ' : ''}${scope})`")
         | {{t.label}}
     .pr-sep
 
-    button(@click="toggleFold", :class="{on: folded}",
+    button(v-help="'tool.fold'", @click="toggleFold", :class="{on: folded}",
       title="Show only the pitches that have notes")
       .fa.fa-compress
     //- The same icon the graph's own zoom-to-fit wears (see MenuBar.snap)
-    button(@click="fitToNotes", title="Fit the view to the notes")
+    button(v-help="'tool.fit'", @click="fitToNotes",
+      title="Fit the view to the notes")
       .fa.fa-plus-square-o
-    button(@click="zoom(1 / 1.25)", title="Zoom out (Ctrl-wheel)")
+    button(v-help="'tool.zoom'", @click="zoom(1 / 1.25)",
+      title="Zoom out (Ctrl-wheel)")
       .fa.fa-search-minus
-    button(@click="zoom(1.25)", title="Zoom in (Ctrl-wheel)")
+    button(v-help="'tool.zoom'", @click="zoom(1.25)",
+      title="Zoom in (Ctrl-wheel)")
       .fa.fa-search-plus
     .pr-sep
 
     //- The banks last of the left-hand group: which pattern is on show is the
     //- coarsest thing here, and switching one is a step you take between edits
     //- rather than during them
-    button(@click="setBank(data.pattern - 1)", title="Previous bank") ‹
-    span.pr-bank {{bankLabel}}
-    button(@click="setBank(data.pattern + 1)", title="Next bank") ›
-    button(@click="addBank", title="Add bank") +
-    button(@click="dupBank", title="Duplicate bank") ⧉
-    button(@click="delBank", title="Delete bank") ✕
+    button(v-help="'part.banks'", @click="setBank(data.pattern - 1)",
+      title="Previous bank") ‹
+    span.pr-bank(v-help="'part.banks'") {{bankLabel}}
+    button(v-help="'part.banks'", @click="setBank(data.pattern + 1)",
+      title="Next bank") ›
+    button(v-help="'part.banks'", @click="addBank", title="Add bank") +
+    button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
+    button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
 
-    span.pr-loop(title="The loop, in bars — drag the markers in the ruler")
+    span.pr-loop(v-help="'part.loop'",
+      title="The loop, in bars — drag the markers in the ruler")
       | ⟲ {{loopText}}
 
-  .pr-room(ref="room", :title="tip", tabindex="0",
+  .pr-room(v-help="'part.roll'", ref="room", :title="tip", tabindex="0",
     @pointerdown="onPointerDown",
     @pointermove="onPointerMove",
     @pointerup="onPointerUp",

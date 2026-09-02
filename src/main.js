@@ -3,6 +3,7 @@ import {createApp} from 'vue'
 import App         from './App.vue'
 import formatters  from './formatters.js'
 import icons       from './icons.js'
+import vHelp       from './help/vHelp.js'
 
 
 const main = async () => {
@@ -11,6 +12,7 @@ const main = async () => {
   ctx.$fmts = formatters
 
   icons(app)
+  app.directive('help', vHelp)     // where a thing's help lives (see help/)
   app.mount('#app')
 }
 

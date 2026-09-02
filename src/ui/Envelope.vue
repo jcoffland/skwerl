@@ -2,6 +2,7 @@
 import Canvas       from './Canvas.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
+import stateSub     from './stateSub.js'
 
 const IDLE    = 0
 const ATTACK  = 1
@@ -23,7 +24,7 @@ export default {
   name:      'Envelope',
   panel:     true,
   panelIcon: 'fa-bar-chart',
-  mixins:     [voiceDraw],
+  mixins:     [voiceDraw, stateSub],
   liveInputs: ['attack', 'decay', 'sustain', 'release'],
 
 
@@ -36,16 +37,6 @@ export default {
 
   computed: {
     shapes() {return this.voiceDraws('attack', vo => this.env(vo))},
-  },
-
-
-  mounted() {
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
   },
 
 

@@ -26,6 +26,7 @@ import {stripEdit, stripsTo, stripWire} from '../engine/strips.js'
 import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
+import {typing}          from '../ui/keys.js'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -44,12 +45,11 @@ const CLIP_EVENTS = ['copy', 'cut', 'paste']
 // Cells a paste steps by, looking for room, before giving up
 const PASTE_TRIES = 64
 
-// Something else owns the clipboard: a text field, or anything modal
-const typing = () => {
-  const el = document.activeElement
-  return /^(INPUT|TEXTAREA)$/.test(el?.tagName) || !!el?.isContentEditable ||
-    !!document.querySelector('dialog[open]')
-}
+// Something else owns the clipboard: a text field, or anything open in a dialog.
+// A clipboard event carries no useful target, so this asks the document -- what
+// counts as typing is the same test everything else uses (see ui/keys.js).
+const clipTaken = () =>
+  typing(document.activeElement) || !!document.querySelector('dialog[open]')
 
 
 export default {
@@ -270,7 +270,7 @@ export default {
       }
 
       if (e.key == 'Delete' || e.key == 'Backspace') {
-        if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return
+        if (typing(e.target)) return
         e.preventDefault()
         this.deleteSelection()
       }
@@ -314,7 +314,14 @@ export default {
         this.startAction(new DragGridAction(this, false, id), e)
         e.stopPropagation()
 
-      } else if (extend(e)) {
+      // A port answers for the press before the selection does, or Shift on an
+      // output -- the fan-out grab -- only ever reached the canvas handler,
+      // which tests the port FIRST, and a port over its own component moved the
+      // component instead (see ConnectGridAction.onStart).
+      } else if (this.snapPort)
+        this.startAction(new ConnectGridAction(this, extend(e)), e)
+
+      else if (extend(e)) {
         // Shift adds; Ctrl toggles (above).  Shift used to toggle too, so two
         // keys did one job and nothing extended a selection (see
         // docs/Mouse_Input.md).
@@ -322,9 +329,7 @@ export default {
         this.addSelect(id)
         this.startAction(new MoveGridAction(this), e)
 
-      } else if (this.snapPort)
-        this.startAction(new ConnectGridAction(this, extend(e)), e)
-      else {
+      } else {
         this.groupSelect(id)
         this.startAction(new MoveGridAction(this), e)
       }
@@ -360,6 +365,15 @@ export default {
     onPointerDown(e) {
       const act = mouseAct(e)
       if (!act) return
+
+      // Nothing on the canvas acts on the right button -- the menu is opened by
+      // `contextmenu`, not by the press -- and CAPTURING one steals that menu: a
+      // captured pointer retargets everything that follows to the element
+      // holding the capture, so a right press on a component arrived at the
+      // canvas and opened the GRAPH's menu instead of the component's.  Only
+      // what this handler actually handles is taken, as a control does it (see
+      // BaseCtrl.onPointerDown).
+      if (act == 'remove') return
 
       this.capturePointer(e)
       this.onPinchStart(e)
@@ -489,7 +503,7 @@ export default {
     // that is what reaches the system clipboard without a permission prompt,
     // and so what lets a copy outlive the project it came from.
     onClipboard(e) {
-      if (typing()) return
+      if (clipTaken()) return
       if (e.type == 'paste') return this.onPaste(e)
       if (!this.selection.size) return
 
@@ -813,8 +827,8 @@ export default {
 
 
 <template lang="pug">
-.modular-grid(@contextmenu.prevent="onCanvasMenu")
-  GridMinimap(v-if="$root.settings.minimap !== false",
+.modular-grid(v-help, @contextmenu.prevent="onCanvasMenu")
+  GridMinimap(v-help="'part.minimap'", v-if="$root.settings.minimap !== false",
     :width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
     :containerRef="$refs.container", @navigate="panTo",

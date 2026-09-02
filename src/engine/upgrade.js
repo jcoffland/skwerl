@@ -41,6 +41,16 @@ import {fixBeatSeqs} from './seqData.js'
 // The three shifters became modes of Pitch Shift, which was the fourth.  They
 // differed in the engine alone -- same ports, same names, same face -- so
 // each keeps everything it had and is told which engine it was.
+//
+// The biquad Filter became Filter SVF, which had been its transparent sibling.
+// Every port but two carries over untouched -- same name, same range, same
+// default -- so an instance keeps its sound where its sound was the filter and
+// not the drive.  The SVF has ONE band-pass, its pole pair being what makes
+// both skirts, so the biquad's two orders of one both land on it; `drive` was a
+// pre-gain into a saturating cascade and becomes `trim`, a linear output level
+// in dB, which is the same move the SVF's own `drive` already made (see
+// RENAMED).  A patch that leaned on that saturation wants a Harmonic Distortion
+// after the filter, which is where saturation lives now.
 const RETIRED = {
   UniversalOscillator: {
     ref:     {lib: 'default', name: 'Oscillator'},
@@ -59,6 +69,8 @@ const RETIRED = {
   PSOLAShift: {type: 'PitchShift', values: {mode: 'psola'}},
   STFTShift:  {type: 'PitchShift', values: {mode: 'stft'}},
   PVDRShift:  {type: 'PitchShift', values: {mode: 'pvdr'}},
+
+  Filter: {type: 'FilterSVF', choices: {type: {bp12: 'bp', bp24: 'bp'}}},
 }
 
 
@@ -73,6 +85,10 @@ const RETIRED = {
 // A log-scaled port is linear in dB, so the old knob spanned 0..34dB and the
 // new one spans -24..+34: the same sweep in dB is this fraction of the new one.
 const MOD_DB = 34 / 58
+// The biquad Filter's `drive` was the same kind of control over a different
+// travel: 0.1..50 as a linear gain is -20..+34dB, so its sweep is this much of
+// `trim`'s.
+const FILT_DB = 54 / 58
 
 
 // A port that MOVED on a class that is still here.  A rename needs the same two
@@ -86,9 +102,16 @@ const MOD_DB = 34 / 58
 //
 // A stored 1 -- the old default, and what all but a handful of projects hold --
 // converts to 0dB, the new default, so most files come through unchanged.
+//
+// `Filter` is here as well as in RETIRED, and needs both: the class changing is
+// what RETIRED does, and the port moving with it is what this does.  They run in
+// that order over one config and touch different things, so neither undoes the
+// other -- this one converts the value and the depth, and `retire` then carries
+// what it left onto the new class (see upgradeGraph).
 const RENAMED = {
   FilterSVF: {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
   EQ:        {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
+  Filter:    {drive: {to: 'trim', value: linDb, mod: FILT_DB}},
 }
 
 
@@ -177,12 +200,19 @@ function fixSamplerGrains(config) {
 
 
 // What a retired component's instance keeps: where it sat, what it was called,
-// and every port value it held under the name the replacement uses.  The rest
+// and everything each port held under the name the replacement uses.  The rest
 // -- its face, its ports, its size -- comes from the library entry, the way it
 // does for any other linked instance (see Libraries.refConfig, INSTANCE_KEYS),
 // or from the class named by `type`, which builds its own ports on load.
 // `shared` travels with them: pinning a component mono is the instance's own,
 // the same way `disabled` is.
+//
+// A port carries its DEPTH as well as its value, on the same grounds a rename
+// does (see renamePorts): `mod` and `modMode` are the port's own, so a retired
+// class that keeps a port's units keeps what was modulating it.  Where the units
+// moved, the spec that moved them scales the depth -- which is why a RENAMED
+// running first is what a retirement composes with rather than something it
+// has to redo.
 function retire(config, spec) {
   const out    = spec.ref
     ? {type: 'compound', ref: spec.ref} : {type: spec.type}
@@ -196,7 +226,9 @@ function retire(config, spec) {
     const val = spec.choices?.[to]?.[cfg.value] ?? cfg.value
 
     if (val != undefined) (inputs[to] ??= {}).value = val
-    if (cfg.midi != undefined) (inputs[to] ??= {}).midi = cfg.midi
+
+    for (const key of ['mod', 'modMode', 'midi'])
+      if (cfg[key] != undefined) (inputs[to] ??= {})[key] = cfg[key]
   }
 
   for (const [name, value] of Object.entries(spec.values || {}))

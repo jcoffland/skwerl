@@ -76,7 +76,7 @@ export default {
 
 
 <template lang="pug">
-.project-panel
+.project-panel(v-help)
   .pp-scroll
     .setting-group
       label.section-label

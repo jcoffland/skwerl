@@ -1,10 +1,12 @@
 <script>
 import Label from './Label.vue'
+import stateSub from './stateSub.js'
 import {freqToNote} from '../engine/note.js'
 
 
 export default {
   name: 'ValueDisplay',
+  mixins: [stateSub],
   components: {Label},
 
 
@@ -57,15 +59,7 @@ export default {
   },
 
 
-  mounted() {
-    this._format = this.comp.inputs.format.value
-    this.$root.engine.addMsgListener(this.config._index, this.onMessage)
-  },
-
-
-  unmounted() {
-    this.$root.engine.removeMsgListener(this.config._index, this.onMessage)
-  },
+  mounted() {this._format = this.comp.inputs.format.value},
 
 
   methods: {

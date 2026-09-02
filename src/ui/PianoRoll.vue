@@ -3,6 +3,7 @@ import PianoRollEditor from '../components/PianoRollEditor.vue'
 import elBox    from './elBox.js'
 import elemLeaf from './elemLeaf.js'
 import rollDraw from './rollDraw.js'
+import editHost from './editHost.js'
 import {midiPattern} from '../engine/mediaDrop.js'
 
 
@@ -21,7 +22,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-music',
   components: {PianoRollEditor},
-  mixins:     [elBox, elemLeaf, rollDraw],
+  mixins:     [elBox, elemLeaf, rollDraw, editHost],
   inject:     {panelHost: {default: null}},
 
 
@@ -51,9 +52,8 @@ export default {
         const path = ['data', 'patterns', d.pattern]
         const pat  = await midiPattern(uri)
 
-        this.$root.command('edit', {id: this.compID, port: this.port,
-          patch:   [['set', path, pat]],
-          inverse: [['set', path, d.patterns[d.pattern]]], desc: 'load MIDI'})
+        this.hostEdit([['set', path, pat]],
+          [['set', path, d.patterns[d.pattern]]], 'load MIDI')
 
       } catch (e) {
         this.$root.message(`Could not load MIDI: ${e.message}`)

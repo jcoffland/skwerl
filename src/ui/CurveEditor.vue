@@ -2,9 +2,10 @@
 import {sampleCurve, timeWarp, timeUnwarp, handleMode, pointsOf}
   from '../algo/CurveShape.js'
 import PanelTools   from './PanelTools.vue'
-import {makeTools}  from './panelTools.js'
+import {makeTools, withHelp} from './panelTools.js'
 import {zAxis, thumbOf} from './curveZoom.js'
 import {voicePen}   from './voiceColor.js'
+import {typing}     from './keys.js'
 import {wheelAct, wheelPx, NOTCH, freeform, isPrimary, isPan, isRemove,
   extend} from './pointer.js'
 
@@ -167,7 +168,8 @@ export default {
 
     // ...and the tools onto whatever bar they belong on.  Keyed so they sit
     // left of what a host's own views add (see ui/panelTools.js).
-    tools: {immediate: true, handler(items) {this.bar.set('20:curve', items)}},
+    tools: {immediate: true,
+      handler(items) {this.bar.set('20:curve', withHelp(this, items))}},
   },
 
 
@@ -220,22 +222,23 @@ export default {
       if (this.bare) return []
 
       return [
-        this.timeAxis && {icon: 'line-chart', title: 'Logarithmic time display',
-          on: () => this.logTime,
+        this.timeAxis && {key: 'log-time', icon: 'line-chart',
+          title: 'Logarithmic time display', on: () => this.logTime,
           act: () => this.$emit('update:logTime', !this.logTime)},
-        {icon: 'plus-square-o', title: 'Snap to grid', on: () => this.snap,
+        {key: 'snap', icon: 'plus-square-o', title: 'Snap to grid',
+          on: () => this.snap,
           act: () => this.$emit('update:snap', !this.snap)},
-        {choices: [4, 8, 16, 32, 64, 128], title: 'Grid size',
+        {key: 'grid', choices: [4, 8, 16, 32, 64, 128], title: 'Grid size',
           labels: Object.fromEntries([4, 8, 16, 32, 64, 128]
             .map(d => [d, `1/${d}`])),
           value: () => this.gridDiv,
           act: v => this.$emit('update:gridDiv', +v)},
         {sep: true},
-        {icon: 'search-minus', title: 'Fit the whole shape',
+        {key: 'fit', icon: 'search-minus', title: 'Fit the whole shape',
           off: () => !this.zoomed, act: () => this.fit()},
-        {icon: 'eraser', title: 'Delete the selected points',
+        {key: 'erase', icon: 'eraser', title: 'Delete the selected points',
           off: () => !this.canErase, act: () => this.removePicked()},
-        {icon: 'undo', title: 'Reset to the default shape',
+        {key: 'reset', icon: 'undo', title: 'Reset to the default shape',
           act: () => this.reset()},
       ].filter(Boolean)
     },
@@ -1173,6 +1176,10 @@ export default {
 
 
     onKey(e) {
+      // A field inside the editor keeps its own keys: Backspace in the grid-size
+      // box is a character, not a breakpoint (see ui/keys.js)
+      if (typing(e.target)) return
+
       if (e.key == 'Delete' || e.key == 'Backspace') {
         e.preventDefault()
         // The graph deletes the SELECTED COMPONENT on Delete, from a listener on
@@ -1618,13 +1625,15 @@ export default {
   //- (see ui/panelTools.js).  Every one of them is published either way, so the
   //- same tools appear whether this is a panel's editor, a stack's lane or a
   //- thing standing on its own -- and a host that has a bar gets ONE bar.
-  .ce-bar(v-if="!bare && !panelTools", ref="bar")
-    PanelTools
-    //- Whatever the host wants at the far end.  It acts on the whole shape --
-    //- loading one, saving one -- where the rest of the bar is what is being
-    //- edited, so it sits apart from it rather than over it.
+  //- Its OWN bar, for when there is no host toolbar above to publish onto.  The
+  //- host's slot leads it, because what it holds acts on the whole shape --
+  //- loading one, saving one -- and that is what leads every panel toolbar (see
+  //- ui/PanelFile.vue); the rest of the bar is what is being edited.
+  .ce-bar.panel-bar(v-if="!bare && !panelTools", ref="bar")
     .ce-tools
       slot(name="tools")
+    PanelTools(lead)
+    PanelTools
   canvas(ref="canvas",
     @pointerdown="onDown",
     @pointermove="onMove",
@@ -1649,28 +1658,18 @@ export default {
 
   // Only up where there is no toolbar above to publish to, so what is in it is
   // whatever `PanelTools` renders (see ui/panelTools.js) plus the host's slot
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
   .ce-bar
-    display flex
-    align-items center
     gap 4px
     padding 4px
-    background #111
     border-bottom 1px solid #333
 
-    // The host's own, at the far end: it acts on the whole shape where the rest
-    // of the bar acts on what is being edited
+    // The host's own, leading the bar: it acts on the whole shape where the
+    // rest of the bar acts on what is being edited
     .ce-tools
       display flex
-      gap 12px
-      margin-left auto
-      padding-right 4px
-
-      i
-        color #9cf
-        cursor pointer
-
-        &:hover
-          color #fff
+      align-items center
+      gap 4px
 
   canvas
     flex 1

@@ -95,9 +95,9 @@ Saving is in the panel, where the editing is.
 - **Right-click** a point to remove it.
 - **Drag** the amber dot at a segment's midpoint up or down to bend it.
 - **Double-click** the dot to straighten the segment.
-- **Alt-drag** a point for Bezier handles; drag one to shape the curve.
-- **Alt-click** a point or one of its handles to cycle symmetric, smooth, corner, off.
-- **Shift-click** a point to add it to the selection, or **shift-drag** a box round several.
+- **Double-click** a point for Bezier handles, and again to cycle symmetric, smooth, corner, off; drag a handle to shape the curve.
+- **Alt** while dragging ignores the snap, without touching the toolbar's toggle.
+- **Shift-click** a point to add it to the selection, **Ctrl-click** to take one out, or **shift-drag** a box round several.
 - **Drag** any grouped point to move the group, keeping its shape; **Delete** removes all of it at once.
 - **Wheel** scrolls, with Shift across time; **Ctrl-wheel** zooms round the pointer, **Ctrl-Shift-wheel** the value axis alone.
 - Drag the scrollbars or **middle-drag** to pan.

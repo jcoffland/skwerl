@@ -248,9 +248,15 @@ export default {
   .wd-msg(v-if="error") {{error}}
 
   FrameEditor
+    //- Leads the bar, where Open and Save lead every other panel toolbar (see
+    //- ui/PanelFile.vue).  A MENU rather than the pair: there is nothing to open
+    //- -- this document was opened from the library to get here -- and three
+    //- ways to write it out, which is more than two buttons can say.
+    template(#file)
+      DropMenu(label="File", :items="fileMenu", @select="onFile")
+
     template(#tools)
       span.wd-name(:class="{dirty}") {{name}}{{dirty ? ' •' : ''}}
-      DropMenu(label="File", :items="fileMenu", @select="onFile")
 </template>
 
 

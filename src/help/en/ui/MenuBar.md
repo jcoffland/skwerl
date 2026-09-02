@@ -1,0 +1,112 @@
+The transport, the tempo, and what applies to the whole project.
+
+## part.menu
+
+The project's own file: new, open, save, and the workspace as a whole.
+
+## tool.new-project
+
+An empty project.  Anything unsaved is asked about first.
+
+## tool.open-project
+
+A project from the library, in place of the one loaded.
+
+## tool.save-project
+
+Saves under the name in the bar to the right.  **Ctrl-S**.
+
+## tool.save-project-lib
+
+Saves into a library, under a name you pick -- which is how a project becomes
+something another project can open, or reference.
+
+## tool.export-space
+
+Writes everything -- projects, libraries, media, recordings -- to one file, to
+move to another machine or keep as a backup.
+
+## tool.import-space
+
+Reads one back.  The dialog offers what the file holds, so a workspace can be
+brought in whole or a part at a time.
+
+## tool.render-song
+
+Renders the song faster than real time and puts the result in the library.  Use
+`length` and `loop` in the Project tab to say where it ends.
+
+## tool.open-settings
+
+Audio device, buffer size, MIDI, and the rest of what is not a project setting.
+
+## tool.open-about
+
+Version and credits.
+
+## tool.clear-history
+
+Throws away the undo and redo stacks.  The project itself is untouched, and the
+step that emptied them cannot be undone.
+
+## tool.play-pause
+
+Plays, or pauses without giving up what the patch has built up -- an envelope
+mid-release, a delay line, a reverb tail.  **Space** does the same from
+anywhere.
+
+A recording spans one play-to-stop session, so pausing holds the take open and
+resumes with none of the pause in it.
+
+## tool.stop-audio
+
+Stops and rewinds to the start.  The graph gives up everything it was holding,
+which is also what makes this the way out of a patch that has run away with
+itself.
+
+## part.level
+
+How much of each audio block the engine is using.  Near the top means dropouts
+are close: what does not finish inside a block is a gap in the sound.
+
+## part.bpm
+
+Tempo, in beats per minute.  A BPM Out component can own it instead, in which
+case this follows the graph.
+
+## part.timesig
+
+Beats to the bar, and what a beat is.  It decides where a bar line falls in
+every ruler, lane and sequencer.
+
+## part.record
+
+How long the current take is.  Recording runs whenever the engine does, so every
+session is captured and kept in Recordings -- nothing has to be armed.
+
+## tool.undo
+
+Steps the project's own history: components, wires, values, faces.  **Ctrl-Z**.
+
+An editor that keeps a stack of its own -- the piano roll, the wave editor --
+takes the keyboard while it is being worked in, so Ctrl-Z there steps that
+instead.
+
+## tool.redo
+
+Forward again, until the next edit replaces what was undone.  **Ctrl-Y**.
+
+## tool.snap
+
+Zooms the graph to fit everything in it.  **Ctrl-0**.
+
+## tool.toggle-profile
+
+Measures what each component costs and shows it in the Inspector, with a ring
+round the ones that spike.  Measuring is not free -- leave it off unless a
+reading is what you are after.
+
+## part.project
+
+The loaded project's name.  A dot after it means there are changes not written
+to the library yet.
