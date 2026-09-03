@@ -120,7 +120,7 @@ export default {
       // Handles, on the shape being played -- one set of them is a reading, and
       // sixteen is a smear
       if (!live) return
-      ctx.fillStyle = voiceColor(e.vo)
+      ctx.fillStyle = voiceColor(e.vo, 1, 62, this.hue)
       for (const i of [1, 2, 4]) {
         ctx.beginPath()
         ctx.arc(pts[i].x, pts[i].y, 4, 0, Math.PI * 2)
@@ -153,7 +153,7 @@ export default {
         break
       }
 
-      ctx.fillStyle = voiceColor(vo, live ? 1 : 0.6, live ? 74 : 62)
+      ctx.fillStyle = voiceColor(vo, live ? 1 : 0.6, live ? 74 : 62, this.hue)
       ctx.beginPath()
       ctx.arc(x, h * (1 - level), live ? 4 : 3, 0, Math.PI * 2)
       ctx.fill()

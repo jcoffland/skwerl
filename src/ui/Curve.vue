@@ -8,7 +8,7 @@ import elBox         from './elBox.js'
 import stateSub      from './stateSub.js'
 import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
-import {voicePen}    from './voiceColor.js'
+import {voicePen, soloColor, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import {clamp}       from '../engine/transport.js'
 
@@ -72,6 +72,9 @@ export default {
 
   computed: {
     name()            {return this.comp.name || 'Curve'},
+    // The phosphor the face element asked for (see voiceColor.js): a Map reads
+    // gold where a Curve and an Automation lane read cyan
+    hue()             {return elHue(this.ui)},
     data()            {return elValue(this.comp, this.ui)},
     points()          {return this.data?.points ?? []},
     // Where each sounding voice's head is, the newest last (see voiceValues).
@@ -212,7 +215,7 @@ export default {
         const t = this.logTime ? timeWarp(m.value) : m.value
         const x = Math.round(t * c.width) + 0.5
 
-        voicePen(ctx, m.vo, m.live)
+        voicePen(ctx, m.vo, m.live, this.hue)
         ctx.beginPath()
         ctx.moveTo(x, 0)
         ctx.lineTo(x, c.height)
@@ -247,10 +250,10 @@ export default {
       for (let px = 0; px <= w; px++) ctx.lineTo(px, yOf(sampleCurve(pts, tAt(px))))
       ctx.lineTo(w, yBase)
       ctx.closePath()
-      ctx.fillStyle = 'rgba(0, 204, 255, 0.18)'
+      ctx.fillStyle = soloColor(this.hue, 0.18)
       ctx.fill()
 
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = soloColor(this.hue)
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
       ctx.beginPath()
@@ -272,7 +275,7 @@ export default {
   //- stack use.  The library pair goes at the far end of its bar: the shape is
   //- what this element owns, so loading and saving one belongs here, and the
   //- timing controls do not (see panels/Curve.vue).
-  CurveEditor(v-if="roomy", :points="points", :bipolar="bipolarOn",
+  CurveEditor(v-if="roomy", :points="points", :bipolar="bipolarOn", :hue="hue",
     :name="name", :scaleLabel="scaleLabel", :playheads="playheads",
     :logTime="logTime", @update:logTime="v => setData('logTime', v)",
     :snap="snap", @update:snap="v => setData('snap', v)",

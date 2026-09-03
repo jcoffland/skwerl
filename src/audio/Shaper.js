@@ -63,7 +63,8 @@ export default class Shaper {
       state:   {signal: {}},
 
       ui: [
-        {state: 'signal', ui: 'sigplot', l: 0, t: 0, w: 1.25, h: 1.25},
+        {state: 'signal', ui: 'sigplot', hue: 'gold',
+          l: 0, t: 0, w: 1.25, h: 1.25},
         {
           input:  'gain',
           ui:     'knob',

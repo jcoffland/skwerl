@@ -63,7 +63,7 @@ export default class MapCurve {
       },
 
       ui: [
-        {ui: 'curve', media: ['curve'], state: 'cursor',
+        {ui: 'curve', media: ['curve'], state: 'cursor', hue: 'gold',
           l: 0, t: 0, r: 0.55, b: 0},
         {input: 'mix', ui: 'knob', r: 0, t: 0, w: 0.5, h: 0.6},
         {input: 'bipolar', ui: 'button', label: '+/-',

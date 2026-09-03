@@ -1,5 +1,5 @@
 import Canvas      from './Canvas.js'
-import {voicePen, voiceColor} from './voiceColor.js'
+import {voicePen, voiceColor, PHOSPHOR} from './voiceColor.js'
 
 // Waterfall view of a wavetable: every frame drawn as a polyline receding up
 // and to the right, with the wave each voice is playing emphasized in front.
@@ -22,16 +22,39 @@ const DEFAULTS = {
   maxRows: 48,     // cap the line count; small views want fewer
   margin:  0.04,   // inset all round, fraction of the shorter side
   bg:      '#000',
-  skirt:   'rgba(0, 15, 17, 0.5)',   // the band under a wave, over the rows behind
-  frame:   [80, 165, 205],   // frame lines, faded by depth
   bipolar: true,   // off: the signal is 0..1, so its zero is the box floor
   curtain: 0.25,   // fill under the wave being played
-  edge:    [80, 100, 120],  // the box around them, faded the same way
+  hue:     PHOSPHOR.cyan,   // the family the waves are drawn in (see voiceColor)
+}
+
+
+// The WIREFRAME, per family: the rows behind, the box around them and the band
+// under a wave.  It follows the waves, or a gold distortion would be gold lines
+// in a cyan cage -- and it is written out per family rather than derived from
+// the hue because these are RGB (they are faded channel-wise by depth) and the
+// cyan set has to come out byte for byte what an oscillator has always drawn.
+const WIRE = {
+  [PHOSPHOR.cyan]: {
+    frame: [80, 165, 205],           // frame lines, faded by depth
+    edge:  [80, 100, 120],           // the box around them, faded the same way
+    skirt: 'rgba(0, 15, 17, 0.5)',   // the band under a wave, over the rows behind
+  },
+  [PHOSPHOR.gold]: {
+    frame: [205, 165, 80],
+    edge:  [120, 100, 80],
+    skirt: 'rgba(17, 13, 0, 0.5)',
+  },
+  [PHOSPHOR.green]: {
+    frame: [90, 205, 130],
+    edge:  [80, 120, 95],
+    skirt: 'rgba(0, 17, 8, 0.5)',
+  },
 }
 
 
 export default function drawWaveTable(canvas, preview, opts = {}) {
-  const o    = {...DEFAULTS, ...opts}
+  const wire = WIRE[opts.hue] ?? WIRE[PHOSPHOR.cyan]
+  const o    = {...DEFAULTS, ...wire, ...opts}
   const cv   = new Canvas(canvas)
   const ctx  = cv.ctx
 
@@ -179,13 +202,13 @@ export default function drawWaveTable(canvas, preview, opts = {}) {
     ctx.lineTo(xOf(t, cols - 1), yOf(t, zero))
     ctx.lineTo(xOf(t, 0), yOf(t, zero))
     ctx.closePath()
-    ctx.fillStyle = voiceColor(m.vo, o.curtain * (m.live ? 1 : 0.45))
+    ctx.fillStyle = voiceColor(m.vo, o.curtain * (m.live ? 1 : 0.45), 62, o.hue)
     ctx.fill()
 
     ctx.beginPath()
     path()
 
-    voicePen(ctx, m.vo, m.live)
+    voicePen(ctx, m.vo, m.live, o.hue)
     // Over a waterfall this many lines deep, the played wave needs the weight
     if (m.live) ctx.lineWidth = 2
     ctx.stroke()

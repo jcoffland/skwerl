@@ -1,5 +1,5 @@
 import liveInputs   from './liveInputs.js'
-import {voicePen}   from './voiceColor.js'
+import {voicePen, elHue} from './voiceColor.js'
 import {soundingOf} from './voiceValues.js'
 
 
@@ -11,6 +11,12 @@ import {soundingOf} from './voiceValues.js'
 // resolution each gets.
 export default {
   mixins: [liveInputs],
+
+
+  // The phosphor the face element asked for (see voiceColor.js)
+  computed: {
+    hue() {return elHue(this.ui)},
+  },
 
 
   // What every one of these redraws for: a knob moved, the DSP reported what it
@@ -75,7 +81,7 @@ export default {
     },
 
 
-    pen(ctx, vo, live) {voicePen(ctx, vo, live)},
+    pen(ctx, vo, live) {voicePen(ctx, vo, live, this.hue)},
 
 
     // y(x) across the width, at full resolution for the newest voice and half

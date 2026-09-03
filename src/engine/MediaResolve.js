@@ -6,6 +6,7 @@ import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
 import {clipSeconds} from './WaveCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
+import {mediaFailed, clearHolder} from './projectErrors.js'
 
 // A project references a media table by path rather than embedding it, and the
 // samples never travel through the command system either: the undo history is
@@ -110,6 +111,7 @@ export default async function resolveMedia(graph, engine, path = '',
       held.delete(key)
       sent.delete(key)
       closeSample(key)
+      clearHolder(key)      // ...including one blamed for a missing file
     }
 
   if (jobs.length) await Promise.all(jobs)
@@ -211,11 +213,21 @@ async function decode(data, engine, cid) {
 async function load(data, key, want, engine, cid, port, held) {
   const values = {...CLEAR}
 
+  // Whatever this holder was blamed for, it is being resolved again -- and it
+  // may be asking for a different file this time (see projectErrors)
+  clearHolder(key)
+
   if (want)
     try {
       Object.assign(values, await decode(data, engine, cid))
 
     } catch (e) {
+      // The fall back below is the whole of what the user saw until now: the
+      // component goes quiet, this line goes to a console nobody has open.
+      // `data.src` and not `want`, which carries the edits as a cache key.
+      if (typeof data.src == 'string' && data.src)
+        mediaFailed(data.src, {key, cid, port, data})
+
       console.log(`Media ${want} unavailable: ${e.message}`)
     }
 

@@ -7,7 +7,7 @@ import MsgType     from '../engine/MsgType.js'
 import {elValue}   from '../components/uiElement.js'
 import {docOf, renderFrame, posOf, docKey} from '../engine/frameDoc.js'
 import {readLut, LUT, xAt} from '../algo/Chebyshev.js'
-import {voicePen, voiceColor} from './voiceColor.js'
+import {voicePen, voiceColor, accent, elHue} from './voiceColor.js'
 
 const HEAD  = 3      // the voice payload's header (see engine/VoicePlot.js)
 const OWN   = 256    // points in the picture this draws for itself
@@ -73,6 +73,9 @@ export default {
     // dot follows the pointer without waiting for the worker to answer
     bias() {return this.drag?.at ?? this.live('bias', 0)},
     biasIdx() {return this.leaf?.inputs?.bias?._index},
+
+    // The phosphor the face element asked for (see voiceColor.js)
+    hue() {return elHue(this.ui)},
 
 
     // Where the frames are, which is not where this element points: the element
@@ -270,7 +273,7 @@ export default {
       if (hi <= lo) return
 
       const x0 = this.xOf(lo)
-      ctx.fillStyle = voiceColor(vo, 0.1)
+      ctx.fillStyle = voiceColor(vo, 0.1, 62, this.hue)
       ctx.fillRect(x0, r.y, Math.max(1, this.xOf(hi) - x0), r.h)
     },
 
@@ -306,17 +309,20 @@ export default {
           const base = HEAD + vo * f.stride
           if (!f.d[base]) continue
 
-          voicePen(ctx, vo, live)
+          voicePen(ctx, vo, live, this.hue)
           this.trace(ctx, f, base)
         }
 
       // The operating point.  Hollow while it sits at zero, so a bias that has
-      // been set reads differently from one that has not.
-      const bx = this.xOf(this.bias)
-      const by = this.yOf(clamp(this.biasY(f), -this.top, this.top))
+      // been set reads differently from one that has not.  In the family's
+      // accent, since it sits ON the curve and has to be the one thing there
+      // that is not the curve's color.
+      const bx  = this.xOf(this.bias)
+      const by  = this.yOf(clamp(this.biasY(f), -this.top, this.top))
+      const dot = accent(this.hue)
 
-      ctx.strokeStyle = '#ffaa00'
-      ctx.fillStyle   = this.bias || this.drag ? '#ffaa00' : '#0d0d0d'
+      ctx.strokeStyle = dot
+      ctx.fillStyle   = this.bias || this.drag ? dot : '#0d0d0d'
       ctx.lineWidth   = 1.5
       ctx.beginPath()
       ctx.arc(bx, by, 4, 0, 7)

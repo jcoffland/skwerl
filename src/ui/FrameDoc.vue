@@ -2,6 +2,7 @@
 import drawWaveTable from './WaveTableView.js'
 import elBox         from './elBox.js'
 import liveInputs    from './liveInputs.js'
+import {elHue}       from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import {docPreview}  from '../engine/frameDoc.js'
 
@@ -75,7 +76,8 @@ export default {
   methods: {
     draw() {
       if (this.$refs.canvas)
-        drawWaveTable(this.$refs.canvas, this.preview, {marks: this.marks})
+        drawWaveTable(this.$refs.canvas, this.preview,
+          {marks: this.marks, hue: elHue(this.ui)})
     },
   },
 }

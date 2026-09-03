@@ -28,6 +28,11 @@ sit, and what they reach inside it.
 
 Every MIDI control the app has heard, and which knob each one drives.
 
+## tab.errors
+
+Media the project references that could not be loaded.  Only there while
+something is wrong, and it opens itself the first time that happens.
+
 ## tab.project
 
 Settings that belong to the project: the output stage, the song's length and

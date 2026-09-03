@@ -3,6 +3,7 @@ import BarGrid       from './BarGrid.vue'
 import mediaHolder   from './mediaHolder.js'
 import registry      from '../engine/MediaRegistry.js'
 import {sampleCurve} from '../algo/CurveShape.js'
+import {soloColor, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import framePos from './framePos.js'
 import {frameHarm, framePoints} from '../engine/frameDoc.js'
@@ -67,6 +68,7 @@ export default {
 
 
   computed: {
+    hue()     {return elHue(this.ui)},
     frame()   {return elValue(this.comp, this.ui)},
     cols()    {return MAX_HARM},
     range()   {return [-MAX_AMP, MAX_AMP]},
@@ -189,7 +191,7 @@ export default {
         const bh  = Math.max(1, Math.abs(v) / MAX_AMP * (h / 2 - 1))
         const top = 0 < v ? mid - bh : mid
 
-        ctx.fillStyle = i & 1 ? '#5b6b78' : '#00ccff'
+        ctx.fillStyle = i & 1 ? '#5b6b78' : soloColor(this.hue)
         ctx.fillRect(i * bw + pad, top, barW, bh)
       }
 

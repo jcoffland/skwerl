@@ -198,6 +198,9 @@ it silently shows the first one.  Every view that draws one does it the same
 way: one shape per sounding voice, the newest bright on top and the rest faint
 behind it, each in the hue `src/ui/voiceColor.js` gives that voice -- the Scope,
 the filter response, the shaper curves, the ADSR, a modulated knob's ring.
+Voices fan out either side of the element's own phosphor rather than around the
+wheel, so the family holds whichever voice is sounding (see *Drawing a Face
+Element*).
 
 There are two routes to the numbers, and which one a component takes depends on
 who can compute the picture.
@@ -865,6 +868,16 @@ Beyond that, four things are worth knowing before adding a view:
  - **Draw the empty state.**  A canvas nothing has painted is transparent, which
    reads as broken rather than as idle, so a view draws its frame before the
    transport has ever run.
+ - **The phosphor is the ELEMENT's, not the view's.**  `hue` on a face entry --
+   `cyan` (the default), `green` or `gold` -- says which family the element is
+   drawn in, and the view resolves it with `elHue(this.ui)` (see
+   `src/ui/voiceColor.js`).  It has to be the entry because the views are
+   shared: the same `curve` element is an Automation lane's cyan and a Map's
+   gold, and the same `sigplot` is an oscillator's wave and a Shaper's transfer
+   curve.  Pass it on to `voicePen`/`voiceColor` for the voices, `soloColor` for
+   a plot with one curve to draw, and `accent` for a mark drawn ON the curve --
+   a curvature handle, an operating point -- which has to be the one thing there
+   that is not the family.
 
 State that is worth more than the view holding it has to outlive it, because the
 panel holds one view at a time: an analyzer's waterfall is history, so it is

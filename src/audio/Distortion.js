@@ -196,7 +196,7 @@ export default class Distortion {
       // Fixed geometry, because a frame is not a strip: nothing here moves with
       // the size of the document.
       ui: [
-        {state: 'curve', ui: 'xfer', media: ['wavetable'],
+        {state: 'curve', ui: 'xfer', media: ['wavetable'], hue: 'gold',
           l: 0.04, r: 1.3, t: 0.04, b: 0.36},
         {input: 'drive', ui: 'knob', r: 0.08, t: 0.05, w: 0.55, h: 0.6},
         {input: 'mix', ui: 'knob', r: 0.68, t: 0.05, w: 0.55, h: 0.6},

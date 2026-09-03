@@ -5,6 +5,7 @@ import framePos     from './framePos.js'
 import viewTools    from './panelTools.js'
 import registry     from '../engine/MediaRegistry.js'
 import {pointsOf}   from '../algo/CurveShape.js'
+import {elHue}      from './voiceColor.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {frameOf, framePoints} from '../engine/frameDoc.js'
 
@@ -52,6 +53,10 @@ export default {
 
 
   computed: {
+    // The phosphor the entry asked for (see voiceColor.js)
+    hue() {return elHue(this.ui)},
+
+
     // The library pair, on whatever toolbar is above.  Published rather than
     // handed to the curve editor's own bar, because that bar only exists where
     // there is no toolbar above it (see ui/panelTools.js).
@@ -132,7 +137,7 @@ teleport(to="body")
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 CurveEditor.frame-spline(v-bind="$attrs", :points="points", bipolar,
-  :timeAxis="false", scaleLabel="in → out",
+  :timeAxis="false", scaleLabel="in → out", :hue="hue",
   :snap="snap", @update:snap="v => snap = v",
   :gridDiv="gridDiv", @update:gridDiv="v => gridDiv = v",
   @preview="onPreview", @change="onChange")

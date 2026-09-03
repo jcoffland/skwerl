@@ -5,8 +5,10 @@ import MediaPanel       from './MediaPanel.vue'
 import FaceEditor       from './FaceEditor.vue'
 import MidiMapPanel     from './MidiMapPanel.vue'
 import ProjectPanel     from './ProjectPanel.vue'
+import ErrorPanel       from './ErrorPanel.vue'
 import PanelSlot        from '../ui/PanelSlot.vue'
 import panel            from './panelState.js'
+import {errorCount}     from '../engine/projectErrors.js'
 
 
 // The tabbed panel across the bottom of the graph column.  Everything that used
@@ -29,7 +31,7 @@ export default {
   name: 'BottomPanel',
 
   components: {ComponentPalette, Inspector, MediaPanel, FaceEditor,
-    MidiMapPanel, ProjectPanel, PanelSlot},
+    MidiMapPanel, ProjectPanel, ErrorPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
   emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg',
@@ -66,8 +68,18 @@ export default {
       out.push({key: 'midi',    label: 'MIDI',    icon: 'fa-sliders'},
         {key: 'project', label: 'Project', icon: 'fa-flag-checkered'})
 
+      // Only while there is something wrong, and it goes away with the last of
+      // it -- the store is derived from what the graph still asks for, not a
+      // log of what once failed (see engine/projectErrors.js)
+      if (this.errors)
+        out.push({key: 'errors', label: `Errors (${this.errors})`,
+          icon: 'fa-exclamation-triangle', warn: true})
+
       return out
     },
+
+
+    errors() {return errorCount()},
 
 
     // Fall back rather than showing an empty panel: a tab can go away under the
@@ -108,6 +120,13 @@ export default {
     // One rule, re-applied wherever its inputs move
     want:         {immediate: true, handler() {this.applyTab()}},
     selectedIds() {this.applyTab()},
+
+    // ONCE, on the way up from none: a project that loads with missing media
+    // says so without being asked.  Not on every resolve pass, and not again
+    // afterwards -- the tab stays there to come back to, and taking the panel
+    // back off whatever the user went to look at instead is not what
+    // "persists" means (Joseph, 2026-09-03).
+    errors(now, was) {if (now && !was) panel.setTab('errors')},
   },
 
 
@@ -144,7 +163,8 @@ export default {
   .bp-tabs
     //- A tab's key is what its help is written under.  Not the claimed view's:
     //- that one is a component's own panel, and the component explains it.
-    .bp-tab(v-for="t in tabs", :key="t.key", :class="{active: tab == t.key}",
+    .bp-tab(v-for="t in tabs", :key="t.key",
+      :class="{active: tab == t.key, warn: t.warn}",
       v-help="t.key == 'view' ? null : `tab.${t.key}`",
       @click="onTab(t.key)")
       .fa(:class="t.icon")
@@ -184,6 +204,7 @@ export default {
 
     MidiMapPanel(v-if="tab == 'midi'")
     ProjectPanel(v-if="tab == 'project'")
+    ErrorPanel(v-if="tab == 'errors'")
 </template>
 
 
@@ -218,6 +239,15 @@ export default {
       &.active
         color #5ccacb
         border-color #5ccacb
+
+      // Amber whether or not it is the tab you are on: it is there to be
+      // noticed, and the active colour would hide it among the others
+      &.warn, &.warn.active
+        color #e0a030
+        border-color transparent
+
+      &.warn.active
+        border-color #e0a030
 
       > .fa
         font-size 8pt

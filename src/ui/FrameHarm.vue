@@ -2,6 +2,7 @@
 import HarmonicsEditor from './HarmonicsEditor.vue'
 import editHost        from './editHost.js'
 import framePos        from './framePos.js'
+import {elHue}          from './voiceColor.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {frameOf, frameHarm} from '../engine/frameDoc.js'
 
@@ -49,6 +50,7 @@ export default {
 
 
   computed: {
+    hue()   {return elHue(this.ui)},
     frame() {return frameOf(elValue(this.comp, this.ui))},
 
 
@@ -88,7 +90,7 @@ export default {
 
 <template lang="pug">
 HarmonicsEditor.frame-harm(:amps="bins.amps", :phases="bins.phases",
-  :wave="false", bare, @preview="onPreview", @change="onChange")
+  :wave="false", bare, :hue="hue", @preview="onPreview", @change="onChange")
 </template>
 
 

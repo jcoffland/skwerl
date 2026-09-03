@@ -4,7 +4,7 @@ import {sampleCurve, timeWarp, timeUnwarp, handleMode, pointsOf}
 import PanelTools   from './PanelTools.vue'
 import {makeTools, withHelp} from './panelTools.js'
 import {zAxis, thumbOf} from './curveZoom.js'
-import {voicePen}   from './voiceColor.js'
+import {voicePen, soloColor, accent, PHOSPHOR} from './voiceColor.js'
 import {typing}     from './keys.js'
 import {wheelAct, wheelPx, NOTCH, freeform, isPrimary, isPan, isRemove,
   extend} from './pointer.js'
@@ -123,6 +123,9 @@ export default {
     // than a dialog-sized editor.  What can be GRABBED does not shrink with
     // them -- the reach stays the same whatever they are drawn at.
     handles:   {type: Number,   default: 1},
+    // The phosphor the shape is drawn in, which is the HOST's: the same editor
+    // is a Curve's cyan and a Map's gold (see voiceColor.js)
+    hue:       {type: Number,   default: PHOSPHOR.cyan},
   },
 
 
@@ -1383,7 +1386,7 @@ export default {
     head(ctx, r, value, vo, live) {
       const x = Math.round(this.xOf(value)) + 0.5
 
-      voicePen(ctx, vo, live)
+      voicePen(ctx, vo, live, this.hue)
       ctx.beginPath()
       ctx.moveTo(x, r.y)
       ctx.lineTo(x, r.y + r.h)
@@ -1481,11 +1484,11 @@ export default {
       for (let px = 0; px <= n; px++) ctx.lineTo(r.x + px, ys[px])
       ctx.lineTo(r.x + r.w, yBase)
       ctx.closePath()
-      ctx.fillStyle = 'rgba(0, 204, 255, 0.18)'
+      ctx.fillStyle = soloColor(this.hue, 0.18)
       ctx.fill()
 
       // Curve (sampled across the buffer, so log-time display renders true)
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = soloColor(this.hue)
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
       ctx.beginPath()
@@ -1493,8 +1496,9 @@ export default {
       for (let px = 1; px <= n; px++) ctx.lineTo(r.x + px, ys[px])
       ctx.stroke()
 
-      // Curvature handles
-      ctx.fillStyle = '#ffaa00'
+      // Curvature handles, in the family's accent: they sit ON the curve, so
+      // they have to be the one thing there that is not its color
+      ctx.fillStyle = accent(this.hue)
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1]
         if (!this.segMidVisible(a, b)) continue
@@ -1507,7 +1511,7 @@ export default {
       // Points, the grouped ones ringed
       for (let i = 0; i < pts.length; i++) {
         const px = this.xOf(pts[i].t), py = this.yOf(pts[i].v)
-        ctx.fillStyle = i === this.selected ? '#fff' : '#00ccff'
+        ctx.fillStyle = i === this.selected ? '#fff' : soloColor(this.hue)
         ctx.beginPath()
         ctx.arc(px, py, this.pointR, 0, 7)
         ctx.fill()
@@ -1529,8 +1533,7 @@ export default {
 
       if (mode) {
         const px = this.xOf(sel.t), py = this.yOf(sel.v)
-        ctx.strokeStyle = '#7fdcff'
-        ctx.fillStyle   = '#7fdcff'
+        ctx.strokeStyle = ctx.fillStyle = soloColor(this.hue, 1, 75)
         ctx.lineWidth   = 1
 
         for (const side of ['out', 'in']) {
@@ -1560,8 +1563,8 @@ export default {
       if (d?.mode == 'band') {
         const bx = Math.min(d.x0, d.x1), by = Math.min(d.y0, d.y1)
         const bw = Math.abs(d.x1 - d.x0), bh = Math.abs(d.y1 - d.y0)
-        ctx.fillStyle   = 'rgba(0, 204, 255, 0.08)'
-        ctx.strokeStyle = 'rgba(0, 204, 255, 0.5)'
+        ctx.fillStyle   = soloColor(this.hue, 0.08)
+        ctx.strokeStyle = soloColor(this.hue, 0.5)
         ctx.lineWidth   = 1
         ctx.fillRect(bx, by, bw, bh)
         ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh)

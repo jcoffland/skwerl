@@ -3,7 +3,7 @@
   "height": 2,
   "resize": {"minX":3,"minY":2,"maxX":24,"maxY":8},
   "ui": [
-    {"state":"curve","ui":"xfer","media":["wavetable"],"l":4,"t":3,"units":"px","w":220,"h":90},
+    {"state":"curve","ui":"xfer","hue":"gold","media":["wavetable"],"l":4,"t":3,"units":"px","w":220,"h":90},
     {"input":"drive","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":0},
     {"input":"mix","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":120},
     {"input":"index","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":40},

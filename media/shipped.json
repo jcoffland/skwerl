@@ -1,8 +1,9 @@
 {
   "wavetables": ["skwerl/**", "curves/**", "distortion/**"],
-  "samples":    [],
+  "samples":    ["reverbs/im/**"],
   "curves":     ["**"],
   "midi":       ["**"],
   "projects":   ["**"],
-  "libraries":  ["**"]
+  "libraries":  ["**"],
+  "seq":        ["**"]
 }

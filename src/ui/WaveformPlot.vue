@@ -9,7 +9,8 @@ import MediaGallery from '../components/MediaGallery.vue'
 import elBox        from './elBox.js'
 import MsgType      from '../engine/MsgType.js'
 import WaveFile     from '../algo/WaveFile.js'
-import registry, {parse, baseName} from '../engine/MediaRegistry.js'
+import registry, {parse} from '../engine/MediaRegistry.js'
+import {relinkFields, bagPatch} from '../engine/relink.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
 import {partName, putPart, putPartStream} from '../engine/projectParts.js'
 import {takeStore, HOLD_SECONDS} from '../engine/samplePages.js'
@@ -276,7 +277,7 @@ export default {
     // A sample dropped from the library (see UIView) on a component that holds
     // one.  Only `src` is committed -- MediaResolve fetches the samples, which
     // are far too large to travel through the undo history.
-    onMediaDrop(uri) {this.load(uri, baseName(parse(uri).path))},
+    onMediaDrop(uri) {this.load(uri)},
 
 
     load(uri, name) {
@@ -285,25 +286,18 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
-      // The edits and the values belonged to whatever was loaded before, and
-      // this is not it.  Keeping the values is worse than keeping the edits: a
-      // clip saved with its stretch already in it, loaded back in, would be
-      // stretched by the same amount a second time.
-      this.commit({src: uri, name: name.replace(/\.wav$/i, ''), edits: [],
-        params: {}}, 'load sample')
+      // Which fields go with `src`, and why, is shared with the wavetable views
+      // and with the error panel that replaces a missing file (see
+      // engine/relink.js).  The kind comes off the uri: a Sampler handed a
+      // recording drops the same fields it does for a sample.
+      this.commit(relinkFields(parse(uri)?.kind, uri, name), 'load sample')
     },
 
 
     // Fields of the element's own bag, as one undoable edit
     commit(next, desc) {
-      const d     = this.own ?? {}
-      const at    = elDataPath(this.comp, this.ui)
-      const patch = [], inverse = []
-
-      for (const [key, value] of Object.entries(next)) {
-        patch.push(['set', [...at, key], value])
-        inverse.push(['set', [...at, key], d[key] ?? null])
-      }
+      const {patch, inverse} =
+        bagPatch(this.own, elDataPath(this.comp, this.ui), next)
 
       this.hostEdit(patch, inverse, desc)
     },

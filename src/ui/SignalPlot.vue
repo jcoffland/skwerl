@@ -1,7 +1,7 @@
 <script>
 import Canvas       from './Canvas.js'
 import stateSub     from './stateSub.js'
-import {voicePen}   from './voiceColor.js'
+import {voicePen, soloColor, elHue} from './voiceColor.js'
 
 const HEAD = 3
 
@@ -28,6 +28,12 @@ export default {
 
 
   mounted() {this.draw()},
+
+
+  // The phosphor the face element asked for (see voiceColor.js)
+  computed: {
+    hue() {return elHue(this.ui)},
+  },
 
 
   methods: {
@@ -73,7 +79,7 @@ export default {
           const base = HEAD + vo * stride
           if (!d[base]) continue
 
-          voicePen(ctx, vo, live)
+          voicePen(ctx, vo, live, this.hue)
           this.trace(ctx, d, base + 1, points)
         }
     },
@@ -98,7 +104,7 @@ export default {
       if (!d || !d.length) return
       if (isNaN(d[0])) return this.voices(ctx, d)
 
-      ctx.strokeStyle = this.ui.color     ?? '#00ccff'
+      ctx.strokeStyle = this.ui.color     ?? soloColor(this.hue)
       ctx.lineWidth   = this.ui.lineWidth ?? 1.5
       ctx.lineJoin    = 'round'
       this.trace(ctx, d, 0, d.length)

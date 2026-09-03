@@ -7,7 +7,7 @@ import voiceDraw        from './voiceDraw.js'
 import {valOf}          from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
 import mediaPreview     from '../engine/mediaPreview.js'
-import {parse, stemName} from '../engine/MediaRegistry.js'
+import {relinkFields, bagPatch} from '../engine/relink.js'
 import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
 import resolveMedia, {audition} from '../engine/MediaResolve.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
@@ -150,7 +150,7 @@ export default {
     draw() {
       if (this.$refs.canvas)
         drawWaveTable(this.$refs.canvas, this.preview,
-          {marks: this.marks, bipolar: this.bipolar})
+          {marks: this.marks, bipolar: this.bipolar, hue: this.hue})
     },
 
 
@@ -194,7 +194,7 @@ export default {
 
 
     // Dropped from the library (see UIView): the same commit, no browser open
-    onMediaDrop(uri) {this.load(uri, stemName(parse(uri).path))},
+    onMediaDrop(uri) {this.load(uri)},
 
 
     load(uri, name) {
@@ -203,20 +203,10 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
-      const d    = this.data
-      const at   = elDataPath(this.comp, this.ui)
-      // `frames` goes too, and that is the whole state machine: OPENING a file
-      // means play that file, whether or not this component was holding its own
-      // frames.  The pencil means the other thing -- take up what is playing --
-      // and between them there is no third state and nothing to cancel.
-      const next = {src: uri, table: null, frames: null,
-        name: stemName(name)}
-      const patch = [], inverse = []
-
-      for (const [key, value] of Object.entries(next)) {
-        patch.push(['set', [...at, key], value])
-        inverse.push(['set', [...at, key], d[key] ?? null])
-      }
+      // Which fields go with `src`, and why, is shared with the Sampler and
+      // with the error panel that replaces a missing file (see engine/relink.js)
+      const {patch, inverse} = bagPatch(this.data,
+        elDataPath(this.comp, this.ui), relinkFields('wavetable', uri, name))
 
       this.hostEdit(patch, inverse, 'load wavetable')
     },

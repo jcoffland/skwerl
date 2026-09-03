@@ -76,7 +76,7 @@ export default class Curve {
       },
 
       ui: [
-        {ui: 'curve',   media: ['curve'],  state: 'curve',
+        {ui: 'curve',   media: ['curve'],  state: 'curve', hue: 'green',
           l: 0, t: 0, r: 0.75, b: 0},
         {ui: 'knob',    input: 'rate',
           r: -0.05, t: 0, w: 0.75, h: 1},

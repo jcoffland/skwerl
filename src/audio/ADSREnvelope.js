@@ -74,6 +74,7 @@ export default class ADSREnvelope {
         {
           ui:     'envelope',
           state:  'env',
+          hue:    'green',
           l: 0, t: 0, w: 3, h: 1.25
         },
         {

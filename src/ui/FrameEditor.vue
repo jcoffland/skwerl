@@ -9,6 +9,7 @@ import BAR_TOOLS    from './barTools.js'
 import editorKeys   from './editorKeys.js'
 import docEditor    from './docEditor.js'
 import Patch        from '../engine/Patch.js'
+import {compFam}    from './voiceColor.js'
 import {elPort, elData} from '../components/uiElement.js'
 import {docOf, insFrame, delFrame, asKind, posOf, docKey, framePoints,
   MAX_FRAMES, DEF_SRC, KINDS, KIND_LABEL} from '../engine/frameDoc.js'
@@ -295,12 +296,19 @@ export default {
     // a document swapped for a shorter one under a parked selection had the
     // views reading past its end -- and a selection applied locally has to
     // reach them before its commit echoes back (see pick).
+    // The component's phosphor, onto every entry this builds: the panel is the
+    // same component the face is, so it is drawn in the same family (see
+    // ui/voiceColor.js)
+    fam() {return compFam(this.comp)},
+
+
     over() {
-      return {ui: 'framedoc', state: this.bagState, data: ['frames']}
+      return {ui: 'framedoc', state: this.bagState, data: ['frames'],
+        hue: this.fam}
     },
 
     barsEl() {
-      return {state: this.bagState ?? 'harm',
+      return {state: this.bagState ?? 'harm', hue: this.fam,
         ui: BARS[this.basis] ?? BARS.cheb, data: ['frames', this.at]}
     },
 
@@ -309,7 +317,7 @@ export default {
     // drawn from its description and read-only (see ui/FrameSpline.vue).
     frameEl() {
       return {ui: FRAME[this.kind] ?? 'framecurve', state: this.bagState,
-        data: ['frames', this.at]}
+        data: ['frames', this.at], hue: this.fam}
     },
 
     // The bar row's transforms, as a MENU: they are seven things that act on the

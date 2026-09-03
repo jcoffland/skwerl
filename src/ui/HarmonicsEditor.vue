@@ -1,5 +1,6 @@
 <script>
 import {cycle, binsOf, PRESETS, MAX_HARM} from '../algo/Harmonics.js'
+import {soloColor, PHOSPHOR} from './voiceColor.js'
 import {isPan, isRemove} from './pointer.js'
 
 // Reusable harmonic bin editor: an amplitude row, a phase row, and the cycle
@@ -36,6 +37,8 @@ export default {
     readonly: {type: Boolean, default: false},
     bare:     {type: Boolean, default: false},   // the host owns the toolbar
     wave:     {type: Boolean, default: true},    // ...and the shape, if false
+    // The phosphor the bins are drawn in, which is the HOST's (see voiceColor.js)
+    hue:      {type: Number,  default: PHOSPHOR.cyan},
   },
 
 
@@ -292,7 +295,7 @@ export default {
       const w   = this.plotW()
 
       ctx.beginPath()
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = soloColor(this.hue)
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
 
@@ -332,8 +335,8 @@ export default {
 
         // Odd harmonics brighter: they are the series a sub is built from, and
         // telling them apart at a glance is most of what the row is read for
-        const hue = h & 1 ? '#5b6b78' : '#00ccff'
-        ctx.fillStyle = h == this.hover ? '#fff' : (on ? hue : '#333')
+        const bar = h & 1 ? '#5b6b78' : soloColor(this.hue)
+        ctx.fillStyle = h == this.hover ? '#fff' : (on ? bar : '#333')
 
         if (row == 1) {
           const bh = Math.max(vals[h] ? 1 : 0, vals[h] * (p.h - 2))
@@ -380,7 +383,7 @@ export default {
         const b = this.bins()
         const t = b.phases[this.hover]
         const deg = Math.round((t < 0.5 ? t : t - 1) * 360)
-        ctx.fillStyle = '#00ccff'
+        ctx.fillStyle = soloColor(this.hue)
         ctx.font      = '10px monospace'
         ctx.fillText(`h${this.hover + 1}  ${
           b.amps[this.hover].toFixed(3)}  ${deg}°`, MARGIN.l + 4,

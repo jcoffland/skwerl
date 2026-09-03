@@ -3,6 +3,7 @@ import Canvas      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
 import elBox       from './elBox.js'
 import framePos    from './framePos.js'
+import {soloColor, elHue} from './voiceColor.js'
 import {elValue} from '../components/uiElement.js'
 import {frameOf, renderFrame, KIND_LABEL} from '../engine/frameDoc.js'
 import {LUT}       from '../algo/Chebyshev.js'
@@ -43,6 +44,7 @@ export default {
 
 
   computed: {
+    hue()   {return elHue(this.ui)},
     frame() {return frameOf(elValue(this.comp, this.ui))},
     label() {return KIND_LABEL[this.frame.kind] ?? this.frame.kind},
 
@@ -83,7 +85,7 @@ export default {
       canvas.clear()
       this.axes(ctx)
 
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = soloColor(this.hue)
       ctx.lineWidth   = 1.5
       this.plot(ctx, PTS, i => {
         const j = Math.round(i * (LUT - 1) / (PTS - 1))
