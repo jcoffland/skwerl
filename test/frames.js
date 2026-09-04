@@ -466,6 +466,65 @@ check('converting a corner to bars loses it', 0.01 < lost,
 }
 
 
+// --- where the bend sits ------------------------------------------------------
+// `s` slides a segment's bend off the middle without being a second curve form.
+// What has to hold: absent it, every shape is bit-for-bit what it was; with it,
+// the curve still passes through exactly warp(0.5, c) at the anchor -- which is
+// what lets the editor solve c from a dragged value with one closed form -- and
+// the segment stays a monotone function of t between its own endpoints.
+{
+  const at = (s, c, u) => sampleCurve(
+    [{t: 0, v: 0, c, ...(s ? {s} : {})}, {t: 1, v: 1, c: 0}], u)
+
+  let drift = 0
+  for (const c of [-1, -0.5, -0.1, 0, 0.1, 0.5, 1])
+    for (let i = 0; i <= 200; i++)
+      drift = Math.max(drift, Math.abs(at(0, c, i / 200) - warp(i / 200, c)))
+  check('no skew is the shape it always was', drift === 0,
+    `err ${drift.toExponential(1)} -- nothing upgrades, so this has to be exact`)
+
+  let anchor = 0
+  for (const c of [-0.8, -0.3, 0, 0.3, 0.8])
+    for (const s of [-0.9, -0.5, 0, 0.5, 0.9])
+      anchor = Math.max(anchor,
+        Math.abs(at(s, c, (1 + s) / 2) - warp(0.5, c)))
+  check('...and the bend is still warp(0.5, c) AT the anchor', anchor < 1e-12,
+    `err ${anchor.toExponential(1)} -- the editor solves c off exactly this`)
+
+  let steps = 0, lo = 1, hi = 0
+  for (const c of [-1, 0, 1])
+    for (const s of [-0.9, -0.45, 0.45, 0.9]) {
+      let prev = -Infinity
+      for (let i = 0; i <= 500; i++) {
+        const y = at(s, c, i / 500)
+        if (y < prev - 1e-12) steps++
+        prev = y
+        lo = Math.min(lo, y); hi = Math.max(hi, y)
+      }
+    }
+  check('...monotone, and inside the range', !steps && lo === 0 && hi === 1,
+    `${steps} steps back, ${lo}..${hi}`)
+
+  // A skew of 0 must not survive the gate as a key: a centred bend serializes
+  // the way it did before the field existed, same rule as a zero handle
+  check('a centred skew is dropped',
+    JSON.stringify(pointsOf([{t: 0, v: 0, c: 0.5, s: 0}, {t: 1, v: 1}])[0]) ==
+    '{"t":0,"v":0,"c":0.5}')
+  check('...a real one is kept, and clamped',
+    pointsOf([{t: 0, v: 0, s: 0.4}, {t: 1, v: 1}])[0].s == 0.4 &&
+    pointsOf([{t: 0, v: 0, s: 9}, {t: 1, v: 1}])[0].s == 0.9)
+
+  // It rides the `c` form alone: a segment with handles is a Bezier and reads
+  // neither field (see sampleCurve)
+  const bez = [{t: 0, v: 0, c: 0.5, s: 0.8, out: {t: 1 / 3, v: 1 / 3}},
+    {t: 1, v: 1, in: {t: -1 / 3, v: -1 / 3}}]
+  let line = 0
+  for (let i = 0; i <= 200; i++)
+    line = Math.max(line, Math.abs(sampleCurve(bez, i / 200) - i / 200))
+  check('a Bezier segment ignores it', line < 1e-9, `err ${line.toExponential(1)}`)
+}
+
+
 // --- the two harmonic bases ---------------------------------------------------
 // Both on the SAME axis -- n samples, uniform, over -1..1 -- with `basis` saying
 // which of the two a bag of bars is.  That is the whole design, and what it costs

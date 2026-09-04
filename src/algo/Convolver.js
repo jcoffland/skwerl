@@ -99,6 +99,7 @@ export default class Convolver {
     this.gap  = 0        // ...how much of the tail of it was silence
     this.idle = false    // ...enough of it that nothing can be sounding
     this.live = false    // An impulse has been installed at all
+    this.clean = true    // Nothing has been fed in since the last reset
 
     this.stages = planStages(hop, seat)
 
@@ -169,6 +170,12 @@ export default class Convolver {
   get busy() {return this.stages.some(st => st.pending)}
 
 
+  // How long that takes, in blocks: the deepest stage runs once in this many,
+  // and nothing is settled until it has.  What a caller counts out where there
+  // is no convolver running to ask (see ConvolutionReverb._reshape).
+  get span() {return this.stages[this.stages.length - 1].P / this.hop}
+
+
   // Install an impulse.  Each stage takes the slice of it that falls in its own
   // range and changes over at its next run -- see _runStage for the join.
   setIR(ir) {
@@ -206,8 +213,10 @@ export default class Convolver {
 
       this._grow(st, Math.max(parts, st.spec[st.cur].parts))
 
-      // Nothing to change over from on the first one
-      if (this.live) st.pending = true
+      // Nothing to change over from on the first one -- nor on a stage with no
+      // delay line, which the impulse does not reach and process() never runs,
+      // so a ramp it is waiting for would never come (see _settle)
+      if (this.live && st.frames) st.pending = true
       else st.cur = st.cur ^ 1
     }
 
@@ -249,11 +258,32 @@ export default class Convolver {
   }
 
 
+  // A pending changeover taken at once, with no ramp.  Called where there is no
+  // tail to ramp against -- a reset, and the idle state, which IS the zero
+  // state -- because only a stage RUN clears `pending`, and a convolver that is
+  // not running would otherwise hold `busy` true for good.  The caller waits on
+  // that, so the impulse and every control that shapes it stop moving (see
+  // audio/ConvolutionReverb._reshape).
+  _settle() {
+    for (const st of this.stages)
+      if (st.pending) {st.pending = false; st.cur ^= 1}
+  }
+
+
   // `gap` survives: it is how long the INPUT has been silent, which is a fact
   // about the stream and not about the state being cleared here.  Zeroing it
   // would drop straight back out of the idle state on the next silent block and
   // rebuild everything, once per block, for as long as the silence lasted.
+  // Free to call on a convolver that is already cleared, and it is called that
+  // way: a voice with no note on it is reset on EVERY block (see
+  // ConvolutionReverb.process), while the fills below are the whole delay line
+  // -- O(impulse) per channel per block, which on a wide instance was most of
+  // what the component cost with nothing playing at all.
   reset() {
+    this._settle()
+    if (this.clean) return
+    this.clean = true
+
     this.xin.fill(0)
     this.ring.fill(0)
     this.at = 0
@@ -359,7 +389,11 @@ export default class Convolver {
 
     this.gap = quiet ? this.gap + hop : 0
 
-    if (this.live && this.len + 2 * MAXP <= this.gap) {
+    // ...and never while a change is still pending, silent or not: only a stage
+    // RUN clears one, so skipping the work here would leave it pending for
+    // good.  Thirty-two blocks of silence through the stages is what it costs
+    // to have `busy` mean the same thing whether or not anything is sounding.
+    if (this.live && !this.busy && this.len + 2 * MAXP <= this.gap) {
       if (!this.idle) {
         this.reset()
         this.idle = true
@@ -368,7 +402,8 @@ export default class Convolver {
       return output.fill(0)
     }
 
-    this.idle = false
+    this.idle  = false
+    this.clean = false
 
     for (let i = 0; i < hop; i++)
       this.xin[(this.at + i) & this.xmask] = input[i]

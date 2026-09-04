@@ -1,10 +1,12 @@
 A shape as breakpoints, with a bend between each pair.
 
 - **Drag** empty space to add a point and place it, a point to move it.
-- **Drag** the line between two points to bend that segment.
+- **Drag** the dot on a segment to bend it: up and down for how much, left and right for where along the segment the bend sits.
 - **Click** a point to select it without moving it.
 - **Shift-click** to group points; **Shift-drag** empty space to band them.
-- **Double-click** a point for Bezier handles, again to cycle what they do.
+- **Click** a point with nothing held to leave that one selected and no other.
+- **Ctrl-drag** a point copies it along the time axis, the whole group where the point is in one; the copies keep their values and their bends and go in where they are dropped.  **Ctrl-click** takes one point in or out of the group.
+- **Double-click** a point for Bezier handles, again to cycle what they do.  Not in an Automation lane: a handle reaches outside the row it would be drawn in, so a lane bends with the dot alone.
 - **Right-click** a point to remove it, or a handle to drop it.
 - **Alt** ignores the snap for the whole gesture.
 - **Wheel** zooms about the pointer, **middle-drag** pans.

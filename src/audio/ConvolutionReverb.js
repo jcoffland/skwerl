@@ -50,6 +50,12 @@ export default class ConvolutionReverb {
       pre:  Array.from({length: _CHS_},
         () => new FracDelay(MAX_PRE * ctx.rate + 2)),
     }))
+
+    // Blocks since the impulse was built, and how many one takes to change
+    // over: the rebuild interval where there is nothing sounding to read it
+    // off (see _reshape)
+    this.since = 0
+    this.span  = this.voices[0]?.conv[0].span ?? 32
   }
 
 
@@ -152,6 +158,7 @@ export default class ConvolutionReverb {
 
     this.samples = data._samples ?? null
     this.set.fill(NaN)       // Forces a rebuild on the next block
+    this.since   = this.span  // ...and not one interval after it
   }
 
 
@@ -222,15 +229,32 @@ export default class ConvolutionReverb {
   _reshape(inputs, ctx) {
     const set = this.set
 
+    this.since++
     if (!this.samples) return
 
     if (set[0] == inputs.start[0]   && set[1] == inputs.end[0] &&
       set[2] == inputs.stretch[0]   && set[3] == inputs.decay[0] &&
       set[4] == inputs.reverse[0]) return
 
-    for (const v of this.voices)
-      for (const c of v.conv) if (c.busy) return
+    // Only a convolver that is RUNNING can enforce that: one with no voice on
+    // it, or one that has gone idle, runs no stages and so never reports busy.
+    // Where none of them is running the same interval is counted out instead --
+    // the panel still redraws as a region is dragged over a stopped transport,
+    // and it costs one rebuild per changeover rather than one per block.
+    let running = false
 
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!ctx.voices[vo].active) continue
+
+      for (const c of this.voices[vo].conv) {
+        if (c.busy) return
+        if (!c.idle) running = true
+      }
+    }
+
+    if (!running && this.ir && this.since < this.span) return
+
+    this.since = 0
     set[0] = inputs.start[0]
     set[1] = inputs.end[0]
     set[2] = inputs.stretch[0]

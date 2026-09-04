@@ -1,10 +1,19 @@
 <script>
-import {bandParams, bandDb, FMIN, FMAX} from '../algo/svfMag.js'
+import {bandParams, bandDb} from '../algo/svfMag.js'
+import {svfShape, isEQType} from '../algo/SVF.js'
+import freqAxes     from './freqAxes.js'
+import portGesture  from './portGesture.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
+import {wheelAct, wheelPx, fine, isPrimary, NOTCH} from './pointer.js'
 
 const DBTOP = 18
 const DBBOT = -42
+
+// The lines the grid rules and the axes label (the frequencies are shared --
+// see ui/freqAxes.js).  Every 12dB across the range, so the two ends land on
+// DBTOP and DBBOT -- which are the canvas edges, and so go unlabelled.
+const DB_LINES = [18, 6, -6, -18, -30, -42]
 
 
 // Live magnitude-response plot for FilterSVF.  The maths is in algo/svfMag.js,
@@ -13,24 +22,54 @@ const DBBOT = -42
 // One curve per sounding voice, colored the way the Scope colors its traces:
 // the newest note bright and filled, every other one a faint line behind it.
 // Modulate the cutoff per note and that is what the plot shows.
+//
+// In the PANEL the curve is also the control: drag it sideways for the cutoff,
+// up for the gain, Alt-wheel it for the resonance.  Not on the face, where the
+// press belongs to the grid -- there is nothing here to hit, so a drag that
+// took the plot would be a component that could not be moved.
 export default {
   name:      'FilterView',
   panel:     true,
   panelIcon: 'fa-filter',
-  mixins:     [voiceDraw],
+  mixins:     [voiceDraw, freqAxes, portGesture],
+  gestureLabel: 'filter',
   liveInputs: ['freq', 'res', 'gain'],   // plot what the DSP used, not the knob
+
+  // Whether this is the panel or the picture of one (see elBox.js -- the
+  // OBSERVER half of it is not wanted here, as voiceDraw already has one)
+  inject: {panelHost: {default: null}},
 
 
   props: {
     compID: {type: String},
+    port:   {type: String},   // the element's name on its component
     comp:   {type: Object},
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
   },
 
 
+  // Where the pointer is, in the axes' own units, or null while it is away
+  data() {return {read: null}},
+
+
+  // Not reactive: a drag owes an edit rather than a render
+  created() {this.drag = null},
+
+
   computed: {
     typ()  {return this.comp.inputs.type?.value ?? 'lp12'},   // enum: set value
+
+    roomy() {return !!this.panelHost},
+
+    dbAxis() {return {top: DBTOP, bot: DBBOT, lines: DB_LINES}},
+
+
+    // Whether `gain` does anything in this mode.  Only the shelves and the bell
+    // run as a biquad that has one; on a pass filter or a notch the port is
+    // ignored by the DSP, and the vertical half of a drag with it (see
+    // EQView, where a band with no gain of its own only moves sideways).
+    hasGain() {return isEQType(svfShape(this.typ)[0])},
 
 
     curves() {return this.voiceDraws('freq', vo => this.params(vo))},
@@ -38,16 +77,86 @@ export default {
 
 
   methods: {
+    // --- gestures -----------------------------------------------------------
+
+    // The drag is RELATIVE, and in the axes' own units: pressing at 8kHz to
+    // nudge a 200Hz cutoff would otherwise throw it across the plot before the
+    // gesture began.  So the ratio between where the pointer was and where it
+    // is IS the ratio the cutoff moves by, and the dB between them is the dB
+    // the gain moves by -- which makes a drag over one division of the grid
+    // worth exactly what the grid says.
+    onPointerDown(e) {
+      if (!this.roomy || !isPrimary(e)) return
+
+      e.preventDefault()
+      e.stopPropagation()
+      this.$el.setPointerCapture(e.pointerId)
+
+      this.drag = this.at(e)
+      this.hold('freq')
+      if (this.hasGain) this.hold('gain')
+    },
+
+
+    onPointerMove(e) {
+      if (!this.roomy) return
+
+      const c  = this.$refs.canvas
+      const at = this.at(e)
+
+      // The readout is resolved here rather than held as a pixel: the canvas is
+      // measured per draw, so a stored position would be read back against
+      // whatever size the next one happened to be
+      this.read = {f: this.xToFreq(at.x, c.width),
+        db: this.yToDb(at.y, c.height)}
+
+      const d = this.drag
+      if (!d) return
+      this.drag = at
+
+      this.send('freq', this.leaf.inputs.freq.value *
+        this.xToFreq(at.x, c.width) / this.xToFreq(d.x, c.width))
+
+      if (this.hasGain)
+        this.send('gain', this.leaf.inputs.gain.value +
+          this.yToDb(at.y, c.height) - this.yToDb(d.y, c.height))
+
+      this.redraw()
+    },
+
+
+    onPointerUp() {
+      if (!this.drag) return
+      this.drag = null
+      this.commit()
+    },
+
+
+    // Res, on the wheel.  Multiplicative, because res is a log port -- a notch
+    // is the same fraction of the travel wherever it is taken.
+    //
+    // ALT-wheel, which is what adjusts a value under the pointer everywhere
+    // (see docs/Mouse_Input.md): a bare wheel is the surface's, so rolling over
+    // the panel on the way past would otherwise detune the filter.
+    onWheel(e) {
+      if (!this.roomy || wheelAct(e) != 'value') return
+
+      e.preventDefault()
+      e.stopPropagation()
+
+      this.hold('res')
+      this.send('res', this.leaf.inputs.res.value *
+        Math.pow(2, -wheelPx(e) / NOTCH / (fine(e) ? 8 : 2)))
+      this.redraw()
+      this.settle()
+    },
+
+
     // One voice's parameters, and the coefficients they make
     params(vo) {
       return bandParams(this.typ, this.liveAt('freq', vo, 1000),
         Math.max(0.05, this.liveAt('res', vo, 1)), this.liveAt('gain', vo, 0))
     },
-
-
-    xToFreq(x, w) {return FMIN * Math.pow(FMAX / FMIN, x / w)},
-    freqToX(f, w) {return Math.log(f / FMIN) / Math.log(FMAX / FMIN) * w},
-    dbToY(db, h)  {return (DBTOP - db) / (DBTOP - DBBOT) * h},
 
 
     // One voice's response.  The sounding one is filled and marks its cutoff;
@@ -93,30 +202,8 @@ export default {
       ctx.fillStyle = '#161616'
       ctx.fillRect(0, 0, w, h)
 
-      // Grid: dB lines + decade freq lines
-      ctx.strokeStyle = '#2a2a2a'
-      ctx.fillStyle   = '#666'
-      ctx.font        = '9px sans-serif'
-      ctx.lineWidth   = 1
-      ctx.beginPath()
-      for (let db = DBTOP; db >= DBBOT; db -= 12) {
-        const y = this.dbToY(db, h)
-        ctx.moveTo(0, y)
-        ctx.lineTo(w, y)
-      }
-      for (const f of [100, 1000, 10000]) {
-        const x = this.freqToX(f, w)
-        ctx.moveTo(x, 0)
-        ctx.lineTo(x, h)
-      }
-      ctx.stroke()
-
-      // 0 dB line
-      ctx.strokeStyle = '#556'
-      ctx.beginPath()
-      ctx.moveTo(0, this.dbToY(0, h))
-      ctx.lineTo(w, this.dbToY(0, h))
-      ctx.stroke()
+      this.grid(ctx, w, h)
+      this.axes(ctx, w, h)
 
       const curves = this.curves
       for (let i = 0; i < curves.length; i++)
@@ -128,14 +215,23 @@ export default {
 
 
 <template lang="pug">
-.filter-view
+//- The readout and the gestures are the PANEL's: on a face the readout would
+//- cover the curve it describes, and a drag there belongs to the grid
+.filter-view(@pointerdown="onPointerDown", @pointermove="onPointerMove",
+  @pointerup="onPointerUp", @pointercancel="onPointerUp",
+  @pointerleave="read = null", @wheel="onWheel")
   canvas(ref="canvas")
+
+  .fv-read(v-if="read")
+    span {{$fmts.freq.format(read.f)}}
+    span {{$fmts.db.format(read.db)}}
 </template>
 
 
 <style lang="stylus">
 .filter-view
   display flex
+  position relative
   background #000
   overflow hidden
   min-height 0
@@ -149,4 +245,18 @@ export default {
     width 100%
     height 100%
     display block
+
+  //- Over the top right, where neither axis is.  It does not take the pointer:
+  //- the move it would swallow is the one that positions it.
+  .fv-read
+    position absolute
+    top 3px
+    right 4px
+    display flex
+    gap 8px
+    padding 2px 5px
+    color #cfcfcf
+    font 10px/1.3 monospace
+    pointer-events none
+    white-space nowrap
 </style>

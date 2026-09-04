@@ -1437,7 +1437,11 @@ export default {
 
       clearInterval(this._recInt)
       this.state = 'stopped'
-      this.pos   = 0        // a standing start, as the engine's own is
+      // A standing start, as the engine's own is.  Through seek: the position
+      // reports still in flight during the kill's fade would otherwise land
+      // after this and drag the marker back to where the stop was pressed.
+      // State first, so this does not seek the engine mid-fade.
+      this.seek(0)
       this.message('Audio stopped')
 
       // Awaited: kill fades first, and the clip should end on that fade rather
@@ -1950,13 +1954,9 @@ export default {
         // App, so its own handler cannot be relied on to run first.
         if (this.$refs.pane?.abortAction()) return e.preventDefault()
 
-        // Then an open component view, as the dialog it replaced did.  A view
-        // that is not the tab on show is already put away.
-        if (panel.tab == 'view' && panel.view) {
-          e.preventDefault()
-          return panel.release(panel.view.key)
-        }
-
+        // Escape does NOT close an open component view: a panel is not the
+        // dialog it replaced, and the editor in it wants the key for its own
+        // selection.  It is closed by its X (see BottomPanel).
         if (!this.compoundStack.length) return
 
         e.preventDefault()

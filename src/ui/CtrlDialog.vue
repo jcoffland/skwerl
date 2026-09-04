@@ -19,10 +19,10 @@ const MODES = {
 
 
 // Everything a control's input can be set to, in one place: the value by
-// keyboard, how far modulation may take it, and what MIDI drives it.
-// Ctrl-click opens it (see BaseCtrl.startEdit).  It sets nothing itself --
-// every row emits, and the control puts it through the same undoable commands
-// its gestures do, so what is changed here undoes with the rest.
+// keyboard, how far modulation may take it, and what MIDI drives it.  The
+// control's own menu opens it (see BaseCtrl.startEdit).  It sets nothing
+// itself -- every row emits, and the control puts it through the same undoable
+// commands its gestures do, so what is changed here undoes with the rest.
 export default {
   name: 'CtrlDialog',
   components: {Dialog, Input},
@@ -151,21 +151,24 @@ Dialog.ctrl-dialog(ref="dialog", icon="sliders", :title="label")
   .dialog-header h2
     text-transform capitalize
 
-  .cd-row
-    display flex
+  // One grid for the whole dialog, so every label, box and hint lines up in a
+  // column -- a row is only the grouping, and places its cells by what they are
+  .dialog-content
+    display grid
+    grid-template-columns max-content 7em 1fr auto
     align-items center
     gap 10px
-    margin-bottom 10px
 
-    &:last-child
-      margin-bottom 0
+  .cd-row
+    display contents
 
     > label
-      width 6.5em
+      grid-column 1
       color #aaa
 
     .input, .cd-select
-      width 7em
+      grid-column 2
+      width 100%
       border 1px solid #3a3a3a
       border-radius 3px
 
@@ -175,18 +178,19 @@ Dialog.ctrl-dialog(ref="dialog", icon="sliders", :title="label")
       padding 3px
 
     .cd-hint
+      grid-column 3
       color #777
       min-width 0
 
     .cd-read
-      flex 1
+      grid-column 2 / span 2
       color #5ccacb
 
       &.none
         color #777
 
     button
-      margin-left auto
+      grid-column 4
       padding 4px 10px
       border none
       border-radius 3px

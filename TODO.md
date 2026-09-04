@@ -32,9 +32,12 @@
 # Delay
 - Add keep pitch feature.
 
-# Filter SVF
-- "type" drop down is not wide enough in panel view.  Should be about 120px.
-
 # UI
 - Block the browser's context menu.  Only show app's context menus.
 - Add more space between paragraphs in the help.
+- Saving or opening anywhere should open the media browser in the correct location.  Saving should allow creating directories.
+- The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
+
+
+
+- CTRL drag should copy control points in the curve editor.

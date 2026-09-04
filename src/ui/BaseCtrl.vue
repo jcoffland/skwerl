@@ -85,7 +85,7 @@ const BaseCtrl = {
     // is about the knob, and it used to open without even selecting the
     // component it acted on.
     ctrlMenu() {
-      const menu = [{name: 'edit', label: 'Set value…'},
+      const menu = [{name: 'edit', label: 'Configure…'},
         {name: 'reset', label: 'Reset to default'}]
 
       if (this.canMod && this.modValue)

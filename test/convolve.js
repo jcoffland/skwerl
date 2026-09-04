@@ -348,6 +348,115 @@ console.log('\nChangeover')
 }
 
 
+console.log('\nA changeover nothing will run')
+{
+  // Only a stage RUN clears `pending`, and `busy` is what the caller waits on
+  // before building its next impulse -- so a stage that cannot run, or a
+  // convolver that is not running, held it true for good.  One audition landed
+  // and every one after it was dropped, along with every control that shapes
+  // the impulse (see audio/ConvolutionReverb._reshape).
+  const x   = noise(400 * HOP)
+  const len = DEEP.A + 3 * DEEP.P
+
+  // An impulse the deepest stages do not reach: their delay lines are never
+  // allocated, and process() skips a stage that has none
+  {
+    const short = DEEP.A - 1
+    const c = new Convolver(HOP)
+    c.setIR(impulse(short))
+    check(`${short} taps leaves a stage with no delay line`,
+      c.stages.some(st => !st.frames))
+
+    c.setIR(impulse(short))
+    run(c, x)
+    check('...and a change to it still clears', !c.busy)
+    c.destroy()
+  }
+
+  // Handed one while nothing is playing.  There is no tail to ramp against and
+  // no run coming, so it is taken at once -- and it is what is heard when the
+  // audio comes back.
+  {
+    const A = impulse(len), B = impulse(len)
+    const silence = new Float32Array(400 * HOP)
+
+    const c = new Convolver(HOP)
+    c.setIR(A)
+    run(c, silence)
+    check('silence takes it idle', c.idle)
+
+    // Worked out through the stages rather than dropped on the spot: `busy` is
+    // the caller's throttle, and one that clears the block it is set cost a
+    // rebuild per block instead of one per changeover (see _reshape)
+    c.setIR(B)
+    run(c, silence, 1)
+    check('...a change made while it is idle still takes a changeover', c.busy)
+
+    run(c, silence)
+    check('...and it does clear', !c.busy)
+
+    // Against a convolver that held B all along.  Its peak is checked too:
+    // `err` is a ratio, and two silences agree perfectly.
+    const ref = new Convolver(HOP)
+    ref.setIR(B)
+    const want = run(ref, x)
+    const e    = err(run(c, x), want)
+
+    let peak = 0
+    for (const v of want) peak = Math.max(peak, Math.abs(v))
+
+    check('...and the new impulse is what comes back', e < 1e-5 && 1 < peak,
+      `${dB(e)}, peak ${peak.toFixed(1)}`)
+
+    ref.destroy()
+    c.destroy()
+  }
+
+  // An inactive voice's convolver is reset every block and never processed (see
+  // ConvolutionReverb.process), so the reset is where its change has to land
+  {
+    const c = new Convolver(HOP)
+    c.setIR(impulse(len))
+    c.setIR(impulse(len))
+    c.reset()
+    check('a reset takes one too', !c.busy)
+    c.destroy()
+  }
+
+  // ...and being reset on every block is what it has to be cheap for, so a
+  // convolver already in the zero state skips the fills.  The skip has to be
+  // invisible: one reset and a thousand have to leave the same convolver.
+  {
+    const ir = impulse(len)
+    const once = new Convolver(HOP), many = new Convolver(HOP)
+
+    for (const c of [once, many]) {
+      c.setIR(ir)
+      run(c, x, 200)          // history to clear
+      c.reset()
+    }
+
+    check('a reset leaves it clean', once.clean)
+    for (let i = 0; i < 1000; i++) many.reset()
+
+    const a = run(once, x), b = run(many, x)
+    let worst = 0
+    for (let i = 0; i < a.length; i++)
+      worst = Math.max(worst, Math.abs(a[i] - b[i]))
+
+    let peak = 0
+    for (const v of a) peak = Math.max(peak, Math.abs(v))
+
+    check('...and a thousand more change nothing', !worst && 1 < peak,
+      `worst ${worst.toExponential(1)}, peak ${peak.toFixed(1)}`)
+    check('...while audio takes it back out of that state', !once.clean)
+
+    once.destroy()
+    many.destroy()
+  }
+}
+
+
 console.log('\nA longer impulse keeps the history')
 {
   // The deepest stage is the one whose partition count moves with the impulse,
@@ -559,6 +668,49 @@ console.log('\nThe component')
     d.run(2 * DEEP.P / HOP + 2, hit)
     check('...then is built once the stages have caught up',
       d.comp.set[2] == 2, `stretch built ${d.comp.set[2]}`)
+  }
+
+  // Auditioning: one impulse after another with no voice sounding, which is a
+  // stopped transport -- and the voices a running one is not using, since the
+  // rule above waits on EVERY voice's convolver.  Each pick has to land, or the
+  // browser plays the first one and ignores the rest.
+  {
+    const IRS = [impulse(IRLEN), impulse(IRLEN), impulse(IRLEN)]
+    const d = await driver('ConvolutionReverb', {mix: 1, pre: 0},
+      {voices: 4, active: false})
+
+    let missed = 0
+
+    for (const ir of IRS) {
+      d.comp.onEdit({data: {_samples: [ir, ir]}})
+      d.run(40, hit)
+      if (corr(d.comp.ir[0], ir, IRLEN) < 0.8) missed++
+    }
+
+    check('every impulse in a row is built, with nothing sounding', !missed,
+      `${missed} of ${IRS.length} dropped`)
+  }
+
+  // ...and the coalescing rule holds there too.  Nothing sounding means no
+  // stage runs and no convolver ever reports busy, so the rule has nothing to
+  // read: swept against that, the impulse was rebuilt on EVERY block -- 28ms of
+  // work in a 2.7ms block, which is what the rule exists to prevent.
+  {
+    const A = impulse(IRLEN)
+    const d = await driver('ConvolutionReverb', {mix: 1, pre: 0},
+      {voices: 4, active: false})
+
+    d.comp.onEdit({data: {_samples: [A, A]}})
+
+    const built = d.comp._build.bind(d.comp)
+    let builds  = 0
+    d.comp._build = (...args) => {builds++; return built(...args)}
+
+    const N = 10 * d.comp.span
+    d.run(N, () => 0, b => d.set('decay', 0.4 + 0.2 * Math.sin(b * 0.3)))
+
+    check('a sweep with nothing sounding rebuilds once a changeover',
+      builds <= N / d.comp.span + 1, `${builds} builds in ${N} blocks`)
   }
 }
 

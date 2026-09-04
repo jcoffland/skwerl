@@ -1,18 +1,22 @@
-import DelayLine from '../algo/DelayLine.js'
+import CombLP from '../algo/CombLP.js'
 import {smooth, onePoleCoef} from '../algo/util.js'
 
+const MIN_FREQ = 20     // Bottom of `freq`, and so the longest line it can ask
 const DAMP_MAX = 20000  // Where the damping knob turns into a bypass
+const SLEW     = 1e-3   // Delay-time one-pole, ~7.6Hz at 48k
 
 
 export default class CombFilter {
   constructor(ctx) {
-    this.voices = new Array(ctx.voices.length)
+    // Sized from the rate rather than a constant: 20Hz is 2400 samples at 48k
+    // but 4800 at 96k, and a line too short to hold it wraps in silence.
+    const max = ctx.rate / MIN_FREQ
 
-    for (let vo = 0; vo < ctx.voices.length; vo++)
-      this.voices[vo] = {
-        delays: Array.from({length: _CHS_}, () => new DelayLine(4096)),
-        lp:     new Float32Array(_CHS_)
-      }
+    this.voices = Array.from({length: ctx.voices.length}, () => ({
+      combs: Array.from({length: _CHS_}, () => new CombLP(max)),
+      damp:  DAMP_MAX,
+      dF:    1
+    }))
   }
 
 
@@ -26,7 +30,7 @@ export default class CombFilter {
         audio: {type: 'audio', bypass: 'audio'},
         freq:  {
           type:    'signal',
-          min:     20,
+          min:     MIN_FREQ,
           max:     20000,
           default: 440,
           scale:   'log',
@@ -83,10 +87,7 @@ export default class CombFilter {
       if (!ctx.voices[vo].active) continue
       const voice = this.voices[vo]
 
-      if (voice.freq == undefined) {
-        voice.freq = inputs.freq[vo][0]
-        voice.feed = inputs.feed[vo][0]
-      }
+      if (voice.feed == undefined) voice.feed = inputs.feed[vo][0]
 
       const damp = inputs.damp[vo][0]
 
@@ -98,26 +99,17 @@ export default class CombFilter {
       const dF = voice.dF
 
       for (let s = 0; s < _BLOCK_; s++) {
-        voice.freq = smooth(voice.freq, inputs.freq[vo][s])
         voice.feed = smooth(voice.feed, inputs.feed[vo][s])
 
-        // Frequency to sample-period conversion
-        const samples = (ctx.rate / voice.freq) | 0
-        const feed    = voice.feed
-        const mix     = inputs.mix[vo][s]
+        // The read head is fractional and slewed, so the tuning is exact and a
+        // swept `freq` glides rather than stepping between whole samples
+        const delay = ctx.rate / inputs.freq[vo][s]
+        const feed  = voice.feed
+        const mix   = inputs.mix[vo][s]
 
         for (let ch = 0; ch < _CHS_; ch++) {
           const input = inputs.audio[vo][ch][s]
-          const delay = voice.delays[ch]
-
-          // Peek into buffer to calculate the next recursive value
-          const ptr  = (delay.ptr - samples + delay.size) & (delay.size - 1)
-          const prev = delay.buffer[ptr]
-
-          voice.lp[ch] += (prev - voice.lp[ch]) * dF
-
-          const next = input + voice.lp[ch] * feed
-          const wet  = delay.process(next, samples)
+          const wet   = voice.combs[ch].tuned(input, delay, feed, dF, SLEW)
 
           outputs.audio[vo][ch][s] = input + (wet - input) * mix
         }

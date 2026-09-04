@@ -79,8 +79,11 @@ export default {
     &.knob-widget, &.fader-widget
       height 50px
 
-    // A name is not a knob: 44px of a scale name or a play mode is unreadable
+    // A name is not a knob: 44px of a scale name or a play mode is unreadable,
+    // and 70px still clipped most of them -- a filter type reads `Low-pass
+    // 12dB`, which is the longest of them and what this is measured against.
+    // The bar wraps, so a wide one costs a row and not a truncation.
     &.select-widget, &.text-widget
-      width 70px
+      width 120px
       height 24px
 </style>

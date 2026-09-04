@@ -237,8 +237,8 @@ export default {
     },
 
 
-    // App closes the view on Escape; this only has to get in the way of that
-    // while a drag is running, which Escape abandons instead.
+    // A running drag owns Escape wherever the focus is -- onKeyDown above only
+    // sees it while the grid itself holds the keyboard.
     onEscKey(e) {
       if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()

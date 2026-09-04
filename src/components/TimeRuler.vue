@@ -1,6 +1,6 @@
 <script>
-import {ticks, xOf, posOf, snapPos, clamp, fmtBar, fmtTime, secondsAt, spanOf}
-  from '../engine/transport.js'
+import {ticks, xOf, posOf, snapPos, clamp, fmtBar, fmtTime, secondsAt, spanOf,
+  unitsPerBar} from '../engine/transport.js'
 import {freeform} from '../ui/pointer.js'
 
 const LOOP_H  = 9     // the loop strip, above the ticks (px)
@@ -8,9 +8,9 @@ const HANDLE  = 5     // grab radius of a loop end (px)
 const TIP_PAD = 4     // hover readout box padding (px)
 
 // Neither gesture is visible until you try it, so the ruler says what they are
-const TIP = 'Drag the top strip to mark a loop region, its ends to resize it; ' +
-  'drag below to move the play head, double-click to play from there.  ' +
-  'Shift for no snap.'
+const TIP = 'Drag the top strip to mark a loop region, its ends to resize it, ' +
+  'inside it to move it; drag below to move the play head, double-click to ' +
+  'play from there.  Alt for no snap.'
 
 
 // The song's timeline: bar ticks, the loop region, the play head and a hover
@@ -30,7 +30,14 @@ export default {
     pos:     {type: Number, default: 0},       // play head, song units
     loop:    {type: Object, default: () => ({on: false, start: 0, end: 0})},
     hover:   {type: Number, default: null},    // another view's hover, to echo
+    // Appended to the hover readout: whatever the host has under the cursor
+    // that the timeline itself knows nothing about -- an Automation lane's value
+    hoverLabel: {type: String, default: ''},
     margins: {type: Object, default: () => ({l: 0, r: 0})},
+    // What a seek or a loop edit lands on, in song units: absent is the bar,
+    // which is all the transport itself has ever snapped to, and 0 is no snap
+    // at all -- an editor with a snap toggle passes its own step or nothing.
+    snap:    {type: Number, default: null},
     // Lanes below draw their own; the bar draws the whole ruler
     loopStrip: {type: Boolean, default: true},
   },
@@ -39,7 +46,9 @@ export default {
   emits: ['seek', 'loop', 'hover', 'commit', 'play'],
 
 
-  data() {return {TIP}},
+  // `cursor` is the only reactive thing here: what the pointer is over decides
+  // it, and the canvas is painted by hand (see paint)
+  data() {return {TIP, cursor: 'pointer'}},
 
 
   watch: {
@@ -48,6 +57,7 @@ export default {
     margins: {handler() {this.draw()}, deep: true},
     pos()   {this.paint()},
     hover() {this.paint()},
+    hoverLabel() {this.paint()},
   },
 
 
@@ -96,9 +106,15 @@ export default {
     // Alt drops the snap for the gesture, as it does everywhere (see
     // docs/Mouse_Input.md).  It was Shift, over a comment claiming the curve
     // editor did the same -- which it does not; it has no snap bypass at all.
-    at(e) {
-      const pos = this.posAt(this.ex(e))
-      return freeform(e) ? pos : snapPos(this.view, pos)
+    at(e) {return this.snapTo(this.posAt(this.ex(e)), e)},
+
+
+    // Every edit this makes goes through here, so the modifier and the step are
+    // answered in one place: an edge, a seek, and the region's own start when it
+    // is dragged whole (see onMove).
+    snapTo(pos, e) {
+      const q = this.snap ?? unitsPerBar(this.view)
+      return freeform(e) || !q ? pos : snapPos(this.view, pos, q)
     },
 
 
@@ -115,8 +131,12 @@ export default {
     // grabbed, inside the region moves the whole thing, and anywhere else
     // starts a new one from that point.
     loopGrab(x) {
-      const {on, start, end} = this.loop
-      if (!on || end <= start) return {mode: 'loop-new'}
+      const {start, end} = this.loop
+      // Whether looping is ON is not part of it: the strip draws a marked
+      // region either way, and ends that are drawn have to be grabbable.  With
+      // nothing marked the strip shows the whole song -- a band with no ends of
+      // its own -- so a press there marks a region instead.
+      if (end <= start) return {mode: 'loop-new'}
 
       if (Math.abs(x - this.xAt(start)) < HANDLE) return {mode: 'loop-start'}
       if (Math.abs(x - this.xAt(end))   < HANDLE) return {mode: 'loop-end'}
@@ -153,11 +173,33 @@ export default {
     },
 
 
-    onMove(e) {
-      const at = this.at(e)
-      this.$emit('hover', this.posAt(this.ex(e)))
+    // What the pointer is over, said with the pointer: an end of a marked region
+    // resizes it, inside one moves it, the rest of the strip marks a new one and
+    // below it is a seek.  It is the only thing that says an end can be taken
+    // hold of -- the strip draws the region as one block (see stripBar).
+    cursorAt(x, y) {
+      if (!this.loopStrip || LOOP_H <= y) return 'pointer'
 
-      if (!this.drag) return
+      const {mode} = this.loopGrab(x)
+
+      return mode == 'loop-new' ? 'crosshair'
+        : mode == 'loop-move' ? 'grab' : 'ew-resize'
+    },
+
+
+    onMove(e) {
+      const x  = this.ex(e)
+      const at = this.at(e)
+      this.$emit('hover', this.posAt(x))
+
+      // Held for the whole drag: an edge dragged past the end of the ruler is
+      // still an edge being dragged, and re-reading it there would swap the
+      // pointer under the hand mid-gesture
+      if (!this.drag) {
+        this.cursor = this.cursorAt(x, this.ey(e))
+        return
+      }
+
       const {on, start, end} = this.loop
       const span = end - start
 
@@ -168,7 +210,12 @@ export default {
       case 'loop-end':
         return this.$emit('loop', {start, end: Math.max(at, start)})
       case 'loop-move': {
-        const s = Math.max(this.view.start, at - this.drag.grab)
+        // The REGION lands on the grid, not the pointer: snapping where the
+        // hand is and then taking off where it grabbed leaves the region an
+        // arbitrary fraction of a step off it, which is why moving one used to
+        // ignore the snap however hard it was set
+        const s = Math.max(this.view.start,
+          this.snapTo(this.posAt(x) - this.drag.grab, e))
         return this.$emit('loop', {start: s, end: s + span})
       }
       case 'loop-new':
@@ -190,7 +237,9 @@ export default {
 
 
     onLeave() {
-      if (!this.drag) this.$emit('hover', null)
+      if (this.drag) return
+      this.$emit('hover', null)
+      this.cursor = 'pointer'
     },
 
 
@@ -254,7 +303,8 @@ export default {
     readout(ctx, x) {
       const c    = this.$refs.canvas
       const text = `${fmtBar(this.view, this.hover)}  ` +
-        fmtTime(secondsAt(this.view, this.hover))
+        fmtTime(secondsAt(this.view, this.hover)) +
+        (this.hoverLabel ? `  ${this.hoverLabel}` : '')
 
       ctx.font  = '10px sans-serif'
       const w   = ctx.measureText(text).width + TIP_PAD * 2
@@ -379,7 +429,7 @@ export default {
 
 <template lang="pug">
 .time-ruler(ref="root")
-  canvas(ref="canvas", :title="loopStrip ? TIP : ''",
+  canvas(ref="canvas", :title="loopStrip ? TIP : ''", :style="{cursor}",
     @pointerdown="onDown",
     @dblclick="onDouble",
     @pointermove="onMove",

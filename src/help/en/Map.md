@@ -46,7 +46,8 @@ The shape, and where the signal is sitting on it; both axes **0..1**.
 - **Double-click** a point for Bezier handles, and again to cycle its mode.
 - **Alt** while dragging ignores the snap.
 - **Click** empty space to add one, right-click or Del removes one.
-- **Shift-click** or **shift-drag** selects several and **Ctrl-click** takes one out; dragging one moves the group, Delete removes it.
+- **Shift-click** or **shift-drag** selects several and **Ctrl-click** takes one out; dragging one moves the group, clicking one leaves it selected alone, Delete removes them.
+- **Ctrl-drag** copies a point, or the group it is part of, along the input axis.
 - **Wheel** scrolls, with Shift across the input; **Ctrl-wheel** zooms round the pointer.
 - Drag the scrollbars or **middle-drag** to pan.
 

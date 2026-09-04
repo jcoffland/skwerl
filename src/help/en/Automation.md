@@ -34,19 +34,19 @@ fraction of that lane's OWN length.  Clicking a lane opens the whole stack in
 the panel below; the toolbar acts on the selected lane.
 
 - **Drag** a point to move it, **click** to add one, **right-click** to remove.
-- **Drag** a segment's midpoint dot to bend it, double-click to straighten.
-- **Double-click** a point for Bezier handles, and again to cycle its mode.
-- **Alt** while dragging ignores the snap.
-- **Shift-click** or **shift-drag** selects several points and **Ctrl-click** takes one out; dragging one moves the group, Delete removes it.
-- **Drag** the top strip for a loop region, below it to move the play head.
+- **Drag** the dot on a segment up or down to bend it, left or right to move the bend along it; double-click to straighten.
+- **Alt** while dragging ignores the snap -- a point, the play head or the loop region alike.
+- **Shift-click** or **shift-drag** selects several points and **Ctrl-click** takes one out; dragging one moves the group, clicking one leaves it selected alone, Delete removes them.
+- **Ctrl-drag** a point copies it -- the group where it is in one -- along time, values and bends and all, into wherever it is dropped.
+- **Drag** the top strip for a loop region, its ends to resize it, inside it to move it; below the strip moves the play head.
 - **Double-click** below the strip to play from there.
 - **Ctrl-wheel** zooms, **Shift-wheel** pans, a plain wheel scrolls the stack; **middle-drag** pans the timeline from anywhere in the grid.
 - **Ctrl-Shift-wheel** sets lane height, **22** to **400** pixels.
 
 **Length.**  The bars field is the selected lane's own, **0.25** to **65536**.
-Neither the tempo nor the song's length ever touches a lane.  Snap is to whole
-bars across, so on a lane a bar or shorter nothing can be placed until snap is
-off.
+Neither the tempo nor the song's length ever touches a lane.  Snap is to the
+timeline's grid across, at whatever step the bar's picker is set to -- the bar
+itself down to **1/32** -- so on a short lane, set a finer step or hold **Alt**.
 
 Opening the editor grows any lane shorter than the song, compensating every
 point so nothing moves in time.

@@ -1,7 +1,10 @@
 // Piecewise curve with per-segment exponential curvature.  Shared by the Curve
-// component's DSP and its editor UI.  points: sorted [{t, v, c}] with t,v in
+// component's DSP and its editor UI.  points: sorted [{t, v, c, s}] with t,v in
 // 0..1 and c in -1..1 (curvature of the segment starting at this point; 0 =
 // linear, >0 slow-then-fast, <0 fast-then-slow).  Endpoints sit at t=0 and t=1.
+//
+// `s` is WHERE that bend sits along its segment (see skew): 0, or absent, is the
+// middle and is exactly the shape the segment has always had.
 //
 // It is also the `spline` mode of a frame document, which reads the same list on
 // its own -1..1 axis: v of 0..1 is y of -1..1, so the default two points ARE the
@@ -97,6 +100,12 @@ export function pointsOf(points) {
       v: clamp(+p?.v, 0, 1),
       c: clamp(+p?.c || 0, -1, 1),
     }
+
+    // Only where the bend has been moved off the middle, for the reason the
+    // handles below are conditional: a centred one must serialize the way it did
+    // before the field existed
+    const sk = clamp(+p?.s || 0, -SMAX, SMAX)
+    if (sk) q.s = sk
 
     // Only where there is one.  A point that carries `out: undefined` and one
     // that carries nothing must serialize the same, or every old shape in every
@@ -305,6 +314,26 @@ export function warp(u, c) {
 }
 
 
+// Where the bend sits along its segment: the anchor at p = (1 + s) / 2, which
+// the warp above is applied AT.  A rational pre-map of the parameter, chosen so
+// that it sends p to the middle -- so the curve still passes through exactly
+// `warp(0.5, c)` there whatever `s` is, and the editor solves c from a dragged
+// value with the same closed form it always has.
+//
+// Identity at s = 0 by construction (k = 0), which is the point: a shape with no
+// skew comes out bit-for-bit what it was before the field existed, so nothing
+// upgrades and no saved project moves (cf. the two segment forms in sampleCurve).
+// Monotone for every |s| < 1, since k > -1 keeps the denominator positive across
+// 0..1; SMAX is well inside that and keeps the anchor grabbable.
+export const SMAX = 0.9
+
+export function skew(u, s) {
+  if (!s) return u
+  const k = 2 * s / (1 - s)
+  return u / (k * (1 - u) + 1)
+}
+
+
 // Log-time display warp (editing aid): compresses early time so short attacks
 // get more room.  Display-only — never applied to the stored shape or output.
 const LOGK = 20
@@ -371,5 +400,5 @@ export function sampleCurve(points, phase) {
 
   const u = 0 < span ? (phase - a.t) / span : 0
 
-  return a.v + (b.v - a.v) * warp(u, a.c || 0)
+  return a.v + (b.v - a.v) * warp(skew(u, a.s || 0), a.c || 0)
 }

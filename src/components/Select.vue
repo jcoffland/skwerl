@@ -106,7 +106,7 @@ $text   = #e0e0e0
 
     .current
       flex 1
-      text-overflow ellipse
+      text-overflow ellipsis
       overflow hidden
       width 100%
 
@@ -134,7 +134,7 @@ $text   = #e0e0e0
     color $text
     cursor pointer
     white-space nowrap
-    text-overflow ellipse
+    text-overflow ellipsis
 
     &:hover
       background #383838

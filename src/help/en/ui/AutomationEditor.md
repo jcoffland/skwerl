@@ -11,7 +11,12 @@ lane names the wire that comes off it.
 
 ## tool.snap
 
-Points land on bar lines.  **Alt** ignores it for one gesture.
+Points, the play head and the loop region all land on the grid beside it.
+**Alt** ignores it for one gesture, wherever it is dragged.
+
+## part.snap
+
+What that grid is: the bar, or a note division of it.
 
 ## tool.reset-lane
 

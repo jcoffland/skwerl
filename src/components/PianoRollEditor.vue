@@ -15,6 +15,7 @@ import Random       from '../algo/Random.js'
 import {mix32}      from '../algo/seed.js'
 import {patternLen} from '../engine/mediaDrop.js'
 import {SCALES}     from '../engine/note.js'
+import Input        from './Input.vue'
 
 let clipboard = null                        // shared across piano rolls
 
@@ -61,6 +62,7 @@ function patKey(patterns) {
 // thumbnail has no use for.
 export default {
   name: 'PianoRollEditor',
+  components: {Input},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:    [mediaHolder, elBox, elemLeaf, rollDraw, editorKeys, docEditor],
   mediaKind: 'midi',
@@ -755,8 +757,8 @@ export default {
     },
 
 
-    // App closes the view on Escape; this only has to get in the way of that
-    // while a note is being drawn, which Escape abandons instead.
+    // A note being drawn owns Escape wherever the focus is -- the room's own
+    // handler only sees it once something in the editor holds the keyboard.
     onEscKey(e) {
       if (e.key != 'Escape' || !this.drag) return
       e.preventDefault()
@@ -1815,8 +1817,9 @@ export default {
 
     label.pr-num(v-help="'part.bars'", title="Pattern length (bars)")
       | bars
-      input(type="number", min="1", :value="bars",
-        @change="setLen($event.target.value)")
+      //- Input, not a bare field: a bound `value` is re-patched over what is
+      //- being typed on every re-render, and the roll re-renders every frame
+      Input(type="number", min="1", :modelValue="bars", @change="setLen($event)")
     button(v-help="'tool.double'", @click="double",
       title="Double the length, pattern and all") ×2
     select(v-if="leaf.inputs.play", v-help="'PianoRoll:input.play'",
@@ -2011,6 +2014,7 @@ export default {
       input
         width 3.5em
         padding 2px 4px
+        text-align left           // Input.vue's own rule right-aligns it
 
     .pr-bank
       min-width 34px

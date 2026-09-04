@@ -579,8 +579,10 @@ export default {
     label.bs-num(v-help="'part.steps'",
       :title="`How many steps lane ${sel + 1} is`")
       | steps
-      input(type="number", min="1", :max="1024", :value="steps(sel)",
-        @change="setSteps(sel, $event.target.value)")
+      //- Input, not a bare field: a bound `value` is re-patched over what is
+      //- being typed on every re-render, and the lanes re-render every frame
+      Input(type="number", min="1", :max="1024", :modelValue="steps(sel)",
+        @change="setSteps(sel, $event)")
     button(v-help="'tool.double'", @click="double(sel)",
       title="Double the steps, pattern and all") ×2
     button(v-help="'tool.clear'", @click="clear(sel)",
@@ -688,6 +690,7 @@ export default {
       input
         width 4.5em
         padding 2px 4px
+        text-align left           // Input.vue's own rule right-aligns it
 
     .bs-bank
       min-width 34px

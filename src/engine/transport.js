@@ -39,12 +39,11 @@ export const posOf = (v, x, w) => v.start + x / w * spanOf(v)
 
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
-// Nearest bar.  Callers pass the raw position through instead when Shift is
-// held, which is how snap is dropped everywhere else (see the Curve editor).
-export const snapPos = (v, pos) => {
-  const q = unitsPerBar(v)
-  return Math.round(pos / q) * q
-}
+// Nearest step, a bar unless the caller has a grid of its own -- an Automation
+// editor snaps to whatever note division its bar is set to, in the song's unit.
+// Callers pass the raw position through instead when Alt is held, which is how
+// snap is dropped everywhere else (see the Curve editor).
+export const snapPos = (v, pos, q = unitsPerBar(v)) => Math.round(pos / q) * q
 
 
 // m:ss.mmm

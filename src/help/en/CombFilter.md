@@ -15,10 +15,18 @@ so a mono source stays mono.
 Where the teeth of the comb sit: this and every multiple of it with
 `feed` positive, odd multiples of *half* of it with `feed` negative.
 
-It can be swept -- smoothed over about **10ms** -- but the delay
-under it is a whole number of samples, so the tuning quantizes in
-steps that grow with `freq`: a semitone by **3kHz**, a full
-**octave** at the top.
+The delay under it is read at a fractional position, so the tuning
+is exact wherever it is put and a sweep glides -- the read head
+slews over about **20ms** -- rather than stepping between whole
+samples.
+
+Two edges of the range are worth knowing.  The head cannot come
+closer than three samples to what is being written, so above about a
+**third of the sample rate** -- **16kHz** at 48k -- the knob stops
+moving.  And the interpolator that buys the exact tuning holds its
+phase best low in the band: the first tooth lands where it is asked,
+while the highest teeth of a comb tuned into the kHz drift flat by a
+few tens of cents.
 
 ## input.feed
 

@@ -1,7 +1,7 @@
 A delay whose times are note divisions of the transport tempo instead
 of seconds -- reach for it when the repeats have to stay with the
-tempo.  Everything past the times is Delay's, unchanged, and there is
-no dry path: the repeats alone come out.
+tempo.  Everything past the times is Delay's, unchanged, `mix`
+included.
 
 ## input.audio
 
@@ -69,9 +69,20 @@ Fractional sample interpolator.
 - `allpass` -- keeps the level, spends it on time instead.
 - `linear` -- two points, the darkest.
 
+## input.mix
+
+Repeats against dry, **0** to **1**, a straight line either side of
+the default **0.5**.  **1** is what a send wants, the mixer holding
+the dry.
+
+It sits past the line, not in it: the input is written and the loop
+goes round whatever this says, so turning it down leaves the tail
+running underneath rather than cutting it short.
+
 ## output.audio
 
-The repeats, with nothing level compensated -- see `feedback`.
+The repeats over the dry, `mix` already applied, with nothing level
+compensated -- see `feedback`.
 
 Inside a voice it loses its line when the note ends: put it after the
 voices are summed if the repeats must outlast the note.  The line is

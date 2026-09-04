@@ -22,6 +22,7 @@ export default {
     modelValue(value) {
       this.value = this.fmt(value)
       this.committed = value
+      this.show()
     },
   },
 
@@ -34,13 +35,16 @@ export default {
 
 
   // `committed` is the last value handed to the parent, which is NOT
-  // `modelValue` while an edit is still on its way back through the graph
-  data() {return {value: '', committed: undefined}},
+  // `modelValue` while an edit is still on its way back through the graph.
+  // `dirty` is "there are keystrokes in the box that nobody has been told
+  // about yet" -- see show().
+  data() {return {value: '', committed: undefined, dirty: false}},
 
 
   mounted() {
     this.value     = this.fmt(this.modelValue)
     this.committed = this.modelValue
+    this.show()
   },
 
 
@@ -54,7 +58,25 @@ export default {
     fmt(value) {return value == null ? '' : this.formatter.format(value)},
 
 
+    // The box is written here rather than bound to `value`, because Vue
+    // re-patches an element's `value` prop on EVERY update, changed or not
+    // (runtime-core: `next !== prev || key === 'value'`).  A bound one is
+    // therefore wiped by any re-render above it -- and while the transport
+    // runs that is every frame, so a field on a toolbar could not be typed
+    // into at all.
+    //
+    // Never over uncommitted keystrokes: what is being typed outranks what the
+    // model says until it is committed or abandoned.  Only that, not focus --
+    // a field merely sitting focused must still follow the value, or the blur
+    // that ends it would commit a stale copy over the newer one.
+    show() {
+      if (!this.dirty && this.$el) this.$el.value = this.value
+    },
+
+
     commit(raw) {
+      this.dirty = false                   // said, or about to be put back
+
       if (!(this.optional && raw === '') && !this.valid(raw)) {
         this.$el.value = this.value = this.fmt(this.modelValue)
         return
@@ -79,6 +101,7 @@ export default {
 
 
     onInput(e) {
+      this.dirty = true
       if (!this.immediate || !this.valid(e.target.value)) return
 
       const value = this.parse(e.target.value)
@@ -96,7 +119,8 @@ export default {
 </script>
 
 <template lang="pug">
-input.input(:value="value", :placeholder="placeholder", @change="onChange",
+//- No `:value` -- the box is written by show(), which says why
+input.input(:placeholder="placeholder", @change="onChange",
   @input="onInput", @blur="onBlur", :disabled="disabled",
   :class="{valid: isValid}")
 </template>

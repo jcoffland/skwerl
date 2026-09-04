@@ -10,19 +10,31 @@ import Input        from './Input.vue'
 import PanelFile    from '../ui/PanelFile.vue'
 import PanelSteps   from '../ui/PanelSteps.vue'
 import {wheelAct, wheelPx, isPan} from '../ui/pointer.js'
-import {MAX_BARS}    from '../engine/MusicalTime.js'
+import {MAX_BARS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
   spanOf, posOf, fmtBar, fmtTime, secondsAt, extendLane}
   from '../engine/transport.js'
 
-// The lane column's own margins.  None left or right -- the ruler above labels
-// the shared axis and the readout below is the stack's, so a lane is only its
-// plot -- but enough top and bottom to clear a point handle, so one at 1 and one
-// at 0 on the next lane down are two whole handles apart.  The gap between the
-// rows (GAP) sits between them and is what actually shows.
-const LANE  = {l: 0, r: 0, t: 6, b: 6}
-const GAP   = 4       // px between lane rows, drawn as the panel's own dark
+const GAP   = 4       // px between one lane's plot and the next
 const RULER = 30      // the shared ruler's row, as the grid template has it
+
+// The lane column's own margins.  None on the left -- the ruler above labels the
+// shared axis and the readout below is the stack's, so a lane is only its plot
+// -- but enough top and bottom to clear a point handle, so one at 1 and one at 0
+// on the next lane down are two whole handles apart.
+//
+// The space between two lanes is HALF THE GAP on each of them and is not a gap
+// in the grid: a row of canvases with dark between them cut a point at 0 or 1 in
+// half, gave a band select nowhere to start, and broke the picture into boxes.
+// The lane draws through it instead (see CurveEditor.box) -- what a lane cannot
+// do is put anything there, since the value range is still the plot.
+//
+// The same gap on the right, so a point at the end of a lane draws as a whole
+// handle instead of the half of one that fits.  It has to be the PLOT that is
+// inset and not the canvas: at r 0 a point at 1 is centred on the canvas edge
+// whatever the lane is padded by.  The ruler is padded to match, so the two
+// still span exactly the same x (see .auto-ruler).
+const LANE  = {l: 0, r: 6, t: 6 + GAP / 2, b: 6 + GAP / 2}
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -42,6 +54,15 @@ const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
 // rather than a bar: a lane can be as short as makes sense to draw on, and a
 // length of 0 would be a curve with nowhere to happen.
 const MIN_BARS = 0.25
+
+// What the snap can land on: the bar, and the note divisions worth having on a
+// lane.  Held by NAME rather than as a number of beats, so `bar` follows the
+// signature while the divisions do not -- 1/4 is a quarter note in 7/8 as much
+// as in 4/4 (see MusicalTime.DIV_BEATS).  The full list runs 1/512 to 32/1,
+// which is a menu nobody can aim in; these are the ones an automation lane is
+// actually drawn on.
+const SNAPS = ['bar', '1/1', '1/2', '1/4', '1/4T', '1/8', '1/8D', '1/8T',
+  '1/16', '1/16T', '1/32']
 
 // Horizontal zoom: how hard a notch of the wheel pulls, and the narrowest window
 // worth showing -- past a beat on screen there is nothing left to aim at.  A
@@ -100,8 +121,8 @@ export default {
   // `zoomH` is the live lane height while zooming, before it is committed;
   // `win` the slice of the timeline on show, or null for the whole of it
   data() {
-    return {sel: this.lane, hoverPos: null, width: 600, left: 0, zoomH: null,
-      win: null}
+    return {sel: this.lane, hoverPos: null, hoverV: null, width: 600, left: 0,
+      zoomH: null, win: null}
   },
 
 
@@ -172,7 +193,17 @@ export default {
     // Local, so the watcher above has something to watch: a watcher named for a
     // `$root` property is watching a name this component does not have
     songBars() {return this.$root.songBars},
-    snap()  {return this.comp.data?.snap ?? true},
+    snap()     {return this.comp.data?.snap ?? true},
+    snapDiv()  {return this.comp.data?.snapDiv ?? '1/4'},
+    snapDivs() {return SNAPS},
+
+    // ...and how far apart its steps are, in the timeline's own unit.  A
+    // division is in quarter-note beats whatever the signature is; the bar is
+    // the one step that moves with it.
+    snapUnits() {
+      const beats = beatsFor(this.snapDiv)
+      return beats == null ? this.per : beats * unitsPerBeat(this.unit)
+    },
 
     // How tall a lane is drawn: the live value while zooming, else what the
     // component holds
@@ -269,6 +300,14 @@ export default {
     },
 
 
+    // What the cursor is over that the ruler cannot work out for itself: the
+    // value under it on the lane it is in.  Nothing while it is on the ruler,
+    // which has no value axis of its own.
+    hoverLabel() {
+      return this.hoverV == null ? '' : `v ${this.hoverV.toFixed(2)}`
+    },
+
+
     // No `playheads` computed here on purpose.  It used to build a fresh array
     // holding a fresh object PER LANE, and it depends on the transport position,
     // which arrives ~47 times a second while playing (POS_BLOCKS in
@@ -311,10 +350,12 @@ export default {
     },
 
 
-    // Bars, since that is what the ruler shows and what a lane is read against
+    // The bar's snap step, in each lane's own t: a lane is placed against the
+    // timeline, so what it lands on is the timeline's grid and not a fraction
+    // of the lane's own length
     snaps() {
-      const v = this.view
-      return this.bySpan(s => t => snapPos(v, t * s) / s)
+      const v = this.view, q = this.snapUnits
+      return this.bySpan(s => t => snapPos(v, t * s, q) / s)
     },
 
 
@@ -355,6 +396,15 @@ export default {
         if (!memo.has(s)) memo.set(s, build(s))
         return memo.get(s)
       })
+    },
+
+
+    // One cursor down the whole stack: a lane's t is its own, so it is scaled
+    // to the song's for everything else to share.  The value stays the lane's,
+    // and is the only part of the readout the ruler cannot work out.
+    onHover(i, t, v) {
+      this.hoverPos = t == null ? null : t * this.spans[i]
+      this.hoverV   = v
     },
 
 
@@ -531,10 +581,15 @@ export default {
 
 
     // Where a pointer is on the timeline, in the song's own unit.  Measured off
-    // the ruler, since that is the element spanning exactly what a lane does.
+    // the ruler, since that is the element spanning exactly what a lane does --
+    // but over `width`, its CONTENT, rather than its box: the box carries the
+    // right-hand gap as padding, and mapping over that stretches every position
+    // by it (see LANE).  `r.left` is still the plot's, the padding being all on
+    // the right.
     atX(e) {
       const r = this.$refs.ruler.getBoundingClientRect()
-      return posOf(this.view, clamp(e.clientX - r.left, 0, r.width), r.width)
+      return posOf(this.view, clamp(e.clientX - r.left, 0, this.width),
+        this.width)
     },
 
 
@@ -740,7 +795,11 @@ export default {
       @undo="hostUndo", @redo="hostRedo")
     .pb-rule
     button(v-help="'tool.snap'", :class="{on: snap}", @click="setSnap(!snap)",
-      title="Snap to bars") snap
+      title="Snap to the grid (hold Alt to ignore it)") snap
+    select.auto-snap(v-help="'part.snap'", :value="snapDiv",
+      title="What the snap lands on",
+      @change="setPref('snapDiv', $event.target.value, 'snap step')")
+      option(v-for="d in snapDivs", :value="d") {{d}}
     button(v-help="'tool.reset-lane'", @click="resetLane",
       :title="`Clear lane ${sel + 1}`") Reset lane
     button(v-help="'tool.del-lane'", @click="delLane",
@@ -748,8 +807,10 @@ export default {
     label.auto-bars(v-help="'part.bars'",
       :title="`How many bars lane ${sel + 1} is drawn over`")
       | bars
-      input(type="number", step="any", :min="minBars", :max="maxBars",
-        :value="+selBars.toFixed(3)", @change="setBars($event.target.value)")
+      //- Input, not a bare field: a bound `value` is re-patched over what is
+      //- being typed on every re-render, and the lanes re-render every frame
+      Input(type="number", step="any", :min="minBars", :max="maxBars",
+        :modelValue="+selBars.toFixed(3)", @change="setBars($event)")
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit every lane to the window")
       .fa.fa-expand
@@ -763,15 +824,24 @@ export default {
     .auto-sep
     .auto-readout(v-help="'part.readout'") {{readout}}
 
+  //- No row gap: a lane's canvas runs from one plot to the next and paints the
+  //- space between them itself, so the rows are as tall as the lane plus it
   .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
     @pointermove="onGridMove", @pointerup="onGridUp",
     @pointercancel="onGridUp", @lostpointercapture="onGridUp",
-    :style="{gridAutoRows: laneH + 'px', rowGap: gap + 'px'}")
+    :style="{gridAutoRows: (laneH + gap) + 'px'}")
     .auto-corner
-    .auto-ruler(ref="ruler")
+    //- Padded by exactly what a lane's plot is inset by -- LANE.r, not the row
+    //- gap they happen to be near -- so the ticks and the bar lines under them
+    //- stay on the same x (see LANE).  Padded by anything else the two map a
+    //- position over widths that differ by the difference, and the ruler runs
+    //- ahead of the lanes by more the further right you look.
+    .auto-ruler(ref="ruler", :style="{paddingRight: margins.r + 'px'}")
       TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hoverPos",
-        @seek="$root.seek($event)", @play="$root.playFrom($event)",
-        @hover="hoverPos = $event", @loop="onLoop", @commit="onCommit")
+        :hoverLabel="hoverLabel", :snap="snap ? snapUnits : 0",
+        @seek="$root.seek($event)",
+        @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",
+        @hover="hoverPos = $event; hoverV = null")
 
     template(v-for="i in lanes", :key="i")
       //- The shared Input, not a bare one: it keeps what is typed in its own
@@ -788,7 +858,7 @@ export default {
           :gridLines="gridLines[i - 1]", :snapTo="snaps[i - 1]", :snap="snap",
           :loop="laneLoops[i - 1]", :hoverT="hoverTs[i - 1]",
           :pos="posT(i - 1)", :defaultPoints="flat",
-          @hover="hoverPos = $event == null ? null : $event * spans[i - 1]",
+          @hover="(t, v) => onHover(i - 1, t, v)",
           @preview="onPreview(i - 1, $event)",
           @change="onChange(i - 1, $event)")
 
@@ -822,6 +892,16 @@ export default {
     padding 4px 8px
     border-bottom 1px solid #333
 
+    // Beside the snap button, being what it snaps TO
+    .auto-snap
+      flex none
+      background #2e2e2e
+      color #ccc
+      border 1px solid #444
+      border-radius 3px
+      padding 2px 4px
+      font-size 12px
+
     // A lane's length, in bars.  Next to Reset lane, since both are the
     // selected lane's rather than the stack's.
     .auto-bars
@@ -839,6 +919,7 @@ export default {
         border-radius 3px
         padding 2px 4px
         font-size 12px
+        text-align left           // Input.vue's own rule right-aligns it
 
     // The gap that pushes the readout to the far end, not a rule (see .pb-rule)
     .auto-sep
@@ -859,7 +940,7 @@ export default {
     grid-template-rows 30px         // the shared ruler; lanes are what they are
     align-content start             // ...so they do not stretch to fill
     overflow-y auto
-    background #000                 // what the gap between lanes shows
+    background #000                 // under the last lane, and nowhere else
 
   // The horizontal scroll bar, lined up with the lanes above it
   .auto-scroll
@@ -926,6 +1007,9 @@ export default {
       font-size 11px
       outline none
 
+  // The one line between two lanes, now that the rows are flush and the lane
+  // paints the space between them (see LANE): enough to say where one ends
+  // without cutting the picture into boxes
   .auto-lane
     border-top 1px solid #222
     min-height 0

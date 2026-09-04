@@ -379,10 +379,11 @@ export const GROW_SCRIPT = (() => {
 })()
 
 
-// The comb's new `damp` input left at its default, which is meant to be exactly
-// transparent -- so this graph has to come out identical to the code before it.
-// `freq` is modulated so the smoothed read head runs too, not just the cached
-// block-rate coefficient path.
+// The comb's `damp` input left at its default, which is meant to be exactly
+// transparent -- so nothing here may darken, which is why the loop reads through
+// the allpass interpolator and not the cubic.  `freq` is modulated so the slewed
+// fractional read head runs too, not just the cached block-rate coefficient
+// path: between whole samples is where the old integer delay stepped.
 export const comb = () => ({
   components: {
     lfoHz: {type: 'LowFreqKnob', x: 0, y: 6, inputs: {freq: {value: 1.3}}},
