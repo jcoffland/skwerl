@@ -206,13 +206,16 @@ export default {
         border-color #2a2a2a
         cursor default
 
+  // This IS the page's heading -- the section's own `##` is what became it (see
+  // help/index.helpText) -- so it is the colour a heading in the text is
   .hp-title
     flex none
     margin-bottom 4px
     padding-bottom 4px
     border-bottom 1px solid #2a2a2a
-    font-size 9pt
-    color #ddd
+    // Over the text it heads, which is 10pt here
+    font-size 11pt
+    color #dec861
     text-transform capitalize
     overflow hidden
     text-overflow ellipsis
@@ -263,7 +266,11 @@ export default {
     user-select text
     -webkit-user-select text
 
+  // Bigger than the shared 9pt: everywhere else a text is a caption on
+  // something you are looking at, and here it is the thing you are reading.  A
+  // caption can be small; a page of 12px prose is a page nobody reads.
   .markdown
     padding 0
     cursor auto
+    font-size 10pt
 </style>

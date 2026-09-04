@@ -49,6 +49,25 @@ input, textarea
       background-color #888
 
 
+// Graph paper behind a face, wherever one is drawn on its own: the Inspector,
+// the face editor, the library preview.  A face is laid out in grid cells, so
+// what is behind it says how big the component is -- the same thing the graph
+// canvas says about one sitting on it (see components/Grid.vue).
+//
+// The cell size is the view's to state (`--cell`): a face is scaled to fit its
+// box, and the lines meet its own cells only if they follow that scale.  The
+// tiling starts at the CONTENT box, which is where a view puts its face, so
+// only a view that CENTRES one has an offset to say (`--gx`, `--gy`).  `local`
+// so a stage that scrolls takes its grid with it.
+.face-grid
+  background-image linear-gradient(to right, #303030 1px, transparent 1px), \
+    linear-gradient(to bottom, #303030 1px, transparent 1px)
+  background-size var(--cell, 85px) var(--cell, 85px)
+  background-position var(--gx, 0) var(--gy, 0)
+  background-origin content-box
+  background-attachment local
+
+
 // The box a face element is drawn in, wherever it is drawn: a cell of the grid
 // (see components/UIView.vue), the Inspector's face, or the bottom panel (see
 // ui/PanelView.vue).
@@ -170,3 +189,39 @@ input, textarea
     min-height 16px
     margin 0 2px
     background #333
+
+
+// A button in the CORNER of the thing it acts on, rather than on a bar above it
+// -- the pencil that opens what is under it for editing (see ui/Comment.vue and
+// components/Inspector.vue).  There is no bar in either place, and what it acts
+// on fills the whole box, so the corner is where it goes.
+//
+// One look, said once, for the same reason the bar's button is: two of these
+// were written and they were already two different buttons.  Its container
+// needs `position relative`.
+.corner-btn
+  position absolute
+  top 4px
+  right 6px
+  z-index 2
+  display flex
+  align-items center
+  justify-content center
+  width 20px
+  height 20px
+  font-size 11px
+  color #aaa
+  background #1a1a1a
+  border 1px solid #3a3a3a
+  border-radius 3px
+  cursor pointer
+  user-select none
+
+  &:hover
+    color #fff
+    border-color #4a9eff
+
+  &.on
+    color #9ef
+    background #10242c
+    border-color #00ccff

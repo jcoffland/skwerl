@@ -568,7 +568,10 @@ class AudioProcessor extends AudioWorkletProcessor {
   // the graph is not meant to be able to produce one.
   onBadAudio() {
     const bad = this.graph.findBad()
-    const at  = bad ? `${bad.id}.${bad.port}` : 'the output'
+    // An input says the port was poisoned on the way in rather than by the
+    // component named -- a different bug, and a different place to look
+    const at  = bad ? `${bad.id}.${bad.port}${bad.input ? ' (input)' : ''}`
+      : 'the output'
 
     console.error(`Audio: not a number from ${at}`, bad?.buf)
     this.playing = false

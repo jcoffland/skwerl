@@ -64,13 +64,24 @@ export default {
       return {width:  `${this.comp.width  * GRID_SIZE * this.scale}px`,
         height: `${this.comp.height * GRID_SIZE * this.scale}px`}
     },
+
+
+    // The grid behind it, at the face's own cell size and starting where the
+    // face does -- which here is the middle of the box (see `.face-grid`).
+    // Measured from the content box, which is what `w`/`h` are.
+    gridStyle() {
+      const cell = GRID_SIZE * this.scale
+      return {'--cell': `${cell}px`,
+        '--gx': `${(this.w - this.comp.width  * cell) / 2}px`,
+        '--gy': `${(this.h - this.comp.height * cell) / 2}px`}
+    },
   },
 }
 </script>
 
 
 <template lang="pug">
-.comp-face
+.comp-face.face-grid(:style="gridStyle")
   .cf-sizer(:style="style")
     GridComponent(:id="id", :comp="comp", :gridSize="gridSize", :wired="wired",
       :positioned="false", noMenu, :inert="inert || undefined",

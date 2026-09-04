@@ -84,6 +84,12 @@ export const SAVABLE = {
     data: comp => JSON.stringify(eqSnapshot(comp), null, 2) + '\n',
   },
 
+  // A four-band EQ writes and reads the same file: a setting is a LIST of bands,
+  // and how many of them a component has is the component's own business (see
+  // eqFile.js).  So one saved off an EQ4 lands on an EQ, and one saved off an EQ
+  // lands its first four here.
+  get EQ4() {return SAVABLE.EQ},
+
 
   // One bank, one lane, a voice where a step would be -- which is what makes a
   // spread and a beat interchangeable.  The mode rides along so another spread

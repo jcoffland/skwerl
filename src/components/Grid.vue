@@ -26,7 +26,7 @@ import {stripEdit, stripsTo, stripWire} from '../engine/strips.js'
 import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
-import {typing}          from '../ui/keys.js'
+import {typing, ownsKeys} from '../ui/keys.js'
 import {computed}        from 'vue'
 
 
@@ -42,6 +42,14 @@ const portsEqual = (a, b) => {
 
 
 const CLIP_EVENTS = ['copy', 'cut', 'paste']
+
+// Arrow keys move the selection, a cell at a time
+const NUDGE = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+}
+
+// How long the arrows have to stop before a run of them lands as one move
+const NUDGE_SETTLE = 300
 
 // Cells a paste steps by, looking for room, before giving up
 const PASTE_TRIES = 64
@@ -87,9 +95,15 @@ export default {
   provide() {return {portMap: this.portMap, gridZoom: computed(() => this.zoom)}},
 
 
-  // Where the pointer last was, in cells; a paste lands there.  Not reactive:
-  // nothing renders from it, and it is written on every pointer move.
-  created() {this.lastCell = null},
+  // Where the pointer last was, in cells; a paste lands there.  And the arrow
+  // move waiting to be recorded (see nudgeSelection).  Neither is reactive:
+  // nothing renders from them, and the positions a nudge moves are the
+  // components' own.
+  created() {
+    this.lastCell    = null
+    this._nudge      = null
+    this._nudgeTimer = 0
+  },
 
 
   computed: {
@@ -200,7 +214,12 @@ export default {
 
 
   watch: {
-    selectedArray(v) {this.$emit('selection', v)},
+    // A pending nudge belongs to the selection it was made with, so it lands
+    // before that changes -- including the delete that empties it
+    selectedArray(v) {
+      this.commitNudge()
+      this.$emit('selection', v)
+    },
 
 
     // The palette is a tab of the bottom panel, so a drag out of it spends most
@@ -224,6 +243,7 @@ export default {
 
 
   beforeUnmount() {
+    this.commitNudge()   // don't lose a nudge that hasn't settled yet
     document.removeEventListener('keydown', this.onKeyDown)
     for (const t of CLIP_EVENTS) document.removeEventListener(t, this.onClipboard)
     document.removeEventListener('dragover', this.onDocDrag)
@@ -238,6 +258,7 @@ export default {
     // cuts its wire transiently the moment it starts, so dropping the action
     // without cancelling it lost the wire with nothing to put it back.
     startAction(action, e) {
+      this.commitNudge()   // it moves what a drag is about to move
       this.abortAction()
       this.action = action
       this.action.onStart(e)  // Note, must call via this for reactivity
@@ -269,6 +290,11 @@ export default {
     onKeyDown(e) {
       if (modalOpen()) return
 
+      // Any other keystroke lands the pending nudge first: it is a move like
+      // any other, and Ctrl-Z has to find it in the history to undo it
+      const dir = NUDGE[e.key]
+      if (!dir) this.commitNudge()
+
       if (e.key == 'Escape' && this.action) {
         e.preventDefault()
         return this.abortAction()
@@ -279,6 +305,29 @@ export default {
         e.preventDefault()
         this.deleteSelection()
       }
+
+      // The arrows move what is selected -- but only while the grid HOLDS the
+      // keyboard: a panel editor has its own selection and its own arrows, and
+      // so does a face being laid out on top of this one (see
+      // PianoRollEditor.onKeys, FaceEditor.onKeyDown, ui/editorKeys.js).
+      if (dir && !typing(e.target) && this.hasKeys()) {
+        e.preventDefault()
+        this.nudgeSelection(dir[0], dir[1])
+      }
+    },
+
+
+    hasKeys() {return this.$el.contains(document.activeElement)},
+
+
+    // A press anywhere in the grid gives it the keyboard, so the arrows are
+    // about what is selected HERE -- unless the press landed on something that
+    // answers keys itself, which focusing the grid would take them away from.
+    // Capture phase: a press on a component stops propagating in some of its
+    // branches (see onComponentPointerDown), and this must not depend on which.
+    takeFocus(e) {
+      if (ownsKeys(e.target)) return
+      if (!this.hasKeys()) this.$el.focus({preventScroll: true})
     },
 
 
@@ -713,11 +762,71 @@ export default {
     },
 
 
-    canPlaceComponent(bb, id) {
+    // `skip` is what is being placed and so cannot be in its own way: one id,
+    // or the whole group moving with it -- a group translates rigidly, so its
+    // members never collide with each other, but they DO sit where each other
+    // is going (see nudgeSelection).
+    canPlaceComponent(bb, skip) {
+      const held = skip instanceof Set ? id => skip.has(id) : id => id == skip
+
       for (const [cID, comp] of Object.entries(this.components))
-        if (id != cID && rectanglesOverlap(bb, comp)) return false
+        if (!held(cID) && rectanglesOverlap(bb, comp)) return false
 
       return true
+    },
+
+
+    // Move the selection by whole cells.  All of it or none of it: the
+    // selection keeps its shape, so a step that would take any one of them off
+    // the field or onto something that is staying put is refused whole -- the
+    // way a drag refuses to land (see MoveGridAction.onEnd).
+    //
+    // Applied live and committed once the keys stop, so holding an arrow down
+    // is one undo step rather than thirty (as FaceEditor.nudge does it).
+    nudgeSelection(dx, dy) {
+      if (this.action || !this.selection.size) return
+      const comps = this.graph.components
+
+      for (const id of this.selection) {
+        const comp = comps[id]
+        if (!comp) return
+
+        const bb = {x: comp.x + dx, y: comp.y + dy,
+          width: comp.width, height: comp.height}
+
+        if (bb.x < 0 || bb.y < 0) return
+        if (GRID_CELLS.x < bb.x + bb.width) return
+        if (GRID_CELLS.y < bb.y + bb.height) return
+        if (!this.canPlaceComponent(bb, this.selection)) return
+      }
+
+      const at = this._nudge ??= {}
+
+      for (const id of this.selection) {
+        const comp = comps[id]
+        at[id] ??= {startX: comp.x, startY: comp.y}
+        comp.x = at[id].endX = comp.x + dx
+        comp.y = at[id].endY = comp.y + dy
+      }
+
+      clearTimeout(this._nudgeTimer)
+      this._nudgeTimer = setTimeout(this.commitNudge, NUDGE_SETTLE)
+    },
+
+
+    // The whole run of arrow presses, as one entry in the history.  Called by
+    // anything that is about to touch the same positions -- a drag, a delete,
+    // closing the graph -- so a nudge is never left unrecorded.
+    commitNudge() {
+      clearTimeout(this._nudgeTimer)
+      const at = this._nudge
+      this._nudge = null
+      if (!at) return
+
+      // Whatever was deleted meanwhile is not moved: mov-comps throws on an id
+      // that is not there (see ComponentGraph.movComponents)
+      for (const id in at) if (!this.graph.components[id]) delete at[id]
+      if (Object.keys(at).length) this.command('mov-comps', at)
     },
 
 
@@ -843,7 +952,8 @@ export default {
 
 
 <template lang="pug">
-.modular-grid(v-help, @contextmenu.prevent="onCanvasMenu")
+.modular-grid(v-help, tabindex="-1", @contextmenu.prevent="onCanvasMenu",
+  @pointerdown.capture="takeFocus")
   GridMinimap(v-help="'part.minimap'", v-if="$root.settings.minimap !== false",
     :width="width", :height="height", :gridSize="gridSize",
     :components="components", :panX="panX", :panY="panY", :zoom="zoom",
@@ -959,6 +1069,11 @@ export default {
   // The minimap's anchor.  It used to be `fixed`, which pinned it to the
   // window's bottom right -- so the face panel across the bottom covered it.
   position relative
+
+  // It is focusable to take the arrow keys (see takeFocus), which is not
+  // something to draw a ring around: the graph is not a control
+  &:focus, &:focus-visible
+    outline none
 
   .component-palette
     border-bottom 1px solid #3a3a3a

@@ -307,6 +307,7 @@ export default {
     document.addEventListener('keydown', this.onKeyDown)
     document.addEventListener('visibilitychange', this.onHide)
     window.addEventListener('wheel', this.onWheel, {passive: false, capture: true})
+    document.addEventListener('contextmenu', this.onMenu, true)
   },
 
 
@@ -315,6 +316,7 @@ export default {
     document.removeEventListener('keydown', this.onKeyDown)
     document.removeEventListener('visibilitychange', this.onHide)
     window.removeEventListener('wheel', this.onWheel, {capture: true})
+    document.removeEventListener('contextmenu', this.onMenu, true)
     clearTimeout(this._storeTimer)
     clearInterval(this._recInt)
 
@@ -1449,7 +1451,9 @@ export default {
     // rebuilt, so nothing a component accumulated survives.  Finalizing the
     // clip waits, since it is only complete once its last chunk lands.
     async stopAudio() {
-      if (!this.active) return
+      // Already stopped: there is nothing to tear down, so this is just the
+      // rewind half, which is what a transport scrubbed away from the top wants
+      if (!this.active) return this.seek(0)
 
       clearInterval(this._recInt)
       this.state = 'stopped'
@@ -1940,6 +1944,18 @@ export default {
     // that stops the event cannot leak it, and the components that zoom on
     // ctrl-wheel still see it on the way down.
     onWheel(e) {if (e.ctrlKey || e.metaKey) e.preventDefault()},
+
+
+    // ...and the browser's menu, the same way: every right press in the app is
+    // the app's own gesture (see Grid.onCanvasMenu, BaseCtrl.onCtrlMenu).
+    // Capture, so this also covers what stops the event before the document
+    // sees it (see Dialog) and what draws outside #app (see Popup) -- and
+    // preventDefault only, never stopPropagation, so the app's menus still
+    // open.  Text and Markdown keep theirs: there the content IS a document and
+    // Copy is the point (see HelpPanel).
+    onMenu(e) {
+      if (!typing(e.target) && !e.target.closest?.('.markdown')) e.preventDefault()
+    },
 
 
     onKeyDown(e) {

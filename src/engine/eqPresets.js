@@ -15,6 +15,12 @@ import {FORMAT} from './eqFile.js'
 
 const band = (type, freq, res = 1, gain = 0) => ({type, freq, res, gain})
 
+// Padded to BANDS with bands that are OFF, so the ones an entry does not use are
+// switched off rather than left at their default -- a default band is
+// transparent, but it still has a dot in the graph to say it is there.
+//
+// To the most an EQ has, not to what the component in hand has: a component with
+// fewer takes as many of them as it has ports for (see eqFile.eqMerge).
 const preset = (bands, globals = {}) => ({
   eq: FORMAT, ...globals,
   bands: [...bands, ...Array.from({length: BANDS - bands.length},

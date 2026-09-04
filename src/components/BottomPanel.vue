@@ -200,7 +200,7 @@ export default {
     //- the inspector and back must not throw them away.
     .bp-slot(v-if="panel.view", v-show="tab == 'view'")
       PanelSlot(:id="panel.view.id", :comp="panel.view.comp",
-        :ui="panel.view.ui")
+        :ui="panel.view.ui", :kind="panel.view.kind")
 
     MidiMapPanel(v-if="tab == 'midi'")
     ProjectPanel(v-if="tab == 'project'")

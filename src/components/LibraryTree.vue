@@ -49,6 +49,7 @@ export default {
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
       target:  null,          // context menu subject
+      cursorKey: null,        // row the arrow keys are on (see onKey)
       error:   null,
       overKey: null,          // branch a file drop would land in
       kindOnly: null,         // kind picked from the icon strip
@@ -331,6 +332,7 @@ export default {
 
     rowClass(row) {
       return [row.type, {selected: this.isPicked(row),
+        cursor: this.cursorKey == row.key,
         'drop-into': this.overKey == row.key && !!this.dropTarget(row.key).kind}]
     },
 
@@ -347,10 +349,115 @@ export default {
 
     canPick(row) {return row.type == 'item' || row.type == 'comp'},
 
+    // A row the tree opens rather than picks: a source, a kind, a folder, a
+    // library, a category.  It is what the arrow beside it is drawn for.
+    isBranch(row) {return !this.canPick(row)},
+
 
     onRow(row, e) {
+      this.cursorKey = row.key
       if (this.canPick(row)) this.pick(row, e)
       else this.toggle(row.key)
+    },
+
+
+    // --- Keyboard ------------------------------------------------------------
+    // The tree takes the keyboard when it is pressed in, so the arrows are
+    // about the cursor here rather than about the grid's selection or a panel
+    // editor's (see ui/editorKeys.js, Grid.takeFocus).  It is focusable at all
+    // only for that, so there is no ring around it and no place in the tab
+    // order.
+    takeFocus() {this.$refs.tree?.focus({preventScroll: true})},
+
+
+    // Up and down move the cursor over EVERY row -- a folder is something the
+    // arrows open, so it cannot be one they step over -- and right and left
+    // open and close the one they are on.
+    //
+    // Without this the keys reached nobody and the list simply scrolled, which
+    // moves what you are looking at and not what you are working on.
+    onKey(e) {
+      const rows = this.rows
+      if (!rows.length) return
+      const at = rows.findIndex(r => r.key == this.cursorKey)
+
+      switch (e.key) {
+      case 'ArrowDown': case 'ArrowUp': {
+        e.preventDefault()   // it would scroll the tree as well as move the cursor
+
+        const step = e.key == 'ArrowDown' ? 1 : -1
+        const next = at < 0 ? (0 < step ? 0 : rows.length - 1)
+          : Math.max(0, Math.min(rows.length - 1, at + step))
+
+        return this.moveCursor(rows[next], e)
+      }
+
+      // Right opens the branch the cursor is on, and nothing else: what is
+      // already open, or an item, has nothing to open.
+      case 'ArrowRight': {
+        const row = rows[at]
+        if (!row || !this.isBranch(row) || this.isOpen(row.key)) return
+
+        e.preventDefault()
+        return this.toggle(row.key)
+      }
+
+      // Left goes OUT one level: an open branch closes where it stands, and
+      // anything else -- an item, a closed folder -- goes up to its parent and
+      // closes that, which is the row it came out of.
+      case 'ArrowLeft': {
+        const row = rows[at]
+        if (!row) return
+        e.preventDefault()
+
+        if (this.isBranch(row) && this.isOpen(row.key))
+          return this.toggle(row.key)
+
+        const up = this.parentRow(at)
+        if (!up) return
+
+        this.moveCursor(up)
+        if (this.isOpen(up.key)) this.toggle(up.key)
+        return
+      }
+      }
+    },
+
+
+    // The row a row hangs off: the nearest one above it that is shallower.
+    // The tree is drawn flattened, so this is the way back up it (see rows).
+    parentRow(at) {
+      const rows = this.rows
+
+      for (let i = at - 1; 0 <= i; i--)
+        if (rows[i].depth < rows[at].depth) return rows[i]
+
+      return null
+    },
+
+
+    // Where the cursor lands.  A row that can be picked is picked as well --
+    // plain replacing the selection, Shift extending it from the anchor, as a
+    // click does (see pickList) -- and a branch takes the cursor alone, which
+    // means the selection goes with it: an item left highlighted three rows
+    // back is what the menu would then act on.  Shift is the exception, since
+    // a range it is still extending runs THROUGH the branches between its ends.
+    moveCursor(row, e = {}) {
+      this.cursorKey = row.key
+
+      if (this.canPick(row)) this.pick(row, {shiftKey: e.shiftKey})
+      else if (!e.shiftKey) this.pickOnly(null)
+
+      this.$nextTick(() => this.$refs.tree
+        ?.querySelector(`.lt-row[data-key="${CSS.escape(row.key)}"]`)
+        ?.scrollIntoView({block: 'nearest'}))
+
+      // Whatever the pick brings up in the media tab focuses ITSELF when it
+      // opens -- a wavetable gets a whole editor (see ui/editorKeys.js) -- so
+      // the keyboard is taken back once it has: the arrows belong to whoever is
+      // driving, and that is this tree.  After the frame, not the tick: the
+      // editor claims it from a `nextTick` of its own.
+      requestAnimationFrame(() => this.takeFocus())
     },
 
 
@@ -470,7 +577,10 @@ export default {
         // The row key of a media item is its uri (see mediaTree.fileRows), so
         // one just imported can be picked before its folder has been opened
         const item = this.items.find(i => i.uri == added[0])
-        if (item) this.pickOnly({key: item.uri, type: 'item', item})
+        if (item) {
+          this.pickOnly({key: item.uri, type: 'item', item})
+          this.cursorKey = item.uri
+        }
       }
     },
 
@@ -479,7 +589,8 @@ export default {
     // Right-clicking outside the selection replaces it, so what the menu offers
     // is always what is highlighted
     openMenu(e, row) {
-      this.target = row
+      this.target    = row
+      this.cursorKey = row.key
       if (this.canPick(row) && !this.isPicked(row)) this.pickOnly(row)
       if (this.menu.length) this.$refs.menu.open(e)
     },
@@ -718,8 +829,10 @@ export default {
       :class="{on: kindOnly == k.kind}", @click="toggleKind(k.kind)")
       .fa(:class="k.icon")
 
-  .lt-tree(:class="{files: overKey != null}", @dragenter="onFilesOver",
-    @dragover="onFilesOver", @dragleave="onFilesLeave", @drop="onFilesDrop")
+  .lt-tree(ref="tree", tabindex="-1", :class="{files: overKey != null}",
+    @pointerdown="takeFocus", @keydown="onKey",
+    @dragenter="onFilesOver", @dragover="onFilesOver",
+    @dragleave="onFilesLeave", @drop="onFilesDrop")
     .lt-error(v-if="error") {{error}}
     .lt-empty(v-else-if="!rows.length") Nothing here
 
@@ -730,8 +843,7 @@ export default {
       @click="onRow(row, $event)", @dblclick="onDblClick(row)",
       @contextmenu.prevent.stop="openMenu($event, row)",
       @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")
-      span.lt-arrow(v-if="row.type != 'item' && row.type != 'comp'")
-        | {{isOpen(row.key) ? '▾' : '▸'}}
+      span.lt-arrow(v-if="isBranch(row)") {{isOpen(row.key) ? '▾' : '▸'}}
       .fa.lt-icon(v-if="row.icon", :class="row.icon")
       span.lt-label {{row.label}}
       span.lt-tag(v-if="row.type == 'lib' && row.lib.builtin") built-in
@@ -821,6 +933,11 @@ export default {
     font-size 9pt
     user-select none     // else a Shift-click drags a text selection with it
 
+    // Focusable to take the arrow keys (see takeFocus); the list is not a
+    // control, so there is nothing to draw a ring around
+    &:focus, &:focus-visible
+      outline none
+
     // A file from the desktop is over the tree
     &.files
       outline 1px dashed #4a9eff
@@ -850,6 +967,11 @@ export default {
       &.selected
         background #2b4a6b
         color #fff
+
+      // Where the arrow keys are.  An outline rather than a fill: the row it is
+      // on is usually the selected one as well, and both have to show.
+      &.cursor
+        box-shadow inset 0 0 0 1px #5ccacb99
 
       .lt-arrow
         width 10px

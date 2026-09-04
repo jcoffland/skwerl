@@ -70,7 +70,37 @@ export default {
     },
 
 
+    // The components this menu acts on, where that is more than the one it was
+    // opened over: a right press selects what it landed on unless it was
+    // already picked, so a selection of several IS the menu's subject (see
+    // onContextMenu).  Null for the ordinary one-component menu.
+    multi() {
+      const sel = this.$parent.selection
+      if (!sel || sel.size < 2 || !sel.has(this.id)) return null
+
+      const comps = this.$parent.components
+      return [...sel].map(id => ({id, comp: comps[id]})).filter(e => e.comp)
+    },
+
+
+    menuLabel() {
+      return this.multi ? `${this.multi.length} components`
+        : this.comp.name ?? this.comp.type
+    },
+
+
     menu() {
+      // Many components: only what applies to all of them.  Active is checked
+      // where ANY of them is, and one click takes the whole selection to the
+      // other state -- a mixed selection reported as off, each component
+      // flipping to its own opposite, is how you end up with it still mixed.
+      if (this.multi)
+        return [
+          {name: 'active', label: 'Active', type: 'check',
+            active: this.anyActive(this.multi)},
+          {name: 'delete', label: 'Delete'},
+        ]
+
       const items = [
         {
           name:  'active',
@@ -126,6 +156,8 @@ export default {
       // set of patterns) can put it there
       if (SAVABLE[this.comp.type])
         items.push({name: 'save-media', label: 'Save to Library…'})
+
+      items.push({name: 'delete', label: 'Delete'})
 
       return items
     },
@@ -275,13 +307,28 @@ export default {
     },
 
 
+    anyActive(els) {return els.some(e => !e.comp.disabled)},
+
+
     onMenu(item) {
       switch (item.name) {
-      case 'active':
-        const start = this.comp.disabled
-        const data = {id: this.id, key: 'disabled', start, end: !start}
-        this.$parent.command('set-value', data)
+      case 'active': {
+        // One list either way, and one target state for all of it, taken from
+        // what the check was showing (see menu)
+        const els = this.multi ?? [{id: this.id, comp: this.comp}]
+        const end = this.anyActive(els)   // any active: turn them all off
+        const many = 1 < els.length
+
+        if (many) this.$parent.command('begin-block', 'set active')
+
+        for (const {id, comp} of els)
+          if (!!comp.disabled != end)
+            this.$parent.command('set-value',
+              {id, key: 'disabled', start: comp.disabled, end})
+
+        if (many) this.$parent.command('end-block')
         break
+      }
 
       case 'shared': {
         const was = !!this.comp.shared
@@ -293,6 +340,10 @@ export default {
       case 'del-strip':
         this.$emit('del-strip', {id: this.id, at: this.menuStrip})
         break
+
+      // Whatever is picked, which by here includes this component: the press
+      // put it in the selection if it was not already there (see onContextMenu)
+      case 'delete': this.$parent.deleteSelection(); break
 
       case 'ungroup':    this.$emit('ungroup',    this.id); break
       case 'save-media': this.$emit('save-media', this.id); break
@@ -317,8 +368,7 @@ export default {
 .grid-component(:style="style",
   :class="{selected: isSelected, spiking, missing: !!missing}",
   @contextmenu.prevent="noMenu || onContextMenu($event)")
-  PopupMenu(ref="menu", :label="comp.name ?? comp.type", :menu="menu",
-    @select="onMenu")
+  PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 
   //- What the component itself is, which is also the way back to it: an element
   //- of it declares its own help and this ANSWERS FOR the rest -- the header,

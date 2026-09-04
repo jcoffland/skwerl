@@ -64,6 +64,9 @@ Stops and rewinds to the start.  The graph gives up everything it was holding,
 which is also what makes this the way out of a patch that has run away with
 itself.
 
+Once stopped it is the rewind alone, live again as soon as the transport is
+scrubbed away from the top.
+
 ## part.level
 
 How much of each audio block the engine is using.  Near the top means dropouts

@@ -1,6 +1,7 @@
 import {markRaw}    from 'vue'
 import uiKinds      from '../uiKinds.js'
 import PanelStack   from '../PanelStack.vue'
+import CtrlPanel    from '../CtrlPanel.vue'
 import panel        from '../../components/panelState.js'
 import {elPort}     from '../../components/uiElement.js'
 
@@ -63,9 +64,14 @@ const panelEl = (comp, ui) =>
 //
 // All three return the same thing, so whatever draws it hands over the same
 // three props (see panelHost.js).
-export const panelFor = (comp, ui) =>
-  panels[comp?.type] ?? panels[comp?.state?.[ui?.state]?.type] ??
-    (viewFor(ui) ? PanelStack : null)
+//
+// A `kind` is a panel that is not about a component at all -- one control's
+// configuration is the only one so far.  Resolved here with the rest, because
+// this is the one place that answers the question (see PanelSlot.vue).
+export const panelFor = (comp, ui, kind) =>
+  kind == 'ctrl' ? CtrlPanel
+    : panels[comp?.type] ?? panels[comp?.state?.[ui?.state]?.type] ??
+      (viewFor(ui) ? PanelStack : null)
 
 
 // Claim the panel for it.  False where there is nothing to open, which is what

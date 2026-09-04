@@ -60,6 +60,22 @@ export default reactive({
   },
 
 
+  // One control's configuration, claimed from the control's own menu (see
+  // ui/BaseCtrl.startEdit).  Here rather than beside the other opener because a
+  // control cannot import that one: ui/panels/index.js reaches every panel
+  // there is, and several of them are built out of controls.
+  //
+  // A claim like any other -- `kind` is all that says it is not about the
+  // component, and what it comes to is resolved where it is drawn (see
+  // ui/panels/index.panelFor).  `input` is put on the element so the port is
+  // reachable from it whatever brought the control: the inspector's list makes
+  // its own elements, and one of those names no port.
+  claimCtrl({id, comp, ui, port, label}) {
+    this.claim({key: `ctrl:${id}:${port}`, kind: 'ctrl', id, comp,
+      ui: {...ui, input: port}, label, icon: 'fa-sliders'})
+  },
+
+
   // Only its own claim: a view that has already been taken over must not close
   // the one that took it
   release(key) {

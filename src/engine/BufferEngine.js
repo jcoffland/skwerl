@@ -15,6 +15,10 @@ const LIVE_RMS = 1 / 60
 // the source has none to give it.
 const portVal = cfg => cfg.value ?? cfg.default ?? 0
 
+// Nothing a curve is built from may be absent: what a missing one produces is
+// not a wrong number but a NaN, and a NaN in a port curve is a NaN in the bus.
+const finite = x => isFinite(x) ? x : 0
+
 // Does this component add what arrives at an audio input to something else?  A
 // mixer adds its inputs to each other, an Audio Out (`hold`) and a Voice Sum
 // (`collapse`) add the voices together.  That is what a mono source must not be
@@ -501,9 +505,24 @@ export default class BufferEngine {
   // found one (see AudioProcessor.onBadAudio), so walking every sample of every
   // port costs nothing that matters; the buffers still hold the block it was
   // found in.
+  //
+  // A component's INPUTS come first, because a port can be poisoned on the way
+  // in -- a transfer whose modulation has no depth to apply resolves to NaN for
+  // every sample, and the buffer the consumer then reads is the first place it
+  // is visible.  Naming the consumer's output instead sends you reading DSP
+  // that did exactly what it was told.  Anything upstream that went bad on its
+  // own is still named first: it ran first, so it is reached first.
   findBad() {
     for (const comp of this.order ?? []) {
       const voices = comp.pool?.voices ?? this.voices
+
+      // Not a disabled component's: the plan writes its outputs instead and
+      // never transfers into these, so they hold whatever they last held.
+      if (!comp.disabled)
+        for (const port in comp.inputs)
+          if (this._isBadBuffer(comp.config.inputs[port], comp.inputs[port],
+              voices, _BLOCK_))
+            return {id: comp.id, port, input: true, buf: comp.inputs[port]}
 
       for (const [port, cfg] of Object.entries(comp.config.outputs))
         if (this._isBadBuffer(cfg, comp.outputs[port], voices, _BLOCK_))
@@ -834,11 +853,18 @@ export default class BufferEngine {
   // so a value outside its range can still be modulated back into it.
   _span(cfg) {
     const c     = curve(cfg)
-    const pos   = posOf(c, cfg.value)
+    const pos   = posOf(c, portVal(cfg))
     const scale = modeOf(cfg) == 'scale'
     const base  = scale ? posOf(c, rest(cfg)) : pos
+    const depth = scale ? pos - base : cfg.mod || 0
 
-    return {c, base, depth: scale ? pos - base : cfg.mod}
+    // Neither may be anything but a number: they multiply every sample of the
+    // block, so one NaN here is a NaN in the bus and every accumulator past it
+    // (see test/nan.js).  A port in `offset` with no depth set is the one that
+    // reaches this -- and it is not a mystery to guess at, it is a port the
+    // signal does not move, which is exactly what the control already draws
+    // for it (see ui/BaseCtrl.modDepth).
+    return {c, base: finite(base), depth: finite(depth)}
   }
 
 

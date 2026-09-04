@@ -1,6 +1,7 @@
 <script>
 import panelHost   from './panelHost.js'
 import {panelFor}  from './panels/index.js'
+import {elPort}    from '../components/uiElement.js'
 
 
 // What the bottom panel draws for whatever claimed it.
@@ -16,8 +17,21 @@ export default {
   name:   'PanelSlot',
   mixins: [panelHost],
 
+  // A panel that is not about the component itself says which it is: a
+  // control's configuration is one (see panels/index.panelFor).
+  props: {kind: {type: String, default: ''}},
 
-  computed: {view() {return panelFor(this.comp, this.ui)}},
+
+  computed: {
+    view() {return panelFor(this.comp, this.ui, this.kind)},
+
+    // What the panel is OF, by the same rule the claim is keyed on: the port
+    // where the element names one, and the kind of view otherwise.  Two knobs
+    // on one component are both `knob`, so without the port a config panel
+    // opened over another was the same instance holding the first port's
+    // mirrors (see panels/index.openPanel).
+    subject() {return (this.ui && elPort(this.ui)) ?? this.ui?.ui},
+  },
 }
 </script>
 
@@ -31,7 +45,7 @@ export default {
 //- shapes, which are what leaving it commits an inverse from (see
 //- ui/FrameEditor.beforeUnmount).
 .panel-slot
-  component(v-if="view", :is="view", :key="id + ':' + (ui && ui.ui)",
+  component(v-if="view", :is="view", :key="id + ':' + subject",
     :id="id", :comp="comp", :ui="ui")
 </template>
 

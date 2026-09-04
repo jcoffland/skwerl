@@ -3,10 +3,10 @@ A note on the patch: Markdown text, rendered on the face.
 It has no ports, never runs and costs the engine nothing.  It is
 for saying, on the patch, what a corner of it is doing.
 
-Double-click opens the source in a dialog: Ctrl-Enter or OK
-accepts, Escape discards, and the change is one undo step.  The box
-drags and resizes like any other component, **1x1** to **32x32**
-cells.
+Click it to open it in the panel below, where the pencil in the
+corner swaps the note for its source.  What you type lands when you
+leave the field, as one undo step.  The box drags and resizes like
+any other component, **1x1** to **32x32** cells.
 
 ## state.note
 

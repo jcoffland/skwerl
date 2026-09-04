@@ -8,7 +8,7 @@ import Select       from '../../components/Select.vue'
 import MediaGallery from '../../components/MediaGallery.vue'
 import eqApply      from '../eqApply.js'
 import PRESETS, {FLAT} from '../../engine/eqPresets.js'
-import {BANDS}      from '../../algo/eqBands.js'
+import {bandCount}  from '../../algo/eqBands.js'
 import {saveMedia}  from '../../engine/mediaSave.js'
 import {parse, baseName} from '../../engine/MediaRegistry.js'
 
@@ -24,14 +24,17 @@ const PICK = '—'          // the dropdown's resting label: nothing picked
 const ROW_H = {type: 22, dom: 22, freq: 12, res: 12, gain: 12}
 
 
-// An EQ at panel size: a toolbar, the curve across the whole panel, the eight
-// columns under it, and the globals off to the side of them.
+// An EQ at panel size: a toolbar, the curve across the whole panel, a column
+// per band under it, and the globals off to the side of them.
 //
 // This file exists for the columns.  The generic panel is the clicked view over
-// a bar of every control (see PanelStack), and every control here is 40 of them
-// -- which wraps into rows of numbers with nothing to say which band any of
+// a bar of every control (see PanelStack), and every control here is five per
+// band -- which wraps into rows of numbers with nothing to say which band any of
 // them belongs to.  A column per band is the arrangement the component's face
 // already has, and at panel size there is room to label the rows as well.
+//
+// As many columns as the component HAS, so this is the four-band EQ's panel as
+// well as the eight's (see panels/EQ4.vue, algo/eqBands.js).
 //
 // Five rows, not four: `dom` is per band, so it belongs in the band's own
 // column beside its type.  `basis` is the whole EQ's and sits with the other
@@ -56,7 +59,7 @@ export default {
 
 
   computed: {
-    bands()   {return [...Array(BANDS).keys()]},
+    bands()   {return [...Array(bandCount(this.comp?.inputs)).keys()]},
     rows()    {return ['type', 'dom', 'freq', 'res', 'gain']},
     presets() {return [PICK, ...Object.keys(PRESETS)]},
   },
@@ -91,7 +94,7 @@ export default {
 
       try {
         const uri = await saveMedia(
-          {type: 'EQ', inputs: this.comp.inputs}, name)
+          {type: this.comp.type, inputs: this.comp.inputs}, name)
         if (uri) this.$root.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
@@ -133,7 +136,7 @@ export default {
     .eq-bands
       .eq-band(v-for="i of bands")
         PanelCtrl.eq-cell(v-for="row of rows", :key="row",
-          :port="`${row}${i}`", :style="rowStyle(row)")
+          :class="`eq-${row}`", :port="`${row}${i}`", :style="rowStyle(row)")
 
     //- Two groups, not one row of four: `basis` sits UNDER the knobs, as it
     //- does on the face
@@ -219,6 +222,16 @@ export default {
   // cell and its label alike (see rowStyle)
   .eq-cell
     flex none
+
+  // The columns share the width out between them, so a four-band EQ gives each
+  // one twice what an eight-band EQ does -- and a filter type is two words
+  // however much room it is handed.  Capped at what a control bar gives one
+  // (see PanelCtrls) and centred over its column; the numbers keep the full
+  // width, which is the row that can actually use it.
+  .eq-type, .eq-dom
+    width 100%
+    max-width 120px
+    margin 0 auto
 
   // Off to the side of the bands, not under them: they belong to the whole EQ
   .eq-globals

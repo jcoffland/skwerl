@@ -240,10 +240,13 @@ export default {
   .in-face(v-if="one")
     CompFace(:key="one.id", :id="one.id", :comp="one.comp", :wired="wired")
     //- This face IS what the editor lays out, so laying it out is reached from
-    //- the corner of it rather than from the panel's (see App.editClassFace)
-    .in-edit-face(v-if="canEditFace", v-help="'tool.edit-face'",
+    //- the corner of it rather than from the panel's (see App.editClassFace).
+    //- The pencil, and the button, a Comment's editor carries: both open what
+    //- is under them for editing (see src/base.styl)
+    .corner-btn(v-if="canEditFace", v-help="'tool.edit-face'",
       title="Lay out this component`s face",
-      @click="$emit('edit-face', {id: one.id, comp: one.comp})") Edit
+      @click="$emit('edit-face', {id: one.id, comp: one.comp})")
+      .fa.fa-pencil
 </template>
 
 
@@ -262,24 +265,6 @@ export default {
     min-width 0
     min-height 0
     position relative
-
-    .in-edit-face
-      position absolute
-      top 4px
-      right 6px
-      z-index 2
-      padding 1px 8px
-      font-size 8pt
-      color #aaa
-      border 1px solid #3a3a3a
-      border-radius 3px
-      background #1a1a1a
-      cursor pointer
-      user-select none
-
-      &:hover
-        color #fff
-        border-color #4a9eff
 
   .in-data
     width 260px

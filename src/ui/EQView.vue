@@ -1,6 +1,6 @@
 <script>
 import {bandParams, bandDb} from '../algo/svfMag.js'
-import {BANDS, bandColor}   from '../algo/eqBands.js'
+import {bandColor, bandCount} from '../algo/eqBands.js'
 import freqAxes    from './freqAxes.js'
 import portGesture from './portGesture.js'
 import eqApply     from './eqApply.js'
@@ -36,8 +36,9 @@ const GRAB  = 11          // ...and the radius that takes a press
 const VOICE_SRC = 'freq0'
 
 
-// The EQ's curve: the spectra going in and coming out, the eight bands over
-// them, and a dot per band to drag them by.
+// The EQ's curve: the spectra going in and coming out, the component's bands
+// over them, and a dot per band to drag them by.  However many bands that is --
+// the same view draws a four-band EQ (see algo/eqBands.js, bandCount).
 //
 // Drag a dot sideways for its frequency and up for its gain; the wheel over one
 // is its resonance.  A band with no gain of its own -- a pass filter, a notch --
@@ -67,16 +68,21 @@ export default {
 
 
   computed: {
+    // However many the component in hand has: this same view draws a four-band
+    // EQ, and the count is its ports and not a constant (see algo/eqBands.js)
+    bands() {return bandCount(this.leaf.inputs)},
+
+
     // Only the bands something is actually driving are worth a live
     // subscription: an EQ nobody is modulating is one curve off the knobs, and
-    // 24 per-voice publishes at 30Hz to say so.
+    // three publishes a band per voice at 30Hz to say so.
     //
     // VOICE_SRC is the exception, and is subscribed whatever is driving it,
     // because it is the port `curves` asks which voices are sounding.  An
     // unsubscribed port publishes nothing, and nothing reads as NO voices --
     // which drew a single curve off the knobs however many notes were playing,
     // and left every one of them out whenever the thing varying per voice was
-    // `shift` rather than this band.  One subscription against the 24 saved.
+    // `shift` rather than this band.  One subscription against all of them.
     livePorts() {
       const on  = this.wired
       const out = [VOICE_SRC]
@@ -93,7 +99,7 @@ export default {
     ports() {
       const out = ['shift']
 
-      for (let i = 0; i < BANDS; i++)
+      for (let i = 0; i < this.bands; i++)
         out.push(`freq${i}`, `res${i}`, `gain${i}`)
 
       return out
@@ -101,7 +107,7 @@ export default {
 
 
     types() {
-      return Array.from({length: BANDS},
+      return Array.from({length: this.bands},
         (_, i) => this.leaf.inputs?.[`type${i}`]?.value ?? 'off')
     },
 
@@ -110,7 +116,7 @@ export default {
     // on one at all.  Both are the component's own rather than a voice's: a
     // domain is an enum, and an enum belongs to the component.
     doms() {
-      return Array.from({length: BANDS},
+      return Array.from({length: this.bands},
         (_, i) => this.leaf.inputs?.[`dom${i}`]?.value ?? 'both')
     },
 
@@ -180,13 +186,13 @@ export default {
     // actually is.
     //
     // Flat numbers rather than resolved coefficients because voiceDraws dedups
-    // on what this returns, and stringifying eight coefficient sets per voice
-    // per frame is not what that is for.
+    // on what this returns, and stringifying a coefficient set per band per
+    // voice per frame is not what that is for.
     params(vo) {
       const shift = Math.pow(2, this.liveAt('shift', vo, 0) / 12)
       const v     = []
 
-      for (let i = 0; i < BANDS; i++)
+      for (let i = 0; i < this.bands; i++)
         v.push(this.liveAt(`freq${i}`, vo, 1000) * shift,
           Math.max(0.05, this.liveAt(`res${i}`, vo, 1)),
           this.liveAt(`gain${i}`, vo, 0))
@@ -201,7 +207,7 @@ export default {
     bandsOf(p) {
       const out = []
 
-      for (let i = 0; i < BANDS; i++)
+      for (let i = 0; i < this.bands; i++)
         out.push(this.types[i] == 'off' ? null
           : bandParams(this.types[i], p.v[i * 3], p.v[i * 3 + 1],
             p.v[i * 3 + 2]))
@@ -217,7 +223,7 @@ export default {
     // is one switch rather than per band.  A band on the pair affects both
     // components equally, so with every band diagonal in one basis the
     // response of the pair is exactly two curves -- what A gets and what B
-    // gets.  Summing all eight into one curve instead would state a response
+    // gets.  Summing them all into one curve instead would state a response
     // that neither component has.
     sumDb(bands, f, comp = 'a') {
       let db = 0
@@ -256,7 +262,7 @@ export default {
 
     // Which band's dot is under the pointer, or -1.  Against where they were
     // last DRAWN rather than against a fresh set: this runs on every pointer
-    // move, and eight coefficient sets per move to answer it is eight too many.
+    // move, and a coefficient set per band per move to answer it is too many.
     hit(e) {
       if (!this.$refs.canvas || !this.dotPos.length) return -1
 
@@ -436,11 +442,12 @@ export default {
 
       if (live) {
         // A band each, in its own color, so an overlap can be read apart
-        for (let i = 0; i < BANDS; i++) {
+        for (let i = 0; i < bands.length; i++) {
           const b = bands[i]
           if (!b) continue
 
-          ctx.strokeStyle = bandColor(i, this.hover == i ? 0.9 : 0.45)
+          ctx.strokeStyle = bandColor(i, bands.length,
+            this.hover == i ? 0.9 : 0.45)
           ctx.lineWidth   = 1
           ctx.beginPath()
 
@@ -486,7 +493,7 @@ export default {
       const bands = this.bandsOf(p)
       const pos   = []
 
-      for (let i = 0; i < BANDS; i++) {
+      for (let i = 0; i < bands.length; i++) {
         const d = this.dotAt(bands, i, w, h)
         if (!d) continue
 
@@ -499,7 +506,7 @@ export default {
 
         ctx.beginPath()
         ctx.arc(d.x, d.y, r, 0, 2 * Math.PI)
-        ctx.fillStyle = bandColor(i, d.gain ? 0.95 : 0.35)
+        ctx.fillStyle = bandColor(i, bands.length, d.gain ? 0.95 : 0.35)
         ctx.fill()
         ctx.strokeStyle = '#0008'
         ctx.lineWidth   = 1

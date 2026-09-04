@@ -1,19 +1,27 @@
 <script>
-import Dialog   from '../components/Dialog.vue'
 import Markdown from './Markdown.vue'
 import editHost from './editHost.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
-import {isPrimary, ctrlKey} from './pointer.js'
 
 
 // Front panel of the Comment component: renders config.data.text as Markdown.
-// Double-click opens the source in a dialog; a plain press falls through to the
-// grid, so the box still drags and selects like any other component.  Ctrl
-// belongs to the grid's copy drag and is never ours.
+// A plain press falls through to the grid, so the box still drags and selects
+// like any other component.  Ctrl belongs to the grid's copy drag and is never
+// ours.
+//
+// The SOURCE is edited in the panel and nowhere else (Joseph, 2026-09-04): the
+// pencil in its corner swaps the render for a text area.  It was a dialog
+// opened by a double-click, and once a click opened the panel that was a second
+// editor for the same text -- and the one with less room to show it.  So the
+// mode is the CONTEXT this is drawn in, as every other view decides it (see
+// ui/elBox.js), and the dialog is gone.
 export default {
   name:       'Comment',
   mixins:     [editHost],
-  components: {Dialog, Markdown},
+  components: {Markdown},
+  panel:      true,
+  panelIcon:  'fa-comment-o',
+  inject:     {panelHost: {default: null}},
 
   props: {
     compID: {type: String},
@@ -23,88 +31,80 @@ export default {
   },
 
 
-  data() {return {editing: false, draft: '', accepted: false}},
+  data() {return {editing: false}},
 
 
   computed: {
-    name() {return this.comp.name || 'Comment'},
-    text() {return elValue(this.comp, this.ui)?.text ?? ''},
+    inPanel() {return !!this.panelHost},
+    text()    {return elValue(this.comp, this.ui)?.text ?? ''},
   },
 
 
   methods: {
-    // Double-click opens the editor.  The grid captures the pointer, which
-    // swallows the DOM dblclick, so it is detected by timing here -- as the
-    // grid itself does for opening a compound.
+    // A link keeps the press, so it stays clickable: the grid's pointer capture
+    // would otherwise swallow the click
     onPointerDown(e) {
-      // A link keeps the press, so it stays clickable: the grid's pointer
-      // capture would otherwise swallow the click
-      if (e.target.closest('a[href]')) return e.stopPropagation()
-
-      const now = Date.now()
-      const dbl = now - (this.lastDown || 0) < 400
-      this.lastDown = now
-      if (!dbl || !isPrimary(e) || ctrlKey(e)) return
-
-      e.preventDefault()
-      e.stopPropagation()
-      this.open()
+      if (e.target.closest('a[href]')) e.stopPropagation()
     },
 
 
-    // The dialog owns Escape and the backdrop; it only has to exist first
-    async open() {
-      if (this.editing) return
-      this.draft    = this.text
-      this.accepted = false
-      this.editing  = true
-
-      await this.$nextTick()
-      this.$refs.edit.focus()
-      await this.$refs.dialog.open()
-
-      this.editing = false
-      if (this.accepted) this.commit()
+    // The wheel is the GRID's -- it zooms with it -- and it stays the grid's
+    // unless the note has somewhere to scroll, which a note too long for its
+    // box has.  Stopping it here is also what SCROLLS it: the grid's handler is
+    // what calls preventDefault, so an event that never reaches it is left to
+    // the browser (see Grid.vue's `.grid-container`).
+    onWheel(e) {
+      const el = this.$refs.edit ?? this.$refs.note?.$el
+      if (el && el.clientHeight < el.scrollHeight) e.stopPropagation()
     },
 
 
-    close(accept = false) {
-      this.accepted = accept
-      this.$refs.dialog.close()
+    // The pencil.  Leaving the editor commits through the field's own blur
+    // rather than a second path to the same edit -- the pencil is a `div` and
+    // takes no focus, so nothing else would take it away.
+    toggle() {
+      if (this.editing) this.$refs.edit?.blur()
+      this.editing = !this.editing
+      if (this.editing) this.$nextTick(() => this.$refs.edit?.focus())
     },
 
 
-    // Undoable, and persisted with the project (see the `edit` command)
+    // Undoable, and persisted with the project (see the `edit` command).  Read
+    // off the field rather than a draft copy, as a name is (see TextCtrl): the
+    // source shown IS `text`, so an undo while editing lands in it.
     commit() {
-      const prev = this.text
-      const text = this.draft
-      if (prev === text) return
+      const text = this.$refs.edit?.value
+      if (text == null) return
 
-      this.hostEditAt([...elDataPath(this.comp, this.ui), 'text'], text, prev,
-        'edit comment')
+      this.hostEditAt([...elDataPath(this.comp, this.ui), 'text'], text,
+        this.text, 'edit comment')
     },
   },
+
+
+  // Nothing else is going to ask for it: the panel's tab was switched away, and
+  // removing a focused field fires no blur
+  beforeUnmount() {if (this.editing) this.commit()},
 }
 </script>
 
 
 <template lang="pug">
-.comment(@pointerdown="onPointerDown")
-  Markdown(:text="text", title="Double-click to edit")
+//- `el-stack` because the note lays itself out: the shared box centres its
+//- child, which a knob wants and a page of text does not -- it read as
+//- vertically centred, and the text area it swaps to was only as tall as what
+//- had been typed into it (see src/base.styl)
+.comment.el-stack(:class="{roomy: inPanel}", @pointerdown="onPointerDown",
+  @wheel="onWheel")
+  textarea.comment-src(v-if="editing", ref="edit", :value="text",
+    spellcheck="false", placeholder="Markdown…", @change="commit",
+    @blur="commit")
+  Markdown(v-else, ref="note", :text="text")
 
-  Dialog.comment-dialog(v-if="editing", ref="dialog", icon="comment-o",
-    :title="name")
-    textarea.comment-src(ref="edit", v-model="draft", spellcheck="false",
-      placeholder="Markdown…", @keydown.enter.ctrl.prevent="close(true)")
-
-    template(#footer)
-      button.cancel-button(@click="close(false)")
-        .fa.fa-times
-        label Cancel
-
-      button.accept-button(@click="close(true)")
-        .fa.fa-check
-        label OK
+  //- One look for every corner button in the app (see src/base.styl)
+  .corner-btn(v-if="inPanel", :class="{on: editing}", @click="toggle",
+    :title="editing ? 'Done editing' : 'Edit the note'")
+    .fa.fa-pencil
 </template>
 
 
@@ -116,17 +116,14 @@ export default {
   min-width 0
   overflow hidden
 
-// The shared frame (see Dialog.vue), sized for an editor
-.comment-dialog
-  width 60vw
-  max-width none
-  height 60vh
-  max-height none
+  // Room to read it in, which is what the panel is for
+  &.roomy
+    position relative
 
-  .dialog-content
-    display flex
-    padding 0
-    overflow hidden
+    .markdown
+      padding 4px 8px
+      font-size 10pt
+      user-select text
 
   .comment-src
     flex 1

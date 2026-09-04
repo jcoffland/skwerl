@@ -40,7 +40,10 @@ export default {
   padding 2px 4px
   overflow auto
   font-size 9pt
-  line-height 1.35
+  // More leading than print's 1.35, because this is light text on a dark
+  // ground: the glyphs bloom into the line under them, and the lines run
+  // together at a spacing that reads fine on paper.
+  line-height 1.5
   color #ccc
   text-align left
   cursor default
@@ -53,9 +56,13 @@ export default {
   > *:last-child
     margin-bottom 0
 
+  // The loop region's amber (see components/TimeRuler.vue).  A heading is what
+  // a page is SCANNED by, and at #eee it differed from the text by weight alone
+  // -- which is the one signal a bold run in the text uses too.  Not the
+  // electric blue: that is a LINK here, and two roles in one colour is neither.
   h1, h2, h3, h4, h5, h6
     margin 0.4em 0 0.25em
-    color #eee
+    color #dec861
     line-height 1.2
 
   h1
@@ -67,15 +74,35 @@ export default {
   h4, h5, h6
     font-size 1em
 
+  // A paragraph break is the only thing separating two, so it has to read as
+  // one -- at 0.35em a help text and a note were both a wall (Joseph,
+  // 2026-09-04)
   p
-    margin 0.35em 0
+    margin 0.85em 0
 
+  // The paragraphs' own spacing, since a list is one: an intro paragraph and
+  // the list under it collapse to a single break either way
   ul, ol
-    margin 0.25em 0
+    margin 0.85em 0
     padding-left 1.4em
 
+    // Separate points, and without this they read as one block.  Less than the
+    // space around the list, so the list still holds together as one thing.
+    li + li
+      margin-top 0.3em
+
+    // A list INSIDE one is part of its item, so it keeps the tight spacing
+    ul, ol
+      margin 0.2em 0
+
+  // Underlined, not blue alone: a colour is the one thing a reader may not be
+  // able to see, and it is now also what a heading is.  Faint, and set off the
+  // baseline, so a page of prose with links in it is still a page of prose.
   a
     color #4a9eff
+    text-decoration underline
+    text-decoration-color rgba(74, 158, 255, 0.4)
+    text-underline-offset 2px
 
   code
     padding 0 2px

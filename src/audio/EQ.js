@@ -1,7 +1,7 @@
 import SVF, {SMOOTH, svfType, isEQType} from '../algo/SVF.js'
 import {ramp, trim} from '../algo/gainStage.js'
 import FFT      from '../algo/FFT.js'
-import {BANDS, bandColor} from '../algo/eqBands.js'
+import {BANDS, bandColor, spread} from '../algo/eqBands.js'
 
 const FSIZE = 4096            // analysis window
 const BINS  = FSIZE / 2       // ...and what one spectrum of it is
@@ -18,17 +18,26 @@ const GRAPH  = 3.15
 const GUTTER = 1.1
 // Five rows now rather than four, so each is a little shorter than it was:
 // `dom` is a per-band control and belongs in the band's own column, not in a
-// gutter that would only be able to say one thing for all eight
+// gutter that would only be able to say one thing for every band
 const ROWS   = {type: [3.19, 0.30], dom: [3.52, 0.28], freq: [3.83, 0.36],
   res: [4.22, 0.36], gain: [4.61, 0.36]}
 
 // A console EQ's layout, and transparent as it stands: shelves at the ends,
 // bells between them, every gain at 0dB.  The frequencies have to differ or the
-// eight dots land on top of each other.
+// dots land on top of each other.
+//
+// Written for BANDS of them and sampled for however many the class has, the way
+// the colors are (see eqBands.spread): a band's frequency is a place in the
+// audible range, so fewer bands means a wider stride and not a lower top end.
 const DEF_FREQ = [60, 150, 350, 800, 1600, 3200, 6400, 12000]
 const DEF_TYPE = ['ls', 'bell', 'bell', 'bell', 'bell', 'bell', 'bell', 'hs']
 
-// Short enough for a column an eighth of the component wide
+const defFreq = (i, n) => Math.round(
+  spread(DEF_FREQ, i, n, (a, b, f) => a * Math.pow(b / a, f)))
+
+const defType = (i, n) => spread(DEF_TYPE, i, n, (a, b, f) => f < 0.5 ? a : b)
+
+// Short enough for a column one grid cell wide, which is what a band gets
 const LABELS = {
   off: 'Off', lp6: 'LP 6', lp12: 'LP 12', lp18: 'LP 18', lp24: 'LP 24',
   hp6: 'HP 6', hp12: 'HP 12', hp18: 'HP 18', hp24: 'HP 24', bp: 'Band',
@@ -76,12 +85,22 @@ function keep(tail, at, buf) {
 //
 // Idle bands cost nothing.  A band set to `off`, or a gain mode sitting at
 // exactly 0dB, is skipped outright -- so the component as it arrives on the grid
-// is eight bands of nothing and does no work at all.  The bands that do run are
-// chained in place on the output, which every SVF pass supports: each reads and
-// writes one sample at the same index.
+// is a row of bands doing nothing at all.  The bands that do run are chained in
+// place on the output, which every SVF pass supports: each reads and writes one
+// sample at the same index.
+//
+// How many bands is the CLASS's, not this file's: the config below and the DSP
+// alike read it off `this`, so a variant is this code with a different number of
+// them and nothing else (see EQ4.js).  Nothing outside the class may assume the
+// number -- what a component has is counted off its ports (see
+// eqBands.bandCount).
 export default class EQ {
+  static BANDS = BANDS
+
+
   constructor(ctx) {
     const n = ctx.voices.length
+    const BANDS = this.bands = this.constructor.BANDS
 
     this.svf = Array.from({length: n},
       () => Array.from({length: BANDS}, () => new SVF))
@@ -116,6 +135,7 @@ export default class EQ {
 
 
   static get config() {
+    const BANDS  = this.BANDS
     const inputs = {
       audio: {type: 'audio', bypass: 'audio'},
       trim:  {type: 'signal', min: -24, max: 34, default: 0, format: 'db'},
@@ -147,15 +167,15 @@ export default class EQ {
     // wire endpoint as it stands -- anything bound to an input is (see
     // UIView.isIn) -- so 32 wireable band parameters add no ports to the edge.
     for (let i = 0; i < BANDS; i++) {
-      const color = bandColor(i)
+      const color = bandColor(i, BANDS)
       const col   = {l: i + 0.03, w: 0.94, color}
       const num   = {ui: 'number', align: 'center', fontSize: '10pt'}
 
       // `base` is what the family is called, so one section of the help
-      // documents all eight bands rather than the same paragraph eight times
+      // documents every band rather than one paragraph per band
       // (see engine/helpRef.js)
       inputs[`type${i}`] = {
-        type: 'enum', base: 'type', default: DEF_TYPE[i],
+        type: 'enum', base: 'type', default: defType(i, BANDS),
         choices: ['off', '<svf>'],
       }
       // Which component of the pair this band works on.  `labelsBy` names the
@@ -168,7 +188,7 @@ export default class EQ {
       }
       inputs[`freq${i}`] = {
         type: 'signal', base: 'freq', min: 20, max: 20000, scale: 'log',
-        format: 'freq', default: DEF_FREQ[i],
+        format: 'freq', default: defFreq(i, BANDS),
       }
       inputs[`res${i}`] = {
         type: 'signal', base: 'res', min: 0.1, max: 10, scale: 'log',
@@ -195,7 +215,7 @@ export default class EQ {
     return {
       name:   'EQ',
       cat:    'fx',
-      width:  8,
+      width:  BANDS,      // a band is a column a cell wide
       height: 5,
 
       inputs,
@@ -310,6 +330,7 @@ export default class EQ {
 
 
   process(inputs, outputs, ctx) {
+    const BANDS = this.bands
     const rate  = ctx.rate
     const sm    = 1 - Math.exp(-1 / (rate * SMOOTH))
     const tCfg  = inputs.trim
@@ -374,7 +395,7 @@ export default class EQ {
         src = out
       }
 
-      // The shift ratio once for the voice, since all eight bands share it
+      // The shift ratio once for the voice, since every band shares it
       const sh    = sCfg[vo]
       const ratio = shConst ? Math.pow(2, sh[0] / 12) : 1
       if (!shConst)
@@ -397,8 +418,8 @@ export default class EQ {
         // The tail is kept only while the band is IDLE, which is the only state
         // it can be resumed from: `idle[i]` is set here and nowhere else, so a
         // resume always follows a block that came through here and the tail is
-        // always the one before it.  Keeping it on the active path too was eight
-        // bands' worth of stores a block that nothing ever read.
+        // always the one before it.  Keeping it on the active path too was a
+        // band's worth of stores a block that nothing ever read.
         if (!sp || (isEQType(sp[0]) && gCfg.constant && !gv[0])) {
           idle[i] = 1
           keep(tail, at, bin)

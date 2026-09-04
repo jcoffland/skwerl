@@ -2958,6 +2958,1983 @@
       "state": {
         "wave": {}
       }
+    },
+    "EQ4": {
+      "type": "compound",
+      "name": "EQ4",
+      "cat": "fx",
+      "width": 4,
+      "height": 4,
+      "inputs": {
+        "trim": {
+          "type": "signal"
+        },
+        "mix": {
+          "type": "signal"
+        },
+        "shift": {
+          "type": "signal"
+        },
+        "basis": {
+          "type": "enum"
+        },
+        "type0": {
+          "type": "enum"
+        },
+        "freq0": {
+          "type": "signal"
+        },
+        "res0": {
+          "type": "signal"
+        },
+        "gain0": {
+          "type": "signal"
+        },
+        "type1": {
+          "type": "enum"
+        },
+        "freq1": {
+          "type": "signal"
+        },
+        "res1": {
+          "type": "signal"
+        },
+        "gain1": {
+          "type": "signal"
+        },
+        "type2": {
+          "type": "enum"
+        },
+        "freq2": {
+          "type": "signal"
+        },
+        "res2": {
+          "type": "signal"
+        },
+        "gain2": {
+          "type": "signal"
+        },
+        "type3": {
+          "type": "enum"
+        },
+        "freq3": {
+          "type": "signal"
+        },
+        "res3": {
+          "type": "signal"
+        },
+        "gain3": {
+          "type": "signal"
+        },
+        "audio": {
+          "type": "audio"
+        },
+        "dom0": {
+          "type": "enum"
+        },
+        "dom1": {
+          "type": "enum"
+        },
+        "dom2": {
+          "type": "enum"
+        },
+        "dom3": {
+          "type": "enum"
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": "audio"
+        }
+      },
+      "ui": [
+        {
+          "ui": "eq",
+          "media": [
+            "eq"
+          ],
+          "ref": {
+            "id": "EQ-1",
+            "port": "curve"
+          },
+          "units": "px",
+          "l": 4,
+          "t": 0,
+          "w": 248,
+          "h": 212,
+          "state": "curve",
+          "r": 62,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "ref": {
+            "id": "EQ-1",
+            "port": "trim"
+          },
+          "units": "px",
+          "l": null,
+          "t": 0,
+          "w": 50,
+          "h": 60,
+          "input": "trim",
+          "r": 6,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "ref": {
+            "id": "EQ-1",
+            "port": "mix"
+          },
+          "units": "px",
+          "l": null,
+          "t": 60,
+          "w": 50,
+          "h": 60,
+          "input": "mix",
+          "r": 6,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "ref": {
+            "id": "EQ-1",
+            "port": "shift"
+          },
+          "units": "px",
+          "l": null,
+          "t": 120,
+          "w": 50,
+          "h": 60,
+          "input": "shift",
+          "r": 6,
+          "b": null
+        },
+        {
+          "ui": "select",
+          "labels": {
+            "lr": "L/R",
+            "ms": "M/S"
+          },
+          "ref": {
+            "id": "EQ-1",
+            "port": "basis"
+          },
+          "units": "px",
+          "l": null,
+          "t": 188,
+          "w": 60,
+          "h": 20,
+          "input": "basis",
+          "r": -1,
+          "b": null
+        },
+        {
+          "color": "hsla(15, 80%, 62%, 1)",
+          "ui": "select",
+          "labels": {
+            "off": "Off",
+            "lp6": "LP 6",
+            "lp12": "LP 12",
+            "lp18": "LP 18",
+            "lp24": "LP 24",
+            "hp6": "HP 6",
+            "hp12": "HP 12",
+            "hp18": "HP 18",
+            "hp24": "HP 24",
+            "bp": "Band",
+            "notch": "Notch",
+            "ls": "Lo Shf",
+            "hs": "Hi Shf",
+            "bell": "Bell"
+          },
+          "ref": {
+            "id": "EQ-1",
+            "port": "type0"
+          },
+          "units": "px",
+          "l": -5,
+          "t": 219,
+          "w": 77,
+          "h": 22,
+          "input": "type0",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(15, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "freq0"
+          },
+          "units": "px",
+          "l": -5,
+          "t": 263,
+          "w": 77,
+          "h": 18,
+          "input": "freq0",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(15, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "res0"
+          },
+          "units": "px",
+          "l": -5,
+          "t": 281,
+          "w": 77,
+          "h": 18,
+          "input": "res0",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(15, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "gain0"
+          },
+          "units": "px",
+          "l": -5,
+          "t": 299,
+          "w": 77,
+          "h": 18,
+          "input": "gain0",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(42, 80%, 62%, 1)",
+          "ui": "select",
+          "labels": {
+            "off": "Off",
+            "lp6": "LP 6",
+            "lp12": "LP 12",
+            "lp18": "LP 18",
+            "lp24": "LP 24",
+            "hp6": "HP 6",
+            "hp12": "HP 12",
+            "hp18": "HP 18",
+            "hp24": "HP 24",
+            "bp": "Band",
+            "notch": "Notch",
+            "ls": "Lo Shf",
+            "hs": "Hi Shf",
+            "bell": "Bell"
+          },
+          "ref": {
+            "id": "EQ-1",
+            "port": "type1"
+          },
+          "units": "px",
+          "l": 77,
+          "t": 219,
+          "w": 77,
+          "h": 22,
+          "input": "type1",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(42, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "freq1"
+          },
+          "units": "px",
+          "l": 77,
+          "t": 263,
+          "w": 77,
+          "h": 18,
+          "input": "freq1",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(42, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "res1"
+          },
+          "units": "px",
+          "l": 77,
+          "t": 281,
+          "w": 77,
+          "h": 18,
+          "input": "res1",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(42, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "gain1"
+          },
+          "units": "px",
+          "l": 77,
+          "t": 299,
+          "w": 77,
+          "h": 18,
+          "input": "gain1",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(70, 80%, 62%, 1)",
+          "ui": "select",
+          "labels": {
+            "off": "Off",
+            "lp6": "LP 6",
+            "lp12": "LP 12",
+            "lp18": "LP 18",
+            "lp24": "LP 24",
+            "hp6": "HP 6",
+            "hp12": "HP 12",
+            "hp18": "HP 18",
+            "hp24": "HP 24",
+            "bp": "Band",
+            "notch": "Notch",
+            "ls": "Lo Shf",
+            "hs": "Hi Shf",
+            "bell": "Bell"
+          },
+          "ref": {
+            "id": "EQ-1",
+            "port": "type2"
+          },
+          "units": "px",
+          "l": 158,
+          "t": 219,
+          "w": 77,
+          "h": 22,
+          "input": "type2",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(70, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "freq2"
+          },
+          "units": "px",
+          "l": 158,
+          "t": 263,
+          "w": 77,
+          "h": 18,
+          "input": "freq2",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(70, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "res2"
+          },
+          "units": "px",
+          "l": 158,
+          "t": 281,
+          "w": 77,
+          "h": 18,
+          "input": "res2",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(70, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "gain2"
+          },
+          "units": "px",
+          "l": 158,
+          "t": 299,
+          "w": 77,
+          "h": 18,
+          "input": "gain2",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(150, 80%, 62%, 1)",
+          "ui": "select",
+          "labels": {
+            "off": "Off",
+            "lp6": "LP 6",
+            "lp12": "LP 12",
+            "lp18": "LP 18",
+            "lp24": "LP 24",
+            "hp6": "HP 6",
+            "hp12": "HP 12",
+            "hp18": "HP 18",
+            "hp24": "HP 24",
+            "bp": "Band",
+            "notch": "Notch",
+            "ls": "Lo Shf",
+            "hs": "Hi Shf",
+            "bell": "Bell"
+          },
+          "ref": {
+            "id": "EQ-1",
+            "port": "type3"
+          },
+          "units": "px",
+          "l": 240,
+          "t": 219,
+          "w": 77,
+          "h": 22,
+          "input": "type3",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(150, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "freq3"
+          },
+          "units": "px",
+          "l": 240,
+          "t": 263,
+          "w": 77,
+          "h": 18,
+          "input": "freq3",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(150, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "res3"
+          },
+          "units": "px",
+          "l": 240,
+          "t": 281,
+          "w": 77,
+          "h": 18,
+          "input": "res3",
+          "r": null,
+          "b": null
+        },
+        {
+          "color": "hsla(150, 80%, 62%, 1)",
+          "ui": "number",
+          "align": "center",
+          "fontSize": "10pt",
+          "ref": {
+            "id": "EQ-1",
+            "port": "gain3"
+          },
+          "units": "px",
+          "l": 240,
+          "t": 299,
+          "w": 77,
+          "h": 18,
+          "input": "gain3",
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "port",
+          "input": "audio",
+          "ref": {
+            "id": "EQ-1",
+            "port": "audio"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -8,
+          "t": 5,
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "port",
+          "output": "audio",
+          "ref": {
+            "id": "EQ-1",
+            "port": "audio"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": null,
+          "t": 5,
+          "r": -8,
+          "b": null
+        },
+        {
+          "ui": "select",
+          "color": "hsla(15, 80%, 62%, 1)",
+          "ref": {
+            "id": "EQ-1",
+            "port": "dom0"
+          },
+          "units": "px",
+          "l": -5,
+          "t": 241,
+          "w": 77,
+          "h": 22,
+          "input": "dom0",
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "select",
+          "color": "hsla(42, 80%, 62%, 1)",
+          "ref": {
+            "id": "EQ-1",
+            "port": "dom1"
+          },
+          "units": "px",
+          "l": 77,
+          "t": 241,
+          "w": 77,
+          "h": 22,
+          "input": "dom1",
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "select",
+          "color": "hsla(70, 80%, 62%, 1)",
+          "ref": {
+            "id": "EQ-1",
+            "port": "dom2"
+          },
+          "units": "px",
+          "l": 158,
+          "t": 241,
+          "w": 77,
+          "h": 22,
+          "input": "dom2",
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "select",
+          "color": "hsla(150, 80%, 62%, 1)",
+          "ref": {
+            "id": "EQ-1",
+            "port": "dom3"
+          },
+          "units": "px",
+          "l": 240,
+          "t": 241,
+          "w": 77,
+          "h": 22,
+          "input": "dom3",
+          "r": null,
+          "b": null
+        }
+      ],
+      "data": {
+        "graph": {
+          "components": {
+            "EQ-1": {
+              "name": "EQ",
+              "cat": "fx",
+              "width": 8,
+              "height": 4,
+              "inputs": {
+                "audio": {
+                  "type": "audio",
+                  "bypass": "audio"
+                },
+                "trim": {
+                  "type": "signal",
+                  "min": -24,
+                  "max": 34,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "mix": {
+                  "type": "signal",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "format": "percent",
+                  "value": 1
+                },
+                "shift": {
+                  "type": "signal",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "semitones",
+                  "value": 0
+                },
+                "basis": {
+                  "type": "enum",
+                  "choices": [
+                    "lr",
+                    "ms"
+                  ],
+                  "default": "lr",
+                  "min": 0,
+                  "max": 1,
+                  "value": "lr"
+                },
+                "type0": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "ls",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "ls"
+                },
+                "dom0": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq0": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 60,
+                  "value": 60
+                },
+                "res0": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain0": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type1": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom1": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq1": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 150,
+                  "value": 150
+                },
+                "res1": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain1": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type2": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom2": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq2": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 350,
+                  "value": 350
+                },
+                "res2": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain2": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type3": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom3": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq3": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 800,
+                  "value": 800
+                },
+                "res3": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain3": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type4": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom4": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq4": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 1600,
+                  "value": 1600
+                },
+                "res4": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain4": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type5": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom5": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq5": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 3200,
+                  "value": 3200
+                },
+                "res5": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain5": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type6": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "bell",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "bell"
+                },
+                "dom6": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq6": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 6400,
+                  "value": 6400
+                },
+                "res6": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain6": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                },
+                "type7": {
+                  "type": "enum",
+                  "base": "type",
+                  "default": "hs",
+                  "choices": [
+                    "off",
+                    "lp6",
+                    "lp12",
+                    "lp18",
+                    "lp24",
+                    "hp6",
+                    "hp12",
+                    "hp18",
+                    "hp24",
+                    "bp",
+                    "notch",
+                    "ls",
+                    "hs",
+                    "bell"
+                  ],
+                  "min": 0,
+                  "max": 1,
+                  "value": "hs"
+                },
+                "dom7": {
+                  "type": "enum",
+                  "base": "dom",
+                  "default": "both",
+                  "choices": [
+                    "both",
+                    "a",
+                    "b"
+                  ],
+                  "labelsBy": "basis",
+                  "labelSets": {
+                    "lr": {
+                      "both": "Both",
+                      "a": "Left",
+                      "b": "Right"
+                    },
+                    "ms": {
+                      "both": "Both",
+                      "a": "Mid",
+                      "b": "Side"
+                    }
+                  },
+                  "min": 0,
+                  "max": 1,
+                  "value": "both"
+                },
+                "freq7": {
+                  "type": "signal",
+                  "base": "freq",
+                  "min": 20,
+                  "max": 20000,
+                  "scale": "log",
+                  "format": "freq",
+                  "default": 12000,
+                  "value": 12000
+                },
+                "res7": {
+                  "type": "signal",
+                  "base": "res",
+                  "min": 0.1,
+                  "max": 10,
+                  "scale": "log",
+                  "default": 1,
+                  "value": 1
+                },
+                "gain7": {
+                  "type": "signal",
+                  "base": "gain",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "db",
+                  "value": 0
+                }
+              },
+              "outputs": {
+                "audio": {
+                  "type": "audio"
+                }
+              },
+              "state": {
+                "curve": {}
+              },
+              "controls": [
+                {
+                  "path": [
+                    "spectrum"
+                  ],
+                  "label": "Spectrum",
+                  "ui": "toggle"
+                }
+              ],
+              "data": {
+                "spectrum": true
+              },
+              "ui": [
+                {
+                  "state": "curve",
+                  "ui": "eq",
+                  "media": [
+                    "eq"
+                  ],
+                  "l": 0,
+                  "t": 0,
+                  "r": 65,
+                  "h": 253,
+                  "units": "px",
+                  "w": 82,
+                  "b": 105
+                },
+                {
+                  "input": "trim",
+                  "ui": "knob",
+                  "r": 4,
+                  "t": 0,
+                  "w": 50,
+                  "h": 60,
+                  "units": "px"
+                },
+                {
+                  "input": "mix",
+                  "ui": "knob",
+                  "r": 4,
+                  "t": 60,
+                  "w": 50,
+                  "h": 60,
+                  "units": "px"
+                },
+                {
+                  "input": "shift",
+                  "ui": "knob",
+                  "r": 4,
+                  "t": 120,
+                  "w": 50,
+                  "h": 60,
+                  "units": "px"
+                },
+                {
+                  "input": "basis",
+                  "ui": "select",
+                  "labels": {
+                    "lr": "L/R",
+                    "ms": "M/S"
+                  },
+                  "r": -3,
+                  "t": 188,
+                  "w": 60,
+                  "h": 20,
+                  "units": "px"
+                },
+                {
+                  "l": 2,
+                  "w": 77,
+                  "color": "hsla(15, 80%, 62%, 1)",
+                  "input": "type0",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 2,
+                  "w": 77,
+                  "color": "hsla(15, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq0",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 2,
+                  "w": 77,
+                  "color": "hsla(15, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res0",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 2,
+                  "w": 77,
+                  "color": "hsla(15, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain0",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 84,
+                  "w": 77,
+                  "color": "hsla(42, 80%, 62%, 1)",
+                  "input": "type1",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 84,
+                  "w": 77,
+                  "color": "hsla(42, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq1",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 84,
+                  "w": 77,
+                  "color": "hsla(42, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res1",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 84,
+                  "w": 77,
+                  "color": "hsla(42, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain1",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 165,
+                  "w": 77,
+                  "color": "hsla(70, 80%, 62%, 1)",
+                  "input": "type2",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 165,
+                  "w": 77,
+                  "color": "hsla(70, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq2",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 165,
+                  "w": 77,
+                  "color": "hsla(70, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res2",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 165,
+                  "w": 77,
+                  "color": "hsla(70, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain2",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 247,
+                  "w": 77,
+                  "color": "hsla(150, 80%, 62%, 1)",
+                  "input": "type3",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 247,
+                  "w": 77,
+                  "color": "hsla(150, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq3",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 247,
+                  "w": 77,
+                  "color": "hsla(150, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res3",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 247,
+                  "w": 77,
+                  "color": "hsla(150, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain3",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 328,
+                  "w": 77,
+                  "color": "hsla(190, 80%, 62%, 1)",
+                  "input": "type4",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 328,
+                  "w": 77,
+                  "color": "hsla(190, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq4",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 328,
+                  "w": 77,
+                  "color": "hsla(190, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res4",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 328,
+                  "w": 77,
+                  "color": "hsla(190, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain4",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 410,
+                  "w": 77,
+                  "color": "hsla(235, 80%, 62%, 1)",
+                  "input": "type5",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 410,
+                  "w": 77,
+                  "color": "hsla(235, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq5",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 410,
+                  "w": 77,
+                  "color": "hsla(235, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res5",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 410,
+                  "w": 77,
+                  "color": "hsla(235, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain5",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 491,
+                  "w": 77,
+                  "color": "hsla(275, 80%, 62%, 1)",
+                  "input": "type6",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 491,
+                  "w": 77,
+                  "color": "hsla(275, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq6",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 491,
+                  "w": 77,
+                  "color": "hsla(275, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res6",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 491,
+                  "w": 77,
+                  "color": "hsla(275, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain6",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "l": 573,
+                  "w": 77,
+                  "color": "hsla(320, 80%, 62%, 1)",
+                  "input": "type7",
+                  "ui": "select",
+                  "labels": {
+                    "off": "Off",
+                    "lp6": "LP 6",
+                    "lp12": "LP 12",
+                    "lp18": "LP 18",
+                    "lp24": "LP 24",
+                    "hp6": "HP 6",
+                    "hp12": "HP 12",
+                    "hp18": "HP 18",
+                    "hp24": "HP 24",
+                    "bp": "Band",
+                    "notch": "Notch",
+                    "ls": "Lo Shf",
+                    "hs": "Hi Shf",
+                    "bell": "Bell"
+                  },
+                  "h": 22,
+                  "units": "px",
+                  "b": 76
+                },
+                {
+                  "l": 573,
+                  "w": 77,
+                  "color": "hsla(320, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "freq7",
+                  "h": 18,
+                  "units": "px",
+                  "b": 36
+                },
+                {
+                  "l": 573,
+                  "w": 77,
+                  "color": "hsla(320, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "res7",
+                  "h": 18,
+                  "units": "px",
+                  "b": 18
+                },
+                {
+                  "l": 573,
+                  "w": 77,
+                  "color": "hsla(320, 80%, 62%, 1)",
+                  "ui": "number",
+                  "align": "center",
+                  "fontSize": "10pt",
+                  "input": "gain7",
+                  "h": 18,
+                  "units": "px",
+                  "b": 0
+                },
+                {
+                  "input": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "input": "dom0",
+                  "ui": "select",
+                  "l": 2,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(15, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom1",
+                  "ui": "select",
+                  "l": 84,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(42, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom2",
+                  "ui": "select",
+                  "l": 165,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(70, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom3",
+                  "ui": "select",
+                  "l": 247,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(150, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom4",
+                  "ui": "select",
+                  "l": 328,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(190, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom5",
+                  "ui": "select",
+                  "l": 410,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(235, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom6",
+                  "ui": "select",
+                  "l": 491,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(275, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                },
+                {
+                  "input": "dom7",
+                  "ui": "select",
+                  "l": 573,
+                  "w": 77,
+                  "units": "px",
+                  "color": "hsla(320, 80%, 62%, 1)",
+                  "b": 54,
+                  "h": 22
+                }
+              ],
+              "type": "EQ",
+              "resize": {
+                "minX": 8,
+                "maxX": 18,
+                "minY": 4,
+                "maxY": 8
+              },
+              "x": 96,
+              "y": 64,
+              "disabled": false,
+              "shared": false
+            }
+          },
+          "connections": []
+        }
+      },
+      "state": {
+        "curve": {}
+      },
+      "resize": {
+        "minX": 4,
+        "maxX": 8,
+        "minY": 4,
+        "maxY": 8
+      }
     }
   }
 }

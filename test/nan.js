@@ -118,6 +118,59 @@ const load = async values => {
   check('...and a clean one is not accused', clean.graph.findBad() === null)
 }
 
+
+// A port can also be poisoned on the way IN, which is a different bug: the
+// component named is the one that read it, and its DSP is blameless.
+//
+// `offset` with no depth is the one that turned up.  The control's dialog shows
+// an unset depth as a placeholder 0, so a port sits in a mode whose depth is
+// missing, and `base + signal * undefined` was NaN for every sample of the
+// block -- the ADSR downstream was named for a number the transfer handed it.
+{
+  const e = new Engine()
+  await e.load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0},
+      ph:   {type: 'PhaseGen', x: 4, y: 0},
+      ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'sine'}}},
+      env:  {type: 'ADSREnvelope', x: 12, y: 0,
+        inputs: {decay: {modMode: 'offset'}}},
+      out:  {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      con('midi', 'freq', 'ph', 'freq'), con('midi', 'gate', 'ph', 'gate'),
+      con('ph', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
+      con('midi', 'gate', 'env', 'gate'), con('midi', 'freq', 'env', 'decay'),
+      con('env', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  e.noteOn(60)
+  e.ctx.debug = false     // the eager check is the same job by another route
+  const s = summarize(e.run(20))
+  const env = e.graph.components.get('env')
+
+  check('a mode with no depth does not poison the port',
+    !s.nan && e.graph.findBad() === null, `${s.nan} bad`)
+
+  // ...and it is the depth that is missing, not the modulation that is broken:
+  // no depth means the signal does not move it, so the knob's own value stands
+  check('...it holds the value the control shows',
+    Math.abs(env.inputs.decay[0][0] - env.config.inputs.decay.value) < 1e-6,
+    `${env.inputs.decay[0][0]}`)
+
+  // Should one arrive on an input anyway, that is what the report has to say --
+  // the consumer's own output is bad too, and naming that sends you reading DSP
+  // which did exactly what it was told
+  for (const vo of [0]) env.inputs.decay[vo].fill(NaN)
+  const bad = e.graph.findBad()
+
+  check('a port poisoned on the way in names the input',
+    bad?.id === 'env' && bad?.port === 'decay' && bad?.input === true,
+    bad ? `${bad.id}.${bad.port}${bad.input ? ' (input)' : ''}` : 'nothing found')
+}
+
+
 // An FM depth of a kilohertz is ordinary, and it used to stop the oscillator
 // dead: `Math.pow(2, fmSig)` overflows a little past 2^1023, and the
 // exponential term was computed even at `fmMode` 0, where `0 * Infinity` is

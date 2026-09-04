@@ -2031,7 +2031,10 @@ export default {
                 :choices="scales", :labels="scaleLabels",
                 @change="setProp({scale: $event || undefined})")
 
-    .fe-stage(@pointerdown="onDown", @pointermove="onMove", @pointerup="onUp",
+    //- Graph paper behind the face, at the zoomed cell size: the face starts at
+    //- the stage's content box, so there is no offset to state (see `.face-grid`)
+    .fe-stage.face-grid(:style="{'--cell': `${FACE_GRID * zoom}px`}",
+      @pointerdown="onDown", @pointermove="onMove", @pointerup="onUp",
       @pointercancel="onUp", @dragstart.prevent="",
       @dragenter="acceptDrag", @dragover="acceptDrag", @drop="onDrop")
       .fe-sizer(:style="{width: `${baseW * zoom}px`, height: `${baseH * zoom}px`}")
@@ -2155,7 +2158,9 @@ export default {
     min-width 0
     overflow auto
     padding 10px
-    background #0d0d0d
+    // The COLOUR only: the shorthand would reset the grid's image, and which of
+    // the two wins is down to stylesheet order (see `.face-grid` in base.styl)
+    background-color #0d0d0d
     // Which mode is in force has to be readable from the face itself, not only
     // from the state of a button in the corner: in one of them a click turns a
     // knob and in the other it picks the knob up.

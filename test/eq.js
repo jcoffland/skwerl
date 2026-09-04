@@ -30,6 +30,8 @@ const {eqCurve} = await import(join(WORK, 'engine/eqCurve.js'))
 const {DROP_COMP, DROPPABLE} = await import(join(WORK, 'engine/mediaDrop.js'))
 const {default: PRESETS, FLAT} = await import(join(WORK, 'engine/eqPresets.js'))
 const {buildConfig} = await import(join(WORK, 'engine/strips.js'))
+const {bandHue, bandCount} = await import(join(WORK, 'algo/eqBands.js'))
+const {helpRef} = await import(join(WORK, 'engine/helpRef.js'))
 
 let failed = 0
 const check = (label, ok, detail = '') => {
@@ -38,10 +40,11 @@ const check = (label, ok, detail = '') => {
 }
 
 
-// Every band off but one, so a measurement is that band alone
-const one = (type, freq, res = 1, gain = 0, rest = {}) => {
+// Every band off but one, so a measurement is that band alone.  `n` is how many
+// the component has, which is not always eight (see the EQ4 section).
+const one = (type, freq, res = 1, gain = 0, rest = {}, n = 8) => {
   const v = {...rest, type0: type, freq0: freq, res0: res, gain0: gain}
-  for (let i = 1; i < 8; i++) v[`type${i}`] = 'off'
+  for (let i = 1; i < n; i++) v[`type${i}`] = 'off'
   return v
 }
 
@@ -557,6 +560,64 @@ console.log('\nEQ settings: a file can be picked up and dropped')
 {
   check('draggable at all', DROPPABLE.has('eq'))
   check('...and empty grid builds an EQ around one', DROP_COMP.eq == 'EQ')
+}
+
+
+console.log('\nEQ4: the same EQ with four bands')
+{
+  const eq  = buildConfig('EQ')
+  const eq4 = buildConfig('EQ4')
+
+  check('four bands where the EQ has eight',
+    bandCount(eq4.inputs) == 4 && bandCount(eq.inputs) == 8,
+    `${bandCount(eq4.inputs)} of ${bandCount(eq.inputs)}`)
+  check('...and half the width', eq4.width * 2 == eq.width,
+    `${eq4.width} of ${eq.width}`)
+
+  // Four bands over the SAME ramps, not the first four of eight: both ends of
+  // both spreads have to land where the eight-band EQ's do, or it reads as half
+  // an instrument rather than the whole of a smaller one
+  check('the colors run from the same orange to the same pink',
+    bandHue(0, 4) == bandHue(0, 8) && bandHue(3, 4) == bandHue(7, 8),
+    `${bandHue(0, 4)} to ${bandHue(3, 4)}`)
+
+  const def = (c, i) => c.inputs[`freq${i}`].default
+  check('...and the defaults span the same range',
+    def(eq4, 0) == def(eq, 0) && def(eq4, 3) == def(eq, 7),
+    `${def(eq4, 0)}Hz to ${def(eq4, 3)}Hz`)
+  check('...with the middle two between them and in order',
+    def(eq4, 0) < def(eq4, 1) && def(eq4, 1) < def(eq4, 2) &&
+    def(eq4, 2) < def(eq4, 3), `${def(eq4, 1)}Hz ${def(eq4, 2)}Hz`)
+  check('...and a shelf at each end',
+    eq4.inputs.type0.default == 'ls' && eq4.inputs.type3.default == 'hs')
+
+  // The DSP is the EQ's, unchanged, so a band has to measure identically
+  const at1k = await response('EQ4', one('bell', 1000, 4, 12, {}, 4), 1000)
+  const was  = await response('EQ',  one('bell', 1000, 4, 12), 1000)
+  check('a band is the band an EQ has', Math.abs(at1k - was) < 1e-9,
+    `${at1k.toFixed(3)}dB`)
+
+  // A setting is a LIST of bands, so the two share their files: how many a
+  // component has is the component's business at both ends
+  check('an EQ writes eight bands', eqSnapshot(eq).bands.length == 8)
+  check('...and an EQ4 four', eqSnapshot(eq4).bands.length == 4)
+
+  const PORTS = 4 + 5 * 4
+  const land  = eqPorts(eqMerge(eqDefaults(eq4), eqSnapshot(eq)), eq4)
+  check(`an EQ's settings land its first four bands on an EQ4`,
+    land.length == PORTS, `${land.length} of ${PORTS} ports`)
+
+  // Every preset still lands in full, the ones with more bands than this
+  // component has included
+  for (const [name, body] of Object.entries(PRESETS)) {
+    const pairs = eqPorts(eqMerge(eqDefaults(eq4), body ?? {}), eq4)
+    check(`${name.padEnd(16)} ${pairs.length}/${PORTS} ports`,
+      pairs.length == PORTS)
+  }
+
+  // Documented once: the same ports and the same controls, so the same file
+  check(`the help is the EQ's`, helpRef(eq4, 'input.freq') == 'EQ:input.freq',
+    helpRef(eq4, 'input.freq'))
 }
 
 

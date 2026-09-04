@@ -1,8 +1,9 @@
 <script>
-import CtrlDialog from './CtrlDialog.vue'
 import PopupMenu  from '../components/PopupMenu.vue'
 import MsgType    from '../engine/MsgType.js'
 import {isPrimary, ctrlKey} from './pointer.js'
+import panel      from '../components/panelState.js'
+import {armLearn, armedAt, cancelLearn, unmapMIDI} from './ctrlLearn.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {round, clamp, toPercent, fromPercent, restPercent}
@@ -11,11 +12,14 @@ import {round, clamp, toPercent, fromPercent, restPercent}
 
 const BaseCtrl = {
   name: 'BaseCtrl',
-  components: {CtrlDialog, PopupMenu},
+  components: {PopupMenu},
 
 
   props: {
     compID: {type: String},
+    // What the control is ON, for the panel its menu opens -- which reads the
+    // port off the component and issues the same commands this does
+    comp:   {type: Object},
     port:   {type: String},
     config: {type: Object,  default: {}},
     ui:     {type: Object,  default: {}},
@@ -59,6 +63,7 @@ const BaseCtrl = {
     formatter() {return this.$fmts[this.spec.format || 'float']},
     display()   {return this.formatter.format(this.value)},
     modEnabled(){return this.modMode != 'raw'},
+    learning()  {return armedAt(this.compID, this.port)},
 
 
     // What a connected signal does here, and what that draws as: it moves the
@@ -128,14 +133,12 @@ const BaseCtrl = {
       startP:       0,
       sensitivity:  200,
       lastClick:    0,
-      edit:         false,              // the value/mod/MIDI dialog is open
       // Whether this control's menu has been laid down yet.  `Popup` renders
       // with `v-show` and teleports to the body, so mounting one per control
       // would leave a hidden div for every knob in the app -- the palette
       // alone draws ninety components' worth.  Laid down on the first
       // right-click and kept, which costs one per control ever used.
       menuOn:       false,
-      learning:     false,              // armed for MIDI-learn
     }
   },
 
@@ -163,8 +166,7 @@ const BaseCtrl = {
 
   beforeUnmount() {
     this.onPointerUp()
-    this.endEdit()
-    if (this.learning) this.$root.engine.cancelLearnMIDI()
+    if (this.learning) cancelLearn(this.$root)
   },
 
 
@@ -256,7 +258,6 @@ const BaseCtrl = {
       e.stopPropagation()
 
       this.$el.setPointerCapture(e.pointerId)
-      if (this.edit) return
 
       // Detect dblclick
       const now  = new Date().getTime()
@@ -345,32 +346,15 @@ const BaseCtrl = {
     // A control is only the gesture and the readout: the mapping itself is
     // owned by MidiMap, which follows `config.midi` on the component.  Both of
     // these just write that, and the live mapping follows.
-    unmapMIDI() {
-      if (this.learning) {              // cancel a pending learn on this ctrl
-        this.learning = false
-        this.$root.engine.cancelLearnMIDI()
-      }
-      if (this.config.midi) this.setValue('midi', this.config.midi, undefined)
-    },
-
-
-    learnMIDI() {
-      this.learning = true
-      this.$root.engine.learnMIDI(() => {}, mapping => {
-        this.learning = false
-        if (!mapping) return
-
-        if (!mapping.matches(this.config.midi))
-          this.setValue('midi', this.config.midi, mapping.state)
-
-        // The learn bound to a throwaway callback; MidiMap maps it for real
-        mapping.unmap()
-      })
-    },
+    //
+    // The arming lives outside the control because the config panel arms the
+    // same port and cannot reach it -- what is left here is the outline the
+    // knob wears while it listens (see ctrlLearn.js).
+    unmapMIDI() {unmapMIDI(this.$root, this.compID, this.port, this.config)},
+    learnMIDI() {armLearn(this.$root, this.compID, this.port, this.config)},
 
 
     onCtrlMenu(e) {
-      if (this.edit) return
       e.preventDefault()
       e.stopPropagation()       // not the component's menu -- this one
 
@@ -401,33 +385,12 @@ const BaseCtrl = {
     },
 
 
-    // Opened from the control's own menu now, rather than by Ctrl-click
-    startEdit() {this.edit = true},
-
-
-    endEdit() {this.edit = false},
-
-
-    // Both go through the same commands the gestures do, so an edit made here
-    // undoes with the rest.  The depth is mirrored locally as the shift-drag
-    // and the shift-double-click do, rather than waiting for the round trip.
-    onEditValue(value) {this.valueChange(this.value, this.clamp(value))},
-
-
-    onEditMod(mod) {
-      this.modChange(this.modValue, mod)
-      this.modValue = mod
-    },
-
-
-    // Offset is the only mode with a depth, and one of 0 would be a wire that
-    // does nothing -- so picking it with none set opens it full.
-    onEditMode(mode) {
-      if (mode == this.modMode) return
-
-      if (mode == 'offset' && !this.modValue) this.onEditMod(1)
-      this.setValue('modMode', this.modeValue, mode)
-      this.modeValue = mode
+    // Opened from the control's own menu, and into the bottom panel rather
+    // than a dialog over the graph: the help panel answers for whatever the
+    // pointer is over, and a dialog is not somewhere it can look.
+    startEdit() {
+      panel.claimCtrl({id: this.compID, comp: this.comp, ui: this.ui,
+        port: this.port, label: this.ui.label || this.port})
     },
   }
 }
@@ -445,13 +408,6 @@ export default BaseCtrl
 
   PopupMenu(v-if="menuOn", ref="menu", :label="ui.label || port",
     :menu="ctrlMenu", @select="onMenuPick")
-
-  CtrlDialog(v-if="edit", :label="ui.label || port", :spec="spec",
-    :format="spec.format || 'float'", :value="value", :mod="modValue",
-    :mode="modMode", :base="modBase", :depth="modDepth",
-    :midi="config.midi", :learning="learning",
-    @value="onEditValue", @mod="onEditMod", @mode="onEditMode",
-    @learn="learnMIDI", @unmap="unmapMIDI", @close="endEdit")
 
   //- `noLabel` is a control that says what it is by where it sits: the only
     knob on a 1x1 face, under a select naming the mode.  A flag rather than an

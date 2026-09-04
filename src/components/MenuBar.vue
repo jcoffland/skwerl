@@ -12,6 +12,12 @@ export default {
 
   computed: {
     percent() {return Math.round(this.$root.render.fraction * 100)},
+
+    // A stop rewinds, so with nothing to stop the button is just that rewind
+    stopTitle() {
+      return this.$root.active ?
+        'Stop and reset the audio engine' : 'Rewind to the start'
+    },
   },
 }
 </script>
@@ -29,9 +35,10 @@ export default {
         :title="$root.playing ? 'Pause' : 'Play'")
       .fa(:class="$root.playing ? 'fa-pause' : 'fa-play'")
 
+    //- Live again once stopped with the transport scrubbed away from the top:
+    //- a stop rewinds, so this is the rewind when there is nothing to stop.
     button.stop(v-help="'tool.stop-audio'", @click="$emit('action', 'stop-audio')",
-        :disabled="!$root.active",
-        title="Stop and reset the audio engine")
+        :disabled="!$root.active && !$root.pos", :title="stopTitle")
       .fa.fa-stop
 
   LevelMeter(v-help="'part.level'",

@@ -150,11 +150,11 @@ export default {
   .cc-row(v-for="c in controls", :key="c.key")
     span.cc-label {{c.label}}
     SelectCtrl(v-if="c.ui == 'select'", :compID="c.compID", :port="c.port",
-      :config="c.cfg", :ui="c.ctrlUI")
+      :comp="comp", :config="c.cfg", :ui="c.ctrlUI")
     ButtonCtrl(v-else-if="c.ui == 'button'", :compID="c.compID",
       :port="c.port", :comp="comp", :config="c.cfg", :ui="c.ctrlUI")
-    SliderCtrl(v-else, :compID="c.compID", :port="c.port", :config="c.cfg",
-      :ui="c.ctrlUI")
+    SliderCtrl(v-else, :compID="c.compID", :port="c.port", :comp="comp",
+      :config="c.cfg", :ui="c.ctrlUI")
 
   .cc-row(v-for="(c, i) in settings", :key="`data:${i}`")
     span.cc-label {{c.label}}

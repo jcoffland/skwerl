@@ -18,9 +18,14 @@
 
 // Which file answers for a component.  A local compound has no file: it is one
 // project's own, so anything said about it is said on the compound itself.
+//
+// A class may name ANOTHER class's file with `helpAs`, and that is the whole of
+// what a variant needs: an EQ4 is an EQ with four bands, answering to the same
+// port names and the same controls, so it is documented once rather than in two
+// files to keep in step (see audio/EQ4.js).
 export const helpWho = config =>
   config?.ref ? `lib/${config.ref.lib}/${config.ref.name}`
-    : config?.type == 'compound' ? null : config?.type
+    : config?.type == 'compound' ? null : config?.helpAs ?? config?.type
 
 
 // Which section of it, by the element's name.  A port created on demand keys off
