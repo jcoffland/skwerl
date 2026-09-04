@@ -17,8 +17,9 @@ const w = p => join(WORK, p)
 // imports outside a browser through the stand-ins build.sh puts there
 const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec,
   specChoices, elValue, elDataPath} = await import(w('components/uiElement.js'))
-const {faceElement, normalizeCompound, faceDecoration, faceReorder, tintStyle,
-  tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
+const {faceElement, faceElements, faceRemove, normalizeCompound, faceDecoration,
+  faceReorder, tintStyle, tintOf, elDir, srcDir, refKey, elRefs}
+  = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
@@ -706,6 +707,121 @@ eq('a dangling link loads as an empty compound',
   eq('a numeric frame path resolves', elValue(wtc, at).src, 'tanh(3*x)')
   eq('...and its write path names the same entry',
     elDataPath(wtc, at).join('.'), 'data.frames.0')
+}
+
+
+// ---- cleared and laid out again -------------------------------------------
+// Removing an element takes the external name it declared with it, so the same
+// elements dragged back on are called what they were called.  They came back
+// as `<name>2` while a control's declaration stayed behind holding the name.
+{
+  const c     = buildFace(newCompound(PWM))
+  const names = () => c.ui.map(u => u.state ?? u.input ?? u.output).join()
+  const was   = names()
+
+  eq('a face names its elements after the ports', was, 'wave,index')
+
+  const gone = faceRemove(c, c.ui.keys())
+  Patch.apply(c, gone.patch)
+
+  check('removing them empties the face', !c.ui.length)
+  check('  and frees every name they held',
+    !Object.keys(c.inputs).length && !Object.keys(c.state).length)
+
+  Patch.apply(c, gone.inverse)
+  eq('undo puts them back, names and all', names(), was)
+  eq('  with the input still declared',    c.inputs.index.type, 'signal')
+
+  Patch.apply(c, faceRemove(c, c.ui.keys()).patch)
+  buildFace(c)
+  eq('re-added, they take their names again', names(), was)
+
+  // A class element binds a port the class already has, so removing it must
+  // not take the class's own declaration with it (see faceClassElement)
+  const cls = {type: 'Wavetable', inputs: {index: {type: 'signal'}}, state: {},
+    ui: [{input: 'index', ui: 'knob'}]}
+  Patch.apply(cls, faceRemove(cls, [0], true).patch)
+  check('a class face keeps what the class declares',
+    !cls.ui.length && !!cls.inputs.index)
+}
+
+
+// ---- one inner endpoint, shown twice --------------------------------------
+// A face may show the same endpoint as often as it likes: a knob and a readout
+// of one port, two views of one table.  Each element gets an external name of
+// its own, and both names hoist the SAME leaf spec -- so they read and write
+// one value with nothing to keep them in step, which is why nothing refuses it
+// (see FaceEditor.selTargets).
+{
+  const c  = newCompound(PWM)
+  const el = {id: 'wt', port: 'index', kind: 'control', type: 'signal',
+    ui: {input: 'index', ui: 'knob'}, w: 40, h: 40}
+
+  Patch.apply(c, faceElement(c, el, {x: 0,  y: 0}).patch)
+  Patch.apply(c, faceElement(c, el, {x: 60, y: 0}).patch)
+
+  eq('a second element on one endpoint is named apart',
+    c.ui.map(u => u.input).join(), 'index,index2')
+  eq('  and both point at the same inner port',
+    c.ui.map(u => refKey(u.ref)).join(), 'wt.index,wt.index')
+
+  const twice = await load(c)
+  const face  = twice.graph.graph.components.wtc
+  const inner = face.data.graph.components.wt
+
+  check('  both hoist the leaf spec',
+    face.inputs.index === inner.inputs.index &&
+    face.inputs.index2 === inner.inputs.index)
+
+  twice.graph.command('set-value',
+    {id: 'wtc', port: 'index2', key: 'value', end: 0.25})
+  eq('  so a value set on one is on both', face.inputs.index.value, 0.25)
+}
+
+
+// ---- a whole selection dragged onto a face at once ------------------------
+// Every element is placed against the ones added before it: mapping over the
+// untouched compound gave them all the same `ui` index and let two of them
+// take the same name (see faceElements).
+{
+  const c = {type: 'compound', name: 'Two', width: 4, height: 3,
+    inputs: {}, outputs: {}, state: {}, ui: [],
+    data: {graph: {components: {
+      a: {type: 'Gain', x: 0, y: 0}, b: {type: 'Gain', x: 1, y: 0},
+    }, connections: []}}}
+
+  // The same port name on two different components, which is the case that
+  // collided -- plus a port element, which declares an external input too
+  const els = [
+    {id: 'a', port: 'gain', kind: 'control', type: 'signal',
+      ui: {input: 'gain', ui: 'knob'}, w: 40, h: 40, pos: {x: 0, y: 0}},
+    {id: 'b', port: 'gain', kind: 'control', type: 'signal',
+      ui: {input: 'gain', ui: 'knob'}, w: 40, h: 40, pos: {x: 50, y: 0}},
+    {id: 'b', port: 'audio', kind: 'port', out: false, type: 'audio',
+      ui: {input: 'audio', ui: 'port'}, w: 8, h: 8, pos: {x: 0, y: 60}},
+  ]
+
+  const edit = faceElements(c, els)
+  Patch.apply(c, edit.patch)
+
+  eq('a selection lands as one edit',    c.ui.length, 3)
+  eq('  each keeps its own position',    c.ui.map(u => u.l).join(), '0,50,0')
+  eq('  and its own inner endpoint',
+    c.ui.map(u => `${u.ref.id}.${u.ref.port}`).join(), 'a.gain,b.gain,b.audio')
+  eq('  a clashing name is deduped',
+    c.ui.map(u => u.input).join(), 'gain,gain2,audio')
+  eq('  and both are declared',          Object.keys(c.inputs).join(),
+    'gain,gain2,audio')
+
+  // The inverse runs in one go, so it undoes them from the last index down --
+  // deleting the first one first would shift the rest out from under it
+  Patch.apply(c, edit.inverse)
+  check('one undo takes the lot back',
+    !c.ui.length && !Object.keys(c.inputs).length)
+
+  // One element still reads as the single add it is
+  eq('a single drop is unchanged',
+    faceElements(c, [els[0]]).desc, faceElement(c, els[0], els[0].pos).desc)
 }
 
 

@@ -34,7 +34,7 @@ export default {
 
 
   // A computed, because `provide` reads it and that runs before `created` (see
-  // ui/CurveEditor.vue)
+  // ui/LaneView.vue)
   computed: {bar() {return makeTools()}},
 
 

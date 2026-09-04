@@ -71,7 +71,7 @@ console.log('\nUnison: the lanes fan out in pairs, in pitch as well as in pan')
   const lay = async (vals) => {
     const d = await wt(vals)
     d.run(1, ramp)
-    return {l: d.comp.uni[0], n: lanesFor(vals.unison)}
+    return {l: d.comp.uni.at(0), n: lanesFor(vals.unison)}
   }
 
   for (const spread of ['even', 'center', 'random', 'octave', 'fifth']) {
@@ -193,7 +193,7 @@ console.log('\nUnison: the walk lands exactly on the layout it was going to')
   d.set('unison', 8)
   d.run(100, ramp)
 
-  const l = d.comp.uni[0]
+  const l = d.comp.uni.at(0)
   let worst = 0
   for (let u = 0; u < l.en; u++)
     worst = Math.max(worst, Math.abs(l.eg[u] - l.gl[u]),
@@ -202,6 +202,81 @@ console.log('\nUnison: the walk lands exactly on the layout it was going to')
   check('the lane count arrives', l.en == lanesFor(8) && 1 <= l.pos,
     `${l.en} lanes at pos ${l.pos}`)
   check('...and so do the gains', worst == 0, `worst ${worst.toExponential(1)}`)
+}
+
+
+console.log('\nUnison: drift moves the ratios and nothing else')
+{
+  // Off, the layout's own ratios are what the DSP reads -- byte for byte, so
+  // the knob at zero cannot cost accuracy either
+  const off = await wt({unison: 5, drift: 0})
+  off.run(20, ramp)
+  const l0 = off.comp.uni.at(0)
+
+  let same = true
+  for (let u = 0; u < l0.en; u++) if (l0.ratio[u] != l0.base[u]) same = false
+  check('drift 0 leaves ratio == base', same && !l0.drifted)
+
+  // One continuous run, with the knob turned up part way -- as the lane-count
+  // checks above do it.  A second run() would restart the phase bus, which the
+  // component correctly takes as a hard sync, and the transient from that would
+  // be what got measured.
+  const AT = 300
+  const N  = 800
+  const W  = 32 * BLOCK
+
+  const d   = await wt({unison: 5, drift: 0})
+  let lr0, gl0
+
+  const out = d.run(N, ramp, b => {
+    if (b != AT) return
+    const l = d.comp.uni.at(0)
+    lr0 = Float64Array.from(l.lr)
+    gl0 = Float64Array.from(l.gl)
+    d.set('drift', 50)
+  })
+
+  const l  = d.comp.uni.at(0)
+  const at = AT * BLOCK
+
+  // Every lane has moved, by no more than the knob says, and each by a
+  // DIFFERENT amount -- one rate for every lane is one lane's wobble copied,
+  // which is not a stack coming apart
+  let moved = 0, worst = 0
+  const seen = new Set
+
+  for (let u = 0; u < l.en; u++) {
+    const cents = 1200 * Math.log2(l.ratio[u] / l.base[u])
+    if (1e-9 < Math.abs(cents)) moved++
+    worst = Math.max(worst, Math.abs(cents))
+    seen.add(l.ratio[u] / l.base[u])
+  }
+
+  check('every lane drifts', moved == l.en, `${moved}/${l.en} lanes`)
+  check('...by no more than the knob', worst <= 50.0001,
+    `worst ${worst.toFixed(1)} cents`)
+  check('...and each at its own rate', seen.size == l.en,
+    `${seen.size} distinct of ${l.en}`)
+
+  // The level bucketing and the pan law are the layout's, and drift is not
+  // allowed anywhere near them
+  let lrMoved = false, glMoved = false
+  for (let u = 0; u < l.en; u++) {
+    if (l.lr[u] != lr0[u]) lrMoved = true
+    if (l.gl[u] != gl0[u]) glMoved = true
+  }
+
+  check('the level exponents hold still', !lrMoved)
+  check('...and so does the pan law', !glMoved)
+
+  // A pitch that moves once a block is still a continuous signal.  Both sides
+  // again, since a drifting stack beats differently from a still one.
+  const ref = Math.max(slope(out[0], at - W, at),
+    slope(out[0], N * BLOCK - W, N * BLOCK))
+  const now = slope(out[0], at, at + 16)
+
+  check('turning it up steps nothing', now < ref * 1.5,
+    `${now.toFixed(3)} against the waveform's own ${ref.toFixed(3)}`)
 }
 
 

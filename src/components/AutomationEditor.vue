@@ -1,6 +1,6 @@
 <script>
 import TimeRuler    from './TimeRuler.vue'
-import CurveEditor  from '../ui/CurveEditor.vue'
+import LaneView     from '../ui/LaneView.vue'
 import mediaHolder  from '../ui/mediaHolder.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
@@ -9,6 +9,8 @@ import {elValue, elDataPath} from './uiElement.js'
 import Input        from './Input.vue'
 import PanelFile    from '../ui/PanelFile.vue'
 import PanelSteps   from '../ui/PanelSteps.vue'
+import PanelTools   from '../ui/PanelTools.vue'
+import {makeTools}  from '../ui/panelTools.js'
 import {wheelAct, wheelPx, isPan} from '../ui/pointer.js'
 import {MAX_BARS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
@@ -20,21 +22,17 @@ const RULER = 30      // the shared ruler's row, as the grid template has it
 
 // The lane column's own margins.  None on the left -- the ruler above labels the
 // shared axis and the readout below is the stack's, so a lane is only its plot
-// -- but enough top and bottom to clear a point handle, so one at 1 and one at 0
-// on the next lane down are two whole handles apart.
+// -- and none top or bottom either: the rows live INSIDE one canvas now, and it
+// insets each of them from its own row by enough to clear a point handle, so one
+// at 1 and one at 0 on the next lane down are two whole handles apart (see
+// ui/LaneView.PAD).
 //
-// The space between two lanes is HALF THE GAP on each of them and is not a gap
-// in the grid: a row of canvases with dark between them cut a point at 0 or 1 in
-// half, gave a band select nowhere to start, and broke the picture into boxes.
-// The lane draws through it instead (see CurveEditor.box) -- what a lane cannot
-// do is put anything there, since the value range is still the plot.
-//
-// The same gap on the right, so a point at the end of a lane draws as a whole
+// The gap on the RIGHT stays, so a point at the end of a lane draws as a whole
 // handle instead of the half of one that fits.  It has to be the PLOT that is
 // inset and not the canvas: at r 0 a point at 1 is centred on the canvas edge
 // whatever the lane is padded by.  The ruler is padded to match, so the two
 // still span exactly the same x (see .auto-ruler).
-const LANE  = {l: 0, r: 6, t: 6 + GAP / 2, b: 6 + GAP / 2}
+const LANE  = {l: 0, r: 6, t: 0, b: 0}
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -82,7 +80,7 @@ const PAN = 0.2
 const NOTCH = 100
 
 
-const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
+const FLAT = [{t: 0, v: 0}, {t: 1, v: 0}]
 
 
 // Every Automation lane in one view, on one time axis.  That is the whole
@@ -90,15 +88,20 @@ const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 // arrangement, so they share a ruler, a cursor, the play head and the loop
 // region -- all of them the transport's own (see engine/transport.js).
 //
-// A lane row is a CurveEditor with the host's axis pushed into it; nothing here
-// knows how a breakpoint curve is drawn or edited.  Each lane's curve is over a
-// length of its own, in bars, which is not the window the stack is looking
-// through: what a lane is told is the slice of ITSELF on show, so one shorter
-// than the window draws its hold and one longer runs off the edge (see the
-// `axis` prop of ui/CurveEditor.vue).
+// The lanes are ONE LaneView on one canvas, not one editor each: they are a
+// single picture over a single axis, so a band select reaches across them, the
+// selection spans them, and a Delete over four of them is one step to undo (see
+// ui/LaneView.vue).  Nothing here knows how a breakpoint curve is drawn or
+// edited.
+//
+// What this does own is the TIMELINE.  Everything shared goes down in window
+// units -- 0..1 across what is on screen -- because that is what the lanes
+// share; each lane's curve is over a length of its own, in bars, and what it is
+// told is the slice of ITSELF that window covers, so one shorter than the window
+// draws its hold and one longer runs off the edge.
 export default {
   name:       'AutomationEditor',
-  components: {TimeRuler, CurveEditor, Input, PanelFile, PanelSteps},
+  components: {TimeRuler, LaneView, Input, PanelFile, PanelSteps, PanelTools},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:     [mediaHolder, editorKeys, docEditor],
   mediaKind:  'curve',
@@ -108,7 +111,10 @@ export default {
   histMax:    100,
 
   // A view inside writes through this rather than around it (see ui/editHost.js)
-  provide() {return {editHost: this}},
+  // -- and puts its tools on the bar above rather than growing one of its own,
+  // which is the same arrangement every panel has (see ui/panelTools.js).  The
+  // lane view publishes what only it can know: what is SELECTED (its eraser).
+  provide() {return {editHost: this, panelTools: this.toolBar}},
 
 
   props: {
@@ -122,7 +128,7 @@ export default {
   // `win` the slice of the timeline on show, or null for the whole of it
   data() {
     return {sel: this.lane, hoverPos: null, hoverV: null, width: 600, left: 0,
-      zoomH: null, win: null}
+      zoomH: null, win: null, scrollTop: 0, viewH: 200}
   },
 
 
@@ -140,12 +146,20 @@ export default {
     // pointer or a wheel into a position on the timeline.  The stack's own
     // scroll bar takes room from it, so the bar below matches it by measuring
     // rather than by sharing the grid's columns.
-    this.ro = new ResizeObserver(([e]) => {
-      this.width = e.contentRect.width
-      this.left  = this.$refs.ruler.getBoundingClientRect().left -
-        this.$refs.scroll.getBoundingClientRect().left
+    // ...and the grid, for how tall the canvas is.  It is the VIEWPORT: the rows
+    // scroll under it rather than it being as tall as all of them, since a stack
+    // a hundred rows deep is past the largest canvas a browser will give (see
+    // ui/LaneView.vue).
+    this.ro = new ResizeObserver(entries => {
+      for (const e of entries)
+        if (e.target == this.$refs.ruler) {
+          this.width = e.contentRect.width
+          this.left  = this.$refs.ruler.getBoundingClientRect().left -
+            this.$refs.scroll.getBoundingClientRect().left
+        } else this.viewH = Math.max(0, e.contentRect.height - RULER)
     })
     this.ro.observe(this.$refs.ruler)
+    this.ro.observe(this.$refs.grid)
 
     // Cover the song before anything is drawn.  A lane keeps the length it was
     // drawn over, so a song extended since then leaves a stretch of timeline
@@ -168,6 +182,11 @@ export default {
 
 
   computed: {
+    // Cached, so it is one registry and not one per read; a COMPUTED because
+    // `provide` reads it and that runs before `created`
+    toolBar() {return makeTools()},
+
+
     margins() {return LANE},
     flat()    {return FLAT},
     minBars() {return MIN_BARS},
@@ -278,26 +297,46 @@ export default {
     },
 
 
-    // Everything the shared axis carries, in each lane's own t: the slice of the
-    // lane on show, the region, the cursor and the play head.  A value outside
-    // 0..1 is the axis reaching past that lane, and is clipped where it is drawn
-    // -- a head past the end of a short lane has genuinely left it.
-    axes() {
+    // What the lanes are handed: each one's shape, the slice of ITSELF the
+    // window covers, and what its time axis snaps to.  A lane shorter than the
+    // window has an axis running past 1, which is the hold -- shaded where it is
+    // drawn, since out there the curve holds its last value.
+    //
+    // The per-lane grid, region and cursor arrays that used to sit beside this
+    // are GONE.  They were the same answer converted into every lane's own t,
+    // because every lane drew them itself; on one canvas they are the timeline's
+    // and go down once, in window units (see gridLines).
+    laneSpecs() {
       const v = this.view
-      return this.spans.map(s => ({start: v.start / s, end: v.end / s}))
+      const q = this.snapUnits
+
+      return this.spans.map((s, i) => ({
+        points: this.comp.data?.curves?.[i]?.points ?? FLAT,
+        axis:   {start: v.start / s, end: v.end / s},
+        snapTo: t => snapPos(v, t * s, q) / s,
+      }))
     },
 
 
-    laneLoops() {
+    // Where a position on the timeline lands, as a fraction of the window.  This
+    // is the unit everything shared travels in: the lanes are different lengths,
+    // so what they have in common is the window and not any one lane's t.
+    loopWin() {
       const {on, start, end} = this.loop
-      return this.spans.map(s => ({on, start: start / s, end: end / s}))
+      return {on, start: this.atWin(start), end: this.atWin(end)}
     },
 
 
-    hoverTs() {
-      const at = this.hoverPos
-      return this.spans.map(s => at == null ? null : at / s)
+    cursorAt() {
+      return this.hoverPos == null ? null : this.atWin(this.hoverPos)
     },
+
+
+    // The play head.  A COMPUTED, where it used to be a method called per lane
+    // in the template: it depends on the transport position, which arrives ~47
+    // times a second while playing (POS_BLOCKS in AudioProcessor), and one prop
+    // that diffs is one repaint where N of them were N.
+    headAt() {return this.atWin(this.$root.pos)},
 
 
     // What the cursor is over that the ruler cannot work out for itself: the
@@ -308,17 +347,14 @@ export default {
     },
 
 
-    // No `playheads` computed here on purpose.  It used to build a fresh array
-    // holding a fresh object PER LANE, and it depends on the transport position,
-    // which arrives ~47 times a second while playing (POS_BLOCKS in
-    // AudioProcessor) -- so every lane read as changed and repainted, and any
-    // other re-render of this dialog did the same thing for free.  A lane takes
-    // the number instead (see posT).
-
-
-    // Bar lines down every lane, so a point can be put on a bar by eye.  Beat
+    // Bar lines down the stack, so a point can be put on a bar by eye.  Beat
     // lines too while they are far enough apart to read as lines.  Only across
     // the window: the rest of a lane is not on screen to draw on.
+    //
+    // ONE list, in window units, where it used to be one per lane: a shared axis
+    // means a bar lands on the same x in all of them, so building it per lane
+    // was the same answer N times -- and mapping it to pixels per lane was the
+    // same mapping N times (see ui/LaneView.renderScene).
     gridLines() {
       const v     = this.view
       const per   = this.per
@@ -328,34 +364,21 @@ export default {
       const {step, bars, beats} = ticks(v, this.width)
 
       // Zoomed out far enough that only every `step`th bar is drawn, the ones
-      // between are not walked at all: a window can be thousands of bars wide,
-      // and every lane builds its own set of these on every pan.
+      // between are not walked at all: a window can be thousands of bars wide
       const from = bars ? first : first - ((first % step) + step) % step
       const by   = bars ? 1 : step
+      const out  = []
 
-      return this.bySpan(s => {
-        const out = []
+      for (let b = from; b <= last; b += by) {
+        const major = !(b % step)
+        if (major || bars) out.push({at: this.atWin(b * per), major})
+        if (!beats) continue
 
-        for (let b = from; b <= last; b += by) {
-          const major = !(b % step)
-          if (major || bars) out.push({t: b * per / s, major})
-          if (!beats) continue
+        for (let i = 1; i < v.beats; i++)
+          out.push({at: this.atWin((b * v.beats + i) * beat)})
+      }
 
-          for (let i = 1; i < v.beats; i++)
-            out.push({t: (b * v.beats + i) * beat / s})
-        }
-
-        return out
-      })
-    },
-
-
-    // The bar's snap step, in each lane's own t: a lane is placed against the
-    // timeline, so what it lands on is the timeline's grid and not a fraction
-    // of the lane's own length
-    snaps() {
-      const v = this.view, q = this.snapUnits
-      return this.bySpan(s => t => snapPos(v, t * s, q) / s)
+      return out
     },
 
 
@@ -382,36 +405,23 @@ export default {
 
 
   methods: {
-    points(i) {return this.comp.data?.curves?.[i]?.points ?? FLAT},
-    label(i)  {return this.comp.data?.labels?.[i] ?? ''},
+    label(i) {return this.comp.data?.labels?.[i] ?? ''},
 
 
-    // One value per lane, built once per distinct LENGTH.  A stack is usually
-    // all the same length, so the lanes share the work -- and the identity with
-    // it, which is what stops each of them being handed something new to look
-    // at when nothing of its own moved.
-    bySpan(build) {
-      const memo = new Map
-      return this.spans.map(s => {
-        if (!memo.has(s)) memo.set(s, build(s))
-        return memo.get(s)
-      })
+    // Where a position on the timeline lands, as a fraction of the window
+    atWin(at) {
+      const v = this.view
+      return (at - v.start) / spanOf(v)
     },
 
 
-    // One cursor down the whole stack: a lane's t is its own, so it is scaled
-    // to the song's for everything else to share.  The value stays the lane's,
-    // and is the only part of the readout the ruler cannot work out.
-    onHover(i, t, v) {
-      this.hoverPos = t == null ? null : t * this.spans[i]
+    // ...and back, which is what the view reports a hover as.  The value stays
+    // the lane's, and is the only part of the readout the ruler cannot work out.
+    onHover(at, v) {
+      const w = this.view
+      this.hoverPos = at == null ? null : w.start + at * spanOf(w)
       this.hoverV   = v
     },
-
-
-    // Where the transport is in lane `i`, as a bare number.  A method, not a
-    // computed array: the value is what the lane is given, so an unchanged
-    // position is an unchanged prop and the lane is left alone.
-    posT(i) {return this.$root.pos / this.spans[i]},
 
 
     // Where lane i's curve lives: its face element already says it -- `curves`
@@ -488,12 +498,27 @@ export default {
     },
 
 
-    // Drawing on a lane is what pins its length: from here the curve carries it
-    // and the song's own length never touches it again
-    onChange(i, pts) {
-      const prev = this.bag(i)
-      this.laneSet(i, {...prev, points: pts, bars: prev?.bars || this.laneBars[i]},
-        prev, 'edit lane')
+    // Every lane one gesture touched, as ONE undo step -- which is the thing a
+    // canvas per lane could not do: the lanes had no way to know they were part
+    // of the same gesture, so a band select across four of them and a Delete was
+    // four steps to undo.
+    //
+    // Drawing on a lane is also what pins its LENGTH: from here the curve
+    // carries it and the song's own length never touches it again.
+    onChange(list) {
+      const patch = [], inverse = []
+
+      for (const {lane, points} of list) {
+        const at   = this.lanePath(lane)
+        const prev = this.bag(lane)
+
+        patch.push(['set', at,
+          {...prev, points, bars: prev?.bars || this.laneBars[lane]}])
+        inverse.push(['set', at, prev])
+      }
+
+      this.hostEdit(patch, inverse,
+        `edit lane${1 < patch.length ? 's' : ''}`)
     },
 
 
@@ -538,9 +563,9 @@ export default {
 
 
     // Live worker-only shape while dragging (no undo entry)
-    onPreview(i, pts) {
-      this.hostPreview(
-        [['set', this.lanePath(i), {...this.bag(i), points: pts}]])
+    onPreview(list) {
+      this.hostPreview(list.map(({lane, points}) =>
+        ['set', this.lanePath(lane), {...this.bag(lane), points}]))
     },
 
 
@@ -739,13 +764,11 @@ export default {
     // Both axes to the viewport: the whole timeline, and every lane at once
     fit() {
       this.win = null
-      this.setPref('laneH',
-        clampH((this.$refs.grid.clientHeight - RULER) / this.lanes - GAP),
-        'fit lanes')
+      this.setPref('laneH', clampH(this.viewH / this.lanes - GAP), 'fit lanes')
     },
 
 
-    resetLane() {this.onChange(this.sel, FLAT.map(p => ({...p})))},
+    resetLane() {this.onChange([{lane: this.sel, points: FLAT.map(p => ({...p}))}])},
 
 
     // A lane out of the stack, its wires with it: the lanes above it come down
@@ -808,27 +831,32 @@ export default {
       :title="`How many bars lane ${sel + 1} is drawn over`")
       | bars
       //- Input, not a bare field: a bound `value` is re-patched over what is
-      //- being typed on every re-render, and the lanes re-render every frame
+      //- being typed on every re-render, and this re-renders on every pointer
+      //- move (the cursor readout) and every transport frame
       Input(type="number", step="any", :min="minBars", :max="maxBars",
         :modelValue="+selBars.toFixed(3)", @change="setBars($event)")
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit every lane to the window")
-      .fa.fa-expand
+      .fa.fa-plus-square-o
     button.zoom(v-help="'tool.zoom'", @click="zoomOut", :disabled="!canShrink",
       title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus
     button.zoom(v-help="'tool.zoom'", @click="zoomIn", :disabled="!canGrow",
       title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
+    //- What the lane view publishes, which is the selection's own tool: nothing
+    //- else can know what is selected (see ui/LaneView.tools)
+    PanelTools
     //- Not a rule: it pushes the readout to the far end
     .auto-sep
     .auto-readout(v-help="'part.readout'") {{readout}}
 
-  //- No row gap: a lane's canvas runs from one plot to the next and paints the
-  //- space between them itself, so the rows are as tall as the lane plus it
+  //- No row gap: the canvas runs from one plot to the next and paints the space
+  //- between them itself, so the rows are as tall as the lane plus it
   .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
     @pointermove="onGridMove", @pointerup="onGridUp",
     @pointercancel="onGridUp", @lostpointercapture="onGridUp",
+    @scroll="scrollTop = $event.target.scrollTop",
     :style="{gridAutoRows: (laneH + gap) + 'px'}")
     .auto-corner
     //- Padded by exactly what a lane's plot is inset by -- LANE.r, not the row
@@ -843,24 +871,29 @@ export default {
         @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",
         @hover="hoverPos = $event; hoverV = null")
 
-    template(v-for="i in lanes", :key="i")
-      //- The shared Input, not a bare one: it keeps what is typed in its own
-      //- state and commits on blur as well as on Enter.  A bare input lost the
-      //- entry -- clicking away sets `sel` on the way past, and the re-render
-      //- that follows put the old value back before `change` could fire.
-      .auto-label(v-help="'part.label'", :class="{on: sel == i - 1}",
-        @pointerdown="sel = i - 1")
-        Input(:modelValue="label(i - 1)", :placeholder="`${i}`",
-          @change="setLabel(i - 1, $event)")
-      .auto-lane(@pointerdown="sel = i - 1")
-        CurveEditor(:points="points(i - 1)", :bare="true", :margins="margins",
-          :handles="0.5", :axis="axes[i - 1]",
-          :gridLines="gridLines[i - 1]", :snapTo="snaps[i - 1]", :snap="snap",
-          :loop="laneLoops[i - 1]", :hoverT="hoverTs[i - 1]",
-          :pos="posT(i - 1)", :defaultPoints="flat",
-          @hover="(t, v) => onHover(i - 1, t, v)",
-          @preview="onPreview(i - 1, $event)",
-          @change="onChange(i - 1, $event)")
+    //- One label per lane down the left column...
+    //-
+    //- The shared Input, not a bare one: it keeps what is typed in its own
+    //- state and commits on blur as well as on Enter.  A bare input lost the
+    //- entry -- clicking away sets `sel` on the way past, and the re-render
+    //- that follows put the old value back before `change` could fire.
+    .auto-label(v-for="i in lanes", :key="i", v-help="'part.label'",
+      :class="{on: sel == i - 1}", @pointerdown="sel = i - 1")
+      Input(:modelValue="label(i - 1)", :placeholder="`${i}`",
+        @change="setLabel(i - 1, $event)")
+
+    //- ...and ONE canvas for all of them in the right, spanning every lane row.
+    //- It is the VIEWPORT and not the stack: it sticks below the ruler at the
+    //- height of what is on screen while its grid area scrolls past, because a
+    //- stack a hundred rows deep is taller than any canvas a browser will give
+    //- (see ui/LaneView.vue).
+    .auto-canvas(:style="{gridRow: `2 / span ${lanes}`, height: viewH + 'px'}")
+      LaneView(:lanes="laneSpecs", :margins="margins", :rowH="laneH",
+        :gap="gap", :scrollTop="scrollTop", :handles="0.5", :snap="snap",
+        :gridLines="gridLines", :loop="loopWin", :cursor="cursorAt",
+        :head="headAt", :defaultPoints="flat",
+        @pick="sel = $event", @hover="onHover",
+        @preview="onPreview", @change="onChange")
 
   //- Under the stack rather than in it, so it stays put while the lanes scroll
   .auto-scroll(ref="scroll", @wheel="onWheel")
@@ -983,6 +1016,7 @@ export default {
     border-right 1px solid #333
 
   .auto-label
+    grid-column 1          // a run of them now, not one per lane row (see above)
     display flex
     align-items center
     padding 0 4px
@@ -1007,13 +1041,19 @@ export default {
       font-size 11px
       outline none
 
-  // The one line between two lanes, now that the rows are flush and the lane
-  // paints the space between them (see LANE): enough to say where one ends
-  // without cutting the picture into boxes
-  .auto-lane
-    border-top 1px solid #222
+  // One canvas over every lane row, pinned below the ruler while the rows
+  // scroll past under it (see the template).  The line between two lanes is
+  // drawn ON it, since there is no longer an element per lane to carry a border
+  // (see ui/curvePaint.paintEdge).
+  .auto-canvas
+    grid-column 2
+    position sticky
+    top 30px
+    align-self start
     min-height 0
+    min-width 0
+    overflow hidden
 
-    .curve-editor
+    .lane-view
       height 100%
 </style>

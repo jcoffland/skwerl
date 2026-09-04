@@ -247,7 +247,9 @@ export default {
     // Where a component may be published: a shipped library is re-fetched on
     // every load, so writing to one would be undone at reload (see
     // Libraries.store)
-    writableLibs() {return this.libList.filter(l => !l.builtin)},
+    // In dev that includes the app's own, which are edited in place (see
+    // Libraries.writable)
+    writableLibs() {return this.libList.filter(l => libraries.writable(l.name))},
 
 
     // Root of what the main pane shows: the project, or the scratch graph
@@ -454,17 +456,20 @@ export default {
       if (!slot) return
 
       if (slot.create) libraries.create(slot.lib)
-      if (!await libraries.publish(slot.lib, slot.name, config))
-        return this.message(`Could not save to ${slot.lib}`)
+      const wrote = await libraries.publish(slot.lib, slot.name, config)
+      if (!wrote) return this.message(`Could not save to ${slot.lib}`)
 
       this.refreshLibs()
 
       for (const [cmd, data] of linkCommands(this.activeGraph, id, slot))
         this.onGridCommand(cmd, data)
 
-      // Other references to the slot pick the new version up right away
+      // Other references to the slot pick the new version up right away.  A
+      // library that lives on disk says where it landed, as the face editor
+      // does -- in dev that file is source (see Libraries.store).
       const also = this.compoundStack.length ? '' : this.relinkRefs(slot, id)
-      this.message(`Saved to ${slot.lib}${also}`)
+      this.message(typeof wrote == 'string'
+        ? `Wrote ${wrote}${also}` : `Saved to ${slot.lib}${also}`)
     },
 
 
@@ -475,20 +480,12 @@ export default {
       if (this.libEdit) return this.message('Already editing a library component')
       if (!await this.enterEditor()) return
 
-      // A shipped library is read-only, which in DEV is in the way: the shipped
-      // libraries are part of what is being built.  Shadowed instead -- a
-      // changeable copy under the same name, the shipped one kept behind it --
-      // and said out loud, because the copy is where the change now lives and
-      // the file it shipped in is untouched (see Libraries.shadow).
-      if (!libraries.writable(lib)) {
-        if (!import.meta.env.DEV)
-          return this.message(`${lib} is built-in and cannot be changed`)
-
-        libraries.shadow(lib)
-        this.refreshLibs()
-        this.message(`Editing a local copy of ${lib}; ` +
-          'its shipped file is not written')
-      }
+      // One of the app's own libraries is source, and in DEV it is edited in
+      // place: saving writes `media/libraries/<lib>.skwerl-lib`, the way laying
+      // out a class face writes `src/faces` (see Libraries.store).  Outside dev
+      // there is nowhere to write it to.
+      if (!libraries.writable(lib))
+        return this.message(`${lib} is built-in and cannot be changed`)
 
       const config = deepRaw(comp)
       delete config.ref
@@ -506,14 +503,18 @@ export default {
     async saveLibEdit() {
       const {lib, name} = this.libEdit
 
-      if (!await libraries.publish(lib, name, this.libGraph.components[LIB_ID])) {
+      const wrote =
+        await libraries.publish(lib, name, this.libGraph.components[LIB_ID])
+      if (!wrote) {
         this.message(`Could not save to ${lib}`)
         return false
       }
 
       this.refreshLibs()
       this.closeLibEdit()
-      this.message(`Saved ${name} to ${lib}${this.relinkRefs({lib, name})}`)
+      const also = this.relinkRefs({lib, name})
+      this.message(typeof wrote == 'string'
+        ? `Wrote ${wrote}${also}` : `Saved ${name} to ${lib}${also}`)
       return true
     },
 
@@ -1065,8 +1066,8 @@ export default {
     //
     // A compound's face is the project's, or the library entry's, so laying one
     // out is an ordinary thing to do.  A CLASS's is a file under `src/faces`
-    // that only a dev server can write, and a SHIPPED library's is read-only
-    // outside dev, where it is shadowed instead (see editLibComponent).
+    // that only a dev server can write, and one of the app's own libraries is
+    // the same: its file, written in dev and read-only outside it.
     canEditFace(comp) {
       if (!comp) return false
       if (comp.type != 'compound') return import.meta.env.DEV
@@ -1288,32 +1289,47 @@ export default {
     },
 
 
-    // Rename a compound's external port: re-key it in inputs/outputs and update
-    // its face ui entry (one self-edit).  External wires reference the old name,
+    // Rename what a face element is called: re-key it in inputs/outputs/state
+    // and update its face ui entry (one self-edit).  `key` is which of the
+    // three the element is named in -- a knob and a view are renamed here as
+    // much as a port, since every face element answers to a name of its own
+    // (see FaceEditor.nameKey, Compound.faceElement).
+    //
+    // The three share one namespace, as they do when an element is added, so
+    // the check is against all of them.  External wires reference the old name,
     // so warn if the port is wired -- they aren't auto-rewired yet.
-    renamePort({index, out, oldName, newName}) {
+    renamePort({index, key, oldName, newName}) {
       const c = this.activeCompound
       newName = String(newName ?? '').trim()
-      const dir = out ? 'outputs' : 'inputs'
-      const key = out ? 'output' : 'input'
+      const dir = key == 'state' ? 'state' : `${key}s`
       if (!c || !newName || newName == oldName) return
-      if (c[dir][newName]) return this.message(`Port "${newName}" already in use`)
 
-      const cfg = JSON.parse(JSON.stringify(c[dir][oldName]))
+      // Taken by another ELEMENT, not merely declared: a name a removed element
+      // left behind in inputs/outputs/state belongs to nothing, and this rename
+      // takes it over (see FaceEditor.faceNames)
+      if ((c.ui || []).some((el, i) =>
+        i != index && (el.output ?? el.input ?? el.state) == newName))
+        return this.message(`"${newName}" is already on this face`)
+
+      // Only the declaration moves: what else sits there is the leaf's own
+      // spec, and the hoist puts it back under the new name in the same tick
+      // (see CompGraphHistory.onEdit, faceStrip).  A view's whole entry would
+      // otherwise be a deep copy of the leaf's data bag.
+      const cfg = dir == 'state' ? {} : {type: c[dir][oldName]?.type}
       this.editActiveCompound({
         patch: [['set', [dir, newName], cfg], ['del', [dir, oldName]],
           ['set', ['ui', index, key], newName]],
         inverse: [['set', [dir, oldName], cfg], ['del', [dir, newName]],
           ['set', ['ui', index, key], oldName]],
-        desc: 'rename port',
+        desc: 'rename element',
       })
 
-      if (this.compoundStack.length == 1) {
+      if (key != 'state' && this.compoundStack.length == 1) {
         const cid = this.compoundStack[0].id
-        if (this.graph.connections.some(con => out
+        if (this.graph.connections.some(con => key == 'output'
             ? con.srcID == cid && con.srcPort == oldName
             : con.dstID == cid && con.dstPort == oldName))
-          this.message('Port renamed — reconnect its external wire')
+          this.message('Renamed — reconnect its external wire')
       }
     },
 

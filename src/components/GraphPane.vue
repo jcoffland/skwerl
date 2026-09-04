@@ -29,8 +29,11 @@ export default {
   provide() {
     return {compoundPath: this.path, hoverState: this.hoverState,
       setHover: k => this.hoverState.key = k, faceView: this.faceView,
-      faceDrag: this.faceDrag}
+      faceDrag: this.faceDrag, faceSel: this.faceSel}
   },
+
+
+  inject: {uiEdit: {default: false}},
 
 
   props: {
@@ -50,11 +53,22 @@ export default {
       panelWidth:  +localStorage.getItem('sidePanelWidth') || 300,
       hoverState:  {key: null},   // {id, port} of the linked element being hovered
       faceView:    {zoom: 1},     // the face editor's zoom, shared with the grid
-      faceDrag:    {el: null},    // element being dragged from the grid onto the
-                                  // face: the source stashes it here because
-                                  // dataTransfer is unreadable during dragover
+      faceDrag:    {els: null},   // elements being dragged from the grid onto
+                                  // the face: the source stashes them here
+                                  // because dataTransfer is unreadable during
+                                  // dragover
+      // What the grid has picked to put on the face.  `keys` is the selection
+      // and `els` is what each pickable element would add, published by the
+      // elements themselves -- so a drag of the selection, or a band that never
+      // touched them, carries elements this pane cannot otherwise describe
+      // (see UIView, SelectGridAction).
+      faceSel:     {keys: new Set(), els: new Map()},
     }
   },
+
+
+  // Nothing outside the mode can act on the picked elements, so they go with it
+  watch: {uiEdit(on) {if (!on) this.faceSel.keys = new Set()}},
 
 
   // GridPanZoom snaps on mount before children register their dims; re-snap

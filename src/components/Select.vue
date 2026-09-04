@@ -93,7 +93,6 @@ $text   = #e0e0e0
     align-items center
     background #2e2e2e
     border 1px solid #3d3d3d
-    border-radius 3px
     padding 0 4px
     // Whoever puts a select somewhere may own its color -- an EQ band's, which
     // its dot and its curve wear too.  Unset everywhere else, which is $text.
@@ -115,7 +114,7 @@ $text   = #e0e0e0
 
     .arrow
       margin-left 4px
-      font-size 20px
+      font-size 16px
       color alpha($text, 0.4)
 
 .select-menu

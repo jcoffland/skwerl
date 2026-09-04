@@ -1,10 +1,15 @@
 // Piecewise curve with per-segment exponential curvature.  Shared by the Curve
-// component's DSP and its editor UI.  points: sorted [{t, v, c, s}] with t,v in
-// 0..1 and c in -1..1 (curvature of the segment starting at this point; 0 =
-// linear, >0 slow-then-fast, <0 fast-then-slow).  Endpoints sit at t=0 and t=1.
+// component's DSP and its editor UI.  points: sorted [{t, v}] with t,v in 0..1
+// and the endpoints at t=0 and t=1.
 //
-// `s` is WHERE that bend sits along its segment (see skew): 0, or absent, is the
-// middle and is exactly the shape the segment has always had.
+// A point is those two numbers; everything that shapes the segment leaving it is
+// an OPTIONAL parameter, and absent means none of it (see pointsOf):
+//
+//   c  curvature, -1..1: >0 slow-then-fast, <0 fast-then-slow
+//   s  where that bend sits along the segment (see skew); the middle by default
+//
+// So a straight segment carries neither field, which is what it carried before
+// either of them existed.
 //
 // It is also the `spline` mode of a frame document, which reads the same list on
 // its own -1..1 axis: v of 0..1 is y of -1..1, so the default two points ARE the
@@ -95,16 +100,15 @@ export function pointsOf(points) {
   if (!Array.isArray(points) || points.length < 2) return null
 
   const out = points.slice(0, MAX_POINTS).map(p => {
-    const q = {
-      t: clamp(+p?.t, 0, 1),
-      v: clamp(+p?.v, 0, 1),
-      c: clamp(+p?.c || 0, -1, 1),
-    }
+    const q = {t: clamp(+p?.t, 0, 1), v: clamp(+p?.v, 0, 1)}
 
-    // Only where the bend has been moved off the middle, for the reason the
-    // handles below are conditional: a centred one must serialize the way it did
-    // before the field existed
+    // A point is a t and a v.  Everything that shapes the segment leaving it is
+    // OPTIONAL and absent means none of it, so a straight, centred, handleless
+    // segment serializes as the two numbers and nothing else -- one segment
+    // form with optional parameters rather than a field per possible shape.
+    const cv = clamp(+p?.c || 0, -1, 1)
     const sk = clamp(+p?.s || 0, -SMAX, SMAX)
+    if (cv) q.c = cv
     if (sk) q.s = sk
 
     // Only where there is one.  A point that carries `out: undefined` and one
@@ -135,7 +139,7 @@ export function pointsOf(points) {
 //
 // Which is what makes converting a rendered curve to drawn points worth doing:
 // a straight line comes back as two handles rather than as `n` of them sitting
-// on a line.  `c` is 0 throughout -- the bend is in where the points are, and
+// on a line.  No `c` anywhere -- the bend is in where the points are, and
 // fitting an exponential per segment as well would be a second and much harder
 // fit for shapes this already describes to a fifth of a percent.
 export function fitPoints(vAt, tol = 0.002, n = MAX_POINTS) {
@@ -168,7 +172,7 @@ export function fitPoints(vAt, tol = 0.002, n = MAX_POINTS) {
 
   const out = []
   for (let i = 0; i < n; i++)
-    if (keep[i]) out.push({t: i / (n - 1), v: v[i], c: 0})
+    if (keep[i]) out.push({t: i / (n - 1), v: v[i]})
 
   return out
 }
@@ -254,8 +258,8 @@ function segOf(v, a, b, tol) {
   const [la, lb] = handleFit(v, a, b, span, d0, d1)
 
   const pts = [
-    {t: at(a), v: v[a], c: 0, out: {t: d0[0] * la, v: d0[1] * la}},
-    {t: at(b), v: v[b], c: 0, in:  {t: d1[0] * lb, v: d1[1] * lb}},
+    {t: at(a), v: v[a], out: {t: d0[0] * la, v: d0[1] * la}},
+    {t: at(b), v: v[b], in:  {t: d1[0] * lb, v: d1[1] * lb}},
   ]
 
   let worst = 0, at_ = -1
@@ -287,7 +291,7 @@ export function fitCurve(vAt, tol = 0.002, n = MAX_POINTS, max = 16) {
   // either side of it.  A `sym` or `smooth` join is not forced: the two sides are
   // whatever the data asked for, and `handleMode` will read them back as a corner
   // where they disagree (which is what a corner IS).
-  const out = breaks.map(i => ({t: i / (n - 1), v: v[i], c: 0}))
+  const out = breaks.map(i => ({t: i / (n - 1), v: v[i]}))
 
   for (let k = 0; k < breaks.length - 1; k++) {
     const {pts} = segOf(v, breaks[k], breaks[k + 1], tol)

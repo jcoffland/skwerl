@@ -10,7 +10,8 @@
 // happens once, when a component is published to a library.
 
 import user     from './UserMedia.js'
-import registry from './MediaRegistry.js'
+import registry, {parse} from './MediaRegistry.js'
+import media    from './MediaLibrary.js'
 import {elRefs, elRef, normalizeCompound} from './Compound.js'
 import {faceStrip, hoistConfig} from './CompoundMap.js'
 import {upgradeGraph} from './upgrade.js'
@@ -49,30 +50,30 @@ const stripNested = graph => {
 
 
 class Libraries {
-  constructor() {
-    this.libs     = {}
-    this.builtins = {}   // shipped libraries, restored if a shadow is removed
-  }
+  constructor() {this.libs = {}}
 
 
-  // Every library file under the media root is built in, the same way every
-  // wavetable there is.  Dropping one in adds it; none of them are writable.
+  // Every library file under the media root is one of the app's own, the same
+  // way every wavetable there is.  Dropping one in adds it.  In DEV they are
+  // writable and an edit rewrites the file, because that file is source -- see
+  // `store`, and tools/MediaServer for the other half.
   async loadBuiltins() {
     for (const item of await registry.list({source: 'disk', kind: 'library'}))
-      this.add(await registry.json(item.uri), true)
+      this.add(await registry.json(item.uri), true, parse(item.uri).path)
   }
 
 
-  add(lib, builtin = false) {
+  // `file` is where it came from and where it goes back to: the path under the
+  // media root for a shipped library, the storage key for a user's own.  Kept
+  // because the two can disagree -- see `restore`.
+  add(lib, builtin = false, file = null) {
     // A library file is as old as what wrote it, and an entry's internals are
     // an ordinary graph (see upgrade.js)
     for (const entry of Object.values(lib.components || {}))
       upgradeGraph(entry.data?.graph)
 
-    if (builtin) this.builtins[lib.library] = JSON.stringify(lib)
-
     this.libs[lib.library] = {
-      name: lib.library, builtin, components: lib.components || {},
+      name: lib.library, builtin, file, components: lib.components || {},
     }
   }
 
@@ -105,11 +106,27 @@ class Libraries {
   }
 
 
-  // Load a library file: validate, shadow any same-named one, persist
+  // What a library of the user's own may be called: not the name of one of the
+  // app's own, which it would otherwise REPLACE.  That is what a shadow did,
+  // and a shadow hid every later change to the file it was copied from -- the
+  // two Wavetable entries added to `default` were invisible to anyone who had
+  // ever edited one of its components.
+  ownName(name) {
+    if (!this.libs[name]?.builtin) return name
+
+    let out = `${name} (local)`
+    for (let i = 2; this.libs[out]; i++) out = `${name} (local ${i})`
+
+    return out
+  }
+
+
+  // An imported library file: validate, take it in, keep it
   open(lib) {
     if (!lib?.library || !lib.components)
       throw new Error('Not a component library')
 
+    lib.library = this.ownName(lib.library)
     this.add(lib)
     this.store(lib.library)
 
@@ -124,34 +141,28 @@ class Libraries {
   }
 
 
-  // Removing a library that shadows a shipped one brings the shipped one back.
+  // A user's own library, taken away.  A shipped one is never removed from
+  // here: it is a file in the app's own tree, and deleting source is not
+  // something the app does to itself.
   remove(name) {
+    const lib = this.libs[name]
+    if (!lib || lib.builtin) return
+
     delete this.libs[name]
-    const builtin = this.builtins[name]
-    if (builtin) this.add(JSON.parse(builtin), true)
-    user.remove(KIND, name).catch(e =>
+    user.remove(KIND, lib.file ?? name).catch(e =>
       console.log(`Could not remove library ${name}: ${e.message}`))
   }
 
 
-  writable(name) {return !!this.libs[name] && !this.libs[name].builtin}
-
-
-  // A shipped library made changeable: the same library, under the same name,
-  // no longer marked built-in -- so it stores like any other one (see `store`).
-  // The shipped copy is kept, so dropping the shadow brings it back exactly as
-  // it was (see `remove`).
-  //
-  // What this does NOT do is write the file the library shipped in: the shadow
-  // lives in the user's own storage, and getting a change back into
-  // `media/libraries/` is a separate step.
-  shadow(name) {
+  // A shipped library is writable in DEV, and editing one rewrites the file it
+  // shipped in -- exactly as laying out a class face writes `src/faces` (see
+  // store, tools/MediaServer).  It used to be copied into the user's storage
+  // instead, under the same name, where it shadowed the file it came from: the
+  // edit never reached the source, and everything ADDED to that source
+  // afterwards was invisible from then on.
+  writable(name) {
     const lib = this.libs[name]
-    if (!lib?.builtin) return false
-
-    this.add(JSON.parse(this.builtins[name]))
-
-    return true
+    return !!lib && (!lib.builtin || !!import.meta.env?.DEV)
   }
 
 
@@ -190,18 +201,24 @@ class Libraries {
   }
 
 
-  // A shipped library is never written back: it is re-fetched on every load, so
-  // the file itself is the source of truth -- which is why nothing may be
-  // published into one (see writable).
+  // Where the library goes back to: its own file under `media/libraries` if it
+  // came from there, the user's storage if it is the user's own.  A shipped
+  // library is the app's source, so an edit in DEV writes THAT -- there is no
+  // second copy anywhere for the two to drift apart.
   //
-  // True when the library is on disk afterwards.  A sync caller cannot wait for
-  // that, so the failure is logged here as well; what publishes has to know,
-  // since a slot that was not written is a slot nothing may be linked to.
+  // The written path when it landed on disk, else true; false if it did not.  A
+  // sync caller cannot wait for the answer, so the failure is logged here as
+  // well: what publishes has to know, since a slot that was not written is a
+  // slot nothing may be linked to.
   async store(name) {
     if (!this.writable(name)) return false
+    const lib  = this.libs[name]
+    const json = JSON.stringify(this.toJSON(name), null, lib.builtin ? 2 : 0)
 
     try {
-      await user.put(KIND, name, JSON.stringify(this.toJSON(name)))
+      if (lib.builtin) return await media.save(KIND, lib.file, json)
+
+      await user.put(KIND, lib.file ?? name, json)
       return true
 
     } catch (e) {
@@ -211,11 +228,23 @@ class Libraries {
   }
 
 
-  // User libraries load after the shipped ones, so a same-named user library
-  // shadows the shipped one.
+  // The user's own libraries, on top of the app's.  An old shadow -- one named
+  // after an app library -- keeps what was saved into it and comes back under a
+  // name of its own (see ownName), so it can be looked at and removed like any
+  // other library instead of standing in for the file it was copied from.
   async restore() {
-    for (const item of (await user.list(KIND)).files)
-      this.add(JSON.parse(await user.load(KIND, item.path)))
+    for (const item of (await user.list(KIND)).files) {
+      const lib  = JSON.parse(await user.load(KIND, item.path))
+      const name = this.ownName(lib.library)
+
+      if (name != lib.library) {
+        console.log(`Library "${lib.library}" is one of the app's own; ` +
+          `your copy of it is now "${name}"`)
+        lib.library = name
+      }
+
+      this.add(lib, false, item.path)
+    }
   }
 }
 

@@ -26,6 +26,55 @@ is the even square, **0.25** a quarter low and three quarters high.
 
 Away from **0.5** the wave carries DC, and nothing here removes it.
 
+## input.gate
+
+Resyncs the unison stack on a rising edge -- wire it alongside Phase Gen's.
+
+The lanes carry their own phase accumulators, and the phase signal cannot tell
+them a note restarted: a reset from 0.9 to 0.0 looks exactly like a normal 0.1
+increment.  Without this a stack survives a new note as a chord.
+
+## input.unison
+
+How many detuned copies, counted in PAIRS around a centre lane -- so **0** is
+one lane and **31** is 63.
+
+## input.detune
+
+How far apart the stack is spread, in cents: lanes run from minus to plus this,
+so it is the half width, not the total.
+
+## input.spread
+
+How the detunes are laid out, in pairs outward from the centre lane -- so a
+lane detuned up is panned with its pair, and pitch and image go the same way.
+
+- `even` -- evenly over the range, one pair per step
+- `center` -- squared, so pairs cluster near the middle
+- `random` -- a fixed scatter, the same every time, panned independently
+- `octave` -- octaves alternating up and down
+- `fifth` -- root, fifth, octave, octave and a fifth
+
+## input.width
+
+How far across the image the pairs are spread.  **0** stacks every lane dead
+centre, which is a thicker mono rather than a wider stereo.
+
+## input.phspread
+
+How far apart the lanes START in the cycle.
+
+Leave it up.  At **0** every lane begins on the same phase, so the stack is n
+coherent copies summed at 1/sqrt(n) and comes out sqrt(n) hot until the detune
+pulls it apart -- 18dB on a full stack, on every note, and the one part of a
+unison stack nothing downstream can undo.
+
+## input.drift
+
+How far each lane wanders around its own detune, in cents.  Every lane drifts
+at its own slow rate, so the stack never settles into one shape -- which is
+what a real ensemble does and an exactly-detuned one never does.
+
 ## input.bipolar
 
 Off, the wave is mapped to **0**..**1** instead of **-1**..**1**: halved

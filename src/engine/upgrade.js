@@ -108,10 +108,19 @@ const FILT_DB = 54 / 58
 // that order over one config and touch different things, so neither undoes the
 // other -- this one converts the value and the depth, and `retire` then carries
 // what it left onto the new class (see upgradeGraph).
+// The Stereo Widener's `comb` was a delayed copy of the LEFT channel added to
+// one side and subtracted from the other -- so its whole contribution was
+// anti-phase, it cancelled on a mono sum, and raising it walked the image to
+// the right.  `decorr` is the same knob's job done properly: an all-pass
+// cascade on the side, flat in magnitude and balanced (see
+// algo/Decorrelate.js).  Same 0..1 range, so a stored depth carries over as it
+// stands; what it SOUNDS like changes, there being no honest conversion from a
+// comb to a phase scatter.
 const RENAMED = {
-  FilterSVF: {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
-  EQ:        {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
-  Filter:    {drive: {to: 'trim', value: linDb, mod: FILT_DB}},
+  FilterSVF:     {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
+  EQ:            {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
+  Filter:        {drive: {to: 'trim', value: linDb, mod: FILT_DB}},
+  StereoWidener: {comb: {to: 'decorr', value: v => v}},
 }
 
 
@@ -158,6 +167,70 @@ function portMoves(config) {
     if (config.inputs?.[from]) out[from] = rule.to
 
   return Object.keys(out).length ? out : null
+}
+
+
+// A class whose FACE grew, and the size it now needs.  An instance stores its
+// own width and height -- that is what dragging one writes -- so a face given
+// more controls than it used to have would otherwise be laid out into whatever
+// box the project last saved, with the new row hanging outside it.
+//
+// The Waveshaper grew a unison stack (six controls and a second select) and the
+// Stereo Widener grew its width plot.  Nothing clamps a stored size to a class's
+// resize minimum on load, which is what makes this an upgrade and not a default.
+const GREW = {
+  Waveshaper:    {width: 4, height: 2},
+  StereoWidener: {width: 3, height: 2},
+}
+
+
+// Only ever UP: a stored size below the new minimum could not have been written
+// by a build that had these faces, and one at or above it is either current or
+// a component someone dragged larger on purpose.  Idempotent by the same test.
+function fixGrownFaces(config) {
+  const grew = GREW[config?.type]
+  if (!grew) return
+
+  if (config.width  < grew.width)  config.width  = grew.width
+  if (config.height < grew.height) config.height = grew.height
+}
+
+
+// The Stereo Widener's `freq` set the comb's delay and now sets the corner of
+// the highpass on its side, which is a different job over a different range:
+// 200..8000 became 20..2000.  Anything above the new maximum could only have
+// been written by the old range, which is what makes this recognizable -- and
+// idempotent, since a clamped value is in range for good.  A stored 200..2000
+// is left where it is: it is legal in both ranges, and there is no telling a
+// converted one from a chosen one.
+function fixWidenerFreq(config) {
+  if (config?.type != 'StereoWidener') return
+
+  const cfg = config.inputs?.freq
+  if (cfg && 2000 < cfg.value) cfg.value = 2000
+}
+
+
+// The EQ's mid/side was one enum for the whole component -- `proc`, at
+// `stereo`, `mid` or `side` -- and is now a `basis` switch with a domain per
+// band.  A whole-EQ setting is every band assigned the same way, so that is
+// what it converts to; `stereo` is the new default and needs nothing.
+//
+// Recognized by `proc` being there at all, which only the old shape has.
+function fixEQProc(config) {
+  const inputs = config?.type == 'EQ' && config.inputs
+  const proc   = inputs?.proc?.value
+  if (!inputs?.proc) return
+
+  delete inputs.proc
+
+  if (proc == 'mid' || proc == 'side') {
+    inputs.basis = {...inputs.basis, value: 'ms'}
+
+    for (let i = 0; i < 8; i++)
+      inputs[`dom${i}`] =
+        {...inputs[`dom${i}`], value: proc == 'mid' ? 'a' : 'b'}
+  }
 }
 
 
@@ -248,6 +321,9 @@ export function upgradeConfig(config) {
   upgradeHistory(config?.data?.history)
   fixPitchShift(config)
   fixSamplerGrains(config)
+  fixWidenerFreq(config)
+  fixEQProc(config)
+  fixGrownFaces(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]

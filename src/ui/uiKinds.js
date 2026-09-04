@@ -37,6 +37,7 @@ import FrameSpline      from './FrameSpline.vue'
 import FrameHarm        from './FrameHarm.vue'
 import FilterView       from './FilterView.vue'
 import EQView           from './EQView.vue'
+import WidthView        from './WidthView.vue'
 import Wavetable3D      from './Wavetable3D.vue'
 import Comment          from './Comment.vue'
 import Missing          from './Missing.vue'
@@ -90,6 +91,7 @@ export default {
   spline:     FrameSpline,
   filterview: FilterView,
   eq:         EQView,
+  widthview:  WidthView,
   wavetable:  Wavetable3D,
   comment:    Comment,
 }

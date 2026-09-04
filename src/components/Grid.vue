@@ -27,6 +27,7 @@ import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
 import {typing}          from '../ui/keys.js'
+import {computed}        from 'vue'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -59,7 +60,9 @@ export default {
     PopupMenu},
   // Where in a compound this graph is, so what a click opens is addressed the
   // way everything else addresses a leaf (see GraphPane, uiElement.elCompID)
-  inject: {compoundPath: {default: ''}},
+  inject: {compoundPath: {default: ''},
+    uiEdit:  {default: false},   // laying out a face: the band picks elements
+    faceSel: {default: null}},   // ...and this is what it picks into
 
 
   props: {
@@ -79,7 +82,9 @@ export default {
   },
 
 
-  provide() {return {portMap: this.portMap}},
+  // The scale everything on the canvas is drawn at, so an element measured in
+  // window px can be put back in the px the graph is laid out in (see UIView)
+  provide() {return {portMap: this.portMap, gridZoom: computed(() => this.zoom)}},
 
 
   // Where the pointer last was, in cells; a paste lands there.  Not reactive:
@@ -331,6 +336,9 @@ export default {
 
       } else {
         this.groupSelect(id)
+        // A plain press replaces whatever was picked, here as anywhere else:
+        // the elements on a component are not what this press is about
+        if (this.faceSel) this.faceSel.keys = new Set()
         this.startAction(new MoveGridAction(this), e)
       }
 
@@ -387,12 +395,20 @@ export default {
       if (act == 'pan') return this.startAction(new PanGridAction(this), e)
       if (act != 'primary') return
 
+      // Laying out a face, the band picks UI ELEMENTS instead of components:
+      // that is what a drag from the canvas is FOR in that mode, and picking
+      // them one at a time was the whole of it (see UIView, faceSel).
+      const ui = !!this.uiEdit && !!this.faceSel
+
       // Shift keeps what is selected and adds to it; a plain drag replaces
-      if (!extend(e) && !ctrlKey(e)) this.clearSelection()
+      if (!extend(e) && !ctrlKey(e)) {
+        this.clearSelection()
+        if (ui) this.faceSel.keys = new Set()
+      }
 
       if (this.snapPort)
         this.startAction(new ConnectGridAction(this, extend(e)), e)
-      else this.startAction(new SelectGridAction(this), e)
+      else this.startAction(new SelectGridAction(this, ui), e)
     },
 
 

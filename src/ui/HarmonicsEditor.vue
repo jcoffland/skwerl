@@ -7,7 +7,7 @@ import {isPan, isRemove} from './pointer.js'
 // they add up to.  Operates purely on `{amps, phases}` arrays and owns no engine
 // state -- it emits `preview` while a drag is live and `change` when one is
 // committed, so a host persists and undoes however it likes (see Curve/
-// CurveEditor, the same split).
+// LaneView, the same split).
 //
 // Drag across either row to draw a run of bins, which is how a slope gets set
 // without twenty separate clicks.  Right-click a bin to zero it.
@@ -92,7 +92,7 @@ export default {
     // padded to MAX_HARM so a short stored bag draws as the zeros it means.
     // A method, not a computed, so it re-reads the non-reactive drag state
     // every draw -- a cached computed would freeze the bins mid-drag (the same
-    // trap CurveEditor.shape() documents).
+    // trap LaneView.shape() documents).
     bins() {
       return this.pending ?? binsOf({amps: this.amps, phases: this.phases})
     },

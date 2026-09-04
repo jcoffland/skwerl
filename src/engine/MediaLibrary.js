@@ -69,6 +69,22 @@ class MediaLibrary {
   }
 
 
+  // Write one back.  Dev only and libraries only -- a shipped library is source
+  // and is edited in place, the way a class face is (see tools/MediaServer,
+  // engine/Libraries.store).  There is no route to this in a build, which is
+  // what makes trying it there an error rather than a silent no-op.
+  async save(kind, path, text) {
+    const url = this.url('file', kind, path)
+    const rsp = await fetch(url, {method: 'PUT',
+      headers: {'Content-Type': 'application/json'}, body: text})
+    const out = await rsp.json().catch(() => ({}))
+
+    if (!rsp.ok) throw new Error(out.error || `${rsp.status} ${rsp.statusText}`)
+
+    return out.written
+  }
+
+
 }
 
 

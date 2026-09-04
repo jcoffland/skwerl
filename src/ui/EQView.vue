@@ -106,6 +106,18 @@ export default {
     },
 
 
+    // Which component of the pair each band is on, and whether any of them is
+    // on one at all.  Both are the component's own rather than a voice's: a
+    // domain is an enum, and an enum belongs to the component.
+    doms() {
+      return Array.from({length: BANDS},
+        (_, i) => this.leaf.inputs?.[`dom${i}`]?.value ?? 'both')
+    },
+
+
+    split() {return this.doms.some(d => d != 'both')},
+
+
     // Whether the spectra are being sent at all (see EQ.onEdit)
     showSpec() {return this.leaf.data?.spectrum ?? true},
 
@@ -198,9 +210,24 @@ export default {
     },
 
 
-    sumDb(bands, f) {
+    // What ONE component of the pair is multiplied by at f: the bands on the
+    // pair plus the bands on that component, and nothing else.
+    //
+    // There are only ever two of these, and that is the whole reason the basis
+    // is one switch rather than per band.  A band on the pair affects both
+    // components equally, so with every band diagonal in one basis the
+    // response of the pair is exactly two curves -- what A gets and what B
+    // gets.  Summing all eight into one curve instead would state a response
+    // that neither component has.
+    sumDb(bands, f, comp = 'a') {
       let db = 0
-      for (const b of bands) if (b) db += bandDb(b, f)
+
+      for (let i = 0; i < bands.length; i++) {
+        const dom = this.doms[i]
+        if (bands[i] && (dom == 'both' || dom == comp))
+          db += bandDb(bands[i], f)
+      }
+
       return db
     },
 
@@ -214,7 +241,11 @@ export default {
       const b = bands[i]
       if (!b) return null
 
-      const db = b.eq ? b.gain : this.sumDb(bands, b.freq)
+      // A band with no gain of its own rides the curve OF ITS OWN COMPONENT --
+      // a side-only highpass sits on the side's curve, not on a sum of both
+      const dom = this.doms[i]
+      const db  = b.eq ? b.gain
+        : this.sumDb(bands, b.freq, dom == 'b' ? 'b' : 'a')
 
       return {i, x: this.freqToX(b.freq, w), y: this.dbToY(db, h),
         gain: !!b.eq}
@@ -399,8 +430,9 @@ export default {
     // response is; the rest are the plain trace the mixin draws.
     curve(ctx, p, w, h, live) {
       const bands = this.bandsOf(p)
-      const y = x => Math.max(-2, Math.min(h + 2,
-        this.dbToY(this.sumDb(bands, this.xToFreq(x, w)), h)))
+      const at = comp => x => Math.max(-2, Math.min(h + 2,
+        this.dbToY(this.sumDb(bands, this.xToFreq(x, w), comp), h)))
+      const y = at('a')
 
       if (live) {
         // A band each, in its own color, so an overlap can be read apart
@@ -433,6 +465,18 @@ export default {
 
       this.pen(ctx, p.vo, live)
       this.trace(ctx, w, y, live)
+
+      // The other component, dashed, and only once there is one: with every
+      // band on the pair the two curves are identical, so drawing the second
+      // would be a dashed line laid exactly over a solid one -- which reads as
+      // a rendering fault rather than as agreement.  The GAP between them is
+      // the width this EQ is applying.
+      if (this.split) {
+        ctx.setLineDash([4, 3])
+        this.pen(ctx, p.vo, live)
+        this.trace(ctx, w, at('b'), live)
+        ctx.setLineDash([])
+      }
     },
 
 

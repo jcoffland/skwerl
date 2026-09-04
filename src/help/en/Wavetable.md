@@ -63,6 +63,15 @@ spread within the ladder.
 Decorrelating the lanes takes time, so at a low `phspread` a short, wide-stacked
 note is a loud one.
 
+## input.drift
+
+How far each lane wanders around its own detune, in cents.  Every lane drifts
+at its own slow rate, so the stack never settles into one shape -- which is
+what a real ensemble does and an exactly-detuned one never does.
+
+Sub-audio, and not a modulation source: the rates are fixed, and what this
+gives is a stack that will not hold still.
+
 ## input.spread
 
 How the detunes are laid out.  Like `width`, in pairs outward from the first

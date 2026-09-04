@@ -95,6 +95,29 @@ Every band's `freq` multiplied together, in semitones -- **+12** is an octave up
 The cutoffs are smoothed inside each band, so this can be modulated as fast as a
 filter cutoff can, and one wire sweeps all eight bands at once.
 
+## input.basis
+
+Which pair the bands are assigned within: the two channels (**L/R**) or the
+centre and the difference of the image (**M/S**).
+
+One switch for the whole EQ, because the two are different bases and they do
+not commute -- a left-only filter, seen in mid/side, moves both of them and
+couples them.  Held to one basis, the response really is the two curves the
+graph draws.
+
+With every band on the pair this does nothing at all: filtering the mid and
+the side by the same curve *is* filtering L and R by it.
+
+## input.dom
+
+Which half of `basis` this band works on -- **Both**, or one of them alone.
+
+A high shelf on **Side** is air on the edges with the centre untouched; a cut
+on **Mid** clears room in the middle without narrowing anything.  A band on one
+component is a mono filter, so it costs about half of one on the pair.
+
+`trim` and `mix` are always on the pair, whatever the bands are doing.
+
 ## output.audio
 
 The equalized audio, after `trim` and the `mix` blend.
@@ -117,6 +140,12 @@ top of each other.
 
 The band curves and the dots are the newest voice's: eight of each per voice
 would be a picture of nothing.
+
+**Assign a band to one half of `basis` and a second, dashed curve appears.**
+The solid one is what the first half gets and the dashed one the second, each
+being the bands on the pair plus the bands on that half -- so the gap between
+them is the width the EQ is applying.  With every band on the pair the two are
+identical and only the solid one is drawn.
 
 The sum is drawn on the same prewarped frequency axis the filters are built on,
 so it is the response that is running rather than an analog approximation of it.

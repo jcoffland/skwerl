@@ -1,7 +1,7 @@
 <script>
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
-import CurveEditor   from './CurveEditor.vue'
+import LaneView      from './LaneView.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
 import elBox         from './elBox.js'
@@ -14,7 +14,7 @@ import {clamp}       from '../engine/transport.js'
 
 
 // The `curve` face element: the shape, and nothing about the component around
-// it.  A thumbnail in a grid cell, the reusable CurveEditor wherever there is
+// it.  A thumbnail in a grid cell, the reusable LaneView wherever there is
 // room for one -- in the bottom panel, or on a grid component made big enough
 // (see elBox.js).  Editor `change` events become undoable `edit` commands;
 // `preview` events drive live worker audio during a drag.
@@ -31,7 +31,7 @@ export default {
   name:       'Curve',
   panel:      true,             // worth a panel of its own (see panels/index.js)
   panelIcon:  'fa-line-chart',
-  components: {CurveEditor},
+  components: {LaneView},
   mixins:     [liveInputs, mediaHolder, elBox, viewTools, stateSub],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
@@ -88,6 +88,14 @@ export default {
       const bars = this.data?.bars || this.$root.songBars
       return [{value: clamp(this.$root.posBars / bars, 0, 1), vo: 0, live: true}]
     },
+    // One lane, filling its box, with the room for Bezier handles that a stacked
+    // one has not (see ui/LaneView.vue).
+    //
+    // The heads are NOT in here.  This is watched deeply, and they arrive every
+    // frame while anything sounds -- so a head in the spec is a full rebuild of
+    // the picture 47 times a second.  They go down as their own prop, which is
+    // the cheap repaint path (see ui/LaneView.paint).
+    lanes() {return [{points: this.points, bezier: true}]},
     // Whether the shape is read against a CLOCK.  Map draws the same kind of
     // curve but reads it against the signal itself, so it has no time base, no
     // rate and no play mode -- and the toolbar has to leave those out rather
@@ -153,9 +161,12 @@ export default {
 
 
     // Committed edit: replace the whole point set (few points; keeps undo simple)
-    onChange(pts, desc = 'edit curve') {
+    // One lane, so one entry: the view reports every lane an edit touched,
+    // which is what makes a cross-lane edit a single undo step in a stack (see
+    // ui/LaneView.commitAll)
+    onChange([{points}], desc = 'edit curve') {
       const at = [...this.dataPath(), 'points']
-      this.hostEdit([['set', at, pts]],
+      this.hostEdit([['set', at, points]],
         [['set', at, this.points.map(p => ({...p}))]], desc)
     },
 
@@ -175,8 +186,8 @@ export default {
 
 
     // Live, worker-only shape while dragging (no undo entry)
-    onPreview(pts) {
-      this.hostPreview([['set', [...this.dataPath(), 'points'], pts]])
+    onPreview([{points}]) {
+      this.hostPreview([['set', [...this.dataPath(), 'points'], points]])
     },
 
 
@@ -275,8 +286,9 @@ export default {
   //- stack use.  The library pair goes at the far end of its bar: the shape is
   //- what this element owns, so loading and saving one belongs here, and the
   //- timing controls do not (see panels/Curve.vue).
-  CurveEditor(v-if="roomy", :points="points", :bipolar="bipolarOn", :hue="hue",
-    :name="name", :scaleLabel="scaleLabel", :playheads="playheads",
+  LaneView(v-if="roomy", :lanes="lanes", ownsView, :hue="hue",
+    :bipolar="bipolarOn", :name="name", :scaleLabel="scaleLabel",
+    :playheads="playheads",
     :logTime="logTime", @update:logTime="v => setData('logTime', v)",
     :snap="snap", @update:snap="v => setData('snap', v)",
     :gridDiv="gridDiv", @update:gridDiv="v => setData('gridDiv', v)",
@@ -312,7 +324,7 @@ export default {
   position relative
   background #000
 
-  > .curve-editor
+  > .lane-view
     flex 1
     min-height 0
     min-width 0

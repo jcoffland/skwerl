@@ -247,6 +247,111 @@ console.log('\nEQ: trim is a plain gain in dB, both ways')
 }
 
 
+console.log('\nEQ: a band can be assigned to one component of the pair')
+{
+  // Two tones at the same frequency: one centred, one hard out of phase.  In
+  // the M/S basis one is pure mid and the other pure side; in L/R one is both
+  // channels and the other is the two channels opposed.  So a band on one
+  // component has to move that component and leave the other EXACTLY alone.
+  const V = one('bell', 1000, 4, 18)
+  const w = 2 * Math.PI * 1000 / RATE
+
+  // The pair a `pan` feeds, and how to read one component back out of it
+  const feed = pan => (ch, s, b) =>
+    (pan == 'b' && ch ? -1 : 1) * Math.sin(w * (b * BLOCK + s))
+
+  const readOut = (basis, comp) => (L, R, i) => basis == 'ms'
+    ? (comp == 'b' ? (L[i] - R[i]) / 2 : (L[i] + R[i]) / 2)
+    : (comp == 'b' ? R[i] : L[i])
+
+  const at = async (basis, dom, pan) => {
+    const d = await driver('EQ', {...V, basis, dom0: dom})
+    const [L, R] = d.run(256, feed(pan))
+    const read = readOut(basis, pan)
+
+    const got = new Float32Array(L.length)
+    for (let i = 0; i < L.length; i++) got[i] = read(L, R, i)
+
+    const ref = new Float32Array(Array.from({length: 8192 + 16384},
+      (_, i) => Math.sin(w * i)))
+
+    // Full scale either way: L = R = sin has a mid of sin, and L = -R = sin a
+    // side of sin, so a component is never the half its 1/2 in the encode
+    // makes it look
+    return 20 * Math.log10(dftMag(got, 8192, 16384, 1000, RATE) /
+      dftMag(ref, 8192, 16384, 1000, RATE) + 1e-30)
+  }
+
+  for (const basis of ['ms', 'lr'])
+    for (const [dom, pan, want] of [
+        ['both', 'a', 18], ['both', 'b', 18],
+        ['a',    'a', 18], ['a',    'b',  0],
+        ['b',    'a',  0], ['b',    'b', 18]]) {
+      const got = await at(basis, dom, pan)
+
+      check(`${basis} ${dom.padEnd(4)} on the ${dom == pan || dom == 'both'
+        ? 'same' : 'other'} component: ${want}dB`,
+        Math.abs(got - want) < 0.06, `${got.toFixed(3)}dB`)
+    }
+
+  // The other half of leaving it alone: what no band touched has to come back
+  // through the rotation unchanged -- and the idle path has to make the same
+  // trip, or an EQ with every band off stops being a wire
+  for (const basis of ['ms', 'lr'])
+    for (const dom of ['a', 'b'])
+      for (const V2 of [one('bell', 1000, 4, 18), allOff()]) {
+        const d = await driver('EQ', {...V2, basis, dom0: dom})
+        const [L, R] = d.run(24, (ch, s, b) =>
+          (ch ? 0.4 : 0.9) * Math.sin(w * (b * BLOCK + s)))
+
+        // The component the band was NOT on
+        const other = dom == 'a' ? 'b' : 'a'
+        const read  = readOut(basis, other)
+        const gain  = basis == 'ms'
+          ? (other == 'b' ? (0.9 - 0.4) / 2 : (0.9 + 0.4) / 2)
+          : (other == 'b' ? 0.4 : 0.9)
+
+        let worst = 0
+
+        for (let b = 0; b < 24; b++)
+          for (let s = 0; s < BLOCK; s++) {
+            const i = b * BLOCK + s
+            worst = Math.max(worst,
+              Math.abs(read(L, R, i) - gain * Math.sin(w * i)))
+          }
+
+        const bands = V2.type0 == 'off' ? 'idle' : 'one band'
+        check(`${basis} ${dom} (${bands}): the other is untouched`,
+          worst < 2e-6, `worst ${worst.toExponential(1)}`)
+      }
+}
+
+
+console.log('\nEQ: bands on the pair pay nothing for the basis switch')
+{
+  // Filtering the mid and the side by the SAME curve is filtering L and R by
+  // it, so an EQ whose bands are all on the pair must be bit-identical in
+  // either basis -- no rotation, no round trip, no difference at all.
+  const V = one('bell', 1000, 4, 18)
+  const w = 2 * Math.PI * 1000 / RATE
+  const play = async basis => {
+    const d = await driver('EQ', {...V, basis})
+    return d.run(24, (ch, s, b) =>
+      (ch ? 0.4 : 0.9) * Math.sin(w * (b * BLOCK + s)))
+  }
+
+  const [aL, aR] = await play('lr')
+  const [bL, bR] = await play('ms')
+  let worst = 0
+
+  for (let i = 0; i < aL.length; i++)
+    worst = Math.max(worst, Math.abs(aL[i] - bL[i]), Math.abs(aR[i] - bR[i]))
+
+  check('M/S with every band on the pair is bit-identical to L/R',
+    worst == 0, `worst ${worst.toExponential(1)}`)
+}
+
+
 console.log('\nEQ: nothing saturates')
 {
   // The tanh is gone, so a loud input plus a big trim comes out LOUD, not
@@ -301,7 +406,8 @@ console.log('\nEQ settings: the file format round-trips')
   // The EQ keeps its settings in port values, so a save reads them and a load
   // puts them back -- no data subtree, and so none of the media mixins
   const comp  = buildConfig('EQ', {spectrum: true})
-  const PORTS = 3 + 4 * 8      // trim/mix/shift, and type/freq/res/gain each
+  // trim/mix/shift/basis, and type/dom/freq/res/gain each
+  const PORTS = 4 + 5 * 8
 
   const snap  = eqSnapshot(comp)
   const pairs = eqPorts(snap, comp)
@@ -317,13 +423,44 @@ console.log('\nEQ settings: the file format round-trips')
   // Defaults are read off the ports rather than copied, so Flat cannot drift
   check('the defaults are the ports\' own',
     eqPorts(eqDefaults(comp), comp).length == PORTS)
+
+  // The half of a setting that makes it worth saving: an air shelf on the side
+  // has to come back on the side, or it is a stereo shelf doing something the
+  // setting never did
+  comp.inputs.basis.value = 'ms'
+  comp.inputs.dom0.value  = 'b'
+  comp.inputs.type0.value = 'hs'
+
+  const ms = eqPorts(eqSnapshot(comp), comp)
+  const at = port => ms.find(([p]) => p == port)?.[1]
+
+  check('a domain survives the round trip',
+    at('basis') == 'ms' && at('dom0') == 'b', `${at('basis')} ${at('dom0')}`)
+
+  // ...and a file written before domains existed lands on the pair, because
+  // everything lands over the component's own defaults (see ui/eqApply.js)
+  const old = eqSnapshot(comp)
+  delete old.basis
+  old.bands.forEach(b => delete b.dom)
+
+  const back = eqPorts(eqMerge(eqDefaults(comp), old), comp)
+  const was  = port => back.find(([p]) => p == port)?.[1]
+
+  check('...and an older file comes back on the pair',
+    was('basis') == 'lr' && was('dom0') == 'both', `${was('basis')} ${was('dom0')}`)
 }
 
 
 console.log('\nEQ settings: every preset lands in full')
 {
-  const comp  = buildConfig('EQ', {spectrum: true})
-  const PORTS = 3 + 4 * 8
+  const comp = buildConfig('EQ', {spectrum: true})
+
+  // Every port the EQ has, off the defaults rather than counted here: the
+  // absolute number is pinned once by the round-trip check above, and a second
+  // copy of it is a second thing to forget when a port is added.  Not circular
+  // -- the presets are what is under test, and the defaults are read straight
+  // off the ports.
+  const PORTS = eqPorts(eqDefaults(comp), comp).length
 
   for (const [name, body] of Object.entries(PRESETS)) {
     // Exactly as the panel lands one: over the class's own defaults

@@ -12,6 +12,15 @@ import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 // thumbnail costs 16KB instead of a 2MB download, and the result is cached on
 // disk.  A build emits the same three routes as static files (BuildMedia.js),
 // so the browser side -- src/engine/MediaLibrary.js -- cannot tell them apart.
+//
+//   PUT /media/file/library/default.skwerl-lib    writes the file
+//
+// A shipped LIBRARY is source, exactly as a class face is, so editing one in
+// dev writes the file it shipped in rather than a copy in the browser (see
+// tools/FaceServer.js, engine/Libraries.store).  Dev only, and `configureServer`
+// is the whole of that gate: a build emits static files and has nowhere to PUT.
+// Only this kind -- the rest of the media directory is content, and the user's
+// own library is where a user's own media belongs.
 
 const CACHE    = path.join(process.cwd(), '.cache', 'media')
 const LIST_TTL = 10000   // ms; a rescan of ~1500 files costs ~30ms
@@ -104,7 +113,38 @@ function fail(res, code, msg) {
 }
 
 
-function handle(req, res) {
+const readBody = req => new Promise((resolve, reject) => {
+  let body = ''
+  req.on('data', chunk => body += chunk)
+  req.on('end', () => resolve(body))
+  req.on('error', reject)
+})
+
+
+// Written back: a LIBRARY, and nothing else under `media`.  The rest of it is
+// content -- what a user records or imports belongs in the user's own library,
+// which the browser owns (see MediaRegistry.put).  Written the way it is read,
+// so a diff of an edited library is the entries that changed.
+async function write(req, res, kind, rel, full) {
+  if (kind != 'library') return fail(res, 405, `A ${kind} is not writable`)
+  if (!rel || rel.includes('/')) return fail(res, 400, 'Bad library name')
+  if (!KINDS[kind].exts.some(e => rel.endsWith(e)))
+    return fail(res, 400, `A library is ${KINDS[kind].exts.join(' or ')}`)
+
+  const lib = JSON.parse(await readBody(req))
+  if (!lib?.library || !lib.components)
+    return fail(res, 400, 'Not a component library')
+
+  fs.mkdirSync(path.dirname(full), {recursive: true})
+  fs.writeFileSync(full, JSON.stringify(lib, null, 2) + '\n')
+  delete lists[kind]      // the listing carries each file's size and mtime
+
+  res.setHeader('Content-Type', 'application/json')
+  res.end(JSON.stringify({written: path.relative(process.cwd(), full)}))
+}
+
+
+async function handle(req, res) {
   const url  = req.url.split('?')[0]
   const bits = url.split('/').filter(Boolean).map(decodeURIComponent)
   const [action, kind] = bits
@@ -120,6 +160,9 @@ function handle(req, res) {
 
   const full = resolve(kind, rel)
   if (!full) return fail(res, 400, 'Bad media path')
+
+  if (req.method == 'PUT') return write(req, res, kind, rel, full)
+
   if (!fs.existsSync(full) || !fs.statSync(full).isFile())
     return fail(res, 404, `No such media file: ${rel}`)
 
@@ -142,11 +185,10 @@ export default function mediaServer() {
 
     configureServer(server) {
       server.middlewares.use('/media', (req, res, next) => {
-        try {handle(req, res)}
-        catch (e) {
+        handle(req, res).catch(e => {
           console.error('media:', e.message)
           fail(res, 500, e.message)
-        }
+        })
       })
     },
   }

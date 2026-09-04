@@ -5,7 +5,7 @@
 // drifts, a window that leaves the content, a thumb that vanishes -- so it is
 // where a test can reach it (see test/tools.js).  What stays in the component is
 // everything that needs the shape or the canvas: which box the content comes to,
-// which scrollbars there are, where they are drawn (see ui/CurveEditor.vue).
+// which scrollbars there are, where they are drawn (see ui/LaneView.vue).
 
 // The floor, as a fraction of the content: a hundredth of it either way
 const ZMIN = 0.01

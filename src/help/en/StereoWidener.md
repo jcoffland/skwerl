@@ -1,50 +1,42 @@
-Mid/side: the pair is encoded to a middle and a difference, the two
-are scaled against each other, and decoded back.
+Width from the SIDE alone: the mid passes through untouched, so the mono
+sum is exactly the input at every setting of every knob.
 
-`width` can only rebalance what is already there -- a mono signal has
-no difference to raise, so `comb` is the part of this that makes one.
+The other half of that guarantee is that it cannot widen a mono source --
+with no difference between the channels there is nothing here to work on.
 
 ## input.audio
 
-The audio.  Only the LEFT channel feeds the comb's delay line, so
-what `comb` builds comes from the left whatever the right is doing.
+The pair to widen.
 
 ## input.width
 
-The balance between the two: the middle times **2 - width**, the
-difference times **width**.  Nothing is level compensated, and the
-two gains always sum to **2**.
+How much of the side survives.  **1** leaves it as it arrived, **0** is
+mono, **2** is 6dB of side.
 
-**1** is the one setting that passes the pair through untouched.
-**0** is mono and **6dB** louder with it.  **2** is the difference
-alone: a mono source disappears outright, and what is left cancels
-completely in a mono fold-down.
+## input.decorr
 
-## input.comb
-
-Mixes a delayed copy of the left channel in -- added to the left,
-subtracted from the right.  That makes difference and nothing else:
-the mono sum of a mono source is identical at every setting, so this
-widens without touching a fold-down.
-
-The price is the two channels' levels: the right keeps **1 + comb**
-of its own signal where the left keeps **1 - comb**, so expect to
-trim after it.
+Phase scatter across the side, from a cascade of all-pass sections.
+Magnitude is flat at every setting, so this widens without touching the
+spectrum -- or the mono sum.
 
 ## input.freq
 
-The comb's period: the delay is the sample rate over this, rounded
-down to whole samples.
+Corner of a **12dB/octave** highpass on the side: everything below it is
+mono.  At **20Hz** the side is untouched.
 
-It is where the difference NULLS, not where it is widest, so the
-lowest thing this actually widens sits at half of what the control
-says.
+The most useful control here.  Decorrelated bass smears, eats headroom and
+collapses on a fold-down, and width is heard against whatever the ear takes
+as the centre -- so a narrow bottom is what makes the top sound wide.
 
-Whole samples is coarse at the top: at 48kHz anything above
-**6857Hz** is the same **6** samples, one setting rather than a
-range.
+## state.field
+
+Width across the spectrum.  Height is `width`, where the curve leaves the
+floor is `freq`, and the haze around it is `decorr` -- which is phase and
+so has no height of its own.
+
+In the panel the pointer reads out frequency and width.
 
 ## output.audio
 
-The decoded pair.  Nothing here is level compensated: see `width` and
-`comb`.
+The pair, decoded.  The level rises with `width`: the mid is never traded
+away to pay for the side.

@@ -405,5 +405,78 @@ console.log('\na project that is already current')
 }
 
 
+console.log('\nthe EQ mid/side that became a basis and a domain per band')
+{
+  // A whole-EQ setting is every band assigned the same way, so that is what it
+  // has to convert to -- and `stereo` is the new default, so it converts to
+  // nothing at all.
+  const at = proc => upgradeConfig({type: 'EQ', x: 0, y: 0,
+    inputs: {proc: {value: proc}, gain0: {value: 6}}})
+
+  const mid = at('mid')
+  check('mid becomes the M/S basis', mid.inputs.basis?.value == 'ms',
+    `${mid.inputs.basis?.value}`)
+  check('...with every band on the mid',
+    Array.from({length: 8}, (_, i) => mid.inputs[`dom${i}`]?.value)
+      .every(v => v == 'a'))
+  check('...and `proc` is gone', !('proc' in mid.inputs))
+  check('...and what the bands held rides along', mid.inputs.gain0.value == 6)
+
+  const side = at('side')
+  check('side becomes the M/S basis on the side',
+    side.inputs.basis?.value == 'ms' && side.inputs.dom0?.value == 'b')
+
+  // `stereo` was the default and is what every band on the pair already means
+  const st = at('stereo')
+  check('stereo needs no basis and no domains',
+    !('proc' in st.inputs) && st.inputs.basis == undefined &&
+    st.inputs.dom0 == undefined)
+
+  // Idempotent: over what it just wrote, there is no `proc` to recognize
+  const twice = upgradeConfig(at('mid'))
+  check('running it again changes nothing',
+    twice.inputs.basis.value == 'ms' && twice.inputs.dom0.value == 'a')
+
+  // ...and an EQ that never had one is left alone
+  const fresh = upgradeConfig({type: 'EQ', x: 0, y: 0,
+    inputs: {basis: {value: 'lr'}, dom0: {value: 'b'}}})
+  check('an EQ saved since is untouched',
+    fresh.inputs.basis.value == 'lr' && fresh.inputs.dom0.value == 'b')
+}
+
+
+console.log('\nthe faces that grew')
+{
+  // An instance stores its own size, so a face given more controls than it
+  // used to have has to be given the room for them -- upwards only, and never
+  // over a size someone chose themselves.
+  const at = (type, width, height) =>
+    upgradeConfig({type, x: 0, y: 0, width, height})
+
+  const ws = at('Waveshaper', 2, 2)
+  check('a 2x2 Waveshaper grows to fit its unison row',
+    ws.width == 4 && ws.height == 2, `${ws.width}x${ws.height}`)
+
+  const sw = at('StereoWidener', 2, 1)
+  check('a 2x1 Stereo Widener grows to fit its plot',
+    sw.width == 3 && sw.height == 2, `${sw.width}x${sw.height}`)
+
+  // ...and neither shrinks one that was dragged larger, nor moves one twice
+  const big = at('Waveshaper', 8, 6)
+  check('a face dragged larger is left alone',
+    big.width == 8 && big.height == 6, `${big.width}x${big.height}`)
+
+  const twice = upgradeConfig(at('Waveshaper', 2, 2))
+  check('running it again changes nothing',
+    twice.width == 4 && twice.height == 2, `${twice.width}x${twice.height}`)
+
+  // A component with no size of its own has nothing to correct: the class
+  // decides, and writing one here would freeze it at today's
+  const bare = upgradeConfig({type: 'Waveshaper', x: 0, y: 0})
+  check('an instance with no stored size keeps none',
+    bare.width == undefined && bare.height == undefined)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nupgrades ok')
 process.exit(failed ? 1 : 0)

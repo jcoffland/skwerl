@@ -1,17 +1,20 @@
 <script>
 import Select from '../components/Select.vue'
+import elemLeaf from './elemLeaf.js'
 import {elSpec, specChoices} from '../components/uiElement.js'
 
 
 export default {
   name: 'SelectCtrl',
   ctrl:      true,
+  mixins:    [elemLeaf],
   components: {Select},
 
 
   props: {
     compID: {type: String},
     port:   {type: String},
+    comp:   {type: Object},     // for `labelsBy` -- see labels()
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
   },
@@ -37,9 +40,25 @@ export default {
 
 
     // What the values are called: the port's own names for them, which a set
-    // brings with it (see engine/enums.js), under this element's remap of them
+    // brings with it (see engine/enums.js), under this element's remap of them.
+    //
+    // A port may also say that its labels FOLLOW another port -- `labelsBy`
+    // names it and `labelSets` holds one set per value of it.  An EQ band's
+    // domain is the case: the same three stored values read Left/Right or
+    // Mid/Side depending on the basis the EQ is in, and the stored value must
+    // not change meaning when that switch moves.  Read through `leaf`, so it
+    // is the same lookup on a compound's face as on a class's.
     labels() {
-      const {labels} = this.spec
+      const {labels, labelsBy, labelSets} = this.spec
+      const by  = labelsBy && this.leaf?.inputs?.[labelsBy]?.value
+      const set = by != undefined && labelSets?.[by]
+
+      // A set that FOLLOWS another port wins over a copy on the element.  The
+      // face editor bakes the labels it resolved into whatever it writes, so
+      // without this a designed face would freeze one basis's names and go on
+      // showing them after the switch moved.
+      if (set) return {...labels, ...this.ui.labels, ...set}
+
       return labels || this.ui.labels ? {...labels, ...this.ui.labels} : null
     },
 

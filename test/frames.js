@@ -351,7 +351,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
   const gated = pointsOf([{t: 0, v: 0, out: {t: 0, v: 0}},
     {t: 1, v: 1, in: {t: -0.3, v: 0.2}}])
   check('a zero handle is dropped', gated[0].out === undefined &&
-    JSON.stringify(gated[0]) == '{"t":0,"v":0,"c":0}')
+    JSON.stringify(gated[0]) == '{"t":0,"v":0}')
   check('...and a real one is kept', gated[1].in.t == -0.3)
   check('...and clamped', pointsOf([{t: 0, v: 0, out: {t: 9, v: -9}},
     {t: 1, v: 1}])[0].out.t == 1)
@@ -397,7 +397,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
 
     // The gate is also what the editor's own Load goes through now, so a file
     // it saved comes back with its handles: mapping the fields by hand dropped
-    // every one of them (see ui/CurveEditor.normalize)
+    // every one of them (see ui/LaneView.normalize)
     const saved = JSON.parse(JSON.stringify([
       {t: 0, v: 0.2, c: 0.3, out: {t: 0.2, v: 0.1}},
       {t: 0.5, v: 0.8, out: {t: 0.1, v: 0}, in: {t: -0.1, v: 0}, mode: 'sym'},
@@ -510,6 +510,12 @@ check('converting a corner to bars loses it', 0.01 < lost,
   check('a centred skew is dropped',
     JSON.stringify(pointsOf([{t: 0, v: 0, c: 0.5, s: 0}, {t: 1, v: 1}])[0]) ==
     '{"t":0,"v":0,"c":0.5}')
+
+  // ...and the bend itself is one more optional parameter, by the same rule: a
+  // straight, centred, handleless segment is a t and a v and nothing else
+  check('a straight segment is two numbers',
+    JSON.stringify(pointsOf([{t: 0, v: 0, c: 0}, {t: 1, v: 1}])) ==
+    '[{"t":0,"v":0},{"t":1,"v":1}]')
   check('...a real one is kept, and clamped',
     pointsOf([{t: 0, v: 0, s: 0.4}, {t: 1, v: 1}])[0].s == 0.4 &&
     pointsOf([{t: 0, v: 0, s: 9}, {t: 1, v: 1}])[0].s == 0.9)

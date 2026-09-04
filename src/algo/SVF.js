@@ -119,6 +119,22 @@ export default class SVF {
     this.bq    = new Float32Array(_CHS_ * 4)    // EQ biquad DF-I state
     this._order = -1
     this.first  = true
+
+    // The channels this filter runs over, half open, set by every process().
+    // A band of an EQ may be assigned to ONE component of the pair -- the mid
+    // alone, or the left alone -- and then it is a mono filter rather than a
+    // stereo one whose other channel is thrown away (see audio/EQ.js).
+    //
+    // Worth about half a band, and only over SETTLED ports: measured, eight
+    // bells cost 0.30% of a core on the pair and 0.12% on one channel, but
+    // with every port modulated the coefficients are rebuilt per sample and
+    // dominate, at which point the saving is 0.25% of 3.80%.  So this is an
+    // economy on the sample loop and not on the whole band.
+    //
+    // Held here rather than passed, because `section`, `pole` and both
+    // biquads would each have to forward it.
+    this.ch0 = 0
+    this.chN = _CHS_
   }
 
 
@@ -170,7 +186,15 @@ export default class SVF {
   // `constIn` says which of the caller's freq/res/gain hold one value for the
   // whole block, per port -- which, with the smoother at its fixed point, is
   // what lets a coefficient term be built once.  See atRest.
-  process(input, output, base, order, fA, rA, gA, rate, constIn) {
+  // `ch0`/`nch` are the channels to run over, defaulting to all of them.  The
+  // per-channel state is indexed by the real channel number either way, so a
+  // filter moved from one component to another keeps its own history and does
+  // not inherit the other's.
+  process(input, output, base, order, fA, rA, gA, rate, constIn,
+      ch0 = 0, nch = _CHS_) {
+    this.ch0 = ch0
+    this.chN = ch0 + nch
+
     if (this.first) {
       this.first = false
       this.freq  = fA[0]
@@ -265,9 +289,10 @@ export default class SVF {
   }
 
 
-  // One 2-pole TPT section over the block, both channels
+  // One 2-pole TPT section over the block, over the channels `process` was
+  // given
   section(input, output, sec, mode, once, first, last) {
-    for (let ch = 0; ch < _CHS_; ch++) {
+    for (let ch = this.ch0; ch < this.chN; ch++) {
       const src = first ? input[ch] : SC[ch]
       const dst = last ? output[ch] : SC[ch]
       const j   = ch * 2 + sec
@@ -302,7 +327,7 @@ export default class SVF {
   pole(input, output, mode, restF, first, last) {
     const cg = restF ? G[0] / (1 + G[0]) : 0
 
-    for (let ch = 0; ch < _CHS_; ch++) {
+    for (let ch = this.ch0; ch < this.chN; ch++) {
       const src = first ? input[ch] : SC[ch]
       const dst = last ? output[ch] : SC[ch]
       let op = this.op[ch]
@@ -417,7 +442,7 @@ export default class SVF {
   biquad(input, output, once) {
     if (once) return this.biquadFixed(input, output)
 
-    for (let ch = 0; ch < _CHS_; ch++) {
+    for (let ch = this.ch0; ch < this.chN; ch++) {
       const inb = input[ch]
       const out = output[ch]
       const b   = ch * 4
@@ -453,7 +478,7 @@ export default class SVF {
     const b0 = EC[0] * inv, b1 = EC[1] * inv, b2 = EC[2] * inv
     const a1 = EC[4] * inv, a2 = EC[5] * inv
 
-    for (let ch = 0; ch < _CHS_; ch++) {
+    for (let ch = this.ch0; ch < this.chN; ch++) {
       const inb = input[ch]
       const out = output[ch]
       const b   = ch * 4

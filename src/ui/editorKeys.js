@@ -58,7 +58,7 @@ export default {
 
 
     // A press anywhere in the editor claims the keyboard for it -- unless a
-    // child already took it (a curve editor focuses itself for Delete), or the
+    // child already took it (a lane view focuses itself for Delete), or the
     // press landed on a control that answers keys itself, which focusing the
     // root would take them away from.
     //

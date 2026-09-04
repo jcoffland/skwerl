@@ -8,9 +8,10 @@ import Select        from './Select.vue'
 import UIView        from './UIView.vue'
 import IconPicker    from './IconPicker.vue'
 import Icon          from '../ui/Icon.vue'
-import {faceElement, faceClassElement, faceTarget, faceTargetSet, faceTargetDel,
-  faceDecoration, faceReorder, elRefs, elDir, srcDir, refKey, uiCell, GRID_SIZE,
-  DECORATIONS, FACE_TINTS, tintStyle, tintOf} from '../engine/Compound.js'
+import {faceElements, faceRemove, faceClassElement, faceTarget, faceTargetSet,
+  faceTargetDel, faceDecoration, faceReorder, elRefs, elDir, srcDir, refKey,
+  uiCell, GRID_SIZE, DECORATIONS, FACE_TINTS, tintStyle, tintOf}
+  from '../engine/Compound.js'
 import {autoFace}  from '../engine/autoFace.js'
 import {normalizeConfig}   from '../engine/portConfig.js'
 import UI_KINDS    from '../ui/uiKinds.js'
@@ -571,17 +572,18 @@ export default {
     },
 
 
-    // Every inner endpoint of this element's kind not already on the face:
-    // components at the top, their endpoints in a flyout.  When re-pointing a
-    // target, that target's own endpoint stays on offer -- it is only "taken"
-    // by the row being edited.
+    // Every inner endpoint of this element's kind it does not already drive:
+    // components at the top, their endpoints in a flyout.  Another ELEMENT
+    // showing the same endpoint takes nothing away -- that is allowed, and
+    // wanted (see selTargets).  When re-pointing a target, that target's own
+    // endpoint stays on offer, since it is only taken by the row being edited.
     targetMenu() {
       const dir = this.dir
       if (!dir) return []
       const comps = this.compound?.data?.graph?.components || {}
-      const taken = this.faceSources()
+      const taken = this.selTargets()
       const keep  = this.targetAt == null ? null : this.targets[this.targetAt]
-      const free  = (id, port) => !taken.has(`${dir}:${refKey({id, port})}`) ||
+      const free  = (id, port) => !taken.has(refKey({id, port})) ||
         (keep?.id == id && keep?.port === port)
 
       return Object.entries(comps).map(([id, comp]) => {
@@ -600,7 +602,20 @@ export default {
 
     // Read output first, matching `out` below, so a port's direction and
     // displayed name never disagree.
-    portName() {const e = this.selEl; return e ? (e.output ?? e.input ?? '') : ''},
+    portName() {
+      const e = this.selEl
+      return e ? (e.output ?? e.input ?? e.state ?? '') : ''
+    },
+
+
+    // Which of the three the name lives in -- an element is named in exactly
+    // one of them, and that name is the whole of what the UI addresses it by
+    // (see faceElement).  Null for a decoration, which is named nothing.
+    nameKey() {
+      const e = this.selEl
+      if (!e) return null
+      return e.output ? 'output' : e.input ? 'input' : e.state ? 'state' : null
+    },
     compoundName() {return this.compound?.name ?? ''},
     compoundCat()  {return this.compound?.cat  ?? ''},
 
@@ -612,32 +627,42 @@ export default {
     },
 
 
-    // Preview of the element being dragged in, drawn at the size and place it
+    // Preview of what is being dragged in, each drawn at the size and place it
     // will land.  The browser's own drag image can't be transparent, so it is
-    // hidden and the face draws this instead (see dragImage.js).
-    ghost() {
-      const el   = this.faceDrag?.el
-      const comp = this.compound?.data?.graph?.components?.[el?.id]
-      if (!el || !comp || !this.dragPos) return null
+    // hidden and the face draws these instead (see dragImage.js).  A group
+    // keeps the layout it was picked up with, which is what makes dragging one
+    // worth doing: `dx/dy` is each element's offset from the one under the
+    // pointer, in the unscaled px both sides measure in (see UIView.dragEls).
+    ghosts() {
+      const els = this.faceDrag?.els
+      if (!els || !this.dragPos) return []
 
-      const ui = {...el.ui, units: 'px', l: 0, t: 0,
-        w: Math.round(el.w || 60), h: Math.round(el.h || 40)}
-      delete ui.r     // a single anchor per axis: the pointer places it
-      delete ui.b
+      const z     = this.zoom
+      const block = uiCell(this.compound, this.FACE_GRID)  // as GridComponent gives
+      const out   = []
 
-      const z = this.zoom
-      return {
-        ui, comp,
-        id:    el.id,
-        block: uiCell(this.compound, this.FACE_GRID),  // as GridComponent gives
-        style: {
-          left:   `${this.dragPos.left}px`,
-          top:    `${this.dragPos.top}px`,
-          width:  `${ui.w}px`,
-          height: `${ui.h}px`,
-          transform: `scale(${z})`, transformOrigin: 'top left',
-        },
+      for (const el of els) {
+        const comp = this.compound?.data?.graph?.components?.[el.id]
+        if (!comp) continue
+
+        const ui = {...el.ui, units: 'px', l: 0, t: 0,
+          w: Math.round(el.w || 60), h: Math.round(el.h || 40)}
+        delete ui.r     // a single anchor per axis: the pointer places it
+        delete ui.b
+
+        out.push({ui, comp, block,
+          id:    el.id,
+          style: {
+            left:   `${this.dragPos.left + (el.dx || 0) * z}px`,
+            top:    `${this.dragPos.top  + (el.dy || 0) * z}px`,
+            width:  `${ui.w}px`,
+            height: `${ui.h}px`,
+            transform: `scale(${z})`, transformOrigin: 'top left',
+          },
+        })
       }
+
+      return out
     },
 
 
@@ -663,8 +688,8 @@ export default {
     },
 
 
-    'faceDrag.el'(el) {
-      if (el) document.addEventListener('dragover', this.onDocDrag)
+    'faceDrag.els'(els) {
+      if (els) document.addEventListener('dragover', this.onDocDrag)
       else {
         document.removeEventListener('dragover', this.onDocDrag)
         this.dragPos = null
@@ -700,6 +725,16 @@ export default {
     onDocDown(e) {
       if (!this.editing || !this.faceState.selected.size) return
       if (this.$el.contains(e.target) || e.target?.closest?.('.popup')) return
+
+      // A field being typed in commits FIRST, the same way onDown does it and
+      // for the same reason: what it commits is about the SELECTED element, and
+      // this press is about to throw that selection away.  This handler is on
+      // the capture phase, so it runs BEFORE the browser moves focus -- a name
+      // typed and then clicked away from reached a panel with nothing selected
+      // and was dropped without a word.
+      const at = document.activeElement
+      if (at && this.$el.contains(at)) at.blur()
+
       this.faceState.selected = new Set()
     },
 
@@ -1297,7 +1332,7 @@ export default {
 
       if (!this.targetMenu.length)
         return this.$emit('msg',
-          `Every inner ${this.srcNoun} is already on the face`)
+          `No inner ${this.srcNoun} left for this element to point at`)
 
       await this.$refs.targets.open(e)
     },
@@ -1313,8 +1348,8 @@ export default {
       const cur = at == null ? null : this.targets[at]
       if (cur?.id == ref.id && cur?.port === ref.port) return
 
-      if (this.faceSources().has(`${this.dir}:${refKey(ref)}`))
-        return this.$emit('msg', `${refKey(ref)} is already on the face`)
+      if (this.selTargets().has(refKey(ref)))
+        return this.$emit('msg', `${refKey(ref)} already drives this element`)
 
       this.$emit('edit', this.withPortType(at == null
         ? faceTarget(this.compound, this.sel, ref)
@@ -1355,7 +1390,13 @@ export default {
 
       const raw = e.dataTransfer?.getData('application/x-face-el')
       if (!raw) return
-      const el = JSON.parse(raw)
+      const els = JSON.parse(raw)
+
+      // One endpoint per target: a re-point says which ONE this element takes
+      // its value from, and a group of them has no answer to that
+      if (1 < els.length)
+        return this.$emit('msg', `A target takes one inner ${this.srcNoun}`)
+      const el = els[0]
 
       if (srcDir(el.ui, el.out) != this.dir)
         return this.$emit('msg', `This element takes an inner ${this.srcNoun}`)
@@ -1390,11 +1431,51 @@ export default {
     },
 
 
-    // Rename a port's external name (parent handles the config edit + checks)
+    // Every external name another ELEMENT on this face answers to.  One
+    // namespace: an element is named in inputs, outputs or state, and a name is
+    // deduped across all three when one is added (see faceElement).
+    //
+    // The elements, not the declarations.  A name left in `inputs` by an
+    // element that has been removed is not in use by anything, and refusing to
+    // reuse it is what made a face full of `<name>2` impossible to tidy up: the
+    // rename takes the leftover declaration over, which is what the patch does
+    // anyway.  Removal no longer leaves any behind (see faceRemove).
+    faceNames() {
+      const out = new Set()
+
+      for (const [i, el] of (this.compound?.ui || []).entries()) {
+        const name = el.output ?? el.input ?? el.state
+        if (name != undefined && i != this.sel) out.add(name)
+      }
+
+      return out
+    },
+
+
+    // Rename what this element is called on the face -- a knob's and a view's
+    // as much as a port's: that name IS the compound's input, output or state
+    // entry, so it is what a wire outside lands on and what the inspector calls
+    // it.  The parent makes the edit; the answer is worked out here because it
+    // decides what the BOX should show:
+    //
+    // Rejected, nothing changes, so the field would sit there holding a name
+    // the face does not have -- it is put back by hand.  ACCEPTED, it is left
+    // alone: the edit goes out to the worker and comes back, and the field
+    // follows `modelValue` when it does.  Re-syncing either way put the OLD
+    // name back the instant a good one was typed, since the model does not
+    // change until the echo lands (see Input.show).
     renamePort(newName) {
-      if (!this.isPort) return
-      this.resetKey++            // re-sync the field whether it's accepted or not
-      this.$emit('rename-port', {index: this.sel, out: !!this.selEl.output,
+      if (!this.nameKey) return
+      newName = String(newName ?? '').trim()
+      if (newName == this.portName) return
+
+      if (!newName || this.faceNames().has(newName)) {
+        this.resetKey++
+        if (newName) this.$emit('msg', `"${newName}" is already on this face`)
+        return
+      }
+
+      this.$emit('rename-port', {index: this.sel, key: this.nameKey,
         oldName: this.portName, newName})
     },
 
@@ -1417,47 +1498,26 @@ export default {
     },
 
 
-    // Remove all selected face elements, and the external port a port element
-    // declared.  ui entries are deleted high-index-first so earlier indices stay
-    // valid; inverse is built as the exact reverse so undo restores them.
+    // Remove the selected face elements, and with each of them the external
+    // name it declared (see faceRemove, which is the exact reverse of the add)
     removeSelected() {
-      const c = this.compound
-      if (!c || !this.faceState.selected.size) return
-      const clone = o => o == null ? undefined : JSON.parse(JSON.stringify(o))
-      const patch = [], inverse = []
-      const add = (op, inv) => {patch.push(op); inverse.unshift(inv)}
+      if (!this.compound || !this.faceState.selected.size) return
+      const edit =
+        faceRemove(this.compound, this.faceState.selected, this.classFace)
 
-      for (const index of [...this.faceState.selected].sort((a, b) => b - a)) {
-        const el = c.ui[index]
-        if (!el) continue
-        if (el.ui == 'port') {
-          const name = el.output ?? el.input
-          const dir  = el.output ? 'outputs' : 'inputs'
-          if (c[dir]?.[name] != null)
-            add(['del', [dir, name]], ['set', [dir, name], clone(c[dir][name])])
-        }
-        add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
-      }
       this.faceState.selected = new Set()
-      this.$emit('edit', {patch, inverse, desc: 'remove elements'})
+      this.$emit('edit', edit)
     },
 
 
-    // Every inner endpoint already exposed on the face, so the same element
-    // can't be added twice -- adding a duplicate would share its external port,
-    // and deleting one would orphan both.  Keyed by the direction that uses it:
-    // an inner component's input and its output routinely share a name (audio
-    // in, audio out), and they are not the same endpoint.
-    faceSources() {
-      const set = new Set()
-
-      for (const u of this.compound?.ui || []) {
-        const dir = elDir(u)
-        for (const r of elRefs(u)) set.add(`${dir}:${refKey(r)}`)
-      }
-
-      return set
-    },
+    // What THIS element already points at.  An endpoint is "taken" only for the
+    // element that already drives it: a face may show one inner endpoint as
+    // many times as it likes -- a knob and a readout of the same port, two
+    // views of one table -- and each of those gets an external name of its own
+    // (dedup, see faceElement) which hoists the same leaf spec, so they read
+    // and write one value with nothing to keep in step.  What is pointless is
+    // one ELEMENT driving the same endpoint twice, which is what this refuses.
+    selTargets() {return new Set(this.targets.map(refKey))},
 
 
     faceRect() {return this.$el.querySelector('.component-ui')
@@ -1498,7 +1558,9 @@ export default {
     },
 
 
-    // Add: a subgraph element dragged onto the face (HTML5 DnD across panes)
+    // Add: subgraph elements dragged onto the face (HTML5 DnD across panes).
+    // The payload is always a list -- one element or a whole selection -- and
+    // whatever it holds lands as ONE edit, so a group is one undo step.
     onDrop(e) {
       e.preventDefault()
       this.dragPos = null
@@ -1506,17 +1568,19 @@ export default {
       const raw = e.dataTransfer?.getData('application/x-face-el')
       const compUI = this.$el.querySelector('.component-ui')
       if (!raw || !this.compound || !compUI) return
-      const el = JSON.parse(raw)
-
-      if (this.faceSources().has(`${srcDir(el.ui, el.out)}:${refKey(el)}`))
-        return this.$emit('msg', 'That element is already on the face')
 
       const pos = this.dropPos(e)
+
       // The payload's dims are unscaled grid px, which is exactly what the face
-      // stores -- the element keeps the size it has in the subgraph.
-      el.w = Math.round(el.w || 60)
-      el.h = Math.round(el.h || 40)
-      this.$emit('edit', faceElement(this.compound, el, pos))
+      // stores -- the element keeps the size it has in the subgraph -- and so
+      // is its offset from the element under the pointer.  Nothing is clamped
+      // or nudged: a group lands in the shape it was picked up in, and where it
+      // lands is where it was dropped.
+      const add = JSON.parse(raw).map(el => ({...el,
+        w: Math.round(el.w || 60), h: Math.round(el.h || 40),
+        pos: {x: pos.x + (el.dx || 0), y: pos.y + (el.dy || 0)}}))
+
+      if (add.length) this.$emit('edit', faceElements(this.compound, add))
     },
 
 
@@ -1809,9 +1873,11 @@ export default {
               Icon(v-if="selEl.icon", :ui="{icon: selEl.icon}")
               span.fe-icon-none(v-else) none
           IconPicker(ref="icons", @select="setProp({icon: $event})")
-          //- Renaming a port is a change to what the component IS, so a class's
-          //- is read-only here and changed in its source
-          .fe-row(v-if="isPort")
+          //- What the face calls this element, which is the compound's own
+          //- input/output/state name.  Renaming it is a change to what the
+          //- component IS, so a class's is read-only here and changed in its
+          //- source.
+          .fe-row(v-if="nameKey")
             span.fe-label Name
             span.fe-value(v-if="classFace") {{portName}}
             Input.fe-name(v-else, :key="`pn:${resetKey}`",
@@ -1976,9 +2042,8 @@ export default {
   .fe-band(v-if="band", :style="bandStyle")
 
   //- Drag preview: the native drag image is hidden (see dragImage.js)
-  .fe-ghost(v-if="ghost", :style="ghost.style")
-    UIView(:id="ghost.id", :comp="ghost.comp", :ui="ghost.ui",
-      :block="ghost.block")
+  .fe-ghost(v-for="(g, i) of ghosts", :key="i", :style="g.style")
+    UIView(:id="g.id", :comp="g.comp", :ui="g.ui", :block="g.block")
 </template>
 
 

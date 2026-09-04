@@ -9,7 +9,7 @@
 //
 // The zoom is the other: a window over a content box that GROWS when a Bezier
 // handle leaves the shape's own 0..1, which is what gives a handle dragged off
-// the plot somewhere to be reached (see ui/CurveEditor.vue).
+// the plot somewhere to be reached (see ui/LaneView.vue).
 //
 //   node test/tools.js
 import {makeTools, toolState} from '../src/ui/panelTools.js'

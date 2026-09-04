@@ -1,4 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
+import Patch             from './Patch.js'
 
 
 // Size of the grid canvas, in cells (GridPanZoom derives its pixel size from
@@ -273,6 +274,72 @@ export function faceElement(compound, el, pos) {
     inverse: [['del', ['ui', n]], ['del', [dir, name]]],
     desc:    `add ${src.ui} ${name}`,
   }
+}
+
+
+// Several of them at once, as ONE edit: what a drag of a whole selection onto
+// a face adds (see UIView, FaceEditor.onDrop).  Each item carries its own
+// `pos`.  Folded rather than mapped, because every element is placed against
+// the ones added before it -- its index in `ui` and the name it dedups to both
+// depend on them, so mapping over the untouched compound gave them all the same
+// index and let two of them take the same name.
+export function faceElements(compound, items) {
+  if (items.length < 2) return faceElement(compound, items[0], items[0].pos)
+
+  // What faceElement reads, copied so the fold can add to it without touching
+  // the real compound -- the patch it returns is what does that, later
+  const work = {...compound, ui: [...(compound.ui || [])],
+    inputs: {...compound.inputs}, outputs: {...compound.outputs},
+    state: {...compound.state}}
+  const patch = [], inverses = []
+
+  for (const it of items) {
+    const edit = faceElement(work, it, it.pos)
+    Patch.apply(work, edit.patch)
+    patch.push(...edit.patch)
+    inverses.unshift(edit.inverse)   // undone last first: `ui` indexes shift
+  }
+
+  return {patch, inverse: inverses.flat(), desc: `add ${items.length} elements`}
+}
+
+
+// Take face elements away, and with each of them the external name it declared
+// -- the exact reverse of faceElement, and what leaves that name free for the
+// next element on the same endpoint.  EVERY bound element, not only a port: a
+// control's declaration used to stay behind holding its name, so clearing a
+// face and dragging the same elements back named them all `<name>2`.
+//
+// A CLASS element declares nothing -- it binds a port the class already has --
+// so nothing goes with it (see faceClassElement); `classFace` says which this
+// is.  What undo puts back is the declaration as it is AUTHORED, which is all
+// there ever was to it: the rest of what sits there is the leaf's own spec,
+// republished by the hoist as soon as the element is back, and a save keeps no
+// more than this either (see CompoundMap.faceStrip).
+//
+// `ui` entries go high-index-first so the earlier indexes stay valid, and the
+// inverse is the exact reverse of that, so undo puts them back where they were.
+export function faceRemove(compound, indexes, classFace = false) {
+  const clone = o => o == null ? undefined : JSON.parse(JSON.stringify(o))
+  const patch = [], inverse = []
+  const add = (op, inv) => {patch.push(op); inverse.unshift(inv)}
+
+  for (const index of [...indexes].sort((a, b) => b - a)) {
+    const el = compound.ui?.[index]
+    if (!el) continue
+
+    const dir  = el.output ? 'outputs' : el.input ? 'inputs' :
+      el.state ? 'state' : null
+    const name = el.output ?? el.input ?? el.state
+
+    if (dir && !classFace && compound[dir]?.[name] != null)
+      add(['del', [dir, name]], ['set', [dir, name],
+        dir == 'state' ? {} : {type: compound[dir][name].type}])
+
+    add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
+  }
+
+  return {patch, inverse, desc: 'remove elements'}
 }
 
 

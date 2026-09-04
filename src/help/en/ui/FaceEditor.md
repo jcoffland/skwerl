@@ -4,6 +4,7 @@ edges it holds to when the component is resized.
 - **Drag** an element to move it, its corner grip to resize it.
 - **Drag** empty face to select a region, **Ctrl-click** to add or remove one.
 - **Drag** a port or a control out of the graph below onto the face to add it.
+- **Drag** the empty canvas below to pick several, **Ctrl-click** to toggle one; dragging any of them brings the lot, laid out as they sit.
 - **Delete** removes the selected elements.
 
 ## tool.add-panel

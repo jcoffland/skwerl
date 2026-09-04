@@ -1,0 +1,1706 @@
+<script>
+import {pointsOf, handleMode, MAX_POINTS} from '../algo/CurveShape.js'
+import PanelTools   from './PanelTools.vue'
+import {makeTools, withHelp} from './panelTools.js'
+import {zAxis, thumbOf} from './curveZoom.js'
+import {PHOSPHOR}   from './voiceColor.js'
+import {typing}     from './keys.js'
+import {Lane, Rows, contentOf, clipRect, sampleBuf, HR, EPS}
+  from './curveLane.js'
+import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
+  applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
+  cycleHandles} from './curveEdit.js'
+import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
+  paintCurve, paintBends, paintPoints, paintHandles, paintBand, paintCursor,
+  paintHead, paintBars, paintLabels, paintScale, paintHover, TICKS, SB}
+  from './curvePaint.js'
+import {wheelAct, wheelPx, NOTCH, freeform, isPrimary, isPan, isRemove,
+  extend, ctrlKey} from './pointer.js'
+
+// Default margins, for a view that is one lane filling its box: the axis labels
+// go in them.  A stack passes its own -- the ruler and the readouts are the
+// host's, drawn once above -- so a lane in it keeps only the plot.
+const MARGINS = {l: 34, r: 14, t: 12, b: 26}
+const NO_BARS = {h: false, v: false}
+const FULL    = {t0: 0, t1: 1, v0: 0, v1: 1}
+
+// Wheel zoom: exponential in wheel distance, held at the pointer.  The rate and
+// the deltaMode normalization are the Automation editor's, so one notch means
+// the same everywhere (see components/AutomationEditor.vue); the window
+// arithmetic is in ui/curveZoom.js.
+const ZOOM = 0.002
+// How far one wheel notch scrolls the window, as a fraction of it
+const PAN = 0.15
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+const EMPTY = new Set()
+
+// The selection, copied: lane -> the point indexes picked in it.  Deep, since
+// the Sets are what a band extends and a Set held by reference would extend the
+// selection a gesture is supposed to be able to abandon.
+const copyPicks = m => new Map([...m].map(([k, s]) => [k, new Set(s)]))
+
+// Whether two lanes' slices of the axis are the same one.  This is what tells an
+// edit echoing back from a window that MOVED, and so whether one row is stale or
+// all of them are (see echoed).
+const sameAxis = (a, b) =>
+  a === b || (!!a && !!b && a.start === b.start && a.end === b.end)
+
+
+// One or more breakpoint lanes, on one shared axis, on ONE canvas.
+//
+// Which is the whole point of it.  A Curve, a Map and a transfer curve are this
+// with a single lane filling its box; an Automation is this with N of them
+// stacked under a ruler -- and it is the same component, so there is one
+// implementation of the gestures, the selection and the drawing rather than one
+// per host (see ui/curveLane.js, ui/curveEdit.js, ui/curvePaint.js).
+//
+// A stack of separate canvases could not do three things this can:
+//
+//  - A band select is a box over the CANVAS.  Per lane it was clipped at every
+//    lane boundary, which looked like a bug, and it could only ever reach the
+//    points of the one lane it started in.
+//  - The selection spans lanes, so Delete over a band takes all of it -- and
+//    takes it as ONE edit, which is one step to undo (see commitAll).
+//  - Only the rows on screen are drawn.  A canvas per lane repaints whether it
+//    is scrolled into view or not, and a stack can be a hundred lanes deep.
+//
+// THE CANVAS IS THE VIEWPORT, not the stack.  A hundred lanes at a few hundred
+// px is past the largest canvas a browser will allocate, so the host scrolls a
+// spacer of the full height and this draws at an offset into it (`scrollTop`).
+//
+// Everything shared arrives in WINDOW units -- 0..1 across the plot -- because
+// that is what "one axis" means: the grid, the loop region and the cursor land
+// on the same x in every lane, so they are mapped once here.  A lane's own
+// `axis` is what puts its t on that window, which is how lanes of different
+// lengths line up (see the `lanes` prop).
+export default {
+  name:       'LaneView',
+  components: {PanelTools},
+  inject:     {panelTools: {default: null}},
+
+
+  // Its tools go on the toolbar above where there is one, and on a bar of its
+  // own where there is not -- and that bar is a HOST like any other, so they are
+  // declared once and rendered by one component either way (see
+  // ui/panelTools.js).
+  provide() {return {panelTools: this.bar}},
+
+
+  props: {
+    // One entry per lane, in order down the stack:
+    //
+    //   points     the shape, [{t, v}] with the optional per-segment parameters
+    //   axis       the slice of this lane's OWN t on show, {start, end}.  This
+    //              is what shares the window: a lane half the length of what is
+    //              on screen has an axis of 0..2, so its whole shape draws in
+    //              the left half and the rest of the row is its hold.  Past 0..1
+    //              is shaded, since out there the curve holds its last value --
+    //              exactly what the DSP does.
+    //   snapTo     what this lane's time axis snaps to, where it is not the
+    //              value grid's divisions (a lane on the song's bars)
+    //   bezier     whether this lane has Bezier handles at all.  A stacked lane
+    //              does not: a handle is an offset reaching up to a whole axis
+    //              away, so on a row a few dozen px tall it belongs outside the
+    //              lane, which is nowhere.  Shapes that already hold handles
+    //              still draw and still play; they are edited where there is
+    //              room for them (Joseph, 2026-09-03).
+    //
+    // Nothing that moves per FRAME belongs in here: the whole array is watched
+    // deeply, so a head arriving 47 times a second would rebuild the picture
+    // that often.  Those get their own props below (see `head`, `playheads`).
+    lanes: {type: Array, required: true},
+
+    // Row height in px, and the space between one row's plot and the next.  Zero
+    // is the other layout entirely: one lane, filling the box.
+    rowH:      {type: Number, default: 0},
+    gap:       {type: Number, default: 0},
+    // How far the host has scrolled its spacer.  The canvas stays put (it is the
+    // viewport) and the rows move under it.
+    scrollTop: {type: Number, default: 0},
+
+    // --- the shared axis, all in window units (0..1 across the plot) ---------
+    // Vertical grid lines as [{at, major}].  Null derives them from `gridDiv`,
+    // which is fractions of the lane's own span -- an Automation lane is on the
+    // song's bars instead, and those are the host's to place.
+    gridLines: {type: Array,  default: null},
+    loop:      {type: Object, default: null},   // {on, start, end}
+    cursor:    {type: Number, default: null},   // another surface's pointer
+    head:      {type: Number, default: null},   // the transport's play head
+    // One {value, vo, live} per sounding VOICE -- each runs the curve on its own
+    // gate, so a chord is several notes at several points in it (see
+    // ui/voiceValues.js).  The fill layout's alone: a stacked lane runs on the
+    // transport and shows `head` instead.  Its own prop, and its own shallow
+    // watch, because it arrives every frame while anything sounds.
+    playheads: {type: Array, default: () => []},
+
+    // --- what this view owns ------------------------------------------------
+    // Whether the zoom window, the scrollbars and the wheel are this view's.
+    // False leaves all three to the host: a stack owns the timeline, and a lane
+    // in it must not be able to scroll or zoom out of step with the one beside
+    // it.  The wheel is not even swallowed, so the host's own handler sees it.
+    ownsView: {type: Boolean, default: false},
+
+    margins:    {type: Object,  default: () => MARGINS},
+    bipolar:    {type: Boolean, default: false},
+    name:       {type: String,  default: 'curve'},
+    scaleLabel: {type: String,  default: ''},
+    readonly:   {type: Boolean, default: false},
+    // Whether the t axis is TIME.  A transfer curve's is amplitude, so there is
+    // nothing there to compress logarithmically and the toggle for it would be a
+    // control that means nothing (see ui/FrameSpline.vue).
+    timeAxis:   {type: Boolean, default: true},
+    // Editor prefs; the host owns them (persists per component)
+    logTime:    {type: Boolean, default: false},
+    snap:       {type: Boolean, default: true},
+    gridDiv:    {type: Number,  default: 16},
+    defaultPoints: {type: Array, default: () => [{t: 0, v: 0}, {t: 1, v: 1}]},
+    // Handle radius, relative: a lane a few dozen px tall wants smaller dots
+    // than a dialog-sized editor.  What can be GRABBED does not shrink with
+    // them -- the reach stays the same whatever they are drawn at.
+    handles:    {type: Number,  default: 1},
+    // The phosphor the shapes are drawn in, which is the HOST's: the same view
+    // is a Curve's cyan and a Map's gold (see voiceColor.js)
+    hue:        {type: Number,  default: PHOSPHOR.cyan},
+  },
+
+
+  emits: ['preview', 'change', 'hover', 'pick', 'update:logTime',
+    'update:snap', 'update:gridDiv'],
+
+
+  // What the TOOLBAR needs to know, and nothing else: whether the wheel has
+  // zoomed in, and how many points are selected.  The window and the selection
+  // themselves are not reactive -- both are rewritten per pointer move -- and
+  // none of that should re-render anything, since this view draws by hand (see
+  // created).  Every write to either goes through a setter that keeps these in
+  // step and redraws, which is also what stops a path from quietly forgetting
+  // to.
+  data() {return {zoomed: false, nPicked: 0}},
+
+
+  watch: {
+    // An edit echoing back is one row; a window that moved is all of them.  An
+    // empty answer means nothing this could account for, so the whole picture
+    // is rebuilt rather than trusted (see echoed).
+    lanes: {handler() {
+      const rows = this.echoed()
+      this.wantDraw(rows?.size ? rows : undefined)
+    }, deep: true},
+
+    bipolar()    {this.wantDraw()},
+    logTime()    {this.wantDraw()},
+    hue()        {this.wantDraw()},
+    handles()    {this.wantDraw()},
+    scaleLabel() {this.wantDraw()},
+    snap()       {this.wantDraw()},
+    gridDiv()    {this.wantDraw()},
+    gridLines()  {this.wantDraw()},
+    rowH()       {this.wantDraw()},
+    gap()        {this.wantDraw()},
+    scrollTop()  {this.wantDraw()},
+    margins:     {handler() {this.resize()}, deep: true},
+    loop:        {handler() {this.wantDraw()}, deep: true},
+    cursor()     {this.wantPaint()},   // per-frame: blit the cache, then these
+    head()       {this.wantPaint()},
+    playheads()  {this.wantPaint()},
+
+    // ...and the tools onto whatever bar they belong on.  Keyed so they sit
+    // left of what a host's own views add (see ui/panelTools.js).
+    tools: {immediate: true,
+      handler(items) {this.bar.set('20:curve', withHelp(this, items))}},
+  },
+
+
+  // Not reactive: the shapes committed but not yet echoed back (see commitAll),
+  // the frame a draw is waiting on, the per-pixel sample buffer, the selection,
+  // and the zoom window -- everything here redraws by hand.
+  created() {
+    this.pending  = new Map    // lane -> the shape the host has been told
+    this.raf      = null
+    this.want     = null
+    this._ys      = null
+    this.drag     = null
+    this.selected = null       // {lane, index}, whose handles are drawn
+    this.picked   = new Map    // lane -> Set of point indexes
+    this.zwin     = null       // {t0, t1, v0, v1}, null = the whole content
+    this.free     = false      // Alt held: this gesture ignores the snap
+    this.hover    = null       // where the pointer is, for the readout
+    this.dragId   = null       // the pointer a drag has captured
+    this.seen     = null       // the shapes last seen from the host (see echoed)
+    this.seenAx   = null       // ...and their axes, which a pan moves
+    this.dirty    = null       // which rows are stale; null = all (see wantDraw)
+    this.marks    = []         // what the overlay drew last frame (see paint)
+  },
+
+
+  mounted() {
+    this.ro = new ResizeObserver(() => this.resize())
+    this.ro.observe(this.$refs.root)
+    this.resize()
+  },
+
+
+  unmounted() {
+    this.ro?.disconnect()
+    if (this.raf) cancelAnimationFrame(this.raf)
+    this.bar.drop('20:curve')
+  },
+
+
+  computed: {
+    // The toolbar these tools go on: the host's where there is one, else the one
+    // drawn below.  A COMPUTED because `provide` reads it and that runs before
+    // `created` -- and cached, so it is one registry and not one per read
+    // (nothing reactive is in it).
+    bar() {return this.panelTools ?? makeTools()},
+
+
+    // What this view puts on the toolbar above it, wherever that is.
+    //
+    // The view tools go up only where the view is this one's to move: a stack
+    // owns its timeline and its own bar already carries the snap and the zoom,
+    // so publishing a second set would be two controls for one thing.  The
+    // ERASE tool goes up either way -- the selection is what only this view can
+    // know, so nothing else could offer it.
+    tools() {
+      const own = this.ownsView
+      const div = [4, 8, 16, 32, 64, 128]
+
+      return [
+        own && this.timeAxis && {key: 'log-time', icon: 'line-chart',
+          title: 'Logarithmic time display', on: () => this.logTime,
+          act: () => this.$emit('update:logTime', !this.logTime)},
+        own && {key: 'snap', icon: 'plus-square-o', title: 'Snap to grid',
+          on: () => this.snap,
+          act: () => this.$emit('update:snap', !this.snap)},
+        own && {key: 'grid', choices: div, title: 'Grid size',
+          labels: Object.fromEntries(div.map(d => [d, `1/${d}`])),
+          value: () => this.gridDiv,
+          act: v => this.$emit('update:gridDiv', +v)},
+        own && {sep: true},
+        own && {key: 'fit', icon: 'search-minus', title: 'Fit the whole shape',
+          off: () => !this.zoomed, act: () => this.fit()},
+        {key: 'erase', icon: 'eraser', title: 'Delete the selected points',
+          off: () => !this.canErase, act: () => this.removePicked()},
+        own && {key: 'reset', icon: 'undo', title: 'Reset to the default shape',
+          act: () => this.reset()},
+      ].filter(Boolean)
+    },
+
+
+    // Whether the erase tool has anything to act on.  Reactive, so the button is
+    // dead until something is selected -- which is also what says the selection
+    // is a thing the toolbar knows about.
+    canErase() {return 0 < this.nPicked},
+
+
+    // Horizontal grid lines: always fractions of the value range, which every
+    // lane shares, so they are one list whatever the stack holds
+    hLines() {
+      const out = []
+      for (let i = 1; i < this.gridDiv; i++) out.push({v: i / this.gridDiv})
+      for (const v of TICKS) out.push({v, major: true})
+
+      return out
+    },
+  },
+
+
+  methods: {
+    // --- the shapes ----------------------------------------------------------
+    // The last shape lane `i`'s host has been TOLD about, which is what the next
+    // edit starts from and what abandoning a drag goes back to.
+    //
+    // Not the prop outright: a commit is a worker round trip, so it still holds
+    // the shape from before the last edit for a frame or more.  Cloning the prop
+    // to edit silently threw the last edit away if the two came in quick
+    // succession, and could index past the end of it where that edit had added a
+    // point (see commitAll).
+    settled(i) {return this.pending.get(i) ?? this.lanes[i]?.points ?? []},
+
+
+    // ...and the one to render and hit-test: the live working copy while a drag
+    // is touching that lane, else the settled one.  A method, not a computed, so
+    // it re-reads the non-reactive drag state every draw -- a cached computed
+    // froze the curve mid-drag.
+    shape(i) {return this.drag?.works.get(i) ?? this.settled(i)},
+
+
+    // How much of a lane's own t one window's width is worth.  This is what
+    // makes a group draggable ACROSS lanes: they are different lengths, so the
+    // delta that is shared between them is a distance along the WINDOW, and each
+    // lane converts it by this (see onMove's group branch).
+    spanOf(i) {
+      const a = this.lanes[i]?.axis
+      return a ? a.end - a.start : 1
+    },
+
+
+    // --- the geometry --------------------------------------------------------
+    // The whole drawing area: the canvas less the margins the host asked for,
+    // less whatever the scrollbars take.  Inside the plot rather than outside,
+    // so nothing about those margins changes when a zoom appears.
+    area() {
+      const c = this.$refs.canvas
+      const m = this.margins
+      const s = this.bars()
+
+      return {x: m.l, y: m.t,
+        w: c.width  - m.l - m.r - (s.v ? SB : 0),
+        h: c.height - m.t - m.b - (s.h ? SB : 0)}
+    },
+
+
+    // Where the rows are: all of it pure arithmetic, and none of it here (see
+    // ui/curveLane.Rows).  Rebuilt per read for the same reason a Lane is --
+    // it captures the area and the scroll offset, so everything one handler
+    // does is against one snapshot.
+    rows() {
+      return new Rows({area: this.area(), rowH: this.rowH, gap: this.gap,
+        count: this.lanes.length, scrollTop: this.scrollTop})
+    },
+
+
+    plotOf(i)  {return this.rows().plot(i)},
+    rowOf(i)   {return this.rows().row(i)},
+    stack()    {return this.rows().box()},
+    laneAt(y)  {return this.rows().at(y)},
+    visible()  {return this.rows().visible(this.$refs.canvas.height)},
+
+
+    // Lane i's geometry, built from where everything stands NOW (see
+    // ui/curveLane.js).  Once per lane per draw and once per gesture, rather
+    // than derived per call: that is what captures the rect and the window, and
+    // it means the pointer code cannot observe a half-changed view -- everything
+    // one handler does is against one snapshot.
+    laneOf(i) {
+      const s = this.lanes[i] ?? {}
+
+      return new Lane({rect: this.plotOf(i), view: this.view(), axis: s.axis,
+        points: this.shape(i), logTime: this.logTime, snap: this.snap,
+        free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
+        handles: this.handles, bezier: !!s.bezier,
+        selected: this.selected?.lane === i ? this.selected.index : null})
+    },
+
+
+    // --- the shared axis -----------------------------------------------------
+    // Window position (0..1 across the plot) <-> canvas x.  A lane's own `axis`
+    // is what puts its t on this, so these two and Lane.xOf agree by
+    // construction -- which is why a grid line mapped once lands on the same x
+    // in every lane.
+    xAt(n) {
+      const a = this.area(), z = this.view()
+      return a.x + (n - z.t0) / (z.t1 - z.t0) * a.w
+    },
+
+
+    // Unclamped: a host sharing one cursor down a stack gets where the pointer
+    // actually is, even past the end of a lane shorter than the window
+    atOf(x) {
+      const a = this.area(), z = this.view()
+      return z.t0 + (x - a.x) / a.w * (z.t1 - z.t0)
+    },
+
+
+    // --- the zoom window -----------------------------------------------------
+    // What the view has to be able to REACH (see ui/curveLane.contentOf).  Not
+    // off a lane, and it cannot be: which scrollbars there are decides the plot
+    // rect, and a lane is built FROM that rect.
+    content() {
+      if (!this.ownsView) return FULL
+      const at = this.selected?.lane ?? 0
+
+      return contentOf(this.shape(at), this.selected?.index ?? null,
+        !!this.lanes[at]?.bezier)
+    },
+
+
+    // ...and the part of it on show: the zoom window where there is one, and
+    // otherwise the SHAPE's own box and not the content.
+    //
+    // Which is the difference between resizing the plot and rescaling it
+    // (Joseph, 2026-09-02).  Defaulted to the content, a handle dragged off the
+    // top shrank the whole curve to fit it in -- the shape moved because
+    // something beside it did.  The scale is the shape's, the content is what
+    // the scrollbars scroll over, and a handle out there is reached by scrolling
+    // to it (see bars).
+    view() {return this.zwin ?? FULL},
+
+
+    // Which scrollbars there are: one per axis whose view is a proper part of
+    // the content.  Measured off the two rather than off a flag, so the bar that
+    // appears when a handle leaves the box appears for the same reason the
+    // zoom's does.
+    //
+    // NEVER where the host owns the view.  A bar is drawn INSIDE the plot (see
+    // area), so one appearing takes 9px off the width -- and a stack a few px
+    // narrower than the ruler above it maps every position to a slightly
+    // different x, which is a shape that visibly disagrees with the timeline.
+    bars() {
+      if (!this.ownsView) return NO_BARS
+      const c = this.content(), v = this.view()
+
+      return {h: EPS < (c.t1 - c.t0) - (v.t1 - v.t0),
+        v: EPS < (c.v1 - c.v0) - (v.v1 - v.v0)}
+    },
+
+
+    // Client -> canvas-buffer coords (rect may be CSS-scaled)
+    ex(e) {
+      const c = this.$refs.canvas, r = c.getBoundingClientRect()
+      return (e.clientX - r.left) * (c.width / r.width)
+    },
+
+
+    ey(e) {
+      const c = this.$refs.canvas, r = c.getBoundingClientRect()
+      return (e.clientY - r.top) * (c.height / r.height)
+    },
+
+
+    // Synchronous, alone among these: setting a canvas's width CLEARS it, so
+    // waiting a frame to draw is a frame of blank canvas.  Everything else is
+    // queued (see wantDraw).
+    resize() {
+      const c = this.$refs.canvas
+      const w = this.$refs.root.clientWidth
+      const h = this.$refs.root.clientHeight - (this.$refs.bar?.clientHeight ?? 0)
+
+      if (c.width != w || c.height != h) {c.width = w; c.height = h}
+
+      this.dirty = null       // a new box or new margins: all of it is stale
+      this.draw()
+    },
+
+
+    // --- the selection -------------------------------------------------------
+    // Set through here and nowhere else: the map is not reactive, so its SIZE is
+    // what the toolbar reads, and going through one place is what stops a path
+    // from changing the selection without redrawing the rings on it (see data).
+    pickSet(next) {
+      // The rings are drawn, so both the rows losing them and the rows gaining
+      // them are stale -- and nothing else is
+      const rows = new Set([...this.picked.keys(), ...next.keys()])
+
+      this.picked  = next
+      this.nPicked = [...next.values()].reduce((n, s) => n + s.size, 0)
+      this.wantDraw(rows)
+    },
+
+
+    pickClear() {this.pickSet(new Map)},
+
+
+    pickedIn(i) {return this.picked.get(i) ?? EMPTY},
+
+
+    // Drop the committed copies once the host has echoed them back -- and ONLY
+    // then.  A pan rebuilds the lane specs too (every lane's `axis` moves), and
+    // clearing on that would flash the canvas back to the pre-edit shape for as
+    // long as the round trip takes.
+    //
+    // Told apart by the IDENTITY of each lane's point array: an edit replaces
+    // it, never mutates one in place, so a changed reference is exactly "an edit
+    // arrived" and a moved window leaves every reference alone.
+    //
+    // Returns WHICH rows those were, so a commit into a twenty-lane stack
+    // rebuilds one of them -- or null for "the view moved", where every lane's
+    // axis went with it and all of them are stale.
+    // Which lanes' SHAPES arrived is one question and whether the WINDOW moved is
+    // another.  They have to stay apart: a copy is retired by its own shape
+    // coming back and by nothing else, so answering the first with the second
+    // would drop a committed shape on any pan that landed mid-round-trip -- and
+    // the canvas would flash back to the pre-edit one for as long as it took.
+    echoed() {
+      const now = this.lanes.map(l => l.points)
+      const ax  = this.lanes.map(l => l.axis)
+      const was = this.seen, wax = this.seenAx
+      const rows = new Set
+
+      this.seen   = now
+      this.seenAx = ax
+
+      // A lane added or taken away and every index is suspect; otherwise it is
+      // exactly the lanes whose array was replaced
+      if (!was || was.length != now.length) this.pending.clear()
+      else for (let i = 0; i < now.length; i++)
+        if (now[i] !== was[i]) {
+          rows.add(i)
+          this.pending.delete(i)
+        }
+
+      if (!was || was.length != now.length || rows.size) this.prune()
+
+      // ...and separately: a window that moved took every lane's axis with it,
+      // so every row is stale whatever arrived
+      const moved = !wax || wax.length != ax.length ||
+        !ax.every((a, i) => sameAxis(a, wax[i]))
+
+      return moved ? null : rows
+    },
+
+
+    // Whatever no longer exists leaves the selection, the shapes having changed
+    // under it
+    prune() {
+      const next = new Map
+
+      for (const [li, set] of this.picked) {
+        const n = this.settled(li).length
+        const keep = new Set([...set].filter(i => i < n))
+        if (keep.size) next.set(li, keep)
+      }
+
+      const sel = this.selected
+      if (sel && this.settled(sel.lane).length <= sel.index) this.selected = null
+
+      this.pickSet(next)
+    },
+
+
+    // One point in or out of the group -- what Shift does to it, and what a Ctrl
+    // press that never travelled turns out to have meant (see onDown)
+    togglePick(li, i) {
+      const next = copyPicks(this.picked)
+      const set  = new Set(next.get(li))
+
+      set.has(i) ? set.delete(i) : set.add(i)
+      set.size ? next.set(li, set) : next.delete(li)
+
+      this.selected = set.has(i) ? {lane: li, index: i} : null
+      this.pickSet(next)
+    },
+
+
+    // --- pressing ------------------------------------------------------------
+    onDown(e) {
+      this.$refs.root.focus()
+      // Which lane the press landed in, for a host whose own toolbar acts on one
+      // of them.  Before the guards and on ANY button, since it is only saying
+      // where the pointer is -- which is what the element each lane used to have
+      // said with a `pointerdown` of its own.
+      this.$emit('pick', this.laneAt(this.ey(e)))
+
+      if (this.readonly || isRemove(e)) return
+      // Held for the whole gesture: the snap is bypassed by the key that was
+      // down when it STARTED, so letting go of Alt mid-drag does not suddenly
+      // snap what is being placed (see Lane.snapT)
+      this.free = freeform(e)
+      const x = this.ex(e), y = this.ey(e)
+
+      // The middle button pans, wherever there is anywhere to pan to.  Not
+      // swallowed where the host owns the view: a stack pans its own timeline
+      // from a listener above this (see components/AutomationEditor.onGridDown).
+      if (isPan(e)) {
+        if (!this.ownsView) return
+        const b = this.bars()
+        if (!b.h && !b.v) return
+
+        e.preventDefault()
+        this.drag = {mode: 'pan', x0: x, y0: y, z: {...this.view()},
+          works: new Map, origs: new Map}
+        return this.capture(e)
+      }
+
+      if (!isPrimary(e)) return
+
+      // A scrollbar, which is over the plot and so is tested before anything in
+      // it (see bars)
+      const sb = this.hitBar(x, y)
+      if (sb) {
+        this.drag = {mode: 'scroll', axis: sb.axis, x0: x, y0: y,
+          z: {...this.view()}, works: new Map, origs: new Map}
+        // A press off the thumb jumps to it, so the bar works as a bar and not
+        // only as a handle
+        if (!sb.onThumb) this.scrollTo(sb.axis, sb.at, 0.5)
+        return this.capture(e)
+      }
+
+      const li = this.laneAt(y)
+      const L  = this.laneOf(li)
+
+      // Ctrl COPIES what is dragged and TOGGLES what is clicked -- the pair the
+      // whole app uses (see docs/Mouse_Input.md), and which of the two it was is
+      // settled on release by whether the pointer travelled, exactly as the
+      // graph settles it (see components/DragGridAction).  On nothing it does
+      // nothing: a Ctrl press on empty space that added a point would be a copy
+      // gesture that quietly drew instead.
+      if (ctrlKey(e)) {
+        const i = L.hitPoint(x, y)
+        if (i < 0) return       // nothing drawn changed either way
+
+        // The format's cap is the format's, and it is PER LANE, so the gesture
+        // stops at it rather than laying down points `pointsOf` would drop off
+        // the end.  All or nothing: a copy that quietly left one lane out would
+        // be worse than one that refused.
+        for (const [k, src] of runOf(this.picked, li, i))
+          if (MAX_POINTS < this.settled(k).length + src.length) return
+
+        return this.startDrag(e, 'copy', li, i)
+      }
+
+      // Shift is SELECTION: it toggles a point in and out of the group, or bands
+      // one over empty space, and neither moves anything
+      if (extend(e)) {
+        const i = L.hitPoint(x, y)
+
+        if (0 <= i) return this.togglePick(li, i)
+
+        this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
+          base: copyPicks(this.picked), works: new Map, origs: new Map}
+        return this.capture(e)
+      }
+
+      // The selected point's handles are on top of everything, since they are
+      // drawn over the curve and often over a neighbouring point
+      const h = L.hitHandle(x, y)
+      if (h) return this.startDrag(e, 'handle', li, h.index, undefined, h.side)
+
+      const i = L.hitPoint(x, y)
+
+      if (0 <= i) {
+        // A grouped point drags the group -- the whole group, across every lane
+        // it spans.  Anything else is a single move and lets the group go.
+        if (this.pickedIn(li).has(i) && 1 < this.nPicked)
+          return this.startDrag(e, 'group', li, i)
+
+        this.pickClear()
+        return this.startDrag(e, 'move', li, i)
+      }
+
+      this.pickClear()
+
+      const s = L.hitCurve(x, y)
+      if (0 <= s) return this.startDrag(e, 'curve', li, s)
+
+      // Empty space: insert a point and drag it (commit on release).  The two
+      // ways out of here still have to REDRAW -- the group was just emptied, and
+      // the rings on it are drawn rather than reactive.
+      const r = L.rect
+      if (x < r.x - HR || r.x + r.w + HR < x) return
+
+      // Off the ends of the curve itself -- the window either side of a lane
+      // shorter than it, or a press that snapped onto an endpoint.  The
+      // endpoints are already there and are permanent, so there is nothing to
+      // add: dragging one is how either end moves.
+      const t = L.snapT(L.tOf(x))
+      if (t <= 0 || 1 <= t) return
+
+      const w = clonePoints(this.settled(li))
+      const k = insertPoint(w, {t, v: L.snapV(L.vOf(y))})
+      this.startDrag(e, 'move', li, k, w)
+    },
+
+
+    capture(e) {
+      this.$refs.canvas.setPointerCapture(e.pointerId)
+      this.dragId = e.pointerId
+    },
+
+
+    // `moved` starts true only where the press itself already changed the shape
+    // -- a point inserted.  On what exists it waits for the threshold in onMove,
+    // so a plain CLICK selects and commits nothing: it used to snap the point to
+    // the grid where it stood.
+    //
+    // A working copy PER LANE, always -- one entry for every gesture but a group
+    // drag, which carries every lane the group spans.  Keeping them in a map
+    // rather than as one array is what lets `shape` answer for any lane without
+    // knowing which kind of drag is in progress.
+    startDrag(e, mode, lane, index, working, side) {
+      if (mode != 'curve') this.selected = {lane, index}
+
+      // What the gesture carries, settled at the PRESS: the whole selection
+      // where the pressed point is in it, else that point alone.  One rule for
+      // both, which is what makes a Ctrl-drag copy exactly what a Delete would
+      // remove (see curveEdit.runOf).
+      const src = mode == 'group' || mode == 'copy'
+        ? runOf(this.picked, lane, index) : null
+
+      const origs = new Map, works = new Map
+      const on    = src ? [...src.keys()] : [lane]
+
+      for (const li of on) {
+        origs.set(li, clonePoints(this.settled(li)))
+        works.set(li, li == lane && working
+          ? working : clonePoints(this.settled(li)))
+      }
+
+      this.drag = {mode, lane, index, side, src, moved: !!working,
+        x0: e.clientX, y0: e.clientY, origs, works}
+      this.capture(e)
+      // The press itself changed what is DRAWN -- the point is selected now, and
+      // its handles are its alone.  It has to be damaged here: a press that never
+      // travels never reaches the branch in onMove that would (see `moved`).
+      this.wantDraw(works.keys())
+      this.onMove(e)
+    },
+
+
+    // --- dragging ------------------------------------------------------------
+    onMove(e) {
+      const x = this.ex(e), y = this.ey(e)
+      const d = this.drag
+      // The lane the gesture is in, which for a drag is the one it STARTED in --
+      // a point being dragged does not change lanes when the pointer wanders
+      // into the row below
+      const li = d?.lane ?? this.laneAt(y)
+      const L  = this.laneOf(li)
+
+      this.hover = {t: L.tOf(x), v: L.vOf(y)}     // updates while dragging too
+      this.$emit('hover', this.atOf(x), this.hover.v, li)
+
+      // No drag: only the readout moved, which is an overlay -- this used to
+      // rebuild every row on screen on every pointer move
+      if (!d) return this.wantPaint()
+
+      if (d.mode == 'band') return this.bandTo(d, x, y)
+
+      if (d.mode == 'pan') {
+        const a = this.area()
+        const z = d.z
+
+        return this.panTo(z.t0 - (x - d.x0) / a.w * (z.t1 - z.t0),
+          z.v0 + (y - d.y0) / a.h * (z.v1 - z.v0))
+      }
+
+      if (d.mode == 'scroll') {
+        const b = this.barRect(d.axis)
+        const t = this.thumb(d.axis)
+        const along = d.axis == 'h' ? (x - b.x) / b.w : (y - b.y) / b.h
+
+        // Held where it was taken hold of, worked out from where the thumb was
+        // when the press landed rather than kept as an offset: the thumb's
+        // LENGTH is fixed for the drag, so the two are the same thing
+        d.grab ??= clamp((clamp(along, 0, 1) - t.at) / t.len, 0, 1)
+        return this.scrollTo(d.axis, clamp(along, 0, 1), d.grab)
+      }
+
+      // A click is not an edit: nothing moves -- and nothing SNAPS -- until the
+      // pointer has actually gone somewhere
+      if (!d.moved &&
+          Math.abs(e.clientX - d.x0) < 3 && Math.abs(e.clientY - d.y0) < 3)
+        return this.wantPaint()
+      d.moved = true
+
+      if (d.mode == 'copy') {
+        this.copyTo(d, L, x)
+
+      } else if (d.mode == 'handle') {
+        const w = d.works.get(d.lane)
+        const p = w[d.index]
+
+        // The pair's mode, frozen for the whole drag and stamped back on the
+        // point: read per move it could FLIP mid-gesture -- a corner dragged
+        // near collinear started moving the other handle -- and a point from
+        // before the field existed gets it written on first touch
+        d.hmode ??= handleMode(p)
+        // RAW, so a handle follows the pointer outside 0..1 -- what the plot
+        // then has to reach is the plot's business (see content)
+        setHandle(w, d.index, d.side,
+          {t: L.rawT(x) - p.t, v: L.rawV(y) - p.v}, d.hmode)
+        if (p.out && p.in) p.mode = d.hmode
+
+      } else if (d.mode == 'move') {
+        movePoint(d.works.get(d.lane), d.index,
+          L.snapT(L.tOf(x)), L.snapV(L.vOf(y)))
+
+      } else if (d.mode == 'group') {
+        this.groupTo(d, L, x, y)
+
+      } else {
+        const w = d.works.get(d.lane)
+        setBend(w[d.index], w[d.index + 1], L.vOf(y), L.tOf(x))
+      }
+
+      this.emitPreview()
+      // The lanes the drag is touching, and no others
+      this.wantDraw(d.works.keys())
+    },
+
+
+    // The band, over the CANVAS: every lane it covers, not just the one it
+    // started in.  This is the gesture a canvas per lane could not have -- the
+    // box was clipped at the lane boundary and could only reach that lane's own
+    // points.
+    bandTo(d, x, y) {
+      d.x1 = x
+      d.y1 = y
+
+      const lo = Math.min(d.x0, x), hi = Math.max(d.x0, x)
+      const to = Math.min(d.y0, y), bo = Math.max(d.y0, y)
+      const next = copyPicks(d.base)
+
+      for (const li of this.visible()) {
+        const L   = this.laneOf(li)
+        const pts = L.points
+        const add = []
+
+        for (let i = 0; i < pts.length; i++) {
+          const px = L.xOf(pts[i].t), py = L.yOf(pts[i].v)
+          if (lo <= px && px <= hi && to <= py && py <= bo) add.push(i)
+        }
+
+        if (!add.length) continue
+
+        const set = new Set(next.get(li))
+        for (const i of add) set.add(i)
+        next.set(li, set)
+      }
+
+      this.pickSet(next)
+      this.wantPaint()          // ...and the rectangle itself, which is an overlay
+    },
+
+
+    // The run again, laid where the pointer is -- in EVERY lane it spans, so a
+    // selection banded across four lanes copies as the one thing it looks like.
+    //
+    // The delta is a distance along the WINDOW for the same reason a group's is:
+    // the lanes are different lengths, so the same shift in time is a different
+    // `dt` in each of them (see groupTo).  Vertical never enters into it -- a
+    // copy keeps its values, so it moves in t alone and stays in its own lane.
+    copyTo(d, La, x) {
+      const o  = d.origs.get(d.lane)
+      let dn   = (La.snapT(La.tOf(x)) - o[d.index].t) / this.spanOf(d.lane)
+      let lo = -Infinity, hi = Infinity
+
+      for (const [li, src] of d.src) {
+        const b = copyBounds(d.origs.get(li), src)
+        const s = this.spanOf(li)
+
+        lo = Math.max(lo, b.lo / s)
+        hi = Math.min(hi, b.hi / s)
+      }
+
+      dn = clamp(dn, lo, hi)
+      d.copies = new Map
+
+      for (const [li, src] of d.src) {
+        const run = copyRun(d.origs.get(li), src, dn * this.spanOf(li))
+
+        d.copies.set(li, run.copies)
+        d.works.set(li, run.points)
+      }
+    },
+
+
+    // The group, moved as one -- across every lane it spans.
+    //
+    // Which is why the delta is a distance along the WINDOW and not a number in
+    // any one lane's t: the lanes are different lengths, so the same shift in
+    // time is a different `dt` in each of them.  The anchor's snapped target
+    // sets it, every lane's bounds narrow it, and each lane converts it back by
+    // its own span (see spanOf).
+    //
+    // The value delta needs no conversion: every lane's range is 0..1.
+    groupTo(d, La, x, y) {
+      const o    = d.origs.get(d.lane)
+      const i0   = d.index
+      const last = o.length - 1
+      const at   = i0 && i0 < last ? La.snapT(La.tOf(x)) : o[i0].t
+
+      let dn = (at - o[i0].t) / this.spanOf(d.lane)
+      let dv = La.snapV(La.vOf(y)) - o[i0].v
+      let lo = -Infinity, hi = Infinity
+
+      for (const [li, set] of this.picked) {
+        const b = groupBounds(d.origs.get(li), set)
+        const s = this.spanOf(li)
+
+        lo = Math.max(lo, b.lo / s)
+        hi = Math.min(hi, b.hi / s)
+        dv = clamp(dv, b.vlo, b.vhi)
+      }
+
+      dn = clamp(dn, lo, hi)
+
+      for (const [li, set] of this.picked)
+        applyGroup(d.works.get(li), d.origs.get(li), set,
+          dn * this.spanOf(li), dv)
+    },
+
+
+    // --- releasing -----------------------------------------------------------
+    onUp() {
+      const d = this.drag
+      if (!d) return
+      this.endDrag()
+
+      // Ctrl: what travelled was a copy, what did not was a selection toggle
+      if (d.mode == 'copy')
+        return d.moved ? this.dropCopy(d) : this.togglePick(d.lane, d.index)
+
+      if (d.moved && d.works.size) return this.commitDrag(d)
+
+      // A CLICK on a grouped point -- pressed and let go without travelling --
+      // leaves that point and nothing else, which is what a click on any other
+      // point does and what the graph does with components (see
+      // Grid.groupSelect).  The press itself cannot do it: it has to hold the
+      // group together in case the gesture turns out to be a drag of it, and
+      // with no way to click a group apart the only way out was to click empty
+      // space, which in here adds a point.
+      if (d.mode == 'group') this.pickClear()
+    },
+
+
+    endDrag() {
+      const rows = this.drag ? [...this.drag.works.keys()] : []
+
+      if (this.dragId != null)
+        this.$refs.canvas.releasePointerCapture?.(this.dragId)
+      this.dragId = null
+      this.drag   = null
+      // The rows it was working, and a repaint for the band it may have been
+      // drawing -- both are what the gesture leaves behind
+      this.wantDraw(rows)
+    },
+
+
+    onLeave() {
+      this.hover = null
+      this.$emit('hover', null, null, null)
+      this.wantPaint()          // the readout, and nothing else
+    },
+
+
+    // Esc: drop the drag and restore the host's audio to the committed shapes.
+    // A band never touched a shape, so it only puts the group back.
+    cancel() {
+      const d = this.drag
+      if (!d) return
+      if (d.mode == 'band') this.pickSet(copyPicks(d.base))
+
+      if (d.works.size)
+        this.$emit('preview', [...d.works.keys()].map(lane =>
+          ({lane, points: clonePoints(this.settled(lane))})))
+
+      this.endDrag()
+    },
+
+
+    // The copies, committed and left SELECTED -- the run just placed is what the
+    // next gesture is about, and a group of them stays a group, across as many
+    // lanes as it spans.  Their indexes are taken from each working list by
+    // identity, since where they landed among the old points is exactly what the
+    // sort decided (see curveEdit.copyRun).
+    dropCopy(d) {
+      const next = new Map
+      let first = null, n = 0
+
+      for (const [li, copies] of d.copies) {
+        const w  = d.works.get(li)
+        const at = copies.map(p => w.indexOf(p)).filter(i => 0 <= i)
+        if (!at.length) continue
+
+        first ??= {lane: li, index: at[0]}
+        next.set(li, new Set(at))
+        n += at.length
+      }
+
+      this.commitDrag(d)
+      this.selected = first
+      // One copied point is not a group, which is the rule a single copy always
+      // followed: what is left selected is what the next gesture would move
+      this.pickSet(1 < n ? next : new Map)
+    },
+
+
+    // --- committing ----------------------------------------------------------
+    emitPreview() {
+      this.$emit('preview', [...this.drag.works].map(([lane, points]) =>
+        ({lane, points: clonePoints(points)})))
+    },
+
+
+    commitDrag(d) {
+      this.commitAll([...d.works].map(([lane, points]) => ({lane, points})))
+    },
+
+
+    // Every lane an edit touched, in ONE emission -- so a band select across
+    // four lanes and a Delete is one step to undo rather than four.  That is
+    // what a shared canvas buys that a canvas per lane could not: the lanes had
+    // no way to know they were part of the same gesture.
+    //
+    // It REDRAWS, because `pending` is not reactive: without this the canvas
+    // keeps whatever was last drawn until the props land, and the draw last done
+    // is the one in endDrag -- which ran before this and so painted the shape
+    // from before the gesture.  That is the flash, and every caller here had it:
+    // a release, a straighten, a mode cycle, a delete.
+    commitAll(list) {
+      const out = list.map(({lane, points}) => ({lane,
+        points: clonePoints(points), prev: clonePoints(this.settled(lane))}))
+
+      for (const e of out) this.pending.set(e.lane, e.points)
+
+      this.$emit('change', out)
+      this.wantDraw(out.map(e => e.lane))
+    },
+
+
+    commit(lane, points) {this.commitAll([{lane, points}])},
+
+
+    // --- the other gestures --------------------------------------------------
+    // The right button REMOVES a point, and that is all it does (Joseph,
+    // 2026-09-02): on a handle it used to cycle the pair's mode, so the same
+    // button meant two things a few pixels apart.  A press on a handle removes
+    // the point it belongs to -- which is what was under the pointer before the
+    // handles appeared.
+    onContext(e) {
+      e.preventDefault()
+      if (this.readonly) return
+
+      const x = this.ex(e), y = this.ey(e)
+      const li = this.laneAt(y)
+      const L  = this.laneOf(li)
+
+      this.remove(li, L.hitHandle(x, y)?.index ?? L.hitPoint(x, y))
+    },
+
+
+    // Double-click a POINT to give it Bezier handles, and again to cycle what
+    // they do -- sym, smooth, corner, off.  Nothing in a lane that has none.
+    //
+    // The point is tried before the curve, since a point sits ON the line it
+    // belongs to and the bend handle is the thing between two of them.
+    onDblClick(e) {
+      if (this.readonly) return
+
+      const x = this.ex(e), y = this.ey(e)
+      const li = this.laneAt(y)
+      const L  = this.laneOf(li)
+
+      const i = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
+      if (0 <= i) {
+        if (this.lanes[li]?.bezier) this.cycleHandle(li, i)
+        return
+      }
+
+      // ...else the dot between two points, which straightens that segment
+      const s = L.hitCurve(x, y)
+      if (s < 0) return
+
+      const w = clonePoints(this.settled(li))
+      straighten(w[s])
+      this.commit(li, w)
+    },
+
+
+    // The mode cycle, on a working copy (see ui/curveEdit.cycleHandles)
+    cycleHandle(li, i) {
+      const w = clonePoints(this.settled(li))
+      cycleHandles(w, i)
+      this.commit(li, w)
+    },
+
+
+    onKey(e) {
+      // A field inside the view keeps its own keys: Backspace in the grid-size
+      // box is a character, not a breakpoint (see ui/keys.js)
+      if (typing(e.target)) return
+
+      if (e.key == 'Delete' || e.key == 'Backspace') {
+        e.preventDefault()
+        // The graph deletes the SELECTED COMPONENT on Delete, from a listener on
+        // the document, and it only spares a text field -- so a curve editor
+        // with points selected deleted the component out from under itself (see
+        // components/Grid.onKeyDown)
+        e.stopPropagation()
+
+        if (this.nPicked) this.removePicked()
+        else if (this.selected) this.remove(this.selected.lane,
+          this.selected.index)
+      }
+      // Only swallow Esc while dragging; otherwise let the host close its panel
+      if (e.key == 'Escape' && this.drag) {
+        this.cancel()
+        e.stopPropagation()
+      }
+    },
+
+
+    remove(li, i) {
+      const w = clonePoints(this.settled(li))
+      if (!removeAt(w, i)) return       // the endpoints are permanent
+      this.selected = null
+      this.pickClear()                  // by index, and the indexes just moved
+      this.commit(li, w)
+    },
+
+
+    // The group, deleted as ONE edit however many lanes it spans
+    removePicked() {
+      const out = []
+
+      for (const [li, set] of this.picked) {
+        const w = removeSet(clonePoints(this.settled(li)), set)
+        if (w) out.push({lane: li, points: w})
+      }
+
+      if (!out.length) return
+
+      this.selected = null
+      this.pickClear()
+      this.commitAll(out)
+    },
+
+
+    reset() {
+      const li = this.selected?.lane ?? 0
+      this.selected = null
+      this.pickClear()
+      this.commit(li, clonePoints(this.defaultPoints))
+    },
+
+
+    // --- the view ------------------------------------------------------------
+    // The whole SHAPE back on screen, which is what the default view is -- a
+    // handle outside it stays outside it and the scrollbars stay (see view).
+    //
+    // A BUTTON, and shown only while there is something to undo: double-clicking
+    // empty space would have been the obvious gesture, but the first click of it
+    // lands on `onDown`, which adds a point there and commits it -- so the way
+    // out of a zoom would leave a point behind every time.
+    fit() {if (this.zwin) this.setZoom(null)},
+
+
+    // The wheel SCROLLS; Ctrl zooms, held at the pointer -- what is under it
+    // stays under it (see docs/Mouse_Input.md).  A bare wheel used to zoom,
+    // which is the opposite of what it does in the piano roll and the automation
+    // editor over the same kind of picture.
+    //
+    // Only where this view owns its box: a stack is windowed by its host, whose
+    // wheel this must not steal -- and must not swallow either.
+    onWheel(e) {
+      if (!this.ownsView || this.readonly) return
+      const act = wheelAct(e)
+      if (act == 'value') return              // Alt is not ours
+
+      e.preventDefault()
+      e.stopPropagation()
+
+      if (act == 'scroll' || act == 'scrollX') {
+        // Nothing to scroll when the whole content is on screen -- and panning
+        // there would lay down a zoom window identical to the content, which is
+        // what `setZoom(null)` exists to avoid
+        if (!this.zwin) return
+
+        const z  = this.view()
+        const by = wheelPx(e) / NOTCH * PAN
+
+        // Down scrolls DOWN the value axis and right along time
+        return act == 'scrollX'
+          ? this.panTo(z.t0 + by * (z.t1 - z.t0), z.v0)
+          : this.panTo(z.t0, z.v0 - by * (z.v1 - z.v0))
+      }
+
+      const f = Math.exp(wheelPx(e) * ZOOM)
+      const a = this.area()
+      const c = this.content()
+      const z = this.view()
+      const nx = clamp((this.ex(e) - a.x) / a.w, 0, 1)
+      const ny = clamp(1 - (this.ey(e) - a.y) / a.h, 0, 1)
+
+      // Ctrl takes both axes; Ctrl-Shift the value axis alone, as it is the
+      // cross axis everywhere else (a piano roll's row height, a lane's)
+      const [t0, t1] = act == 'zoomY' ? [z.t0, z.t1]
+        : zAxis(c.t0, c.t1, z.t0, z.t1, nx, f)
+      const [v0, v1] = zAxis(c.v0, c.v1, z.v0, z.v1, ny, f)
+      const zw = {t0, t1, v0, v1}
+
+      // Wheeling all the way back out IS fitting, so the window goes away rather
+      // than sitting at exactly the content: with none, the view IS the content
+      // and follows it as a handle moves (see view)
+      this.setZoom(c.t1 - c.t0 <= zw.t1 - zw.t0 && c.v1 - c.v0 <= zw.v1 - zw.v0
+        ? null : zw)
+    },
+
+
+    setZoom(z) {
+      this.zwin   = z
+      this.zoomed = !!z
+      this.wantDraw()           // the window moved: every lane's axis with it
+    },
+
+
+    // Where a scrollbar and its thumb are, in canvas pixels.  Along the bottom
+    // and the right of the plot, inside the box the host gave us: a view in a
+    // panel has no room to spend on gutters that are empty most of the time.
+    barRect(axis) {
+      const a = this.area()
+
+      return axis == 'h' ? {x: a.x, y: a.y + a.h, w: a.w, h: SB}
+        : {x: a.x + a.w, y: a.y, w: SB, h: a.h}
+    },
+
+
+    // The thumb, as a fraction of the bar (see ui/curveZoom.js)
+    thumb(axis) {
+      const c = this.content(), z = this.view()
+
+      return axis == 'h' ? thumbOf(c.t0, c.t1, z.t0, z.t1, 'h')
+        : thumbOf(c.v0, c.v1, z.v0, z.v1, 'v')
+    },
+
+
+    hitBar(x, y) {
+      const bars = this.bars()
+
+      for (const axis of ['h', 'v']) {
+        if (!bars[axis]) continue
+
+        const b = this.barRect(axis)
+        if (x < b.x || b.x + b.w < x || y < b.y || b.y + b.h < y) continue
+
+        const along = axis == 'h' ? (x - b.x) / b.w : (y - b.y) / b.h
+        const t     = this.thumb(axis)
+
+        return {axis, at: clamp(along, 0, 1),
+          onThumb: t.at <= along && along <= t.at + t.len}
+      }
+
+      return null
+    },
+
+
+    // Put the view where a press on the bar asks for, `grab` being where in the
+    // thumb it was taken hold of (a half for a jump, the real offset for a drag)
+    scrollTo(axis, along, grab) {
+      const c = this.content(), z = this.view()
+      const t = this.thumb(axis)
+      const f = clamp(along - grab * t.len, 0, 1 - t.len)
+
+      if (axis == 'h')
+        return this.panTo(c.t0 + f * (c.t1 - c.t0), z.v0)
+
+      // The value bar runs the other way: the top of it is the TOP of the range
+      const vs = z.v1 - z.v0
+      this.panTo(z.t0, c.v1 - f * (c.v1 - c.v0) - vs)
+    },
+
+
+    // ...and the same window moved without resizing it, which is what a
+    // scrollbar and a pan drag both do
+    panTo(t0, v0) {
+      const c = this.content(), z = this.view()
+      const ts = z.t1 - z.t0, vs = z.v1 - z.v0
+
+      t0 = clamp(t0, c.t0, c.t1 - ts)
+      v0 = clamp(v0, c.v0, c.v1 - vs)
+
+      this.zwin = {t0, t1: t0 + ts, v0, v1: v0 + vs}
+      this.wantDraw()
+    },
+
+
+    // --- files ---------------------------------------------------------------
+    onSave() {
+      const at   = this.selected?.lane ?? 0
+      const data = JSON.stringify({version: 1,
+        points: clonePoints(this.settled(at))})
+      const url  = URL.createObjectURL(new Blob([data],
+        {type: 'application/json'}))
+      const a    = document.createElement('a')
+
+      a.href     = url
+      a.download = this.name + '.curve.json'
+      a.click()
+      URL.revokeObjectURL(url)
+    },
+
+
+    onLoad() {
+      const inp  = document.createElement('input')
+      inp.type   = 'file'
+      inp.accept = '.json'
+      inp.onchange = () => {
+        const file = inp.files[0]
+        if (!file) return
+
+        file.text().then(txt => {
+          let pts
+          try {pts = JSON.parse(txt).points} catch (e) {return}
+          const out = this.normalize(pts)
+          if (out) this.commit(this.selected?.lane ?? 0, out)
+        })
+      }
+      inp.click()
+    },
+
+
+    // A loaded array as a valid shape, or null for something that is not one.
+    //
+    // Through the format's OWN gate, which sorts, clamps and keeps the Bezier
+    // handles.  The endpoints are pinned after it, which is this view's rule
+    // rather than the format's.
+    normalize(pts) {
+      const out = pointsOf(pts)
+      if (!out) return null
+
+      out[0].t              = 0
+      out[out.length - 1].t = 1
+
+      return out
+    },
+
+
+    // --- drawing -------------------------------------------------------------
+    // What a change asks for, one frame at a time: a rebuild of part of the
+    // picture, or just a repaint of what moves over it.  Several arriving
+    // together are one piece of work, and a wheel that outruns the frame rate
+    // cannot pile up redraws behind itself.  A rebuild wins over a repaint,
+    // never the other way about.
+    //
+    // `rows` is WHAT WENT STALE -- an iterable of row indexes, or nothing at all
+    // for the lot.  Dragging one point in a twenty-lane stack has to repaint one
+    // row, so the damage is accumulated here and the frame rebuilds only that:
+    // rebuilding the whole picture for a localized change is the difference
+    // between a drag that keeps up and one that does not.
+    //
+    // Anything that moves the WINDOW is everything, since every lane's axis went
+    // with it.  So is the grid, the row layout and the scroll offset.
+    wantDraw(rows) {
+      if (!rows) this.dirty = null
+      else if (this.dirty) for (const i of rows) this.dirty.add(i)
+
+      this.want = 'draw'
+      this.queue()
+    },
+
+
+    wantPaint() {this.want ||= 'paint'; this.queue()},
+
+
+    queue() {
+      if (this.raf) return
+
+      this.raf = requestAnimationFrame(() => {
+        const want = this.want
+        this.raf   = null
+        this.want  = null
+        if (want == 'draw') this.draw()
+        else if (want) this.paint([])      // only the marks moved
+      })
+    },
+
+
+    // Rebuild what went stale in the cached picture, then paint it plus what
+    // moves over it.  Runs only on an actual change -- NOT on every frame.
+    draw() {
+      const c = this.$refs.canvas
+      if (!c || !c.width) return
+
+      let s = this.scene
+      if (!s) s = this.scene = document.createElement('canvas')
+
+      // A resized cache holds nothing, so everything is stale whatever the
+      // damage said
+      if (s.width != c.width || s.height != c.height) {
+        s.width  = c.width
+        s.height = c.height
+        this.dirty = null
+      }
+
+      const rows = this.dirty
+      this.dirty = new Set
+
+      this.renderScene(s.getContext('2d'), rows)
+
+      // Put back exactly what the rebuild touched and nothing else: a one-row
+      // edit is one row's blit, not the whole viewport's
+      this.paint(rows && [...rows].map(i => this.clip(this.rowOf(i))))
+    },
+
+
+    // The marks that move every frame -- the cursor, the play heads, the band,
+    // the corner readout -- over the cached picture.
+    //
+    // `regions` is which parts of the cache to put back before the marks go on
+    // -- whatever a rebuild just touched.  Null is the whole of it, for a view
+    // that moved; an empty list is the frame where only the marks moved.
+    //
+    // Either way the strips the LAST frame wrote in are restored too, so a play
+    // head crossing the screen is two thin columns of work a frame rather than a
+    // full-canvas copy.  And the canvas is never cleared wholesale on that path,
+    // so there is no frame on which any of it is blank.
+    paint(regions) {
+      const c = this.$refs.canvas
+      if (!c || !this.scene) return
+
+      const ctx = c.getContext('2d')
+
+      if (!regions) {
+        ctx.clearRect(0, 0, c.width, c.height)
+        ctx.drawImage(this.scene, 0, 0)
+      } else for (const r of [...regions, ...this.marks])
+        if (r) this.restore(ctx, r)
+
+      const box  = this.stack()
+      const next = []
+
+      // Clipped like the picture, and for the same reason: zoomed in, a head or
+      // a cursor outside the window would draw over the axis labels
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(box.x, box.y, box.w, box.h)
+      ctx.clip()
+
+      // The transport's own, ONE line down every lane -- which is what says the
+      // stack is one timeline.  Per lane these were N lines that happened to
+      // land on the same x.
+      if (this.cursor != null) {
+        const x = this.xAt(this.cursor)
+        paintCursor(ctx, box, x)
+        next.push(this.markAt(x, box))
+      }
+
+      if (Number.isFinite(this.head)) {
+        const x = this.xAt(this.head)
+        paintHead(ctx, box, x, 0, true, this.hue, true)
+        next.push(this.markAt(x, box))
+      }
+
+      // ...and one line per sounding VOICE, in the lane's own t.  The fill
+      // layout's: a stacked lane has no head of its own -- it runs on the
+      // transport, which is the white line above.
+      if (!this.rowH && this.playheads.length) {
+        const L = this.laneOf(0)
+
+        for (const m of this.playheads) {
+          const x = L.xOf(m.value)
+          paintHead(ctx, box, x, m.vo, m.live, this.hue)
+          next.push(this.markAt(x, box))
+        }
+      }
+
+      ctx.restore()
+
+      // The band is an overlay too: it moves with the pointer, and rebuilding
+      // the rows under it to draw a rectangle would be the same waste.  Over the
+      // whole picture, not one row -- that is the gesture a canvas per lane
+      // could not have -- but still inside it: the margins beyond hold the axis
+      // labels.
+      if (this.drag?.mode == 'band') {
+        const d = this.drag
+
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(box.x, box.y, box.w, box.h)
+        ctx.clip()
+        paintBand(ctx, d, this.hue)
+        ctx.restore()
+
+        next.push(this.clip({x: Math.min(d.x0, d.x1) - 2,
+          y: Math.min(d.y0, d.y1) - 2, w: Math.abs(d.x1 - d.x0) + 5,
+          h: Math.abs(d.y1 - d.y0) + 5}))
+      }
+
+      // ...and the corner readout, which changes on every pointer move.  In the
+      // picture it made moving the mouse rebuild every row on screen.
+      if (this.labelled())
+        next.push(this.clip(
+          paintHover(ctx, c.width, c.height, this.hoverText())))
+
+      this.marks = next.filter(Boolean)
+    },
+
+
+    // Put the cached picture back in one rect.  Cleared first: the cache is
+    // transparent past the last row, and drawing over stale pixels would
+    // composite rather than replace.
+    restore(ctx, r) {
+      ctx.clearRect(r.x, r.y, r.w, r.h)
+      ctx.drawImage(this.scene, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+    },
+
+
+    // The strip one vertical mark wrote in, wide enough for a 1.5px line landing
+    // on a half pixel
+    markAt(x, box) {
+      return this.clip({x: Math.floor(x) - 2, y: box.y, w: 5, h: box.h})
+    },
+
+
+    clip(r) {
+      const c = this.$refs.canvas
+      return clipRect(r, c.width, c.height)
+    },
+
+
+    // The picture, layer by layer (see ui/curvePaint.js).
+    //
+    // Per ROW, and only the rows that are BOTH on screen and stale.  The rows are
+    // contiguous -- each carries half the gap either side of its plot -- so
+    // drawing them in turn paints one continuous picture, and a point at v 0 or
+    // v 1 is drawn whole instead of sliced by a canvas edge that is no longer
+    // there.  It also means one row can be rebuilt without touching the rest:
+    // a row's own rect is everything its layers draw in.
+    //
+    // `rows` null is all of them.  Everything drawn OUTSIDE the rows -- the
+    // scrollbars, the axis labels, the scale -- belongs to the view rather than
+    // to any lane, so it only has to be redrawn when the whole picture is.
+    renderScene(ctx, rows) {
+      const c    = this.$refs.canvas
+      const all  = !rows
+      const vis  = this.visible()
+      const todo = all ? vis : vis.filter(i => rows.has(i))
+
+      if (all) ctx.clearRect(0, 0, c.width, c.height)
+      if (!todo.length && !all) return
+
+      // Mapped ONCE for the whole stack: a shared axis means these land on the
+      // same x in every lane, so mapping them per lane was the same answer N
+      // times (see xAt)
+      const xs = this.gridLines?.map(g => ({x: this.xAt(g.at), major: g.major}))
+      const ys = this.hLines
+      const lp = this.loop?.on && this.loop.start < this.loop.end
+        ? [this.xAt(this.loop.start), this.xAt(this.loop.end)] : null
+
+      for (const li of todo) {
+        const L   = this.laneOf(li)
+        const row = this.rowOf(li)
+        const r   = L.rect
+
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(row.x, row.y, row.w, row.h)
+        ctx.clip()
+
+        // The row's own background REPLACES what was there, which is what makes
+        // a lone row rebuildable: nothing under it survives to show through
+        ctx.clearRect(row.x, row.y, row.w, row.h)
+        paintPlot(ctx, row)
+        if (this.rowH) paintEdge(ctx, row)
+
+        paintHold(ctx, L, row)
+        if (lp) paintLoop(ctx, row, lp[0], lp[1])
+
+        paintGrid(ctx, row, r,
+          xs ?? this.derivedXs(L), ys.map(g => ({y: L.yOf(g.v), major: g.major})))
+
+        if (this.bipolar) paintZero(ctx, L, r)
+
+        this._ys = sampleBuf(r.w, this._ys)
+        paintCurve(ctx, L, r, L.samples(this._ys), this.hue, this.bipolar)
+        paintBends(ctx, L, this.hue)
+        paintPoints(ctx, L, this.hue, this.picked.get(li))
+        paintHandles(ctx, L, this.hue)
+
+        ctx.restore()
+      }
+
+      if (!all) return
+
+      paintBars(ctx, this.bars(), a => this.barRect(a), a => this.thumb(a))
+
+      // The axis labels and the scale are the FILL layout's: a stack has no
+      // margins to put them in, and its host labels the shared axis once above.
+      if (this.labelled()) {
+        paintLabels(ctx, this.laneOf(0), this.area(), this.margins, this.bipolar)
+        paintScale(ctx, c.height, this.scaleLabel)
+      }
+    },
+
+
+    // Whether there is a margin to label the axis in -- and so whether there is
+    // anywhere to write the corner readout either
+    labelled() {return 14 <= this.margins.b && this.lanes.length},
+
+
+    // Grid lines derived from the value grid, in the LANE's own t -- which is
+    // what carries the log-time warp, and why these cannot be mapped with the
+    // shared `xAt`
+    derivedXs(L) {
+      const out = []
+      for (let i = 1; i < this.gridDiv; i++) out.push({x: L.xOf(i / this.gridDiv)})
+      for (const t of TICKS) out.push({x: L.xOf(t), major: true})
+
+      return out
+    },
+
+
+    // What the pointer is over, as the corner reads it.  The handle mode leads
+    // it: that is the one thing on screen whose state is not visible from the
+    // shape itself.
+    //
+    // Read off the selected point rather than handed over by the painter, which
+    // is what lets this be an OVERLAY: the readout follows the pointer, and it
+    // must not need a row rebuilt to know what to say.
+    hoverText() {
+      if (!this.hover) return ''
+
+      const sel  = this.selected
+      const p    = sel && this.lanes[sel.lane]?.bezier
+        ? this.shape(sel.lane)[sel.index] : null
+      const mode = p ? handleMode(p) : null
+      const v    = this.bipolar ? this.hover.v * 2 - 1 : this.hover.v
+
+      return `${mode ? mode + '   ' : ''}t ${this.hover.t.toFixed(2)}  v ${
+        v.toFixed(2)}`
+    },
+  },
+}
+</script>
+
+
+<template lang="pug">
+.lane-view(ref="root", tabindex="0", @keydown="onKey")
+  //- A bar of its own ONLY where there is no toolbar above to put its tools on
+  //- (see ui/panelTools.js).  Every one of them is published either way, so the
+  //- same tools appear whether this is a panel's editor, a stack under a ruler
+  //- or a thing standing on its own -- and a host that has a bar gets ONE bar.
+  //- The host's slot leads it, because what it holds acts on the whole shape --
+  //- loading one, saving one -- and that is what leads every panel toolbar (see
+  //- ui/PanelFile.vue); the rest of the bar is what is being edited.
+  .lv-bar.panel-bar(v-if="!panelTools", ref="bar")
+    .lv-tools
+      slot(name="tools")
+    PanelTools(lead)
+    PanelTools
+  canvas(ref="canvas",
+    @pointerdown="onDown",
+    @pointermove="onMove",
+    @pointerup="onUp",
+    @pointercancel="onUp",
+    @pointerleave="onLeave",
+    @lostpointercapture="onUp",
+    @dblclick="onDblClick",
+    @wheel="onWheel",
+    @contextmenu="onContext")
+</template>
+
+
+<style lang="stylus">
+.lane-view
+  display flex
+  flex-direction column
+  flex 1
+  min-height 0
+  outline none
+  background #000
+
+  // Only up where there is no toolbar above to publish to, so what is in it is
+  // whatever `PanelTools` renders (see ui/panelTools.js) plus the host's slot.
+  // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
+  .lv-bar
+    gap 4px
+    padding 4px
+    border-bottom 1px solid #333
+
+    // The host's own, leading the bar: it acts on the whole shape where the
+    // rest of the bar acts on what is being edited
+    .lv-tools
+      display flex
+      align-items center
+      gap 4px
+
+  canvas
+    flex 1
+    min-height 0
+    width 100%
+    display block
+</style>

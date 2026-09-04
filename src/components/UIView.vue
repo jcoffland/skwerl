@@ -6,6 +6,7 @@ import mediaTarget      from './mediaTarget.js'
 import {elRefs, elDir}  from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
+import {ctrlKey, extend, isPrimary} from '../ui/pointer.js'
 
 
 export default {
@@ -20,7 +21,9 @@ export default {
     faceEdit:  {default: true},   // ...and that face is editable right now
     hoverState: {default: null},  // {key}: the linked element hovered (both panes)
     setHover:   {default: null},  // fn({id, port} | null)
-    faceDrag:   {default: null},  // {el}: what's being dragged onto the face
+    faceDrag:   {default: null},  // {els}: what's being dragged onto the face
+    faceSel:    {default: null},  // {keys, els}: what the grid has picked
+    gridZoom:   {default: 1},     // the grid's scale (see Grid)
   },
   props: {
     id:        {type: String},
@@ -61,7 +64,7 @@ export default {
     classes() {
       return {
         dim:           this.dim,
-        selected:      this.faceSelected,
+        selected:      this.faceSelected || this.uiSelected,
         hovering:      this.hovered,
         dropping:      this.dropping,
         'has-overlay': this.blocked,
@@ -107,6 +110,27 @@ export default {
     blocked()      {return (this.onFace && this.faceEdit) || this.isAddSrc},
     faceSelected() {return this.onFace && !!this.faceState?.selected?.has(this.uiIndex)},
     faceSingle()   {return this.faceSelected && this.faceState?.selected?.size == 1},
+
+
+    // How this element is addressed while a face is being laid out: the pane's
+    // key for it, which is what the selection holds and what the band matches
+    // in the DOM (see GraphPane.faceSel, SelectGridAction).
+    uiKey()      {return `${this.compID}:${this.uiIndex}`},
+    uiSelected() {return this.isAddSrc && !!this.faceSel?.keys.has(this.uiKey)},
+
+
+    // What this element would add to a face, published while it is an
+    // add-source.  Published rather than built at the moment of the drag: a
+    // drag carries the whole SELECTION, and the element under the pointer
+    // knows nothing about the rest of it.
+    facePayload() {
+      if (!this.isAddSrc) return null
+
+      return {id: this.id, port: this.port,
+        kind: this.ui.ui == 'port' ? 'port' : 'control',
+        out:  this.isOut, type: this.config?.type,
+        w:    this.dims.w, h: this.dims.h, ui: this.ui}
+    },
 
 
     // The inner (id, port) this element represents -- a face proxy/port and its
@@ -233,9 +257,63 @@ export default {
     },
 
 
-    // Keep the grid from starting a component-move (its pointer capture would
-    // block the HTML5 dragstart) when this element is an add-source.
-    onAddDown(e) {if (this.isAddSrc) e.stopPropagation()},
+    // A press on an add-source picks it for the face.  It is stopped here first
+    // whatever it does: the grid's pointer capture would block the HTML5
+    // dragstart, and the component underneath must not move with the press.
+    //
+    // Ctrl toggles one and Shift adds, the pair used everywhere (see
+    // docs/Mouse_Input.md); a plain press on one already picked LEAVES the
+    // selection alone, because the drag that follows carries all of it.
+    onAddDown(e) {
+      if (!this.isAddSrc) return
+      e.stopPropagation()
+      if (!this.faceSel || !isPrimary(e)) return
+
+      const key  = this.uiKey
+      const keys = new Set(this.faceSel.keys)
+
+      if (ctrlKey(e)) keys.has(key) ? keys.delete(key) : keys.add(key)
+      else if (extend(e)) keys.add(key)
+      else if (keys.has(key)) return
+      else {keys.clear(); keys.add(key)}
+
+      this.faceSel.keys = keys
+    },
+
+
+    // Everything the drag carries: the selection if this element is in it, else
+    // this element alone.  Each one keeps its offset from the one under the
+    // pointer in UNSCALED px -- face px are grid px (see GRID_SIZE) -- so the
+    // group lands on the face laid out the way it was picked up.
+    //
+    // Measured off the DOM rather than off the graph, because that is the only
+    // place the elements of two different components share a coordinate space.
+    dragEls() {
+      const sel  = this.faceSel
+      const keys = sel?.keys.has(this.uiKey) ? [...sel.keys] : [this.uiKey]
+      const base = this.$el.getBoundingClientRect()
+      const z    = this.gridZoom || 1
+      const els  = []
+
+      // Gathered in one pass rather than asked for by key: a key holds a
+      // component id, and an id is whatever it was renamed to -- a quote in
+      // one would make an attribute selector a syntax error
+      const nodes = new Map()
+      for (const el of document.querySelectorAll('[data-ui-key]'))
+        nodes.set(el.dataset.uiKey, el)
+
+      for (const key of keys) {
+        const p  = key == this.uiKey ? this.facePayload : sel?.els.get(key)
+        const el = nodes.get(key)
+        if (!p || !el) continue
+
+        const r = el.getBoundingClientRect()
+        els.push({...p, dx: Math.round((r.left - base.left) / z),
+          dy: Math.round((r.top - base.top) / z)})
+      }
+
+      return els
+    },
 
 
     // Element-level hover link (both panes share hoverState).  An element with
@@ -253,24 +331,23 @@ export default {
     onLeave() {if (this.hoverKey) this.setHover?.(null)},
 
 
-    // Start an add-to-face drag: hand the element off to FaceEditor's drop.
+    // Start an add-to-face drag: hand the elements off to FaceEditor's drop.
+    // Always a LIST, one element or a dozen, so there is one payload shape for
+    // the face and its targets to read.
     onDragStart(e) {
       if (!this.isAddSrc) return
-      const payload = {id: this.id, port: this.port,
-        kind: this.ui.ui == 'port' ? 'port' : 'control',
-        out:  this.isOut, type: this.config?.type,
-        w:    this.dims.w, h: this.dims.h, ui: this.ui}
-      e.dataTransfer.setData('application/x-face-el', JSON.stringify(payload))
+      const els = this.dragEls()
+      e.dataTransfer.setData('application/x-face-el', JSON.stringify(els))
       e.dataTransfer.effectAllowed = 'copy'
 
       // The face draws the preview (see FaceEditor): dataTransfer can't be read
       // during dragover, so hand the payload over here
-      if (this.faceDrag) this.faceDrag.el = payload
+      if (this.faceDrag) this.faceDrag.els = els
       hideDragImage(e)
     },
 
 
-    onDragEnd() {if (this.faceDrag) this.faceDrag.el = null},
+    onDragEnd() {if (this.faceDrag) this.faceDrag.els = null},
   },
 
 
@@ -282,12 +359,26 @@ export default {
           this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims,
             this.anchor)
       },
-    }
+    },
+
+
+    // Publish what this element would add while it is an add-source, and take
+    // it back when it stops being one -- leaving the mode is what clears it,
+    // so nothing that cannot be dragged is left describing itself.
+    facePayload: {
+      immediate: true,
+      handler(p) {
+        if (!this.faceSel) return
+        if (p) this.faceSel.els.set(this.uiKey, p)
+        else   this.faceSel.els.delete(this.uiKey)
+      },
+    },
   },
 
 
   beforeUnmount() {
     if (this.id) this.portMap.delPortDims(this.id, this.port, this.isOut)
+    this.faceSel?.els.delete(this.uiKey)
   },
 }
 </script>
@@ -295,7 +386,8 @@ export default {
 
 <template lang="pug">
 .ui-view.el-box(:style="style", :class="classes",
-  :data-ui-index="uiIndex", v-help="helpOf",
+  :data-ui-index="uiIndex", :data-ui-key="isAddSrc ? uiKey : undefined",
+  v-help="helpOf",
   @mouseenter="onEnter", @mouseleave="onLeave",
   @dragenter="onMediaOver", @dragover="onMediaOver",
   @dragleave="onMediaLeave", @drop="onMediaDrop")

@@ -609,7 +609,7 @@ export default {
       | − lane
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit the lanes to the window")
-      .fa.fa-expand
+      .fa.fa-plus-square-o
     button.zoom(v-help="'tool.zoom'", @click="zoom(1 / 1.25)",
       :disabled="!canShrink", title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus

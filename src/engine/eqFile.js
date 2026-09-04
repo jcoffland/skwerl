@@ -12,8 +12,17 @@ import {clamp} from './portScale.js'
 
 export const FORMAT = 1
 
-const GLOBAL = ['trim', 'mix', 'shift']
-const BAND   = ['type', 'freq', 'res', 'gain']
+// `basis` is the whole EQ's and `dom` is per band, so they go in with their
+// own kind.  Without them a saved setting lost the half of itself that made it
+// worth saving: an air shelf on the side came back as a plain stereo shelf,
+// doing something the setting never did.
+//
+// The FORMAT does not move for this.  A file written before domains existed
+// mentions neither, and everything lands over the component's own defaults
+// (see ui/eqApply.js, eqOver) -- so an old file comes back on the pair, in the
+// L/R basis, which is what it meant when it was written.
+const GLOBAL = ['trim', 'mix', 'shift', 'basis']
+const BAND   = ['type', 'dom', 'freq', 'res', 'gain']
 
 
 // Read out of a component's ports

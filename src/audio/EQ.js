@@ -16,8 +16,11 @@ const MIX   = new Float32Array(_BLOCK_)   // smoothed wet/dry
 // and a row per band control under both
 const GRAPH  = 3.15
 const GUTTER = 1.1
-const ROWS   = {type: [3.22, 0.33], freq: [3.60, 0.41], res: [4.04, 0.41],
-  gain: [4.48, 0.41]}
+// Five rows now rather than four, so each is a little shorter than it was:
+// `dom` is a per-band control and belongs in the band's own column, not in a
+// gutter that would only be able to say one thing for all eight
+const ROWS   = {type: [3.19, 0.30], dom: [3.52, 0.28], freq: [3.83, 0.36],
+  res: [4.22, 0.36], gain: [4.61, 0.36]}
 
 // A console EQ's layout, and transparent as it stands: shelves at the ends,
 // bells between them, every gain at 0dB.  The frequencies have to differ or the
@@ -30,6 +33,19 @@ const LABELS = {
   off: 'Off', lp6: 'LP 6', lp12: 'LP 12', lp18: 'LP 18', lp24: 'LP 24',
   hp6: 'HP 6', hp12: 'HP 12', hp18: 'HP 18', hp24: 'HP 24', bp: 'Band',
   notch: 'Notch', ls: 'Lo Shf', hs: 'Hi Shf', bell: 'Bell',
+}
+
+// Short enough for the gutter, which is a cell and a tenth wide
+const BASIS = {lr: 'L/R', ms: 'M/S'}
+
+// What a band's `dom` is CALLED depends on the basis, so the two label sets
+// travel on the port and the control picks between them by reading `basis`
+// beside it (see `labelsBy` in ui/SelectCtrl.vue).  The values themselves are
+// neutral -- `a` is the left channel or the mid, `b` the right or the side --
+// because a stored patch must not change meaning when the switch moves.
+const DOM = {
+  lr: {both: 'Both', a: 'Left', b: 'Right'},
+  ms: {both: 'Both', a: 'Mid',  b: 'Side'},
 }
 
 const clampF = f => f < 1 ? 1 : (20000 < f ? 20000 : f)
@@ -79,7 +95,11 @@ export default class EQ {
     // Port names, built once: `inputs[`freq${i}`]` inside the loop would be a
     // fresh string per band per voice per block, on the audio thread
     this.names = Array.from({length: BANDS}, (_, i) =>
-      ({type: `type${i}`, freq: `freq${i}`, res: `res${i}`, gain: `gain${i}`}))
+      ({type: `type${i}`, freq: `freq${i}`, res: `res${i}`, gain: `gain${i}`,
+        dom: `dom${i}`}))
+
+    // Which channels each band runs over this block, as [ch0, nch]
+    this.chans = Array.from({length: BANDS}, () => [0, _CHS_])
 
     this.shape = new Array(BANDS)      // each band's [base, order], per block
 
@@ -103,6 +123,14 @@ export default class EQ {
       shift: {
         type: 'signal', min: -24, max: 24, default: 0, format: 'semitones',
       },
+      // Which pair the bands are assigned WITHIN.  One switch for the whole
+      // EQ, not one per band, because the two are different bases and they do
+      // not commute: a left-only filter seen in mid/side moves both of them
+      // and couples them, so a chain mixing the two is a 2x2 with crosstalk
+      // rather than two independent gains.  Held to one basis, every band is
+      // diagonal in it, they all commute, and the response really is two
+      // curves (see process, and ui/EQView.vue which draws them).
+      basis: {type: 'enum', choices: ['lr', 'ms'], default: 'lr'},
     }
 
     const ui = [
@@ -111,6 +139,8 @@ export default class EQ {
       {input: 'trim',  ui: 'knob', r: 0.05, t: 0.05, w: 1, h: 1},
       {input: 'mix',   ui: 'knob', r: 0.05, t: 1.10, w: 1, h: 1},
       {input: 'shift', ui: 'knob', r: 0.05, t: 2.15, w: 1, h: 1},
+      {input: 'basis', ui: 'select', labels: BASIS,
+        r: 0.05, t: 2.80, w: 1, h: 0.3},
     ]
 
     // A column each, in the band's own color.  Every one of these elements is a
@@ -128,6 +158,14 @@ export default class EQ {
         type: 'enum', base: 'type', default: DEF_TYPE[i],
         choices: ['off', '<svf>'],
       }
+      // Which component of the pair this band works on.  `labelsBy` names the
+      // port whose value picks the label set, so one control reads Left/Right
+      // or Mid/Side without the stored value ever changing meaning.
+      inputs[`dom${i}`] = {
+        type: 'enum', base: 'dom', default: 'both',
+        choices: ['both', 'a', 'b'],
+        labelsBy: 'basis', labelSets: DOM,
+      }
       inputs[`freq${i}`] = {
         type: 'signal', base: 'freq', min: 20, max: 20000, scale: 'log',
         format: 'freq', default: DEF_FREQ[i],
@@ -143,6 +181,11 @@ export default class EQ {
 
       ui.push({...col, input: `type${i}`, ui: 'select', labels: LABELS,
         t: ROWS.type[0], h: ROWS.type[1]})
+
+      // No `labels` of its own: the port carries both sets and the control
+      // picks between them from `basis` (see SelectCtrl)
+      ui.push({...col, input: `dom${i}`, ui: 'select',
+        t: ROWS.dom[0], h: ROWS.dom[1]})
 
       for (const row of ['freq', 'res', 'gain'])
         ui.push({...col, ...num, input: `${row}${i}`,
@@ -213,6 +256,39 @@ export default class EQ {
   }
 
 
+  // The dry pair rotated into `basis`, straight into the buffer the chain runs
+  // in.  In `lr` the components ARE the channels, so it is a copy; in `ms` it
+  // is the mid/side encode.
+  //
+  // A copy even when there is nothing to rotate, because from here the whole
+  // chain runs IN PLACE: a band assigned to one component must leave the other
+  // exactly as it arrived, and it can only do that if the other is already
+  // sitting in the buffer it is not writing to.
+  rotate(dry, out, ms) {
+    for (let s = 0; s < _BLOCK_; s++) {
+      const l = dry[0][s]
+      const r = dry[1][s]
+
+      out[0][s] = ms ? (l + r) * 0.5 : l
+      out[1][s] = ms ? (l - r) * 0.5 : r
+    }
+  }
+
+
+  // ...and back to a pair, in place.  Every band idle rotates and unrotates
+  // the same samples, which is the identity, so the idle path needs nothing
+  // said about it.
+  unrotate(out) {
+    for (let s = 0; s < _BLOCK_; s++) {
+      const mid  = out[0][s]
+      const side = out[1][s]
+
+      out[0][s] = mid + side
+      out[1][s] = mid - side
+    }
+  }
+
+
   // Every voice and channel down to one trace, as the Analyzer does it.  Both
   // spectra are scaled the same way, so the difference between them -- the only
   // thing an EQ display is about -- is exact whatever this is.
@@ -243,12 +319,31 @@ export default class EQ {
     const shape = this.shape
     const cIn   = this.constIn
 
-    // The types belong to the component rather than to a voice, so they are read
-    // once for the block
+    // An enum belongs to the component, not to a voice, so these are read once
+    // for the block
+    const ms = inputs.basis == 'ms'
+    const chans = this.chans
+    let split = false
+
+    // The types and the domains belong to the component rather than to a voice
     for (let i = 0; i < BANDS; i++) {
       const type = inputs[names[i].type]
       shape[i]   = type == 'off' ? null : svfType(type)
+
+      // A band on one component of the pair is a MONO filter: half the
+      // channels, and so half the work of the stereo band it would otherwise
+      // have been with one channel's result thrown away
+      const dom = inputs[names[i].dom]
+      chans[i][0] = dom == 'b' ? 1 : 0
+      chans[i][1] = dom == 'both' || dom == undefined ? _CHS_ : 1
+      if (chans[i][1] != _CHS_) split = true
     }
+
+    // With every band on the pair there is nothing to rotate INTO: filtering
+    // the mid and the side by the same curve is filtering L and R by it, so
+    // `ms` with no split is exactly the plain chain and pays nothing for the
+    // switch being set.
+    const rot = split && ms
 
     // The smoothers start where their ports are, not at zero: the alternative is
     // every project opening with a level sweep nobody asked for
@@ -271,6 +366,13 @@ export default class EQ {
       const idle = this.idle[vo]
       const tail = this.tail[vo]
       let src    = dry
+
+      // A split chain runs in place on the output from the first band on, so
+      // whatever a band does not write is already there to be left alone
+      if (split) {
+        this.rotate(dry, out, ms)
+        src = out
+      }
 
       // The shift ratio once for the voice, since all eight bands share it
       const sh    = sCfg[vo]
@@ -335,13 +437,19 @@ export default class EQ {
         cIn.res  = !!rCfg.constant
         cIn.gain = !!gCfg.constant
 
-        svf.process(bin, out, sp[0], sp[1], fA, rCfg[vo], gv, rate, cIn)
+        svf.process(bin, out, sp[0], sp[1], fA, rCfg[vo], gv, rate, cIn,
+          chans[i][0], chans[i][1])
         src = out
       }
 
       // Every band idle: the EQ is a wire, and has to say so in its output
       if (src !== out)
         for (let ch = 0; ch < _CHS_; ch++) out[ch].set(src[ch])
+
+      // Back to a pair before the level and the blend, so `trim` is a level on
+      // the output and `mix` a blend against what arrived -- neither of them
+      // meaning anything in the middle of a mid/side round trip
+      if (rot) this.unrotate(out)
 
       // The output level, between the chain and the dry blend -- so the blend
       // stays a blend against what arrived and `trim` does not move the dry

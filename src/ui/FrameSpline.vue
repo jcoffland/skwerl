@@ -1,5 +1,5 @@
 <script>
-import CurveEditor  from './CurveEditor.vue'
+import LaneView     from './LaneView.vue'
 import mediaHolder  from './mediaHolder.js'
 import framePos     from './framePos.js'
 import viewTools    from './panelTools.js'
@@ -31,7 +31,7 @@ const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 // in, amplitude out.
 export default {
   name:       'FrameSpline',
-  components: {CurveEditor},
+  components: {LaneView},
   mixins:     [mediaHolder, framePos, viewTools],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -82,6 +82,11 @@ export default {
       return framePoints(this.frame, this.framePos.m, undefined,
         this.framePos.i)
     },
+
+
+    // One lane, with the room for Bezier handles that a stacked one has not
+    // (see ui/LaneView.vue)
+    lanes() {return [{points: this.points, bezier: true}]},
   },
 
 
@@ -91,8 +96,12 @@ export default {
 
     // Committed edit: the whole FRAME, so one drag is one undo step -- and so
     // that a frame authored another way becomes a drawn one, with its old
-    // description as the inverse
-    onChange(points) {
+    // description as the inverse.
+    //
+    // One lane, so one entry: the view reports every lane an edit touched, which
+    // is what makes a cross-lane edit a single undo step in a stack (see
+    // ui/LaneView.commitAll).
+    onChange([{points}]) {
       const at = elDataPath(this.comp, this.ui)
 
       this.hostEdit([['set', at, this.splineFrame(points)]],
@@ -101,7 +110,7 @@ export default {
 
 
     // Live, worker-only while dragging (no undo entry)
-    onPreview(points) {
+    onPreview([{points}]) {
       this.hostPreview([['set', elDataPath(this.comp, this.ui),
         this.splineFrame(points)]])
     },
@@ -136,7 +145,7 @@ teleport(to="body")
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
-CurveEditor.frame-spline(v-bind="$attrs", :points="points", bipolar,
+LaneView.frame-spline(v-bind="$attrs", :lanes="lanes", ownsView, bipolar,
   :timeAxis="false", scaleLabel="in → out", :hue="hue",
   :snap="snap", @update:snap="v => snap = v",
   :gridDiv="gridDiv", @update:gridDiv="v => gridDiv = v",

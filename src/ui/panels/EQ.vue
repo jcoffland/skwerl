@@ -14,15 +14,29 @@ import {parse, baseName} from '../../engine/MediaRegistry.js'
 
 const PICK = '—'          // the dropdown's resting label: nothing picked
 
+// Row heights, and the gap between rows, mirroring the proportions the face
+// was laid out at (see src/faces/EQ.json): the type select tallest, `dom` just
+// under it, the three numbers shortest -- and a real gap, so a column reads as
+// five rows rather than as one block.  Bigger here than on the face, this
+// being a panel, but in the same order and with the same spread.
+// The gap between them is the stylesheet's, there being nowhere for Stylus to
+// read a number from here.
+const ROW_H = {type: 22, dom: 22, freq: 12, res: 12, gain: 12}
+
 
 // An EQ at panel size: a toolbar, the curve across the whole panel, the eight
-// columns under it, and the three globals off to the side of them.
+// columns under it, and the globals off to the side of them.
 //
 // This file exists for the columns.  The generic panel is the clicked view over
-// a bar of every control (see PanelStack), and every control here is 32 of them
-// -- which wraps into four rows of numbers with nothing to say which band any of
+// a bar of every control (see PanelStack), and every control here is 40 of them
+// -- which wraps into rows of numbers with nothing to say which band any of
 // them belongs to.  A column per band is the arrangement the component's face
 // already has, and at panel size there is room to label the rows as well.
+//
+// Five rows, not four: `dom` is per band, so it belongs in the band's own
+// column beside its type.  `basis` is the whole EQ's and sits with the other
+// globals -- adding a control to the class means naming it in one of those two
+// places, or the panel silently leaves it out.
 //
 // The controls are the face's own -- same widget, same format, same band color
 // (see PanelCtrl) -- so nothing about a band is stated twice.
@@ -43,12 +57,25 @@ export default {
 
   computed: {
     bands()   {return [...Array(BANDS).keys()]},
-    rows()    {return ['type', 'freq', 'res', 'gain']},
+    rows()    {return ['type', 'dom', 'freq', 'res', 'gain']},
     presets() {return [PICK, ...Object.keys(PRESETS)]},
   },
 
 
   methods: {
+    // The row names are the ports' own, which reads well for four of the five.
+    // `dom` does not: it is the one row whose name is a word about the model
+    // rather than a word about the sound, and the column is asking what the
+    // band is ON -- which is what the control under it then answers with Both,
+    // Mid or Side.
+    rowName(row) {return row == 'dom' ? 'on' : row},
+
+
+    // Bound on the label AND the cell from one place: a row name that drifts
+    // off the row it names is worse than no row names at all
+    rowStyle(row) {return {height: `${ROW_H[row] ?? 27}px`}},
+
+
     onPreset(name) {
       this.picked = PICK        // a preset is a starting point, not a state
       if (name == PICK) return
@@ -100,13 +127,19 @@ export default {
 
   .eq-lower
     .eq-rows
-      .eq-rowname(v-for="row of rows") {{row}}
+      .eq-rowname(v-for="row of rows", :style="rowStyle(row)")
+        | {{rowName(row)}}
 
     .eq-bands
       .eq-band(v-for="i of bands")
-        PanelCtrl.eq-cell(v-for="row of rows", :key="row", :port="`${row}${i}`")
+        PanelCtrl.eq-cell(v-for="row of rows", :key="row",
+          :port="`${row}${i}`", :style="rowStyle(row)")
 
-    PanelCtrls.eq-globals(:only="['trim', 'mix', 'shift']")
+    //- Two groups, not one row of four: `basis` sits UNDER the knobs, as it
+    //- does on the face
+    .eq-globals
+      PanelCtrls.eq-knobs(:only="['trim', 'mix', 'shift']")
+      PanelCtrls.eq-basis(:only="['basis']")
 
   MediaGallery(v-if="browsing", kind="eq", title="Load EQ Settings",
     @pick="onPick", @close="browsing = false")
@@ -136,8 +169,8 @@ export default {
   // A floor under the curve, as every other panel gives its view: the row below
   // does not shrink, and `flex 1` against it took the graph to nothing
   .eq-view
-    flex 1 0 200px
-    min-height 200px
+    flex 1 0 80px
+    min-height 80px
 
   .eq-lower
     flex none
@@ -151,7 +184,6 @@ export default {
   // What each row of the columns IS.  Only here: on the face there is no room,
   // and the formats say it well enough there (Hz, a bare number, dB).
   .eq-rowname
-    height 26px
     display flex
     align-items center
     justify-content flex-end
@@ -159,11 +191,13 @@ export default {
     font-size 10px
     text-transform capitalize
 
+  // The gap ROW_H is spread by: enough that a column reads as five rows, and
+  // matched by `.eq-band` below so a row name stays level with its row
   .eq-rows
     flex none
     display flex
     flex-direction column
-    gap 2px
+    gap 9px
 
   // One column per band, sharing the width evenly -- so a wide panel gives the
   // numbers room rather than leaving a gap at the end
@@ -178,22 +212,34 @@ export default {
   .eq-band
     display flex
     flex-direction column
-    gap 2px
+    gap 9px
     min-width 0
 
+  // The height is per row and comes from ROW_H, so it is stated once for the
+  // cell and its label alike (see rowStyle)
   .eq-cell
-    height 26px
+    flex none
 
   // Off to the side of the bands, not under them: they belong to the whole EQ
   .eq-globals
     flex none
     display flex
+    flex-direction column
     align-items center
-    gap 12px
+    justify-content center
+    gap 10px
     padding-left 10px
     border-left 1px solid #333
+
+  .eq-knobs
+    gap 12px
 
     .knob-widget
       width 54px
       height 54px
+
+  // `basis` is two words long -- L/R or M/S -- so it does not need the 120px
+  // a filter type does (see PanelCtrls)
+  .eq-basis .select-widget
+    width 70px
 </style>

@@ -120,7 +120,7 @@ export default {
   computed: {
     // The toolbar the views inside put their tools on.  A computed because
     // `provide` reads it and that runs before `created`, and cached because
-    // nothing reactive is in it (see ui/CurveEditor.vue, which does the same).
+    // nothing reactive is in it (see ui/LaneView.vue, which does the same).
     bar() {return makeTools()},
 
 
