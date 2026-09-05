@@ -818,15 +818,20 @@ export default {
       @undo="hostUndo", @redo="hostRedo")
     .pb-rule
     button(v-help="'tool.snap'", :class="{on: snap}", @click="setSnap(!snap)",
-      title="Snap to the grid (hold Alt to ignore it)") snap
+      title="Snap to the grid (hold Alt to ignore it)")
+      MagnetIcon(:size="14")
     select.auto-snap(v-help="'part.snap'", :value="snapDiv",
       title="What the snap lands on",
       @change="setPref('snapDiv', $event.target.value, 'snap step')")
       option(v-for="d in snapDivs", :value="d") {{d}}
+    //- Not the eraser: that is the lane view's own tool, further along this
+    //- same bar, and it acts on the SELECTED points rather than the lane
     button(v-help="'tool.reset-lane'", @click="resetLane",
-      :title="`Clear lane ${sel + 1}`") Reset lane
+      :title="`Clear lane ${sel + 1}`")
+      RotateCcwIcon(:size="14")
     button(v-help="'tool.del-lane'", @click="delLane",
-      :title="`Delete lane ${sel + 1} and its wires`") Delete lane
+      :title="`Delete lane ${sel + 1} and its wires`")
+      Trash2Icon(:size="14")
     label.auto-bars(v-help="'part.bars'",
       :title="`How many bars lane ${sel + 1} is drawn over`")
       | bars

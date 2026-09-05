@@ -7,7 +7,7 @@ export default class GrooveOut {
       width:  1,
       height: 1,
       inputs: {phase: {type: 'signal'}},
-      ui: [{ui: 'icon', name: 'PhaseIn'}],
+      ui: [{ui: 'icon', icon: 'PhaseIn'}],
     }
   }
 

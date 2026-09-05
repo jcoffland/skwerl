@@ -8,7 +8,7 @@ export default {
 
 
   computed: {
-    name() {return this.ui.icon ?? this.ui.name},
+    name() {return this.ui.icon},
     comp() {return `${this.name}Icon`},
 
 

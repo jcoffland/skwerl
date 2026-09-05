@@ -16,6 +16,12 @@ which knobs belong together.
 
 A word on the face.  Binds nothing either.
 
+## tool.add-icon
+
+A picture on the face.  Which one is picked in the inspector, by looking at
+them rather than by naming one.  It fills its box, so drag it to the size it
+should read at.
+
 ## tool.add-el
 
 An element for one of this component's own ports, picked from a list of the

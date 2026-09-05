@@ -35,8 +35,17 @@ export default {
     // A face element may offer a subset of the port's choices (see elSpec).  It
     // still sends a real choice, so the port is none the wiser.  A stepped
     // range enumerates its own, which is what a root note picker is.
-    choices()       {return specChoices(this.spec)},
-    defaultChoice() {return this.choices[0]},
+    choices() {return specChoices(this.spec)},
+
+
+    // Where it rests with nothing stored: the default the port or the face
+    // element says (see elSpec), else the first choice.  It has to be one this
+    // element OFFERS -- narrowing the list can leave the port's default
+    // outside it, and a select showing a value it cannot list reads as broken.
+    defaultChoice() {
+      const def = this.spec.default
+      return this.choices.includes(def) ? def : this.choices[0]
+    },
 
 
     // What the values are called: the port's own names for them, which a set

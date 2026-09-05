@@ -251,6 +251,61 @@ console.log('\nDecorrelate: the phase is the one phaseAt draws')
 }
 
 
+// A click is a break in SLOPE, so what finds one is the second difference:
+// |x[n] - 2x[n-1] + x[n-2]|, which is a crude highpass -- w^2 on a sine, 4 on
+// a discontinuity.  Measured against the material's own, so the number is a
+// ratio and not a level: below about 4 there is nothing there but the tone,
+// and the same runs before the fix read 141 and 353.
+//
+// The side only, because that is the only place decorr is, and past the first
+// forty blocks, because a chain starting from silent states has a transient of
+// its own that is not a click.
+console.log('\nWidener: moving decorr does not click')
+{
+  const F     = 220
+  const w     = 2 * Math.PI * F / RATE
+  const tone  = (ch, s, b) => (ch ? -1 : 1) * Math.sin(w * (b * BLOCK + s))
+  const own   = w * w
+
+  const clicks = async (blocks, depthAt) => {
+    const d = await driver('StereoWidener',
+      {width: 1, decorr: depthAt(0), freq: 20})
+    const [L, R] = d.run(blocks, tone, b => d.set('decorr', depthAt(b)))
+    const side = i => (L[i] - R[i]) / 2
+    let worst = 0
+
+    for (let i = 40 * BLOCK; i < L.length; i++)
+      worst = Math.max(worst,
+        Math.abs(side(i) - 2 * side(i - 1) + side(i - 2)))
+
+    return worst / own
+  }
+
+  // A knob is dragged at MOUSE rate, not block rate: the value holds for six
+  // blocks and then jumps six blocks' worth at once.  Downwards, because the
+  // last step of that drag lands on depth 0, where the mapping is steepest.
+  const drag = (from, to, secs, hz) => {
+    const blocks = RATE / BLOCK      // a second of them
+    const per    = blocks / hz       // between one mouse event and the next
+    const n      = secs * blocks     // the whole drag
+
+    return b => from + (to - from) *
+      Math.min(1, Math.floor(b / per) * per / n)
+  }
+
+  for (const [label, blocks, at] of [
+    ['drag 1 -> 0 in 0.3s at 60Hz', 200, drag(1, 0, 0.3, 60)],
+    ['drag 0 -> 1 in 0.3s at 60Hz', 200, drag(0, 1, 0.3, 60)],
+    ['step 1 -> 0',   200, b => b < 100 ? 1 : 0],
+    ['step 0 -> 1',   200, b => b < 100 ? 0 : 1],
+    ['step 1 -> 0.5', 200, b => b < 100 ? 1 : 0.5],
+  ]) {
+    const got = await clicks(blocks, at)
+    check(`${label}: no break in slope`, got < 4, `${got.toFixed(1)}x the tone`)
+  }
+}
+
+
 console.log('\nWidener: nothing goes non-finite')
 {
   for (const decorr of [0, 1]) {

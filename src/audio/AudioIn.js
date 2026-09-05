@@ -6,7 +6,7 @@ export default class AudioIn {
       width:   1,
       height:  1,
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', name: 'Mic'}],
+      ui: [{ui: 'icon', icon: 'Mic'}],
     }
   }
 

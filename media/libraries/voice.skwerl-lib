@@ -174,7 +174,7 @@
           "l": 2,
           "t": 2,
           "w": 140,
-          "h": 120,
+          "h": 110,
           "units": "px",
           "r": null,
           "b": null,
@@ -600,7 +600,8 @@
           "input": "table",
           "r": null,
           "b": null,
-          "choices": null
+          "choices": null,
+          "default": "lama"
         },
         {
           "ui": "fader",
@@ -612,9 +613,9 @@
             "port": "register"
           },
           "l": 2,
-          "t": 124,
+          "t": 118,
           "w": 140,
-          "h": 22,
+          "h": 30,
           "r": null,
           "b": null,
           "default": 0.5
@@ -2076,14 +2077,14 @@
                   "min": -1,
                   "max": 1,
                   "default": 0,
-                  "value": 0.2589995028963023
+                  "value": 0.4014704087201287
                 },
                 "y": {
                   "type": "scalar",
                   "min": -1,
                   "max": 1,
                   "default": 0,
-                  "value": 0.5086359026037268
+                  "value": 0.6337285535088901
                 },
                 "gate": {
                   "type": "scalar",
@@ -2234,7 +2235,7 @@
               ],
               "type": "NoteConst",
               "x": 97,
-              "y": 65,
+              "y": 64,
               "state": {},
               "disabled": false,
               "shared": false
@@ -2345,6 +2346,106 @@
               "type": "Slew",
               "x": 101,
               "y": 63,
+              "state": {},
+              "disabled": false,
+              "shared": false
+            },
+            "gx": {
+              "name": "Math",
+              "width": 1,
+              "height": 1,
+              "inputs": {
+                "x": {
+                  "type": "auto",
+                  "bypass": "signal"
+                },
+                "y": {
+                  "type": "auto"
+                },
+                "op": {
+                  "type": "enum",
+                  "choices": [
+                    "+",
+                    "-",
+                    "x",
+                    "÷",
+                    "neg",
+                    "abs",
+                    "sign",
+                    "min",
+                    "max",
+                    "pow",
+                    "sqrt",
+                    "cbrt",
+                    "log",
+                    "ln",
+                    "log2",
+                    "log10",
+                    "exp",
+                    "expm1",
+                    "tan",
+                    "sin",
+                    "cos",
+                    "tanh",
+                    "sinh",
+                    "cosh",
+                    "atan",
+                    "atan2",
+                    "acos",
+                    "asin",
+                    "atanh",
+                    "acosh",
+                    "asinh"
+                  ],
+                  "default": "+",
+                  "min": 0,
+                  "max": 1,
+                  "value": "max"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "auto",
+                  "from": [
+                    "x",
+                    "y"
+                  ]
+                }
+              },
+              "ui": [
+                {
+                  "input": "op",
+                  "ui": "select"
+                },
+                {
+                  "input": "x",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "y",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "type": "Math",
+              "cat": "utility",
+              "x": 100,
+              "y": 62,
               "state": {},
               "disabled": false,
               "shared": false
@@ -2489,106 +2590,6 @@
               "y": 64,
               "disabled": false,
               "shared": false
-            },
-            "gx": {
-              "name": "Math",
-              "width": 1,
-              "height": 1,
-              "inputs": {
-                "x": {
-                  "type": "auto",
-                  "bypass": "signal"
-                },
-                "y": {
-                  "type": "auto"
-                },
-                "op": {
-                  "type": "enum",
-                  "choices": [
-                    "+",
-                    "-",
-                    "x",
-                    "÷",
-                    "neg",
-                    "abs",
-                    "sign",
-                    "min",
-                    "max",
-                    "pow",
-                    "sqrt",
-                    "cbrt",
-                    "log",
-                    "ln",
-                    "log2",
-                    "log10",
-                    "exp",
-                    "expm1",
-                    "tan",
-                    "sin",
-                    "cos",
-                    "tanh",
-                    "sinh",
-                    "cosh",
-                    "atan",
-                    "atan2",
-                    "acos",
-                    "asin",
-                    "atanh",
-                    "acosh",
-                    "asinh"
-                  ],
-                  "default": "+",
-                  "min": 0,
-                  "max": 1,
-                  "value": "max"
-                }
-              },
-              "outputs": {
-                "signal": {
-                  "type": "auto",
-                  "from": [
-                    "x",
-                    "y"
-                  ]
-                }
-              },
-              "ui": [
-                {
-                  "input": "op",
-                  "ui": "select"
-                },
-                {
-                  "input": "x",
-                  "ui": "port",
-                  "color": "#888",
-                  "units": "px",
-                  "t": 5,
-                  "l": -10
-                },
-                {
-                  "input": "y",
-                  "ui": "port",
-                  "color": "#888",
-                  "units": "px",
-                  "t": 21,
-                  "l": -10
-                },
-                {
-                  "output": "signal",
-                  "ui": "port",
-                  "color": "#888",
-                  "units": "px",
-                  "t": 5,
-                  "r": -10
-                }
-              ],
-              "type": "Math",
-              "cat": "utility",
-              "x": 100,
-              "y": 62,
-              "state": {},
-              "disabled": false,
-              "shared": false
             }
           },
           "connections": [
@@ -2659,24 +2660,6 @@
               "dstPort": "note"
             },
             {
-              "srcID": "pn",
-              "srcPort": "freq",
-              "dstID": "sw",
-              "dstPort": "in1"
-            },
-            {
-              "srcID": "pad",
-              "srcPort": "gate",
-              "dstID": "sw",
-              "dstPort": "phase"
-            },
-            {
-              "srcID": "sw",
-              "srcPort": "out",
-              "dstID": "gl",
-              "dstPort": "signal"
-            },
-            {
               "srcID": "pad",
               "srcPort": "y",
               "dstID": "vs",
@@ -2705,6 +2688,24 @@
               "srcPort": "signal",
               "dstID": "pg",
               "dstPort": "gate"
+            },
+            {
+              "srcID": "sw",
+              "srcPort": "out",
+              "dstID": "gl",
+              "dstPort": "signal"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "gate",
+              "dstID": "sw",
+              "dstPort": "gate"
+            },
+            {
+              "srcID": "pn",
+              "srcPort": "freq",
+              "dstID": "sw",
+              "dstPort": "in1"
             }
           ]
         }

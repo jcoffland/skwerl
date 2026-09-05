@@ -43,6 +43,7 @@ import AudioComponent   from './engine/AudioComponent.js'
 import {loadFaces}      from './engine/faces.js'
 import ComponentRegistry from './engine/ComponentRegistry.js'
 import Patch            from './engine/Patch.js'
+import {faceTaken}      from './engine/Compound.js'
 import {growCount, growSize} from './engine/grow.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
@@ -1297,9 +1298,10 @@ export default {
     // much as a port, since every face element answers to a name of its own
     // (see FaceEditor.nameKey, Compound.faceElement).
     //
-    // The three share one namespace, as they do when an element is added, so
-    // the check is against all of them.  External wires reference the old name,
-    // so warn if the port is wired -- they aren't auto-rewired yet.
+    // Inputs, outputs and state are three namespaces and not one, as they are
+    // when an element is added, so the check is only against the names this one
+    // could collide with (see Compound.nameClash).  External wires reference
+    // the old name, so warn if the port is wired -- they aren't auto-rewired.
     renamePort({index, key, oldName, newName}) {
       const c = this.activeCompound
       newName = String(newName ?? '').trim()
@@ -1308,9 +1310,8 @@ export default {
 
       // Taken by another ELEMENT, not merely declared: a name a removed element
       // left behind in inputs/outputs/state belongs to nothing, and this rename
-      // takes it over (see FaceEditor.faceNames)
-      if ((c.ui || []).some((el, i) =>
-        i != index && (el.output ?? el.input ?? el.state) == newName))
+      // takes it over (see Compound.faceTaken)
+      if (faceTaken(c, key, index).has(newName))
         return this.message(`"${newName}" is already on this face`)
 
       // Only the declaration moves: what else sits there is the leaf's own

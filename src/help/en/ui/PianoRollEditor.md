@@ -9,7 +9,7 @@ to be picked first.
 
 The notes.
 
-- **Drag** empty space to write a note, its body to move it, its end to resize.
+- **Drag** empty space to write a note, its body to move it, an end to resize.
 - **Click** a note to select it, **Ctrl-click** to add or remove one.
 - **Shift-drag** empty space to select a region.
 - **Right-click** a note to delete it, and the selection with it.

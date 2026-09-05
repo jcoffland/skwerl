@@ -9,9 +9,9 @@ import UIView        from './UIView.vue'
 import IconPicker    from './IconPicker.vue'
 import Icon          from '../ui/Icon.vue'
 import {faceElements, faceRemove, faceClassElement, faceTarget, faceTargetSet,
-  faceTargetDel, faceDecoration, faceReorder, faceBind, faceBindName, elRefs,
-  elRef, elDir, srcDir, refKey, uiCell, GRID_SIZE, DECORATIONS, FACE_TINTS,
-  tintStyle, tintOf}
+  faceTargetDel, faceDecoration, faceReorder, faceBind, faceBindName, faceTaken,
+  elRefs, elRef, elDir, srcDir, refKey, uiCell, GRID_SIZE, DECORATIONS,
+  FACE_TINTS, tintStyle, tintOf}
   from '../engine/Compound.js'
 import {autoFace}  from '../engine/autoFace.js'
 import {normalizeConfig}   from '../engine/portConfig.js'
@@ -19,7 +19,7 @@ import UI_KINDS, {MEDIA} from '../ui/uiKinds.js'
 import ComponentRegistry from '../engine/ComponentRegistry.js'
 import AudioComponent    from '../engine/AudioComponent.js'
 import editorKeys  from '../ui/editorKeys.js'
-import {elConfig, elHelp, elPort, specChoices} from './uiElement.js'
+import {elConfig, elHelp, elPort, elSpec, specChoices} from './uiElement.js'
 import {helpText}    from '../help/index.js'
 import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
   anchorsOf, anchorGeom, anchorSet, freeSpot}
@@ -71,12 +71,15 @@ const SCALE_LABELS = {'': 'inherit', lin: 'linear'}
 // Blank takes the port's own format, which is where it belongs (see SPEC_KEYS)
 const FORMAT_LABELS = {'': 'inherit'}
 
-// The element's own spec overrides -- what it narrows about the port it drives
-const SPEC_ROWS = [
-  {key: 'min',     label: 'Min'},
-  {key: 'max',     label: 'Max'},
-  {key: 'step',    label: 'Step'},
-  {key: 'default', label: 'Default'},
+// The RANGE this element narrows the port to.  Shown for a select over a
+// numeric port as much as for a knob: a stepped range IS a choice list written
+// the long way, so these three are what a picker over one lists when it has no
+// `choices` of its own (see specChoices).  Default is asked separately, since
+// how it is asked follows what the element offers rather than what it narrows.
+const RANGE_ROWS = [
+  {key: 'min',  label: 'Min'},
+  {key: 'max',  label: 'Max'},
+  {key: 'step', label: 'Step'},
 ]
 
 
@@ -150,6 +153,11 @@ const TOOLS = [
     fn: 'addDecoration', arg: 'panel'},
   {key: 'add-label', icon: 'TypeIcon', title: 'Add a label',
     fn: 'addDecoration', arg: 'label'},
+  // A picture beside them, picked in the inspector.  It arrives as a star
+  // rather than as nothing: an icon with no name draws an empty box, which on
+  // a face is an element that cannot be found again to give one to.
+  {key: 'add-icon', icon: 'ShapesIcon', title: 'Add an icon',
+    fn: 'addDecoration', arg: 'icon'},
   // Beside them because it is the same question -- what goes ON the face.  On a
   // compound it offers the face's OWN names rather than a class's ports, which
   // is how a second view of one endpoint is made: the new element shares the
@@ -295,7 +303,7 @@ export default {
       formatLabels: FORMAT_LABELS,
       orients:     ORIENTS,
       orientLabels: ORIENT_LABELS,
-      specRows:   SPEC_ROWS,
+      rangeRows:  RANGE_ROWS,
       RESIZE_ROWS,
       withinFace: false,         // align/distribute against the face, not the
                                  // selection (always on for a single element)
@@ -458,8 +466,12 @@ export default {
     },
 
 
-    // Only a button wears one, and only where it is not a picture already
-    canPickIcon() {return this.classFace && this.selEl?.ui == 'button'},
+    // An icon IS one, so it is always asked; a button wears one instead of its
+    // caption, and only on a class face, where the caption is the class's
+    canPickIcon() {
+      return this.selEl?.ui == 'icon' ||
+        (this.classFace && this.selEl?.ui == 'button')
+    },
 
     sourceLabels() {
       return Object.fromEntries(this.classSources.map(s => [s.key, s.label]))
@@ -664,6 +676,29 @@ export default {
     // it's clear which one is in force
     choices()     {return (this.selEl?.choices ?? []).join(', ')},
     portChoices() {return (this.selCfg?.choices ?? []).join(', ')},
+
+
+    // What a default has to be one of: the values this element OFFERS, which is
+    // the port's list under whatever the Choices row above narrowed it to (see
+    // elSpec).  A stepped range counts -- it is a choice list written the long
+    // way, and a select over one lists it (see specChoices).
+    selChoices() {
+      return this.selEl ? specChoices(elSpec(this.selCfg, this.selEl)) : []
+    },
+    defaultChoices() {return ['', ...this.selChoices]},
+
+
+    // ...under the names the values are shown by, so the row reads like the
+    // control does.  The blank NAMES what it falls back to rather than sitting
+    // empty: which value is in force is the whole of what this row decides, and
+    // an unset one is answered by the port, not by nothing.
+    defaultLabels() {
+      const labels = {...this.selCfg?.labels, ...this.selEl?.labels}
+      const port   = this.selCfg?.default
+
+      return {...labels, '': port == undefined ? 'inherit'
+        : `inherit (${labels[port] ?? port})`}
+    },
 
     // Read output first, matching `out` below, so a port's direction and
     // displayed name never disagree.
@@ -1537,6 +1572,12 @@ export default {
     },
 
 
+    // The blank clears the override, the way an emptied spec box does.  Tested
+    // against '' and not for truth: a stepped range enumerates from its min, so
+    // 0 is a choice like any other and `|| undefined` threw it away.
+    setDefault(v) {this.setProp({default: v === '' ? undefined : v})},
+
+
     // Comma separated.  A port that isn't an enum takes numbers, so a select
     // over one is a list of named values rather than choice strings.
     setChoices(raw) {
@@ -1548,25 +1589,11 @@ export default {
     },
 
 
-    // Every external name another ELEMENT on this face answers to.  One
-    // namespace: an element is named in inputs, outputs or state, and a name is
-    // deduped across all three when one is added (see faceElement).
-    //
-    // The elements, not the declarations.  A name left in `inputs` by an
-    // element that has been removed is not in use by anything, and refusing to
-    // reuse it is what made a face full of `<name>2` impossible to tidy up: the
-    // rename takes the leftover declaration over, which is what the patch does
-    // anyway.  Removal no longer leaves any behind (see faceRemove).
-    faceNames() {
-      const out = new Set()
-
-      for (const [i, el] of (this.compound?.ui || []).entries()) {
-        const name = el.output ?? el.input ?? el.state
-        if (name != undefined && i != this.sel) out.add(name)
-      }
-
-      return out
-    },
+    // Every external name another ELEMENT on this face answers to that this
+    // one would collide with -- three namespaces and not one, so an output may
+    // take a name an input holds, which is what dragging either in already
+    // produces (see Compound.nameClash, faceTaken).
+    faceNames() {return faceTaken(this.compound, this.nameKey, this.sel)},
 
 
     // Rename what this element is called on the face -- a knob's and a view's
@@ -2184,7 +2211,11 @@ export default {
         //- What this element narrows about the port it drives: its own throw, not
         //- the port's contract, so the inner control and any wire keep the full one
         template(v-if="isCtrl")
-          .fe-row
+          //- Not for a picker either, and for the same reason as Scale: it is
+          //- how a NUMBER reads, and a list shows the name of a value rather
+          //- than the value (see SelectCtrl.labels, and `labels` on the port,
+          //- which is where a choice's wording belongs).
+          .fe-row(v-if="!isChoice")
             span.fe-label Format
             Select.fe-sel(:modelValue="selEl.format ?? ''", :choices="formats",
               :labels="formatLabels",
@@ -2194,21 +2225,40 @@ export default {
             Select.fe-sel(:modelValue="selEl.orient ?? ''", :choices="orients",
               :labels="orientLabels",
               @change="setProp({orient: $event || undefined})")
-          .fe-row(v-if="isChoice")
-            span.fe-label Choices
-            Input.fe-name(:modelValue="choices", :placeholder="portChoices || '—'",
-              @change="setChoices")
-          template(v-else)
-            .fe-row(v-for="r in specRows", :key="r.key")
+          //- The range, then whatever overrides it, then where it rests.  A
+          //- select over a NUMERIC port gets both halves: these three are what
+          //- it lists (see specChoices), and a `choices` of its own replaces
+          //- that enumeration rather than sitting beside it.  An enum has no
+          //- range to narrow, so it gets the list alone.
+          template(v-if="!isEnum")
+            .fe-row(v-for="r in rangeRows", :key="r.key")
               span.fe-label {{r.label}}
               Input.fe-num(:modelValue="selEl[r.key] ?? null", optional,
                 :placeholder="String(selCfg[r.key] ?? '—')",
                 @change="setSpec(r.key, $event)")
-            .fe-row
-              span.fe-label Scale
-              Select.fe-sel(:modelValue="selEl.scale ?? ''",
-                :choices="scales", :labels="scaleLabels",
-                @change="setProp({scale: $event || undefined})")
+          .fe-row(v-if="isChoice")
+            span.fe-label Choices
+            Input.fe-name(:modelValue="choices", :placeholder="portChoices || '—'",
+              @change="setChoices")
+          //- One default, asked the way the element OFFERS the value: picked
+          //- from the list where there is one -- rather than typed and left to
+          //- match one of them or not -- and a plain number where there is not.
+          .fe-row
+            span.fe-label Default
+            Select.fe-sel(v-if="isChoice", :modelValue="selEl.default ?? ''",
+              :choices="defaultChoices", :labels="defaultLabels",
+              @change="setDefault")
+            Input.fe-num(v-else, :modelValue="selEl.default ?? null", optional,
+              :placeholder="String(selCfg.default ?? '—')",
+              @change="setSpec('default', $event)")
+          //- Not for a picker: how a value maps onto a control's TRAVEL, and a
+          //- list has none -- it lists every step whatever the curve (see
+          //- specChoices), and a select has no Configure panel to read it either
+          .fe-row(v-if="!isChoice")
+            span.fe-label Scale
+            Select.fe-sel(:modelValue="selEl.scale ?? ''",
+              :choices="scales", :labels="scaleLabels",
+              @change="setProp({scale: $event || undefined})")
 
     //- Graph paper behind the face, at the zoomed cell size: the face starts at
     //- the stage's content box, so there is no offset to state (see `.face-grid`)

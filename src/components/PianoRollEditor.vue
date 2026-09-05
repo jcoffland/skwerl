@@ -297,7 +297,10 @@ export default {
         const x0 = this.beatToX(note.t)
         const x1 = this.beatToX(note.t + note.dur)
         if (x < x0 || x1 < x) continue
-        return {i, edge: x1 - EDGE <= x}
+        // A handle never eats more than half the note, so a short one keeps a
+        // body to grab and both ends stay reachable
+        const w = Math.min(EDGE, (x1 - x0) / 2)
+        return {i, edge: x1 - w <= x ? 'r' : x <= x0 + w ? 'l' : null}
       }
 
       return null
@@ -358,8 +361,9 @@ export default {
           this.selected.add(hit.i)
         }
 
-        this.drag = hit.edge ? {mode: 'resize', dDur: 0}
-          : {mode: 'move', dBeat: 0, dNote: 0, copy: ctrlKey(e)}
+        this.drag = hit.edge ? {mode: 'resize', edge: hit.edge, dDur: 0}
+          : {mode: 'move', dBeat: 0, dNote: 0, copy: ctrlKey(e),
+            t0: this.pattern.notes[hit.i].t}
 
       } else if (extend(e))
         this.drag = {mode: 'marquee', x0: x, y0: y, x1: x, y1: y}
@@ -444,9 +448,12 @@ export default {
         const lock = lockAxis(e) && (Math.abs(x - this.startX) <
           Math.abs(y - this.startY) ? 'y' : 'x')
 
+        // What snaps is the grabbed note's START, not the distance travelled:
+        // a note written off the grid lands ON it, and the rest of the
+        // selection keeps its timing relative to that one
+        const raw = this.xToBeat(x) - this.xToBeat(this.startX)
         d.dBeat = lock == 'y' ? 0
-          : this.snapTo(this.xToBeat(x) - this.xToBeat(this.startX), e,
-            Math.round)
+          : this.snapTo(d.t0 + raw, e, Math.round) - d.t0
         d.dNote = lock == 'x' ? 0
           : this.yToNote(y) - this.yToNote(this.startY)
 
@@ -539,11 +546,13 @@ export default {
         const patch = []
         const inv   = []
         for (const i of this.selIdx()) {
-          const n   = notes[i]
-          const dur = this.resizeDur(n, d)
-          if (dur == n.dur) continue
-          patch.push(['set', [...path, i, 'dur'], dur])
-          inv.push(['set', [...path, i, 'dur'], n.dur])
+          const n = notes[i]
+          const r = this.resizeNote(n, d)
+          if (r.t == n.t && r.dur == n.dur) continue
+          patch.push(['set', [...path, i, 't'], r.t],
+            ['set', [...path, i, 'dur'], r.dur])
+          inv.push(['set', [...path, i, 't'], n.t],
+            ['set', [...path, i, 'dur'], n.dur])
         }
         if (patch.length) this.edit(patch, inv, 'resize notes')
 
@@ -686,36 +695,48 @@ export default {
     },
 
 
-    // New duration for note n under the current resize drag: snap its end to
-    // the grid (Alt = free/unsnapped), floored at MINDUR
-    resizeDur(n, d) {
-      if (!d.dDur) return n.dur                    // not dragged yet
-      let end = n.t + n.dur + d.dDur
-      if (!d.free) end = Math.round(end / this.snap) * this.snap
-      return Math.max(MINDUR, end - n.t)
+    // New start and duration for note n under the current resize drag: the
+    // END BEING DRAGGED snaps to the grid (Alt = free/unsnapped), the other
+    // one holds, and the note never shrinks past MINDUR
+    resizeNote(n, d) {
+      if (!d.dDur) return {t: n.t, dur: n.dur}     // not dragged yet
+      const end  = n.t + n.dur
+      const snap = v => d.free ? v : Math.round(v / this.snap) * this.snap
+
+      if (d.edge != 'l')
+        return {t: n.t, dur: Math.max(MINDUR, snap(end + d.dDur) - n.t)}
+
+      const t = clamp(snap(n.t + d.dDur), 0, end - MINDUR)
+      return {t, dur: end - t}
     },
 
 
-    // Live audio while resizing: push new durations to the worker only, not
+    // Live audio while resizing: push the new geometry to the worker only, not
     // the undo history (committed on release)
     previewResize() {
       const d     = this.drag
       const path  = this.notesPath
       const notes = this.pattern.notes
       const patch = []
-      for (const i of this.selIdx())
-        patch.push(['set', [...path, i, 'dur'], this.resizeDur(notes[i], d)])
+
+      for (const i of this.selIdx()) {
+        const r = this.resizeNote(notes[i], d)
+        patch.push(['set', [...path, i, 't'], r.t],
+          ['set', [...path, i, 'dur'], r.dur])
+      }
+
       if (patch.length) this.hostPreview(patch)
     },
 
 
-    // Restore the worker to the committed durations (cancelled resize)
+    // Restore the worker to the committed geometry (cancelled resize)
     revertResize() {
       const path  = this.notesPath
       const notes = this.pattern.notes
       const patch = []
       for (const i of this.selIdx())
-        patch.push(['set', [...path, i, 'dur'], notes[i].dur])
+        patch.push(['set', [...path, i, 't'], notes[i].t],
+          ['set', [...path, i, 'dur'], notes[i].dur])
       if (patch.length) this.hostPreview(patch)
     },
 
@@ -1621,7 +1642,7 @@ export default {
         if (d.mode == 'move' && !d.copy) {   // copy leaves originals in place
           t    = Math.max(0, t + d.dBeat)
           note = this.snapPitch(clamp(note + d.dNote, 0, 127), d.dNote)
-        } else if (d.mode == 'resize') dur = this.resizeDur(n, d)
+        } else if (d.mode == 'resize') ({t, dur} = this.resizeNote(n, d))
       }
 
       return {t, note, dur, vel, chance, sel}

@@ -12,7 +12,7 @@ export default class PhaseSource {
       height:  1,
       inputs:  {freq:  {}},
       outputs: {phase: {}},
-      ui: [{ui: 'icon', name: 'Ban'}],
+      ui: [{ui: 'icon', icon: 'Ban'}],
     }
   }
 

@@ -19,8 +19,8 @@ export default {
     faceState: {default: null},   // {sel}: the FaceEditor's selected element index
     onFace:    {default: false},  // rendered on a compound face (owned by FaceEditor)
     faceEdit:  {default: true},   // ...and that face is editable right now
-    hoverState: {default: null},  // {key}: the linked element hovered (both panes)
-    setHover:   {default: null},  // fn({id, port} | null)
+    hoverState: {default: null},  // {keys}: the linked element hovered (both panes)
+    setHover:   {default: null},  // fn([{id, port}] | null)
     faceDrag:   {default: null},  // {els}: what's being dragged onto the face
     faceSel:    {default: null},  // {keys, els}: what the grid has picked
     gridZoom:   {default: 1},     // the grid's scale (see Grid)
@@ -165,11 +165,13 @@ export default {
       const r = this.hoverKey
       return `${r?.id}.${r?.port}:${this.config?._index}`
     },
+    // Both sides are LISTS: an element binding several inner ports lights up
+    // every one of them, and answers to any of them in turn.
     hovered() {
-      const k = this.hoverState?.key
-      return !!k && (this.onFace || !!this.compoundPath) &&
-        this.hoverKeys.some(h =>
-          k.id == h.id && k.port == h.port && k.dir == h.dir)
+      const keys = this.hoverState?.keys
+      return !!keys?.length && (this.onFace || !!this.compoundPath) &&
+        keys.some(k => this.hoverKeys.some(h =>
+          k.id == h.id && k.port == h.port && k.dir == h.dir))
     },
 
 
@@ -335,11 +337,11 @@ export default {
     // (id, port), and it is declared on the box rather than set from here (see
     // helpOf).
     onEnter() {
-      if (this.hoverKey && (this.onFace || this.compoundPath))
-        this.setHover?.(this.hoverKey)
+      if (this.hoverKeys.length && (this.onFace || this.compoundPath))
+        this.setHover?.(this.hoverKeys)
     },
     // Symmetric with onEnter: only clear what this element could have set
-    onLeave() {if (this.hoverKey) this.setHover?.(null)},
+    onLeave() {if (this.hoverKeys.length) this.setHover?.(null)},
 
 
     // Start an add-to-face drag: hand the elements off to FaceEditor's drop.

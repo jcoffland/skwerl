@@ -6,7 +6,7 @@ export default class BPMIn {
       width:   1,
       height:  1,
       outputs: {bpm: {type: 'signal'}},
-      ui: [{ui: 'icon', name: 'BPMOut'}],
+      ui: [{ui: 'icon', icon: 'BPMOut'}],
     }
   }
 

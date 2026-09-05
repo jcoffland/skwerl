@@ -18,8 +18,9 @@ const w = p => join(WORK, p)
 const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec,
   specChoices, elValue, elDataPath} = await import(w('components/uiElement.js'))
 const {faceElement, faceElements, faceRemove, normalizeCompound, faceDecoration,
-  faceReorder, faceClassElement, faceBind, faceBindName, elBinds, tintStyle,
-  tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
+  faceReorder, faceClassElement, faceBind, faceBindName, faceTaken, elBinds,
+  tintStyle, tintOf, elDir, srcDir, refKey, elRefs}
+  = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
@@ -387,6 +388,31 @@ eq('a dangling link loads as an empty compound',
   eq('srcDir reads a source the same way',
     [srcDir({input: 'freq'}, false), srcDir({output: 'freq'}, true),
       srcDir(CG_EL)].join(), 'input,output,state')
+
+  // ...and a RENAME has to read them the same way as the drag that made them,
+  // or a face the editor produced is one the editor refuses to reproduce: the
+  // output could not be renamed onto a name the input side happened to hold.
+  // `c.ui` is [state cm, input freq, output freq].
+  const taken = (dir, skip) => [...faceTaken(c, dir, skip)].sort().join()
+  eq('an output is only checked against outputs and state',
+    taken('output', 2), 'cm')
+  eq('  ...and an input against inputs and state',
+    taken('input', 1), 'cm')
+  eq('  so either may take the name the other holds',
+    [taken('output', 2).includes('freq'),
+      taken('input', 1).includes('freq')].join(), 'false,false')
+
+  // A state name has no direction to be found by (see CompoundMap.resolveElement),
+  // so it is the one that has to be clear of all three
+  eq('a state name is checked against every one of them',
+    taken('state', -1), 'cm,freq')
+  eq('  but never against itself', taken('state', 0), 'freq')
+
+  // Which is the same rule a port dot is named by when it is dragged in
+  Patch.apply(c, faceElement(c, {id: 'cm', port: 'cm', kind: 'port', out: true,
+    type: 'signal'}, {x: 0, y: 0}).patch)
+  eq('a port dot named after a view steps around it',
+    c.ui[c.ui.length - 1].output, 'cm2')
 }
 
 

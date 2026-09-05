@@ -16,7 +16,7 @@ export default class AudioOut {
       width:  1,
       height: 1,
       inputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', name: 'Volume2'}],
+      ui: [{ui: 'icon', icon: 'Volume2'}],
     }
   }
 

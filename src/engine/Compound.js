@@ -146,6 +146,54 @@ const dedup = (base, obj) => {
 }
 
 
+// Whether a name in `dir` is taken by one in `other`.  A face keeps THREE
+// namespaces, not one: an input and an output routinely share a name -- they
+// are routed through separate maps (see CompoundMap.portMap), a port dot has
+// always been named within its own direction alone, and the shipped EQ4 has an
+// `audio` in and an `audio` out.  Reading them as one namespace is what made a
+// port impossible to rename onto a name the other direction happened to hold.
+//
+// A STATE name is the exception and has to be clear of all three, because
+// `resolveElement` has no direction to go on: it searches state, then inputs,
+// then outputs, and a view sharing a port's name would answer for it.
+export const nameClash = (dir, other) =>
+  dir == 'state' || other == 'state' || dir == other
+
+
+// The DECLARATIONS a new name in `dir` has to be clear of, which is what an
+// element being added is named against (see faceElement)
+export const faceDecls = (compound, dir) => {
+  const out = {}
+  for (const d of ['input', 'output', 'state'])
+    if (nameClash(dir, d)) Object.assign(out, compound[d == 'state' ? d : d + 's'])
+  return out
+}
+
+
+// ...and every external name another ELEMENT on this face already answers to,
+// which is what a rename is checked against (see FaceEditor.renamePort).
+//
+// The elements, not the declarations.  A name left in `inputs` by an element
+// that has been removed is not in use by anything, and refusing to reuse it is
+// what made a face full of `<name>2` impossible to tidy up: the rename takes
+// the leftover declaration over, which is what the patch does anyway.
+//
+// Every BINDING of each, not just its primary: an XY pad owns one name per
+// axis, and reading the primary alone left the rest free to be taken twice.
+// `skip` is the element being renamed, which does not compete with itself.
+export function faceTaken(compound, dir, skip = -1) {
+  const out = new Set()
+
+  for (const [i, el] of (compound?.ui || []).entries()) {
+    if (i == skip) continue
+    for (const b of elBinds(el)) if (nameClash(dir, b.dir)) out.add(b.name)
+    if (el.state != undefined && nameClash(dir, 'state')) out.add(el.state)
+  }
+
+  return out
+}
+
+
 // Pack the given component ids of `graph` into a new compound.  Connections
 // wholly inside the selection move into the compound; connections crossing the
 // boundary become external ports (named from the inner port, deduped, fanning
@@ -248,11 +296,10 @@ export function faceElement(compound, el, pos) {
   const n = (compound.ui || []).length
 
   if (el.kind == 'port') {
-    const dir = el.out ? 'outputs' : 'inputs'
-    const map = compound[dir] || {}
-    let name  = el.port
-    for (let i = 2; map[name]; i++) name = `${el.port}${i}`
-    const entry = {ui: 'port', [el.out ? 'output' : 'input']: name,
+    const key  = el.out ? 'output' : 'input'
+    const dir  = `${key}s`
+    const name = dedup(el.port, faceDecls(compound, key))
+    const entry = {ui: 'port', [key]: name,
       ref: {id: el.id, port: el.port},
       units: 'px', w: 8, h: 8, l: pos.x, t: pos.y}
     return {
@@ -285,21 +332,19 @@ export function faceElement(compound, el, pos) {
   // Every face element answers to a name of its own, exactly as an element of a
   // class component does -- that name is the whole of what the UI addresses it
   // by, and the compound's port map turns it back into the inner endpoint (see
-  // CompoundMap.hoistFace).  A control over an inner INPUT is named there, so
-  // it is a wireable external input as well; a visualization gets a state name.
-  const taken = {...compound.inputs, ...compound.outputs, ...compound.state}
-  // A view bound to nothing has no port to be named after, so it takes the
-  // component's id.  It must have a name of some kind: that name is the whole
-  // of what the UI addresses it by, and one that came out `undefined` left an
-  // element nothing could reach (see normalizeCompound).
-  const name  = dedup(el.port ?? el.id, taken)
-
-  // Which of the three it is named in: a control over an inner input is a
-  // wireable external input, a view of an inner output an external output,
-  // anything else a state element.
+  // CompoundMap.hoistFace).  Which of the three it is named in: a control over
+  // an inner input is a wireable external input, a view of an inner output an
+  // external output, anything else a state element.
   const key  = srcDir(src, el.out)
   const dir  = key == 'state' ? 'state' : `${key}s`
   const decl = key == 'state' ? {} : {type: el.type ?? 'scalar'}
+
+  // A view bound to nothing has no port to be named after, so it takes the
+  // component's id.  It must have a name of some kind: that name is the whole
+  // of what the UI addresses it by, and one that came out `undefined` left an
+  // element nothing could reach (see normalizeCompound).  Deduped only against
+  // the names it could collide with, which is not all of them (see nameClash).
+  const name = dedup(el.port ?? el.id, faceDecls(compound, key))
 
   entry[key] = name
 
@@ -427,6 +472,10 @@ export const DECORATIONS = {
   // that are already there, with a heading on top.  Either can be reordered.
   panel: {back: true, w: 140, h: 68, tint: 'blue'},
   label: {w: 90, h: 13, props: {text: 'Group', align: 'left', fontSize: '8pt'}},
+  // Lucide's own size, and the element is square because the icons are.  It
+  // scales with the box from there -- the SVG fills it (see `.el-box`), so an
+  // icon dragged bigger is the same picture larger and not a cropped one.
+  icon:  {w: 24, h: 24, props: {icon: 'Star'}},
 }
 
 // Panel tints, shared with faces authored by hand so the two look the same.

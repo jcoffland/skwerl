@@ -33,6 +33,9 @@ const DENORM = 1e-15   // bipolar dither, as SVF's -- see process()
 // the sections just inside it.
 const A_MAX = 0.999
 
+// The longest a JUMP in depth is spread over, in seconds -- see setDepth()
+const SLEW = 0.05
+
 export const STAGES = 12
 
 // The band the breaks spread over at full depth.  Log-spaced and then
@@ -96,20 +99,36 @@ export function phaseAt(p, f, rate) {
 export default class Decorrelate {
   constructor() {
     this.p     = new Float64Array(STAGES)
+    this.pc    = new Float64Array(STAGES)   // where the ramp in process() is
     this.x1    = new Float64Array(STAGES)
     this.y1    = new Float64Array(STAGES)
     this.depth = -1
 
     coefs(this.p, 0, 48000)
+    this.pc.set(this.p)
   }
 
 
   // Per BLOCK, not per sample: a break frequency is a control, and twelve
-  // tan() a sample is not worth a phase step nobody can hear.
+  // tan() a sample is not worth a phase step nobody can hear.  What this sets
+  // is a TARGET, which process() walks the sections onto a sample at a time.
+  //
+  // Slew limited rather than smoothed, so an ordinary knob move still lands
+  // exactly where it is put and only a JUMP -- a preset, an automation step, a
+  // typed value -- is spread out, which is the only case that needs it.  A
+  // jump to depth 0 is the one that has to be caught: it parks twelve poles
+  // 0.3% inside the unit circle at Nyquist (see A_MAX) with the chain's stored
+  // energy still in them, and that rings out as a tick.  Measured, a 1 -> 0
+  // step read 350x the material's own break in slope, and slewed, 1.3x.
   setDepth(depth, rate) {
     if (depth == this.depth) return
-    this.depth = depth
-    coefs(this.p, depth, rate)
+
+    const max = _BLOCK_ / (rate * SLEW)
+    const d   = this.depth < 0 ? depth
+      : Math.max(this.depth - max, Math.min(this.depth + max, depth))
+
+    this.depth = d
+    coefs(this.p, d, rate)
   }
 
 
@@ -117,11 +136,20 @@ export default class Decorrelate {
   // time through the stages: twelve passes over 128 samples, each holding its
   // own two states in locals.
   //
+  // The coefficients RAMP across the block, from where the last one left them
+  // to what setDepth asked for, because a step in `p` is a step in the output.
+  // `depth` moves p fastest exactly where a knob is most likely to be: the
+  // mapping is log in frequency, so dp/ddepth is 19 at depth 0 against 1.7 at
+  // depth 1, and one block of a one-second sweep moves a section by 0.045 down
+  // there.  Stepped, a drag to zero measured 141x the material's own break in
+  // slope; a sample at a time it is 1.6x, which is the measurement's floor.
+  //
   // The dither is SVF's, and for the same reason -- a section sitting at
   // A_MAX decays far too slowly to leave a denormal on its own.
   process(buf) {
     for (let u = 0; u < STAGES; u++) {
-      const p = this.p[u]
+      const dp = (this.p[u] - this.pc[u]) / (_BLOCK_ - 1)
+      let p   = this.pc[u]
       let px  = this.x1[u]
       let py  = this.y1[u]
 
@@ -129,11 +157,13 @@ export default class Decorrelate {
         const x = buf[i] + ((i & 1) ? DENORM : -DENORM)
         const y = px - p * (x - py)
 
+        p     += dp
         px     = x
         py     = y
         buf[i] = y
       }
 
+      this.pc[u] = this.p[u]
       this.x1[u] = px
       this.y1[u] = py
     }

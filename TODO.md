@@ -9,7 +9,6 @@
 - Vocoder
 - Spectral filter - filter with wave tables across the freq spectrum
 - Bode freq shifter
-- Delay Lama - See: https://github.com/JonET/monksynth
 
 # Sampler
 - Sample banks
@@ -45,11 +44,3 @@
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
 
 - Selecting "Edit Component" on one lib comp then selecting "Edit Component" again on an internal comp fails.  There's an error message in the status bar but it's not at all obvious what happened.  It would be better to switch to editing the other component, then check if the current one has been modified and ask the user to save/discard/cancel if it has.
-
-
-# Automation
-- Replace "Reset lane" and "Delete lane" with reset and delete icons in the toolbar.
-- Replace "Snap" with the snap icon used in the main app toolbar.
-
-
-- There's no way to set a default for a enum in the face editor.

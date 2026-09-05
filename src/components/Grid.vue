@@ -1117,9 +1117,13 @@ export default {
         pointer-events none
         z-index 90
 
+        // A marker over the real port, not a thing in its own right: taking the
+        // pointer put it between the port and everything the port answers for
+        // -- its help walked past the UIView to the grid, and the cross-view
+        // hover link never fired.  Wiring snaps geometrically, so it needs no
+        // hit box (see updateSnapPort).
         .grid-port
           position absolute
-          pointer-events auto
           transform translate(-50%, -50%)
 
       .selection-box

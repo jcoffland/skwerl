@@ -6,7 +6,7 @@ export default class PhaseIn {
       width:   1,
       height:  1,
       outputs: {phase: {type: 'signal'}},
-      ui: [{ui: 'icon', name: 'PhaseOut'}],
+      ui: [{ui: 'icon', icon: 'PhaseOut'}],
     }
   }
 
