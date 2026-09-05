@@ -123,6 +123,25 @@ input, textarea
   align-items stretch
 
 
+// A drag preview -- the pending component under the pointer (see Grid), the
+// elements a drag would add to a face (see FaceEditor).  It is a PICTURE of
+// what will land and nothing in it is a hit target.
+//
+// The whole subtree, because `pointer-events none` on the root is not
+// inherited so much as overridable: a control that re-enables it (a select, a
+// button, a text field) takes the dragover for itself.  The ghost sits under
+// the pointer by its top-left corner and hangs OUTSIDE the drop target, so
+// that event bubbles to the ghost's parent instead of the target underneath,
+// nothing calls preventDefault, and the release is a cancel rather than a
+// drop -- silently, since nothing failed.  That is why a knob could be dragged
+// onto a face and a dropdown could not.
+//
+// `!important` because what it has to beat is a descendant's own rule, which
+// wins on both specificity and depth.
+.drag-ghost, .drag-ghost *
+  pointer-events none !important
+
+
 // A panel's toolbar, and ONE button on it (Joseph, 2026-09-03).
 //
 // There were three looks: a bordered button, a borderless dark one, and a bare

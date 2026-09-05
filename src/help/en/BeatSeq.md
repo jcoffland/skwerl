@@ -68,11 +68,14 @@ where it is edited.
 
 - **Drag** up and down to set the step pressed on.
 - **sweep** on the toolbar makes a drag draw across the steps it crosses, ramping any it skips.
-- **Shift-drag** marks out a run of steps; **Ctrl-C/X/V** copy, cut and paste it, **Delete** clears it, **Escape** drops it.  A region carries every lane value together -- what sounds, how hard and for how long -- so pasting it into another lane moves the whole feel.
+- **Shift-drag** a box over the rows to select steps, **Shift-click** to reach from the last one touched, **Ctrl-click** to put one in or out.  A selection spans LANES, so it is a block and not a run on one row.
+- **Ctrl-drag** a selected step to lay a copy of the block where you drop it, drawn and sounding where it would land while you hold it.
+- **Ctrl-C/X/V** copy, cut and paste the block, **Delete** clears it, **Escape** or a click beside the lanes drops it.  A block carries every lane value together -- what sounds, how hard and for how long -- so moving it into other lanes takes the whole feel with it.
+- **Dragging a selected step sets every selected step**, so a block is levelled in one gesture.
 - **Right-drag** erases, to no velocity or to full length; **double-click** puts one step back on its own.
 
-A drag stays on the step it started on, sounds while it happens, and lands as
-one undo step.
+A drag on an unselected step stays on the step it started on, sounds while it
+happens, and lands as one undo step.
 
 Rows are drawn over the longest lane in the stack, so beats read straight down
 the component.  Past a short lane's last step the row goes dark -- but a press
@@ -82,8 +85,10 @@ there still edits that last step.
 velocities behind it, and draws a bar only where a step actually sounds.
 
 **The selected lane** is whichever was last pressed, or whose name was clicked.
-`steps`, `x2`, `Clear lane` and the library pair act on it alone; `Step`, the
-play mode and the banks act on the stack.  A lane runs **1** to **1024** steps,
+`steps`, `x2`, the whole `Lane:` run -- add, delete, clear, randomize -- and the
+library pair act on it alone; `Step`, the play mode and the banks act on the
+stack.  Clear and randomize narrow again to the selected steps where there are
+any, wherever in the stack they are.  A lane runs **1** to **1024** steps,
 and shrinking one keeps the values past the new end in case it grows again.
 
 **Banks** hold whole stacks side by side.  **Lane height** is the two zoom

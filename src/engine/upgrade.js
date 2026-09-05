@@ -196,6 +196,49 @@ function fixGrownFaces(config) {
 }
 
 
+// An XY pad used to be a `state` element bound to nothing, naming its two axes
+// as `x`/`y` -- sibling ports of the leaf its `ref` pointed at.  It drew
+// correctly and was a dead end everywhere else: neither axis was declared, so
+// there was nothing to wire a modulator to and nothing behind them for a menu.
+//
+// It binds them now, the way every control binds its one (see elBinds): the X
+// axis is the element's own `input`/`ref` and the Y is its first `more` entry,
+// both pointing at the leaf's PORTS rather than at its view.
+//
+// Recognized by the old shape rather than a version, and idempotent: an element
+// carrying `x`/`y` has not been converted, and one without them is left alone.
+function fixXYPad(config) {
+  for (const el of config?.ui || []) {
+    if (el.ui != 'xypad' || el.x == undefined || el.y == undefined) continue
+
+    // The ref read out by hand rather than with elRef: Compound.js reaches the
+    // component registry, and this file is imported where that cannot be
+    const ref  = Array.isArray(el.ref) ? el.ref[0] : el.ref
+    const leaf = ref?.id
+    const [x, y] = [el.x, el.y]
+
+    delete el.x
+    delete el.y
+    delete el.state
+
+    el.input = x
+    el.more  = [{input: y}]
+
+    // A class face binds by name alone; a compound's element also says which
+    // inner endpoint it stands for, and both axes are ports of the same leaf
+    if (leaf) {
+      el.ref = {id: leaf, port: x}
+      el.more[0].ref = {id: leaf, port: y}
+    }
+
+    // Declared, which is what makes them wireable.  The type is what the hoist
+    // publishes over anyway, so it only has to be there.
+    if (config.inputs)
+      for (const name of [x, y]) config.inputs[name] ??= {type: 'signal'}
+  }
+}
+
+
 // The Stereo Widener's `freq` set the comb's delay and now sets the corner of
 // the highpass on its side, which is a different job over a different range:
 // 200..8000 became 20..2000.  Anything above the new maximum could only have
@@ -324,6 +367,7 @@ export function upgradeConfig(config) {
   fixWidenerFreq(config)
   fixEQProc(config)
   fixGrownFaces(config)
+  fixXYPad(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]

@@ -3,6 +3,14 @@
 // rest -- a console's master strip from its channels.  Draws nothing but a
 // background, takes no pointer, and binds nothing, so it is only ever what it
 // looks like.  Put it before what sits on it: a face draws in order.
+//
+// It BLURS its backdrop, and that is what makes the draw order visible.  A
+// panel behind its group -- the usual place -- has only the face under it and
+// blurs nothing you can see; the same panel in front frosts the controls it is
+// covering, so "this is over them" is something you can look at instead of
+// something you have to work out.  Which matters in the face editor, where a
+// panel in front also swallows the presses that would select what is under it,
+// and where two panels used to look identical either way round.
 export default {
   name: 'Panel',
 
@@ -34,4 +42,5 @@ export default {
   width 100%
   height 100%
   pointer-events none
+  backdrop-filter blur(2.5px)
 </style>

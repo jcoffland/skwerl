@@ -274,5 +274,74 @@ const stacked = (src, dst) => load(...Object.values(stack(src, dst)))
 }
 
 
+// A Voice Sum and a Voice Select are the same operation whatever the port
+// carries: summing the notes held, or taking one of them, is as useful on a
+// modulation as it is on audio, and both used to be audio-only.
+//
+// The note bus through the fold, and a mono tone at whatever came out of it.
+// `scalar` puts a Note in the way, whose `note` output is one number per voice
+// rather than a buffer -- the third shape an auto port settles on.
+const fold = async (type, inputs = {}, scalar = false) => {
+  const e = await load({
+    midi: {type: 'MIDIIn', x: 0, y: 0},
+    nc:   {type: 'NoteConst', x: 4, y: 0},
+    fold: {type, x: 8, y: 0, inputs},
+    ph:   {type: 'PhaseGen', x: 12, y: 0},
+    ws:   {type: 'Waveshaper', x: 16, y: 0, inputs: {mode: {value: 'sine'}}},
+    out:  {type: 'AudioOut', x: 20, y: 0},
+  }, [
+    con('midi', 'freq', 'nc', 'note'),
+    con(...(scalar ? ['nc', 'note'] : ['midi', 'freq']), 'fold', 'audio'),
+    con('fold', 'audio', 'ph', 'freq'),
+    con('ph', 'phase', 'ws', 'phase'),
+    con('ws', 'signal', 'out', 'audio'),
+  ])
+
+  e.run(4)
+  e.noteOn(45)        // 110 Hz...
+  e.run(4)
+  e.noteOn(57)        // ...and 220, on the next slot
+  e.run(8)
+
+  return e.graph.components.get('fold')
+}
+
+{
+  const sum = await fold('VoiceSum')
+
+  check('a Voice Sum takes the type of what it is wired to',
+    sum.config.inputs.audio._type == 'signal', sum.config.inputs.audio._type)
+  check('...with its output following',
+    sum.config.outputs.audio._type == 'signal')
+  check('...and the notes held summed onto voice 0',
+    Math.abs(sum.outputs.audio[0][0] - 330) < 0.5,
+    sum.outputs.audio[0][0].toFixed(1))
+}
+
+{
+  const sel = await fold('VoiceSelect', {voice: {value: 1}})
+
+  check('a Voice Select carries a signal on the same port',
+    sel.config.outputs.audio._type == 'signal',
+    sel.config.outputs.audio._type)
+  check('...handing the voice it picked to voice 0',
+    Math.abs(sel.outputs.audio[0][0] - 220) < 0.5,
+    sel.outputs.audio[0][0].toFixed(1))
+}
+
+// A scalar port is a number per voice, not a buffer, so the fold has to add and
+// assign rather than accumulate into one
+{
+  const sum   = await fold('VoiceSum', {}, true)
+  const want  = sum.pool.voices
+    .reduce((t, v, vo) => v.active ? t + sum.inputs.audio[vo] : t, 0)
+
+  check('a fold on a scalar port is a number, not a buffer',
+    typeof sum.outputs.audio[0] == 'number', sum.config.outputs.audio._type)
+  check('...carrying the sum of what the voices held',
+    sum.outputs.audio[0] === want, `${sum.outputs.audio[0]} vs ${want}`)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nwiring ok')
 process.exit(failed ? 1 : 0)

@@ -34,6 +34,7 @@ is no fourth case:
 | Content editor, empty | drag | **Create** — a note, a point, a value |
 | Content editor, object | drag | Move it |
 | Content editor, object edge | drag | Resize it |
+| Content editor, a value in the selection | drag | Set **every** selected value |
 | Layout surface, empty | drag | **Marquee select** |
 | Layout surface, object | drag | Move it |
 | List row | click | Select it, replacing the selection |
@@ -45,6 +46,13 @@ there is nothing there to create.  A content editor therefore needs a modifier
 to marquee, and a layout surface needs none.
 
 A surface with material but no way to add any — a waveform — selects.
+
+The last row is the left-hand half of what right already does to a selection:
+a gesture on one member of a group is a gesture on the group.  It only applies
+where values can be selected at all — a beat seq's steps — and it never MOVES
+anything, because a value has no existence apart from where it is.  Dragging a
+value that is not selected writes that one value and leaves the selection
+alone.
 
 ### Right
 

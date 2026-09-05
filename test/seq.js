@@ -7,6 +7,10 @@
 // Run test/build.sh first.
 import {join} from 'path'
 import {installGlobals, makeCtx, summarize, Engine, WORK} from './harness.js'
+// Straight from src: the selection is pure and pulls in nothing the engine
+// mirror exists to stand in for (cf. test/lanes.js)
+import {pickBox, pickToggle, pickRun, pickBounds, pickCount, pickTrim}
+  from '../src/ui/seqPick.js'
 
 await installGlobals()
 
@@ -252,7 +256,7 @@ console.log('\nthe port set follows the count')
   const ports = three.ui.filter(el => el.ui == 'port' && el.output)
   check('every lane port is on its own row, in cells',
     ports.every(el => el.units == 'cells'), `${ports.length} ports`)
-  check('...one row apart', Math.abs(ports[2].t - ports[0].t - 1) < 1e-9,
+  check('...half a cell apart', Math.abs(ports[2].t - ports[0].t - 0.5) < 1e-9,
     `${ports[2].t - ports[0].t}`)
   check('a lane port is coloured like any other', !!ports[0].color,
     ports[0].color)
@@ -442,6 +446,81 @@ console.log('\nwhere a lane element points')
   // config.data, so both answer with the root of it
   same('an element with no subtree is the bag itself',
     elDataPath(comp, {state: 'nothing'}), ['data'])
+}
+
+
+// The selection is cells across the STACK, not a run on one lane, and every
+// gesture on it is built from these (see src/ui/seqPick.js).  Pure, so they are
+// exercised here rather than by driving a canvas with a mouse -- which is the
+// same reason test/lanes.js exists for the curve editor's half.
+console.log('\nwhat is picked')
+{
+  const of  = o => new Map(Object.entries(o).map(([k, v]) =>
+    [+k, new Set(v)]))
+  const out = m => Object.fromEntries([...m].map(([k, s]) =>
+    [k, [...s].sort((a, b) => a - b)]))
+
+  const four = () => 4                    // every lane four steps long
+  const at   = (lane, step) => ({lane, step})
+
+  same('a box is every cell between its corners',
+    out(pickBox(new Map, at(0, 1), at(2, 2), four)),
+    {0: [1, 2], 1: [1, 2], 2: [1, 2]})
+
+  same('...added to what was there, not replacing it',
+    out(pickBox(of({3: [0]}), at(0, 0), at(0, 1), four)),
+    {0: [0, 1], 3: [0]})
+
+  // Drawn from either corner: a band is dragged up and left as often as down
+  // and right
+  same('...whichever corner it was dragged from',
+    out(pickBox(new Map, at(2, 3), at(1, 1), four)),
+    {1: [1, 2, 3], 2: [1, 2, 3]})
+
+  // The corner stays where the pointer put it -- the lanes beside a short one
+  // may well be longer -- so it is the LANE that drops what it does not have
+  same('a lane that is too short takes what it has',
+    out(pickBox(new Map, at(0, 0), at(1, 5), i => i ? 2 : 6)),
+    {0: [0, 1, 2, 3, 4, 5], 1: [0, 1]})
+
+  same('...and one with nothing in range is left out',
+    out(pickBox(new Map, at(0, 4), at(1, 5), i => i ? 2 : 6)),
+    {0: [4, 5]})
+
+  same('a toggle puts one cell in', out(pickToggle(new Map, 1, 2)), {1: [2]})
+  same('...and out again', out(pickToggle(of({1: [2]}), 1, 2)), {})
+
+  // An empty selection is an empty map, not a map of empty sets: `nPicked` is
+  // what every tool switches on, and a lane left holding nothing would still
+  // be a lane in it
+  check('a lane emptied of picks goes with them',
+    !pickToggle(of({1: [2]}), 1, 2).has(1))
+
+  // What a gesture CARRIES, which is what makes a Ctrl-drag copy exactly what
+  // a Delete would clear
+  same('a run on a picked cell is the whole selection',
+    out(pickRun(of({0: [1], 2: [3]}), 0, 1)), {0: [1], 2: [3]})
+  same('...and on any other cell is that cell alone',
+    out(pickRun(of({0: [1], 2: [3]}), 1, 1)), {1: [1]})
+
+  same('the bounds are the block it looks like',
+    pickBounds(of({1: [2, 5], 3: [4]})),
+    {lane: 1, step: 2, lanes: 3, steps: 4})
+  check('...and nothing has none', pickBounds(new Map) == null)
+
+  check('cells are counted across every lane',
+    pickCount(of({0: [1, 2], 4: [7]})) == 3)
+
+  // A selection outlives the lanes it named: one deleted under it, or a stack
+  // an undo shrank
+  same('a trim drops what is not there any more',
+    out(pickTrim(of({0: [1, 9], 5: [0]}), 2, four)), {0: [1]})
+
+  // Nothing is shared with what it was built from, or a band would extend the
+  // very selection its gesture has to be able to abandon
+  const base = of({0: [1]})
+  pickBox(base, at(0, 2), at(0, 3), four)
+  same('a base is never written through', out(base), {0: [1]})
 }
 
 

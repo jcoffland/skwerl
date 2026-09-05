@@ -36,8 +36,10 @@ import FrameCurve       from './FrameCurve.vue'
 import FrameSpline      from './FrameSpline.vue'
 import FrameHarm        from './FrameHarm.vue'
 import FilterView       from './FilterView.vue'
+import FormantView      from './FormantView.vue'
 import EQView           from './EQView.vue'
 import WidthView        from './WidthView.vue'
+import XYPad            from './XYPad.vue'
 import Wavetable3D      from './Wavetable3D.vue'
 import Comment          from './Comment.vue'
 import Missing          from './Missing.vue'
@@ -90,8 +92,10 @@ export default {
   framecurve: FrameCurve,
   spline:     FrameSpline,
   filterview: FilterView,
+  formant:    FormantView,
   eq:         EQView,
   widthview:  WidthView,
+  xypad:      XYPad,
   wavetable:  Wavetable3D,
   comment:    Comment,
 }

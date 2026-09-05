@@ -9,17 +9,20 @@ import UIView        from './UIView.vue'
 import IconPicker    from './IconPicker.vue'
 import Icon          from '../ui/Icon.vue'
 import {faceElements, faceRemove, faceClassElement, faceTarget, faceTargetSet,
-  faceTargetDel, faceDecoration, faceReorder, elRefs, elDir, srcDir, refKey,
-  uiCell, GRID_SIZE, DECORATIONS, FACE_TINTS, tintStyle, tintOf}
+  faceTargetDel, faceDecoration, faceReorder, faceBind, faceBindName, elRefs,
+  elRef, elDir, srcDir, refKey, uiCell, GRID_SIZE, DECORATIONS, FACE_TINTS,
+  tintStyle, tintOf}
   from '../engine/Compound.js'
 import {autoFace}  from '../engine/autoFace.js'
 import {normalizeConfig}   from '../engine/portConfig.js'
-import UI_KINDS    from '../ui/uiKinds.js'
+import UI_KINDS, {MEDIA} from '../ui/uiKinds.js'
+import ComponentRegistry from '../engine/ComponentRegistry.js'
+import AudioComponent    from '../engine/AudioComponent.js'
 import editorKeys  from '../ui/editorKeys.js'
 import {elConfig, elHelp, elPort, specChoices} from './uiElement.js'
 import {helpText}    from '../help/index.js'
 import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
-  anchorsOf, anchorGeom, anchorSet}
+  anchorsOf, anchorGeom, anchorSet, freeSpot}
   from './faceLayout.js'
 import {extend, ctrlKey, isPrimary} from '../ui/pointer.js'
 
@@ -122,7 +125,12 @@ const NUMBER_KINDS = ['knob', 'fader', 'number']
 // list: a class whose state says nothing has to be addable too, and which view
 // draws a bag of bytes is a judgement rather than a fact.
 const VIEW_KINDS = Object.keys(UI_KINDS).filter(
-  k => k != 'port' && !PORT_KINDS.includes(k) && !DECOR.includes(k))
+  k => k != 'port' && !PORT_KINDS.includes(k) && !DECOR.includes(k) &&
+    !UI_KINDS[k].binds)
+
+// ...and the ones that are a control over SEVERAL ports rather than a view of a
+// payload: an XY pad is a way to show a port, not a way to draw a bag of bytes
+const MULTI_KINDS = Object.keys(UI_KINDS).filter(k => 1 < UI_KINDS[k].binds)
 
 
 const sizeOf = ui => ui == 'select' ? ADDED.select : ui == 'led' ? ADDED.led
@@ -142,12 +150,15 @@ const TOOLS = [
     fn: 'addDecoration', arg: 'panel'},
   {key: 'add-label', icon: 'TypeIcon', title: 'Add a label',
     fn: 'addDecoration', arg: 'label'},
-  // Beside them because it is the same question -- what goes ON the face.  A
-  // compound has no use for it: what an element of one stands for is dragged in
-  // from the internals, and there is nothing to pick from a list (see classMenu)
+  // Beside them because it is the same question -- what goes ON the face.  On a
+  // compound it offers the face's OWN names rather than a class's ports, which
+  // is how a second view of one endpoint is made: the new element shares the
+  // name and the inner target of the one already there, so a grain can be a
+  // plot and an XY pad at once (see faceClassElement, and Type below for
+  // changing what one of them draws as).
   {key: 'add-el', icon: 'PlusIcon',
     title: 'Add an element for one of this component`s ports',
-    fn: 'openClassAdd', classOnly: true},
+    fn: 'openClassAdd'},
   {key: 'arrange', icon: 'LayoutGridIcon',
     title: 'Lay the face out from scratch',
     fn: 'autoArrange', classOnly: true},
@@ -199,10 +210,10 @@ const TOOLS = [
   // group or over it.  The depth readout is what makes "behind" checkable: a
   // panel at 1/12 is a backdrop, the same panel at 12/12 covers the group.
   {key: 'order', icon: 'SendToBackIcon', title: 'Send to back (drawn first)',
-    fn: 'reorder', arg: 0, need: 'one'},
+    fn: 'reorder', arg: 0, need: 'sel'},
   {key: 'order', icon: 'BringToFrontIcon',
     title: 'Bring to front (drawn last)',
-    fn: 'reorder', arg: -1, need: 'one'},
+    fn: 'reorder', arg: -1, need: 'sel'},
   {sep: true},
   {key: 'remove', icon: 'Trash2Icon', title: 'Remove the selected elements',
     fn: 'removeSelected', need: 'sel', danger: true},
@@ -291,6 +302,7 @@ export default {
       dragPos:    null,          // pointer while dragging an element in
       overTarget: null,          // index an inner endpoint is being dropped on
       targetAt:   null,          // target the menu will replace, else it adds
+      bindAt:     null,          // which EXTRA binding the menu is picking for
     }
   },
 
@@ -391,18 +403,58 @@ export default {
     elKinds() {
       const el = this.selEl
       if (!el || this.isDecor) return []
-      if (!this.classFace) return this.isCtrl ? KINDS : []
 
       const dir  = elDir(el)
       const name = elPort(el)
 
+      // A VIEW can be swapped for another view on either kind of face.  It used
+      // to be a class's alone, which left a compound's view stuck as whatever
+      // it was dragged in as -- so a grain published as a plot could not be
+      // shown as the XY pad that reads the same leaf's ports.
       if (dir == 'state')
         return this.viewsFor(name, this.compound.state?.[name])
+
+      // Turning an element into a port dot and back is a class's, though: on a
+      // compound a dot is an external port, which is a different thing from a
+      // control over an inner one and not a swap.
+      if (!this.classFace)
+        return this.isCtrl ? [...KINDS, ...MULTI_KINDS] : []
 
       const over = dir == 'output'
         ? BARE_KINDS : this.kindsFor(this.compound.inputs?.[name])
 
       return [...over, 'port']
+    },
+
+
+    // The bindings past the first, for an element that has any.  The primary
+    // is the Source row; each of these is that same question asked once more --
+    // an XY pad's Y axis is a port of the face exactly as its X axis is.
+    //
+    // A blank entry where the kind wants a binding it has not been given yet,
+    // so the row is there to fill in rather than missing until it is.
+    extraBinds() {
+      const el = this.selEl
+      if (!el || this.multi) return []
+
+      const n = UI_KINDS[el.ui]?.binds ?? 1
+      if (n < 2) return []
+
+      const more = el.more || []
+      return Array.from({length: n - 1}, (_, i) => more[i] || {})
+    },
+
+
+    // What a class face binds one to: the component's own numeric inputs, less
+    // the one the element already drives with its primary
+    bindChoices() {
+      const el = this.selEl
+      if (!el) return []
+
+      return Object.entries(this.compound?.inputs || {})
+        .filter(([name, cfg]) => name != el.input &&
+          this.kindsFor(cfg).includes(el.ui))
+        .map(([name]) => name)
     },
 
 
@@ -434,17 +486,30 @@ export default {
         items: kinds.map(ui => ({label: ui, dir, name, ui, ...sizeOf(ui)})),
       })
 
+      // On a COMPOUND an element is dead without an inner endpoint to stand
+      // for, and the one it gets is copied from whatever already answers to
+      // that name (see faceClassElement).  So a name with no element yet has
+      // nothing to copy and is not offered: it is reached by dragging the
+      // endpoint in from the internals, which is where the ref comes from in
+      // the first place.
+      const addable = name => this.classFace ||
+        (comp.ui || []).some(el => elPort(el) == name && el.ref)
+
       const out = []
 
       for (const [name, cfg] of Object.entries(comp.inputs || {}))
-        out.push(row('input', `in ${name}`, name, this.kindsFor(cfg)))
+        if (addable(name))
+          out.push(row('input', `in ${name}`, name, this.kindsFor(cfg)))
 
       // An output is read, never set, so there is nothing to control
       for (const name of Object.keys(comp.outputs || {}))
-        out.push(row('output', `out ${name}`, name, BARE_KINDS))
+        if (addable(name))
+          out.push(row('output', `out ${name}`, name, BARE_KINDS))
 
       for (const [name, spec] of Object.entries(comp.state || {}))
-        out.push(row('state', `view ${name}`, name, this.viewsFor(name, spec)))
+        if (addable(name))
+          out.push(row('state', `view ${name}`, name,
+            this.viewsFor(name, spec)))
 
       return out
     },
@@ -1255,19 +1320,39 @@ export default {
     },
 
 
-    // --- decorations -------------------------------------------------------
-    // Added, not dragged: a panel and a heading have no inner endpoint to drag
-    // from, which is why the editor could not make one at all before.  Placed
-    // at the top left rather than under the pointer -- a click on a toolbar
-    // button has no position in the face -- and selected, so the next thing
-    // that happens is dragging it where it goes.
+    // --- adding ------------------------------------------------------------
+    // Where something added from the toolbar goes: the first free space it
+    // fits, since a click on a button has no position in the face.  They all
+    // used to land at the top left, on top of whatever was already there -- and
+    // a PANEL goes to the back of the draw order, so one that landed under an
+    // existing element could not be seen at all, let alone grabbed.
+    //
+    // Falls back to the top left when the face is full: no room is not a reason
+    // to refuse to make the element, and the one just made is selected either
+    // way, so it can be dragged straight out from under.
+    spotFor(size) {
+      const boxes = [...this.$el.querySelectorAll('[data-face-index]')]
+        .map(el => this.faceBox(el))
+
+      return freeSpot(boxes, size, this.faceSize() ?? {w: 0, h: 0}) ?? ADD_AT
+    },
+
+
+    // A panel and a heading have no inner endpoint to drag from, which is why
+    // the editor could not make one at all before.  Selected once made, so the
+    // next thing that happens is dragging it where it goes.
     addDecoration(kind) {
       if (!this.editing || !this.compound) return
-      const edit = faceDecoration(this.compound, kind, {x: 6, y: 6})
+
+      const spec = DECORATIONS[kind]
+      if (!spec) return
+
+      const edit = faceDecoration(this.compound, kind,
+        this.spotFor({w: spec.w, h: spec.h}))
       if (!edit) return
 
       const {index, ...rest} = edit
-      // A panel inserts at the FRONT, which shifts every other element's index
+      // A panel inserts at the BACK, which shifts every other element's index
       // along one -- so the old selection would name the wrong elements
       this.faceState.selected = new Set([index])
       this.$emit('edit', rest)
@@ -1275,14 +1360,15 @@ export default {
 
 
     // Send to back (0) or bring to front (-1).  What a panel needs to be behind
-    // its group, and a heading to be over it.
+    // its group, and a heading to be over it.  Takes the whole selection, which
+    // keeps its own relative order inside the move.
     reorder(to) {
-      if (this.sel == null) return
-      const edit = faceReorder(this.compound, this.sel, to)
+      if (!this.selIndexes.length) return
+      const edit = faceReorder(this.compound, this.selIndexes, to)
       if (!edit) return
 
-      const {index, ...rest} = edit
-      this.faceState.selected = new Set([index])
+      const {indexes, ...rest} = edit
+      this.faceState.selected = new Set(indexes)
       this.$emit('edit', rest)
     },
 
@@ -1371,6 +1457,37 @@ export default {
       return {...edit,
         patch:   [...edit.patch,   ['set', [dir, name, 'type'], type]],
         inverse: [...edit.inverse, ['set', [dir, name, 'type'], was]]}
+    },
+
+
+    // --- extra bindings -----------------------------------------------------
+    // Which axis a row is: the second port an element binds is its Y, and
+    // anything past that has no name of its own to be called by yet.
+    axisLabel(i) {return i ? `Axis ${i + 2}` : 'Y axis'},
+
+
+    async openBind(e, mi) {
+      this.bindAt = mi
+
+      if (!this.targetMenu.length)
+        return this.$emit('msg',
+          `No inner ${this.srcNoun} left for this element to point at`)
+
+      await this.$refs.binds.open(e)
+    },
+
+
+    setBind(item) {
+      if (this.sel == null || this.bindAt == null) return
+
+      this.$emit('edit', faceBind(this.compound, this.sel, this.bindAt,
+        {id: item.id, port: item.port}, item.type))
+    },
+
+
+    setBindName(mi, name) {
+      if (this.sel == null || !name) return
+      this.$emit('edit', faceBindName(this.compound, this.sel, mi, name))
     },
 
 
@@ -1608,6 +1725,9 @@ export default {
       if (numeric) out.push(...NUMBER_KINDS)
       if (specChoices(spec).length) out.push('select')
       if (numeric && spec.min == 0 && spec.max == 1) out.push('button')
+      // A control over several ports drives this one as its first axis; the
+      // rest are bound in the inspector (see the Axes rows)
+      if (numeric) out.push(...MULTI_KINDS)
 
       return [...out, ...BARE_KINDS]
     },
@@ -1625,7 +1745,50 @@ export default {
       for (const el of this.compound?.ui || [])
         if (el.state == name && el.ui != 'port') known.add(el.ui)
 
-      return known.size ? [...known] : VIEW_KINDS
+      if (this.classFace) return known.size ? [...known] : VIEW_KINDS
+
+      // On a COMPOUND the state is the LEAF's, and nothing on the face says how
+      // to draw it -- so the list is worked out from what the leaf can feed
+      // rather than offered whole.  Three sources, and a `pianoroll` over a
+      // grain is what leaving them out looked like:
+      //
+      //  - what the leaf's own CLASS draws this element as.  The one thing that
+      //    knows: a view reads a particular payload and no view declares that
+      //    shape, so the class using it is the evidence.
+      //  - a view whose `liveInputs` the leaf actually HAS.  Those read ports
+      //    rather than the payload, so the leaf having them is the whole
+      //    requirement (a filter's response, a formant's curve).
+      //  - and never a view that draws a bag from the library -- a curve, a
+      //    table, a piano roll -- unless the leaf's class says so above.  Those
+      //    read one shape and one shape only.
+      for (const ui of this.leafViews(name, spec)) known.add(ui)
+
+      const fits = k => {
+        const need = UI_KINDS[k].liveInputs
+        return need?.length && need.every(p => spec?.inputs?.[p])
+      }
+
+      return [...known,
+        ...VIEW_KINDS.filter(k => !known.has(k) && !MEDIA[k] && fits(k))]
+    },
+
+
+    // What the class behind a face element draws that element as, on its own
+    // face.  Empty for a leaf whose class is not loaded, or a linked compound
+    // in the way -- there is no class there to ask.
+    leafViews(name, spec) {
+      if (!spec?.type || !ComponentRegistry[spec.type]) return []
+
+      const port = elRef((this.compound?.ui || [])
+        .find(el => el.state == name && el.ref))?.port
+      if (port == undefined) return []
+
+      let cfg = null
+      try {cfg = AudioComponent.getConfig(spec.type)} catch {return []}
+
+      return (cfg?.ui || [])
+        .filter(el => el.state == port && el.ui != 'port')
+        .map(el => el.ui)
     },
 
 
@@ -1635,7 +1798,8 @@ export default {
     openClassAdd(e) {this.$refs.classAdd?.open(e)},
 
     addClassEl(src) {
-      this.$emit('edit', faceClassElement(this.compound, src, ADD_AT))
+      this.$emit('edit', faceClassElement(this.compound, src,
+        this.spotFor({w: src.w, h: src.h})))
     },
 
 
@@ -1913,6 +2077,21 @@ export default {
             span.fe-label Source
             Select.fe-sel(:modelValue="classSource", :choices="sourceKeys",
               :labels="sourceLabels", @change="setClassSource")
+          //- An element that binds SEVERAL ports names the rest here.  Each is
+            a port of the face like any other -- wireable on the element, with
+            a Configure of its own -- so this asks what the Source row asks,
+            once per extra binding (see elBinds).
+          .fe-row.wide(v-for="(b, i) in extraBinds", :key="`bind${i}`")
+            span.fe-label {{axisLabel(i)}}
+            Select.fe-sel(v-if="classFace", :modelValue="b.input || ''",
+              :choices="bindChoices", @change="setBindName(i, $event)")
+            .fe-targets(v-else)
+              .fe-target
+                span.fe-tname(:title="b.ref ? refKey(b.ref) : ''",
+                  @click="openBind($event, i)")
+                  | {{b.ref ? refKey(b.ref) : '— pick one —'}}
+          PopupMenu(v-if="extraBinds.length && !classFace", ref="binds",
+            label="Drive…", :menu="targetMenu", @select="setBind")
           //- A decoration has no source at all -- that is what it is for, and
           //- a port element's is the port it is named after
           .fe-row.wide(v-else-if="!isDecor")
@@ -2045,7 +2224,7 @@ export default {
   .fe-band(v-if="band", :style="bandStyle")
 
   //- Drag preview: the native drag image is hidden (see dragImage.js)
-  .fe-ghost(v-for="(g, i) of ghosts", :key="i", :style="g.style")
+  .fe-ghost.drag-ghost(v-for="(g, i) of ghosts", :key="i", :style="g.style")
     UIView(:id="g.id", :comp="g.comp", :ui="g.ui", :block="g.block")
 </template>
 
@@ -2061,7 +2240,6 @@ export default {
 .fe-ghost
   position fixed
   z-index 200
-  pointer-events none
   opacity 0.8
 
 // A tab of the bottom panel: a header, then the face and the inspector side by

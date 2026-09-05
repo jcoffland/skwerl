@@ -6,14 +6,14 @@ import {BLANK_SEQ, laneCount, seqOf, upgradeSeqData}
 const LANES = 128
 const GAP   = 1   // samples the gate is forced low at each step onset
 
-// Face geometry, in cells.  A lane is a WHOLE cell tall: an Automation lane is
-// half of one, but a step grid holds far more than a curve does -- 16 or 32
-// bars across a row half a cell high leaves each step a couple of pixels wide,
-// with two ports to fit beside it.  The layout is otherwise Automation's (see
-// audio/Automation.js).
+// Face geometry, in cells.  A lane is half a cell tall, so two of them share a
+// row and a stack is half the footprint it would otherwise be; the one lane
+// there is takes the whole row rather than sitting in the top of it (see
+// `soloUI` in engine/grow.js).  The layout is Automation's (see
+// audio/Automation.js), a step grid in place of the curve and a second port.
 const LABEL = 0.75    // the name column
-const LANE  = 1       // a lane's own row
-const PAD   = 0.06    // ...and what separates one lane's grid from the next
+const LANE  = 0.5     // a lane's own row
+const PAD   = 0.03    // ...and what separates one lane's grid from the next
 const DOT   = 0.12    // a port, for centring it on its lane
 const SPLIT = 0.04    // half the gap between a lane's two ports
 const TEXT  = 0.3     // the name field
@@ -67,7 +67,7 @@ export default class BeatSeq {
       // it -- into running once per voice.
       voiceless: true,
       width:  3,
-      height: 1,        // one lane; `grow` keeps this in step
+      height: 1,        // a row of two lanes; `grow` keeps this in step
       // The height is the lane count's, and the grip leaves a grown axis alone
       // (see ResizeGridAction)
       resize: {minX: 3, minY: 1, maxX: 24, maxY: Math.ceil(LANES * LANE)},
@@ -118,6 +118,7 @@ export default class BeatSeq {
   static strip(i) {
     const y   = i * LANE
     const mid = y + LANE / 2
+    const one = 0.5         // ...where the middle is when this is the only lane
 
     return {
       outputs: {
@@ -125,18 +126,23 @@ export default class BeatSeq {
         [`vel${i}`]:  {type: 'signal', base: 'vel'},
       },
 
+      // `soloUI` throughout: a stack of one has a whole row rather than the top
+      // half of one, so all four of a lane's elements are placed by that row
+      // instead (see engine/grow.js).  Said on every strip, as Automation says
+      // it: only strip 0 exists at a count of 1, so the rest never take it.
       ui: [{
         ui: 'port', output: `gate${i}`, units: 'cells',
-        r: -0.13, t: mid - DOT - SPLIT,
+        r: -0.13, t: mid - DOT - SPLIT, soloUI: {t: one - DOT - SPLIT},
 
       }, {
         ui: 'port', output: `vel${i}`, units: 'cells',
-        r: -0.13, t: mid + SPLIT,
+        r: -0.13, t: mid + SPLIT, soloUI: {t: one + SPLIT},
 
       }, {
         state: 'label', ui: 'text', data: 'labels', index: i,
         placeholder: `${i + 1}`,
         l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
+        soloUI: {t: one - TEXT / 2},
 
       }, {
         // The lane's own steps, which live in whichever bank is on show -- the
@@ -146,6 +152,7 @@ export default class BeatSeq {
         ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
         index: i, media: ['seq'],
         l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
+        soloUI: {h: 1 - 2 * PAD},
       }],
     }
   }

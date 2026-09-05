@@ -1038,7 +1038,7 @@ export default {
   //- body, so it shows over the panel the palette is in; no id, so nothing of
   //- it reaches the port map.
   teleport(to="body")
-    .grid-ghost(v-if="ghost", :style="ghost.style")
+    .grid-ghost.drag-ghost(v-if="ghost", :style="ghost.style")
       GridComponent(:comp="ghost.comp", inert, :gridSize="gridSize",
         :style="{scale: zoom}")
 </template>
@@ -1049,7 +1049,6 @@ export default {
 .grid-ghost
   position fixed
   z-index 200
-  pointer-events none
   opacity 0.8
 
   .grid-component

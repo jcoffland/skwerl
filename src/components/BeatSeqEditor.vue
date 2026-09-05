@@ -7,16 +7,24 @@ import elemLeaf     from '../ui/elemLeaf.js'
 import seqMedia     from '../ui/seqMedia.js'
 import {DIVISIONS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats}   from '../engine/transport.js'
-import {wheelAct, wheelPx, ctrlKey} from '../ui/pointer.js'
+import {wheelAct, wheelPx, ctrlKey, extend, isPrimary, isRemove}
+  from '../ui/pointer.js'
 import {typing}     from '../ui/keys.js'
 import editorKeys   from '../ui/editorKeys.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import {elData, elDataPath} from './uiElement.js'
 import {BLANK_SEQ, SEQ_MODES, bankOf, laneCount, seqOf}
   from '../engine/seqData.js'
+import {copyPicks, pickCount, pickBox, pickToggle, pickRun, pickBounds,
+  pickTrim} from '../ui/seqPick.js'
 
 const MAXSTEPS = 1024
 const clamp    = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+
+// How far a pointer goes before a press is a drag.  Ctrl clicks and Ctrl drags
+// are the same press until it has travelled, and so are Shift's range and
+// Shift's band (see docs/Mouse_Input.md).
+const MOVED = 3
 
 // Lane height, in px.  Kept in config.data like the Automation editor's own
 // prefs, so it survives closing and reload.
@@ -27,7 +35,10 @@ const STEP   = 1.25
 
 const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
 
-// A copied run of steps, shared across every Beat Seq: {len, lanes: {mode: []}}
+// A copied block of steps, shared across every Beat Seq: the picked cells kept
+// relative to the corner of the selection, with every mode's value at each --
+// {lanes, steps, cells: [{dl, dc, vals}]}.  Every mode, so a block carries what
+// sounds AND how hard AND for how long.
 let clip = null
 
 
@@ -42,6 +53,13 @@ let clip = null
 // values live -- one bank of one lane of config.data -- and the toolbar, which
 // is the only place a lane is added or deleted (see components/stripEdit.js for
 // what that moves).
+//
+// It also owns the SELECTION, and every gesture that spans lanes with it (see
+// ui/seqPick.js).  A row hands those up rather than running them, because a row
+// that took the pointer would only ever see its own row: the band would be
+// clipped where it started and a copy could not leave the lane it was grabbed
+// in.  It is the same division the lane view made by putting its lanes on one
+// canvas -- what spans the stack belongs to the stack.
 export default {
   name: 'BeatSeqEditor',
   components: {SeqRow, Input, PanelFile, PanelSteps},
@@ -67,10 +85,17 @@ export default {
 
 
   data() {
-    // `region` is the marked-out steps of lane `sel`: {from, to}, half-open.
-    // One lane at a time -- what is copied is every MODE over those steps, so
-    // a region carries the gate, the velocity and the length together.
-    return {sel: this.lane, mode: SEQ_MODES[0].key, zoomH: null, region: null}
+    // `picks` is the selection: Map<lane, Set<step>> (see ui/seqPick.js).
+    // `anchor` is the cell a Shift range extends from and a paste lands at --
+    // wherever the selection was last touched.  `drag` is the gesture in
+    // progress, reactive only because the band is drawn from it.
+    //
+    // `over` and `ghost` are what a drag SHOWS: the values it would write, per
+    // lane, and the cells a copy would land on.  A drag previews through the
+    // worker, which is audible and invisible, so without these a Ctrl-drag
+    // moved nothing anyone could see (Joseph, 2026-09-05).
+    return {sel: this.lane, mode: SEQ_MODES[0].key, zoomH: null,
+      picks: new Map, anchor: null, drag: null, over: null, ghost: null}
   },
 
 
@@ -90,6 +115,65 @@ export default {
     lanes() {return laneCount(this.data)},
     modes() {return SEQ_MODES},
     divs()  {return DIVISIONS},
+
+    // What a drag -- and the dice -- edits, as it is written in an undo entry
+    modeLabel() {
+      const m = SEQ_MODES.find(m => m.key == this.mode)
+      return (m?.label ?? '').toLowerCase()
+    },
+
+
+    // ...and what a value written over the selection puts back
+    modeDef() {
+      return SEQ_MODES.find(m => m.key == this.mode)?.default ?? 0
+    },
+
+
+    nPicked() {return pickCount(this.picks)},
+
+
+    // What the rows draw as picked: the selection, and where a copy in progress
+    // would land as well.  Both, as the roll draws both -- the block you are
+    // taking and the block you are laying.
+    shown() {
+      if (!this.ghost) return this.picks
+
+      const out = copyPicks(this.picks)
+
+      for (const [li, set] of this.ghost) {
+        const got = out.get(li) ?? new Set
+        for (const c of set) got.add(c)
+        out.set(li, got)
+      }
+
+      return out
+    },
+
+
+    // ...and what the two lane tools would act on, which is what they say (see
+    // target)
+    onWhat() {
+      const n = this.nPicked
+      return n ? `${n} selected step${n == 1 ? '' : 's'}`
+        : `lane ${this.sel + 1}`
+    },
+
+
+    // The band, in client coords: it is drawn over the window rather than
+    // inside the scrolling stack, being a mark the pointer makes and not a
+    // thing in the document
+    band() {
+      const d = this.drag
+      if (d?.mode != 'band' || !d.moved) return null
+
+      return {
+        left:   `${Math.min(d.x0, d.x1)}px`,
+        top:    `${Math.min(d.y0, d.y1)}px`,
+        width:  `${Math.abs(d.x1 - d.x0)}px`,
+        height: `${Math.abs(d.y1 - d.y0)}px`,
+      }
+    },
+
     bank()  {return this.data?.bank ?? 0},
     banks() {return this.data?.banks ?? []},
     seqs()  {return bankOf(this.data).seqs},
@@ -132,11 +216,38 @@ export default {
 
   watch: {
     lane(i) {this.sel = i},
-    lanes(n) {if (n <= this.sel) this.sel = n - 1},
+
+    // What a drag was showing stays up until the edit it committed comes back
+    // from the worker.  Dropped on release instead, the rows would redraw from
+    // data that has not caught up and the block would blink out and back --
+    // which is why a row leaves its own last painted scene up too (see
+    // ui/SeqRow.onUp).  An edit that changed nothing never fires this, and
+    // never needs to: what it is showing is what is there.
+    docStamp() {if (!this.drag) this.over = this.ghost = null},
+
+    lanes(n) {
+      if (n <= this.sel) this.sel = n - 1
+      // A selection outlives the lanes it named -- one deleted under it, or a
+      // stack an undo shrank
+      this.picks = pickTrim(this.picks, n, i => this.steps(i))
+
+      // The lane an add asked for has arrived; give it the length it was to
+      // have (see addLane)
+      const add = this.adding
+      this.adding = null
+      if (add && add.lane < n) this.setSteps(add.lane, add.steps)
+    },
   },
 
 
-  unmounted() {clearTimeout(this._zoomT)},
+  // Not reactive: the lane an add is waiting on, {lane, steps} (see addLane)
+  created() {this.adding = null},
+
+
+  unmounted() {
+    clearTimeout(this._zoomT)
+    this.release()
+  },
 
 
   methods: {
@@ -164,8 +275,8 @@ export default {
     },
 
 
-    // A region is a span of steps, and a step just rewrote the lane
-    docStep() {this.region = null},
+    // A selection names cells of a shape an undo just replaced
+    docStep() {this.picks = new Map},
 
 
     seq(i)   {return seqOf(this.data, i)},
@@ -231,123 +342,476 @@ export default {
 
 
     // A press anywhere in a lane selects it and claims the keyboard, so the
-    // region's Ctrl-C/X/V and Delete arrive (cf. SeqRow.onDown, which takes
-    // focus for its own Escape)
+    // selection's Ctrl-C/X/V and Delete arrive (cf. SeqRow.onDown, which takes
+    // focus for its own Escape).  It does NOT drop the selection: every pixel
+    // of a lane is a step, so there is no empty space to click on to let one
+    // go, and a plain drag that silently cleared it would take the block you
+    // spent a gesture marking out.  Escape is what drops it.
     onLaneDown(i) {
       this.sel = i
       this.$el.focus()
     },
 
 
-    // --- Region ---------------------------------------------------------------
-    onRegion(i, r) {
-      this.sel    = i
-      this.region = r.from < r.to ? r : null
-    },
-
-
-    // Every mode's values over the marked steps, so a copied region carries
-    // what sounds AND how hard AND for how long
-    copyRegion(cut) {
-      const r = this.region
-      if (!r) return
-
-      const seq = this.seq(this.sel)
-      clip = {len: r.to - r.from, lanes: {}}
+    // --- A lane's arrays ------------------------------------------------------
+    // One lane's values, detached and filled to its own steps.  Filled because
+    // a range starting past the end of a short array would otherwise leave
+    // holes behind it, and a hole serializes as a null; whatever lies past
+    // `steps` is kept, so shrinking a pattern is not destructive.
+    bagOf(i) {
+      const bag = {}
 
       for (const m of SEQ_MODES) {
-        const vals = seq[m.key] ?? []
-        clip.lanes[m.key] = Array.from({length: clip.len},
-          (_, k) => vals[r.from + k] ?? m.default)
+        const vals = (this.seq(i)[m.key] ?? []).slice()
+        for (let s = 0; s < this.steps(i); s++) vals[s] ??= m.default
+        bag[m.key] = vals
       }
 
-      if (cut) this.clearRegion()
-      else this.$root.message(`Copied ${clip.len} steps`)
+      return bag
     },
 
 
-    // Back to the defaults, over the region only
-    clearRegion() {
-      const r = this.region
-      if (!r) return
+    // ...and the ops that write a map of them back: every mode of every lane in
+    // it, with whatever each lane needed laying down first (see layDown).  One
+    // shape for everything that writes more than one lane -- clear, randomize,
+    // the copy drag, paste -- which is what keeps them agreeing about holes,
+    // about undo and about lanes that do not exist yet.
+    bagPatch(bags) {
+      const patch = [], inverse = [], undos = []
 
-      const seq   = this.seq(this.sel)
-      const patch = [], inverse = []
-      const undo  = this.layDown(this.sel, patch)
+      for (const [i, bag] of bags) {
+        undos.push(...this.layDown(i, patch))
 
-      for (const m of SEQ_MODES) {
-        const vals = (seq[m.key] ?? []).slice()
-        for (let k = r.from; k < r.to; k++) vals[k] = m.default
-        patch.push(['set', this.lanePath(this.sel, m.key), vals])
-        inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
+        for (const m of SEQ_MODES) {
+          patch.push(['set', this.lanePath(i, m.key), bag[m.key]])
+          inverse.push(['set', this.lanePath(i, m.key),
+            this.seq(i)[m.key] ?? []])
+        }
       }
 
-      this.hostEdit(patch, [...inverse, ...undo], 'clear steps')
+      return {patch, inverse: [...inverse, ...undos]}
     },
 
 
-    // Pasted at the region's start, into whichever lane is selected -- so the
-    // same run of steps is moved between lanes by marking, cutting, selecting
-    // another lane and pasting
-    pasteRegion() {
+    bagEdit(bags, desc) {
+      const {patch, inverse} = this.bagPatch(bags)
+      this.hostEdit(patch, inverse, desc)
+    },
+
+
+    // --- The selection --------------------------------------------------------
+    // What a tool acts on: the picked cells, or every step of the selected lane
+    // where nothing is picked.  A selection is what everything else here works
+    // over -- Delete, the copy pair -- so the toolbar reads the same way
+    // (Joseph, 2026-09-05).
+    target() {
+      if (this.nPicked) return this.picks
+
+      const i = clamp(this.sel, 0, this.lanes - 1)
+      return new Map([[i,
+        new Set(Array.from({length: this.steps(i)}, (_, s) => s))]])
+    },
+
+
+    // Every mode's value at every picked cell, kept relative to the corner of
+    // the selection -- so a block cut from two lanes at step 12 pastes as two
+    // lanes wherever it lands
+    copySel(cut) {
+      const box = pickBounds(this.picks)
+      if (!box) return
+
+      clip = {lanes: box.lanes, steps: box.steps, cells: []}
+
+      for (const [li, set] of this.picks)
+        for (const c of set) {
+          const vals = {}
+          for (const m of SEQ_MODES)
+            vals[m.key] = (this.seq(li)[m.key] ?? [])[c] ?? m.default
+
+          clip.cells.push({dl: li - box.lane, dc: c - box.step, vals})
+        }
+
+      if (cut) this.clear()
+      else this.$root.message(`Copied ${clip.cells.length} steps`)
+    },
+
+
+    // Laid at the ANCHOR -- wherever the selection was last touched -- so a
+    // block is moved by marking it, cutting, clicking where it should go and
+    // pasting.  Cells landing off the stack or past a lane's own end are
+    // dropped rather than refused: a paste near the end is asked for far more
+    // often than a paste that does nothing.
+    pasteSel() {
       if (!clip) return
-      const at    = this.region?.from ?? 0
-      const seq   = this.seq(this.sel)
-      const steps = this.steps(this.sel)
-      const patch = [], inverse = []
-      const undo  = this.layDown(this.sel, patch)
+      const at   = this.anchor ?? {lane: this.sel, step: 0}
+      const bags = new Map
+      const next = new Map
 
-      for (const m of SEQ_MODES) {
-        const vals = (seq[m.key] ?? []).slice()
-        for (let s = 0; s < steps; s++) vals[s] ??= m.default
+      for (const {dl, dc, vals} of clip.cells) {
+        const li = at.lane + dl
+        const c  = at.step + dc
+        if (this.lanes <= li || this.steps(li) <= c) continue
 
-        clip.lanes[m.key].forEach((v, k) => {
-          if (at + k < steps) vals[at + k] = v
-        })
+        if (!bags.has(li)) bags.set(li, this.bagOf(li))
+        const bag = bags.get(li)
+        for (const m of SEQ_MODES) bag[m.key][c] = vals[m.key]
 
-        patch.push(['set', this.lanePath(this.sel, m.key), vals])
-        inverse.push(['set', this.lanePath(this.sel, m.key), seq[m.key] ?? []])
+        const set = next.get(li) ?? new Set
+        set.add(c)
+        next.set(li, set)
       }
 
-      this.hostEdit(patch, [...inverse, ...undo], 'paste steps')
-      this.region = {from: at, to: Math.min(steps, at + clip.len)}
+      if (!bags.size) return
+      this.bagEdit(bags, 'paste steps')
+      this.picks = next
     },
 
 
-    // The region's keys, while the editor has the keyboard
-    onKey(e) {
-      if (typing(e.target)) return
+    // --- Gestures that span lanes ---------------------------------------------
+    // What a row hands up (see ui/SeqRow.onDown).  The pointer is taken HERE,
+    // on the stack, so a band or a copy carries on across the rows it is
+    // dragged over; a row that captured it would only ever see its own.
+    //
+    // Shift and Ctrl are each two gestures that are the same press until it
+    // travels, so both are settled on release (see onGridUp and
+    // docs/Mouse_Input.md).
+    onSelect(lane, e, step) {
+      if (extend(e)) return this.startBand(e, {lane, step})
 
-      if (e.key == 'Escape' && this.region) {
-        e.preventDefault()
-        e.stopPropagation()
-        this.region = null
+      const rows = this.rowRects()
+      if (!rows.length) return
+
+      this.sel = lane
+      this.$el.focus()
+      this.grab(e)
+
+      const at   = {lane, step}
+      const base = copyPicks(this.picks)
+      const from = {at, base, rows, moved: false, x0: e.clientX, y0: e.clientY,
+        x1: e.clientX, y1: e.clientY}
+
+      if (ctrlKey(e))
+        this.drag = {...from, mode: 'copy', dl: 0, dc: 0,
+          src: pickRun(this.picks, lane, step)}
+
+      else {
+        // A press on a picked step writes the whole selection, so it needs the
+        // row it landed in: the value is read there and stays there, and a drag
+        // that wanders into the row below goes on meaning what it started
+        // meaning (cf. the roll's move drag, which keeps its lane).  The
+        // CANVAS's box and not the row's, which carries a border the value axis
+        // does not.
+        this.drag = {...from, mode: 'value', erase: isRemove(e), val: 0,
+          rect: e.target.getBoundingClientRect(),
+          src: pickRun(this.picks, lane, step)}
+        this.valueTo(e)
+      }
+    },
+
+
+    // A press anywhere in the pane that is not a step: the label column, the
+    // ruler, the black under the last lane.  Shift starts a band there, so a
+    // selection can be begun without having to find a step to begin it on, and
+    // a plain press lets the selection go -- the click-on-empty-space every
+    // other surface has, which a stack of lanes had nowhere to put (Joseph,
+    // 2026-09-05).
+    //
+    // Only what a row did not take: a row stops the press it handles, and hands
+    // up the ones it does not (see ui/SeqRow.onDown).  A name field keeps its
+    // own press, or renaming a lane would drop the selection on the way in.
+    onGridDown(e) {
+      if (!isPrimary(e) || typing(e.target)) return
+      if (extend(e)) return this.startBand(e)
+      if (this.nPicked) this.picks = new Map
+    },
+
+
+    // `at` where the press landed on a step and the row knows exactly which;
+    // worked out from the geometry where it did not
+    startBand(e, at) {
+      const rows = this.rowRects()
+      if (!rows.length) return
+
+      this.$el.focus()
+      this.grab(e)
+
+      const d = {mode: 'band', rows, base: copyPicks(this.picks), moved: false,
+        x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY}
+
+      d.at      = at ?? this.cellAt(d, e)
+      this.drag = d
+    },
+
+
+    grab(e) {
+      this.over = this.ghost = null
+      this.$refs.grid.setPointerCapture(e.pointerId)
+      this.dragId = e.pointerId
+    },
+
+
+    // Where every lane row is, measured once at the press: they neither move
+    // nor resize during a drag, and reading them per move is a forced layout on
+    // every one of them (cf. AutomationEditor.onBar)
+    rowRects() {
+      return [...(this.$refs.grid?.querySelectorAll('.bs-lane') ?? [])]
+        .map(el => el.getBoundingClientRect())
+    },
+
+
+    // Which cell a pointer is over.  The column is the SPAN's, not the lane's:
+    // a band dragged past the end of a short lane still reaches the steps the
+    // long ones have out there, and pickBox drops what does not exist.
+    cellAt(d, e) {
+      const r = d.rows[0]
+      let at  = d.rows.findIndex(b => e.clientY < b.bottom)
+      if (at < 0) at = d.rows.length - 1
+
+      return {lane: at, step: clamp(
+        Math.floor((e.clientX - r.left) / (r.width / this.span)),
+        0, this.span - 1)}
+    },
+
+
+    onGridMove(e) {
+      const d = this.drag
+      if (!d) return
+
+      // A value drag has already written by the time it moves, so there is no
+      // click to tell it from and nothing to wait for.  Shift and Ctrl are two
+      // gestures each, and travel is what says which.
+      if (d.mode == 'value') return this.valueTo(e)
+
+      if (!d.moved) {
+        if (Math.abs(e.clientX - d.x0) < MOVED &&
+            Math.abs(e.clientY - d.y0) < MOVED) return
+        d.moved = true
+      }
+
+      d.x1 = e.clientX
+      d.y1 = e.clientY
+
+      if (d.mode != 'band') return this.copyTo(e)
+
+      this.picks = pickBox(d.base, d.at, this.cellAt(d, e), i => this.steps(i))
+    },
+
+
+    onGridUp() {
+      const d = this.drag
+      if (!d) return
+      this.drag = null
+      this.release()
+
+      // Read before it moves: a range is measured from where the selection was
+      // last anchored, and the press that measures it is also what re-anchors
+      const was   = this.anchor
+      this.anchor = d.at
+
+      // No travel: a Shift press is the RANGE from that anchor, which is the
+      // one thing a band cannot express, and a Ctrl press is one cell in or out
+      if (d.mode == 'band') {
+        if (!d.moved)
+          this.picks = pickBox(d.base, was ?? d.at, d.at, i => this.steps(i))
         return
       }
 
-      if ((e.key == 'Delete' || e.key == 'Backspace') && this.region) {
+      if (d.mode == 'copy') {
+        if (d.moved) return this.commitCopy(d)
+        this.picks = pickToggle(d.base, d.at.lane, d.at.step)
+        return
+      }
+
+      this.bagEdit(this.runBags(d, d.val), 'set ' + this.modeLabel)
+    },
+
+
+    // Abandoned: the worker still holds whatever the drag previewed, so put
+    // back what is committed (cf. onCancel, which does it for a row's own drag)
+    onGridCancel() {
+      const d = this.drag
+      if (!d) return
+      this.drag  = null
+      this.over  = null
+      this.ghost = null
+      this.release()
+
+      if (d.mode == 'band') {
+        this.picks = d.base
+        return
+      }
+
+      const bags = new Map
+      for (const li of this.touched(d)) bags.set(li, this.bagOf(li))
+      this.hostPreview(this.bagPatch(bags).patch)
+    },
+
+
+    // The lanes a drag has been writing to: its own, or the copy's targets
+    touched(d) {
+      return [...d.src.keys()].map(li => li + (d.mode == 'copy' ? d.dl : 0))
+    },
+
+
+    release() {
+      const el = this.$refs.grid
+      if (this.dragId != null && el?.hasPointerCapture?.(this.dragId))
+        el.releasePointerCapture(this.dragId)
+      this.dragId = null
+    },
+
+
+    // --- A value over the selection -------------------------------------------
+    // Every picked step in every lane takes the value the pointer is at.  Sweep
+    // does not enter into it: this is a vertical gesture over a block already
+    // marked out, so there are no columns to draw across.
+    valueTo(e) {
+      const d = this.drag
+      d.val   = d.erase ? this.modeDef
+        : clamp(1 - (e.clientY - d.rect.top) / d.rect.height, 0, 1)
+
+      this.over = this.runBags(d, d.val)
+      this.hostPreview(this.bagPatch(this.over).patch)
+    },
+
+
+    runBags(d, val) {
+      const bags = new Map
+
+      for (const [li, set] of d.src) {
+        const bag = this.bagOf(li)
+        for (const c of set) if (c < this.steps(li)) bag[this.mode][c] = val
+        bags.set(li, bag)
+      }
+
+      return bags
+    },
+
+
+    // --- The copy drag --------------------------------------------------------
+    // The run again, laid where the pointer has taken it: a block moved by
+    // (lanes, steps) and dropped, leaving the original where it is.
+    //
+    // The lane offset is settled first, since which lane a cell lands in is
+    // what decides how many steps there are to land in -- and it is held so
+    // that every source lane has a lane to land on.  The step offset is held to
+    // what the SHORTEST target can take; a block dragged onto a lane too short
+    // for all of it loses the cells that fall off the end, which is the rule a
+    // paste already follows (see pasteSel).
+    copyTo(e) {
+      const d  = this.drag
+      const at = this.cellAt(d, e)
+      let lo   = -Infinity, hi = Infinity
+
+      for (const li of d.src.keys()) {
+        lo = Math.max(lo, -li)
+        hi = Math.min(hi, this.lanes - 1 - li)
+      }
+
+      d.dl = clamp(at.lane - d.at.lane, lo, hi)
+      lo   = -Infinity
+      hi   = Infinity
+
+      for (const [li, set] of d.src)
+        for (const c of set) {
+          lo = Math.max(lo, -c)
+          hi = Math.min(hi, this.steps(li + d.dl) - 1 - c)
+        }
+
+      // A range whose ends cross is a target with no room for the whole block:
+      // the floor wins, so it goes as far left as it can and the tail is what
+      // is dropped
+      d.dc = clamp(at.step - d.at.step, lo, hi)
+
+      // What it would write and where it would land, which is what the rows
+      // draw while it is in flight (see the `over` prop in ui/SeqRow.vue)
+      const {bags, land} = this.copyBags(d)
+      this.over  = bags
+      this.ghost = land
+      this.hostPreview(this.bagPatch(bags).patch)
+    },
+
+
+    // What the copy writes: every destination lane's arrays, whole, with the
+    // source cells laid at the offset -- and where each of them landed, which
+    // is what the selection becomes.  Every MODE together, as the clipboard
+    // carries: a block of steps is what sounds AND how hard AND for how long,
+    // and one that took only the value being edited would be a different block.
+    //
+    // The sources are read from what is COMMITTED, so a block dropped over
+    // itself copies what was there rather than what it has just written.
+    copyBags(d) {
+      const bags = new Map
+      const land = new Map
+
+      for (const [li, set] of d.src) {
+        const to = li + d.dl
+        if (!bags.has(to)) bags.set(to, this.bagOf(to))
+        const bag = bags.get(to)
+
+        for (const c of set) {
+          const at = c + d.dc
+          if (at < 0 || this.steps(to) <= at) continue
+
+          for (const m of SEQ_MODES)
+            bag[m.key][at] = (this.seq(li)[m.key] ?? [])[c] ?? m.default
+
+          const got = land.get(to) ?? new Set
+          got.add(at)
+          land.set(to, got)
+        }
+      }
+
+      return {bags, land}
+    },
+
+
+    commitCopy(d) {
+      const {bags, land} = this.copyBags(d)
+      this.bagEdit(bags, 'copy steps')
+
+      // The selection follows the copy, as the roll's does: what was just laid
+      // down is what is being worked on now
+      this.picks  = land
+      this.anchor = {lane: d.at.lane + d.dl, step: d.at.step + d.dc}
+    },
+
+
+    // The selection's keys, while the editor has the keyboard
+    onKey(e) {
+      if (typing(e.target)) return
+
+      if (e.key == 'Escape' && (this.drag || this.nPicked)) {
         e.preventDefault()
         e.stopPropagation()
-        return this.clearRegion()
+        if (this.drag) return this.onGridCancel()
+        this.picks = new Map
+        return
+      }
+
+      if ((e.key == 'Delete' || e.key == 'Backspace') && this.nPicked) {
+        e.preventDefault()
+        e.stopPropagation()
+        return this.clear()
       }
 
       if (!ctrlKey(e)) return
       const k = e.key.toLowerCase()
 
-      if (k == 'c' && this.region) {
+      if (k == 'c' && this.nPicked) {
         e.preventDefault(); e.stopPropagation()
-        return this.copyRegion(false)
+        return this.copySel(false)
       }
-      if (k == 'x' && this.region) {
+      if (k == 'x' && this.nPicked) {
         e.preventDefault(); e.stopPropagation()
-        return this.copyRegion(true)
+        return this.copySel(true)
       }
       if (k == 'v' && clip) {
         e.preventDefault(); e.stopPropagation()
-        return this.pasteRegion()
+        return this.pasteSel()
       }
 
-      // Whatever the region has no use for -- Ctrl-Z and Ctrl-Y, which step
+      // Whatever the selection has no use for -- Ctrl-Z and Ctrl-Y, which step
       // this stack's own session (see ui/editorKeys.js)
       this.onKeys(e)
     },
@@ -355,9 +819,7 @@ export default {
 
     onCommit(i, vals) {
       this.sel = i
-      this.setVals(i, this.mode, vals,
-        'set ' + (SEQ_MODES.find(m => m.key == this.mode)?.label ?? '')
-          .toLowerCase())
+      this.setVals(i, this.mode, vals, 'set ' + this.modeLabel)
     },
 
 
@@ -406,20 +868,39 @@ export default {
     },
 
 
-    // Every value of one lane back to its default, over its own steps only
-    clear(i) {
-      const seq   = this.seq(i)
-      const patch = [], inverse = []
-      const undo  = this.layDown(i, patch)
+    // Every value back to its default over whatever is targeted -- the picked
+    // cells, or the selected lane whole (see target).  Also what Delete and a
+    // cut do, which is the same edit with a selection always in force.
+    clear() {
+      const bags = new Map
 
-      for (const m of SEQ_MODES) {
-        const vals = (seq[m.key] ?? []).slice()
-        for (let s = 0; s < this.steps(i); s++) vals[s] = m.default
-        patch.push(['set', this.lanePath(i, m.key), vals])
-        inverse.push(['set', this.lanePath(i, m.key), seq[m.key] ?? []])
+      for (const [li, set] of this.target()) {
+        const bag = this.bagOf(li)
+        for (const m of SEQ_MODES)
+          for (const c of set) bag[m.key][c] = m.default
+
+        bags.set(li, bag)
       }
 
-      this.hostEdit(patch, [...inverse, ...undo], 'clear lane')
+      this.bagEdit(bags, this.nPicked ? 'clear steps' : 'clear lane')
+    },
+
+
+    // ...and the same target rolled again, for whatever a drag would edit --
+    // the velocities, or the lengths.  Two decimals: a step is dragged over a
+    // row a few dozen pixels tall, so the digits past that are noise in a file.
+    randomize() {
+      const bags = new Map
+
+      for (const [li, set] of this.target()) {
+        const bag = this.bagOf(li)
+        for (const c of set)
+          bag[this.mode][c] = Math.round(Math.random() * 100) / 100
+
+        bags.set(li, bag)
+      }
+
+      this.bagEdit(bags, 'randomize ' + this.modeLabel)
     },
 
 
@@ -457,9 +938,19 @@ export default {
     // --- Lanes ---------------------------------------------------------------
     // The ports and the face come with the count, so this is the grid's to do:
     // it owns the footprint and what has to move for it (see stripEdit.js)
+    //
+    // A lane added has no pattern of its own, and a lane with no pattern reads
+    // as the blank one -- sixteen steps, whatever the lane it was added below
+    // is.  So it is told: a stack is lanes against each other, and a new one at
+    // someone else's length lines up with nothing.  Not here, though -- the
+    // count arrives as a worker echo, so the lane does not exist yet (see the
+    // `lanes` watcher).
     addLane() {
       this.docCommit()      // structural: the project's, not this session's
-      if (this.$root.insStrip(this.compID, this.sel + 1)) this.sel++
+      const steps = this.steps(this.sel)
+      if (!this.$root.insStrip(this.compID, this.sel + 1)) return
+
+      this.adding = {lane: ++this.sel, steps}
     },
 
 
@@ -551,8 +1042,8 @@ export default {
 
 <template lang="pug">
 //- Focusable, so Ctrl-Z steps the STACK's own session while the editor is being
-//- worked in (see ui/editorKeys.js).  `onKey` runs first for the region's own
-//- keys and lets everything else through to it.
+//- worked in (see ui/editorKeys.js).  `onKey` runs first for the selection's
+//- own keys and lets everything else through to it.
 .beat-editor(tabindex="-1", @keydown="onKey", @pointerdown="takeFocus")
   //- Open and Save, then Undo and Redo, then this editor -- the run every panel
   //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
@@ -565,6 +1056,20 @@ export default {
       :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
       @undo="hostUndo", @redo="hostRedo")
     .pb-rule
+    select(v-help="'part.div'", :value="data.div",
+      title="Step size, in note values",
+      @change="setData('div', $event.target.value)")
+      option(v-for="d in divs", :value="d") {{d}}
+    select(v-if="leaf.inputs.play", v-help="'BeatSeq:input.play'",
+      :value="play", title="What a gate edge starts",
+      @change="setValue('play', $event.target.value)")
+      option(v-for="m in playChoices", :value="m") {{m}}
+    select(v-if="1 < modes.length", v-help="'part.mode'", :value="mode",
+      title="What a drag edits", @change="mode = $event.target.value")
+      option(v-for="m in modes", :value="m.key") {{m.label}}
+    .bs-sep
+
+    span.bs-group(v-help="'part.banks'") Bank:
     button(v-help="'part.banks'", @click="setBank(bank - 1)",
       title="Previous bank") ‹
     span.bs-bank(v-help="'part.banks'") {{bankLabel}}
@@ -585,28 +1090,23 @@ export default {
         @change="setSteps(sel, $event)")
     button(v-help="'tool.double'", @click="double(sel)",
       title="Double the steps, pattern and all") ×2
-    button(v-help="'tool.clear'", @click="clear(sel)",
-      :title="`Clear lane ${sel + 1}`") Clear lane
     .bs-sep
 
-    select(v-help="'part.div'", :value="data.div",
-      title="Step size, in note values",
-      @change="setData('div', $event.target.value)")
-      option(v-for="d in divs", :value="d") {{d}}
-    select(v-if="leaf.inputs.play", v-help="'BeatSeq:input.play'",
-      :value="play", title="What a gate edge starts",
-      @change="setValue('play', $event.target.value)")
-      option(v-for="m in playChoices", :value="m") {{m}}
-    select(v-if="1 < modes.length", v-help="'part.mode'", :value="mode",
-      title="What a drag edits", @change="mode = $event.target.value")
-      option(v-for="m in modes", :value="m.key") {{m.label}}
-    .bs-sep
-
+    //- The lane the bar acts on: add one, take this one away, empty it, or roll
+    //- it again.  The bar answers for the word, the buttons for themselves.
+    span.bs-group(v-help="null") Lane:
     button(v-help="'tool.add-lane'", @click="addLane",
-      title="Add a lane below the selected one") + lane
+      title="Add a lane below the selected one")
+      PlusIcon(:size="14")
     button(v-help="'tool.del-lane'", @click="delLane",
       :title="`Delete lane ${sel + 1} and its wires`")
-      | − lane
+      Trash2Icon(:size="14")
+    button(v-help="'tool.clear'", @click="clear",
+      :title="`Clear ${onWhat}`")
+      EraserIcon(:size="14")
+    button(v-help="'tool.random'", @click="randomize",
+      :title="`Random ${modeLabel} for ${onWhat}`")
+      DicesIcon(:size="14")
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit the lanes to the window")
       .fa.fa-plus-square-o
@@ -619,9 +1119,14 @@ export default {
 
     button(v-help="'tool.sweep'", @click="toggleSweep", :class="{on: sweep}",
       title="Draw across the steps a drag crosses, ramping any it skips")
-      | sweep
+      BrushCleaningIcon(:size="14")
 
-  .bs-grid(v-help="'part.lanes'", ref="grid", @wheel="onWheel")
+  //- The pointer for anything spanning lanes is taken HERE, so the moves keep
+  //- arriving as the drag crosses the rows (see onSelect)
+  .bs-grid(v-help="'part.lanes'", ref="grid", @wheel="onWheel",
+    @pointerdown="onGridDown",
+    @pointermove="onGridMove", @pointerup="onGridUp",
+    @pointercancel="onGridCancel", @lostpointercapture="onGridCancel")
     .bs-corner
     .bs-ruler
       span.bs-mark(v-for="b in bars", :style="{left: b.left}") {{b.n}}
@@ -636,11 +1141,15 @@ export default {
       .bs-lane(:style="{height: laneH + 'px'}",
         @pointerdown.capture="onLaneDown(i - 1)")
         SeqRow(:seq="seq(i - 1)", :span="span", :mode="mode", :sweep="sweep",
-          :region="sel == i - 1 ? region : null",
-          @region="onRegion(i - 1, $event)",
+          :picked="shown.get(i - 1)", :over="over?.get(i - 1)",
+          @select="(e, c) => onSelect(i - 1, e, c)",
           :head="head(i - 1)", :perBeat="perBeat", :perBar="perBar",
           :edit="true", @preview="onPreview(i - 1, $event)",
           @commit="onCommit(i - 1, $event)", @cancel="onCancel(i - 1)")
+
+  //- The band, over the window rather than in the stack: it is a mark the
+  //- pointer makes, not a thing in the document, and the stack scrolls
+  .bs-band(v-if="band", :style="band")
 
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
@@ -695,6 +1204,12 @@ export default {
     .bs-bank
       min-width 34px
       text-align center
+
+    // What the run of buttons after it is about, in the same voice as the
+    // `steps` field's own label
+    .bs-group
+      color #aaa
+      margin-left 2px
 
     .bs-sep
       width 1px
@@ -763,4 +1278,17 @@ export default {
   .bs-lane
     border-top 1px solid #222
     min-height 0
+
+// Fixed, not in the grid: the stack scrolls under it and the band is the
+// pointer's own mark.  It takes no events -- what it is over is what the
+// gesture is about.
+//
+// The piano roll's marquee, to the value (see its `drawOverlays`, and SEL_FILL
+// in ui/SeqRow.vue for the cells it picks out)
+.bs-band
+  position fixed
+  z-index 20
+  pointer-events none
+  border 1px solid rgba(255, 255, 255, 0.5)
+  background rgba(74, 158, 255, 0.15)
 </style>

@@ -18,8 +18,8 @@ const w = p => join(WORK, p)
 const {elConfig, elData, elPort, elCompID, elHelp, elLeaf, elSpec,
   specChoices, elValue, elDataPath} = await import(w('components/uiElement.js'))
 const {faceElement, faceElements, faceRemove, normalizeCompound, faceDecoration,
-  faceReorder, tintStyle, tintOf, elDir, srcDir, refKey, elRefs}
-  = await import(w('engine/Compound.js'))
+  faceReorder, faceClassElement, faceBind, faceBindName, elBinds, tintStyle,
+  tintOf, elDir, srcDir, refKey, elRefs} = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
@@ -439,24 +439,39 @@ eq('a dangling link loads as an empty compound',
 
   // Reorder, and its inverse, since that is what Back/Front emit
   const n   = c.ui.length
-  const mv  = faceReorder(c, n - 1, 0)
+  const mv  = faceReorder(c, [n - 1], 0)
   const was = JSON.parse(JSON.stringify(c.ui))
   Patch.apply(c, mv.patch)
   eq('send to back moves it to index 0',  c.ui[0].ui, 'label')
   eq('  and the panel moved along',       c.ui[1].ui, 'panel')
+  eq('  and it says where it landed',     mv.indexes.join(), '0')
   Patch.apply(c, mv.inverse)
   eq('undo puts the order back',
     JSON.stringify(c.ui), JSON.stringify(was))
 
-  // Front, from the middle, which is where the del/ins index arithmetic bites
-  const fwd = faceReorder(c, 0, -1)
+  const fwd = faceReorder(c, [0], -1)
   Patch.apply(c, fwd.patch)
   eq('bring to front moves it to the end', c.ui[c.ui.length - 1].ui, 'panel')
   eq('  without losing an element',        c.ui.length, n)
   Patch.apply(c, fwd.inverse)
   eq('  and that undoes too', JSON.stringify(c.ui), JSON.stringify(was))
 
-  check('a no-op reorder makes no edit', faceReorder(c, 0, 0) == null)
+  // A whole selection moves as one, keeping its own order inside the move --
+  // which is the thing a per-element del/ins could not do, every index after
+  // the first move having shifted under it
+  const many = faceReorder(c, [0, 2], -1)
+  const top  = [c.ui[0].ui, c.ui[2].ui]
+  Patch.apply(c, many.patch)
+  eq('a selection goes to the front together',
+    [c.ui[n - 2].ui, c.ui[n - 1].ui].join(), top.join())
+  eq('  and says where all of it landed', many.indexes.join(),
+    [n - 2, n - 1].join())
+  Patch.apply(c, many.inverse)
+  eq('  and undoes as one', JSON.stringify(c.ui), JSON.stringify(was))
+
+  check('a no-op reorder makes no edit', faceReorder(c, [0], 0) == null)
+  check('...as does moving every element there is',
+    faceReorder(c, c.ui.map((_, i) => i), -1) == null)
   check('an unknown decoration makes no edit',
     faceDecoration(c, 'nope', {x: 0, y: 0}) == null)
   eq('clearing a tint clears both',
@@ -776,6 +791,123 @@ eq('a dangling link loads as an empty compound',
   twice.graph.command('set-value',
     {id: 'wtc', port: 'index2', key: 'value', end: 0.25})
   eq('  so a value set on one is on both', face.inputs.index.value, 0.25)
+}
+
+
+// ---- a second view added from the toolbar ---------------------------------
+// The [+] on a compound offers the face's OWN names, and the element it makes
+// takes the inner endpoint from whatever already answers to that name.  Without
+// that ref the hoist publishes nothing under it and it draws as an empty box --
+// which is the whole of why the button used to be a class's alone.
+{
+  const c  = newCompound(PWM)
+  const el = {id: 'wt', port: 'wave', kind: 'view', type: 'signal',
+    ui: {state: 'wave', ui: 'sigplot'}, w: 60, h: 40}
+
+  Patch.apply(c, faceElement(c, el, {x: 0, y: 0}).patch)
+  const name = c.ui[c.ui.length - 1].state
+
+  // The same name, drawn another way -- a grain as a plot and as an XY pad
+  Patch.apply(c, faceClassElement(c,
+    {dir: 'state', name, ui: 'xypad', w: 60, h: 60}, {x: 0, y: 50}).patch)
+
+  const made = c.ui[c.ui.length - 1]
+  eq('an added view takes the inner endpoint of its twin',
+    refKey(made.ref), 'wt.wave')
+  eq('  and its name, so the two are views of one thing', made.state, name)
+  eq('  drawn the way it was asked for', made.ui, 'xypad')
+
+  const two = await load(c)
+  check('  and the hoist publishes for it',
+    !!two.graph.graph.components.wtc.state[name]?.inputs)
+
+  // A name nothing on the face answers to has no ref to copy, so there is
+  // nothing to take -- the element would be dead, and this says so rather than
+  // making one that draws as a hole
+  const bare = faceClassElement(c,
+    {dir: 'state', name: 'nowhere', ui: 'sigplot', w: 10, h: 10}, {x: 0, y: 0})
+  check('a name with nothing behind it gets no ref',
+    !bare.patch[0][2].ref)
+}
+
+
+// ---- an element that binds more than one port -----------------------------
+// An XY pad drives one port per axis.  Each is a port of the face like any
+// other -- named, declared, wireable -- and the pad owns both, which is what
+// `more` says (see elBinds).  Before this the second axis was named but never
+// declared, so nothing could be wired to it and deleting an unrelated element
+// orphaned it.
+{
+  const c  = newCompound(PWM)
+  const el = {id: 'wt', port: 'index', kind: 'control', type: 'signal',
+    ui: {input: 'index', ui: 'knob'}, w: 40, h: 40}
+
+  Patch.apply(c, faceElement(c, el, {x: 0, y: 0}).patch)
+  const at = c.ui.length - 1
+  Patch.apply(c, [['set', ['ui', at, 'ui'], 'xypad']])
+
+  // The Y axis, pointed at another inner port
+  Patch.apply(c, faceBind(c, at, 0,
+    {id: 'wt', port: 'unison'}, 'scalar').patch)
+
+  const pad = c.ui[at]
+  eq('an extra binding is named after the endpoint',
+    pad.more?.[0]?.input, 'unison')
+  eq('  and points at it', refKey(pad.more[0].ref), 'wt.unison')
+  check('  and is DECLARED, which is what makes it wireable',
+    !!c.inputs.unison)
+  eq('the element binds both, primary first',
+    elBinds(pad).map(b => b.name).join(), 'index,unison')
+
+  // Re-pointed: the name it gives up goes with it rather than being left as a
+  // port nothing on the face can reach
+  const move = faceBind(c, at, 0, {id: 'wt', port: 'detune'}, 'scalar')
+  const was  = JSON.parse(JSON.stringify(c))
+  Patch.apply(c, move.patch)
+  eq('re-pointing renames it after the new endpoint',
+    c.ui[at].more[0].input, 'detune')
+  check('  and takes the old declaration with it',
+    !c.inputs.unison && !!c.inputs.detune)
+  Patch.apply(c, move.inverse)
+  eq('  and undoes whole', JSON.stringify(c), JSON.stringify(was))
+
+  // Removing the element takes BOTH declarations, not just its primary
+  const gone = {...c, ui: [...c.ui]}
+  Patch.apply(gone, faceRemove(gone, [at]).patch)
+  check('removing it takes every port it declared',
+    !gone.inputs.index && !gone.inputs.unison)
+
+  // The worker publishes one config per binding, so both are on the face
+  const two = await load(c)
+  const fc  = two.graph.graph.components.wtc
+  check('the hoist publishes both bindings',
+    !!fc.inputs.index && !!fc.inputs.unison)
+
+  // ...and ROUTES both.  Publishing is what the UI reads; this is what a wire
+  // follows, and mapping only the primary is why modulating a Y axis did
+  // nothing at all -- the port existed, took a connection, and resolved to no
+  // leaf (see CompoundMap.portMap).
+  const map = two.graph.compounds.get('wtc').portMap
+  eq('and routes the primary binding',
+    JSON.stringify(map.in.index), '[{"id":"wt","port":"index"}]')
+  eq('...and the extra one just the same',
+    JSON.stringify(map.in.unison), '[{"id":"wt","port":"unison"}]')
+
+  // Which is what a connection into either of them resolves through
+  const leafOf = port =>
+    two.graph.compounds.resolveInputs('wtc', port).map(refKey).join()
+
+  eq('a wire into the primary reaches its leaf',
+    leafOf('index'), 'wtc/wt.index')
+  eq('a wire into the extra reaches its leaf',
+    leafOf('unison'), 'wtc/wt.unison')
+
+  // A class face binds by name alone -- there is no inner endpoint
+  const cls = {type: 'compound', inputs: {a: {}, b: {}}, outputs: {}, state: {},
+    ui: [{ui: 'xypad', input: 'a'}]}
+  Patch.apply(cls, faceBindName(cls, 0, 0, 'b').patch)
+  eq('a class face binds an axis by name', cls.ui[0].more[0].input, 'b')
+  check('  and declares nothing new', Object.keys(cls.inputs).join() == 'a,b')
 }
 
 

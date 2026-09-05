@@ -3,6 +3,16 @@
 // per-voice).  Tainted into the source's voice domain but marked `collapse`,
 // so analyzeDomains treats it as a taint sink and downstream reverts to the
 // global pool, reading voice 0 via the existing cross-pool (srcMono) broadcast.
+//
+// The port carries whatever it is wired to (see portType): folding the voices
+// of a control signal is the same operation, and there is no reason to make it
+// audio to do it.
+
+// One channel of the port: an audio buffer holds a channel pair, and anything
+// narrower is one buffer read as it stands.
+const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf
+
+
 export default class VoiceSum {
   static get config() {
     return {
@@ -13,7 +23,7 @@ export default class VoiceSum {
       height:   1,
 
       inputs: {
-        audio: {type: 'audio', bypass: 'audio'},
+        audio: {type: 'auto', bypass: 'audio'},
         gain:  {type: 'scalar', default: 1, min: 0, max: 2},
         // Structural: it decides which domain the output belongs to, so it is
         // a face value and re-analyzes the graph rather than being wired.
@@ -22,7 +32,7 @@ export default class VoiceSum {
           choices: ['all', 'stack'], default: 'all',
         },
       },
-      outputs: {audio: {type: 'audio'}},
+      outputs: {audio: {type: 'auto', from: 'audio'}},
       ui: [
         {ui: 'knob', input: 'gain', l: 0, t: 0, w: 1, h: 0.6},
         {ui: 'select', input: 'mode', l: 0, b: 0.1, w: 1, h: 0.25,
@@ -50,19 +60,35 @@ export default class VoiceSum {
     // makes).
     const g = inputs.gain[0] / Math.sqrt(stack || ctx.stackAll)
 
+    // The shape is read off the buffers, since the ports take it from whatever
+    // they were wired to (see AutoBuffer).
+    const dst = outputs.audio
+    const one = typeof dst[0] == 'number'
+    const chs = Array.isArray(dst[0]) ? _CHS_ : 1
+
     for (let base = 0; base < ctx.voices.length; base += n) {
-      const out = outputs.audio[base]
       const end = Math.min(base + n, ctx.voices.length)
 
-      for (let ch = 0; ch < _CHS_; ch++) out[ch].fill(0)
+      if (one) {
+        let sum = 0
 
-      for (let vo = base; vo < end; vo++) {
-        if (!ctx.voices[vo].active) continue
-        const input = inputs.audio[vo]
+        for (let vo = base; vo < end; vo++)
+          if (ctx.voices[vo].active) sum += inputs.audio[vo] * g
 
-        for (let ch = 0; ch < _CHS_; ch++)
-          for (let s = 0; s < _BLOCK_; s++)
-            out[ch][s] += input[ch][s] * g
+        dst[base] = sum
+        continue
+      }
+
+      for (let ch = 0; ch < chs; ch++) {
+        const out = chan(dst[base], ch)
+        out.fill(0)
+
+        for (let vo = base; vo < end; vo++) {
+          if (!ctx.voices[vo].active) continue
+          const input = chan(inputs.audio[vo], ch)
+
+          for (let s = 0; s < _BLOCK_; s++) out[s] += input[s] * g
+        }
       }
     }
   }

@@ -152,36 +152,48 @@ console.log('\nChorus: the controls do nothing they should not')
 }
 
 
-console.log('\nChorus: a line count that moves steps nothing')
+console.log('\nChorus: a control that moves steps nothing')
 {
-  // A line is a whole delay head arriving at full level, which is a click
-  // unless its gain is ramped (see the `gain` smoother)
-  const slope = (buf, from, to) => {
+  // Three ways this component can step, all measured the same way.  A line is
+  // a whole delay head arriving at full level; the base delay and the sweep
+  // width are read with no slew limiting at all, so a knob's own step in
+  // either of them is the read head teleporting.
+  //
+  // The SECOND difference, and over the whole fade rather than the samples
+  // either side of the change: a smooth tone barely has one, an isolated step
+  // has all of one, and the last 1% of a fade being dropped in one sample --
+  // which is what `smooth`'s default snap does -- lands one time constant
+  // later, where a window on the change itself never sees it.
+  const d2 = (buf, from, to) => {
     let m = 0
-    for (let i = Math.max(1, from); i < to; i++)
-      m = Math.max(m, Math.abs(buf[i] - buf[i - 1]))
+    for (let i = Math.max(2, from); i < to; i++)
+      m = Math.max(m, Math.abs(buf[i] - 2 * buf[i - 1] + buf[i - 2]))
     return m
   }
 
   const AT = 200
-  const W  = 32 * BLOCK
+  const W  = 64 * BLOCK
   const w  = 2 * Math.PI * 300 / RATE
   const tone = (ch, s, b) => 0.5 * Math.sin(w * (b * BLOCK + s))
 
-  for (const [from, to] of [[1, 2], [2, 4], [4, 1], [3, 2]]) {
-    const d = await driver('Chorus',
-      {lines: from, rate: 0.3, depth: 0.004, time: 0.014, mix: 1})
+  const moves = async (port, from, to) => {
+    const d = await driver('Chorus', {lines: 3, rate: 0.3, depth: 0.004,
+      time: 0.014, mix: 1, [port]: from})
 
-    const out = d.run(400, tone, b => {if (b == AT) d.set('lines', to)})
     const at  = AT * BLOCK
+    const out = d.run(500, tone, b => {if (b == AT) d.set(port, to)})
+    const ref = d2(out[0], at - W, at)
+    const now = d2(out[0], at, at + 2 * W)
 
-    const ref = Math.max(slope(out[0], at - W, at),
-      slope(out[0], at + 60 * BLOCK, at + 60 * BLOCK + W))
-    const now = slope(out[0], at, at + 24)
-
-    check(`${from} -> ${to} lines`, now < ref * 1.5,
-      `${now.toFixed(4)} against the waveform's own ${ref.toFixed(4)}`)
+    check(`${port} ${from} -> ${to}`, now < ref * 3,
+      `${now.toExponential(1)} against the tone's own ${ref.toExponential(1)}`)
   }
+
+  for (const [from, to] of [[1, 2], [2, 4], [4, 1], [3, 2]])
+    await moves('lines', from, to)
+
+  for (const to of [0.0145, 0.015, 0.02]) await moves('time', 0.014, to)
+  for (const to of [0, 0.005, 0.008])     await moves('depth', 0.004, to)
 }
 
 

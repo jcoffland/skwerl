@@ -3,7 +3,7 @@ import uiKinds, {Missing} from '../ui/uiKinds.js'
 import {openPanel}      from '../ui/panels/index.js'
 import {hideDragImage}  from './dragImage.js'
 import mediaTarget      from './mediaTarget.js'
-import {elRefs, elDir}  from '../engine/Compound.js'
+import {elRefs, elDir, elBinds} from '../engine/Compound.js'
 import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
 import {ctrlKey, extend, isPrimary} from '../ui/pointer.js'
@@ -221,14 +221,25 @@ export default {
     },
 
 
-    // Where a wire meets this element.  The middle of it, except where the
-    // middle is what the element is used by: a fader is dragged along its
-    // whole length, so a wire landing there sits under the cap.  It takes the
-    // bottom-left corner instead, whichever way the fader runs.
-    anchor() {
+    // Where a wire meets this element, one per port it binds.  The middle of
+    // it, except where the middle is what the element is used by: a fader is
+    // dragged along its whole length, so a wire landing there sits under the
+    // cap and takes the bottom-left corner instead, whichever way it runs.
+    //
+    // An element binding SEVERAL puts each wire on the edge that port's axis is
+    // read along -- an XY pad's first on the bottom and its second on the left
+    // -- so which wire drives which axis is something you can see.  The pad is
+    // the only one so far; a third would want a rule rather than a next entry.
+    anchors() {
       const {w, h} = this.dims
-      return this.ui.ui == 'fader' ? {x: 0, y: h} : {x: w / 2, y: h / 2}
+
+      if (1 < this.binds.length) return [{x: w / 2, y: h}, {x: 0, y: h / 2}]
+
+      return [this.ui.ui == 'fader' ? {x: 0, y: h} : {x: w / 2, y: h / 2}]
     },
+
+
+    binds() {return elBinds(this.ui)},
 
 
     style() {
@@ -355,9 +366,11 @@ export default {
     dims: {
       immediate: true,
       handler() {
-        if (this.id && (this.isOut || this.isIn))
-          this.portMap.setPortDims(this.id, this.port, this.isOut, this.dims,
-            this.anchor)
+        if (!this.id) return
+
+        const anchors = this.anchors
+        this.binds.forEach((b, i) => this.portMap.setPortDims(this.id, b.name,
+          b.dir == 'output', this.dims, anchors[i] ?? anchors[0]))
       },
     },
 
@@ -377,7 +390,9 @@ export default {
 
 
   beforeUnmount() {
-    if (this.id) this.portMap.delPortDims(this.id, this.port, this.isOut)
+    if (this.id)
+      for (const b of this.binds)
+        this.portMap.delPortDims(this.id, b.name, b.dir == 'output')
     this.faceSel?.els.delete(this.uiKey)
   },
 }

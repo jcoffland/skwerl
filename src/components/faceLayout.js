@@ -33,6 +33,42 @@ export function pxGeometry(el, cell) {
 }
 
 
+const overlaps = (a, b) =>
+  a.l < b.l + b.w && b.l < a.l + a.w && a.t < b.t + b.h && b.t < a.t + a.h
+
+
+// The first place a box of `size` fits with nothing already there.  Read the
+// way a page is -- top to bottom, then left to right -- and flush against what
+// is already on the face rather than on a grid of its own, so a second panel
+// lands beside the first instead of a few pixels off it.
+//
+// This is what lets a new element be added without a position: a toolbar click
+// has none, and dropping everything at the top left put it under whatever was
+// already sitting there.  A panel is the case that mattered -- it goes to the
+// BACK of the draw order, so one that landed under an existing element could
+// not be seen at all, let alone grabbed.
+//
+// Null when nothing fits.  A face with no room left is not a reason to refuse
+// to make the element, so the caller decides where it goes instead.
+export function freeSpot(boxes, size, face) {
+  const on  = boxes.filter(b => inFace(b, face))
+  const fit = (vals, span, room) =>
+    [...new Set(vals)].filter(v => 0 <= v && v + span <= room)
+      .sort((a, b) => a - b)
+
+  const xs = fit([0, ...on.map(b => b.l + b.w)], size.w, face.w)
+  const ys = fit([0, ...on.map(b => b.t + b.h)], size.h, face.h)
+
+  for (const y of ys)
+    for (const x of xs) {
+      const box = {l: x, t: y, w: size.w, h: size.h}
+      if (!on.some(b => overlaps(b, box))) return {x, y}
+    }
+
+  return null
+}
+
+
 // Which face edges an element is ATTACHED to.  One edge glues it to that edge
 // when the face is resized; both make the span between them its size, except a
 // port, which centres in it instead (see UIView.dims).

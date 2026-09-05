@@ -12,6 +12,15 @@ const MAX_DEPTH = 0.02     // s, the widest sweep either side of it
 const MIN_TIME  = 2e-4     // ...and the closest a head may come to the writer
 const BUFFER    = MAX_TIME + MAX_DEPTH + 0.01
 
+// How close a smoother comes before it is simply set.  `smooth`'s own default
+// of 0.01 is no use to either thing smoothed here: a base delay differs from
+// its target by less than that with the knob swung end to end, so the smoother
+// would never run at all, and on a line's gain it drops the last 1% of a fade
+// in one sample, which is the click.  Inaudible on both -- a ten-thousandth of
+// a sample of delay -- and setting rather than converging forever is what
+// keeps a value on its way to zero out of denormals.
+const SNAP = 1e-8
+
 // Where each line sits in the cycle.  Over HALF of it, because the two
 // channels are half a cycle apart: eight (line, channel) pairs then spread
 // evenly over the whole cycle with none of them coinciding.  Spreading the
@@ -39,11 +48,20 @@ const OFFSET = Float64Array.from({length: MAX_LINES},
 // The heads are read with `'exact'` slew -- no slew limiting at all.  A head
 // being swept on purpose wants the time it is given taken literally; a
 // one-pole chasing the sweep both lags it and shallows it, which is a depth
-// knob that does not reach what it says (see MultiDelay.process).
+// knob that does not reach what it says (see MultiDelay.process).  What that
+// leaves exposed is a KNOB's own step, which times() smooths off before the
+// sweep is added to it.
 export default class Chorus {
   constructor(ctx) {
     this.mdelay = new Array(ctx.voices.length)
     this.phase  = new Float64Array(ctx.voices.length)
+
+    // The base delay and the sweep width, smoothed per sample.  A knob writes
+    // a STEP -- one value across the whole block -- and with the heads read
+    // exactly, a step in either of these is the read head teleporting.  NaN is
+    // "not seeded yet"; see times().
+    this.sTime  = new Float64Array(ctx.voices.length).fill(NaN)
+    this.sDepth = new Float64Array(ctx.voices.length)
 
     // Per line, per channel: the times asked for and the repeats that come
     // back.  `fbk` points at the feedback port's own buffer rather than
@@ -151,19 +169,29 @@ export default class Chorus {
   //
   // One table read per line per sample, and the right channel is its negative:
   // half a cycle apart IS a negated sine, so the anti-phase costs nothing.
+  //
+  // The base and the width are smoothed; the sweep laid over them is not.  A
+  // head swept on purpose is what exact reading is for, and a knob being
+  // turned is not that.
   times(inputs, vo, rate) {
     const rIn = inputs.rate[vo]
     const dIn = inputs.depth[vo]
     const tIn = inputs.time[vo]
     const inv = 1 / rate
     let ph    = this.phase[vo]
+    let time  = this.sTime[vo]
+    let depth = this.sDepth[vo]
+
+    // Seeded from the block rather than started at zero, which would put the
+    // head on the write pointer and glide it out to the delay it was asked for
+    if (Number.isNaN(time)) {time = tIn[0]; depth = dIn[0]}
 
     for (let s = 0; s < _BLOCK_; s++) {
       ph += rIn[s] * inv
       if (1 <= ph) ph -= Math.floor(ph)
 
-      const depth = dIn[s]
-      const time  = tIn[s]
+      time  = smooth(time,  tIn[s], undefined, SNAP)
+      depth = smooth(depth, dIn[s], undefined, SNAP)
 
       for (let l = 0; l < MAX_LINES; l++) {
         const at    = ph + OFFSET[l]
@@ -177,7 +205,9 @@ export default class Chorus {
       }
     }
 
-    this.phase[vo] = ph
+    this.phase[vo]  = ph
+    this.sTime[vo]  = time
+    this.sDepth[vo] = depth
   }
 
 
@@ -185,7 +215,8 @@ export default class Chorus {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) {
         this.mdelay[vo].reset()
-        continue
+        this.sTime[vo] = NaN   // ...so a knob moved while it was silent is
+        continue               // where the head starts, not where it glides to
       }
 
       const fbIn  = inputs.feedback[vo]
@@ -208,8 +239,11 @@ export default class Chorus {
       for (let s = 0; s < _BLOCK_; s++) {
         let sum = 0
 
+        // ...and all the way to the end of the fade, not to within `smooth`'s
+        // default 1%: a line that stops 0.01 short and is then set is a step
         for (let l = 0; l < MAX_LINES; l++) {
-          const g = gain[l] = smooth(gain[l], l < lines ? 1 : 0)
+          const to = l < lines ? 1 : 0
+          const g  = gain[l] = smooth(gain[l], to, undefined, SNAP)
           this.g[l][s] = g
           sum += g
         }

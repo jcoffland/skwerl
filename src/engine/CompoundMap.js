@@ -8,7 +8,7 @@
 // Nothing here touches the graph or the DSP: it reads configs and returns
 // endpoints, which is what makes it testable on its own.
 
-import {elRefs, elRef, elDir} from './Compound.js'
+import {elRefs, elRef, elDir, elBinds} from './Compound.js'
 import {helpWho, helpKey, specKey, dirMap} from './helpRef.js'
 
 
@@ -153,9 +153,21 @@ export default class CompoundMap {
     for (const ui of config.ui || []) {
       const refs = elRefs(ui)
       if (!refs.length) continue
-      if (ui.input) pm.in[ui.input] = [...(pm.in[ui.input] || []), ...refs]
-      else if (ui.output) pm.out[ui.output] = refs[0]
-      else if (ui.state) pm.state[ui.state] = refs[0]
+
+      // One entry per BINDING, not just the element's primary.  This is what
+      // ROUTES a signal, so an element binding several ports and mapping only
+      // its first leaves the rest resolving to nothing: a wire into an XY pad's
+      // Y axis reached no leaf and modulating it did nothing at all.
+      for (const b of elBinds(ui)) {
+        const bRefs = elRefs(b)
+        if (!bRefs.length) continue
+
+        if (b.dir == 'input')
+          pm.in[b.name] = [...(pm.in[b.name] || []), ...bRefs]
+        else pm.out[b.name] = bRefs[0]
+      }
+
+      if (ui.state) pm.state[ui.state] = refs[0]
 
       if (ui.help != undefined) {
         const {dir, port} = elAt(ui)
@@ -342,11 +354,17 @@ export default class CompoundMap {
         continue
       }
 
-      const cfg = leafConfig(ref, !!ui.output)
-      if (!cfg) continue
+      // One publish per BINDING.  Almost every element makes one and this is
+      // the line it always was; an XY pad makes one per axis, and each is a
+      // port of the face like any other -- which is what makes both wireable
+      // and both modulatable (see elBinds).
+      for (const b of elBinds(ui)) {
+        const cfg = leafConfig(elRefs({ref: b.ref})[0], b.dir == 'output')
+        if (!cfg) continue
 
-      if (ui.input)       config.inputs[ui.input]   = cfg
-      else if (ui.output) config.outputs[ui.output] = cfg
+        if (b.dir == 'input') config.inputs[b.name]  = cfg
+        else                  config.outputs[b.name] = cfg
+      }
     }
 
     if (!Object.keys(config._help).length) delete config._help

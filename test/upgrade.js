@@ -478,5 +478,54 @@ console.log('\nthe faces that grew')
 }
 
 
+// ---- an XY pad binds its axes -------------------------------------------
+// It used to be a `state` element naming them as `x`/`y` -- siblings of the
+// leaf its ref pointed at.  Nothing declared them, so neither could be wired,
+// and deleting an unrelated knob orphaned them (see upgrade.fixXYPad).
+console.log('\nan XY pad`s axes')
+{
+  const pad = () => ({type: 'compound', inputs: {}, outputs: {},
+    state: {pad: {}}, ui: [{ui: 'xypad', state: 'pad', x: 'vowel',
+      y: 'register', ref: {id: 'fof', port: 'wave'}, l: 4, t: 8}]})
+
+  const c = pad()
+  upgradeConfig(c)
+  const el = c.ui[0]
+
+  check('the X axis is the element`s own binding',
+    el.input == 'vowel' && el.ref?.port == 'vowel', JSON.stringify(el.ref))
+  check('...and the Y axis is its first extra one',
+    el.more?.[0]?.input == 'register' &&
+    el.more[0].ref?.port == 'register', JSON.stringify(el.more))
+  check('both point at the leaf the old ref named', el.ref?.id == 'fof' &&
+    el.more[0].ref?.id == 'fof')
+  check('both are declared, which is what makes them wireable',
+    !!c.inputs.vowel && !!c.inputs.register)
+  check('the old naming is gone',
+    el.x == undefined && el.y == undefined && el.state == undefined)
+  check('its geometry is untouched', el.l == 4 && el.t == 8)
+
+  // A class face binds by name alone -- there is no inner endpoint to point at
+  const cls = {type: 'compound', inputs: {}, outputs: {}, state: {},
+    ui: [{ui: 'xypad', state: 'pad', x: 'a', y: 'b'}]}
+  upgradeConfig(cls)
+  check('with no ref it binds by name and adds none',
+    cls.ui[0].input == 'a' && cls.ui[0].more[0].input == 'b' &&
+    !cls.ui[0].ref && !cls.ui[0].more[0].ref)
+
+  const twice = JSON.stringify(c)
+  upgradeConfig(c)
+  check('running it again changes nothing', JSON.stringify(c) == twice)
+
+  // ...and an element already in the new shape is not touched either
+  const now = {type: 'compound', inputs: {}, outputs: {}, state: {},
+    ui: [{ui: 'xypad', input: 'x1', more: [{input: 'y1'}]}]}
+  const was = JSON.stringify(now)
+  upgradeConfig(now)
+  check('a pad that never had the old shape is left alone',
+    JSON.stringify(now) == was)
+}
+
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nupgrades ok')
 process.exit(failed ? 1 : 0)

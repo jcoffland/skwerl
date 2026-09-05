@@ -12,9 +12,9 @@
 import user     from './UserMedia.js'
 import registry, {parse} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
-import {elRefs, elRef, normalizeCompound} from './Compound.js'
+import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
 import {faceStrip, hoistConfig} from './CompoundMap.js'
-import {upgradeGraph} from './upgrade.js'
+import {upgradeConfig} from './upgrade.js'
 
 
 const clean = o =>
@@ -67,10 +67,12 @@ class Libraries {
   // media root for a shipped library, the storage key for a user's own.  Kept
   // because the two can disagree -- see `restore`.
   add(lib, builtin = false, file = null) {
-    // A library file is as old as what wrote it, and an entry's internals are
-    // an ordinary graph (see upgrade.js)
+    // A library file is as old as what wrote it.  The whole ENTRY, not just
+    // its internals: an entry is a component config like any other, and its
+    // own face is as old as the rest of it -- an element there needing a
+    // conversion was reached nowhere else (see upgrade.fixXYPad).
     for (const entry of Object.values(lib.components || {}))
-      upgradeGraph(entry.data?.graph)
+      upgradeConfig(entry)
 
     this.libs[lib.library] = {
       name: lib.library, builtin, file, components: lib.components || {},
@@ -367,8 +369,9 @@ export function expandRefs(config) {
       if (ui.state && ui.ref) {
         pushData(full.data?.graph, elRef(ui), state[ui.state]?.data)
         pushWrites(full.data?.graph, elRef(ui), state[ui.state]?.writes)
-      } else for (const ref of elRefs(ui))   // an input may feed several
-        pushDown(full.data?.graph, ref, face[ui.input])
+      } else for (const b of elBinds(ui))    // an element may bind several...
+        for (const ref of elRefs(b))         // ...and an input feed several
+          pushDown(full.data?.graph, ref, face[b.name])
 
     // Projects written before element data lived on the face
     applyInner(full.data?.graph, config.inner)

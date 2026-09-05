@@ -8,6 +8,7 @@
 // to themselves however their audio meets.
 import {join} from 'path'
 import {installGlobals, Engine, WORK, summarize} from './harness.js'
+import {dftMag} from './measure.js'
 import {basic, poly, mixed} from './graphs.js'
 
 await installGlobals()
@@ -1612,6 +1613,192 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   let same = true
   for (let i = 0; i < sig.length; i++) if (sig[i] !== out[i]) same = false
   check('...it passes the signal through untouched', same)
+}
+
+
+// ---- Voice Select ---------------------------------------------------------
+// One voice, on voice 0, and silence otherwise.  Two properties, and the second
+// is the one that bit: NOTHING CLEARS AN OUTPUT BUFFER between blocks, so a
+// component that skips a write leaves its last block sitting there and the
+// engine plays it again -- a fragment of a note that has already ended, looping
+// at the block rate.  It used to skip the write for any voice that was not
+// active, which is every voice as soon as its note went off.
+console.log('\nVoice Select')
+{
+  const RATE = 48000
+  const build = async sel => {
+    const e = new Engine({rate: RATE})
+
+    await e.load({
+      components: {
+        m:   {type: 'MIDIIn', x: 0, y: 0, inputs: {voices: {value: 4}}},
+        pg:  {type: 'PhaseGen', x: 2, y: 0},
+        ws:  {type: 'Waveshaper', x: 4, y: 0, inputs: {mode: {value: 'sine'}}},
+        env: {type: 'ADSREnvelope', x: 6, y: 0,
+          inputs: {attack: {value: 0.01}, decay: {value: 0.05},
+            sustain: {value: 0.8}, release: {value: 0.05}}},
+        vs:  {type: 'VoiceSelect', x: 8, y: 0, inputs: {voice: {value: sel}}},
+        out: {type: 'AudioOut', x: 12, y: 0},
+      },
+      connections: [
+        con('m', 'freq', 'pg', 'freq'), con('m', 'gate', 'pg', 'gate'),
+        con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
+        con('m', 'gate', 'env', 'gate'), con('env', 'audio', 'vs', 'audio'),
+        con('vs', 'audio', 'out', 'audio'),
+      ],
+    })
+
+    return e
+  }
+
+  const mag = (b, hz) =>
+    20 * Math.log10(dftMag(b, 2000, 8192, hz, RATE) + 1e-30)
+
+  // Two notes at once, on two slots: 110Hz and 220Hz
+  for (const [sel, want, other] of [[0, 110, 220], [1, 220, 110]]) {
+    const e = await build(sel)
+    e.noteOn(45)
+    e.run(5)
+    e.noteOn(57)
+    const held = e.run(100)[0]
+
+    check(`voice ${sel} is the one that comes out`,
+      mag(held, other) < mag(held, want) - 20,
+      `${want}Hz ${mag(held, want).toFixed(0)} dB vs ${other}Hz ` +
+      `${mag(held, other).toFixed(0)} dB`)
+  }
+
+  // ...and once the note ends it is SILENT, not a repeat of its last block
+  {
+    const e = await build(1)
+    e.noteOn(45)
+    e.run(5)
+    e.noteOn(57)
+    e.run(60)
+    e.noteOff(57)              // the SELECTED voice goes off...
+    const after = e.run(400)[0]   // ...while the other is still held
+
+    let worst = 0
+    for (let i = 30000; i < after.length; i++)
+      worst = Math.max(worst, Math.abs(after[i]))
+
+    check('a voice that has gone off leaves silence, not its last block',
+      worst == 0, `peak ${worst.toExponential(1)}`)
+  }
+
+  // And it COLLAPSES, so what follows runs once rather than once per note
+  {
+    const {default: AudioComponent} =
+      await import(join(WORK, 'engine/AudioComponent.js'))
+
+    check('it collapses the domain',
+      !!AudioComponent.getConfig('VoiceSelect').collapse)
+  }
+
+  // DISABLED it is a wire: every voice through, untouched, and the domain as
+  // wide as it arrived.  A component that does no DSP must not shape the
+  // domains either -- and must not be read as folding voices together in the
+  // measure pass, which used to take `collapse` off the config alone.
+  {
+    const both = async disabled => {
+      const e = new Engine({rate: RATE})
+
+      await e.load({
+        components: {
+          m:   {type: 'MIDIIn', x: 0, y: 0, inputs: {voices: {value: 4}}},
+          pg:  {type: 'PhaseGen', x: 2, y: 0},
+          ws:  {type: 'Waveshaper', x: 4, y: 0,
+            inputs: {mode: {value: 'sine'}}},
+          vs:  {type: 'VoiceSelect', x: 8, y: 0, disabled,
+            inputs: {voice: {value: 0}}},
+          out: {type: 'AudioOut', x: 12, y: 0},
+        },
+        connections: [
+          con('m', 'freq', 'pg', 'freq'), con('m', 'gate', 'pg', 'gate'),
+          con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'vs', 'audio'),
+          con('vs', 'audio', 'out', 'audio'),
+        ],
+      })
+
+      e.noteOn(45)
+      e.run(5)
+      e.noteOn(57)
+
+      return {out: e.run(120)[0],
+        width: e.graph.components.get('vs')?.pool?.voices?.length}
+    }
+
+    const on  = await both(false)
+    const off = await both(true)
+    const lvl = (r, hz) =>
+      20 * Math.log10(dftMag(r.out, 2000, 8192, hz, RATE) + 1e-30)
+
+    check('switched off it passes the voice it was hiding',
+      lvl(off, 220) > lvl(on, 220) + 20,
+      `${lvl(off, 220).toFixed(0)} dB against ${lvl(on, 220).toFixed(0)} dB on`)
+    check('...and the one it was passing, unchanged',
+      Math.abs(lvl(off, 110) - lvl(on, 110)) < 1,
+      `${lvl(off, 110).toFixed(0)} dB`)
+    check('...leaving the domain as wide as it arrived',
+      off.width == on.width, `${off.width} vs ${on.width}`)
+  }
+}
+
+
+// ---- a Piano Roll voice keeps its release ---------------------------------
+// Every voice must retire the same way: ACTIVE -> GRACE -> IDLE, held for as
+// long as anything downstream keeps it live.  The roll used to retire its own
+// voices instead, reading `voice.live` to decide -- and that read is always
+// false, because the pool runs BEFORE the components and resets `live` to
+// `voice.on`, which a roll-rooted pool never sets.  So every voice was cut on
+// the last sample of its note, taking its release with it.
+//
+// Voice 0 escaped, being `keep`, which is what made it look like an engine that
+// only kept the first note.  So the check is RELATIVE: the second note has to
+// ring on past its end exactly as the first one does.
+console.log('\na Piano Roll voice keeps its release')
+{
+  const RATE  = 48000
+  // A2 over beats 0-4, A3 over beats 2-6, so they overlap and land on two
+  // voices.  At 120bpm that is 0-2.0s and 1.0-3.0s.
+  const notes = [{t: 0, note: 45, dur: 4, vel: 0.8},
+    {t: 2, note: 57, dur: 4, vel: 0.8}]
+
+  const e = new Engine({rate: RATE})
+  await e.load({
+    components: {
+      pr:  {type: 'PianoRoll', x: 0, y: 0,
+        data: {patterns: [{len: 16, notes}], pattern: 0, scale: 'Chromatic',
+          root: 0, scaleLock: true, channel: 0, snap: 0.25, lane: '',
+          fold: false},
+        inputs: {voices: {value: 4}, play: {value: 'loop'}}},
+      pg:  {type: 'PhaseGen', x: 4, y: 0},
+      ws:  {type: 'Waveshaper', x: 6, y: 0, inputs: {mode: {value: 'sine'}}},
+      env: {type: 'ADSREnvelope', x: 8, y: 0,
+        inputs: {attack: {value: 0.01}, decay: {value: 0.05},
+          sustain: {value: 0.9}, release: {value: 0.4}}},
+      out: {type: 'AudioOut', x: 12, y: 0},
+    },
+    connections: [
+      con('pr', 'freq', 'pg', 'freq'), con('pr', 'gate', 'pg', 'gate'),
+      con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
+      con('pr', 'gate', 'env', 'gate'), con('env', 'audio', 'out', 'audio'),
+    ],
+  })
+
+  const out = e.run(1500)[0]
+  const at  = (t, hz) =>
+    20 * Math.log10(dftMag(out, Math.round(t * RATE), 4096, hz, RATE) + 1e-30)
+
+  // Each note 0.2s past its own end, which is inside a 0.4s release
+  const first  = at(2.2, 110)
+  const second = at(3.2, 220)
+
+  check('the first note rings on past its end', -40 < first,
+    `${first.toFixed(0)} dB`)
+  check('...and so does the second, on another voice',
+    Math.abs(second - first) < 12,
+    `${second.toFixed(0)} dB against the first's ${first.toFixed(0)} dB`)
 }
 
 

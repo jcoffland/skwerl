@@ -25,8 +25,8 @@ const finite = x => isFinite(x) ? x : 0
 // broadcast into -- see VoicePool.voiceMap.  Audio only: nothing sums
 // modulation, and a Math in `add` mode is a mixer as well but says so in a port
 // rather than in its config, so there is nothing static to read.
-const summed = (cfg, type) =>
-  type == 'audio' && !!(cfg.mix || cfg.hold || cfg.collapse)
+const summed = (cfg, type, collapses = cfg.collapse) =>
+  type == 'audio' && !!(cfg.mix || cfg.hold || collapses)
 
 
 // What a connected signal does to a port.  `raw` is the wire itself: the value
@@ -606,6 +606,13 @@ export default class BufferEngine {
     const meas  = new Set(comp.measure ?? [])
     const edges = []
 
+    // A component that does no DSP folds nothing together, so it must not be
+    // read as folding here either.  The domain analysis already exempts a
+    // disabled one (see VoiceDomains, `shapes`), which leaves its pool as wide
+    // as its input's -- and reading the config alone then claimed every voice
+    // of that wide pool was one collapsed group.
+    const collapses = comp.config.collapse && !comp.disabled
+
     for (const [port, src] of comp.sources) {
       const cfg     = comp.config.inputs[port]
       const srcComp = this.components.get(src.con.srcID)
@@ -613,14 +620,15 @@ export default class BufferEngine {
       if (!cfg || type == 'enum' || !srcComp) continue
 
       edges.push({port, srcId: src.con.srcID, carry: null,
-        map: voiceMap(srcComp.pool, pool, summed(comp.config, type)),
+        map: voiceMap(srcComp.pool, pool,
+          summed(comp.config, type, collapses)),
         rms: meas.has(port) ? new Float32Array(width) : null})
     }
 
     // A collapse sums a GROUP of voices into one, so a carry that came back for
     // that one belongs to every voice in the group.  `all` sums the lot; `stack`
     // sums each stack group onto the level above.
-    const spread = comp.config.collapse
+    const spread = collapses
       ? (comp.config.inputs.mode?.value == 'stack' ? pool.stack : width) : 0
 
     return {ins: comp.inputs, voices: pool.voices, edges, spread,

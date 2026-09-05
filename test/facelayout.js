@@ -17,7 +17,8 @@ const w = p => join(WORK, p)
 // From the mirror: faceLayout reads PORT_PX out of the engine, and that half
 // only imports outside a browser through the stand-ins build.sh puts there
 const {anchorsOf, anchorGeom, anchorSet, alignBoxes, packBoxes,
-  distributeBoxes, inFace, pxGeometry} = await import(w('components/faceLayout.js'))
+  distributeBoxes, inFace, pxGeometry, freeSpot} =
+  await import(w('components/faceLayout.js'))
 const {PORT_PX} = await import(w('engine/portConfig.js'))
 
 await installGlobals()
@@ -238,6 +239,50 @@ function resolve(el, face) {
   check('...and an edge port out in the gutter is NOT',
     !inFace(box(204, 40, 8, 8), face))
   check('...nor is one above the top', !inFace(box(10, -30, 8, 8), face))
+}
+
+
+// Where something added from the toolbar goes.  A click on a button has no
+// position, so this is what decides one -- and a PANEL goes to the back of the
+// draw order, so one placed on top of an existing element cannot be seen at
+// all, which is what this exists to stop.
+console.log('\nthe first free space')
+{
+  const box  = (l, t, w, h) => ({l, t, w, h})
+  const face = {w: 200, h: 100}
+
+  check('an empty face gives the corner',
+    JSON.stringify(freeSpot([], {w: 40, h: 20}, face)) == '{"x":0,"y":0}')
+
+  // Flush against what is there, rather than on a grid of its own: a second
+  // panel lands beside the first instead of a few pixels off it
+  const one = freeSpot([box(0, 0, 40, 20)], {w: 40, h: 20}, face)
+  check('...and one next to it lands flush',
+    one.x == 40 && one.y == 0, JSON.stringify(one))
+
+  // A row full across the top pushes the next one to the row below
+  const row = [box(0, 0, 200, 20)]
+  const under = freeSpot(row, {w: 40, h: 20}, face)
+  check('a full row pushes the next one under it',
+    under.x == 0 && under.y == 20, JSON.stringify(under))
+
+  // Nothing may overlap.  Scanned over the whole face, so a hole anywhere is
+  // found rather than only one in reading order from the last element.
+  const holes = [box(0, 0, 200, 40), box(0, 40, 160, 60)]
+  const hole  = freeSpot(holes, {w: 40, h: 60}, face)
+  check('a hole further in is still found',
+    hole.x == 160 && hole.y == 40, JSON.stringify(hole))
+
+  check('nothing that fits is null',
+    freeSpot([box(0, 0, 200, 100)], {w: 40, h: 20}, face) == null)
+  check('...as is a box bigger than the face',
+    freeSpot([], {w: 400, h: 20}, face) == null)
+
+  // An edge port hangs outside the content box and takes no part in a
+  // face-relative layout, so it does not block a spot either (see inFace)
+  const port = freeSpot([box(-10, 6, 8, 8)], {w: 40, h: 20}, face)
+  check('an edge port out in the gutter blocks nothing',
+    port.x == 0 && port.y == 0, JSON.stringify(port))
 }
 
 

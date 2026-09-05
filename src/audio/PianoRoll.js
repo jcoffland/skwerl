@@ -1,4 +1,4 @@
-import {IDLE, ACTIVE}                  from '../engine/VoicePool.js'
+import {ACTIVE}                        from '../engine/VoicePool.js'
 import {NOTE}                          from '../engine/note.js'
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
@@ -373,17 +373,28 @@ export default class PianoRoll {
   }
 
 
-  // Mark voices active while sounding; hold through release (grace) as long as
-  // a downstream component keeps them live, then idle.
+  // Mark a voice ACTIVE while the sequencer is sounding it, and claim it live so
+  // the pool cannot retire one mid-note.
+  //
+  // What happens AFTER the note is the pool's, not this component's: it holds a
+  // voice through ACTIVE -> GRACE -> IDLE for as long as anything downstream
+  // keeps it live -- an envelope in its release, a string still ringing -- and
+  // gives it 50ms of grace besides (see VoicePool.processInputs).
+  //
+  // This used to retire the voice here instead, reading `voice.live` to decide
+  // whether anything still wanted it.  That read is ALWAYS false: the pool runs
+  // before the components and resets `live` to `voice.on`, which a roll-rooted
+  // pool never sets -- so the envelope's claim from the previous block was
+  // already gone by the time this looked.  Every voice was cut on the last
+  // sample of its note, taking its release and any tail after it, and the one
+  // voice that escaped was voice 0, which is `keep` and so was exempt.  Which
+  // is exactly what it sounded like: the first note rang on and every other one
+  // stopped dead.
   updateVoices(ctx, nv, playing) {
-    for (let v = 0; v < nv; v++) {
-      const voice = ctx.voices[v]
-
-      if (playing[v]) voice.state = ACTIVE
-      else if (!(voice.state == ACTIVE && voice.live) && !voice.keep)
-        voice.state = IDLE
-
-      voice.live = playing[v]
-    }
+    for (let v = 0; v < nv; v++)
+      if (playing[v]) {
+        ctx.voices[v].state = ACTIVE
+        ctx.voices[v].live  = true
+      }
   }
 }

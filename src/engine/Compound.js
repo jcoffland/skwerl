@@ -61,6 +61,40 @@ export const elRefs = el =>
 export const elRef = el => elRefs(el)[0]
 
 
+// Every port an element binds, primary first, as {dir, name, ref}.
+//
+// Almost every element binds ONE, and `input`/`output` with `ref` on the
+// element itself is that one -- so everything asking for "the" port goes on
+// reading those and is untouched by any of this.
+//
+// `more` is for an element that binds SEVERAL.  An XY pad drives one port per
+// axis, and each is a port of the component like any other: named, wireable,
+// modulatable, with the pad ITSELF as the connection point for both (see
+// UIView, which registers one per binding at an anchor per axis).  There are no
+// separate dots -- a control's connection point has always been the control.
+export const elBinds = el => {
+  const out = []
+
+  const add = b => {
+    const dir = b?.input ? 'input' : b?.output ? 'output' : null
+    if (dir) out.push({dir, name: b[dir], ref: b.ref})
+  }
+
+  add(el)
+  for (const m of el?.more || []) add(m)
+
+  return out
+}
+
+
+// ...and every ref reachable through one, the extra bindings included: what
+// `mapped` and the media walk have to see, or an endpoint a pad drives reads as
+// unexposed and gets a second element invented for it.
+export const elAllRefs = el =>
+  elBinds(el).flatMap(b => (Array.isArray(b.ref) ? b.ref : [b.ref])
+    .filter(Boolean))
+
+
 // How a ref reads and keys.  An element bound to nothing draws its component's
 // whole data bag (see elData), so its ref names the component alone -- there is
 // no port to qualify it with.
@@ -328,13 +362,16 @@ export function faceRemove(compound, indexes, classFace = false) {
     const el = compound.ui?.[index]
     if (!el) continue
 
-    const dir  = el.output ? 'outputs' : el.input ? 'inputs' :
-      el.state ? 'state' : null
-    const name = el.output ?? el.input ?? el.state
+    // Every port the element declares goes with it, not just its primary: an
+    // XY pad owns one per axis, and leaving the second behind would leave a
+    // named input with nothing on the face to reach it by
+    const decls = elBinds(el).map(b => ({dir: `${b.dir}s`, name: b.name}))
+    if (el.state) decls.push({dir: 'state', name: el.state})
 
-    if (dir && !classFace && compound[dir]?.[name] != null)
-      add(['del', [dir, name]], ['set', [dir, name],
-        dir == 'state' ? {} : {type: compound[dir][name].type}])
+    for (const {dir, name} of decls)
+      if (!classFace && compound[dir]?.[name] != null)
+        add(['del', [dir, name]], ['set', [dir, name],
+          dir == 'state' ? {} : {type: compound[dir][name].type}])
 
     add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
   }
@@ -350,6 +387,18 @@ export function faceRemove(compound, indexes, classFace = false) {
 export function faceClassElement(comp, src, pos) {
   const entry = {[src.dir]: src.name, ui: src.ui, units: 'px',
     l: pos.x, t: pos.y, w: src.w, h: src.h}
+
+  // On a COMPOUND an element must also say which inner endpoint it stands for,
+  // or the hoist publishes nothing under it and it draws as an empty box.  It
+  // is taken from whatever element already answers to that name, which is what
+  // makes a SECOND view of one endpoint two clicks -- a grain as a plot and the
+  // same grain as an XY pad -- rather than a re-drag from the internals.
+  //
+  // Sharing the name is the point rather than a compromise: a name is the whole
+  // of what the UI addresses an element by, so two of them under one name are
+  // two views of one thing, which is exactly what was asked for.
+  const twin = (comp.ui || []).find(el => el[src.dir] == src.name && el.ref)
+  if (twin) entry.ref = JSON.parse(JSON.stringify(twin.ref))
 
   const n = (comp.ui || []).length
 
@@ -426,24 +475,89 @@ export function faceDecoration(compound, kind, pos) {
 }
 
 
-// Move a face element through the draw order.  A face draws in order, so this
-// is the whole of putting a panel behind what sits on it, or a heading in front.
-// `to` is clamped, and -1 means the end.
-export function faceReorder(compound, from, to) {
-  const ui = compound.ui || []
-  const el = ui[from]
-  const at = to < 0 ? ui.length - 1 : Math.min(to, ui.length - 1)
-  if (!el || from == at) return null
+// Move face elements through the draw order.  A face draws in order, so this
+// is the whole of putting a panel behind what sits on it, or a heading in
+// front.  `to` is 0 for the back and -1 for the front.
+//
+// Takes a LIST, and the selection keeps its own relative order inside the move
+// -- a group sent to the back is still stacked the way it was.  One whole-array
+// `set` rather than a del/ins per element: every index after a move shifts, so
+// ops written against the old ones stop meaning what they said half way
+// through applying them.
+export function faceReorder(compound, indexes, to) {
+  const ui   = compound.ui || []
+  const pick = new Set(indexes)
+  const move = ui.filter((_, i) => pick.has(i))
+  const rest = ui.filter((_, i) => !pick.has(i))
 
-  const clone = JSON.parse(JSON.stringify(el))
+  if (!move.length || !rest.length) return null
+
+  const next = to < 0 ? [...rest, ...move] : [...move, ...rest]
+  if (next.every((el, i) => el === ui[i])) return null
+
+  const at = to < 0 ? rest.length : 0
 
   return {
-    // del then ins: after the removal the list is one shorter, which is what
-    // makes `ui.length - 1` the end rather than one past it
-    patch:   [['del', ['ui', from]], ['ins', ['ui', at], clone]],
-    inverse: [['del', ['ui', at]], ['ins', ['ui', from], clone]],
-    desc:    at < from ? 'send to back' : 'bring to front',
-    index:   at,
+    patch:   [['set', ['ui'], next]],
+    inverse: [['set', ['ui'], [...ui]]],
+    desc:    to < 0 ? 'bring to front' : 'send to back',
+    indexes: move.map((_, i) => at + i),
+  }
+}
+
+
+// Point one of an element's EXTRA bindings somewhere -- an XY pad's Y axis.
+// `mi` indexes `more`, so 0 is the second port the element binds.
+//
+// It is a port of the face like any other, so it is named and declared exactly
+// as a control's own is (see faceElement); the only difference is that one
+// element owns both.  On a class face there is no inner endpoint to point at
+// and nothing to declare -- the name IS the binding -- so `ref` is left off.
+export function faceBind(compound, index, mi, ref, type) {
+  const el   = compound.ui[index]
+  const more = [...(el.more || [])]
+  const was  = more[mi]
+
+  // The name this binding gives up is not something to dedup against:
+  // re-pointing the Y axis at another endpoint must not rename it to `y2`
+  const taken = {...compound.inputs, ...compound.outputs, ...compound.state}
+  if (was?.input) delete taken[was.input]
+
+  const name = dedup(ref ? (ref.port ?? ref.id) : was?.input ?? 'axis', taken)
+  more[mi] = ref ? {input: name, ref} : {input: name}
+
+  const patch   = [['set', ['ui', index, 'more'], more]]
+  const inverse = [['set', ['ui', index, 'more'], el.more]]
+
+  if (ref) {
+    const had = compound.inputs?.[name]
+    patch.push(['set', ['inputs', name], {type: type ?? 'signal'}])
+    inverse.push(had ? ['set', ['inputs', name], {type: had.type}]
+      : ['del', ['inputs', name]])
+
+    // A name given up goes with it, so an axis moved does not leave a port
+    // nothing on the face can reach
+    if (was?.input && was.input != name) {
+      const old = compound.inputs?.[was.input]
+      patch.push(['del', ['inputs', was.input]])
+      if (old) inverse.push(['set', ['inputs', was.input], {type: old.type}])
+    }
+  }
+
+  return {patch, inverse, desc: `bind ${name}`}
+}
+
+
+// ...and the same by NAME alone, which is what a class face binds by
+export function faceBindName(compound, index, mi, name) {
+  const el   = compound.ui[index]
+  const more = [...(el.more || [])]
+  more[mi] = {...more[mi], input: name}
+
+  return {
+    patch:   [['set', ['ui', index, 'more'], more]],
+    inverse: [['set', ['ui', index, 'more'], el.more]],
+    desc:    `bind ${name}`,
   }
 }
 
@@ -504,11 +618,17 @@ export function ungroupCompound(graph, cid) {
   const inner     = compound.data?.graph?.components  || {}
   const innerCons = compound.data?.graph?.connections || []
 
+  // One entry per BINDING: an element driving several ports carries the wiring
+  // of all of them, and taking only its primary would drop an XY pad's Y axis
+  // on the way out (see elBinds)
   const inRef = {}, outRef = {}
   for (const ui of compound.ui || [])
-    if (ui.ref) {
-      if (ui.input) inRef[ui.input] = elRefs(ui)
-      else if (ui.output) outRef[ui.output] = elRef(ui)
+    for (const b of elBinds(ui)) {
+      const refs = elRefs(b)
+      if (!refs.length) continue
+
+      if (b.dir == 'input') inRef[b.name] = refs
+      else outRef[b.name] = refs[0]
     }
 
   // Fresh unique parent ids for the internals
@@ -614,8 +734,7 @@ export function normalizeCompound(config) {
   // Inner (id/port) endpoints already exposed as an external port/bound proxy
   const mapped = new Set()
   for (const el of ui)
-    if (el.input || el.output)
-      for (const r of elRefs(el)) mapped.add(r.id + '/' + r.port)
+    for (const r of elAllRefs(el)) mapped.add(r.id + '/' + r.port)
 
   // A view dragged onto a face before face elements had names came away with a
   // ref that has no port, so there is nothing to address it by.  Point it at

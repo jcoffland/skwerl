@@ -6,6 +6,7 @@ import panel      from '../components/panelState.js'
 import {armLearn, armedAt, cancelLearn, unmapMIDI} from './ctrlLearn.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
+import {modSpan, modModeOf} from './modSpan.js'
 import {round, clamp, toPercent, fromPercent, restPercent}
   from '../engine/portScale.js'
 
@@ -67,19 +68,15 @@ const BaseCtrl = {
 
 
     // What a connected signal does here, and what that draws as: it moves the
-    // control `modDepth` of its travel from `modBase`.  The two have to answer
-    // exactly what BufferEngine._span does, or the ring promises one sweep and
-    // the DSP performs another.
-    modMode() {
-      return this.modeValue ??
-        (this.modValue == undefined ? 'raw' : 'offset')
-    },
-
-    modBase()  {return this.modMode == 'scale' ? this.restPct : this.percent},
-    modDepth() {
-      if (this.modMode == 'scale')  return this.percent - this.restPct
-      return this.modMode == 'offset' ? (this.modValue ?? 0) : 0
-    },
+    // control `modDepth` of its travel from `modBase`.  The maths is in
+    // ui/modSpan.js, shared with every other control that draws a reach -- it
+    // has to answer exactly what BufferEngine._span does, or the ring promises
+    // one sweep and the DSP performs another.
+    modMode()  {return modModeOf(this.modValue, this.modeValue)},
+    span()     {return modSpan(this.spec, this.percent, this.modValue,
+      this.modeValue)},
+    modBase()  {return this.span.base},
+    modDepth() {return this.span.depth},
 
 
     // What can be done to this control, as its own menu.  Right-click, like
