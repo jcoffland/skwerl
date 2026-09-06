@@ -1,30 +1,27 @@
 // A growing component's rules: how much of its face shows, how big it is, and
-// what wiring one reaches for (see src/engine/grow.js).  Unwiring does NOT take
-// a strip away -- a strip is deleted where it is named (see Grid.delStrip).
+// what its count means (see src/engine/grow.js).  How many strips there ARE is
+// derived from what refers to them, which is engine/strips.js -- and tested
+// here too, since the two answer the same question from either end.
 //
 //   node test/grow.js       (regenerate test/.work first: test/build.sh)
-import {growShown, growCount, growSize, growIndex, growOn, growDim, growEl,
+import {growShown, growCount, growSize, growIndex, growDim, growEl,
   growSpare, growHit} from '../src/engine/grow.js'
 import Automation from '../src/audio/Automation.js'
 import {stripsFor} from '../src/engine/grow.js'
 import {join}      from 'path'
-import {WORK}      from './harness.js'
+import {WORK}      from './lib/harness.js'
+import {same as check, done} from './lib/check.js'
 
 // strips.js reaches the component registry, which is Vite's glob until the
 // mirror rewrites it -- so that one comes from the built tree (test/build.sh)
 const {applyStrips, stripEdit, stripWire} =
   await import(join(WORK, 'engine/strips.js'))
+// A face is laid out on the main thread alone, so a config with one comes
+// from here rather than from the schema builder (see engine/faces.js)
+const {configFor} = await import(join(WORK, 'engine/faces.js'))
 const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
-
-let failed = 0
-
-const check = (label, got, want) => {
-  const ok = JSON.stringify(got) == JSON.stringify(want)
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(48)} ${ok ? 'ok' : 'FAILED'} ` +
-    JSON.stringify(got))
-  if (!ok) console.log(`  ${''.padEnd(48)} wanted ${JSON.stringify(want)}`)
-}
+const {stripsNeeded, heldPorts, settleStrips, pendingGraph} =
+  await import(join(WORK, 'engine/strips.js'))
 
 
 // A console, as src/audio/Console.js declares itself: one cell per strip, plus
@@ -90,13 +87,6 @@ check('a port of another kind', growIndex(con(), 'gain2'), -1)
 check('not a strip port at all', growIndex(con(), 'freq'), -1)
 check('the bare name a strip`s are built on', growIndex(con(), 'audio'), -1)
 
-console.log('\nwiring')
-check('the spare grows it', growOn(con(1), 'audio1'), 2)
-check('one already there does not', growOn(con(2), 'audio0'), 0)
-check('nor does one past the spare', growOn(con(1), 'audio3'), 0)
-check('nor a port of another kind', growOn(con(1), 'gain1'), 0)
-check('and not past the maximum', growOn(con(4), 'audio4'), 0)
-
 // An Automation, which grows on a wired OUTPUT: the same rules, read off the
 // other end of the wire
 console.log('\ngrowing on an output')
@@ -124,9 +114,6 @@ const laneCurve = i => ({
   soloUI: {h: 1 - 2 * PAD},
 })
 
-
-check('the spare grows it', growOn(aut(1), 'out1'), 2)
-check('one already there does not', growOn(aut(2), 'out0'), 0)
 
 // The spare's port is the next lane's, so it cannot be drawn on that lane --
 // there isn't one.  It waits at the bottom of the last lane there IS, which is
@@ -183,12 +170,8 @@ check('a resized width survives growing', growSize(
 // this builds one the way the engine does.
 console.log('\nthe real thing')
 {
-  const built = n => {
-    const cfg = {...Automation.config}
-    cfg.data  = {...cfg.data, lanes: n}
-    applyStrips(Automation, cfg, stripsFor(cfg))
-    return cfg
-  }
+  const built = n => configFor('Automation',
+    {...Automation.config.data, lanes: n})
 
   const cfg   = built(1)
   const el    = (c, ui, i) => c.ui.find(e => e.ui == ui && e.grow == i)
@@ -220,9 +203,7 @@ console.log('\nthe real thing')
 console.log('\nwhat a component holds')
 {
   const holds = n => {
-    const cfg = {...Automation.config}
-    cfg.data  = {...cfg.data, lanes: n}
-    applyStrips(Automation, cfg, stripsFor(cfg))
+    const cfg = configFor('Automation', {...Automation.config.data, lanes: n})
     return {outs: Object.keys(cfg.outputs).length,
       lanes: cfg.ui.filter(e => e.ui == 'curve').length}
   }
@@ -281,6 +262,115 @@ console.log('\na lane out of the middle')
     Object.keys(cfg.outputs), ['out0', 'out1', 'out2'])
 }
 
+// A strip exists while something REFERS to it: a wire on one of its ports, a
+// compound's face naming one, or data it holds.  The count follows those rather
+// than watermarking them (see engine/strips.js).
+console.log('\nwhat holds a strip')
+{
+  const needs = (type, data, ...ports) =>
+    stripsNeeded(configFor(type, data), new Set(ports))
 
-console.log(failed ? `\ngrow: ${failed} FAILED` : '\ngrow ok')
-process.exit(failed ? 1 : 0)
+  const CON = {strips: 1, labels: []}
+  const AUT = {lanes: 1, labels: [], curves: []}
+
+  check('nothing on it is one strip', needs('Console', CON), 1)
+  check('a wire on the spare holds it', needs('Console', CON, 'audio1'), 2)
+  check('...and so does any other port of that strip',
+    needs('Console', {...CON, strips: 3}, 'gain2'), 3)
+  check('a hole below the top one is held all the same',
+    needs('Console', {...CON, strips: 5}, 'audio3'), 4)
+  check('the count comes DOWN when the wire goes',
+    needs('Console', {...CON, strips: 5}), 1)
+
+  // The other end of the wire: an Automation grows on a wired OUTPUT.  Only a
+  // port that EXISTS can be named, which is the whole reach of a reference --
+  // a wire to a port nothing declares was dropped long before this.
+  check('an output holds a lane',
+    needs('Automation', {...AUT, lanes: 3}, 'out2'), 3)
+
+  // ...and data holds one with no wire at all, which is what a curve dropped
+  // on a lane is
+  check('a curve drawn on a lane holds it',
+    needs('Automation', {...AUT, curves: [null, null, {bars: 4}]}), 3)
+  check('...but a blank entry holds nothing',
+    needs('Automation', {...AUT, curves: [null, null, null]}), 1)
+  check('a name typed on a lane holds it',
+    needs('Automation', {...AUT, labels: ['a', 'b']}), 2)
+  check('...and a blank one does not',
+    needs('Automation', {...AUT, labels: ['a', '']}), 1)
+
+  // A Beat Seq's lanes are its own to count: they are added by asking, so
+  // nothing here ever moves one
+  check('an explicit component is exempt',
+    stripsNeeded(configFor('BeatSeq'), new Set()), 0)
+  check('and so is one that does not grow at all',
+    stripsNeeded(configFor('Math'), new Set()), 0)
+}
+
+
+console.log('\nwhat the graph holds')
+{
+  const graph = {
+    components: {
+      con: configFor('Console', {strips: 4, labels: []}),
+      gen: configFor('PhaseGen'),
+    },
+    connections: [{srcID: 'gen', srcPort: 'phase',
+      dstID: 'con', dstPort: 'audio1'}],
+  }
+
+  check('both ends of a wire are held',
+    [...(heldPorts(graph).get('con') ?? [])], ['audio1'])
+  check('four channels held by one wire settle to two',
+    settleStrips(graph), [{id: 'con', n: 2}])
+
+  // A compound's face is the other kind of reference: a hoisted channel has no
+  // internal wire at all, so without this every compound holding one would
+  // collapse the moment its editor was opened.  Nothing to move means the face
+  // held all four.
+  const face = [{ui: 'port', input: 'ch3', ref: {id: 'con', port: 'audio3'}}]
+  check('...unless the face outside names one', settleStrips(graph, face), [])
+
+  check('nothing to say when everything agrees',
+    settleStrips({components: {}, connections: []}), [])
+}
+
+// The UI settles from the wires as an edit will LEAVE them, not as it holds
+// them: a command is applied by the worker and echoed back, so the graph is a
+// tick behind (see Grid.settle).  One settle per edit, over every change in it.
+console.log('\nthe wires an edit leaves behind')
+{
+  const con = (src, port, dst = 'sink') =>
+    ({srcID: src, srcPort: port, dstID: dst, dstPort: 'in'})
+
+  const graph = {
+    components: {sel: configFor('OutputSelect', {outs: 3}), sink: {}, gen: {}},
+    connections: [con('sel', 'out0'), con('sel', 'out2')],
+  }
+
+  const ports = g => g.connections.map(c => c.srcPort)
+
+  check('a delete takes its wire out',
+    ports(pendingGraph(graph, [{del: con('sel', 'out2')}])), ['out0'])
+  check('an add puts one in',
+    ports(pendingGraph(graph, [{add: con('sel', 'out1')}])),
+    ['out0', 'out2', 'out1'])
+  check('a deleted component takes every wire on it',
+    ports(pendingGraph(graph, [{gone: 'sel'}])), [])
+  check('...and goes itself',
+    Object.keys(pendingGraph(graph, [{gone: 'sel'}]).components),
+    ['sink', 'gen'])
+
+  // The reroute that used to lose its wire: the delete and the add are halves
+  // of ONE edit, so settling between them would drop `out3` -- the very port
+  // the add is about to name, which addConnection would then reject.
+  const reroute = [{del: con('sel', 'out2')}, {add: con('sel', 'out3')}]
+
+  check('a reroute onto the spare keeps the port it lands on',
+    settleStrips(pendingGraph(graph, reroute)), [{id: 'sel', n: 4}])
+  check('...where settling on the delete alone would have taken it',
+    settleStrips(pendingGraph(graph, [reroute[0]])), [{id: 'sel', n: 1}])
+}
+
+
+done('grow')

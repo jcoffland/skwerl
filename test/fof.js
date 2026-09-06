@@ -23,8 +23,9 @@
 import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals, Engine, WORK} from './harness.js'
-import {peak, rms, dftMag, formantPeak, findFreq, finite} from './measure.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {peak, rms, dftMag, formantPeak, findFreq, finite} from './lib/measure.js'
+import {cond as check, done} from './lib/check.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -42,12 +43,6 @@ const FROM = 24000        // past the ring's fill and any onset
 const LEN  = 16384
 const con  = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
 const db   = x => 20 * Math.log10(x + 1e-30)
-
-let fails = 0
-const check = (ok, what, detail = '') => {
-  if (!ok) fails++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? '   ' + detail : ''}`)
-}
 
 
 // One FOF at a fixed pitch, its ports set on the face
@@ -576,5 +571,4 @@ console.log('\nDelay Lama, played from the pad')
 }
 
 
-console.log(fails ? `\n${fails} FAILED` : '\nall ok')
-process.exit(fails ? 1 : 0)
+done('fof')

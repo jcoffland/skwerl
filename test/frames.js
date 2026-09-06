@@ -19,14 +19,9 @@ import {docFromWav, wavFromDoc, docSamples} from '../src/engine/wtWave.js'
 import {MAX_POINTS, pointsOf, fitPoints, fitCurve, sampleCurve, warp, handleMode}
   from '../src/algo/CurveShape.js'
 import WaveTable, {WaveMorph, sampleFarrow} from '../src/algo/WaveTable.js'
+import {check, done} from './lib/check.js'
 import {MAX_HARM, MAX_AMP, LUT, analyze, readLut, xAt}
   from '../src/algo/Chebyshev.js'
-
-let failed = 0
-const check = (label, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? '  ' + detail : ''}`)
-}
 
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 
@@ -945,5 +940,4 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
 }
 
 
-console.log(failed ? `\n${failed} failed` : '\nall passed')
-process.exit(failed ? 1 : 0)
+done('frames')

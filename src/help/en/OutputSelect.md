@@ -5,7 +5,9 @@ An output nobody is on holds silence, not its last sample; Sample
 Hold is for a hold.
 
 It grows as it is wired: patching `out0` reveals `out1`, up to
-**16**, and the last dot is always the spare.
+**32**, and the last dot is always the spare.  Unpatching the last
+one gives it back; deleting from the middle is the component's own
+menu.
 
 `gate` and `phase` are the only things that move it; with neither
 driven everything goes to `out0`.

@@ -6,15 +6,10 @@
 // you want to re-point in one move -- and the point of it is that it costs
 // NOTHING: the graph resolves through it, so no step is compiled, no buffer is
 // allocated, and what each consumer reads is the real producer's own.
-import {installGlobals, Engine, summarize} from './harness.js'
+import {installGlobals, Engine, summarize} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(48)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const con = (srcID, srcPort, dstID, dstPort) =>
   ({srcID, srcPort, dstID, dstPort})
@@ -343,5 +338,4 @@ const fold = async (type, inputs = {}, scalar = false) => {
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nwiring ok')
-process.exit(failed ? 1 : 0)
+done('wiring')

@@ -45,6 +45,7 @@ import ComponentRegistry from './engine/ComponentRegistry.js'
 import Patch            from './engine/Patch.js'
 import {faceTaken}      from './engine/Compound.js'
 import {growCount, growSize} from './engine/grow.js'
+import {configFor}      from './engine/faces.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
 
@@ -598,7 +599,11 @@ export default {
 
       switch (cmd) {
       case 'end-load':
-        this.$nextTick(() => this.action('snap'))
+        // A count saved by a build that only ever grew, or one whose references
+        // have since gone, is corrected the moment the project is open -- the
+        // same walk that runs after an edit (see engine/strips.js).  Whatever
+        // does not fit is left where it is, as it is for everything else here.
+        this.$nextTick(() => {this.settleStrips(); this.action('snap')})
 
         // Media tables are stored by path, so fetch what the project referenced
         resolveMedia(this.graph, this.engine)
@@ -720,7 +725,7 @@ export default {
           // the item holds may decide the port set and the footprint both -- a
           // file of four sequences is a four lane Beat Seq (see strips.js)
           const data   = {...tmpl.data, ...await mediaData(uri)}
-          const config = deepRaw(AudioComponent.getConfig(type, data))
+          const config = deepRaw(configFor(type, data))
 
           // ...and the kinds whose settings are port values and not data
           await mediaValues(uri, config)
@@ -764,9 +769,11 @@ export default {
     },
 
 
-    // A growing component reaching past the strips it shows: the grid owns the
-    // footprint and what has to move for it (see Grid.resize and grow.js)
-    growComp(id, n) {return !!this.$refs.pane?.growTo(id, n)},
+    // Bring every growing component's strip count into line with what refers to
+    // it.  The grid owns it, because the footprint and the room for it are the
+    // grid's (see Grid.settle); this is the reach for everything that writes a
+    // strip's data rather than wiring one -- a media drop onto a lane.
+    settleStrips() {this.$refs.pane?.settle()},
 
 
     // ...and a strip explicitly added or deleted, which for a component that
@@ -1128,7 +1135,7 @@ export default {
       // goes with it -- the same rule entering a component editor follows
       panel.releaseID()
 
-      this.classFace = {type, config: AudioComponent.getConfig(type),
+      this.classFace = {type, config: configFor(type),
         undo: [], redo: [], mark: 0}
       this.uiEdit    = true
       panel.setTab('face')
@@ -1219,7 +1226,7 @@ export default {
       const walk = comps => {
         for (const comp of Object.values(comps || {})) {
           if (comp.type == type) {
-            const fresh = AudioComponent.getConfig(type, comp.data)
+            const fresh = configFor(type, comp.data)
             comp.ui = fresh.ui
 
             // The range travels with the face: without this an instance already
@@ -1255,7 +1262,7 @@ export default {
       this.engine.setFace(cf.type, null)
       this.relayout(cf.type)
 
-      cf.config = AudioComponent.getConfig(cf.type)
+      cf.config = configFor(cf.type)
       cf.undo.length = cf.redo.length = 0
       cf.mark = 0
 

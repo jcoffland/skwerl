@@ -11,15 +11,9 @@
 //   node test/folders.js
 import user, {DIR, isDir} from '../src/engine/UserMedia.js'
 import {tree}             from '../src/engine/MediaRegistry.js'
+import {check, done} from './lib/check.js'
 import recordings, {FOLDER, MAX_RECORDINGS}
   from '../src/engine/RecordingStore.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
 
 // The item store, in memory.  Only what these modules reach for.
 function fakeStore() {
@@ -170,5 +164,4 @@ const take = async (items, name, date, sec = 60) => {
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('folders')

@@ -6,7 +6,8 @@
 // claim: a note that lost its roll stays silent for its full length, and the
 // next pass over the same note asks again.
 import {join} from 'path'
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -22,13 +23,6 @@ const roll = () => {
   r.reset()
   return r
 }
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(46)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
 
 // One voice, one bar, one note filling it
 const config = (note = {}) => ({
@@ -165,5 +159,4 @@ const seeded = () => {
 check('the same seed replays exactly', seeded() == seeded(), seeded())
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nchance ok\n')
-process.exit(failed ? 1 : 0)
+done('chance')

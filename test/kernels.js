@@ -6,9 +6,10 @@
 // engine is -- it works in f32 with a fixed-point phase where the JS path uses
 // f64 -- so it is held to a tolerance instead, and the tolerance is the test.
 // See docs/Engine_Architecture.md on why that is a deliberate trade.
-import {installGlobals, Engine, WORK} from './harness.js'
-import {ALL} from './graphs.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {ALL} from './lib/graphs.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 const con = (srcID, srcPort, dstID, dstPort) =>
   ({srcID, srcPort, dstID, dstPort})
@@ -16,13 +17,6 @@ const con = (srcID, srcPort, dstID, dstPort) =>
 const {default: WaveKernel} = await import(join(WORK, 'algo/WaveKernel.js'))
 
 await installGlobals()
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
 
 // The same graph with the kernel on and off.  Turning the module off is what
 // a browser without SIMD looks like, so this covers the fallback too.
@@ -129,5 +123,4 @@ check('the kernel is built and loads', !!WaveKernel.module)
     `worst ${worst.toFixed(1)} dB (${at})`)
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nkernels ok')
-process.exit(failed ? 1 : 0)
+done('kernels')

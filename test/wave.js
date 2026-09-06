@@ -13,13 +13,7 @@
 //   node test/wave.js       (regenerate test/.work first: test/build.sh)
 import {ChannelSource, EnvelopeSource, clampView} from '../src/ui/waveSource.js'
 import Sampler from './.work/audio/Sampler.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
+import {check, done} from './lib/check.js'
 
 // --- Sources ---------------------------------------------------------------
 const RATE = 48000
@@ -187,5 +181,4 @@ check('...so a marker and the wave agree on where a sample is',
   Math.abs(frac * samp.vizRes - want) < 1,
   `${(frac * samp.vizRes).toFixed(1)} vs bucket ${want}`)
 
-console.log(failed ? `\nwave: ${failed} FAILED` : '\nwave ok')
-process.exit(failed ? 1 : 0)
+done('wave')

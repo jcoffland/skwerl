@@ -8,9 +8,10 @@
 import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {driver, response, peakOf} from './driver.js'
-import {installGlobals, Engine} from './harness.js'
-import {peak, rms, finite, dftMag, findFreq, cents} from './measure.js'
+import {driver, response, peakOf} from './lib/driver.js'
+import {installGlobals, Engine} from './lib/harness.js'
+import {peak, rms, finite, dftMag, findFreq, cents} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -18,13 +19,6 @@ const RATE  = 48000
 
 await installGlobals()
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const secs = t => Math.ceil(t * RATE / BLOCK)
@@ -706,5 +700,4 @@ console.log('\nCello: the shipped library entry runs')
 }
 
 
-console.log(failed ? `\n${failed} check(s) FAILED\n` : '\nall checks passed\n')
-process.exit(failed ? 1 : 0)
+done('bowed')

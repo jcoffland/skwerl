@@ -2,6 +2,7 @@ import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'
 import {hoistConfig}  from './CompoundMap.js'
+import {buildFace}    from './faces.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
 
@@ -82,7 +83,18 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
-  onAddComponent(id, config) {this._push('del-comp', id, config.type)}
+  // A class component's face is laid out HERE, over whatever schema arrived --
+  // a project's, a paste's, or the one the worker echoed back after rebuilding
+  // the ports from the class.  So a designed face reaches every instance of it,
+  // a layout saved by an older build is replaced rather than restored, and the
+  // audio thread never has a say in how anything looks (see engine/faces.js).
+  //
+  // A compound has no class to lay one out from: its face is authored, and it
+  // arrives with the component.
+  onAddComponent(id, config) {
+    if (config.type != 'compound') buildFace(config.type, config)
+    this._push('del-comp', id, config.type)
+  }
 
 
   onDelComponent(id, oldComp) {
@@ -165,6 +177,12 @@ export default class CompGraphHistory extends ComponentGraph {
   onEdit({id, port, patch, inverse, desc}) {
     const target = this._editTarget(id, port)
     Patch.apply(target, patch)
+
+    // A strip added or deleted changes the port set, and a face is a function
+    // of that -- so it is laid out again rather than carried in the patch,
+    // which is what keeps a stale layout off the undo stack (see strips.js,
+    // stripEdit).
+    if (target.grow && target.type) buildFace(target.type, target)
 
     // A face edit can add an element or re-point one at another endpoint, so
     // what the face publishes has to be worked out again -- from the internals,

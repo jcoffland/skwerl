@@ -9,17 +9,12 @@
 // input instead reads the same whatever the fader does.
 //
 //   node test/meter.js       (regenerate test/.work first: test/build.sh)
-import {installGlobals, Engine} from './harness.js'
+import {installGlobals, Engine} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const STRIPS = 32   // Console's fixed strip count; the master's meter follows
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(44)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const con = (srcID, srcPort, dstID, dstPort) =>
   ({srcID, srcPort, dstID, dstPort})
@@ -168,5 +163,4 @@ check('a tap reads what an in-line Meter does',
   `${fmt(tapLvl)} vs ${fmt(insLvl)}`)
 check('...and it is not silence', QUIET < tapLvl[0], tapLvl[0].toFixed(4))
 
-console.log(failed ? `\nmeter: ${failed} FAILED` : '\nmeter ok')
-process.exit(failed ? 1 : 0)
+done('meter')

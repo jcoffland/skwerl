@@ -18,7 +18,8 @@
 //
 //   node test/errors.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {WORK} from './harness.js'
+import {WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 // No installGlobals: nothing here decodes anything.  A resolve of a file that
 // is not there fails at the fetch, well before the kernels a component would
@@ -29,12 +30,6 @@ const {relinkFields, bagPatch} =
   await import(join(WORK, 'engine/relink.js'))
 const {default: resolveMedia} =
   await import(join(WORK, 'engine/MediaResolve.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(56)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -189,5 +184,4 @@ await resolveMedia(graph, null)
 check('a resolve without them drops the entry', errorCount() == 0)
 
 
-console.log(failed ? `\nerrors: ${failed} FAILED` : '\nerrors ok')
-process.exit(failed ? 1 : 0)
+done('errors')

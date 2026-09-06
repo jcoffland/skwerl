@@ -14,17 +14,12 @@
 //  - no song end: nothing to span, so it falls back to a whole note instead of
 //    dividing by zero
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: Curve} = await import(join(WORK, 'audio/Curve.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE  = 48000
 const BLOCK = 128
@@ -309,5 +304,4 @@ carriesOn('1/1 -> timed Song carries on', '1/1', base('Song'), SECS / 3,
     `${before.toFixed(4)} -> ${after.toFixed(4)}`)
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('song')

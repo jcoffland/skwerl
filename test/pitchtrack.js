@@ -9,9 +9,10 @@
 //   test/build.sh && node test/pitchtrack.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
-import {driver}         from './driver.js'
-import {cents}          from './measure.js'
+import {installGlobals} from './lib/harness.js'
+import {driver}         from './lib/driver.js'
+import {cents}          from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -21,13 +22,6 @@ await installGlobals()
 const {default: PitchTracker} =
   await import(join(here, '.work/algo/PitchTracker.js'))
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // Test sources: rich, pure, missing fundamental, second-harmonic dominant
@@ -157,5 +151,4 @@ console.log('\nPitch Track: the component wires it up')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('pitchtrack')

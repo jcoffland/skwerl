@@ -7,7 +7,8 @@
 // transport that ships rather than a model of it.
 import {join} from 'path'
 import {readFileSync} from 'fs'
-import {WORK} from './harness.js'
+import {WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const {worklet} = await import(join(WORK, 'engine/workletShim.js'))
 await import(join(WORK, 'engine/AudioProcessor.js'))
@@ -16,12 +17,6 @@ const {default: MsgQueue}   = await import(join(WORK, 'engine/MsgQueue.js'))
 const {default: RingBuffer} = await import(join(WORK, 'engine/RingBuffer.js'))
 const {default: FFT}        = await import(join(WORK, 'algo/FFT.js'))
 const {default: WaveKernel} = await import(join(WORK, 'algo/WaveKernel.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE  = 48000
 const BLOCK = 128
@@ -251,5 +246,4 @@ console.log('\na bus whose writer has gone')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('transport')

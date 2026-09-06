@@ -14,18 +14,13 @@
 //
 // From the built tree, not src: the root-key estimate reaches pYIN, which
 // reaches the FFT's wasm through an import only Vite resolves.
-import {installGlobals} from './harness.js'
+import {installGlobals} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: WaveDoc} = await import('./.work/algo/WaveDoc.js')
 const ops = await import('./.work/algo/waveEdit.js')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE = 48000
 
@@ -343,5 +338,4 @@ check('...and undoing back past the save is dirty again',
 doc.do(ops.deleteOp(0, 5), 'delete again')
 check('...a new edit drops the redo', !doc.canRedo)
 
-console.log(failed ? `\nwavedoc: ${failed} FAILED` : '\nwavedoc ok')
-process.exit(failed ? 1 : 0)
+done('wavedoc')

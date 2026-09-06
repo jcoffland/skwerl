@@ -11,7 +11,8 @@
 import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
-import {driver} from './driver.js'
+import {driver} from './lib/driver.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -19,12 +20,6 @@ const RATE  = 48000
 const BLOCK = 128
 
 const {shelfExp, shelfSlope, RES_MAX} = await import(join(WORK, 'algo/rbj.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const AofG   = g => Math.pow(10, g / 40)
 const slope  = (A, res) => shelfSlope(A + 1 / A, shelfExp(A + 1 / A), res)
@@ -139,8 +134,8 @@ console.log('\nand the filter itself does not ring on')
 
 console.log('\nFilterSVF: trim is a plain output gain, and nothing saturates')
 {
-  const {driver}       = await import('./driver.js')
-  const {peak, dftMag} = await import('./measure.js')
+  const {driver}       = await import('./lib/driver.js')
+  const {peak, dftMag} = await import('./lib/measure.js')
   const LEN = 16384
   const F   = Math.round(300 * LEN / RATE) * RATE / LEN
   const tone = amp => (ch, s, b) =>
@@ -173,5 +168,4 @@ console.log('\nFilterSVF: trim is a plain output gain, and nothing saturates')
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('filter')

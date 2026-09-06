@@ -11,8 +11,9 @@
 //
 //   test/build.sh && node test/vowel.js
 import {join} from 'path'
-import {installGlobals, Engine, WORK} from './harness.js'
-import {peak, dftMag, finite} from './measure.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {peak, dftMag, finite} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 const {formantsAt, vowelName, registerName, TABLE, TABLES, VOWELS,
@@ -23,13 +24,6 @@ const RATE = 48000
 const con  = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
 const db   = x => 20 * Math.log10(x + 1e-30)
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const out  = new Float32Array(FORMANTS * STRIDE)
@@ -385,5 +379,4 @@ console.log('\n  ...and trim is an output level')
     `${got.toFixed(2)} dB`)
 }
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('vowel')

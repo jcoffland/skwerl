@@ -7,16 +7,11 @@
 // checked.
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
+import {check, done} from './lib/check.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const {outputStage, dBToGain, DEFAULT_HEADROOM, MIN_HEADROOM} =
   await import(join(here, '.work/engine/outputStage.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(34)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 // One channel through the stage
 const run = (samples, gain = 1, clip = true) => {
@@ -114,5 +109,4 @@ check('0 dB is unity', dBToGain(0) === 1)
 
 check('minimum headroom is well below', MIN_HEADROOM < DEFAULT_HEADROOM)
 
-console.log(failed ? `\n${failed} check(s) failed` : '\noutput stage ok')
-process.exit(failed ? 1 : 0)
+done('output')

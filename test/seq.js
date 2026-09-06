@@ -6,7 +6,8 @@
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, makeCtx, summarize, Engine, WORK} from './harness.js'
+import {installGlobals, makeCtx, summarize, Engine, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 // Straight from src: the selection is pure and pulls in nothing the engine
 // mirror exists to stand in for (cf. test/lanes.js)
 import {pickBox, pickToggle, pickRun, pickBounds, pickCount, pickTrim}
@@ -22,17 +23,13 @@ const {elPath, elValue, elDataPath, elListPath} =
 const {default: BeatSeq} = await import(join(WORK, 'audio/BeatSeq.js'))
 const {upgradeSeqData, fixBeatSeqs, bankOf, seqOf} =
   await import(join(WORK, 'engine/seqData.js'))
-const {buildConfig, stripEdit, stripWire} =
-  await import(join(WORK, 'engine/strips.js'))
-const {growOn} = await import(join(WORK, 'engine/grow.js'))
+const {stripEdit, stripWire} = await import(join(WORK, 'engine/strips.js'))
+// A lane's face is laid out on the main thread, which is the side this tests
+// (see engine/faces.js, configFor)
+const {configFor, buildFace} = await import(join(WORK, 'engine/faces.js'))
+const {stripsNeeded} = await import(join(WORK, 'engine/strips.js'))
 const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
 
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want),
@@ -240,7 +237,7 @@ console.log('\na project drawn before lanes')
 
 console.log('\nthe port set follows the count')
 {
-  const one = buildConfig('BeatSeq', dataOf([lane(4, [])]))
+  const one = configFor('BeatSeq', dataOf([lane(4, [])]))
   same('one lane, one pair of outputs', Object.keys(one.outputs),
     ['gate0', 'vel0'])
   check('no rate knob any more', one.inputs.rate == undefined)
@@ -248,7 +245,7 @@ console.log('\nthe port set follows the count')
     Object.keys(one.inputs).join() == 'phase,gate,play',
     Object.keys(one.inputs).join())
 
-  const three = buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, []),
+  const three = configFor('BeatSeq', dataOf([lane(4, []), lane(4, []),
     lane(4, [])]))
   same('three lanes, three pairs', Object.keys(three.outputs),
     ['gate0', 'vel0', 'gate1', 'vel1', 'gate2', 'vel2'])
@@ -266,7 +263,7 @@ console.log('\nthe port set follows the count')
 console.log('\nadding a lane')
 {
   const comp = {type: 'BeatSeq',
-    ...buildConfig('BeatSeq', dataOf([lane(4, [1]), lane(8, [1])]))}
+    ...configFor('BeatSeq', dataOf([lane(4, [1]), lane(8, [1])]))}
   const edit = stripEdit(comp, 2, 0, 1)
 
   Patch.apply(comp, edit.patch)
@@ -295,11 +292,20 @@ console.log('\ndeleting one from the middle')
   data.labels = ['kick', 'snare', 'hat']
   data.banks.push({seqs: [lane(2, []), lane(3, []), lane(5, [])]})
 
-  const comp = {type: 'BeatSeq', ...buildConfig('BeatSeq', data)}
+  const comp = {type: 'BeatSeq', ...configFor('BeatSeq', data)}
   const was  = JSON.parse(JSON.stringify(comp))
   const edit = stripEdit(comp, 1, 1)
 
-  Patch.apply(comp, edit.patch)
+  // What CompGraphHistory.onEdit does with one of these: apply the patch, then
+  // lay the face out again.  The face is a function of the count the patch
+  // carries, so it is not IN the patch -- which is what keeps a stale layout
+  // off the undo stack (see engine/strips.js, stripEdit).
+  const apply = ops => {
+    Patch.apply(comp, ops)
+    buildFace(comp.type, comp)
+  }
+
+  apply(edit.patch)
 
   same('the lanes above it come down a place',
     bankOf(comp.data).seqs.map(s => s.steps), [4, 16])
@@ -310,7 +316,7 @@ console.log('\ndeleting one from the middle')
   check('the face loses a row too',
     comp.ui.filter(el => el.ui == 'beatseq').length == 2)
 
-  Patch.apply(comp, edit.inverse)
+  apply(edit.inverse)
   check('undo puts the lane back, ports, face and all',
     JSON.stringify(comp) == JSON.stringify(was))
 }
@@ -319,7 +325,7 @@ console.log('\ndeleting one from the middle')
 console.log('\nthe wires a delete moves')
 {
   const comp = {type: 'BeatSeq',
-    ...buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, []), lane(4, []),
+    ...configFor('BeatSeq', dataOf([lane(4, []), lane(4, []), lane(4, []),
       lane(4, [])]))}
   const wire = stripWire(BeatSeq, comp, 1)
 
@@ -338,20 +344,23 @@ console.log('\nwiring cannot grow it')
 {
   // The spare-port rules are for a component that reveals its strips; one that
   // creates them has no spare to reach (see engine/grow.js)
-  const comp = buildConfig('BeatSeq', dataOf([lane(4, []), lane(4, [])]))
+  const comp = configFor('BeatSeq', dataOf([lane(4, []), lane(4, [])]))
 
-  check('reaching a port adds nothing', growOn(comp, 'gate1') == 0)
+  // A Beat Seq's lanes are explicit: they are added by asking, so no
+  // reference to one ever moves the count (see engine/strips.js)
+  check('a reference adds nothing',
+    stripsNeeded(comp, new Set(['gate1'])) == 0)
   check('...and there is no port past the last lane', !comp.outputs.gate2)
 }
 
 
 console.log('\nwhat cannot happen')
 {
-  const one = {type: 'BeatSeq', ...buildConfig('BeatSeq', dataOf([lane(4, [])]))}
+  const one = {type: 'BeatSeq', ...configFor('BeatSeq', dataOf([lane(4, [])]))}
   check('the last lane stays', stripEdit(one, 0, 1) == null)
 
   const full = dataOf(Array.from({length: 128}, () => lane(4, [])))
-  const max  = {type: 'BeatSeq', ...buildConfig('BeatSeq', full)}
+  const max  = {type: 'BeatSeq', ...configFor('BeatSeq', full)}
   check('and 128 is the ceiling', stripEdit(max, 0, 0, 1) == null)
 }
 
@@ -419,7 +428,7 @@ console.log('\nwhere a lane element points')
   data.bank  = 1
   data.banks.push({seqs: [lane(2, []), lane(3, [])]})
 
-  const comp  = buildConfig('BeatSeq', data)
+  const comp  = configFor('BeatSeq', data)
   const lanes = comp.ui.filter(el => el.ui == 'beatseq')
 
   same('a lane addresses its seq in the bank on show',
@@ -524,5 +533,4 @@ console.log('\nwhat is picked')
 }
 
 
-console.log(failed ? `\nseq: ${failed} FAILED` : '\nseq ok')
-process.exit(failed ? 1 : 0)
+done('seq')

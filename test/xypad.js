@@ -12,19 +12,14 @@
 //    is the things that take a gate.
 //
 //   test/build.sh && node test/xypad.js
-import {installGlobals, Engine} from './harness.js'
-import {finite} from './measure.js'
+import {installGlobals, Engine} from './lib/harness.js'
+import {finite} from './lib/measure.js'
+import {cond as check, done} from './lib/check.js'
 
 await installGlobals()
 
 const RATE = 48000
 const con  = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
-
-let fails = 0
-const check = (ok, what, detail = '') => {
-  if (!ok) fails++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? '   ' + detail : ''}`)
-}
 
 const near = (a, b, tol = 1e-5) => Math.abs(a - b) < tol
 
@@ -108,5 +103,4 @@ console.log('\nthe gate')
 }
 
 
-console.log(fails ? `\n${fails} FAILED` : '\nall ok')
-process.exit(fails ? 1 : 0)
+done('xypad')

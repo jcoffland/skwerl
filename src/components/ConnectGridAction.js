@@ -130,10 +130,9 @@ export default class ConnectGridAction extends GridAction {
     for (const w of this.wires) grid.command('del-con', w)
 
     if (to) {
-      if (grid.grow(to.id, to.port))
-        for (const w of this.wires)
-          grid.command('add-con',
-            Connection.create(to.id, to.port, w.dstID, w.dstPort))
+      for (const w of this.wires)
+        grid.command('add-con',
+          Connection.create(to.id, to.port, w.dstID, w.dstPort))
 
       grid.message(`Moved ${this.wires.length} connection` +
         (this.wires.length == 1 ? '' : 's'))
@@ -158,10 +157,10 @@ export default class ConnectGridAction extends GridAction {
     // The del-con re-records the (already-applied) cut so undo restores the
     // original wire; a move then adds the new connection in the same block.
     //
-    // Unwiring a strip does NOT take it away: a strip is a thing that was made,
-    // and pulling a lead out of a channel is not a decision to delete it.  It
-    // is deleted where it is named, from the component's own menu (see
-    // Grid.delStrip).
+    // Unwiring a strip takes it away with it, unless something else still
+    // holds it -- a compound's face, or data it was drawn with (see
+    // Grid.settle).  That settle rides in this block, so one undo puts the wire
+    // and the strip back together.
     grid.command('begin-block', snap ? 'move connection' : 'disconnect')
     grid.command('del-con', w)
 
@@ -173,17 +172,12 @@ export default class ConnectGridAction extends GridAction {
 
 
   // Wire this source endpoint (this.id/this.port) to a target input port.
-  // Reaching a growing component's spare port reveals the next strip, which
-  // needs room -- and if there is none, the connection does not happen either.
-  // Either end may be the growing one: an Automation lane is revealed by
-  // patching its output, a console strip by feeding its input.
   //
-  // Answers the wire it made, or null where there was no room for it: a caller
-  // in the middle of a block needs to know what the grid does not yet.
+  // Wiring a growing component's spare port is what reveals the next strip, and
+  // that happens on the way out: the wire IS the reference that holds the strip,
+  // so the grid settles the count from it (see Grid.command).
   connectTo(dst) {
     const grid = this.grid
-    if (!grid.grow(dst.id, dst.port)) return null
-    if (!grid.grow(this.id, this.port)) return null
 
     this.replace(dst.id, dst.port)
     const con = Connection.create(this.id, this.port, dst.id, dst.port)

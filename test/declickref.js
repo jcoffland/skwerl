@@ -14,7 +14,8 @@
 //   test/build.sh && node test/declickref.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
+import {installGlobals} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const RATE = 48000
@@ -38,13 +39,6 @@ const WIN   = konst('WIN')
 const RIDGE = konst('RIDGE')
 const EXACT = konst('EXACT')
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // Worst relative difference between two vectors, against the larger scale
@@ -428,5 +422,4 @@ console.log('\nThe band storage: the Cholesky factor really is the factor')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('declickref')

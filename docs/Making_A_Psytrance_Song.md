@@ -291,7 +291,7 @@ thins before it quiets.**
 
 ## Verification
 
-Drive the engine from `test/harness.js`.  To inspect one bar, set
+Drive the engine from `test/lib/harness.js`.  To inspect one bar, set
 `eng.beat = (bar-1)*4`, settle a bar so the previous position's reverb tail is
 not what you measure, then read each lane's `outputs.env[0]` and each bus's
 `outputs.audio`.  For a whole song, render to WAV and analyse offline.

@@ -9,9 +9,10 @@
 // between the two runs is that note.
 //
 //   test/build.sh && node test/harmonizer.js
-import {installGlobals} from './harness.js'
-import {driver}         from './driver.js'
-import {dftMag, vowel, formantPeak, rms} from './measure.js'
+import {installGlobals} from './lib/harness.js'
+import {driver}         from './lib/driver.js'
+import {dftMag, vowel, formantPeak, rms} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const BLOCK  = 128
 const RATE   = 48000
@@ -23,13 +24,6 @@ const LEN    = 16384
 await installGlobals()
 const {indexOf, SPAN, semisAt} = await import('../src/algo/harmony.js')
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(50)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // `notes` is {semitones: level}.  Gives back channel 0 of voice 0.
@@ -193,5 +187,4 @@ console.log('Harmonizer')
   check('37 notes are louder than 4', 3 < db, `${db.toFixed(1)}dB`)
 }
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('harmonizer')

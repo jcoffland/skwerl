@@ -19,8 +19,10 @@
 import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals, Engine, WORK} from './harness.js'
-import {peak, rms, finite, loudness, loudestAt} from './measure.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {peak, rms, finite, loudness} from './lib/measure.js'
+import {check, done} from './lib/check.js'
+import {mapWorkers} from './lib/pool.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -40,14 +42,6 @@ const BLOCK = 128
 const db    = x => 20 * Math.log10(Math.max(1e-12, x))
 const con   = (srcID, srcPort, dstID, dstPort) =>
   ({srcID, srcPort, dstID, dstPort})
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(40)}` +
-    (detail ? ' ' + detail : ''))
-}
-
 
 // One drum, a gate and a velocity into it, and nothing else: what is measured
 // is the instrument rather than a mix it sits in.
@@ -364,40 +358,23 @@ console.log('\nthe demo project plays')
   // contribution, reverb tail included.  Measured in the part's OWN loudest
   // 200 ms, not over the song -- integrated over four bars the kick swamps
   // everything and a crash that plays once reads as nothing either way.
+  // One whole render per strip, which is what makes this file the slowest in
+  // the suite by an order of magnitude.  They are independent, so they go out
+  // to worker threads (lib/drumMix.js): the reference mix goes with them, and
+  // a level per part comes back.
   const strips = proj.components.mix.data.labels
-  const buried = []
+  const jobs   = strips.filter(l => l != 'Verb')
+    .map(label => ({label, at: strips.indexOf(label)}))
 
-  for (const label of strips) {
-    if (label == 'Verb') continue
+  const parts = await mapWorkers(
+    new URL('./lib/drumMix.js', import.meta.url), {out}, jobs)
 
-    const g3 = {
-      components: JSON.parse(JSON.stringify(cut.components)),
-      connections: cut.connections,
-    }
-    // `enable`, not the fader: a fader at its floor is still -60 dB of the part
-    g3.components.mix.inputs[`enable${strips.indexOf(label)}`].value = 0
-    expandRefs({data: {graph: g3}})
+  const buried = parts.filter(r => r.level < -20)
+    .map(r => `${r.label} ${r.level.toFixed(0)}`)
 
-    const e3 = new Engine({rate: RATE, nVoices: 4, bpm: proj.bpm})
-    e3.song(proj.length * 4, false, 4)
-    await e3.load(g3)
-    const without = e3.run(Math.ceil(secs * RATE / BLOCK))
-
-    const diff = out.map((ch, i) => {
-      const d = new Float32Array(ch.length)
-      for (let j = 0; j < ch.length; j++) d[j] = ch[j] - without[i][j]
-      return d
-    })
-
-    const at    = loudestAt(diff)
-    const level = loudness(diff, at) - loudness(out, at)
-    if (level < -20) buried.push(`${label} ${level.toFixed(0)}`)
-  }
-
-  check(`drum-demo: all ${strips.length - 1} parts audible in the mix`,
+  check(`drum-demo: all ${jobs.length} parts audible in the mix`,
     !buried.length, buried.length ? `buried: ${buried.join(', ')}` : '')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\ndrums ok')
-process.exit(failed ? 1 : 0)
+done('drums')

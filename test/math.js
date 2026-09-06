@@ -7,17 +7,12 @@
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, Engine, WORK} from './harness.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: MathComp} = await import(join(WORK, 'audio/Math.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const con = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
 
@@ -155,5 +150,4 @@ console.log('\nThe op table')
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('math')

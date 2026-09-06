@@ -14,13 +14,7 @@
 //   node test/tools.js
 import {makeTools, toolState} from '../src/ui/panelTools.js'
 import {zAxis, thumbOf}       from '../src/ui/curveZoom.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
+import {check, done} from './lib/check.js'
 
 // --- the registry -------------------------------------------------------------
 {
@@ -142,5 +136,4 @@ const check = (name, ok, detail = '') => {
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\ntools ok')
-process.exit(failed ? 1 : 0)
+done('tools')

@@ -6,10 +6,11 @@
 import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {driver, peakOf} from './driver.js'
-import {installGlobals, Engine} from './harness.js'
+import {driver, peakOf} from './lib/driver.js'
+import {installGlobals, Engine} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 import {peak, rms, finite, dftMag, findFreq, cents, partialT60}
-  from './measure.js'
+  from './lib/measure.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -23,14 +24,6 @@ await installGlobals()
 // (`bright` is a corner in Hz, and its maximum is exactly a bypass)
 const OPEN = 20000
 const BARE = {couple: 0, symp: 0, tension: 0, detune: 0, bright: OPEN}
-
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(48)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const pluck   = (ch, s, b) => (!b && !s) ? 1 : 0
@@ -668,5 +661,4 @@ console.log('\nElectric Guitar: the shipped library entry runs')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('string')

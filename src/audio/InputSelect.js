@@ -1,42 +1,17 @@
 import PortSelect   from '../algo/PortSelect.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import {growCount}  from '../engine/grow.js'
+import {portStack, CELL_STACK, sample} from '../algo/portSwitch.js'
 
 const INS = 32
 
-// Face geometry, in cells.  A port takes a quarter of a block, so four of them
-// share one and the box grows a block at every fourth -- the count's own two
-// (`gate` and `phase`) and the spare included, which is what `base` is.
-const PORT  = 0.2    // a port's share of a block
-const DOT   = 0.12   // ...and what the dot is worth, for centring it
-const LED   = 0.1    // ...and the lamp beside it
-const FIXED = 2      // ports above the inputs it selects between
-
-
-// One sample of an input, whatever shape it arrived in: a channel of an audio
-// pair, a signal's own sample, or a scalar's one value -- which is read into
-// every channel, so a mono source through a stereo switch is centred rather
-// than left-only.  The inputs resolve their types one by one, so a switch may
-// hold a mix of them (see AutoBuffer).
-const sample = (buf, ch, s) => typeof buf == 'number' ? buf
-  : Array.isArray(buf) ? buf[ch][s] : buf[s]
-
-
-// A port's dot, centred in its own quarter of a block
-const dot = (side, name, k, extra) => ({
-  ui: 'port', [side]: name, units: 'cells',
-  [side == 'input' ? 'l' : 'r']: -0.13,
-  t: (k + 0.5) * PORT - DOT / 2, ...extra,
-})
-
-
-// ...and its lamp, just inside the edge beside it: lit while that port is the
-// one the switch is on (see ui/PortLED.vue)
-const led = (side, i, k) => ({
-  ui: 'led', state: 'sel', index: i, units: 'cells',
-  [side == 'input' ? 'l' : 'r']: 0.1,
-  t: (k + 0.5) * PORT - LED / 2, w: LED, h: LED,
-})
+// The face every port switch wears, in cells: a port takes a fifth of a block,
+// so five of them share one and the box grows a block at every fifth -- the
+// count's own two (`gate` and `phase`) and the spare included, which is what
+// `base` is.
+const {dot, led} = portStack(CELL_STACK)
+const PORT  = CELL_STACK.pitch   // a port's share of a block
+const FIXED = 2                  // ports above the inputs it selects between
 
 
 // N inputs, one output: whichever input the switch is on is what leaves.
@@ -69,7 +44,7 @@ export default class InputSelect {
       name:   'Input Select',
       cat:    'utility',
       width:  1,
-      height: 1,       // four ports; `grow` keeps this in step
+      height: 1,       // one block of the stack; `grow` keeps this in step
       // The spare is one of the four, so it is always there to be wired: the
       // box has to hold it as well as the count (see engine/grow.js, growSize)
       grow: {count: 'ins', port: 'in', max: INS, y: PORT,
@@ -100,9 +75,14 @@ export default class InputSelect {
         [`in${i}`]: {type: 'auto', base: 'in',
           ...(i ? null : {bypass: 'out'})},
       },
-      ui: [dot('input', `in${i}`, FIXED + i, {spare: true}),
-        led('input', i, FIXED + i)],
     }
+  }
+
+
+  // ...and how it is drawn: its dot, and the lamp beside it (see faces.js)
+  static stripFace(i) {
+    return [dot('input', `in${i}`, FIXED + i, {spare: true}),
+      led('input', i, FIXED + i)]
   }
 
 

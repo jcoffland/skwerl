@@ -8,19 +8,13 @@
 //
 //   node test/enums.js      (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {WORK} from './harness.js'
+import {WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const w = p => join(WORK, p)
 const {ENUMS, expandChoices, expandSpec} = await import(w('engine/enums.js'))
 const {normalizeConfig} = await import(w('engine/portConfig.js'))
 const {default: ComponentRegistry} = await import(w('engine/ComponentRegistry.js'))
-
-let failed = 0
-
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` + (detail ? '   ' + detail : ''))
-}
 
 const eq = (name, got, want) =>
   check(name, got === want, got === want ? '' : `${want} -> ${got}`)
@@ -142,5 +136,4 @@ const eq = (name, got, want) =>
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nenums ok')
-process.exit(failed ? 1 : 0)
+done('enums')

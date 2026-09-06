@@ -10,7 +10,8 @@
 import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
-import {driver} from './driver.js'
+import {driver} from './lib/driver.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -20,12 +21,6 @@ const BLOCK = 128
 const {parseSig, barBeats, barPulses} =
   await import(join(WORK, 'engine/MusicalTime.js'))
 const {fmtBar, ticks} = await import(join(WORK, 'engine/transport.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(46)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps
 
@@ -140,5 +135,4 @@ console.log('\nFreqSelect follows the project')
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\ntime signature ok')
-process.exit(failed ? 1 : 0)
+done('timesig')

@@ -7,17 +7,12 @@
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {renderMarkdown} = await import(join(WORK, 'algo/markdown.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const is = (name, got, want) => check(name, got === want,
   got === want ? '' : `\n    got  ${got}\n    want ${want}`)
@@ -77,5 +72,4 @@ console.log('\nMarkdown: what the help text uses')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('markdown')

@@ -51,6 +51,14 @@ const defaultPortUI = (type, name, index, input) => {
 }
 
 
+// What a component IS: a type on every port, a value on every port that carries
+// one, and the same for the settings it declares.  Schema, so both sides build
+// it -- the worker on the component it is about to run, and the strip machinery
+// on the ports a lane brings with it.
+//
+// What it LOOKS LIKE is not here.  A face is laid out, not declared, and it is
+// built on the main thread alone (see faces.js, buildFace) -- `facePorts` below
+// is this file's half of that, since where a port's dot goes is port knowledge.
 export function normalizeConfig(config) {
   config.cat     = config.cat ?? 'utility'
   config.x       = 0
@@ -60,26 +68,8 @@ export function normalizeConfig(config) {
   config.inputs  = config.inputs  || {}
   config.outputs = config.outputs || {}
   config.state   = config.state   || {}
-  config.ui      = config.ui      || []
 
-  // Find port UIs
-  const inputUI  = new Map
-  const outputUI = new Map
-  for (const ui of config.ui)
-    if (ui.input) inputUI.set(ui.input, ui)
-    else if (ui.output) outputUI.set(ui.output, ui)
-
-  // Normalize inputs
-  let index = 0
-  const normPortUI = (name, ui, type, input) => {
-    if (!ui || ui.ui == 'port') {
-      const defUI = defaultPortUI(type, name, index++, input)
-      if (ui) Object.assign(ui, {...defUI, ...ui})
-      else config.ui.push(defUI)
-    }
-  }
-
-  for (const [port, cfg] of Object.entries(config.inputs)) {
+  for (const cfg of Object.values(config.inputs)) {
     expandSpec(cfg)
 
     if (cfg.min != undefined || cfg.max != undefined ||
@@ -93,16 +83,11 @@ export function normalizeConfig(config) {
 
     if (!cfg.type) cfg.type = 'signal'
     autoType(cfg)
-    // `port: false` is a value-only input: set on the face, never wired
-    if (cfg.port ?? true) normPortUI(port, inputUI.get(port), cfg.type, true)
   }
 
-  // Normalize outputs
-  index = 0
-  for (const [port, cfg] of Object.entries(config.outputs)) {
+  for (const cfg of Object.values(config.outputs)) {
     if (!cfg.type) cfg.type = 'signal'
     autoType(cfg)
-    normPortUI(port, outputUI.get(port), cfg.type, false)
   }
 
   // A data setting names a set the same way a port does, and is the only other
@@ -110,4 +95,46 @@ export function normalizeConfig(config) {
   for (const c of config.controls || []) expandSpec(c)
 
   return config
+}
+
+
+// A dot for every port that has none of its own, and the default geometry
+// filled in under any that is one -- so a face says where a port goes and
+// nothing else, and a port the face forgot still has somewhere to be wired.
+//
+// The last step of building a face (see faces.js).  `port: false` is a
+// value-only input: set on the face, never wired, so it gets no dot.
+export function facePorts(config) {
+  const bound = {input: new Map(), output: new Map()}
+
+  config.ui ??= []
+
+  for (const ui of config.ui)
+    if (ui.input) bound.input.set(ui.input, ui)
+    else if (ui.output) bound.output.set(ui.output, ui)
+
+  const walk = (ports, side) => {
+    let index = 0
+
+    for (const [port, cfg] of Object.entries(ports)) {
+      if (side == 'input' && !(cfg.port ?? true)) continue
+
+      // An element that is not a dot -- a knob, a fader -- IS the port's
+      // connection point, so it needs nothing added and takes no slot
+      const ui = bound[side].get(port)
+      if (ui && ui.ui != 'port') continue
+
+      const def = defaultPortUI(cfg.type, port, index++, side == 'input')
+      if (ui) Object.assign(ui, {...def, ...ui})
+      else config.ui.push(def)
+    }
+  }
+
+  // A config may reach a face before it has any ports: the UI issues `add-comp`
+  // with the type and its data, and the schema comes back on the echo (see
+  // AudioGraph.onAddComponent).  There is simply nothing to place yet.
+  walk(config.inputs ?? {}, 'input')
+  walk(config.outputs ?? {}, 'output')
+
+  return config.ui
 }

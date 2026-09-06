@@ -18,8 +18,9 @@
 // moves what every reader reads.
 //
 //   node test/curvedoc.js       (regenerate test/.work first: test/build.sh)
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -34,12 +35,6 @@ const {default: Patch} = await import(w('engine/Patch.js'))
 const {default: docEditor} = await import('../src/ui/docEditor.js')
 const {gestureSnap, gestureInverse} = await import('../src/ui/gestureSnap.js')
 const {upgradeConfig}  = await import(w('engine/upgrade.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(56)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const json = v => JSON.stringify(v)
 const same = (name, got, want) =>
@@ -288,5 +283,4 @@ console.log('\na drag, and the undo of it')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\ncurve documents ok')
-process.exit(failed ? 1 : 0)
+done('curvedoc')

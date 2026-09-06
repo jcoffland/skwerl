@@ -8,15 +8,10 @@
 // it by), PhaseGen integrated it into a NaN, and the NaN stayed in the phase
 // accumulator for ever -- moving the value back off zero did not bring the
 // audio back, and nothing said why.
-import {installGlobals, Engine, summarize} from './harness.js'
+import {installGlobals, Engine, summarize} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(44)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const con = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
 
@@ -176,7 +171,7 @@ const load = async values => {
 // exponential term was computed even at `fmMode` 0, where `0 * Infinity` is
 // NaN.  The phase is an accumulator, so it froze there for every block after.
 {
-  const {driver} = await import('./driver.js')
+  const {driver} = await import('./lib/driver.js')
   const BLOCK    = 128
 
   const span = b => {
@@ -209,5 +204,4 @@ const load = async values => {
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nNaN traps ok')
-process.exit(failed ? 1 : 0)
+done('nan')

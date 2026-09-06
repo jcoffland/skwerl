@@ -8,7 +8,7 @@ import {dirname} from 'path'
 import {dftMag} from './measure.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
-const work  = join(here, '.work')
+const work  = join(here, '..', '.work')
 const BLOCK = 128
 const CHS   = 2
 

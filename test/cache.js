@@ -22,15 +22,10 @@ import PageStore  from '../src/engine/PageStore.js'
 import PagedDoc   from '../src/engine/PagedDoc.js'
 import {PagedSource, ChannelSource} from '../src/ui/waveSource.js'
 import WaveFile   from '../src/algo/WaveFile.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const media = join(here, '.media')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 if (!existsSync(join(media, 't.wav'))) {
   console.log('  no test media: run test/media.sh first')
@@ -153,5 +148,4 @@ for (const file of ['t.wav', 't24.wav', 't32f.wav']) {
 }
 
 
-console.log(failed ? `\ncache: ${failed} FAILED` : '\ncache ok')
-process.exit(failed ? 1 : 0)
+done('cache')

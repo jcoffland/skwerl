@@ -9,8 +9,9 @@
 // made it precisely so the worklet can drop it.
 //
 //   node test/feed.js        (regenerate test/.work first: test/build.sh)
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 // Before WavePreview: it extends AudioWorkletProcessor, which the shim is what
 // puts in place (see workletShim.js)
@@ -27,13 +28,6 @@ const {PeakBuilder, BUCKET} = await import(join(WORK, 'algo/peaks.js'))
 await import(join(WORK, 'engine/WavePreview.js'))
 
 const WavePreview = worklet.klass
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
 
 // --- A clip on "disk" -------------------------------------------------------
 const RATE = 48000
@@ -224,5 +218,4 @@ check('a loop stays inside its region', !outside,
 check('...and goes round rather than stopping', wrapped)
 
 
-console.log(failed ? `\nfeed: ${failed} FAILED` : '\nfeed ok')
-process.exit(failed ? 1 : 0)
+done('feed')

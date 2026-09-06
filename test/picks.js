@@ -5,16 +5,7 @@
 //
 //   node test/picks.js
 import pickList from '../src/components/pickList.js'
-
-let failed = 0
-
-const check = (label, got, want) => {
-  const ok = JSON.stringify(got) == JSON.stringify(want)
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(48)} ${ok ? 'ok' : 'FAILED'} ` +
-    JSON.stringify(got))
-  if (!ok) console.log(`  ${''.padEnd(48)} wanted ${JSON.stringify(want)}`)
-}
+import {same as check, done} from './lib/check.js'
 
 
 // A view mixing pickList in: its data, its methods bound to it, and its
@@ -123,5 +114,4 @@ console.log('\nafter acting on them')
   check('and nothing clears it', [keys(v), v.focusKey], [[], null])
 }
 
-console.log(failed ? `\n${failed} FAILED` : '\nAll passed')
-process.exit(failed ? 1 : 0)
+done('picks')

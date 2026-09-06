@@ -3,20 +3,14 @@
 // so an impulse can be a single sample.
 //
 //   test/build.sh && node test/verb.js
-import {driver} from './driver.js'
-import {peak, rms, finite, decayTime} from './measure.js'
+import {driver} from './lib/driver.js'
+import {peak, rms, finite, decayTime} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const BLOCK = 128
 const CHS   = 2
 const RATE  = 48000
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(46)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const MAX_PRE_TEST = 0.2   // FDNReverb's own pre-delay maximum
@@ -566,5 +560,4 @@ console.log('\nCombFilter: the line is sized from the rate, not a constant')
   }
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('verb')

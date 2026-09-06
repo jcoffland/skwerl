@@ -3,7 +3,7 @@
 // worklet scope provides are stood up here and AudioProcessor is driven
 // directly, so a render cannot drift from what playback does -- the transport,
 // the voice pools, the output stage and the song's end are all its own.
-// (test/harness.js does the same for the tests, one layer lower.)
+// (test/lib/harness.js does the same for the tests, one layer lower.)
 //
 // The globals have to exist before AudioProcessor's class declaration is
 // evaluated, so they come from a module of its own, imported first -- see

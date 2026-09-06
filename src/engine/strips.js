@@ -1,22 +1,23 @@
 import ComponentRegistry from './ComponentRegistry.js'
 import {normalizeConfig}  from './portConfig.js'
 import Patch              from './Patch.js'
-import {applyFace}        from './faces.js'
+import {elAllRefs}        from './Compound.js'
 import {growCount, stripsFor} from './grow.js'
 
 // Strips that are CREATED on demand.
 //
 // `grow` (see grow.js) decides how much of a face shows; this decides how much
-// of it exists.  The ports, the face elements and the config.data entries a
-// strip owns are added when it is and removed with it -- so a component with
-// one lane costs one lane: one set of buffers in the worker, one set of
-// elements in the UI, and one lane's worth of a saved project.  A component
-// that declares every strip up front costs all of them, for ever, however few
-// are used.
+// of it exists.  The ports and the config.data entries a strip owns are added
+// when it is and removed with it -- so a component with one lane costs one
+// lane: one set of buffers in the worker and one lane's worth of a saved
+// project.  A component that declares every strip up front costs all of them,
+// for ever, however few are used.
 //
-// A class opts in with two statics:
+// A class opts in with three statics:
 //
-//   static strip(i)        the ports and face elements strip i owns
+//   static strip(i)        the ports strip i owns
+//   static stripFace(i)    ...and its face elements, read on the main thread
+//                          alone and overridable by a designed one (faces.js)
 //   static get stripLists  the config.data arrays holding one entry per strip
 //
 // Which way it GROWS is a separate question (see grow.js).  A component that
@@ -60,22 +61,20 @@ function lists(data, path, out = [], base = ['data']) {
 const copy = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 
 
-// The ports and elements strips 0..n-1 own, onto `config` itself.  The base --
-// what the class declares without any strips -- comes from the class rather
-// than from the config being worked on, so applying this twice is applying it
-// once.
+// The ports strips 0..n-1 own, onto `config` itself.  The base -- what the
+// class declares without any strips -- comes from the class rather than from
+// the config being worked on, so applying this twice is applying it once.
+//
+// Ports only.  What a strip LOOKS like is laid out on the main thread from
+// `klass.stripFace(i)`, or from the template a designed face carries instead
+// (see faces.js, buildFace) -- which is what lets a strip component be designed
+// in a file at all.
 export function applyStrips(klass, config, n) {
   const base = klass.config
 
   config.inputs  = {...base.inputs}
   config.outputs = {...base.outputs}
   config.state   = {...base.state}
-  config.ui      = [...(base.ui ?? [])]
-
-  // ...and then the file that designs it, if there is one: the base comes from
-  // the class, which would otherwise put the class's own face back over the
-  // file's every time a strip is added (see faces.js)
-  applyFace(config.type, config)
 
   for (let i = 0; i < n; i++) {
     const strip = klass.strip(i)
@@ -83,19 +82,20 @@ export function applyStrips(klass, config, n) {
     Object.assign(config.inputs,  strip.inputs)
     Object.assign(config.outputs, strip.outputs)
     Object.assign(config.state,   strip.state)
-
-    // Tagged with the strip it belongs to, as a revealed one's elements are:
-    // that is what the face, the inspector and this file all read a strip by
-    for (const el of strip.ui ?? []) config.ui.push({...el, grow: i})
   }
 }
 
 
-// A component's config as it is built from a project: the class's own, the
-// strips its `data` asks for, and every port normalized (see portConfig.js).
-// One builder for both sides -- the worker runs it on the component it is about
-// to run, and stripEdit on the one an added lane would make -- so a lane added
-// now and the same lane loaded tomorrow are the same lane.
+// A component's SCHEMA as it is built from a project: the class's own ports,
+// the strips its `data` asks for, and every one of them normalized (see
+// portConfig.js).  One builder for both sides -- the worker runs it on the
+// component it is about to run, and stripEdit on the one an added lane would
+// make -- so a lane added now and the same lane loaded tomorrow are the same
+// lane.
+//
+// No face: `ui` is dropped rather than left half-built, so a config from here
+// is unambiguously the schema and whoever wants a face asks for one (see
+// faces.js, configFor).
 export function buildConfig(type, data) {
   const klass  = ComponentRegistry[type]
   const config = klass.config
@@ -104,7 +104,7 @@ export function buildConfig(type, data) {
   if (data != undefined) config.data = data
 
   if (klass.strip) applyStrips(klass, config, stripsFor(config))
-  else applyFace(type, config)
+  delete config.ui
 
   return normalizeConfig(config)
 }
@@ -196,9 +196,157 @@ export function stripWire(klass, config, at, remove = 1) {
 }
 
 
+// --- What holds a strip -----------------------------------------------------
+//
+// A strip exists while something REFERS to it, and there are three kinds of
+// reference.  Any one of them holds it:
+//
+//  - a WIRE on one of its ports, either end
+//  - a compound's FACE naming one.  A hoisted lane has no internal wire at all,
+//    so without this every compound holding a strip component would collapse
+//    the moment it was opened (see Compound.elAllRefs).
+//  - DATA it holds: a `stripLists` entry that differs from `blank()`
+//
+// So the count FOLLOWS the references instead of watermarking them.  Unwiring
+// the top output of a switch takes it away again; a curve dropped into a lane
+// keeps that lane, because the curve is itself a reference.  Nothing has to be
+// corrected afterwards, because nothing drifts: the same walk answers on load,
+// after an edit, and after an undo.
+//
+// `explicit` components are exempt.  Their count is a decision rather than a
+// consequence -- a Beat Seq lane is added by asking -- so nothing here moves it.
+
+
+// Every port something in `graph` names, by component id.  `faceUI` is the face
+// of the compound these are the internals OF, where they are some compound's.
+export function heldPorts(graph, faceUI) {
+  const held = new Map()
+
+  const add = (id, port) => {
+    if (id == undefined || port == undefined) return
+    if (!held.has(id)) held.set(id, new Set())
+    held.get(id).add(port)
+  }
+
+  for (const con of graph?.connections ?? []) {
+    add(con.srcID, con.srcPort)
+    add(con.dstID, con.dstPort)
+  }
+
+  for (const el of faceUI ?? [])
+    for (const ref of elAllRefs(el)) add(ref.id, ref.port)
+
+  return held
+}
+
+
+// The highest strip `comp` holds data for, or -1 for none.  A hole is blank: an
+// array shorter than the count, or an entry never written, is a strip holding
+// nothing (see stripData, which pads only when something above it moves).
+function dataTop(klass, comp) {
+  let top = -1
+
+  for (const list of klass.stripLists ?? []) {
+    const blank = JSON.stringify(list.blank())
+
+    for (const found of lists(comp.data, list.at)) {
+      const arr = found.at[found.key]
+      if (!Array.isArray(arr)) continue
+
+      for (let i = arr.length - 1; top < i; i--) {
+        if (arr[i] === undefined || JSON.stringify(arr[i]) == blank) continue
+        top = i
+        break
+      }
+    }
+  }
+
+  return top
+}
+
+
+// Which strip each port name belongs to, over the strips that exist.  Any port
+// of a strip holds it, not just the one wiring reaches for: a Console channel
+// whose fader is driven is a channel in use.
+function portStrips(klass, n) {
+  const at = new Map()
+
+  for (let i = 0; i < n; i++) {
+    const strip = klass.strip(i)
+    for (const side of ['inputs', 'outputs'])
+      for (const name of Object.keys(strip[side] ?? {})) at.set(name, i)
+  }
+
+  return at
+}
+
+
+// The count `comp`'s references imply: one past the highest strip anything
+// names, held between 1 and `grow.max`.  0 where there is nothing to say --
+// a component that does not grow, or one whose strips are its own to count.
+export function stripsNeeded(comp, held) {
+  const klass = comp && ComponentRegistry[comp.type]
+  const g     = comp?.grow
+
+  if (!klass?.strip || !g || g.explicit) return 0
+
+  const at = portStrips(klass, stripsFor(comp))
+  let top  = dataTop(klass, comp)
+
+  for (const port of held ?? []) top = Math.max(top, at.get(port) ?? -1)
+
+  return Math.max(1, Math.min(g.max, top + 1))
+}
+
+
+// The graph as an edit still in flight will leave it.  The UI settles from
+// this rather than from what it holds, because it holds the state BEFORE the
+// edit: a command is applied by the worker and echoed back, so the connection
+// list catches up a tick later (see Grid.settle).
+//
+// `pending` is the changes in order, each one of `{add}`, `{del}` or `{gone}`
+// -- a whole component, whose wires go with it.
+export function pendingGraph(graph, pending) {
+  const comps = {...(graph?.components ?? {})}
+  let cons    = graph?.connections ?? []
+
+  const on = (con, id) => con.srcID == id || con.dstID == id
+  const eq = (a, b) => a.srcID == b.srcID && a.srcPort == b.srcPort &&
+    a.dstID == b.dstID && a.dstPort == b.dstPort
+
+  for (const change of pending ?? []) {
+    if (change.add) cons = [...cons, change.add]
+    if (change.del) cons = cons.filter(c => !eq(c, change.del))
+
+    if (change.gone) {
+      delete comps[change.gone]
+      cons = cons.filter(c => !on(c, change.gone))
+    }
+  }
+
+  return {components: comps, connections: cons}
+}
+
+
+// Every growing component in `graph` whose count disagrees with its references,
+// as [{id, n}].  One walk, so a settle costs one pass over the wires however
+// many components are on the grid.
+export function settleStrips(graph, faceUI) {
+  const held = heldPorts(graph, faceUI)
+  const out  = []
+
+  for (const [id, comp] of Object.entries(graph?.components ?? {})) {
+    const n = stripsNeeded(comp, held.get(id))
+    if (n && n != growCount(comp)) out.push({id, n})
+  }
+
+  return out
+}
+
+
 // The edit that takes the count to `n`, adding at the end or trimming from it.
-// What the wiring asks for on a component that reveals its strips (see
-// Grid.resize), and what a media drop past the last one asks for on any of
+// What the references ask for on a component that reveals its strips (see
+// Grid.settle), and what a media drop past the last one asks for on any of
 // them: nothing above the change, so nothing in `data` moves.
 export const stripsTo = (comp, n) => {
   const have = growCount(comp)
@@ -283,10 +431,9 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
     })
   }
 
-  // The face, whole.  An element holds nothing of its own -- no value, no
-  // index -- so there is nothing in one to preserve.
-  patch.push(['set', ['ui'], next.ui])
-  inverse.push(['set', ['ui'], copy(comp.ui)])
-
+  // The face is not in here.  It is a function of the count, which this patch
+  // carries, so the UI lays it out again once the patch has landed -- on either
+  // side of an undo, and without a stale layout riding the history (see
+  // CompGraphHistory.onEdit).
   return {patch, inverse, n: ops.n}
 }

@@ -10,8 +10,9 @@
 import {readFileSync} from 'fs'
 import {join, dirname} from 'path'
 import {fileURLToPath} from 'url'
-import {driver, response} from './driver.js'
-import {peak, finite, dftMag} from './measure.js'
+import {driver, response} from './lib/driver.js'
+import {peak, finite, dftMag} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -32,13 +33,6 @@ const {default: PRESETS, FLAT} = await import(join(WORK, 'engine/eqPresets.js'))
 const {buildConfig} = await import(join(WORK, 'engine/strips.js'))
 const {bandHue, bandCount} = await import(join(WORK, 'algo/eqBands.js'))
 const {helpRef} = await import(join(WORK, 'engine/helpRef.js'))
-
-let failed = 0
-const check = (label, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
 
 // Every band off but one, so a measurement is that band alone.  `n` is how many
 // the component has, which is not always eight (see the EQ4 section).
@@ -621,5 +615,4 @@ console.log('\nEQ4: the same EQ with four bands')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nall ok\n')
-process.exit(failed ? 1 : 0)
+done('eq')

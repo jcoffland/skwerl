@@ -11,7 +11,8 @@
 //
 //   node test/facelayout.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const w = p => join(WORK, p)
 // From the mirror: faceLayout reads PORT_PX out of the engine, and that half
@@ -22,12 +23,6 @@ const {anchorsOf, anchorGeom, anchorSet, alignBoxes, packBoxes,
 const {PORT_PX} = await import(w('engine/portConfig.js'))
 
 await installGlobals()
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const box = (l, t, w, h) => ({l, t, w, h})
 const same = (a, b) => a.l == b.l && a.t == b.t && a.w == b.w && a.h == b.h
@@ -286,5 +281,4 @@ console.log('\nthe first free space')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nfacelayout ok')
-process.exit(failed ? 1 : 0)
+done('facelayout')

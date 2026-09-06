@@ -16,12 +16,7 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
   from '../src/ui/curveEdit.js'
 import {sampleCurve, handleMode, SMAX} from '../src/algo/CurveShape.js'
-
-let failed = 0
-const check = (label, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? '  ' + detail : ''}`)
-}
+import {check, done} from './lib/check.js'
 
 const near  = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
 const RECT  = {x: 40, y: 10, w: 400, h: 200}
@@ -674,5 +669,4 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
 }
 
 
-console.log(failed ? `\n${failed} failed` : '\nall passed')
-process.exit(failed ? 1 : 0)
+done('lanes')

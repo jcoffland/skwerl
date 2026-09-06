@@ -15,15 +15,19 @@ export default {
     clearSelection() {this.selection.clear()},
 
 
+    // Always a block, even for one: deleting a component takes its wires with
+    // it, and a wire is what holds a strip somewhere else -- so the settle that
+    // follows has to undo with the delete (see Grid.settle).
     deleteSelection() {
       if (this.selection.size) {
-        if (1 < this.selection.size)
-          this.command('begin-block', 'delete components')
+        const many = 1 < this.selection.size
+        this.command('begin-block',
+          many ? 'delete components' : 'delete component')
 
         for (const id of this.selection)
           this.command('del-comp', id)
 
-        if (1 < this.selection.size) this.command('end-block')
+        this.command('end-block')
 
         this.selection.clear()
         this.message('Deleted selected components')

@@ -184,5 +184,5 @@ for (const d of drifted) console.log(`  DRIFTED  ${d}`)
 const EXPECTED = new Set(['Compressor.thresh', 'synth.maxZero',
   'synth.maxZeroLog'])
 
-process.exit(drifted.length ||
-  changed.some(c => !EXPECTED.has(c.id)) ? 1 : 0)
+process.exitCode = drifted.length ||
+  changed.some(c => !EXPECTED.has(c.id)) ? 1 : 0

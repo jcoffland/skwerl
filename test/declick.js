@@ -10,8 +10,9 @@
 //   test/build.sh && node test/declick.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
-import {driver}         from './driver.js'
+import {installGlobals} from './lib/harness.js'
+import {driver}         from './lib/driver.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -25,13 +26,6 @@ const {lookFor} = await import(join(here, '.work/algo/DeClicker.js'))
 const lookAt = secs => lookFor(Math.round(secs * RATE))
 const LOOK   = lookAt(0.00015)      // the port default
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(50)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const db = (x, ref) => 20 * Math.log10(x / ref + 1e-30)
@@ -694,5 +688,4 @@ console.log('\nDe-Click: the threshold decides how much is taken')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('declick')

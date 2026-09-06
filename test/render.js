@@ -11,19 +11,14 @@
 // dropped on load -- "Failed to add connection ... reading 'outputs'" -- and the
 // clip came out missing whatever the library provided.
 import {join} from 'path'
-import {installGlobals, Engine, summarize, WORK} from './harness.js'
-import {compound} from './graphs.js'
+import {installGlobals, Engine, summarize, WORK} from './lib/harness.js'
+import {compound} from './lib/graphs.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: libraries, expandRefs} =
   await import(join(WORK, 'engine/Libraries.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const BLOCKS = 100
 const clone  = o => JSON.parse(JSON.stringify(o))
@@ -100,5 +95,4 @@ async function loudLoad(graph) {
     expandRefs(graph.components.comp) === false)
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('render')

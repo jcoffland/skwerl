@@ -85,6 +85,14 @@ export default class Automation {
   // whose port is the reach for the next (see engine/strips.js) -- so an
   // Automation with two lanes costs two lanes rather than 64.
   static strip(i) {
+    return {outputs: {[`out${i}`]: {type: 'signal', base: 'out'}}}
+  }
+
+
+  // ...and how lane `i` is drawn.  Computed from the index rather than stepped
+  // from a template, because the spare's solo geometry belongs to lane 1 alone
+  // and a template has no way to say that (see engine/faces.js, buildFace).
+  static stripFace(i) {
     const y = i * LANE      // the top of this lane
 
     // Only lane 1's port can be the spare while there is a single lane, and
@@ -92,40 +100,35 @@ export default class Automation {
     // one.  Every other lane's is left alone: lane 0's is shown as itself.
     const solo = i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : null
 
-    return {
-      outputs: {[`out${i}`]: {type: 'signal', base: 'out'}},
+    return [{
+      // Centred on its own lane, so which port drives which is never in doubt.
+      // In cells, not the px the default port layout uses: a lane is a fraction
+      // of a cell, so cells are what keep the dot on its lane at any count.
+      //
+      // While it is the spare its lane does not exist yet, so it waits at the
+      // bottom of the last one -- visible, and where the lane it would add is
+      // about to appear (see `spareUI` in engine/grow.js).
+      ui: 'port', output: `out${i}`, spare: true,
+      units: 'cells', r: -0.13, t: y + (LANE - DOT) / 2,
+      spareUI: {t: y - PAD - DOT}, ...solo,
 
-      ui: [{
-        // Centred on its own lane, so which port drives which is never in doubt.
-        // In cells, not the px the default port layout uses: a lane is a
-        // fraction of a cell, so cells are what keep the dot on its lane at any
-        // count.
-        //
-        // While it is the spare its lane does not exist yet, so it waits at the
-        // bottom of the last one -- visible, and where the lane it would add is
-        // about to appear (see `spareUI` in engine/grow.js).
-        ui: 'port', output: `out${i}`, spare: true,
-        units: 'cells', r: -0.13, t: y + (LANE - DOT) / 2,
-        spareUI: {t: y - PAD - DOT}, ...solo,
+    }, {
+      state: 'label', ui: 'text', data: 'labels', index: i,
+      placeholder: `${i + 1}`,
+      l: 0.02, t: y + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
 
-      }, {
-        state: 'label', ui: 'text', data: 'labels', index: i,
-        placeholder: `${i + 1}`,
-        l: 0.02, t: y + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
-
-      }, {
-        // `song` puts the transport's position on it instead of a play head's,
-        // and `media` lets a library curve be dropped on one lane.  See
-        // components/AutomationEditor.vue for what clicking one opens.
-        //
-        // The one lane there is has the row to itself; every other count draws
-        // half a row each (see growEl).
-        state: 'curve', ui: 'curve', data: 'curves', index: i, song: true,
-        media: ['curve'],
-        l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
-        soloUI: {h: 1 - 2 * PAD},
-      }],
-    }
+    }, {
+      // `song` puts the transport's position on it instead of a play head's,
+      // and `media` lets a library curve be dropped on one lane.  See
+      // components/AutomationEditor.vue for what clicking one opens.
+      //
+      // The one lane there is has the row to itself; every other count draws
+      // half a row each (see growEl).
+      state: 'curve', ui: 'curve', data: 'curves', index: i, song: true,
+      media: ['curve'],
+      l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
+      soloUI: {h: 1 - 2 * PAD},
+    }]
   }
 
 

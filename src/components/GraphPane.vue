@@ -111,7 +111,7 @@ export default {
     // App-level actions delegate to the grid
     newCompID(type)  {return this.$refs.grid.newCompID(type)},
     canPlace(bb)     {return this.$refs.grid.canPlaceComponent(bb)},
-    growTo(id, n)    {return this.$refs.grid.setStrips(id, n)},
+    settle()         {return this.$refs.grid?.settle()},
     insStrip(id, at) {return this.$refs.grid.insStrip(id, at)},
     delStrip(id, at) {return this.$refs.grid.delStrip(id, at)},
     snap()           {this.$refs.grid.snap()},
@@ -134,7 +134,7 @@ export default {
   .gp-col
     TransportBar
 
-    Grid(ref="grid", :graph="graph",
+    Grid(ref="grid", :graph="graph", :compound="compound",
       @cmd="command", @msg="$emit('msg', $event)",
       @open-compound="$emit('open-compound', $event)",
       @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",

@@ -1,30 +1,32 @@
-// The two switches: N inputs onto one output, and one input onto N outputs
+// The two selectors: N inputs onto one output, and one input onto N outputs
 // (see src/audio/InputSelect.js and OutputSelect.js).  A rising gate steps
 // through the ports; a wired phase names one outright and wins.
+//
+// The face they wear is algo/portSwitch.js, shared with the two-way switches
+// (see test/switch.js), so what a slot is worth is read off that and never
+// written down twice.
 //
 //   node test/select.js
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, makeCtx, Engine, WORK} from './harness.js'
+import {installGlobals, makeCtx, Engine, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: InputSelect}  = await import(join(WORK, 'audio/InputSelect.js'))
 const {default: OutputSelect} = await import(join(WORK, 'audio/OutputSelect.js'))
-const {buildConfig}    = await import(join(WORK, 'engine/strips.js'))
-const {growSize, growCount, growOn, growShown, stripsFor} =
+const {configFor}      = await import(join(WORK, 'engine/faces.js'))
+const {stripsNeeded}   = await import(join(WORK, 'engine/strips.js'))
+// The face all four port switches wear, and the one place its pitch lives
+const {CELL_STACK}     = await import(join(WORK, 'algo/portSwitch.js'))
+const {growSize, growCount, growShown, stripsFor} =
   await import(join(WORK, 'engine/grow.js'))
 const {PORT_PX} = await import(join(WORK, 'engine/portConfig.js'))
 const {uiCell, GRID_SIZE} = await import(join(WORK, 'engine/Compound.js'))
 // The UI's half of the lamp, straight from src as the grid-side tests do
 const {marksOf} = await import('../src/ui/voiceValues.js')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want), JSON.stringify(got))
@@ -254,27 +256,39 @@ console.log('\nan output nobody is on')
 
 // --- The face and the ports ------------------------------------------------
 
-console.log('\nfour ports to a block')
+console.log('\nthe port stack')
 {
   const blocks = (type, key, n) => {
-    const cfg = buildConfig(type, {[key]: n})
+    const cfg = configFor(type, {[key]: n})
     return growSize(cfg, growCount(cfg)).height
   }
 
-  // The spare has a slot of its own -- it is what the next port is wired to --
-  // so the count that fills a block is one short of four
-  same('N to 1 takes a block per four ports, the spare among them',
-    [1, 2, 3, 4, 5, 6].map(n => blocks('InputSelect', 'ins', n)),
-    [1, 2, 2, 2, 2, 3])
-  same('...and 1 to N has nothing above its own',
-    [1, 2, 3, 4, 5, 8].map(n => blocks('OutputSelect', 'outs', n)),
-    [1, 1, 1, 2, 2, 3])
+  // How many ports share a block is the stack's to say, so it is read off that
+  // rather than written down here: a literal is exactly what went stale when a
+  // port stopped being a quarter of one.
+  const per = Math.round(1 / CELL_STACK.pitch)
 
-  const cfg = buildConfig('InputSelect', {ins: 2})
+  // What a box has to hold: the count, the ports above it, and the spare -- it
+  // is what the next port is wired to, so it needs a slot whether or not there
+  // is a strip under it yet.  The Input Select's own two (`gate` and `phase`)
+  // sit above its inputs; the Output Select's three inputs are on the other
+  // edge and never decide the size.
+  const want = (fixed, counts) =>
+    counts.map(n => Math.max(1, Math.ceil((fixed + 1 + n) / per)))
+
+  const INS  = [1, 2, 3, 4, 5, 6]
+  const OUTS = [1, 2, 3, 4, 5, 8]
+
+  same(`N to 1 takes a block per ${per} ports, the spare among them`,
+    INS.map(n => blocks('InputSelect', 'ins', n)), want(2, INS))
+  same('...and 1 to N has nothing above its own',
+    OUTS.map(n => blocks('OutputSelect', 'outs', n)), want(0, OUTS))
+
+  const cfg = configFor('InputSelect', {ins: 2})
   const at  = name => cfg.ui.find(e => e.input == name || e.output == name)
 
-  check('the ports are a quarter of a block apart',
-    Math.abs(at('in1').t - at('in0').t - 0.25) < 1e-9,
+  check('the ports are one slot of the stack apart',
+    Math.abs(at('in1').t - at('in0').t - CELL_STACK.pitch) < 1e-9,
     `${at('in1').t - at('in0').t}`)
   check('...in cells, so they follow the grid',
     at('in0').units == 'cells', at('in0').units)
@@ -300,14 +314,14 @@ console.log('\nwhat shows before anything is wired')
     .filter(e => e.ui == 'port' && growShown(cfg, e, wired))
     .map(e => e.input ?? e.output)
 
-  const inSel = buildConfig('InputSelect', {ins: 1})
+  const inSel = configFor('InputSelect', {ins: 1})
   same('one input, and no spare until it is used',
     shown(inSel), ['gate', 'phase', 'out', 'in0'])
   same('...and the spare once it is', shown(inSel,
     {in: new Set(['in0']), out: new Set()}),
     ['gate', 'phase', 'out', 'in0', 'in1'])
 
-  const outSel = buildConfig('OutputSelect', {outs: 1})
+  const outSel = configFor('OutputSelect', {outs: 1})
   same('one output, and no spare until it is used',
     shown(outSel), ['in', 'gate', 'phase', 'out0'])
   same('...and the spare once it is', shown(outSel,
@@ -340,19 +354,22 @@ console.log('\nwhat the lamps read')
 
 console.log('\ngrowing')
 {
-  const cfg = buildConfig('InputSelect', {ins: 2})
+  const cfg = configFor('InputSelect', {ins: 2})
 
   check('the spare port exists to be wired', !!cfg.inputs.in2)
-  check('...and wiring it asks for the next', growOn(cfg, 'in2') == 3,
-    `${growOn(cfg, 'in2')}`)
-  check('one past it is nothing', growOn(cfg, 'in3') == 0,
-    `${growOn(cfg, 'in3')}`)
+  check('...and wiring it holds the next',
+    stripsNeeded(cfg, new Set(['in2'])) == 3,
+    `${stripsNeeded(cfg, new Set(['in2']))}`)
+  check('...while unwiring the top one lets it go',
+    stripsNeeded(cfg, new Set(['in0'])) == 1,
+    `${stripsNeeded(cfg, new Set(['in0']))}`)
   check('it holds the count and the spare', stripsFor(cfg) == 3,
     `${stripsFor(cfg)}`)
 
-  const out = buildConfig('OutputSelect', {outs: 2})
-  check('an output switch grows on its outputs', growOn(out, 'out2') == 3,
-    `${growOn(out, 'out2')}`)
+  const out = configFor('OutputSelect', {outs: 2})
+  check('an output switch is held by its outputs',
+    stripsNeeded(out, new Set(['out2'])) == 3,
+    `${stripsNeeded(out, new Set(['out2']))}`)
 }
 
 
@@ -392,5 +409,4 @@ console.log('\nthe output takes the widest input')
 }
 
 
-console.log(failed ? `\nselect: ${failed} FAILED` : '\nselect ok')
-process.exit(failed ? 1 : 0)
+done('select')

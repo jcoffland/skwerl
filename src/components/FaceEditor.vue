@@ -14,7 +14,8 @@ import {faceElements, faceRemove, faceClassElement, faceTarget, faceTargetSet,
   FACE_TINTS, tintStyle, tintOf}
   from '../engine/Compound.js'
 import {autoFace}  from '../engine/autoFace.js'
-import {normalizeConfig}   from '../engine/portConfig.js'
+import {facePorts}        from '../engine/portConfig.js'
+import {configFor}        from '../engine/faces.js'
 import UI_KINDS, {MEDIA} from '../ui/uiKinds.js'
 import ComponentRegistry from '../engine/ComponentRegistry.js'
 import AudioComponent    from '../engine/AudioComponent.js'
@@ -1811,7 +1812,7 @@ export default {
       if (port == undefined) return []
 
       let cfg = null
-      try {cfg = AudioComponent.getConfig(spec.type)} catch {return []}
+      try {cfg = configFor(spec.type)} catch {return []}
 
       return (cfg?.ui || [])
         .filter(el => el.state == port && el.ui != 'port')
@@ -1839,9 +1840,9 @@ export default {
     // scratch" means, and it is one undo away.
     //
     // Built on a COPY: autoFace grows the height to fit what it laid out, and
-    // normalizeConfig writes the port elements it is missing straight into the
-    // config it is given -- neither of which may touch the face until the edit
-    // is applied.
+    // facePorts writes the port elements it is missing straight into the config
+    // it is given -- neither of which may touch the face until the edit is
+    // applied.
     autoArrange() {
       const c = this.compound
 
@@ -1858,7 +1859,7 @@ export default {
           draft.state[el.state].ui = el.ui
 
       draft.ui = autoFace(draft)
-      normalizeConfig(draft)
+      facePorts(draft)
 
       this.$emit('edit', {
         patch: [['set', ['ui'], draft.ui], ['set', ['height'], draft.height]],

@@ -1,5 +1,8 @@
 import VoiceValues from '../engine/VoiceValues.js'
-import {dot, led, gatePort, pathAt, sample} from '../algo/portSwitch.js'
+import {portStack, PX_STACK, gatePort, pathAt, sample}
+  from '../algo/portSwitch.js'
+
+const {dot, led} = portStack(PX_STACK)
 
 
 // Two inputs, one output: `gate` says which of them is on.  A level rather than

@@ -14,8 +14,9 @@
 // release.
 //
 //   node test/wtedit.js       (regenerate test/.work first: test/build.sh)
-import {installGlobals, Engine, WORK} from './harness.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -23,12 +24,6 @@ const {frameLevelOp} = await import(join(WORK, 'engine/MediaResolve.js'))
 const {docSamples}   = await import(join(WORK, 'engine/wtWave.js'))
 const {RAW_SIZE}     = await import(join(WORK, 'engine/frameDoc.js'))
 const {default: WaveTable} = await import(join(WORK, 'algo/WaveTable.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const dB = (a, b) => {
   let err = 0, peak = 0
@@ -165,5 +160,4 @@ check('...and it is what a full rebuild plays', same < -100, say(same))
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nwtedit ok')
-process.exit(failed ? 1 : 0)
+done('wtedit')

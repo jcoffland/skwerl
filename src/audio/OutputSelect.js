@@ -1,33 +1,16 @@
 import PortSelect   from '../algo/PortSelect.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import {growCount}  from '../engine/grow.js'
+import {portStack, CELL_STACK} from '../algo/portSwitch.js'
 
 const OUTS = 32
 
-// Face geometry, in cells.  A port takes a quarter of a block, so four of them
-// share one and the box grows a block at every fourth -- the spare included,
-// which is what `base` is.  The three inputs are one block's worth on the other
-// edge, so they never decide the size.
-const PORT = 0.2     // a port's share of a block
-const DOT  = 0.12    // ...and what the dot is worth, for centring it
-const LED  = 0.1     // ...and the lamp beside it
-
-
-// A port's dot, centred in its own quarter of a block
-const dot = (side, name, k, extra) => ({
-  ui: 'port', [side]: name, units: 'cells',
-  [side == 'input' ? 'l' : 'r']: -0.13,
-  t: (k + 0.5) * PORT - DOT / 2, ...extra,
-})
-
-
-// ...and its lamp, just inside the edge beside it: lit while that port is the
-// one the switch is on (see ui/PortLED.vue)
-const led = (side, i, k) => ({
-  ui: 'led', state: 'sel', index: i, units: 'cells',
-  [side == 'input' ? 'l' : 'r']: 0.1,
-  t: (k + 0.5) * PORT - LED / 2, w: LED, h: LED,
-})
+// The face every port switch wears, in cells: a port takes a fifth of a block,
+// so five of them share one and the box grows a block at every fifth -- the
+// spare included, which is what `base` is.  The three inputs are one block's
+// worth on the other edge, so they never decide the size.
+const {dot, led} = portStack(CELL_STACK)
+const PORT = CELL_STACK.pitch    // a port's share of a block
 
 
 // One input, N outputs: the input goes to whichever output the switch is on and
@@ -59,7 +42,7 @@ export default class OutputSelect {
       name:   'Output Select',
       cat:    'utility',
       width:  1,
-      height: 1,       // four ports; `grow` keeps this in step
+      height: 1,       // one block of the stack; `grow` keeps this in step
       // The spare is one of the four, so it is always there to be wired: the
       // box has to hold it as well as the count (see engine/grow.js, growSize)
       grow: {count: 'outs', port: 'out', side: 'output', max: OUTS, y: PORT,
@@ -84,10 +67,13 @@ export default class OutputSelect {
   // What output `i` owns: its port.  Output 0 is what a disabled switch passes
   // through (see BufferEngine, bypass).
   static strip(i) {
-    return {
-      outputs: {[`out${i}`]: {type: 'auto', from: 'in', base: 'out'}},
-      ui: [dot('output', `out${i}`, i, {spare: true}), led('output', i, i)],
-    }
+    return {outputs: {[`out${i}`]: {type: 'auto', from: 'in', base: 'out'}}}
+  }
+
+
+  // ...and how it is drawn: its dot, and the lamp beside it (see faces.js)
+  static stripFace(i) {
+    return [dot('output', `out${i}`, i, {spare: true}), led('output', i, i)]
   }
 
 

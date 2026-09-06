@@ -8,8 +8,9 @@
 //   test/build.sh && node test/formant.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
-import {dftMag, rms, vowel, formantPeak} from './measure.js'
+import {installGlobals} from './lib/harness.js'
+import {dftMag, rms, vowel, formantPeak} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -21,13 +22,6 @@ const LAT   = 2 * 800  // PSOLA's read head, 2*maxPeriod behind the write head
 await installGlobals()
 const {default: PSOLA} = await import(join(here, '.work/algo/PSOLA.js'))
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(46)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // `input` through one PSOLA at a constant pitch and formant, in semitones
@@ -104,5 +98,4 @@ for (const semis of [-7, 7]) {
     Math.abs(got - 1) < 0.1, `${got.toFixed(3)}x`)
 }
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('formant')

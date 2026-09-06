@@ -1,7 +1,7 @@
 // Per-component CPU measurement: that a clock far coarser than the things it
 // times still attributes cost to the right step, and in the right proportion.
 //
-//   node test/profile.js
+//   node test/tools/profile.js
 //
 // Run test/build.sh first.  The clock the audio thread can read (see
 // engine/ProfileClock.js) only moves every ~60us, while a component costs tens
@@ -16,7 +16,7 @@
 import {join} from 'path'
 import {pathToFileURL} from 'url'
 import {Worker} from 'worker_threads'
-import {installGlobals, WORK} from './harness.js'
+import {installGlobals, WORK} from '../lib/harness.js'
 
 await installGlobals()
 

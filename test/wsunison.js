@@ -8,9 +8,10 @@
 // exactly the plain reader it always was.
 //
 //   test/build.sh && node test/wsunison.js
-import {installGlobals, WORK} from './harness.js'
-import {driver} from './driver.js'
+import {installGlobals, WORK} from './lib/harness.js'
+import {driver} from './lib/driver.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -20,12 +21,6 @@ const {UNISON_MAX, lanesFor, MAX, cents} =
 const BLOCK = 128
 const RATE  = 48000
 const HZ    = 220
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 // The phase bus is an f32 buffer, so what the component reads is the ROUNDED
 // ramp.  Anything reproducing its arithmetic has to round the same way: the
@@ -237,5 +232,4 @@ console.log('\nWaveshaper unison: the onset is spread, not stacked')
 }
 
 
-console.log(`\nwsunison: ${failed ? `${failed} FAILED` : 'all ok'}`)
-process.exit(failed ? 1 : 0)
+done('wsunison')

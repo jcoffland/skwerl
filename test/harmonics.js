@@ -14,11 +14,12 @@
 //    frequency.  That is the property a level trigger cannot offer.
 //
 //   test/build.sh && node test/harmonics.js
-import {installGlobals, Engine, WORK} from './harness.js'
-import {peak, rms, dftMag, finite} from './measure.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {peak, rms, dftMag, finite} from './lib/measure.js'
 import {readFileSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
+import {cond as check, done} from './lib/check.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -35,12 +36,6 @@ const RATE  = 48000
 const BLOCK = 128
 const con   = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
 const db    = x => 20 * Math.log10(x)
-
-let fails = 0
-const check = (ok, what, detail = '') => {
-  if (!ok) fails++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? '   ' + detail : ''}`)
-}
 
 // Within `tol` dB of each other
 const near = (got, want, tol, what) =>
@@ -481,5 +476,4 @@ console.log('\nSub Bass, from the library')
 }
 
 
-console.log(fails ? `\n${fails} FAILED` : '\nall ok')
-process.exit(fails ? 1 : 0)
+done('harmonics')

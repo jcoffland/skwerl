@@ -17,9 +17,10 @@
 //    those into thirty-one, so a drag became a stream of clicks.
 //
 //   node test/unison.js       (regenerate test/.work first: test/build.sh)
-import {installGlobals, WORK} from './harness.js'
-import {driver} from './driver.js'
+import {installGlobals, WORK} from './lib/harness.js'
+import {driver} from './lib/driver.js'
 import {join} from 'path'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -28,12 +29,6 @@ const {UNISON_MAX, lanesFor} = await import(join(WORK, 'audio/Wavetable.js'))
 const BLOCK = 128
 const RATE  = 48000
 const HZ    = 220
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 // The phase bus PhaseGen would put out, as a function of the sample index
 const ramp = (ch, s, b) => (HZ * (b * BLOCK + s) / RATE) % 1
@@ -280,5 +275,4 @@ console.log('\nUnison: drift moves the ratios and nothing else')
 }
 
 
-console.log(`\nunison: ${failed ? `${failed} FAILED` : 'all ok'}`)
-process.exit(failed ? 1 : 0)
+done('unison')

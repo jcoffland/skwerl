@@ -1,7 +1,7 @@
 // Sample-exact A/B between two engine trees, driven through graph edits that
 // would expose a stale execution plan.
 //
-//   test/build.sh && test/build.sh HEAD && node test/ab.js HEAD
+//   test/build.sh && test/build.sh HEAD && node test/tools/ab.js HEAD
 //
 // A plan is only correct if every shape change drops it.  These scripts add and
 // remove connections, delete components and toggle `disabled` mid-run, then keep
@@ -9,7 +9,7 @@
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 import {readFileSync} from 'fs'
-import {ALL, SCRIPTS, GROW_SCRIPT} from './graphs.js'
+import {ALL, SCRIPTS, GROW_SCRIPT} from '../lib/graphs.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ref  = process.argv[2] ?? 'HEAD'
@@ -124,7 +124,7 @@ const EDITS = {
 
 // Each tree gets its own module registry, so both load side by side
 async function runTree(work, name, build, script) {
-  const mod = await import(join(here, 'harnessFor.js'))
+  const mod = await import(join(here, '..', 'lib', 'harnessFor.js'))
   return mod.run(work, build(), script)
 }
 
@@ -136,11 +136,11 @@ for (const [name, build] of Object.entries(ALL)) {
   const merged = {}
   for (const [k, fn] of Object.entries(script)) merged[k] = fn
 
-  const {run} = await import(join(here, 'harnessFor.js'))
+  const {run} = await import(join(here, '..', 'lib', 'harnessFor.js'))
   let a, b, err
   try {
-    a = await run(join(here, '.work'), build(), merged, BLOCKS)
-    b = await run(join(here, `.work-${ref.replace(/\//g, '_')}`), build(),
+    a = await run(join(here, '..', '.work'), build(), merged, BLOCKS)
+    b = await run(join(here, '..', `.work-${ref.replace(/\//g, '_')}`), build(),
       merged, BLOCKS)
   } catch (e) {err = e}
 

@@ -17,8 +17,9 @@ import {readFileSync} from 'fs'
 import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
-import {driver} from './driver.js'
-import {dftMag, formantPeak, peak, rms, vowel} from './measure.js'
+import {driver} from './lib/driver.js'
+import {dftMag, formantPeak, peak, rms, vowel} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -32,12 +33,6 @@ const {default: FastResample} = await import(join(WORK, 'algo/FastResample.js'))
 // way up (AudioProcessor).  The driver does not, so it is done here.
 const {default: FFT} = await import(join(WORK, 'algo/FFT.js'))
 FFT.attach(await WebAssembly.compile(readFileSync(join(WORK, 'algo/pffft.wasm'))))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const mib = b => (b / (1 << 20)).toFixed(2) + ' MiB'
 
@@ -303,7 +298,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 // continuous, phase-spread and normalized by its window sum passes a sine at
 // unity, and no other arrangement of those three does.
 //
-// `ctx.frame` has to move.  test/driver.js leaves it at 0, which pins the play
+// `ctx.frame` has to move.  test/lib/driver.js leaves it at 0, which pins the play
 // head inside the first block and measures nothing.
 {
   const N    = 2 * RATE
@@ -962,5 +957,4 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('sampler')

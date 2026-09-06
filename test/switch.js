@@ -7,22 +7,17 @@
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: InputSwitch}  = await import(join(WORK, 'audio/InputSwitch.js'))
 const {default: OutputSwitch} = await import(join(WORK, 'audio/OutputSwitch.js'))
-const {buildConfig}  = await import(join(WORK, 'engine/strips.js'))
+const {configFor}    = await import(join(WORK, 'engine/faces.js'))
 const {PORT_PX}      = await import(join(WORK, 'engine/portConfig.js'))
 // The UI's half of the lamp, straight from src as the grid-side tests do
 const {marksOf} = await import('../src/ui/voiceValues.js')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want), JSON.stringify(got))
@@ -252,7 +247,7 @@ console.log('\nwhatever shape the ports took')
 console.log('\nthe face')
 for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
   ['Output Switch', 'OutputSwitch', 'output']]) {
-  const cfg   = buildConfig(type, {})
+  const cfg   = configFor(type, {})
   const ports = cfg.ui.filter(el => el.ui == 'port')
   const leds  = cfg.ui.filter(el => el.ui == 'led')
 
@@ -296,8 +291,8 @@ for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
 // it would silently resolve to a bare signal (see AudioComponent.resolveTypes)
 console.log('\nwhat the ports follow')
 {
-  const inSw  = buildConfig('InputSwitch', {})
-  const outSw = buildConfig('OutputSwitch', {})
+  const inSw  = configFor('InputSwitch', {})
+  const outSw = configFor('OutputSwitch', {})
   const auto  = cfg => Object.entries(cfg)
     .filter(([, c]) => c.type == 'auto').map(([n]) => n)
 
@@ -353,5 +348,4 @@ console.log('\nthe lamps say where each voice is')
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nAll passed')
-process.exit(failed ? 1 : 0)
+done('switch')

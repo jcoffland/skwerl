@@ -12,6 +12,7 @@
 import {readFileSync} from 'fs'
 import {join, dirname} from 'path'
 import {fileURLToPath} from 'url'
+import {fail, done} from './lib/check.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const WORK = join(here, '.work')
@@ -31,6 +32,7 @@ const {default: VoiceManager}   = await load('engine/VoiceManager.js')
 const {default: AudioComponent} = await load('engine/AudioComponent.js')
 const {growShown, growCount}    = await load('engine/grow.js')
 const {stripsTo}                = await load('engine/strips.js')
+const {buildFace}               = await load('engine/faces.js')
 
 
 class FakeMsgIdx {
@@ -58,11 +60,15 @@ const graph  = new AudioGraph(new FakeMsgIdx(), ctx)
 const echoes = []
 graph.addListener((cmd, data) => echoes.push({cmd, data}))
 
-let failed = 0
 
-
-// What the UI would draw from a config, and how big it thinks it is
+// What the UI would draw from a config, and how big it thinks it is.
+//
+// The face is laid out here because that is where it is laid out for real: the
+// worker echoes a schema and nothing else, and the UI puts a face over it as
+// the config arrives (see engine/faces.js and CompGraphHistory.onAddComponent).
 function drawn(cfg) {
+  if (cfg?.type) buildFace(cfg.type, cfg)
+
   const shown = (cfg?.ui ?? []).filter(el => growShown(cfg, el))
 
   return {
@@ -82,14 +88,14 @@ function check(label, cfg, strips) {
     meters: strips + 1}
   const ok   = JSON.stringify(got) == JSON.stringify(want)
 
-  if (!ok) failed++
+  if (!ok) fail()
   console.log(`  ${label.padEnd(38)} ${ok ? 'ok' : 'FAILED'} ` +
     `${got.strips} strips, ${got.width} cells, ${got.faders} faders`)
   if (!ok) console.log(`  ${''.padEnd(38)} wanted ${JSON.stringify(want)}`)
 }
 
 
-const echoed = () => echoes.findLast(e => e.cmd == 'add-comp')?.data?.config
+const echoed =() => echoes.findLast(e => e.cmd == 'add-comp')?.data?.config
 const saved  = cfg => JSON.parse(JSON.stringify(cfg,
   (k, v) => k.startsWith('_') ? undefined : v))
 
@@ -130,5 +136,4 @@ reload.command('load',
 check('saved and loaded again',
   back.findLast(e => e.cmd == 'add-comp')?.data?.config, 5)
 
-console.log(failed ? `\nconsole: ${failed} FAILED` : '\nconsole ok')
-process.exit(failed ? 1 : 0)
+done('console')

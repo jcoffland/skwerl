@@ -102,42 +102,48 @@ export default class Console extends MixPan(STRIPS) {
       },
 
       state: {[`level${i}`]: {base: 'level'}},
-
-      ui: [{
-        // The audio port reveals the next strip, so it is the spare.  Down the
-        // left edge in px, as every other component's are; the rest of the strip
-        // is in cells of its own column, which is what lets a strip keep its
-        // layout as the box grows.
-        ui: 'port', input: `audio${i}`, spare: true,
-        units: 'px', l: -10, t: i * 12 + 5,
-
-      }, {
-        ui: 'meter', state: `level${i}`,
-        l: i + 0.15, t: TOP, w: 0.7, h: FADER,
-
-      }, {
-        // Over its meter, so the fader reads against what it is riding
-        ui: 'fader', input: `gain${i}`, marker: 0,
-        l: i + 0.15, t: TOP, w: 0.7, h: FADER,
-
-      }, {
-        ui: 'knob', input: `pan${i}`,
-        l: i + 0.1, t: TOP + FADER + 0.05, w: 0.8, h: PAN,
-
-      }, {
-        ui: 'button', input: `enable${i}`, icon: 'Volume',
-        l: i + 0.04, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
-
-      }, {
-        ui: 'button', input: `solo${i}`, label: 'S',
-        l: i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
-
-      }, {
-        state: 'label', ui: 'text', data: 'labels', index: i,
-        placeholder: `${i + 1}`,
-        l: i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
-      }],
     }
+  }
+
+
+  // ...and how strip `i` is drawn.  Its ports step 12px down the left edge
+  // while the strip itself steps a whole cell across, so the two pitches are
+  // per element rather than one for the component (see engine/faces.js).
+  static stripFace(i) {
+    return [{
+      // The audio port reveals the next strip, so it is the spare.  Down the
+      // left edge in px, as every other component's are; the rest of the strip
+      // is in cells of its own column, which is what lets a strip keep its
+      // layout as the box grows.
+      ui: 'port', input: `audio${i}`, spare: true,
+      units: 'px', l: -10, t: i * 12 + 5,
+
+    }, {
+      ui: 'meter', state: `level${i}`,
+      l: i + 0.15, t: TOP, w: 0.7, h: FADER,
+
+    }, {
+      // Over its meter, so the fader reads against what it is riding
+      ui: 'fader', input: `gain${i}`, marker: 0,
+      l: i + 0.15, t: TOP, w: 0.7, h: FADER,
+
+    }, {
+      ui: 'knob', input: `pan${i}`,
+      l: i + 0.1, t: TOP + FADER + 0.05, w: 0.8, h: PAN,
+
+    }, {
+      ui: 'button', input: `enable${i}`, icon: 'Volume',
+      l: i + 0.04, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
+
+    }, {
+      ui: 'button', input: `solo${i}`, label: 'S',
+      l: i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
+
+    }, {
+      state: 'label', ui: 'text', data: 'labels', index: i,
+      placeholder: `${i + 1}`,
+      l: i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
+    }]
   }
 
 

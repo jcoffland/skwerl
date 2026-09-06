@@ -17,7 +17,11 @@ drawn on is flat **0** -- silence, not unity.
 
 It starts as one lane and one port.  Patching that port reveals the next;
 patching THAT brings the second lane into being, and every wire after adds one,
-up to **64**.  Unpatching takes none away.
+up to **64**.
+
+A lane exists while something holds it, so unpatching the last one gives it
+back -- unless it holds a curve or a name of its own, which keep it.  Deleting
+from the middle is the lane's own menu.
 
 ## state.label
 

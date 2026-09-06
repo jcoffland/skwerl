@@ -8,17 +8,12 @@
 // sounds plausible until a stretch quietly transposes.
 //
 //   node test/waveplayer.js   (regenerate test/.work first: test/build.sh)
-import {installGlobals} from './harness.js'
+import {installGlobals} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: WavePlayer} = await import('./.work/algo/WavePlayer.js')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE  = 48000
 const N     = RATE                      // a second of it
@@ -327,5 +322,4 @@ check('a stretch changed mid-play takes effect at once',
   Math.abs(after - 0.1 * RATE / 4) < RATE * 0.02,
   `${after.toFixed(0)} of ${(0.1 * RATE / 4).toFixed(0)} samples`)
 
-console.log(failed ? `\nwaveplayer: ${failed} FAILED` : '\nwaveplayer ok')
-process.exit(failed ? 1 : 0)
+done('waveplayer')

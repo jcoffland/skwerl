@@ -1,3 +1,4 @@
+import {check, done} from './lib/check.js'
 // What an older file becomes on the way in (see src/engine/upgrade.js).
 //
 // A project outlives the code that wrote it, so the shapes here are the ones
@@ -9,12 +10,6 @@
 //   node test/upgrade.js
 import {upgradeProject, upgradeGraph, upgradeConfig}
   from '../src/engine/upgrade.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want),
@@ -527,5 +522,4 @@ console.log('\nan XY pad`s axes')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nupgrades ok')
-process.exit(failed ? 1 : 0)
+done('upgrade')

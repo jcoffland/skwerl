@@ -16,7 +16,7 @@
 // off a plan version because an unrelated edit recompiles too, and a groove
 // that blinked to zero for a block on every edit would be worse than the bug.
 //
-// Shared with test/harness.js, which keeps its own transport loop: this is the
+// Shared with test/lib/harness.js, which keeps its own transport loop: this is the
 // kind of rule that a second copy gets wrong later.
 export function releaseBuses(ctx, bpm) {
   const back = ctx.bpmWas && !ctx.bpmHeld

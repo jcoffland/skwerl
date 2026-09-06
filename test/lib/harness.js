@@ -9,7 +9,7 @@ import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 
 const here  = dirname(fileURLToPath(import.meta.url))
-export const WORK = join(here, '.work')
+export const WORK = join(here, '..', '.work')
 
 const BLOCK = 128
 const CHS   = 2

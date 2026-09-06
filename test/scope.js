@@ -12,18 +12,13 @@
 //    caching bug there does not throw or go silent, it just draws something
 //    slightly wrong -- so it is checked against the uncached path directly.
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: Oscilloscope} = await import(join(WORK, 'audio/Oscilloscope.js'))
 const {default: AudioUtil}    = await import(join(WORK, 'engine/AudioUtil.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const VOICES = 8
 const RATE   = 48000
@@ -304,5 +299,4 @@ const floats = bytes =>
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\noscilloscope ok')
-process.exit(failed ? 1 : 0)
+done('scope')

@@ -21,8 +21,9 @@ import {modalOpen}       from './Dialog.vue'
 import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
-import {growOn, growSize, growCount} from '../engine/grow.js'
-import {stripEdit, stripsTo, stripWire} from '../engine/strips.js'
+import {growSize, growCount} from '../engine/grow.js'
+import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph}
+  from '../engine/strips.js'
 import {makeRoom}       from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
@@ -75,6 +76,9 @@ export default {
 
   props: {
     graph: {type: Object, default: () => {}},
+    // The compound these are the internals of, where they are some compound's.
+    // Its face holds strips that nothing in here wires (see settle).
+    compound: {type: Object, default: null},
   },
 
 
@@ -95,14 +99,21 @@ export default {
   provide() {return {portMap: this.portMap, gridZoom: computed(() => this.zoom)}},
 
 
-  // Where the pointer last was, in cells; a paste lands there.  And the arrow
-  // move waiting to be recorded (see nudgeSelection).  Neither is reactive:
-  // nothing renders from them, and the positions a nudge moves are the
-  // components' own.
+  // Where the pointer last was, in cells; a paste lands there.  The arrow move
+  // waiting to be recorded (see nudgeSelection).  And the settle's bookkeeping:
+  // how many command blocks and transient windows are open, the wiring changes
+  // waiting to be answered, and whether we are inside the answer.
+  //
+  // None of it is reactive: nothing renders from any of it, and the positions a
+  // nudge moves are the components' own.
   created() {
     this.lastCell    = null
     this._nudge      = null
     this._nudgeTimer = 0
+    this.blockDepth  = 0
+    this.transient   = 0
+    this.pending     = []
+    this.settling    = false
   },
 
 
@@ -626,33 +637,11 @@ export default {
     },
 
 
-    // --- Growing components -------------------------------------------------
-    // Reaching a growing component's spare port reveals the next strip, and
-    // that needs room: the count, the footprint and everything pushed out of
-    // the way all move together, inside whatever block the caller has open, so
-    // it is one step to undo.  See engine/grow.js and makeRoom.js.
-    //
-    // Called for both ends of a wire, since either may be the growing one; a
-    // component that does not grow answers 0 and nothing happens.
-    grow(id, port) {
-      return this.resize(id, growOn(this.components[id], port))
-    },
-
-
     // --- Strips ---------------------------------------------------------------
     // The count, the ports, the face elements and the footprint move together:
     // a strip is created when it is counted and goes when it is not (see
     // engine/strips.js).  Everything here answers false when there is no room,
     // which is the caller's cue to drop the edit that asked.
-
-    // Take `id` to `n` strips, adding at the end or trimming from it.  Where a
-    // media drop past the last strip goes, and where a component that reveals
-    // strips by wiring ends up too -- via resize, which is what the wiring
-    // calls.
-    setStrips(id, n) {
-      return this.resize(id, n)
-    },
-
 
     // A strip inserted.  It is the ports, the face and the footprint together,
     // and the footprint may move the neighbours: one block, so it is one step
@@ -711,10 +700,62 @@ export default {
     },
 
 
+    // --- Settling the strips -------------------------------------------------
+    // A strip exists while something REFERS to it -- a wire, a compound face
+    // element, or data it holds (see engine/strips.js).  So a reference that
+    // goes takes its strip with it, and one that arrives brings a strip back.
+    //
+    // Worked out HERE, because this is where the room is: the count, the ports,
+    // the face and the footprint move together, and a component with nowhere to
+    // grow is refused exactly as one reached by wiring used to be.
+    //
+    // ONE settle per edit, never one per command.  Two things break otherwise,
+    // and both of them lose the wire being worked on:
+    //
+    //  - a reroute deletes before it adds, so settling in between drops the
+    //    port the second half is about to wire, and the add is rejected for
+    //    naming a port that no longer exists (ComponentGraph.addConnection).
+    //  - a live drag cuts its wire TRANSIENTLY, to be auditioned before it is
+    //    accepted.  Resizing on that leaves nothing to put back if the drag is
+    //    cancelled -- and nothing on the undo stack either, since a transient
+    //    edit is not recorded.  The disconnect still reaches the audio thread,
+    //    so the audition works; only the layout waits.
+    //
+    // So the changes are collected and answered as the outermost block closes,
+    // from the wires as they WILL be -- the graph holds the state before the
+    // edit, since the worker echoes each command back a tick later.
+    settle() {
+      const pending = this.pending
+      this.pending  = []
+
+      if (this.settling || this.transient || !pending.length) return
+
+      const graph = pendingGraph(
+        {components: this.components, connections: this.graph.connections},
+        pending)
+
+      const moves = settleStrips(graph, this.compound?.ui)
+      if (!moves.length) return
+
+      // Inside whatever block the edit that caused it opened, so one undo puts
+      // the reference and its strips back together.  A shrink can never fail --
+      // it asks for less room than it has -- and a grow that cannot fit leaves
+      // that one component as it was.
+      const own = !this.blockDepth
+      this.settling = true
+
+      try {
+        if (own) this.command('begin-block', 'strips')
+        for (const {id, n} of moves) this.resize(id, n)
+        if (own) this.command('end-block')
+
+      } finally {this.settling = false}
+    },
+
+
     // Take `id` to `n` strips, moving whatever is in the way.  `edit` is the
-    // patch that gets it there; without one it is worked out here, which is
-    // what the wiring path asks for -- reaching a spare port names a count and
-    // nothing else (see grow.js).
+    // patch that gets it there; without one it is worked out here -- a settle
+    // names a count and nothing else (see engine/strips.js).
     resize(id, n, edit) {
       const comp = this.components[id]
       if (!n) return true
@@ -944,8 +985,37 @@ export default {
     },
 
 
-    command(cmd, data) {this.$emit('cmd', cmd, data)},
-    message(msg)       {this.$emit('msg', msg)},
+    // Everything this grid issues goes out here, which is what makes it the one
+    // place a settle can be hung: a strip is held by references, and these are
+    // the commands that move one (see settle).
+    //
+    // A wiring change is COLLECTED here and answered when the edit is complete
+    // -- as the outermost block closes, which is before that block is emitted,
+    // so the layout lands inside it and one undo puts back both.  A command
+    // with no block around it is an edit on its own and settles at once.
+    command(cmd, data) {
+      // A settle's own commands are the answer, not another question
+      if (this.settling) return this.$emit('cmd', cmd, data)
+
+      if (cmd == 'begin-transient') this.transient++
+      else if (cmd == 'end-transient') this.transient--
+      else if (cmd == 'begin-block') this.blockDepth++
+
+      const change = cmd == 'add-con' ? {add: data}
+        : cmd == 'del-con'  ? {del:  data}
+        : cmd == 'del-comp' ? {gone: data} : null
+
+      if (change) this.pending.push(change)
+      if (cmd == 'end-block' && this.blockDepth == 1) this.settle()
+
+      this.$emit('cmd', cmd, data)
+
+      if (cmd == 'end-block') this.blockDepth--
+      else if (change && !this.blockDepth) this.settle()
+    },
+
+
+    message(msg) {this.$emit('msg', msg)},
   }
 }
 </script>

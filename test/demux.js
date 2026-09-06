@@ -16,15 +16,10 @@ import {execFileSync} from 'child_process'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 import {demux, kindOf} from '../src/engine/demux.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const media = join(here, '.media')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(50)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 if (!existsSync(media)) {
   console.log('  no test media: run test/media.sh first')
@@ -118,5 +113,4 @@ async function firstTs(d, from) {
 }
 
 
-console.log(failed ? `\ndemux: ${failed} FAILED` : '\ndemux ok')
-process.exit(failed ? 1 : 0)
+done('demux')

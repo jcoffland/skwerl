@@ -523,7 +523,7 @@ Three things fall out of deriving them:
  - **A tool descriptor carries a `key`, not a ref** (`ui/panelTools.js`).  The
    file half is the publishing VIEW's, so a curve editor's tool is documented
    with the curve editor wherever the bar it lands on happens to be.
- - **Drift is checked.**  `test/uiRefs.js` reads the refs back out of the
+ - **Drift is checked.**  `test/lib/uiRefs.js` reads the refs back out of the
    source; `test/help.js` fails on a UI section nothing declares, and
    `tools/HelpCheck.js` lists the refs with nothing written.  A ref built from
    a variable is known by its kind alone, which is what the check allows for.
@@ -533,6 +533,58 @@ compound hoist worked out and whose nearest candidate may be text rather than a
 ref -- hands them over by node instead of by attribute.  `v-help` takes the
 chain, writes `data-help` for the walk to find, and keeps the chain in a
 WeakMap, so nothing has to be taken back out of it.
+
+## Where a Face Comes From
+
+A class declares two different things and they are built on different threads.
+
+What a component **is** -- its ports, its state, its `controls`, its strips --
+is SCHEMA.  `buildConfig` (`src/engine/strips.js`) makes it, and both sides run
+it: the audio thread on the component it is about to allocate buffers for, and
+the main thread on the one a palette entry or an added lane would be.  A config
+from there has no `ui` at all.
+
+What it **looks like** is LAYOUT, and `buildFace` (`src/engine/faces.js`) makes
+it, on the main thread alone.  The audio thread draws nothing, so nothing it
+sends back gets a say in how a component looks -- which is what lets a face be
+designed in a file rather than declared in code.  In order:
+
+ 1. `src/faces/<Class>.json`, where one was designed
+ 2. the `ui` the class declares
+ 3. what `autoFace` makes of its ports and state, where there is neither
+
+...and then its strips over that, from the file's own `strip` template where it
+carries one and from `stripFace(i)` where it does not.  Last, `facePorts` gives
+a dot to every port the face did not place, so a port added to a class arrives
+wireable without anyone reopening the editor.
+
+`configFor(type, data)` is the two together, and every main-thread caller that
+wants a drawable component goes through it.  A face is laid out again whenever
+a config arrives or its port set moves (`CompGraphHistory.onAddComponent` and
+`onEdit`), so a designed face reaches every instance of it and a layout saved
+by an older build is replaced rather than restored.
+
+A **designed strip template** is data, since that is all a file can hold: the
+strip's elements said once, naming ports by the `base` their family shares, with
+`step` giving each axis its own pitch.
+
+```json
+{"ui": [...], "strip": [
+  {"ui": "port", "input": "audio", "units": "px", "l": -10, "t": 5,
+    "step": {"t": 12}},
+  {"ui": "fader", "input": "gain", "l": 0.15, "t": 0.1, "w": 0.7, "h": 3.2,
+    "step": {"l": 1}}]}
+```
+
+`step` is per element, not per component: a Console's ports march 12px down the
+left edge while its channels march a whole cell across, and one pitch cannot say
+both.  A name takes the strip index when the schema has one under it (`audio` ->
+`audio3`) and keeps it when it does not, which is how a per-strip signal and a
+view shared down the stack are told apart without saying it twice.
+
+A class may compute its strip face from the index instead, and the ones whose
+strips do not repeat linearly must -- Automation's spare has geometry that
+belongs to lane 1 alone, which no template can express.
 
 ## Strips Created On Demand
 
@@ -551,8 +603,13 @@ ports and elements, not 32:
 ```js
 grow: {count: 'lanes', explicit: true, max: 128, y: 1},
 
-static strip(i) {          // the ports and elements strip i owns
-  return {outputs: {[`gate${i}`]: {type: 'signal'}}, ui: [...]}
+static strip(i) {          // the ports strip i owns
+  return {outputs: {[`gate${i}`]: {type: 'signal', base: 'gate'}}}
+}
+
+static stripFace(i) {      // ...and how it is drawn
+  return [{ui: 'port', output: `gate${i}`, units: 'cells', r: -0.13,
+    t: i * LANE + 0.1}]
 }
 
 static get stripLists() {  // the config.data arrays with one entry per strip
@@ -561,15 +618,63 @@ static get stripLists() {  // the config.data arrays with one entry per strip
 }
 ```
 
-How it GROWS is the other question.  Automation and Console are grown by wiring,
-so they hold one strip more than they count -- the spare, whose port is the
-reach for the next (`stripsFor`).  `explicit` takes the wiring out of it: a Beat
-Seq holds exactly what it counts, `growOn` refuses, and lanes are added by
-asking (`Grid.insStrip`, `Grid.setStrips`).
+The two are separate because they belong to different threads.  `strip` is
+schema -- what the audio thread allocates buffers from -- and both sides build
+it.  `stripFace` is layout, and only the main thread ever asks for it (see
+*Where a Face Comes From*).
 
-Nothing ever takes a strip away by itself.  Unwiring one leaves it where it is:
-pulling a lead out of a channel is not a decision to delete the channel.  A
-strip is deleted where it is NAMED -- the component's context menu offers
+How MANY there are is the other question, and it is not stored: a strip exists
+while something REFERS to it, and the count is one past the highest strip
+anything names (`settleStrips`).  Three kinds of reference, any one of which
+holds a strip:
+
+ - a **wire** on one of its ports, either end -- and any of its ports, not only
+   the one wiring reaches for: a Console channel whose fader is driven is a
+   channel in use
+ - a **compound's face** naming one.  A hoisted lane has no internal wire at
+   all, so without this every compound holding a strip component would collapse
+   the moment its editor was opened
+ - **data** it holds: a `stripLists` entry that differs from `blank()`
+
+So the count follows its references instead of watermarking them.  Unwiring the
+top output of a switch takes it away again; a curve dropped on a lane keeps that
+lane, because the curve is itself a reference.  Nothing is corrected after the
+fact, because nothing drifts -- the same walk answers on load, after an edit and
+after an undo.
+
+The walk is the UI's, and it runs where the room is (`Grid.settle`): the count,
+the ports, the face and the footprint move together, inside whatever block the
+edit that caused it opened, so one undo puts a wire and its strips back at once.
+A shrink can never fail, since it asks for less room than it has; a grow can,
+and then that component alone is left as it was.  On load it runs once and
+whatever does not fit is left where it is.
+
+**One settle per EDIT, never one per command.**  The changes are collected as
+they are issued and answered as the outermost block closes.  Two things break
+otherwise, and both lose the wire being worked on:
+
+ - a reroute deletes before it adds, so a settle in between drops the port the
+   second half is about to name -- and `ComponentGraph.addConnection` rejects a
+   wire naming a port that does not exist, in silence.
+ - a live drag cuts its wire TRANSIENTLY, so the change can be heard before it
+   is accepted.  Resizing on that leaves nothing to put back when the drag is
+   cancelled, and nothing on the undo stack either, since a transient edit is
+   not recorded.  So the settle waits while a transient window is open; the
+   disconnect still reaches the audio thread, so the audition is unaffected and
+   only the layout waits for the edit to be accepted.
+
+A grow pushes whatever is in its way, transitively (`makeRoom`).  A shrink
+moves NOTHING: what a grow pushed out stays out, because the layout is the
+user's and a component sliding back under the pointer is not a correction.
+Undo still restores it -- the push it inverts is a recorded move.
+
+Components that grow by reference hold one strip MORE than they count -- the
+spare, whose port is the reach for the next (`stripsFor`).  `explicit` takes all
+of this out: a Beat Seq holds exactly what it counts, `stripsNeeded` answers 0
+for one, and lanes are added by asking (`Grid.insStrip`, `Grid.delStrip`).
+
+Deleting one from the MIDDLE is a different thing from letting go of the top,
+and it is the only thing that renumbers.  The component's context menu offers
 `Delete <noun> N` for the strip the pointer is over (`growHit`, `grow.noun`),
 and the Automation and Beat Seq editors offer the same for the selected lane.
 `Grid.delStrip` is the one path: it takes that strip's wires with it and moves

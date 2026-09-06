@@ -4,19 +4,13 @@
 // each other, not just that something moved.
 //
 //   test/build.sh && node test/chorus.js
-import {driver}       from './driver.js'
-import {finite, peak} from './measure.js'
+import {driver}       from './lib/driver.js'
+import {finite, peak} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const BLOCK = 128
 const RATE  = 48000
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // An impulse train, so a head's position can be read off where a copy lands.
@@ -212,5 +206,4 @@ console.log('\nChorus: nothing runs away')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll checks passed\n')
-process.exit(failed ? 1 : 0)
+done('chorus')

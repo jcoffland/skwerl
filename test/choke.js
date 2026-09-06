@@ -12,7 +12,8 @@
 //  - a pulse shorter than the ramp ducks the note and lets it come back
 //  - nothing is wired: bit-identical to the code that had no mute at all
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -20,12 +21,6 @@ const {default: ADSREnvelope} =
   await import(join(WORK, 'audio/ADSREnvelope.js'))
 const {default: Curve}        = await import(join(WORK, 'audio/Curve.js'))
 const {CHOKE_SEC}             = await import(join(WORK, 'algo/Choke.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE  = 48000
 const BLOCK = 128
@@ -176,5 +171,4 @@ for (const [name, mk] of [['adsr', adsr], ['curve', curve]]) {
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('choke')

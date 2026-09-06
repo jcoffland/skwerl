@@ -99,8 +99,7 @@ export default {
       const many = 1 < want.length
       if (many) this.$root.command('begin-block', desc)
 
-      // The grid owns the footprint and can refuse for want of room, and what
-      // it refuses is how many of these actually land
+      // How many of these the component can hold at all
       const fit   = many ? this.growTo(at + want.length) - at : 1
       const patch = [], inverse = []
 
@@ -114,6 +113,9 @@ export default {
         this.hostEdit(patch, inverse, desc)
       }
 
+      // The lanes just written are what hold themselves; the count follows
+      this.$root.settleStrips()
+
       if (many) this.$root.command('end-block')
     },
 
@@ -123,11 +125,13 @@ export default {
     elAt(n) {return n ? {...this.ui, index: this.ui.index + n} : this.ui},
 
 
-    // Take the component to `n` strips, so entry `n - 1` is one that exists.
-    // Answers what it actually reached (see Grid.resize).
+    // How many entries a list load may write, counting from 0.  The strips need
+    // not exist yet: writing a lane's data IS what holds that lane, and the
+    // grid settles the count to match once the write has landed (see
+    // engine/strips.js).
     growTo(n) {
-      const have = growCount(this.comp)
-      return have < n && this.$root.growComp(this.compID, n) ? n : have
+      const g = this.comp?.grow
+      return g ? Math.min(n, g.max) : growCount(this.comp)
     },
 
 

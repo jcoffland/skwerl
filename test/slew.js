@@ -19,20 +19,15 @@
 //    slot carries a freq of 0, and one block of it was enough.
 //
 //   test/build.sh && node test/slew.js
-import {installGlobals, Engine} from './harness.js'
-import {finite} from './measure.js'
+import {installGlobals, Engine} from './lib/harness.js'
+import {finite} from './lib/measure.js'
+import {cond as check, done} from './lib/check.js'
 
 await installGlobals()
 
 const RATE  = 48000
 const BLOCK = 128
 const con   = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
-
-let fails = 0
-const check = (ok, what, detail = '') => {
-  if (!ok) fails++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? '   ' + detail : ''}`)
-}
 
 
 // A Constant stepped part way through, slewed, and read off the bus
@@ -262,5 +257,4 @@ console.log('\na chord is not a glide')
 }
 
 
-console.log(fails ? `\n${fails} FAILED` : '\nall ok')
-process.exit(fails ? 1 : 0)
+done('slew')

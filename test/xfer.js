@@ -13,8 +13,9 @@
 //   test/build.sh && node test/xfer.js
 import {join, dirname} from 'path'
 import {fileURLToPath} from 'url'
-import {driver} from './driver.js'
-import {finite, dftMag} from './measure.js'
+import {driver} from './lib/driver.js'
+import {finite, dftMag} from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -31,12 +32,6 @@ const {default: Hysteresis, kOf} = await import(join(WORK, 'algo/Hysteresis.js')
 const {compile} = await import(join(WORK, 'algo/expr.js'))
 const {buildConfig} = await import(join(WORK, 'engine/strips.js'))
 const {DROP_COMP} = await import(join(WORK, 'engine/mediaDrop.js'))
-
-let failed = 0
-const check = (label, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 const db   = x => 20 * Math.log10(Math.abs(x) + 1e-30)
@@ -1069,5 +1064,4 @@ console.log('\nDistortion: the curve is drawn with nothing sounding')
 // test/frames.js does not already cover -- a document is a document.
 
 
-console.log(`\nxfer: ${failed ? `${failed} FAILED` : 'all ok'}`)
-process.exit(failed ? 1 : 0)
+done('xfer')

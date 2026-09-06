@@ -237,7 +237,7 @@ across all of the above, which is what says so.
 
 It does change a value that was **outside** it, though, and that is worth
 knowing: a stored value past its port's maximum is silently clamped on load, so
-widening un-clamps it. `test/graphs.js` had the plucked string's `couple` at
+widening un-clamps it. `test/lib/graphs.js` had the plucked string's `couple` at
 0.18 while its maximum was 0.1, so that graph had been running at 0.1 and
 testing something other than what it said. Widening to 0.2 changed its output,
 which is the golden doing its job.
@@ -623,7 +623,7 @@ comb: what it changes is which partials are present, not a number that rises,
 so its two ends read 3.7 dB apart while it moves 20 dB in between. Sample
 across a range, not at it.
 
-**A stored value past its port's maximum is silently clamped.** `test/graphs.js`
+**A stored value past its port's maximum is silently clamped.** `test/lib/graphs.js`
 asked the plucked string for `couple` 0.18 against a maximum of 0.1 and had been
 getting 0.1 for as long as it existed. Nothing reports it -- the file says one
 thing, the engine does another. Widening the range is what surfaced it. Worth a

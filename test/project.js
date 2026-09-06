@@ -10,12 +10,7 @@
 //   node test/project.js
 import {packProject, unpackProject} from '../src/engine/projectFile.js'
 import {partsOf, isPart, partName}  from '../src/engine/projectParts.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
+import {check, done} from './lib/check.js'
 
 const PROJECT = {
   project: 'test', bpm: 140,
@@ -109,5 +104,4 @@ check('...reaching the ones inside a compound',
 check('...and the ones a face element holds',
   owned.has('user:sample/.part-e.wav'))
 
-console.log(failed ? `\nproject: ${failed} FAILED` : '\nproject ok')
-process.exit(failed ? 1 : 0)
+done('project')

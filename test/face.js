@@ -10,7 +10,8 @@
 //
 //   node test/face.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {installGlobals, Engine, WORK} from './harness.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const w = p => join(WORK, p)
 // From the mirror, not from src: it reaches into the engine, and that half only
@@ -27,14 +28,6 @@ const {default: libraries, expandRefs, refConfig}
   = await import(w('engine/Libraries.js'))
 
 await installGlobals()
-
-let failed = 0
-
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` +
-    (detail ? '   ' + detail : ''))
-}
 
 const eq = (name, got, want) =>
   check(name, got === want, got === want ? '' : `${want} -> ${got}`)
@@ -983,5 +976,4 @@ eq('a dangling link loads as an empty compound',
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('face')

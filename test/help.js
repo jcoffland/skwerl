@@ -14,8 +14,9 @@
 import {join, dirname, relative} from 'path'
 import {readdirSync, readFileSync, statSync} from 'fs'
 import {fileURLToPath} from 'url'
-import {installGlobals, Engine, WORK} from './harness.js'
-import {collectUIRefs, declared} from './uiRefs.js'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {collectUIRefs, declared} from './lib/uiRefs.js'
+import {check, done, failures} from './lib/check.js'
 
 const w    = p => join(WORK, p)
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -30,13 +31,6 @@ const {default: registry} = await import(w('engine/ComponentRegistry.js'))
 const {default: libraries, expandRefs} = await import(w('engine/Libraries.js'))
 
 await installGlobals()
-
-let failed = 0
-
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` + (detail ? `   ${detail}` : ''))
-}
 
 const same = (name, got, want) => {
   const a = JSON.stringify(got), b = JSON.stringify(want)
@@ -109,7 +103,7 @@ console.log('\nhelp files name what they document')
   }
 
   check(`${files.length} files, ${sections} sections, every one addressable`,
-    !failed)
+    !failures())
 }
 
 
@@ -137,7 +131,7 @@ console.log('\na list item fits on one line')
 }
 
 
-// Every ref the UI declares, read back out of the source (see test/uiRefs.js)
+// Every ref the UI declares, read back out of the source (see test/lib/uiRefs.js)
 const areas = collectUIRefs(join(ROOT, 'src'))
 
 
@@ -162,7 +156,7 @@ console.log('\nthe UI names what it documents')
         check(`${who}: ${key}`, false, 'nothing in the UI declares it')
   }
 
-  check(`${sections} UI sections, every one declared`, !failed)
+  check(`${sections} UI sections, every one declared`, !failures())
 }
 
 
@@ -284,5 +278,4 @@ console.log('\nnothing is stored')
 }
 
 
-console.log(failed ? `\nhelp: ${failed} FAILED` : '\nhelp ok')
-process.exit(failed ? 1 : 0)
+done('help')

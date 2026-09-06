@@ -19,8 +19,9 @@
 //   test/build.sh && node test/convolve.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
-import {driver} from './driver.js'
+import {installGlobals} from './lib/harness.js'
+import {driver} from './lib/driver.js'
+import {check, done} from './lib/check.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const HOP  = 128
@@ -35,13 +36,6 @@ const PLAN  = new Convolver(HOP).stages.map(s => ({P: s.P, A: s.A}))
 const DEEP  = PLAN[PLAN.length - 1]
 const SPANS = PLAN.length
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 let seed = 20260830
@@ -715,5 +709,4 @@ console.log('\nThe component')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('convolve')

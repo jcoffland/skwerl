@@ -9,7 +9,8 @@
 //
 //   node test/faces.js      (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {WORK} from './harness.js'
+import {WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const w = p => join(WORK, p)
 
@@ -24,18 +25,12 @@ const DESIGNED = {
 
 FILES['../faces/FilterSVF.json'] = DESIGNED
 
-const {applyFace, faceFile, designed} = await import(w('engine/faces.js'))
+const {buildFace, configFor, faceFile, designed} =
+  await import(w('engine/faces.js'))
 const {autoFace}        = await import(w('engine/autoFace.js'))
 const {clampSize}       = await import(w('engine/grow.js'))
 const {default: AudioComponent} = await import(w('engine/AudioComponent.js'))
 const {default: ComponentRegistry} = await import(w('engine/ComponentRegistry.js'))
-
-let failed = 0
-
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` + (detail ? '   ' + detail : ''))
-}
 
 const eq = (name, got, want) =>
   check(name, got === want, got === want ? '' : `${want} -> ${got}`)
@@ -46,7 +41,7 @@ const eq = (name, got, want) =>
   eq('the file is found by class name', faceFile('FilterSVF'), DESIGNED)
   check('and it is listed as designed', designed().includes('FilterSVF'))
 
-  const cfg = AudioComponent.getConfig('FilterSVF')
+  const cfg = configFor('FilterSVF')
   const own = ComponentRegistry.FilterSVF.config.ui
 
   check('the class still declares a face of its own', 1 < own.length)
@@ -62,12 +57,12 @@ const eq = (name, got, want) =>
   check('ports the file does not place are still placed',
     cfg.ui.some(u => u.ui == 'port' && u.output))
 
-  // The file is a module singleton and a config is written on -- normalizeConfig
+  // The file is a module singleton and a config is written on -- facePorts
   // pushes the missing port elements straight into it
   cfg.ui[0].l = 99
   eq('a component gets a copy of it, not the file itself', DESIGNED.ui[0].l, 1)
   eq('  so the next one is laid out the same',
-    AudioComponent.getConfig('FilterSVF').ui[0].l, 1)
+    configFor('FilterSVF').ui[0].l, 1)
 }
 
 
@@ -155,21 +150,24 @@ const eq = (name, got, want) =>
   // A grown component's face IS its strips, laid out from the strip index by
   // the class; there is nothing to make up for it
   for (const type of ['Automation', 'BeatSeq']) {
-    const config = ComponentRegistry[type].config
-    check(`${type} declares no base face`, !config.ui?.length)
+    check(`${type} declares no base face`,
+      !ComponentRegistry[type].config.ui?.length)
 
-    applyFace(type, config)
-    check(`  and none is invented for it`, !config.ui.length)
+    // Every element is a strip's or a port's dot: nothing was invented for the
+    // gap where a base face would have been
+    const cfg = configFor(type)
+    check(`  and none is invented for it`,
+      cfg.ui.length && cfg.ui.every(el => el.grow != undefined ||
+        el.ui == 'port'))
   }
 
-  // A class that declares one keeps exactly it
-  const own  = ComponentRegistry.Compressor.config
-  const kept = ComponentRegistry.Compressor.config
-  applyFace('Compressor', kept)
+  // A class that declares one keeps exactly it, with the ports it did not place
+  // added under it (see portConfig.facePorts)
+  const own  = ComponentRegistry.Compressor.config.ui
+  const kept = configFor('Compressor')
   eq('a declared face is left alone',
-    JSON.stringify(kept.ui), JSON.stringify(own.ui))
+    JSON.stringify(kept.ui.slice(0, own.length)), JSON.stringify(own))
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nfaces ok')
-process.exit(failed ? 1 : 0)
+done('faces')

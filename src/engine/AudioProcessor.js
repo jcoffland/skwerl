@@ -10,7 +10,6 @@ import WaveKernel from '../algo/WaveKernel.js'
 import FFT            from '../algo/FFT.js'
 import seedSource     from '../algo/seed.js'
 import {MIN_BPM, MAX_BPM, barBeats, parseSig} from './MusicalTime.js'
-import {setFace, dropFace} from './faces.js'
 import {releaseBuses}  from './buses.js'
 import {outputStage, dBToGain, DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP}
   from './outputStage.js'
@@ -284,18 +283,6 @@ class AudioProcessor extends AudioWorkletProcessor {
       this.ctx.barBeats   = Math.max(1e-6, barBeats(data.timeSig))
       return
     case 'seek': return this.seek(data)
-    // A face file written or taken away while the app runs.  The worker keeps
-    // its own copy of what is on disk, and it is the one that decides a new
-    // component's face: onAddComponent rebuilds the config from the class and
-    // that rebuild rides the echo back to the UI (see engine/faces.js).
-    case 'face':
-      return data.face ? setFace(data.type, data.face) : dropFace(data.type)
-    // The whole set, sent once at init.  The worker's own glob is what it was
-    // built with; in dev the files on disk are read over HTTP and this is how
-    // that answer reaches this side (see engine/faces.js).
-    case 'faces':
-      for (const [type, face] of Object.entries(data)) setFace(type, face)
-      return
     case 'cmd':
       if (data.cmd == 'reset' || data.cmd == 'load') {
         this.msgIdx.reset()

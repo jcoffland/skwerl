@@ -11,9 +11,10 @@
 import {readFileSync}  from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './harness.js'
-import {driver}         from './driver.js'
-import {dftMag, cents}  from './measure.js'
+import {installGlobals} from './lib/harness.js'
+import {driver}         from './lib/driver.js'
+import {dftMag, cents}  from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -24,13 +25,6 @@ const {default: PitchTracker} =
   await import(join(here, '.work/algo/PitchTracker.js'))
 const {BYPASS} = await import(join(here, '.work/algo/quantize.js'))
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 const saw = ph => {
@@ -392,5 +386,4 @@ console.log('\nAuto Tune: unvoiced audio passes untouched')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('autotune')

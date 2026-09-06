@@ -11,7 +11,8 @@
 //   test/build.sh && node test/psola.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {dftMag, cents}  from './measure.js'
+import {dftMag, cents}  from './lib/measure.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
@@ -19,13 +20,6 @@ const RATE  = 48000
 
 const {default: PSOLA} = await import(join(here, '.work/algo/PSOLA.js'))
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // Bandlimited saw: rich enough to carry a comb, no aliasing to confuse it
@@ -325,5 +319,4 @@ console.log('\nPSOLA: unvoiced input passes through at fixed latency')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll ok\n')
-process.exit(failed ? 1 : 0)
+done('psola')

@@ -152,7 +152,7 @@ replaced rather than judged by ear.
    defines substituted and a stand-in for the registry's `import.meta.glob`.
    Given a git ref it builds that revision instead, which is how a change is
    A/B'd against its predecessor.
- - `test/ab.js` runs both trees over the same graphs and compares **every
+ - `test/tools/ab.js` runs both trees over the same graphs and compares **every
    sample**, driving graph edits mid-run -- add and remove connections, delete
    and add components, toggle `disabled`, edit a compound face -- because a plan
    is only correct if every shape change drops it.

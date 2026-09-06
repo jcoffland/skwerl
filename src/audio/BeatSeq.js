@@ -116,45 +116,50 @@ export default class BeatSeq {
   // lane (see audio/Automation.js).  The gate is the upper of the pair, as it
   // is the one a lane is usually taken by.
   static strip(i) {
-    const y   = i * LANE
-    const mid = y + LANE / 2
-    const one = 0.5         // ...where the middle is when this is the only lane
-
     return {
       outputs: {
         [`gate${i}`]: {type: 'signal', base: 'gate'},
         [`vel${i}`]:  {type: 'signal', base: 'vel'},
       },
-
-      // `soloUI` throughout: a stack of one has a whole row rather than the top
-      // half of one, so all four of a lane's elements are placed by that row
-      // instead (see engine/grow.js).  Said on every strip, as Automation says
-      // it: only strip 0 exists at a count of 1, so the rest never take it.
-      ui: [{
-        ui: 'port', output: `gate${i}`, units: 'cells',
-        r: -0.13, t: mid - DOT - SPLIT, soloUI: {t: one - DOT - SPLIT},
-
-      }, {
-        ui: 'port', output: `vel${i}`, units: 'cells',
-        r: -0.13, t: mid + SPLIT, soloUI: {t: one + SPLIT},
-
-      }, {
-        state: 'label', ui: 'text', data: 'labels', index: i,
-        placeholder: `${i + 1}`,
-        l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
-        soloUI: {t: one - TEXT / 2},
-
-      }, {
-        // The lane's own steps, which live in whichever bank is on show -- the
-        // '@bank' segment is read from the data itself (see uiElement.elPath).
-        // Clicking one opens the whole stack, since a lane is only worth
-        // anything against the others (see components/BeatSeqEditor.vue).
-        ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
-        index: i, media: ['seq'],
-        l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
-        soloUI: {h: 1 - 2 * PAD},
-      }],
     }
+  }
+
+
+  // ...and how lane `i` is drawn (see engine/faces.js).
+  //
+  // `soloUI` throughout: a stack of one has a whole row rather than the top
+  // half of one, so all four of a lane's elements are placed by that row
+  // instead (see engine/grow.js).  Said on every strip, as Automation says it:
+  // only strip 0 exists at a count of 1, so the rest never take it.
+  static stripFace(i) {
+    const y   = i * LANE
+    const mid = y + LANE / 2
+    const one = 0.5         // ...where the middle is when this is the only lane
+
+    return [{
+      ui: 'port', output: `gate${i}`, units: 'cells',
+      r: -0.13, t: mid - DOT - SPLIT, soloUI: {t: one - DOT - SPLIT},
+
+    }, {
+      ui: 'port', output: `vel${i}`, units: 'cells',
+      r: -0.13, t: mid + SPLIT, soloUI: {t: one + SPLIT},
+
+    }, {
+      state: 'label', ui: 'text', data: 'labels', index: i,
+      placeholder: `${i + 1}`,
+      l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
+      soloUI: {t: one - TEXT / 2},
+
+    }, {
+      // The lane's own steps, which live in whichever bank is on show -- the
+      // '@bank' segment is read from the data itself (see uiElement.elPath).
+      // Clicking one opens the whole stack, since a lane is only worth
+      // anything against the others (see components/BeatSeqEditor.vue).
+      ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
+      index: i, media: ['seq'],
+      l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
+      soloUI: {h: 1 - 2 * PAD},
+    }]
   }
 
 

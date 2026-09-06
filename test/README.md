@@ -4,17 +4,19 @@ The audio engine runs outside a browser here, so a change can be compared
 against the code it replaced instead of judged by ear.
 
 ```sh
+npm test                   # build the mirror, then every test/*.js
+
 test/build.sh              # mirror src/ -> test/.work
 test/build.sh HEAD         # mirror a git ref -> test/.work-HEAD
 
-node test/ab.js HEAD       # sample-exact A/B between the two trees
+node test/tools/ab.js HEAD # sample-exact A/B between the two trees
 node test/run.js           # check against the recorded baseline
 node test/run.js --save    # re-record the baseline
 node test/curve.js         # port curves vs the previous portScale
 node test/output.js        # project headroom and the soft clip's shape
 node test/voices.js        # voice domains: who runs per-voice, who runs once
-node test/bench.js HEAD    # wall-clock, both trees
-node test/ports.js [Comp]  # list real port names
+node test/tools/bench.js HEAD    # wall-clock, both trees
+node test/tools/ports.js [Comp]  # list real port names
 node test/song.js          # Curve's time bases: the song's, and absolute Sec
 node test/choke.js         # `mute`: what a choke silences, and what it releases
 node test/drums.js         # the drum library: level, band, choke, face, demo
@@ -44,7 +46,94 @@ node test/curvedoc.js     # a curve has ONE stored shape: the edit, and the undo
 node test/unison.js       # the unison stack: pitch against pan, a moving count
 ```
 
-`npm test` runs the four checks; `npm run test:ab` builds both trees and A/Bs.
+`npm run test:ab` builds both trees and A/Bs.
+
+## What is a test, and what is not
+
+`npm test` is `test/suite.sh`, which builds the mirror and then runs **every**
+`.js` directly in `test/` in parallel.  A new test is in the suite because it
+exists.  There is no list to keep up to date -- there used to be, in
+package.json, and eleven tests had fallen off it.
+
+```sh
+npm test                   # the lot, ~19s
+test/suite.sh curve seq    # just those, by name
+```
+
+Everything that is not a test lives one directory down, where that glob cannot
+see it: `test/lib/` for what the tests import, `test/tools/` for what is run by
+hand.  A helper left in `test/` would be run as a test and, exiting 0, would
+report as a passing one.
+
+Do not run `node --test test/` (the directory form).  Node's own walker
+recurses, does not skip dot-directories, and would run all of `test/.work` --
+the entire mirrored engine -- as several hundred green "tests".  The shell glob
+is what keeps the suite to one level.
+
+A test says whether it passed by its exit code, and reports through
+`lib/check.js`:
+
+```js
+import {check, done} from './lib/check.js'
+check('the pair hold it between them', a === b, `${a} / ${b}`)
+done('faces')
+```
+
+`check` returns its verdict, so a check that would make the next ones
+meaningless can gate them.  `same(label, got, want)` compares whole values,
+`cond` is `check` with the condition first, and `fail()`/`failures()` are for a
+test that counts something itself -- `room.js` and `help.js` do.
+
+`done` sets `process.exitCode`; it does **not** call `process.exit()`.  A test
+file is a module with top-level await, so its last statements run as a microtask
+continuation, and when that lands on the back of the ESM loader's own fs close
+callback, `process.exit()` runs inside a libuv callback -- node then joins a
+threadpool thread that cannot finish and the process hangs forever with all of
+its output already printed.
+
+## Two traps in running it
+
+**A test can finish and still not exit.**  `sampler.js` used to hang about one
+run in twenty -- *after* printing every check and setting its exit code --
+blocked in `node::WorkerThreadsTaskRunner::BlockingDrain()`.  A concurrent
+**sweeper** task gets posted to V8's platform as the process winds down and is
+then never dequeued, so the drain node does on the way out waits on a count
+that never reaches zero.  It waits forever: seven of them had been sitting on
+this machine for up to six days, because the old `&&` chain simply stopped
+there.
+
+`suite.sh` runs node with `--no-concurrent-sweeping`, which the test runner
+passes down to every test process.  Measured over 96 runs each: **5/96** hung on
+stock node, **7/96** with `--no-concurrent-marking` (the wrong half), **0/96**
+with this -- and 0/96 again through `suite.sh` itself.  It costs nothing
+measurable.  `NODE_OPTIONS` will not carry the flag; node rejects it there.
+
+It is a workaround for a platform bug, not a tuning knob, so leave it be.  The
+symptom to recognise if it ever comes back: all of a test's output present, exit
+code set, process alive at 0% CPU.  `eu-stack -p <pid>` names it in one line.
+
+Belt and braces, `suite.sh` also passes `--test-timeout` (120s; `drums.js` is
+the longest real test at ~18s), because node has no default one and a hung test
+is otherwise a hung suite with nothing naming it.  Raise it for a single run
+with `SKWERL_TEST_TIMEOUT=300000 npm test`.
+
+**Two suites at once share `test/.work`.**  That is safe now only because
+`build.sh` builds to one side and renames into place under `flock`.  It used to
+`rm -rf` and re-copy in place over a quarter of a second, and any test that
+started -- or reached its next dynamic import -- inside that window died with
+`ERR_MODULE_NOT_FOUND` in well under a second.  A run of a dozen scattered
+sub-second failures that all pass individually is this, not your change.
+
+## Parallelism
+
+The 80 files run concurrently, which is where the speed comes from: ~210s of
+work in ~19s.  The wall clock is simply the slowest file, so only the long poles
+matter.
+
+`lib/pool.js` is for a file whose own work is many independent renders, which
+file-level parallelism cannot help with.  `drums.js` re-renders the demo once
+per mixer strip to prove every part is audible in the mix; those went to worker
+threads and it dropped from 57s to ~15s.
 
 `ab.js` is the one that matters: it drives graph edits mid-run -- add and remove
 connections, add and delete components, toggle `disabled`, edit a compound face,
@@ -60,19 +149,19 @@ sample diff.
 
 ```sh
 test/build.sh && cp -r test/.work test/.work-base   # before the change
-test/build.sh && node test/ab.js base               # after it
+test/build.sh && node test/tools/ab.js base         # after it
 ```
 
 ## What the harness does not cover
 
-`harness.js` stops at the summed bus.  The project output stage (headroom, soft
-clip) runs in `AudioProcessor`, deliberately outside this, so an A/B measures
-the graph rather than the master trim -- putting a fixed gain on both sides
-would only cost resolution.  `output.js` covers that stage directly.
+`lib/harness.js` stops at the summed bus.  The project output stage (headroom,
+soft clip) runs in `AudioProcessor`, deliberately outside this, so an A/B
+measures the graph rather than the master trim -- putting a fixed gain on both
+sides would only cost resolution.  `output.js` covers that stage directly.
 
 ## Writing a graph
 
-`graphs.js` holds them.  Two traps, both hit while writing these:
+`lib/graphs.js` holds them.  Two traps, both hit while writing these:
 
  - **An input with no `default` cannot carry a value.**  `getConfig` gives such
    ports `value = undefined` -- they are wire-only by design.  `PhaseGen.freq` is
@@ -92,6 +181,7 @@ of audio in about ten milliseconds -- so a store told to wait 20ms per read was
 never waited for and the test proved nothing.  Latency there is counted in
 audio blocks instead, which is exact and the same on every machine.
 
-`driver.js` also runs no transport: `ctx.frame` stays at 0 unless a test moves
-it, and `PlayHead`'s clock IS the frame counter -- so anything with a play head
-restarts on every block until the test advances it (see `sampler.js`).
+`lib/driver.js` also runs no transport: `ctx.frame` stays at 0 unless a test
+moves it, and `PlayHead`'s clock IS the frame counter -- so anything with a
+play head restarts on every block until the test advances it (see
+`sampler.js`).

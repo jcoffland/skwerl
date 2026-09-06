@@ -3,8 +3,12 @@ leaves.  Nothing is mixed and nothing is faded: at any sample
 exactly one input is on the output.
 
 It grows as it is wired: wiring `in0` reveals `in1`, and so on up
-to **16**.  The last dot is the spare, the reach for the next one;
-unwiring never takes an input away.
+to **32**.  The last dot is the spare, the reach for the next one.
+
+Unwiring gives an input back the same way: an input exists while
+something holds it, so the one on the end goes when its wire does.
+Deleting one from the MIDDLE is the component's own menu, which
+brings every input above it down a place, wires and all.
 
 `gate` and `phase` are the only things that move it; with neither
 driven the switch sits on `in0`.

@@ -1,6 +1,6 @@
 // The globals an AudioWorkletProcessor is given by its host, stood up so the
 // same class can run somewhere without one -- the offline render (see
-// RenderWorker.js), and test/harness.js does the equivalent for the tests.
+// RenderWorker.js), and test/lib/harness.js does the equivalent for the tests.
 //
 // Imported for its side effects, and it must be imported BEFORE anything that
 // needs them: a module body runs after its imports', so importing this first is

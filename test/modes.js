@@ -8,19 +8,14 @@
 // value, and a graph around it would only add ways to be wrong about which
 // port was read.  test/curve.js separately holds the block form to this one.
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: BufferEngine} = await import(join(WORK, 'engine/BufferEngine.js'))
 const {default: AudioComponent} =
   await import(join(WORK, 'engine/AudioComponent.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const be = new BufferEngine({voices: []})
 
@@ -115,5 +110,4 @@ console.log('\nrebuilt from a config, as a stop and play does')
 }
 
 
-console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('modes')

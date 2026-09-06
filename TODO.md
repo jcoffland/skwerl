@@ -32,6 +32,7 @@
 - Show the "Decoding" message floating over the center of the wave view.
 - Fade curve handle shows wrong mouse icon.
 - Waveeditor playback head looping in wrong place after reverse+stretch.
+- Chop audio based on grid or transient detection.
 
 # Delay
 - Add keep pitch feature.
@@ -44,3 +45,7 @@
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
 
 - Selecting "Edit Component" on one lib comp then selecting "Edit Component" again on an internal comp fails.  There's an error message in the status bar but it's not at all obvious what happened.  It would be better to switch to editing the other component, then check if the current one has been modified and ask the user to save/discard/cancel if it has.
+
+
+# Automation
+- Needs some space before and after the lane so points are cutoff.  Keep timeline in sync.

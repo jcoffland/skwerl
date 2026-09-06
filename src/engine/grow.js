@@ -12,9 +12,10 @@
 //
 // `port` names the port whose wiring reveals the next strip, and `x`/`y` is
 // how many cells each one adds -- which axis also decides which way the
-// neighbours are pushed (see makeRoom.js).  A fraction shares a cell between
-// strips: an Automation lane is 0.5, so two of them are a row.  `base` is what
-// the component is before any of them, for the part that is always there: a
+// neighbours are pushed (see makeRoom.js; a shrink pushes nothing back, and
+// what a grow pushed out stays out).  A fraction shares a cell between strips:
+// an Automation lane is 0.5, so two of them are a row.  `base` is what the
+// component is before any of them, for the part that is always there: a
 // console's master strip, which is anchored to the far edge and so needs no
 // strip of its own.
 //
@@ -27,10 +28,11 @@
 // spare, and a Beat Seq lane is added and deleted where it is edited.  Only the
 // footprint side of this file applies to one: what it holds is what shows.
 //
-// Nothing here ever takes a strip AWAY.  Wiring reaches for the next one;
-// unwiring leaves what it found, because pulling a lead out of a channel is not
-// a decision to delete the channel.  That decision is made where the strip is
-// named, from the component's own menu (Grid.delStrip).
+// How many strips there ARE is not decided here.  A strip exists while
+// something refers to it -- a wire, a compound's face, or data it holds -- and
+// that walk lives with the strips (see strips.js, settleStrips).  What is here
+// is what a COUNT then means: what shows, how big it is, and what a pointer is
+// over.
 //
 // The grown axis belongs to the count: `growSize` recomputes it, so the resize
 // grip leaves it alone and only moves the other one (see ResizeGridAction).
@@ -129,10 +131,15 @@ export const growEl = (comp, ui) => {
 }
 
 
-// A channel with nothing on it: drawn, but reading as inactive.  Unwiring one
-// does not take it away -- a strip is deleted where it is named (see
-// Grid.delStrip) -- so a hole in the middle is an ordinary thing to be in, and
-// it has to say so.
+// A channel with nothing on it: drawn, but reading as inactive.  A strip in the
+// MIDDLE outlives the wire that made it -- what holds the count is the highest
+// strip anything refers to, so everything under that stays whether it is wired
+// or not (see strips.js, settleStrips).  A hole is an ordinary thing to be in,
+// and it has to say so.
+//
+// This reads the WIRES alone, not the references: a lane holding a curve but no
+// wire is still a lane with nothing coming out of it, which is the thing worth
+// showing.
 //
 // Only the controls dim -- the port stays as it was, since it is where the wire
 // that would bring the strip to life goes.
@@ -216,14 +223,5 @@ export function growIndex(comp, port) {
 }
 
 
-// The count after wiring `port`: one more when it is the spare, else 0 for no
-// change.  A component already at `max` has no spare to wire.
-export function growOn(comp, port) {
-  const g = comp?.grow
-  if (!g || g.explicit) return 0
-
-  const n = growCount(comp)
-  return growIndex(comp, port) == n && n < g.max ? n + 1 : 0
-}
 
 

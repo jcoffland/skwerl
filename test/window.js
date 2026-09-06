@@ -23,7 +23,8 @@
 import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
-import {driver} from './driver.js'
+import {driver} from './lib/driver.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const WORK  = join(here, '.work')
@@ -37,12 +38,6 @@ const {default: CacheWriter}  = await import(join(WORK, 'engine/CacheWriter.js')
 const {default: RingBuffer}   = await import(join(WORK, 'engine/RingBuffer.js'))
 const {BUCKET}                = await import(join(WORK, 'algo/peaks.js'))
 const {TAKE_PAGE}             = await import(join(WORK, 'audio/Sampler.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(56)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const yieldOnce = () => new Promise(r => setImmediate(r))
 
@@ -387,5 +382,4 @@ async function warm(feed, d, store, blocks = 300) {
 }
 
 
-console.log(failed ? `\n${failed} FAILED` : '\nall ok')
-process.exit(failed ? 1 : 0)
+done('window')

@@ -8,8 +8,9 @@
 //   test/build.sh && node test/sync.js
 import {readFileSync} from 'fs'
 import {join}         from 'path'
-import {driver}       from './driver.js'
-import {WORK}         from './harness.js'
+import {driver}       from './lib/driver.js'
+import {WORK}         from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const w = p => join(WORK, p)
 const {default: libraries, expandRefs} = await import(w('engine/Libraries.js'))
@@ -29,13 +30,6 @@ const BPS = Math.fround(BPM / 60 / RATE)
 // much.  Every bound below is one increment plus one of these.
 const EPS = 1.2e-7
 
-let failed = 0
-
-
-function check(label, ok, detail = '') {
-  if (!ok) failed++
-  console.log(`  ${label.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 
 // A Sync Phase with a transport: driver's ctx carries none, so bps goes in by
@@ -379,5 +373,4 @@ console.log('\nThe shipped LFO: what its face reaches')
 }
 
 
-console.log(failed ? `\n${failed} FAILED\n` : '\nAll checks passed\n')
-process.exit(failed ? 1 : 0)
+done('sync')

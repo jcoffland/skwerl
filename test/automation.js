@@ -7,18 +7,13 @@
 // transport position directly: a linear 0 -> 1 ramp means the output IS the
 // fraction of the lane's own length elapsed, so any drift shows up as a value.
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './harness.js'
+import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: Automation} = await import(join(WORK, 'audio/Automation.js'))
 const {extendLane} = await import(join(WORK, 'engine/transport.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE  = 48000
 const BLOCK = 128
@@ -222,5 +217,4 @@ console.log('extending a lane to a longer song')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed')
-process.exit(failed ? 1 : 0)
+done('automation')

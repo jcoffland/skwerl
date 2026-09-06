@@ -1,12 +1,14 @@
-// Shifting components out of the way of one that is growing, and back again
-// when it shrinks.  Pure geometry in grid cells, so it can be reasoned about --
-// and tested -- without a grid.
+// Shifting components out of the way of one that is growing.  Pure geometry in
+// grid cells, so it can be reasoned about -- and tested -- without a grid.
 //
 // A component grows along one axis.  Everything it would run into moves by the
 // same amount, and so does whatever THAT would run into: the push is transitive
-// or it just relocates the overlap.  Shrinking is the same walk with the sign
-// flipped, which is what makes growing and shrinking again the identity -- the
-// set that moves is decided from the geometry before the change either way.
+// or it just relocates the overlap.
+//
+// A SHRINK moves nothing.  What a grow pushed out stays out: the layout is the
+// user's, and a component sliding back under the pointer for a reason they did
+// not ask for is not a correction (Joseph, 2026-09-06).  Undo still puts
+// everything back, because the push it inverts is a recorded move.
 //
 // Contact is a gap smaller than the step, measured along the growth axis, with
 // an overlap across it.  A component with room to spare does not move: "push
@@ -31,11 +33,9 @@ const gapOf = (a, b, axis) => axis == 'x'
   ? b.x - (a.x + a.w) : b.y - (a.y + a.h)
 
 
-// Which components a change of `step` cells reaches, transitively.  `step` is
-// signed but only its size decides contact: a shrink pulls back exactly what
-// the matching grow pushed.
+// Which components a growth of `step` cells reaches, transitively
 function touched(boxes, id, step, axis) {
-  const reach = Math.abs(step)
+  const reach = step
   const set   = new Set([id])
   const queue = [id]
 
@@ -67,6 +67,10 @@ export function makeRoom(comps, id, dx, dy, cells) {
   if (!comps[id] || (!dx && !dy)) return {}
   if (dx && dy) throw new Error('makeRoom: one axis at a time')
 
+  // Nothing has to move for a component to take up less room, and nothing is
+  // pulled back in behind it
+  if (dx < 0 || dy < 0) return {}
+
   const axis  = dx ? 'x' : 'y'
   const step  = dx || dy
   const boxes = {}
@@ -78,9 +82,7 @@ export function makeRoom(comps, id, dx, dy, cells) {
     const c = comps[cid]
     const at = {x: c.x, y: c.y, [axis]: c[axis] + step}
 
-    // The far edge is the one a push runs out of grid on; the near edge is
-    // where a pull would run off the top or the left.
-    if (at.x < 0 || at.y < 0) return null
+    // The far edge is the one a push runs out of grid on
     if (cells.x < at.x + c.width || cells.y < at.y + c.height) return null
 
     moves[cid] = at

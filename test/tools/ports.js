@@ -1,7 +1,7 @@
 // Scratch: list every component's real port names, via the registry so the
 // algo/ circular imports resolve in a working order.
 globalThis.sampleRate = 48000
-const R = (await import('./.work/engine/ComponentRegistry.js')).default
+const R = (await import('../.work/engine/ComponentRegistry.js')).default
 const want = process.argv.slice(2)
 for (const c of (want.length ? want : Object.keys(R))) {
   const cfg = R[c]?.config

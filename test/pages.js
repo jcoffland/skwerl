@@ -14,13 +14,7 @@ import {encodePage, decodePage} from './.work/algo/wavePage.js'
 import {PeakBuilder, decimate, BUCKET} from './.work/algo/peaks.js'
 import {PagedSource, ChannelSource} from '../src/ui/waveSource.js'
 import PagedDoc from './.work/engine/PagedDoc.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(54)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
+import {check, done} from './lib/check.js'
 
 // --- A store in memory ------------------------------------------------------
 // The backend is injected precisely so this can be a Map (see PageStore)
@@ -371,5 +365,4 @@ check('...across a page boundary too',
 }
 
 
-console.log(failed ? `\npages: ${failed} FAILED` : '\npages ok')
-process.exit(failed ? 1 : 0)
+done('pages')

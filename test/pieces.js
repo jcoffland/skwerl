@@ -10,13 +10,7 @@
 //   node test/pieces.js      (regenerate test/.work first: test/build.sh)
 import PieceList, {SILENCE, piece} from './.work/algo/PieceList.js'
 import * as edit from './.work/algo/pieceEdit.js'
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
-
+import {check, done} from './lib/check.js'
 
 // --- The oracle -------------------------------------------------------------
 // One source: sample i is i.  So resolving a piece list gives back the ORIGINAL
@@ -290,5 +284,4 @@ check('a list over a whole source is that source',
 }
 
 
-console.log(failed ? `\npieces: ${failed} FAILED` : '\npieces ok')
-process.exit(failed ? 1 : 0)
+done('pieces')

@@ -12,10 +12,14 @@ finished track's thirteen parts spanned **38dB** at unity.
 A channel's audio.  The bottom port is the spare; wiring it reveals the
 next channel.
 
-An unwired channel is drawn dimmed and skipped entirely.  Unwiring does
-not delete it; the component's own menu does, over the channel it
-names, and every higher-numbered channel moves down a place, wires and
-all.
+An unwired channel in the MIDDLE is drawn dimmed and skipped
+entirely -- a hole is an ordinary thing to be in.  Unwiring the last
+one gives it back, since a channel exists while something holds it: a
+wire, or a name typed on it.
+
+Deleting one from the middle is the component's own menu, over the
+channel it names, and every higher-numbered channel moves down a
+place, wires and all.
 
 ## input.gain
 

@@ -7,17 +7,12 @@
 // actually narrow what follows it, and two note sources must keep their voices
 // to themselves however their audio meets.
 import {join} from 'path'
-import {installGlobals, Engine, WORK, summarize} from './harness.js'
-import {dftMag} from './measure.js'
-import {basic, poly, mixed} from './graphs.js'
+import {installGlobals, Engine, WORK, summarize} from './lib/harness.js'
+import {dftMag} from './lib/measure.js'
+import {basic, poly, mixed} from './lib/graphs.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(44)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const load = async (graph, warns) => {
   const e = new Engine()
@@ -1802,5 +1797,4 @@ console.log('\na Piano Roll voice keeps its release')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nvoice domains ok')
-process.exit(failed ? 1 : 0)
+done('voices')

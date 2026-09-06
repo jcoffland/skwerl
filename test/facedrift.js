@@ -20,7 +20,8 @@
 import {readdirSync, readFileSync, existsSync} from 'fs'
 import {join, dirname}    from 'path'
 import {fileURLToPath}    from 'url'
-import {WORK}             from './harness.js'
+import {WORK}             from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
 const FACES = join(here, '..', 'src', 'faces')
@@ -29,14 +30,7 @@ const {default: ComponentRegistry} =
   await import(join(WORK, 'engine/ComponentRegistry.js'))
 const {ctrlKind} = await import(join(WORK, 'engine/autoFace.js'))
 
-let failed = 0
 const notes = []
-
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}` + (detail ? '   ' + detail : ''))
-  return ok
-}
 
 
 // A decoration binds nothing and holds nothing, so there is no name on it to
@@ -112,5 +106,4 @@ if (notes.length) {
   for (const n of notes) console.log(`    ${n}`)
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nface drift ok')
-process.exit(failed ? 1 : 0)
+done('facedrift')

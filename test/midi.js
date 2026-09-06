@@ -8,19 +8,14 @@
 // MIDI Out sent the 0-1 value back out as a byte, where 0.8 truncates to 0,
 // which is a note-off.  The conversion belongs at the edges that speak MIDI.
 import {join} from 'path'
-import {WORK} from './harness.js'
+import {WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 // MIDIHandler binds a page unload handler in its constructor
 globalThis.window ??= {addEventListener() {}}
 
 const {default: MIDIHandler} = await import(join(WORK, 'engine/MIDIHandler.js'))
 const {velFromMIDI, velToMIDI} = await import(join(WORK, 'engine/note.js'))
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(46)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const near = (a, b) => Math.abs(a - b) < 1e-6
 
@@ -289,5 +284,4 @@ console.log('\na note held when the transport halts')
 }
 
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nMIDI ok')
-process.exit(failed ? 1 : 0)
+done('midi')

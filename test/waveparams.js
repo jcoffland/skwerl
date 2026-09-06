@@ -7,17 +7,12 @@
 // before and after and the same params are applied twice over.
 //
 //   node test/waveparams.js   (regenerate test/.work first: test/build.sh)
-import {installGlobals} from './harness.js'
+import {installGlobals} from './lib/harness.js'
+import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const P = await import('./.work/algo/waveParams.js')
-
-let failed = 0
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++
-  console.log(`  ${name.padEnd(52)} ${ok ? 'ok' : 'FAILED'} ${detail}`)
-}
 
 const RATE = 48000
 const N    = 12000
@@ -186,5 +181,4 @@ check('derive cuts, then sets, in that order',
   near(cut[0][0], Math.pow(10, -6 / 20), 0.001),
   `${cut[0].length} samples, ends at ${cut[0][cut[0].length - 1].toFixed(4)}`)
 
-console.log(failed ? `\nwaveparams: ${failed} FAILED` : '\nwaveparams ok')
-process.exit(failed ? 1 : 0)
+done('waveparams')
