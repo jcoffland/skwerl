@@ -58,17 +58,20 @@ export function paintEdge(ctx, row) {
 // as curve that refuses to be edited.  (An Automation lane extends itself to
 // cover the song, so this is mostly a shortened song, or a lane deliberately left
 // short.)
+// Out to the ROW's edges and not the plot's: the pad at either end of a row is
+// further past the curve still, so leaving it clear would draw a stripe of live
+// lane where there is none (see curveLane.PADX).
 export function paintHold(ctx, lane, box) {
-  const a = lane.axis
+  const a  = lane.axis
+  const rx = box.x + box.w
+  // Where the curve starts and ends on the row, or the far edge where the window
+  // does not reach it at all
+  const c0 = 0 < a.end   ? lane.xOf(0) : rx
+  const c1 = a.start < 1 ? lane.xOf(1) : box.x
 
-  for (const [from, to] of [[a.start, Math.min(0, a.end)],
-    [Math.max(1, a.start), a.end]]) {
-    if (to <= from) continue
-
-    const x0 = lane.xOf(from)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'
-    ctx.fillRect(x0, box.y, lane.xOf(to) - x0, box.h)
-  }
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'
+  if (a.start < 0) ctx.fillRect(box.x, box.y, c0 - box.x, box.h)
+  if (1 < a.end)   ctx.fillRect(c1, box.y, rx - c1, box.h)
 }
 
 
@@ -80,10 +83,11 @@ export function paintLoop(ctx, box, x0, x1) {
 }
 
 
-// Grid: minor first, so the heavier lines land on top of it.  `xs` runs the full
-// height of the box and `ys` the width of the rect -- the value axis stops where
-// the plot does, since 0..1 IS the plot however far the picture runs past it.
-export function paintGrid(ctx, box, rect, xs, ys) {
+// Grid: minor first, so the heavier lines land on top of it.  Both run the full
+// BOX: the pad at either end of the row has no t in it, so no vertical line
+// lands there, but it is at the same v as the rest of the lane -- a value line
+// stopping short of it would draw the pad as something other than the lane.
+export function paintGrid(ctx, box, xs, ys) {
   for (const major of [false, true]) {
     ctx.strokeStyle = major ? '#3a3a3a' : '#242424'
     ctx.lineWidth   = 1
@@ -97,8 +101,8 @@ export function paintGrid(ctx, box, rect, xs, ys) {
 
     for (const g of ys)
       if (!!g.major == major) {
-        ctx.moveTo(rect.x, g.y)
-        ctx.lineTo(rect.x + rect.w, g.y)
+        ctx.moveTo(box.x, g.y)
+        ctx.lineTo(box.x + box.w, g.y)
       }
 
     ctx.stroke()
@@ -106,12 +110,13 @@ export function paintGrid(ctx, box, rect, xs, ys) {
 }
 
 
-// Zero line (mid) emphasized in bipolar mode
-export function paintZero(ctx, lane, rect) {
+// Zero line (mid) emphasized in bipolar mode.  The width of the box, as the
+// value grid is: it is a value, and the pad is at the same one (see paintGrid).
+export function paintZero(ctx, lane, box) {
   ctx.strokeStyle = '#556'
   ctx.beginPath()
-  ctx.moveTo(rect.x, lane.yOf(0.5))
-  ctx.lineTo(rect.x + rect.w, lane.yOf(0.5))
+  ctx.moveTo(box.x, lane.yOf(0.5))
+  ctx.lineTo(box.x + box.w, lane.yOf(0.5))
   ctx.stroke()
 }
 

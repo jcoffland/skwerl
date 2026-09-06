@@ -364,6 +364,9 @@ export default {
 
     plotOf(i)  {return this.rows().plot(i)},
     rowOf(i)   {return this.rows().row(i)},
+    // What the shared axis runs over: the plot's extent, which is the area less
+    // the pad at either end (see ui/curveLane.Rows.span)
+    span()     {return this.rows().span()},
     stack()    {return this.rows().box()},
     laneAt(y)  {return this.rows().at(y)},
     visible()  {return this.rows().visible(this.$refs.canvas.height)},
@@ -389,18 +392,20 @@ export default {
     // Window position (0..1 across the plot) <-> canvas x.  A lane's own `axis`
     // is what puts its t on this, so these two and Lane.xOf agree by
     // construction -- which is why a grid line mapped once lands on the same x
-    // in every lane.
+    // in every lane.  Over the SPAN and not the area: the pad at either end is
+    // painted lane but holds no position (see span).
     xAt(n) {
-      const a = this.area(), z = this.view()
-      return a.x + (n - z.t0) / (z.t1 - z.t0) * a.w
+      const s = this.span(), z = this.view()
+      return s.x + (n - z.t0) / (z.t1 - z.t0) * s.w
     },
 
 
     // Unclamped: a host sharing one cursor down a stack gets where the pointer
-    // actually is, even past the end of a lane shorter than the window
+    // actually is, even past the end of a lane shorter than the window -- or in
+    // the pad, which is where a press at the very start or end of it lands
     atOf(x) {
-      const a = this.area(), z = this.view()
-      return z.t0 + (x - a.x) / a.w * (z.t1 - z.t0)
+      const s = this.span(), z = this.view()
+      return z.t0 + (x - s.x) / s.w * (z.t1 - z.t0)
     },
 
 
@@ -759,10 +764,10 @@ export default {
       if (d.mode == 'band') return this.bandTo(d, x, y)
 
       if (d.mode == 'pan') {
-        const a = this.area()
+        const a = this.area(), s = this.span()
         const z = d.z
 
-        return this.panTo(z.t0 - (x - d.x0) / a.w * (z.t1 - z.t0),
+        return this.panTo(z.t0 - (x - d.x0) / s.w * (z.t1 - z.t0),
           z.v0 + (y - d.y0) / a.h * (z.v1 - z.v0))
       }
 
@@ -1200,9 +1205,10 @@ export default {
 
       const f = Math.exp(wheelPx(e) * ZOOM)
       const a = this.area()
+      const s = this.span()
       const c = this.content()
       const z = this.view()
-      const nx = clamp((this.ex(e) - a.x) / a.w, 0, 1)
+      const nx = clamp((this.ex(e) - s.x) / s.w, 0, 1)
       const ny = clamp(1 - (this.ey(e) - a.y) / a.h, 0, 1)
 
       // Ctrl takes both axes; Ctrl-Shift the value axis alone, as it is the
@@ -1579,10 +1585,10 @@ export default {
         paintHold(ctx, L, row)
         if (lp) paintLoop(ctx, row, lp[0], lp[1])
 
-        paintGrid(ctx, row, r,
+        paintGrid(ctx, row,
           xs ?? this.derivedXs(L), ys.map(g => ({y: L.yOf(g.v), major: g.major})))
 
-        if (this.bipolar) paintZero(ctx, L, r)
+        if (this.bipolar) paintZero(ctx, L, row)
 
         this._ys = sampleBuf(r.w, this._ys)
         paintCurve(ctx, L, r, L.samples(this._ys), this.hue, this.bipolar)

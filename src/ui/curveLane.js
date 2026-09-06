@@ -26,6 +26,18 @@ export const EPS = 1e-4     // min t gap / flat-segment threshold
 // down are two whole handles apart rather than touching (see Rows.plot)
 export const PAD = 6
 
+// ...and from its own ends, which every layout has: a point at t 0 or t 1 is
+// centred on the edge of the plot, so with none of this the half of it outside
+// is clipped away with the row.  8px clears the ring a picked point wears
+// (HR + 2.5 + the stroke, see curvePaint.paintPoints).
+//
+// It is the PLOT that is inset and not the row.  The space is the LANE's -- it
+// carries the lane's background and its value grid, a band select starts in it
+// and a press in it names that lane -- it simply has no t in it.  Held outside
+// the row, it was canvas: black, dead to the pointer, and no wider than the
+// margin the host happened to leave (Joseph, 2026-09-06).
+export const PADX = 8
+
 // What can be GRABBED, added to the radius above: a fixed reach, so the small
 // dots a short lane draws are no harder to catch than a dialog's big ones
 const PICK  = 4
@@ -149,14 +161,25 @@ export class Rows {
   }
 
 
-  // ...and its PLOT, which is what 0..1 maps over.  Inset from the row, so
-  // nothing can be drawn or dragged into the space between two lanes: it is
-  // margin that is painted, not axis.
-  plot(i) {
-    const r = this.row(i)
-    if (!this.rowH) return r
+  // How far along the row the axis runs, which every lane shares: the area less
+  // the pad at either end.  Everything in window units is over THIS and not the
+  // area -- a grid line, the loop, the cursor -- or the picture would disagree
+  // with the shapes drawn on it by the pad (see ui/LaneView.xAt).
+  span() {
+    const a = this.area
+    return {x: a.x + PADX, w: Math.max(1, a.w - 2 * PADX)}
+  }
 
-    return {x: r.x, y: r.y + this.gap / 2 + PAD, w: r.w, h: this.rowH - 2 * PAD}
+
+  // ...and its PLOT, which is what 0..1 maps over.  Inset from the row on every
+  // side, so nothing can be drawn or dragged into the space between two lanes or
+  // past either end of the axis: it is margin that is painted, not axis.
+  plot(i) {
+    const r = this.row(i), s = this.span()
+    if (!this.rowH) return {x: s.x, y: r.y, w: s.w, h: r.h}
+
+    return {x: s.x, y: r.y + this.gap / 2 + PAD, w: s.w,
+      h: this.rowH - 2 * PAD}
   }
 
 

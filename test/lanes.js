@@ -10,7 +10,7 @@
 //
 //   node test/lanes.js
 import {Lane, Rows, contentOf, clipRect, sampleBuf, segAnchor, segMidVisible,
-  handleAt, HR, PAD, EPS} from '../src/ui/curveLane.js'
+  handleAt, HR, PAD, PADX, EPS} from '../src/ui/curveLane.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
@@ -575,6 +575,16 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   const p0 = R.plot(0), p1 = R.plot(1)
   check('a plot is inset inside its row',
     p0.y === 2 + PAD && p0.h === 60 - 2 * PAD)
+
+  // ...and at either END, which is what keeps a point at t 0 or t 1 whole.  The
+  // ROW still runs the full width: the pad is painted lane, not margin.
+  check('a plot is inset from the ends of its row too',
+    p0.x === AREA.x + PADX && p0.w === AREA.w - 2 * PADX)
+  check('...but the row it is drawn in is not',
+    R.row(0).x === AREA.x && R.row(0).w === AREA.w)
+  check('...and a point at either end clears the row it is clipped to',
+    HR <= p0.x - R.row(0).x && HR <= R.row(0).x + R.row(0).w - (p0.x + p0.w))
+  check('every lane shares that span', R.span().x === p0.x && R.span().w === p0.w)
   check('...so a point at v 0 and one at v 1 below it stay two handles apart',
     2 * HR <= p1.y - (p0.y + p0.h),
     `${p1.y - (p0.y + p0.h)}px of clearance`)
@@ -619,7 +629,10 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   // The other layout: one lane, filling the area
   const F = new Rows({area: AREA, count: 1})
   check('rowH 0 is ONE row filling the area',
-    F.row(0) === AREA && F.plot(0) === AREA && F.box() === AREA)
+    F.row(0) === AREA && F.box() === AREA)
+  check('...whose plot keeps the pad at either end, as a stacked one does',
+    F.plot(0).x === AREA.x + PADX && F.plot(0).w === AREA.w - 2 * PADX &&
+    F.plot(0).y === AREA.y && F.plot(0).h === AREA.h)
   check('...where every press is that lane', F.at(-99) === 0 && F.at(999) === 0)
   check('...and it is always drawn', JSON.stringify(F.visible(1)) === '[0]')
 }

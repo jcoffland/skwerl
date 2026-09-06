@@ -1,6 +1,7 @@
 <script>
 import TimeRuler    from './TimeRuler.vue'
 import LaneView     from '../ui/LaneView.vue'
+import {PADX}       from '../ui/curveLane.js'
 import mediaHolder  from '../ui/mediaHolder.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
@@ -20,19 +21,16 @@ import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
 const GAP   = 4       // px between one lane's plot and the next
 const RULER = 30      // the shared ruler's row, as the grid template has it
 
-// The lane column's own margins.  None on the left -- the ruler above labels the
-// shared axis and the readout below is the stack's, so a lane is only its plot
-// -- and none top or bottom either: the rows live INSIDE one canvas now, and it
-// insets each of them from its own row by enough to clear a point handle, so one
-// at 1 and one at 0 on the next lane down are two whole handles apart (see
-// ui/LaneView.PAD).
+// The lane column's own margins: NONE.  The ruler above labels the shared axis
+// and the readout below is the stack's, so a lane is only its plot -- and the
+// canvas insets each row from its own edges by enough to clear a point handle at
+// every end, which is what stops one at t 0 or v 0 being drawn as the half of
+// itself that fits (see ui/curveLane.PAD, PADX).
 //
-// The gap on the RIGHT stays, so a point at the end of a lane draws as a whole
-// handle instead of the half of one that fits.  It has to be the PLOT that is
-// inset and not the canvas: at r 0 a point at 1 is centred on the canvas edge
-// whatever the lane is padded by.  The ruler is padded to match, so the two
-// still span exactly the same x (see .auto-ruler).
-const LANE  = {l: 0, r: 6, t: 0, b: 0}
+// So the space at either end is the LANE's and not this column's: it is painted
+// as lane, a band select starts in it, and a press in it names that lane.  As a
+// margin it was canvas -- black, and dead to the pointer (Joseph, 2026-09-06).
+const LANE  = {l: 0, r: 0, t: 0, b: 0}
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -145,7 +143,8 @@ export default {
     // says how wide the plot is -- for the tick spacing, and for turning a
     // pointer or a wheel into a position on the timeline.  The stack's own
     // scroll bar takes room from it, so the bar below matches it by measuring
-    // rather than by sharing the grid's columns.
+    // rather than by sharing the grid's columns -- its CONTENT, which is where
+    // the plot starts and how wide it is (see LANE).
     // ...and the grid, for how tall the canvas is.  It is the VIEWPORT: the rows
     // scroll under it rather than it being as tall as all of them, since a stack
     // a hundred rows deep is past the largest canvas a browser will give (see
@@ -155,7 +154,7 @@ export default {
         if (e.target == this.$refs.ruler) {
           this.width = e.contentRect.width
           this.left  = this.$refs.ruler.getBoundingClientRect().left -
-            this.$refs.scroll.getBoundingClientRect().left
+            this.$refs.scroll.getBoundingClientRect().left + PADX
         } else this.viewH = Math.max(0, e.contentRect.height - RULER)
     })
     this.ro.observe(this.$refs.ruler)
@@ -188,6 +187,10 @@ export default {
 
 
     margins() {return LANE},
+    // What keeps the ruler spanning exactly the plot below it: the lane's own
+    // pad, since that is what the plot is inset by (see .auto-ruler)
+    rulerPad() {return {padding: `0 ${PADX}px`}},
+
     flat()    {return FLAT},
     minBars() {return MIN_BARS},
     maxBars() {return MAX_BARS},
@@ -607,13 +610,12 @@ export default {
 
     // Where a pointer is on the timeline, in the song's own unit.  Measured off
     // the ruler, since that is the element spanning exactly what a lane does --
-    // but over `width`, its CONTENT, rather than its box: the box carries the
-    // right-hand gap as padding, and mapping over that stretches every position
-    // by it (see LANE).  `r.left` is still the plot's, the padding being all on
-    // the right.
+    // but over its CONTENT and from where that STARTS: the box carries the lane's
+    // pad at either end, so mapping over it would both offset every position by
+    // the left one and stretch it by the pair (see rulerPad).
     atX(e) {
       const r = this.$refs.ruler.getBoundingClientRect()
-      return posOf(this.view, clamp(e.clientX - r.left, 0, this.width),
+      return posOf(this.view, clamp(e.clientX - r.left - PADX, 0, this.width),
         this.width)
     },
 
@@ -864,12 +866,12 @@ export default {
     @scroll="scrollTop = $event.target.scrollTop",
     :style="{gridAutoRows: (laneH + gap) + 'px'}")
     .auto-corner
-    //- Padded by exactly what a lane's plot is inset by -- LANE.r, not the row
-    //- gap they happen to be near -- so the ticks and the bar lines under them
-    //- stay on the same x (see LANE).  Padded by anything else the two map a
+    //- Padded at both ends by exactly what a lane's plot is inset by -- PADX,
+    //- not the row gap it happens to be near -- so the ticks and the bar lines
+    //- under them stay on the same x.  Padded by anything else the two map a
     //- position over widths that differ by the difference, and the ruler runs
     //- ahead of the lanes by more the further right you look.
-    .auto-ruler(ref="ruler", :style="{paddingRight: margins.r + 'px'}")
+    .auto-ruler(ref="ruler", :style="rulerPad")
       TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hoverPos",
         :hoverLabel="hoverLabel", :snap="snap ? snapUnits : 0",
         @seek="$root.seek($event)",
