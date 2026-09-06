@@ -36,8 +36,15 @@ for (const job of workerData.jobs) {
   const g = {components: JSON.parse(JSON.stringify(proj.components)),
              connections: proj.connections}
 
+  if (job.nochoke)
+    // The choke is a WIRE, not a description of one: pull that one connection
+    // and the two renders have to differ (see drums.js)
+    g.connections = proj.connections.filter(
+      c => !(c.dstID == 'ohat' && c.dstPort == 'mute'))
+
   // `enable`, not the fader: a fader at its floor is still -60 dB of the part
-  g.components.mix.inputs[`enable${job.at}`].value = 0
+  else g.components.mix.inputs[`enable${job.at}`].value = 0
+
   expandRefs({data: {graph: g}})
 
   const e = new Engine({rate: RATE, nVoices: 4, bpm: proj.bpm})
@@ -45,7 +52,17 @@ for (const job of workerData.jobs) {
   await e.load(g)
 
   const without = e.run(blocks)
-  const diff    = out.map((ch, i) => {
+
+  if (job.nochoke) {
+    let worst = 0
+    for (let i = 0; i < out[0].length; i++)
+      worst = Math.max(worst, Math.abs(out[0][i] - without[0][i]))
+
+    results.push({...job, worst})
+    continue
+  }
+
+  const diff = out.map((ch, i) => {
     const d = new Float32Array(ch.length)
     for (let j = 0; j < ch.length; j++) d[j] = ch[j] - without[i][j]
     return d

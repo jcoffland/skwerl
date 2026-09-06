@@ -21,14 +21,16 @@ import {modalOpen}       from './Dialog.vue'
 import {dragKind, mediaURIs} from './mediaDrag.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
+import {replaceCommands} from '../engine/Libraries.js'
 import {growSize, growCount} from '../engine/grow.js'
-import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph}
+import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph, OWNED}
   from '../engine/strips.js'
-import {makeRoom}       from './makeRoom.js'
+import {usedPorts, replacementsFor} from '../engine/replace.js'
+import {makeRoom, clearFor} from './makeRoom.js'
 import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
 import {typing, ownsKeys} from '../ui/keys.js'
-import {computed}        from 'vue'
+import {computed, toRaw} from 'vue'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -79,6 +81,10 @@ export default {
     // The compound these are the internals of, where they are some compound's.
     // Its face holds strips that nothing in here wires (see settle).
     compound: {type: Object, default: null},
+    // Every component that can be added -- the classes and the shipped library
+    // entries -- which is also everything a component can be swapped FOR.
+    // Named for what it is, since `components` here is what is on the grid.
+    palette: {type: Array, default: () => []},
   },
 
 
@@ -123,10 +129,24 @@ export default {
     contentBounds() {return this.portMap.bounds},
 
 
+    // What is on the grid AS DRAWN: the graph, whatever a drag is carrying over
+    // it, and wherever a drag has pushed the rest out of its way.  The push is a
+    // preview and lives on the action, so it is gone the moment the drag is --
+    // nothing in the graph moves until the drop is taken (see makeRoom.clearFor
+    // and MoveGridAction).
     components() {
       let comps = this.graph.components || {}
+
       if (this.actionType == 'drag')
         comps = {...comps, ...this.action.components}
+
+      const pushed = this.action?.pushed
+      if (!pushed || !Object.keys(pushed).length) return comps
+
+      comps = {...comps}
+      for (const [id, at] of Object.entries(pushed))
+        if (comps[id]) comps[id] = {...comps[id], ...at}
+
       return comps
     },
 
@@ -193,6 +213,19 @@ export default {
           ids.add(this.getConnectionID(con))
 
       return ids
+    },
+
+
+    // What a drag is carrying.  Both the dragged components and the ones that
+    // parted for them move under the pointer at once, so which is which has to
+    // be said (see GridComponent's `dragging`, makeRoom.clearFor).
+    dragIds() {
+      const a = this.action
+
+      if (a?.type == 'drag') return new Set(Object.keys(a.components ?? {}))
+      if (a?.type == 'move') return new Set(Object.keys(a.comps ?? {}))
+
+      return null
     },
 
 
@@ -392,14 +425,14 @@ export default {
         // docs/Mouse_Input.md).
         e.stopPropagation()
         this.addSelect(id)
-        this.startAction(new MoveGridAction(this), e)
+        this.startAction(new MoveGridAction(this, id), e)
 
       } else {
         this.groupSelect(id)
         // A plain press replaces whatever was picked, here as anywhere else:
         // the elements on a component are not what this press is about
         if (this.faceSel) this.faceSel.keys = new Set()
-        this.startAction(new MoveGridAction(this), e)
+        this.startAction(new MoveGridAction(this, id), e)
       }
 
       // The panel follows the selection, and it is claimed HERE -- in the same
@@ -807,6 +840,84 @@ export default {
     // or the whole group moving with it -- a group translates rigidly, so its
     // members never collide with each other, but they DO sit where each other
     // is going (see nudgeSelection).
+    // What has to move for `boxes` to land where they are, or null where the
+    // drop cannot be made at all.  `ids` is what is being dragged -- left out of
+    // the push, since it is what is doing the pushing -- and `anchor` the middle
+    // of the box under the pointer.
+    //
+    // Read off the GRAPH, not off `components`: the layout as it was before the
+    // drag, so a preview never builds on the last one (see makeRoom.clearFor).
+    pushFor(ids, boxes, anchor) {
+      const comps = {}
+
+      for (const [id, c] of Object.entries(this.graph.components || {}))
+        if (!ids.has(id)) comps[id] = c
+
+      return clearFor(comps, boxes, anchor, GRID_CELLS)
+    },
+
+
+    // Everything that could stand in for `id`, by the name each shows.  Worked
+    // out on demand rather than per render: it is a scan over every component
+    // there is (see engine/replace.js, GridComponent.onContextMenu).
+    replacementsFor(id) {
+      const comp = this.components[id]
+      if (!comp) return []
+
+      return replacementsFor(comp,
+        usedPorts(id, comp, this.graph.connections), this.palette)
+    },
+
+
+    // Swap `id` for one of them.  What the INSTANCE owns comes across -- where
+    // it sits, whether it is active, and the value, modulation and MIDI mapping
+    // of every input the two share.  What it is CALLED does not: a name
+    // defaults to the class's or the entry's, so the replacement wears its own
+    // (see Libraries.replaceCommands, which links a compound by the same rule).
+    //
+    // The replacement brings its own footprint, so whatever is in the way parts
+    // for it exactly as it would for a drop (see makeRoom.clearFor).
+    replaceComponent(id, tmpl) {
+      const comp = this.components[id]
+      if (!comp || !tmpl) return
+
+      const next = structuredClone(toRaw(tmpl))
+      next.x = comp.x
+      next.y = comp.y
+
+      if (comp.disabled) next.disabled = comp.disabled
+
+      for (const [port, was] of Object.entries(comp.inputs ?? {})) {
+        const cfg = next.inputs?.[port]
+        if (!cfg) continue
+
+        for (const key of OWNED)
+          if (was[key] !== undefined) cfg[key] = was[key]
+      }
+
+      const moves = this.pushFor(new Set([id]),
+        [{x: next.x, y: next.y, w: next.width, h: next.height}],
+        {x: next.x + next.width / 2, y: next.y + next.height / 2})
+
+      if (!moves) return this.message('No room to replace')
+
+      const at = {}
+
+      for (const [cid, to] of Object.entries(moves)) {
+        const from = this.components[cid]
+        at[cid] = {startX: from.x, startY: from.y, endX: to.x, endY: to.y}
+      }
+
+      const pre = Object.keys(at).length ? [['mov-comps', at]] : []
+      const cmds = replaceCommands(this.graph, id, next,
+        `replace ${comp.name ?? comp.type}`, pre)
+
+      for (const [cmd, data] of cmds) this.command(cmd, data)
+
+      this.message(`Replaced with ${next.name ?? next.type}`)
+    },
+
+
     canPlaceComponent(bb, skip) {
       const held = skip instanceof Set ? id => skip.has(id) : id => id == skip
 
@@ -1088,7 +1199,7 @@ export default {
 
       GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
         :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
-        :wired="wired[id]",
+        :wired="wired[id]", :dragging="!!dragIds?.has(id)",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @del-strip="delStrip($event.id, $event.at)",

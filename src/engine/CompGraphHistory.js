@@ -2,7 +2,7 @@ import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'
 import {hoistConfig}  from './CompoundMap.js'
-import {buildFace}    from './faces.js'
+import {buildFace, buildFaces} from './faces.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
 
@@ -89,10 +89,11 @@ export default class CompGraphHistory extends ComponentGraph {
   // a layout saved by an older build is replaced rather than restored, and the
   // audio thread never has a say in how anything looks (see engine/faces.js).
   //
-  // A compound has no class to lay one out from: its face is authored, and it
-  // arrives with the component.
+  // A compound has no class to lay one out from -- its own face is authored and
+  // arrives with it -- but its INTERNALS do, and they arrive nested here rather
+  // than through a call of their own (see buildFaces).
   onAddComponent(id, config) {
-    if (config.type != 'compound') buildFace(config.type, config)
+    buildFaces(config)
     this._push('del-comp', id, config.type)
   }
 

@@ -8,6 +8,12 @@ export default class DragGridAction extends GridAction {
   components  = {}
   connections = []
 
+  // Where the drag has pushed what is already on the grid, and whether it
+  // cannot be placed at all.  A preview: it lives on the action, so nothing in
+  // the graph moves until the drop is taken (see Grid.components, makeRoom).
+  pushed  = {}
+  blocked = false
+
 
   constructor(grid, isNew, id) {
     super(grid)
@@ -87,6 +93,38 @@ export default class DragGridAction extends GridAction {
       comp.x = x + comp._xOff
       comp.y = y + comp._yOff
     }
+
+    this.repush()
+  }
+
+
+  // What has to move out of the way, from where the drag has got to.  Worked
+  // out again on every move and from the layout as it was before the drag, so
+  // the pushes never accumulate: move away and everything comes back.
+  //
+  // These components are not in the graph yet, so what is pushed is everything
+  // that IS -- the ids being carried never collide with it.
+  repush() {
+    const comps = Object.values(this.components)
+    if (!comps.length) return
+
+    const boxes = comps.map(c =>
+      ({x: c.x, y: c.y, w: c.width, h: c.height}))
+
+    // The middle of everything being carried.  Which one is under the pointer
+    // is not knowable here -- a copy drag re-IDs what it took, so the grabbed
+    // id names the original -- and for the common case, one component off the
+    // palette or the library, the two are the same point anyway.
+    const l = Math.min(...boxes.map(b => b.x))
+    const t = Math.min(...boxes.map(b => b.y))
+    const r = Math.max(...boxes.map(b => b.x + b.w))
+    const b = Math.max(...boxes.map(b => b.y + b.h))
+
+    const to = this.grid.pushFor(new Set(Object.keys(this.components)), boxes,
+      {x: (l + r) / 2, y: (t + b) / 2})
+
+    this.pushed  = to ?? {}
+    this.blocked = to == null
   }
 
 
@@ -110,11 +148,25 @@ export default class DragGridAction extends GridAction {
     // drag leaves the last one cells behind, on a cell that may be occupied
     this.onMove(e)
 
-    for (let [id, comp] of Object.entries(comps))
-      if (!grid.canPlaceComponent(comp, id))
-        return grid.message('Cannot place component')
+    const fits = !this.blocked && Object.entries(comps).every(([id, comp]) =>
+      grid.canPlaceComponent(comp, id))
+
+    if (!fits) return grid.message('Cannot place component')
 
     grid.command('begin-block', 'copy components')
+
+    // Whatever parted for it, first -- so the space is clear when it lands
+    if (Object.keys(this.pushed).length) {
+      const moves = {}
+
+      for (const [id, to] of Object.entries(this.pushed)) {
+        const was = grid.graph.components[id]
+        moves[id] = {startX: was.x, startY: was.y, endX: to.x, endY: to.y}
+      }
+
+      this.pushed = {}
+      grid.command('mov-comps', moves)
+    }
 
     // Components
     for (const [id, comp] of Object.entries(comps)) {

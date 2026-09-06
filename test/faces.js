@@ -169,5 +169,57 @@ const eq = (name, got, want) =>
     JSON.stringify(kept.ui.slice(0, own.length)), JSON.stringify(own))
 }
 
+// ---- a compound's internals ----------------------------------------------
+//
+// They never arrive through addComponent: they come nested inside the compound
+// and a sub-editor ADOPTS them where they lie.  With no face laid out for them
+// the editor drew blank components -- and with no port elements on those, no
+// wire had anywhere to land either (Joseph, 2026-09-06).
+{
+  const {default: CompGraphHistory} =
+    await import(w('engine/CompGraphHistory.js'))
+  const {buildConfig} = await import(w('engine/strips.js'))
+
+  // As the WORKER leaves them: schema, no face.  AudioGraph rebuilds each inner
+  // config in place and it rides back in the compound's own add-comp echo.
+  const leaf = (type, x) => ({...buildConfig(type, undefined), x, y: 0})
+
+  const inner = {osc: leaf('PhaseGen', 0), flt: leaf('FilterSVF', 4)}
+  const compound = {
+    type: 'compound', name: 'Voice', cat: 'utility', width: 3, height: 2,
+    inputs: {}, outputs: {}, ui: [],
+    data: {graph: {components: inner, connections: [
+      {srcID: 'osc', srcPort: 'phase', dstID: 'flt', dstPort: 'audio'}]},
+      history: {undo: [], redo: []}},
+  }
+
+  check('a leaf arrives with no face at all',
+    Object.values(inner).every(c => c.ui === undefined))
+
+  const g = new CompGraphHistory()
+  g.command('add-comp', {id: 'c', config: compound})
+
+  const held = Object.values(g.graph.components.c.data.graph.components)
+
+  check('adding the compound lays one out for every leaf',
+    held.every(c => c.ui?.length), held.map(c => c.ui?.length).join(', '))
+  check('...with a dot for every port, or a wire lands nowhere',
+    held.every(c => Object.keys(c.inputs).every(p =>
+      c.ui.some(e => e.input == p)) && Object.keys(c.outputs).every(p =>
+      c.ui.some(e => e.output == p))))
+
+  // Compounds nest, so the walk does
+  const outer = {...compound, name: 'Outer', data: {...compound.data,
+    graph: {components: {v: JSON.parse(JSON.stringify(compound))},
+      connections: []}}}
+
+  const g2 = new CompGraphHistory()
+  g2.command('add-comp', {id: 'o', config: outer})
+
+  check('and it reaches a compound inside a compound',
+    Object.values(g2.graph.components.o.data.graph.components.v
+      .data.graph.components).every(c => c.ui?.length))
+}
+
 
 done('faces')

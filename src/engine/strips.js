@@ -157,8 +157,10 @@ export function stripData(klass, config, at, remove = 0, insert = 0) {
 }
 
 
-// What an instance owns of a port, as opposed to what the class declares
-const OWNED = ['value', 'mod', 'modMode', 'midi']
+// What an instance owns of a port, as opposed to what the class declares.
+// Whatever moves a port's identity carries these with it: a strip spliced out
+// of the middle, a component swapped for another (see engine/replace.js).
+export const OWNED = ['value', 'mod', 'modMode', 'midi']
 
 const inputsOf = (klass, i) => Object.keys(klass.strip(i).inputs ?? {})
 

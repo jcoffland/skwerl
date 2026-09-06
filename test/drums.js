@@ -333,19 +333,6 @@ console.log('\nthe demo project plays')
   check('drum-demo: the choke wire is there',
     cut.connections.length - g2.connections.length == 1)
 
-  expandRefs({data: {graph: g2}})
-  const e2 = new Engine({rate: RATE, nVoices: 4, bpm: cut.bpm})
-  e2.song(cut.length * 4, false, 4)
-  await e2.load(g2)
-  const loose = e2.run(Math.ceil(secs * RATE / BLOCK))
-
-  let worst = 0
-  for (let i = 0; i < out[0].length; i++)
-    worst = Math.max(worst, Math.abs(out[0][i] - loose[0][i]))
-
-  check('drum-demo: pulling it changes the audio', 0.01 < worst,
-    `${db(worst).toFixed(1)} dB of difference`)
-
 
   // ---- can you actually HEAR each part? ---------------------------------
   //
@@ -362,15 +349,23 @@ console.log('\nthe demo project plays')
   // the suite by an order of magnitude.  They are independent, so they go out
   // to worker threads (lib/drumMix.js): the reference mix goes with them, and
   // a level per part comes back.
+  // The choke-pulled render needs the reference to compare against but not to
+  // produce, so it rides along in the same round rather than costing a whole
+  // render of its own on this thread.
   const strips = proj.components.mix.data.labels
   const jobs   = strips.filter(l => l != 'Verb')
     .map(label => ({label, at: strips.indexOf(label)}))
 
   const parts = await mapWorkers(
-    new URL('./lib/drumMix.js', import.meta.url), {out}, jobs)
+    new URL('./lib/drumMix.js', import.meta.url), {out},
+    [...jobs, {label: 'nochoke', nochoke: true}], jobs.length + 1)
 
-  const buried = parts.filter(r => r.level < -20)
+  const loose  = parts.find(r => r.nochoke)
+  const buried = parts.filter(r => !r.nochoke && r.level < -20)
     .map(r => `${r.label} ${r.level.toFixed(0)}`)
+
+  check('drum-demo: pulling it changes the audio', 0.01 < loose.worst,
+    `${db(loose.worst).toFixed(1)} dB of difference`)
 
   check(`drum-demo: all ${jobs.length} parts audible in the mix`,
     !buried.length, buried.length ? `buried: ${buried.join(', ')}` : '')

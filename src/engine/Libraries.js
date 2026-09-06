@@ -429,9 +429,17 @@ export function refConfig(config) {
 
 // Swap a component's config in place, keeping its connections.  The delete
 // must precede the re-added wires (see ungroupCompound).
-const replaceCommands = (graph, id, config, desc) => {
+// One component becoming another under the same id: its wires are taken off
+// with it and put back on what replaced it, all in one block, so it is one undo
+// step.  `pre` is whatever has to happen inside that block first -- the room a
+// bigger replacement needs (see Grid.replaceComponent).
+//
+// What the new component is CALLED is its own.  A name defaults to the class's
+// or the library entry's, so carrying the old one across leaves a Phaser called
+// Filter and a compound wearing the name of the one it replaced.
+export const replaceCommands = (graph, id, config, desc, pre = []) => {
   const cons = graph.connections.filter(c => c.srcID == id || c.dstID == id)
-  const cmds = [['begin-block', desc], ['del-comp', id],
+  const cmds = [['begin-block', desc], ...pre, ['del-comp', id],
     ['add-comp', {id, config}]]
 
   for (const con of cons) cmds.push(['add-con', clean(con)])

@@ -135,6 +135,7 @@ export default {
     TransportBar
 
     Grid(ref="grid", :graph="graph", :compound="compound",
+      :palette="components",
       @cmd="command", @msg="$emit('msg', $event)",
       @open-compound="$emit('open-compound', $event)",
       @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",

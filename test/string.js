@@ -9,6 +9,7 @@ import {dirname, join} from 'path'
 import {driver, peakOf} from './lib/driver.js'
 import {installGlobals, Engine} from './lib/harness.js'
 import {check, done} from './lib/check.js'
+import {mapWorkers} from './lib/pool.js'
 import {peak, rms, finite, dftMag, findFreq, cents, partialT60}
   from './lib/measure.js'
 
@@ -473,30 +474,42 @@ console.log('\nPickup: the coil resonates where it is told to')
   const freqs = []
   for (let f = 200; f < 20000; f += 50) freqs.push(f)
 
-  // At a high Q the resonance is where `tone` says, to inside a scan step
-  for (const tone of [1500, 3000, 6000, 12000]) {
-    const at = await peakOf('Pickup',
-      {tone, res: 8, drive: 0, pos: 0.01, coil: 0}, freqs)
+  // Six scans of 396 renders each, and they share nothing, so they go out to
+  // worker threads (lib/peakScan.js) -- this one block was 13.4s of the file's
+  // 15.5s.  The checks below read the results back in the order they were
+  // always printed in.
+  const TONES = [1500, 3000, 6000, 12000]
+  const scan  = (key, v) =>
+    ({key, name: 'Pickup', freqs,
+      values: {drive: 0, pos: 0.01, coil: 0, ...v}})
 
+  const done = await mapWorkers(
+    new URL('./lib/peakScan.js', import.meta.url), {}, [
+      // At a high Q the resonance is where `tone` says, to inside a scan step
+      ...TONES.map(tone => scan(tone, {tone, res: 8})),
+
+      // And at a realistic Q the AUDIBLE peak sits above `tone`, because the
+      // differentiator's rising tilt pulls the peak of the product up off the
+      // resonance's own centre.  Confirmed by how it scales: the shift is 11.3%
+      // at res 2, 5.4% at 4, 1.7% at 8 and 0.8% at 12, which is what a broad
+      // resonance under a ramp does and nothing else would.  Worth pinning down
+      // -- it means a Pickup does not peak where its knob is set, by design.
+      scan('broad', {tone: 12000, res: 2}),
+      scan('sharp', {tone: 12000, res: 12}),
+    ], 6)
+
+  const at = Object.fromEntries(done.map(r => [r.key, r.at]))
+
+  for (const tone of TONES) {
     console.log(`    tone ${String(tone).padStart(5)}Hz   peak at ${
-      String(at).padStart(5)}Hz`)
+      String(at[tone]).padStart(5)}Hz`)
     check(`the peak is where tone ${tone} put it`,
-      Math.abs(at - tone) < tone * 0.03, `${at}Hz`)
+      Math.abs(at[tone] - tone) < tone * 0.03, `${at[tone]}Hz`)
   }
 
-  // And at a realistic Q the AUDIBLE peak sits above `tone`, because the
-  // differentiator's rising tilt pulls the peak of the product up off the
-  // resonance's own centre.  Confirmed by how it scales: the shift is 11.3% at
-  // res 2, 5.4% at 4, 1.7% at 8 and 0.8% at 12, which is what a broad resonance
-  // under a ramp does and nothing else would.  Worth pinning down -- it means a
-  // Pickup does not peak where its knob is set, by design.
-  const broad = await peakOf('Pickup',
-    {tone: 12000, res: 2, drive: 0, pos: 0.01, coil: 0}, freqs)
-  const sharp = await peakOf('Pickup',
-    {tone: 12000, res: 12, drive: 0, pos: 0.01, coil: 0}, freqs)
-
   check('a broad coil peaks above where it is tuned',
-    sharp * 1.05 < broad, `${broad}Hz broad against ${sharp}Hz sharp`)
+    at.sharp * 1.05 < at.broad,
+    `${at.broad}Hz broad against ${at.sharp}Hz sharp`)
 }
 
 

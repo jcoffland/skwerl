@@ -23,7 +23,9 @@ node test/drums.js         # the drum library: level, band, choke, face, demo
 node test/render.js        # the graph a render is handed: library refs expanded
 node test/picks.js         # plain/Ctrl/Shift click selection in the library
 node test/folders.js       # library folders, and what `recent` means for a take
-node test/verb.js          # Freeverb, the FDN and the Schroeder primitives
+node test/verb.js          # Freeverb
+node test/fdn.js           # the FDN's decay, damping, early reflections
+node test/comb.js          # the Schroeder allpass and damped comb
 node test/string.js        # the string, the pickup, the guitar library entry
 node test/bowed.js         # the bowed string, the body, the cello library entry
 node test/harmonics.js     # the additive osc, Map, the phase-swept scope, Sub Bass
@@ -56,7 +58,7 @@ exists.  There is no list to keep up to date -- there used to be, in
 package.json, and eleven tests had fallen off it.
 
 ```sh
-npm test                   # the lot, ~19s
+npm test                   # the lot, ~14s
 test/suite.sh curve seq    # just those, by name
 ```
 
@@ -126,14 +128,27 @@ sub-second failures that all pass individually is this, not your change.
 
 ## Parallelism
 
-The 80 files run concurrently, which is where the speed comes from: ~210s of
-work in ~19s.  The wall clock is simply the slowest file, so only the long poles
-matter.
+The 82 files run concurrently, which is where the speed comes from.  The wall
+clock is simply the slowest file, so only the long poles are worth touching --
+anything already finishing inside their shadow is free.
 
 `lib/pool.js` is for a file whose own work is many independent renders, which
-file-level parallelism cannot help with.  `drums.js` re-renders the demo once
-per mixer strip to prove every part is audible in the mix; those went to worker
-threads and it dropped from 57s to ~15s.
+file-level parallelism cannot help with because it is all one process.  Three
+files use it: `drums.js` (one whole-song render per mixer strip, 57s -> 9s),
+`string.js` (six 396-render frequency scans in one block, 15.5s -> 3.3s) and
+`fdn.js` (three 31-second frozen-network holds).
+
+**A worker is not free: it re-imports the engine and re-parses the libraries,
+about 2.5s of CPU each.**  Widening `drums.js`'s pool from 6 to 13 takes its own
+CPU from 66s to 87s -- and is still the right call, because it is the suite's
+long pole and the whole run is 19s at width 6 against 14s at width 13.  Measure
+the suite, not the file: for anything that is *not* the long pole, the extra CPU
+is pure loss, since it steals cores from the files that are.
+
+Splitting a slow file in two is the cheaper move where the halves are already
+independent -- `verb.js` was 15s until Freeverb, the FDN and the Schroeder
+primitives became `verb.js`, `fdn.js` and `comb.js`, which cost nothing but a
+duplicated three-line preamble.
 
 `ab.js` is the one that matters: it drives graph edits mid-run -- add and remove
 connections, add and delete components, toggle `disabled`, edit a compound face,

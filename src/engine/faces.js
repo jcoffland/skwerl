@@ -181,6 +181,22 @@ export function buildFace(type, config) {
 }
 
 
+// Every face a config holds: its own where it has a class, and its internals'
+// where it is a compound.
+//
+// A compound's leaves never arrive through addComponent -- they come nested
+// inside it, and a sub-editor ADOPTS them where they lie (see App.openCompound)
+// -- so this is the only place they are ever laid out.  Without it the editor
+// draws blank faces, and with no port elements on them no wire has anywhere to
+// land either.  Compounds nest, so this does.
+export function buildFaces(config) {
+  if (config?.type != 'compound') return void buildFace(config?.type, config)
+
+  for (const inner of Object.values(config.data?.graph?.components ?? {}))
+    buildFaces(inner)
+}
+
+
 // A component's config as the UI wants it: the schema, and a face over it.
 // Everything on this thread that builds one from a class comes through here --
 // the palette, a media drop, the face editor -- so there is one answer to what

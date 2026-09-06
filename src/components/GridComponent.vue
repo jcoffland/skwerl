@@ -41,11 +41,15 @@ export default {
     positioned: {type: Boolean,  default:  true},   // false: render in-flow (panels)
     noMenu:     {type: Boolean,  default:  false},   // disable the context menu
     wired:      {type: Object,   default:  null},   // its wired input ports
+    dragging:   {type: Boolean,  default:  false},  // the pointer is carrying it
   },
 
 
-  // The strip the context menu was opened over, or -1 (see onContextMenu)
-  data() {return {menuStrip: -1}},
+  // The strip the context menu was opened over, or -1, and what this component
+  // could be swapped for -- both worked out when the menu opens (see
+  // onContextMenu), since the menu itself is built for every component on the
+  // grid on every render and the swaps are a scan over every type there is.
+  data() {return {menuStrip: -1, swaps: []}},
 
 
   computed: {
@@ -156,6 +160,13 @@ export default {
       // set of patterns) can put it there
       if (SAVABLE[this.comp.type])
         items.push({name: 'save-media', label: 'Save to Library…'})
+
+      // Everything that could stand in for it: same category, and every port it
+      // is actually using (see engine/replace.js).  A row with children is only
+      // a way in to them, so the parent needs no name of its own.
+      if (this.swaps.length)
+        items.push({label: 'Replace with', items: this.swaps.map(s =>
+          ({name: 'replace', label: s.label, config: s.config}))})
 
       items.push({name: 'delete', label: 'Delete'})
 
@@ -303,6 +314,9 @@ export default {
       // only, so a right press never reaches the grid at all.
       if (!this.$parent.isSelected?.(this.id)) this.$parent.groupSelect?.(this.id)
 
+      this.swaps = this.multi ? [] :
+        (this.$parent.replacementsFor?.(this.id) ?? [])
+
       this.$refs.menu.open(e)
     },
 
@@ -312,6 +326,10 @@ export default {
 
     onMenu(item) {
       switch (item.name) {
+      case 'replace':
+        this.$parent.replaceComponent?.(this.id, item.config)
+        break
+
       case 'active': {
         // One list either way, and one target state for all of it, taken from
         // what the check was showing (see menu)
@@ -366,7 +384,7 @@ export default {
 
 <template lang="pug">
 .grid-component(:style="style",
-  :class="{selected: isSelected, spiking, missing: !!missing}",
+  :class="{selected: isSelected, spiking, dragging, missing: !!missing}",
   @contextmenu.prevent="noMenu || onContextMenu($event)")
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 
@@ -496,6 +514,14 @@ export default {
   &.selected .component-wrapper
     z-index 50
     box-shadow 0 0 0 2px rgba(#4a9Eff, 0.6)
+
+  // What the pointer is CARRYING, as against what has parted to make room for
+  // it: both are moving at once, so a drag has to say which is which (see
+  // components/makeRoom.js).  An outline rather than a ring, so it reads over
+  // the selection's own -- a dragged component is nearly always selected too.
+  &.dragging
+    outline 2px dashed rgba(#fff, 0.85)
+    outline-offset 3px
 
   // A link to a library that is not loaded: nothing here works until it is
   &.missing .component-wrapper
