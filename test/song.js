@@ -49,6 +49,7 @@ function setup(timebase, rate = 1) {
     timebase, play: 'loop',
     audio:   audio(),
     gate:    signal(0, false),
+    mute:    signal(0, false),
     phase:   signal(0, false),
     rate:    signal(rate),
     bipolar: Object.assign(Float32Array.from([0]), {connected: false}),
@@ -170,6 +171,67 @@ const spans = (out, span, rate = 1) =>
 }
 
 
+// ---- Sec: a cycle is a DURATION ------------------------------------------
+//
+// `rate` the other way up -- seconds a cycle rather than cycles a beat -- so an
+// envelope drawn here is the length the knob says and a tempo change does not
+// stretch it.  What a drum decay is written against.
+
+// Positions against the AUDIO clock, which is what the absolute modes measure.
+// Elapsed from the first sample the head saw, since that is where it started.
+function secRun(timebase, rate, blocks) {
+  const s   = setup(timebase, rate)
+  const t0  = s.ctx.time
+  const out = []
+
+  for (let b = 0; b < blocks; b++) {
+    s.curve.process(s.inputs, s.outputs, s.ctx)
+    out.push({at: s.ctx.time - t0 + (BLOCK - 1) / RATE,
+      pos: s.outputs.env[0][BLOCK - 1]})
+    s.ctx.time += BLOCK / RATE
+  }
+
+  return out
+}
+
+{
+  const out = secRun('Sec', 2, 1200)
+  check('sec: rate 2 is a two-second cycle',
+    out.every(({at, pos}) => close(pos, frac(at / 2))),
+    `end ${out.at(-1).pos.toFixed(4)}`)
+}
+
+{
+  const out = secRun('Sec', 0.25, 400)
+  check('sec: rate 0.25 is a quarter-second cycle',
+    out.every(({at, pos}) => close(pos, frac(at / 0.25))))
+}
+
+// The two absolute modes are one another's reciprocal, which is the whole of
+// what Sec adds: the same cycle, said the way a duration knob reads
+{
+  const hz  = secRun('Hz', 4, 400)
+  const sec = secRun('Sec', 0.25, 400)
+  check('sec: 0.25 s is 4 Hz, sample for sample',
+    hz.every((o, i) => close(o.pos, sec[i].pos, 1e-6)))
+}
+
+// Nothing in Sec mode reads the beat clock
+{
+  const slow = setup('Sec', 0.5)
+  slow.ctx.bps.fill(BPS / 3)
+  slow.ctx.bpm.fill(BPM / 3)
+  for (let b = 0; b < 200; b++) {
+    slow.curve.process(slow.inputs, slow.outputs, slow.ctx)
+    slow.ctx.time += BLOCK / RATE
+  }
+
+  const same = secRun('Sec', 0.5, 200)
+  check('sec: a third of the tempo is the same envelope',
+    close(slow.outputs.env[0][BLOCK - 1], same.at(-1).pos, 1e-6))
+}
+
+
 // ---- changing a setting mid-run ------------------------------------------
 //
 // Changing the time base swaps the clock the head is measured against -- beats
@@ -212,6 +274,9 @@ const timedSong = s => {s.ctx.songLength = 3; s.ctx.songTimed = true}
 carriesOn('1/4 -> 1/1 carries on',     '1/4',  base('1/1'),  BEATS / 4)
 carriesOn('1/1 -> Song carries on',    '1/1',  base('Song'), BEATS / 8)
 carriesOn('Song -> Hz carries on',     'Song', base('Hz'),   SECS)
+// Hz and Sec share a clock, so this one is a rate change and not a rebase
+carriesOn('Hz -> Sec carries on',      'Hz',   base('Sec'),  SECS)
+carriesOn('Sec -> 1/4 carries on',     'Sec',  base('1/4'),  BEATS)
 carriesOn('Hz -> 1/4 carries on',      'Hz',   base('1/4'),  BEATS)
 carriesOn('Song -> 1/4 carries on',    'Song', base('1/4'),  BEATS)
 carriesOn('loop -> bounce carries on', '1/1',  s => s.inputs.play = 'bounce',

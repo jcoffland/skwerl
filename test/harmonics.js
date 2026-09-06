@@ -205,7 +205,8 @@ console.log('\nMap')
       pg:    {type: 'PhaseGen', x: 2, y: 0},
       lfo:   {type: 'Waveshaper', x: 4, y: 0,
         inputs: {mode: {value: 'sine'}, bipolar: {value: bipolar ? 1 : 0}}},
-      m:     {type: 'Map', x: 8, y: 0, data: {points},
+      m:     {type: 'Map', x: 8, y: 0,
+        data: {frames: [{kind: 'spline', points}]},
         inputs: {bipolar: {value: bipolar ? 1 : 0}, mix: {value: mix}}},
       // A signal has to reach the bus to be measured: use it as a gain
       hz:    {type: 'FreqKnob', x: 0, y: 4, inputs: {freq: {value: 220}}},

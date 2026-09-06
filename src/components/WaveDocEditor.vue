@@ -7,6 +7,7 @@ import registry, {format, isWaveDoc, stemName, WT_EXT}
   from '../engine/MediaRegistry.js'
 import {docOf, docFile, blankFrame, DEF_SRC} from '../engine/frameDoc.js'
 import {loadDoc}   from '../engine/wtWave.js'
+import {gestureSnap, gestureInverse} from '../ui/gestureSnap.js'
 
 const KIND = 'wavetable'
 
@@ -47,6 +48,11 @@ export default {
   props: {
     item: {type: Object, required: true},   // {uri, path, name}
   },
+
+
+  // Not reactive: what the document was before the gesture in progress, so its
+  // commit can be inverted (see ui/gestureSnap.js)
+  created() {this._snap = null},
 
 
   data() {
@@ -120,7 +126,10 @@ export default {
     // to be rebased (see ui/FrameEditor.vue)
     hostEdit(patch, inverse, desc) {
       Patch.apply(this.comp, patch)
-      this.undos.push({patch, inverse, desc})
+      // ...with whatever the view read out of a document a preview had already
+      // moved put right, the commit ending the gesture (see ui/gestureSnap.js)
+      this.undos.push({patch, inverse: gestureInverse(inverse, this._snap), desc})
+      this._snap = null
       this.redos = []
       this.dirty = true
     },
@@ -129,7 +138,13 @@ export default {
     // A drag on its way.  There is no worker to send it to, so it lands on the
     // document itself and leaves no undo entry -- which is exactly what a preview
     // is, and the commit that follows carries the whole description anyway.
-    hostPreview(patch) {Patch.apply(this.comp, patch)},
+    //
+    // What it was before the gesture goes first: the view about to build that
+    // commit's inverse reads the document, and this is what moves it under them.
+    hostPreview(patch) {
+      this._snap ??= gestureSnap(this.comp)
+      Patch.apply(this.comp, patch)
+    },
 
 
     // Applied, kept, and on no stack: editor state rather than the document.

@@ -1,6 +1,7 @@
 <script>
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
+import {docPoints}   from '../engine/frameDoc.js'
 import LaneView      from './LaneView.vue'
 import liveInputs    from './liveInputs.js'
 import mediaHolder   from './mediaHolder.js'
@@ -76,7 +77,14 @@ export default {
     // gold where a Curve and an Automation lane read cyan
     hue()             {return elHue(this.ui)},
     data()            {return elValue(this.comp, this.ui)},
-    points()          {return this.data?.points ?? []},
+    // The shape, rendered from the document that IS the shape.  A lane keeps its
+    // polyline (an Automation stores no document); everything else renders frame
+    // 0, which is a copy where it was drawn and a fit where it was authored as
+    // bars or as an expression (see engine/frameDoc.docPoints).
+    points() {
+      if (this.song) return this.data?.points ?? []
+      return this.data ? docPoints(this.data) : []
+    },
     // Where each sounding voice's head is, the newest last (see voiceValues).
     // An Automation lane has no head of its own -- it runs over its own number
     // of bars on the transport -- so that one shows the song's position in the
@@ -160,23 +168,53 @@ export default {
     },
 
 
-    // Committed edit: replace the whole point set (few points; keeps undo simple)
+    // Where the shape LIVES, and in what form.  A Curve and a Map store the
+    // one-frame document; an Automation lane stores the polyline, since a lane
+    // has no document (see audio/Automation.js).  A drag writes a DRAWN frame,
+    // which is what dragging an expression curve in the panel does to it too
+    // (see frameDoc.asKind) -- there is no polyline that stands for an equation.
+    //
+    // The whole `frames` array rather than entry 0: an array a patch can invert
+    // whole, where an index that may not exist yet has nothing to put back (see
+    // uiElement.elListPath).
+    shapePath() {return [...this.dataPath(), this.song ? 'points' : 'frames']},
+    shapeOf(points) {return this.song ? points : [{kind: 'spline', points}]},
+
+
+    // What the stored shape was, for an inverse.  The DOCUMENT and not the
+    // render of it: a polyline on the undo stack is the same cache as a polyline
+    // in the file, and it drifts the same way (Joseph, 2026-09-05).
+    shapeWas() {
+      const at = this.song ? this.data?.points : this.data?.frames
+      return at ? JSON.parse(JSON.stringify(at)) : null
+    },
+
+
+    // Committed edit: replace the whole shape (few points; keeps undo simple)
     // One lane, so one entry: the view reports every lane an edit touched,
     // which is what makes a cross-lane edit a single undo step in a stack (see
     // ui/LaneView.commitAll)
     onChange([{points}], desc = 'edit curve') {
-      const at = [...this.dataPath(), 'points']
-      this.hostEdit([['set', at, points]],
-        [['set', at, this.points.map(p => ({...p}))]], desc)
+      const at = this.shapePath()
+      this.hostEdit([['set', at, this.shapeOf(points)]],
+        [['set', at, this.shapeWas()]], desc)
     },
 
 
     // What a library curve replaces (see mediaHolder): the shape, and nothing
-    // else -- the timing is the patch's, not the file's
+    // else -- the timing is the patch's, not the file's.
+    //
+    // Its FRAMES where the file has them, so a curve authored as an expression
+    // arrives as one and can go on being edited as one; its polyline otherwise,
+    // which is what an older file and a foreign writer carry (see
+    // frameDoc.docFile, which writes both for exactly that reason).
     async mediaData(uri) {
       try {
-        const {points} = await registry.json(uri)
-        return points?.length ? {points} : null
+        const {frames, points} = await registry.json(uri)
+        if (this.song) return points?.length ? {points} : null
+        if (frames?.length) return {frames}
+
+        return points?.length ? {frames: this.shapeOf(points)} : null
 
       } catch (e) {
         this.$root.message(`Could not load curve: ${e.message}`)
@@ -187,7 +225,7 @@ export default {
 
     // Live, worker-only shape while dragging (no undo entry)
     onPreview([{points}]) {
-      this.hostPreview([['set', [...this.dataPath(), 'points'], points]])
+      this.hostPreview([['set', this.shapePath(), this.shapeOf(points)]])
     },
 
 

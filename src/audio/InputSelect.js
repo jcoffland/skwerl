@@ -2,12 +2,12 @@ import PortSelect   from '../algo/PortSelect.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import {growCount}  from '../engine/grow.js'
 
-const INS = 16
+const INS = 32
 
 // Face geometry, in cells.  A port takes a quarter of a block, so four of them
 // share one and the box grows a block at every fourth -- the count's own two
 // (`gate` and `phase`) and the spare included, which is what `base` is.
-const PORT  = 0.25   // a port's share of a block
+const PORT  = 0.2    // a port's share of a block
 const DOT   = 0.12   // ...and what the dot is worth, for centring it
 const LED   = 0.1    // ...and the lamp beside it
 const FIXED = 2      // ports above the inputs it selects between
@@ -34,8 +34,8 @@ const dot = (side, name, k, extra) => ({
 // one the switch is on (see ui/PortLED.vue)
 const led = (side, i, k) => ({
   ui: 'led', state: 'sel', index: i, units: 'cells',
-  [side == 'input' ? 'l' : 'r']: 0.5 - LED / 2,
-  t: (k + 0.5) * PORT - LED / 2, w: LED + 0.02, h: LED,
+  [side == 'input' ? 'l' : 'r']: 0.1,
+  t: (k + 0.5) * PORT - LED / 2, w: LED, h: LED,
 })
 
 

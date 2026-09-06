@@ -1681,6 +1681,9 @@
                 "gate": {
                   "type": "signal"
                 },
+                "mute": {
+                  "type": "signal"
+                },
                 "attack": {
                   "type": "signal",
                   "scale": "log",
@@ -1788,6 +1791,14 @@
                   "color": "#888",
                   "units": "px",
                   "t": 21,
+                  "l": -10
+                },
+                {
+                  "input": "mute",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 37,
                   "l": -10
                 },
                 {
@@ -2696,16 +2707,16 @@
               "dstPort": "signal"
             },
             {
-              "srcID": "pad",
-              "srcPort": "gate",
-              "dstID": "sw",
-              "dstPort": "gate"
-            },
-            {
               "srcID": "pn",
               "srcPort": "freq",
               "dstID": "sw",
               "dstPort": "in1"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "gate",
+              "dstID": "sw",
+              "dstPort": "phase"
             }
           ]
         }

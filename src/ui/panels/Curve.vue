@@ -4,8 +4,6 @@ import PanelCtrl   from '../PanelCtrl.vue'
 import Select      from '../../components/Select.vue'
 import FrameEditor from '../FrameEditor.vue'
 import elemLeaf    from '../elemLeaf.js'
-import editHost    from '../editHost.js'
-import {pointsOf}  from '../../algo/CurveShape.js'
 
 
 // A Curve at panel size: its shape, and the timing that reads it.
@@ -21,36 +19,29 @@ import {pointsOf}  from '../../algo/CurveShape.js'
 // ui/FrameEditor.vue and docs/Wavetable_Editor.md).  `single`, so there is no
 // waterfall to switch to and nothing to add: one frame is all a curve can be.
 //
-// The DSP and the FACE read `data.points` and know nothing about descriptions, so
-// `derive` keeps that polyline in step with frame 0 on every edit -- exact where
-// the frame is drawn, and the same fit a file already carries for the same reason
-// where it is not (see frameDoc.docFile).  Which is why none of Curve.js, Map.js
-// or Automation.js changed at all.
+// It edits `config.data` directly, because the document IS the component's
+// shape: `data.frames` is what a Curve and a Map store, and the polyline their
+// DSP reads is rendered from it on every edit and never kept (see
+// audio/Curve.onEdit).
 //
-// The document is materialized on the way in and dropped again if nothing was
-// touched, exactly as the oscillator's panel does it (see panels/Wavetable.vue):
-// entering is not a decision and leaves no undo step, and the editor's own stack
-// is what the toolbar's undo steps while it is open.
+// So there is nothing to materialize here and nothing to put back.  This panel
+// used to lay a document down over a stored polyline on the way in and take it
+// away again on the way out, which left the two shapes side by side in the file
+// with only the panel keeping them in step -- so a drag on the FACE moved the
+// polyline alone and an undo put back whichever the edit had touched (Joseph,
+// 2026-09-05).
 //
-// An Automation LANE still reaches none of this: it keeps its stack editor,
-// whose curves live at `data.lanes[n]` where this one addresses `data.frames`.
+// An Automation LANE still reaches none of this: a lane stores its polyline,
+// which is the user's own input and not a render of anything, and it keeps its
+// stack editor over `data.curves[n]`.
 export default {
   name:       'CurvePanel',
   components: {PanelCtrl, FrameEditor, Select},
-  mixins:     [panelHost, elemLeaf, editHost],
+  // No edit host: the panel writes no shape of its own.  The editor inside owns
+  // the document and the scope its edits go on (see ui/FrameEditor.vue), and the
+  // control row sets ports through `setSib` (see ui/elemLeaf.js).
+  mixins:     [panelHost, elemLeaf],
   panelIcon:  'fa-line-chart',
-
-
-  // What the shape was on the way in, so closing untouched can put it back
-  data() {return {was: null}},
-
-
-  mounted() {this.take()},
-
-
-  beforeUnmount() {
-    if (this.was && !this.$refs.frames?.dirty) this.put(null, this.was)
-  },
 
 
   computed: {
@@ -65,49 +56,11 @@ export default {
     play()     {return this.leaf.inputs?.play?.value ?? this.modes[0]},
     timebase() {return this.leaf.inputs?.timebase?.value ?? this.bases[0]},
     bipolar()  {return 0.5 < (this.leaf.inputs?.bipolar?.value ?? 0)},
-
-
-    // What undoing a whole editing session has to put back besides the frames:
-    // the document goes away entirely -- the panel laid it down and the patch
-    // never asked for one -- and `points` goes back to the shape that was there,
-    // since the exit entry is the only edit of the session that does NOT get its
-    // derived op from `hostEdit` (see `take` and FrameEditor's `derive`).
-    exit() {
-      return this.was && {
-        patch:   [],
-        inverse: [['set', ['data', 'frames'], null],
-          ['set', ['data', 'points'], this.was]],
-      }
-    },
   },
 
 
   methods: {
     toggle(port) {this.setSib(port, this.leaf.inputs[port]?.value ? 0 : 1)},
-
-
-    // The shape as a document: one DRAWN frame, which stores exactly the list the
-    // component already holds, so nothing is fitted and nothing is lost.
-    take() {
-      const d = this.bag ?? {}
-      if (d.frames?.length) return
-
-      const points = pointsOf(d.points)
-      if (!points) return
-
-      this.was = JSON.parse(JSON.stringify(d.points))
-      this.put([{kind: 'spline', points}], null)
-    },
-
-
-    // Transient: it reaches the graph and the worker, so the shape plays, and it
-    // leaves nothing on the project's stack (see panels/Wavetable.vue)
-    put(frames, points) {
-      const patch = [['set', ['data', 'frames'], frames]]
-      if (points) patch.push(['set', ['data', 'points'], points])
-
-      this.hostSet(patch, 'curve document')
-    },
   },
 }
 </script>
@@ -118,7 +71,7 @@ export default {
   //- The editor's own toolbar is the editor's: what is on it belongs to the
   //- SHAPE, and the views inside put their own tools there too (see
   //- ui/panelTools.js).
-  FrameEditor(ref="frames", single, derive, :exit="exit")
+  FrameEditor(single)
 
   //- ...and what belongs to the COMPONENT goes along the bottom, where every
   //- other panel keeps its controls (Joseph, 2026-09-02).  It read as part of

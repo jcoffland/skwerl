@@ -272,6 +272,19 @@ export const docFile = d => {
 }
 
 
+// The document as the one polyline a curve READER wants: frame 0, its own points
+// where it is drawn and the fit of it where it is not.
+//
+// Every reader of a one-frame document goes through this and none of them stores
+// what comes back: Curve and Map render it in the worker on every edit, and the
+// face element draws it.  The polyline used to be kept in `config.data` beside
+// the frames and rebuilt only by the panel, so a drag on the face wrote one of
+// them and a drag in the panel wrote both -- and an undo put back whichever the
+// edit had touched (Joseph, 2026-09-05).  Cheap enough to recompute that there
+// is nothing to weigh: a drawn frame is a copy, and the rest is one render.
+export const docPoints = d => framePoints(docOf(d).frames[0])
+
+
 // Which authoring modes a document uses, named, for a preview to say what is in
 // a file before anything is done with it
 export const docKinds = d => [...new Set(docOf(d).frames.map(f => f.kind))]

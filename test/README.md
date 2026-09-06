@@ -15,7 +15,9 @@ node test/output.js        # project headroom and the soft clip's shape
 node test/voices.js        # voice domains: who runs per-voice, who runs once
 node test/bench.js HEAD    # wall-clock, both trees
 node test/ports.js [Comp]  # list real port names
-node test/song.js          # Curve against the song, and settings changed live
+node test/song.js          # Curve's time bases: the song's, and absolute Sec
+node test/choke.js         # `mute`: what a choke silences, and what it releases
+node test/drums.js         # the drum library: level, band, choke, face, demo
 node test/render.js        # the graph a render is handed: library refs expanded
 node test/picks.js         # plain/Ctrl/Shift click selection in the library
 node test/folders.js       # library folders, and what `recent` means for a take
@@ -38,6 +40,7 @@ node test/declick.js      # De-Click: what it repairs, and what it must not touc
 node test/declickref.js   # ...and its maths against slow reference implementations
 node test/convolve.js     # partitioned convolution against the direct sum
 node test/wtedit.js       # a frame edited while it plays: the spliced pyramid
+node test/curvedoc.js     # a curve has ONE stored shape: the edit, and the undo
 node test/unison.js       # the unison stack: pitch against pan, a moving count
 ```
 

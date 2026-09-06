@@ -5,7 +5,7 @@ import {encodeStream} from './encode.js'
 import {mediaSink}    from './sink.js'
 import {bankOf, laneCount} from './seqData.js'
 import {eqSnapshot} from './eqFile.js'
-import {docFile}   from './frameDoc.js'
+import {docFile, docOf, docPoints} from './frameDoc.js'
 import {wavFromDoc} from './wtWave.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
@@ -18,11 +18,26 @@ export const SAVABLE = {
   // length of its own writes one -- an Automation lane (see audio/Automation.js).
   // A Curve component's shape is one cycle of whatever its time base says, so
   // the length is the patch's business and not the file's.
+  // The DOCUMENT where the shape is one, so a curve authored as an expression
+  // reaches the library as that expression and not as a fit of it -- plus the
+  // derived polyline, for a reader that only understands curves.  The same pair
+  // for the same reason a wavetable file carries it (see frameDoc.docFile), and
+  // derived on the way out so the two cannot disagree in the file either.
+  //
+  // An Automation LANE has no document: its polyline is the user's own input
+  // rather than a render of anything, so that is what it writes.
   Curve: {
     kind: 'curve',
     ext:  '.skwerl-curve',
-    data: comp => JSON.stringify({points: comp.data?.points ?? [],
-      ...(0 < comp.data?.bars ? {bars: comp.data.bars} : {})}, null, 2) + '\n',
+    data: comp => {
+      const d     = comp.data ?? {}
+      const shape = d.frames?.length
+        ? {frames: docOf(d).frames, points: docPoints(d)}
+        : {points: d.points ?? []}
+
+      return JSON.stringify(
+        {...shape, ...(0 < d.bars ? {bars: d.bars} : {})}, null, 2) + '\n'
+    },
   },
 
   // A frame document, which is not a component type at all: the view that holds

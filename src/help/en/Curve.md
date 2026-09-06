@@ -20,13 +20,23 @@ A rising edge plays the shape from the top; after that it is `play`'s.
 
 Unwired it is normalled by mode: `loop` and `bounce` free-run from the song's
 own beat 0; `trigger` and `one-shot` fall back to the voice's own gate, so a
-per-voice envelope needs nothing here.  Under `Hz` the voice's gate starts it
-in every mode.
+per-voice envelope needs nothing here.  Under `Hz` and `Sec` the voice's gate
+starts it in every mode -- neither has the song's zero to lock to.
+
+## input.mute
+
+The choke: above **0** silences the shape, wherever it had got to.  A closed hat
+cutting an open one -- what a gate cannot say, since what it has to stop is not
+its own note.
+
+A **3 ms** fade, not a cut, because zeroing a moving shape in one sample is a
+step and steps click.  A pulse shorter than that only ducks it.  Silence here is
+the CENTRE under `bipolar`, not the floor of the editor.
 
 ## input.phase
 
 A clock to run on instead of the song's beat: one turn counts as one beat.
-Ignored under `Song` and under `Hz`.
+Ignored under `Song`, `Hz` and `Sec`.
 
 An ungated loop then starts from where the count started, not the song's beat
 0: a Curve on a phase forfeits song-lock.
@@ -36,20 +46,26 @@ An ungated loop then starts from where the count started, not the song's beat
 What one pass of the shape spans.
 
 - A note division -- `1/4`, `1/8T`, `2/1` -- spans that many beats.
-- `Hz` takes the span from `rate` alone and ignores the tempo.
+- `Hz` takes the span from `rate` alone as a frequency, ignoring the tempo.
+- `Sec` is the same clock the other way up: `rate` is the span, in seconds.
 - `Song` spans the arrangement, or a whole note if the song has no end.
 
 A musical base spans a note VALUE, not a duration: a shape tuned at 150 BPM
-stretches by 15% at 131.  Author against `Hz` where it has to keep its
-milliseconds.
+stretches by 15% at 131.  Author against `Sec` where it has to keep its
+milliseconds -- a drum decay, a click, anything whose length is the sound rather
+than the rhythm.
 
 ## input.rate
 
 A multiplier on `timebase`, not a time: **2** is two passes per span.  Under
-`Hz` it is the frequency itself.
+`Hz` it is the frequency itself, and under `Sec` the duration of one pass, so
+the knob reads forwards in each -- CW is faster under `Hz` and longer under
+`Sec`.
 
 **0.01** to **100**: it can neither stall nor run backwards, and changing it
-re-anchors the head rather than jumping, so it takes modulation.
+re-anchors the head rather than jumping, so it takes modulation.  The same two
+numbers are 10 ms to 100 s of span under `Sec` and 100 Hz down to a
+hundred-second cycle under `Hz`.
 
 ## input.bipolar
 

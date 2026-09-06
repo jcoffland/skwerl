@@ -47,8 +47,14 @@ export default {
 // The lamp is round whatever box it is given: a grid cell is not square, so an
 // element sized in cells is an oval unless the dot inside it takes the smaller
 // side and centres on it (a port is squared off in the renderer instead, where
-// its size decides where a wire lands -- see UIView.dims)
+// its size decides where a wire lands -- see UIView.dims).
+//
+// `cqmin` is that smaller side.  No combination of width, height and
+// aspect-ratio says it: whichever axis is made definite, a max on the other
+// clamps it without feeding back, so the dot was round only where its box was
+// wider than tall.
 .port-led
+  container-type size
   display flex
   align-items center
   justify-content center
@@ -56,9 +62,8 @@ export default {
   height 100%
 
   .led-dot
-    aspect-ratio 1
-    height 100%
-    max-width 100%
+    width 100cqmin
+    height 100cqmin
     border-radius 50%
     background #1c1c1c
     box-shadow inset 0 0 0 1px #000

@@ -57,6 +57,7 @@ export function makeCtx(rate = 48000, nVoices = 4) {
     bpmOut:    new Float32Array(BLOCK),
     phase:     new Float32Array(BLOCK),
     beat:      0,
+    time:      0,       // The audio clock, whose zero is not the song's
     songLength: 0,      // The song's end, in beats or seconds when songTimed
     songTimed:  false,
     songTime:   0,      // Seconds the transport has run, at block start

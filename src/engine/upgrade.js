@@ -24,6 +24,8 @@
 
 import {fixLaneBars} from './transport.js'
 import {fixBeatSeqs} from './seqData.js'
+import {docPoints}   from './frameDoc.js'
+import {pointsOf}    from '../algo/CurveShape.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -356,6 +358,37 @@ function retire(config, spec) {
 }
 
 
+// A Curve and a Map used to store their shape TWICE: `data.points`, which the
+// DSP and the face read, and `data.frames`, the document the panel laid down
+// beside it the first time one was opened.  Only the panel wrote both, so a drag
+// on the face moved the polyline alone and the two drifted -- and an undo put
+// back whichever of them the edit had touched (Joseph, 2026-09-05).
+//
+// The document is the user's input and the polyline is a render of it, so the
+// polyline is not stored at all now (see engine/frameDoc.docPoints).  Here that
+// means: keep whichever shape is the LATER one, as `frames`, and drop `points`.
+//
+// The polyline wins where the two disagree.  A panel edit always wrote both, so
+// it cannot be what left them apart; only a drag on the face or a curve dropped
+// on it can, and that write is necessarily the newer of the two.  Where they
+// agree the document is kept whole, so a curve authored as an expression or as
+// bars stays authored that way rather than becoming a fit of itself.
+function fixCurveDoc(config) {
+  const d = config?.data
+  if (!d || (config.type != 'Curve' && config.type != 'Map')) return
+  if (d.points == undefined) return
+
+  const points = pointsOf(d.points)
+  delete d.points
+  if (!points) return
+
+  const same = d.frames?.length &&
+    JSON.stringify(docPoints(d)) == JSON.stringify(points)
+
+  if (!same) d.frames = [{kind: 'spline', points}]
+}
+
+
 // One component, wherever it was found -- a graph, or a command on the undo
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
@@ -368,6 +401,7 @@ export function upgradeConfig(config) {
   fixEQProc(config)
   fixGrownFaces(config)
   fixXYPad(config)
+  fixCurveDoc(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]

@@ -22,6 +22,17 @@ Unwired it never opens, and anything patched through `audio` comes out silent.
 A rising edge during the release restarts the attack from the level it had got
 to, not from zero, so a fast retrigger reaches full sooner than `attack` says.
 
+## input.mute
+
+The choke: above **0** silences the note, wherever it had got to.  A closed hat
+cutting an open one -- what a gate cannot say, since the note it has to stop is
+not its own.
+
+A **3 ms** fade, not a cut, because zeroing a ringing envelope in one sample is
+a step and steps click.  A pulse shorter than that only ducks the note; once the
+fade is out the note is over and the voice released, and only a fresh gate edge
+starts another -- holding the gate through a choke does not bring it back.
+
 ## input.attack
 
 How long the level takes to climb to full, in a straight line.  **0** to

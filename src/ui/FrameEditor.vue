@@ -8,10 +8,11 @@ import {makeTools}  from './panelTools.js'
 import BAR_TOOLS    from './barTools.js'
 import editorKeys   from './editorKeys.js'
 import docEditor    from './docEditor.js'
+import {gestureSnap, gestureInverse} from './gestureSnap.js'
 import Patch        from '../engine/Patch.js'
 import {compFam}    from './voiceColor.js'
 import {elPort, elData} from '../components/uiElement.js'
-import {docOf, insFrame, delFrame, asKind, posOf, docKey, framePoints,
+import {docOf, insFrame, delFrame, asKind, posOf, docKey,
   MAX_FRAMES, DEF_SRC, KINDS, KIND_LABEL} from '../engine/frameDoc.js'
 import {BASES, BASIS_LABEL, basisOf} from '../algo/harmBasis.js'
 import {frameLevelOp} from '../engine/MediaResolve.js'
@@ -84,15 +85,10 @@ export default {
     // materializes its referenced table, and one undo should give the reference
     // back and not leave the frames inline (see panels/Wavetable.vue).
     exit: {type: Object, default: null},
-    // A document that can only ever have ONE frame, which is what a Curve, a Map
-    // and an Automation lane are: no waterfall to switch to, nothing to add and
-    // nothing to step through, so none of that is offered.
+    // A document that can only ever have ONE frame, which is what a Curve and a
+    // Map are: no waterfall to switch to, nothing to add and nothing to step
+    // through, so none of that is offered.
     single: {type: Boolean, default: false},
-    // Also keep `data.points` in step with frame 0, for a host whose DSP and face
-    // read a polyline and know nothing about descriptions (see panels/Curve.vue).
-    // The fit is what the format already writes into a file for the same reason
-    // (see frameDoc.docFile).
-    derive: {type: Boolean, default: false},
   },
 
 
@@ -103,9 +99,10 @@ export default {
   data() {return {view: this.single ? 'frame' : 'wave', sel: null, frac: PAIR}},
 
 
-  // Not reactive: a frame selection still on its way (see pick).  The session's
-  // own bookkeeping is `docEditor`'s.
-  created() {this._pickT = null},
+  // Not reactive: a frame selection still on its way (see pick), and what the
+  // document was before the gesture in progress (see ui/gestureSnap.js).  The
+  // session's own bookkeeping is `docEditor`'s.
+  created() {this._pickT = this._snap = null},
 
 
   watch: {
@@ -370,23 +367,18 @@ export default {
     },
 
 
-    // The derived polyline goes on every edit, for a host whose DSP and face
-    // read one and know nothing about descriptions (see the `derive` prop)
+    // The inverse a view built, with the values it read too late put right from
+    // before the gesture (see ui/gestureSnap.js).  The commit ends the gesture,
+    // so the snapshot goes with it.
     docOps(patch, inverse) {
-      if (!this.derive) return [patch, inverse]
+      const inv = gestureInverse(inverse, this._snap)
+      this._snap = null
 
-      const at   = ['data', 'points']
-      const was  = JSON.parse(JSON.stringify(this.bag?.points ?? null))
-      const next = {data: JSON.parse(JSON.stringify(this.bag ?? {}))}
-
-      Patch.apply(next, patch)
-
-      return [[...patch, ['set', at, framePoints(docOf(next.data).frames[0])]],
-        [...inverse, ['set', at, was]]]
+      return [patch, inv]
     },
 
 
-    // ...and the live one a drag makes on its way, which is the worker alone
+    // The live shape a drag makes on its way, which is the worker alone
     // whichever scope owns the commit.
     //
     // With the edited frame's band-limited levels, which is what makes the drag
@@ -415,13 +407,6 @@ export default {
       const ops  = [...patch,
         frameLevelOp(list[this.at], this.at, list.length)]
 
-      // The derived polyline goes with it, or a drag is inaudible in a host
-      // whose DSP reads that and not the descriptions -- which is every Curve:
-      // the commit carried the op and the preview did not, so the shape only
-      // arrived on release (see `derive` and hostEdit).
-      if (this.derive)
-        ops.push(['set', ['data', 'points'], framePoints(frames[0])])
-
       this.$root.engine?.previewEdit(this.compID, ops, this.port)
 
       // ...and applied HERE too, so every other view of the document follows
@@ -434,7 +419,14 @@ export default {
       // nothing to store -- and the commit's echo writes the same values over
       // it a moment later (see apply).  The same thing the standalone editor's
       // preview does (see components/WaveDocEditor.hostPreview).
-      if (this.bag) Patch.apply({data: this.bag}, patch)
+      //
+      // Which is what the commit's inverse has to be rescued from: this moves
+      // the document under the view that is about to read it for one (see
+      // `docOps` and ui/gestureSnap.js).
+      if (!this.bag) return
+
+      this._snap ??= gestureSnap({data: this.bag})
+      Patch.apply({data: this.bag}, patch)
     },
 
 

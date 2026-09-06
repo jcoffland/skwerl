@@ -20,6 +20,80 @@ export const rms = (buf, from, to) => {
 export const finite = bufs => bufs.every(b => b.every(Number.isFinite))
 
 
+// ------------------------------------------------------------- loudness
+//
+// Peak and RMS both fail at the question "are these two the same level to
+// listen to" when the two differ in crest factor -- and a drum kit differs by
+// 14 dB of it, so matching an eleven-piece kit on peak leaves the short bright
+// pieces inaudible while every one of them reads the same on a meter.
+//
+// ITU-R BS.1770 K-weighting: a head shelf, then a 38 Hz high-pass.  The
+// published 48 kHz coefficients -- this is the filter a loudness meter uses,
+// and substituting a different one would be inventing a loudness scale.
+const K_SHELF = {b: [1.53512485958697, -2.69169618940638, 1.19839281085285],
+  a: [1, -1.69065929318241, 0.73248077421585]}
+const K_HP = {b: [1, -2, 1], a: [1, -1.99004745483398, 0.99007225036621]}
+
+
+function biquad(x, {b, a}) {
+  const y = new Float64Array(x.length)
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0
+
+  for (let i = 0; i < x.length; i++) {
+    const v = b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2
+    x2 = x1; x1 = x[i]
+    y2 = y1; y1 = v
+    y[i] = v
+  }
+
+  return y
+}
+
+
+// Loudness of `win` seconds from `from`, in LUFS.  `out` is a channel array.
+//
+// A FIXED window, not the sound's own length: something that rings for two
+// seconds is genuinely louder than something gone in forty milliseconds, and a
+// per-sound window would normalize away the difference that is real.
+//
+// 200 ms rather than BS.1770's 400 ms momentary window, which is longer than
+// most percussion -- measuring a 42 ms rimshot over 400 ms divides its energy
+// by ten and calls the result quiet.  200 ms is near the ear's own integration
+// time for a short event, so what survives is the part a listener hears.
+export function loudness(out, from = 0, win = 0.2, rate = RATE) {
+  const n = Math.min(Math.round(win * rate), out[0].length - from)
+  let ms  = 0
+
+  for (const ch of out) {
+    const k = biquad(biquad(ch.subarray(from, from + n), K_SHELF), K_HP)
+    let sum = 0
+    for (const v of k) sum += v * v
+    ms += sum / n
+  }
+
+  return -0.691 + 10 * Math.log10(Math.max(1e-12, ms))
+}
+
+
+// Where `out` is loudest, as a sample offset.  What a sound has to be judged
+// at when it is one event in a longer render.
+export function loudestAt(out, win = 0.2, hop = 0.02, rate = RATE) {
+  const n   = Math.round(win * rate)
+  const h   = Math.round(hop * rate)
+  let best  = 0, at = 0
+
+  for (let i = 0; i + n < out[0].length; i += h) {
+    let sum = 0
+    for (const ch of out)
+      for (let j = i; j < i + n; j++) sum += ch[j] * ch[j]
+
+    if (best < sum) {best = sum; at = i}
+  }
+
+  return at
+}
+
+
 // Where the envelope has fallen `db` below its peak, in seconds.  Measured on
 // block-sized RMS windows, from the peak forward -- a reverb's impulse response
 // starts quiet, so scanning from sample 0 would stop before it began.

@@ -1,13 +1,16 @@
 import {sampleCurve} from '../algo/CurveShape.js'
 import VoiceValues   from '../engine/VoiceValues.js'
+import Choke         from '../algo/Choke.js'
+import {docPoints} from '../engine/frameDoc.js'
 import {beatsFor} from '../engine/MusicalTime.js'
 import PlayHead, {playInput, runsOnce} from '../algo/PlayHead.js'
 
 
-// Editable repeating function / envelope.  The shape lives in config.data.points
+// Editable repeating function / envelope.  The shape lives in config.data.frames
 // (persisted, edited via the `edit` command); timing derives from the beat clock
 // (a connected `phase` input, else ctx.groove) scaled by the `mode` time base and
-// the `time` rate-multiplier knob, or from an absolute frequency in 'Hz' mode.
+// the `time` rate-multiplier knob, or from absolute time -- a frequency in 'Hz'
+// mode, a duration in 'Sec'.  `mute` chokes a cycle already sounding.
 // Each voice keeps its own play head (see PlayHead), started by `gate` and run
 // out by `play`; an unwired gate falls back to the voice's own, so a Curve used
 // as a per-voice envelope needs nothing patched.  The finite modes hold the
@@ -23,6 +26,7 @@ export default class Curve {
     this.points    = [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]
     this.measure   = ''                     // clock the heads are running on
     this.rebase    = new Uint8Array(nv)     // ...heads still to be moved to it
+    this.choke     = new Choke(nv)
   }
 
 
@@ -37,11 +41,13 @@ export default class Curve {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate: {type: 'signal'},
+        mute:    {type: 'signal'},
         phase:   {type: 'signal'},
         timebase: {
-          // 'Hz' = absolute frequency; 'Song' = one cycle spans the whole song
+          // 'Hz' = absolute frequency; 'Sec' = absolute duration; 'Song' = one
+          // cycle spans the whole song
           type:    'enum',
-          choices: ['<divisions>', 'Hz', 'Song'],
+          choices: ['<divisions>', 'Hz', 'Sec', 'Song'],
           default: '1/4',
         },
         rate: {
@@ -65,11 +71,16 @@ export default class Curve {
 
       state: {curve: {}},
 
-      // Persistent state, edited via the `edit` command.  points = the shape
-      // (see CurveShape.js); logTime/snap/gridDiv are UI-only editor prefs that
+      // Persistent state, edited via the `edit` command.  `frames` is the shape,
+      // as the one-frame document every curve in the app is (see
+      // engine/frameDoc.js); logTime/snap/gridDiv are UI-only editor prefs that
       // ride along so they survive close + reload.
+      //
+      // The polyline the DSP reads is NOT here.  It is a render of frame 0 and
+      // nothing else, so storing it would be storing the same shape twice -- and
+      // two stored shapes drift (see onEdit and engine/frameDoc.docPoints).
       data: {
-        points:  [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}],
+        frames:  [{kind: 'spline', points: [{t: 0, v: 0}, {t: 1, v: 1}]}],
         logTime: false,
         snap:    true,
         gridDiv: 16,
@@ -91,12 +102,10 @@ export default class Curve {
   }
 
 
-  // Rebuild the working shape whenever config.data changes
-  onEdit(config) {
-    const pts = config.data.points
-    if (Array.isArray(pts) && pts.length)
-      this.points = pts.slice().sort((a, b) => a.t - b.t)
-  }
+  // Render the working shape whenever config.data changes.  Here and not in the
+  // file: the document is what was authored, the polyline is what it looks like,
+  // and an undo that restores the one gets the other for free.
+  onEdit(config) {this.points = docPoints(config.data)}
 
 
   // Progress line: where each voice's head has got to.  Every voice runs its
@@ -112,6 +121,7 @@ export default class Curve {
     const pts       = this.points
     const timebase  = inputs.timebase
     const hz        = timebase == 'Hz'
+    const sec       = timebase == 'Sec'
     const song      = timebase == 'Song'
     // What one cycle spans: the note division, or the whole song.  A song's end
     // is set in bars or in seconds and either is exact, so Song mode measures in
@@ -120,10 +130,11 @@ export default class Curve {
     // that can be assumed.  A song with no end has nothing to span, so a cycle
     // falls back to a whole note and the curve still runs.
     const songLen   = song ? ctx.songLength : 0
-    const secs      = hz || (songLen && ctx.songTimed)
+    const secs      = hz || sec || (songLen && ctx.songTimed)
     const span      = song ? (songLen || 4) : beatsFor(timebase) ?? 1
     const clockConn = inputs.phase.connected
     const gateConn  = inputs.gate.connected
+    const muteConn  = inputs.mute.connected
     const bipolar   = 0.5 < inputs.bipolar[0]
     const play      = inputs.play
     const once      = runsOnce(play)
@@ -134,7 +145,9 @@ export default class Curve {
     // head moves across rather than landing wherever the arithmetic puts it,
     // which is what used to restart the curve.  Flagged per voice: one that is
     // idle through the change is still on the old clock when it comes back.
-    const measure = hz ? 'hz' : secs ? 'song'
+    // Hz and Sec share one: both run on the audio clock and only the arithmetic
+    // between them differs, so swapping is a rate change and not a new clock.
+    const measure = hz || sec ? 'time' : secs ? 'song'
       : clockConn && !song ? 'clock' : 'beat'
 
     if (measure != this.measure) {
@@ -147,9 +160,11 @@ export default class Curve {
     // keeps a long automation lane on the arrangement's own grid, whenever the
     // component happened to be built.  A finite mode has nothing of its own to
     // start it, so it falls back to the voice's gate and an envelope still
-    // needs nothing patched.  Hz mode is out: its clock is the audio context's,
-    // whose zero is not the song's, so there is nothing there to lock to.
-    const free = !gateConn && !hz && (play == 'loop' || play == 'bounce')
+    // needs nothing patched.  The absolute-time modes are out: their clock is
+    // the audio context's, whose zero is not the song's, so there is nothing
+    // there to lock to.
+    const free =
+      !gateConn && !hz && !sec && (play == 'loop' || play == 'bounce')
 
     for (let vo = 0; vo < nv; vo++) {
       const head = this.heads[vo]
@@ -174,6 +189,7 @@ export default class Curve {
       // its beats are accumulated here; ctx.beat is the song's own count
       let clock = this.clock[vo]
       let beat  = ctx.beat
+      let gain  = 1                 // the choke, where the block left it
 
       for (let s = 0; s < _BLOCK_; s++) {
         beat += ctx.bps[s]
@@ -194,11 +210,13 @@ export default class Curve {
         } else now = beat + ctx.grooveOut[s]
 
         // Rate is a multiplier: 1 = the base rate, CW faster.  In Hz mode that
-        // is the frequency itself; otherwise cycles per span -- per beat for a
-        // note division, per song for Song mode, where 1 is one pass of the
-        // curve across the whole arrangement.
+        // is the frequency itself, and in Sec mode it is the other way up --
+        // seconds a cycle, so the knob reads as the duration it sets and a
+        // decay drawn here is the same length whatever the tempo.  Otherwise
+        // cycles per span -- per beat for a note division, per song for Song
+        // mode, where 1 is one pass of the curve across the whole arrangement.
         const scale = Math.max(0.01, inputs.rate[vo][s])
-        const rate  = hz ? scale : scale / span
+        const rate  = hz ? scale : sec ? 1 / scale : scale / span
 
         // Onto the clock this block is measured in, before anything reads the
         // head against it.  One that has not started needs nothing: whatever
@@ -217,6 +235,11 @@ export default class Curve {
         let v = sampleCurve(pts, head.pos)
         if (bipolar) v = v * 2 - 1
 
+        // After the bipolar mapping: a mute means silence, and silence on a
+        // bipolar signal is the centre rather than the bottom of the curve
+        if (muteConn)
+          v *= gain = this.choke.at(vo, inputs.mute[vo][s], ctx.rate)
+
         for (let ch = 0; ch < _CHS_; ch++)
           audioOut[ch][s] = audioIn[ch][s] * v
         envOut[s] = v
@@ -224,8 +247,10 @@ export default class Curve {
 
       this.clock[vo] = clock
 
-      // The finite modes hold the voice live until the cycle completes
-      if (once && head.playing) ctx.voices[vo].live = true
+      // The finite modes hold the voice live until the cycle completes -- but
+      // a choked one is silent, so holding it would keep a voice out of the
+      // pool for a tail nobody can hear
+      if (once && head.playing && gain) ctx.voices[vo].live = true
     }
   }
 }

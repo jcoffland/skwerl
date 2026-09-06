@@ -163,7 +163,8 @@ free-run against the song, so Beat Seq, Piano Roll and Curve all lock to its
 beat 0.  The finite ones need starting: a component with a voice of its own
 (Curve, Sampler) falls back to that voice's gate, so an envelope needs nothing
 patched, and one without (Beat Seq, Piano Roll) sits idle -- there is nothing
-there to start it.  Curve's `Hz` time base is the exception either way: its
+there to start it.  Curve's absolute time bases are the exception either way --
+`Hz`, a frequency, and `Sec`, the same clock read as a duration -- since that
 clock is the audio context's, whose zero is not the song's.
 
 `PlayHead` is closed-form off an origin rather than integrated, which is what

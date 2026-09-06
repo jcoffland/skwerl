@@ -5,6 +5,7 @@ import preview        from '../engine/mediaPreview.js'
 import * as player    from '../engine/mediaAudio.js'
 import {KINDS}        from '../engine/MediaRegistry.js'
 import {sampleCurve}  from '../algo/CurveShape.js'
+import {docPoints}    from '../engine/frameDoc.js'
 
 
 const KB = size => size < 1024 ? `${size} B`
@@ -397,7 +398,11 @@ export default {
 
     drawCurve(cv) {
       const {ctx, w, h} = cv
-      const points = this.data.points
+      // The file's polyline, which every curve file written here carries -- or
+      // the render of its document, for one that carries only that (see
+      // engine/mediaSave.SAVABLE.Curve)
+      const points = 1 < this.data.points?.length ?
+        this.data.points : docPoints(this.data)
       if (points.length < 2) return
 
       const m = 4

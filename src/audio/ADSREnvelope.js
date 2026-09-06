@@ -1,3 +1,5 @@
+import Choke from '../algo/Choke.js'
+
 const IDLE    = 0
 const ATTACK  = 1
 const DECAY   = 2
@@ -10,6 +12,7 @@ export default class ADSREnvelope {
     this.state  = new Array(ctx.voices.length)
     this.voices = new Float32Array(ctx.voices.length * 2)
     this.bytes  = new Uint8Array(this.voices.buffer)
+    this.choke  = new Choke(ctx.voices.length)
 
     for (let vo = 0; vo < ctx.voices.length; vo++)
       this.state[vo] = {stage: IDLE, level: 0, lastGate: 0}
@@ -26,6 +29,7 @@ export default class ADSREnvelope {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate:    {type: 'signal'},
+        mute:    {type: 'signal'},   // choke: silence a note still sounding
         attack:  {
           type:    'signal',
           scale:   'log',
@@ -122,6 +126,7 @@ export default class ADSREnvelope {
     // are bit-identical; `fixed` only decides how often the work is done.
     const fixed = inputs.attack.constant && inputs.decay.constant &&
       inputs.sustain.constant && inputs.release.constant
+    const muteConn = inputs.mute.connected
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
@@ -183,10 +188,20 @@ export default class ADSREnvelope {
         default: state.level = 0
         }
 
-        for (let ch = 0; ch < _CHS_; ch++)
-          outputs.audio[vo][ch][i] = inputs.audio[vo][ch][i] * state.level
+        // The choke rides OVER the stage machine rather than inside it: what a
+        // mute has to silence is whatever the envelope is doing, whichever
+        // stage that is.  A pulse shorter than the ramp only ducks the note; a
+        // gate held long enough to reach zero ends it, which is what releases
+        // the voice.
+        const gain = muteConn
+          ? this.choke.at(vo, inputs.mute[vo][i], ctx.rate) : 1
+        if (!gain) {state.level = 0; state.stage = IDLE}
+        const level = state.level * gain
 
-        outputs.env[vo][i] = state.level
+        for (let ch = 0; ch < _CHS_; ch++)
+          outputs.audio[vo][ch][i] = inputs.audio[vo][ch][i] * level
+
+        outputs.env[vo][i] = level
       }
 
       if (state.stage != IDLE) ctx.voices[vo].live = true

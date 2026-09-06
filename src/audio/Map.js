@@ -1,5 +1,6 @@
 import {sampleCurve} from '../algo/CurveShape.js'
 import VoiceValues   from '../engine/VoiceValues.js'
+import {docPoints}   from '../engine/frameDoc.js'
 
 // Map: a drawn transfer curve on a signal.  Where Curve reads its shape against
 // a clock, this one reads it against the signal itself -- x is what came in, y
@@ -55,8 +56,11 @@ export default class MapCurve {
       // cursor, the way Curve draws its play head
       state: {cursor: {}},
 
+      // The shape is a one-frame document, exactly as a Curve's is, and the
+      // polyline read below is a render of it that is never stored (see
+      // audio/Curve.js and engine/frameDoc.docPoints)
       data: {
-        points:  [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}],
+        frames:  [{kind: 'spline', points: [{t: 0, v: 0}, {t: 1, v: 1}]}],
         logTime: false,
         snap:    true,
         gridDiv: 16,
@@ -73,12 +77,8 @@ export default class MapCurve {
   }
 
 
-  // Rebuild the working shape whenever config.data changes
-  onEdit(config) {
-    const pts = config.data.points
-    if (Array.isArray(pts) && pts.length)
-      this.points = pts.slice().sort((a, b) => a.t - b.t)
-  }
+  // Render the working shape whenever config.data changes (see Curve.onEdit)
+  onEdit(config) {this.points = docPoints(config.data)}
 
 
   update(config, ctx) {
