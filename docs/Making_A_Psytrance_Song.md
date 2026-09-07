@@ -47,7 +47,7 @@ and convert.  Ghost notes and teases written as raw 0..1 vanish.
 
 **`Math` with op `x` is a signal node.**  Using one as a VCA collapses the
 instrument to mono — it silently discarded a clap's ping-pong and the hats'
-stereo noise.  Use `GainPan` (`MixPan(1)`), which is audio in, audio out.
+stereo noise.  Use `MixPan`, which is audio in, audio out.
 `nightbloom-3.skwerl` still has this bug.
 
 **A `BeatSeq` velocity lasts only its own step.**  Multiplying a voice by `vel`
@@ -56,8 +56,8 @@ zap's echoes at 411 ms.  The fix is one pattern, used everywhere:
 
 ```
 BeatSeq.vel  -> SampleHold.signal (smooth 0, gated by the same gate)
-SampleHold   -> GainPan.gain0     (modMode 'scale')
-instrument   -> GainPan.audio0
+SampleHold   -> MixPan.gain0     (modMode 'scale')
+instrument   -> MixPan.audio0
 ```
 
 The hold keeps the velocity for the whole note and the amp envelope decides the
@@ -138,7 +138,7 @@ much sound to come through."  That was exactly this problem.
 
 One oscillator cannot cover 50–150 Hz.  The sweep spends ~5 ms in the
 90–150 Hz band against ~200 ms on the fundamental — a ~16 dB deficit that no
-envelope shape repairs.  `obsidian`'s kick is three layers into a `MixPan4`:
+envelope shape repairs.  `obsidian`'s kick is three layers into a `Mix Pan`:
 
 | layer | build | gain |
 |---|---|---|
@@ -147,7 +147,7 @@ envelope shape repairs.  `obsidian`'s kick is three layers into a `MixPan4`:
 | click | white noise, ADSR (0.2 ms / 18 ms), `hp12` at 807 Hz | +7 dB |
 
 The punch layer sits nearly at the sub's pitch on purpose, so the two thicken
-rather than beat.  `Mixer` has no gain inputs — use `MixPan4` when layers need
+rather than beat.  `Mixer` has no gain inputs — use `Mix Pan` when layers need
 individual levels.
 
 ## The bass, and its relationship to the kick
@@ -175,8 +175,8 @@ glide Curve -> FreqKnob 92.5 Hz -> saw osc        \
                                 -> Wavetable      -- index swept per note by a
                                    * pm depth        Curve, driving osc.pm
                                 -> sine at 2x (Ratio) /
-  both -> MixPan4 (-2.6 / -8.2) -> sigmoid Shaper -> lp24 240 Hz, res 2.4,
-  drive 1.7 -> ADSR -> GainPan (velocity)
+  both -> MixPan (-2.6 / -8.2) -> sigmoid Shaper -> lp24 240 Hz, res 2.4,
+  drive 1.7 -> ADSR -> MixPan (velocity)
 ```
 
 A wavetable driving `pm` on a saw is what makes it sound like psytrance rather
@@ -350,7 +350,7 @@ of those differences.
 ```
 [ ] faders set from isolated-instrument probes, not by ear
 [ ] every level, velocity and lane value authored in dB and converted
-[ ] every VCA is a GainPan, not a Math 'x'
+[ ] every VCA is a MixPan, not a Math 'x'
 [ ] every BeatSeq velocity goes through a SampleHold
 [ ] kick amp envelope is a fish-tail, not a decay
 [ ] kick is layered (sub / punch / click)

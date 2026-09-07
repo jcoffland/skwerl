@@ -1,5 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
-import {normalizeConfig}  from './portConfig.js'
+import {normalizeConfig, isFamily, stripName, baseName} from './portConfig.js'
 import Patch              from './Patch.js'
 import {elAllRefs}        from './Compound.js'
 import {growCount, stripsFor} from './grow.js'
@@ -13,12 +13,14 @@ import {growCount, stripsFor} from './grow.js'
 // project.  A component that declares every strip up front costs all of them,
 // for ever, however few are used.
 //
-// A class opts in with three statics:
+// A class opts in by naming a port with a `#`:
 //
-//   static strip(i)        the ports strip i owns
-//   static stripFace(i)    ...and its face elements, read on the main thread
-//                          alone and overridable by a designed one (faces.js)
-//   static get stripLists  the config.data arrays holding one entry per strip
+//   inputs: {'audio#': {type: 'audio'}}
+//
+// `#` is the strip index, so that one declaration is `audio0`, `audio1`, ... up
+// to the count.  Its face elements say the same thing the same way (see
+// faces.js), and `static get stripLists` names the config.data arrays holding
+// one entry per strip.
 //
 // Which way it GROWS is a separate question (see grow.js).  A component that
 // reveals strips as they are wired holds one more than it counts, so the spare
@@ -61,27 +63,59 @@ function lists(data, path, out = [], base = ['data']) {
 const copy = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 
 
-// The ports strips 0..n-1 own, onto `config` itself.  The base -- what the
-// class declares without any strips -- comes from the class rather than from
-// the config being worked on, so applying this twice is applying it once.
+const SIDES = ['inputs', 'outputs', 'state']
+
+
+// Whether this class has strips at all
+export const hasStrips = klass =>
+  SIDES.some(side => Object.keys(klass?.config?.[side] ?? {}).some(isFamily))
+
+
+// The names strip `i` owns on one side, in the order the class declares them
+export const stripNames = (klass, side, i) =>
+  Object.keys(klass?.config?.[side] ?? {}).filter(isFamily)
+    .map(name => stripName(name, i))
+
+
+
+
+// The ports strips 0..n-1 own, onto `config` itself.  Built from the class
+// rather than from the config being worked on, so applying this twice is
+// applying it once.
 //
-// Ports only.  What a strip LOOKS like is laid out on the main thread from
-// `klass.stripFace(i)`, or from the template a designed face carries instead
-// (see faces.js, buildFace) -- which is what lets a strip component be designed
-// in a file at all.
+// A name the class ALSO declares literally is an override of that one strip,
+// not a port of its own: an InputSelect's `in0` carries the bypass into the
+// output and the rest of `in#` does not.  It is merged into the strip it names
+// and never emitted twice.
+//
+// Ports only.  What a strip LOOKS like is laid out on the main thread from the
+// same `#` (see faces.js, buildFace).
 export function applyStrips(klass, config, n) {
   const base = klass.config
 
-  config.inputs  = {...base.inputs}
-  config.outputs = {...base.outputs}
-  config.state   = {...base.state}
+  for (const side of SIDES) {
+    const from     = base[side] ?? {}
+    const families = Object.keys(from).filter(isFamily)
+    const over     = new Set()
+    const out      = {}
 
-  for (let i = 0; i < n; i++) {
-    const strip = klass.strip(i)
+    for (const name of families)
+      for (let i = 0; i < n; i++)
+        if (stripName(name, i) in from) over.add(stripName(name, i))
 
-    Object.assign(config.inputs,  strip.inputs)
-    Object.assign(config.outputs, strip.outputs)
-    Object.assign(config.state,   strip.state)
+    // What the class is without any strips, in the order it declares it
+    for (const [name, cfg] of Object.entries(from))
+      if (!isFamily(name) && !over.has(name)) out[name] = cfg
+
+    // ...and then the strips, a whole one at a time: lane 1's ports follow
+    // lane 0's, which is the order they are drawn and addressed in
+    for (let i = 0; i < n; i++)
+      for (const name of families) {
+        const at = stripName(name, i)
+        out[at] = {...from[name], ...from[at], base: baseName(name)}
+      }
+
+    config[side] = out
   }
 }
 
@@ -103,7 +137,13 @@ export function buildConfig(type, data) {
 
   if (data != undefined) config.data = data
 
-  if (klass.strip) applyStrips(klass, config, stripsFor(config))
+  if (hasStrips(klass)) applyStrips(klass, config, stripsFor(config))
+
+  // The layout the class declares goes no further than this.  `face` is where a
+  // class keeps it and `ui` is what a face was expanded to; a config from here
+  // is unambiguously the schema, and whoever wants a face asks for one (see
+  // faces.js, configFor).
+  delete config.face
   delete config.ui
 
   return normalizeConfig(config)
@@ -162,7 +202,7 @@ export function stripData(klass, config, at, remove = 0, insert = 0) {
 // of the middle, a component swapped for another (see engine/replace.js).
 export const OWNED = ['value', 'mod', 'modMode', 'midi']
 
-const inputsOf = (klass, i) => Object.keys(klass.strip(i).inputs ?? {})
+const inputsOf = (klass, i) => stripNames(klass, 'inputs', i)
 
 
 // Where new strip j takes what it holds from, or -1 for one that is new
@@ -185,13 +225,12 @@ export function stripWire(klass, config, at, remove = 1) {
 
   for (let i = at; i < at + remove; i++)
     for (const side of ['inputs', 'outputs'])
-      for (const name of Object.keys(klass.strip(i)[side] ?? {})) gone.add(name)
+      for (const name of stripNames(klass, side, i)) gone.add(name)
 
   for (let i = at + remove; i < growCount(config); i++)
     for (const side of ['inputs', 'outputs']) {
-      const names = Object.keys(klass.strip(i - remove)[side] ?? {})
-      Object.keys(klass.strip(i)[side] ?? {})
-        .forEach((name, k) => moved.set(name, names[k]))
+      const names = stripNames(klass, side, i - remove)
+      stripNames(klass, side, i).forEach((name, k) => moved.set(name, names[k]))
     }
 
   return port => gone.has(port) ? null : moved.get(port) ?? port
@@ -208,6 +247,8 @@ export function stripWire(klass, config, at, remove = 1) {
 //    so without this every compound holding a strip component would collapse
 //    the moment it was opened (see Compound.elAllRefs).
 //  - DATA it holds: a `stripLists` entry that differs from `blank()`
+//  - a VALUE the user set on one of its ports -- a fader moved, a depth, a MIDI
+//    mapping.  A channel someone has set up is a channel in use.
 //
 // So the count FOLLOWS the references instead of watermarking them.  Unwiring
 // the top output of a switch takes it away again; a curve dropped into a lane
@@ -267,17 +308,38 @@ function dataTop(klass, comp) {
 }
 
 
+// The highest strip carrying something the USER set on one of its ports, or -1.
+// A channel whose fader has been moved is a channel in use, wire or no wire: a
+// value is as much a reference as a curve dropped on a lane is.  Without this a
+// Mix Pan loaded with two of its four inputs wired would collapse to two and
+// take the other two's gain and pan with it (see stripEdit, which drops the
+// values of a strip that goes).
+//
+// What a port arrives with is not the user's: a value equal to the default, no
+// depth and no mapping is a port nobody has touched.
+function valueTop(comp, at) {
+  let top = -1
+
+  for (const [port, cfg] of Object.entries(comp.inputs ?? {})) {
+    const set = (cfg.value != undefined && cfg.value !== cfg.default) ||
+      cfg.mod || cfg.midi != undefined
+
+    if (set) top = Math.max(top, at.get(port) ?? -1)
+  }
+
+  return top
+}
+
+
 // Which strip each port name belongs to, over the strips that exist.  Any port
 // of a strip holds it, not just the one wiring reaches for: a Console channel
 // whose fader is driven is a channel in use.
 function portStrips(klass, n) {
   const at = new Map()
 
-  for (let i = 0; i < n; i++) {
-    const strip = klass.strip(i)
+  for (let i = 0; i < n; i++)
     for (const side of ['inputs', 'outputs'])
-      for (const name of Object.keys(strip[side] ?? {})) at.set(name, i)
-  }
+      for (const name of stripNames(klass, side, i)) at.set(name, i)
 
   return at
 }
@@ -290,10 +352,10 @@ export function stripsNeeded(comp, held) {
   const klass = comp && ComponentRegistry[comp.type]
   const g     = comp?.grow
 
-  if (!klass?.strip || !g || g.explicit) return 0
+  if (!hasStrips(klass) || !g || g.explicit) return 0
 
   const at = portStrips(klass, stripsFor(comp))
-  let top  = dataTop(klass, comp)
+  let top  = Math.max(dataTop(klass, comp), valueTop(comp, at))
 
   for (const port of held ?? []) top = Math.max(top, at.get(port) ?? -1)
 
@@ -376,7 +438,7 @@ export const stripsTo = (comp, n) => {
 // there is.
 export function stripEdit(comp, at, remove = 0, insert = 0) {
   const klass = comp && ComponentRegistry[comp.type]
-  if (!klass?.strip) return null
+  if (!hasStrips(klass)) return null
 
   const ops = stripData(klass, comp, at, remove, insert)
   if (!ops) return null
@@ -399,11 +461,10 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
   const now = stripsFor({grow: comp.grow, data: held.data})
 
   for (let i = Math.min(was, now); i < Math.max(was, now); i++) {
-    const strip = klass.strip(i)
-    const del   = now < was
+    const del = now < was
 
-    for (const side of ['inputs', 'outputs', 'state'])
-      for (const name of Object.keys(strip[side] ?? {})) {
+    for (const side of SIDES)
+      for (const name of stripNames(klass, side, i)) {
         patch.push(del ? ['del', [side, name]]
           : ['set', [side, name], next[side][name]])
         inverse.push(del ? ['set', [side, name], copy(comp[side]?.[name])]

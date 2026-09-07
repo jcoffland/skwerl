@@ -1,0 +1,12 @@
+{
+ "cat": "fx",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "mix",
+   "ui": "knob",
+   "title": "Wet/dry"
+  }
+ ]
+}

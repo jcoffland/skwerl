@@ -8,8 +8,8 @@ const GAP   = 1   // samples the gate is forced low at each step onset
 
 // Face geometry, in cells.  A lane is half a cell tall, so two of them share a
 // row and a stack is half the footprint it would otherwise be; the one lane
-// there is takes the whole row rather than sitting in the top of it (see
-// `soloUI` in engine/grow.js).  The layout is Automation's (see
+// there is takes the whole row rather than sitting in the top of it (see `row`
+// below).  The layout is Automation's (see
 // audio/Automation.js), a step grid in place of the curve and a second port.
 const LABEL = 0.75    // the name column
 const LANE  = 0.5     // a lane's own row
@@ -17,6 +17,40 @@ const PAD   = 0.03    // ...and what separates one lane's grid from the next
 const DOT   = 0.12    // a port, for centring it on its lane
 const SPLIT = 0.04    // half the gap between a lane's two ports
 const TEXT  = 0.3     // the name field
+
+// What one lane is worth at a count of `n`, the top of lane `i`, and the middle
+// of it -- the one lane there is has a whole row rather than the top half of one
+const row = n => n < 2 ? 1 : LANE
+const top = (i, n) => i * row(n)
+const mid = (i, n) => top(i, n) + row(n) / 2
+
+
+// How lane `i` of `n` is drawn.  `#` is the lane index and every place on the
+// lane is a function of the pair, which is what makes these four elements one
+// per lane (see engine/faces.js, stripEl).
+const LANE_UI = [{
+  ui: 'port', output: 'gate#', units: 'cells',
+  r: -0.13, t: (i, n) => mid(i, n) - DOT - SPLIT,
+
+}, {
+  ui: 'port', output: 'vel#', units: 'cells',
+  r: -0.13, t: (i, n) => mid(i, n) + SPLIT,
+
+}, {
+  state: 'label', ui: 'text', data: 'labels', index: i => i,
+  placeholder: i => `${i + 1}`,
+  l: 0.02, t: (i, n) => mid(i, n) - TEXT / 2, w: LABEL, h: TEXT,
+
+}, {
+  // The lane's own steps, which live in whichever bank is on show -- the
+  // '@bank' segment is read from the data itself (see uiElement.elPath).
+  // Clicking one opens the whole stack, since a lane is only worth anything
+  // against the others (see components/BeatSeqEditor.vue).
+  ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
+  index: i => i, media: ['seq'],
+  l: LABEL + 0.04, t: (i, n) => top(i, n) + PAD, r: 0.03,
+  h: (i, n) => row(n) - 2 * PAD,
+}]
 
 
 // A stack of velocity step sequencers on one clock.
@@ -60,25 +94,26 @@ export default class BeatSeq {
 
   static get config() {
     return {
-      name:   'Beat Seq',
-      cat:    'note',
       // No voice of its own: a pattern is one decision however many notes are
       // held, so a wired gate must not drag it -- and everything downstream of
       // it -- into running once per voice.
       voiceless: true,
-      width:  3,
-      height: 1,        // a row of two lanes; `grow` keeps this in step
-      // The height is the lane count's, and the grip leaves a grown axis alone
-      // (see ResizeGridAction)
-      resize: {minX: 3, minY: 1, maxX: 24, maxY: Math.ceil(LANES * LANE)},
-      grow:   {count: 'lanes', explicit: true, max: LANES, y: LANE,
-        noun: 'lane'},
+      // How many lanes there are, which is what decides the port set (see
+      // engine/strips.js).  `explicit` is here too: a lane is added by ASKING
+      // rather than by wiring, so the count is not a consequence of anything
+      // the face does.  How tall a lane IS is layout, below.
+      grow: {count: 'lanes', explicit: true, max: LANES},
 
       inputs: {
         phase: {type: 'signal'},       // clock; the internal groove if unwired
         gate:  {type: 'signal'},       // rising edge = play from the top
         play:  playInput('loop'),
       },
+
+      // A gate and a velocity per lane: `#` is the lane index, so this is
+      // `gate0`/`vel0`, `gate1`/`vel1`, ... up to the count (see
+      // engine/strips.js)
+      outputs: {'gate#': {type: 'signal'}, 'vel#': {type: 'signal'}},
 
       // A lane's steps and a lane's name field: one name for the whole stack
       // rather than one per lane, since which lane an element shows is its
@@ -100,12 +135,29 @@ export default class BeatSeq {
         banks:  [{seqs: [BLANK_SEQ()]}],
       },
 
-      // The data settings above, for the inspector's generic control list.  How
-      // long a lane is belongs to the lane, so it lives in the editor.
-      controls: [
-        {path: ['div'], label: 'Step', ui: 'select',
-          choices: ['<divisions>']},
-      ],
+      // Its layout stays here rather than in a file: a lane's place is a
+      // function of the index and the count, which data cannot hold (see
+      // engine/faces.js).
+      face: {
+        name:   'Beat Seq',
+        cat:    'note',
+        width:  3,
+        height: 1,      // a row of two lanes; `grow` keeps this in step
+        grow:   {y: LANE, noun: 'lane'},
+
+        // The height is the lane count's, and the grip leaves a grown axis
+        // alone (see ResizeGridAction)
+        resize: {minX: 3, minY: 1, maxX: 24, maxY: Math.ceil(LANES * LANE)},
+
+        // The data settings above, for the inspector's generic control list.
+        // How long a lane is belongs to the lane, so it lives in the editor.
+        controls: [
+          {path: ['div'], label: 'Step', ui: 'select',
+            choices: ['<divisions>']},
+        ],
+
+        ui: LANE_UI,
+      },
     }
   }
 
@@ -115,52 +167,6 @@ export default class BeatSeq {
   // that stacks them at a pitch of its own and a lane's have to land on the
   // lane (see audio/Automation.js).  The gate is the upper of the pair, as it
   // is the one a lane is usually taken by.
-  static strip(i) {
-    return {
-      outputs: {
-        [`gate${i}`]: {type: 'signal', base: 'gate'},
-        [`vel${i}`]:  {type: 'signal', base: 'vel'},
-      },
-    }
-  }
-
-
-  // ...and how lane `i` is drawn (see engine/faces.js).
-  //
-  // `soloUI` throughout: a stack of one has a whole row rather than the top
-  // half of one, so all four of a lane's elements are placed by that row
-  // instead (see engine/grow.js).  Said on every strip, as Automation says it:
-  // only strip 0 exists at a count of 1, so the rest never take it.
-  static stripFace(i) {
-    const y   = i * LANE
-    const mid = y + LANE / 2
-    const one = 0.5         // ...where the middle is when this is the only lane
-
-    return [{
-      ui: 'port', output: `gate${i}`, units: 'cells',
-      r: -0.13, t: mid - DOT - SPLIT, soloUI: {t: one - DOT - SPLIT},
-
-    }, {
-      ui: 'port', output: `vel${i}`, units: 'cells',
-      r: -0.13, t: mid + SPLIT, soloUI: {t: one + SPLIT},
-
-    }, {
-      state: 'label', ui: 'text', data: 'labels', index: i,
-      placeholder: `${i + 1}`,
-      l: 0.02, t: mid - TEXT / 2, w: LABEL, h: TEXT,
-      soloUI: {t: one - TEXT / 2},
-
-    }, {
-      // The lane's own steps, which live in whichever bank is on show -- the
-      // '@bank' segment is read from the data itself (see uiElement.elPath).
-      // Clicking one opens the whole stack, since a lane is only worth
-      // anything against the others (see components/BeatSeqEditor.vue).
-      ui: 'beatseq', state: 'lane', data: ['banks', '@bank', 'seqs'],
-      index: i, media: ['seq'],
-      l: LABEL + 0.04, t: y + PAD, r: 0.03, h: LANE - 2 * PAD,
-      soloUI: {h: 1 - 2 * PAD},
-    }]
-  }
 
 
   // The config.data arrays holding one entry per lane.  A lane's seq is one per

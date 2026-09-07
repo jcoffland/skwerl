@@ -102,12 +102,20 @@ export default class ConnectGridAction extends GridAction {
     const snap = grid.snapPort
 
     if (this.wires) return this.endFanOut(snap)
-    if (this.cut) return this.endReroute(snap)
+
+    // A wire drawn forwards ends on an INPUT -- the same rule the drag drew by
+    // (see onMove), applied again to what it was dropped on.  An output is not
+    // a destination, and the easiest one to land on is the very dot the wire
+    // came from: that went out as an output-to-output connection, which the
+    // graph refuses in the console with nothing said on screen.
+    const to = snap?.out ? null : snap
+
+    if (this.cut) return this.endReroute(to)
 
     // New wire from a grabbed output; ignore an un-dragged input grab
-    if (this.wire || !snap) return
+    if (this.wire || !to) return
     grid.command('begin-block', 'connect')
-    this.connectTo(snap)
+    this.connectTo(to)
     grid.command('end-block')
   }
 

@@ -19,10 +19,6 @@ export default class Echo extends Delay {
 
   static get config() {
     return {
-      cat:     'delay',
-      width:   3,
-      height:  2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         divL:  {type: 'enum', choices: ['<divisions>'], default: '1/4'},
@@ -34,18 +30,7 @@ export default class Echo extends Delay {
         audio: {type: 'audio'}
       },
 
-      ui: [
-        {ui: 'label', text: 'Left', align: 'center',
-          l: 0, t: 0.3, w: 1, h: 0.25},
-        {input: 'divL', ui: 'select', l: 0, t: 0.7, w: 1, h: 0.25},
-
-        {ui: 'label', text: 'Right', align: 'center',
-          l: 1.05, t: 0.3, w: 1, h: 0.25},
-        {input: 'divR', ui: 'select', l: 1.05, t: 0.7, w: 1, h: 0.25},
-
-        ...delayUI(),
-      ]
-    }
+}
   }
 
 

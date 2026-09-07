@@ -77,11 +77,8 @@ export default class Oscilloscope {
 
   static get config() {
     return {
-      cat:    'display',
       sink:   true,
-      width:  5,
-      height: 4,
-      resize: {minX: 2, maxX: 20, minY: 4, maxY: 12},
+
       inputs: {
         trigger: {type: 'signal'},
         input0:  {
@@ -157,58 +154,7 @@ export default class Oscilloscope {
 
       state: {waveform: {channels: 4, points: OUT_SIZE}},
 
-      ui: [
-        // The trigger level and the trigger itself are drawn by the view: they
-        // are what a scope is, not decoration on a plot (see ui/ScopeView.vue)
-        {
-          state:  'waveform',
-          ui:     'scopeview',
-          l: 0, t: 0, b: 0, r: 0.7
-        },
-        {
-          input:  'trigtype',
-          ui:     'select',
-          r: -0.1, t: 0, h: 0.25, w: 0.75,
-        },
-        {
-          input:  'time',
-          ui:     'knob',
-          r: -0.1, t: 0.3, h: 0.65, w: 0.65,
-        },
-        {
-          input:  'hold',
-          ui:     'knob',
-          r: -0.1, t: 0.95, h: 0.65, w: 0.65,
-        },
-        {
-          input:  'level',
-          ui:     'knob',
-          r: -0.1, t: 1.6, h: 0.65, w: 0.65,
-        },
-        {
-          input:  'offset',
-          ui:     'knob',
-          r: -0.1, t: 2.25, h: 0.65, w: 0.65,
-        },
-        {
-          input:  'scale',
-          ui:     'knob',
-          r: -0.1, t: 2.9, h: 0.65, w: 0.65,
-        },
-        {
-          input:  'sum',
-          ui:     'button',
-          icon:   'sum',
-          r: 0, b: 0, h: 0.4, w: 0.3,
-        },
-        {
-          input:  'freeze',
-          ui:     'button',
-          icon:   'Snowflake',
-          r: 0.3, b: 0, h: 0.4, w: 0.3,
-        },
-      ]
-    }
+}
   }
 
 

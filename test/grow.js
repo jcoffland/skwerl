@@ -4,8 +4,8 @@
 // here too, since the two answer the same question from either end.
 //
 //   node test/grow.js       (regenerate test/.work first: test/build.sh)
-import {growShown, growCount, growSize, growIndex, growDim, growEl,
-  growSpare, growHit} from '../src/engine/grow.js'
+import {growShown, growCount, growSize, growIndex, growDim, growHit}
+  from '../src/engine/grow.js'
 import Automation from '../src/audio/Automation.js'
 import {stripsFor} from '../src/engine/grow.js'
 import {join}      from 'path'
@@ -103,49 +103,7 @@ const aut = (lanes = 1) => ({
   data: {lanes},
 })
 
-const lanePort = i => ({
-  ui: 'port', output: `out${i}`, grow: i, spare: true, units: 'cells',
-  t: i * LANE + (LANE - DOT) / 2, spareUI: {t: i * LANE - PAD - DOT},
-  ...(i == 1 ? {soloUI: {t: 1 - PAD - DOT}} : {}),
-})
-
-const laneCurve = i => ({
-  ui: 'curve', grow: i, t: i * LANE + PAD, h: LANE - 2 * PAD,
-  soloUI: {h: 1 - 2 * PAD},
-})
-
-
-// The spare's port is the next lane's, so it cannot be drawn on that lane --
-// there isn't one.  It waits at the bottom of the last lane there IS, which is
-// inside the box; on its own lane it would be half a cell below it, where the
-// component clips it.
-console.log('\nwhere the spare waits')
-check('a lane`s own port is on its own lane',
-  growEl(aut(3), lanePort(1)).t, 0.69)
-check('the spare is at the bottom of the last lane',
-  growEl(aut(3), lanePort(3)).t, 1.35)
-check('...which is inside the box',
-  growEl(aut(3), lanePort(3)).t < aut(3).height, true)
-check('and it moves onto its own lane once that exists',
-  growEl(aut(4), lanePort(3)).t, 1.69)
-check('a strip that is not the spare is untouched',
-  growSpare(aut(3), lanePort(1)), false)
-
-// Two lanes to a row, so the one lane there is has a whole row to itself and
-// fills it -- and the spare waiting on it waits at the bottom of the row, not
-// halfway down it
-console.log('\nthe only lane there is')
-check('it fills the row', growEl(aut(1), laneCurve(0)).h, 0.94)
-check('...and half of one as soon as there are two',
-  growEl(aut(2), laneCurve(0)).h, 0.44)
-check('the spare waits at the bottom of the row',
-  growEl(aut(1), lanePort(1)).t, 0.85)
-check('...which is where it waits once two lanes share that row',
-  growEl(aut(2), lanePort(2)).t, 0.85)
-check('lane 0`s own port does not move for it',
-  growEl(aut(1), lanePort(0)).t, 0.19)
-check('an element with no spare geometry is itself',
-  growEl(aut(3), {ui: 'port', grow: 3, t: 9}).t, 9)
+console.log('\nwhat the count decides')
 check('a wired output is not greyed',
   growDim(aut(2), {ui: 'curve', grow: 0},
     {in: new Set(), out: new Set(['out0'])}), false)
@@ -164,11 +122,10 @@ check('a resized width survives growing', growSize(
   {...aut(3), width: 11}, 3), {width: 11, height: 2})
 
 
-// What the component actually declares, so the stand-in above cannot drift from
-// it without something saying so.  Its face is not in the class config at all
-// any more -- a lane is built when it is counted (see engine/strips.js) -- so
-// this builds one the way the engine does.
-console.log('\nthe real thing')
+// Where a lane is drawn.  It is a function of the index and the COUNT, worked
+// out when the face is built rather than as it is rendered (see faces.js,
+// stripEl), so these read the built face and not the element.
+console.log('\nwhere a lane is drawn')
 {
   const built = n => configFor('Automation',
     {...Automation.config.data, lanes: n})
@@ -183,17 +140,31 @@ console.log('\nthe real thing')
     n => growSize(cfg, n).height), [1, 1, 2, 8])
   check('...and no taller than that', cfg.resize.maxY,
     Math.ceil(cfg.grow.max * LANE))
-  check('a lane`s port is where the mirror says',
-    port(cfg, 1).t, lanePort(1).t)
-  check('...and its spare, and its solo',
-    [port(cfg, 1).spareUI.t, port(cfg, 1).soloUI.t],
-    [lanePort(1).spareUI.t, lanePort(1).soloUI.t])
-  check('one lane fills the row it is given',
-    growEl(built(1), curve(built(1), 0)).h, 0.94)
-  check('...and two share it', growEl(built(2), curve(built(2), 0)).h, 0.44)
+
+  // The spare's port is the next lane's, so it cannot be drawn on that lane --
+  // there isn't one.  It waits at the bottom of the last lane there IS, which
+  // is inside the box; on its own lane it would be half a cell below it, where
+  // the component clips it.
+  check('a lane`s own port is on its own lane', port(built(3), 1).t, 0.69)
+  check('the spare is at the bottom of the last lane',
+    port(built(3), 3).t, 1.35)
+  check('...which is inside the box',
+    port(built(3), 3).t < growSize(cfg, 3).height, true)
+  check('and it moves onto its own lane once that exists',
+    port(built(4), 3).t, 1.69)
+
+  // Two lanes to a row, so the one lane there is has a whole row to itself and
+  // fills it -- and the spare waiting on it waits at the bottom of that row
+  check('one lane fills the row it is given', curve(built(1), 0).h, 0.94)
+  check('...and two share it', curve(built(2), 0).h, 0.44)
+  check('the spare waits at the bottom of the row', port(built(1), 1).t, 0.85)
+  check('...which is where it waits once two lanes share that row',
+    port(built(2), 2).t, 0.85)
+  check('lane 0`s own port does not move for it', port(built(1), 0).t, 0.19)
+
   check('every lane is drawn inside the box', [1, 3, 16].every(n =>
-    growEl(built(n), curve(built(n), n - 1)).t +
-    growEl(built(n), curve(built(n), n - 1)).h <= growSize(cfg, n).height), true)
+    curve(built(n), n - 1).t + curve(built(n), n - 1).h <=
+      growSize(cfg, n).height), true)
 }
 
 
@@ -370,6 +341,46 @@ console.log('\nthe wires an edit leaves behind')
     settleStrips(pendingGraph(graph, reroute)), [{id: 'sel', n: 4}])
   check('...where settling on the delete alone would have taken it',
     settleStrips(pendingGraph(graph, [reroute[0]])), [{id: 'sel', n: 1}])
+}
+
+
+// A strip's dot has to be REACHABLE, and the spare's is the one that gets left
+// behind: it belongs to a strip that does not exist yet, so an element placed on
+// its own strip is drawn past the end of the box and the component clips it.
+// That is how the Mix Pan shipped -- its port stepped 80 CELLS a strip, because
+// the px formula was written without `units: 'px'` -- and nothing caught it.
+console.log('\nevery strip dot is inside the box')
+{
+  const {default: registry} = await import(join(WORK, 'engine/ComponentRegistry.js'))
+  const {hasStrips} = await import(join(WORK, 'engine/strips.js'))
+
+  const DOT = 0.12    // a dot is a fixed 8px square; this is about that in cells
+
+  for (const [type, klass] of Object.entries(registry)) {
+    if (!hasStrips(klass)) continue
+
+    const bad = []
+
+    for (const n of [1, 2, 3, 8]) {
+      const cfg = configFor(type, {...klass.config.data, [klass.config.grow.count]: n})
+      const box = growSize(cfg, growCount(cfg))
+
+      for (const el of cfg.ui) {
+        if (el.ui != 'port' || el.grow == undefined) continue
+
+        // Whichever axis it is placed on, in cells of the component's own box
+        const t = el.units == 'px' ? el.t / 85 : el.t
+        const l = el.units == 'px' ? el.l / 85 : el.l
+
+        if (t != undefined && box.height < t + DOT)
+          bad.push(`n=${n} ${el.input ?? el.output} t=${t.toFixed(2)} > ${box.height}`)
+        if (l != undefined && 0 < l && box.width < l + DOT)
+          bad.push(`n=${n} ${el.input ?? el.output} l=${l.toFixed(2)} > ${box.width}`)
+      }
+    }
+
+    check(`${type}: no dot past the edge`, bad.slice(0, 3), [])
+  }
 }
 
 

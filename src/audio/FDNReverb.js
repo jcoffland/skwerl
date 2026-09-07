@@ -55,10 +55,6 @@ export default class FDNReverb {
 
   static get config() {
     return {
-      cat:    'delay',
-      width:  3,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         size:  {
@@ -139,40 +135,7 @@ export default class FDNReverb {
 
       outputs: {audio: {type: 'audio'}},
 
-      // Two rows of six: the tail's shape on top, what feeds and places it
-      // underneath
-      ui: [
-        {input: 'size',  ui: 'knob', l: 0.02, t: 0.05, w: 0.48, h: 0.85},
-        {
-          input:  'decay',
-          ui:     'knob',
-          l: 0.51, t: 0.05, w: 0.48, h: 0.85
-        },
-        {
-          input:  'damp',
-          ui:     'knob',
-          l: 1.00, t: 0.05, w: 0.48, h: 0.85
-        },
-        {input: 'bass',  ui: 'knob', l: 1.49, t: 0.05, w: 0.48, h: 0.85},
-        {input: 'diff',  ui: 'knob', l: 1.98, t: 0.05, w: 0.48, h: 0.85},
-        {input: 'mix',   ui: 'knob', l: 2.47, t: 0.05, w: 0.48, h: 0.85},
-
-        {
-          input:  'pre',
-          ui:     'knob',
-          l: 0.02, t: 1.00, w: 0.48, h: 0.85
-        },
-        {input: 'early', ui: 'knob', l: 0.51, t: 1.00, w: 0.48, h: 0.85},
-        {input: 'mod',   ui: 'knob', l: 1.00, t: 1.00, w: 0.48, h: 0.85},
-        {input: 'width', ui: 'knob', l: 1.49, t: 1.00, w: 0.48, h: 0.85},
-        {
-          input: 'freeze',
-          ui:    'button',
-          icon:  'Snowflake',
-          l: 2.02, t: 1.15, w: 0.48, h: 0.45
-        },
-      ]
-    }
+}
   }
 
 

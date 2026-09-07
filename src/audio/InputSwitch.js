@@ -25,11 +25,6 @@ export default class InputSwitch {
 
   static get config() {
     return {
-      name:   'Input Switch',
-      cat:    'utility',
-      width:  1,
-      height: 1,
-
       inputs: {
         gate:    gatePort(),
         // `signal0` is also what a disabled switch passes through, as the first
@@ -43,12 +38,6 @@ export default class InputSwitch {
       // Which path every voice is on, for the lamps beside the ports
       state: {sel: {}},
 
-      ui: [
-        dot('input', 'gate', 0),
-        dot('input', 'signal0', 1), led('input', 0, 1),
-        dot('input', 'signal1', 2), led('input', 1, 2),
-        dot('output', 'signal', 1.5),   // between the two it chooses between
-      ],
     }
   }
 

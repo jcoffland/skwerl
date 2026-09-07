@@ -41,17 +41,11 @@
 // reveals the next carries `spare`.  An element with no `grow` is always shown,
 // which is what makes the master strip nothing special.
 //
-// A spare belongs to a strip that does not exist yet, so where it is drawn is
-// not always where it will be: `spareUI` is the geometry it takes until then.
-// An Automation lane's port sits on its own lane, and waits at the bottom of the
-// last one while it is still the spare -- otherwise it would be drawn a lane
-// below the box, where the component clips it.
-//
-// `soloUI` is for the other end of the same problem: where strips share a cell,
-// the only strip there is has a whole one to itself, so an Automation with one
-// lane fills its row instead of leaving half of it empty.  It is the geometry an
-// element takes while the count is 1, and it wins over `spareUI` -- a spare
-// shown beside the only strip is placed by what that strip leaves.
+// WHERE a strip is drawn is not here.  A strip element's geometry is a function
+// of the index and the count, written on the class and worked out when the face
+// is built (see faces.js, stripEl) -- so a spare drawn past the last strip, and
+// the only strip there is taking a whole row instead of its share of one, are
+// both just what that function answers.
 
 
 // A size held inside a component's resize range.  A corner the range does not
@@ -108,26 +102,6 @@ export function growShown(comp, ui, wired) {
   if (!ui.spare || ui.grow != n || g.max <= n) return false
 
   return !!growWires(g, wired)?.has(g.port + (n - 1))
-}
-
-
-// Showing as the spare: the reach for the strip past the last one
-export const growSpare = (comp, ui) =>
-  !!comp?.grow && ui.grow != undefined && ui.grow == growCount(comp)
-
-
-// Showing as the only strip there is, which may not be drawn as the first of
-// several would be (see `soloUI` above)
-export const growSolo = comp => !!comp?.grow && growCount(comp) == 1
-
-
-// The element as it is drawn: itself, unless it is a spare or the only strip's
-// and carries geometry for either (see `spareUI` and `soloUI` above)
-export const growEl = (comp, ui) => {
-  const spare = ui.spareUI && growSpare(comp, ui) ? ui.spareUI : null
-  const solo  = ui.soloUI  && growSolo(comp)      ? ui.soloUI  : null
-
-  return spare || solo ? {...ui, ...spare, ...solo} : ui
 }
 
 

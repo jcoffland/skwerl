@@ -39,14 +39,10 @@ export default class OutputSelect {
 
   static get config() {
     return {
-      name:   'Output Select',
-      cat:    'utility',
-      width:  1,
-      height: 1,       // one block of the stack; `grow` keeps this in step
-      // The spare is one of the four, so it is always there to be wired: the
-      // box has to hold it as well as the count (see engine/grow.js, growSize)
-      grow: {count: 'outs', port: 'out', side: 'output', max: OUTS, y: PORT,
-        base: PORT, noun: 'output'},
+      // How many choices there are, which is what decides the port set (see
+      // engine/strips.js).  How big a choice IS, and which wire reveals the
+      // next, are layout and live on the face below.
+      grow: {count: 'outs', max: OUTS},
 
       inputs: {
         in:    {type: 'auto', bypass: 'out0'},
@@ -54,26 +50,37 @@ export default class OutputSelect {
         phase: {type: 'signal'},   // ...or 0..1 across them, which wins
       },
 
+      // One output per choice: `#` is the index, so this is `out0`, `out1`,
+      // ... up to the count (see engine/strips.js)
+      outputs: {'out#': {type: 'auto', from: 'in'}},
+
       // Where every voice's switch is, for the lamps beside the ports
       state: {sel: {}},
       data:  {outs: 1},
 
-      ui: [dot('input', 'in', 0), dot('input', 'gate', 1),
-        dot('input', 'phase', 2)],
+      // Its layout stays here rather than in a file: a strip's place is a
+      // function of the index, which data cannot hold (see engine/faces.js).
+      face: {
+        name:   'Output Select',
+        cat:    'utility',
+        width:  1,
+        height: 1,     // one block of the stack; `grow` keeps this in step
+
+        // The spare is one of the choices, so it is always there to be wired:
+        // the box has to hold it as well as the count (see grow.js, growSize)
+        grow: {port: 'out', side: 'output', y: PORT, base: PORT,
+          noun: 'output'},
+
+        // The three fixed dots down the left, then one choice per strip on the
+        // right: its own dot, and the lamp beside it that is lit while the
+        // switch is on it.  Both step a slot at a time down the stack, which is
+        // what makes their places functions of the index.
+        ui: [dot('input', 'in', 0), dot('input', 'gate', 1),
+          dot('input', 'phase', 2),
+          dot('output', 'out#', i => i, {spare: true}),
+          led('output', i => i, i => i)],
+      },
     }
-  }
-
-
-  // What output `i` owns: its port.  Output 0 is what a disabled switch passes
-  // through (see BufferEngine, bypass).
-  static strip(i) {
-    return {outputs: {[`out${i}`]: {type: 'auto', from: 'in', base: 'out'}}}
-  }
-
-
-  // ...and how it is drawn: its dot, and the lamp beside it (see faces.js)
-  static stripFace(i) {
-    return [dot('output', `out${i}`, i, {spare: true}), led('output', i, i)]
   }
 
 

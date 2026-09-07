@@ -21,11 +21,6 @@ export default class FilterSVF {
 
   static get config() {
     return {
-      name:    'Filter SVF',
-      cat:     'fx',
-      width:   3,
-      height:  3,
-
       inputs:  {
         audio: {type: 'audio', bypass: 'audio'},
         freq:  {
@@ -46,33 +41,6 @@ export default class FilterSVF {
       // is named all the same, as every element is
       state: {response: {}},
 
-      ui: [
-        {state: 'response', ui: 'filterview', l: 0, t: 0, w: 3, h: 1.5},
-        {input: 'freq',  ui: 'knob', l: 0,   t: 1.6, w: 1.2, h: 1.35},
-        {input: 'res',   ui: 'knob', l: 1.3, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'gain',  ui: 'knob', l: 1.9, t: 1.5, w: 0.6, h: 0.95},
-        {input: 'trim',  ui: 'knob', l: 2.5, t: 1.5, w: 0.6, h: 0.95},
-        {
-          input:  'type',
-          ui:     'select',
-          l: 1.2, r: 0, b: 0, h: 0.35,
-          labels: {
-            lp6:   'Low-pass 6dB',
-            lp12:  'Low-pass 12dB',
-            lp18:  'Low-pass 18dB',
-            lp24:  'Low-pass 24dB',
-            hp6:   'High-pass 6dB',
-            hp12:  'High-pass 12dB',
-            hp18:  'High-pass 18dB',
-            hp24:  'High-pass 24dB',
-            bp:    'Band-pass',
-            notch: 'Notch',
-            ls:    'Low-shelf',
-            hs:    'High-shelf',
-            bell:  'Bell',
-          },
-        },
-      ],
     }
   }
 

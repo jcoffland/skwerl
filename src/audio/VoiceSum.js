@@ -16,11 +16,7 @@ const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf
 export default class VoiceSum {
   static get config() {
     return {
-      name:     'Voice Sum',
-      cat:      'voice',
       collapse: true,
-      width:    1,
-      height:   1,
 
       inputs: {
         audio: {type: 'auto', bypass: 'audio'},
@@ -33,11 +29,7 @@ export default class VoiceSum {
         },
       },
       outputs: {audio: {type: 'auto', from: 'audio'}},
-      ui: [
-        {ui: 'knob', input: 'gain', l: 0, t: 0, w: 1, h: 0.6},
-        {ui: 'select', input: 'mode', l: 0, b: 0.1, w: 1, h: 0.25,
-          labels: {all: 'All', stack: 'Stack'}},
-      ],
+
     }
   }
 

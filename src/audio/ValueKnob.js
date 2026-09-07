@@ -1,8 +1,6 @@
 export default class ValueKnob {
   static get config() {
     return {
-      width:   1,
-      height:  1,
       inputs:  {
         value: {
           default: 0,
@@ -11,8 +9,7 @@ export default class ValueKnob {
         }
       },
       outputs: {value: {type: 'scalar'}},
-      ui: [{ui: 'knob', input: 'value'}]
-    }
+}
   }
 
 

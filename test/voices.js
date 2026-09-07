@@ -217,7 +217,7 @@ const modulated = (mod, tail = 'gp') => ({
     midi: {type: 'MIDIIn', x: 0, y: 0},
     ph:   {type: 'PhaseGen', x: 4, y: 0},
     ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
-    gp:   {type: 'GainPan', x: 12, y: 0},
+    gp:   {type: 'MixPan', x: 12, y: 0},
     vsum: {type: 'VoiceSum', x: 16, y: 0},
     dly:  {type: 'Delay', x: 20, y: 0},
     out:  {type: 'AudioOut', x: 24, y: 0},
@@ -310,7 +310,7 @@ const plainLFO = {
 {
   const g = modulated(randomLFO())
   g.components.pr  = {type: 'PianoRoll', x: 0, y: 16}
-  g.components.gp2 = {type: 'GainPan', x: 12, y: 16}
+  g.components.gp2 = {type: 'MixPan', x: 12, y: 16}
   g.components.out2 = {type: 'AudioOut', x: 24, y: 16}
   g.connections.push(
     con('pr', 'gate', 'gp2', 'audio0'),
@@ -766,7 +766,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   // A second note source used to pin the Spread mono and silence the detune
   const g = scoped(false)
   g.components.pr = {type: 'PianoRoll', x: 0, y: 24}
-  g.components.gp = {type: 'GainPan', x: 8, y: 24}
+  g.components.gp = {type: 'MixPan', x: 8, y: 24}
   g.connections.push(con('pr', 'gate', 'gp', 'audio0'),
     con('math', 'signal', 'gp', 'gain0'))
 
@@ -1159,7 +1159,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
         vsum: {type: 'VoiceSum', x: 12, y: 0},
         // Gain is in dB, so 0 is unity and -60 is inaudible
-        gp:   {type: 'GainPan', x: 16, y: 0, inputs: {gain0: {value: gain}}},
+        gp:   {type: 'MixPan', x: 16, y: 0, inputs: {gain0: {value: gain}}},
         out:  {type: 'AudioOut', x: 20, y: 0},
         ...extra,
       },
@@ -1221,7 +1221,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
           release: {value: 1.5}}},
       vsum: {type: 'VoiceSum', x: 16, y: 0},
       // Inaudible, so the only thing that can hold the voice is the envelope
-      gp:   {type: 'GainPan', x: 20, y: 0, inputs: {gain0: {value: -60}}},
+      gp:   {type: 'MixPan', x: 20, y: 0, inputs: {gain0: {value: -60}}},
       out:  {type: 'AudioOut', x: 24, y: 0},
     },
     connections: [
@@ -1521,7 +1521,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         timebase: {value: 'Hz'}, rate: {value: 1, mod: 0.5}}},
       ph:   {type: 'PhaseGen', x: 4, y: 8},
       ws:   {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'saw'}}},
-      gp:   {type: 'GainPan', x: 12, y: 0},
+      gp:   {type: 'MixPan', x: 12, y: 0},
       vsum: {type: 'VoiceSum', x: 16, y: 0},
       out:  {type: 'AudioOut', x: 20, y: 0},
     },

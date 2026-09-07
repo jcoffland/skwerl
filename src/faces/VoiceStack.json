@@ -1,0 +1,13 @@
+{
+ "name": "Voice Stack",
+ "cat": "voice",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "number",
+   "input": "stack",
+   "align": "center"
+  }
+ ]
+}

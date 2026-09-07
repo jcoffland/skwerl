@@ -16,6 +16,9 @@
 // bar -- answer to refs of the same shape under a `ui/` area, worked out from
 // where they are declared rather than from a config (see help/uiRef.js).
 
+import {baseName} from './portConfig.js'
+
+
 // Which file answers for a component.  A local compound has no file: it is one
 // project's own, so anything said about it is said on the compound itself.
 //
@@ -33,7 +36,11 @@ export const helpWho = config =>
 // section documents every strip (see `base` in strips.js).
 export const helpKey = (dir, name) => `${dir}.${name}`
 
-export const specKey = (dir, name, spec) => helpKey(dir, spec?.base ?? name)
+// A built config carries the family on the port as `base`; a CLASS config still
+// has the family itself, `audio#`, since its strips do not exist yet.  Both
+// answer to the same section.
+export const specKey = (dir, name, spec) =>
+  helpKey(dir, spec?.base ?? baseName(name))
 
 
 // Every section a component can answer to: itself, then each port and element
@@ -45,8 +52,16 @@ export function helpKeys(config) {
 
   for (const [dir, map] of [['input', config?.inputs],
     ['output', config?.outputs], ['state', config?.state]])
-    for (const [name, spec] of Object.entries(map || {}))
+    for (const [name, spec] of Object.entries(map || {})) {
+      // A name a `#` family also produces is an OVERRIDE of that one strip and
+      // not a port of its own -- an Input Select's `in0` carries the bypass --
+      // so it answers to the family's section rather than asking for one of its
+      // own (see strips.js, applyStrips).
+      const family = String(name).replace(/\d+$/, '#')
+      if (family != name && map[family]) continue
+
       keys.push(specKey(dir, name, spec))
+    }
 
   return [...new Set(keys)]
 }

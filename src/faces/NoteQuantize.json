@@ -1,0 +1,56 @@
+{
+ "name": "Note Quantize",
+ "cat": "note",
+ "width": 3,
+ "height": 1,
+ "ui": [
+  {
+   "state": "degrees",
+   "ui": "notemask",
+   "l": 0,
+   "t": 0,
+   "r": 0,
+   "b": 0.5
+  },
+  {
+   "input": "scale",
+   "ui": "select",
+   "l": 0.02,
+   "b": 0.05,
+   "w": 1.25,
+   "h": 0.3,
+   "labels": {
+    "Harmonic Minor": "Harm Minor",
+    "Melodic Minor": "Mel Minor",
+    "Pentatonic Maj": "Pent Maj",
+    "Pentatonic Min": "Pent Min"
+   }
+  },
+  {
+   "input": "root",
+   "ui": "select",
+   "l": 1.3,
+   "b": 0.05,
+   "w": 0.5,
+   "h": 0.3
+  },
+  {
+   "input": "amount",
+   "ui": "knob",
+   "label": " ",
+   "r": 0.55,
+   "b": 0,
+   "w": 0.5,
+   "h": 0.5
+  },
+  {
+   "input": "glide",
+   "ui": "knob",
+   "label": " ",
+   "r": 0,
+   "b": 0,
+   "w": 0.5,
+   "h": 0.5
+  }
+ ]
+}

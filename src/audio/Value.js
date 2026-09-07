@@ -7,11 +7,8 @@ export default class Value {
 
   static get config() {
     return {
-      name:    'Value',
-      cat:     'display',
       sink:    true,
-      width:   1,
-      height:  1,
+
       inputs: {
         value: {type: 'signal'},
         format: {
@@ -20,19 +17,7 @@ export default class Value {
         },
       },
       state: {value: {}},
-      ui: [
-        {
-          ui:    'value',
-          state: 'value',
-          fontSize: '10pt',
-          l: 0, t: 0, h: 0.66,
-        },
-        {
-          ui:    'select',
-          input: 'format',
-          l: 0, t: 0.66, h: 0.25
-        },
-      ],
+
     }
   }
 

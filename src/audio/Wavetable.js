@@ -92,12 +92,6 @@ export default class Wavetable {
 
   static get config() {
     return {
-      name:   'Wavetable',
-      cat:    'oscillator',
-      width:  4,
-      height: 3,
-      resize: {minX: 4, maxX: 12, minY: 3, maxY: 8},
-
       inputs: {
         phase: {type: 'audio'},
         pm:    {type: 'signal'},
@@ -132,25 +126,7 @@ export default class Wavetable {
       data: {src: null, name: 'default', frameSize: 2048, table: null,
         frames: null, frame: 0},
 
-      ui: [
-        {state: 'wave', ui: 'wavetable', media: ['wavetable'],
-          l: 0, t: 0, w: 4, h: 1.6},
-
-        {input: 'index',  ui: 'knob', l: 0, t: 1.65, w: 0.66, h: 0.85},
-        {input: 'unison', ui: 'knob', l: 0.66, t: 1.65, w: 0.66, h: 0.85},
-        {input: 'detune', ui: 'knob', l: 1.32, t: 1.65, w: 0.66, h: 0.85},
-        {input: 'drift',  ui: 'knob', l: 1.98, t: 1.65, w: 0.66, h: 0.85},
-        {input: 'width', ui: 'knob', l: 2.64, t: 1.65, w: 0.66, h: 0.85},
-        {input: 'phspread', ui: 'knob', label: 'phase',
-          l: 3.3, t: 1.65, w: 0.66, h: 0.85},
-
-        {input: 'spread',  ui: 'select', l: 0, t: 2.55, w: 1.8, h: 0.4},
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
-          l: 1.9, t: 2.55, w: 1, h: 0.4},
-        {input: 'smooth',  ui: 'button', icon: 'Smooth',
-          l: 2.95, t: 2.55, w: 1, h: 0.4},
-      ]
-    }
+}
   }
 
 

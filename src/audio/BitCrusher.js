@@ -13,10 +13,6 @@ export default class BitCrusher {
 
   static get config() {
     return {
-      cat:    'fx',
-      width:  2,
-      height: 1,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         bits:  {
@@ -46,24 +42,7 @@ export default class BitCrusher {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {
-          input:  'rate',
-          ui:     'knob',
-          l: 0, t: 0, w: 0.66,
-        },
-        {
-          input:  'bits',
-          ui:     'knob',
-          l: 0.66, t: 0, w: 0.66,
-        },
-        {
-          input:  'mix',
-          ui:     'knob',
-          l: 1.33, t: 0, w: 0.66,
-        }
-      ]
-    }
+}
   }
 
 

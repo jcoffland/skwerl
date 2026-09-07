@@ -1,0 +1,24 @@
+{
+ "cat": "random",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "type",
+   "ui": "select",
+   "l": 0,
+   "t": 0.5,
+   "w": 1,
+   "h": 0.5
+  },
+  {
+   "input": "stereo",
+   "ui": "button",
+   "icon": "stereo",
+   "l": 0,
+   "t": 0,
+   "w": 1,
+   "h": 0.5
+  }
+ ]
+}

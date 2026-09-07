@@ -31,10 +31,6 @@ export default class SyncPhase {
 
   static get config() {
     return {
-      name:   'Sync Phase',
-      cat:    'oscillator',
-      width:  2,
-      height: 1,
       inputs: {
         div:   {type: 'enum', choices: ['<divisions>'], default: '1/4'},
         reset: {type: 'signal'},
@@ -70,14 +66,7 @@ export default class SyncPhase {
         gate:  {type: 'signal'},
       },
 
-      ui: [
-        {input: 'rate',   ui: 'knob', l: 0, t: 0, w: 0.5, h: 1},
-        {input: 'stereo', ui: 'knob', r: 0, t: 0, w: 0.5, h: 1},
-        {input: 'sync',   ui: 'button', icon: 'unlock', onIcon: 'lock',
-          l: 0.55, t: 0.04, w: 0.9, h: 0.34},
-        {input: 'div',    ui: 'select', l: 0.5, b: 0.1, w: 1, h: 1},
-      ]
-    }
+}
   }
 
 

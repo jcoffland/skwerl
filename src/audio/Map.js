@@ -27,12 +27,6 @@ export default class MapCurve {
 
   static get config() {
     return {
-      name:   'Map',
-      cat:    'fx',
-      width:  2,
-      height: 1,
-      resize: {minX: 2, minY: 1, maxX: 16, maxY: 8},
-
       inputs: {
         signal: {type: 'signal', bypass: 'signal'},
 
@@ -66,13 +60,6 @@ export default class MapCurve {
         gridDiv: 16,
       },
 
-      ui: [
-        {ui: 'curve', media: ['curve'], state: 'cursor', hue: 'gold',
-          l: 0, t: 0, r: 0.55, b: 0},
-        {input: 'mix', ui: 'knob', r: 0, t: 0, w: 0.5, h: 0.6},
-        {input: 'bipolar', ui: 'button', label: '+/-',
-          r: 0, t: 0.65, w: 0.5, h: 0.4},
-      ],
     }
   }
 

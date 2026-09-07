@@ -99,10 +99,6 @@ export default class Delay {
 
   static get config() {
     return {
-      cat:     'delay',
-      width:   3,
-      height:  2,
-
       inputs:  {
         audio: {type: 'audio', bypass: 'audio'},
         delayL: {
@@ -128,22 +124,7 @@ export default class Delay {
         audio: {type: 'audio'}
       },
 
-      ui: [
-        {
-          input:  'delayL',
-          ui:     'knob',
-          label:  'Left Delay',
-          l: 0, t: 0.1,
-        },
-        {
-          input:  'delayR',
-          ui:     'knob',
-          label:  'Right Delay',
-          l: 1.05, t: 0.1,
-        },
-        ...delayUI(),
-      ]
-    }
+}
   }
 
 

@@ -1,8 +1,6 @@
 export default class FreqShift {
   static get config() {
     return {
-      width:   1,
-      height:  1,
       inputs:  {
         freq: {},
         cents: {
@@ -14,7 +12,7 @@ export default class FreqShift {
         }
       },
       outputs: {freq: {}},
-      ui: [{input: 'cents', ui: 'knob'}],
+
     }
   }
 

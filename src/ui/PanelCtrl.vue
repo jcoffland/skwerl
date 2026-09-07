@@ -1,7 +1,7 @@
 <script>
 import uiKinds, {Missing} from './uiKinds.js'
 import KnobCtrl           from './KnobCtrl.vue'
-import {elPort, elConfig, elHelp} from '../components/uiElement.js'
+import {elPort, elConfig, elHelp, elLabel} from '../components/uiElement.js'
 
 
 // One of the host component's controls, in its panel.  `<PanelCtrl port="rate"/>`
@@ -88,7 +88,7 @@ export default {
       const chain = this.comp ? elHelp(this.comp, this.entry) : []
       if (!chain.length) return null
 
-      return {chain, label: this.entry.label ?? this.entry.title ?? this.port}
+      return {chain, label: elLabel(this.entry)}
     },
 
 

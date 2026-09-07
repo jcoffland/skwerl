@@ -332,7 +332,7 @@ console.log('\nAuto Tune: every element explains itself')
   const work = p => import(join(here, '.work', p))
 
   const {default: AutoTune} = await work('audio/AutoTune.js')
-  const {normalizeConfig}   = await work('engine/portConfig.js')
+  const {configFor}         = await work('engine/faces.js')
   const {elHelp}            = await work('components/uiElement.js')
   const {renderMarkdown}    = await work('algo/markdown.js')
   const {parseHelp}         = await import(join(here, '../src/help/parse.js'))
@@ -343,10 +343,10 @@ console.log('\nAuto Tune: every element explains itself')
   const file = parseHelp(
     readFileSync(join(here, '../src/help/en/AutoTune.md'), 'utf8'))
 
-  // The port dots the worker adds are elements too, so normalize first.  The
-  // type is what says which file answers for it, and buildConfig is what
-  // usually puts it there (see helpWho).
-  const comp = normalizeConfig({...AutoTune.config, type: 'AutoTune'})
+  // Built the way the UI builds one: the face is laid out on this side, and the
+  // port dots it did not place are added under it (see faces.configFor).  The
+  // type is what says which file answers for it (see helpWho).
+  const comp = configFor('AutoTune')
 
   const text = el => {
     for (const c of elHelp(comp, el)) {

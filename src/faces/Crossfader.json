@@ -1,0 +1,29 @@
+{
+ "cat": "mix",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "fade",
+   "ui": "fader",
+   "orient": "h",
+   "marker": 0,
+   "label": " ",
+   "l": 0,
+   "t": 0,
+   "w": 1,
+   "h": 0.55
+  },
+  {
+   "input": "linear",
+   "ui": "button",
+   "icon": "FadePower",
+   "onIcon": "FadeLinear",
+   "title": "Fade law: equal power or linear",
+   "l": 0,
+   "b": 0,
+   "w": 1,
+   "h": 0.3
+  }
+ ]
+}

@@ -1,8 +1,6 @@
 export default class Constant {
   static get config() {
     return {
-      width:   1,
-      height:  1,
       inputs:  {
         value: {
           default: 1,
@@ -11,8 +9,7 @@ export default class Constant {
         }
       },
       outputs: {value: {type: 'scalar'}},
-      ui: [{ui: 'knob', input: 'value'}]
-    }
+}
   }
 
 

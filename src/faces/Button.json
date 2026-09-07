@@ -1,9 +1,45 @@
 {
-  "width": 1,
-  "height": 1,
-  "resize": {"minX":1,"maxX":10,"minY":1,"maxY":10},
-  "ui": [
-    {"ui":"button","input":"button","boxed":true,"w":50,"h":40,"t":5,"label":" ","units":"px","l":0,"r":5,"b":5},
-    {"ui":"port","output":"signal","units":"px","r":-7,"t":0,"b":0,"color":"#888","w":8,"h":8}
-  ]
+ "width": 1,
+ "height": 1,
+ "resize": {
+  "minX": 1,
+  "maxX": 10,
+  "minY": 1,
+  "maxY": 10
+ },
+ "controls": [
+  {
+   "path": [
+    "label"
+   ],
+   "label": "Text",
+   "ui": "text"
+  }
+ ],
+ "ui": [
+  {
+   "ui": "button",
+   "input": "button",
+   "boxed": true,
+   "w": 50,
+   "h": 40,
+   "t": 5,
+   "label": " ",
+   "units": "px",
+   "l": 0,
+   "r": 5,
+   "b": 5
+  },
+  {
+   "ui": "port",
+   "output": "signal",
+   "units": "px",
+   "r": -7,
+   "t": 0,
+   "b": 0,
+   "color": "#888",
+   "w": 8,
+   "h": 8
+  }
+ ]
 }

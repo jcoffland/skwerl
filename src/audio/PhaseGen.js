@@ -25,10 +25,6 @@ export default class PhaseGen {
 
   static get config() {
     return {
-      name:   'Phase Gen',
-      cat:    'oscillator',
-      width:  2,
-      height: 2,
       inputs: {
         freq: {type: 'signal'},
         fm:   {type: 'signal'},
@@ -65,12 +61,7 @@ export default class PhaseGen {
         reset: {type: 'signal'},
       },
 
-      ui: [
-        {input: 'sync',   ui: 'knob', l: 0, t: 0, w: 1, h: 1},
-        {input: 'stereo', ui: 'knob', l: 1, t: 0, w: 1, h: 1},
-        {input: 'fmMode', ui: 'knob', label: 'lin/exp FM', l: 0.5, t: 1, w: 1, h: 1},
-      ]
-    }
+}
   }
 
 

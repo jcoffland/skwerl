@@ -21,11 +21,6 @@ export default class ADSREnvelope {
 
   static get config() {
     return {
-      name:   'ADSR',
-      cat:    'envelope',
-      width:  3,
-      height: 2,
-
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate:    {type: 'signal'},
@@ -74,35 +69,7 @@ export default class ADSREnvelope {
         env:   {type: 'signal'},
       },
 
-      ui: [
-        {
-          ui:     'envelope',
-          state:  'env',
-          hue:    'green',
-          l: 0, t: 0, w: 3, h: 1.25
-        },
-        {
-          ui:     'knob',
-          input:  'attack',
-          l: 0.00, t: 1.25, w: 0.75, h: 0.75
-        },
-        {
-          ui:     'knob',
-          input:  'decay',
-          l: 0.75, t: 1.25, w: 0.75, h: 0.75
-        },
-        {
-          ui:     'knob',
-          input:  'sustain',
-          l: 1.50, t: 1.25, w: 0.75, h: 0.75
-        },
-        {
-          ui:     'knob',
-          input:  'release',
-          l: 2.25, t: 1.25, w: 0.75, h: 0.75
-        },
-      ]
-    }
+}
   }
 
 

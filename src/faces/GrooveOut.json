@@ -1,0 +1,12 @@
+{
+ "name": "Groove Out",
+ "cat": "i/o",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "icon",
+   "icon": "PhaseIn"
+  }
+ ]
+}

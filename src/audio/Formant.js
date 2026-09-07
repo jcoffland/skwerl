@@ -35,11 +35,6 @@ export default class Formant {
 
   static get config() {
     return {
-      name:   'Formant',
-      cat:    'fx',
-      width:  3,
-      height: 3,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
@@ -78,18 +73,6 @@ export default class Formant {
       // The curve is a view of the ports around it and holds nothing itself
       state: {response: {}},
 
-      ui: [
-        {state: 'response', ui: 'formant', l: 0, t: 0, w: 3, h: 1.5},
-
-        {input: 'vowel',    ui: 'knob', l: 0,   t: 1.55, w: 0.95, h: 0.7},
-        {input: 'register', ui: 'knob', l: 1.0, t: 1.55, w: 0.95, h: 0.7},
-        {input: 'depth',    ui: 'knob', l: 2.0, t: 1.55, w: 0.95, h: 0.7},
-        {input: 'shift',    ui: 'knob', l: 0,   t: 2.28, w: 0.95, h: 0.7},
-        {input: 'bw',       ui: 'knob', label: 'width',
-          l: 1.0, t: 2.28, w: 0.95, h: 0.7},
-        {input: 'trim',     ui: 'knob', l: 2.0, t: 2.28, w: 0.95, h: 0.7},
-        {input: 'table',    ui: 'select', l: 0, b: 0, w: 1.4, h: 0.28},
-      ],
     }
   }
 

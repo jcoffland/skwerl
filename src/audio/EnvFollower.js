@@ -24,10 +24,6 @@ export default class EnvFollower {
 
   static get config() {
     return {
-      cat:    'envelope',
-      width:   2,
-      height:  1,
-
       inputs:  {
         audio:  {type: 'audio', bypass: 'audio'},
         attack: {
@@ -53,19 +49,7 @@ export default class EnvFollower {
         signal: {type: 'signal'}
       },
 
-      ui: [
-        {
-          input:  'attack',
-          ui:     'knob',
-          l: 0, t: 0,
-        },
-        {
-          input:  'release',
-          ui:     'knob',
-          l: 1, t: 0,
-        }
-      ]
-    }
+}
   }
 
 

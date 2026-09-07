@@ -51,11 +51,6 @@ export default class OpenStrings {
 
   static get config() {
     return {
-      name:   'Open Strings',
-      cat:    'instrument',
-      width:  2,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         set: {
@@ -104,14 +99,7 @@ export default class OpenStrings {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'set',    ui: 'select', l: 0.02, t: 0.05, w: 1.3, h: 0.45},
-        {input: 'couple', ui: 'knob', l: 0.02, t: 0.55, w: 0.64, h: 0.90},
-        {input: 'decay',  ui: 'knob', l: 0.68, t: 0.55, w: 0.64, h: 0.90},
-        {input: 'bright', ui: 'knob', l: 1.34, t: 0.55, w: 0.64, h: 0.90},
-        {input: 'tune',   ui: 'knob', l: 1.34, t: 0.05, w: 0.64, h: 0.45},
-      ]
-    }
+}
   }
 
 

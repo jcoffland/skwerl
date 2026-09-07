@@ -1,15 +1,80 @@
 {
-  "width": 2,
-  "height": 1,
-  "resize": null,
-  "ui": [
-    {"input":"sync","ui":"knob","l":4,"t":3,"w":45,"h":50,"units":"px"},
-    {"input":"stereo","ui":"knob","l":94,"t":3,"w":45,"h":50,"units":"px"},
-    {"input":"fmMode","ui":"knob","label":"lin/exp","l":49,"t":3,"w":45,"h":50,"units":"px"},
-    {"input":"freq","ui":"port","color":"#888","units":"px","t":5,"l":-10},
-    {"input":"fm","ui":"port","color":"#888","units":"px","t":38,"l":-10,"w":8,"h":8},
-    {"input":"gate","ui":"port","color":"#888","units":"px","t":22,"l":-10,"w":8,"h":8},
-    {"output":"phase","ui":"port","color":"#4ade80","units":"px","t":5,"r":-10},
-    {"output":"reset","ui":"port","color":"#888","units":"px","t":21,"r":-10}
-  ]
+ "name": "Phase Gen",
+ "cat": "oscillator",
+ "width": 2,
+ "height": 1,
+ "ui": [
+  {
+   "input": "sync",
+   "ui": "knob",
+   "l": 4,
+   "t": 3,
+   "w": 45,
+   "h": 50,
+   "units": "px"
+  },
+  {
+   "input": "stereo",
+   "ui": "knob",
+   "l": 94,
+   "t": 3,
+   "w": 45,
+   "h": 50,
+   "units": "px"
+  },
+  {
+   "input": "fmMode",
+   "ui": "knob",
+   "label": "lin/exp",
+   "l": 49,
+   "t": 3,
+   "w": 45,
+   "h": 50,
+   "units": "px"
+  },
+  {
+   "input": "freq",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 5,
+   "l": -10
+  },
+  {
+   "input": "fm",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 38,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "input": "gate",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 22,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "output": "phase",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "r": -10
+  },
+  {
+   "output": "reset",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 21,
+   "r": -10
+  }
+ ]
 }

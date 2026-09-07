@@ -25,7 +25,7 @@ const DESIGNED = {
 
 FILES['../faces/FilterSVF.json'] = DESIGNED
 
-const {buildFace, configFor, faceFile, designed} =
+const {buildFace, configFor, faceFile, designed, faceOf} =
   await import(w('engine/faces.js'))
 const {autoFace}        = await import(w('engine/autoFace.js'))
 const {clampSize}       = await import(w('engine/grow.js'))
@@ -42,9 +42,7 @@ const eq = (name, got, want) =>
   check('and it is listed as designed', designed().includes('FilterSVF'))
 
   const cfg = configFor('FilterSVF')
-  const own = ComponentRegistry.FilterSVF.config.ui
 
-  check('the class still declares a face of its own', 1 < own.length)
   eq('the file replaces it', cfg.ui.filter(u => u.ui != 'port').length, 1)
   eq('  with what the file holds', cfg.ui[0].ui, 'fader')
 
@@ -150,8 +148,9 @@ const eq = (name, got, want) =>
   // A grown component's face IS its strips, laid out from the strip index by
   // the class; there is nothing to make up for it
   for (const type of ['Automation', 'BeatSeq']) {
-    check(`${type} declares no base face`,
-      !ComponentRegistry[type].config.ui?.length)
+    check(`${type} declares nothing but strips`,
+      faceOf(type).ui.every(el =>
+        Object.values(el).some(v => typeof v == 'function')))
 
     // Every element is a strip's or a port's dot: nothing was invented for the
     // gap where a base face would have been
@@ -163,7 +162,7 @@ const eq = (name, got, want) =>
 
   // A class that declares one keeps exactly it, with the ports it did not place
   // added under it (see portConfig.facePorts)
-  const own  = ComponentRegistry.Compressor.config.ui
+  const own  = faceOf('Compressor').ui
   const kept = configFor('Compressor')
   eq('a declared face is left alone',
     JSON.stringify(kept.ui.slice(0, own.length)), JSON.stringify(own))
@@ -219,6 +218,60 @@ const eq = (name, got, want) =>
   check('and it reaches a compound inside a compound',
     Object.values(g2.graph.components.o.data.graph.components.v
       .data.graph.components).every(c => c.ui?.length))
+}
+
+
+// ---- what crosses to the audio thread -------------------------------------
+//
+// A class component's face does not: it draws nothing over there, and a copy on
+// that side is a second answer to a question this one has settled.  But the
+// worker ECHOES what it was sent and the UI adopts the echo, so everything
+// dropped has to be laid on again as it lands -- which is exactly the pair this
+// checks (see AudioEngine.schemaOnly, CompGraphHistory.onAddComponent).
+{
+  const {schemaOnly} = await import(w('engine/faces.js'))
+  const {default: CompGraphHistory} =
+    await import(w('engine/CompGraphHistory.js'))
+
+  for (const type of ['FilterSVF', 'Console', 'Automation', 'MixPan', 'Node']) {
+    const was  = configFor(type)
+    const sent = schemaOnly(JSON.parse(JSON.stringify(was)))
+
+    check(`${type}: its face does not cross`,
+      ['ui', 'face', 'resize', 'cat', 'controls']
+        .every(k => sent[k] === undefined))
+    check(`  ...and its ports do`,
+      JSON.stringify(sent.inputs) == JSON.stringify(was.inputs) &&
+      JSON.stringify(sent.outputs) == JSON.stringify(was.outputs))
+    check(`  ...as do its data and where it sits`,
+      JSON.stringify(sent.data) == JSON.stringify(was.data) &&
+      sent.width == was.width && sent.height == was.height)
+
+    // The echo, adopted: laying the face on again has to give back what the
+    // component left with, or a loaded project draws blank
+    const back = new CompGraphHistory()
+    back.command('add-comp', {id: 'c', config: sent})
+    const got = back.graph.components.c
+
+    for (const key of ['ui', 'cat', 'controls', 'resize', 'width', 'height'])
+      check(`  ${key} comes back`,
+        JSON.stringify(got[key]) == JSON.stringify(was[key]),
+        `${JSON.stringify(was[key])?.slice(0, 60)} -> ${
+          JSON.stringify(got[key])?.slice(0, 60)}`)
+  }
+
+  // A COMPOUND's face is the project's, stored rather than declared, so there
+  // is nothing to lay it out again from and it has to travel
+  const comp = {type: 'compound', name: 'C', cat: 'utility', width: 2,
+    height: 2, inputs: {}, outputs: {}, state: {},
+    ui: [{ui: 'knob', input: 'x'}],
+    data: {graph: {components: {f: configFor('FilterSVF')}, connections: []}}}
+
+  const sent = schemaOnly(JSON.parse(JSON.stringify(comp)))
+  check('a compound keeps the face it carries',
+    JSON.stringify(sent.ui) == JSON.stringify(comp.ui) && sent.cat == 'utility')
+  check('...and its leaves are stripped like any other',
+    sent.data.graph.components.f.ui === undefined)
 }
 
 

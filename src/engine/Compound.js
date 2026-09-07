@@ -1,5 +1,6 @@
 import ComponentRegistry from './ComponentRegistry.js'
 import Patch             from './Patch.js'
+import {portSpec}        from './portConfig.js'
 
 
 // Size of the grid canvas, in cells (GridPanZoom derives its pixel size from
@@ -734,7 +735,7 @@ function innerInputType(compound, id, port) {
   if (!inner) return null
   if (inner.type == 'compound') return inner.inputs?.[port]?.type ?? null
 
-  const cfg = ComponentRegistry[inner.type]?.config?.inputs?.[port]
+  const cfg = portSpec(ComponentRegistry[inner.type], 'inputs', port)
   if (!cfg) return null
   if (cfg.type) return cfg.type
   // Match getConfig's defaulting: knob-ish inputs are scalar, else signal.

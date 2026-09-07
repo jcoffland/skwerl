@@ -41,7 +41,7 @@ export default class Compressor {
 
   static get config() {
     return {
-      cat: 'fx', width: 3, height: 3,
+ width: 3, height: 3,
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         side:    {type: 'audio'},
@@ -92,88 +92,7 @@ export default class Compressor {
       state: {vis: {}},
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {ui: 'compressor', state: 'vis', l: 0, t: 0, w: 2.25, h: 1.25},
-        {
-          input:  'thresh',
-          ui:     'knob',
-          l: 0, t: 1.5, w: 0.75, h: 0.75
-        },
-        {
-          input:  'ratio',
-          ui:     'knob',
-          l: 0.75, t: 1.5, w: 0.75, h: 0.75
-        },
-        {
-          input:  'knee',
-          ui:     'knob',
-          l: 1.5, t: 1.5, w: 0.75, h: 0.75
-        },
-
-        {
-          input:  'makeup',
-          ui:     'knob',
-          l: 2.25, t: 0, w: 0.6, h: 0.75, w: 0.75,
-        },
-        {
-          input:  'mix',
-          ui:     'knob',
-          l: 2.25, t: 0.75, h: 0.75, w: 0.75
-        },
-
-        {
-          input:  'midSide',
-          ui:     'button',
-          icon:   'stereo',
-          title:  'Compress mid & side bands separately',
-          l: 0.1, t: 1.25, w: 0.5, h: 0.25
-        },
-        {
-          input:  'link',
-          ui:     'button',
-          icon:   'link',
-          title:  'Compress both L/R or M/S channels the same',
-          l: 0.6, t: 1.25, w: 0.5, h: 0.25
-        },
-        {
-          input:  'feedback',
-          ui:     'button',
-          icon:   'undo',
-          title:  'Use lookahead feedback',
-          l: 1, t: 1.25, w: 0.5, h: 0.25
-        },
-        {
-          input:  'auto',
-          ui:     'button',
-          label:  'AutoR',
-          title:  'Automatically adjust the release timing',
-          l: 1.6, t: 1.25, w: 0.5, h: 0.25
-        },
-
-        {
-          input:  'attack',
-          ui:     'knob',
-          l: 0, t: 2.25, w: 0.75, h: 0.75
-        },
-        {
-          input:  'hold',
-          ui:     'knob',
-          l: 0.75, t: 2.25, w: 0.75, h: 0.75
-        },
-        {
-          input:  'release',
-          ui:     'knob',
-          l: 1.5, t: 2.25, w: 0.75, h: 0.75
-        },
-        {
-          input:  'look',
-          ui:     'knob',
-          label:  'Lookahead',
-          title:  'Lookahead buffer',
-          l: 2.25, t: 1.875, w: 0.75, h: 0.75
-        },
-      ]
-    }
+}
   }
 
 

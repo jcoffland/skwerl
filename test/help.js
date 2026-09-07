@@ -24,6 +24,8 @@ const HELP = join(ROOT, 'src/help/en')
 
 const {parseHelp} = await import(join(ROOT, 'src/help/parse.js'))
 const {helpKeys} = await import(w('engine/helpRef.js'))
+const {buildConfig} = await import(w('engine/strips.js'))
+const {configFor}   = await import(w('engine/faces.js'))
 const {elHelp}   = await import(w('components/uiElement.js'))
 const {faceElement} = await import(w('engine/Compound.js'))
 const {default: Patch}    = await import(w('engine/Patch.js'))
@@ -51,10 +53,10 @@ const walk = dir => {
 walk(HELP)
 
 
-// Which sections a component can answer to, with the ports every strip brings
-// -- one strip is enough, since they all key off the same base (see specKey)
-const classKeys = klass => new Set([...helpKeys(klass.config),
-  ...(klass.strip ? helpKeys(klass.strip(1)) : [])])
+// Which sections a component can answer to.  A strip's ports are in here
+// already: the class declares the family, `audio#`, and one section documents
+// every strip of it (see specKey).
+const classKeys = klass => new Set(helpKeys(klass.config))
 
 
 console.log('a file is split on the headings that name an element')
@@ -162,8 +164,7 @@ console.log('\nthe UI names what it documents')
 
 console.log('\nwhat a class element asks for')
 {
-  const at = registry.AutoTune.config
-  at.type  = 'AutoTune'
+  const at = configFor('AutoTune')
   const el = name => at.ui.find(e => (e.state ?? e.input ?? e.output) == name)
 
   same('a port element asks for its port', elHelp(at, el('retune')),
@@ -175,8 +176,7 @@ console.log('\nwhat a class element asks for')
 
   // A port a strip created keys off the family's name, so one section
   // documents every lane (see strips.js)
-  const seq = registry.BeatSeq
-  const cfg = {...seq.config, type: 'BeatSeq', ...seq.strip(3)}
+  const cfg = buildConfig('BeatSeq', {...registry.BeatSeq.config.data, lanes: 4})
   same('a strip port asks for its base',
     elHelp(cfg, {output: 'gate3', ui: 'port'}), [{ref: 'BeatSeq:output.gate'}])
 }
@@ -201,7 +201,7 @@ console.log('\nwhat a compound face inherits')
     return e.graph.graph.components.c
   }
 
-  const at   = registry.AutoTune.config
+  const at   = configFor('AutoTune')
   const elOf = name => at.ui.find(e => (e.state ?? e.input ?? e.output) == name)
 
   // A knob and the keys, dragged onto a face as the editor does it

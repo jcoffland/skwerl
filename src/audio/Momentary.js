@@ -15,12 +15,7 @@ export default class Momentary extends Button {
   static get config() {
     return {
       ...Button.config,
-      name: 'Momentary',
-      ui: [
-        {ui: 'button', input: 'button', hold: true, boxed: true,
-          w: 1, h: 0.85, t: 0.075},
-        {ui: 'port', output: 'signal', units: 'cells', r: -0.13, t: 0, b: 0}
-      ],
+
     }
   }
 }

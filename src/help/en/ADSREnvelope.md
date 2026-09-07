@@ -76,3 +76,14 @@ has got to.
 What is on screen is the proportions of the four, not a time axis: attack and
 decay get up to a third of the width each, and the release the last third.  The
 slopes are drawn with a slight bend; the envelope itself is straight.
+
+In the panel the three corners are handles:
+
+- **Drag the peak** for `attack`.
+- **Drag the knee** for `decay`, and up or down for the `sustain` it lands on.
+- **Drag the tail** for `release`.
+
+A drag moves the control BY what the pointer travelled, so taking hold of a
+handle drawn at a modulated value does not paste that value over the control.
+The face draws the same handles and does not take them: a press there belongs to
+the grid.

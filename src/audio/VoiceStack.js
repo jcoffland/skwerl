@@ -24,11 +24,7 @@
 export default class VoiceStack {
   static get config() {
     return {
-      name:       'Voice Stack',
-      cat:        'voice',
       voiceStack: true,
-      width:      1,
-      height:     1,
 
       inputs: {
         // One port for either: it carries whatever it is given, and the output
@@ -43,7 +39,7 @@ export default class VoiceStack {
       },
 
       outputs: {signal: {type: 'auto', from: 'signal'}},
-      ui: [{ui: 'number', input: 'stack', align: 'center'}],
+
     }
   }
 

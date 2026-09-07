@@ -3,11 +3,14 @@ import panelHost  from './panelHost.js'
 import PanelView  from './PanelView.vue'
 import PanelCtrls from './PanelCtrls.vue'
 import PanelTools from './PanelTools.vue'
-import {makeTools} from './panelTools.js'
+import {makeTools}           from './panelTools.js'
+import {leafPanel, hasPanel} from './panels/registry.js'
+import {elPort, elLabel}     from '../components/uiElement.js'
 
 
-// The panel a class gets when it has no file of its own: the view that was
-// clicked, filling the panel, over a bar of the component's own controls.
+// The panel a component gets when its class has no file of its own: its views
+// as tabs, the one on show filling the panel, over a bar of the component's own
+// controls.
 //
 // That is the shape most classes want, and the reason most of them need no
 // file -- an ADSR is its envelope over four times, a Compressor its curve over
@@ -20,22 +23,72 @@ import {makeTools} from './panelTools.js'
 // layout that is not a view at all (Console, Automation).
 //
 // A COMPOUND always gets this -- it can never have a file, having no class to
-// name one after -- and it is right for one: the view its element brings, over
-// the controls its own face publishes.
+// name one after -- and everything it has to offer is here or nowhere.  So the
+// tabs: a drum's three curves are three elements of one face, and opening the
+// clicked one alone said nothing about the other two and nothing about which of
+// them you were looking at (Joseph, 2026-09-07).  Each tab draws the LEAF's own
+// panel where the leaf has one, so a curve tab is the whole curve editor and
+// not a picture of it (see panels/registry.leafPanel), and the bar below stays
+// the COMPOUND's -- the knobs on its face belong to it and not to whichever
+// tab is up.
 //
 // It is also a TOOLBAR host, and that is what makes a view's own tools reach a
 // panel nobody wrote (see ui/panelTools.js): a Map has no file, so its curve
 // editor's snap and grid and its load and save arrive here, on a bar this did
-// not have to know the contents of.  Empty, the bar is not drawn at all.
+// not have to know the contents of.  Empty, the bar is not drawn at all -- a
+// tab drawing a leaf's panel brings a toolbar of its own instead.
 export default {
   name:       'PanelStack',
   components: {PanelView, PanelCtrls, PanelTools},
   mixins:     [panelHost],
 
 
-  // A computed, because `provide` reads it and that runs before `created` (see
-  // ui/LaneView.vue)
-  computed: {bar() {return makeTools()}},
+  // Which tab was PRESSED, by its element's place on the face, and nothing until
+  // one is: what the panel opens on is the element that was clicked, which is a
+  // prop and may change under us.  Its PLACE, because a name is not unique --
+  // two elements of one kind that name nothing are two tabs.
+  data() {return {sel: null}},
+
+
+  computed: {
+    // A computed, because `provide` reads it and that runs before `created` (see
+    // ui/LaneView.vue)
+    bar() {return makeTools()},
+
+
+    // One tab per element worth a panel, in face order
+    tabs() {
+      return (this.comp?.ui || [])
+        .map((el, at) => ({el, at, name: elPort(el), label: elLabel(el)}))
+        .filter(t => hasPanel(this.comp, t.el))
+    },
+
+
+    // The one on show: the press, else the element the panel was opened on --
+    // matched by NAME, since the config is echoed back from the worker and the
+    // element in it is not the object the click carried.  A miss falls back to
+    // the first tab rather than to nothing: a face edit can take an element
+    // away while its panel is open.
+    tab() {
+      const name = this.ui && elPort(this.ui)
+      return this.tabs.find(t => t.at === this.sel) ??
+        (name && this.tabs.find(t => t.name == name)) ?? this.tabs[0] ?? null
+    },
+
+
+    // The leaf's own panel for that element, where it has one.  Given the same
+    // three props a top-level panel gets, because that is all a panel reads: it
+    // is drawn INSIDE this one, but it is a panel of this component and this
+    // element either way (see panelHost.js).
+    leaf() {return this.tab ? leafPanel(this.comp, this.tab.el) : null},
+  },
+
+
+  watch: {
+    // A click on the face names an element, so it names the tab: the press is
+    // only ever an override of what the panel was opened on
+    ui() {this.sel = null},
+  },
 
 
   provide() {return {panelTools: this.bar}},
@@ -44,7 +97,16 @@ export default {
 
 
 <template lang="pug">
-.panel-stack
+//- Bare, so anywhere in here that claims nothing of its own says what a
+//- component panel IS -- the tab above it deliberately says nothing (see
+//- components/BottomPanel.vue)
+.panel-stack(v-help)
+  //- The container and not each tab: what a tab shows is the element's own
+  //- business, and the element answers for it wherever it is drawn
+  .ps-tabs(v-if="1 < tabs.length", v-help="'part.tabs'")
+    button.ps-tab(v-for="t in tabs", :key="t.at",
+      :class="{on: t.at === tab.at}", @click="sel = t.at") {{t.label}}
+
   //- Whatever the view brought, in the two slots every panel toolbar has: its
   //- library pair leads, the rest follows (see ui/PanelTools.vue).  There is no
   //- Undo pair between them -- a component with no editor of its own has no
@@ -52,7 +114,15 @@ export default {
   .ps-tools.panel-bar(v-if="bar.list.length")
     PanelTools(lead)
     PanelTools
-  PanelView.ps-view(:el="ui")
+
+  //- Keyed by the tab, so switching one remounts what is in it: every view in
+  //- here subscribes to its leaf on mount, and patched in place instead it goes
+  //- on drawing the element you just left (see PanelView.subject)
+  .ps-body
+    component(v-if="leaf", :is="leaf", :key="tab.at", :id="id", :comp="comp",
+      :ui="tab.el")
+    PanelView(v-else-if="tab", :key="tab.at", :el="tab.el")
+
   PanelCtrls.ps-bar
 </template>
 
@@ -65,6 +135,40 @@ export default {
   min-height 0
   min-width 0
   overflow-y auto
+
+  // Above the toolbar, because it decides what the toolbar is FOR
+  .ps-tabs
+    flex none
+    display flex
+    flex-wrap wrap
+    align-items flex-end
+    gap 2px
+    padding 4px 8px 0
+    background #141414
+    border-bottom 1px solid #333
+
+  .ps-tab
+    flex none
+    padding 4px 12px
+    background #1c1c1c
+    color #999
+    border 1px solid #333
+    border-bottom none
+    border-radius 3px 3px 0 0
+    font-size 12px
+    cursor pointer
+
+    &:hover
+      color #ccc
+
+    // Over the strip's own rule, so the one on show reads as attached to what
+    // is under it and the rest as behind it
+    &.on
+      background #10242c
+      border-color #00ccff
+      color #9ef
+      margin-bottom -1px
+      padding-bottom 5px
 
   // Whatever the view inside is offering, above it -- as the frame editor's one
   // toolbar is (see ui/FrameEditor.vue)
@@ -79,9 +183,21 @@ export default {
   // dozen controls comes to two or three rows, and `flex 1` against that took
   // the view down to nothing and then spilled the bar out of the panel.  The
   // panel scrolls instead, which is what a page does.
-  .ps-view
+  //
+  // A definite box for whatever goes in it, absolutely placed, exactly as
+  // PanelSlot gives a top-level panel one: a leaf's panel is written to fill the
+  // box it is given, and a canvas measured from `height: 100%` inside an
+  // auto-height flex item collapses to nothing (see PanelSlot.vue).
+  .ps-body
     flex 1 0 200px
     min-height 200px
+    min-width 0
+    position relative
+    display flex
+
+    > *
+      position absolute
+      inset 0
 
   .ps-bar
     flex none

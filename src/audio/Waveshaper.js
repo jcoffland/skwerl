@@ -62,11 +62,6 @@ export default class Waveshaper {
 
   static get config() {
     return {
-      name:   'Waveshaper',
-      cat:    'oscillator',
-      width:  4,
-      height: 2,
-      resize: {minX: 4, maxX: 12, minY: 2, maxY: 8},
       inputs: {
         phase: {type: 'audio'},
         pm:    {type: 'signal'},
@@ -94,30 +89,7 @@ export default class Waveshaper {
       outputs: {signal: {type: 'audio'}},
       state:   {wave: {}},
 
-      // `pw` keeps the `width` label it always had, and the stack's own width
-      // control sits with the rest of the stack: two knobs called width would
-      // be one knob called the wrong thing
-      ui: [
-        {state: 'wave', ui: 'sigplot', l: 0, t: 0, w: 2, h: 1.3},
-
-        {input: 'pw',       ui: 'knob', label: 'width',
-          l: 2, t: 0, w: 0.66, h: 0.65},
-        {input: 'unison',   ui: 'knob', l: 2.67, t: 0, w: 0.66, h: 0.65},
-        {input: 'detune',   ui: 'knob', l: 3.34, t: 0, w: 0.66, h: 0.65},
-        {input: 'drift',    ui: 'knob', l: 2, t: 0.68, w: 0.66, h: 0.65},
-        {input: 'width',    ui: 'knob', label: 'spread',
-          l: 2.67, t: 0.68, w: 0.66, h: 0.65},
-        {input: 'phspread', ui: 'knob', label: 'phase',
-          l: 3.34, t: 0.68, w: 0.66, h: 0.65},
-
-        {input: 'mode',   ui: 'select', l: 0, t: 1.38, w: 0.95, h: 0.3},
-        {input: 'spread', ui: 'select', l: 1.0, t: 1.38, w: 0.95, h: 0.3},
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
-          l: 2.05, t: 1.38, w: 0.6, h: 0.3},
-        {input: 'smooth',  ui: 'button', icon: 'Smooth',
-          l: 2.7, t: 1.38, w: 0.6, h: 0.3},
-      ]
-    }
+}
   }
 
 

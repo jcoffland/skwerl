@@ -213,10 +213,7 @@ export default class EQ {
     }
 
     return {
-      name:   'EQ',
-      cat:    'fx',
-      width:  BANDS,      // a band is a column a cell wide
-      height: 5,
+      // a band is a column a cell wide
 
       inputs,
       outputs: {audio: {type: 'audio'}},
@@ -225,7 +222,6 @@ export default class EQ {
       // component sends; it holds nothing itself, and is named all the same
       state: {curve: {}},
 
-      controls: [{path: ['spectrum'], label: 'Spectrum', ui: 'toggle'}],
       data:     {spectrum: true},
 
       ui,

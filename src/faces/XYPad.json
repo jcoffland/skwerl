@@ -1,0 +1,32 @@
+{
+ "name": "XY Pad",
+ "cat": "utility",
+ "width": 2,
+ "height": 2,
+ "ui": [
+  {
+   "ui": "xypad",
+   "input": "x",
+   "more": [
+    {
+     "input": "y"
+    }
+   ],
+   "bipolar": "bipolar",
+   "gate": "gate",
+   "l": 0.03,
+   "t": 0.03,
+   "w": 1.94,
+   "h": 1.53
+  },
+  {
+   "input": "bipolar",
+   "ui": "button",
+   "icon": "Bipolar",
+   "l": 0.03,
+   "t": 1.6,
+   "w": 0.44,
+   "h": 0.37
+  }
+ ]
+}

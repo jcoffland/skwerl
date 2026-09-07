@@ -17,12 +17,10 @@ export default class Noise {
 
   static get config() {
     return {
-      cat:    'random',
       // Its own seed per voice and channel, so a note gets its own noise rather
       // than a copy of one stream: it joins a voice domain it feeds.
       perVoice: true,
-      width:  1,
-      height: 1,
+
       inputs: {
         type: {
           type: 'enum',
@@ -39,20 +37,7 @@ export default class Noise {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {
-          input: 'type',
-          ui:    'select',
-          l: 0, t: 0.5, w: 1, h: 0.5
-        },
-        {
-          input: 'stereo',
-          ui:    'button',
-          icon:  'stereo',
-          l: 0, t: 0, w: 1, h: 0.5
-        },
-      ]
-    }
+}
   }
 
 

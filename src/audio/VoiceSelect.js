@@ -30,19 +30,15 @@ const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf
 export default class VoiceSelect {
   static get config() {
     return {
-      name:     'Voice Select',
-      cat:      'voice',
       collapse: true,
-      width:    1,
-      height:   1,
+
       inputs:  {
         audio: {type: 'auto', bypass: 'audio'},
         voice: {type: 'scalar', default: 0, min: 0, max: 32, step: 1,
           format: 'uint'},
       },
       outputs: {audio: {type: 'auto', from: 'audio'}},
-      ui: [{ui: 'knob', input: 'voice'}]
-    }
+}
   }
 
 

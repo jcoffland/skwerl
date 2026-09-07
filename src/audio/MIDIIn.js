@@ -11,11 +11,8 @@ import {channelInput} from '../engine/note.js'
 export default class MIDIIn {
   static get config() {
     return {
-      name:    'MIDI In',
-      cat:     'i/o',
       polySource: 'midi',
-      width:   1,
-      height:  1,
+
       inputs: {
         channel: channelInput(true),
 
@@ -32,7 +29,7 @@ export default class MIDIIn {
         freq: {type: 'signal'},
         vel:  {type: 'signal'},
       },
-      ui: [{input: 'channel', ui: 'knob'}],
+
     }
   }
 

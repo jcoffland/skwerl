@@ -1,17 +1,201 @@
 {
-  "width": 2,
-  "height": 1,
-  "resize": {"minX":2,"maxX":24,"minY":1,"maxY":12},
-  "ui": [
-    {"ui":"pianoroll","state":"pattern","media":["midi"],"l":0,"t":0,"r":0,"b":0,"units":"px","w":80,"h":77},
-    {"input":"phase","ui":"port","color":"#888","units":"px","t":5,"l":-10,"w":8,"h":8},
-    {"input":"gate","ui":"port","color":"#888","units":"px","t":21,"l":-10,"w":8,"h":8},
-    {"input":"start","ui":"port","color":"#888","units":"px","t":37,"l":-10,"w":8,"h":8},
-    {"input":"end","ui":"port","color":"#888","units":"px","t":53,"l":-10,"w":8,"h":8},
-    {"output":"gate","ui":"port","color":"#888","units":"px","t":5,"r":-10,"w":8,"h":8},
-    {"output":"freq","ui":"port","color":"#888","units":"px","t":21,"r":-10,"w":8,"h":8},
-    {"output":"vel","ui":"port","color":"#888","units":"px","t":37,"r":-10,"w":8,"h":8},
-    {"output":"pres","ui":"port","color":"#888","units":"px","t":53,"r":-10,"w":8,"h":8},
-    {"input":"play","ui":"port","color":"#888","units":"px","t":37,"l":-10}
-  ]
+ "name": "Piano Roll",
+ "cat": "note",
+ "width": 2,
+ "height": 1,
+ "resize": {
+  "minX": 2,
+  "maxX": 24,
+  "minY": 1,
+  "maxY": 12
+ },
+ "controls": [
+  {
+   "path": [
+    "patterns",
+    "@pattern",
+    "len"
+   ],
+   "label": "Beats",
+   "ui": "number",
+   "min": 1,
+   "max": 4096
+  },
+  {
+   "path": [
+    "scale"
+   ],
+   "label": "Scale",
+   "ui": "select",
+   "choices": [
+    "<scales>"
+   ]
+  },
+  {
+   "path": [
+    "root"
+   ],
+   "label": "Root",
+   "ui": "select",
+   "choices": [
+    "<notes>"
+   ]
+  },
+  {
+   "path": [
+    "scaleLock"
+   ],
+   "label": "Snap to Scale",
+   "ui": "toggle"
+  },
+  {
+   "path": [
+    "channel"
+   ],
+   "label": "Channel",
+   "ui": "select",
+   "choices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ],
+   "labels": {
+    "0": "Omni",
+    "1": "Ch1",
+    "2": "Ch2",
+    "3": "Ch3",
+    "4": "Ch4",
+    "5": "Ch5",
+    "6": "Ch6",
+    "7": "Ch7",
+    "8": "Ch8",
+    "9": "Ch9",
+    "10": "Ch10",
+    "11": "Ch11",
+    "12": "Ch12",
+    "13": "Ch13",
+    "14": "Ch14",
+    "15": "Ch15",
+    "16": "Ch16"
+   }
+  }
+ ],
+ "ui": [
+  {
+   "ui": "pianoroll",
+   "state": "pattern",
+   "media": [
+    "midi"
+   ],
+   "l": 0,
+   "t": 0,
+   "r": 0,
+   "b": 0,
+   "units": "px",
+   "w": 80,
+   "h": 77
+  },
+  {
+   "input": "phase",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 5,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "input": "gate",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 21,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "input": "start",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 37,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "input": "end",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 53,
+   "l": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "output": "gate",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 5,
+   "r": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "output": "freq",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 21,
+   "r": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "output": "vel",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 37,
+   "r": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "output": "pres",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 53,
+   "r": -10,
+   "w": 8,
+   "h": 8
+  },
+  {
+   "input": "play",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 37,
+   "l": -10
+  }
+ ]
 }

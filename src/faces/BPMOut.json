@@ -1,0 +1,13 @@
+{
+ "name": "BPM Out",
+ "cat": "i/o",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "knob",
+   "input": "bpm",
+   "label": "BPM"
+  }
+ ]
+}

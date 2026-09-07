@@ -61,12 +61,6 @@ export default class Harmonizer {
 
   static get config() {
     return {
-      name:   'Harmonizer',
-      cat:    'fx',
-      width:  3,
-      height: 2,
-      resize: {minX: 2, maxX: 12, minY: 2, maxY: 8},
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
@@ -109,20 +103,6 @@ export default class Harmonizer {
 
       data: defaults(),
 
-      // The chord takes the width and every cell of height a resize adds; the
-      // knobs keep their size on the bottom edge.  Four across, because they
-      // are the four a part is dialled in with -- `min` and `max` are set once
-      // by ear and then left, so they live on their ports and in the inspector.
-      ui: [
-        {ui: 'chordbars', state: 'chord', l: 0, r: 0, t: 0, b: 0.8},
-
-        {input: 'formant', ui: 'knob', l: 0.04, b: 0.03, w: 0.7, h: 0.7,
-          label: 'Formant'},
-        {input: 'follow', ui: 'knob', l: 0.78, b: 0.03, w: 0.7, h: 0.7,
-          label: 'Follow'},
-        {input: 'level', ui: 'knob', l: 1.52, b: 0.03, w: 0.7, h: 0.7},
-        {input: 'track', ui: 'knob', l: 2.26, b: 0.03, w: 0.7, h: 0.7},
-      ],
     }
   }
 

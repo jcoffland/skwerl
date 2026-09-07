@@ -240,11 +240,7 @@ export default class Sampler {
 
   static get config() {
     return {
-      cat:     'fx',
       sink:   true,
-      width:  5,
-      height: 3,
-      resize: {minX: 5, maxX: 20, minY: 3, maxY: 12},
 
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
@@ -301,56 +297,6 @@ export default class Sampler {
         position: {},
       },
 
-      ui: [
-        // Main display
-        {
-          ui:    'waveform',
-          state: 'waveform',
-          media: ['sample', 'recording'],
-          browse: 'sample',      // the folder icon's gallery
-          save:   'sample',      // ...and what the save icon writes
-          edit:   true,          // ...which is the editor, not just the plot
-          range:   ['start', 'end'],   // ...and the region marking one out sets
-          record:  'rec',        // the input whose falling edge keeps a take
-          markers: [{state: 'position', vertical: true, color: '#bbb'}],
-          l: 0.75, t: 0, r: 0.75, b: 0.5
-        },
-
-        // Left column
-        {ui: 'knob',     input: 'speed',    l: 0, t: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'spread',   l: 0, t: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'formant',  l: 0, t: 1.50, w: 0.75, h: 0.75},
-        {
-          ui:     'number',
-          input:  'root',
-          align:  'center',
-          l: -0.2, b: 0, w: 0.75, h: 0.5
-        },
-
-        // Right column
-        {ui: 'knob',     input: 'grsize',   r: 0, t: 0.00, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'density',  r: 0, t: 0.75, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'jitter',   r: 0, t: 1.50, w: 0.75, h: 0.75},
-        {ui: 'knob',     input: 'pitchjit', r: 0, t: 2.25, w: 0.75, h: 0.75},
-
-        // Bottom row
-        {ui: 'select',   input: 'mode',     l: 0.5,  b: 0, h: 0.5},
-        {ui: 'select',   input: 'play',     l: 1.55, b: 0, h: 0.5},
-        {
-          ui:    'button',
-          input: 'rec',
-          icon:  'record',
-          label: 'REC',
-          l: 2.5, b: 0, h: 0.5
-        },
-        {
-          ui:    'button',
-          input: 'dub',
-          icon:  'dub',
-          label: 'DUB',
-          l: 3.3, b: 0, h: 0.5
-        },
-      ],
     }
   }
 

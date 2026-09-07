@@ -186,11 +186,15 @@ class AudioGraph extends ComponentGraph {
     for (const [id, comp] of this.components) {
       // Refused, not clamped -- see VoiceDomains.STACK_CAP
       if (!comp.stackOver) continue
-      const name = comp.config.name ?? comp.config.type
 
       conflicts.add(id)
+
+      // Named by its TYPE.  What a component is called is the user's, and the
+      // user's copy of it is the main thread's -- a rename never reaches here,
+      // so a warning built from this side's copy would name it as it was when
+      // the project loaded.
       if (!this._conflicts.has(id))
-        this.ctx.warn?.(`${name} would take this past ` +
+        this.ctx.warn?.(`${comp.config.type} would take this past ` +
           `${VoiceDomains.STACK_CAP} voices, so it is passing through ` +
           `instead. Collapse before it, or stack fewer.`)
     }

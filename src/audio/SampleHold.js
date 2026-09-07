@@ -28,10 +28,6 @@ export default class SampleHold {
 
   static get config() {
     return {
-      name:    'S&H',
-      cat:     'utility',
-      width:   1,
-      height:  1,
       inputs:  {
         signal: {type: 'signal'},
         gate:   {type: 'signal'},
@@ -41,7 +37,7 @@ export default class SampleHold {
         },
       },
       outputs: {signal: {type: 'signal'}},
-      ui: [{input: 'smooth', ui: 'knob'}],
+
     }
   }
 

@@ -1,12 +1,8 @@
 export default class BPMIn {
   static get config() {
     return {
-      name:    'BPM In',
-      cat:     'i/o',
-      width:   1,
-      height:  1,
       outputs: {bpm: {type: 'signal'}},
-      ui: [{ui: 'icon', icon: 'BPMOut'}],
+
     }
   }
 

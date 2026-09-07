@@ -100,6 +100,19 @@ export function specChoices(spec) {
 export const elPort = ui => ui.state ?? ui.input ?? ui.output
 
 
+// What to CALL it where the thing itself will not fit -- a panel tab, the help
+// box's heading.  What was written on the element, or its own name with a
+// capital: `snap` reads Snap.  A face that wants another word says so with
+// `label`, the same key a knob's caption uses, and that is the only place the
+// word can come from: a view carries no caption of its own, and the heading
+// beside it on the face is a separate decoration with nothing tying the two
+// together.
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s
+
+export const elLabel = ui =>
+  ui?.label ?? ui?.title ?? cap(elPort(ui) ?? ui?.ui ?? '')
+
+
 // Address the worker by full path, so an element of a component inside a
 // compound targets the flattened leaf `cid/inner`
 export const elCompID = (id, path = '') => [path, id].filter(Boolean).join('/')

@@ -4,8 +4,6 @@ import {beatsFor} from '../engine/MusicalTime.js'
 export default class FreqSelect {
   static get config() {
     return {
-      width:  2,
-      height: 1,
       inputs: {
         mode: {
           type:    'enum',
@@ -20,10 +18,7 @@ export default class FreqSelect {
         },
       },
       outputs: {freq: {}},
-      ui: [
-        {input: 'mode', ui: 'select', l: 0, t: 0},
-        {input: 'rate', ui: 'knob',   l: 1, t: 0},
-      ],
+
     }
   }
 

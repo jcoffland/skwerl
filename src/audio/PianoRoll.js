@@ -36,12 +36,7 @@ export default class PianoRoll {
 
   static get config() {
     return {
-      name:       'Piano Roll',
-      cat:        'note',
       polySource: true,
-      width:      6,
-      height:     3,
-      resize:     {minX: 2, maxX: 24, minY: 2, maxY: 12},
 
       inputs: {
         // Structural: it decides how wide everything downstream is (see MIDIIn).
@@ -84,21 +79,6 @@ export default class PianoRoll {
         fold:      false,         // show only the pitches that have notes
       },
 
-      ui: [{ui: 'pianoroll', state: 'pattern', media: ['midi'],
-        l: 0, t: 0, r: 0, b: 0}],
-
-      // The data settings above, for the inspector's generic control list
-      controls: [
-        {path: ['patterns', '@pattern', 'len'], label: 'Beats', ui: 'number',
-          min: 1, max: 4096},
-        {path: ['scale'],     label: 'Scale', ui: 'select',
-          choices: ['<scales>']},
-        {path: ['root'],      label: 'Root',  ui: 'select',
-          choices: ['<notes>']},
-        {path: ['scaleLock'], label: 'Snap to Scale', ui: 'toggle'},
-        {path: ['channel'],   label: 'Channel', ui: 'select',
-          choices: Object.keys(CHANNELS).map(Number), labels: CHANNELS},
-      ],
     }
   }
 

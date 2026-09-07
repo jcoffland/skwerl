@@ -54,11 +54,6 @@ export default class Body {
 
   static get config() {
     return {
-      name:   'Body',
-      cat:    'instrument',
-      width:  2,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         // How big the box is, as a multiple of a cello's.  A violin is near
@@ -87,15 +82,7 @@ export default class Body {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'size', ui: 'knob', l: 0.02, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'air',  ui: 'knob', l: 0.68, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'wood', ui: 'knob', l: 1.34, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'hill', ui: 'knob', l: 0.02, t: 1.00, w: 0.64, h: 0.90},
-        {input: 'lo',   ui: 'knob', l: 0.68, t: 1.00, w: 0.64, h: 0.90},
-        {input: 'damp', ui: 'knob', l: 1.34, t: 1.00, w: 0.64, h: 0.90},
-      ]
-    }
+}
   }
 
 

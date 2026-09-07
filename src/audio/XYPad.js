@@ -19,11 +19,6 @@
 export default class XYPad {
   static get config() {
     return {
-      name:   'XY Pad',
-      cat:    'utility',
-      width:  2,
-      height: 2,
-
       // Both axes are declared over the WIDER of the two ranges, because a
       // port declares what may arrive on it and `bipolar` is a statement about
       // the pad's travel, not about the wire.  What the pad itself may reach is
@@ -38,18 +33,6 @@ export default class XYPad {
 
       outputs: {x: {}, y: {}, gate: {}},
 
-      ui: [
-        // `bipolar` and `gate` are named on the ELEMENT rather than looked for
-        // by the view: the same surface is a face control over two ports that
-        // have neither, and a view that went hunting for siblings by name
-        // would find whatever a compound happened to call them.
-        {ui: 'xypad', input: 'x', more: [{input: 'y'}],
-          bipolar: 'bipolar', gate: 'gate',
-          l: 0.03, t: 0.03, w: 1.94, h: 1.53},
-
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
-          l: 0.03, t: 1.6, w: 0.44, h: 0.37},
-      ],
     }
   }
 

@@ -1,15 +1,78 @@
 {
-  "width": 2,
-  "height": 2,
-  "resize": null,
-  "ui": [
-    {"input":"rate","ui":"knob","l":-4,"t":10,"w":50,"h":55,"units":"px"},
-    {"input":"depth","ui":"knob","l":46,"t":10,"w":50,"h":55,"units":"px"},
-    {"input":"time","ui":"knob","l":96,"t":10,"w":50,"h":55,"units":"px"},
-    {"input":"lines","ui":"knob","l":-4,"w":50,"h":55,"units":"px","b":10},
-    {"input":"feedback","ui":"knob","l":43,"w":56,"h":55,"units":"px","b":10},
-    {"input":"mix","ui":"knob","l":96,"w":50,"h":55,"units":"px","b":10},
-    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":5,"l":-10},
-    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":5,"r":-10}
-  ]
+ "name": "Chorus",
+ "cat": "delay",
+ "width": 2,
+ "height": 2,
+ "ui": [
+  {
+   "input": "rate",
+   "ui": "knob",
+   "l": -4,
+   "t": 10,
+   "w": 50,
+   "h": 55,
+   "units": "px"
+  },
+  {
+   "input": "depth",
+   "ui": "knob",
+   "l": 46,
+   "t": 10,
+   "w": 50,
+   "h": 55,
+   "units": "px"
+  },
+  {
+   "input": "time",
+   "ui": "knob",
+   "l": 96,
+   "t": 10,
+   "w": 50,
+   "h": 55,
+   "units": "px"
+  },
+  {
+   "input": "lines",
+   "ui": "knob",
+   "l": -4,
+   "w": 50,
+   "h": 55,
+   "units": "px",
+   "b": 10
+  },
+  {
+   "input": "feedback",
+   "ui": "knob",
+   "l": 43,
+   "w": 56,
+   "h": 55,
+   "units": "px",
+   "b": 10
+  },
+  {
+   "input": "mix",
+   "ui": "knob",
+   "l": 96,
+   "w": 50,
+   "h": 55,
+   "units": "px",
+   "b": 10
+  },
+  {
+   "input": "audio",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "l": -10
+  },
+  {
+   "output": "audio",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "r": -10
+  }
+ ]
 }

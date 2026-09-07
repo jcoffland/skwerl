@@ -25,11 +25,6 @@ export default class NoteQuantize {
 
   static get config() {
     return {
-      name:   'Note Quantize',
-      cat:    'note',
-      width:  3,
-      height: 1,
-
       inputs: {
         freq:  {type: 'signal', bypass: 'freq'},
         scale: {type: 'enum', choices: ['<scales>', CUSTOM], default: 'Major'},
@@ -61,20 +56,6 @@ export default class NoteQuantize {
       // keyed on.  No bag under it -- the flags are the component's, above.
       state: {degrees: {}},
 
-      // Scale and root share the line below the keys, the knobs take the rest
-      ui: [
-        // The keys light the degrees `scale` and `root` decide, which is not
-        // what they drive: they read them off the component, so a compound's
-        // face lights the same keys (see elemLeaf)
-        {state: 'degrees', ui: 'notemask', l: 0, t: 0, r: 0, b: 0.5},
-        {input: 'scale',  ui: 'select', l: 0.02, b: 0.05, w: 1.25, h: 0.3,
-          labels: SCALE_LABELS},
-        {input: 'root',   ui: 'select', l: 1.3, b: 0.05, w: 0.5, h: 0.3},
-        {input: 'amount', ui: 'knob', label: ' ',
-          r: 0.55, b: 0, w: 0.5, h: 0.5},
-        {input: 'glide',  ui: 'knob', label: ' ',
-          r: 0, b: 0, w: 0.5, h: 0.5},
-      ],
     }
   }
 

@@ -19,11 +19,6 @@ export default class PitchTrack {
 
   static get config() {
     return {
-      name:   'Pitch Track',
-      cat:    'note',
-      width:  1,
-      height: 1,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         min: {
@@ -51,10 +46,6 @@ export default class PitchTrack {
         gate:  {type: 'signal'},
       },
 
-      ui: [
-        {input: 'min', ui: 'knob', l: 0, t: 0,   h: 0.5, label: 'Min'},
-        {input: 'max', ui: 'knob', l: 0, t: 0.5, h: 0.5, label: 'Max'},
-      ],
     }
   }
 

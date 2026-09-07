@@ -9,14 +9,11 @@
 export default class AudioOut {
   static get config() {
     return {
-      name:   'Audio Out',
-      cat:    'i/o',
       sink:   true,
       hold:   true,
-      width:  1,
-      height: 1,
+
       inputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', icon: 'Volume2'}],
+
     }
   }
 

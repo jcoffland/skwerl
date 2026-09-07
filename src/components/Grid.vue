@@ -57,6 +57,11 @@ const NUDGE_SETTLE = 300
 // Cells a paste steps by, looking for room, before giving up
 const PASTE_TRIES = 64
 
+// How near the dot over a wired input a press has to land to take the wire off
+// it (see onPortDown).  The dot's own radius -- 8px border-box -- in canvas
+// coordinates, which is where it is drawn, so this tracks it at every zoom.
+const PORT_GRAB = 5
+
 // Something else owns the clipboard: a text field, or anything open in a dialog.
 // A clipboard event carries no useful target, so this asks the document -- what
 // counts as typing is the same test everything else uses (see ui/keys.js).
@@ -460,6 +465,33 @@ export default {
       const path = [this.compoundPath, id].filter(Boolean).join('/')
       if (!openPanel({id: path, comp, ui: comp.ui?.[at]}))
         panel.setTab('inspector')
+    },
+
+
+    // A press ON a wire's end takes the wire, ahead of anything inside the
+    // component it lands on.  The dot over a wired input is a marker with no
+    // hit box of its own (see .grid-port), so the press it used to answer for
+    // now reaches whatever is under it -- and a control swallows it before any
+    // handler here runs (see BaseCtrl.onPointerDown), which left a wire into a
+    // knob or a button unremovable by mouse.  The CAPTURE phase is the only
+    // place ahead of the control.
+    //
+    // PORT_GRAB and not findNearByPort's snap: a wire lands in the MIDDLE of a
+    // knob (see UIView.anchors), so a snap-wide grab would take the whole
+    // control with it.  Only a WIRED input, so an unwired knob still turns
+    // from its centre, and only an input, since an output under a control had
+    // no dot to press either way.
+    onPortDown(e) {
+      if (this.action || !isPrimary(e) || ctrlKey(e)) return
+
+      const port = this.portMap.findNearByPort(this.getRelativeCoords(e),
+        PORT_GRAB)
+      if (!port || port.out || !this.findConnection(port.id, port.port)) return
+
+      e.stopPropagation()
+      this.capturePointer(e)
+      this.snapPort = port
+      this.startAction(new ConnectGridAction(this, extend(e)), e)
     },
 
 
@@ -1143,6 +1175,7 @@ export default {
 
   .grid-container(ref="container", @wheel.prevent="onWheel")
     .grid-canvas(ref="canvas", :style="canvasStyle",
+      @pointerdown.capture="onPortDown",
       @pointerdown="onPointerDown", @pointermove="onPointerMove",
       @pointerup="onPointerUp", @pointercancel="onPointerCancel",
       @dragenter="onDragEnter", @dragover="onDragOver", @drop="onDrop")

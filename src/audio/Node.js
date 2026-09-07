@@ -14,11 +14,7 @@
 export default class Node {
   static get config() {
     return {
-      name:        'Node',
-      cat:         'utility',
       passthrough: true,
-      width:       1,
-      height:      1,
 
       inputs:  {in:  {type: 'auto'}},
       outputs: {out: {type: 'auto'}},

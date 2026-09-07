@@ -191,7 +191,7 @@ const stack = (src, dst) => ({
     ph:   {type: 'PhaseGen', x: 4, y: 0},
     ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
     stk:  {type: 'VoiceStack', x: 12, y: 0, inputs: {stack: {value: 2}}},
-    gp:   {type: 'GainPan', x: 16, y: 0},
+    gp:   {type: 'MixPan', x: 16, y: 0},
     vsum: {type: 'VoiceSum', x: 20, y: 0, inputs: {mode: {value: 'stack'}}},
     vs2:  {type: 'VoiceSum', x: 24, y: 0},
     out:  {type: 'AudioOut', x: 28, y: 0},

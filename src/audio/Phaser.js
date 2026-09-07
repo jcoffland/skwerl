@@ -20,10 +20,6 @@ export default class Phaser {
 
   static get config() {
     return {
-      cat: 'fx',
-      width: 2,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         freq:  {
@@ -64,22 +60,7 @@ export default class Phaser {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {
-          input:  'freq',
-          ui:     'knob',
-          l: 0, t: 0, w: 2, h: 1,
-        },
-        {input: 'feedback', ui: 'knob', l: 0, t: 0.75, h: 0.66},
-        {input: 'mix',      ui: 'knob', l: 1, t: 0.75, h: 0.66},
-        {
-          input:  'rate',
-          ui:     'knob',
-          l: 0, t: 1.4, h: 0.66
-        },
-        {input: 'depth',    ui: 'knob', l: 1, t: 1.4, h: 0.66}
-      ]
-    }
+}
   }
 
 

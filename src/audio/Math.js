@@ -6,10 +6,6 @@ const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf
 export default class MathComp {
   static get config() {
     return {
-      name:   'Math',
-      width:  1,
-      height: 1,
-
       inputs: {
         // Both operands carry whatever they are wired to, and the output is the
         // wider of the two (see portType).  As a signal node this was a VCA
@@ -34,7 +30,7 @@ export default class MathComp {
         }
       },
       outputs: {signal: {type: 'auto', from: ['x', 'y']}},
-      ui: [{input: 'op', ui: 'select'}],
+
     }
   }
 

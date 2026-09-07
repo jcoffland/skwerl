@@ -22,10 +22,6 @@ export default class CombFilter {
 
   static get config() {
     return {
-      cat:    'fx',
-      width:   2,
-      height:  1,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         freq:  {
@@ -64,21 +60,7 @@ export default class CombFilter {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {
-          input:  'freq',
-          ui:     'knob',
-          l: 0.00, t: 0, w: 0.5
-        },
-        {input: 'feed', ui: 'knob', l: 0.50, t: 0, w: 0.5},
-        {
-          input:  'damp',
-          ui:     'knob',
-          l: 1.00, t: 0, w: 0.5
-        },
-        {input: 'mix',  ui: 'knob', l: 1.50, t: 0, w: 0.5},
-      ]
-    }
+}
   }
 
 

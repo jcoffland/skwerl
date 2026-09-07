@@ -471,7 +471,10 @@ export default {
     resize() {
       const c = this.$refs.canvas
       const w = this.$refs.root.clientWidth
-      const h = this.$refs.root.clientHeight - (this.$refs.bar?.clientHeight ?? 0)
+      // Never below zero: the toolbar is measured out of the root's height, and
+      // while the view is collapsed it is the taller of the two
+      const h = Math.max(0, this.$refs.root.clientHeight -
+        (this.$refs.bar?.clientHeight ?? 0))
 
       if (c.width != w || c.height != h) {c.width = w; c.height = h}
 
@@ -1398,7 +1401,13 @@ export default {
     // moves over it.  Runs only on an actual change -- NOT on every frame.
     draw() {
       const c = this.$refs.canvas
-      if (!c || !c.width) return
+
+      // BOTH axes.  A ResizeObserver fires while the view has no height at all
+      // -- collapsed in a panel, or mid-layout on the way in -- and a cache
+      // sized from that is a canvas of height 0, which drawImage refuses to
+      // read (Joseph, 2026-09-07).  Nothing to draw, so nothing is drawn; the
+      // observer fires again when there is.
+      if (!c || !c.width || !c.height) return
 
       let s = this.scene
       if (!s) s = this.scene = document.createElement('canvas')

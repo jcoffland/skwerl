@@ -10,6 +10,15 @@ export const GAIN =
   {type: 'signal', min: -60, max: 20, default: 0, rest: -60, format: 'db'}
 
 
+// The summing, and nothing else: `n` is how many channels it is BUILT for, and
+// `this.strips` how many of those are in use.  Both components that wear this
+// grow a strip at a time, so they build it at the maximum and say what they are
+// counting (see audio/MixPan.js and audio/Console.js, and engine/strips.js for
+// what a strip costs).
+//
+// No config here.  What the ports are called, what a channel looks like and
+// what else is on the face are the component's, and the two answer differently
+// -- a Console has a master and this has not.
 export default n => {
   const INPUTS = n
 
@@ -37,65 +46,6 @@ export default n => {
         this.sums = new Float32Array(_CHS_)
         this.blk  = new Float32Array(INPUTS * _CHS_)
       }
-    }
-
-
-    static get config() {
-      const config = {
-        cat:     'mix',
-        mix:     true,      // a mono input is added once (VoicePool.voiceMap)
-        width:   2,
-        height:  INPUTS,
-        inputs:  {},
-        outputs: {audio: {type: 'audio'}},
-        ui:      [],
-      }
-
-      const ins = config.inputs
-      const ui  = config.ui
-      for (let i = 0; i < INPUTS; i++) {
-        ins[`audio${i}`]  = {type: 'audio', bypass: 'audio'}
-        ins[`gain${i}`]   = {...GAIN}
-        ins[`pan${i}`]    =
-          {type: 'signal', min: -1, max: 1, default: 0, format: 'percent'}
-        ins[`enable${i}`] = {type: 'scalar', default: 1}
-        if (1 < INPUTS) ins[`solo${i}`] = {type: 'scalar', default: 0}
-
-        ui.push(...[{
-          ui:     'port',
-          input:  `audio${i}`,
-          t: i * 16 * 5 + 5
-
-        }, {
-          ui:     'knob',
-          input:  `gain${i}`,
-          marker: 0,
-          l: 0, t: i, h: 0.75
-
-        }, {
-          ui:     'knob',
-          input:  `pan${i}`,
-          l: 1, t: i, h: 0.75
-
-        }, {
-          ui:    'button',
-          input: `enable${i}`,
-          icon:  'Volume',
-          l: 0.95, t: i + 0.15, h: 0.25, w: 0.25,
-        }])
-
-        if (1 < INPUTS)
-          ui.push({
-            ui:    'button',
-            input: `solo${i}`,
-            label: 'S',
-            l: 0.9, t: i + 0.55, h: 0.25, w: 0.25,
-          })
-      }
-
-      config.inputs.audio0.bypass = 'audio'
-
-      return config
     }
 
 

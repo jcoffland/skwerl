@@ -4,7 +4,8 @@ import {openPanel}      from '../ui/panels/index.js'
 import {hideDragImage}  from './dragImage.js'
 import mediaTarget      from './mediaTarget.js'
 import {elRefs, elDir, elBinds} from '../engine/Compound.js'
-import {isPortEl, elCompID, elPort, elConfig, elHelp} from './uiElement.js'
+import {isPortEl, elCompID, elPort, elConfig, elHelp, elLabel}
+  from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
 import {ctrlKey, extend, isPrimary} from '../ui/pointer.js'
 
@@ -93,7 +94,7 @@ export default {
       const chain = elHelp(this.comp, this.ui)
       if (!chain.length) return null
 
-      return {chain, label: this.ui.label ?? this.title ?? this.ui.ui}
+      return {chain, label: elLabel(this.ui)}
     },
 
 

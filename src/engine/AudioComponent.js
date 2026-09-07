@@ -3,7 +3,6 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
-import {growCount, growSize, clampSize} from './grow.js'
 import {buildConfig}     from './strips.js'
 
 
@@ -112,12 +111,12 @@ class AudioComponent {
     // read back below (see strips.js)
     this.config = AudioComponent.getConfig(config.type, config.data)
 
-    // A saved size held inside whatever range the face allows.  A range that
-    // names no corners is "resizable, no limits", which is what the face editor
-    // writes -- so the clamp has to survive one (see grow.clampSize).
-    if (this.config.resize)
-      Object.assign(this.config, clampSize(this.config.resize,
-        config.width ?? this.config.width, config.height ?? this.config.height))
+    // The size comes through as it was sent.  How big a component is, what
+    // range it may be dragged in, and what its strip count makes of that are
+    // all LAYOUT: they are settled on the main thread before this ever sees
+    // them (see engine/faces.js), and nothing here draws or measures.
+    this.config.width  = config.width  ?? this.config.width
+    this.config.height = config.height ?? this.config.height
 
     this.config.x = config.x || 0
     this.config.y = config.y || 0
@@ -148,15 +147,6 @@ class AudioComponent {
 
       } else if (isNaN(cfg.value)) cfg.value = 0
     }
-
-    // A growing component's footprint is a function of how many strips it
-    // shows, so it is worked out from the data that just landed rather than
-    // restored.  There is nothing to clamp it against either -- a size that
-    // follows its contents has no `resize` -- and the class's own would
-    // otherwise win, leaving every strip past the first laid out outside the
-    // box.  See grow.js.
-    if (this.config.grow)
-      Object.assign(this.config, growSize(this.config, growCount(this.config)))
 
     this._build(ctx)
   }

@@ -57,10 +57,6 @@ export default class Pickup {
 
   static get config() {
     return {
-      cat:    'instrument',
-      width:  2,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         freq: {
@@ -102,15 +98,7 @@ export default class Pickup {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'freq',  ui: 'knob', l: 0.02, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'pos',   ui: 'knob', l: 0.68, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'coil',  ui: 'knob', l: 1.34, t: 0.05, w: 0.64, h: 0.90},
-        {input: 'tone',  ui: 'knob', l: 0.02, t: 1.00, w: 0.64, h: 0.90},
-        {input: 'res',   ui: 'knob', l: 0.68, t: 1.00, w: 0.64, h: 0.90},
-        {input: 'drive', ui: 'knob', l: 1.34, t: 1.00, w: 0.64, h: 0.90},
-      ]
-    }
+}
   }
 
 

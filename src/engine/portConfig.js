@@ -17,6 +17,29 @@ import {expandSpec} from './enums.js'
 export const PORT_PX = 8
 
 
+// A name carrying the strip index, and what it means with the index in it or
+// taken out.  `audio#` is the FAMILY a class declares; `audio2` is strip 2's
+// port, and `audio` is what documents all of them (see helpRef.specKey).
+//
+// Here rather than with the strips because everything that asks what a port IS
+// needs them, and strips.js reaches the component registry -- so a compound
+// asking the class about a leaf's port would close a cycle to get at them.
+export const isFamily  = name => typeof name == 'string' && name.includes('#')
+export const stripName = (name, i) => name.replace('#', i)
+export const baseName  = name => name.replace('#', '')
+
+
+// What a CLASS says a port is, whether it named the port outright or a strip
+// family did.  A strip's ports do not exist until its component is built, so
+// anything holding a concrete name and only the class to ask -- a compound's
+// face element, which names a leaf's port -- has to be shown the family (see
+// Compound.innerInputType).
+export const portSpec = (klass, side, name) => {
+  const from = klass?.config?.[side]
+  return from?.[name] ?? from?.[String(name).replace(/\d+$/, '#')] ?? null
+}
+
+
 const defaultPortColor = type => {
   switch (type) {
   case 'audio':   return '#4ade80'
@@ -60,7 +83,6 @@ const defaultPortUI = (type, name, index, input) => {
 // built on the main thread alone (see faces.js, buildFace) -- `facePorts` below
 // is this file's half of that, since where a port's dot goes is port knowledge.
 export function normalizeConfig(config) {
-  config.cat     = config.cat ?? 'utility'
   config.x       = 0
   config.y       = 0
   config.width   = config.width   || 3
@@ -89,10 +111,6 @@ export function normalizeConfig(config) {
     if (!cfg.type) cfg.type = 'signal'
     autoType(cfg)
   }
-
-  // A data setting names a set the same way a port does, and is the only other
-  // place a component declares what values it takes (see CompControls)
-  for (const c of config.controls || []) expandSpec(c)
 
   return config
 }

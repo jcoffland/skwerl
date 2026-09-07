@@ -74,11 +74,6 @@ export default class Bowed {
 
   static get config() {
     return {
-      name:   'Bowed',
-      cat:    'instrument',
-      width:  3,
-      height: 2,
-
       inputs: {
         gate: {type: 'signal'},
         freq: {
@@ -209,19 +204,7 @@ export default class Bowed {
 
       outputs: {audio: {type: 'audio'}},
 
-      // The bow on the top row, the string it is drawn across under it
-      ui: [
-        {input: 'freq',   ui: 'knob', l: 0.03, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'bow',    ui: 'knob', l: 0.62, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'force',  ui: 'knob', l: 1.21, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'pos',    ui: 'knob', l: 1.80, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'noise',  ui: 'knob', l: 2.39, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'decay',  ui: 'knob', l: 0.03, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'bright', ui: 'knob', l: 0.62, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'symp',   ui: 'knob', l: 1.21, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'mute',   ui: 'knob', l: 1.80, t: 1.00, w: 0.58, h: 0.90},
-      ]
-    }
+}
   }
 
 

@@ -538,25 +538,49 @@ WeakMap, so nothing has to be taken back out of it.
 
 A class declares two different things and they are built on different threads.
 
-What a component **is** -- its ports, its state, its `controls`, its strips --
-is SCHEMA.  `buildConfig` (`src/engine/strips.js`) makes it, and both sides run
-it: the audio thread on the component it is about to allocate buffers for, and
-the main thread on the one a palette entry or an added lane would be.  A config
-from there has no `ui` at all.
+What a component **is** -- its ports, its state, its `data`, and how many strips
+it has -- is SCHEMA.  `buildConfig` (`src/engine/strips.js`) makes it, and both
+sides run it: the audio thread on the component it is about to allocate buffers
+for, and the main thread on the one a palette entry or an added lane would be.
 
-What it **looks like** is LAYOUT, and `buildFace` (`src/engine/faces.js`) makes
-it, on the main thread alone.  The audio thread draws nothing, so nothing it
-sends back gets a say in how a component looks -- which is what lets a face be
-designed in a file rather than declared in code.  In order:
+What it **looks like** is LAYOUT, and it lives under one key:
+
+```js
+face: {name, cat, width, height, resize, controls, grow, ui}
+```
+
+`buildFace` (`src/engine/faces.js`) applies it, on the main thread alone.  The
+audio thread draws nothing, so nothing it sends back gets a say in how a
+component looks -- which is what lets a face be designed in a file rather than
+declared in code.  Where the face comes from:
 
  1. `src/faces/<Class>.json`, where one was designed
- 2. the `ui` the class declares
- 3. what `autoFace` makes of its ports and state, where there is neither
+ 2. the class's own `face`, under whatever the file says
 
-...and then its strips over that, from the file's own `strip` template where it
-carries one and from `stripFace(i)` where it does not.  Last, `facePorts` gives
-a dot to every port the face did not place, so a port added to a class arrives
-wireable without anyone reopening the editor.
+The two MERGE, key by key.  A file holds what the editor writes -- the elements,
+the size, the resize range -- and the class goes on owning what the editor
+cannot change, so a file saying nothing about `controls` is not giving them up.
+With no elements from either, `autoFace` makes some from the ports and state.
+
+Then any element that repeats per STRIP is expanded where it stands, and
+`facePorts` gives a dot to every port the face did not place -- so a port added
+to a class arrives wireable without anyone reopening the editor.
+
+Almost every class keeps its face in a **file**; only the six whose layout is a
+function of the strip index keep one in source (see *Strips Created On Demand*).
+
+`grow` splits along the same line.  `{count, max, explicit}` is schema -- it
+decides which ports exist -- and `{x, y, base, port, side, noun}` is on the face.
+`buildFace` puts the two back together on the instance, so everything that draws
+sees one whole `grow`.
+
+**Layout does not cross to the audio thread.**  `schemaOnly` takes `ui`, `face`,
+`resize`, `cat` and `controls` off every class component on the way out
+(`AudioEngine.sendCommand`).  Exactly those keys and no more: the worker echoes
+what it was sent and the UI adopts the echo, so anything dropped has to be laid
+on again as it lands.  A COMPOUND keeps its face -- that one is the project's,
+stored rather than declared, and there is no class to rebuild it from.  Where a
+component sits and how big it was dragged are the instance's and travel.
 
 `configFor(type, data)` is the two together, and every main-thread caller that
 wants a drawable component goes through it.  A face is laid out again whenever
@@ -564,27 +588,9 @@ a config arrives or its port set moves (`CompGraphHistory.onAddComponent` and
 `onEdit`), so a designed face reaches every instance of it and a layout saved
 by an older build is replaced rather than restored.
 
-A **designed strip template** is data, since that is all a file can hold: the
-strip's elements said once, naming ports by the `base` their family shares, with
-`step` giving each axis its own pitch.
-
-```json
-{"ui": [...], "strip": [
-  {"ui": "port", "input": "audio", "units": "px", "l": -10, "t": 5,
-    "step": {"t": 12}},
-  {"ui": "fader", "input": "gain", "l": 0.15, "t": 0.1, "w": 0.7, "h": 3.2,
-    "step": {"l": 1}}]}
-```
-
-`step` is per element, not per component: a Console's ports march 12px down the
-left edge while its channels march a whole cell across, and one pitch cannot say
-both.  A name takes the strip index when the schema has one under it (`audio` ->
-`audio3`) and keeps it when it does not, which is how a per-strip signal and a
-view shared down the stack are told apart without saying it twice.
-
-A class may compute its strip face from the index instead, and the ones whose
-strips do not repeat linearly must -- Automation's spare has geometry that
-belongs to lane 1 alone, which no template can express.
+A **strip component is never designed here.**  Its layout is a function of the
+strip index and the count, which a data file has no way to hold, so `Edit Face`
+is not offered on one (`App.canEditFace`) and those faces stay in the class.
 
 ## Strips Created On Demand
 
@@ -598,19 +604,19 @@ console's strips, a Beat Seq's lanes -- and grow it.  Two halves:
 
 A strip is built when it is COUNTED, so a component costs what it uses rather
 than what it could hold -- a Console with three channels carries three strips'
-ports and elements, not 32:
+ports and elements, not 32.
+
+**A `#` in a name is the strip index.**  One declaration is one port per strip,
+and the face says it the same way: an element mentioning the index is one
+element per strip, and everything else is drawn once.
 
 ```js
 grow: {count: 'lanes', explicit: true, max: 128, y: 1},
 
-static strip(i) {          // the ports strip i owns
-  return {outputs: {[`gate${i}`]: {type: 'signal', base: 'gate'}}}
-}
+outputs: {'gate#': {type: 'signal'}},   // gate0, gate1, ... up to the count
 
-static stripFace(i) {      // ...and how it is drawn
-  return [{ui: 'port', output: `gate${i}`, units: 'cells', r: -0.13,
-    t: i * LANE + 0.1}]
-}
+ui: [{ui: 'port', output: 'gate#', units: 'cells', r: -0.13,
+  t: (i, n) => i * LANE + 0.1}],
 
 static get stripLists() {  // the config.data arrays with one entry per strip
   return [{at: ['labels'], blank: () => ''},
@@ -618,10 +624,28 @@ static get stripLists() {  // the config.data arrays with one entry per strip
 }
 ```
 
-The two are separate because they belong to different threads.  `strip` is
-schema -- what the audio thread allocates buffers from -- and both sides build
-it.  `stripFace` is layout, and only the main thread ever asks for it (see
-*Where a Face Comes From*).
+An element is one per strip when it says so: a `#` in a name it BINDS
+(`input`/`output`/`state`), or a value computed from the index.  Nothing else is
+looked at, so a colour of `#4ade80` and a label saying anything are safe.
+
+A geometry value may be a number or a function of `(i, n)` -- the strip index
+and the COUNT.  `n` is what tells an element drawn past the last strip that it
+is the spare, and the only strip there is that it has a whole row rather than
+its share of one:
+
+```js
+t: (i, n) => i < n ? i * LANE + 0.19 : i * (n < 2 ? 1 : LANE) - 0.15
+```
+
+A name a family also produces may be declared LITERALLY, and that is an override
+of that one strip rather than a port of its own -- an Input Select's `in0`
+carries the bypass and the rest of `in#` does not.
+
+The two halves belong to different threads.  The PORTS are schema, and both
+sides build them from the same `#`; the FACE is layout, and only the main thread
+ever expands it (see *Where a Face Comes From*).  `base` is not written by hand:
+it is the family name with the `#` taken out, so one help section documents
+every strip.
 
 How MANY there are is the other question, and it is not stored: a strip exists
 while something REFERS to it, and the count is one past the highest strip
@@ -635,6 +659,9 @@ holds a strip:
    all, so without this every compound holding a strip component would collapse
    the moment its editor was opened
  - **data** it holds: a `stripLists` entry that differs from `blank()`
+ - a **value the user set** on one of its ports -- a fader moved, a modulation
+   depth, a MIDI mapping.  A channel someone has set up is a channel in use,
+   wire or no wire.
 
 So the count follows its references instead of watermarking them.  Unwiring the
 top output of a switch takes it away again; a curve dropped on a lane keeps that

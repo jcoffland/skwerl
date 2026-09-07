@@ -1,12 +1,10 @@
 export default class Mixer {
   static get config() {
     return {
-      cat:     'mix',
       // Its inputs are added to each other, so a mono one is added once rather
       // than once per voice (see VoicePool.voiceMap)
       mix:     true,
-      width:   1,
-      height:  1,
+
       inputs:  {
         audio0: {type: 'audio', bypass: 'audio'},
         audio1: {type: 'audio'},
@@ -14,7 +12,7 @@ export default class Mixer {
         audio3: {type: 'audio'},
       },
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', icon: 'Mix4'}],
+
     }
   }
 

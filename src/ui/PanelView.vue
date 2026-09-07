@@ -1,7 +1,7 @@
 <script>
 import uiKinds, {Missing} from './uiKinds.js'
 import mediaTarget from '../components/mediaTarget.js'
-import {elPort, elConfig, elHelp} from '../components/uiElement.js'
+import {elPort, elConfig, elHelp, elLabel} from '../components/uiElement.js'
 
 
 // One of the host component's own face elements, drawn in its panel.  Named --
@@ -55,8 +55,7 @@ export default {
       const chain = this.comp && this.entry ? elHelp(this.comp, this.entry) : []
       if (!chain.length) return null
 
-      return {chain, label: this.entry.label ?? this.entry.title ??
-        elPort(this.entry)}
+      return {chain, label: elLabel(this.entry)}
     },
 
 

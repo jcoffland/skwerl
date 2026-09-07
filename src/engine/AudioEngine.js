@@ -8,7 +8,8 @@ import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
-import {setFace as applyFaceFile, dropFace, configFor} from './faces.js'
+import {setFace as applyFaceFile, dropFace, configFor, schemaOnly}
+  from './faces.js'
 import {openTake, endTake} from './samplePages.js'
 import {sentSamples}     from './MediaResolve.js'
 import {GATE, RES, WORDS} from './ProfileClock.js'
@@ -24,6 +25,20 @@ const FADE = 0.08   // s, either side of the transport
 // and the worker would warn about, so it is checked before it gets there rather
 // than after.
 const isIndex = i => Number.isInteger(i) && 0 < i
+
+
+// What a command carries, with every class face taken out of it (see
+// faces.schemaOnly)
+const withoutLayout = (cmd, data) => {
+  if (cmd == 'add-comp' && data?.config)
+    return {...data, config: schemaOnly(data.config)}
+
+  if (cmd == 'load' && data?.components)
+    return {...data, components: Object.fromEntries(
+      Object.entries(data.components).map(([id, c]) => [id, schemaOnly(c)]))}
+
+  return data
+}
 
 
 export default class AudioEngine {
@@ -506,7 +521,7 @@ export default class AudioEngine {
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}
-  sendCommand(cmd, data)      {this.post('cmd', {cmd, data})}
+  sendCommand(cmd, data) {this.post('cmd', {cmd, data: withoutLayout(cmd, data)})}
 
 
   // A port with no index is a port the audio thread never registered -- a

@@ -1,12 +1,8 @@
 export default class AudioIn {
   static get config() {
     return {
-      name:    'Audio In',
-      cat:     'i/o',
-      width:   1,
-      height:  1,
       outputs: {audio: {type: 'audio'}},
-      ui: [{ui: 'icon', icon: 'Mic'}],
+
     }
   }
 

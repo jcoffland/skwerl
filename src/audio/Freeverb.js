@@ -32,10 +32,6 @@ export default class Freeverb {
 
   static get config() {
     return {
-      cat:    'delay',
-      width:  3,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         size:  {
@@ -100,34 +96,7 @@ export default class Freeverb {
 
       outputs: {audio: {type: 'audio'}},
 
-      // Two rows of five: the four that get reached for first lead the top row,
-      // everything shaping the tail sits under them
-      ui: [
-        {input: 'size',  ui: 'knob', l: 0.03, t: 0.05, w: 0.58, h: 0.85},
-        {input: 'decay', ui: 'knob', l: 0.62, t: 0.05, w: 0.58, h: 0.85},
-        {
-          input:  'damp',
-          ui:     'knob',
-          l: 1.21, t: 0.05, w: 0.58, h: 0.85
-        },
-        {input: 'mix',   ui: 'knob', l: 1.80, t: 0.05, w: 0.58, h: 0.85},
-        {
-          input:  'pre',
-          ui:     'knob',
-          l: 2.39, t: 0.05, w: 0.58, h: 0.85
-        },
-        {input: 'diff',   ui: 'knob', l: 0.03, t: 1.00, w: 0.58, h: 0.85},
-        {input: 'spread', ui: 'knob', l: 0.62, t: 1.00, w: 0.58, h: 0.85},
-        {input: 'mod',    ui: 'knob', l: 1.21, t: 1.00, w: 0.58, h: 0.85},
-        {input: 'width',  ui: 'knob', l: 1.80, t: 1.00, w: 0.58, h: 0.85},
-        {
-          input: 'freeze',
-          ui:    'button',
-          icon:  'Snowflake',
-          l: 2.42, t: 1.15, w: 0.52, h: 0.45
-        },
-      ]
-    }
+}
   }
 
 

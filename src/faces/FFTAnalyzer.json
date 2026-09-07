@@ -1,0 +1,22 @@
+{
+ "name": "Analyzer",
+ "cat": "display",
+ "width": 2,
+ "height": 2,
+ "resize": {
+  "minX": 2,
+  "maxX": 20,
+  "minY": 2,
+  "maxY": 12
+ },
+ "ui": [
+  {
+   "state": "fft",
+   "ui": "fft",
+   "l": 0,
+   "t": 0,
+   "r": 0,
+   "b": 0
+  }
+ ]
+}

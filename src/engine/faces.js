@@ -22,15 +22,18 @@
 //  2. the `ui` the class declares
 //  3. what autoFace makes of its ports and state, where there is neither
 //
-// ...and then its strips laid over that, from the file's own template where it
-// carries one and from the class where it does not.
+// ...with an element that repeats per STRIP expanded where it stands.  A strip
+// component is never designed here -- its layout is a function of the index,
+// which a data file has no way to hold -- so those always come from the class
+// (see App.canEditFace, and `repeats` below).
 
 import FILES              from './faceFiles.js'
 import ComponentRegistry  from './ComponentRegistry.js'
 import {autoFace}         from './autoFace.js'
-import {facePorts}        from './portConfig.js'
+import {facePorts, isFamily, stripName} from './portConfig.js'
+import {expandSpec}       from './enums.js'
 import {buildConfig}      from './strips.js'
-import {stripsFor}        from './grow.js'
+import {growCount, growSize, stripsFor} from './grow.js'
 
 
 const FACES = {}
@@ -89,55 +92,93 @@ export async function loadFaces() {
 // A face file is a module singleton and a config is written on -- normalizeConfig
 // pushes the port elements it is missing straight into it -- so what a component
 // gets is always a copy of its own.
-const copy = o => JSON.parse(JSON.stringify(o))
-
-
-// Which of a strip's names carry its index.  A strip's PORTS are named per
-// strip -- lane 3's is `out3` -- but a view repeated down a stack shares one
-// name, and which is which the class has already settled by declaring them (see
-// docs, The Face).  So a template names the family and this finds what exists,
-// rather than saying it twice and letting the two drift.
-const SIDES = {input: 'inputs', output: 'outputs', state: 'state'}
-
-
-// Every geometry key the template steps, moved `i` strips along.  Only a key
-// the element actually carries: stepping one it never set would place it at an
-// offset from nothing.
-const stepped = (el, step, i) => {
-  const out = {...el}
-
-  for (const [key, by] of Object.entries(step))
-    if (typeof out[key] == 'number') out[key] += i * by
-
-  return out
-}
-
-
-// Strip `i`'s copy of a template element: the geometry stepped, the names
-// carrying the index where the schema has one, and `grow` tagging which strip
-// it belongs to -- which is what the face, the inspector and strips.js all read
-// a strip by.
 //
-// `spareUI` and `soloUI` step with it: they are the same element in another
-// place, so an offset that applies to one applies to them (see grow.js).
-function stripEl(config, el, i) {
-  const {step = {}, ...base} = el
-  const out = stepped(base, step, i)
+// A strip element holds FUNCTIONS of the index, which JSON cannot carry, so this
+// keeps one rather than dropping it.
+const copy = o => o == null || typeof o != 'object' ? o
+  : Array.isArray(o) ? o.map(copy)
+  : Object.fromEntries(Object.entries(o)
+    .map(([k, v]) => [k, typeof v == 'function' ? v : copy(v)]))
+
+
+// Which of an element's keys NAME something, and so carry the strip index when
+// they hold a `#` (see strips.js, which names the ports the same way)
+const NAMED = ['input', 'output', 'state']
+
+
+// Whether this element is one per strip.  It says so by mentioning the index:
+// a `#` in a name it binds, or a value computed from it.
+//
+// Nothing else is looked at.  A colour is `#4ade80` and a label may say
+// anything, so only the keys that name a port can carry the marker.
+const repeats = el => NAMED.some(k => isFamily(el[k])) ||
+  Object.values(el).some(v => typeof v == 'function')
+
+
+// Strip `i` of `n`: `#` replaced by the index in every name that carries one,
+// every computed value called with the pair, and `grow` tagging which strip it
+// belongs to -- which is what the face, the inspector and strips.js all read a
+// strip by.
+//
+// `n` is the COUNT, not how many exist: it is what tells an element drawn past
+// the last strip that it is the spare, and what tells the only strip there is
+// that it has a whole row rather than its share of one.
+function stripEl(el, i, n) {
+  const out = {}
+
+  for (const [key, v] of Object.entries(el))
+    out[key] = typeof v == 'function' ? v(i, n)
+      : NAMED.includes(key) ? stripName(v, i) : copy(v)
 
   out.grow = i
 
-  for (const key of ['spareUI', 'soloUI'])
-    if (out[key]) out[key] = stepped(out[key], step, i)
+  return out
+}
 
-  for (const [side, map] of Object.entries(SIDES))
-    if (out[side] != undefined && config[map]?.[out[side] + i] != undefined)
-      out[side] = out[side] + i
 
-  // Which entry of its list this one shows, for an element that draws `data`
-  if (out.data != undefined) out.index = i
+// A face with its strips laid out: everything drawn once, then the strips a
+// whole one at a time.  Lane 1's elements follow lane 0's, which is the order
+// its ports are built in too (see strips.js, applyStrips) and the order they
+// are drawn in -- so an element that covers something covers its own strip's.
+//
+// The strips run past the COUNT where one is revealed by wiring, since the
+// spare's port is the reach for the next; which of them is drawn is decided as
+// it is rendered, from the wires (see grow.js, growShown).
+function expandStrips(ui, config) {
+  const fixed = []
+  const strip = []
+
+  for (const el of ui)
+    (config.grow && repeats(el) ? strip : fixed).push(el)
+
+  const out = fixed.map(copy)
+  const n   = growCount(config)
+
+  if (strip.length)
+    for (let i = 0; i < stripsFor(config); i++)
+      for (const el of strip) out.push(stripEl(el, i, n))
 
   return out
 }
+
+
+// Where a class keeps its own layout: under a `face` key, in exactly the shape
+// a file holds.  A strip component always keeps its there -- its layout is a
+// function of the index, which data cannot hold -- and so does anything not
+// designed yet.
+const classFace = klass => klass?.config?.face
+
+
+// The face a component of `type` is built from: the class's, with whatever was
+// DESIGNED laid over it key by key.
+//
+// Key by key rather than outright, because the two do not carry the same set.
+// A file holds what the editor writes -- the elements, the size, the resize
+// range -- and a class goes on owning what the editor cannot change: its name,
+// its category, its data settings.  A file that says nothing about one of those
+// is not giving it up (see App.saveClassFace, which writes them all back).
+export const faceOf = type =>
+  ({...classFace(ComponentRegistry[type]), ...FACES[type]})
 
 
 // The face for `type`, onto `config`.  The size comes with it: a face is laid
@@ -146,38 +187,66 @@ function stripEl(config, el, i) {
 // strip count, which happens after this (see grow.js, growSize).
 export function buildFace(type, config) {
   const klass = ComponentRegistry[type]
-  const face  = FACES[type]
+  const face  = faceOf(type)
 
-  if (face) {
-    if (face.width)  config.width  = face.width
-    if (face.height) config.height = face.height
+  // How far it may be dragged, and how it grows: both travel with the face
+  // rather than with the component.  `resize` is written even when there is
+  // none -- as null -- so a face that gave its range up does not get the
+  // class's back (see App.saveClassFace).
+  if (face && 'resize' in face) config.resize = copy(face.resize) ?? undefined
 
-    // How far it may be dragged, which belongs with the size it was laid out
-    // at.  Written even when there is none -- as null -- so a face that gave
-    // its resize range up does not get the class's back (see App.saveClassFace).
-    if ('resize' in face) config.resize = copy(face.resize) ?? undefined
+  // The geometry half of `grow`: how big a strip is and which wire reveals the
+  // next.  The count half is schema and the config already carries it (see
+  // grow.js), so this puts the two back together for everything that draws.
+  if (face?.grow && config.grow)
+    config.grow = {...config.grow, ...copy(face.grow)}
 
-    config.ui = copy(face.ui ?? [])
+  // What it is filed under, and the data settings the inspector offers.  Both
+  // are the CLASS's and no instance overrides either, so they are laid on with
+  // the rest of the layout and not only when one is made.  A control names a
+  // set the way a port does, so it is expanded here -- the one place it happens
+  // now that it is no longer schema (see portConfig.normalizeConfig).
+  config.cat = face?.cat ?? 'utility'
 
-  } else {
-    config.ui = copy(klass?.config.ui ?? [])
-
-    // A grown component's face IS its strips, laid out below; there is nothing
-    // for autoFace to make up
-    if (!config.ui.length && !config.grow) config.ui = autoFace(config)
+  if (face?.controls) {
+    config.controls = copy(face.controls)
+    for (const c of config.controls) expandSpec(c)
   }
 
-  // ...and the strips over it.  A designed template is DATA, which is all a
-  // file can hold; a class may compute a strip's elements from the index
-  // instead, which is what the ones that do not repeat linearly need.
+  config.ui = expandStrips(face?.ui ?? [], config)
+
+  // A grown component's face IS its strips, so there is nothing for autoFace to
+  // make up; anything else with no elements at all gets its ports laid out
+  if (!config.ui.length && !config.grow) config.ui = autoFace(config)
+
+  // ...and a grown component's footprint follows its count on the axis it grows
+  // on.  Here because that is where the count has just moved: an edit that adds
+  // a strip lays the face out again, and the box has to hold what that added.
   if (config.grow)
-    for (let i = 0; i < stripsFor(config); i++)
-      for (const el of face?.strip ?? klass?.stripFace?.(i) ?? [])
-        config.ui.push(face?.strip ? stripEl(config, el, i) : {...el, grow: i})
+    Object.assign(config, growSize(config, growCount(config)))
 
   facePorts(config)
 
   return config.ui
+}
+
+
+// What a NEW component of this type is given: the size its face was laid out
+// at, and the name it is called by.  A face designed at 4x2 says nothing about
+// the same elements in a 3x2 box.
+//
+// Only a new one.  A component already on the grid keeps what it was dragged to
+// and whatever it was renamed to -- laying its face out again must not undo
+// either -- so this is not part of buildFace, and every caller that is not
+// making a fresh component leaves it alone (see App.relayout).
+export function faceSize(type, config) {
+  const face = faceOf(type)
+
+  if (face?.name)   config.name   = face.name
+  if (face?.width)  config.width  = face.width
+  if (face?.height) config.height = face.height
+
+  return config
 }
 
 
@@ -203,7 +272,43 @@ export function buildFaces(config) {
 // a component looks like and it is never the worker's.
 export function configFor(type, data) {
   const config = buildConfig(type, data)
+  faceSize(type, config)
   buildFace(type, config)
 
   return config
+}
+
+
+// What a CLASS component looks like never crosses to the audio thread.  It
+// draws nothing and measures nothing, so its face is dead weight there -- and
+// worse than dead, since a copy on that side is a second answer to a question
+// the main thread has already settled (see engine/faces.js).
+//
+// Exactly the keys buildFace puts back, and no more.  The worker ECHOES what it
+// was sent and the UI adopts that echo, so anything dropped here has to be laid
+// on again as the echo lands -- which is what CompGraphHistory.onAddComponent
+// does (see faces.buildFaces).  Where a component sits and how big it was
+// dragged are the INSTANCE's, not the class's, and stay on the config: nothing
+// rebuilds those from a face.
+const CLASS_LAYOUT = ['ui', 'face', 'resize', 'cat', 'controls']
+
+
+// A component's config as the audio thread wants it.  A COMPOUND keeps its own
+// face -- that face is the project's, stored rather than declared, and there is
+// no class to lay it out again from -- but its leaves are stripped like any
+// other class component.
+export function schemaOnly(config) {
+  if (!config || typeof config != 'object') return config
+
+  const out = config.type == 'compound' ? {...config}
+    : Object.fromEntries(Object.entries(config)
+      .filter(([key]) => !CLASS_LAYOUT.includes(key)))
+
+  const graph = out.data?.graph
+  if (graph?.components)
+    out.data = {...out.data, graph: {...graph,
+      components: Object.fromEntries(Object.entries(graph.components)
+        .map(([id, c]) => [id, schemaOnly(c)]))}}
+
+  return out
 }

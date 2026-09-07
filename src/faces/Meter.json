@@ -1,0 +1,21 @@
+{
+ "cat": "display",
+ "width": 1,
+ "height": 2,
+ "resize": {
+  "minX": 1,
+  "maxX": 4,
+  "minY": 1,
+  "maxY": 6
+ },
+ "ui": [
+  {
+   "ui": "meter",
+   "state": "levels",
+   "l": 0,
+   "t": 0,
+   "r": 0,
+   "b": 0
+  }
+ ]
+}

@@ -14,6 +14,7 @@ import {check, done} from './lib/check.js'
 const w = p => join(WORK, p)
 const {ENUMS, expandChoices, expandSpec} = await import(w('engine/enums.js'))
 const {normalizeConfig} = await import(w('engine/portConfig.js'))
+const {configFor} = await import(w('engine/faces.js'))
 const {default: ComponentRegistry} = await import(w('engine/ComponentRegistry.js'))
 
 const eq = (name, got, want) =>
@@ -99,13 +100,14 @@ const eq = (name, got, want) =>
 // ---- every component still offers what it always did ----------------------
 //
 // The classes were converted to name their sets; nothing about what they OFFER
-// was meant to change.  Built through normalizeConfig, which is where the
-// expansion happens for a port and for a `controls` setting alike.
+// was meant to change.  Built through configFor, which runs both expansions: a
+// PORT's set is schema and expands with the ports, a `controls` setting is
+// layout and expands with the face (see faces.buildFace).
 {
   let ports = 0, settings = 0, empty = []
 
   for (const type of Object.keys(ComponentRegistry)) {
-    const config = normalizeConfig(ComponentRegistry[type].config)
+    const config = configFor(type)
 
     for (const side of ['inputs', 'outputs'])
       for (const [port, cfg] of Object.entries(config[side] || {})) {

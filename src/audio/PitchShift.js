@@ -44,11 +44,6 @@ export default class PitchShifter {
 
   static get config() {
     return {
-      name:   'Pitch Shift',
-      cat:    'fx',
-      width:  1,
-      height: 1,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         pitch: {
@@ -73,11 +68,6 @@ export default class PitchShifter {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'pitch', ui: 'knob', noLabel: true, l: 0, t: 0, w: 1, h: 0.55},
-        {input: 'mode', ui: 'select', l: -0.1, b: 0.1, w: 1.2, h: 0.2,
-          labels: MODE_LABELS},
-      ],
     }
   }
 

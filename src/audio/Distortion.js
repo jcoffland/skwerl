@@ -129,12 +129,6 @@ export default class Distortion {
 
   static get config() {
     return {
-      name:   'Harmonic Distortion',
-      cat:    'fx',
-      width:  5,
-      height: 3,
-      resize: {minX: 4, minY: 3, maxX: 24, maxY: 8},
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
@@ -187,30 +181,6 @@ export default class Distortion {
         eq:     DEF_SRC,      // what a new equation frame starts from
       },
 
-      // ONE view, and it fills the face: `xfer` is the document as it is being
-      // read -- the table in `scan`, the combined curve in `series` (see
-      // ui/XferView.vue).  The bar editor is not here at all: a bar grid is a
-      // read-only thumbnail anywhere but in a panel (see ui/elBox.js), and the
-      // panel is where a frame is authored (see ui/panels/Distortion.vue).
-      //
-      // Fixed geometry, because a frame is not a strip: nothing here moves with
-      // the size of the document.
-      ui: [
-        {state: 'curve', ui: 'xfer', media: ['wavetable'], hue: 'gold',
-          l: 0.04, r: 1.3, t: 0.04, b: 0.36},
-        {input: 'drive', ui: 'knob', r: 0.08, t: 0.05, w: 0.55, h: 0.6},
-        {input: 'mix', ui: 'knob', r: 0.68, t: 0.05, w: 0.55, h: 0.6},
-        {input: 'index', ui: 'knob', r: 0.08, t: 0.72, w: 0.55, h: 0.6},
-        {input: 'trim', ui: 'knob', r: 0.68, t: 0.72, w: 0.55, h: 0.6},
-        {input: 'mode', ui: 'select', l: 0.04, b: 0.04, w: 1, h: 0.28},
-        {input: 'os', ui: 'select', l: 1.08, b: 0.04, w: 0.7, h: 0.28},
-        {input: 'norm', ui: 'button', label: 'Norm',
-          l: 1.82, b: 0.04, w: 0.6, h: 0.28},
-        {input: 'dc', ui: 'button', label: 'DC',
-          l: 2.46, b: 0.04, w: 0.5, h: 0.28},
-        {input: 'link', ui: 'button', label: 'Link',
-          l: 3.0, b: 0.04, w: 0.6, h: 0.28},
-      ],
     }
   }
 

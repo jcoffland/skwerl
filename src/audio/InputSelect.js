@@ -41,18 +41,20 @@ export default class InputSelect {
 
   static get config() {
     return {
-      name:   'Input Select',
-      cat:    'utility',
-      width:  1,
-      height: 1,       // one block of the stack; `grow` keeps this in step
-      // The spare is one of the four, so it is always there to be wired: the
-      // box has to hold it as well as the count (see engine/grow.js, growSize)
-      grow: {count: 'ins', port: 'in', max: INS, y: PORT,
-        base: (FIXED + 1) * PORT, noun: 'input'},
+      // How many choices there are, which is what decides the port set (see
+      // engine/strips.js).  How big a choice IS, and which wire reveals the
+      // next, are layout and live on the face below.
+      grow: {count: 'ins', max: INS},
 
       inputs: {
         gate:  {type: 'signal'},   // rising edge = the next input
         phase: {type: 'signal'},   // ...or 0..1 across them, which wins
+
+        // One input per choice: `#` is the index, so this is `in0`, `in1`, ...
+        // up to the count.  `in0` is declared again to say what only IT does --
+        // a literal name overrides that one strip (see engine/strips.js).
+        'in#': {type: 'auto'},
+        in0:   {bypass: 'out'},
       },
 
       outputs: {out: {type: 'auto', from: 'in*'}},
@@ -60,29 +62,28 @@ export default class InputSelect {
       state:   {sel: {}},
       data:    {ins: 1},
 
-      ui: [dot('input', 'gate', 0), dot('input', 'phase', 1),
-        dot('output', 'out', 0)],
-    }
-  }
+      // Its layout stays here rather than in a file: a strip's place is a
+      // function of the index, which data cannot hold (see engine/faces.js).
+      face: {
+        name:   'Input Select',
+        cat:    'utility',
+        width:  1,
+        height: 1,     // one block of the stack; `grow` keeps this in step
 
+        // The spare is one of the choices, so it is always there to be wired:
+        // the box has to hold it as well as the count (see grow.js, growSize)
+        grow: {port: 'in', y: PORT, base: (FIXED + 1) * PORT, noun: 'input'},
 
-  // What input `i` owns: its port, under the two the switch is driven by.
-  // Input 0 is what a disabled switch passes through, as the first operand of
-  // a Math is (see BufferEngine, bypass).
-  static strip(i) {
-    return {
-      inputs: {
-        [`in${i}`]: {type: 'auto', base: 'in',
-          ...(i ? null : {bypass: 'out'})},
+        // The two fixed dots and the output, then one choice per strip: its own
+        // dot under them, and the lamp beside it that is lit while the switch
+        // is on it.  Both step a slot at a time down the stack, which is what
+        // makes their places functions of the index.
+        ui: [dot('input', 'gate', 0), dot('input', 'phase', 1),
+          dot('output', 'out', 0),
+          dot('input', 'in#', i => FIXED + i, {spare: true}),
+          led('input', i => i, i => FIXED + i)],
       },
     }
-  }
-
-
-  // ...and how it is drawn: its dot, and the lamp beside it (see faces.js)
-  static stripFace(i) {
-    return [dot('input', `in${i}`, FIXED + i, {spare: true}),
-      led('input', i, FIXED + i)]
   }
 
 

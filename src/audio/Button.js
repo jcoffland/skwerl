@@ -7,8 +7,6 @@
 export default class Button {
   static get config() {
     return {
-      width:  1,
-      height: 1,
       inputs: {
         button: {
           type:    'scalar',
@@ -19,13 +17,7 @@ export default class Button {
       },
       outputs: {signal: {}},
       data: {label: ''},
-      controls: [{path: ['label'], label: 'Text', ui: 'text'}],
-      // The one output sits half way down the side rather than at the top: a
-      // port anchored on both edges is centred between them (see UIView.dims)
-      ui: [
-        {ui: 'button', input: 'button', boxed: true, w: 1, h: 0.85, t: 0.075},
-        {ui: 'port', output: 'signal', units: 'cells', r: -0.13, t: 0, b: 0}
-      ],
+
     }
   }
 

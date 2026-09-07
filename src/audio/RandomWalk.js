@@ -49,13 +49,10 @@ export default class RandomWalk {
 
   static get config() {
     return {
-      name:   'Random Walk',
-      cat:    'random',
       // Its own stream per voice (the seeds above), so it is worth running per
       // voice: it joins a voice domain it feeds.  See engine/VoiceDomains.js.
       perVoice: true,
-      width:  1,
-      height: 1,
+
       inputs: {
         gate: {type: 'signal'},
         mag: {
@@ -65,11 +62,7 @@ export default class RandomWalk {
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},
       },
       outputs: {signal: {type: 'signal'}},
-      ui: [
-        {input: 'mag', ui: 'knob', l: 0, t: 0, w: 0.62, h: 1},
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar', r: 0, t: 0.28,
-          w: 0.36, h: 0.44},
-      ],
+
     }
   }
 

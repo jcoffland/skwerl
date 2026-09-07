@@ -61,11 +61,6 @@ export default class ConvolutionReverb {
 
   static get config() {
     return {
-      cat:    'delay',
-      width:  3,
-      height: 2,
-      resize: {minX: 3, minY: 2, maxX: 20, maxY: 12},
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         mix:   {type: 'signal', min: 0, max: 1, default: 0.3},
@@ -113,36 +108,6 @@ export default class ConvolutionReverb {
 
       state: {waveform: {channels: _CHS_}},
 
-      // The impulse across the top, what plays it underneath: the three that
-      // can be modulated first, then the three that rebuild it.
-      //
-      // No `range` here.  It would make the plot take the press for itself, and
-      // a readout that swallows the click has nothing to give back -- the
-      // region belongs where there is room to place its edges, so the panel
-      // adds one and the face stays a display that opens it (see
-      // ui/panels/ConvolutionReverb.vue).
-      ui: [
-        {
-          ui:     'waveform',
-          state:  'waveform',
-          media:  ['sample', 'recording'],
-          browse: 'sample',
-          l: 0, t: 0, r: 0, b: 0.8
-        },
-
-        {ui: 'knob', input: 'mix',     l: 0.0, b: 0, w: 0.6, h: 0.75},
-        {ui: 'knob', input: 'pre',     l: 0.6, b: 0, w: 0.6, h: 0.75},
-        {ui: 'knob', input: 'width',   l: 1.2, b: 0, w: 0.6, h: 0.75},
-
-        {ui: 'knob', input: 'stretch', l: 1.8, b: 0, w: 0.6, h: 0.75},
-        {ui: 'knob', input: 'decay',   l: 2.4, b: 0, w: 0.6, h: 0.75},
-        {
-          ui:    'button',
-          input: 'reverse',
-          icon:  'FlipHorizontal',
-          l: 3.95, b: 0.2, w: 0.6, h: 0.45
-        },
-      ],
     }
   }
 

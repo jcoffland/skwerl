@@ -1,0 +1,56 @@
+{
+ "name": "Input Switch",
+ "cat": "utility",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "port",
+   "input": "gate",
+   "units": "px",
+   "l": -9,
+   "t": 5
+  },
+  {
+   "ui": "port",
+   "input": "signal0",
+   "units": "px",
+   "l": -9,
+   "t": 23
+  },
+  {
+   "ui": "led",
+   "state": "sel",
+   "index": 0,
+   "units": "px",
+   "l": 4,
+   "t": 23.5,
+   "w": 7,
+   "h": 7
+  },
+  {
+   "ui": "port",
+   "input": "signal1",
+   "units": "px",
+   "l": -9,
+   "t": 41
+  },
+  {
+   "ui": "led",
+   "state": "sel",
+   "index": 1,
+   "units": "px",
+   "l": 4,
+   "t": 41.5,
+   "w": 7,
+   "h": 7
+  },
+  {
+   "ui": "port",
+   "output": "signal",
+   "units": "px",
+   "r": -9,
+   "t": 32
+  }
+ ]
+}

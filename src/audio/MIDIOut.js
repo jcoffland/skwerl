@@ -32,18 +32,15 @@ export default class MIDIOut {
 
   static get config() {
     return {
-      name:    'MIDI Out',
       sink:    true,
-      cat:     'i/o',
-      width:   1,
-      height:  1,
+
       inputs:  {
         gate:    {type: 'signal'},
         freq:    {type: 'signal'},
         vel:     {type: 'signal'},
         channel: channelInput(false),
       },
-      ui: [{input: 'channel', ui: 'knob'}],
+
     }
   }
 

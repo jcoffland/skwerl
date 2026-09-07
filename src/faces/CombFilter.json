@@ -1,0 +1,35 @@
+{
+ "cat": "fx",
+ "width": 2,
+ "height": 1,
+ "ui": [
+  {
+   "input": "freq",
+   "ui": "knob",
+   "l": 0,
+   "t": 0,
+   "w": 0.5
+  },
+  {
+   "input": "feed",
+   "ui": "knob",
+   "l": 0.5,
+   "t": 0,
+   "w": 0.5
+  },
+  {
+   "input": "damp",
+   "ui": "knob",
+   "l": 1,
+   "t": 0,
+   "w": 0.5
+  },
+  {
+   "input": "mix",
+   "ui": "knob",
+   "l": 1.5,
+   "t": 0,
+   "w": 0.5
+  }
+ ]
+}

@@ -207,7 +207,7 @@ console.log('\nMap')
       hz:    {type: 'FreqKnob', x: 0, y: 4, inputs: {freq: {value: 220}}},
       cpg:   {type: 'PhaseGen', x: 2, y: 4},
       car:   {type: 'Waveshaper', x: 4, y: 4, inputs: {mode: {value: 'sine'}}},
-      amp:   {type: 'GainPan', x: 10, y: 4,
+      amp:   {type: 'MixPan', x: 10, y: 4,
         inputs: {gain0: {value: 0, mod: 1, modMode: 'scale'}}},
       out:   {type: 'AudioOut', x: 14, y: 4},
     },

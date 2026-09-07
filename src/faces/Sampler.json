@@ -1,0 +1,137 @@
+{
+ "cat": "fx",
+ "width": 5,
+ "height": 3,
+ "resize": {
+  "minX": 5,
+  "maxX": 20,
+  "minY": 3,
+  "maxY": 12
+ },
+ "ui": [
+  {
+   "ui": "waveform",
+   "state": "waveform",
+   "media": [
+    "sample",
+    "recording"
+   ],
+   "browse": "sample",
+   "save": "sample",
+   "edit": true,
+   "range": [
+    "start",
+    "end"
+   ],
+   "record": "rec",
+   "markers": [
+    {
+     "state": "position",
+     "vertical": true,
+     "color": "#bbb"
+    }
+   ],
+   "l": 0.75,
+   "t": 0,
+   "r": 0.75,
+   "b": 0.5
+  },
+  {
+   "ui": "knob",
+   "input": "speed",
+   "l": 0,
+   "t": 0,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "knob",
+   "input": "spread",
+   "l": 0,
+   "t": 0.75,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "knob",
+   "input": "formant",
+   "l": 0,
+   "t": 1.5,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "number",
+   "input": "root",
+   "align": "center",
+   "l": -0.2,
+   "b": 0,
+   "w": 0.75,
+   "h": 0.5
+  },
+  {
+   "ui": "knob",
+   "input": "grsize",
+   "r": 0,
+   "t": 0,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "knob",
+   "input": "density",
+   "r": 0,
+   "t": 0.75,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "knob",
+   "input": "jitter",
+   "r": 0,
+   "t": 1.5,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "knob",
+   "input": "pitchjit",
+   "r": 0,
+   "t": 2.25,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "ui": "select",
+   "input": "mode",
+   "l": 0.5,
+   "b": 0,
+   "h": 0.5
+  },
+  {
+   "ui": "select",
+   "input": "play",
+   "l": 1.55,
+   "b": 0,
+   "h": 0.5
+  },
+  {
+   "ui": "button",
+   "input": "rec",
+   "icon": "record",
+   "label": "REC",
+   "l": 2.5,
+   "b": 0,
+   "h": 0.5
+  },
+  {
+   "ui": "button",
+   "input": "dub",
+   "icon": "dub",
+   "label": "DUB",
+   "l": 3.3,
+   "b": 0,
+   "h": 0.5
+  }
+ ]
+}

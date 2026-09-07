@@ -1,8 +1,6 @@
 export default class LowFreqKnob {
   static get config() {
     return {
-      width:   1,
-      height:  1,
       inputs:  {
         freq: {
           scale:   'log',
@@ -14,7 +12,7 @@ export default class LowFreqKnob {
         }
       },
       outputs: {freq: {}},
-      ui: [{input: 'freq', ui: 'knob'}],
+
     }
   }
 

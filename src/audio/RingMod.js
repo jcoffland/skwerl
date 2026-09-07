@@ -1,10 +1,6 @@
 export default class RingMod {
   static get config() {
     return {
-      cat:    'fx',
-      width:  1,
-      height: 1,
-
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         carrier: {type: 'audio'}, // External Carrier
@@ -17,8 +13,7 @@ export default class RingMod {
       },
 
       outputs: {audio: {type: 'audio'}},
-      ui: [{input: 'mix', ui: 'knob', title: 'Wet/dry'}]
-    }
+}
   }
 
 

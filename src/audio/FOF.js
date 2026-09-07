@@ -107,12 +107,6 @@ export default class FOF {
 
   static get config() {
     return {
-      name:   'FOF',
-      cat:    'oscillator',
-      width:  4,
-      height: 2,
-      resize: {minX: 3, maxX: 12, minY: 2, maxY: 8},
-
       inputs: {
         phase: {type: 'audio'},
 
@@ -156,23 +150,6 @@ export default class FOF {
       // would shadow the port of that name on a compound's face
       state: {wave: {}},
 
-      ui: [
-        {state: 'wave', ui: 'sigplot', l: 0, t: 0, w: 2, h: 1.3},
-
-        {input: 'vowel',    ui: 'knob', l: 2,    t: 0, w: 0.66, h: 0.65},
-        {input: 'register', ui: 'knob', l: 2.67, t: 0, w: 0.66, h: 0.65},
-        {input: 'breath',   ui: 'knob', l: 3.34, t: 0, w: 0.66, h: 0.65},
-        {input: 'shift',    ui: 'knob', l: 2,    t: 0.68, w: 0.66, h: 0.65},
-        {input: 'bw',       ui: 'knob', label: 'width',
-          l: 2.67, t: 0.68, w: 0.66, h: 0.65},
-        {input: 'grain',    ui: 'knob', l: 3.34, t: 0.68, w: 0.66, h: 0.65},
-
-        {input: 'attack', ui: 'knob', label: 'rise',
-          l: 0, t: 1.35, w: 0.66, h: 0.6},
-        {input: 'steps',  ui: 'button', label: 'steps',
-          l: 0.75, t: 1.5, w: 0.9, h: 0.3},
-        {input: 'table',  ui: 'select', l: 1.75, t: 1.5, w: 1.1, h: 0.3},
-      ],
     }
   }
 

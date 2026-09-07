@@ -1,0 +1,68 @@
+{
+ "cat": "delay",
+ "width": 3,
+ "height": 2,
+ "ui": [
+  {
+   "input": "delayL",
+   "ui": "knob",
+   "label": "Left Delay",
+   "l": 0,
+   "t": 0.1
+  },
+  {
+   "input": "delayR",
+   "ui": "knob",
+   "label": "Right Delay",
+   "l": 1.05,
+   "t": 0.1
+  },
+  {
+   "input": "mode",
+   "ui": "select",
+   "r": 0,
+   "t": 0,
+   "h": 0.25
+  },
+  {
+   "input": "pong",
+   "ui": "knob",
+   "l": 0,
+   "t": 1.25,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "smooth",
+   "ui": "knob",
+   "l": 0.75,
+   "t": 1.25,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "damp",
+   "ui": "knob",
+   "l": 1.5,
+   "t": 1.25,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "mix",
+   "ui": "knob",
+   "l": 2.25,
+   "t": 1.25,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "feedback",
+   "ui": "knob",
+   "marker": 1,
+   "l": 2.1,
+   "t": 0.4,
+   "h": 0.75
+  }
+ ]
+}

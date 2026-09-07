@@ -32,12 +32,6 @@ export default class Curve {
 
   static get config() {
     return {
-      name:   'Curve',
-      cat:    'envelope',
-      width:  3,
-      height: 2,
-      resize: {minX: 3, minY: 1, maxX: 20, maxY: 6},
-
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate: {type: 'signal'},
@@ -86,18 +80,6 @@ export default class Curve {
         gridDiv: 16,
       },
 
-      ui: [
-        {ui: 'curve',   media: ['curve'],  state: 'curve', hue: 'green',
-          l: 0, t: 0, r: 0.75, b: 0},
-        {ui: 'knob',    input: 'rate',
-          r: -0.05, t: 0, w: 0.75, h: 1},
-        {ui: 'select',  input: 'timebase',
-          r: 0, t: 1.0, w: 0.75, h: 0.5},
-        {ui: 'select',  input: 'play',
-          r: 0, t: 1.5, w: 0.75, h: 0.5},
-        {ui: 'button',  input: 'bipolar', label: '+/-',
-          r: 0, t: 2.0, w: 0.75, h: 0.5},
-      ],
     }
   }
 

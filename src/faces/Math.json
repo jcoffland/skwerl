@@ -1,0 +1,11 @@
+{
+ "name": "Math",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "op",
+   "ui": "select"
+  }
+ ]
+}

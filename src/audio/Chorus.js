@@ -89,11 +89,6 @@ export default class Chorus {
 
   static get config() {
     return {
-      name:   'Chorus',
-      cat:    'delay',
-      width:  3,
-      height: 2,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
@@ -153,14 +148,6 @@ export default class Chorus {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'rate',  ui: 'knob', l: 0, t: 0, w: 1, h: 1},
-        {input: 'depth', ui: 'knob', l: 1, t: 0, w: 1, h: 1},
-        {input: 'time',  ui: 'knob', l: 2, t: 0, w: 1, h: 1},
-        {input: 'lines', ui: 'knob', l: 0, t: 1, w: 1, h: 1},
-        {input: 'feedback', ui: 'knob', l: 1, t: 1, w: 1, h: 1},
-        {input: 'mix',   ui: 'knob', l: 2, t: 1, w: 1, h: 1},
-      ],
     }
   }
 

@@ -1,0 +1,55 @@
+{
+ "name": "Voice Spread",
+ "cat": "voice",
+ "width": 2,
+ "height": 1,
+ "controls": [
+  {
+   "path": [
+    "mode"
+   ],
+   "label": "Mode",
+   "ui": "select",
+   "labels": {
+    "free": "Free",
+    "even": "Even",
+    "octaves": "Octaves",
+    "harmonic": "Harmonic",
+    "primes": "Primes",
+    "golden": "Golden",
+    "random": "Random",
+    "stretch": "Random Wide"
+   },
+   "choices": [
+    "free",
+    "even",
+    "octaves",
+    "harmonic",
+    "primes",
+    "golden",
+    "random",
+    "stretch"
+   ]
+  },
+  {
+   "path": [
+    "bipolar"
+   ],
+   "label": "Bipolar",
+   "ui": "toggle"
+  }
+ ],
+ "ui": [
+  {
+   "state": "spread",
+   "ui": "spread",
+   "media": [
+    "seq"
+   ],
+   "l": 0,
+   "t": 0,
+   "r": 0,
+   "b": 0
+  }
+ ]
+}

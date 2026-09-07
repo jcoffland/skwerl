@@ -14,10 +14,7 @@ export default class Crossfader {
 
   static get config() {
     return {
-      cat:    'mix',
       mix:    true,   // a mono input is added once (VoicePool.voiceMap)
-      width:  1,
-      height: 1,
 
       inputs: {
         audio0: {type: 'audio', bypass: 'audio'},
@@ -32,15 +29,6 @@ export default class Crossfader {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'fade', ui: 'fader', orient: 'h', marker: 0, label: ' ',
-          l: 0, t: 0, w: 1, h: 0.55},
-        // The icon is the law: bowed while it is off, straight while it is on
-        {input: 'linear', ui: 'button',
-          icon: 'FadePower', onIcon: 'FadeLinear',
-          title: 'Fade law: equal power or linear',
-          l: 0, b: 0, w: 1, h: 0.3},
-      ],
     }
   }
 

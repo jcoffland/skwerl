@@ -417,7 +417,7 @@
        }
       },
       "amp": {
-       "type": "GainPan",
+       "type": "MixPan",
        "x": 10,
        "y": 0,
        "inputs": {
@@ -432,6 +432,9 @@
          "mod": 1,
          "modMode": "scale"
         }
+       },
+       "data": {
+        "strips": 1
        }
       },
       "str": {

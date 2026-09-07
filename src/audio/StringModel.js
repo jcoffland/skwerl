@@ -47,11 +47,6 @@ export default class StringModel {
 
   static get config() {
     return {
-      name:   'String',
-      cat:    'instrument',
-      width:  3,
-      height: 2,
-
       inputs: {
         exc:  {type: 'audio', bypass: 'audio'},
         gate: {type: 'signal'},
@@ -133,20 +128,7 @@ export default class StringModel {
 
       outputs: {audio: {type: 'audio'}},
 
-      // The string itself on the top row, what makes it an instrument under it
-      ui: [
-        {input: 'freq',    ui: 'knob', l: 0.03, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'decay',   ui: 'knob', l: 0.62, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'bright',  ui: 'knob', l: 1.21, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'stiff',   ui: 'knob', l: 1.80, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'pos',     ui: 'knob', l: 2.39, t: 0.05, w: 0.58, h: 0.90},
-        {input: 'tension', ui: 'knob', l: 0.03, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'detune',  ui: 'knob', l: 0.62, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'couple',  ui: 'knob', l: 1.21, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'symp',    ui: 'knob', l: 1.80, t: 1.00, w: 0.58, h: 0.90},
-        {input: 'mute',    ui: 'knob', l: 2.39, t: 1.00, w: 0.58, h: 0.90},
-      ]
-    }
+}
   }
 
 

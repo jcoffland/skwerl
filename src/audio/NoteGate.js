@@ -7,18 +7,15 @@ import {NOTE, freqToNote, NOTE_MATCH_DELTA} from '../engine/note.js'
 export default class NoteGate {
   static get config() {
     return {
-      name:     'Note Gate',
-      cat:      'note',
       collapse: true,
-      width:    1,
-      height:   1,
+
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
         match: {type: 'scalar', default: 60, min: 0, max: 127, step: 1,
           format: 'note'},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-      ui: [{ui: 'number', input: 'match', align: 'center'}],
+
     }
   }
 

@@ -1,12 +1,8 @@
 export default class PhaseIn {
   static get config() {
     return {
-      name:    'Phase In',
-      cat:     'i/o',
-      width:   1,
-      height:  1,
       outputs: {phase: {type: 'signal'}},
-      ui: [{ui: 'icon', icon: 'PhaseOut'}],
+
     }
   }
 

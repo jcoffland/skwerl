@@ -149,6 +149,7 @@
     {
      "ui": "curve",
      "state": "pitch",
+     "label": "Pitch",
      "ref": {
       "id": "pitch",
       "port": "curve"
@@ -156,9 +157,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 109,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "label",
@@ -174,6 +175,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -181,9 +183,9 @@
      "hue": "green",
      "units": "px",
      "l": 115,
-     "t": 11,
+     "t": 17,
      "w": 109,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -1516,15 +1518,10 @@
        "y": 60
       },
       "mix": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 102,
+       "y": 60,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -1545,20 +1542,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -1580,20 +1569,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -1615,20 +1596,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -1650,201 +1623,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 102,
-       "y": 60,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       },
       "hold": {
        "name": "S&H",
@@ -1911,15 +1700,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 105,
+       "y": 62,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -1940,62 +1724,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 105,
-       "y": 62,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -2338,6 +2072,7 @@
     {
      "ui": "curve",
      "state": "pitch",
+     "label": "Pitch",
      "ref": {
       "id": "pitch",
       "port": "curve"
@@ -2345,9 +2080,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 72,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "label",
@@ -2363,6 +2098,7 @@
     {
      "ui": "curve",
      "state": "tone",
+     "label": "Head",
      "ref": {
       "id": "tone",
       "port": "curve"
@@ -2370,9 +2106,9 @@
      "hue": "green",
      "units": "px",
      "l": 78,
-     "t": 11,
+     "t": 17,
      "w": 72,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "label",
@@ -2388,6 +2124,7 @@
     {
      "ui": "curve",
      "state": "snap",
+     "label": "Wires",
      "ref": {
       "id": "snap",
       "port": "curve"
@@ -2395,9 +2132,9 @@
      "hue": "green",
      "units": "px",
      "l": 153,
-     "t": 11,
+     "t": 17,
      "w": 72,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -3540,15 +3277,10 @@
        "y": 60
       },
       "mix": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 101,
+       "y": 60,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -3569,20 +3301,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -3604,20 +3328,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -3639,20 +3355,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -3674,201 +3382,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 101,
-       "y": 60,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       },
       "hold": {
        "name": "S&H",
@@ -3935,15 +3459,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 104,
+       "y": 62,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -3964,62 +3483,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 104,
-       "y": 62,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -4334,6 +3803,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -4341,9 +3811,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -4569,15 +4039,10 @@
        "y": 61
       },
       "mix": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 91,
+       "y": 64,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -4598,20 +4063,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -4633,20 +4090,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -4668,20 +4117,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -4703,201 +4144,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 91,
-       "y": 64,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       },
       "flt": {
        "name": "Filter SVF",
@@ -5351,15 +4608,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 103,
+       "y": 63,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -5380,62 +4632,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 103,
-       "y": 63,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -5724,6 +4926,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -5731,9 +4934,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -6466,15 +5669,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 101,
+       "y": 65,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -6495,62 +5693,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 101,
-       "y": 65,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -6834,6 +5982,7 @@
     {
      "ui": "curve",
      "state": "pitch",
+     "label": "Pitch",
      "ref": {
       "id": "pitch",
       "port": "curve"
@@ -6841,9 +5990,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 109,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "label",
@@ -6859,6 +6008,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -6866,9 +6016,9 @@
      "hue": "green",
      "units": "px",
      "l": 115,
-     "t": 11,
+     "t": 17,
      "w": 109,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -7836,15 +6986,10 @@
        "y": 61
       },
       "mix": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 101,
+       "y": 61,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -7865,20 +7010,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -7900,20 +7037,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -7935,20 +7064,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -7970,201 +7091,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 101,
-       "y": 61,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       },
       "hold": {
        "name": "S&H",
@@ -8231,15 +7168,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 104,
+       "y": 63,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -8260,62 +7192,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 104,
-       "y": 63,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -9591,15 +8473,10 @@
        "y": 66
       },
       "sum": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 102,
+       "y": 56,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -9620,20 +8497,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -9655,20 +8524,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -9690,20 +8551,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -9725,201 +8578,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 102,
-       "y": 56,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       }
      },
      "connections": [
@@ -10094,7 +8763,7 @@
    },
    "outputs": {
     "audio": {
-     "type": "audio"
+     "type": "auto"
     }
    },
    "state": {
@@ -10164,19 +8833,9 @@
      "t": 6
     },
     {
-     "ui": "label",
-     "text": "Amp",
-     "units": "px",
-     "align": "left",
-     "fontSize": "8pt",
-     "l": 5,
-     "t": 0,
-     "w": 219,
-     "h": 11
-    },
-    {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -10184,9 +8843,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -10246,6 +8905,17 @@
      "t": 95,
      "w": 52,
      "h": 49
+    },
+    {
+     "ui": "label",
+     "text": "Amp",
+     "units": "px",
+     "align": "left",
+     "fontSize": "8pt",
+     "l": 5,
+     "t": 0,
+     "w": 219,
+     "h": 11
     }
    ],
    "data": {
@@ -10257,24 +8927,25 @@
         "lib": "drums",
         "name": "Metal"
        },
+       "x": 88,
+       "y": 63,
+       "name": "Metal",
        "inputs": {
+        "freq": {
+         "value": 205
+        },
         "tune": {
          "value": 205
         },
         "noise": {
          "value": -1
+        },
+        "width": {
+         "value": 0.2
         }
-       },
-       "width": 3,
-       "height": 1,
-       "x": 88,
-       "y": 63
+       }
       },
       "hp": {
-       "name": "Filter SVF",
-       "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -10344,6 +9015,14 @@
        "state": {
         "response": {}
        },
+       "type": "FilterSVF",
+       "x": 92,
+       "y": 63,
+       "width": 3,
+       "height": 3,
+       "disabled": false,
+       "shared": false,
+       "cat": "fx",
        "ui": [
         {
          "state": "response",
@@ -10424,22 +9103,9 @@
          "t": 5,
          "r": -10
         }
-       ],
-       "type": "FilterSVF",
-       "x": 92,
-       "y": 63
+       ]
       },
       "amp": {
-       "name": "Curve",
-       "cat": "envelope",
-       "width": 3,
-       "height": 2,
-       "resize": {
-        "minX": 3,
-        "minY": 1,
-        "maxX": 20,
-        "maxY": 6
-       },
        "inputs": {
         "audio": {
          "type": "audio",
@@ -10558,6 +9224,20 @@
         "snap": false,
         "gridDiv": 32
        },
+       "type": "Curve",
+       "x": 96,
+       "y": 63,
+       "width": 3,
+       "height": 2,
+       "disabled": false,
+       "shared": false,
+       "resize": {
+        "minX": 3,
+        "minY": 1,
+        "maxX": 20,
+        "maxY": 6
+       },
+       "cat": "envelope",
        "ui": [
         {
          "ui": "curve",
@@ -10652,21 +9332,12 @@
          "t": 21,
          "r": -10
         }
-       ],
-       "type": "Curve",
-       "x": 96,
-       "y": 63
+       ]
       },
       "hold": {
-       "name": "S&H",
-       "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
-         "type": "signal",
-         "value": 1,
-         "default": 1
+         "type": "signal"
         },
         "gate": {
          "type": "signal"
@@ -10686,6 +9357,15 @@
          "type": "signal"
         }
        },
+       "type": "SampleHold",
+       "x": 100,
+       "y": 63,
+       "width": 1,
+       "height": 1,
+       "state": {},
+       "disabled": false,
+       "shared": false,
+       "cat": "utility",
        "ui": [
         {
          "input": "smooth",
@@ -10715,21 +9395,25 @@
          "t": 5,
          "r": -10
         }
-       ],
-       "type": "SampleHold",
-       "x": 100,
-       "y": 63,
-       "state": {}
+       ]
       },
       "trim": {
-       "cat": "mix",
        "mix": true,
-       "width": 2,
-       "height": 1,
+       "grow": {
+        "count": "strips",
+        "max": 32,
+        "port": "audio",
+        "y": 1,
+        "noun": "channel"
+       },
+       "data": {
+        "strips": 1
+       },
        "inputs": {
         "audio0": {
          "type": "audio",
-         "bypass": "audio"
+         "bypass": "audio",
+         "base": "audio"
         },
         "gain0": {
          "type": "signal",
@@ -10738,6 +9422,7 @@
          "default": 0,
          "rest": -60,
          "format": "db",
+         "base": "gain",
          "value": 4.9
         },
         "pan0": {
@@ -10746,14 +9431,63 @@
          "max": 1,
          "default": 0,
          "format": "percent",
+         "base": "pan",
          "value": 0
         },
         "enable0": {
          "type": "scalar",
          "default": 1,
+         "base": "enable",
          "min": 0,
          "max": 1,
          "value": 1
+        },
+        "solo0": {
+         "type": "scalar",
+         "default": 0,
+         "base": "solo",
+         "min": 0,
+         "max": 1,
+         "value": 0
+        },
+        "audio1": {
+         "type": "audio",
+         "base": "audio"
+        },
+        "gain1": {
+         "type": "signal",
+         "min": -60,
+         "max": 20,
+         "default": 0,
+         "rest": -60,
+         "format": "db",
+         "base": "gain",
+         "value": 0
+        },
+        "pan1": {
+         "type": "signal",
+         "min": -1,
+         "max": 1,
+         "default": 0,
+         "format": "percent",
+         "base": "pan",
+         "value": 0
+        },
+        "enable1": {
+         "type": "scalar",
+         "default": 1,
+         "base": "enable",
+         "min": 0,
+         "max": 1,
+         "value": 1
+        },
+        "solo1": {
+         "type": "scalar",
+         "default": 0,
+         "base": "solo",
+         "min": 0,
+         "max": 1,
+         "value": 0
         }
        },
        "outputs": {
@@ -10761,14 +9495,25 @@
          "type": "audio"
         }
        },
+       "type": "MixPan",
+       "state": {},
+       "x": 100,
+       "y": 65,
+       "width": 3,
+       "height": 1,
+       "disabled": false,
+       "shared": false,
+       "cat": "mix",
        "ui": [
         {
          "ui": "port",
          "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
+         "spare": true,
+         "units": "cells",
+         "l": -0.13,
+         "t": 0.44,
+         "grow": 0,
+         "color": "#4ade80"
         },
         {
          "ui": "knob",
@@ -10776,14 +9521,16 @@
          "marker": 0,
          "l": 0,
          "t": 0,
-         "h": 0.75
+         "h": 0.75,
+         "grow": 0
         },
         {
          "ui": "knob",
          "input": "pan0",
          "l": 1,
          "t": 0,
-         "h": 0.75
+         "h": 0.75,
+         "grow": 0
         },
         {
          "ui": "button",
@@ -10792,7 +9539,65 @@
          "l": 0.95,
          "t": 0.15,
          "h": 0.25,
-         "w": 0.25
+         "w": 0.25,
+         "grow": 0
+        },
+        {
+         "ui": "button",
+         "input": "solo0",
+         "label": "S",
+         "l": 0.9,
+         "t": 0.55,
+         "h": 0.25,
+         "w": 0.25,
+         "grow": 0
+        },
+        {
+         "ui": "port",
+         "input": "audio1",
+         "spare": true,
+         "units": "cells",
+         "l": -0.13,
+         "t": 0.85,
+         "grow": 1,
+         "color": "#4ade80"
+        },
+        {
+         "ui": "knob",
+         "input": "gain1",
+         "marker": 0,
+         "l": 0,
+         "t": 1,
+         "h": 0.75,
+         "grow": 1
+        },
+        {
+         "ui": "knob",
+         "input": "pan1",
+         "l": 1,
+         "t": 1,
+         "h": 0.75,
+         "grow": 1
+        },
+        {
+         "ui": "button",
+         "input": "enable1",
+         "icon": "Volume",
+         "l": 0.95,
+         "t": 1.15,
+         "h": 0.25,
+         "w": 0.25,
+         "grow": 1
+        },
+        {
+         "ui": "button",
+         "input": "solo1",
+         "label": "S",
+         "l": 0.9,
+         "t": 1.55,
+         "h": 0.25,
+         "w": 0.25,
+         "grow": 1
         },
         {
          "output": "audio",
@@ -10802,25 +9607,16 @@
          "t": 5,
          "r": -10
         }
-       ],
-       "type": "GainPan",
-       "x": 100,
-       "y": 65,
-       "state": {}
+       ]
       },
       "vca": {
-       "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
-         "bypass": "signal",
-         "_type": "signal"
+         "bypass": "signal"
         },
         "y": {
-         "type": "auto",
-         "_type": "signal"
+         "type": "auto"
         },
         "op": {
          "type": "enum",
@@ -10869,10 +9665,18 @@
          "from": [
           "x",
           "y"
-         ],
-         "_type": "signal"
+         ]
         }
        },
+       "type": "Math",
+       "x": 103,
+       "y": 63,
+       "width": 1,
+       "height": 1,
+       "state": {},
+       "disabled": false,
+       "shared": false,
+       "cat": "utility",
        "ui": [
         {
          "input": "op",
@@ -10902,12 +9706,7 @@
          "t": 5,
          "r": -10
         }
-       ],
-       "type": "Math",
-       "cat": "utility",
-       "x": 103,
-       "y": 63,
-       "state": {}
+       ]
       }
      },
      "connections": [
@@ -10942,10 +9741,6 @@
        "dstPort": "y"
       }
      ]
-    },
-    "history": {
-     "undo": [],
-     "redo": []
     }
    }
   },
@@ -11069,6 +9864,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -11076,9 +9872,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -11619,15 +10415,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 100,
+       "y": 65,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -11648,62 +10439,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 100,
-       "y": 65,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -11966,6 +10707,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -11973,9 +10715,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -12675,15 +11417,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 102,
+       "y": 65,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -12704,62 +11441,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 102,
-       "y": 65,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -13028,6 +11715,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -13035,9 +11723,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -13737,15 +12425,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 102,
+       "y": 65,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -13766,62 +12449,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 102,
-       "y": 65,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -14094,6 +12727,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -14101,9 +12735,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -14329,15 +12963,10 @@
        "y": 61
       },
       "mix": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 4,
+       "type": "MixPan",
+       "x": 91,
+       "y": 64,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -14358,20 +12987,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo0": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio1": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain1": {
          "type": "signal",
@@ -14393,20 +13014,12 @@
         "enable1": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo1": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio2": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain2": {
          "type": "signal",
@@ -14428,20 +13041,12 @@
         "enable2": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo2": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
-        },
-        "audio3": {
-         "type": "audio",
-         "bypass": "audio"
         },
         "gain3": {
          "type": "signal",
@@ -14463,201 +13068,17 @@
         "enable3": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         },
         "solo3": {
          "type": "scalar",
          "default": 0,
-         "min": 0,
-         "max": 1,
          "value": 0
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo0",
-         "label": "S",
-         "l": 0.9,
-         "t": 0.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio1",
-         "t": 85,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain1",
-         "marker": 0,
-         "l": 0,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan1",
-         "l": 1,
-         "t": 1,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable1",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 1.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo1",
-         "label": "S",
-         "l": 0.9,
-         "t": 1.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio2",
-         "t": 165,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain2",
-         "marker": 0,
-         "l": 0,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan2",
-         "l": 1,
-         "t": 2,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable2",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 2.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo2",
-         "label": "S",
-         "l": 0.9,
-         "t": 2.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "port",
-         "input": "audio3",
-         "t": 245,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain3",
-         "marker": 0,
-         "l": 0,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan3",
-         "l": 1,
-         "t": 3,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable3",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 3.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "ui": "button",
-         "input": "solo3",
-         "label": "S",
-         "l": 0.9,
-         "t": 3.55,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "MixPan4",
-       "x": 91,
-       "y": 64,
-       "state": {}
+       "data": {
+        "strips": 4
+       }
       },
       "flt": {
        "name": "Filter SVF",
@@ -15116,15 +13537,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 103,
+       "y": 63,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -15145,62 +13561,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 103,
-       "y": 63,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",
@@ -15489,6 +13855,7 @@
     {
      "ui": "curve",
      "state": "amp",
+     "label": "Amp",
      "ref": {
       "id": "amp",
       "port": "curve"
@@ -15496,9 +13863,9 @@
      "hue": "green",
      "units": "px",
      "l": 3,
-     "t": 11,
+     "t": 17,
      "w": 221,
-     "h": 81
+     "h": 75
     },
     {
      "ui": "knob",
@@ -16245,15 +14612,10 @@
        "state": {}
       },
       "trim": {
-       "cat": "mix",
-       "mix": true,
-       "width": 2,
-       "height": 1,
+       "type": "MixPan",
+       "x": 101,
+       "y": 65,
        "inputs": {
-        "audio0": {
-         "type": "audio",
-         "bypass": "audio"
-        },
         "gain0": {
          "type": "signal",
          "min": -60,
@@ -16274,62 +14636,12 @@
         "enable0": {
          "type": "scalar",
          "default": 1,
-         "min": 0,
-         "max": 1,
          "value": 1
         }
        },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "ui": [
-        {
-         "ui": "port",
-         "input": "audio0",
-         "t": 5,
-         "color": "#4ade80",
-         "units": "px",
-         "l": -10
-        },
-        {
-         "ui": "knob",
-         "input": "gain0",
-         "marker": 0,
-         "l": 0,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "pan0",
-         "l": 1,
-         "t": 0,
-         "h": 0.75
-        },
-        {
-         "ui": "button",
-         "input": "enable0",
-         "icon": "Volume",
-         "l": 0.95,
-         "t": 0.15,
-         "h": 0.25,
-         "w": 0.25
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "type": "GainPan",
-       "x": 101,
-       "y": 65,
-       "state": {}
+       "data": {
+        "strips": 1
+       }
       },
       "vca": {
        "name": "Math",

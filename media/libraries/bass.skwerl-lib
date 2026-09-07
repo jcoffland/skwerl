@@ -493,7 +493,7 @@
        }
       },
       "samp": {
-       "type": "GainPan",
+       "type": "MixPan",
        "x": 10,
        "y": 0,
        "inputs": {
@@ -506,6 +506,9 @@
          "format": "db",
          "value": -9
         }
+       },
+       "data": {
+        "strips": 1
        }
       },
       "am": {
@@ -625,7 +628,7 @@
        }
       },
       "namp": {
-       "type": "GainPan",
+       "type": "MixPan",
        "x": 10,
        "y": 5,
        "inputs": {
@@ -638,6 +641,9 @@
          "format": "db",
          "value": -14
         }
+       },
+       "data": {
+        "strips": 1
        }
       },
       "mix": {
@@ -693,7 +699,7 @@
        }
       },
       "amp": {
-       "type": "GainPan",
+       "type": "MixPan",
        "x": 19,
        "y": 0,
        "inputs": {
@@ -708,6 +714,9 @@
          "mod": 1,
          "modMode": "scale"
         }
+       },
+       "data": {
+        "strips": 1
        }
       }
      },

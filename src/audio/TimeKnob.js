@@ -1,8 +1,6 @@
 export default class TimeKnob {
   static get config() {
     return {
-      width:   1,
-      height:  1,
       inputs:  {
         value: {
           scale:   'log',
@@ -12,8 +10,7 @@ export default class TimeKnob {
         },
       },
       outputs: {value: {type: 'scalar'}},
-      ui: [{ui: 'knob', input: 'value'}]
-    }
+}
   }
 
 

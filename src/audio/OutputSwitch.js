@@ -22,11 +22,6 @@ export default class OutputSwitch {
 
   static get config() {
     return {
-      name:   'Output Switch',
-      cat:    'utility',
-      width:  1,
-      height: 1,
-
       inputs: {
         gate:   gatePort(),
         // What a disabled switch passes through (see BufferEngine, bypass)
@@ -41,12 +36,6 @@ export default class OutputSwitch {
       // Which path every voice is on, for the lamps beside the ports
       state: {sel: {}},
 
-      ui: [
-        dot('input', 'gate', 0),
-        dot('input', 'signal', 1.5),    // between the two it feeds
-        dot('output', 'signal0', 1), led('output', 0, 1),
-        dot('output', 'signal1', 2), led('output', 1, 2),
-      ],
     }
   }
 

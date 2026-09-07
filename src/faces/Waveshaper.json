@@ -1,22 +1,152 @@
 {
-  "width": 3,
-  "height": 2,
-  "resize": {"minX":3,"maxX":6,"minY":2,"maxY":4},
-  "ui": [
-    {"state":"wave","ui":"sigplot","l":0,"t":0,"w":130,"h":115,"units":"px","r":97,"b":32},
-    {"input":"pw","ui":"knob","label":"width","t":-11,"w":45,"h":45,"units":"px","r":50},
-    {"input":"unison","ui":"knob","t":-11,"w":45,"h":45,"units":"px","r":1},
-    {"input":"detune","ui":"knob","t":79,"w":45,"h":45,"units":"px","r":1},
-    {"input":"drift","ui":"knob","t":34,"w":45,"h":45,"units":"px","r":50},
-    {"input":"width","ui":"knob","label":"spread","t":34,"w":45,"h":45,"units":"px","r":1},
-    {"input":"phspread","ui":"knob","label":"phase","t":79,"w":45,"h":45,"units":"px","r":50},
-    {"input":"mode","ui":"select","l":0,"w":65,"h":22,"units":"px","b":4},
-    {"input":"spread","ui":"select","l":65,"w":65,"h":22,"units":"px","b":4},
-    {"input":"bipolar","ui":"button","icon":"Bipolar","w":25,"h":22,"units":"px","b":0,"r":60},
-    {"input":"smooth","ui":"button","icon":"Smooth","w":25,"h":22,"units":"px","b":0,"r":11},
-    {"input":"phase","ui":"port","color":"#4ade80","units":"px","t":5,"l":-10},
-    {"input":"pm","ui":"port","color":"#888","units":"px","t":21,"l":-10},
-    {"input":"gate","ui":"port","color":"#888","units":"px","t":37,"l":-10},
-    {"output":"signal","ui":"port","color":"#4ade80","units":"px","t":5,"r":-10}
-  ]
+ "name": "Waveshaper",
+ "cat": "oscillator",
+ "width": 3,
+ "height": 2,
+ "resize": {
+  "minX": 3,
+  "maxX": 6,
+  "minY": 2,
+  "maxY": 4
+ },
+ "ui": [
+  {
+   "state": "wave",
+   "ui": "sigplot",
+   "l": 0,
+   "t": 0,
+   "w": 130,
+   "h": 115,
+   "units": "px",
+   "r": 97,
+   "b": 32
+  },
+  {
+   "input": "pw",
+   "ui": "knob",
+   "label": "width",
+   "t": -11,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 50
+  },
+  {
+   "input": "unison",
+   "ui": "knob",
+   "t": -11,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 1
+  },
+  {
+   "input": "detune",
+   "ui": "knob",
+   "t": 79,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 1
+  },
+  {
+   "input": "drift",
+   "ui": "knob",
+   "t": 34,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 50
+  },
+  {
+   "input": "width",
+   "ui": "knob",
+   "label": "spread",
+   "t": 34,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 1
+  },
+  {
+   "input": "phspread",
+   "ui": "knob",
+   "label": "phase",
+   "t": 79,
+   "w": 45,
+   "h": 45,
+   "units": "px",
+   "r": 50
+  },
+  {
+   "input": "mode",
+   "ui": "select",
+   "l": 0,
+   "w": 65,
+   "h": 22,
+   "units": "px",
+   "b": 4
+  },
+  {
+   "input": "spread",
+   "ui": "select",
+   "l": 65,
+   "w": 65,
+   "h": 22,
+   "units": "px",
+   "b": 4
+  },
+  {
+   "input": "bipolar",
+   "ui": "button",
+   "icon": "Bipolar",
+   "w": 25,
+   "h": 22,
+   "units": "px",
+   "b": 0,
+   "r": 60
+  },
+  {
+   "input": "smooth",
+   "ui": "button",
+   "icon": "Smooth",
+   "w": 25,
+   "h": 22,
+   "units": "px",
+   "b": 0,
+   "r": 11
+  },
+  {
+   "input": "phase",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "l": -10
+  },
+  {
+   "input": "pm",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 21,
+   "l": -10
+  },
+  {
+   "input": "gate",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 37,
+   "l": -10
+  },
+  {
+   "output": "signal",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "r": -10
+  }
+ ]
 }

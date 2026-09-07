@@ -1,8 +1,11 @@
 <script>
 import Canvas       from './Canvas.js'
 import voiceDraw    from './voiceDraw.js'
-import {voiceColor} from './voiceColor.js'
+import portGesture  from './portGesture.js'
+import {voiceColor, soloColor} from './voiceColor.js'
 import stateSub     from './stateSub.js'
+import {HR}         from './curveLane.js'
+import {isPrimary}  from './pointer.js'
 
 const IDLE    = 0
 const ATTACK  = 1
@@ -12,6 +15,21 @@ const RELEASE = 4
 
 const MARGIN = 5
 
+// The corners that can be taken hold of, and what each one sets: the peak is
+// the attack, the knee is the decay AND the sustain it lands on, and the tail
+// is the release.  Indexes into `pts` -- the bridge corner has nothing of its
+// own, since where it starts is the knee and where it ends is the release.
+const HANDLES = [
+  {i: 1, time: 'attack'},
+  {i: 2, time: 'decay', level: true},
+  {i: 4, time: 'release'},
+]
+
+// How far off a handle a press still takes it, on top of its radius: a fixed
+// reach, so a handle on a face-sized plot is no harder to catch than one in the
+// panel (as the curve editor's is -- see curveLane.js)
+const GRAB = HR + 4
+
 
 // The ADSR's shape and where each voice has got to in it.  Both are per voice:
 // modulate a time or the sustain level and every note that took a different
@@ -20,22 +38,42 @@ const MARGIN = 5
 //
 // The stage/level payload (`[stage, level]` per voice) says where the dots go;
 // which envelope each dot runs along comes from the ports (see liveInputs).
+//
+// In the PANEL the shape is also the control: drag a corner of it to set the
+// stage it ends.  Not on the face, where the press belongs to the grid -- a
+// component whose corners could be grabbed there could not be moved.
 export default {
   name:      'Envelope',
   panel:     true,
   panelIcon: 'fa-bar-chart',
-  mixins:     [voiceDraw, stateSub],
+  mixins:     [voiceDraw, stateSub, portGesture],
+  gestureLabel: 'envelope',
   liveInputs: ['attack', 'decay', 'sustain', 'release'],
+
+  // Whether this is the panel or the picture of one (see elBox.js -- the
+  // OBSERVER half of it is not wanted here, as voiceDraw already has one)
+  inject: {panelHost: {default: null}},
 
 
   props: {
+    compID: {type: String},
+    port:   {type: String},   // the element's name on its component
     config: {type: Object,  default: {}},
     ui:     {type: Object,  default: {}},
     comp:   {type: Object},
   },
 
 
+  // Which handle the pointer is on, reactive because the cursor follows it
+  data() {return {hover: null}},
+
+
+  // Not reactive: a drag owes an edit rather than a render
+  created() {this.drag = null},
+
+
   computed: {
+    roomy()  {return !!this.panelHost},
     shapes() {return this.voiceDraws('attack', vo => this.env(vo))},
   },
 
@@ -50,6 +88,11 @@ export default {
     // Times are drawn on a curve of their own, so a short attack is visible
     // next to a long release
     scale(x) {return Math.log2(x + 1) / Math.log2(9)},
+
+
+    // ...and back, for a drag: the inverse over the range the axis covers,
+    // which is the whole of a time port's own (scale(8) is exactly 1)
+    unscale(s) {return Math.pow(9, Math.max(0, Math.min(1, s))) - 1},
 
 
     // One voice's envelope, as the four numbers that shape it
@@ -86,16 +129,23 @@ export default {
     },
 
 
-    shape(ctx, e, w, h, live) {
+    // The corners of one envelope, in canvas px.  Its own method because they
+    // are what a drag takes hold of as well as what is drawn (see hit).
+    pts(e, w, h) {
       const g = this.geom(e, w, h)
 
-      const pts = [
+      return [
         {x: 0,             y: h},
         {x: g.aW,          y: 0},    // Attack
         {x: g.bridge,      y: g.sY}, // Decay
         {x: g.rX,          y: g.sY}, // Bridge
         {x: g.rX + g.rW,   y: h},    // Release
       ]
+    },
+
+
+    shape(ctx, e, w, h, live) {
+      const pts = this.pts(e, w, h)
 
       this.pen(ctx, e.vo, live)
 
@@ -118,12 +168,16 @@ export default {
       ctx.stroke()
 
       // Handles, on the shape being played -- one set of them is a reading, and
-      // sixteen is a smear
+      // sixteen is a smear.  Drawn as the curve editor draws a point, because
+      // that is what they are: the same thing to take hold of, so they read the
+      // same (see curvePaint.paintPoints).  The one under the pointer goes
+      // white, which is that editor's mark for the point a gesture has.
       if (!live) return
-      ctx.fillStyle = voiceColor(e.vo, 1, 62, this.hue)
-      for (const i of [1, 2, 4]) {
+
+      for (const hd of HANDLES) {
+        ctx.fillStyle = hd == this.hover ? '#fff' : soloColor(this.hue)
         ctx.beginPath()
-        ctx.arc(pts[i].x, pts[i].y, 4, 0, Math.PI * 2)
+        ctx.arc(pts[hd.i].x, pts[hd.i].y, HR, 0, Math.PI * 2)
         ctx.fill()
       }
     },
@@ -160,6 +214,121 @@ export default {
     },
 
 
+    // --- gestures -----------------------------------------------------------
+
+    // Where the pointer is in the space the shape is drawn in: the canvas, with
+    // the margin taken off, since the picture is translated by it (see draw)
+    at(e) {
+      const c   = this.$refs.canvas
+      const box = c.getBoundingClientRect()
+
+      return {x: (e.clientX - box.left) / box.width * c.width - MARGIN,
+        y: (e.clientY - box.top) / box.height * c.height - MARGIN}
+    },
+
+
+    // The shape the handles are ON -- the one being played, which is the one
+    // `draw` puts them on -- and the box it was drawn in.  A hit test and a
+    // drag both work off exactly what is on screen, so both come here for it.
+    shown() {
+      const c = this.$refs.canvas
+      if (!c) return null
+
+      const w = c.clientWidth - 2 * MARGIN, h = c.clientHeight - 2 * MARGIN
+
+      return {w, h, pts: this.pts(this.shapes[this.shapes.length - 1], w, h)}
+    },
+
+
+    // Which handle is under the pointer, or null.  The NEAREST of them: an
+    // envelope with no decay draws the knee on the peak, and the one the
+    // pointer is closer to is the one it means.
+    hit(at) {
+      const s = this.shown()
+      if (!s) return null
+
+      let best = null, near = GRAB
+
+      for (const hd of HANDLES) {
+        const p = s.pts[hd.i]
+        const r = Math.hypot(p.x - at.x, p.y - at.y)
+        if (r < near) {near = r; best = hd}
+      }
+
+      return best
+    },
+
+
+    onPointerDown(e) {
+      if (!this.roomy || !isPrimary(e)) return
+
+      const at = this.at(e)
+      const hd = this.hit(at)
+      // Nothing to take: the press belongs to the panel behind it
+      if (!hd) return
+
+      e.preventDefault()
+      e.stopPropagation()
+      this.$el.setPointerCapture(e.pointerId)
+
+      const inputs = this.leaf.inputs
+
+      this.drag  = {hd, at, time: inputs[hd.time]?.value ?? 0,
+        sustain: inputs.sustain?.value ?? 0}
+      this.hover = hd
+      this.hold(hd.time)
+      if (hd.level) this.hold('sustain')
+    },
+
+
+    // A drag is RELATIVE, and in the units the axis is drawn in: the handle is
+    // drawn where the DSP put it, which under modulation -- a Voice Spread over
+    // the attack, an LFO on the sustain -- is not where the knob is.  So what
+    // the pointer moves is the DISTANCE, and taking hold of a handle never
+    // changes the value the way an absolute reading of its position would.
+    //
+    // With nothing modulating it the two are the same thing, since a handle's x
+    // IS `scale(time)` across its third of the plot (see geom).
+    onPointerMove(e) {
+      if (!this.roomy) return
+
+      const at = this.at(e)
+      const d  = this.drag
+
+      if (!d) {
+        const over = this.hit(at)
+        if (over == this.hover) return
+        this.hover = over
+        return this.redraw()
+      }
+
+      const s = this.shown()
+
+      this.send(d.hd.time,
+        this.unscale(this.scale(d.time) + (at.x - d.at.x) / (s.w / 3)))
+      if (d.hd.level)
+        this.send('sustain', d.sustain + (d.at.y - at.y) / s.h)
+
+      this.redraw()
+    },
+
+
+    onPointerUp() {
+      if (!this.drag) return
+      this.drag = null
+      this.commit()
+    },
+
+
+    // The pointer leaving is not a handle let go: a drag holds the pointer, so
+    // this only arrives while there is none
+    onLeave() {
+      if (this.drag || !this.hover) return
+      this.hover = null
+      this.redraw()
+    },
+
+
     draw() {
       // Nothing to draw into: the view is on its way out, or has not been
       // laid out yet.  A message arriving in that window used to throw out of
@@ -191,7 +360,11 @@ export default {
 
 
 <template lang="pug">
-.envelope-ui
+//- The gestures are the PANEL's: a press on the face belongs to the grid, which
+//- selects the component and opens this
+.envelope-ui(:class="{'env-grab': hover}", @pointerdown="onPointerDown",
+  @pointermove="onPointerMove", @pointerup="onPointerUp",
+  @pointercancel="onPointerUp", @pointerleave="onLeave")
   canvas(ref="canvas")
 </template>
 
@@ -204,6 +377,10 @@ export default {
   min-height 0
   flex 1
   height 100%
+
+  //- Only where there is one to take, which is only in the panel
+  &.env-grab
+    cursor pointer
 
   canvas
     flex 1

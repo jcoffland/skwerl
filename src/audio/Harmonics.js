@@ -29,12 +29,6 @@ export default class Harmonics {
 
   static get config() {
     return {
-      name:   'Harmonics',
-      cat:    'oscillator',
-      width:  3,
-      height: 2,
-      resize: {minX: 2, maxX: 12, minY: 2, maxY: 8},
-
       inputs: {
         phase: {type: 'audio'},
         pm:    {type: 'signal'},
@@ -54,12 +48,7 @@ export default class Harmonics {
         phases: [],
       },
 
-      ui: [
-        {ui: 'harmonics', state: 'harm', l: 0, t: 0, r: 0.55, b: 0},
-        {input: 'bipolar', ui: 'button', icon: 'Bipolar',
-          r: 0, t: 0, w: 0.5, h: 0.4},
-      ]
-    }
+}
   }
 
 

@@ -26,23 +26,30 @@ export const PX_STACK =
 // The two element builders for a geometry.  `k` is the slot down the column and
 // may be a half, which is what puts a lone port between the two it chooses
 // between; `extra` is whatever the caller has to say about that dot alone.
+//
+// On a SELECTOR a slot belongs to a strip, so `k` and the lamp's index are
+// functions of the strip index and the face carries them through unevaluated
+// (see engine/faces.js, stripEl).
 export function portStack({units, pitch, dot, lamp, edge, inset}) {
   const near = side => side == 'input' ? 'l' : 'r'
+
+  // The slot's offset, which follows whichever `k` is: a number, or a strip's
+  const at = (k, of) => typeof k == 'function' ? (i, n) => of(k(i, n)) : of(k)
 
   return {
     // A port's dot, centred in its own slot
     dot: (side, name, k, extra) => ({
       ui: 'port', [side]: name, units,
       [near(side)]: -edge,
-      t: (k + 0.5) * pitch - dot / 2, ...extra,
+      t: at(k, v => (v + 0.5) * pitch - dot / 2), ...extra,
     }),
 
     // ...and its lamp, just inside the edge beside it: lit while that port is
     // the one the switch is on (see ui/PortLED.vue)
-    led: (side, i, k) => ({
-      ui: 'led', state: 'sel', index: i, units,
+    led: (side, index, k) => ({
+      ui: 'led', state: 'sel', index, units,
       [near(side)]: inset,
-      t: (k + 0.5) * pitch - lamp / 2, w: lamp, h: lamp,
+      t: at(k, v => (v + 0.5) * pitch - lamp / 2), w: lamp, h: lamp,
     }),
   }
 }

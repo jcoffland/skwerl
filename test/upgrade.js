@@ -1,4 +1,3 @@
-import {check, done} from './lib/check.js'
 // What an older file becomes on the way in (see src/engine/upgrade.js).
 //
 // A project outlives the code that wrote it, so the shapes here are the ones
@@ -7,9 +6,18 @@ import {check, done} from './lib/check.js'
 // called, every value set on it -- and running the set twice, or over a file
 // that is already current, changes nothing.
 //
-//   node test/upgrade.js
-import {upgradeProject, upgradeGraph, upgradeConfig}
-  from '../src/engine/upgrade.js'
+//   node test/upgrade.js       (regenerate test/.work first: test/build.sh)
+import {join} from 'path'
+import {installGlobals, WORK} from './lib/harness.js'
+import {check, done} from './lib/check.js'
+
+// A retired class is replaced by one that is still here, and the port map that
+// comes with it is the NEW class's -- so this reaches the registry, and every
+// component class with it (see upgrade.retire)
+await installGlobals()
+
+const {upgradeProject, upgradeGraph, upgradeConfig} =
+  await import(join(WORK, 'engine/upgrade.js'))
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want),
@@ -60,7 +68,7 @@ const plainOsc = (type = 'esaw') => ({
 console.log('\nthe oscillator that was one component')
 {
   const graph = {
-    components: {osc: univOsc(), amp: {type: 'GainPan'}},
+    components: {osc: univOsc(), amp: {type: 'MixPan'}},
     connections: [
       {srcID: 'osc', srcPort: 'audio', dstID: 'amp', dstPort: 'audio'},
       {srcID: 'amp', srcPort: 'audio', dstID: 'osc', dstPort: 'fm'},

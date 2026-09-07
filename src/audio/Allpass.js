@@ -20,10 +20,6 @@ export default class Allpass {
 
   static get config() {
     return {
-      cat:    'delay',
-      width:  2,
-      height: 1,
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         time:  {
@@ -49,12 +45,7 @@ export default class Allpass {
 
       outputs: {audio: {type: 'audio'}},
 
-      ui: [
-        {input: 'time', ui: 'knob', l: 0.00, t: 0, w: 0.66},
-        {input: 'feed', ui: 'knob', l: 0.66, t: 0, w: 0.66},
-        {input: 'mix',  ui: 'knob', l: 1.33, t: 0, w: 0.66},
-      ]
-    }
+}
   }
 
 

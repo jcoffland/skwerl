@@ -9,7 +9,7 @@ import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
 import WaveformPlot     from '../ui/WaveformPlot.vue'
 import {uiCell}         from '../engine/Compound.js'
-import {growShown, growDim, growEl, growCount, growHit} from '../engine/grow.js'
+import {growShown, growDim, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
 import {compHelp}       from './uiElement.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
@@ -237,14 +237,13 @@ export default {
 
 
     // A growing component draws only the strips its count reveals, and greys
-    // the ones nothing is feeding (see engine/grow.js).  A spare may be drawn
-    // somewhere other than where its own strip will put it, which is what
-    // growEl resolves.  The element's own index comes along: it is what the face
-    // editor addresses an element by, so it cannot be the filtered one.
+    // the ones nothing is feeding (see engine/grow.js).  Where each is drawn was
+    // settled when the face was built.  The element's own index comes along: it
+    // is what the face editor addresses an element by, so it cannot be the
+    // filtered one.
     shownUI() {
       return (this.comp.ui || [])
-        .map((el, i) => ({el: growEl(this.comp, el), i,
-          dim: growDim(this.comp, el, this.wired)}))
+        .map((el, i) => ({el, i, dim: growDim(this.comp, el, this.wired)}))
         .filter(({el}) => growShown(this.comp, el, this.wired))
     },
 

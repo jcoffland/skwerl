@@ -1,0 +1,13 @@
+{
+ "name": "Note",
+ "cat": "note",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "number",
+   "input": "note",
+   "align": "center"
+  }
+ ]
+}

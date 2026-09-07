@@ -1,0 +1,53 @@
+{
+ "cat": "fx",
+ "width": 2,
+ "height": 2,
+ "ui": [
+  {
+   "state": "signal",
+   "ui": "sigplot",
+   "hue": "gold",
+   "l": 0,
+   "t": 0,
+   "w": 1.25,
+   "h": 1.25
+  },
+  {
+   "input": "gain",
+   "ui": "knob",
+   "marker": 0,
+   "l": 1.3,
+   "t": 0,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "mix",
+   "ui": "knob",
+   "l": 1.3,
+   "t": 1,
+   "w": 0.75,
+   "h": 0.75
+  },
+  {
+   "input": "type",
+   "ui": "select",
+   "l": 0,
+   "t": 1.5,
+   "w": 1.25,
+   "h": 0.3,
+   "labels": {
+    "tanh": "Hyper Tan",
+    "erf": "Err Function",
+    "softSign": "Soft Sign",
+    "sigmoid": "Sigmoid",
+    "cubic": "Cubic",
+    "sine": "Sine",
+    "fold": "Wavefolder",
+    "tube": "Asym Tube",
+    "hardClip": "Hard Clip",
+    "rectify": "Rectifier"
+   }
+  }
+ ]
+}

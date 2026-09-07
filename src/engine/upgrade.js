@@ -26,6 +26,8 @@ import {fixLaneBars} from './transport.js'
 import {fixBeatSeqs} from './seqData.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
+import {portSpec}    from './portConfig.js'
+import ComponentRegistry from './ComponentRegistry.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -73,7 +75,25 @@ const RETIRED = {
   PVDRShift:  {type: 'PitchShift', values: {mode: 'pvdr'}},
 
   Filter: {type: 'FilterSVF', choices: {type: {bp12: 'bp', bp24: 'bp'}}},
+
+  // Gain Pan and Mix Pan 4 were one mixer at a fixed one channel and a fixed
+  // four.  Every port keeps its name, so nothing is rewired -- what they need
+  // is a COUNT, since the port set is a function of it and the wires would
+  // otherwise land on a mixer with a single channel (see engine/strips.js).
+  //
+  // Counted from what the old config declares rather than from the class, which
+  // no longer exists to ask.  The count then settles like any other: a channel
+  // nothing refers to -- no wire, no value -- collapses on the first pass.
+  GainPan: {type: 'MixPan', data: () => ({strips: 1})},
+  MixPan4: {type: 'MixPan', data: config => ({strips: audioCount(config)})},
 }
+
+
+// How many channels an old mixer declared: `audio0`, `audio1`, ... in whatever
+// order the file lists them
+const audioCount = config =>
+  Math.max(1, Object.keys(config?.inputs ?? {})
+    .filter(name => /^audio\d+$/.test(name)).length)
 
 
 // Pitch Shift was the OLA head alone before the four became one, and a new
@@ -352,7 +372,28 @@ function retire(config, spec) {
   for (const [name, value] of Object.entries(spec.values || {}))
     (inputs[name] ??= {}).value = value
 
+  // The REPLACEMENT's declaration under each value that came across.  A stored
+  // config carries the declaration beside the value, and whatever reads one
+  // without building it needs it there -- a compound's face publishes what its
+  // elements stand for straight out of the leaf (see CompoundMap.hoistFace), so
+  // a leaf left holding bare values hoists a knob that resolves to nothing.
+  //
+  // From the new class, not the old one: what comes out has to be the shape a
+  // freshly built component has, and a retired class's ports are what they were
+  // retired for.  A library compound has no class to ask and needs none -- its
+  // face is its store, and expandRefs puts that back (see Libraries.refConfig).
+  const klass = spec.ref ? null : ComponentRegistry[spec.type]
+
+  for (const [name, cfg] of Object.entries(inputs))
+    inputs[name] = {...portSpec(klass, 'inputs', name), ...cfg}
+
   if (Object.keys(inputs).length) out.inputs = inputs
+
+  // What the replacement has to be told about itself.  A strip count is the one
+  // so far: the port set is built from `data` before anything reads it, so a
+  // component whose strips are created on demand needs its count in hand or its
+  // wires have nowhere to land (see strips.js, buildConfig).
+  if (spec.data) out.data = {...config.data, ...spec.data(config)}
 
   return out
 }

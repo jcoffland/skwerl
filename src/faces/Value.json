@@ -1,0 +1,23 @@
+{
+ "name": "Value",
+ "cat": "display",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "value",
+   "state": "value",
+   "fontSize": "10pt",
+   "l": 0,
+   "t": 0,
+   "h": 0.66
+  },
+  {
+   "ui": "select",
+   "input": "format",
+   "l": 0,
+   "t": 0.66,
+   "h": 0.25
+  }
+ ]
+}

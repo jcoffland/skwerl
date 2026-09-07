@@ -1,21 +1,141 @@
 {
-  "width": 3,
-  "height": 2,
-  "resize": {"minX":3,"minY":2,"maxX":24,"maxY":8},
-  "ui": [
-    {"state":"curve","ui":"xfer","hue":"gold","media":["wavetable"],"l":4,"t":3,"units":"px","w":220,"h":90},
-    {"input":"drive","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":0},
-    {"input":"mix","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":120},
-    {"input":"index","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":40},
-    {"input":"trim","ui":"knob","t":100,"w":40,"h":46,"units":"px","l":80},
-    {"input":"norm","ui":"button","label":"Norm","l":171,"w":48,"h":22,"units":"px","t":101},
-    {"input":"dc","ui":"button","label":"DC","l":158,"w":40,"h":22,"units":"px","t":123},
-    {"input":"link","ui":"button","l":197,"w":32,"h":24,"units":"px","t":122,"icon":"Link"},
-    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":5,"l":-10},
-    {"input":"bias","ui":"port","color":"#888","units":"px","t":21,"l":-10},
-    {"input":"surge","ui":"port","color":"#888","units":"px","t":37,"l":-10},
-    {"input":"hyst","ui":"port","color":"#888","units":"px","t":53,"l":-10},
-    {"input":"coerce","ui":"port","color":"#888","units":"px","t":69,"l":-10},
-    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":5,"r":-10}
-  ]
+ "name": "Harmonic Distortion",
+ "cat": "fx",
+ "width": 3,
+ "height": 2,
+ "resize": {
+  "minX": 3,
+  "minY": 2,
+  "maxX": 24,
+  "maxY": 8
+ },
+ "ui": [
+  {
+   "state": "curve",
+   "ui": "xfer",
+   "hue": "gold",
+   "media": [
+    "wavetable"
+   ],
+   "l": 4,
+   "t": 3,
+   "units": "px",
+   "w": 220,
+   "h": 90
+  },
+  {
+   "input": "drive",
+   "ui": "knob",
+   "t": 100,
+   "w": 40,
+   "h": 46,
+   "units": "px",
+   "l": 0
+  },
+  {
+   "input": "mix",
+   "ui": "knob",
+   "t": 100,
+   "w": 40,
+   "h": 46,
+   "units": "px",
+   "l": 120
+  },
+  {
+   "input": "index",
+   "ui": "knob",
+   "t": 100,
+   "w": 40,
+   "h": 46,
+   "units": "px",
+   "l": 40
+  },
+  {
+   "input": "trim",
+   "ui": "knob",
+   "t": 100,
+   "w": 40,
+   "h": 46,
+   "units": "px",
+   "l": 80
+  },
+  {
+   "input": "norm",
+   "ui": "button",
+   "label": "Norm",
+   "l": 171,
+   "w": 48,
+   "h": 22,
+   "units": "px",
+   "t": 101
+  },
+  {
+   "input": "dc",
+   "ui": "button",
+   "label": "DC",
+   "l": 158,
+   "w": 40,
+   "h": 22,
+   "units": "px",
+   "t": 123
+  },
+  {
+   "input": "link",
+   "ui": "button",
+   "l": 197,
+   "w": 32,
+   "h": 24,
+   "units": "px",
+   "t": 122,
+   "icon": "Link"
+  },
+  {
+   "input": "audio",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "l": -10
+  },
+  {
+   "input": "bias",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 21,
+   "l": -10
+  },
+  {
+   "input": "surge",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 37,
+   "l": -10
+  },
+  {
+   "input": "hyst",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 53,
+   "l": -10
+  },
+  {
+   "input": "coerce",
+   "ui": "port",
+   "color": "#888",
+   "units": "px",
+   "t": 69,
+   "l": -10
+  },
+  {
+   "output": "audio",
+   "ui": "port",
+   "color": "#4ade80",
+   "units": "px",
+   "t": 5,
+   "r": -10
+  }
+ ]
 }

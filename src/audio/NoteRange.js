@@ -9,24 +9,13 @@ export default class NoteRange {
     const bound = {type: 'scalar', port: false, min: 0, max: 127, step: 1}
 
     return {
-      name:   'Note Range',
-      cat:    'note',
-      width:  1,
-      height: 1,
       inputs: {
         ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
         lo: {...bound, default: 0, format: 'note'},
         hi: {...bound, default: 127, format: 'note'},
       },
       outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
-      ui: [
-        {input: 'lo', ui: 'number', align: 'right',
-          fontSize: '8pt', l: 0.03, t: 0, w: 0.44},
-        {ui: 'label', text: ':', align: 'center', fontSize: '8pt',
-          l: 0.47, t: 0, w: 0.1},
-        {input: 'hi', ui: 'number', align: 'left',
-          fontSize: '8pt', l: 0.57, t: 0, w: 0.43},
-      ],
+
     }
   }
 

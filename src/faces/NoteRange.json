@@ -1,0 +1,35 @@
+{
+ "name": "Note Range",
+ "cat": "note",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "lo",
+   "ui": "number",
+   "align": "right",
+   "fontSize": "8pt",
+   "l": 0.03,
+   "t": 0,
+   "w": 0.44
+  },
+  {
+   "ui": "label",
+   "text": ":",
+   "align": "center",
+   "fontSize": "8pt",
+   "l": 0.47,
+   "t": 0,
+   "w": 0.1
+  },
+  {
+   "input": "hi",
+   "ui": "number",
+   "align": "left",
+   "fontSize": "8pt",
+   "l": 0.57,
+   "t": 0,
+   "w": 0.43
+  }
+ ]
+}

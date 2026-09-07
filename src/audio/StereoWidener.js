@@ -52,12 +52,6 @@ export default class StereoWidener {
 
   static get config() {
     return {
-      name:   'Stereo Widener',
-      cat:    'fx',
-      width:  3,
-      height: 2,
-      resize: {minX: 2, minY: 1, maxX: 16, maxY: 10},
-
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
@@ -100,15 +94,6 @@ export default class StereoWidener {
       // face (see Wavetable, whose table view is `wave` and not `index`)
       state: {field: {}},
 
-      // The plot takes what the knob row leaves, and the row is anchored to the
-      // bottom edge, so a resize grows the picture rather than the controls
-      ui: [
-        {state: 'field', ui: 'widthview', l: 0, r: 0, t: 0, b: 0.85},
-
-        {input: 'width',  ui: 'knob', l: 0, b: 0, w: 1, h: 0.8},
-        {input: 'decorr', ui: 'knob', l: 1, b: 0, w: 1, h: 0.8},
-        {input: 'freq',   ui: 'knob', l: 2, b: 0, w: 1, h: 0.8},
-      ],
     }
   }
 

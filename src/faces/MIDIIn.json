@@ -1,0 +1,12 @@
+{
+ "name": "MIDI In",
+ "cat": "i/o",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "channel",
+   "ui": "knob"
+  }
+ ]
+}

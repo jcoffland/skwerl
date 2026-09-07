@@ -27,6 +27,46 @@ const PAN    = 0.85
 const BUTTON = 0.4
 
 
+// How strip `i` is drawn.  `#` is the strip index; its port steps 12px down the
+// left edge while the strip itself steps a whole cell across, so the two
+// pitches are per element rather than one for the component (see
+// engine/faces.js, stripEl).
+const STRIP_UI = [{
+  // The audio port reveals the next strip, so it is the spare.  Down the left
+  // edge in px, as every other component's are; the rest of the strip is in
+  // cells of its own column, which is what lets a strip keep its layout as the
+  // box grows.
+  ui: 'port', input: 'audio#', spare: true,
+  units: 'px', l: -10, t: i => i * 12 + 5,
+
+}, {
+  ui: 'meter', state: 'level#',
+  l: i => i + 0.15, t: TOP, w: 0.7, h: FADER,
+
+}, {
+  // Over its meter, so the fader reads against what it is riding
+  ui: 'fader', input: 'gain#', marker: 0,
+  l: i => i + 0.15, t: TOP, w: 0.7, h: FADER,
+
+}, {
+  ui: 'knob', input: 'pan#',
+  l: i => i + 0.1, t: TOP + FADER + 0.05, w: 0.8, h: PAN,
+
+}, {
+  ui: 'button', input: 'enable#', icon: 'Volume',
+  l: i => i + 0.04, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
+
+}, {
+  ui: 'button', input: 'solo#', label: 'S',
+  l: i => i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
+
+}, {
+  state: 'label', ui: 'text', data: 'labels', index: i => i,
+  placeholder: i => `${i + 1}`,
+  l: i => i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
+}]
+
+
 export default class Console extends MixPan(STRIPS) {
   constructor(ctx) {
     super(ctx, true)   // the strips' meters are the mixer's own, post fader
@@ -43,28 +83,47 @@ export default class Console extends MixPan(STRIPS) {
 
   static get config() {
     return {
-      name:    'Console',
-      cat:     'mix',
-      mix:     true,     // a mono strip is added once (VoicePool.voiceMap)
-      width:   2,        // a strip and the master; `grow` keeps this in step
-      height:  5,
-      grow:    {count: 'strips', port: 'audio', max: STRIPS, x: 1, base: 1,
-        noun: 'channel'},
-      data:    {strips: 1, labels: []},
-      inputs:  {gain: {...GAIN}},
+      mix:  true,        // a mono strip is added once (VoicePool.voiceMap)
+      // How many channels there are, which is what decides the port set (see
+      // engine/strips.js).  How wide a channel IS, and which wire reveals the
+      // next, are layout and live on the face below.
+      grow: {count: 'strips', max: STRIPS},
+      data: {strips: 1, labels: []},
+      // The master's fader, and one channel per strip: `#` is the strip index,
+      // so `audio#` is `audio0`, `audio1`, ... up to the count (see
+      // engine/strips.js)
+      inputs: {
+        gain:      {...GAIN},
+        'audio#':  {type: 'audio'},
+        'gain#':   {...GAIN},
+        'pan#':    {type: 'signal', min: -1, max: 1, default: 0,
+          format: 'percent'},
+        'enable#': {type: 'scalar', default: 1},
+        'solo#':   {type: 'scalar', default: 0},
+      },
+
       outputs: {audio: {type: 'audio'}},
       // The master's meter, and what a channel's name field is called -- one
       // name for every channel, since they are the same thing repeated and
       // which one a field shows is its `data` path's business (see the strip
       // below).  The meters are the other way round: each is its own live
       // signal from the worker, so each needs an address of its own.
-      state:   {level: {}, label: {}},
+      state:   {level: {}, label: {}, 'level#': {}},
+
+      // Its layout stays here rather than in a file: a strip's place is a
+      // function of the index, which data cannot hold (see engine/faces.js).
+      face: {
+        name:   'Console',
+        cat:    'mix',
+        width:  2,      // a strip and the master; `grow` keeps this in step
+        height: 5,
+        grow:   {port: 'audio', x: 1, base: 1, noun: 'channel'},
 
       // The master.  It is not a strip, so it is shown whatever the count is,
       // and every offset is from the RIGHT edge rather than the left: that way
       // it sits past the last channel at any count, with no geometry to keep up
       // to date.  `grow.base` is the cell it occupies.
-      ui: [{
+        ui: [{
         ui: 'panel', color: 'rgba(120, 150, 210, 0.13)',
         border: 'rgba(150, 180, 240, 0.25)',
         r: 0.02, t: 0, b: 0, w: 0.96,
@@ -80,70 +139,10 @@ export default class Console extends MixPan(STRIPS) {
       }, {
         ui: 'label', text: 'MAIN', align: 'center', fontSize: '8pt',
         r: 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
-      }],
-    }
-  }
 
-
-  // What strip `i` owns.  Only the strips there are exist -- plus the spare one
-  // whose audio port is the reach for the next (see engine/strips.js) -- so a
-  // console with three channels costs three rather than 32.
-  static strip(i) {
-    return {
-      // `base` is the name the family shares: what documents one channel
-      // documents every channel (see engine/helpRef.js)
-      inputs: {
-        [`audio${i}`]:  {type: 'audio', base: 'audio'},
-        [`gain${i}`]:   {...GAIN, base: 'gain'},
-        [`pan${i}`]:    {type: 'signal', min: -1, max: 1, default: 0,
-          format: 'percent', base: 'pan'},
-        [`enable${i}`]: {type: 'scalar', default: 1, base: 'enable'},
-        [`solo${i}`]:   {type: 'scalar', default: 0, base: 'solo'},
+        }, ...STRIP_UI],
       },
-
-      state: {[`level${i}`]: {base: 'level'}},
     }
-  }
-
-
-  // ...and how strip `i` is drawn.  Its ports step 12px down the left edge
-  // while the strip itself steps a whole cell across, so the two pitches are
-  // per element rather than one for the component (see engine/faces.js).
-  static stripFace(i) {
-    return [{
-      // The audio port reveals the next strip, so it is the spare.  Down the
-      // left edge in px, as every other component's are; the rest of the strip
-      // is in cells of its own column, which is what lets a strip keep its
-      // layout as the box grows.
-      ui: 'port', input: `audio${i}`, spare: true,
-      units: 'px', l: -10, t: i * 12 + 5,
-
-    }, {
-      ui: 'meter', state: `level${i}`,
-      l: i + 0.15, t: TOP, w: 0.7, h: FADER,
-
-    }, {
-      // Over its meter, so the fader reads against what it is riding
-      ui: 'fader', input: `gain${i}`, marker: 0,
-      l: i + 0.15, t: TOP, w: 0.7, h: FADER,
-
-    }, {
-      ui: 'knob', input: `pan${i}`,
-      l: i + 0.1, t: TOP + FADER + 0.05, w: 0.8, h: PAN,
-
-    }, {
-      ui: 'button', input: `enable${i}`, icon: 'Volume',
-      l: i + 0.04, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
-
-    }, {
-      ui: 'button', input: `solo${i}`, label: 'S',
-      l: i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
-
-    }, {
-      state: 'label', ui: 'text', data: 'labels', index: i,
-      placeholder: `${i + 1}`,
-      l: i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
-    }]
   }
 
 

@@ -31,6 +31,7 @@ const {eqCurve} = await import(join(WORK, 'engine/eqCurve.js'))
 const {DROP_COMP, DROPPABLE} = await import(join(WORK, 'engine/mediaDrop.js'))
 const {default: PRESETS, FLAT} = await import(join(WORK, 'engine/eqPresets.js'))
 const {buildConfig} = await import(join(WORK, 'engine/strips.js'))
+const {configFor}   = await import(join(WORK, 'engine/faces.js'))
 const {bandHue, bandCount} = await import(join(WORK, 'algo/eqBands.js'))
 const {helpRef} = await import(join(WORK, 'engine/helpRef.js'))
 
@@ -559,8 +560,9 @@ console.log('\nEQ settings: a file can be picked up and dropped')
 
 console.log('\nEQ4: the same EQ with four bands')
 {
-  const eq  = buildConfig('EQ')
-  const eq4 = buildConfig('EQ4')
+  // configFor, not buildConfig: how big it is is LAYOUT and comes with the face
+  const eq  = configFor('EQ')
+  const eq4 = configFor('EQ4')
 
   check('four bands where the EQ has eight',
     bandCount(eq4.inputs) == 4 && bandCount(eq.inputs) == 8,

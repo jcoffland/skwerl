@@ -26,31 +26,12 @@ export default class StereoScope {
 
   static get config() {
     return {
-      cat:    'display',
       sink:   true,
-      width:  2,
-      height: 2,
-      resize: {minX: 1, maxX: 20, minY: 1, maxY: 20},
+
       inputs:  {audio: {type: 'audio'}},
       state:   {corr:  {}, audio: {}},
 
-      ui: [
-        {
-          ui:    'goniometer',
-          state: 'audio',
-          title: 'Stereo Lissajous plot',
-          l: 0, t: 0, r: 0, b: 0.25
-        },
-        {
-          ui:    'barMeter',
-          state: 'corr',
-          labels: ['-1', '0', '+1'],
-          min: -1, max: 1,
-          title: 'Stereo correlation',
-          l: 0, b: 0, r: 0, h: 0.25
-        }
-      ]
-    }
+}
   }
 
 

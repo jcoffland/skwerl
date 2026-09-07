@@ -63,11 +63,6 @@ export default class DeClick {
 
   static get config() {
     return {
-      name:   'De-Click',
-      cat:    'fx',
-      width:  2,
-      height: 1,
-
       inputs: {
         audio:  {type: 'audio', bypass: 'audio'},
         thresh: {
@@ -95,14 +90,6 @@ export default class DeClick {
 
       state: {lit: {}},
 
-      ui: [
-        {input: 'thresh', ui: 'knob', label: 'Thresh',
-          l: 0, t: 0, w: 0.7, h: 1},
-        {input: 'width', ui: 'knob', label: 'Width',
-          l: 0.7, t: 0, w: 0.7, h: 1},
-        {ui: 'led', state: 'lit', index: 1, title: 'Repairing',
-          l: 1.55, t: 0.35, w: 0.3, h: 0.3},
-      ],
     }
   }
 

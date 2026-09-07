@@ -23,6 +23,7 @@ const {faceElement, faceElements, faceRemove, normalizeCompound, faceDecoration,
   tintStyle, tintOf, elDir, srcDir, refKey, elRefs}
   = await import(w('engine/Compound.js'))
 const {faceStrip, hoistConfig} = await import(w('engine/CompoundMap.js'))
+const {configFor}              = await import(w('engine/faces.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
   = await import(w('engine/Libraries.js'))
@@ -504,8 +505,7 @@ eq('a dangling link loads as an empty compound',
 // in the source would never reach a face that proxied it.  Three routes in, one
 // per kind of element, and all three have to answer.
 {
-  const {default: AutoTune} = await import(w('audio/AutoTune.js'))
-  const at   = AutoTune.config
+  const at   = configFor('AutoTune')
   const elOf = pick => at.ui.find(e =>
     e.ui == pick || e.state == pick || e.input == pick)
 

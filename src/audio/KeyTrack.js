@@ -11,10 +11,6 @@ import {noteToFreq} from '../engine/note.js'
 export default class KeyTrack {
   static get config() {
     return {
-      name:   'Key Track',
-      cat:    'note',
-      width:  1,
-      height: 1,
       inputs: {
         signal: {type: 'signal', bypass: 'signal'},
         freq:   {type: 'signal'},
@@ -24,12 +20,7 @@ export default class KeyTrack {
           format: 'percent'},
       },
       outputs: {signal: {type: 'signal'}},
-      ui: [
-        {input: 'amount', ui: 'knob', label: ' ',
-          l: 0, t: 0, h: 0.6},
-        {input: 'root', ui: 'number', align: 'center',
-          l: 0, b: 0, h: 0.4},
-      ],
+
     }
   }
 

@@ -44,8 +44,8 @@ import {loadFaces}      from './engine/faces.js'
 import ComponentRegistry from './engine/ComponentRegistry.js'
 import Patch            from './engine/Patch.js'
 import {faceTaken}      from './engine/Compound.js'
-import {growCount, growSize} from './engine/grow.js'
-import {configFor}      from './engine/faces.js'
+import {hasStrips}      from './engine/strips.js'
+import {configFor, faceOf} from './engine/faces.js'
 import {computed}       from 'vue'
 import {cpuPack, SPIKE_RATE} from './ui/cpuColor.js'
 
@@ -479,24 +479,39 @@ export default {
 
     // Tree "Edit": open the library component itself, under its own scratch
     // root, so the project is untouched until it is explicitly saved.
+    //
+    // Taken from a snapshot, because the dialogs below are awaited before it is
+    // used and the tree hands over the live entry.
     async editLibComponent(comp) {
-      const lib = comp.ref.lib
-      if (this.libEdit) return this.message('Already editing a library component')
-      if (!await this.enterEditor()) return
+      const ref    = {...comp.ref}
+      const config = deepRaw(comp)
 
       // One of the app's own libraries is source, and in DEV it is edited in
       // place: saving writes `media/libraries/<lib>.skwerl-lib`, the way laying
       // out a class face writes `src/faces` (see Libraries.store).  Outside dev
       // there is nowhere to write it to.
-      if (!libraries.writable(lib))
-        return this.message(`${lib} is built-in and cannot be changed`)
+      //
+      // Before anything is settled below: an entry that could not have been
+      // opened anyway must not cost the one that is open.
+      if (!libraries.writable(ref.lib))
+        return this.message(`${ref.lib} is built-in and cannot be changed`)
 
-      const config = deepRaw(comp)
+      // Already on it -- back to its root, and its work is left alone
+      if (this.libEdit?.lib == ref.lib && this.libEdit.name == ref.name)
+        return this.jumpCompound(0)
+
+      // Another entry is switched away from, not refused: this is the way in
+      // from a linked compound INSIDE the one being edited, so refusing it left
+      // a status line and no way to see what it meant.  An unsaved entry asks
+      // save/discard/cancel first, and Cancel leaves the editor where it was.
+      if (!await this.leaveLibEdit()) return
+      if (!await this.enterEditor()) return
+
       delete config.ref
       config.x = config.y = 0
 
       this.jumpCompound(0)   // leave any open compound first
-      this.libEdit = {...comp.ref, dirty: false}
+      this.libEdit = {...ref, dirty: false}
       this._openAfter = LIB_ID
       this.command('add-comp', {id: LIB_ID, config})
     },
@@ -729,9 +744,6 @@ export default {
 
           // ...and the kinds whose settings are port values and not data
           await mediaValues(uri, config)
-
-          if (config.grow)
-            Object.assign(config, growSize(config, growCount(config)))
 
           built.push({type, config})
 
@@ -1078,9 +1090,16 @@ export default {
     // out is an ordinary thing to do.  A CLASS's is a file under `src/faces`
     // that only a dev server can write, and one of the app's own libraries is
     // the same: its file, written in dev and read-only outside it.
+    //
+    // Never a STRIP component.  Its layout is a function of the strip index --
+    // `t: i => i * LANE` -- and a file holds data, so a designed one would
+    // write the strips it happened to be showing and then have the class's laid
+    // over them again (see engine/faces.js, buildFace).
     canEditFace(comp) {
       if (!comp) return false
-      if (comp.type != 'compound') return import.meta.env.DEV
+
+      if (comp.type != 'compound')
+        return import.meta.env.DEV && !hasStrips(ComponentRegistry[comp.type])
 
       return !comp.ref || libraries.writable(comp.ref.lib) || import.meta.env.DEV
     },
@@ -1192,8 +1211,17 @@ export default {
       // moving them is half of what the editor is for.  `resize` is written even
       // when there is none, so a range given up here stays given up rather than
       // falling back to what the class declares (see engine/faces.js).
-      const face = deepRaw({width: c.width, height: c.height,
-        resize: c.resize ?? null, ui: c.ui})
+      //
+      // What the editor does NOT change is written back as it was found: a face
+      // is the whole of what a component is called and where it is filed, and
+      // this replaces the file outright.  From the DECLARATION rather than from
+      // the draft, since the draft carries what was built from it -- a control's
+      // choice list is expanded there, and baking that in would freeze a named
+      // set at whatever it held today (see faces.buildFace).
+      const was  = faceOf(cf.type)
+      const face = deepRaw({name: was.name, cat: was.cat,
+        width: c.width, height: c.height, resize: c.resize ?? null,
+        ...(was.controls ? {controls: was.controls} : {}), ui: c.ui})
       const out  = await this.putClassFace('PUT', face)
       if (!out) return
 

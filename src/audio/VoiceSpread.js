@@ -28,11 +28,7 @@ export default class VoiceSpread {
 
   static get config() {
     return {
-      name:     'Voice Spread',
-      cat:      'voice',
       perVoice: true,
-      width:    2,
-      height:   1,
 
       inputs:  {},
       outputs: {signal: {type: 'signal'}},
@@ -48,14 +44,6 @@ export default class VoiceSpread {
       // they draw is the component's own data, above
       state: {spread: {}},
 
-      ui: [{state: 'spread', ui: 'spread', media: ['seq'],
-        l: 0, t: 0, r: 0, b: 0}],
-
-      controls: [
-        {path: ['mode'], label: 'Mode', ui: 'select', labels: MODE_LABELS,
-          choices: MODES.map(m => m.key)},
-        {path: ['bipolar'], label: 'Bipolar', ui: 'toggle'},
-      ],
     }
   }
 

@@ -96,12 +96,6 @@ export default class AutoTune {
 
   static get config() {
     return {
-      name:   'Auto Tune',
-      cat:    'fx',
-      width:  3,
-      height: 4,
-
-
       inputs: {
         audio: {
           type: 'audio', bypass: 'audio',
@@ -219,56 +213,6 @@ export default class AutoTune {
         degrees: {},
       },
 
-      // The trace stretches between the top and the bottom stack, so a resize
-      // gives it the slack; everything else keeps its size on the bottom edge.
-      // The controls are anchored left, all of them, so that stack stays one
-      // block at any width instead of the row spreading to both edges.
-      //
-      // The keys are square, at one size wherever they are shown -- a keyboard
-      // given a whole row to stretch across is not.  The size is a trade the
-      // face makes against the trace: two key rows, so a taller key costs the
-      // trace twice what it gains.
-      //
-      // Three knob rows, in the order a part is set up: what the correction
-      // sounds like at the bottom, where it aims above that, then the grid it
-      // aims at.  This is the FACE, and the face alone -- what a panel does
-      // with the same elements is the panel's own layout, in its own CSS (see
-      // ui/panels/AutoTune.vue).
-      ui: [
-        // Both shade the scale's degrees, which `scale` and `root` decide --
-        // neither of which either element DRIVES.  They read them off the
-        // component, which works on a compound face too (see elemLeaf).
-        {state: 'trace', ui: 'pitchtrace', l: 0, r: 0, t: 0, b: 2.92, label: 'Pitch trace'},
-        {state: 'degrees', ui: 'notemask', bypass: true,
-          l: 0, b: 2.18, w: 3, h: 0.68,
-          fontSize: '7pt',
-          label: 'Degrees',
-          },
-        {input: 'scale',  ui: 'select', l: 0.02, b: 1.81, w: 1.25, h: 0.3,
-          labels: SCALE_LABELS},
-        {input: 'root',   ui: 'select', l: 1.4,  b: 1.81, w: 0.5, h: 0.3},
-        {input: 'mode',   ui: 'select', l: 2.06, b: 1.81, w: 0.9, h: 0.3},
-
-        {input: 'transpose', ui: 'knob', l: 0.03, b: 1.19, w: 0.58, h: 0.55,
-          label: 'Trans'},
-        {input: 'ref',    ui: 'knob', l: 0.62, b: 1.19, w: 0.58, h: 0.55},
-        {input: 'track',  ui: 'knob', l: 1.21, b: 1.19, w: 0.58, h: 0.55},
-        {input: 'formant', ui: 'knob', l: 1.80, b: 1.19, w: 0.58, h: 0.55,
-          label: 'Formant'},
-
-        {input: 'lock',   ui: 'knob', l: 0.03, b: 0.61, w: 0.58, h: 0.55},
-        {input: 'hold',   ui: 'knob', l: 0.62, b: 0.61, w: 0.58, h: 0.55},
-        {input: 'flex',   ui: 'knob', l: 1.21, b: 0.61, w: 0.58, h: 0.55},
-        {input: 'center', ui: 'knob', l: 1.80, b: 0.61, w: 0.58, h: 0.55},
-        {input: 'vibrato', ui: 'knob', l: 2.39, b: 0.61, w: 0.58, h: 0.55,
-          label: 'Vib'},
-
-        {input: 'min',    ui: 'knob', l: 0.03, b: 0.03, w: 0.58, h: 0.55},
-        {input: 'max',    ui: 'knob', l: 0.62, b: 0.03, w: 0.58, h: 0.55},
-        {input: 'amount', ui: 'knob', l: 1.21, b: 0.03, w: 0.58, h: 0.55},
-        {input: 'retune', ui: 'knob', l: 1.80, b: 0.03, w: 0.58, h: 0.55},
-        {input: 'mix',    ui: 'knob', l: 2.39, b: 0.03, w: 0.58, h: 0.55},
-      ],
     }
   }
 

@@ -18,12 +18,6 @@ export default class ChordMaker {
 
   static get config() {
     return {
-      name:   'Chord Maker',
-      cat:    'note',
-      width:  2,
-      height: 1,
-      resize: {minX: 2, minY: 1, maxX: 12, maxY: 8},
-
       inputs: {
         freq: {type: 'signal', bypass: 'freq'},
         vel:  {type: 'signal', bypass: 'vel'},
@@ -43,7 +37,6 @@ export default class ChordMaker {
       // draws is the component's own data, above
       state: {chords: {}},
 
-      ui: [{state: 'chords', ui: 'chordgrid', l: 0, t: 0, r: 0, b: 0}],
     }
   }
 

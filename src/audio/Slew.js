@@ -26,11 +26,6 @@ export default class Slew {
 
   static get config() {
     return {
-      name:   'Slew',
-      cat:    'utility',
-      width:  2,
-      height: 1,
-
       inputs: {
         signal: {type: 'signal', bypass: 'signal'},
 
@@ -56,13 +51,6 @@ export default class Slew {
 
       outputs: {signal: {type: 'signal'}},
 
-      ui: [
-        {input: 'up',   ui: 'knob', l: 0,    t: 0.05, w: 0.62, h: 0.9},
-        {input: 'down', ui: 'knob', l: 0.64, t: 0.05, w: 0.62, h: 0.9},
-        {input: 'log',  ui: 'button', label: 'oct',
-          l: 1.3, t: 0.05, w: 0.68, h: 0.42},
-        {input: 'mode', ui: 'select', l: 1.3, t: 0.53, w: 0.68, h: 0.42},
-      ],
     }
   }
 

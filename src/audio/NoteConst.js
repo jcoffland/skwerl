@@ -7,17 +7,13 @@ import {noteToFreq} from '../engine/note.js'
 export default class NoteConst {
   static get config() {
     return {
-      name:   'Note',
-      cat:    'note',
-      width:  1,
-      height: 1,
       inputs: {note: {type: 'scalar', min: 0, max: 127, step: 1, default: 60,
         format: 'note'}},
       outputs: {
         freq: {type: 'signal'},
         note: {type: 'scalar'},
       },
-      ui: [{ui: 'number', input: 'note', align: 'center'}],
+
     }
   }
 
