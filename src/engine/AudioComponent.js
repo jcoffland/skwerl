@@ -3,7 +3,7 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
-import {buildConfig}     from './strips.js'
+import {buildConfig, OWNED} from './strips.js'
 
 
 // An auto output may follow more than one input -- Math's follows both of its
@@ -133,7 +133,7 @@ class AudioComponent {
       // Copy user set keys.  Every one of them, or a rebuild -- which is what a
       // stop and play is -- silently drops what is missing and the port comes
       // back in a mode the UI is not showing.
-      for (let key of ['value', 'mod', 'modMode', 'midi'])
+      for (let key of OWNED)
         cfg[key] = config.inputs[port]?.[key]
 
       // Normalize value

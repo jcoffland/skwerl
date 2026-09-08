@@ -359,7 +359,13 @@ export default class CompoundMap {
       // port of the face like any other -- which is what makes both wireable
       // and both modulatable (see elBinds).
       for (const b of elBinds(ui)) {
-        const cfg = leafConfig(elRefs({ref: b.ref})[0], b.dir == 'output')
+        // An UNBOUND binding publishes nothing, the same as one whose ref
+        // resolves to nothing.  A binding by name alone is what a class face
+        // holds (see Compound.faceBind), so an element authored as one -- or
+        // part way through being pointed somewhere -- can arrive here carrying
+        // it, and this runs on the audio thread on every edit.
+        const ref = elRefs({ref: b.ref})[0]
+        const cfg = ref && leafConfig(ref, b.dir == 'output')
         if (!cfg) continue
 
         if (b.dir == 'input') config.inputs[b.name]  = cfg

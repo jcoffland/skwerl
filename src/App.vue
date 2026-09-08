@@ -9,7 +9,7 @@ import panel            from './components/panelState.js'
 import help, {installHover} from './help/panel.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
-import MidiMap          from './engine/MidiMap.js'
+import CtrlMap          from './engine/CtrlMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
 import SaveMediaDialog  from './components/SaveMediaDialog.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
@@ -29,7 +29,7 @@ import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
 import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
-import resolveMedia     from './engine/MediaResolve.js'
+import resolveMedia, {harvestMedia, dropMedia} from './engine/MediaResolve.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
 import {faceStrip}    from './engine/CompoundMap.js'
@@ -348,9 +348,9 @@ export default {
       this._libGraph = new CompGraphHistory(this.libGraph)
 
       this.engine = new AudioEngine()
-      // Owns the live control mappings, following config.midi on the project
-      // graph -- never the library-edit scratch graph
-      this._midiMap = new MidiMap(this.engine, this._graph, this.command)
+      // Owns the live control mappings, following config.midi and .pad on the
+      // project graph -- never the library-edit scratch graph
+      this._ctrlMap = new CtrlMap(this.engine, this._graph, this.command)
       await this.engine.init()
       this.engine.onCommand = this.onEngineCommand
       this.engine.onStats   = msg => this.stats.usage = msg.data
@@ -987,8 +987,8 @@ export default {
         this._subGraph._self = cfg // the compound's own config, for face self-edits
       }
 
-      // Edits in here echo to this graph, not the project's (see MidiMap.follow)
-      this._midiMap?.follow(this._subGraph)
+      // Edits in here echo to this graph, not the project's (see CtrlMap.follow)
+      this._ctrlMap?.follow(this._subGraph)
     },
 
 
@@ -2057,14 +2057,23 @@ export default {
     // so the worker and the rest of the app only ever see full configs.  One
     // that cannot be expanded still goes through -- the component keeps its
     // place and its reference, and says what it is missing (see expandRefs).
+    // ...and the one moment the whole tree exists on this side, which is what a
+    // media reference buried inside a linked compound needs: the expansion is
+    // already being paid for here and thrown away, so what it holds is harvested
+    // before it goes (see MediaResolve.harvestMedia).
     command(cmd, data) {
       data = deepRaw(data)
-      const configs = cmd == 'add-comp' ? [data.config]
-        : cmd == 'load' ? Object.values(data.components || {}) : []
+      const configs = cmd == 'add-comp' ? [[data.id, data.config]]
+        : cmd == 'load' ? Object.entries(data.components || {}) : []
+
+      if (cmd == 'load' || cmd == 'reset') dropMedia()
+      else if (cmd == 'del-comp') dropMedia(data)
 
       const missing = []
-      for (const config of configs)
+      for (const [id, config] of configs) {
         if (!expandRefs(config)) missing.push(...missingRefs(config))
+        harvestMedia(id, config)
+      }
 
       if (missing.length)
         this.message(`Missing library component${missing.length > 1 ? 's' : ''}` +

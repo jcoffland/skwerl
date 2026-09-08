@@ -5,7 +5,8 @@ import {elSpec, elConfig, elPort} from '../components/uiElement.js'
 import {curve, valueAt, lo, hi}   from '../engine/portCurve.js'
 import {round, restPercent, toPercent} from '../engine/portScale.js'
 import {controlLabel}                  from '../engine/MIDIHandler.js'
-import {armLearn, armedAt, cancelLearn, unmapMIDI} from './ctrlLearn.js'
+import {controlLabel as padLabel}      from '../engine/pad.js'
+import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
 
 
 const clamp01 = p => Math.max(0, Math.min(1, p))
@@ -17,8 +18,8 @@ const MODES = {raw: 'Raw', offset: 'Offset', scale: 'Scale'}
 
 
 // Everything one control's input can be set to: its value by hand, how far a
-// signal wired to it may take it, and what MIDI drives it.  Opened from the
-// control's own menu (see panels/index.openCtrlPanel).
+// signal wired to it may take it, and what MIDI or gamepad control drives it.
+// Opened from the control's own menu (see panels/index.openCtrlPanel).
 //
 // A PANEL and not a dialog over the graph, because the help panel answers for
 // whatever the pointer is over and a dialog is not somewhere it can look.  That
@@ -77,6 +78,10 @@ export default {
     label()   {return this.ui.label || this.port},
     subject() {return this.comp.name ?? this.comp.type},
     learning(){return armedAt(this.id, this.port)},
+    padStd()  {
+      const dev = this.cfg?.pad && this.cfg.pad.id.split('-').slice(0, -2).join('-')
+      return this.$root.engine?.padHandler?.std.get(dev) ?? true
+    },
 
     // The depth is a percent of travel in the box, because a bare number in a
     // percent-formatted one parses as itself; the conversion is on the way out.
@@ -119,9 +124,16 @@ export default {
       return from == to ? from : `${from} – ${to}`
     },
 
-    midiText() {
+    // What drives this, from any source -- both where both are mapped, since a
+    // port may carry one of each
+    ctrlText() {
       if (this.learning) return 'move a control…'
-      return this.cfg?.midi ? controlLabel(this.cfg.midi.id) : 'none'
+
+      const out = []
+      if (this.cfg?.midi) out.push(controlLabel(this.cfg.midi.id))
+      if (this.cfg?.pad)  out.push(padLabel(this.cfg.pad.id, this.padStd))
+
+      return out.join(' · ') || 'none'
     },
   },
 
@@ -201,7 +213,7 @@ export default {
     },
 
 
-    onUnmap() {unmapMIDI(this.$root, this.id, this.port, this.cfg)},
+    onUnmap(src) {unmapCtrl(this.$root, this.id, this.port, this.cfg, src)},
   },
 }
 </script>
@@ -234,12 +246,14 @@ export default {
       label Reach
       span.cp-read {{reach}}
 
-    .cp-row.cp-midi(v-help="'row.midi'")
-      label MIDI
-      span.cp-read(:class="{none: !cfg?.midi && !learning}") {{midiText}}
+    .cp-row.cp-midi(v-help="'row.control'")
+      label Control
+      span.cp-read(:class="{none: !cfg?.midi && !cfg?.pad && !learning}")
+        | {{ctrlText}}
       span.cp-btns
         button.cp-btn(@click="onLearn") {{learning ? 'Cancel' : 'Learn'}}
-        button.cp-btn(v-if="cfg?.midi", @click="onUnmap") Clear
+        button.cp-btn(v-if="cfg?.midi", @click="onUnmap('midi')") Clear MIDI
+        button.cp-btn(v-if="cfg?.pad", @click="onUnmap('pad')") Clear pad
 </template>
 
 

@@ -21,6 +21,12 @@ export const CR  = 4        // curvature handle radius (px), likewise
 export const BR  = 3.5      // Bezier handle radius; never scaled
 export const EPS = 1e-4     // min t gap / flat-segment threshold
 
+// How much bigger a dot is drawn with the pointer ON it.  A SIZE as well as a
+// color (voiceColor.hotColor), because the color is already taken on the dot
+// the highlight has to survive on: a selected point is white, and a hover that
+// only recolored it would say nothing there.
+export const HOT = 2
+
 // How far a stacked row's plot is inset from its own top and bottom, in px:
 // enough to clear a point handle, so one at v 1 and one at v 0 on the next lane
 // down are two whole handles apart rather than touching (see Rows.plot)
@@ -63,10 +69,15 @@ const HPICK = 5
 //             not: a handle is an offset reaching up to a whole axis away, so on
 //             a short row it belongs outside the lane, which is nowhere.
 //   selected  which point's handles are the ones drawn and hit
+//   hotPoint  which point the pointer is on, and `hotBend` which segment's bend
+//             dot -- at most one of the two, since a press takes the point
+//             where both are in reach.  Drawn lit up, which is what says a
+//             press would take THAT one (see curvePaint, HOT above).
 const DEFAULTS = {
   axis: {start: 0, end: 1}, view: {t0: 0, t1: 1, v0: 0, v1: 1},
   points: [], logTime: false, snap: false, free: false, snapTo: null,
   gridDiv: 16, handles: 1, bezier: false, selected: null,
+  hotPoint: null, hotBend: null,
 }
 
 

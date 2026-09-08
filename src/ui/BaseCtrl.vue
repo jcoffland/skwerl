@@ -3,7 +3,7 @@ import PopupMenu  from '../components/PopupMenu.vue'
 import MsgType    from '../engine/MsgType.js'
 import {isPrimary, ctrlKey} from './pointer.js'
 import panel      from '../components/panelState.js'
-import {armLearn, armedAt, cancelLearn, unmapMIDI} from './ctrlLearn.js'
+import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {modSpan, modModeOf} from './modSpan.js'
@@ -94,9 +94,13 @@ const BaseCtrl = {
         menu.push({name: 'clearMod', label: 'Clear modulation'})
 
       menu.push({type: 'separator'},
-        {name: 'learn', label: this.learning ? 'Listening…' : 'MIDI learn'})
+        {name: 'learn', label: this.learning ? 'Listening…' : 'Learn control'})
 
-      if (this.config.midi) menu.push({name: 'unmap', label: 'Clear MIDI'})
+      if (this.config.midi)
+        menu.push({name: 'unmap', src: 'midi', label: 'Clear MIDI'})
+
+      if (this.config.pad)
+        menu.push({name: 'unmap', src: 'pad', label: 'Clear gamepad'})
 
       return menu
     },
@@ -341,14 +345,20 @@ const BaseCtrl = {
 
 
     // A control is only the gesture and the readout: the mapping itself is
-    // owned by MidiMap, which follows `config.midi` on the component.  Both of
+    // owned by CtrlMap, which follows `config.midi` and `.pad` on it.  Both of
     // these just write that, and the live mapping follows.
     //
     // The arming lives outside the control because the config panel arms the
     // same port and cannot reach it -- what is left here is the outline the
     // knob wears while it listens (see ctrlLearn.js).
-    unmapMIDI() {unmapMIDI(this.$root, this.compID, this.port, this.config)},
-    learnMIDI() {armLearn(this.$root, this.compID, this.port, this.config)},
+    unmapCtrl(src) {
+      unmapCtrl(this.$root, this.compID, this.port, this.config, src)
+    },
+
+
+    learnCtrl() {
+      armLearn(this.$root, this.compID, this.port, this.config)
+    },
 
 
     onCtrlMenu(e) {
@@ -364,8 +374,8 @@ const BaseCtrl = {
     onMenuPick(item) {
       switch (item.name) {
       case 'edit':  return this.startEdit()
-      case 'learn': return this.learnMIDI()
-      case 'unmap': return this.unmapMIDI()
+      case 'learn': return this.learnCtrl()
+      case 'unmap': return this.unmapCtrl(item.src)
 
       case 'reset': {
         const start = this.value

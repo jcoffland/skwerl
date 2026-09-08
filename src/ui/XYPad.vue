@@ -8,7 +8,7 @@ import {modSpan}    from './modSpan.js'
 import {elBinds}    from '../engine/Compound.js'
 import {voiceColor, soloColor, accent} from './voiceColor.js'
 import {toPercent, fromPercent} from '../engine/portScale.js'
-import {armLearn, armedAt, cancelLearn, unmapMIDI} from './ctrlLearn.js'
+import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
 import {isPrimary, ctrlKey} from './pointer.js'
 
 const PAD = 2      // px kept clear of the edges, so a dot at 0 or 1 is whole
@@ -38,22 +38,31 @@ const DOT = 3.5
 // declared the two ports, so there was nothing to wire a modulator to, nothing
 // behind them for a menu, and deleting some other knob silently orphaned them.
 //
-// It has two lives and one body: a face control over any two inner inputs, and
-// the surface of the XY Pad component (see audio/XYPad.js), which adds a press
-// that gates and a switch that says how far the surface reaches.  Both of those
-// are named ON THE ELEMENT -- `gate` and `bipolar` -- rather than looked for by
-// name among the component's ports, because the face control's component has
-// neither and would otherwise pick up whatever a compound happened to call
-// them.  Absent, the pad is exactly what it was.
+// It has two lives and one body: a face control over inner inputs, and the
+// surface of the XY Pad component (see audio/XYPad.js), which adds a press that
+// gates and a switch that says how far the surface reaches.
+//
+// The press is the THIRD port it binds, named and declared exactly as the two
+// axes are -- so it is wireable and modulatable like them, and it moves onto a
+// compound's face with the rest of the element (see Compound.faceElement).  It
+// used to be a port NAME carried on the element and looked up on whatever
+// component the pad was drawn on, which is only right on this class's own face:
+// dragged onto a compound it found whatever that compound happened to call
+// `gate` -- on an instrument, the note gate, so pressing the pad played a note.
+//
+// `bipolar` is still such a name and is still wrong for the same reason; it is
+// dropped when the element moves rather than re-pointed, because a face control
+// over two arbitrary ports should span what those ports declare.  It goes for
+// good once a component can ask what its output is connected to.
 export default {
   name:      'XYPad',
   panel:     true,
   panelIcon: 'fa-arrows',
   // How many ports this view BINDS.  A view normally binds none and draws a
-  // state payload; this one is a control over two, which is what keeps it out
-  // of the list of ways to draw a view and into the list of ways to show a
-  // port (see FaceEditor.viewsFor and kindsFor).
-  binds:     2,
+  // state payload; this one is a control over three -- two axes and the press
+  // -- which is what keeps it out of the list of ways to draw a view and into
+  // the list of ways to show a port (see FaceEditor.viewsFor and kindsFor).
+  binds:     3,
   components: {PopupMenu},
   mixins:     [voiceDraw, portGesture],
   gestureLabel: 'xy pad',
@@ -80,9 +89,10 @@ export default {
 
 
   computed: {
-    // The two ports this pad binds, in the order it binds them: the primary is
-    // X, the first extra is Y.  An entry binding only one is drawn as an empty
-    // pad rather than throwing out of every draw (see `ready`).
+    // The ports this pad binds, in the order it binds them: the primary is X,
+    // the first extra is Y, the second the press.  An entry binding fewer is
+    // drawn with what it has rather than throwing out of every draw (see
+    // `ready`) -- a face pad given no third binding simply does not gate.
     binds() {return elBinds(this.ui)},
     xPort() {return this.binds[0]?.name},
     yPort() {return this.binds[1]?.name},
@@ -95,48 +105,38 @@ export default {
     ySpec() {return this.axisSpec(this.yPort)},
 
 
-    // Whether the surface spans -1..1 rather than 0..1.  The port that says so
-    // is named on the ELEMENT (`bipolar`), because this same pad is a face
-    // control over two ports that have no such switch -- see audio/XYPad.js.
+    // Whether the surface spans -1..1 rather than 0..1.  The last port named on
+    // the ELEMENT rather than bound, and so the last one that reads whatever the
+    // component it is drawn on happens to call `bipolar` -- which is why it is
+    // dropped when the element moves (see the note at the top).
     bipolar() {
       const p = this.ui.bipolar
       return !!p && 0.5 < (this.comp?.inputs?.[p]?.value ?? 0)
     },
 
 
-    // ...and the port the press raises while it is held, or nothing
-    gatePort() {
-      const p = this.ui.gate
-      return p && this.comp?.inputs?.[p] ? p : null
-    },
+    // ...and the port the press raises while it is held, or nothing.  A binding
+    // like the axes, so it is addressed on whatever face the element is on and
+    // cannot pick up a port of that name it was never pointed at.
+    gatePort() {return this.binds[2]?.name},
+
+    // Every port the pad itself drives: its two axes and the press, which is as
+    // much a control as they are -- it has no widget anywhere else, so this menu
+    // is the only way to reach it.  `bipolar` is not here: it has a button of
+    // its own on the face, and that button carries the same menu.
+    ports() {return this.binds.map(b => b.name).filter(Boolean)},
+
 
     learning() {
-      return armedAt(this.compID, this.xPort) ||
-        armedAt(this.compID, this.yPort)
+      return this.ports.some(p => armedAt(this.compID, p))
     },
 
 
-    // One flyout an axis, each carrying what a control's own menu carries --
-    // the same five actions, pointed at a named port.  A flat menu would have
-    // to say "Configure vowel" ten times over; this says which axis once.
+    // One flyout a port, each carrying what a control's own menu carries --
+    // the same actions, pointed at a named port.  A flat menu would have to say
+    // "Configure vowel" ten times over; this says which axis once.
     padMenu() {
-      return this.binds.map(b => {
-        const cfg   = this.comp?.inputs?.[b.name]
-        const items = [{name: 'edit', port: b.name, label: 'Configure…'},
-          {name: 'reset', port: b.name, label: 'Reset to default'}]
-
-        if (cfg?.mod != undefined)
-          items.push({name: 'clearMod', port: b.name,
-            label: 'Clear modulation'})
-
-        items.push({name: 'learn', port: b.name,
-          label: armedAt(this.compID, b.name) ? 'Listening…' : 'MIDI learn'})
-
-        if (cfg?.midi != undefined)
-          items.push({name: 'unmap', port: b.name, label: 'Clear MIDI'})
-
-        return {label: b.name, items}
-      })
+      return this.ports.map(port => ({label: port, items: this.portMenu(port)}))
     },
 
     // The ports this view draws, for liveInputs -- which are named on the
@@ -247,7 +247,28 @@ export default {
     },
 
 
-    // --- the axis menu ------------------------------------------------------
+    // --- the port menu ------------------------------------------------------
+    portMenu(port) {
+      const cfg   = this.comp?.inputs?.[port]
+      const items = [{name: 'edit', port, label: 'Configure…'},
+        {name: 'reset', port, label: 'Reset to default'}]
+
+      if (cfg?.mod != undefined)
+        items.push({name: 'clearMod', port, label: 'Clear modulation'})
+
+      items.push({name: 'learn', port,
+        label: armedAt(this.compID, port) ? 'Listening…' : 'Learn control'})
+
+      if (cfg?.midi != undefined)
+        items.push({name: 'unmap', port, src: 'midi', label: 'Clear MIDI'})
+
+      if (cfg?.pad != undefined)
+        items.push({name: 'unmap', port, src: 'pad', label: 'Clear gamepad'})
+
+      return items
+    },
+
+
     onCtrlMenu(e) {
       if (!this.ready) return
       e.preventDefault()
@@ -270,7 +291,8 @@ export default {
           port, label: port})
 
       case 'learn': return armLearn(this.$root, this.compID, port, cfg)
-      case 'unmap': return unmapMIDI(this.$root, this.compID, port, cfg)
+      case 'unmap':
+        return unmapCtrl(this.$root, this.compID, port, cfg, item.src)
 
       case 'reset': {
         this.hold(port)

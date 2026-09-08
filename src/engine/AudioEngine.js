@@ -6,6 +6,7 @@ import RingBuffer        from './RingBuffer.js'
 import AudioComponent    from './AudioComponent.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
+import GamepadHandler    from './GamepadHandler.js'
 import AudioHandler      from './AudioHandler.js'
 import {newCompound}     from './Compound.js'
 import {setFace as applyFaceFile, dropFace, configFor, schemaOnly}
@@ -52,6 +53,7 @@ export default class AudioEngine {
     this.dumps        = new Map()  // tag -> resolve, for a pending dump()
     this.dumpTag      = 0
     this.midiHandler  = new MIDIHandler
+    this.padHandler   = new GamepadHandler
     this.audioHandler = new AudioHandler
     this.clock        = null   // profiling clock, while it is switched on
     this.clockWorker  = null
@@ -131,6 +133,10 @@ export default class AudioEngine {
       if (this.initialized) this.post('note', data)
     })
 
+    // No permission and nothing to await: a pad does not appear until the user
+    // presses a button on it, and that is what starts the polling
+    this.padHandler.init()
+
     // Start message queue
     this.block = new Uint8Array(1 << 20)
     this.readMsgQueue()
@@ -209,6 +215,7 @@ export default class AudioEngine {
     cancelAnimationFrame(this.aid)
     this.releaseAudioInput()
     this.midiHandler.close()
+    this.padHandler.close()
     this.node?.port.close()
     this.node?.disconnect()
     this.out?.disconnect()
@@ -521,6 +528,9 @@ export default class AudioEngine {
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}
+  mapPad(state, cb)           {return this.padHandler.map(state, cb)}
+  learnPad(cb, onBound)       {return this.padHandler.learn(cb, onBound)}
+  cancelLearnPad()            {this.padHandler.cancelLearn()}
   sendCommand(cmd, data) {this.post('cmd', {cmd, data: withoutLayout(cmd, data)})}
 
 

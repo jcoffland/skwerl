@@ -127,9 +127,19 @@ export default {
     facePayload() {
       if (!this.isAddSrc) return null
 
+      // A type per port the element binds, keyed by the name it binds it under,
+      // so a face declaring an EXTRA binding declares it as the port it really
+      // is rather than guessing (see Compound.faceElement).  The primary's stays
+      // where it always was; an XY pad is what has any others.
+      const types = {}
+      for (const b of this.binds) {
+        const cfg = this.comp?.[b.dir + 's']?.[b.name]
+        if (cfg?.type) types[b.name] = cfg.type
+      }
+
       return {id: this.id, port: this.port,
         kind: this.ui.ui == 'port' ? 'port' : 'control',
-        out:  this.isOut, type: this.config?.type,
+        out:  this.isOut, type: this.config?.type, types,
         w:    this.dims.w, h: this.dims.h, ui: this.ui}
     },
 
@@ -229,14 +239,23 @@ export default {
     // dragged along its whole length, so a wire landing there sits under the
     // cap and takes the bottom-left corner instead, whichever way it runs.
     //
-    // An element binding SEVERAL puts each wire on the edge that port's axis is
-    // read along -- an XY pad's first on the bottom and its second on the left
-    // -- so which wire drives which axis is something you can see.  The pad is
-    // the only one so far; a third would want a rule rather than a next entry.
+    // An element binding SEVERAL puts each wire on an edge of its own, in
+    // binding order -- an XY pad's X on the bottom, its Y on the left, its press
+    // on the top -- so which wire drives which is something you can see.
+    //
+    // Round the edges rather than a list per count: the pad was the only element
+    // that bound more than one and gained a third when its press stopped being a
+    // port name and became a binding (see ui/XYPad.vue), so the next one to grow
+    // should not have to come back here.
     anchors() {
       const {w, h} = this.dims
+      const n = this.binds.length
 
-      if (1 < this.binds.length) return [{x: w / 2, y: h}, {x: 0, y: h / 2}]
+      if (1 < n) {
+        const edge = [{x: w / 2, y: h}, {x: 0, y: h / 2},
+          {x: w / 2, y: 0}, {x: w, y: h / 2}]
+        return Array.from({length: n}, (_, i) => edge[i % edge.length])
+      }
 
       return [this.ui.ui == 'fader' ? {x: 0, y: h} : {x: w / 2, y: h / 2}]
     },

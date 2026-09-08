@@ -1,0 +1,386 @@
+{
+ "name": "Gamepad In",
+ "cat": "i/o",
+ "width": 3,
+ "height": 4,
+ "ui": [
+  {
+   "ui": "port",
+   "output": "lx",
+   "units": "cells",
+   "l": -0.13,
+   "t": 0.08
+  },
+  {
+   "ui": "label",
+   "text": "Left X",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 0.03,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "ly",
+   "units": "cells",
+   "l": -0.13,
+   "t": 0.43
+  },
+  {
+   "ui": "label",
+   "text": "Left Y",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 0.38,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "rx",
+   "units": "cells",
+   "l": -0.13,
+   "t": 0.78
+  },
+  {
+   "ui": "label",
+   "text": "Right X",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 0.73,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "ry",
+   "units": "cells",
+   "l": -0.13,
+   "t": 1.13
+  },
+  {
+   "ui": "label",
+   "text": "Right Y",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 1.08,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "lt",
+   "units": "cells",
+   "l": -0.13,
+   "t": 1.48
+  },
+  {
+   "ui": "label",
+   "text": "L Trig",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 1.43,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "rt",
+   "units": "cells",
+   "l": -0.13,
+   "t": 1.83
+  },
+  {
+   "ui": "label",
+   "text": "R Trig",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 1.78,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "lb",
+   "units": "cells",
+   "l": -0.13,
+   "t": 2.18
+  },
+  {
+   "ui": "label",
+   "text": "LB",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 2.13,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "rb",
+   "units": "cells",
+   "l": -0.13,
+   "t": 2.53
+  },
+  {
+   "ui": "label",
+   "text": "RB",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 2.48,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "l3",
+   "units": "cells",
+   "l": -0.13,
+   "t": 2.88
+  },
+  {
+   "ui": "label",
+   "text": "L3",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 2.83,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "r3",
+   "units": "cells",
+   "l": -0.13,
+   "t": 3.23
+  },
+  {
+   "ui": "label",
+   "text": "R3",
+   "fontSize": "7pt",
+   "align": "left",
+   "units": "cells",
+   "l": 0.08,
+   "t": 3.18,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "a",
+   "units": "cells",
+   "r": -0.13,
+   "t": 0.08
+  },
+  {
+   "ui": "label",
+   "text": "A",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 0.03,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "b",
+   "units": "cells",
+   "r": -0.13,
+   "t": 0.43
+  },
+  {
+   "ui": "label",
+   "text": "B",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 0.38,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "x",
+   "units": "cells",
+   "r": -0.13,
+   "t": 0.78
+  },
+  {
+   "ui": "label",
+   "text": "X",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 0.73,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "y",
+   "units": "cells",
+   "r": -0.13,
+   "t": 1.13
+  },
+  {
+   "ui": "label",
+   "text": "Y",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 1.08,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "up",
+   "units": "cells",
+   "r": -0.13,
+   "t": 1.48
+  },
+  {
+   "ui": "label",
+   "text": "Up",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 1.43,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "down",
+   "units": "cells",
+   "r": -0.13,
+   "t": 1.83
+  },
+  {
+   "ui": "label",
+   "text": "Down",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 1.78,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "left",
+   "units": "cells",
+   "r": -0.13,
+   "t": 2.18
+  },
+  {
+   "ui": "label",
+   "text": "Left",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 2.13,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "right",
+   "units": "cells",
+   "r": -0.13,
+   "t": 2.53
+  },
+  {
+   "ui": "label",
+   "text": "Right",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 2.48,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "back",
+   "units": "cells",
+   "r": -0.13,
+   "t": 2.88
+  },
+  {
+   "ui": "label",
+   "text": "Back",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 2.83,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "start",
+   "units": "cells",
+   "r": -0.13,
+   "t": 3.23
+  },
+  {
+   "ui": "label",
+   "text": "Start",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 3.18,
+   "w": 1.1,
+   "h": 0.22
+  },
+  {
+   "ui": "port",
+   "output": "home",
+   "units": "cells",
+   "r": -0.13,
+   "t": 3.58
+  },
+  {
+   "ui": "label",
+   "text": "Home",
+   "fontSize": "7pt",
+   "align": "right",
+   "units": "cells",
+   "r": 0.08,
+   "t": 3.53,
+   "w": 1.1,
+   "h": 0.22
+  }
+ ]
+}

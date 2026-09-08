@@ -1,5 +1,6 @@
 import ComponentRegistry from './ComponentRegistry.js'
-import {normalizeConfig, isFamily, stripName, baseName} from './portConfig.js'
+import {normalizeConfig, isFamily, stripName, baseName, OWNED}
+  from './portConfig.js'
 import Patch              from './Patch.js'
 import {elAllRefs}        from './Compound.js'
 import {growCount, stripsFor} from './grow.js'
@@ -197,10 +198,10 @@ export function stripData(klass, config, at, remove = 0, insert = 0) {
 }
 
 
-// What an instance owns of a port, as opposed to what the class declares.
-// Whatever moves a port's identity carries these with it: a strip spliced out
-// of the middle, a component swapped for another (see engine/replace.js).
-export const OWNED = ['value', 'mod', 'modMode', 'midi']
+// What an instance owns of a port: port knowledge, and it lives with the rest
+// of it (see portConfig.js).  Re-exported because a strip splice is what most
+// of what reads it is doing.
+export {OWNED}
 
 const inputsOf = (klass, i) => stripNames(klass, 'inputs', i)
 

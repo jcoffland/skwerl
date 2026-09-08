@@ -226,6 +226,7 @@ export default {
     this.zwin     = null       // {t0, t1, v0, v1}, null = the whole content
     this.free     = false      // Alt held: this gesture ignores the snap
     this.hover    = null       // where the pointer is, for the readout
+    this.hot      = null       // ...and the dot it is ON (see hotTo)
     this.dragId   = null       // the pointer a drag has captured
     this.seen     = null       // the shapes last seen from the host (see echoed)
     this.seenAx   = null       // ...and their axes, which a pan moves
@@ -378,13 +379,15 @@ export default {
     // it means the pointer code cannot observe a half-changed view -- everything
     // one handler does is against one snapshot.
     laneOf(i) {
-      const s = this.lanes[i] ?? {}
+      const s   = this.lanes[i] ?? {}
+      const hot = this.hot?.lane === i ? this.hot : null
 
       return new Lane({rect: this.plotOf(i), view: this.view(), axis: s.axis,
         points: this.shape(i), logTime: this.logTime, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
         handles: this.handles, bezier: !!s.bezier,
-        selected: this.selected?.lane === i ? this.selected.index : null})
+        selected: this.selected?.lane === i ? this.selected.index : null,
+        hotPoint: hot?.point, hotBend: hot?.bend})
     },
 
 
@@ -761,8 +764,13 @@ export default {
       this.$emit('hover', this.atOf(x), this.hover.v, li)
 
       // No drag: only the readout moved, which is an overlay -- this used to
-      // rebuild every row on screen on every pointer move
-      if (!d) return this.wantPaint()
+      // rebuild every row on screen on every pointer move.  A dot the pointer
+      // has arrived on or left is part of the picture and does need one, but
+      // only on the frame it changes (see hotTo).
+      if (!d) {
+        this.hotTo(li, L, x, y)
+        return this.wantPaint()
+      }
 
       if (d.mode == 'band') return this.bandTo(d, x, y)
 
@@ -826,6 +834,41 @@ export default {
       this.emitPreview()
       // The lanes the drag is touching, and no others
       this.wantDraw(d.works.keys())
+    },
+
+
+    // Which dot the pointer is ON: the point first, exactly as a press resolves
+    // it, then the bend dot of the segment.  So what lights up is what a press
+    // would take, which is the whole reason to light anything up.
+    //
+    // A rebuild only where it CHANGED -- the row it left and the row it arrived
+    // in -- because the dots are part of the cached picture, and a pointer move
+    // that rebuilt every row on screen is the thing that cache exists to stop
+    // (see onMove).
+    hotTo(li, L, x, y) {
+      // Nothing here can be taken in a read-only view, so nothing lights up
+      if (this.readonly) return
+
+      const point = L.hitPoint(x, y)
+      const bend  = point < 0 ? L.hitCurve(x, y) : -1
+      const now   = 0 <= point || 0 <= bend ? {lane: li, point, bend} : null
+      const was   = this.hot
+
+      if (now?.lane === was?.lane && now?.point === was?.point &&
+          now?.bend === was?.bend) return
+
+      this.hot = now
+      this.wantDraw([now?.lane, was?.lane].filter(i => i != null))
+    },
+
+
+    // Nothing is under the pointer any more -- it left, or what it was on has
+    // been taken away
+    hotOff() {
+      if (!this.hot) return
+      const li = this.hot.lane
+      this.hot = null
+      this.wantDraw([li])
     },
 
 
@@ -970,7 +1013,8 @@ export default {
     onLeave() {
       this.hover = null
       this.$emit('hover', null, null, null)
-      this.wantPaint()          // the readout, and nothing else
+      this.hotOff()             // whatever was lit, and the readout
+      this.wantPaint()
     },
 
 
@@ -1136,6 +1180,7 @@ export default {
       if (!removeAt(w, i)) return       // the endpoints are permanent
       this.selected = null
       this.pickClear()                  // by index, and the indexes just moved
+      this.hotOff()                     // ...including whichever one was lit
       this.commit(li, w)
     },
 
@@ -1153,6 +1198,7 @@ export default {
 
       this.selected = null
       this.pickClear()
+      this.hotOff()
       this.commitAll(out)
     },
 

@@ -9,6 +9,9 @@
 - Vocoder
 - Spectral filter - filter with wave tables across the freq spectrum
 - Bode freq shifter
+- Binaural audio effect with 3D visuals and functions for 3D path.
+- Waterfall like visual of stereo spread over time.
+- Stereo width visual across frequencies.
 
 # Sampler
 - Sample banks
@@ -26,7 +29,7 @@
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
-- I imported the lib component "Plucky Saw" then entered it's edit mode.  There I imported the lib comp "Wavtable Osc" and entered it's edit mode.  Suddenly everything went silent.  MIDI input now longer played any sound.  No errors in the console.  An app reload restored audio.
+- I imported the lib component "Plucky Saw" then entered it's edit mode.  There I imported the lib comp "Wavetable Osc" and entered it's edit mode.  Suddenly everything went silent.  MIDI input now longer played any sound.  No errors in the console.  An app reload restored audio.
 - Directly after editing a face with profiling on, turning off profiling stops the profile update but the boxes remain.  Toggling profiling again removes the boxes.
 
 # WaveEditor
@@ -35,10 +38,22 @@
 - Fade curve handle shows wrong mouse icon.
 - Waveeditor playback head looping in wrong place after reverse+stretch.
 - Chop audio based on grid or transient detection.
+- Needs a play/pause + stop to reset the playhead.
 
 # UI
-- Saving or opening anywhere should open the media browser in the correct location.  Saving should allow creating directories.
-
-- The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
-
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
+
+
+# Media browser
+- Saving or opening anywhere should open the media browser in the correct location.  Saving should allow creating directories.
+- The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
+- Remember where the user was and what folders were open.
+
+
+
+- Can't modulate y-axis of XYPad.  Cannot find connection.
+
+- Don't put the dotted line around comps until they drag.
+
+
+- Can't set x/y defaults for xypad on face.

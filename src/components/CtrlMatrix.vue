@@ -1,6 +1,9 @@
 <script>
 import {derivedFace} from '../engine/Compound.js'
-import {parseControl, controlLabel} from '../engine/MIDIHandler.js'
+import {parseControl as parseMIDI, controlLabel as midiLabel}
+  from '../engine/MIDIHandler.js'
+import {parseControl as parsePad, controlLabel as padLabel, PAD_LABELS,
+  PAD_MODES, padNames} from '../engine/pad.js'
 import {isPrimary} from '../ui/pointer.js'
 import {dismissOn} from '../ui/dismiss.js'
 
@@ -12,17 +15,68 @@ const GAP  = 80                             // wiring gap
 const RW   = 230                            // right column width
 
 
-// The control mappings, as a tab of the bottom panel.  Mounted only while its
-// tab is on show (see BottomPanel), so listening for MIDI activity is the whole
+// What tells one control source from another here: where a mapping is kept on
+// the port, what a control is called, how a live value reads, and what order the
+// controls come in.  Everything else about the matrix below is common to both.
+//
+// `SRC`, as in ctrlLearn.js: a source's keys are portConfig.SOURCES and what one
+// IS is per file -- a pair of engine calls there, the columns to draw here.
+const SRC = {
+  midi: {
+    title:   'MIDI',
+    empty:   'Move a MIDI control, or Learn control on a knob.',
+    sens:    0.0025,
+    handler: engine => engine?.midiHandler,
+    device:  id => parseMIDI(id).device,
+    label:   id => midiLabel(id),
+    tag:     id => `CC ${parseMIDI(id).cc}`,
+    order:   id => parseMIDI(id).cc * 16 + parseMIDI(id).channel,
+    modes:   null,
+
+    // A relative encoder sends a delta, not a position, so an unmapped one has
+    // nowhere to be: only `abs` has anything to show before it is wired up.
+    norm: (id, raw, h) => h?.detected.get(id) == 'abs' ? raw / 127 : 0,
+  },
+
+  pad: {
+    title:   'Gamepad',
+    empty:   'Move a stick, press a button, or Learn control on a knob.',
+    sens:    0.01,
+    handler: engine => engine?.padHandler,
+    device:  id => parsePad(id).device,
+    order:   id => (parsePad(id).kind == 'ax' ? 0 : 1e3) + parsePad(id).index,
+    modes:   PAD_MODES,
+
+    label: (id, h) => padLabel(id, h?.std.get(parsePad(id).device) ?? true),
+    tag:   id => {
+      const {kind, index} = parsePad(id)
+      return PAD_LABELS[padNames(kind)[index]] ?? `${kind}${index}`
+    },
+
+    norm: (id, raw) => parsePad(id).kind == 'ax' ? (raw + 1) / 2 : raw,
+  },
+}
+
+
+// One source's mappings: every control it has heard down the left, every knob
+// it drives down the right, and a wire between the pairs.  Two of these side by
+// side are the Controls panel (see CtrlMapPanel.vue).
+//
+// Mounted only while its tab is on show, so listening for activity is the whole
 // of what it has to set up and tear down.
 export default {
-  name: 'MidiMapPanel',
+  name: 'CtrlMatrix',
+
+
+  props: {
+    src: {type: String, required: true},     // 'midi' or 'pad'
+  },
 
 
   data() {
     return {
-      rev:       0,       // bumped on MIDI control activity (not reactive)
-      values:    {},      // controlId -> latest raw value (0-127)
+      rev:       0,       // bumped on control activity (not reactive)
+      values:    {},      // controlId -> latest raw value
       activeId:  null,    // control flashed while it's being moved
       drag:      null,    // {side:'control'|'target', control?, target?}
       cursor:    {x: 0, y: 0},
@@ -33,19 +87,20 @@ export default {
   },
 
 
-  mounted() {this.midiHandler?.on('control', this.onControl)},
+  mounted() {this.handler?.on('control', this.onControl)},
 
 
   unmounted() {
-    this.midiHandler?.off('control', this.onControl)
+    this.handler?.off('control', this.onControl)
     clearTimeout(this._flash)
     this.closeMenu()
   },
 
 
   computed: {
-    midiHandler() {return this.$root.engine?.midiHandler},
-    comps()       {return this.$root.graph.components || {}},
+    S()       {return SRC[this.src]},
+    handler() {return this.S.handler(this.$root.engine)},
+    comps()   {return this.$root.graph.components || {}},
 
 
     // A component type's default display name, to tell an instance's own name
@@ -59,7 +114,7 @@ export default {
 
     // Flatten the graph tree into path-id'd components, recursing into compound
     // subgraphs -- a mapping lives on the (possibly nested) real component, so
-    // the dialog must walk the whole tree, not just the top level.  The path id
+    // the panel must walk the whole tree, not just the top level.  The path id
     // (`parent/inner`) is what set-value uses to address the nested component.
     flatComps() {
       const out = []
@@ -76,46 +131,49 @@ export default {
     },
 
 
-    // Every mapped target port (component input carrying a .midi mapping)
+    // Every mapped target port (component input carrying a mapping from this
+    // source; a port may carry one from each, and each half draws its own)
     targets() {
       const out = []
       for (const {id, comp, name} of this.flatComps)
         // A compound's face repeats the leaf's port, which the walk also lists
         if (!derivedFace(comp))
           for (const [port, cfg] of Object.entries(comp.inputs || {}))
-            if (cfg.midi)
-              out.push({compID: id, port, midi: cfg.midi,
-                controlId: cfg.midi.id,
+            if (cfg[this.src])
+              out.push({compID: id, port, map: cfg[this.src],
+                controlId: cfg[this.src].id,
                 label: `${name.join(' ▸ ')} ▸ ${port}`})
       return out
     },
 
 
-    // Distinct controls: detected this session ∪ referenced by a mapping
+    // Distinct controls: seen this session ∪ referenced by a mapping
     controls() {
       this.rev                                       // reactive dep
       const modes = {}
       const ids   = new Set()
-      if (this.midiHandler)
-        for (const [id, mode] of this.midiHandler.detected) {
+      if (this.handler)
+        for (const [id, mode] of this.handler.detected) {
           ids.add(id)
           modes[id] = mode
         }
       for (const t of this.targets) {
         ids.add(t.controlId)
-        modes[t.controlId] ??= t.midi.mode
+        modes[t.controlId] ??= t.map.mode
       }
-      return [...ids].map(id => {
-        const c = parseControl(id)
-        c.mode = modes[id]
-        c.dev  = this.midiHandler?.names.get(c.device) ?? c.device
-        return c
-      }).sort((a, b) => a.cc - b.cc || a.channel - b.channel ||
+      return [...ids].map(id => ({
+        id,
+        mode:  modes[id],
+        label: this.S.label(id, this.handler),
+        dev:   this.handler?.names.get(this.S.device(id)) ?? this.S.device(id),
+      })).sort((a, b) => this.S.order(a.id) - this.S.order(b.id) ||
         a.dev.localeCompare(b.dev))
     },
 
 
-    multiDevice() {return new Set(this.controls.map(c => c.device)).size > 1},
+    multiDevice() {
+      return new Set(this.controls.map(c => this.S.device(c.id))).size > 1
+    },
 
 
     controlIndex() {
@@ -180,7 +238,7 @@ export default {
               !seen.has(u.input)) {
             seen.add(u.input)
             ports.push({port: u.input, label: u.label || u.input,
-              midi: comp.inputs?.[u.input]?.midi})
+              map: comp.inputs?.[u.input]?.[this.src]})
           }
         if (ports.length) out.push({id, name: name.join(' ▸ '), ports})
       }
@@ -201,8 +259,8 @@ export default {
     },
 
 
-    onControl(id, mode, data1, data2) {
-      this.values[id] = data2
+    onControl(id, mode, a, b) {
+      this.values[id] = this.src == 'pad' ? a : b
       this.activeId   = id            // flash the row, clearing when it stops
       this.rev++
       clearTimeout(this._flash)
@@ -210,35 +268,45 @@ export default {
     },
 
 
-    // 0-1 value: the mapping's accumulated value (correct per mode) if mapped;
-    // else the raw byte for absolute controls (relative have no position)
+    // 0-1 value: the mapping's accumulated value (correct per mode) if mapped,
+    // else whatever the source makes of the raw one
     value(id) {
-      const m = this.midiHandler?.mapped.get(id)
+      const m = this.handler?.mapped.get(id)
       if (m) for (const mapping of m.values()) return mapping.value
       const raw = this.values[id]
       if (raw == undefined) return 0
-      return this.midiHandler?.detected.get(id) == 'abs' ? raw / 127 : 0
+      return this.S.norm(id, raw, this.handler)
     },
 
 
     valTitle(id) {return Math.round(this.value(id) * 100) + '%'},
-    ccOf(id)   {return parseControl(id).cc},
+    tagOf(id)   {return this.S.tag(id, this.handler)},
 
 
-    // --- editing (all via undoable set-value on config.midi) ---
-    setMidi(control, compID, port) {
-      const cur = this.comps[compID]?.inputs?.[port]?.midi
+    // --- editing (all via undoable set-value on the port's mapping key) ---
+    setMap(control, compID, port) {
+      const cur = this.comps[compID]?.inputs?.[port]?.[this.src]
       if (cur?.id == control.id) return              // already on this control
-      const end = {id: control.id, mode: control.mode, sens: cur?.sens ?? 0.0025}
-      this.$root.command('set-value', {id: compID, port, key: 'midi',
+      const end = {id: control.id, mode: control.mode,
+        sens: cur?.sens ?? this.S.sens}
+      this.$root.command('set-value', {id: compID, port, key: this.src,
         start: cur, end})
     },
 
 
-    clearMidi(t) {
-      if (!t.midi) return
-      this.$root.command('set-value', {id: t.compID, port: t.port, key: 'midi',
-        start: t.midi, end: undefined})
+    clearMap(t) {
+      if (!t.map) return
+      this.$root.command('set-value', {id: t.compID, port: t.port,
+        key: this.src, start: t.map, end: undefined})
+    },
+
+
+    // How a control's position becomes a value is the MAPPING's, not the
+    // control's: a stick can integrate into one knob and set another outright.
+    setMode(t, mode) {
+      if (mode == t.map.mode) return
+      this.$root.command('set-value', {id: t.compID, port: t.port,
+        key: this.src, start: t.map, end: {...t.map, mode}})
     },
 
 
@@ -264,12 +332,12 @@ export default {
 
       if (d.side == 'control') {
         const t = hit?.side == 'target' ? this.sortedTargets[hit.index] : null
-        if (t) this.setMidi(d.control, t.compID, t.port)
+        if (t) this.setMap(d.control, t.compID, t.port)
 
       } else {
         const c = hit?.side == 'control' ? this.controls[hit.index] : null
-        if (c) this.setMidi(c, d.target.compID, d.target.port)
-        else this.clearMidi(d.target)                // dropped off -> unmap
+        if (c) this.setMap(c, d.target.compID, d.target.port)
+        else this.clearMap(d.target)                 // dropped off -> unmap
       }
     },
 
@@ -296,7 +364,7 @@ export default {
     openMenu(mode, control, target, e) {
       e.stopPropagation()
       const menu = mode == 'create'
-        ? {mode, control, title: `Map ${controlLabel(control.id)} to…`}
+        ? {mode, control, title: `Map ${control.label} to…`}
         : {mode, target, title: `Move ${target.label} to…`}
       menu.x    = e.clientX
       menu.y    = e.clientY
@@ -347,12 +415,12 @@ export default {
 
     pick(compID, port) {
       const m = this.menu
-      if (m.mode == 'create') this.setMidi(m.control, compID, port)
-      else {                                         // move: keep control, change port
-        const control = {id: m.target.controlId, mode: m.target.midi.mode}
-        this.$root.command('begin-block', 'move MIDI mapping')
-        this.clearMidi(m.target)
-        this.setMidi(control, compID, port)
+      if (m.mode == 'create') this.setMap(m.control, compID, port)
+      else {                                    // move: keep control, change port
+        const control = {id: m.target.controlId, mode: m.target.map.mode}
+        this.$root.command('begin-block', 'move control mapping')
+        this.clearMap(m.target)
+        this.setMap(control, compID, port)
         this.$root.command('end-block')
       }
       this.closeMenu()
@@ -363,17 +431,18 @@ export default {
 
 
 <template lang="pug">
-.midi-map(v-help)
+.ctrl-matrix
+  h3.mm-head {{S.title}}
+
   .mm-scroll
-    p.mm-empty(v-if="!controls.length && !targets.length")
-      | Move a MIDI control, or Alt-click a knob, to create a mapping.
+    p.mm-empty(v-if="!controls.length && !targets.length") {{S.empty}}
 
     .mm-cols(v-else, ref="matrix", @pointermove="onMove", @pointerup="onUp",
       @pointercancel="onUp")
       .mm-col.mm-left
         .mm-row(v-for="c in controls", :key="c.id", :title="c.dev",
           :class="{active: c.id == activeId}")
-          span.mm-name {{multiDevice ? c.dev + ' · ' : ''}}CC {{c.cc}} · Ch {{c.channel + 1}}
+          span.mm-name {{multiDevice ? c.dev + ' · ' : ''}}{{c.label}}
           .mm-vbar(:title="valTitle(c.id)")
             .mm-vfill(:style="{width: value(c.id) * 100 + '%'}")
           button.mm-add(@click="openMenu('create', c, null, $event)",
@@ -386,10 +455,13 @@ export default {
         .mm-row(v-for="t in sortedTargets",
           :key="t.compID + '.' + t.port")
           .mm-dot.l(@pointerdown="startDrag('target', t, $event)")
-          span.mm-cc CC {{ccOf(t.controlId)}}
+          span.mm-cc {{tagOf(t.controlId)}}
           span.mm-name(:title="t.label", @click="openMenu('move', null, t, $event)")
             | {{t.label}}
-          button.mm-x(@click="clearMidi(t)", title="Unmap")
+          select.mm-mode(v-if="S.modes", :value="t.map.mode",
+            @change="setMode(t, $event.target.value)")
+            option(v-for="(name, id) in S.modes", :value="id") {{name}}
+          button.mm-x(@click="clearMap(t)", title="Unmap")
             .fa.fa-trash-o
 
       svg.mm-wires
@@ -410,18 +482,30 @@ export default {
     :class="{flip: menu.flip}",
     :style="{left: subPos.x + 'px', top: subPos.y + 'px'}")
     .mm-menu-item(v-for="p in hoverPorts", :key="p.port",
-      :class="{mapped: p.midi}", @click.stop="pick(hoverComp, p.port)")
+      :class="{mapped: p.map}", @click.stop="pick(hoverComp, p.port)")
       label {{p.label}}
-      span.mm-tag(v-if="p.midi") CC{{ccOf(p.midi.id)}}
+      span.mm-tag(v-if="p.map") {{tagOf(p.map.id)}}
 </template>
 
 
 <style lang="stylus">
-.midi-map
+.ctrl-matrix
   flex 1
   display flex
+  flex-direction column
   min-height 0
   min-width 0
+
+  .mm-head
+    flex none
+    margin 0
+    padding 6px 12px
+    font-size 11px
+    font-weight normal
+    text-transform uppercase
+    letter-spacing 0.08em
+    color #5ccacb
+    border-bottom 1px solid #333
 
   .mm-scroll
     flex 1
@@ -465,13 +549,24 @@ export default {
 
       .mm-name
         flex 1
+        min-width 0
         white-space nowrap
         overflow hidden
         text-overflow ellipsis
 
       .mm-cc
+        flex none
         font-size 9px
         color #7a9ac9
+
+      .mm-mode
+        flex none
+        font-size 9px
+        padding 1px 2px
+        color #ccc
+        background #333
+        border 1px solid #555
+        border-radius 3px
 
       .mm-vbar
         flex none

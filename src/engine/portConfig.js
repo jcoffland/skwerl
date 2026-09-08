@@ -1,5 +1,31 @@
 import {expandSpec} from './enums.js'
 
+// The control sources a port can be driven from, one key each: `midi` holds a
+// CC binding, `pad` a gamepad control.  CtrlMap drives the port from whichever
+// are set, and knows nothing else about either (see CtrlMap.BIND).
+//
+// A SOURCE, not a control: both of these are a control to the API that sends
+// them -- MIDI calls it a control change, the Gamepad API event is `control` --
+// but `Ctrl` in this tree is the widget on screen (BaseCtrl and every *Ctrl.vue
+// beside it), so the mapping side is the one that carries the qualifier.
+export const SOURCES = ['midi', 'pad']
+
+
+// What an INSTANCE owns of a port, as opposed to what the class declares.
+// Whatever moves a port's identity or copies one carries these with it and
+// nothing else: a strip spliced out of the middle (see strips.js), a component
+// swapped for another (see engine/replace.js, upgrade.retire), a component
+// rebuilt by the worker (see AudioComponent), and a linked compound's face
+// crossing the library boundary (see Libraries.copyOwned).
+//
+// Here rather than with any one of them because they all have to agree.  The
+// library boundary carried a list of its own that was two keys short, so every
+// add of a linked compound -- a paste, an undo, a group, a project load --
+// silently dropped the depth off its face ports and the modulation came back
+// reading `raw` (see ui/modSpan.js, modModeOf).
+export const OWNED = ['value', 'mod', 'modMode', ...SOURCES]
+
+
 // Port defaults, and the face elements that come with them.
 //
 // Everything a component config needs before anything can be built from it: a

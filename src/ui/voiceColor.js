@@ -58,6 +58,12 @@ export const voiceColor = (vo, alpha = 1, light = 62, fam) =>
 export const accent = (fam = PHOSPHOR.cyan) => `hsl(${(fam + 210) % 360}, 100%, 50%)`
 
 
+// ...and the family lit UP, for whatever the pointer is on: still the family,
+// so a hover says "this one" without saying anything else (see curveLane.HOT,
+// which is the other half of it)
+export const hotColor = (fam = PHOSPHOR.cyan) => soloColor(fam, 1, 72)
+
+
 // The pen one voice is drawn with.  Views that plot a curve share this so a
 // voice reads the same wherever it appears.
 export const voicePen = (ctx, vo, live, fam) => {

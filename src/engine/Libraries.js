@@ -15,6 +15,7 @@ import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
 import {faceStrip, hoistConfig} from './CompoundMap.js'
 import {upgradeConfig} from './upgrade.js'
+import {SOURCES, OWNED} from './portConfig.js'
 
 
 const clean = o =>
@@ -29,13 +30,15 @@ export const INSTANCE_KEYS = ['x', 'y', 'disabled', 'name']
 const KIND = 'library'
 
 
-// MIDI mappings belong to a setup, not to a component; a published entry drops
-// them -- its own face inputs included -- so every instance starts unmapped.
-const stripMIDI = config => {
-  for (const cfg of Object.values(config?.inputs || {})) delete cfg.midi
+// A control mapping belongs to a setup, not to a component; a published entry
+// drops them -- its own face inputs included -- so every instance starts
+// unmapped.
+const stripMappings = config => {
+  for (const cfg of Object.values(config?.inputs || {}))
+    for (const key of SOURCES) delete cfg[key]
 
   for (const comp of Object.values(config?.data?.graph?.components || {}))
-    stripMIDI(comp)
+    stripMappings(comp)
 }
 
 
@@ -182,7 +185,7 @@ class Libraries {
 
     for (const key of ['ref', 'from', 'x', 'y', 'disabled']) delete entry[key]
     delete entry.data?.history
-    stripMIDI(entry)
+    stripMappings(entry)
     stripNested(entry.data?.graph)
 
     this.libs[lib].components[name] = entry
@@ -254,16 +257,24 @@ class Libraries {
 const libraries = new Libraries
 
 
-// Write an instance's face value/midi down to the inner port its face element
-// refs.  A nested compound face takes it the same way -- its own expand then
-// carries the value deeper.
+// Write an instance's face value and control mappings down to the inner port
+// its face element refs.  A nested compound face takes it the same way -- its
+// own expand then carries the value deeper.
 const pushDown = (graph, ref, src) => {
   const inner = graph?.components?.[ref.id]
   if (!inner || !src) return
 
-  const dst = ((inner.inputs ??= {})[ref.port] ??= {})
-  if (src.value != undefined) dst.value = src.value
-  if (src.midi  != undefined) dst.midi  = src.midi
+  copyOwned(src, (inner.inputs ??= {})[ref.port] ??= {})
+}
+
+
+// What an instance owns of a port, moved to where it is set.  OWNED itself, not
+// a list of its own: this is the same question a strip splice and a component
+// rebuild ask, and the answer has to be the same one (see portConfig.OWNED).
+const copyOwned = (src, dst) => {
+  for (const key of OWNED)
+    if (src[key] != undefined) dst[key] = src[key]
+  return dst
 }
 
 
@@ -325,11 +336,8 @@ function applyInner(graph, state) {
 
     if (!comp) continue
 
-    for (const [port, v] of Object.entries(inputs || {})) {
-      const dst = ((comp.inputs ??= {})[port] ??= {})
-      if (v.value != undefined) dst.value = v.value
-      if (v.midi  != undefined) dst.midi  = v.midi
-    }
+    for (const [port, v] of Object.entries(inputs || {}))
+      copyOwned(v, (comp.inputs ??= {})[port] ??= {})
 
     if (data) comp.data = {...comp.data, ...data}
   }
@@ -390,7 +398,9 @@ export function expandRefs(config) {
 // Shrink a linked compound back to what the project stores: its reference plus
 // the instance's own state.  Everything the library defines -- the face, its
 // size, the internals -- comes from the entry; what the interface can change
-// is per element: a port's value in `inputs`, an element's data in `state`.
+// is per element: what a port owns in `inputs` -- its value, its modulation
+// depth and mode, its control mappings (see copyOwned) -- and an element's data
+// in `state`.
 export function refConfig(config) {
   const out = {type: config.type, ref: config.ref}
 
@@ -399,9 +409,7 @@ export function refConfig(config) {
 
   const inputs = {}
   for (const [name, cfg] of Object.entries(config.inputs || {})) {
-    const v = {}
-    if (cfg.value != undefined) v.value = cfg.value
-    if (cfg.midi  != undefined) v.midi  = cfg.midi
+    const v = copyOwned(cfg, {})
     if (Object.keys(v).length) inputs[name] = v
   }
 

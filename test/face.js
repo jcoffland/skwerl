@@ -27,6 +27,7 @@ const {configFor}              = await import(w('engine/faces.js'))
 const {default: Patch}         = await import(w('engine/Patch.js'))
 const {default: libraries, expandRefs, refConfig}
   = await import(w('engine/Libraries.js'))
+const {OWNED}                  = await import(w('engine/portConfig.js'))
 
 await installGlobals()
 
@@ -171,6 +172,30 @@ eq('  and pushes it to the leaf',      back.data.graph.components.wt.data.name,
   'Reso')
 
 
+// ---- 7a. and everything a face PORT owns ---------------------------------
+// A linked compound's face is its only store, so what a port owns has to cross
+// the boundary whole -- the depth and its mode included, or the modulation
+// comes back reading `raw` (see ui/modSpan.js, modModeOf).  Asserted against
+// OWNED rather than key by key, so a key added there has to be carried too.
+Object.assign(instComp.inputs.index, {      // as a set-value on the face does
+  value: 0.25, mod: 0.5, modMode: 'offset',
+  midi: {id: 'Launchkey-0-74', mode: 'abs', sens: 0.0025},
+  pad:  {id: 'pad0-ax-1',      mode: 'rel', sens: 0.01},
+})
+
+const kept = JSON.parse(JSON.stringify(refConfig(instComp)))
+eq('the project stores all a port owns',
+  OWNED.filter(k => kept.inputs?.index?.[k] == undefined).join(), '')
+
+const owned = (await load(instance(kept))).graph.graph.components.wtc
+eq('a reload puts the depth back',      owned.inputs.index.mod, 0.5)
+eq('  in the mode it was set in',       owned.inputs.index.modMode, 'offset')
+eq('  and pushes it to the leaf',
+  owned.data.graph.components.wt.inputs.index.mod, 0.5)
+eq('  with the control mapping',        owned.inputs.index.midi.id,
+  'Launchkey-0-74')
+
+
 // ---- 8. an entry written before elements had names ------------------------
 const legacy = JSON.parse(JSON.stringify(entry))
 for (const el of legacy.ui) delete el.state       // as faceElement once left it
@@ -202,6 +227,62 @@ eq('one request for one table',        sent.length, 1)
 eq('  addressed by face name',         sent[0], 'wtc.wave')
 check('  and tracked under it',        heldBy.has('wtc.wave'))
 check('  not under the leaf path',     !heldBy.has('wtc/wt'))
+
+
+// ---- 9a. ...including a table buried inside a LINKED compound -------------
+// A media reference is an instance setting like a knob position: stored on the
+// instance and pushed down on expand (see Libraries.refConfig).  But a linked
+// compound crosses to the UI as its face alone, and the resolver runs up there
+// -- so a table held DEEPER than that face was never fetched, and the component
+// played its default.  The same patch sounded one way linked and another
+// imported, with every visible setting identical.
+//
+// App.command expands before sending, which is the one moment the whole tree is
+// in reach; harvestMedia keeps what is buried so every later walk requests it.
+const {harvestMedia, dropMedia} = await import(w('engine/MediaResolve.js'))
+const {faceOnly: onlyFace}      = await import(w('engine/CompoundMap.js'))
+
+// A compound holding the WT Osc entry, which is where the table now lives
+libraries.libs.mine.components['Outer'] = {
+  type: 'compound', name: 'Outer', width: 4, height: 3,
+  inputs: {}, outputs: {}, state: {}, ui: [],       // no element for the table
+  data: {graph: {components: {
+    osc: {type: 'compound', ref: {lib: 'mine', name: 'WT Osc'}, x: 0, y: 0},
+  }, connections: []}},
+}
+
+const holders = async cfg => {
+  const got = []
+  const held = new Map()
+  const log2 = console.log
+  console.log = () => {}
+  await resolveMedia({components: {o: onlyFace(cfg)}, connections: []},
+    {previewEdit: (id, _p, port) => got.push(port ? `${id}.${port}` : id)},
+    '', held)
+  console.log = log2
+  return got
+}
+
+// Linked: App.command expands, harvests, and the worker echoes back the face
+const linked = instance({type: 'compound', ref: {lib: 'mine', name: 'Outer'}})
+dropMedia()
+harvestMedia('o', linked)
+const lHeld = await holders((await load(linked)).graph.graph.components.wtc)
+
+eq('a table inside a linked compound is fetched', lHeld.length, 1)
+eq('  addressed by the leaf it belongs to',       lHeld[0], 'o/osc/wt')
+
+// Imported: the walk reaches the nested face on its own, and must not ALSO
+// take the harvested copy -- that is the same table fetched and sent twice
+const imp = instance({type: 'compound', ref: {lib: 'mine', name: 'Outer'}})
+delete imp.ref
+dropMedia()
+harvestMedia('o', imp)
+const iHeld = await holders((await load(imp)).graph.graph.components.wtc)
+
+eq('an imported one is fetched once, not twice', iHeld.length, 1)
+eq('  addressed by the face that publishes it',  iHeld[0], 'o/osc.wave')
+dropMedia()
 
 // ---- 10. re-pointing an element re-publishes, on both sides ---------------
 // The endpoint an element maps to is editable (FaceEditor's target list), and
@@ -927,6 +1008,79 @@ eq('a dangling link loads as an empty compound',
   Patch.apply(cls, faceBindName(cls, 0, 0, 'b').patch)
   eq('a class face binds an axis by name', cls.ui[0].more[0].input, 'b')
   check('  and declares nothing new', Object.keys(cls.inputs).join() == 'a,b')
+}
+
+
+// ---- ...and one that ARRIVES binding more than one ------------------------
+// The XY Pad component's own element binds its Y axis by NAME, because a class
+// element has no inner endpoint to point at.  So dragging it onto a compound
+// has to re-point EVERY binding and declare every one, not just the primary:
+// carried across as it stood, the pad named an axis the face never declared,
+// and the hoist threw on a binding with no ref.
+{
+  const pad = configFor('XYPad')
+  const src = pad.ui.find(u => u.ui == 'xypad')
+
+  eq('the class element binds its axes and press by name alone',
+    JSON.stringify(src.more), '[{"input":"y"},{"input":"gate"}]')
+
+  // A compound with a `gate` input of its OWN, which is the collision that made
+  // this a live bug: the pad carried the NAME `gate`, resolved it against
+  // whatever face it landed on, and on an instrument that is the note gate --
+  // so pressing the pad played a note (see ui/XYPad.vue).
+  const c = {type: 'compound', name: 'XY', width: 4, height: 3,
+    inputs: {gate: {type: 'signal'}}, outputs: {}, state: {}, ui: [],
+    data: {graph: {components: {xy: {...pad, x: 0, y: 0}}, connections: []}}}
+
+  const drag = faceElement(c, {id: 'xy', port: 'x', kind: 'control',
+    type: 'scalar', types: {x: 'scalar', y: 'scalar', gate: 'scalar'},
+    ui: src, w: 120, h: 120}, {x: 0, y: 0})
+
+  const before = JSON.stringify(c)
+  Patch.apply(c, drag.patch)
+
+  eq('the drag re-points every binding',
+    elBinds(c.ui[0]).map(b => refKey(b.ref ?? {})).join(), 'xy.x,xy.y,xy.gate')
+  eq('  and declares every one',      Object.keys(c.inputs).join(),
+    'gate,x,y,gate2')
+  eq('  as the port it really is',    c.inputs.y?.type, 'scalar')
+
+  // The press is a BINDING, so it is deduped away from the face's own `gate`
+  // and points at the pad's port -- it can no longer name one it was never
+  // pointed at
+  eq('the press takes a name of its own',
+    elBinds(c.ui[0])[2]?.name, 'gate2')
+  eq('  pointed at the pad, not the face gate',
+    refKey(elBinds(c.ui[0])[2].ref), 'xy.gate')
+
+  // ...and the one key still holding a port NAME does not travel at all: a face
+  // control over two arbitrary ports spans what those ports declare
+  check('bipolar is a name, so it is left behind',
+    src.bipolar == 'bipolar' && c.ui[0].bipolar == undefined)
+  check('  and so is the old gate name',  c.ui[0].gate == undefined)
+
+  const both = (await load(c)).graph.graph.components.wtc
+  check('the hoist publishes both axes', !!both.inputs.x && !!both.inputs.y)
+  eq('  the extra one from its leaf',    both.inputs.y?.min, -1)
+
+  // Undo takes both declarations with it, or the face keeps a port nothing on
+  // it can reach -- the same rule faceRemove follows
+  const undone = JSON.parse(JSON.stringify(c))   // deep: it deletes from both
+  Patch.apply(undone, drag.inverse)
+  eq('undo puts the face back exactly', JSON.stringify(undone), before)
+
+  // The guard behind all of it: an unbound binding publishes nothing rather
+  // than throwing on the audio thread (see CompoundMap.hoistFace)
+  const bare = JSON.parse(JSON.stringify(c))
+  delete bare.ui[0].more[0].ref
+
+  let threw = null
+  try {hoistConfig(bare)} catch (e) {threw = e}
+  check('an unbound binding does not throw', !threw, threw?.message ?? '')
+  // Its declaration stands -- nothing here removes one -- but the leaf's spec
+  // is not published over it, which is the whole of what "unbound" means
+  check('  and publishes nothing under its name',
+    bare.inputs.y?.min == undefined && bare.inputs.x?.min == -1)
 }
 
 

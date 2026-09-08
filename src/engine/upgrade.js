@@ -26,7 +26,7 @@ import {fixLaneBars} from './transport.js'
 import {fixBeatSeqs} from './seqData.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
-import {portSpec}    from './portConfig.js'
+import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 
 
@@ -365,8 +365,10 @@ function retire(config, spec) {
 
     if (val != undefined) (inputs[to] ??= {}).value = val
 
-    for (const key of ['mod', 'modMode', 'midi'])
-      if (cfg[key] != undefined) (inputs[to] ??= {})[key] = cfg[key]
+    // OWNED less `value`, which is remapped through `spec.choices` above
+    for (const key of OWNED)
+      if (key != 'value' && cfg[key] != undefined)
+        (inputs[to] ??= {})[key] = cfg[key]
   }
 
   for (const [name, value] of Object.entries(spec.values || {}))

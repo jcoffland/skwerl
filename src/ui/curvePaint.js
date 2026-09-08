@@ -1,6 +1,6 @@
 import {sampleCurve, handleMode} from '../algo/CurveShape.js'
-import {voicePen, soloColor, accent} from './voiceColor.js'
-import {HR, CR, BR, handleAt, segAnchor, segMidVisible} from './curveLane.js'
+import {voicePen, soloColor, accent, hotColor} from './voiceColor.js'
+import {HR, CR, BR, HOT, handleAt, segAnchor, segMidVisible} from './curveLane.js'
 
 // How a lane is DRAWN, and nothing else: every function here takes a context, a
 // rect and a lane, and paints one layer of the picture.
@@ -155,6 +155,7 @@ export function paintCurve(ctx, lane, rect, ys, hue, bipolar) {
 // to be the one thing there that is not its color
 export function paintBends(ctx, lane, hue) {
   const pts = lane.points
+  const r   = CR * lane.handles
   ctx.fillStyle = accent(hue)
 
   for (let i = 0; i < pts.length - 1; i++) {
@@ -163,20 +164,24 @@ export function paintBends(ctx, lane, hue) {
 
     const tm = segAnchor(a, b)
     ctx.beginPath()
-    ctx.arc(lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)), CR * lane.handles, 0, 7)
+    ctx.arc(lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)),
+      i === lane.hotBend ? r + HOT : r, 0, 7)
     ctx.fill()
   }
 }
 
 
-// Points, the grouped ones ringed
+// Points, the grouped ones ringed and the one under the pointer lit
 export function paintPoints(ctx, lane, hue, picked) {
   const pts = lane.points
-  const r   = HR * lane.handles
 
   for (let i = 0; i < pts.length; i++) {
     const px = lane.xOf(pts[i].t), py = lane.yOf(pts[i].v)
-    ctx.fillStyle = i === lane.selected ? '#fff' : soloColor(hue)
+    const hot = i === lane.hotPoint
+    const r   = HR * lane.handles + (hot ? HOT : 0)
+
+    ctx.fillStyle = i === lane.selected ? '#fff'
+      : hot ? hotColor(hue) : soloColor(hue)
     ctx.beginPath()
     ctx.arc(px, py, r, 0, 7)
     ctx.fill()

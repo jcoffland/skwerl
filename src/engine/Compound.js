@@ -324,11 +324,15 @@ export function faceElement(compound, el, pos) {
   // A face may still override either by setting it here afterwards, which is
   // what the face editor's own rows do -- an override is a decision, not a
   // side effect of dragging something in.
+  // `bipolar` goes the way `more` does, and for the same reason: it holds a port
+  // NAME, and a name means something else on another face.  An XY pad carried it
+  // across and then read whatever the compound happened to call `bipolar` --
+  // nothing, usually, so the pad silently went unipolar over ports that are not.
+  // Not re-pointed either: a face control over two arbitrary ports should span
+  // what those ports declare (see ui/XYPad.vue).
   const src = el.ui || {}
-  const {input, output, state, format, help, l, r, t, b, w, h, units, ...cfg} =
-    src
-  const entry = {...cfg, ref: {id: el.id, port: el.port},
-    units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
+  const {input, output, state, more, bipolar, format, help, l, r, t, b, w, h,
+    units, ...cfg} = src
 
   // Every face element answers to a name of its own, exactly as an element of a
   // class component does -- that name is the whole of what the UI addresses it
@@ -347,11 +351,40 @@ export function faceElement(compound, el, pos) {
   // the names it could collide with, which is not all of them (see nameClash).
   const name = dedup(el.port ?? el.id, faceDecls(compound, key))
 
+  // ...and so does every EXTRA binding: an XY pad's Y axis is a port of the face
+  // like any other, named and declared exactly as the primary is -- which is
+  // what makes it wireable, and what faceRemove takes away again.
+  //
+  // Re-pointed, never copied, which is why the destructure holds `more` back: it
+  // is a BINDING, and on the source face it binds by NAME alone -- a class
+  // element has no inner endpoint to point at (see faceBind).  Carried across as
+  // it stood it named an axis the face never declared and the hoist could not
+  // resolve.  Deduped against the primary too, since one patch declares both.
+  const taken = faceDecls(compound, 'input')
+  if (nameClash('input', key)) taken[name] = decl
+
+  const extra = [], decls = []
+  for (const m of more || []) {
+    if (!m?.input) continue
+    const mn   = dedup(m.input, taken)
+    const type = el.types?.[m.input] ?? el.type ?? 'signal'
+    taken[mn] = true
+    extra.push({input: mn, ref: {id: el.id, port: m.input}})
+    decls.push(['set', ['inputs', mn], {type}])
+  }
+
+  const entry = {...cfg, ref: {id: el.id, port: el.port},
+    units: 'px', l: pos.x, t: pos.y, w: el.w || 60, h: el.h || 40}
+
   entry[key] = name
+  if (extra.length) entry.more = extra
 
   return {
-    patch:   [['set', [dir, name], decl], ['ins', ['ui', n], entry]],
-    inverse: [['del', ['ui', n]], ['del', [dir, name]]],
+    patch: [['set', [dir, name], decl], ['ins', ['ui', n], entry], ...decls],
+    // Last declared, first undone -- and the element goes before any of them, so
+    // the `ui` index is still the one it was inserted at
+    inverse: [...decls.map(([, path]) => ['del', path]).reverse(),
+      ['del', ['ui', n]], ['del', [dir, name]]],
     desc:    `add ${src.ui} ${name}`,
   }
 }

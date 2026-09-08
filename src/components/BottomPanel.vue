@@ -3,7 +3,7 @@ import ComponentPalette from './ComponentPalette.vue'
 import Inspector        from './Inspector.vue'
 import MediaPanel       from './MediaPanel.vue'
 import FaceEditor       from './FaceEditor.vue'
-import MidiMapPanel     from './MidiMapPanel.vue'
+import CtrlMapPanel     from './CtrlMapPanel.vue'
 import ProjectPanel     from './ProjectPanel.vue'
 import ErrorPanel       from './ErrorPanel.vue'
 import PanelSlot        from '../ui/PanelSlot.vue'
@@ -31,7 +31,7 @@ export default {
   name: 'BottomPanel',
 
   components: {ComponentPalette, Inspector, MediaPanel, FaceEditor,
-    MidiMapPanel, ProjectPanel, ErrorPanel, PanelSlot},
+    CtrlMapPanel, ProjectPanel, ErrorPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
   emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg',
@@ -65,7 +65,7 @@ export default {
       if (panel.view)
         out.push({...panel.view, key: 'view', close: true})
 
-      out.push({key: 'midi',    label: 'MIDI',    icon: 'fa-sliders'},
+      out.push({key: 'ctrl',    label: 'Controls', icon: 'fa-sliders'},
         {key: 'project', label: 'Project', icon: 'fa-flag-checkered'})
 
       // Only while there is something wrong, and it goes away with the last of
@@ -202,7 +202,7 @@ export default {
       PanelSlot(:id="panel.view.id", :comp="panel.view.comp",
         :ui="panel.view.ui", :kind="panel.view.kind")
 
-    MidiMapPanel(v-if="tab == 'midi'")
+    CtrlMapPanel(v-if="tab == 'ctrl'")
     ProjectPanel(v-if="tab == 'project'")
     ErrorPanel(v-if="tab == 'errors'")
 </template>

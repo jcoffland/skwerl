@@ -7,6 +7,7 @@ import {clipSeconds} from './WaveCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
 import {mediaFailed, clearHolder} from './projectErrors.js'
+import {elRef}     from './Compound.js'
 
 // A project references a media table by path rather than embedding it, and the
 // samples never travel through the command system either: the undo history is
@@ -26,6 +27,86 @@ import {mediaFailed, clearHolder} from './projectErrors.js'
 // how every project written before the library existed stores one.
 const loaded   = new Map()     // component id -> the table the worker has
 const inflight = new Set()
+
+// Media INSIDE a linked compound, harvested where the tree is whole.
+//
+// A media reference is an instance setting like any other: it is stored on the
+// instance beside the knob positions and pushed down on expand, exactly as a
+// port value is (see Libraries.refConfig, which says so).  What is different is
+// that a value IS the setting while a `src` is a pointer somebody has to
+// dereference -- and dereferencing happens up here, because a fetch and a
+// band-limited pyramid on the audio thread is a dropout.
+//
+// This walk runs over the UI's graph, and a linked compound crosses to the UI as
+// its face alone (see CompoundMap.faceOnly).  So a table held deeper than that
+// face -- a leaf inside a compound nested in a linked one -- was never fetched,
+// and the component played its default instead: the same patch sounded one way
+// linked and another imported, with every visible setting identical.
+//
+// App.command expands every reference before sending the graph on, so the whole
+// tree exists there for one moment.  This is that moment kept: what it finds is
+// requested by every later walk, so those holders stay live and the sweep at the
+// end of a full resolve does not evict them.  renderSong needs none of it -- it
+// expands the project before resolving, which is why an offline render always
+// got this right.
+const deep = new Map()         // top-level component id -> [{path, data}]
+
+
+// The leaves a compound's own face publishes a bag for.  Crossing into a linked
+// compound the UI can still SEE, those are already reached by the walk -- only
+// what its face does not publish is stranded.
+const faceLeaves = cfg => new Set((cfg.ui || [])
+  .filter(u => u.state).map(u => elRef(u)?.id).filter(Boolean))
+
+
+// Everything under `config` that the walk below cannot reach, by the path it
+// answers to.  Leaves only: below a ref boundary a nested face is a
+// republication of the leaf's own bag, and the leaf is what the worker keys.
+export function harvestMedia(id, config) {
+  const out = []
+
+  const walk = (cfg, path, inRef) => {
+    const kids = cfg.data?.graph?.components
+    if (!kids) {
+      if (inRef && wanted(cfg.data)) out.push({path, data: cfg.data})
+      return
+    }
+
+    const skip = !inRef && cfg.ref ? faceLeaves(cfg) : null
+
+    for (const [k, inner] of Object.entries(kids))
+      if (!skip?.has(k))
+        walk(inner, path ? `${path}/${k}` : k, inRef || !!cfg.ref)
+  }
+
+  walk(config, '', false)
+
+  if (out.length) deep.set(id, out)
+  else deep.delete(id)
+}
+
+
+// A component that went away, or the whole graph replaced
+export function dropMedia(id) {
+  if (id == undefined) deep.clear()
+  else deep.delete(id)
+}
+
+
+// One fetch and one pyramid however many components ask for the same thing.
+// `want` is already the identity of what a holder wants -- the uri with its
+// edits, or a document's fingerprint -- so it is the key.
+//
+// Only the table branches.  A SAMPLE is cached a layer down already, by uri (see
+// mediaAudio), and the one branch that must never be shared is the paged window:
+// `openPaged` registers a filler against the component that asked, so that one
+// is per holder by construction (see samplePages).  Deciding from `data` rather
+// than from what came back, since which branch a sample takes is only known
+// after its length has been read.
+const decoded = new Map()      // want -> Promise<values>
+
+const cacheable = data =>
+  !!data?.frames?.length || !data?.src || parse(data.src).kind == 'wavetable'
 
 // ...and the samples themselves, where the holder was handed some.  For the one
 // side that needs the audio rather than a note of which sample it was: a
@@ -74,6 +155,9 @@ export default async function resolveMedia(graph, engine, path = '',
   // audition), and fetching by both names would build the same table twice.
   const bags = new Set()
 
+  // What is still wanted anywhere, so the decode cache can be pruned to it
+  const wants = new Set()
+
   const request = (cid, port, data) => {
     if (data && bags.has(data)) return
     if (data) bags.add(data)
@@ -82,6 +166,7 @@ export default async function resolveMedia(graph, engine, path = '',
     live.add(key)
 
     const want = wanted(data)
+    if (want) wants.add(want)
     if (want == (held.get(key) ?? null) || inflight.has(key)) return
 
     inflight.add(key)
@@ -100,6 +185,12 @@ export default async function resolveMedia(graph, engine, path = '',
 
       request(cid, undefined, comp.data)
       walk(comp.data?.graph, cid)
+
+      // ...and whatever is buried where this walk cannot follow, which is
+      // inside a linked compound (see harvestMedia).  Addressed by the leaf's
+      // own path, which is what the worker keys its components by.
+      for (const h of deep.get(cid) || [])
+        request(`${cid}/${h.path}`, undefined, h.data)
     }
   }
 
@@ -113,6 +204,11 @@ export default async function resolveMedia(graph, engine, path = '',
       closeSample(key)
       clearHolder(key)      // ...including one blamed for a missing file
     }
+
+  // ...and tables nothing asks for any more.  A pyramid is megabytes, so this
+  // is held only for as long as something is playing it.
+  if (!path) for (const want of decoded.keys())
+    if (!wants.has(want)) decoded.delete(want)
 
   if (jobs.length) await Promise.all(jobs)
   return jobs.length
@@ -207,6 +303,26 @@ async function decode(data, engine, cid) {
 }
 
 
+// ...shared where it can be (see `decoded`).  The arrays cross to the worker by
+// postMessage, which COPIES them, so handing the same pyramid to two components
+// is a reference here and two tables there -- exactly what the sample cache a
+// layer down already does (see mediaAudio).
+const decodeOnce = (data, engine, cid, want) => {
+  if (!cacheable(data)) return decode(data, engine, cid)
+
+  const hit = decoded.get(want)
+  if (hit) return hit
+
+  // Dropped on failure, so a file that was missing when it was first asked for
+  // is tried again rather than remembered as broken
+  const job = decode(data, engine, cid)
+    .catch(e => {decoded.delete(want); throw e})
+
+  decoded.set(want, job)
+  return job
+}
+
+
 // Hand a component its media, or clear it back to the default.  `held` is set
 // either way, so an unavailable file falls back instead of refetching on every
 // command; nothing here is persisted, so a reload retries.
@@ -219,7 +335,7 @@ async function load(data, key, want, engine, cid, port, held) {
 
   if (want)
     try {
-      Object.assign(values, await decode(data, engine, cid))
+      Object.assign(values, await decodeOnce(data, engine, cid, want))
 
     } catch (e) {
       // The fall back below is the whole of what the user saw until now: the

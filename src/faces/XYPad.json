@@ -10,10 +10,12 @@
    "more": [
     {
      "input": "y"
+    },
+    {
+     "input": "gate"
     }
    ],
    "bipolar": "bipolar",
-   "gate": "gate",
    "l": 0.03,
    "t": 0.03,
    "w": 1.94,

@@ -1,6 +1,6 @@
 // A port's value <-> a 0..1 position, honouring the port's scale.  Shared by
 // the controls that display a port (BaseCtrl) and by anything that drives one
-// from a normalized position (MidiMap), so both land on the same value.
+// from a normalized position (CtrlMap), so both land on the same value.
 //
 // The curves themselves live in portCurve.js, which the DSP maps through too.
 

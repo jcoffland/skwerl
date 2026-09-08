@@ -2,9 +2,9 @@
 import Canvas       from './Canvas.js'
 import voiceDraw    from './voiceDraw.js'
 import portGesture  from './portGesture.js'
-import {voiceColor, soloColor} from './voiceColor.js'
+import {voiceColor, soloColor, hotColor} from './voiceColor.js'
 import stateSub     from './stateSub.js'
-import {HR}         from './curveLane.js'
+import {HR, HOT}    from './curveLane.js'
 import {isPrimary}  from './pointer.js'
 
 const IDLE    = 0
@@ -64,7 +64,10 @@ export default {
   },
 
 
-  // Which handle the pointer is on, reactive because the cursor follows it
+  // Which handle the pointer is on, BY NAME, and reactive because the cursor
+  // follows it.  The name and not the handle itself: reactive data hands back a
+  // PROXY of an object put into it, so comparing what is read against the entry
+  // that was written never matched and nothing ever lit up.
   data() {return {hover: null}},
 
 
@@ -169,15 +172,16 @@ export default {
 
       // Handles, on the shape being played -- one set of them is a reading, and
       // sixteen is a smear.  Drawn as the curve editor draws a point, because
-      // that is what they are: the same thing to take hold of, so they read the
-      // same (see curvePaint.paintPoints).  The one under the pointer goes
-      // white, which is that editor's mark for the point a gesture has.
+      // that is what they are: the same thing to take hold of, lit the same way
+      // under the pointer (see curvePaint.paintPoints).
       if (!live) return
 
       for (const hd of HANDLES) {
-        ctx.fillStyle = hd == this.hover ? '#fff' : soloColor(this.hue)
+        const hot = hd.time == this.hover
+
+        ctx.fillStyle = hot ? hotColor(this.hue) : soloColor(this.hue)
         ctx.beginPath()
-        ctx.arc(pts[hd.i].x, pts[hd.i].y, HR, 0, Math.PI * 2)
+        ctx.arc(pts[hd.i].x, pts[hd.i].y, hot ? HR + HOT : HR, 0, Math.PI * 2)
         ctx.fill()
       }
     },
@@ -275,7 +279,7 @@ export default {
 
       this.drag  = {hd, at, time: inputs[hd.time]?.value ?? 0,
         sustain: inputs.sustain?.value ?? 0}
-      this.hover = hd
+      this.hover = hd.time
       this.hold(hd.time)
       if (hd.level) this.hold('sustain')
     },
@@ -296,7 +300,7 @@ export default {
       const d  = this.drag
 
       if (!d) {
-        const over = this.hit(at)
+        const over = this.hit(at)?.time ?? null
         if (over == this.hover) return
         this.hover = over
         return this.redraw()

@@ -1446,6 +1446,13 @@ export default {
     // --- Library --------------------------------------------------------------
     // Load and save both go through the library, which is also where getting a
     // file on or off the disk lives (see MediaGallery's Import/Export)
+    //
+    // The list load is the mixin's, and a MIDI file is not a bag of data keys:
+    // which bank its tracks land on is the import dialog's question, so a pick
+    // comes back here one file at a time (see ui/mediaHolder.js)
+    loadMediaList(uris) {return this.loadMedia(uris[0])},
+
+
     async loadMedia(uri) {
       try {
         this.importData = MIDIFile.parse(await registry.bytes(uri))
