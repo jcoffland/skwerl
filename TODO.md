@@ -13,6 +13,9 @@
 - Waterfall like visual of stereo spread over time.
 - Stereo width visual across frequencies.
 
+# Presets
+- Rhodes piano sounds
+
 # Sampler
 - Sample banks
 
@@ -42,18 +45,32 @@
 
 # UI
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
-
+- There should be a progress bar when loading a project.
 
 # Media browser
 - Saving or opening anywhere should open the media browser in the correct location.  Saving should allow creating directories.
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
 - Remember where the user was and what folders were open.
 
-
-
-- Can't modulate y-axis of XYPad.  Cannot find connection.
-
-- Don't put the dotted line around comps until they drag.
-
-
+# XYPad
+- Can't modulate button of XYPad.  Cannot find connection.  When hovering a connection over a UI element it should reveal it's modulation connection points.
+- The face editor calls the first mapping "SOURCE", the second one "Y AXIS" and the third "AXIS 3". Is it assuming any extras in "more" are all called "axis"?  Also, there's no way to add additional targets for the others.
 - Can't set x/y defaults for xypad on face.
+
+# Piano Roll
+- Note bars should be labeled with their note.
+- CTRL click on a selected note unselects it unless SHIFT is held too.
+- Grid lines should reflect current snap.
+- Bitwig uses double-click to place a note.
+- Mouse wheel over piano keys should zoom vertically.
+- Vertical zoom (CTRL-SHIFT wheel) does not zoom around the mouse target.
+
+# Wavetable Osc
+- Phase knob clicks.
+
+# Sampler
+- BUG: Repitching by key on the Sampler is not working.  Maybe the formant input broke it.
+- Noise at end of Sampler clip in sampler-test in all modes but repitch
+
+
+- Add "Copy" to context menu.

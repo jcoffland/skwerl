@@ -92,10 +92,15 @@ eq('hoist publishes the leaf table',   comp.state.wave.data.name, 'PWM')
 check('  as the leaf\'s own bag',      comp.state.wave.data === leaf.data)
 check('  with a live message index',
   Number.isInteger(comp.state.wave._index))
-check('hoist publishes the leaf spec',
-  comp.inputs.index === leaf.inputs.index)
-eq('  so the control has a range',     comp.inputs.index.max,
+// A CONTROL on the face is a port of its own, so the hoist does not publish
+// the leaf's object over it: it mirrors the leaf's travel into the face's own
+// (see portConfig.facePort, AudioGraph._proxyFace)
+check('hoist keeps the face\'s own port for a control',
+  comp.inputs.index !== leaf.inputs.index)
+eq('  mirroring the leaf\'s range',   comp.inputs.index.max,
   leaf.inputs.index.max)
+eq('  and where the knob stands',      comp.inputs.index.value,
+  leaf.inputs.index.value)
 
 
 // ---- 3. the UI resolves it with no knowledge of any of that ---------------
@@ -121,11 +126,16 @@ eq('a face edit reaches the leaf',     leaf.data.name, 'Saw')
 
 
 // ---- 5. what is saved is the declaration, not the hoist -------------------
+// ...plus what a port OWNS.  A face port the compound also drives from inside
+// is its own port with its own position, and there is no leaf to derive that
+// from (see AudioGraph._proxyFace).  The spec still goes: `min`, `scale`,
+// `format` and the rest come back from the leaf on load.
 const saved = faceStrip(comp)
 
 eq('a save drops the hoisted data',    Object.keys(saved.state.wave).length, 0)
-eq('  and the hoisted spec',           Object.keys(saved.inputs.index).join(),
-  'type')
+eq('  and the hoisted spec',
+  Object.keys(saved.inputs.index).filter(k => k != 'value').join(), 'type')
+check('  keeping what the port owns',  saved.inputs.index.value != undefined)
 eq('  keeping the internals',          saved.data.graph.components.wt.data.name,
   'Saw')
 
@@ -190,8 +200,11 @@ eq('the project stores all a port owns',
 const owned = (await load(instance(kept))).graph.graph.components.wtc
 eq('a reload puts the depth back',      owned.inputs.index.mod, 0.5)
 eq('  in the mode it was set in',       owned.inputs.index.modMode, 'offset')
-eq('  and pushes it to the leaf',
-  owned.data.graph.components.wt.inputs.index.mod, 0.5)
+// NOT pushed to the leaf.  The face port is the knob, and the leaf has a
+// modulation of the entry author's that an instance's depth must not land on
+// (see Libraries.pushDown, keepOnFace)
+eq('  and leaves the leaf\'s own alone',
+  owned.data.graph.components.wt.inputs.index.mod, undefined)
 eq('  with the control mapping',        owned.inputs.index.midi.id,
   'Launchkey-0-74')
 
@@ -359,8 +372,20 @@ for (const [port, w, h] of [['index', 40, 40], ['wave', 180, 140]]) {
 const uiIn = uiOuter.graph.components.wtc.inputs.index
 eq('the outer face inherits the range',    uiIn.max, 1)
 eq('  and the format',                     uiIn.format, 'percent')
-check('  and the leaf message index',      Number.isInteger(uiIn._index))
-eq('  the same one the worker published',  uiIn._index, wOuter.inputs.index._index)
+// A face control is a port, so it has a message index of its OWN rather than
+// borrowing the leaf's -- which is what keeps the UI addressing the same port
+// whatever else changes (see AudioGraph._adoptFacePort).  The WORKER hands it
+// out, and a config hoisted here has none until the echo brings it: a face
+// edit applied on this side keeps whatever the port already had, and a
+// preview subscribes to nothing (see CompoundMap.hoistConfig).
+const wLeaf = wEngine.graph.components.get('wtc/wto/wt').config.inputs.index
+check('the worker gives the face port an index of its own',
+  Number.isInteger(wOuter.inputs.index._index) &&
+  wOuter.inputs.index._index != wLeaf._index)
+eq('  and a local hoist keeps one it is given',
+  hoistConfig({...uiOuter.graph.components.wtc,
+    inputs: {...uiOuter.graph.components.wtc.inputs,
+      index: {...uiIn, _index: 99}}}).inputs.index._index, 99)
 
 eq('a view over it publishes the kind',
   uiOuter.graph.components.wtc.state.wave.type, 'Wavetable')
@@ -377,11 +402,24 @@ eq('an edit reaches the instance store',
   refConfig(uiOuter.graph.components.wtc.data.graph.components.wto)
     .state.wave.data.name, 'Reso')
 
-// A value set on the outer face reaches the leaf two compounds down
+// A value set on the outer face, two compounds above the leaf it drives.
+//
+// It is held on the face port it was set on -- that port IS the knob, with its
+// own address and its own depth -- and WRITTEN onto the leaf, which is where
+// the DSP reads it.  A knob nothing is modulating costs nothing more than that:
+// the port in front of the leaf appears when a wire does (see
+// AudioGraph._seedFace, _proxyFace).
+const leafIn = wEngine.graph.components.get('wtc/wto/wt').config.inputs.index
+
 wEngine.graph.command('set-value',
   {id: 'wtc', port: 'index', key: 'value', end: 0.75})
-eq('a value crosses both faces',
-  wEngine.graph.components.get('wtc/wto/wt').config.inputs.index.value, 0.75)
+
+eq('a value set on the outer face is held there',
+  wOuter.inputs.index.value, 0.75)
+eq('  and crosses both faces to the leaf', leafIn.value, 0.75)
+check('  with nothing in front of it',
+  !wEngine.graph.components.get('wtc/wto/#index') &&
+  !wEngine.graph.components.get('wtc/wto/wt').bases.has('index'))
 
 // ---- 13. a reference to a library that is not loaded ----------------------
 // The component keeps its place and its reference, and says what it is missing,
@@ -615,10 +653,12 @@ eq('a dangling link loads as an empty compound',
   const face = fe.graph.graph.components.wtc     // what `load` names it
   const leaf = face.data.graph.components.at
 
-  // Identity, not equality: the face holds the leaf's OWN spec, so a change to
-  // the source is on the face the moment it is made
-  check('a port control shares the leaf spec',
-    face.inputs.retune === leaf.inputs.retune)
+  // A CONTROL is a port of its own, mirroring the leaf's travel rather than
+  // publishing its object (see portConfig.facePort).  What it must NOT do is
+  // carry its own copy of the HELP, which is the point of this block.
+  check('a face control mirrors the leaf spec',
+    face.inputs.retune !== leaf.inputs.retune &&
+    face.inputs.retune.max == leaf.inputs.retune.max)
 
   // Help is not on the face either: each element asks the leaf's class for it,
   // by the name the leaf knows it by (see test/help.js for the whole of that)
@@ -884,13 +924,20 @@ eq('a dangling link loads as an empty compound',
   const face  = twice.graph.graph.components.wtc
   const inner = face.data.graph.components.wt
 
-  check('  both hoist the leaf spec',
-    face.inputs.index === inner.inputs.index &&
-    face.inputs.index2 === inner.inputs.index)
+  // Two CONTROLS over one leaf port are two ports of their own, each with its
+  // own position -- and each driving that leaf's base, so the last one written
+  // is what the leaf hears.  They were one port when a face element was
+  // another name for the leaf's (see AudioGraph._proxyFace).
+  check('  each is a port of its own',
+    face.inputs.index !== inner.inputs.index &&
+    face.inputs.index2 !== inner.inputs.index &&
+    face.inputs.index !== face.inputs.index2)
 
   twice.graph.command('set-value',
     {id: 'wtc', port: 'index2', key: 'value', end: 0.25})
-  eq('  so a value set on one is on both', face.inputs.index.value, 0.25)
+  eq('  and holds what was set on it',    face.inputs.index2.value, 0.25)
+  eq('  which is what the leaf hears',    inner.inputs.index.value, 0.25)
+  check('  the other keeping its own',    face.inputs.index.value != 0.25)
 }
 
 
@@ -987,9 +1034,22 @@ eq('a dangling link loads as an empty compound',
   // follows, and mapping only the primary is why modulating a Y axis did
   // nothing at all -- the port existed, took a connection, and resolved to no
   // leaf (see CompoundMap.portMap).
+  // With nothing wired to either, each routes straight to its leaf -- a port
+  // of its own appears in front of one when a wire does, and `leafRefs` names
+  // the leaf behind it either way (see CompoundMap.leafRefs)
   const map = two.graph.compounds.get('wtc').portMap
   eq('and routes the primary binding',
     JSON.stringify(map.in.index), '[{"id":"wt","port":"index"}]')
+
+  two.graph.command('add-comp', {id: 'lfo', config:
+    {type: 'XYPad', x: 0, y: 6, inputs: {x: {value: 1}}}})
+  two.graph.command('add-con',
+    {srcID: 'lfo', srcPort: 'x', dstID: 'wtc', dstPort: 'index'})
+
+  eq('  and a wire in front of it puts a port there',
+    JSON.stringify(map.in.index), '[{"id":"#index","port":"in"}]')
+  eq('  which still names the leaf behind it',
+    JSON.stringify(map.leaf.index), '[{"id":"wt","port":"index"}]')
   eq('...and the extra one just the same',
     JSON.stringify(map.in.unison), '[{"id":"wt","port":"unison"}]')
 
@@ -997,9 +1057,9 @@ eq('a dangling link loads as an empty compound',
   const leafOf = port =>
     two.graph.compounds.resolveInputs('wtc', port).map(refKey).join()
 
-  eq('a wire into the primary reaches its leaf',
-    leafOf('index'), 'wtc/wt.index')
-  eq('a wire into the extra reaches its leaf',
+  eq('a wire into the primary reaches that port',
+    leafOf('index'), 'wtc/#index.in')
+  eq('...and the extra one, with nothing wired, reaches its leaf',
     leafOf('unison'), 'wtc/wt.unison')
 
   // A class face binds by name alone -- there is no inner endpoint
@@ -1053,10 +1113,17 @@ eq('a dangling link loads as an empty compound',
   eq('  pointed at the pad, not the face gate',
     refKey(elBinds(c.ui[0])[2].ref), 'xy.gate')
 
-  // ...and the one key still holding a port NAME does not travel at all: a face
-  // control over two arbitrary ports spans what those ports declare
-  check('bipolar is a name, so it is left behind',
-    src.bipolar == 'bipolar' && c.ui[0].bipolar == undefined)
+  // ...and no key holding a port NAME travels at all.  `bipolar` is gone from
+  // the class face outright, so this is an OLD one carrying it: the key must
+  // not reach a face where that name means something else, or nothing.
+  const stale = faceElement(c, {id: 'xy', port: 'x', kind: 'control',
+    type: 'scalar', ui: {...src, bipolar: 'bipolar'}, w: 120, h: 120},
+  {x: 0, y: 0})
+
+  // The element the patch would insert, which is the `ins` op's payload
+  const [, , entry] = stale.patch.find(([op]) => op == 'ins')
+
+  check('a stale port name is left behind', entry.bipolar == undefined)
   check('  and so is the old gate name',  c.ui[0].gate == undefined)
 
   const both = (await load(c)).graph.graph.components.wtc

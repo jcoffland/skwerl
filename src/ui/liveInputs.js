@@ -1,4 +1,5 @@
 import {curOf, valOf, soundingOf} from './voiceValues.js'
+import {portSub} from './portSub.js'
 import elemLeaf from './elemLeaf.js'
 
 
@@ -26,25 +27,28 @@ export default {
 
   computed: {
     livePorts() {return this.$options.liveInputs ?? []},
-
-
-    // Message indexes are reallocated on load, so a view follows its ports
-    liveIndexes() {
-      return this.livePorts.map(p => this.leaf?.inputs?.[p]?._index).join()
-    },
   },
 
 
-  watch: {
-    liveIndexes() {
-      this.liveUnsub()
-      this.liveSub()
-    },
+  // Message indexes are reallocated on load, so a view follows its ports -- and
+  // lets go of them on unmount.  Both are portSub's, shared with the other
+  // kinds of subject; the port set itself is fixed, so what moves is which
+  // index each one means.
+  //
+  // `drop` is why the values are cleared: a port whose index moved is a
+  // different port, and what was read for the old one would otherwise be drawn
+  // until the first message off the new one arrives.
+  mounted() {
+    this.stopLive = portSub(this,
+      () => this.livePorts.map(port =>
+        ({key: port, index: this.leaf?.inputs?.[port]?._index})),
+      {live: true,
+        message: (port, msg) => this.liveVals[port] = msg.data,
+        drop:    port => delete this.liveVals[port]})
   },
 
 
-  mounted()   {this.liveSub()},
-  unmounted() {this.liveUnsub()},
+  unmounted() {this.stopLive?.()},
 
 
   methods: {
@@ -67,27 +71,5 @@ export default {
     // The voice that sounded last, which is the one a view draws brightest
     liveCurrent(port) {return curOf(this.liveVals[port])},
     liveVoices(port)  {return soundingOf(this.liveVals[port])},
-
-
-    liveSub() {
-      this._liveSubs = new Map
-      for (const port of this.livePorts) {
-        const index = this.leaf?.inputs?.[port]?._index
-        if (index == undefined) continue
-
-        const cb = msg => this.liveVals[port] = msg.data
-        this._liveSubs.set(index, cb)
-        this.$root.engine.subscribe(index, cb)
-      }
-    },
-
-
-    liveUnsub() {
-      for (const [index, cb] of this._liveSubs ?? [])
-        this.$root.engine.unsubscribe(index, cb)
-
-      this._liveSubs = null
-      this.liveVals  = {}
-    },
   },
 }

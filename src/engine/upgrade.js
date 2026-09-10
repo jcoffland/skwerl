@@ -28,6 +28,7 @@ import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
+import {layoutOf, layoutFor} from './layout.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -192,6 +193,29 @@ function portMoves(config) {
 }
 
 
+// Where a component sits and how big it is used to be four fields folded in
+// beside its ports.  They are one `layout` key now: layout is the front end's
+// and the schema is the audio thread's, and mixing the two is what had the
+// schema layer inventing a 3x2 box for anything that arrived without one (see
+// engine/layout.js).
+//
+// Recognized by the old fields being there, and idempotent: they are deleted
+// as they move, so a config that has been through this has nothing to move.
+// A key already written wins -- a half-converted config keeps the new value.
+function fixLayout(config) {
+  if (!config) return
+
+  const at = {}
+  for (const key of ['x', 'y', 'width', 'height'])
+    if (config[key] != undefined) {
+      at[key] = config[key]
+      delete config[key]
+    }
+
+  if (Object.keys(at).length) config.layout = {...at, ...config.layout}
+}
+
+
 // A class whose FACE grew, and the size it now needs.  An instance stores its
 // own width and height -- that is what dragging one writes -- so a face given
 // more controls than it used to have would otherwise be laid out into whatever
@@ -213,8 +237,9 @@ function fixGrownFaces(config) {
   const grew = GREW[config?.type]
   if (!grew) return
 
-  if (config.width  < grew.width)  config.width  = grew.width
-  if (config.height < grew.height) config.height = grew.height
+  const at = layoutFor(config)
+  if (at.width  < grew.width)  at.width  = grew.width
+  if (at.height < grew.height) at.height = grew.height
 }
 
 
@@ -356,8 +381,15 @@ function retire(config, spec) {
     ? {type: 'compound', ref: spec.ref} : {type: spec.type}
   const inputs = {}
 
-  for (const key of ['name', 'x', 'y', 'disabled', 'shared'])
+  for (const key of ['name', 'disabled', 'shared'])
     if (config[key] != undefined) out[key] = config[key]
+
+  // Where it SAT, and not how big it was: a size describes the face it was
+  // laid out for, and the replacement has a face of its own -- one that may
+  // grow with a strip count the old class never had (see faces.buildFace,
+  // which gives a component with no size the one its face was designed at).
+  const {x, y} = layoutOf(config)
+  if (x != undefined || y != undefined) out.layout = {x, y}
 
   for (const [name, cfg] of Object.entries(config.inputs || {})) {
     const to  = spec.inputs?.[name] ?? name
@@ -436,6 +468,7 @@ function fixCurveDoc(config) {
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
 export function upgradeConfig(config) {
+  fixLayout(config)
   upgradeGraph(config?.data?.graph)
   upgradeHistory(config?.data?.history)
   fixPitchShift(config)

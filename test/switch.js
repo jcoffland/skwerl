@@ -251,8 +251,9 @@ for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
   const ports = cfg.ui.filter(el => el.ui == 'port')
   const leds  = cfg.ui.filter(el => el.ui == 'led')
 
-  check(`${name}: one cell`, cfg.width == 1 && cfg.height == 1,
-    `${cfg.width}x${cfg.height}`)
+  check(`${name}: one cell`,
+    cfg.layout.width == 1 && cfg.layout.height == 1,
+    `${cfg.layout.width}x${cfg.layout.height}`)
   check(`${name}: no strips`, !cfg.grow, JSON.stringify(cfg.grow))
   check(`${name}: a dot for every port`,
     ports.length == Object.keys(cfg.inputs).length +
@@ -260,7 +261,7 @@ for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
 
   // Every dot inside the box it is placed on, or it draws outside the
   // component and the wire lands nowhere near the port
-  const box = cfg.height * 85 - 23
+  const box = cfg.layout.height * 85 - 23
   check(`${name}: every dot inside the box`,
     ports.every(el => 0 <= el.t && el.t + PORT_PX <= box),
     ports.map(el => el.t).join(', '))

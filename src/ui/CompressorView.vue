@@ -1,6 +1,7 @@
 <script>
 import Canvas   from './Canvas.js'
 import stateSub from './stateSub.js'
+import elBox from './elBox.js'
 
 
 const yPlot = (ctx, points, fill, offset, w, h, speed) => {
@@ -21,7 +22,7 @@ const yPlot = (ctx, points, fill, offset, w, h, speed) => {
 
 export default {
   name:      'CompressorView',
-  mixins:    [stateSub],
+  mixins:    [elBox, stateSub],
   panel:     true,
   panelIcon: 'fa-compress',
 

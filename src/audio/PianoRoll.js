@@ -23,7 +23,12 @@ for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 // transport's grid.
 export default class PianoRoll {
   constructor(ctx) {
-    this.maxVoices = ctx.voices.length
+    // Notes it may sound at once, and the slots the pool carries for them --
+    // twice as many, so a note's release rings on while its replacement starts
+    // (see VoicePool).  The coloring stops at the notes; the rest is that
+    // headroom, and the preview auditions on what is left over.
+    this.maxVoices = ctx.nVoices || ctx.voices.length
+    this.nSlots    = ctx.voices.length
     this.head      = new PlayHead
     // A stream of this roll's own, from the engine's seed source -- not
     // `Math.random`, which every component in the patch would be drawing from
@@ -44,7 +49,7 @@ export default class PianoRoll {
         // replaying onEdit after a resize.
         voices: {
           type: 'scalar', port: false, structural: true, format: 'uint',
-          min: 1, max: 16, step: 1, default: 4,
+          min: 1, max: 16, step: 1, default: 8,
         },
         phase: {type: 'signal'},
         gate:  {type: 'signal'},       // rising edge = play from the top
@@ -92,10 +97,12 @@ export default class PianoRoll {
     this.phasePrev    = 0           // last clock phase, for delta integration
     this.previewNotes = new Map()   // note -> voice, currently auditioned
     this.previewQueue = []          // pending {n, on} from onNote
-    this.playing     = new Array(this.maxVoices).fill(false)
+    // Per SLOT, not per note: `process` walks every voice the pool carries,
+    // the release headroom and the preview's spares included
+    this.playing     = new Array(this.nSlots).fill(false)
     // `live` and `rvel` are rolled once per onset: whether this occurrence of
     // the note sounds, and the velocity it sounds at (see process)
-    this.hold        = Array.from({length: this.maxVoices},
+    this.hold        = Array.from({length: this.nSlots},
       () => ({freq: 0, vel: 0, pres: 0, curT: null, live: true, rvel: 0,
         gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
   }
@@ -106,6 +113,21 @@ export default class PianoRoll {
 
   // Greedy interval coloring: assign notes to voices so each voice holds a
   // sorted, non-overlapping list.  Rebuilt on every edit.
+  //
+  // A voice not used yet is taken before any that is merely FREE, so a line
+  // rotates through the roster instead of landing on voice 0 every time.  That
+  // is what a keyboard does (VoicePool._nextVoice prefers an idle voice), and
+  // it is what the release headroom is for: reusing the voice a note just
+  // finished on re-attacks it, and the tail that should have rung there is gone
+  // -- measured at 26 dB of a 2s release on two notes a beat apart.
+  //
+  // Room is then measured on the CIRCLE rather than the line, because the
+  // pattern loops: the note ending at the pattern's end is next to the one
+  // starting at 0, and one voice holding both cuts that tail every pass.  So a
+  // candidate is scored by the tighter of the gap BEFORE it and the gap after
+  // it to whatever the wrap brings back, and the widest wins.  (The loop range
+  // is a pair of signals read per sample, so the only wrap knowable here is the
+  // pattern's own.)
   onEdit(config) {
     const {patterns, pattern} = config.data
     const pat = patterns[pattern]
@@ -118,27 +140,43 @@ export default class PianoRoll {
 
     const slots    = []
     const voiceEnd = []
+    const voiceOn  = []   // each voice's first onset: what the wrap brings back
 
     for (const n of notes) {
       const end = Math.min(n.t + n.dur, this.len)
       if (end <= n.t) continue
 
-      // Free voice, else a new one, else steal the earliest-ending
-      let v = voiceEnd.findIndex(e => e <= n.t)
+      let v = -1
 
-      if (v < 0 && voiceEnd.length < this.maxVoices) {
+      if (voiceEnd.length < this.maxVoices) {      // one not used yet
         v = voiceEnd.length
         voiceEnd.push(0)
+        voiceOn.push(n.t)
         slots.push([])
-      }
 
-      if (v < 0) {
-        let best = Infinity
-        for (let i = 0; i < voiceEnd.length; i++)
-          if (voiceEnd[i] < best) {
-            best = voiceEnd[i]
+      } else {
+        // The widest room, before and after, whichever of the two is tighter.
+        // Negative before it is a steal, which cuts the note it takes the voice
+        // from short -- so a voice whose last note starts at this very instant
+        // is no candidate at all: there would be nothing left of it.  Where
+        // none of them is (a chord too big for the voice count) the note that
+        // does not fit is the one dropped, rather than both being lost.
+        let best = -Infinity
+
+        for (let i = 0; i < voiceEnd.length; i++) {
+          const prev = slots[i][slots[i].length - 1]
+          if (prev.t == n.t) continue
+
+          const room = Math.min(n.t - voiceEnd[i],
+            this.len - end + voiceOn[i])
+
+          if (best < room) {
+            best = room
             v    = i
           }
+        }
+
+        if (v < 0) continue
       }
 
       // Keep each voice non-overlapping so lookup stays a binary search

@@ -334,9 +334,12 @@ const plainLFO = {
 // The stack goes where the voice BEGINS -- between the note and the oscillator
 // -- so the oscillators are per stack voice and a Spread can detune them.
 // Stacking after the oscillator would only make identical copies.
+// The keyboard's polyphony is stated rather than left to the class default:
+// what a stack multiplies to is measured here, and the cap it runs into is 4 x
+// 16 exactly, so a default that moves must not move these.
 const stacked = (n, mode = 'all', extra = {}) => ({
   components: {
-    midi: {type: 'MIDIIn', x: 0, y: 0},
+    midi: {type: 'MIDIIn', x: 0, y: 0, inputs: {voices: {value: 4}}},
     stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: n}}},
     ph:   {type: 'PhaseGen', x: 8, y: 0},
     ws:   {type: 'Waveshaper', x: 12, y: 0, inputs: {mode: {value: 'saw'}}},
@@ -392,8 +395,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 }
 
 // A single stack cannot exceed the cap -- its own maximum of 16 is 64 voices at
-// default polyphony, which is the cap exactly.  Chaining is what the cap is
-// for, and it is refused and reported, never clamped.
+// 4 notes, which is the cap exactly.  Chaining is what the cap is for, and it
+// is refused and reported, never clamped.
 {
   const e = await load(stacked(16))
   check('the stack maximum is reachable', width(e, 'flt') === 16 * 8,
@@ -1046,15 +1049,15 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 {
   const e = await load(poly())
   check('a keyboard`s polyphony sizes what it reaches',
-    width(e, 'flt') === 8, `${width(e, 'flt')}`)
+    width(e, 'flt') === 16, `${width(e, 'flt')}`)
 
   e.graph.command('set-value',
-    {id: 'midi', port: 'voices', key: 'value', end: 8})
+    {id: 'midi', port: 'voices', key: 'value', end: 16})
 
-  check('...and changing it re-sizes them', width(e, 'flt') === 16,
+  check('...and changing it re-sizes them', width(e, 'flt') === 32,
     `${width(e, 'flt')}`)
   check('...including the per-voice state they allocate',
-    e.graph.components.get('flt').width === 16,
+    e.graph.components.get('flt').width === 32,
     `${e.graph.components.get('flt').width}`)
 
   e.noteOn(60)
@@ -1753,47 +1756,146 @@ console.log('\nVoice Select')
 // ring on past its end exactly as the first one does.
 console.log('\na Piano Roll voice keeps its release')
 {
-  const RATE  = 48000
+  const RATE = 48000
+
+  // A roll into a sine through an envelope with a release worth hearing, which
+  // is what makes a lost voice audible rather than merely structural.
+  const patch = async (notes, voices, release) => {
+    const e = new Engine({rate: RATE})
+
+    await e.load({
+      components: {
+        pr:  {type: 'PianoRoll', x: 0, y: 0,
+          data: {patterns: [{len: 16, notes}], pattern: 0, scale: 'Chromatic',
+            root: 0, scaleLock: true, channel: 0, snap: 0.25, lane: '',
+            fold: false},
+          inputs: {voices: {value: voices}, play: {value: 'loop'}}},
+        pg:  {type: 'PhaseGen', x: 4, y: 0},
+        ws:  {type: 'Waveshaper', x: 6, y: 0, inputs: {mode: {value: 'sine'}}},
+        env: {type: 'ADSREnvelope', x: 8, y: 0,
+          inputs: {attack: {value: 0.01}, decay: {value: 0.05},
+            sustain: {value: 0.9}, release: {value: release}}},
+        out: {type: 'AudioOut', x: 12, y: 0},
+      },
+      connections: [
+        con('pr', 'freq', 'pg', 'freq'), con('pr', 'gate', 'pg', 'gate'),
+        con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
+        con('pr', 'gate', 'env', 'gate'), con('env', 'audio', 'out', 'audio'),
+      ],
+    })
+
+    return e
+  }
+
+  // What the coloring decided: the spans each voice holds, in beats
+  const held = e => e.graph.components.get('pr').comp.slots
+    .map(s => s.map(ev => `${ev.t}..${ev.end}`).join(' '))
+
+  const note = (t, dur, n = 60) => ({t, note: n, dur, vel: 0.8})
+
   // A2 over beats 0-4, A3 over beats 2-6, so they overlap and land on two
   // voices.  At 120bpm that is 0-2.0s and 1.0-3.0s.
-  const notes = [{t: 0, note: 45, dur: 4, vel: 0.8},
-    {t: 2, note: 57, dur: 4, vel: 0.8}]
+  {
+    const e   = await patch([note(0, 4, 45), note(2, 4, 57)], 4, 0.4)
+    const out = e.run(1500)[0]
+    const at  = (t, hz) => 20 * Math.log10(
+      dftMag(out, Math.round(t * RATE), 4096, hz, RATE) + 1e-30)
 
-  const e = new Engine({rate: RATE})
-  await e.load({
-    components: {
-      pr:  {type: 'PianoRoll', x: 0, y: 0,
-        data: {patterns: [{len: 16, notes}], pattern: 0, scale: 'Chromatic',
-          root: 0, scaleLock: true, channel: 0, snap: 0.25, lane: '',
-          fold: false},
-        inputs: {voices: {value: 4}, play: {value: 'loop'}}},
-      pg:  {type: 'PhaseGen', x: 4, y: 0},
-      ws:  {type: 'Waveshaper', x: 6, y: 0, inputs: {mode: {value: 'sine'}}},
-      env: {type: 'ADSREnvelope', x: 8, y: 0,
-        inputs: {attack: {value: 0.01}, decay: {value: 0.05},
-          sustain: {value: 0.9}, release: {value: 0.4}}},
-      out: {type: 'AudioOut', x: 12, y: 0},
-    },
-    connections: [
-      con('pr', 'freq', 'pg', 'freq'), con('pr', 'gate', 'pg', 'gate'),
-      con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
-      con('pr', 'gate', 'env', 'gate'), con('env', 'audio', 'out', 'audio'),
-    ],
-  })
+    // Each note 0.2s past its own end, which is inside a 0.4s release
+    const first  = at(2.2, 110)
+    const second = at(3.2, 220)
 
-  const out = e.run(1500)[0]
-  const at  = (t, hz) =>
-    20 * Math.log10(dftMag(out, Math.round(t * RATE), 4096, hz, RATE) + 1e-30)
+    check('the first note rings on past its end', -40 < first,
+      `${first.toFixed(0)} dB`)
+    check('...and so does the second, on another voice',
+      Math.abs(second - first) < 12,
+      `${second.toFixed(0)} dB against the first's ${first.toFixed(0)} dB`)
+  }
 
-  // Each note 0.2s past its own end, which is inside a 0.4s release
-  const first  = at(2.2, 110)
-  const second = at(3.2, 220)
 
-  check('the first note rings on past its end', -40 < first,
-    `${first.toFixed(0)} dB`)
-  check('...and so does the second, on another voice',
-    Math.abs(second - first) < 12,
-    `${second.toFixed(0)} dB against the first's ${first.toFixed(0)} dB`)
+  // ---- ...and the coloring is what leaves it somewhere to ring ------------
+  // A voice not used yet is taken before one that is merely free, so a line
+  // rotates through the roster.  It used to take the lowest free voice, which
+  // put a whole mono line on voice 0 -- and reusing the voice a note has just
+  // finished on re-attacks it, so the tail that should have rung there is gone.
+  console.log('\na Piano Roll rotates its voices')
+  {
+    const line = [note(0, 1), note(2, 1), note(4, 1), note(6, 1)]
+    const v    = held(await patch(line, 4, 0.4))
+
+    check('notes that do not overlap still take a voice each',
+      v.length === 4, v.join(' | '))
+
+    // Full, it comes back round to whichever has the most room around it
+    const v2 = held(await patch([...line, note(8, 1)], 4, 0.4))
+    check('...and the next one reuses the roomiest, not the lowest',
+      v2.length === 4 && v2[0] === '0..1 8..9', v2.join(' | '))
+  }
+
+
+  console.log('\n...so a note`s release outlives the note after it')
+  {
+    // Two notes a beat apart under a 2s release: at 120bpm the first is over
+    // at 0.5s and the second starts at 1.0s, so the first is still releasing
+    // when it does.  Sharing a voice took 26 dB of that tail with it.
+    const tail = async notes => {
+      const out = (await patch(notes, 8, 2)).run(1200)[0]
+      return 20 * Math.log10(
+        dftMag(out, Math.round(1.2 * RATE), 4096, 110, RATE) + 1e-30)
+    }
+
+    const alone = await tail([note(0, 1, 45)])
+    const both  = await tail([note(0, 1, 45), note(2, 1, 57)])
+
+    check('the first note is still ringing under the second',
+      Math.abs(both - alone) < 3,
+      `${both.toFixed(0)} dB against ${alone.toFixed(0)} dB alone`)
+  }
+
+
+  console.log('\n...on the slots the pool keeps for exactly that')
+  {
+    const e  = await patch(
+      Array.from({length: 12}, (_, i) => note(i, 1, 60 + i)), 4, 0.4)
+    const pr = e.graph.components.get('pr')
+
+    check('the pool carries twice the notes in slots',
+      pr.pool.nVoices === 4 && pr.pool.voices.length === 8,
+      `${pr.pool.nVoices} notes, ${pr.pool.voices.length} slots`)
+    // The other half used to be handed out as polyphony, so an inspector
+    // reading 4 sounded 8 and no release had anywhere to go
+    check('...and the coloring stops at the notes',
+      held(e).length === 4, `${held(e).length} voices used`)
+  }
+
+
+  console.log('\n...and what cannot fit is dropped whole')
+  {
+    // Six notes struck together with room for four.  There is nothing to cut
+    // short -- every candidate starts at this instant -- so the two that do
+    // not fit are the ones dropped.  Cutting one anyway left it zero beats
+    // long, which dropped it silently AND left a dead span in the voice.
+    const v = held(await patch(
+      [0, 2, 4, 5, 7, 9].map(k => note(0, 1, 60 + k)), 4, 0.4))
+
+    check('a chord too big for the voices keeps four whole notes',
+      v.length === 4 && v.every(s => s === '0..1'), v.join(' | '))
+  }
+
+
+  console.log('\n...and the pattern is colored as a circle')
+  {
+    // Four notes at the top of the pattern and one running up to its end.  The
+    // last has to share, and every voice is wanted again the moment the
+    // pattern wraps -- so it takes the one whose turn comes latest, which is
+    // where its release has room.  Idle time alone chose voice 0, whose note
+    // is back the instant the loop comes round.
+    const v = held(await patch([note(0, 0.125), note(0.125, 0.125),
+      note(0.25, 0.125), note(0.375, 0.125), note(15, 1)], 4, 0.4))
+
+    check('the note at the wrap takes the voice wanted last',
+      v[3] === '0.375..0.5 15..16', v.join(' | '))
+  }
 }
 
 

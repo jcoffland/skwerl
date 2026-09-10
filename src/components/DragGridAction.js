@@ -1,6 +1,7 @@
 import {toRaw}    from 'vue'
 import GridAction from './GridAction.js'
 import {reID}     from '../engine/Clipboard.js'
+import {layoutOf, moveTo} from '../engine/layout.js'
 
 
 export default class DragGridAction extends GridAction {
@@ -13,6 +14,11 @@ export default class DragGridAction extends GridAction {
   // the graph moves until the drop is taken (see Grid.components, makeRoom).
   pushed  = {}
   blocked = false
+
+  // Whether the drag has travelled: a copy sits on its original until it has,
+  // and is not a drag to look at yet (see Grid.dragIds).  One off the palette
+  // is being carried from the first move.
+  moved   = false
 
 
   constructor(grid, isNew, id) {
@@ -27,8 +33,8 @@ export default class DragGridAction extends GridAction {
 
     const comp = this.createComponent(tmpl)
     const id   = this.newCompID(comp.type)
-    comp._xOff = Math.round(-comp.width  / 2)
-    comp._yOff = Math.round(-comp.height / 2)
+    comp._xOff = Math.round(-layoutOf(comp).width  / 2)
+    comp._yOff = Math.round(-layoutOf(comp).height / 2)
 
     this.components = {[id]: comp}
   }
@@ -43,14 +49,20 @@ export default class DragGridAction extends GridAction {
   // A drag copy is structured-cloned rather than serialized, so it keeps what
   // the engine has already resolved (a Sampler's buffers); a clipboard copy
   // cannot, and re-resolves instead (see Clipboard.js).
-  onCopy(e) {
+  //
+  // Taken on the first move that leaves the grabbed cell, not on the press:
+  // until then there is no copy to draw and nothing parts for one (a Ctrl
+  // press used to shove its neighbours aside for a clone stacked exactly on
+  // the original).  The offsets are from where it was GRABBED, so the copy
+  // follows the pointer that far behind it.
+  onCopy() {
     const grid = this.grid
     // What you grabbed is what you copy: the selection when the component is
     // in it, else that one component -- WITHOUT selecting it first, so a
     // Ctrl-click that copies nothing cannot clear the selection either
     const ids  = this.id != undefined && !grid.selection.has(this.id)
       ? new Set([this.id]) : grid.selection
-    const {x, y} = grid.cellAt(e)
+    const {x, y} = this.from
     const clip = {components: {}, connections: []}
 
     for (const id of ids)
@@ -63,8 +75,8 @@ export default class DragGridAction extends GridAction {
     const {components, connections} = reID(clip, grid.allocID())
 
     for (const comp of Object.values(components)) {
-      comp._xOff = comp.x - x
-      comp._yOff = comp.y - y
+      comp._xOff = layoutOf(comp).x - x
+      comp._yOff = layoutOf(comp).y - y
     }
 
     this.components  = components
@@ -79,19 +91,25 @@ export default class DragGridAction extends GridAction {
       this.onNew(grid.pendingComp)
       grid.pendingComp = null
 
-    } else {
-      this.onCopy(e)
-      this.from = grid.cellAt(e)     // where it was grabbed (see onEnd)
-    }
+    } else this.from = grid.cellAt(e)   // where it was grabbed (see onCopy)
   }
 
 
   onMove(e) {
     const {x, y} = this.grid.cellAt(e)
 
+    this.moved = !this.from || x != this.from.x || y != this.from.y
+
+    // Nothing is copied, and so nothing parts, until the drag has left the
+    // cell it was grabbed on.  Once taken the copy tracks the pointer, back
+    // over the original included -- where the release is a toggle (see onEnd).
+    if (this.from && !Object.keys(this.components).length) {
+      if (!this.moved) return
+      this.onCopy()
+    }
+
     for (let comp of Object.values(this.components)) {
-      comp.x = x + comp._xOff
-      comp.y = y + comp._yOff
+      moveTo(comp, x + comp._xOff, y + comp._yOff)
     }
 
     this.repush()
@@ -109,7 +127,7 @@ export default class DragGridAction extends GridAction {
     if (!comps.length) return
 
     const boxes = comps.map(c =>
-      ({x: c.x, y: c.y, w: c.width, h: c.height}))
+      ({...layoutOf(c), w: layoutOf(c).width, h: layoutOf(c).height}))
 
     // The middle of everything being carried.  Which one is under the pointer
     // is not knowable here -- a copy drag re-IDs what it took, so the grabbed
@@ -129,9 +147,7 @@ export default class DragGridAction extends GridAction {
 
 
   onEnd(e) {
-    const grid  = this.grid
-    const comps = this.components
-    if (!Object.keys(comps).length) return
+    const grid = this.grid
 
     // A Ctrl press that never travelled is a selection TOGGLE, not a copy:
     // Ctrl-click toggles and Ctrl-drag copies, which never collide because a
@@ -148,8 +164,11 @@ export default class DragGridAction extends GridAction {
     // drag leaves the last one cells behind, on a cell that may be occupied
     this.onMove(e)
 
+    const comps = this.components
+    if (!Object.keys(comps).length) return
+
     const fits = !this.blocked && Object.entries(comps).every(([id, comp]) =>
-      grid.canPlaceComponent(comp, id))
+      grid.canPlaceComponent(layoutOf(comp), id))
 
     if (!fits) return grid.message('Cannot place component')
 
@@ -160,7 +179,7 @@ export default class DragGridAction extends GridAction {
       const moves = {}
 
       for (const [id, to] of Object.entries(this.pushed)) {
-        const was = grid.graph.components[id]
+        const was = layoutOf(grid.graph.components[id])
         moves[id] = {startX: was.x, startY: was.y, endX: to.x, endY: to.y}
       }
 

@@ -26,6 +26,7 @@ import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
   anchorsOf, anchorGeom, anchorSet, freeSpot}
   from './faceLayout.js'
 import {extend, ctrlKey, isPrimary} from '../ui/pointer.js'
+import {layoutOf, sizeTo} from '../engine/layout.js'
 
 
 const NUDGE = {
@@ -317,6 +318,10 @@ export default {
 
 
   computed: {
+    // The compound's own box, which the size fields edit and a face-corner
+    // drag resizes (see engine/layout.js)
+    compBox() {return layoutOf(this.compound)},
+
     zoom() {return this.faceView.zoom},
 
 
@@ -560,8 +565,8 @@ export default {
     toFace()  {return this.withinFace || this.selEls.length == 1},
     canDist() {return this.selEls.length >= (this.toFace ? 2 : 3)},
     selEl() {return this.sel != null && this.compound ? this.compound.ui[this.sel] : null},
-    baseW() {return (this.compound?.width  || 2) * this.FACE_GRID},
-    baseH() {return (this.compound?.height || 2) * this.FACE_GRID},
+    baseW() {return (this.compBox.width  || 2) * this.FACE_GRID},
+    baseH() {return (this.compBox.height || 2) * this.FACE_GRID},
 
     isPort()   {return this.selEl?.ui == 'port'},
 
@@ -1308,8 +1313,8 @@ export default {
         // thing as a component with no width, so a blank box is left alone
         if (v == null || !isFinite(v)) continue
 
-        patch.push(['set', [key], Math.max(1, Math.round(v))])
-        inverse.push(['set', [key], this.compound[key]])
+        patch.push(['set', ['layout', key], Math.max(1, Math.round(v))])
+        inverse.push(['set', ['layout', key], this.compBox[key]])
       }
 
       if (!patch.length) return
@@ -1328,8 +1333,9 @@ export default {
     setResizable(on) {
       const c    = this.compound
       const was  = c.resize
+      const at   = layoutOf(c)
       const next = was ? {...was}
-        : {minX: c.width, maxX: c.width, minY: c.height, maxY: c.height}
+        : {minX: at.width, maxX: at.width, minY: at.height, maxY: at.height}
 
       this.$emit('edit', {
         patch:   [on ? ['set', ['resize'], next] : ['del', ['resize']]],
@@ -1846,9 +1852,8 @@ export default {
     autoArrange() {
       const c = this.compound
 
-      const draft = JSON.parse(JSON.stringify({width: c.width,
-        height: c.height, inputs: c.inputs, outputs: c.outputs,
-        state: c.state}))
+      const draft = JSON.parse(JSON.stringify({layout: {...layoutOf(c)},
+        inputs: c.inputs, outputs: c.outputs, state: c.state}))
 
       // Which view draws a state entry is usually said on the ELEMENT and not
       // in `state`, so autoFace alone would leave every one of them out -- it
@@ -1862,9 +1867,10 @@ export default {
       facePorts(draft)
 
       this.$emit('edit', {
-        patch: [['set', ['ui'], draft.ui], ['set', ['height'], draft.height]],
+        patch: [['set', ['ui'], draft.ui],
+          ['set', ['layout', 'height'], draft.layout.height]],
         inverse: [['set', ['ui'], JSON.parse(JSON.stringify(c.ui))],
-          ['set', ['height'], c.height]],
+          ['set', ['layout', 'height'], layoutOf(c).height]],
         desc: 'lay the face out from scratch',
       })
     },
@@ -1885,7 +1891,7 @@ export default {
       const el = this.$el.querySelector('.fe-stage .grid-component')
       if (!el || !this.compound || !this.editing) return
       this._fr = {rect: el.getBoundingClientRect(), pre: [], preInv: [],
-        w0: this.compound.width, h0: this.compound.height}
+        w0: this.compBox.width, h0: this.compBox.height}
       this.pxOps(this._fr.pre, this._fr.preInv)
       document.addEventListener('pointermove', this.onFaceResizeMove)
       document.addEventListener('pointerup',   this.onFaceResizeUp)
@@ -1893,8 +1899,9 @@ export default {
     onFaceResizeMove(e) {
       if (!this._fr) return
       const gs = this.FACE_GRID * this.zoom
-      this.compound.width  = Math.max(1, Math.round((e.clientX - this._fr.rect.left) / gs))
-      this.compound.height = Math.max(1, Math.round((e.clientY - this._fr.rect.top)  / gs))
+      sizeTo(this.compound,
+        Math.max(1, Math.round((e.clientX - this._fr.rect.left) / gs)),
+        Math.max(1, Math.round((e.clientY - this._fr.rect.top)  / gs)))
     },
     onFaceResizeUp() {
       const fr = this._fr
@@ -1903,16 +1910,16 @@ export default {
       document.removeEventListener('pointerup',   this.onFaceResizeUp)
       if (!fr) return
 
-      const {width, height} = this.compound
+      const {width, height} = this.compBox
       // The conversion has already been applied locally, so it must be sent
       // even when the grip was only clicked
       if (!fr.pre.length && width == fr.w0 && height == fr.h0) return
 
       this.$emit('edit', {
-        patch:   [...fr.pre, ['set', ['width'], width],
-          ['set', ['height'], height]],
-        inverse: [['set', ['width'], fr.w0], ['set', ['height'], fr.h0],
-          ...fr.preInv],
+        patch:   [...fr.pre, ['set', ['layout', 'width'], width],
+          ['set', ['layout', 'height'], height]],
+        inverse: [['set', ['layout', 'width'], fr.w0],
+          ['set', ['layout', 'height'], fr.h0], ...fr.preInv],
         desc: 'resize face'})
     },
   },
@@ -2014,13 +2021,13 @@ export default {
         //- the strip count, so that one is read-only here.
         .fe-row
           span.fe-label Width
-          span.fe-value(v-if="grownX") {{compound.width}} (per strip)
-          Input.fe-num(v-else, :modelValue="compound.width", format="int",
+          span.fe-value(v-if="grownX") {{compBox.width}} (per strip)
+          Input.fe-num(v-else, :modelValue="compBox.width", format="int",
             @change="setFaceSize({width: $event})")
         .fe-row
           span.fe-label Height
-          span.fe-value(v-if="grownY") {{compound.height}} (per strip)
-          Input.fe-num(v-else, :modelValue="compound.height", format="int",
+          span.fe-value(v-if="grownY") {{compBox.height}} (per strip)
+          Input.fe-num(v-else, :modelValue="compBox.height", format="int",
             @change="setFaceSize({height: $event})")
         //- ...and so does the switch the four rows under it answer to
         .fe-row.wide

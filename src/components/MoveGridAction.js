@@ -1,4 +1,5 @@
 import GridAction from './GridAction.js'
+import {layoutOf, moveTo} from '../engine/layout.js'
 
 
 // Dragging what is already on the grid.  The components being moved are written
@@ -13,6 +14,10 @@ export default class MoveGridAction extends GridAction {
   // Grid.startAction, Grid.components).
   pushed  = {}
   blocked = false
+
+  // Whether the drag has actually displaced anything yet: a press that has not
+  // travelled a whole cell is not a drag to look at (see Grid.dragIds).
+  moved   = false
 
   // What is being carried, by id -- read for the drag outline before onStart
   // has filled it in (see Grid.dragIds)
@@ -31,7 +36,7 @@ export default class MoveGridAction extends GridAction {
     const grid = this.grid
     this.start = {x: e.clientX, y: e.clientY}
     this.comps = Object.fromEntries(Array.from(grid.selection, id => {
-      const {x: startX, y: startY} = grid.components[id]
+      const {x: startX, y: startY} = layoutOf(grid.components[id])
       return [id, {startX, startY}]
     }))
   }
@@ -46,10 +51,10 @@ export default class MoveGridAction extends GridAction {
 
     for (const [id, pos] of Object.entries(this.comps)) {
       const comp = grid.components[id]
-      comp.x = Math.round(pos.startX + dX)
-      comp.y = Math.round(pos.startY + dY)
+      moveTo(comp, Math.round(pos.startX + dX), Math.round(pos.startY + dY))
     }
 
+    this.moved = !!Math.round(dX) || !!Math.round(dY)
     this.repush()
   }
 
@@ -62,12 +67,14 @@ export default class MoveGridAction extends GridAction {
     const ids   = new Set(Object.keys(this.comps))
     const boxes = [...ids].map(id => {
       const c = grid.components[id]
-      return {x: c.x, y: c.y, w: c.width, h: c.height}
+      const at = layoutOf(c)
+      return {x: at.x, y: at.y, w: at.width, h: at.height}
     })
 
     // The component under the pointer, or the first of them where the press
     // landed on something no longer in the selection
-    const at = grid.components[ids.has(this.id) ? this.id : [...ids][0]]
+    const at = layoutOf(
+      grid.components[ids.has(this.id) ? this.id : [...ids][0]])
     const to = grid.pushFor(ids, boxes,
       {x: at.x + at.width / 2, y: at.y + at.height / 2})
 
@@ -81,12 +88,12 @@ export default class MoveGridAction extends GridAction {
   restore() {
     for (const [id, pos] of Object.entries(this.comps)) {
       const comp = this.grid.components[id]
-      comp.x = pos.startX
-      comp.y = pos.startY
+      moveTo(comp, pos.startX, pos.startY)
     }
 
     this.pushed  = {}
     this.blocked = false
+    this.moved   = false
   }
 
 
@@ -95,28 +102,26 @@ export default class MoveGridAction extends GridAction {
 
   onEnd(e) {
     const grid = this.grid
-    let moved  = false
 
     for (const [id, pos] of Object.entries(this.comps)) {
       const comp = grid.components[id]
-      pos.endX = comp.x
-      pos.endY = comp.y
-      if (pos.startX != pos.endX || pos.startY != pos.endY) moved = true
+      pos.endX = layoutOf(comp).x
+      pos.endY = layoutOf(comp).y
     }
 
     // Nothing could part for it, or it landed on something all the same: the
     // drop is refused, as it has always been (see Grid.canPlaceComponent)
     const fits = !this.blocked && Object.keys(this.comps).every(id =>
-      grid.canPlaceComponent(grid.components[id], id))
+      grid.canPlaceComponent(layoutOf(grid.components[id]), id))
 
     if (!fits) return this.restore()
-    if (!moved && !Object.keys(this.pushed).length) return
+    if (!this.moved && !Object.keys(this.pushed).length) return
 
     // The drag and what it pushed are one move, so they are one undo step
     const moves = {...this.comps}
 
     for (const [id, to] of Object.entries(this.pushed)) {
-      const was = grid.graph.components[id]
+      const was = layoutOf(grid.graph.components[id])
       moves[id] = {startX: was.x, startY: was.y, endX: to.x, endY: to.y}
     }
 

@@ -13,70 +13,21 @@
 import {faceLeaf}          from '../engine/CompoundMap.js'
 import {elDir}             from '../engine/Compound.js'
 import {helpRef, specKey}  from '../engine/helpRef.js'
+import {narrowSpec}        from '../engine/portConfig.js'
 
 
 export const isPortEl = ui => ui.ui == 'port'
 
 
-// A face element may NARROW the port it drives, and never widen it.  What
-// values a port takes is part of the component's type definition: the worker
-// validates against it, and a wire, a MIDI mapping and every other view of the
-// same input all read the same contract.  An element decides how much of that
-// contract to expose, which is an affordance of the element alone.
-//
-// So the element's range is clipped to the port's, its step only coarsened --
-// coarser is fewer values -- and its `choices` INTERSECTED rather than replaced,
-// in the element's order, so it may also reorder what it keeps.  An override
-// that would offer a value the port does not have is brought back inside
-// instead of being trusted, since a face may arrive from a library file or a
-// hand edit and not only from the class.
-//
-// `scale` and `format` are how the value READS.  They reach nothing outside the
-// element, so they stay plain overrides.  How a value reads is still the port's
-// business by default -- a count of unison voices reads the same wherever it is
-// shown -- which is what lets a compound's face inherit it: the hoist publishes
-// the port, and nothing has to copy the element behind it.
+// The port an element drives, as that element exposes it -- narrowed by any of
+// SPEC_KEYS written on it (see engine/portConfig.js, narrowSpec, which is where
+// the rules are: the DSP narrows by the same ones, or a depth means one thing
+// on screen and another in the sound).
 //
 // Unlike the rest here this takes the resolved config (see elConfig), and
 // returns it unchanged when nothing is overridden: controls write their live
 // value back through that object, so its identity matters.
-export const SPEC_KEYS =
-  ['min', 'max', 'step', 'scale', 'default', 'choices', 'format', 'labels']
-
-// How each narrows against the port's own.  A key with no entry replaces
-// outright, and so does one the port says nothing about -- there is no contract
-// to narrow against.
-const NARROW = {
-  min:     (port, el) => Math.max(port, el),
-  max:     (port, el) => Math.min(port, el),
-  step:    (port, el) => Math.max(port, el),
-  choices: (port, el) => el.filter(c => port.includes(c)),
-}
-
-
-const clamp = (v, lo, hi) =>
-  Math.min(hi == undefined ? v : hi, Math.max(lo == undefined ? v : lo, v))
-
-
-export function elSpec(config, ui) {
-  let spec = config
-
-  for (const key of SPEC_KEYS)
-    if (ui[key] != undefined) {
-      if (spec === config) spec = {...config}
-
-      const port = config?.[key]
-      spec[key] = port == undefined || !NARROW[key]
-        ? ui[key] : NARROW[key](port, ui[key])
-    }
-
-  // Whoever set it, the default has to be reachable: an element that narrows
-  // the range it shows narrows what resetting the control can land on with it
-  if (spec !== config && spec.default != undefined)
-    spec.default = clamp(spec.default, spec.min, spec.max)
-
-  return spec
-}
+export const elSpec = (config, ui) => narrowSpec(config, ui)
 
 
 // The values a picker offers.  A stepped range IS a choice list written the

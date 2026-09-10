@@ -98,6 +98,7 @@ class AudioComponent {
     this.outputs  = {}
     this.owner    = null   // enclosing compound's config, if any
     this.sources  = new Map()
+    this.bases    = new Map()   // per-port base signals (see connectBase)
     this.updaters = new Map()
     this.pool     = ctx.mono   // until analysis says otherwise
     this.width    = 0
@@ -111,15 +112,6 @@ class AudioComponent {
     // read back below (see strips.js)
     this.config = AudioComponent.getConfig(config.type, config.data)
 
-    // The size comes through as it was sent.  How big a component is, what
-    // range it may be dragged in, and what its strip count makes of that are
-    // all LAYOUT: they are settled on the main thread before this ever sees
-    // them (see engine/faces.js), and nothing here draws or measures.
-    this.config.width  = config.width  ?? this.config.width
-    this.config.height = config.height ?? this.config.height
-
-    this.config.x = config.x || 0
-    this.config.y = config.y || 0
     this.config.disabled = !!config.disabled
     this.config.shared   = !!config.shared
 
@@ -136,10 +128,20 @@ class AudioComponent {
       for (let key of OWNED)
         cfg[key] = config.inputs[port]?.[key]
 
-      // Normalize value
+      // Normalize value.  A port cannot hold a value outside the range it
+      // declares -- EXCEPT where that range arrived with the instance rather
+      // than with the class: a compound's face may expose one decade of a knob
+      // that sweeps four, and that is an affordance and not a contract.  The
+      // contract is the leaf's, the leaf enforces it, and a setting from
+      // outside the decade on show still means what it says -- clamping it
+      // gave the Delay Lama a vibrato its author had turned off (see
+      // audio/PortProxy.js, portConfig.narrowSpec).
       cfg.value = cfg.value ?? cfg.default ?? 0
-      if (cfg.min != undefined && cfg.value < cfg.min) cfg.value = cfg.min
-      if (cfg.max != undefined && cfg.max < cfg.value) cfg.value = cfg.max
+
+      if (this.config.specPort != port) {
+        if (cfg.min != undefined && cfg.value < cfg.min) cfg.value = cfg.min
+        if (cfg.max != undefined && cfg.max < cfg.value) cfg.value = cfg.max
+      }
 
       if (cfg.type == 'enum') {
         if (cfg.default == undefined) cfg.default = cfg.choices[0]
@@ -156,10 +158,17 @@ class AudioComponent {
   // node, and the per-voice state inside it.  `ctx.voices` is scoped to this
   // component's own pool exactly as BufferEngine does per block, so a component
   // sizes itself from `ctx.voices.length` the way it always has.
+  //
+  // `nVoices` is scoped with it, and it is the other number: the NOTES the pool
+  // may hold at once, which is half the slots it carries (see VoicePool).  A
+  // note source has to tell the two apart -- what it may sound is the notes,
+  // and the rest is where their releases ring.
   _build(ctx) {
     const saved = ctx.voices
-    ctx.voices  = this.pool.voices
-    this.width  = ctx.voices.length
+    const savedN = ctx.nVoices
+    ctx.voices   = this.pool.voices
+    ctx.nVoices  = this.pool.nVoices
+    this.width   = ctx.voices.length
 
     try {
       // A node that can resize keeps whatever is not per-voice: the Sampler's
@@ -202,7 +211,10 @@ class AudioComponent {
       // Derived state, rebuilt from the persistent subtree
       this.comp.onEdit?.(this.config)
 
-    } finally {ctx.voices = saved}
+    } finally {
+      ctx.voices  = saved
+      ctx.nVoices = savedN
+    }
   }
 
 
@@ -311,7 +323,16 @@ class AudioComponent {
   }
 
 
-  onInputMsg(msg, port, cfg) {
+  // A message for one of this component's input ports.
+  //
+  // `at` is the index it answers ON, which is this port's own except when the
+  // message came in through a compound's FACE: a face control is a port with a
+  // mailbox of its own, and what backs it is either this port or the proxy in
+  // front of it (see AudioGraph._faceMsg).  So a subscription can be held by
+  // two addresses at once, and each is published to separately.
+  onInputMsg(msg, port, cfg, at = cfg._index) {
+    const key = `in:${port}@${at}`
+
     switch (msg.type) {
     case MsgType.VALUE:
       if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
@@ -327,14 +348,18 @@ class AudioComponent {
       // Nothing until a transfer has filled the per-voice buffer.  The
       // alternative is sending a bare `undefined`, which arrives as a NaN the
       // UI would then have to tell apart from a port with no sounding voice.
-      const cb = ctx => {if (cfg._actual) ctx.update(cfg._index, cfg._actual)}
-      this.updaters.set(`in:${port}`, new Updater(cb))
+      this.updaters.set(key,
+        new Updater(ctx => {if (cfg._actual) ctx.update(at, cfg._actual)}))
       cfg._subscribed = true
       break
 
     case MsgType.UNSUB:
-      this.updaters.delete(`in:${port}`)
-      delete cfg._subscribed
+      this.updaters.delete(key)
+
+      // ...but only when nothing else is listening: the face and the knob
+      // inside a compound are two addresses on one port
+      if (![...this.updaters.keys()].some(k => k.startsWith(`in:${port}@`)))
+        delete cfg._subscribed
       break
     }
   }
@@ -398,6 +423,15 @@ class AudioComponent {
 
       visit(src.con.srcID)
     }
+
+    // A port's base is as much a dependency as its source: what produces it has
+    // to have run before this component reads it, and it has to be in the plan
+    // at all -- one that reaches no sink any other way was pruned, and its
+    // buffer sat at zero (see connectBase).
+    //
+    // Not gated on `disabled`: a bypassed port takes nothing from either, and a
+    // base that is still being produced costs one component nobody reads.
+    for (const src of this.bases.values()) visit(src.con.srcID)
   }
 
 
@@ -509,6 +543,37 @@ class AudioComponent {
 
 
   disconnect(port)  {this.sources.delete(port)}
+
+
+  // A port's BASE, which is where its modulation departs from -- the knob
+  // position, as a signal instead of a number.
+  //
+  // In POSITION, 0..1 along the port's own travel, not in the port's units.
+  // That is the space modulation is applied in everywhere else (see `_span`,
+  // ui/modSpan.js), so a base in units would have to be run back through the
+  // port's curve every sample to be usable.
+  //
+  // Separate from `sources` because it is not a source: the port still takes
+  // exactly one wire, and this is what that wire moves things FROM.  It is how
+  // a compound's face port drives a leaf's without displacing whatever is
+  // already wired inside (see docs/Port_Metadata.md).
+  // A SIGNAL, refused otherwise.  A scalar source is one number a block and an
+  // audio one is per channel; either would have to be reshaped every block to
+  // be read per sample, and a position that moves is the whole point of this.
+  // Whatever produces a base is machinery rather than a patch (see
+  // AudioGraph._addCompound), so this is a bug and not a user's mistake.
+  connectBase(port, con) {
+    if (!this.config.inputs[port])
+      return console.log(`Input port does not exist ${this.id}.${port}`)
+
+    if (portType(con?.outCfg) != 'signal')
+      return console.log(`Base for ${this.id}.${port} is not a signal`)
+
+    this.bases.set(port, con)
+  }
+
+
+  disconnectBase(port) {this.bases.delete(port)}
   onMIDI(data, ctx) {this.comp.onMIDI(data, ctx)}
 
 

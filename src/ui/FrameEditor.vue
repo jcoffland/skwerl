@@ -743,7 +743,7 @@ export default {
   // The expression, which is the frame's whole description in that mode
   .fe-eq
     flex 1 1 auto
-    min-width 120px
+    min-width 200px
     max-width 340px
     background #1a1a1a
     color #9ef
@@ -767,11 +767,14 @@ export default {
   // Both panes SHRINK from the split (`1 1` and never `0 0`), so dragging the
   // divider can only make one of them narrow -- never push the other out of the
   // panel with no scrollbar to reach it.
+  // 80px is the floor for a picture in here, and the same for all of them: a
+  // document, a frame and its bars are the same kind of thing to look at.  The
+  // same 80 every other panel picture takes (see PanelStack, panels/EQ.vue).
   .fe-pair
     flex 1 0 auto
     display flex
     align-items stretch
-    min-height 200px
+    min-height 80px
     min-width 0
 
     .fe-half
@@ -783,15 +786,23 @@ export default {
       > .fe-vis
         flex 1 1 auto
         min-width 0
-        min-height 200px
+        min-height 80px
 
     > .fe-bars
       flex 1 1 0
       min-width 0
-      min-height 200px
+      min-height 80px
 
+  // The WHOLE document, on its own: no floor at all, so the panel is whatever
+  // height it is dragged to and the picture goes with it.  A floor here is
+  // what forced a scrollbar -- 120px of picture under 47px of toolbar meant a
+  // wavetable panel could not be shorter than 167px, whatever the divider said
+  // (Joseph, 2026-09-10).
+  //
+  // The PAIR above keeps its floor: two plots and a divider between them stop
+  // being usable long before one picture does.
   .fe-vis
-    flex 1 1 200px
-    min-height 200px
+    flex 1 1 80px
+    min-height 80px
     min-width 0
 </style>

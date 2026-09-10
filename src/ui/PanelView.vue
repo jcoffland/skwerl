@@ -139,6 +139,29 @@ export default {
     inset 0
     display flex
 
+    // The view fills the box, and so does its canvas.  The same discipline a
+    // face element's box imposes (see base.styl, `.el-box > *`), which the
+    // panel side never had.
+    //
+    // The canvas rule is the one that matters.  A canvas with no CSS height
+    // is a replaced element at its BITMAP size, and the bitmap is set from
+    // the box it is measured in (see ui/Canvas.js) -- so it latches at
+    // whatever size it was first drawn, grows when the panel grows, and never
+    // shrinks: a distortion curve dragged small was CROPPED rather than
+    // redrawn (Joseph, 2026-09-10).
+    //
+    // A direct child only, exactly as the face rule is: a canvas further in
+    // sits under a toolbar or beside a divider, and that view is placing it.
+    //
+    // The canvas alone.  The face path also sizes the view root here, but every
+    // view drawn in a panel already declares its own fill, and a second global
+    // rule over their layout is a wide blast radius for no gain.
+    > * > canvas
+      min-height 0
+      width 100%
+      height 100%
+      display block
+
     // As the grid cell marks one (see UIView)
     &.dropping
       outline 2px solid #00ccff

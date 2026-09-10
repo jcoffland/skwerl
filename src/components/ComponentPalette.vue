@@ -5,6 +5,7 @@ import Input         from './Input.vue'
 import {GRID_SIZE}   from '../engine/Compound.js'
 import {hideDragImage} from './dragImage.js'
 import {compHelp}    from './uiElement.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 // Every component to drop on the grid, by category.  It had a help box of its
@@ -100,8 +101,8 @@ export default {
     // Always render at GRID_SIZE and scale the whole thing down: px-positioned
     // face elements don't follow the grid size (see GRID_SIZE).
     getComponentScale(comp) {
-      if (comp.height == 1) return 0.4
-      return 60 / (comp.height * GRID_SIZE)
+      if (layoutOf(comp).height == 1) return 0.4
+      return 60 / (layoutOf(comp).height * GRID_SIZE)
     },
 
 
@@ -109,8 +110,8 @@ export default {
       const scale = this.getComponentScale(comp) * GRID_SIZE
 
       return {
-        width:  `${comp.width  * scale}px`,
-        height: `${comp.height * scale}px`,
+        width:  `${layoutOf(comp).width  * scale}px`,
+        height: `${layoutOf(comp).height * scale}px`,
       }
     },
 

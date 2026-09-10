@@ -2,6 +2,8 @@
 import Input        from './Input.vue'
 import CompFace     from './CompFace.vue'
 import CompControls from './CompControls.vue'
+import SliderCtrl   from '../ui/SliderCtrl.vue'
+import {elCompID}   from './uiElement.js'
 import {SPIKE_RATE} from '../ui/cpuColor.js'
 
 
@@ -15,6 +17,10 @@ import {SPIKE_RATE} from '../ui/cpuColor.js'
 // (`controls`, which address config.data) -- those have no port and no face
 // element, so this is the only place they can be reached (see CompControls).
 //
+// The Voices row is the same case in the other direction: a note source's
+// polyphony is a value-only input, so the row that REPORTS how wide a component
+// runs is where the one that DECIDES it is set.
+//
 // It had the help box, and does not now: an element explained itself only while
 // this tab was the one on show, which left the same knob on the grid, on a
 // compound's face and in a panel with nothing to say.  Every element declares
@@ -22,7 +28,7 @@ import {SPIKE_RATE} from '../ui/cpuColor.js'
 // reads it wherever the pointer finds it (see src/help/panel.js).
 export default {
   name:       'Inspector',
-  components: {Input, CompFace, CompControls},
+  components: {Input, CompFace, CompControls, SliderCtrl},
   inject:     {compoundPath: {default: ''}},
   emits:      ['rename', 'msg', 'edit-face'],
 
@@ -176,6 +182,18 @@ export default {
     },
 
 
+    // The input a note source decides its own polyphony with, if this is one:
+    // `port: false`, so no wire and no face element reaches it, and structural,
+    // so setting it re-analyzes the graph (see engine/VoiceDomains).
+    polyPort(comp) {
+      return comp.polySource ? comp.inputs?.voices : null
+    },
+
+
+    // By the path the worker knows it as, as every other control is
+    compID(id) {return elCompID(id, this.compoundPath)},
+
+
     byteText(n) {
       if (n < 1024)        return `${n} B`
       if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`
@@ -212,9 +230,11 @@ export default {
         span.in-label Name
         Input.in-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
           @change="rename(s.id, $event)")
-      .in-row(v-if="s.cost", v-help="'part.voices'")
+      .in-row(v-if="s.cost || polyPort(s.comp)", v-help="'part.voices'")
         span.in-label Voices
-        span.in-value {{voiceText(s.cost)}}
+        SliderCtrl(v-if="polyPort(s.comp)", :compID="compID(s.id)",
+          port="voices", :comp="s.comp", :config="polyPort(s.comp)")
+        span.in-value(v-else) {{voiceText(s.cost)}}
       .in-row(v-if="s.cost", v-help="'part.memory'")
         span.in-label Memory
         span.in-value {{byteText(s.cost.bytes)}}

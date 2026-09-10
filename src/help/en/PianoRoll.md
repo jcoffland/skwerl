@@ -1,5 +1,5 @@
 A pattern of notes on a grid, played against the transport: a gate, a pitch, a
-velocity and a pressure, one voice per overlapping note.
+velocity and a pressure, on a voice of its own per note.
 
 It owns its voices rather than borrowing them -- like MIDI In it is a note
 source.  It makes no sound: `freq` drives an oscillator, `gate` an envelope.
@@ -9,12 +9,23 @@ Decide first whether anything is wired to `gate`.  Ungated, only `loop` and
 
 ## input.voices
 
-Twice this many notes at once: the pool carries a release slot per voice and
-the roll fills those too.
+Notes this pattern can hold at once.  **1** to **16**, default **8**.  The
+pool carries twice this many slots, so a note's release rings on while the note
+after it starts; the memory the inspector reports downstream is twice this.
 
-Voices are handed out when the pattern is EDITED, not while it plays: an
-over-full bar cuts short the note ending soonest rather than dropping the one
-that would not fit.
+Voices are handed out when the pattern is EDITED, not while it plays, and they
+rotate: a note takes a voice nothing has used yet before one that is merely
+free, so its predecessor's release has the rest of the rotation to ring in.
+Once they are all in use it comes back round to whichever has the most room
+around it, counting the loop as a circle -- the note that ends at the pattern's
+end is next to the one that starts at its beginning.
+
+A note that will not fit is cut short to make room for the one taking its
+voice.  Where there is nothing to cut -- a chord bigger than the voice count,
+every note starting at the same instant -- the notes that do not fit do not
+sound, and the ones that do sound in full.
+
+No port and no face element: it is set on the **Voices** row of the inspector.
 
 Structural: changing it rebuilds everything downstream.
 

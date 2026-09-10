@@ -1,7 +1,6 @@
 import MsgType                   from './MsgType.js'
 import {toPercent, fromPercent}  from './portScale.js'
-import {derivedFace}             from './Compound.js'
-import {SOURCES}                 from './portConfig.js'
+import {SOURCES, mappedPorts}    from './portConfig.js'
 import {padNames, parseControl}  from './pad.js'
 
 
@@ -72,8 +71,9 @@ export default class CtrlMap {
 
   // Bring the live mappings in line with the graph
   sync() {
-    const seen = new Set()
-    const pads = []
+    const seen  = new Set()
+    const ports = new Set()
+    const pads  = []
 
     const walk = (comps, prefix) => {
       for (const [id, comp] of Object.entries(comps || {})) {
@@ -81,17 +81,16 @@ export default class CtrlMap {
 
         if (comp.type == 'GamepadIn') pads.push(comp)
 
-        // A mapping set through a compound's face lives on the leaf behind it,
-        // which this walk reaches on its own; the face copy is the same port a
-        // second time (see derivedFace).
-        if (!derivedFace(comp))
-          for (const [port, cfg] of Object.entries(comp.inputs || {}))
-            for (const src of SOURCES)
-              if (cfg[src]) {
-                const key = `${path}.${port}.${src}`
-                seen.add(key)
-                this._map(key, path, port, cfg, src)
-              }
+        // A compound's face is walked like anything else, and a face port a
+        // mapping was made ON is where that mapping lives.  Reaching the same
+        // port twice is what `ports` prevents (see mappedPorts) -- a face
+        // FIRST, so what the user mapped is what an undo step names.
+        for (const src of SOURCES)
+          for (const [port, cfg] of mappedPorts(comp, src, ports)) {
+            const key = `${path}.${port}.${src}`
+            seen.add(key)
+            this._map(key, path, port, cfg, src)
+          }
 
         walk(comp.data?.graph?.components, path)
       }

@@ -1,5 +1,6 @@
 <script>
 import {isPrimary} from '../ui/pointer.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 export default {
@@ -100,10 +101,10 @@ export default {
 
     getCompStyle(comp) {
       return {
-        left:   `${comp.x * this.gridSize * this.minimapScale}px`,
-        top:    `${comp.y * this.gridSize * this.minimapScale}px`,
-        width:  `${comp.width  * this.gridSize * this.minimapScale}px`,
-        height: `${comp.height * this.gridSize * this.minimapScale}px`
+        left:   `${layoutOf(comp).x * this.gridSize * this.minimapScale}px`,
+        top:    `${layoutOf(comp).y * this.gridSize * this.minimapScale}px`,
+        width:  `${layoutOf(comp).width  * this.gridSize * this.minimapScale}px`,
+        height: `${layoutOf(comp).height * this.gridSize * this.minimapScale}px`
       }
     }
   }

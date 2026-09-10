@@ -8,6 +8,7 @@ import {isPortEl, elCompID, elPort, elConfig, elHelp, elLabel}
   from './uiElement.js'
 import {PORT_PX} from '../engine/portConfig.js'
 import {ctrlKey, extend, isPrimary} from '../ui/pointer.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 export default {
@@ -194,8 +195,8 @@ export default {
       const gridH  = this.block.h
       const scaleX = units == 'px' ? 1 : gridW
       const scaleY = units == 'px' ? 1 : gridH
-      const compW  = comp.width  * gridW
-      const compH  = comp.height * gridH
+      const compW  = layoutOf(comp).width  * gridW
+      const compH  = layoutOf(comp).height * gridH
 
       // Edges: null/undefined mean "no edge".  Scale real numbers, else NaN so
       // isFinite rejects them -- note null * n === 0, which looks like an edge.

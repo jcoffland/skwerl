@@ -45,6 +45,12 @@ export default {
   name:       'WavetablePanel',
   components: {PanelCtrl, PanelFile, FrameEditor, MediaGallery},
   mixins:     [panelHost, editHost],
+
+  // A toolbar over one picture: 47px of bar and the 80px every panel picture
+  // floors at.  Below this the HOST scrolls -- this panel used to scroll
+  // itself as well, which is two scrollbars for one panel (Joseph,
+  // 2026-09-10, and see PanelStack.floor).
+  panelMin:   130,
   panelIcon:  'fa-area-chart',
 
 
@@ -78,6 +84,11 @@ export default {
     switches() {return SWITCH},
 
     name() {return this.comp?.name || this.bag?.name || 'Wavetable'},
+
+
+    // What is LOADED is drawn over the picture rather than named here: the
+    // face's own view carries it in the top-left corner, and the panel shows
+    // the same document (see ui/FrameDoc.vue, ui/Wavetable3D.vue).
 
 
     // What undoing a whole editing session has to put back besides the frames:
@@ -216,7 +227,7 @@ export default {
       button(title="Export the frames as a .wav table", @click="onExport")
         i.fa.fa-download
 
-  .wt-lower
+  .wt-lower(v-if="!nested")
     .wt-grp
       PanelCtrl.wt-knob(v-for="p of voice", :key="p", :port="p")
     span.wt-vrule
@@ -236,11 +247,10 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-  // The SCROLL container, and it holds the control rows as well as the editor:
-  // a scrollbar that leaves a toolbar floating over what it is scrolling is
-  // worse than none.  Which needs the editor above to hold its own content
-  // height rather than being squeezed under it (see ui/FrameEditor.vue).
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack), and a
+  // panel that scrolled inside a panel that scrolls is two scrollbars for one
+  // panel.  How short it may be is `panelMin` below.
+  overflow hidden
 
   // Centred, as the generic panel centres a component's controls: a row of knobs
   // pinned to the left of a wide panel reads as unfinished (see PanelStack.vue)

@@ -1,6 +1,7 @@
 <script>
 import Canvas      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
+import elBox        from './elBox.js'
 import liveInputs  from './liveInputs.js'
 import stateSub    from './stateSub.js'
 import MsgType     from '../engine/MsgType.js'
@@ -43,7 +44,12 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // halves of the trace separate exactly when there is memory to show.
 export default {
   name:       'XferPlot',
-  mixins:     [curveAxes, liveInputs, stateSub],
+  // `elBox` for the OBSERVER: this draws only when the document or a live
+  // value changes, so a box that changed on its own has no draw coming to
+  // follow it -- the bitmap stayed the size it was last drawn at and the
+  // browser SCALED it, which is a blurry picture that never re-rules its axes
+  // (Joseph, 2026-09-10).  Same reason FrameDoc has one.
+  mixins:     [elBox, curveAxes, liveInputs, stateSub],
   liveInputs: ['bias'],
 
 

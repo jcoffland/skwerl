@@ -6,6 +6,7 @@ import {CUSTOM, noteFlags} from '../algo/quantize.js'
 import {elData}    from '../components/uiElement.js'
 import elemLeaf     from './elemLeaf.js'
 import stateSub     from './stateSub.js'
+import elBox from './elBox.js'
 
 
 // The autotune graph: note lanes with the scale's degrees lit, the detected
@@ -33,7 +34,7 @@ export default {
   name:      'PitchTrace',
   panel:     true,
   panelIcon: 'fa-music',
-  mixins: [elemLeaf, stateSub],
+  mixins: [elBox, elemLeaf, stateSub],
 
 
   props: {

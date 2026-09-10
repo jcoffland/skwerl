@@ -304,7 +304,12 @@ export function paintBars(ctx, bars, rectOf, thumbOf) {
 // Axis tick labels, each only where there is a margin to put it in: a lane in a
 // stack has neither, and the host labels the shared axis once.  Zoomed, the ones
 // outside the window go with it.
-export function paintLabels(ctx, lane, rect, margins, bipolar) {
+//
+// `fmt` turns a window value -- 0..1 up the lane -- into what to write there.
+// A curve is drawn over 0..1 whatever it drives, so the axis is the one place
+// that knows what those numbers MEAN, and its caller is the one that knows what
+// the curve is wired to (see LaneView.valueText).
+export function paintLabels(ctx, lane, rect, margins, fmt) {
   ctx.font      = FONT
   ctx.fillStyle = '#888'
 
@@ -313,7 +318,7 @@ export function paintLabels(ctx, lane, rect, margins, bipolar) {
     for (const v of TICKS) {
       const y = lane.yOf(v)
       if (y < rect.y - 1 || rect.y + rect.h + 1 < y) continue
-      ctx.fillText((bipolar ? v * 2 - 1 : v).toFixed(2), rect.x - 4, y + 3)
+      ctx.fillText(fmt(v), rect.x - 4, y + 3)
     }
   }
 

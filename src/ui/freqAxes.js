@@ -5,11 +5,6 @@ import {FMIN, FMAX} from '../algo/svfMag.js'
 // sharing this cover different ranges.
 export const F_LINES = [30, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
 
-// Under this the graph is grid alone: on a face two cells high the labels would
-// be most of the picture
-const AXIS_MIN = {w: 180, h: 90}
-
-
 // The log-frequency axis a magnitude response is drawn on, its grid, and the
 // values up the side and along the bottom.
 //
@@ -77,19 +72,24 @@ export default {
     },
 
 
-    // The axes, in the margins the grid leaves.  Only worth it once there is
-    // room: on a face two cells high these would be most of the picture, so
-    // below AXIS_MIN the graph is grid alone (`elBox` is not needed for that --
-    // the canvas is measured on every draw).
+    // The axes, in the margins the grid leaves.  At EVERY size: a graph with no
+    // numbers on it is a shape, and which shape it is is the question the
+    // numbers answer.  There WAS a floor here -- under 180x90 the graph was
+    // grid alone -- and a panel dragged short lost its ticks entirely (Joseph,
+    // 2026-09-10).
     //
-    // The two axes meet in the bottom-left corner, so one of them has to give
-    // way: the dB column is drawn in full and any frequency whose label would
-    // reach into it is dropped.  Testing the label's own extent rather than a
-    // fixed count, so it holds at any width -- as the labels crowd, the ones
-    // that survive are the ones that fit.
+    // Nothing is needed in their place, because each label already drops itself
+    // when it does not fit: a dB whose line is within 7px of an edge is
+    // clipped, and a frequency whose text would reach into the dB column or
+    // past the right edge is skipped.  As the box shrinks the labels thin out
+    // on their own, ending with the middle few, which is what a short graph has
+    // room to say.
+    //
+    // The two axes meet in the bottom-left corner, so one of them gives way:
+    // the dB column is drawn in full and any frequency whose label would reach
+    // into it is dropped.  Testing the label's own extent rather than a fixed
+    // count, so it holds at any width.
     axes(ctx, w, h) {
-      if (w < AXIS_MIN.w || h < AXIS_MIN.h) return
-
       ctx.font      = '9px sans-serif'
       ctx.fillStyle = '#7a7a7a'
 

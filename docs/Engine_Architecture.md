@@ -832,6 +832,50 @@ One behavioural consequence: a saved project with mod dialled in on one of those
 three rate ports will sound different -- corrected to what its knob has been
 drawing all along.
 
+## Layout Is Not Schema
+
+A component config carries two unrelated things: what it IS -- ports, values,
+data, strips -- and how it LOOKS -- where it sits, how big it is, its face.
+The first is schema and both threads build it (`strips.buildConfig`); the
+second is the front end's, and the audio thread draws nothing and measures
+nothing.
+
+Where it sits and how big it is used to be four fields folded in beside the
+ports (`config.x/y/width/height`).  Two consequences, both of them bugs:
+
+  - `normalizeConfig` -- schema, run on both threads -- had to answer "how
+    big?", and it has never seen a face.  It said 3x2.  Anything arriving
+    without a size got that box whatever its face declared, and an upgraded
+    component always arrives without one, since `upgrade.retire` drops the old
+    class's.  A four-channel Mix Pan came back 3 wide.
+  - the audio thread carried a box it never read, with a line to stop the
+    schema default from eating it, a command to change it, and a clamp to
+    bound it.
+
+It is one key now -- `comp.layout = {x, y, width, height}`, `engine/layout.js`
+-- and it does not cross.  `faces.schemaOnly` strips it beside the class's
+half; `faces.buildFace` fills it from the FACE where a component has none of
+its own, which is the answer the schema layer could never give.
+
+The round trip is the part worth knowing about.  **The UI reads its own graph
+back out of the audio thread's**: `App.command` only sends, and the UI's graph
+is updated when the worker echoes the command back (`App.onEngineCommand`),
+which is also what pushes the undo entry.  That is a real dependency -- the
+echo carries the message indices, the schema as actually built, and a
+compound's whole expansion -- but none of it is layout.
+
+So the two commands that change a box (`rsz-comp`, `mov-comps`) still cross, to
+keep their place in that stream, and `AudioGraph` overrides both to echo
+without applying: it sequences them and holds nothing.  For `add-comp` and
+`load`, the sender keeps the boxes by path (`layoutTree`) and puts them back as
+the echo lands (`App.keepLayout`, `applyLayout`) -- by path, because a compound
+rides up as one enriched `add-comp` with every leaf nested inside it.
+
+What is still open: the echo itself.  Reading your own graph back out of the
+audio thread couples every UI edit to a round trip through the worker, and
+layout only stopped riding along -- it did not stop the ride existing.
+
+
 ## Ordering Rationale
 
 Phase 0 is hours and lands roughly a 2x on the dominant component.  Phases 1

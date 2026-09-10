@@ -1,4 +1,5 @@
 import GridAction from './GridAction.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 export default class SelectGridAction extends GridAction {
@@ -58,10 +59,11 @@ export default class SelectGridAction extends GridAction {
     const selection = new Set([...this.selection])
 
     for (const [id, comp] of Object.entries(grid.components)) {
-      const cl = comp.x * grid.gridSize
-      const ct = comp.y * grid.gridSize
-      const cr = cl + comp.width  * grid.gridSize
-      const cb = ct + comp.height * grid.gridSize
+      const at = layoutOf(comp)
+      const cl = at.x * grid.gridSize
+      const ct = at.y * grid.gridSize
+      const cr = cl + at.width  * grid.gridSize
+      const cb = ct + at.height * grid.gridSize
 
       if (!(maxX < cl || cr < minX || maxY < ct || cb < minY))
         selection.add(id)

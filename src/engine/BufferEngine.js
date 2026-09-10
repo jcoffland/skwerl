@@ -1,6 +1,7 @@
 import LogScaler    from './LogScaler.js'
+import {modModeOf} from './portConfig.js'
 import LinearScaler from './LinearScaler.js'
-import {curve, posOf, isLinear, rest} from './portCurve.js'
+import {curve, posOf, valueAt, isLinear, rest} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
 import {fastSqrt}   from '../algo/util.js'
 import {portType}   from './portType.js'
@@ -40,7 +41,7 @@ const summed = (cfg, type, collapses = cfg.collapse) =>
 // Both are `base + signal * depth` along the port's curve, so one path serves
 // them (see _buildScaler).  Absent, a port with a depth is an offset and one
 // without is raw, which is what every project made before modes holds.
-const modeOf = cfg => cfg.modMode ?? (cfg.mod == undefined ? 'raw' : 'offset')
+const modeOf = cfg => modModeOf(cfg.mod, cfg.modMode)
 
 
 // The first `n` samples of a buffer, or all of it where it is shorter.  A
@@ -320,6 +321,11 @@ export default class BufferEngine {
     const ins = comp.inputs
     const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
 
+    // Where this port's modulation departs from, as a signal rather than the
+    // number on the knob.  Resolved HERE, at compile time, so a port without
+    // one is the code it always was and costs nothing (see connectBase).
+    const base = comp.bases.get(port)?.outBuf
+
     const srcType = srcCfg && portType(srcCfg)
     const srcComp = con && this.components.get(con.srcID)
     const dstType = portType(dstCfg)
@@ -371,7 +377,10 @@ export default class BufferEngine {
 
     // Which accumulate this port needs follows from the two port types, so pick
     // it here rather than dispatching on type strings every block.
-    if (!src) return () => {this._fill(dst, dstCfg); pulse()}
+    // Nothing wired: the port is its base, or the constant it always was
+    if (!src)
+      return base ? () => {this._copy(dst, base, dstCfg); pulse()}
+        : () => {this._fill(dst, dstCfg); pulse()}
 
     // Does every voice of this port hold one value for the whole block?  A
     // component may read `.constant` to hoist per-sample work it would
@@ -391,16 +400,22 @@ export default class BufferEngine {
         pulse()
       }
 
+    // A based port is as constant as its base AND its source: the base is a
+    // knob's position, and a knob that is not moving leaves this port as
+    // hoistable as it was without one (see audio/PortProxy.js)
+    const still = () => (!base || base.constant === true) &&
+      (srcConst || src.constant === true)
+
     if (dstType == 'signal')
       return () => {
-        dst.constant = srcConst || src.constant === true
-        this._accSignal(dst, src, srcType, dstCfg, map, srcVoices)
+        dst.constant = still()
+        this._accSignal(dst, src, srcType, dstCfg, map, srcVoices, base)
         pulse()
       }
 
     return () => {
-      dst.constant = srcConst || src.constant === true
-      this._accScalar(dst, src, srcType, dstCfg, map, srcVoices)
+      dst.constant = still()
+      this._accScalar(dst, src, srcType, dstCfg, map, srcVoices, base)
       pulse()
     }
   }
@@ -553,6 +568,55 @@ export default class BufferEngine {
 
     buf[0] = this.current
     return buf
+  }
+
+
+  // A port whose base is a signal and which nothing else is wired to: the base
+  // is the whole of where it sits, because there is no modulation departing
+  // from it.
+  //
+  // Still mapped through the curve, not copied: a base is a POSITION along the
+  // port's travel and the buffer holds the port's VALUE (see connectBase).
+  //
+  // Through the curve DIRECTLY and not the port's scaler, because the scaler
+  // answers what a wire does and there is no wire here.  A raw port's scaler
+  // ignores its base by definition -- rightly, since raw means the wire IS the
+  // value -- and that left a based port sitting at zero.
+  _copy(buf, base, cfg) {
+    const type = portType(cfg)
+    const c    = curve(cfg)
+    const at   = p => valueAt(c, p < 0 ? 0 : (1 < p ? 1 : p))
+
+    const still = base.constant === true
+    buf.constant = still
+
+    for (let vo = 0; vo < this.voices.length; vo++) {
+      if (!this.voices[vo].active) continue
+      const b = base[vo] ?? base[0]
+
+      if (type == 'signal') {
+        // A knob that is not moving is one position, and the value at one
+        // position is one value: `valueAt` on a geometric curve is a pow, and
+        // this ran 128 of them a block to write the same number 128 times --
+        // on every face knob in the patch, which is most of the components in
+        // one (see AudioGraph._proxyFace).
+        if (still) buf[vo].fill(at(b[0]))
+        else for (let i = 0; i < _BLOCK_; i++) buf[vo][i] = at(b[i])
+        continue
+      }
+
+      const v = at(b[0])
+      if (type == 'audio')
+        for (let ch = 0; ch < _CHS_; ch++) buf[vo][ch].fill(v)
+      else buf[vo] = v
+    }
+
+    if (cfg._subscribed) {
+      const pub = this._pub(cfg)
+      for (let vo = 0; vo < this.voices.length; vo++)
+        pub[vo + 1] = this.voices[vo].active
+          ? at((base[vo] ?? base[0])[0]) : NaN
+    }
   }
 
 
@@ -797,8 +861,76 @@ export default class BufferEngine {
     cfg._sMode  = cfg.modMode
     cfg._sRest  = cfg.rest
 
-    return cfg._scaleFns =
-      {one: this._buildScaler(cfg), block: this._buildBlockScaler(cfg)}
+    return cfg._scaleFns = {
+      one:    this._buildScaler(cfg),
+      block:  this._buildBlockScaler(cfg),
+      // The same two with the base handed in rather than baked in, for a port
+      // whose knob position is itself a signal (see connectBase).  Built
+      // together with the others so they cannot fall out of step.
+      oneAt:  this._buildScalerAt(cfg),
+      atBase: this._buildBaseScaler(cfg),
+    }
+  }
+
+
+  // The same as `_buildScaler`, with the base as an argument.  Both scalers
+  // already take it per call -- `lin.scale(x, base, depth, ...)` -- so this is
+  // the same call with a different second argument, not another curve.
+  //
+  // The base arrives as a POSITION, 0..1 along the port's travel, which is what
+  // `_span` computes and what the scalers expect there (see connectBase).
+  //
+  // Where the knob position lands is the MODE's business, and `_span` is what
+  // says so: offset departs from the knob and reaches `mod` of the travel, and
+  // scale departs from where the port RESTS and reaches the knob itself.  So a
+  // moving knob moves the base in one mode and the depth in the other -- taking
+  // it for the base in both left a scale-mode port sitting at the knob instead
+  // of falling back to rest, which is a bowed string that never stops.
+  _buildScalerAt(cfg) {
+    if (modeOf(cfg) == 'raw') return this._buildScaler(cfg)
+
+    if (!(cfg.min < cfg.max)) {
+      const v = isFinite(cfg.min) ? cfg.min : 0
+      return () => v
+    }
+
+    const c     = curve(cfg)
+    const scale = modeOf(cfg) == 'scale'
+    const from  = scale ? posOf(c, finite(rest(cfg))) : 0
+    const mod   = cfg.mod || 0
+    const min   = c.min
+    const max   = c.max
+
+    if (c.geo) {
+      const log = this.log
+      const off = c.off
+      const oct = c.oct
+
+      return (x, b) => log.scale(x < -1 ? -1 : (1 < x ? 1 : x),
+        scale ? from : b, scale ? b - from : mod, min, max, oct) - off
+    }
+
+    const lin = this.lin
+
+    return (x, b) => lin.scale(x < -1 ? -1 : (1 < x ? 1 : x),
+      scale ? from : b, scale ? b - from : mod, min, max)
+  }
+
+
+  // ...and over a block, reading the base per sample.  `s` may be null: a port
+  // with a moving base and nothing wired to it still has to be written every
+  // sample, because the base is what is moving.
+  _buildBaseScaler(cfg) {
+    const at = this._buildScalerAt(cfg)
+
+    if (modeOf(cfg) == 'raw')
+      return (d, b, s) => {
+        for (let i = 0; i < _BLOCK_; i++) d[i] = at(s ? s[i] : b[i])
+      }
+
+    return (d, b, s) => {
+      for (let i = 0; i < _BLOCK_; i++) d[i] = at(s ? s[i] : 0, b[i])
+    }
   }
 
 
@@ -961,14 +1093,21 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, cfg, map, srcVoices) {
-    const {one, block} = this._scaler(cfg)
+  _accSignal(dst, src, srcType, cfg, map, srcVoices, base) {
+    const {one, block, atBase} = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
       const sv = this._srcVoice(vo, map, srcVoices)
+      const b  = base && (base[vo] ?? base[0])
 
-      if (sv < 0)              dst[vo].fill(portVal(cfg))
+      // Where the base is a signal the whole port is per sample, source held
+      // at one value or not -- the base is moving under it
+      if (b)
+        atBase(dst[vo], b, sv < 0 ? null
+          : srcType == 'scalar' ? src[sv]
+            : srcType == 'audio' ? src[sv][0] : src[sv])
+      else if (sv < 0)              dst[vo].fill(portVal(cfg))
       else if (srcType == 'scalar') dst[vo].fill(one(src[sv]))
       // An audio source drives a signal input from its left channel
       else block(dst[vo], srcType == 'audio' ? src[sv][0] : src[sv])
@@ -990,12 +1129,25 @@ export default class BufferEngine {
   }
 
 
-  _accScalar(dst, src, srcType, cfg, map, srcVoices) {
-    const {one} = this._scaler(cfg)
+  _accScalar(dst, src, srcType, cfg, map, srcVoices, base) {
+    const {one, oneAt} = this._scaler(cfg)
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
       const sv = this._srcVoice(vo, map, srcVoices)
+      const b  = base && (base[vo] ?? base[0])
+
+      // A scalar port is one value a block, so it takes the base's first
+      // sample -- which is the knob position for this block
+      if (b) {
+        let x = 0
+        if (0 <= sv)
+          x = srcType == 'audio' ? src[sv][0][0]
+            : srcType == 'signal' ? src[sv][0] : src[sv]
+
+        dst[vo] = oneAt(x, b[0])
+        continue
+      }
 
       if (sv < 0) {dst[vo] = portVal(cfg); continue}
 

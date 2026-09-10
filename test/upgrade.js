@@ -81,12 +81,12 @@ console.log('\nthe oscillator that was one component')
   same('it links the library entry it became', osc.ref, OSC)
   check('...as a compound', osc.type == 'compound')
   same('...keeping where it sat and what it was called',
-    [osc.name, osc.x, osc.y], ['Osc', 12, 4])
+    [osc.name, osc.layout?.x, osc.layout?.y], ['Osc', 12, 4])
   same('...and every value that was set on it',
     [osc.inputs.sync.value, osc.inputs.pw.value, osc.inputs.mode.value],
     [0.25, 0.3, 'saw'])
   check('nothing of the class travels with it',
-    !osc.ui && !osc.outputs && !osc.state && osc.width == undefined)
+    !osc.ui && !osc.outputs && !osc.state && osc.layout?.width == undefined)
 
   same('the wire off it follows the port that moved',
     graph.connections.map(c => `${c.srcPort}->${c.dstPort}`),
@@ -209,7 +209,7 @@ console.log('\nthe four shifters that became one')
   // As a project written with one holds it: same ports on all four, so the
   // only thing that has to survive is which engine it was
   const shifter = type => ({
-    type, name: 'Shift', cat: 'fx', width: 1, height: 1, x: 7, y: 3,
+    type, name: 'Shift', cat: 'fx', layout: {x: 7, y: 3, width: 1, height: 1},
     disabled: false,
     inputs: {
       audio: {type: 'audio', bypass: 'audio'},
@@ -230,7 +230,7 @@ console.log('\nthe four shifters that became one')
     check('...and what was modulating it, at the depth it had',
       got.inputs.pitch.mod == 0.4 && got.inputs.pitch.modMode == 'add')
     same('...and where it sat and what it was called',
-      [got.name, got.x, got.y], ['Shift', 7, 3])
+      [got.name, got.layout?.x, got.layout?.y], ['Shift', 7, 3])
   }
 
   // The fourth was already called PitchShift, so it is recognized by SHAPE:
@@ -354,7 +354,8 @@ console.log('\nthe biquad filter that became the SVF')
 
   check('the class is the SVF', flt.type == 'FilterSVF', flt.type)
   check('...and what the instance owned rides along',
-    flt.name == 'lp' && flt.disabled === true && flt.x == 3 && flt.y == 5)
+    flt.name == 'lp' && flt.disabled === true &&
+    flt.layout.x == 3 && flt.layout.y == 5)
 
   check('the ports that did not move keep their values',
     ins.freq?.value == 800 && ins.res?.value == 2.5 && ins.gain?.value == -6)
@@ -390,9 +391,10 @@ console.log('\na project that is already current')
 {
   const project = {
     components: {
-      osc: {type: 'compound', ref: OSC, name: 'Oscillator', x: 0, y: 0,
+      osc: {type: 'compound', ref: OSC, name: 'Oscillator',
+        layout: {x: 0, y: 0},
         inputs: {mode: {value: 'sine'}}},
-      ws:  {type: 'Waveshaper', x: 4, y: 0},
+      ws:  {type: 'Waveshaper', layout: {x: 4, y: 0}},
     },
     connections: [
       {srcID: 'osc', srcPort: 'signal', dstID: 'ws', dstPort: 'phase'},
@@ -458,26 +460,26 @@ console.log('\nthe faces that grew')
 
   const ws = at('Waveshaper', 2, 2)
   check('a 2x2 Waveshaper grows to fit its unison row',
-    ws.width == 4 && ws.height == 2, `${ws.width}x${ws.height}`)
+    ws.layout.width == 4 && ws.layout.height == 2, `${ws.layout.width}x${ws.layout.height}`)
 
   const sw = at('StereoWidener', 2, 1)
   check('a 2x1 Stereo Widener grows to fit its plot',
-    sw.width == 3 && sw.height == 2, `${sw.width}x${sw.height}`)
+    sw.layout.width == 3 && sw.layout.height == 2, `${sw.layout.width}x${sw.layout.height}`)
 
   // ...and neither shrinks one that was dragged larger, nor moves one twice
   const big = at('Waveshaper', 8, 6)
   check('a face dragged larger is left alone',
-    big.width == 8 && big.height == 6, `${big.width}x${big.height}`)
+    big.layout.width == 8 && big.layout.height == 6, `${big.layout.width}x${big.layout.height}`)
 
   const twice = upgradeConfig(at('Waveshaper', 2, 2))
   check('running it again changes nothing',
-    twice.width == 4 && twice.height == 2, `${twice.width}x${twice.height}`)
+    twice.layout.width == 4 && twice.layout.height == 2, `${twice.layout.width}x${twice.layout.height}`)
 
   // A component with no size of its own has nothing to correct: the class
   // decides, and writing one here would freeze it at today's
   const bare = upgradeConfig({type: 'Waveshaper', x: 0, y: 0})
   check('an instance with no stored size keeps none',
-    bare.width == undefined && bare.height == undefined)
+    bare.layout?.width == undefined && bare.layout?.height == undefined)
 }
 
 

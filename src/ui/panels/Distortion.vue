@@ -44,6 +44,12 @@ export default {
   name:       'DistortionPanel',
   components: {PanelView, PanelCtrl, FrameEditor},
   mixins:     [panelHost],
+
+  // A toolbar over a picture: 47px of bar and the 80px every panel picture
+  // floors at.  The HOST scrolls below that -- a panel that scrolls inside
+  // a panel that scrolls is two scrollbars for one panel (see
+  // PanelStack.floor, PanelSlot.floor).
+  panelMin:   130,
   panelIcon:  'fa-bolt',
 
 
@@ -109,7 +115,7 @@ export default {
     template(#wave)
       PanelView.fe-vis(key="wave", name="curve")
 
-  .dist-lower
+  .dist-lower(v-if="!nested")
     //- How the document is READ, and at what rate: the two settings that decide
     //- what every knob beside them means, so they sit with them rather than up
     //- on the editor's bar (Joseph, 2026-09-02)
@@ -142,7 +148,8 @@ export default {
   // a scrollbar that leaves a toolbar floating over what it is scrolling is
   // worse than none.  Which needs the editor above to hold its own content
   // height rather than being squeezed under it (see ui/FrameEditor.vue).
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack)
+  overflow hidden
 
   .dist-sel
     flex none

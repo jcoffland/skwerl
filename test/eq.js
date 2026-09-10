@@ -567,8 +567,9 @@ console.log('\nEQ4: the same EQ with four bands')
   check('four bands where the EQ has eight',
     bandCount(eq4.inputs) == 4 && bandCount(eq.inputs) == 8,
     `${bandCount(eq4.inputs)} of ${bandCount(eq.inputs)}`)
-  check('...and half the width', eq4.width * 2 == eq.width,
-    `${eq4.width} of ${eq.width}`)
+  check('...and half the width',
+    eq4.layout.width * 2 == eq.layout.width,
+    `${eq4.layout.width} of ${eq.layout.width}`)
 
   // Four bands over the SAME ramps, not the first four of eight: both ends of
   // both spreads have to land where the eight-band EQ's do, or it reads as half

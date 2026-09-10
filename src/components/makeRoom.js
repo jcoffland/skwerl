@@ -18,8 +18,15 @@
 // canvas is not the project's -- and nothing here imports it, which is what
 // keeps this testable on its own.
 
-// A component's box, in the {x, y, w, h} the maths here wants
-const boxOf = c => ({x: c.x, y: c.y, w: c.width, h: c.height})
+import {layoutOf} from '../engine/layout.js'
+
+
+// A component's box, in the {x, y, w, h} the maths here wants.  The one place
+// a component is read at all: everything below is boxes (see engine/layout.js).
+const boxOf = c => {
+  const at = layoutOf(c)
+  return {x: at.x, y: at.y, w: at.width, h: at.height}
+}
 
 
 // Do two boxes overlap?
@@ -84,18 +91,18 @@ export function makeRoom(comps, id, dx, dy, cells) {
   const moves = {}
 
   for (const cid of touched(boxes, id, step, axis)) {
-    const c = comps[cid]
+    const c  = boxOf(comps[cid])
     const at = {x: c.x, y: c.y, [axis]: c[axis] + step}
 
     // The far edge is the one a push runs out of grid on
-    if (cells.x < at.x + c.width || cells.y < at.y + c.height) return null
+    if (cells.x < at.x + c.w || cells.y < at.y + c.h) return null
 
     moves[cid] = at
   }
 
   // The grower itself has to fit, growing or not
-  const g = comps[id]
-  if (cells.x < g.x + g.width + dx || cells.y < g.y + g.height + dy) return null
+  const g = boxOf(comps[id])
+  if (cells.x < g.x + g.w + dx || cells.y < g.y + g.h + dy) return null
 
   return moves
 }
@@ -191,7 +198,8 @@ function pushOut(comps, boxes, anchor, axis, cells) {
   const out = {}
 
   for (const [id, b] of Object.entries(now)) {
-    if (b.x == comps[id].x && b.y == comps[id].y) continue
+    const was = layoutOf(comps[id])
+    if (b.x == was.x && b.y == was.y) continue
 
     for (const o of boxes) if (hits(b, o)) return null
     for (const oid of Object.keys(now))

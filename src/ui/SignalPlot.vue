@@ -2,6 +2,7 @@
 import Canvas       from './Canvas.js'
 import stateSub     from './stateSub.js'
 import {voicePen, soloColor, elHue} from './voiceColor.js'
+import elBox from './elBox.js'
 
 const HEAD = 3
 
@@ -16,7 +17,7 @@ const HEAD = 3
 // filter response do (see VoicePlot).
 export default {
   name:      'SignalPlot',
-  mixins:    [stateSub],
+  mixins:    [elBox, stateSub],
   panel:     true,
   panelIcon: 'fa-line-chart',
 

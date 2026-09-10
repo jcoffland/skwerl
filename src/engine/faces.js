@@ -30,6 +30,7 @@
 import FILES              from './faceFiles.js'
 import ComponentRegistry  from './ComponentRegistry.js'
 import {autoFace}         from './autoFace.js'
+import {layoutFor, guardLayout} from './layout.js'
 import {facePorts, isFamily, stripName} from './portConfig.js'
 import {expandSpec}       from './enums.js'
 import {buildConfig}      from './strips.js'
@@ -189,6 +190,29 @@ export function buildFace(type, config) {
   const klass = ComponentRegistry[type]
   const face  = faceOf(type)
 
+  guardLayout(config)     // dev-only, see engine/layout.js
+
+  // A component with NO size of its own is given the one its face was designed
+  // at.  Only where it has none: what was dragged is the instance's and a load
+  // must not undo it (see faceSize, which overwrites, and is for a component
+  // being made rather than one coming back).
+  //
+  // Here because here is where the face is.  Defaulted in the schema instead
+  // -- which is where this was -- the answer came from the one layer with no
+  // faces to consult, so an upgraded component, whose old size is dropped with
+  // its old class, came back in the generic box.  The generic box survives for
+  // a class that designed no face at all, since something has to be said and
+  // there is nothing left to ask.
+  //
+  // Before the elements: `expandStrips` and `autoFace` both lay out INSIDE the
+  // box, and `growSize` at the end takes the grown axis from the strip count.
+  const at = layoutFor(config)
+
+  at.x      ??= 0
+  at.y      ??= 0
+  at.width  ??= face?.width  ?? 3
+  at.height ??= face?.height ?? 2
+
   // How far it may be dragged, and how it grows: both travel with the face
   // rather than with the component.  `resize` is written even when there is
   // none -- as null -- so a face that gave its range up does not get the
@@ -223,7 +247,7 @@ export function buildFace(type, config) {
   // on.  Here because that is where the count has just moved: an edit that adds
   // a strip lays the face out again, and the box has to hold what that added.
   if (config.grow)
-    Object.assign(config, growSize(config, growCount(config)))
+    Object.assign(at, growSize(config, growCount(config)))
 
   facePorts(config)
 
@@ -242,9 +266,13 @@ export function buildFace(type, config) {
 export function faceSize(type, config) {
   const face = faceOf(type)
 
-  if (face?.name)   config.name   = face.name
-  if (face?.width)  config.width  = face.width
-  if (face?.height) config.height = face.height
+  if (face?.name) config.name = face.name
+
+  if (face?.width || face?.height) {
+    const at = layoutFor(config)
+    if (face.width)  at.width  = face.width
+    if (face.height) at.height = face.height
+  }
 
   return config
 }
@@ -260,6 +288,20 @@ export function faceSize(type, config) {
 // land either.  Compounds nest, so this does.
 export function buildFaces(config) {
   if (config?.type != 'compound') return void buildFace(config?.type, config)
+
+  // A compound has no class to lay a face out from, so nothing above would
+  // give it a box: its own is stored with it (see Compound.newCompound,
+  // Libraries.refConfig, which merges the entry's size over the instance's
+  // place).  A library reference that cannot be expanded is the one case with
+  // neither, and it still has to be drawable -- a box with no width reaches
+  // the DOM as `<rect width="NaN">` and takes the grid with it.
+  guardLayout(config)     // dev-only, see engine/layout.js
+
+  const at = layoutFor(config)
+  at.x      ??= 0
+  at.y      ??= 0
+  at.width  ??= 3
+  at.height ??= 2
 
   for (const inner of Object.values(config.data?.graph?.components ?? {}))
     buildFaces(inner)
@@ -287,10 +329,14 @@ export function configFor(type, data) {
 // Exactly the keys buildFace puts back, and no more.  The worker ECHOES what it
 // was sent and the UI adopts that echo, so anything dropped here has to be laid
 // on again as the echo lands -- which is what CompGraphHistory.onAddComponent
-// does (see faces.buildFaces).  Where a component sits and how big it was
-// dragged are the INSTANCE's, not the class's, and stay on the config: nothing
-// rebuilds those from a face.
-const CLASS_LAYOUT = ['ui', 'face', 'resize', 'cat', 'controls']
+// does for the class's half (see faces.buildFaces).
+//
+// `layout` is the INSTANCE's half and goes with them: where a component sits
+// and how big it was dragged are decided here, drawn here and saved here, and
+// the audio thread neither sets nor reads either (see engine/layout.js).  It
+// cannot be rebuilt from a face, so the UI hands it back to itself across the
+// round trip (see App.command, keepLayout).
+const CLASS_LAYOUT = ['ui', 'face', 'resize', 'cat', 'controls', 'layout']
 
 
 // A component's config as the audio thread wants it.  A COMPOUND keeps its own
@@ -300,7 +346,11 @@ const CLASS_LAYOUT = ['ui', 'face', 'resize', 'cat', 'controls']
 export function schemaOnly(config) {
   if (!config || typeof config != 'object') return config
 
-  const out = config.type == 'compound' ? {...config}
+  // A COMPOUND keeps its own face -- there is no class to lay one out from --
+  // but not its box, which is the instance's like anyone else's
+  const {layout, ...rest} = config
+
+  const out = config.type == 'compound' ? rest
     : Object.fromEntries(Object.entries(config)
       .filter(([key]) => !CLASS_LAYOUT.includes(key)))
 

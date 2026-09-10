@@ -8,6 +8,7 @@ import voiceDraw   from './voiceDraw.js'
 import stateSub    from './stateSub.js'
 import {voiceColor} from './voiceColor.js'
 import {wheelAct, wheelPx, fine, isPrimary, NOTCH} from './pointer.js'
+import elBox from './elBox.js'
 
 const DBTOP = 27          // ...so a band maxed at +24dB still has its dot inside
 const DBBOT = -27
@@ -51,7 +52,7 @@ export default {
   name:      'EQView',
   panel:     true,
   panelIcon: 'fa-sliders',
-  mixins:     [voiceDraw, freqAxes, portGesture, eqApply, stateSub],
+  mixins:     [elBox, voiceDraw, freqAxes, portGesture, eqApply, stateSub],
   gestureLabel: 'EQ band',
 
 

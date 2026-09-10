@@ -27,7 +27,7 @@ const {stripsNeeded, heldPorts, settleStrips, pendingGraph} =
 // A console, as src/audio/Console.js declares itself: one cell per strip, plus
 // the master's own
 const con = (strips = 1) => ({
-  width: 1 + strips, height: 5,
+  layout: {width: 1 + strips, height: 5},
   grow: {count: 'strips', port: 'audio', max: 4, x: 1, base: 1},
   data: {strips},
 })
@@ -98,7 +98,7 @@ console.log('\ngrowing on an output')
 const LANE = 0.5, PAD = 0.03, DOT = 0.12
 
 const aut = (lanes = 1) => ({
-  width: 6, height: Math.ceil(lanes * LANE),
+  layout: {width: 6, height: Math.ceil(lanes * LANE)},
   grow: {count: 'lanes', port: 'out', side: 'output', max: 4, y: LANE},
   data: {lanes},
 })
@@ -119,7 +119,8 @@ check('one lane still takes a whole row', growSize(aut(1), 1),
   {width: 6, height: 1})
 check('...and so does the second', growSize(aut(2), 2), {width: 6, height: 1})
 check('a resized width survives growing', growSize(
-  {...aut(3), width: 11}, 3), {width: 11, height: 2})
+  {...aut(3), layout: {...aut(3).layout, width: 11}}, 3),
+  {width: 11, height: 2})
 
 
 // Where a lane is drawn.  It is a function of the index and the COUNT, worked

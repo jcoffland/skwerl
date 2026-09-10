@@ -1,4 +1,5 @@
 import Connection        from './Connection.js'
+import {moveTo, sizeTo} from './layout.js'
 import {normalizeCompound} from './Compound.js'
 import {faceLeaf}        from './CompoundMap.js'
 
@@ -113,9 +114,7 @@ export default class ComponentGraph {
 
   rszComponent(data) {
     const {id, width, height, oldWidth, oldHeight} = data
-    const comp  = this.graph.components[id]
-    comp.width  = width
-    comp.height = height
+    sizeTo(this.graph.components[id], width, height)
     this.onRszComponent(id, width, height, oldWidth, oldHeight)
     this.onCommand('rsz-comp', data)
   }
@@ -126,8 +125,7 @@ export default class ComponentGraph {
       const comp = this.graph.components[id]
       if (!comp) throw `Component ${id} not found.`
 
-      comp.x = pos.endX
-      comp.y = pos.endY
+      moveTo(comp, pos.endX, pos.endY)
     }
 
     this.onMovComponents(data)

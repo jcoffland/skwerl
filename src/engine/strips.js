@@ -140,6 +140,13 @@ export function buildConfig(type, data) {
 
   if (hasStrips(klass)) applyStrips(klass, config, stripsFor(config))
 
+  // A component whose PORT is decided by its data rather than by its class: a
+  // compound's face port mirrors whatever leaf port it stands for, so the spec
+  // arrives with the instance (see audio/PortProxy.js).  Inert for everything
+  // else -- nothing else declares `specPort`.
+  if (config.specPort && config.data?.spec)
+    Object.assign(config.inputs[config.specPort], config.data.spec)
+
   // The layout the class declares goes no further than this.  `face` is where a
   // class keeps it and `ui` is what a face was expanded to; a config from here
   // is unambiguously the schema, and whoever wants a face asks for one (see

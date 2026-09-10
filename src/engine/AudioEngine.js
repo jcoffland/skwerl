@@ -4,7 +4,7 @@ import MsgQueue          from './MsgQueue.js'
 import MsgType           from './MsgType.js'
 import RingBuffer        from './RingBuffer.js'
 import AudioComponent    from './AudioComponent.js'
-import ComponentRegistry from './ComponentRegistry.js'
+import ComponentRegistry, {placeableTypes} from './ComponentRegistry.js'
 import MIDIHandler       from './MIDIHandler.js'
 import GamepadHandler    from './GamepadHandler.js'
 import AudioHandler      from './AudioHandler.js'
@@ -60,7 +60,7 @@ export default class AudioEngine {
 
     // Load component types.  The palette is drawn, so these carry a face --
     // getConfig alone is the schema (see engine/faces.js, configFor).
-    for (const type of Object.keys(ComponentRegistry))
+    for (const type of placeableTypes())
       this.components.push(configFor(type))
 
     this.components.push(newCompound())   // palette entry for a blank compound
@@ -323,6 +323,12 @@ export default class AudioEngine {
 
 
   onCommand(cmd, data) {}
+
+  // Indices for ports the worker has just registered -- a strip added, a
+  // control dropped on a compound's face.  Nothing else can supply them: an
+  // index is handed out where the ports are (see MsgIndexMap), and everything
+  // the UI addresses a port by is one.
+  onPorts(rows) {}
   onStats(msg) {}
   onBPM(msg) {}
   onWarn(msg) {}
@@ -393,6 +399,10 @@ export default class AudioEngine {
       break
 
     // What each component runs and holds, after a shape change
+    case 'ports':
+      this.onPorts(data)
+      break
+
     case 'voices':
       this.voiceStats = data
       this.onVoiceStats(data)

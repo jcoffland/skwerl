@@ -3,9 +3,10 @@
 # Vite's `define` constants substituted, and a Node stand-in for the component
 # registry's import.meta.glob.
 #
-# `components` is in it for the plain .js glue a test can reach -- how a face
-# element resolves against its component (uiElement.js).  The .vue files come
-# along because they are in the directory, and nothing imports them.
+# `components` and `ui` are in it for the plain .js glue a test can reach -- how
+# a face element resolves against its component (uiElement.js), what a
+# subscription is bookkeeping (portSub.js).  The .vue files come along because
+# they are in the directory, and nothing imports them.
 #
 #   test/build.sh              working tree -> test/.work
 #   test/build.sh HEAD         a git ref    -> test/.work-HEAD
@@ -38,7 +39,7 @@ trap 'rm -rf "$new" "$old"' EXIT INT TERM
 
 rm -rf "$new"
 mkdir -p "$new"
-cp -r "$src/algo" "$src/audio" "$src/engine" "$src/components" "$new/"
+cp -r "$src/algo" "$src/audio" "$src/engine" "$src/components" "$src/ui" "$new/"
 # The designed faces, which engine/faces.js globs the same way
 mkdir -p "$new/faces"
 cp "$src"/faces/*.json "$new/faces/" 2>/dev/null || true
@@ -64,6 +65,11 @@ find "$new" -name '*.js' -exec sed -i 's/_BLOCK_/128/g; s/_CHS_/2/g' {} +
   echo "}"
   echo
   echo "export default ComponentRegistry"
+  echo
+  # ...and the half of the real file that is not the glob (see
+  # engine/ComponentRegistry.js), so a test can ask the same question
+  echo "export const placeableTypes = () => Object.keys(ComponentRegistry)"
+  echo "  .filter(type => !ComponentRegistry[type]?.config?.internal)"
 } > "$new/engine/ComponentRegistry.js"
 
 # The same for the designed faces, globbed rather than imported by name

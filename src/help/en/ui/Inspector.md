@@ -18,6 +18,12 @@ rename, so it is safe at any time.  A name already in use is refused.
 How many voices this component runs: one per held note, times any stacking above
 it.  Everything downstream of a Sum runs once instead.
 
+On a note source -- a MIDI In, a Piano Roll -- it is a slider rather than a
+reading, and it is where the patch's polyphony is decided: the notes this source
+can hold at once, and so how wide everything they reach runs.  Nothing else
+creates a voice, so a component no note source reaches is one voice however this
+is set.
+
 ## part.memory
 
 What this component holds -- its ports and its buffers.  A sample two Samplers

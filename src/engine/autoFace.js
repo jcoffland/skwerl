@@ -13,6 +13,8 @@
 
 // Cells.  The knob pitch is the one the hand-laid faces settled on; a picker is
 // wider and shorter, being a word rather than a dial.
+import {layoutOf, layoutFor} from './layout.js'
+
 const KNOB = {w: 0.75, h: 0.75}
 const SEL  = {w: 1.25, h: 0.4}
 const PAD  = 0.04
@@ -36,7 +38,7 @@ export function ctrlKind(cfg) {
 // declared when the flow fits inside it, and grows when it does not: a face
 // that runs off the bottom of its own box is worse than a taller component.
 export function autoFace(config) {
-  const width = config.width || 3
+  const width = layoutOf(config).width || 3
   const ui    = []
   let y       = 0
 
@@ -73,7 +75,8 @@ export function autoFace(config) {
     row = Math.max(row, size.h)
   }
 
-  config.height = Math.max(config.height || 2, Math.ceil(y + row))
+  const at  = layoutFor(config)
+  at.height = Math.max(at.height || 2, Math.ceil(y + row))
 
   return ui
 }

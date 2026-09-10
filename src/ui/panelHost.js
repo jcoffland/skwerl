@@ -17,6 +17,16 @@ export default {
     // Which of its elements was clicked, for a panel where that is a choice
     // and not decoration: an Automation opens on the lane that was picked.
     ui:   {type: Object, default: null},
+
+    // Drawn INSIDE another component's panel: the leaf panel a compound's
+    // element stands for (see PanelStack, panels/registry.leafPanel).
+    //
+    // What it changes is who owns the CONTROLS.  A panel of its own arranges
+    // them; nested, the host has already put the component's own along the
+    // bottom -- and on a compound those are the face's, which is the interface
+    // that component has.  Drawing both showed every knob twice, the panel's
+    // fixed list above the face's fuller one.
+    nested: {type: Boolean, default: false},
   },
 
 

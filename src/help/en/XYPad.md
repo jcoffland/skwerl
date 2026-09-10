@@ -10,9 +10,14 @@ MIDI-learned, and the pad draws what a wired signal does to each as a band
 across that axis.  Shift-drag sets those depths, as on every control here.
 Double-click resets both.
 
+Each axis is named after **what it drives**, with the span it opens there in
+that port's own units -- aim one at a filter's cutoff and it says so in Hz.  A
+pad wired straight to two ports of another component has nothing in between and
+reads by its own port names instead.
+
 ## input.x
 
-The horizontal axis.  **0**..**1**, or **-1**..**1** with `bipolar` on.
+The horizontal axis, **-1**..**1**.
 
 ## input.y
 
@@ -30,18 +35,10 @@ A Shift drag does not raise it.  That one sets modulation depths rather than
 playing anything, and a double-click reset lets go before there is a press to
 end.
 
-## input.bipolar
-
-How far the surface reaches: **0**..**1** off, **-1**..**1** on.
-
-A range and not a mapping -- the number under the pointer is what leaves the
-port either way, and the readout says which.  Turning it off does not rescale
-an axis that was already set; it lifts the floor to zero, and anything below
-that comes out at zero.
-
 ## output.x
 
-Where the pad sits along the horizontal, over whatever range `bipolar` says.
+Where the pad sits along the horizontal.  Nothing is clamped or rescaled on the
+way through: the number under the pointer is the number that leaves.
 
 ## output.y
 

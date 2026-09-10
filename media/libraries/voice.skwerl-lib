@@ -16,58 +16,76 @@
       },
       "inputs": {
         "breath": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.13599990844726564
         },
         "bw": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 1
         },
         "shift": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0
         },
         "grain": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.02
         },
         "vibrato": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.016666666666666666
         },
         "vibRate": {
-          "type": "signal"
+          "type": "signal",
+          "value": 1.4
         },
         "drift": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0
         },
         "glide": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.1
         },
         "fall": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.1
         },
         "rise": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.0018
         },
         "attack": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0.002
         },
         "decay": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0
         },
         "sustain": {
-          "type": "signal"
+          "type": "signal",
+          "value": 1
         },
         "release": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0
         },
         "delayL": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0
         },
         "delayR": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0
         },
         "feedback": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0
         },
         "steps": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 1
         },
         "freq": {
           "type": "auto"
@@ -76,16 +94,20 @@
           "type": "auto"
         },
         "mix": {
-          "type": "signal"
+          "type": "signal",
+          "value": 0.24399993896484373
         },
         "damp": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 15000
         },
         "vowel": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": -0.07334813531839623
         },
         "register": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.4934547581013236
         },
         "mode": {
           "type": "enum"
@@ -94,13 +116,20 @@
           "type": "enum"
         },
         "table": {
-          "type": "enum"
+          "type": "enum",
+          "value": "lama"
         },
         "pitch": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0.2852935791015625
         },
         "padGate": {
-          "type": "scalar"
+          "type": "scalar",
+          "value": 0
+        },
+        "gate2": {
+          "type": "scalar",
+          "value": 0
         }
       },
       "outputs": {
@@ -185,6 +214,13 @@
               "ref": {
                 "id": "pad",
                 "port": "y"
+              }
+            },
+            {
+              "input": "gate2",
+              "ref": {
+                "id": "pad",
+                "port": "gate"
               }
             }
           ],
@@ -638,10 +674,6 @@
         "graph": {
           "components": {
             "gl": {
-              "name": "Slew",
-              "cat": "utility",
-              "width": 2,
-              "height": 1,
               "inputs": {
                 "signal": {
                   "type": "signal",
@@ -689,6 +721,15 @@
                   "type": "signal"
                 }
               },
+              "type": "Slew",
+              "x": 99,
+              "y": 64,
+              "width": 2,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "input": "up",
@@ -739,17 +780,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Slew",
-              "x": 99,
-              "y": 64,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vhz": {
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "freq": {
                   "scale": "log",
@@ -766,6 +799,15 @@
                   "type": "signal"
                 }
               },
+              "type": "FreqKnob",
+              "x": 96,
+              "y": 66,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "input": "freq",
@@ -779,20 +821,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "FreqKnob",
-              "cat": "utility",
-              "x": 96,
-              "y": 66,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vph": {
-              "name": "Phase Gen",
-              "cat": "oscillator",
-              "width": 2,
-              "height": 1,
               "inputs": {
                 "freq": {
                   "type": "signal"
@@ -837,6 +868,15 @@
                   "type": "signal"
                 }
               },
+              "type": "PhaseGen",
+              "x": 97,
+              "y": 66,
+              "width": 2,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
               "ui": [
                 {
                   "input": "sync",
@@ -910,25 +950,9 @@
                   "t": 21,
                   "r": -10
                 }
-              ],
-              "type": "PhaseGen",
-              "x": 97,
-              "y": 66,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vib": {
-              "name": "Waveshaper",
-              "cat": "oscillator",
-              "width": 4,
-              "height": 2,
-              "resize": {
-                "minX": 3,
-                "maxX": 6,
-                "minY": 2,
-                "maxY": 4
-              },
               "inputs": {
                 "phase": {
                   "type": "audio"
@@ -1041,6 +1065,20 @@
               "state": {
                 "wave": {}
               },
+              "type": "Waveshaper",
+              "x": 99,
+              "y": 66,
+              "width": 4,
+              "height": 2,
+              "disabled": false,
+              "shared": false,
+              "resize": {
+                "minX": 3,
+                "maxX": 6,
+                "minY": 2,
+                "maxY": 4
+              },
+              "cat": "oscillator",
               "ui": [
                 {
                   "state": "wave",
@@ -1180,16 +1218,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Waveshaper",
-              "x": 99,
-              "y": 66,
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vdp": {
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "value": {
                   "default": 0,
@@ -1204,6 +1235,15 @@
                   "type": "scalar"
                 }
               },
+              "type": "ValueKnob",
+              "x": 99,
+              "y": 65,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "ui": "knob",
@@ -1217,19 +1257,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "ValueKnob",
-              "cat": "utility",
-              "x": 99,
-              "y": 65,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vmu": {
-              "name": "Math",
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "x": {
                   "type": "auto",
@@ -1288,6 +1318,15 @@
                   ]
                 }
               },
+              "type": "Math",
+              "x": 100,
+              "y": 65,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "input": "op",
@@ -1317,20 +1356,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Math",
-              "cat": "utility",
-              "x": 100,
-              "y": 65,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "pg": {
-              "name": "Phase Gen",
-              "cat": "oscillator",
-              "width": 2,
-              "height": 1,
               "inputs": {
                 "freq": {
                   "type": "signal"
@@ -1375,6 +1403,15 @@
                   "type": "signal"
                 }
               },
+              "type": "PhaseGen",
+              "x": 101,
+              "y": 64,
+              "width": 2,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
               "ui": [
                 {
                   "input": "sync",
@@ -1448,19 +1485,9 @@
                   "t": 21,
                   "r": -10
                 }
-              ],
-              "type": "PhaseGen",
-              "x": 101,
-              "y": 64,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "fof": {
-              "name": "FOF",
-              "cat": "oscillator",
-              "width": 3,
-              "height": 2,
               "inputs": {
                 "phase": {
                   "type": "audio"
@@ -1549,6 +1576,15 @@
               "state": {
                 "wave": {}
               },
+              "type": "FOF",
+              "data": {},
+              "x": 103,
+              "y": 64,
+              "width": 3,
+              "height": 2,
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
               "ui": [
                 {
                   "state": "wave",
@@ -1660,19 +1696,9 @@
                   "h": 25,
                   "b": 3
                 }
-              ],
-              "type": "FOF",
-              "data": {},
-              "x": 103,
-              "y": 64,
-              "disabled": false,
-              "shared": false
+              ]
             },
             "env": {
-              "name": "ADSR",
-              "cat": "envelope",
-              "width": 3,
-              "height": 2,
               "inputs": {
                 "audio": {
                   "type": "audio",
@@ -1735,6 +1761,14 @@
                   "type": "signal"
                 }
               },
+              "type": "ADSREnvelope",
+              "x": 106,
+              "y": 64,
+              "width": 3,
+              "height": 2,
+              "disabled": false,
+              "shared": false,
+              "cat": "envelope",
               "ui": [
                 {
                   "ui": "envelope",
@@ -1817,17 +1851,9 @@
                   "t": 21,
                   "r": -10
                 }
-              ],
-              "type": "ADSREnvelope",
-              "x": 106,
-              "y": 64,
-              "disabled": false,
-              "shared": false
+              ]
             },
             "dly": {
-              "cat": "delay",
-              "width": 3,
-              "height": 2,
               "inputs": {
                 "audio": {
                   "type": "audio",
@@ -1908,6 +1934,15 @@
                   "type": "audio"
                 }
               },
+              "type": "Delay",
+              "x": 110,
+              "y": 64,
+              "width": 3,
+              "height": 2,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "delay",
               "ui": [
                 {
                   "input": "delayL",
@@ -1986,20 +2021,10 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Delay",
-              "x": 110,
-              "y": 64,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "VoiceSum-0": {
-              "name": "Voice Sum",
-              "cat": "voice",
               "collapse": true,
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "audio": {
                   "type": "auto",
@@ -2032,6 +2057,15 @@
                   "from": "audio"
                 }
               },
+              "type": "VoiceSum",
+              "x": 109,
+              "y": 64,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "voice",
               "ui": [
                 {
                   "ui": "knob",
@@ -2069,19 +2103,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "VoiceSum",
-              "x": 109,
-              "y": 64,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "pad": {
-              "name": "XY Pad",
-              "cat": "utility",
-              "width": 2,
-              "height": 2,
               "inputs": {
                 "x": {
                   "type": "scalar",
@@ -2103,13 +2127,6 @@
                   "max": 1,
                   "default": 0,
                   "value": 0
-                },
-                "bipolar": {
-                  "type": "scalar",
-                  "min": 0,
-                  "max": 1,
-                  "default": 0,
-                  "value": 1
                 }
               },
               "outputs": {
@@ -2123,6 +2140,15 @@
                   "type": "signal"
                 }
               },
+              "type": "XYPad",
+              "x": 95,
+              "y": 63,
+              "width": 2,
+              "height": 2,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "ui": "xypad",
@@ -2130,23 +2156,15 @@
                   "more": [
                     {
                       "input": "y"
+                    },
+                    {
+                      "input": "gate"
                     }
                   ],
-                  "bipolar": "bipolar",
-                  "gate": "gate",
                   "l": 0.03,
                   "t": 0.03,
                   "w": 1.94,
                   "h": 1.53
-                },
-                {
-                  "input": "bipolar",
-                  "ui": "button",
-                  "icon": "Bipolar",
-                  "l": 0.03,
-                  "t": 1.6,
-                  "w": 0.44,
-                  "h": 0.37
                 },
                 {
                   "input": "y",
@@ -2188,19 +2206,9 @@
                   "t": 37,
                   "r": -10
                 }
-              ],
-              "type": "XYPad",
-              "x": 95,
-              "y": 63,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "pn": {
-              "name": "Note",
-              "cat": "note",
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "note": {
                   "type": "scalar",
@@ -2221,6 +2229,15 @@
                   "type": "scalar"
                 }
               },
+              "type": "NoteConst",
+              "x": 97,
+              "y": 64,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "note",
               "ui": [
                 {
                   "ui": "number",
@@ -2243,19 +2260,9 @@
                   "t": 21,
                   "r": -10
                 }
-              ],
-              "type": "NoteConst",
-              "x": 97,
-              "y": 64,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "vs": {
-              "name": "Slew",
-              "cat": "utility",
-              "width": 2,
-              "height": 1,
               "inputs": {
                 "signal": {
                   "type": "signal",
@@ -2303,6 +2310,15 @@
                   "type": "signal"
                 }
               },
+              "type": "Slew",
+              "x": 101,
+              "y": 63,
+              "width": 2,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "input": "up",
@@ -2353,18 +2369,9 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Slew",
-              "x": 101,
-              "y": 63,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "gx": {
-              "name": "Math",
-              "width": 1,
-              "height": 1,
               "inputs": {
                 "x": {
                   "type": "auto",
@@ -2423,6 +2430,15 @@
                   ]
                 }
               },
+              "type": "Math",
+              "x": 100,
+              "y": 62,
+              "width": 1,
+              "height": 1,
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "input": "op",
@@ -2452,26 +2468,15 @@
                   "t": 5,
                   "r": -10
                 }
-              ],
-              "type": "Math",
-              "cat": "utility",
-              "x": 100,
-              "y": 62,
-              "state": {},
-              "disabled": false,
-              "shared": false
+              ]
             },
             "sw": {
-              "name": "Input Select",
-              "cat": "utility",
-              "width": 1,
-              "height": 2,
               "grow": {
                 "count": "ins",
+                "max": 32,
                 "port": "in",
-                "max": 16,
-                "y": 0.25,
-                "base": 0.75,
+                "y": 0.2,
+                "base": 0.6000000000000001,
                 "noun": "input"
               },
               "inputs": {
@@ -2483,8 +2488,8 @@
                 },
                 "in0": {
                   "type": "auto",
-                  "base": "in",
-                  "bypass": "out"
+                  "bypass": "out",
+                  "base": "in"
                 },
                 "in1": {
                   "type": "auto",
@@ -2507,13 +2512,21 @@
               "data": {
                 "ins": 2
               },
+              "type": "InputSelect",
+              "x": 98,
+              "y": 64,
+              "width": 1,
+              "height": 1,
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
               "ui": [
                 {
                   "ui": "port",
                   "input": "gate",
                   "units": "cells",
                   "l": -0.13,
-                  "t": 0.065,
+                  "t": 0.04000000000000001,
                   "color": "#888"
                 },
                 {
@@ -2521,7 +2534,7 @@
                   "input": "phase",
                   "units": "cells",
                   "l": -0.13,
-                  "t": 0.315,
+                  "t": 0.24000000000000005,
                   "color": "#888"
                 },
                 {
@@ -2529,7 +2542,7 @@
                   "output": "out",
                   "units": "cells",
                   "r": -0.13,
-                  "t": 0.065,
+                  "t": 0.04000000000000001,
                   "color": "#888"
                 },
                 {
@@ -2537,7 +2550,7 @@
                   "input": "in0",
                   "units": "cells",
                   "l": -0.13,
-                  "t": 0.565,
+                  "t": 0.44,
                   "spare": true,
                   "grow": 0,
                   "color": "#888"
@@ -2547,9 +2560,9 @@
                   "state": "sel",
                   "index": 0,
                   "units": "cells",
-                  "l": 0.45,
-                  "t": 0.575,
-                  "w": 0.12000000000000001,
+                  "l": 0.1,
+                  "t": 0.45,
+                  "w": 0.1,
                   "h": 0.1,
                   "grow": 0
                 },
@@ -2558,7 +2571,7 @@
                   "input": "in1",
                   "units": "cells",
                   "l": -0.13,
-                  "t": 0.815,
+                  "t": 0.6400000000000001,
                   "spare": true,
                   "grow": 1,
                   "color": "#888"
@@ -2568,9 +2581,9 @@
                   "state": "sel",
                   "index": 1,
                   "units": "cells",
-                  "l": 0.45,
-                  "t": 0.825,
-                  "w": 0.12000000000000001,
+                  "l": 0.1,
+                  "t": 0.65,
+                  "w": 0.1,
                   "h": 0.1,
                   "grow": 1
                 },
@@ -2579,7 +2592,7 @@
                   "input": "in2",
                   "units": "cells",
                   "l": -0.13,
-                  "t": 1.065,
+                  "t": 0.8400000000000001,
                   "spare": true,
                   "grow": 2,
                   "color": "#888"
@@ -2589,18 +2602,13 @@
                   "state": "sel",
                   "index": 2,
                   "units": "cells",
-                  "l": 0.45,
-                  "t": 1.075,
-                  "w": 0.12000000000000001,
+                  "l": 0.1,
+                  "t": 0.85,
+                  "w": 0.1,
                   "h": 0.1,
                   "grow": 2
                 }
-              ],
-              "type": "InputSelect",
-              "x": 98,
-              "y": 64,
-              "disabled": false,
-              "shared": false
+              ]
             }
           },
           "connections": [

@@ -3,7 +3,7 @@ import drawWaveTable from './WaveTableView.js'
 import elBox         from './elBox.js'
 import liveInputs    from './liveInputs.js'
 import {elHue}       from './voiceColor.js'
-import {elValue}     from '../components/uiElement.js'
+import {elValue, elData} from '../components/uiElement.js'
 import {docPreview}  from '../engine/frameDoc.js'
 
 
@@ -49,6 +49,19 @@ export default {
     preview() {return docPreview(elValue(this.comp, this.ui))},
 
 
+    // What is LOADED, in the corner of the picture -- the same label the face's
+    // own view carries, in the same place and the same colour (see
+    // ui/Wavetable3D.vue).  A panel is where the document is EDITED, and it
+    // said nothing at all about which one: two tables looked identical until
+    // one of them sounded.
+    //
+    // The bag's, not the element's: `ui.data` points INTO the bag at the
+    // frames, and the name belongs to the document that holds them.  'default'
+    // for the built-in table, because that is what it is rather than nothing
+    // (see audio/Wavetable.js).
+    label() {return elData(this.comp, this.ui)?.name || 'default'},
+
+
     // Where each sounding voice is reading, the current one last so it draws in
     // front.  The port's own value stands in when nothing is sounding, which is
     // what makes the mark follow the knob in a stopped patch.
@@ -87,6 +100,7 @@ export default {
 <template lang="pug">
 .frame-doc.el-stack
   canvas(ref="canvas")
+  .wt-label {{label}}
 </template>
 
 
@@ -99,6 +113,20 @@ export default {
   width 100%
   height 100%
   background #000
+
+  //- Over the picture, top left, exactly as the face's own view draws it (see
+  //- ui/Wavetable3D.vue -- change the two together)
+  .wt-label
+    position absolute
+    left 4px
+    top 2px
+    color #7aa
+    font-size 10px
+    pointer-events none
+    max-width 60%
+    white-space nowrap
+    overflow hidden
+    text-overflow ellipsis
 
   canvas
     flex 1

@@ -9,7 +9,7 @@
 // port was read.  test/curve.js separately holds the block form to this one.
 import {join} from 'path'
 import {installGlobals, makeCtx, WORK} from './lib/harness.js'
-import {check, done} from './lib/check.js'
+import {check, same, done} from './lib/check.js'
 
 await installGlobals()
 
@@ -107,6 +107,58 @@ console.log('\nrebuilt from a config, as a stop and play does')
   check('...and the value',   cfg.value == -6,        cfg.value)
   check('...and the depth',   cfg.mod == 0.5,         cfg.mod)
   check('so it still scales', near(be._scaler(cfg).one(0), -60))
+}
+
+
+// What a NEW connection means, which is decided by the gesture that makes it
+// rather than by the fallback above: with no mode at all a port reads `raw`,
+// and that is what every pass-through wire relies on -- so a wire onto a KNOB
+// is written into offset when it is made, and nothing else is touched.
+console.log('\na new connection onto a knob is armed in offset')
+{
+  const {default: ConnectGridAction} =
+    await import(join(WORK, 'components/ConnectGridAction.js'))
+
+  // The real action, over a fake grid that records what it issues
+  const drop = (port, cfg, cons = []) => {
+    const cmds = []
+    const grid = {
+      graph: {components: {f: {type: 'FilterSVF', inputs: {[port]: cfg}}},
+        connections: cons},
+      command: (cmd, data) => cmds.push(
+        cmd == 'set-value' ? `${cmd} ${data.key}=${data.end}` : cmd),
+      message: () => {},
+    }
+
+    const act = Object.create(ConnectGridAction.prototype)
+    Object.assign(act, {grid, id: 'lfo', port: 'out'})
+    act.connectTo({id: 'f', port})
+
+    return cmds
+  }
+
+  same('the wire and the mode, as one undo step',
+    drop('freq', {type: 'signal', value: 1000}),
+    ['begin-block', 'add-con', 'set-value modMode=offset', 'end-block'])
+
+  // A port with no value has no knob to offset, and offsetting it would leave
+  // it at zero -- a gate, an audio input, a plain signal is a wire through
+  same('a port with no knob keeps raw',
+    drop('audio', {type: 'audio'}), ['add-con'])
+
+  // ...and nothing that already says something is touched: a mode outright,
+  // or a depth, which means offset already
+  same('a mode already set is left alone',
+    drop('freq', {type: 'signal', value: 1000, modMode: 'raw'}), ['add-con'])
+  same('a depth already set is left alone',
+    drop('freq', {type: 'signal', value: 1000, mod: 0.5}), ['add-con'])
+
+  // The wire it replaces goes first, in the same step (one source per port)
+  same('and a wire it replaces goes with it',
+    drop('freq', {type: 'signal', value: 1000},
+      [{srcID: 'x', srcPort: 'out', dstID: 'f', dstPort: 'freq'}]),
+    ['begin-block', 'del-con', 'add-con', 'set-value modMode=offset',
+      'end-block'])
 }
 
 

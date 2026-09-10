@@ -1,25 +1,27 @@
 // The XY Pad component.  What each check is really guarding:
 //
-//  - Both axes are a WIRE from port to output.  A pad that coloured what it
-//    was handed would be a pad nobody could trust to place a value.
-//  - `bipolar` is a RANGE and not a mapping: the number under the pointer is
-//    what leaves, in both modes.  Rescaling would move every value on the
-//    surface the moment the switch was touched, which is not what a switch
-//    that says "how far does this reach" should do.
-//  - ...but a unipolar pad must not leave anything negative on its output,
-//    whether a bipolar session left it there or a wire drove it there.
+//  - Both axes are a WIRE from port to output, negatives included.  A pad that
+//    coloured what it was handed would be a pad nobody could trust to place a
+//    value.
 //  - The gate is a level and reaches the output as one, since what it is FOR
 //    is the things that take a gate.
 //
+// There was a `bipolar` port that put a floor at zero on both axes.  It is
+// gone: it existed so a pad could be aimed one way or both ways at a knob it
+// could not see, and a pad reads the range of what its output lands on now (see
+// ui/portDests.js, docs/Port_Metadata.md).
+//
 //   test/build.sh && node test/xypad.js
-import {installGlobals, Engine} from './lib/harness.js'
+import {join} from 'path'
+import {installGlobals, Engine, WORK} from './lib/harness.js'
 import {finite} from './lib/measure.js'
-import {cond as check, done} from './lib/check.js'
+import {cond as check, same, done} from './lib/check.js'
 
 await installGlobals()
 
 const RATE = 48000
-const con  = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort})
+const con = (srcID, srcPort, dstID, dstPort) =>
+  ({srcID, srcPort, dstID, dstPort})
 
 const near = (a, b, tol = 1e-5) => Math.abs(a - b) < tol
 
@@ -45,33 +47,35 @@ async function pad(ins, port = 'x') {
 
 console.log('\nthe axes are a wire')
 {
-  for (const v of [0, 0.25, 1]) {
-    const got = await pad({x: v, bipolar: 0})
-    check(near(got, v), `x at ${v} arrives`, `${got}`)
+  // Negatives included, which is what the floor used to cut.  The port declares
+  // -1..1 and the port is what bounds an axis: a value set on one is clamped
+  // when it lands and a wired one by the raw scaler, so there is nothing left
+  // for this component to enforce (see BufferEngine._buildScaler).
+  for (const v of [-1, -0.5, 0, 0.25, 1]) {
+    const got = await pad({x: v})
+    check(near(got, v), `x at ${v} arrives unchanged`, `${got}`)
   }
 
-  const y = await pad({x: 0, y: 0.75, bipolar: 0}, 'y')
+  const y = await pad({x: 0, y: 0.75}, 'y')
   check(near(y, 0.75), 'and y is its own axis', `${y}`)
 }
 
 
-console.log('\nbipolar is a range, not a mapping')
+console.log('\nand nothing on it but those')
 {
-  // The SAME value on the port either way.  A pad that rescaled would read
-  // 0.5 here and 0 there, and every value already placed would move.
-  const off = await pad({x: 0.5, bipolar: 0})
-  const on  = await pad({x: 0.5, bipolar: 1})
-  check(near(off, on), 'a value does not move when the switch does',
-    `${off} / ${on}`)
+  const {configFor} = await import(join(WORK, 'engine/faces.js'))
+  const cfg = configFor('XYPad')
 
-  const neg = await pad({x: -0.5, bipolar: 1})
-  check(near(neg, -0.5), 'bipolar reaches below zero', `${neg}`)
+  same('three ports in, three out',
+    [Object.keys(cfg.inputs), Object.keys(cfg.outputs)],
+    [['x', 'y', 'gate'], ['x', 'y', 'gate']])
 
-  const cut = await pad({x: -0.5, bipolar: 0})
-  check(near(cut, 0), '...and unipolar does not', `${cut}`)
-
-  const top = await pad({x: 1, bipolar: 1})
-  check(near(top, 1), 'the top is the same in both', `${top}`)
+  // The pad element binds all three, and there is no button left for a switch
+  // that no longer exists
+  const els = cfg.ui.filter(u => u.ui != 'port')
+  same('one element, binding all three',
+    els.map(u => [u.ui, u.input, ...(u.more || []).map(m => m.input)]),
+    [['xypad', 'x', 'y', 'gate']])
 }
 
 

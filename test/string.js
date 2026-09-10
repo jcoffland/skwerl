@@ -641,12 +641,17 @@ console.log('\nElectric Guitar: the shipped library entry runs')
 
   const e = await load()
 
-  // One face port, two inner inputs: the string's pitch and the pickup's comb
+  // One face port, two inner inputs: the string's pitch and the pickup's comb.
+  // A PORT on the face, so it is those two ports under another name and a wire
+  // into it feeds both -- where a control would be a port of its own in front
+  // of them (see AudioGraph._proxyFace).
   const fan = e.graph.resolveInputs('gtr', 'freq')
   console.log(`    freq reaches ${fan.map(f =>
     `${f.id}.${f.port}`).join(', ')}`)
   check('the freq port fans out to the string and the coil',
     fan.length == 2 && fan.some(f => f.id == 'gtr/pu'))
+  check('  each wired, not based',
+    fan.every(f => !e.graph.components.get(f.id)?.bases.has(f.port)))
 
   const out = e.run(300, {2: g => g.noteOn(40), 150: g => g.noteOff(40)})
   console.log(`    a low E: peak ${peak(out[0]).toFixed(4)}   RMS ${

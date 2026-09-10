@@ -1,4 +1,5 @@
 import GridAction from './GridAction.js'
+import {knobPort} from '../engine/portConfig.js'
 import Connection from '../engine/Connection.js'
 
 
@@ -186,13 +187,46 @@ export default class ConnectGridAction extends GridAction {
   // so the grid settles the count from it (see Grid.command).
   connectTo(dst) {
     const grid = this.grid
+    const mode = this.armMode(dst)
+
+    if (mode) grid.command('begin-block', 'connect')
 
     this.replace(dst.id, dst.port)
     const con = Connection.create(this.id, this.port, dst.id, dst.port)
     grid.command('add-con', con)
+
+    if (mode) {
+      grid.command('set-value',
+        {id: dst.id, port: dst.port, key: 'modMode', end: 'offset'})
+      grid.command('end-block')
+    }
+
     grid.message('Connection created')
 
     return con
+  }
+
+
+  // A wire onto a KNOB is a modulation, and a new one is OFFSET at no depth:
+  // it does nothing until a depth is set on the ring, which is predictable and
+  // leaves the knob meaning what it says.
+  //
+  // Written on the port by the GESTURE rather than defaulted in the engine.
+  // With no mode at all a port reads `raw`, where the wire passes THROUGH in
+  // its own units -- which is what every pass-through wire relies on, from MIDI
+  // pitch into an oscillator to a gate into an envelope, and is meaningless on
+  // a knob (an LFO at +/-1 into a cutoff sits at 20 Hz).  Made the fallback
+  // instead, offset silenced sixteen of the test files and four golden graphs
+  // (see portConfig.modModeOf).  So stored patches keep what they meant and
+  // only a new connection gets the new default.
+  //
+  // Nothing that already says something is touched -- a mode, or a depth, which
+  // means offset already -- and nothing that has no knob to move: a port with
+  // no value is a wire through, and offsetting it would leave it at zero.
+  armMode(dst) {
+    const cfg = this.grid.graph.components[dst.id]?.inputs?.[dst.port]
+
+    return knobPort(cfg) && cfg.modMode == undefined && cfg.mod == undefined
   }
 
 

@@ -52,6 +52,11 @@ export default {
   components: {PanelView, PanelCtrl, PanelCtrls, PanelFile, Select,
     MediaGallery},
   mixins:     [panelHost, eqApply],
+
+  // The curve, its bands and a bar: the host scrolls below this rather than
+  // this panel scrolling inside a panel that also scrolls (see
+  // PanelStack.floor)
+  panelMin:   200,
   panelIcon:  'fa-sliders',
 
 
@@ -156,7 +161,8 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack)
+  overflow hidden
 
   // Above the curve, as the Convolution Reverb panel puts its loader
   // Its own layout; the buttons on it are the bar's (see `.panel-bar`)

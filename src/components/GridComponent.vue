@@ -14,6 +14,7 @@ import {SAVABLE}        from '../engine/mediaSave.js'
 import {compHelp}       from './uiElement.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 import {isPrimary} from '../ui/pointer.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 export default {
@@ -53,6 +54,9 @@ export default {
 
 
   computed: {
+    // Where this component sits and how big it is (see engine/layout.js)
+    at() {return layoutOf(this.comp)},
+
     // Where what this component IS is written: its class, or the library entry
     // it stands for.  Titled by the name it shows, since that is what a reader
     // is pointing at -- a renamed instance is still a Filter.
@@ -176,10 +180,10 @@ export default {
 
     dims() {
       return {
-        x: this.comp.x      * this.gridSize,
-        y: this.comp.y      * this.gridSize,
-        w: this.comp.width  * this.gridSize,
-        h: this.comp.height * this.gridSize,
+        x: this.at.x      * this.gridSize,
+        y: this.at.y      * this.gridSize,
+        w: this.at.width  * this.gridSize,
+        h: this.at.height * this.gridSize,
       }
     },
 
@@ -227,8 +231,8 @@ export default {
 
     uiStyle() {
       return {
-        width:  `${this.uiBlock.w * this.comp.width}px`,
-        height: `${this.uiBlock.h * this.comp.height}px`,
+        width:  `${this.uiBlock.w * this.at.width}px`,
+        height: `${this.uiBlock.h * this.at.height}px`,
       }
     },
 

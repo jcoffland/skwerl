@@ -117,26 +117,41 @@ export function analyze(components, connections, resolve, ctx, keep = null) {
 
 
 // Downstream and upstream adjacency, with compound ports resolved to leaves.
-// Upstream is per input port, which is what both width and liveness need; an
-// input takes one connection, so a port maps to one source.
+// Upstream is per input port, which is what both width and liveness need.
+//
+// A LIST per port, not one source.  A port takes one connection, and it may
+// take a BASE as well -- the knob in front of it, which is a component of its
+// own (see AudioComponent.connectBase) -- so its width is the widest of them.
+// Read from the connection list alone, the base was invisible here: a filter
+// whose face knob was modulated per voice ran mono and read one voice of it,
+// leaving every other voice at the bottom of its range.
 function adjacency(components, connections, resolve) {
   const out = new Map()
   const inp = new Map()
 
+  const edge = (src, dst, port) => {
+    if (!components.has(src) || !components.has(dst)) return
+
+    if (!out.has(src)) out.set(src, new Set())
+    out.get(src).add(dst)
+
+    if (!inp.has(dst)) inp.set(dst, new Map())
+    const at = inp.get(dst)
+    at.set(port, [...(at.get(port) ?? []), src])
+  }
+
   for (const con of connections) {
     const s = resolve.resolveEndpoint(con.srcID, con.srcPort, true)
-    if (!s || !components.has(s.id)) continue
+    if (!s) continue
 
-    for (const d of resolve.resolveInputs(con.dstID, con.dstPort)) {
-      if (!components.has(d.id)) continue
-
-      if (!out.has(s.id)) out.set(s.id, new Set())
-      out.get(s.id).add(d.id)
-
-      if (!inp.has(d.id)) inp.set(d.id, new Map())
-      inp.get(d.id).set(d.port, s.id)
-    }
+    for (const d of resolve.resolveInputs(con.dstID, con.dstPort))
+      edge(s.id, d.id, d.port)
   }
+
+  // ...and every base, which no connection list mentions
+  for (const [id, comp] of components)
+    for (const [port, base] of comp.bases)
+      edge(base.con.srcID, id, port)
 
   return {out, inp}
 }
@@ -152,7 +167,8 @@ function inputOrder(components, inp) {
   const visit = id => {
     if (seen.has(id)) return
     seen.add(id)
-    for (const src of inp.get(id)?.values() ?? []) visit(src)
+    for (const srcs of inp.get(id)?.values() ?? [])
+      for (const src of srcs) visit(src)
     order.push(id)
   }
 
@@ -192,16 +208,19 @@ function feeds(comp, ports, after, ctx) {
   const seen = new Set()
   const list = []
 
-  for (const [port, src] of ports ?? []) {
+  for (const [port, srcs] of ports ?? []) {
     const cfg = comp.config.inputs[port]
     if (!voiced(cfg)) continue
     if (comp.disabled && !cfg.bypass) continue
 
-    const set = after.get(src) ?? ctx.mono
-    if (widthOf(set) < 2 || seen.has(set)) continue
+    // Every set feeding this port -- its wire and its base (see adjacency)
+    for (const src of srcs) {
+      const set = after.get(src) ?? ctx.mono
+      if (widthOf(set) < 2 || seen.has(set)) continue
 
-    seen.add(set)
-    list.push(set)
+      seen.add(set)
+      list.push(set)
+    }
   }
 
   return list.sort((a, b) => widthOf(b) - widthOf(a))

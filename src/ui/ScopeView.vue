@@ -56,6 +56,11 @@ const fmtAmp = v => {
 }
 
 
+// Under this the toolbar is dropped: 80px of trace is the floor every panel
+// picture takes, and the bar is 29 of it (see PanelStack, `.ps-body`).
+const BAR_AT = 110
+
+
 export default {
   name:         'ScopeView',
   panel:        true,
@@ -88,6 +93,8 @@ export default {
 
 
   computed: {
+    BAR_AT() {return BAR_AT},
+
     chans()  {return this.config.channels || 1},
     // How many values a channel comes to when the trace is one per pixel.  More
     // than that is a min and a max per pixel (see Oscilloscope.update).
@@ -515,7 +522,11 @@ export default {
 //- they belong to the component, and its panel puts them beside this (see
 //- panels/Oscilloscope.vue).
 .scope-view.el-stack(:class="{'sv-big': roomy}")
-  .sv-toolbar(v-if="roomy")
+  //- The chrome yields to the PICTURE.  A panel floors at 80px and this bar
+    is 29 of it, which left the trace 51 -- so below the height where both fit
+    the bar goes and the trace keeps the box (Joseph, 2026-09-10).  `roomH` is
+    the measured box, which this view already has (see ui/elBox.js).
+  .sv-toolbar(v-if="roomy && BAR_AT <= roomH")
     button.sv-reset(@click="reset", :disabled="!moved.length",
         title="Time, offset and gain back to their defaults")
       RotateCcwIcon(:size="15")

@@ -73,7 +73,7 @@ function drawn(cfg) {
 
   return {
     strips: growCount(cfg),
-    width:  cfg?.width,
+    width:  cfg?.layout?.width,
     faders: shown.filter(e => e.ui == 'fader').length,
     meters: shown.filter(e => e.ui == 'meter').length,
   }
@@ -101,8 +101,7 @@ const saved  = cfg => JSON.parse(JSON.stringify(cfg,
 
 // A project holding a Console that had grown to three channels
 const stored = AudioComponent.getConfig('Console')
-stored.x = stored.y = 0
-stored.width = 4
+stored.layout = {x: 0, y: 0, width: 4}
 stored.data  = {strips: 3, labels: ['kick', 'bass', 'hat']}
 
 console.log('a Console through the worker')

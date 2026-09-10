@@ -2,6 +2,8 @@
 // is plain JSON carried on the system clipboard, so it survives loading another
 // project and crosses browser tabs -- and reads as text if pasted anywhere else.
 
+import {layoutOf} from './layout.js'
+
 export const CLIP = 'skwerl-clip'
 
 // Keys prefixed with `_` are engine bookkeeping (port indices, resolved
@@ -58,8 +60,8 @@ export function origin(components) {
   let y = Infinity
 
   for (const comp of Object.values(components)) {
-    x = Math.min(x, comp.x)
-    y = Math.min(y, comp.y)
+    x = Math.min(x, layoutOf(comp).x)
+    y = Math.min(y, layoutOf(comp).y)
   }
 
   return {x: x == Infinity ? 0 : x, y: y == Infinity ? 0 : y}

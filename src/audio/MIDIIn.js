@@ -21,7 +21,7 @@ export default class MIDIIn {
         // than a wired input that could be modulated.
         voices: {
           type: 'scalar', port: false, structural: true, format: 'uint',
-          min: 1, max: 16, step: 1, default: 4,
+          min: 1, max: 16, step: 1, default: 8,
         },
       },
       outputs: {

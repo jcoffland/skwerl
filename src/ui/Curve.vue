@@ -9,6 +9,7 @@ import elBox         from './elBox.js'
 import stateSub      from './stateSub.js'
 import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
+import {destFmt, destOf} from './portDests.js'
 import {voicePen, soloColor, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import {clamp}       from '../engine/transport.js'
@@ -114,6 +115,16 @@ export default {
     rateVal()         {return this.live('rate', 1)},
     // No bipolar switch on the component means there is nothing to be bipolar
     // about: an Automation lane is 0..1 and is drawn from the bottom
+    // What the y axis is worth where `env` goes: a curve is drawn over 0..1
+    // whatever it drives, so the axis can only say 0..1 until it is told (see
+    // ui/portDests.js).  Null where it drives nothing, which is the old axis.
+    envFmt() {return destFmt(this.compID, this.ui, 'env', this.$fmts)},
+
+
+    // ...and what to call it, where the name is not already the shape's own
+    envName() {return destOf(this.compID, this.ui, 'env')?.label},
+
+
     bipolarOn() {
       return !!this.leaf.inputs?.bipolar && 0.5 < this.live('bipolar', 1)
     },
@@ -325,7 +336,8 @@ export default {
   //- what this element owns, so loading and saving one belongs here, and the
   //- timing controls do not (see panels/Curve.vue).
   LaneView(v-if="roomy", :lanes="lanes", ownsView, :hue="hue",
-    :bipolar="bipolarOn", :name="name", :scaleLabel="scaleLabel",
+    :bipolar="bipolarOn", :name="envName ?? name", :scaleLabel="scaleLabel",
+    :valueFmt="envFmt",
     :playheads="playheads",
     :logTime="logTime", @update:logTime="v => setData('logTime', v)",
     :snap="snap", @update:snap="v => setData('snap', v)",

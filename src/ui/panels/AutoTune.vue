@@ -21,6 +21,12 @@ export default {
   name:       'AutoTunePanel',
   components: {PanelView, PanelCtrl, PanelCtrls},
   mixins:     [panelHost],
+
+  // A toolbar over a picture: 47px of bar and the 80px every panel picture
+  // floors at.  The HOST scrolls below that -- a panel that scrolls inside
+  // a panel that scrolls is two scrollbars for one panel (see
+  // PanelStack.floor, PanelSlot.floor).
+  panelMin:   130,
   panelIcon:  'fa-music',
 
 
@@ -48,7 +54,8 @@ export default {
   .at-bar
     PanelView.at-keys(kind="notemask")
 
-    PanelCtrls.at-group(v-for="(g, i) in groups", :key="i", :only="g")
+    PanelCtrls.at-group(v-if="!nested", v-for="(g, i) in groups",
+      :key="i", :only="g")
 </template>
 
 
@@ -59,14 +66,15 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack)
+  overflow hidden
 
   // A floor under it, because the bar below wraps: five groups of knobs and a
   // keyboard come to two or three rows in a narrow panel, and `flex 1` against
   // that took the trace to nothing.  The panel scrolls instead.
   .at-trace
     flex 1 0 160px
-    min-height 160px
+    min-height 80px
 
   .at-bar
     flex none

@@ -1,11 +1,12 @@
 <script>
 import Canvas   from './Canvas.js'
 import stateSub from './stateSub.js'
+import elBox from './elBox.js'
 
 
 export default {
   name:      'Goniometer',
-  mixins:    [stateSub],
+  mixins:    [elBox, stateSub],
   panel:     true,
   panelIcon: 'fa-circle-o',
 

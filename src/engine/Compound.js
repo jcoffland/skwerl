@@ -1,4 +1,5 @@
 import ComponentRegistry from './ComponentRegistry.js'
+import {layoutOf, layoutFor, moveTo} from './layout.js'
 import Patch             from './Patch.js'
 import {portSpec}        from './portConfig.js'
 
@@ -21,8 +22,8 @@ export const GRID_SIZE = 85
 // chrome (header and padding).  Face elements in grid units are laid out
 // against this, so converting them to px uses the same numbers.
 export const uiCell = (comp, gridSize = GRID_SIZE) => ({
-  w: (comp.width  * gridSize - 28) / comp.width,
-  h: (comp.height * gridSize - 23) / comp.height,
+  w: (layoutOf(comp).width  * gridSize - 28) / layoutOf(comp).width,
+  h: (layoutOf(comp).height * gridSize - 23) / layoutOf(comp).height,
 })
 
 
@@ -34,8 +35,9 @@ export function newCompound() {
     type:   'compound',
     name:   'Compound',
     cat:    'utility',
-    width:  1,
-    height: 1,
+    // A compound has no class to lay a face out from, so its box is its own
+    // from the start (see engine/layout.js)
+    layout: {x: 0, y: 0, width: 1, height: 1},
     resize: {minX: 1, minY: 1, maxX: 16, maxY: 16},
     inputs:  {},
     outputs: {},
@@ -109,15 +111,6 @@ export const elDir = el => el?.input ? 'input' : el?.output ? 'output' : 'state'
 
 export const srcDir = (ui, out) =>
   ui?.input && !out ? 'input' : ui?.output ? 'output' : 'state'
-
-
-// What a compound with internals publishes on its face is hoisted from its
-// leaves (see CompoundMap.hoistFace), so anything walking the graph for values,
-// MIDI mappings or media takes them from the leaf and skips the face copy --
-// which is the same port twice.  A linked compound has no leaf in reach: its
-// face is the only place those live.
-export const derivedFace = comp =>
-  comp.type == 'compound' && !!comp.data?.graph
 
 
 // Rename component `oldId` to `newId` (the identifier connections reference):
@@ -210,15 +203,16 @@ export function buildCompound(graph, ids) {
   // canvas centre
   let minX = Infinity, minY = Infinity
   for (const id of ids) {
-    minX = Math.min(minX, comps[id].x)
-    minY = Math.min(minY, comps[id].y)
+    minX = Math.min(minX, layoutOf(comps[id]).x)
+    minY = Math.min(minY, layoutOf(comps[id]).y)
   }
 
   const inner = {}
   for (const id of ids) {
-    const c = clean(comps[id])
-    c.x += GRID_CENTER.x - minX
-    c.y += GRID_CENTER.y - minY
+    const c  = clean(comps[id])
+    const at = layoutFor(c)
+    at.x += GRID_CENTER.x - minX
+    at.y += GRID_CENTER.y - minY
     inner[id] = c
   }
 
@@ -231,8 +225,7 @@ export function buildCompound(graph, ids) {
   }
 
   const compound = newCompound()
-  compound.x = minX
-  compound.y = minY
+  moveTo(compound, minX, minY)
   compound.data.graph = {components: inner, connections: internal}
 
   // External ports for the boundary connections
@@ -242,7 +235,7 @@ export function buildCompound(graph, ids) {
   // Plain px placement (like a grid component): inputs down the left edge,
   // outputs down the right edge; the user drags them where they want.
   const place = out => ({units: 'px', w: 8, h: 8,
-    l: out ? compound.width * 85 - 40 : 4, t: 20 + idx++ * 16})
+    l: out ? layoutOf(compound).width * 85 - 40 : 4, t: 20 + idx++ * 16})
 
   const addPort = (innerId, innerPort, out) => {
     const dir  = out ? 'outputs' : 'inputs'
@@ -324,12 +317,12 @@ export function faceElement(compound, el, pos) {
   // A face may still override either by setting it here afterwards, which is
   // what the face editor's own rows do -- an override is a decision, not a
   // side effect of dragging something in.
-  // `bipolar` goes the way `more` does, and for the same reason: it holds a port
-  // NAME, and a name means something else on another face.  An XY pad carried it
-  // across and then read whatever the compound happened to call `bipolar` --
-  // nothing, usually, so the pad silently went unipolar over ports that are not.
-  // Not re-pointed either: a face control over two arbitrary ports should span
-  // what those ports declare (see ui/XYPad.vue).
+  // `bipolar` is held back the way `more` is, and for the same reason: it holds
+  // a port NAME, and a name means something else on another face.  An XY pad
+  // carried it across and then read whatever the compound happened to call
+  // `bipolar` -- nothing, usually, so the pad silently went unipolar over ports
+  // that are not.  Nothing reads it any more (see ui/XYPad.vue, where it is
+  // gone), so this is only to stop the key travelling out of an old face.
   const src = el.ui || {}
   const {input, output, state, more, bipolar, format, help, l, r, t, b, w, h,
     units, ...cfg} = src
@@ -727,9 +720,11 @@ export function ungroupCompound(graph, cid) {
   const cmds = [['begin-block', 'ungroup']]
 
   for (const [id, cfg] of Object.entries(inner)) {
-    const c = clean(cfg)
-    c.x = (compound.x || 0) + (c.x || 0) - GRID_CENTER.x
-    c.y = (compound.y || 0) + (c.y || 0) - GRID_CENTER.y
+    const c   = clean(cfg)
+    const at  = layoutFor(c)
+    const box = layoutOf(compound)
+    at.x = (box.x || 0) + (at.x || 0) - GRID_CENTER.x
+    at.y = (box.y || 0) + (at.y || 0) - GRID_CENTER.y
     cmds.push(['add-comp', {id: idMap[id], config: c}])
   }
 
@@ -792,15 +787,16 @@ function centerInternals(graph) {
 
   let minX = Infinity, minY = Infinity
   for (const c of comps) {
-    minX = Math.min(minX, c.x || 0)
-    minY = Math.min(minY, c.y || 0)
+    minX = Math.min(minX, layoutOf(c).x || 0)
+    minY = Math.min(minY, layoutOf(c).y || 0)
   }
 
   if (minX || minY) return
 
   for (const c of comps) {
-    c.x = (c.x || 0) + GRID_CENTER.x
-    c.y = (c.y || 0) + GRID_CENTER.y
+    const at = layoutFor(c)
+    at.x = (at.x || 0) + GRID_CENTER.x
+    at.y = (at.y || 0) + GRID_CENTER.y
   }
 }
 

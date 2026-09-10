@@ -12,23 +12,23 @@
 // sent straight to the worker and never persisted, so a performance leaves
 // nothing behind in the undo history.
 //
-// `bipolar` says what the surface SPANS: an axis reads 0..1 with it off and
-// -1..1 with it on.  It is a range and not a mapping -- the value under the
-// pointer is what leaves the port, in both modes -- so an axis is read the same
-// way whichever it is, and what changes is only how far down the surface goes.
+// There was a `bipolar` port here, switching the surface between 0..1 and
+// -1..1, and a floor at zero applied below to enforce it.  Both are gone: it
+// existed so a pad could be aimed one way or both ways at a knob it could not
+// see, and a pad can see now -- it reads the range of the port its output lands
+// on (see ui/portDests.js, docs/Port_Metadata.md).  Which way a signal takes a
+// destination is where that destination's base and depth sit, and the pad shows
+// that span rather than guessing at it.
 export default class XYPad {
   static get config() {
     return {
-      // Both axes are declared over the WIDER of the two ranges, because a
-      // port declares what may arrive on it and `bipolar` is a statement about
-      // the pad's travel, not about the wire.  What the pad itself may reach is
-      // narrowed from this per axis (see ui/XYPad.vue, `axisSpec`), which is
-      // the ordinary element narrowing arrived at from a value.
+      // The axes span the full signal range, and what a wire may deliver is the
+      // port's business either way: a value set on one is clamped when it lands
+      // and a wired one by the raw scaler (see BufferEngine._buildScaler).
       inputs: {
-        x:       {type: 'scalar', min: -1, max: 1, default: 0},
-        y:       {type: 'scalar', min: -1, max: 1, default: 0},
-        gate:    {type: 'scalar', min: 0, max: 1, default: 0},
-        bipolar: {type: 'scalar', min: 0, max: 1, default: 0},
+        x:    {type: 'scalar', min: -1, max: 1, default: 0},
+        y:    {type: 'scalar', min: -1, max: 1, default: 0},
+        gate: {type: 'scalar', min: 0, max: 1, default: 0},
       },
 
       outputs: {x: {}, y: {}, gate: {}},
@@ -42,22 +42,14 @@ export default class XYPad {
   // comes back for a new note would then read a gate that was raised for some
   // other note, minutes ago.  There is nothing per-voice to compute anyway: a
   // pad is one position, and every voice reads the same one.
+  // Nothing is clamped or mapped on the way through: what is under the pointer
+  // is what leaves the port.  Clamping to a range of this component's own was
+  // the bug the floor replaced -- an axis narrowed to something real, a MIDI
+  // note over an octave, came out pinned at 1.
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
-      // A FLOOR at zero, and nothing else.  `bipolar` says only whether the
-      // surface reaches below it, so that is the whole of what there is to
-      // apply here: an axis left negative by a bipolar session, or driven
-      // there by a wire, does not leave a unipolar pad negative.
-      //
-      // No ceiling and no floor of its own, because the port already has both
-      // -- a value set on it is clamped when it lands and a wired one by the
-      // raw scaler (see BufferEngine._buildScaler).  Clamping to a range of
-      // this component's own was the bug: an axis narrowed to something real,
-      // a MIDI note over an octave, came out pinned at 1.
-      const lo = 0.5 < inputs.bipolar[vo] ? -Infinity : 0
-
-      outputs.x[vo].fill(Math.max(lo, inputs.x[vo]))
-      outputs.y[vo].fill(Math.max(lo, inputs.y[vo]))
+      outputs.x[vo].fill(inputs.x[vo])
+      outputs.y[vo].fill(inputs.y[vo])
       outputs.gate[vo].fill(inputs.gate[vo])
     }
   }

@@ -13,18 +13,23 @@ import user     from './UserMedia.js'
 import registry, {parse} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
-import {faceStrip, hoistConfig} from './CompoundMap.js'
+import {faceStrip, hoistConfig, mapFor} from './CompoundMap.js'
 import {upgradeConfig} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
+import {layoutOf}      from './layout.js'
 
 
 const clean = o =>
   JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
 
 
-// Instance-owned config keys; everything else comes from the library entry --
-// its face size included, so every instance of an entry looks the same.
-export const INSTANCE_KEYS = ['x', 'y', 'disabled', 'name']
+// What an INSTANCE of a library entry keeps of its own; everything else comes
+// from the entry, so every instance of it looks the same.
+//
+// Its BOX is one of them and is merged rather than replaced: where it sits is
+// always the instance's, and how big it is is the entry's until the instance
+// was resized (see engine/layout.js).
+export const INSTANCE_KEYS = ['disabled', 'name']
 
 
 const KIND = 'library'
@@ -183,7 +188,15 @@ class Libraries {
     const entry = clean(faceStrip(config))
     entry.name  = name
 
-    for (const key of ['ref', 'from', 'x', 'y', 'disabled']) delete entry[key]
+    for (const key of ['ref', 'from', 'disabled']) delete entry[key]
+
+    // An entry keeps the SIZE it was designed at and none of the placement:
+    // where the instance it was published from happened to sit says nothing
+    // about the next one (see engine/layout.js)
+    const box = layoutOf(entry)
+    if (box.width || box.height)
+      entry.layout = {width: box.width, height: box.height}
+    else delete entry.layout
     delete entry.data?.history
     stripMappings(entry)
     stripNested(entry.data?.graph)
@@ -257,14 +270,29 @@ class Libraries {
 const libraries = new Libraries
 
 
-// Write an instance's face value and control mappings down to the inner port
+// Write an instance's face value and control mappings DOWN to the inner port
 // its face element refs.  A nested compound face takes it the same way -- its
 // own expand then carries the value deeper.
+//
+// This is what a face port that is another name for the leaf needs: the leaf is
+// rebuilt from the entry, so nothing else would carry what the instance set.
+// A face port of its OWN keeps it instead (see keepOnFace): pushed down, an
+// external depth landed ON the compound's internal one -- overwriting what the
+// entry's author wired, and then applied a second time by the port in front of
+// it -- so a library instance modulated from outside sounded nothing like the
+// same patch built in place.
 const pushDown = (graph, ref, src) => {
   const inner = graph?.components?.[ref.id]
   if (!inner || !src) return
 
   copyOwned(src, (inner.inputs ??= {})[ref.port] ??= {})
+}
+
+
+// ...and a face port of its OWN keeping it: the declaration the entry
+// publishes, with what the instance owns of it put back on top.
+const keepOnFace = (config, name, src) => {
+  if (src) copyOwned(src, (config.inputs ??= {})[name] ??= {})
 }
 
 
@@ -373,13 +401,30 @@ export function expandRefs(config) {
     for (const key of INSTANCE_KEYS)
       if (config[key] != undefined) full[key] = config[key]
 
+    full.layout = {...layoutOf(full), ...layoutOf(config)}
+
+    // Where each face port's state belongs, by the rule the worker builds the
+    // face with -- the same one, asked of the same map: a control over a
+    // knob's port is a port of its OWN and keeps what the instance set on it;
+    // everything else IS the leaf's port, and the leaf is rebuilt from the
+    // entry, so what the instance set has to be written down onto it (see
+    // CompoundMap.faceInput).
+    const {map, comps} = mapFor(full)
+
     for (const ui of full.ui || [])
       if (ui.state && ui.ref) {
         pushData(full.data?.graph, elRef(ui), state[ui.state]?.data)
         pushWrites(full.data?.graph, elRef(ui), state[ui.state]?.writes)
-      } else for (const b of elBinds(ui))    // an element may bind several...
+      } else for (const b of elBinds(ui)) {  // an element may bind several...
+        if (b.dir == 'input' &&
+            map.faceInput('self', full, b.name, comps).own) {
+          keepOnFace(full, b.name, face[b.name])
+          continue
+        }
+
         for (const ref of elRefs(b))         // ...and an input feed several
           pushDown(full.data?.graph, ref, face[b.name])
+      }
 
     // Projects written before element data lived on the face
     applyInner(full.data?.graph, config.inner)
@@ -406,6 +451,8 @@ export function refConfig(config) {
 
   for (const key of INSTANCE_KEYS)
     if (config[key] != undefined) out[key] = config[key]
+
+  if (config.layout) out.layout = {...config.layout}
 
   const inputs = {}
   for (const [name, cfg] of Object.entries(config.inputs || {})) {

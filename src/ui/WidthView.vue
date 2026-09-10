@@ -4,6 +4,7 @@ import {coefs, phaseAt, STAGES} from '../algo/Decorrelate.js'
 import freqAxes, {F_LINES}      from './freqAxes.js'
 import voiceDraw                from './voiceDraw.js'
 import {voiceColor}             from './voiceColor.js'
+import elBox from './elBox.js'
 
 // The display rate, and svfMag's reasoning for having one: a response is a
 // function of f/rate, and a picture drawn at one rate against a filter running
@@ -47,7 +48,7 @@ export default {
   name:      'WidthView',
   panel:     true,
   panelIcon: 'fa-arrows-h',
-  mixins:     [voiceDraw, freqAxes],
+  mixins:     [elBox, voiceDraw, freqAxes],
   liveInputs: ['width', 'decorr', 'freq'],   // what the DSP used, not the knob
 
   inject: {panelHost: {default: null}},
@@ -117,9 +118,10 @@ export default {
     },
 
 
+    // At every size, as the frequency axis this shares is drawn at every size
+    // (see ui/freqAxes.js): the labels thin out on their own rather than the
+    // graph losing them all at a threshold.
     axes(ctx, w, h) {
-      if (w < 180 || h < 90) return
-
       ctx.font      = '9px sans-serif'
       ctx.fillStyle = '#7a7a7a'
 
@@ -131,7 +133,10 @@ export default {
 
       for (const v of [0, 1, 2]) {
         const text = v ? `${v}x` : 'mono'
-        ctx.fillText(text, 3, this.wToY(v, h))
+        const y    = this.wToY(v, h)
+        if (y < 7 || h - 7 < y) continue      // clipped by the top or bottom
+
+        ctx.fillText(text, 3, y)
         gutter = Math.max(gutter, 3 + ctx.measureText(text).width + 4)
       }
 

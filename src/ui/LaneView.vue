@@ -145,6 +145,12 @@ export default {
     bipolar:    {type: Boolean, default: false},
     name:       {type: String,  default: 'curve'},
     scaleLabel: {type: String,  default: ''},
+    // What a window value -- 0..1 up a lane -- is worth where that lane's
+    // curve is going, and how to write it.  Called `(v, lane)`: a stack drives
+    // a port per lane, so one answer for all of them would be wrong for all
+    // but one.  A curve is drawn over 0..1 whatever it drives, so without this
+    // an axis can only say 0..1 (see valueText).
+    valueFmt:   {type: Function, default: null},
     readonly:   {type: Boolean, default: false},
     // Whether the t axis is TIME.  A transfer curve's is amplitude, so there is
     // nothing there to compress logarithmically and the toggle for it would be a
@@ -193,6 +199,7 @@ export default {
     hue()        {this.wantDraw()},
     handles()    {this.wantDraw()},
     scaleLabel() {this.wantDraw()},
+    valueFmt()   {this.wantDraw()},
     snap()       {this.wantDraw()},
     gridDiv()    {this.wantDraw()},
     gridLines()  {this.wantDraw()},
@@ -760,7 +767,7 @@ export default {
       const li = d?.lane ?? this.laneAt(y)
       const L  = this.laneOf(li)
 
-      this.hover = {t: L.tOf(x), v: L.vOf(y)}     // updates while dragging too
+      this.hover = {t: L.tOf(x), v: L.vOf(y), lane: li}  // while dragging too
       this.$emit('hover', this.atOf(x), this.hover.v, li)
 
       // No drag: only the readout moved, which is an overlay -- this used to
@@ -1661,7 +1668,8 @@ export default {
       // The axis labels and the scale are the FILL layout's: a stack has no
       // margins to put them in, and its host labels the shared axis once above.
       if (this.labelled()) {
-        paintLabels(ctx, this.laneOf(0), this.area(), this.margins, this.bipolar)
+        paintLabels(ctx, this.laneOf(0), this.area(), this.margins,
+          this.axisText)
         paintScale(ctx, c.height, this.scaleLabel)
       }
     },
@@ -1687,6 +1695,21 @@ export default {
     // What the pointer is over, as the corner reads it.  The handle mode leads
     // it: that is the one thing on screen whose state is not visible from the
     // shape itself.
+    // What a window value is worth, for the axis and for the readout -- one
+    // answer, so they cannot disagree.  `valueFmt` where the host knows what
+    // the curve drives; otherwise the window itself, which is 0..1 or -1..1
+    // depending only on how the curve is read.
+    valueText() {
+      if (this.valueFmt) return this.valueFmt
+
+      return v => (this.bipolar ? v * 2 - 1 : v).toFixed(2)
+    },
+
+
+    // The axis labels are the FILL layout's, which is one lane filling its box
+    axisText() {return v => this.valueText(v, 0)},
+
+
     //
     // Read off the selected point rather than handed over by the painter, which
     // is what lets this be an OVERLAY: the readout follows the pointer, and it
@@ -1698,10 +1721,8 @@ export default {
       const p    = sel && this.lanes[sel.lane]?.bezier
         ? this.shape(sel.lane)[sel.index] : null
       const mode = p ? handleMode(p) : null
-      const v    = this.bipolar ? this.hover.v * 2 - 1 : this.hover.v
-
       return `${mode ? mode + '   ' : ''}t ${this.hover.t.toFixed(2)}  v ${
-        v.toFixed(2)}`
+        this.valueText(this.hover.v, this.hover.lane)}`
     },
   },
 }

@@ -7,6 +7,7 @@ import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
 import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {modSpan, modModeOf} from './modSpan.js'
+import {portSub}  from './portSub.js'
 import {round, clamp, toPercent, fromPercent, restPercent}
   from '../engine/portScale.js'
 
@@ -40,15 +41,6 @@ const BaseCtrl = {
     'config.modMode'(mode) {this.modeValue = mode},
 
 
-    // Only a modulated port is worth watching: raw, what the DSP used is the
-    // value the control already shows.
-    modEnabled(enabled) {
-      if (enabled)
-        this.$root.engine.subscribe(this.config._index, this.onValueMsg)
-      else this.$root.engine.unsubscribe(this.config._index, this.onValueMsg)
-
-      this.actualVoices = undefined
-    },
   },
 
 
@@ -162,11 +154,30 @@ const BaseCtrl = {
     this.value     = this.clamp(this.config.value || 0)
     this.modValue  = this.config.mod
     this.modeValue = this.config.modMode
+
+    // Only a modulated port is worth watching: raw, what the DSP used is the
+    // value the control already shows.  Set up after the three above, so the
+    // first evaluation sees the mode the port is actually in.
+    //
+    // Through portSub because the two things this got wrong by hand are the two
+    // it does: it follows `_index` when a load or a re-point moves it, and it
+    // lets go on unmount.  The listener it used to leave behind kept the
+    // mailbox off zero, which is what stopped a LATER knob's SUB from ever
+    // being sent -- the dead voice bars (see ui/portSub.js).
+    //
+    // What the DSP used is forgotten with the subscription that fed it, which
+    // covers both the port going raw and its index moving.
+    this.stopSub = portSub(this, () => this.modEnabled
+      ? [{key: 'value', index: this.config._index}] : [],
+    {live: true,
+      message: (key, msg) => this.onValueMsg(msg),
+      drop:    () => this.actualVoices = undefined})
   },
 
 
   beforeUnmount() {
     this.onPointerUp()
+    this.stopSub?.()
     if (this.learning) cancelLearn(this.$root)
   },
 

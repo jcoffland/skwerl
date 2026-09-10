@@ -7,6 +7,7 @@ import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
 import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from './uiElement.js'
+import {stripDest, stripLabel, fmtOf} from '../ui/portDests.js'
 import Input        from './Input.vue'
 import PanelFile    from '../ui/PanelFile.vue'
 import PanelSteps   from '../ui/PanelSteps.vue'
@@ -125,7 +126,8 @@ export default {
   // `zoomH` is the live lane height while zooming, before it is committed;
   // `win` the slice of the timeline on show, or null for the whole of it
   data() {
-    return {sel: this.lane, hoverPos: null, hoverV: null, width: 600, left: 0,
+    return {sel: this.lane, hoverPos: null, hoverV: null, hoverLane: null,
+      width: 600, left: 0,
       zoomH: null, win: null, scrollTop: 0, viewH: 200}
   },
 
@@ -346,7 +348,12 @@ export default {
     // value under it on the lane it is in.  Nothing while it is on the ruler,
     // which has no value axis of its own.
     hoverLabel() {
-      return this.hoverV == null ? '' : `v ${this.hoverV.toFixed(2)}`
+      if (this.hoverV == null) return ''
+
+      // In the units of whatever that lane drives, which is the only place
+      // those numbers mean anything: a lane is drawn over 0..1 however far the
+      // port at the far end travels (see laneFmt)
+      return `v ${this.laneFmt(this.hoverV, this.hoverLane)}`
     },
 
 
@@ -411,6 +418,39 @@ export default {
     label(i) {return this.comp.data?.labels?.[i] ?? ''},
 
 
+    // What lane `i` DRIVES, which is what names it and what its numbers are
+    // worth.  A lane is a STRIP, so which port that is comes from the class
+    // rather than from `out#` written down here (see portDests.stripDest).
+    //
+    // Addressed by `compID` with no element in the way: this is a panel over a
+    // component rather than a face element standing for one, so the id it was
+    // opened with is already the path the graph knows it by.
+    dest(i) {return stripDest(this.comp, this.compID, i)},
+
+
+    // The lane's name where it has not been given one: what it is wired to,
+    // by the same rule a Beat Seq lane and a Console strip are named -- they
+    // are one shape and nothing about naming this one is Automation's (see
+    // portDests.stripLabel).
+    //
+    // A default rather than a value: what is typed is the lane's own and this
+    // must not overwrite it, so it goes in as the placeholder (see setLabel).
+    laneName(i) {
+      return stripLabel(this.comp, this.compID, i) ?? `${i + 1}`
+    },
+
+
+    // What a value anywhere in the stack is worth: per lane, because each
+    // drives its own port.  No lane, no answer -- a guessed one would put some
+    // other lane's units on this lane's number, which reads as an answer.
+    laneFmt(v, lane) {
+      const fmt = lane == undefined ? null
+        : fmtOf(this.dest(lane), this.$fmts)
+
+      return fmt ? fmt(v) : v.toFixed(2)
+    },
+
+
     // Where a position on the timeline lands, as a fraction of the window
     atWin(at) {
       const v = this.view
@@ -420,10 +460,11 @@ export default {
 
     // ...and back, which is what the view reports a hover as.  The value stays
     // the lane's, and is the only part of the readout the ruler cannot work out.
-    onHover(at, v) {
+    onHover(at, v, lane) {
       const w = this.view
-      this.hoverPos = at == null ? null : w.start + at * spanOf(w)
-      this.hoverV   = v
+      this.hoverPos  = at == null ? null : w.start + at * spanOf(w)
+      this.hoverV    = v
+      this.hoverLane = lane
     },
 
 
@@ -886,8 +927,8 @@ export default {
     //- that follows put the old value back before `change` could fire.
     .auto-label(v-for="i in lanes", :key="i", v-help="'part.label'",
       :class="{on: sel == i - 1}", @pointerdown="sel = i - 1")
-      Input(:modelValue="label(i - 1)", :placeholder="`${i}`",
-        @change="setLabel(i - 1, $event)")
+      Input(multiline, :modelValue="label(i - 1)",
+        :placeholder="laneName(i - 1)", @change="setLabel(i - 1, $event)")
 
     //- ...and ONE canvas for all of them in the right, spanning every lane row.
     //- It is the VIEWPORT and not the stack: it sticks below the ruler at the
@@ -898,7 +939,7 @@ export default {
       LaneView(:lanes="laneSpecs", :margins="margins", :rowH="laneH",
         :gap="gap", :scrollTop="scrollTop", :handles="0.5", :snap="snap",
         :gridLines="gridLines", :loop="loopWin", :cursor="cursorAt",
-        :head="headAt", :defaultPoints="flat",
+        :head="headAt", :defaultPoints="flat", :valueFmt="laneFmt",
         @pick="sel = $event", @hover="onHover",
         @preview="onPreview", @change="onChange")
 

@@ -11,7 +11,9 @@ import {fail, done} from './lib/check.js'
 
 const CELLS = {x: 96, y: 64}
 
-const c    = (x, y, width = 2, height = 2) => ({x, y, width, height})
+// A component is a box under a `layout` key now (see engine/layout.js); what
+// this file reasons about is still plain cells
+const c    = (x, y, width = 2, height = 2) => ({layout: {x, y, width, height}})
 const show = o => o == null ? 'refused' : JSON.stringify(o)
 
 
@@ -67,7 +69,8 @@ console.log('\nwhat a grow pushed stays pushed')
   const comps = {a: c(0, 0), b: c(2, 0), d: c(4, 0)}
   const grow  = makeRoom(comps, 'a', 1, 0, CELLS)
   const back  = makeRoom({...comps, b: {...comps.b, ...grow.b},
-    d: {...comps.d, ...grow.d}, a: {...comps.a, width: 3}}, 'a', -1, 0, CELLS)
+    d: {...comps.d, ...grow.d},
+    a: {layout: {...comps.a.layout, width: 3}}}, 'a', -1, 0, CELLS)
 
   const ok = show(grow) == show({b: {x: 3, y: 0}, d: {x: 5, y: 0}}) &&
     show(back) == show({})

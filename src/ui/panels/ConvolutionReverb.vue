@@ -19,6 +19,12 @@ export default {
   name:       'ConvolutionReverbPanel',
   components: {PanelView, PanelCtrls, PanelFile},
   mixins:     [panelHost],
+
+  // A toolbar over a picture: 47px of bar and the 80px every panel picture
+  // floors at.  The HOST scrolls below that -- a panel that scrolls inside
+  // a panel that scrolls is two scrollbars for one panel (see
+  // PanelStack.floor, PanelSlot.floor).
+  panelMin:   130,
   panelIcon:  'fa-file-audio-o',
 
 
@@ -54,7 +60,7 @@ export default {
 
   PanelView.cr-view(ref="plot", name="waveform", :ui="trim")
 
-  PanelCtrls.cr-bar
+  PanelCtrls.cr-bar(v-if="!nested")
 </template>
 
 
@@ -65,13 +71,14 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack)
+  overflow hidden
 
   // A floor under the plot: the bar below wraps on a narrow panel, and `flex 1`
   // against two rows of it took the wave to nothing (see PanelStack, same sum)
   .cr-view
     flex 1 0 160px
-    min-height 160px
+    min-height 80px
 
   // What loading is reached from, above the wave it loads into.  Its own layout;
   // the button on it is the bar's (see `.panel-bar`).

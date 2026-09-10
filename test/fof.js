@@ -34,6 +34,7 @@ const {formantsAt, FORMANTS, STRIDE, FREQ} =
   await import(join(WORK, 'algo/vowels.js'))
 const {default: libraries, expandRefs} =
   await import(join(WORK, 'engine/Libraries.js'))
+const {elBinds} = await import(join(WORK, 'engine/Compound.js'))
 
 libraries.add(JSON.parse(
   readFileSync(join(ROOT, 'media/libraries/voice.skwerl-lib'), 'utf8')))
@@ -516,17 +517,30 @@ console.log('\nDelay Lama, from the library')
 // those instead (see the vowel axis above).
 console.log('\nDelay Lama, played from the pad')
 {
-  const held = async (pitch, padGate = 1) => {
+  // Which face port the PRESS raises, asked of the element rather than named:
+  // the press is the pad's third binding, and a face port made by re-pointing
+  // one is called whatever was free (see ui/XYPad.vue, gatePort).  Named here,
+  // this checked the wrong port the moment the entry was re-bound -- and read
+  // as silence, since the pad on a face with a knob over the same leaf no
+  // longer takes its value from the dot beside it.
+  const padEl = lamaGraph({}).components.l.ui.find(u => u.ui == 'xypad')
+  const press = elBinds(padEl)[2]?.name
+
+  const held = async (pitch, on = 1) => {
     const e = new Engine({rate: RATE})
     // No glide, or half a second of the run is spent travelling
-    await e.load(lamaGraph({mix: 0, pitch, padGate, glide: 0, fall: 0,
+    await e.load(lamaGraph({mix: 0, pitch, [press]: on, glide: 0, fall: 0,
       vibrato: 0, drift: 0}))
     return e.run(400)[0]
   }
 
-  // The pad's axis, at its ends: the port is -1..1 and `bipolar` decides how
-  // much of that the surface reaches, so both ends are tried from the wider
-  const ends = entrySet('pad', 'bipolar', 0) > 0.5 ? [-1, 1] : [0, 1]
+  check(!!press, 'the pad binds a press', press ?? 'nothing')
+
+  // The pad's axis, at its ends, off the PORT it drives: what the surface
+  // spans is that port's range, and the `bipolar` switch that used to decide
+  // it is gone (see audio/XYPad.js)
+  const x = lamaGraph({}).components.l.data.graph.components.pad?.inputs?.x
+  const ends = [x?.min ?? 0, x?.max ?? 1]
 
   // The fundamental, by AUTOCORRELATION, over a range wide enough for any
   // tuning of the axis.  findFreq is no use here -- its span is a fraction of a

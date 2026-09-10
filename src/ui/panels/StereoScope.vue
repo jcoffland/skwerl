@@ -13,6 +13,11 @@ import PanelView from '../PanelView.vue'
 export default {
   name:       'StereoScopePanel',
   components: {PanelView},
+
+  // A goniometer with a correlation meter under it: the common 80px between
+  // them leaves the picture 58, and a goniometer is square -- it is the one
+  // view here that reads as nothing when it is short (see PanelSlot.floor)
+  panelMin:   110,
   mixins:     [panelHost],
   panelIcon:  'fa-circle-o',
 }
@@ -36,7 +41,7 @@ export default {
 
   .sp-plot
     flex 1
-    min-height 0
+    min-height 80px
 
   .sp-corr
     flex 0 0 22px

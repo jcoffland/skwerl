@@ -23,6 +23,8 @@ import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
 import {replaceCommands} from '../engine/Libraries.js'
 import {growSize, growCount} from '../engine/grow.js'
+import {layoutOf, layoutFor, moveTo, previewMoves}
+  from '../engine/layout.js'
 import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph, OWNED}
   from '../engine/strips.js'
 import {usedPorts, replacementsFor} from '../engine/replace.js'
@@ -145,14 +147,7 @@ export default {
       if (this.actionType == 'drag')
         comps = {...comps, ...this.action.components}
 
-      const pushed = this.action?.pushed
-      if (!pushed || !Object.keys(pushed).length) return comps
-
-      comps = {...comps}
-      for (const [id, at] of Object.entries(pushed))
-        if (comps[id]) comps[id] = {...comps[id], ...at}
-
-      return comps
+      return previewMoves(comps, this.action?.pushed)
     },
 
 
@@ -226,9 +221,10 @@ export default {
     // be said (see GridComponent's `dragging`, makeRoom.clearFor).
     dragIds() {
       const a = this.action
+      if (!a?.moved) return null    // not until it has travelled a whole cell
 
-      if (a?.type == 'drag') return new Set(Object.keys(a.components ?? {}))
-      if (a?.type == 'move') return new Set(Object.keys(a.comps ?? {}))
+      if (a.type == 'drag') return new Set(Object.keys(a.components ?? {}))
+      if (a.type == 'move') return new Set(Object.keys(a.comps ?? {}))
 
       return null
     },
@@ -255,8 +251,8 @@ export default {
       const cell = this.scaledGridSize
 
       return {comp, style: {
-        left: `${this.dragPos.x - comp.width  * cell / 2}px`,
-        top:  `${this.dragPos.y - comp.height * cell / 2}px`,
+        left: `${this.dragPos.x - layoutOf(comp).width  * cell / 2}px`,
+        top:  `${this.dragPos.y - layoutOf(comp).height * cell / 2}px`,
       }}
     },
   },
@@ -679,7 +675,8 @@ export default {
       const dx   = at.x - from.x
       const dy   = at.y - from.y
       const fits = i => Object.entries(components).every(([id, c]) =>
-        this.canPlaceComponent({...c, x: c.x + dx + i, y: c.y + dy + i}, id))
+        this.canPlaceComponent({...layoutOf(c),
+          x: layoutOf(c).x + dx + i, y: layoutOf(c).y + dy + i}, id))
 
       let off = 0
       while (!fits(off))
@@ -688,8 +685,8 @@ export default {
       this.command('begin-block', 'paste components')
 
       for (const [id, comp] of Object.entries(components)) {
-        comp.x += dx + off
-        comp.y += dy + off
+        const box = layoutFor(comp)
+        moveTo(comp, box.x + dx + off, box.y + dy + off)
         this.command('add-comp', {id, config: comp})
       }
 
@@ -836,8 +833,9 @@ export default {
       if (edit && edit.n != n) return false   // clamped: not the count asked for
 
       const size  = growSize(comp, n)
-      const dx    = size.width  - comp.width
-      const dy    = size.height - comp.height
+      const box   = layoutOf(comp)
+      const dx    = size.width  - box.width
+      const dy    = size.height - box.height
       const moves = makeRoom(this.components, id, dx, dy, GRID_CELLS)
 
       if (!moves) {
@@ -852,12 +850,12 @@ export default {
 
       if (dx || dy)
         this.command('rsz-comp', {id, ...size,
-          oldWidth: comp.width, oldHeight: comp.height})
+          oldWidth: box.width, oldHeight: box.height})
 
       if (Object.keys(moves).length) {
         const at = {}
         for (const [cid, pos] of Object.entries(moves)) {
-          const was = this.components[cid]
+          const was = layoutOf(this.components[cid])
           at[cid] = {startX: was.x, startY: was.y, endX: pos.x, endY: pos.y}
         }
 
@@ -914,8 +912,7 @@ export default {
       if (!comp || !tmpl) return
 
       const next = structuredClone(toRaw(tmpl))
-      next.x = comp.x
-      next.y = comp.y
+      moveTo(next, layoutOf(comp).x, layoutOf(comp).y)
 
       if (comp.disabled) next.disabled = comp.disabled
 
@@ -927,16 +924,17 @@ export default {
           if (was[key] !== undefined) cfg[key] = was[key]
       }
 
+      const to    = layoutOf(next)
       const moves = this.pushFor(new Set([id]),
-        [{x: next.x, y: next.y, w: next.width, h: next.height}],
-        {x: next.x + next.width / 2, y: next.y + next.height / 2})
+        [{x: to.x, y: to.y, w: to.width, h: to.height}],
+        {x: to.x + to.width / 2, y: to.y + to.height / 2})
 
       if (!moves) return this.message('No room to replace')
 
       const at = {}
 
       for (const [cid, to] of Object.entries(moves)) {
-        const from = this.components[cid]
+        const from = layoutOf(this.components[cid])
         at[cid] = {startX: from.x, startY: from.y, endX: to.x, endY: to.y}
       }
 
@@ -954,7 +952,7 @@ export default {
       const held = skip instanceof Set ? id => skip.has(id) : id => id == skip
 
       for (const [cID, comp] of Object.entries(this.components))
-        if (!held(cID) && rectanglesOverlap(bb, comp)) return false
+        if (!held(cID) && rectanglesOverlap(bb, layoutOf(comp))) return false
 
       return true
     },
@@ -975,8 +973,9 @@ export default {
         const comp = comps[id]
         if (!comp) return
 
-        const bb = {x: comp.x + dx, y: comp.y + dy,
-          width: comp.width, height: comp.height}
+        const box = layoutOf(comp)
+        const bb  = {x: box.x + dx, y: box.y + dy,
+          width: box.width, height: box.height}
 
         if (bb.x < 0 || bb.y < 0) return
         if (GRID_CELLS.x < bb.x + bb.width) return
@@ -988,9 +987,9 @@ export default {
 
       for (const id of this.selection) {
         const comp = comps[id]
-        at[id] ??= {startX: comp.x, startY: comp.y}
-        comp.x = at[id].endX = comp.x + dx
-        comp.y = at[id].endY = comp.y + dy
+        const box  = layoutOf(comp)
+        at[id] ??= {startX: box.x, startY: box.y}
+        moveTo(comp, at[id].endX = box.x + dx, at[id].endY = box.y + dy)
       }
 
       clearTimeout(this._nudgeTimer)

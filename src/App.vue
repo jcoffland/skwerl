@@ -30,9 +30,12 @@ import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
 import resolveMedia, {harvestMedia, dropMedia} from './engine/MediaResolve.js'
+import {watchGraph, harvestGraph, dropGraph} from './ui/portDests.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
 import {faceStrip}    from './engine/CompoundMap.js'
+import {layoutOf, layoutFor, moveTo, sizeTo, layoutTree, applyLayout}
+  from './engine/layout.js'
 import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
   from './engine/MusicalTime.js'
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
@@ -300,6 +303,11 @@ export default {
 
 
   mounted() {
+    // Boxes waiting for their component's echo (see command, keepLayout).
+    // Not reactive: nothing draws from it, and it holds the very objects the
+    // graph will hold a moment later.
+    this._boxes = new Map()
+
     // Every write the user asks for goes through the registry, so replacing
     // something in the library is asked about in one place
     registry.confirm = (kind, path) => this.confirmOverwrite(kind, path)
@@ -347,6 +355,12 @@ export default {
       this._graph.addListener(this.onGraphCommand)
       this._libGraph = new CompGraphHistory(this.libGraph)
 
+      // What a control reads to know the port its output drives.  The graph
+      // itself, handed over once: it is deeply reactive and every command
+      // mutates it in place, so nothing has to be told when it changes (see
+      // ui/portDests.js).
+      watchGraph(this.graph)
+
       this.engine = new AudioEngine()
       // Owns the live control mappings, following config.midi and .pad on the
       // project graph -- never the library-edit scratch graph
@@ -378,6 +392,11 @@ export default {
       }
       // What each component runs and holds; the inspector reads it off the root
       this.engine.onVoiceStats = rows => this.voiceStats = rows
+      // Message indices for ports the worker has just registered -- a strip
+      // added, a control dropped on a compound's face.  A control reads and
+      // writes through the config this puts them on, and an index is not
+      // something this side can work out (see AudioGraph._handIndices).
+      this.engine.onPorts   = rows => this.onPorts(rows)
       // A sample too long to decode being written to disk in pages, which for
       // a twelve hour one takes minutes (see engine/samplePages.js)
       this.engine.onCaching = (id, p) => {
@@ -508,7 +527,7 @@ export default {
       if (!await this.enterEditor()) return
 
       delete config.ref
-      config.x = config.y = 0
+      moveTo(config, 0, 0)
 
       this.jumpCompound(0)   // leave any open compound first
       this.libEdit = {...ref, dirty: false}
@@ -651,6 +670,14 @@ export default {
     onEngineCommand(cmd, data) {
       //console.log('App -> Engine', cmd, data)
 
+      // The boxes this side kept when it sent the command, back onto what came
+      // home in their place -- before anything adopts the config, since that
+      // is the object the grid draws from (see command, engine/layout.js)
+      if (cmd == 'add-comp') this.keepLayout(data.id, data.config)
+      else if (cmd == 'load')
+        for (const [id, config] of Object.entries(data.components ?? {}))
+          this.keepLayout(id, config)
+
       // A component deleted, or a project loaded over it, takes its panel with
       // it.  A panel outlives the face that opened it -- that is the point of
       // one -- so nothing unmounts to let go of the claim (see panelState).
@@ -679,6 +706,42 @@ export default {
       resolveMedia(this.graph, this.engine)
 
       if (cmd == 'add-comp' && this._openAfter) this.onAdded(data.id)
+    },
+
+
+    // A component's boxes, handed back to the config the worker echoed.  Gone
+    // once used: the next add under that id is a different component, and one
+    // whose echo never comes (a load replaced it first) must not leave its
+    // boxes waiting for it.
+    //
+    // Where there are none the worker made this component, not the UI -- an
+    // expansion the UI never sent -- and `buildFace` gives it the size its
+    // face was designed at (see engine/faces.js).
+    keepLayout(id, config) {
+      const boxes = this._boxes.get(id)
+      this._boxes.delete(id)
+      if (boxes && config) applyLayout(config, boxes)
+    },
+
+
+    // Ports the worker has just registered, onto the configs this side holds.
+    // Not a command: nothing about the graph changed that this side does not
+    // already know, so there is nothing to undo and nothing to echo onward --
+    // it is the same port, finally addressable.
+    //
+    // The component is named by PATH, and the leaves of a compound are nested
+    // inside it here, so the walk is the same one an edit takes (see
+    // CompGraphHistory._resolveComp).  A sub-editor holds the very same config
+    // objects, so writing them once reaches both views.
+    onPorts(rows) {
+      for (const {id, port, _index, _modIndex} of rows ?? []) {
+        const comp = this.rootHistory('set-value', {id})._resolveComp?.(id)
+        const cfg  = comp?.inputs?.[port] ?? comp?.state?.[port]
+        if (!cfg) continue
+
+        cfg._index = _index
+        if (_modIndex != undefined) cfg._modIndex = _modIndex
+      }
     },
 
 
@@ -760,13 +823,14 @@ export default {
       let at = null, added = 0, last = ''
 
       for (const {type, config} of built) {
-        config.x = x - Math.round(config.width / 2)
-        config.y = at ?? y - Math.round(config.height / 2)
-        if (!this.$refs.pane.canPlace(config)) continue
+        const box = layoutFor(config)
+        moveTo(config, x - Math.round(box.width / 2),
+          at ?? y - Math.round(box.height / 2))
+        if (!this.$refs.pane.canPlace(box)) continue
 
         this.onGridCommand('add-comp',
           {id: this.$refs.pane.newCompID(type), config})
-        at   = config.y + config.height + 1
+        at   = box.y + box.height + 1
         last = type
         added++
       }
@@ -1220,7 +1284,8 @@ export default {
       // set at whatever it held today (see faces.buildFace).
       const was  = faceOf(cf.type)
       const face = deepRaw({name: was.name, cat: was.cat,
-        width: c.width, height: c.height, resize: c.resize ?? null,
+        width: layoutOf(c).width, height: layoutOf(c).height,
+        resize: c.resize ?? null,
         ...(was.controls ? {controls: was.controls} : {}), ui: c.ui})
       const out  = await this.putClassFace('PUT', face)
       if (!out) return
@@ -1263,10 +1328,8 @@ export default {
             if (fresh.resize) comp.resize = fresh.resize
             else delete comp.resize
 
-            if (!comp.grow) {
-              comp.width  = fresh.width
-              comp.height = fresh.height
-            }
+            if (!comp.grow)
+              sizeTo(comp, layoutOf(fresh).width, layoutOf(fresh).height)
           }
 
           walk(comp.data?.graph?.components)
@@ -1814,7 +1877,10 @@ export default {
         project.loop ?? false, false)
       this.setLoop(project.loopStart ?? 0, project.loopEnd ?? 0,
         project.loop ?? false, false)
-      this.pos = 0
+      // A standing start, whatever the transport was doing: through seek, so
+      // the reports still in flight don't drag the marker back, and the engine
+      // rewinds too when it is playing or paused (see seek/active).
+      this.seek(0)
 
       // Whatever wrote this may be older than what reads it (see
       // engine/upgrade.js).  Here and nowhere else: the song set above is the
@@ -2066,18 +2132,26 @@ export default {
       const configs = cmd == 'add-comp' ? [[data.id, data.config]]
         : cmd == 'load' ? Object.entries(data.components || {}) : []
 
-      if (cmd == 'load' || cmd == 'reset') dropMedia()
-      else if (cmd == 'del-comp') dropMedia(data)
+      if (cmd == 'load' || cmd == 'reset') {dropMedia(); dropGraph()}
+      else if (cmd == 'del-comp') {dropMedia(data); dropGraph(data)}
 
       const missing = []
       for (const [id, config] of configs) {
         if (!expandRefs(config)) missing.push(...missingRefs(config))
         harvestMedia(id, config)
+        harvestGraph(id, config)
       }
 
       if (missing.length)
         this.message(`Missing library component${missing.length > 1 ? 's' : ''}` +
           `: ${[...new Set(missing)].join(', ')}`)
+
+      // Where each component sits and how big it is does not cross (see
+      // faces.schemaOnly): the audio thread neither draws nor measures, and a
+      // box that went only to come back is what had layout tangled up in the
+      // schema.  It is kept HERE, against the id the echo will arrive under,
+      // and put back as it lands (see onEngineCommand, engine/layout.js).
+      for (const [id, config] of configs) this._boxes.set(id, layoutTree(config))
 
       this.engine.sendCommand(cmd, data)
     },

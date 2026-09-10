@@ -2,6 +2,7 @@
 import Canvas       from './Canvas.js'
 import stateSub     from './stateSub.js'
 import {voiceHue}   from './voiceColor.js'
+import elBox from './elBox.js'
 
 
 // Live trace of a control signal (see SignalScope).  The component sweeps its
@@ -32,7 +33,7 @@ const TICK_PX   = 1     // ...and never below a pixel
 
 export default {
   name:      'ScopePlot',
-  mixins:    [stateSub],
+  mixins:    [elBox, stateSub],
   panel:     true,
   panelIcon: 'fa-area-chart',
 

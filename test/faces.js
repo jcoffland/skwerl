@@ -48,8 +48,8 @@ const eq = (name, got, want) =>
 
   // A face is laid out AT a size: the same elements in a smaller box are a
   // different layout, so the size comes with the file
-  eq('the size comes with it',  cfg.width,  5)
-  eq('  on both axes',          cfg.height, 4)
+  eq('the size comes with it',  cfg.layout.width,  5)
+  eq('  on both axes',          cfg.layout.height, 4)
 
   // Every port still gets its dot, wherever the rest of the face came from
   check('ports the file does not place are still placed',
@@ -68,7 +68,7 @@ const eq = (name, got, want) =>
 {
   // What a class says it has, with no `ui` anywhere
   const config = {
-    width: 3, height: 1,
+    layout: {width: 3, height: 1},
     state:  {vis: {ui: 'sigplot', h: 1}, quiet: {}},
     inputs: {
       audio: {type: 'audio'},                          // a port, nothing to set
@@ -97,17 +97,18 @@ const eq = (name, got, want) =>
   // The flow wraps rather than running off the side, and the box grows to hold
   // what the flow needed
   check('nothing hangs outside the width',
-    ui.every(u => u.r != undefined || u.l + u.w <= config.width + 0.001))
-  check('the component grew to fit its own face', 1 < config.height)
+    ui.every(u => u.r != undefined ||
+      u.l + u.w <= config.layout.width + 0.001))
+  check('the component grew to fit its own face', 1 < config.layout.height)
 
   // A second control is beside the first while there is room for it
-  const conf2 = {width: 3, height: 1, inputs: {
+  const conf2 = {layout: {width: 3, height: 1}, inputs: {
     a: {type: 'scalar'}, b: {type: 'scalar'}, c: {type: 'scalar'}}}
   const row = autoFace(conf2)
   check('controls fill a row before starting another',
     row[0].t == row[1].t && row[1].t == row[2].t)
 
-  const conf3 = {width: 1, height: 1, inputs: {
+  const conf3 = {layout: {width: 1, height: 1}, inputs: {
     a: {type: 'scalar'}, b: {type: 'scalar'}}}
   const wrap = autoFace(conf3)
   check('and wrap when the row is full', wrap[0].t < wrap[1].t)
@@ -238,14 +239,18 @@ const eq = (name, got, want) =>
     const sent = schemaOnly(JSON.parse(JSON.stringify(was)))
 
     check(`${type}: its face does not cross`,
-      ['ui', 'face', 'resize', 'cat', 'controls']
+      ['ui', 'face', 'resize', 'cat', 'controls', 'layout']
         .every(k => sent[k] === undefined))
     check(`  ...and its ports do`,
       JSON.stringify(sent.inputs) == JSON.stringify(was.inputs) &&
       JSON.stringify(sent.outputs) == JSON.stringify(was.outputs))
-    check(`  ...as do its data and where it sits`,
-      JSON.stringify(sent.data) == JSON.stringify(was.data) &&
-      sent.width == was.width && sent.height == was.height)
+    check(`  ...and its data does`,
+      JSON.stringify(sent.data) == JSON.stringify(was.data))
+
+    // Where it SITS does not, and that is the point: the audio thread draws
+    // nothing and measures nothing, so it is handed back on this side as the
+    // echo lands (see App.keepLayout, engine/layout.js)
+    check(`  ...while its box stays here`, sent.layout === undefined)
 
     // The echo, adopted: laying the face on again has to give back what the
     // component left with, or a loaded project draws blank
@@ -253,17 +258,26 @@ const eq = (name, got, want) =>
     back.command('add-comp', {id: 'c', config: sent})
     const got = back.graph.components.c
 
-    for (const key of ['ui', 'cat', 'controls', 'resize', 'width', 'height'])
+    for (const key of ['ui', 'cat', 'controls', 'resize'])
       check(`  ${key} comes back`,
         JSON.stringify(got[key]) == JSON.stringify(was[key]),
         `${JSON.stringify(was[key])?.slice(0, 60)} -> ${
           JSON.stringify(got[key])?.slice(0, 60)}`)
+
+    // ...and the box with it, from the FACE -- which is the right answer for a
+    // component the worker made on its own.  The one the user dragged is
+    // handed back by the sender instead (see App.keepLayout).
+    const box = at => ['x', 'y', 'width', 'height'].map(k => at[k]).join()
+    check(`  and its box is its face's again`,
+      box(got.layout) == box(was.layout),
+      `${box(was.layout)} -> ${box(got.layout)}`)
   }
 
   // A COMPOUND's face is the project's, stored rather than declared, so there
   // is nothing to lay it out again from and it has to travel
-  const comp = {type: 'compound', name: 'C', cat: 'utility', width: 2,
-    height: 2, inputs: {}, outputs: {}, state: {},
+  const comp = {type: 'compound', name: 'C', cat: 'utility',
+    layout: {x: 0, y: 0, width: 2, height: 2},
+    inputs: {}, outputs: {}, state: {},
     ui: [{ui: 'knob', input: 'x'}],
     data: {graph: {components: {f: configFor('FilterSVF')}, connections: []}}}
 
@@ -272,6 +286,61 @@ const eq = (name, got, want) =>
     JSON.stringify(sent.ui) == JSON.stringify(comp.ui) && sent.cat == 'utility')
   check('...and its leaves are stripped like any other',
     sent.data.graph.components.f.ui === undefined)
+}
+
+
+// ---- a component with no size of its own --------------------------------
+//
+// Which is not a rare case: `upgrade.retire` drops the old class's size, so
+// every replaced component arrives without one.  The size was defaulted in the
+// SCHEMA (`portConfig.normalizeConfig`, 3x2), where there are no faces to ask
+// -- so an upgraded component came back in the generic box whatever its face
+// said, and nothing downstream could tell an invented size from an authored
+// one.  It is the face that answers now (see faces.buildFace).
+{
+  const {buildConfig} = await import(w('engine/strips.js'))
+
+  const sized = (type, data) => {
+    const config = buildConfig(type, data)
+    buildFace(type, config)
+    return `${config.layout.width}x${config.layout.height}`
+  }
+
+  eq('a designed face gives its size to a config with none',
+    sized('FilterSVF'), '5x4')
+
+  // ...and only where there is none: what was dragged is the instance's, and a
+  // load must not undo it
+  const held = buildConfig('FilterSVF')
+  held.layout = {width: 7, height: 3}
+  buildFace('FilterSVF', held)
+  eq('a stored size is left alone',
+    `${held.layout.width}x${held.layout.height}`, '7x3')
+
+  // A grown component takes the face's width and the COUNT's height, which is
+  // the case that found this: a four-channel Mix Pan upgraded from Mix Pan 4
+  eq('a grown one takes its height from the strip count',
+    sized('MixPan', {strips: 4}), '2x4')
+
+  // With no face at all there is nothing to ask, and the generic box stands.
+  // Every shipped class designs one, so this is a class part way through being
+  // written -- which is the only reason the fallback is still here.
+  const bare = {type: 'Undesigned', inputs: {in: {type: 'audio'}},
+    outputs: {}, state: {}}
+  buildFace('Undesigned', bare)
+  eq('a class that designs no face still gets a box',
+    `${bare.layout.width}x${bare.layout.height}`, '3x2')
+
+  // The invariant behind all of it: a component coming back is the size the
+  // same component would be if it were made now
+  let differ = 0
+  for (const type of Object.keys(ComponentRegistry))
+    try {
+      const fresh = configFor(type)
+      if (sized(type) != `${fresh.layout.width}x${fresh.layout.height}`) differ++
+    } catch {}     // a class that cannot be built at all is faces.js's problem
+
+  eq('every class loads at the size it is made at', differ, 0)
 }
 
 

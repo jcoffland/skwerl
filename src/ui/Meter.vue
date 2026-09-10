@@ -1,6 +1,7 @@
 <script>
 import LevelMeter from '../components/LevelMeter.vue'
 import stateSub   from './stateSub.js'
+import {layoutOf} from '../engine/layout.js'
 
 
 export default {
@@ -25,7 +26,7 @@ export default {
     // the first measurement arrives.
     segs() {
       return this.boxH ? Math.max(4, Math.round(this.boxH / 6))
-        : 16 * this.comp.height
+        : 16 * layoutOf(this.comp).height
     }
   },
 

@@ -1,5 +1,5 @@
 <script>
-import {derivedFace} from '../engine/Compound.js'
+import {mappedPorts} from '../engine/portConfig.js'
 import {parseControl as parseMIDI, controlLabel as midiLabel}
   from '../engine/MIDIHandler.js'
 import {parseControl as parsePad, controlLabel as padLabel, PAD_LABELS,
@@ -134,15 +134,17 @@ export default {
     // Every mapped target port (component input carrying a mapping from this
     // source; a port may carry one from each, and each half draws its own)
     targets() {
-      const out = []
+      const out  = []
+      const seen = new Set()
+
+      // A face port is a target like any other; where it is the same port as a
+      // leaf the walk also lists, it is listed once (see mappedPorts)
       for (const {id, comp, name} of this.flatComps)
-        // A compound's face repeats the leaf's port, which the walk also lists
-        if (!derivedFace(comp))
-          for (const [port, cfg] of Object.entries(comp.inputs || {}))
-            if (cfg[this.src])
-              out.push({compID: id, port, map: cfg[this.src],
-                controlId: cfg[this.src].id,
-                label: `${name.join(' ▸ ')} ▸ ${port}`})
+        for (const [port, cfg] of mappedPorts(comp, this.src, seen))
+          out.push({compID: id, port, map: cfg[this.src],
+            controlId: cfg[this.src].id,
+            label: `${name.join(' ▸ ')} ▸ ${port}`})
+
       return out
     },
 

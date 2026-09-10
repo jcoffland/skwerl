@@ -2,6 +2,7 @@
 import GridComponent from './GridComponent.vue'
 import GridPortMap   from './GridPortMap.js'
 import {GRID_SIZE}   from '../engine/Compound.js'
+import {layoutOf} from '../engine/layout.js'
 
 // How far a face may be blown up.  Fitting the box alone would fill the panel
 // with a 1x1 component, and a knob a foot across says nothing a small one does
@@ -47,6 +48,9 @@ export default {
 
 
   computed: {
+    // Where this component sits and how big it is (see engine/layout.js)
+    at() {return layoutOf(this.comp)},
+
     gridSize() {return GRID_SIZE},
 
 
@@ -55,14 +59,14 @@ export default {
     scale() {
       if (!this.w || !this.h) return 1
 
-      return Math.min(this.w / (this.comp.width  * GRID_SIZE),
-        this.h / (this.comp.height * GRID_SIZE), MAX)
+      return Math.min(this.w / (this.at.width  * GRID_SIZE),
+        this.h / (this.at.height * GRID_SIZE), MAX)
     },
 
 
     style() {
-      return {width:  `${this.comp.width  * GRID_SIZE * this.scale}px`,
-        height: `${this.comp.height * GRID_SIZE * this.scale}px`}
+      return {width:  `${this.at.width  * GRID_SIZE * this.scale}px`,
+        height: `${this.at.height * GRID_SIZE * this.scale}px`}
     },
 
 
@@ -72,8 +76,8 @@ export default {
     gridStyle() {
       const cell = GRID_SIZE * this.scale
       return {'--cell': `${cell}px`,
-        '--gx': `${(this.w - this.comp.width  * cell) / 2}px`,
-        '--gy': `${(this.h - this.comp.height * cell) / 2}px`}
+        '--gx': `${(this.w - this.at.width  * cell) / 2}px`,
+        '--gy': `${(this.h - this.at.height * cell) / 2}px`}
     },
   },
 }

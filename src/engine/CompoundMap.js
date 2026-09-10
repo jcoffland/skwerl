@@ -9,6 +9,8 @@
 // endpoints, which is what makes it testable on its own.
 
 import {elRefs, elRef, elDir, elBinds} from './Compound.js'
+import {OWNED, specOver, facePort, knobPort, portSpec} from './portConfig.js'
+import ComponentRegistry from './ComponentRegistry.js'
 import {helpWho, helpKey, specKey, dirMap} from './helpRef.js'
 
 
@@ -61,13 +63,23 @@ const faceData = (config, path, data) => {
 // is stored: a port's type, and an element's name alone.  The hoist puts the
 // rest back on load.  A linked compound is the other way round -- its face IS
 // the store, since it has no internals to derive it from (see refConfig).
+//
+// An input keeps what it OWNS as well.  A face port the compound also drives
+// from inside is its own port, with its own position and its own depth, and
+// there is no leaf to derive those from -- they belong to the knob (see
+// AudioGraph._proxyFace).  Harmless on a port that is not proxied: the hoist
+// publishes the leaf over it on load, so what is stored is simply not read.
 export function faceStrip(config) {
   if (!config.data?.graph) return config
 
   const out = {...config, inputs: {}, outputs: {}, state: {}}
 
-  for (const [name, cfg] of Object.entries(config.inputs || {}))
+  for (const [name, cfg] of Object.entries(config.inputs || {})) {
     out.inputs[name] = {type: cfg.type}
+
+    for (const key of OWNED)
+      if (cfg[key] != undefined) out.inputs[name][key] = cfg[key]
+  }
   for (const [name, cfg] of Object.entries(config.outputs || {}))
     out.outputs[name] = {type: cfg.type}
   for (const name of Object.keys(config.state || {}))
@@ -77,19 +89,17 @@ export function faceStrip(config) {
 }
 
 
-// Publish a compound's face from a config alone: a palette or library preview
-// never reaches the worker, and a face edit has to take effect before the echo
-// of it comes back.  Same maps, same hoist, so there is one resolution path and
-// not a second one that can drift from it.  `_index` is whatever the internals
-// already carry -- the worker's to assign, and a preview subscribes to nothing.
-export function hoistConfig(config, id = 'self') {
+// A map over a config ALONE, with the components it resolves to: what anything
+// asking about a compound outside the worker has to build first.
+//
+// Built from what is in reach: a compound with no internals here -- a linked
+// one, whose face IS its store (see refConfig) -- is a leaf, and its face
+// already publishes what an element of it stands for.  Walking into it instead
+// would resolve to a leaf this side has never seen.
+export function mapFor(config, id = 'self') {
   const map   = new CompoundMap()
   const comps = new Map()
 
-  // The map is built from what is in reach: a compound with no internals here
-  // -- a linked one, whose face IS its store (see refConfig) -- is a leaf, and
-  // its face already publishes what an element of it stands for.  Walking into
-  // it instead would resolve to a leaf this side has never seen.
   const walk = (cfg, path) => {
     if (cfg.type != 'compound' || !cfg.data?.graph)
       return void comps.set(path, {config: cfg})
@@ -99,6 +109,17 @@ export function hoistConfig(config, id = 'self') {
   }
 
   walk(config, id)
+  return {map, comps}
+}
+
+
+// Publish a compound's face from a config alone: a palette or library preview
+// never reaches the worker, and a face edit has to take effect before the echo
+// of it comes back.  Same maps, same hoist, so there is one resolution path and
+// not a second one that can drift from it.  `_index` is whatever the internals
+// already carry -- the worker's to assign, and a preview subscribes to nothing.
+export function hoistConfig(config, id = 'self') {
+  const {map, comps} = mapFor(config, id)
   map.hoistFace(id, config, comps)
   return config
 }
@@ -148,11 +169,36 @@ export default class CompoundMap {
   // map to read (see helpChain).  Collected here rather than held as a config
   // reference, so it is exactly as fresh as the port map itself.
   portMap(config) {
-    const pm = {in: {}, out: {}, state: {}, help: {}}
+    const pm = {in: {}, out: {}, state: {}, help: {}, spec: {}, ctrl: {}}
 
     for (const ui of config.ui || []) {
       const refs = elRefs(ui)
       if (!refs.length) continue
+
+      // What the element exposes of the port it drives, which is part of what
+      // the face port IS -- the travel a knob on it has, and so the travel a
+      // depth on it is a fraction of (see AudioGraph._proxyFace).  Collected
+      // beside `help` and for the same reason: it lives on the element, and the
+      // walk that needs it has only this map to read.
+      //
+      // The element's PRIMARY binding.  An extra binding is a port of the face
+      // like any other but there is nowhere to author a range on one -- the
+      // face editor's fields write the element (see FaceEditor) -- and an XY
+      // pad's X range is not its Y range.
+      if (ui.input != undefined) {
+        const over = specOver(ui)
+        if (over) pm.spec[ui.input] = over
+      }
+
+      // Whether the element is a CONTROL rather than a dot, which is the
+      // author saying what the face port IS.  A knob, a fader, an XY pad is a
+      // control in front of the leaf and gets a port of its own; a `port` is a
+      // wire THROUGH the face and has to stay the leaf's own port, or a signal
+      // into it becomes a knob position and never reaches the modulation the
+      // leaf was set up to apply -- velocity into a gain that scales it, which
+      // is how half the shipped instruments are wired (see AudioGraph.
+      // _proxyFace, portConfig.knobPort).
+      const ctrl = ui.ui != 'port'
 
       // One entry per BINDING, not just the element's primary.  This is what
       // ROUTES a signal, so an element binding several ports and mapping only
@@ -162,9 +208,10 @@ export default class CompoundMap {
         const bRefs = elRefs(b)
         if (!bRefs.length) continue
 
-        if (b.dir == 'input')
+        if (b.dir == 'input') {
           pm.in[b.name] = [...(pm.in[b.name] || []), ...bRefs]
-        else pm.out[b.name] = bRefs[0]
+          if (ctrl) pm.ctrl[b.name] = true
+        } else pm.out[b.name] = bRefs[0]
       }
 
       if (ui.state) pm.state[ui.state] = refs[0]
@@ -185,6 +232,63 @@ export default class CompoundMap {
     // entry is documented by its name in the library (see helpWho)
     this.map.set(id, {portMap, who: helpWho(config)})
     return portMap
+  }
+
+
+  // Point a face input at its PROXY instead of the leaf it stands for, so an
+  // external wire lands on the proxy and never reaches the leaf's own port (see
+  // AudioGraph._proxyFace).  Everything that asks what a face port feeds goes
+  // through the map, so this is the whole of what makes a port proxied.
+  //
+  proxyPort(id, name, inner) {
+    const c = this.map.get(id)
+    if (!c) return
+
+    // What it points at instead is kept: those are the leaves the proxy drives
+    // as a base, and the only record of them once this entry is replaced (see
+    // AudioGraph._proxyFace, which lets go of a leaf an element no longer
+    // points at).  `??=`, because proxying a port twice would otherwise stash
+    // the proxy as its own leaf.
+    const pm = c.portMap
+    ;(pm.leaf ??= {})[name] ??= pm.in[name]
+    pm.in[name] = [{id: inner, port: 'in'}]
+  }
+
+
+  // ...and back to the leaves, when whatever was modulating that port has gone
+  // (see AudioGraph._dropProxy)
+  unproxyPort(id, name) {
+    const pm = this.map.get(id)?.portMap
+    if (!pm?.leaf?.[name]) return
+
+    pm.in[name] = pm.leaf[name]
+    delete pm.leaf[name]
+  }
+
+
+
+  // What a face input NAMES, past any port of its own in front of it.  Two
+  // different questions live here and they were one until a face port could be
+  // its own port:
+  //
+  //  - where does a signal into this port GO?  To the proxy, which is what
+  //    `in` points at and what `resolveInputs` answers (below).
+  //  - what does this ELEMENT stand for?  The leaf inside, which is what its
+  //    documentation is about, whose siblings a view on the face reads, and
+  //    whose base the proxy drives.
+  //
+  // `proxyPort` keeps the refs it replaced, so the second question still has an
+  // answer.  The same list for a port with no proxy.
+  leafRefs(id, name) {
+    const pm = this.map.get(id)?.portMap
+    return pm && (pm.leaf?.[name] ?? pm.in[name])
+  }
+
+
+  // ...resolved, which is what the proxy's base is connected to
+  leafInputs(id, name) {
+    return (this.leafRefs(id, name) || [])
+      .flatMap(r => this.resolveInputs(`${id}/${r.id}`, r.port))
   }
 
 
@@ -219,7 +323,7 @@ export default class CompoundMap {
   resolveElement(id, port) {
     const c = this.map.get(id)
     if (!c) return {id, port}
-    const m = c.portMap.state[port] ?? c.portMap.in[port]?.[0] ??
+    const m = c.portMap.state[port] ?? this.leafRefs(id, port)?.[0] ??
       c.portMap.out[port]
     return m ? this.resolveElement(id + '/' + m.id, m.port) : null
   }
@@ -237,13 +341,14 @@ export default class CompoundMap {
     const pm = this.map.get(id)?.portMap
     if (!pm) return null
 
-    const at = dir == 'input' ? pm.in[port]?.[0]
+    const leaf = this.leafRefs(id, port)?.[0]
+    const at = dir == 'input' ? leaf
       : dir == 'output' ? pm.out[port]
-        : pm.state[port] ?? pm.in[port]?.[0] ?? pm.out[port]
+        : pm.state[port] ?? leaf ?? pm.out[port]
     if (!at) return null
 
     const to = dir != 'state' ? dir
-      : pm.state[port] ? 'state' : pm.in[port]?.[0] ? 'input' : 'output'
+      : pm.state[port] ? 'state' : leaf ? 'input' : 'output'
 
     return {id: id + '/' + at.id, dir: to, port: at.port}
   }
@@ -294,6 +399,67 @@ export default class CompoundMap {
 
   prefixCon(id, con) {
     return {...con, srcID: id + '/' + con.srcID, dstID: id + '/' + con.dstID}
+  }
+
+
+  // The port a face input names ONE LEVEL down: an inner component's port, or
+  // an inner compound's own face port -- which has been through its own hoist
+  // already, so whatever IT narrowed is on it.
+  //
+  // One step and not the leaf, because narrowing COMPOSES: a face showing one
+  // decade of a knob, inside a face showing half of that, exposes the half.
+  // Resolved to the leaf instead, the inner face's range was skipped and the
+  // outer one published the leaf's.
+  stepInput(id, config, name, components) {
+    const ref = this.leafRefs(id, name)?.[0]
+    if (!ref) return null
+
+    const inner = config.data?.graph?.components?.[ref.id]
+    if (inner?.type == 'compound') return inner.inputs?.[ref.port]
+
+    const c = components.get(`${id}/${ref.id}`)?.config
+    return c && (c.inputs?.[ref.port] ?? c.state?.[ref.port])
+  }
+
+
+  // ...and the real port at the END of one, past any proxy in front of it --
+  // or what its CLASS declares, where no config says.  A port nobody has set
+  // is not stored, and a library entry is full of those: asked about one, the
+  // class is the only thing left to ask (see portConfig.portSpec).
+  leafSpec(id, name, components) {
+    const e = this.leafInputs(id, name)[0]
+    const c = e && components.get(e.id)?.config
+    if (!c) return null
+
+    return c.inputs?.[e.port] ?? c.state?.[e.port] ??
+      portSpec(ComponentRegistry[c.type], 'inputs', e.port)
+  }
+
+
+  // What a face input IS, in the two senses that differ:
+  //
+  //  - `spec` is the port one level down, which is what this face publishes
+  //    and what a knob on it travels over (see stepInput);
+  //  - `own` is whether the face port owns what it holds -- a CONTROL on the
+  //    face, which is the author saying there is a knob in front of the leaf
+  //    rather than a wire through it, over a port with a position to carry.
+  //
+  // Off the LEAF, that second one, and not off the step: a stored nested face
+  // carries a type and what the instance set and nothing else (see faceStrip),
+  // so only the leaf can say whether there is a knob back there.
+  //
+  // ONE answer for the three places that have to agree -- what the hoist
+  // publishes (hoistFace), what the worker puts a port in front of
+  // (AudioGraph._proxyFace) and where a library instance's state is kept
+  // (Libraries.expandRefs).  It was one rule written three times over, and two
+  // of them keeping an old answer is a face port the DSP proxies while the
+  // hoist republishes the leaf over it.
+  faceInput(id, config, name, components) {
+    const leaf = this.leafSpec(id, name, components)
+    const spec = this.stepInput(id, config, name, components) ?? leaf
+
+    return {spec, leaf,
+      own: !!this.map.get(id)?.portMap.ctrl[name] && knobPort(leaf ?? spec)}
   }
 
 
@@ -359,17 +525,47 @@ export default class CompoundMap {
       // port of the face like any other -- which is what makes both wireable
       // and both modulatable (see elBinds).
       for (const b of elBinds(ui)) {
+        // An INPUT resolves through the port MAP rather than through the
+        // element's ref, so a proxied port publishes its PROXY's port and not
+        // the leaf's.  That is what keeps the leaf's own modulation off the
+        // face: outside, the knob is a knob, and what happens inside is not
+        // the outside's to see or edit (see AudioGraph._proxyFace).
+        //
+        // The same answer as the ref for every port that is not proxied -- the
+        // map was built from those refs (see portMap).
+        if (b.dir == 'input') {
+          // One level down, so a nested face's own narrowing is what this one
+          // exposes; whether the port is one of its OWN is the leaf's answer,
+          // and the same one the worker builds a proxy by (see faceInput).
+          const {spec: at, own} = this.faceInput(id, config, b.name, components)
+          if (!at) continue
+
+          // A face port with a KNOB is a port of its own, and what it holds --
+          // its position, its depth, its mapping -- lives on this config, where
+          // the UI reads and writes it and a project saves it.  So it is not
+          // published over: only the TRAVEL is refreshed into it, which is the
+          // half the leaf still decides (see portConfig.knobPort, and
+          // AudioGraph._proxyFace, whose component adopts this very object).
+          //
+          // Everything else IS the leaf's port, published as it stands -- the
+          // same object, so a value set inside the compound is on the face with
+          // nothing to re-publish.
+          if (own)
+            facePort(config.inputs[b.name] ??= {type: at.type}, at,
+              this.map.get(id).portMap.spec[b.name])
+          else config.inputs[b.name] = at
+
+          continue
+        }
+
         // An UNBOUND binding publishes nothing, the same as one whose ref
         // resolves to nothing.  A binding by name alone is what a class face
         // holds (see Compound.faceBind), so an element authored as one -- or
         // part way through being pointed somewhere -- can arrive here carrying
         // it, and this runs on the audio thread on every edit.
         const ref = elRefs({ref: b.ref})[0]
-        const cfg = ref && leafConfig(ref, b.dir == 'output')
-        if (!cfg) continue
-
-        if (b.dir == 'input') config.inputs[b.name]  = cfg
-        else                  config.outputs[b.name] = cfg
+        const cfg = ref && leafConfig(ref, true)
+        if (cfg) config.outputs[b.name] = cfg
       }
     }
 

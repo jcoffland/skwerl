@@ -19,11 +19,14 @@ cannot strand it.
 ## input.voices
 
 Notes this keyboard can hold at once.  **1** to **16**, default
-**4**.  Hold more and the oldest is released to make room.
+**8**.  Hold more and the oldest is released to make room.
 
 The pool carries twice this many slots, so a released note rings out
 while its replacement starts.  The memory the inspector reports
 downstream is twice this.
+
+No port and no face element: it is set on the **Voices** row of the
+inspector.
 
 ## output.gate
 

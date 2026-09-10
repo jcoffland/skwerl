@@ -5,7 +5,8 @@ import portGesture  from './portGesture.js'
 import voiceDraw    from './voiceDraw.js'
 import panel        from '../components/panelState.js'
 import {modSpan}    from './modSpan.js'
-import {elBinds}    from '../engine/Compound.js'
+import {elBinds, elRefs} from '../engine/Compound.js'
+import {destsOf, elComp} from './portDests.js'
 import {voiceColor, soloColor, accent} from './voiceColor.js'
 import {toPercent, fromPercent} from '../engine/portScale.js'
 import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
@@ -40,7 +41,7 @@ const DOT = 3.5
 //
 // It has two lives and one body: a face control over inner inputs, and the
 // surface of the XY Pad component (see audio/XYPad.js), which adds a press that
-// gates and a switch that says how far the surface reaches.
+// gates.
 //
 // The press is the THIRD port it binds, named and declared exactly as the two
 // axes are -- so it is wireable and modulatable like them, and it moves onto a
@@ -50,10 +51,11 @@ const DOT = 3.5
 // dragged onto a compound it found whatever that compound happened to call
 // `gate` -- on an instrument, the note gate, so pressing the pad played a note.
 //
-// `bipolar` is still such a name and is still wrong for the same reason; it is
-// dropped when the element moves rather than re-pointed, because a face control
-// over two arbitrary ports should span what those ports declare.  It goes for
-// good once a component can ask what its output is connected to.
+// `bipolar` was the other such name and is gone outright.  It existed so a pad
+// could be aimed one way or both ways at a knob it could not see; a pad reads
+// the range of what its output lands on now (see `dests`), and which way a
+// signal takes a destination is where that destination's base and depth sit.
+// So there is no name left here to resolve against the wrong face.
 export default {
   name:      'XYPad',
   panel:     true,
@@ -74,6 +76,9 @@ export default {
     comp:   {type: Object},
     config: {type: Object, default: {}},
     ui:     {type: Object, default: {}},
+    // Declared so it does NOT fall through to the root as a bare port name:
+    // the tooltip is composed here, out of what the axes drive (see `tip`)
+    title:  {type: String},
   },
 
 
@@ -97,33 +102,22 @@ export default {
     xPort() {return this.binds[0]?.name},
     yPort() {return this.binds[1]?.name},
 
-    // Its own component's ports, not a leaf's -- both axes are declared here
-    // (see the note at the top), so this reads the same on a class face and a
-    // compound's
+    // Its own component's ports, not a leaf's -- every port it binds is
+    // declared on whatever face it is drawn on (see the note at the top), so
+    // this reads the same on a class face and a compound's
     leaf()  {return this.comp},
-    xSpec() {return this.axisSpec(this.xPort)},
-    ySpec() {return this.axisSpec(this.yPort)},
+    xSpec() {return this.spec(this.xPort)},
+    ySpec() {return this.spec(this.yPort)},
 
 
-    // Whether the surface spans -1..1 rather than 0..1.  The last port named on
-    // the ELEMENT rather than bound, and so the last one that reads whatever the
-    // component it is drawn on happens to call `bipolar` -- which is why it is
-    // dropped when the element moves (see the note at the top).
-    bipolar() {
-      const p = this.ui.bipolar
-      return !!p && 0.5 < (this.comp?.inputs?.[p]?.value ?? 0)
-    },
-
-
-    // ...and the port the press raises while it is held, or nothing.  A binding
-    // like the axes, so it is addressed on whatever face the element is on and
+    // The port the press raises while it is held, or nothing.  A binding like
+    // the axes, so it is addressed on whatever face the element is on and
     // cannot pick up a port of that name it was never pointed at.
     gatePort() {return this.binds[2]?.name},
 
-    // Every port the pad itself drives: its two axes and the press, which is as
-    // much a control as they are -- it has no widget anywhere else, so this menu
-    // is the only way to reach it.  `bipolar` is not here: it has a button of
-    // its own on the face, and that button carries the same menu.
+    // Every port the pad itself drives: its two axes and the press, which is
+    // as much a control as they are -- it has no widget anywhere else, so this
+    // menu is the only way to reach it.
     ports() {return this.binds.map(b => b.name).filter(Boolean)},
 
 
@@ -183,58 +177,97 @@ export default {
     },
 
 
-    // What the readout says: where the pad IS, in each port's own format, and
-    // where the pointer is only while it is over one.
+    // What the readout says: where each axis IS.  Where the pad is, never where
+    // the pointer happens to be -- what the pointer would do is not a value
+    // yet, and a pad you have to touch to read is one you cannot read at all,
+    // since touching an absolute control moves it.
     //
-    // The value is the default rather than the hover, because a pad carrying a
-    // number only while the pointer is on it is a pad you have to touch to
-    // read -- and touching an absolute control moves it.  What the DSP USED, so
-    // a modulated axis reads where it actually sits rather than where its own
-    // control was left.
+    // In the DESTINATION's units where the axis has one: a raw 0..1 says
+    // nothing about a filter it is sweeping.  The position maps across the span
+    // that destination will traverse, which is why the span has to be the whole
+    // excursion and not half of it (see portDests.reachOf) -- the mapping is
+    // linear in the destination's own percent, so `fromPercent` over its range
+    // and scale lands on exactly the value the DSP will use.
+    //
+    // What the DSP USED, so a modulated axis reads where it actually sits
+    // rather than where its own control was left.
     reading() {
       if (!this.ready) return null
 
-      const fmt = (spec, v) => this.$fmts[spec.format || 'float'].format(v)
-      const r   = this.read
+      return this.binds.slice(0, 2).map((b, i) => {
+        const spec = this.spec(b.name)
+        const at   = this.live(b.name, 0)
+        const d    = this.dests[i]
 
-      if (r) return [fmt(this.xSpec, fromPercent(this.xSpec, r.x)),
-        fmt(this.ySpec, fromPercent(this.ySpec, r.y))]
+        if (!d) return this.$fmts[spec?.format || 'float'].format(at)
 
-      return [fmt(this.xSpec, this.live(this.xPort, 0)),
-        fmt(this.ySpec, this.live(this.yPort, 0))]
+        const to = {min: d.min, max: d.max, scale: d.scale}
+        return this.$fmts[d.unit || 'float']
+          .format(fromPercent(to, toPercent(spec, at)))
+      })
     },
 
 
-    // ...and which axis is which, since two numbers alone do not say
+    // What each axis DRIVES, if the component this pad stands for sends that
+    // axis onward: the port it lands on, named and ranged in its own units (see
+    // ui/portDests.js).  Which is the whole reason a pad no longer has to be
+    // told what it is attached to -- it can ask.
+    //
+    // Asked of the leaf, not of the face: on a compound the element is bound to
+    // an inner port and it is that component's output that goes somewhere.  A
+    // pad wired straight to two ports of some other component has no output of
+    // its own in between, so it gets nothing and reads as it always did.
+    dests() {
+      return this.binds.map(b => {
+        const ref = elRefs(b)[0]
+
+        return destsOf(elComp(this.compID, {ref: b.ref}),
+          ref ? ref.port : b.name)[0] ?? null
+      })
+    },
+
+
+    // ...and which axis is which, since two numbers alone do not say.  Named
+    // after what it DRIVES where that is known -- a pad on a filter's cutoff
+    // says so -- and by its own port otherwise.
     axisNames() {
-      return [this.xSpec?.label || this.xPort, this.ySpec?.label || this.yPort]
+      return this.binds.slice(0, 2).map((b, i) => this.dests[i]?.label ??
+        (this.spec(b.name)?.label || b.name))
+    },
+
+
+    // Both axes and the span each opens, as the tooltip.  Not along the edges:
+    // two names and two ranges is more text than a pad has room for without
+    // covering the surface it is describing, and a name does not change while
+    // you use it.  What does change stays on the face (see `reading`).
+    tip() {
+      if (!this.ready) return this.title
+
+      const rows = this.axisNames.map((name, i) => {
+        const d = this.dests[i]
+        if (!d) return `${'XY'[i]}  ${name}`
+
+        const fmt = this.$fmts[d.unit || 'float']
+        return `${'XY'[i]}  ${name}  ` +
+          `${fmt.format(d.min)} .. ${fmt.format(d.max)}`
+      })
+
+      // An authored title says what the pad is FOR, which the axes do not
+      if (this.ui.title) rows.unshift(this.ui.title)
+
+      return rows.join('\n')
     },
   },
 
 
   // `menuOn` lays the popup down on first use: Popup teleports to the body, so
   // mounting one per pad would leave a hidden div for every one on screen
-  data() {return {read: null, menuOn: false}},
+  data() {return {menuOn: false}},
 
 
   methods: {
-    // One axis, as far as the PAD may take it.  Where the element names a
-    // `bipolar` port, a unipolar axis is the port's own spec with its floor
-    // lifted to zero -- which is the ordinary element narrowing (SPEC_KEYS)
-    // arrived at from a value instead of from a face file.
-    //
-    // Narrowed here rather than mapped at each use, because everything that
-    // reads an axis goes through the spec: the dot, the readout, the bands, a
-    // reset, the value a drag commits.  A mapping would have had to be applied
-    // in six places and forgotten in one.
-    axisSpec(name) {
-      const spec = this.comp?.inputs?.[name]
-      if (!spec || !this.ui.bipolar || this.bipolar) return spec
-
-      // A floor LIFTED to zero, never lowered to it: a port narrowed to
-      // something real -- a MIDI note over an octave -- keeps its own
-      return {...spec, min: Math.max(0, spec.min ?? 0)}
-    },
+    // A bound port's spec, on whatever face this element sits on
+    spec(name) {return this.comp?.inputs?.[name]},
 
 
     // portGesture commits through this.  Both axes are ports of the component
@@ -355,7 +388,8 @@ export default {
       this.mod  = e.shiftKey
       this.drag = this.at(e)
 
-      if (this.mod) this.from0 = {x: this.xSpec.mod ?? 0, y: this.ySpec.mod ?? 0}
+      if (this.mod)
+        this.from0 = {x: this.xSpec.mod ?? 0, y: this.ySpec.mod ?? 0}
       else {
         this.apply(this.drag)
         this.gate(1)
@@ -385,7 +419,6 @@ export default {
       if (!this.ready) return
 
       const at = this.at(e)
-      this.read = at
 
       if (!this.drag) return
 
@@ -563,23 +596,20 @@ export default {
 </script>
 
 <template lang="pug">
-.xy-pad(:class="{learning}", @pointerdown="onPointerDown",
+.xy-pad(:class="{learning}", :title="tip", @pointerdown="onPointerDown",
   @pointermove="onPointerMove", @pointerup="onPointerUp",
   @pointercancel="onPointerUp", @lostpointercapture="onPointerUp",
-  @pointerleave="read = null", @contextmenu="onCtrlMenu")
+  @contextmenu="onCtrlMenu")
   canvas(ref="canvas")
 
   PopupMenu(v-if="menuOn", ref="menu", label="Axes", :menu="padMenu",
     @select="onMenuPick")
 
-  //- The names along the top and the values under them.  Both always: a value
-    that only appears on hover is one you cannot read without moving the pad.
-  .xy-axes(v-if="ready")
-    span {{axisNames[0]}}
-    span {{axisNames[1]}}
-  .xy-read(v-if="reading", :class="{hover: read}")
-    span {{reading[0]}}
-    span {{reading[1]}}
+  //- Where each axis IS, in the units of whatever it drives (see `reading`).
+    What they are NAMED is in the tooltip: a name does not change while the pad
+    is in use, and two of them plus their ranges cover the surface they
+    describe (see `tip`).
+  .xy-read(v-if="reading") {{reading.join(', ')}}
 </template>
 
 
@@ -601,30 +631,17 @@ export default {
     height 100%
     display block
 
-  //- Over the top, out of the way of a dot near either axis.  Neither takes
-  //- the pointer: the move they would swallow is the one that positions them.
   &.learning
     outline 1px solid #ffb060
 
-  .xy-read, .xy-axes
+  //- Takes no pointer: the move it would swallow is the one that positions the
+  //- pad.  Top right, clear of a dot at either axis's low end.
+  .xy-read
     position absolute
-    left 3px
+    top 2px
     right 3px
-    display flex
-    justify-content space-between
     font 9px/1.2 monospace
+    color #cfcfcf
     pointer-events none
     white-space nowrap
-
-  .xy-axes
-    top 2px
-    color #6a6a6a
-
-  .xy-read
-    top 13px
-    color #cfcfcf
-
-    //- Where the pointer WOULD put it, which is not where it is yet
-    &.hover
-      color #ffb060
 </style>

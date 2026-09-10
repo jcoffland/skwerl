@@ -48,14 +48,17 @@
 // both just what that function answers.
 
 
+import {layoutOf} from './layout.js'
+
+
 // A size held inside a component's resize range.  A corner the range does not
 // name is NO LIMIT that way, not a limit of `undefined` -- destructuring the
 // four and clamping with them turned a range of `{}` into a width of NaN, and a
 // component sized NaN draws as nothing and takes the layout with it.
 //
-// Whoever clamps a component's size goes through here: the worker on the size a
-// project arrives with (AudioComponent), and the grid on the size a grip is
-// being dragged to (ResizeGridAction).
+// Whoever clamps a component's size goes through here, which today is the grid
+// on the size a grip is being dragged to (ResizeGridAction).  The worker used
+// to be the other caller; it holds a size only to echo it and clamps nothing.
 export function clampSize(resize, w, h) {
   // Anything that is not a number is nothing said.  `null` especially: it is
   // finite as far as isFinite is concerned (it reads as 0), so a maximum of
@@ -157,9 +160,11 @@ export function growSize(comp, n) {
   const g    = comp.grow
   const base = g.base ?? 0
 
+  const at = layoutOf(comp)
+
   return {
-    width:  g.x ? Math.ceil(base + n * g.x) : comp.width,
-    height: g.y ? Math.ceil(base + n * g.y) : comp.height,
+    width:  g.x ? Math.ceil(base + n * g.x) : at.width,
+    height: g.y ? Math.ceil(base + n * g.y) : at.height,
   }
 }
 
@@ -176,7 +181,8 @@ export function growHit(comp, at) {
   const g = comp?.grow
   if (!g) return -1
 
-  const cells = g.x ? at.x * comp.width : at.y * comp.height
+  const box   = layoutOf(comp)
+  const cells = g.x ? at.x * box.width : at.y * box.height
   const i     = Math.floor(cells / (g.x || g.y))
 
   return 0 <= i && i < growCount(comp) ? i : -1

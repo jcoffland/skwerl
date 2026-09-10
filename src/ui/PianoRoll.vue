@@ -20,6 +20,13 @@ import {midiPattern} from '../engine/mediaDrop.js'
 export default {
   name:       'PianoRoll',
   panel:      true,
+
+  // Two toolbar rows and a roll under them: 64px of chrome, and a roll worth
+  // looking at is an octave or so of rows under it.  Below this the panel
+  // SCROLLS rather than clipping the editor, which is what it did at every
+  // height -- the body's child is absolutely placed, so nothing inside can
+  // push it taller (see PanelStack.floor).
+  panelMin:   180,
   panelIcon:  'fa-music',
   components: {PianoRollEditor},
   mixins:     [elBox, elemLeaf, rollDraw, editHost],

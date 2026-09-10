@@ -91,6 +91,11 @@ class AudioProcessor extends AudioWorkletProcessor {
       // on; this asks the main thread for somewhere to flush it (see Sampler,
       // engine/samplePages.js).
       take: (id, msg) => this.postPortMessage('take', {id, msg}),
+      // Message indices for ports that did not exist when their component was
+      // echoed: a strip added, a control dropped on a compound's face.  The
+      // UI addresses a port by its index and cannot work one out -- they are
+      // handed out here (see AudioGraph._mapFace, onEdit).
+      ports:  rows => this.postPortMessage('ports', rows),
     }
 
     FFT.attach(fftWASM)

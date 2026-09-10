@@ -1,4 +1,7 @@
 import {restPercent} from '../engine/portScale.js'
+import {modModeOf}  from '../engine/portConfig.js'
+
+export {modModeOf}
 
 // What a wired signal does to a port, as a span along that port's own travel:
 // it moves the control `depth` from `base`, both in 0..1.
@@ -8,12 +11,9 @@ import {restPercent} from '../engine/portScale.js'
 // answer exactly what `BufferEngine._span` does.  Two answers to it is a
 // control promising one sweep while the DSP performs another.
 //
-// `mod` and `modMode` are passed apart rather than read off a port config: a
-// control part way through a shift-drag holds a depth the config has not been
-// told about yet, and that is the one it must draw.
-
-export const modModeOf = (mod, modMode) =>
-  modMode ?? (mod == undefined ? 'raw' : 'offset')
+// Which MODE applies is one answer for both sides, and it lives with the port
+// (see portConfig.modModeOf, re-exported above so a control reads both from
+// here).
 
 
 // `at` is where the control is set, already scaled to 0..1

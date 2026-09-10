@@ -1,6 +1,7 @@
 <script>
 import editHost from './editHost.js'
 import {elValue, elListPath} from '../components/uiElement.js'
+import {elComp, stripLabel} from './portDests.js'
 
 
 // An editable line of text on a face, for naming a thing the component holds --
@@ -29,6 +30,20 @@ export default {
     list()  {return elValue(this.comp, {...this.ui, index: undefined}) ?? []},
     index() {return this.ui.index ?? 0},
     text()  {return this.list[this.index] ?? ''},
+
+
+    // What this strip is wired to, where it has not been named by hand.  The
+    // same rule an Automation lane is named by in its panel: they are one shape
+    // (see stripLabel).
+    //
+    // Ahead of the element's own `placeholder`, which is the fallback for a
+    // strip wired to nothing -- a lane number, and nothing an author wrote is
+    // as useful as the name of the thing it drives.  The other way round, the
+    // face of an Automation went on showing "1" while its panel named the knob.
+    hint() {
+      return stripLabel(this.comp, elComp(this.compID, this.ui), this.index) ??
+        this.ui.placeholder ?? ''
+    },
   },
 
 
@@ -54,7 +69,7 @@ export default {
 
 
 <template lang="pug">
-input.text-ctrl(:value="text", :placeholder="ui.placeholder ?? ''",
+input.text-ctrl(:value="text", :placeholder="hint",
   spellcheck="false", @pointerdown.stop, @change="commit", @blur="commit",
   @keydown.enter="$event.target.blur()")
 </template>

@@ -4,7 +4,7 @@ import PanelView  from './PanelView.vue'
 import PanelCtrls from './PanelCtrls.vue'
 import PanelTools from './PanelTools.vue'
 import {makeTools}           from './panelTools.js'
-import {leafPanel, hasPanel} from './panels/registry.js'
+import {leafPanel, hasPanel, viewFor} from './panels/registry.js'
 import {elPort, elLabel}     from '../components/uiElement.js'
 
 
@@ -81,6 +81,23 @@ export default {
     // is drawn INSIDE this one, but it is a panel of this component and this
     // element either way (see panelHost.js).
     leaf() {return this.tab ? leafPanel(this.comp, this.tab.el) : null},
+
+
+    // How short the body may be dragged: the common 80px, or what the panel
+    // in it asks for -- a leaf's own panel file, or the WIDGET where the tab
+    // is a view rather than a file (see PanelSlot.floor, the same rule for a
+    // panel drawn at the top level).
+    //
+    // It has to be declared, because it cannot be measured: the body's child
+    // is absolutely placed, so a minimum inside it can only be clipped -- a
+    // Piano Roll's editor has two toolbars and a roll under them and never
+    // produced a scrollbar at any height (Joseph, 2026-09-10).
+    floor() {
+      const min = this.leaf?.panelMin ??
+        viewFor(this.tab?.el)?.panelMin ?? 80
+
+      return {minHeight: min + 'px'}
+    },
   },
 
 
@@ -118,11 +135,15 @@ export default {
   //- Keyed by the tab, so switching one remounts what is in it: every view in
   //- here subscribes to its leaf on mount, and patched in place instead it goes
   //- on drawing the element you just left (see PanelView.subject)
-  .ps-body
+  .ps-body(:style="floor")
     component(v-if="leaf", :is="leaf", :key="tab.at", :id="id", :comp="comp",
-      :ui="tab.el")
+      :ui="tab.el", nested)
     PanelView(v-else-if="tab", :key="tab.at", :el="tab.el")
 
+  //- The component's own controls, along the bottom.  This is the ONE place
+    they are drawn for a component with no panel file: a leaf panel drawn above
+    hides its own arrangement of them rather than repeating this one, which is
+    what showed every Wavetable Osc knob twice (see ui/panelHost.js, `nested`).
   PanelCtrls.ps-bar
 </template>
 
@@ -134,7 +155,13 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
+  // Vertically only.  `overflow-y: auto` against an `overflow-x: visible`
+  // computes the other axis to `auto` as well, so every one of these scroll
+  // containers grew a horizontal bar the moment anything inside was a pixel
+  // too wide -- two of them stacked on a Wavetable Osc (Joseph, 2026-09-10).
+  // Nothing in a panel scrolls sideways: a toolbar wraps and a picture fits.
   overflow-y auto
+  overflow-x hidden
 
   // Above the toolbar, because it decides what the toolbar is FOR
   .ps-tabs
@@ -188,9 +215,13 @@ export default {
   // PanelSlot gives a top-level panel one: a leaf's panel is written to fill the
   // box it is given, and a canvas measured from `height: 100%` inside an
   // auto-height flex item collapses to nothing (see PanelSlot.vue).
+  // 80px, which is what an EQ4 shrinks to and what every picture in a panel
+  // shrinks to now (Joseph, 2026-09-10).  It was 200, which is a floor under
+  // the whole panel: an ADSR could not be dragged shorter than that whatever
+  // was in it.
   .ps-body
-    flex 1 0 200px
-    min-height 200px
+    flex 1 0 80px
+    min-height 80px
     min-width 0
     position relative
     display flex

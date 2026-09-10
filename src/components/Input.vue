@@ -13,6 +13,10 @@ export default {
     // where clearing it is how the element is anchored to the bottom instead.
     optional:    {type: Boolean, default: false},
     disabled:    {type: Boolean, default: false},
+    // A block that WRAPS rather than one line that scrolls, for a field whose
+    // whole value has to be readable -- a lane's name (see AutomationEditor).
+    // Enter still commits, so a name never gains a newline; the wrap is soft.
+    multiline:   {type: Boolean, default: false},
     format:      {type: String,  default: 'null'},
     placeholder: {type: String,  default: ''},
   },
@@ -119,8 +123,15 @@ export default {
 </script>
 
 <template lang="pug">
-//- No `:value` -- the box is written by show(), which says why
-input.input(:placeholder="placeholder", @change="onChange",
+//- No `:value` -- the box is written by show(), which says why.
+  Two branches rather than one tag chosen in an attribute: the single-line
+  field keeps its native Enter, which is what fires its `change`, where the
+  block one has to be stopped from taking a newline instead.
+textarea.input.wrap(v-if="multiline", :placeholder="placeholder",
+  :disabled="disabled", :class="{valid: isValid}", @change="onChange",
+  @input="onInput", @blur="onBlur",
+  @keydown.enter.prevent="$event.target.blur()")
+input.input(v-else, :placeholder="placeholder", @change="onChange",
   @input="onInput", @blur="onBlur", :disabled="disabled",
   :class="{valid: isValid}")
 </template>
@@ -135,6 +146,15 @@ input.input(:placeholder="placeholder", @change="onChange",
   text-align right
   user-select text
   pointer-events auto
+
+  //- Grows to its content instead of scrolling it out of sight
+  &.wrap
+    resize none
+    overflow hidden
+    white-space pre-wrap
+    word-break break-word
+    text-align left
+    field-sizing content
 
   &:not(.valid)
     border 1px solid #ff4444

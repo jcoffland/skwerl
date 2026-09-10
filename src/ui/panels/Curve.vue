@@ -41,6 +41,12 @@ export default {
   // the document and the scope its edits go on (see ui/FrameEditor.vue), and the
   // control row sets ports through `setSib` (see ui/elemLeaf.js).
   mixins:     [panelHost, elemLeaf],
+
+  // A toolbar over a picture: 47px of bar and the 80px every panel picture
+  // floors at.  The HOST scrolls below that -- a panel that scrolls inside
+  // a panel that scrolls is two scrollbars for one panel (see
+  // PanelStack.floor, PanelSlot.floor).
+  panelMin:   130,
   panelIcon:  'fa-line-chart',
 
 
@@ -77,7 +83,7 @@ export default {
   //- other panel keeps its controls (Joseph, 2026-09-02).  It read as part of
   //- the editor up there, and a Curve was the only panel whose knobs were not
   //- where a panel's knobs are (see panels/Distortion.vue, PanelStack.vue).
-  .cp-lower
+  .cp-lower(v-if="!nested")
     .cp-grp
       Select.cp-sel(v-if="timed", :modelValue="timebase", :choices="bases",
         title="What one pass of the shape spans",
@@ -108,7 +114,8 @@ export default {
   min-width 0
   // The scroll container, and it holds everything: the editor above holds its own
   // content height rather than being squeezed under it (see ui/FrameEditor.vue)
-  overflow-y auto
+  // NOT a scroll container: the host is (see PanelSlot, PanelStack)
+  overflow hidden
 
   // Centred, as every other panel's control row is (see PanelStack.vue)
   .cp-lower
