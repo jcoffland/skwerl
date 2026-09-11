@@ -7,6 +7,9 @@ source.  It makes no sound: `freq` drives an oscillator, `gate` an envelope.
 Decide first whether anything is wired to `gate`.  Ungated, only `loop` and
 `bounce` run at all; the other two wait for an edge that never comes.
 
+**MIDI channel**, in the inspector, is which channel to listen to while
+recording or stepping notes in.  **Omni** takes any of them.
+
 ## input.voices
 
 Notes this pattern can hold at once.  **1** to **16**, default **8**.  The

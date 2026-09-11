@@ -23,6 +23,16 @@ export const PLAY_MODES = ['trigger', 'one-shot', 'loop', 'bounce']
 export const playInput = value =>
   ({type: 'enum', default: value, choices: PLAY_MODES})
 
+// ...and the glyph each mode wears where that select is down to its icons (see
+// components/Select.vue).  Here rather than in any one player, since Beat Seq,
+// Curve, the Sampler and the Piano Roll all offer these same four.
+export const PLAY_ICONS = {
+  'trigger':  'play',                // fire and forget
+  'one-shot': 'long-arrow-right',    // ...to the end, or the gate says stop
+  'loop':     'repeat',
+  'bounce':   'exchange',            // there and back
+}
+
 // Modes that have an end to reach, and so hold a voice live until they do
 export const runsOnce = mode => mode == 'trigger' || mode == 'one-shot'
 

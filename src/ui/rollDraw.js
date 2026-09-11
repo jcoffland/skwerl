@@ -20,7 +20,9 @@ export const KEYW   = 44                     // key column width (px)
 export const EDGE   = 6                      // resize/marker handle width (px)
 export const RULER  = 10                     // loop-marker handle strip (px)
 export const LANEH  = 64                     // velocity/pressure/glide lane (px)
-export const MINDUR = 1 / 64                 // shortest note (beats); Alt-resize
+
+const GRIDMIN = 5                            // px between lines worth drawing
+const LABELH  = 9                            // px of note before it is named
 
 const BLACK   = [1, 3, 6, 8, 10]
 const ROW     = ['#2a2a2a', '#232323']       // grid row fill: white, black
@@ -38,12 +40,14 @@ export default {
   data() {return {playhead: 0}},             // 0-1 within pattern
 
 
-  // Neither is reactive: the canvas is drawn imperatively.
+  // None of them reactive: the canvas is drawn imperatively.
   //  - scene:  the cached scene, blitted every animation frame
   //  - fitted: the thumbnail's own view, rebuilt on every draw (see v())
+  //  - lastBox: the grid it was last drawn at, for the rescale (see rescale)
   created() {
-    this.scene  = null
-    this.fitted = null
+    this.scene   = null
+    this.fitted  = null
+    this.lastBox = null
   },
 
 
@@ -75,6 +79,11 @@ export default {
     },
 
     barBeats() {return barBeats(this.$root.timeSig)},
+
+    // The grid an edit lands on, which is also the grid that is DRAWN: a line
+    // behind the notes that a note cannot land on is a lie.  Here rather than
+    // on the editor because the picture is drawn from it (see renderScene).
+    snap() {return this.data.snap ?? 0.25},
 
     noteNames() {return NOTE_NAMES},
     scaleName() {return this.data.scale ?? 'Chromatic'},
@@ -136,6 +145,13 @@ export default {
       const i = Math.floor((y - this.rulerH) / this.rowH) + (this.foldTop ?? 0)
       return fold[clamp(i, 0, fold.length - 1)]
     },
+
+
+    // ...and the same two unrounded, which is what a zoom anchors on: the row
+    // a press landed IN is an integer, but the point the pointer is holding
+    // still is somewhere inside it, and rounding it makes the view creep
+    yToNoteF(y) {return this.topNote - (y - this.rulerH) / this.rowH},
+    yToRowF(y) {return (this.foldTop ?? 0) + (y - this.rulerH) / this.rowH},
 
 
     // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
@@ -264,9 +280,13 @@ export default {
       if (el.height != h) el.height = h
 
       // A thumbnail is fitted to its own box every time; an editor keeps the
-      // view the user put it in, clamped to what is still reachable.
-      if (this.editing) {this.fitted = null; this.clampView(w, h)}
-      else this.fitted = this.fitView(w, h)
+      // view the user put it in, scaled with the box and clamped to what is
+      // still reachable.
+      if (this.editing) {
+        this.fitted = null
+        this.rescale(w, h)
+        this.clampView(w, h)
+      } else this.fitted = this.fitView(w, h)
 
       let sc = this.scene
       if (!sc) sc = this.scene = document.createElement('canvas')
@@ -275,6 +295,27 @@ export default {
 
       this.renderScene(sc.getContext('2d'), w, h)
       this.paint()
+    },
+
+
+    // A box that changed keeps showing what it was showing: both zooms scale
+    // with it, so a panel dragged taller magnifies the same notes instead of
+    // revealing two more octaves (Joseph, 2026-09-11).  Anchored at the top
+    // left, which with both axes scaled exactly holds the whole window -- the
+    // last row and the last beat included.
+    //
+    // The GRID and not the canvas, so opening the expression lane -- which
+    // takes 64px off the bottom -- scales the rows by the same rule.
+    rescale(w, h) {
+      const gw  = w - KEYW
+      const gh  = this.gridH(h) - this.rulerH
+      const was = this.lastBox
+      this.lastBox = {w: gw, h: gh}
+      if (!was || was.w <= 0 || was.h <= 0 || gw <= 0 || gh <= 0) return
+
+      if (gw != was.w)
+        this.pxPerBeat = clamp(this.pxPerBeat * gw / was.w, 8, 200)
+      if (gh != was.h) this.rowH = clamp(this.rowH * gh / was.h, 6, 32)
     },
 
 
@@ -327,23 +368,15 @@ export default {
         this.line(ctx, KEYW, y + rowH, w, y + rowH)
       }
 
-      // Grid: bars, then beats and 1/16 lines once they're wide enough --
-      // zoomed out (the preview) that leaves just the bars
-      const bb    = this.barBeats
-      const step  = 5 <= ppb * 0.25 ? 0.25 : 5 <= ppb ? 1 : bb
-      const first = Math.floor(v.scrollX / step)
-      for (let i = first; ; i++) {
-        const b = i * step
-        const x = this.beatToX(b)
-        if (w < x) break
-        if (x < KEYW) continue
-        const bar  = b % bb == 0
-        const beat = b % 1 == 0
-        ctx.strokeStyle = bar ? '#6a6a6a' : beat ? '#4d4d4d' : '#383838'
-        ctx.lineWidth   = bar ? 1 : beat ? 0.75 : 0.5
-        this.line(ctx, x, this.rulerH, x, gh)
-      }
-      ctx.lineWidth = 1
+      // Grid: the snap first, then the beats and bars over it.  Three passes
+      // and not one loop, because a triplet or a dotted snap does not divide a
+      // beat -- a single step lands on 1/3 and never on 1, so the beat lines
+      // would simply not be drawn.  Each drops out when its lines get too
+      // close together to read, which zoomed out (the preview) leaves the bars.
+      const bb = this.barBeats
+      this.gridLines(ctx, w, gh, this.snap, '#383838', 0.5)
+      this.gridLines(ctx, w, gh, 1,  '#4d4d4d', 0.75)
+      this.gridLines(ctx, w, gh, bb, '#6a6a6a', 1)
 
       this.drawRuler(ctx, w)
 
@@ -360,6 +393,25 @@ export default {
 
       this.drawKeys(ctx, gh)
       if (v.laneOn) this.drawLane(ctx, w, h)
+    },
+
+
+    // One line every `step` beats across the grid, skipped entirely where they
+    // would be closer together than GRIDMIN and so read as a wash
+    gridLines(ctx, w, gh, step, color, lw) {
+      const v = this.v()
+      if (step * v.pxPerBeat < GRIDMIN) return
+
+      ctx.strokeStyle = color
+      ctx.lineWidth   = lw
+
+      for (let i = Math.floor(v.scrollX / step); ; i++) {
+        const x = this.beatToX(i * step)
+        if (w < x) break
+        if (KEYW <= x) this.line(ctx, x, this.rulerH, x, gh)
+      }
+
+      ctx.lineWidth = 1
     },
 
 
@@ -425,6 +477,27 @@ export default {
         ctx.strokeRect(xx + 0.5, y + 1.5, x + nw - xx - 1, nh - 1)
         if (may) ctx.setLineDash([])
       }
+
+      this.nameNote(ctx, r.note, xx, y + 1, x + nw - xx, nh)
+    },
+
+
+    // What a bar IS, written in it wherever it is big enough to hold the name.
+    // Light and not dark: the fill it sits on is the velocity's, and dark text
+    // disappears on a quiet note (see the alpha in drawNote).
+    //
+    // By size alone, so a grid cell dragged big names its notes too and there
+    // is no second rule for a thumbnail.
+    nameNote(ctx, note, x, y, w, h) {
+      if (h < LABELH) return
+      const s = this.noteName(note)
+      ctx.font = '9px sans-serif'
+      if (w < ctx.measureText(s).width + 6) return
+
+      ctx.fillStyle    = '#eaf4ff'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(s, x + 3, y + h / 2)
+      ctx.textBaseline = 'alphabetic'
     },
 
 

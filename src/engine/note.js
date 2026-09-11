@@ -10,6 +10,12 @@ export const noteToFreq = note => 440 * Math.pow(2, (note - 69) / 12)
 // Tolerance, in semitones, when matching a freq-derived note to a target.
 export const NOTE_MATCH_DELTA = 0.1
 
+// The shortest a written note is allowed to get, in beats: what an Alt-resize
+// stops at, and the floor every edit that trims one respects (see
+// algo/timeRange.js and components/PianoRollEditor.vue).  Shorter than this it
+// is a click with a pitch, not a note.
+export const MINDUR = 1 / 64
+
 // Velocity is 0..1 on every wire in the app -- a Piano Roll, a Beat Seq and a
 // MIDI file all speak it -- while MIDI itself carries a byte.  The conversion
 // belongs at the edges that speak MIDI (MIDIHandler in and out, MIDIFile) and

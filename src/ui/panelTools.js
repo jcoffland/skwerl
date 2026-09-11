@@ -27,6 +27,9 @@ import {helpArea, uiRef}   from '../help/uiRef.js'
 //   {sep}       a rule between groups
 //   {choices}   a select instead of a button, with `value` and `act(v)`
 //   {labels}    ...and what to show each choice as
+//   {icons}     ...a glyph per choice, by the same names `icon` uses
+//   {hints}     ...and what picks each one, shown in the open menu only
+//   {iconOnly}  ...showing its glyph alone until it is opened
 //   {key}       a short name of its own, which is where its help lives
 //
 // `on`/`off` are read at render time, so a view may pass either a value or a

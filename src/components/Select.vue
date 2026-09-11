@@ -9,10 +9,20 @@ export default {
   emits: ['update:modelValue', 'change'],
 
 
+  // `icons` and `iconOnly` are the picture form of the same control: a choice
+  // that has a glyph shows it, and a control with no room for words shows the
+  // glyph alone and spells the choices out only once it is open.  A toolbar is
+  // full of those -- one line of icon buttons and then a select three words
+  // wide sitting among them -- and the menu is where there IS room to say what
+  // each one is.  `hints` is the far column of that menu: the key that picks
+  // the row, in brackets.
   props: {
     modelValue: {type: [String, Number]},
     choices:    {type: Array},
     labels:     {type: Object},
+    icons:      {type: Object},     // choice -> a Font Awesome name
+    hints:      {type: Object},     // choice -> a shortcut, shown open only
+    iconOnly:   {type: Boolean, default: false},
     disabled:   {type: Boolean, default: false},
   },
 
@@ -39,6 +49,15 @@ export default {
 
     toggle(e) {return this.active ? this.close() : this.open(e)},
     getLabel(choice) {return this.labels?.[choice] ?? choice},
+    getIcon(choice)  {return this.icons?.[choice]},
+
+
+    // Blank and not `fa-undefined` where a choice has no glyph of its own: the
+    // element is still drawn, because it is what holds the column open
+    iconClass(choice) {
+      const i = this.getIcon(choice)
+      return i ? `fa-${i}` : ''
+    },
 
 
     // Left button only: a menu row fires on PRESS, so a right-press used to
@@ -58,17 +77,26 @@ export default {
 </script>
 
 <template lang="pug">
-.select(:inert="disabled")
+.select(:inert="disabled", :class="{'icon-only': iconOnly}")
+  //- The arrow stays even with the words gone: it is what says this is a
+  //- control and not another button on the bar.  `fa-fw` on every glyph, so
+  //- the control is one width whichever choice is on it and a bar of them does
+  //- not shift as one is picked.
   .control(ref="control", @click.stop="toggle", @pointerdown.stop,
       :class="{active}")
-    span.current {{getLabel(modelValue)}}
+    i.fa.fa-fw(v-if="getIcon(modelValue)", :class="iconClass(modelValue)")
+    span.current(v-if="!iconOnly") {{getLabel(modelValue)}}
     span.arrow(v-html="active ? '&#9652;' : '&#9662;'")
 
   Popup.select-menu(ref="popup")
     .item(v-for="choice in choices", :key="choice",
         :class="{selected: choice == modelValue}",
         @pointerdown.stop="onPick(choice, $event)")
-      | {{getLabel(choice)}}
+      //- Rendered for every row once ANY row has one, so a choice without a
+      //- glyph leaves a gap rather than pulling the words out of line
+      i.fa.fa-fw(v-if="icons", :class="iconClass(choice)")
+      span.label {{getLabel(choice)}}
+      span.hint(v-if="hints?.[choice]") ({{hints[choice]}})
 </template>
 
 <style lang="stylus">
@@ -86,6 +114,17 @@ $text   = #e0e0e0
   &[inert] .control
     opacity 0.4
 
+  // Down to its glyph: a bar sizes this one by its content, where a select
+  // with words in it has to be given a width (see ui/PanelTools.vue)
+  &.icon-only
+    width auto
+
+    .control
+      padding 0 2px
+
+      .fa
+        margin 0 2px
+
   .control
     flex 1
     display flex
@@ -102,6 +141,9 @@ $text   = #e0e0e0
     transition border-color 0.2s
     white-space nowrap
     width 100%
+
+    .fa
+      margin-right 4px
 
     .current
       flex 1
@@ -128,6 +170,9 @@ $text   = #e0e0e0
   box-shadow 0 4px 12px rgba(0,0,0,0.5)
 
   .item
+    display flex
+    align-items center
+    gap 8px
     padding 4px 10px
     font-size 13px
     color $text
@@ -141,4 +186,12 @@ $text   = #e0e0e0
     &.selected
       color $accent
       background alpha($accent, 0.1)
+
+    .label
+      flex 1
+
+    // The far column: what picks this row, in the space the name leaves
+    .hint
+      color alpha($text, 0.4)
+      font-size 11px
 </style>

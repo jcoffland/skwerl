@@ -58,12 +58,10 @@
 - Can't set x/y defaults for xypad on face.
 
 # Piano Roll
-- Note bars should be labeled with their note.
-- CTRL click on a selected note unselects it unless SHIFT is held too.
-- Grid lines should reflect current snap.
-- Bitwig uses double-click to place a note.
-- Mouse wheel over piano keys should zoom vertically.
-- Vertical zoom (CTRL-SHIFT wheel) does not zoom around the mouse target.
+- Snap step should allow 1/2 and whole note.  Dot should be larger.
+- Dragging the select box should (un)select notes in real-time.
+- It should be possible to adjust the select area from it's edges.  Show the correct mouse pointers.
+- Set loop region should be one operation on the undo stack.
 
 # Wavetable Osc
 - Phase knob clicks.
@@ -74,3 +72,10 @@
 
 
 - Add "Copy" to context menu.
+
+
+- I want to explore an idea.  It's a PITA to wire freq, gate and velocity for a note source.  But really all three could be encoded on one line.  The idea is that the freq going from 0 to it's freq value is the gate and can be held for the note duration.  Currently, when two of the same note follow each other immediately, a single sample zero is inserted in the gate signal to mark the new note.  Instead of this, a negative value could be inserted to represent the note velocity.  If velocity is zero then the note is simply not emitted.  This would require rewiring a lot of existing projects and compounds but it would really make things simpler for the user.  Do you see any problems with this idea?
+
+
+
+- If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to snap the grid to what the view would be if the panel were back in it's not fully expanded position.

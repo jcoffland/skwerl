@@ -84,6 +84,14 @@ export default class PianoRoll {
         fold:      false,         // show only the pitches that have notes
       },
 
+      // The one data setting that is not an editing pref: which channel to
+      // listen to is about the instrument and not about the picture, and the
+      // editor's toolbar is for what is done to the notes.  The inspector is
+      // where a `controls` entry is reached (see components/CompControls.vue).
+      controls: [
+        {path: ['channel'], label: 'MIDI channel', ui: 'select',
+          choices: Object.keys(CHANNELS).map(Number), labels: CHANNELS},
+      ],
     }
   }
 

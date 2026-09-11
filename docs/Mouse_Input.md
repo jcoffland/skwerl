@@ -45,6 +45,16 @@ make hundreds of times; selection is the default on a layout surface because
 there is nothing there to create.  A content editor therefore needs a modifier
 to marquee, and a layout surface needs none.
 
+**Where the editor has tools, the first row is the TOOL's** (see *Tools*
+below): the piano roll's Pointer selects with the gesture its Draw creates
+with.  Everything else in the table holds whichever tool is up.
+
+What a press does to the **selection** is decided on the way UP, not the way
+down, wherever a press can also begin a drag.  A press on something already
+selected changes nothing until the button is released without travel — or a
+Ctrl-drag copies everything except the object under the pointer, and a plain
+drag of a group collapses it to one member before it has moved.
+
 A surface with material but no way to add any — a waveform — selects.
 
 The last row is the left-hand half of what right already does to a selection:
@@ -63,6 +73,7 @@ the selection.
 |---|---|
 | An object in a content editor | Delete it, and the rest of the selection if it was in one |
 | A value in a content editor | Reset it to its default (erase, sweepable as a drag) |
+| A **time range** in a content editor | **Context menu** — what can be done to that span |
 | Empty space in a content editor | Nothing |
 | A component, a control, a list row | **Context menu** — and select it first |
 | Empty graph canvas | **Context menu** — paste here, zoom to fit |
@@ -76,6 +87,11 @@ things you might do to a component and only one of them is remove.  Selecting
 first is not optional: a menu acting on something the inspector is not showing
 is how you delete the wrong thing.
 
+A **time range** is a structural object for the same reason: a span can be
+looped, emptied, closed up, opened out or repeated, and there is no reason to
+think you meant the second of those.  It is the only content-editor menu, and
+it appears only inside the range itself.
+
 ### Middle
 
 **Middle drag pans**, on every surface that scrolls or zooms.  No exceptions,
@@ -88,6 +104,28 @@ Middle click does nothing else.  It never pastes and never closes a tab.
 
 A press that begins a drag tests the button.  A right press must not start a
 resize, a wire or a pan, and a right press on a menu row must not commit it.
+
+
+## Tools
+
+An editor with more verbs than the left button has meanings puts them in a
+**tool**, never on a modifier: one visible mode on its own toolbar, a digit to
+pick it, and the gesture stays the same plain drag either way.  The piano roll
+has five — Pointer, Time, Draw, Erase, Cut — and `1`–`5` pick them wherever it
+has the keyboard.
+
+A tool changes **the left button on the material**, and nothing else.  Middle
+still pans, right still removes, Shift-drag still marquees, Ctrl still copies,
+Alt still bypasses the snap, and the ruler, the key column and the value lanes
+do exactly what they did before.  A tool that also changed what the wheel meant
+would be a mode in the bad sense.
+
+This is how creation and marquee can both be the plain drag: the Pointer tool
+selects with the gesture the Draw tool creates with.  Where an editor has no
+tools, the table above stands as written.
+
+A destructive tool never survives the editor closing.  The roll opens on
+Pointer every time — an Erase still armed from last week is a trap.
 
 
 ## The modifiers
@@ -163,8 +201,13 @@ One table, every surface:
 | Alt + wheel | The **value** under the pointer |
 | Alt + Shift + wheel | ...finely |
 
-The primary axis is the one the surface is mostly about: pitch in a piano roll,
-the lane stack in an automation editor, time in a waveform.
+The primary axis is the one the surface **under the pointer** is mostly about:
+the lane stack in an automation editor, time in a waveform, and — in a piano
+roll — time over the notes but pitch over the key column beside them (Joseph,
+2026-09-11).  A roll is two surfaces side by side, and the keys are a pitch
+axis with nothing else in them; a wheel there that scrolled time would be
+answering a question nobody asked.  Ctrl zooms whichever axis that leaves, so
+the wheel never changes what it is about when a modifier goes down.
 
 **Plain wheel never zooms.**  A wheel that zooms in one editor and scrolls in
 the next is the single most confusing thing a mouse can do, and scrolling is

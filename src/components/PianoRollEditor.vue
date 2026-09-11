@@ -6,15 +6,20 @@ import elemLeaf    from '../ui/elemLeaf.js'
 import elBox       from '../ui/elBox.js'
 import editorKeys  from '../ui/editorKeys.js'
 import docEditor   from '../ui/docEditor.js'
-import rollDraw, {KEYW, EDGE, LANEH, MINDUR, clamp, pc}
-  from '../ui/rollDraw.js'
+import rollDraw, {KEYW, EDGE, LANEH, clamp, pc} from '../ui/rollDraw.js'
 import {extend, ctrlKey, isPan, isRemove, lockAxis, freeform, wheelAct,
-  fine} from '../ui/pointer.js'
-import TOOLS, {BY_KEY} from '../ui/rollTools.js'
+  wheelPx, fine} from '../ui/pointer.js'
+import {typing} from '../ui/keys.js'
+import {deleteTime, insertTime, duplicateTime} from '../algo/timeRange.js'
+import TOOLS, {BY_KEY, MODES, MODE_SEL, LANE_DEF, LANE_SEL}
+  from '../ui/rollTools.js'
+import {PLAY_ICONS} from '../algo/PlayHead.js'
 import Random       from '../algo/Random.js'
 import {mix32}      from '../algo/seed.js'
 import {patternLen} from '../engine/mediaDrop.js'
-import {SCALES}     from '../engine/note.js'
+import {MINDUR, SCALES} from '../engine/note.js'
+import PopupMenu    from './PopupMenu.vue'
+import Select       from './Select.vue'
 import Input        from './Input.vue'
 
 let clipboard = null                        // shared across piano rolls
@@ -25,9 +30,22 @@ let clipboard = null                        // shared across piano rolls
 // every other part of the app is drawing from (see algo/seed.js).
 const rand = new Random(mix32(Date.now()))
 
-// What each expression lane rests at.  `chance` is 1 -- a note plays unless
-// you say otherwise -- and everything else is 0 but velocity.
-const LANE_DEF = {vel: 0.8, pres: 0, glide: 0, chance: 1, range: 0}
+// What a span of TIME can be done to, as against what the NOTES in it can be
+// -- which is the whole tool row, and reaches them already because the range
+// selected them as it was drawn (see commitTime).  These four move time
+// itself, which nothing else here does.
+const TIME_MENU = [
+  {label: 'Set loop region (Ctrl-L)', fn: 'loopToSel'},
+  {type: 'separator'},
+  {label: 'Delete time',    fn: 'deleteTime'},
+  {label: 'Insert time',    fn: 'insertTime'},
+  {label: 'Duplicate time', fn: 'duplicateTime'},
+]
+
+// How far a press moves before it counts as a drag (px).  What it decides is
+// what the press did to the SELECTION, which is settled on the way up: see
+// startNote.
+const TRAVEL = 3
 
 
 // A cheap key over the patterns, for deciding whether a stored history still
@@ -62,7 +80,7 @@ function patKey(patterns) {
 // thumbnail has no use for.
 export default {
   name: 'PianoRollEditor',
-  components: {Input},
+  components: {Input, PopupMenu, Select},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:    [mediaHolder, elBox, elemLeaf, rollDraw, editorKeys, docEditor],
   mediaKind: 'midi',
@@ -105,6 +123,15 @@ export default {
       recording: false,                      // capturing live MIDI
       stepping:  false,                      // step input: keys write at `cue`
       cue:       0,                          // ...where the next note lands
+      // What the left button does (see ui/rollTools.js).  NOT a pref: a
+      // pattern that reopened in Erase is a trap, so every open is Pointer.
+      tool:      'point',
+      // The region a band or a Time drag left behind, in beats and pitches:
+      // {b0, b1, n0, n1, time}.  It STAYS after the drag that made it, since
+      // its edges are how it is adjusted (see selEdge); `time` says it spans
+      // every pitch and owns the right button.
+      sel:       null,
+      menuOn:    false,                      // ...and its menu, laid down once
     }
   },
 
@@ -137,9 +164,26 @@ export default {
     },
 
     // Editing prefs live in config.data, so they survive closing the panel and
-    // are one setting however many places draw the component (cf. BeatSeq's div)
-    snap() {return this.data.snap ?? 0.25},  // grid, in beats
+    // are one setting however many places draw the component (cf. BeatSeq's
+    // div).  `snap` is one of them, on the mixin: the picture is drawn from it.
     lane() {return this.data.lane ?? ''},    // '' | vel | pres | glide
+
+
+    // The active mode, and what the roll wears while it is on
+    modeSel()    {return MODE_SEL},
+    mode()       {return MODES.find(m => m.id == this.tool) ?? MODES[0]},
+    toolCursor() {return this.mode.cursor},
+    toolTip()    {return `${this.mode.name} — ${this.mode.hint} (1-5)`},
+    timeMenu()   {return TIME_MENU},
+
+    // The other two dropdowns that are down to a glyph on the bar.  A tooltip
+    // each, because what they are is no longer written beside them.
+    laneSel()   {return LANE_SEL},
+    playIcons() {return PLAY_ICONS},
+    laneTip()   {return `Edit lane: ${LANE_SEL.labels[this.lane]}`},
+    playTip()   {
+      return `What a gate edge starts: ${this.leaf.inputs.play?.value}`
+    },
 
 
     // Everything this writes is the COMPONENT's own -- the patterns, which one
@@ -196,6 +240,16 @@ export default {
     foldTop()   {this.draw()},
     cue()       {this.draw()},
     stepping()  {this.draw()},
+    sel() {this.draw()},
+
+
+    // A region belongs to the tool that made it: left lying about under Draw
+    // it is a wash over the notes that nothing acts on
+    tool() {
+      this.sel = null
+      if (this.$refs.room) this.$refs.room.style.cursor = this.toolCursor
+      this.draw()
+    },
 
 
     // A note is addressed by its INDEX -- there are no note ids -- so a list
@@ -349,32 +403,26 @@ export default {
         return
       }
 
-      const hit = this.hitTest(x, y)
+      // Everything above this line means the same whichever tool is active --
+      // the ruler zooms, the keys audition, the lane writes.  What a press on
+      // the ROLL does is the tool's (see ui/rollTools.js).
+      //
+      // An edge of the region first, whatever the tool: it is a handle, and a
+      // handle you cannot take hold of because a note is under it is no handle.
+      const edge = this.selEdge(x, y)
 
-      if (hit) {
-        // Ctrl toggles one, Shift adds -- and Ctrl-DRAG is still the copy,
-        // which never collides because a copy needs travel (see
-        // docs/Mouse_Input.md)
-        if (ctrlKey(e) && this.selected.has(hit.i)) this.selected.delete(hit.i)
-        else {
-          if (!extend(e) && !ctrlKey(e)) this.selected.clear()
-          this.selected.add(hit.i)
-        }
-
-        this.drag = hit.edge ? {mode: 'resize', edge: hit.edge, dDur: 0}
-          : {mode: 'move', dBeat: 0, dNote: 0, copy: ctrlKey(e),
-            t0: this.pattern.notes[hit.i].t}
-
-      } else if (extend(e))
-        this.drag = {mode: 'marquee', x0: x, y0: y, x1: x, y1: y}
-
+      // The Time tool comes before the hit test because a span of time is
+      // dragged over notes as often as over gaps; the rest read it first.
+      if (edge) this.startSelEdge(edge)
+      else if (this.tool == 'time' && !extend(e)) this.startTime(x, e)
       else {
-        this.selected.clear()
-        const t = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.floor))
-        this.drag = {mode: 'create',
-          note: {t, note: clamp(this.snapPitch(this.yToNote(y)), 0, 127),
-            dur: this.snap, vel: 0.8}}
-        this.sendPreview(this.drag.note.note)   // audition while drawing
+        const hit = this.hitTest(x, y)
+
+        if (this.tool == 'erase' || this.tool == 'cut')
+          this.startStrike(hit, x, e)
+        else if (hit) this.startNote(hit, e)
+        else if (extend(e) || this.tool != 'draw') this.startMarquee(x, y, e)
+        else this.startCreate(x, y, e)
       }
 
       this.$refs.room.style.cursor = this.cursor(this.drag.mode)
@@ -385,7 +433,152 @@ export default {
     cursor(mode) {
       if (mode == 'move')   return 'move'
       if (mode == 'resize') return 'ew-resize'
-      return 'crosshair'
+      if (mode == 'sel')    return this.edgeCursor(this.drag)
+      if (mode == 'create' || mode == 'marquee') return 'crosshair'
+      return this.toolCursor
+    },
+
+
+    // Where the region is on screen, UNCLIPPED -- a scrolled-away edge has to
+    // land off the grid, or the top of it would answer as a handle wherever
+    // the view happens to be.  Drawing clips it (see drawSel).
+    //
+    // A time range is the full grid height: what it holds is a span of time
+    // and every pitch there is.
+    selRect() {
+      const s = this.sel
+      if (!s) return null
+
+      return {
+        x0: this.beatToX(s.b0),
+        x1: this.beatToX(s.b1),
+        y0: s.time ? this.rulerH : this.noteToY(s.n1),
+        y1: s.time ? this.laneTop() : this.noteToY(s.n0) + this.rowH,
+      }
+    },
+
+
+    // Which edge of it a point is on, as {ex, ey} in -1/0/1 -- x0/x1 and the
+    // low/high pitch.  That pair is also what a drag on the handle moves, so
+    // there is one description of a corner and not four.
+    selEdge(x, y) {
+      const r = this.selRect()
+      if (!r || x < r.x0 - EDGE || r.x1 + EDGE < x) return null
+      if (y < r.y0 - EDGE || r.y1 + EDGE < y) return null
+
+      const ex = Math.abs(x - r.x0) <= EDGE ? -1
+        : Math.abs(x - r.x1) <= EDGE ? 1 : 0
+      const ey = this.sel.time ? 0
+        : Math.abs(y - r.y0) <= EDGE ? 1
+          : Math.abs(y - r.y1) <= EDGE ? -1 : 0
+
+      return ex || ey ? {ex, ey} : null
+    },
+
+
+    edgeCursor(g) {
+      if (!g.ey) return 'ew-resize'
+      if (!g.ex) return 'ns-resize'
+      // Top-left and bottom-right lie along one diagonal, the other two along
+      // the other
+      return (g.ex < 0) == (0 < g.ey) ? 'nwse-resize' : 'nesw-resize'
+    },
+
+
+    startSelEdge(g) {
+      // No base: the region IS the selection once it is being adjusted, so
+      // what it no longer covers is let go (see selectSel).  `sel0` is what
+      // Escape puts back.
+      this.drag = {mode: 'sel', ...g, base: new Set(), sel0: {...this.sel}}
+    },
+
+
+    // A press on a note.  What it does to the SELECTION waits for the release:
+    // a press on something already selected must leave it alone, or a Ctrl-drag
+    // copies everything EXCEPT the note under the pointer, and a plain drag of
+    // a chord collapses it to one note before it has moved (Joseph,
+    // 2026-09-11).  `pick` is what the release settles if nothing moved.
+    startNote(hit, e) {
+      const had = this.selected.has(hit.i)
+
+      if (!had) {
+        if (!extend(e) && !ctrlKey(e)) this.selected.clear()
+        this.selected.add(hit.i)
+      }
+
+      const how = {pick: had ? hit.i : -1, shift: extend(e), copy: ctrlKey(e)}
+
+      this.drag = hit.edge ? {mode: 'resize', edge: hit.edge, dDur: 0, ...how}
+        : {mode: 'move', dBeat: 0, dNote: 0, t0: this.pattern.notes[hit.i].t,
+          ...how}
+    },
+
+
+    // Empty space with nothing to write there: a band that selects what it
+    // covers, live, as it is dragged.  Plain it REPLACES the selection and
+    // Shift adds to it -- the layout-surface rule, reached here by the Pointer
+    // tool or by Shift (see docs/Mouse_Input.md).
+    //
+    // `base` is what the band is added TO, held so a note the band has left
+    // again is dropped again: the selection is recomputed on every move rather
+    // than accumulated (see selectSel).
+    startMarquee(x, y, e) {
+      this.drag = {mode: 'marquee', b0: this.xToBeat(x), n0: this.yToNote(y),
+        base: extend(e) ? new Set(this.selected) : new Set()}
+      this.sel = null
+    },
+
+
+    // The Draw tool's press: a note of one step, which the drag then sizes
+    // from whichever end it is pulled (see onPointerMove)
+    startCreate(x, y, e) {
+      this.selected.clear()
+      const t = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.floor))
+      this.drag = {mode: 'create', t0: t, end: t + this.snap,
+        note: {t, note: clamp(this.snapPitch(this.yToNote(y)), 0, 127),
+          dur: this.snap, vel: 0.8}}
+      this.sendPreview(this.drag.note.note)   // audition while drawing
+    },
+
+
+    // Erase and Cut are one gesture with two commits: what the pointer crosses
+    // while the button is down is remembered and drawn as good as gone, then
+    // applied on release -- so a sweep through a chord is ONE undo step, and
+    // the indices it holds cannot move under it on the way.
+    startStrike(hit, x, e) {
+      this.drag = {mode: this.tool, hit: new Map(), at: 0}
+      this.strike(hit, x, e)
+    },
+
+
+    // ...one note into that sweep.  What is kept is where the cut lands; an
+    // erase has nothing to remember but that the note was touched.
+    strike(hit, x, e) {
+      const d = this.drag
+      if (d.mode == 'cut')
+        d.at = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.round))
+
+      if (!hit || d.hit.has(hit.i)) return
+      if (d.mode == 'erase') return d.hit.set(hit.i, true)
+
+      // A cut that would leave nothing on one side of it is not a cut
+      const n = this.pattern.notes[hit.i]
+      if (d.at < n.t + MINDUR || n.t + n.dur - MINDUR < d.at) return
+      d.hit.set(hit.i, d.at)
+    },
+
+
+    // The Time tool's press: the same band, spanning every pitch
+    startTime(x, e) {
+      this.drag = {mode: 'time', b0: this.timeAt(x, e), base: new Set()}
+      this.sel  = null
+    },
+
+
+    // Where a time-range edge lands: on the snap, inside the pattern
+    timeAt(x, e) {
+      return clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0,
+        this.pattern.len || 1)
     },
 
 
@@ -395,6 +588,11 @@ export default {
       const d = this.drag
 
       if (!d) return this.hover(x, y)
+
+      // Whether this press has become a drag, which is what the release asks
+      // before it touches the selection (see startNote)
+      if (!d.moved && TRAVEL <
+        Math.abs(x - this.startX) + Math.abs(y - this.startY)) d.moved = true
 
       if (d.mode == 'pan') {
         this.scrollX = Math.max(0,
@@ -441,6 +639,32 @@ export default {
         return this.draw()
       }
 
+      if (d.mode == 'erase' || d.mode == 'cut') {
+        this.strike(this.hitTest(x, y), x, e)
+        return this.draw()
+      }
+
+      // The three that drag a region out or reshape one.  Each writes `sel`
+      // and then takes the selection off it, so what is held always matches
+      // what is drawn -- there is no "on release" step to get them back in
+      // line (Joseph, 2026-09-11).
+      if (d.mode == 'time') {
+        const b = this.timeAt(x, e)
+        this.sel = {b0: Math.min(d.b0, b), b1: Math.max(d.b0, b),
+          n0: 0, n1: 127, time: true}
+        return this.selectSel(d.base)
+      }
+
+      if (d.mode == 'marquee') {
+        const b = this.xToBeat(x)
+        const n = this.yToNote(y)
+        this.sel = {b0: Math.min(d.b0, b), b1: Math.max(d.b0, b),
+          n0: Math.min(d.n0, n), n1: Math.max(d.n0, n), time: false}
+        return this.selectSel(d.base)
+      }
+
+      if (d.mode == 'sel') return this.dragSelEdge(d, x, y, e)
+
       if (d.mode == 'move') {
         // Shift locks the drag to the axis it has moved furthest along, as
         // FL's does -- transposing a chord without nudging its timing, or the
@@ -463,16 +687,61 @@ export default {
         this.previewResize()                                   // live audio
       }
 
-      else if (d.mode == 'create')
-        d.note.dur = Math.max(this.snap,
-          this.snapTo(this.xToBeat(x), e, Math.ceil) - d.note.t)
+      // Pulled right the note grows from where it was written; pulled left of
+      // that the START moves and the end holds, so a note can be drawn out
+      // either way without going back for the left edge afterwards
+      else if (d.mode == 'create') {
+        const back = x < this.startX
+        const b    = this.snapTo(this.xToBeat(x), e,
+          back ? Math.floor : Math.ceil)
 
-      else if (d.mode == 'marquee') {
-        d.x1 = x
-        d.y1 = y
+        if (b < d.t0) {
+          d.note.t   = Math.max(0, b)
+          d.note.dur = Math.max(this.snap, d.end - d.note.t)
+        } else {
+          d.note.t   = d.t0
+          d.note.dur = Math.max(this.snap, b - d.t0)
+        }
       }
 
       this.draw()
+    },
+
+
+    // One edge (or one corner) of the region, following the pointer.  Dragged
+    // past the opposite edge the two swap, and the handle swaps with them --
+    // so the edge under the pointer stays the edge under the pointer.
+    dragSelEdge(d, x, y, e) {
+      const s = {...this.sel}
+
+      if (d.ex) s[d.ex < 0 ? 'b0' : 'b1'] = this.timeAt(x, e)
+      if (d.ey) s[d.ey < 0 ? 'n0' : 'n1'] = clamp(this.yToNote(y), 0, 127)
+      if (s.b1 < s.b0) {[s.b0, s.b1] = [s.b1, s.b0]; d.ex = -d.ex}
+      if (s.n1 < s.n0) {[s.n0, s.n1] = [s.n1, s.n0]; d.ey = -d.ey}
+
+      this.sel = s
+      this.$refs.room.style.cursor = this.edgeCursor(d)
+      this.selectSel(d.base)
+    },
+
+
+    // What the region covers, plus whatever it was told to keep.  Recomputed
+    // in full every time it moves, which is what makes a note the band has
+    // slid off come back OUT of the selection.
+    //
+    // No draw: every caller has just assigned `sel`, and the watcher on it is
+    // what redraws.
+    selectSel(base) {
+      const s   = this.sel
+      const sel = new Set(base)
+
+      if (s) this.pattern.notes.forEach((n, i) => {
+        if (n.t + n.dur <= s.b0 || s.b1 <= n.t) return
+        if (!s.time && (n.note < s.n0 || s.n1 < n.note)) return
+        sel.add(i)
+      })
+
+      this.selected = sel
     },
 
 
@@ -498,16 +767,34 @@ export default {
       }
 
       if (d.mode == 'lane') return this.commitLane(d)
+      if (d.mode == 'erase' || d.mode == 'cut') return this.commitStrike(d)
+
+      // A region drag has nothing to commit -- it wrote as it went -- except
+      // when it never went anywhere: a press that did not travel is a click on
+      // the roll, and a click on the roll drops the region and the selection.
+      if (d.mode == 'time' || d.mode == 'marquee' || d.mode == 'sel') {
+        if (!d.moved && d.mode != 'sel') {
+          this.sel      = null
+          this.selected = d.base
+        }
+        return this.draw()
+      }
+
+      // A press that never travelled settles the selection instead of moving
+      // anything: Ctrl takes that note out of it, a plain click keeps only it,
+      // and Shift leaves what it added alone (see startNote)
+      if (!d.moved && 0 <= d.pick) {
+        if (d.copy) this.selected.delete(d.pick)
+        else if (!d.shift) this.selected = new Set([d.pick])
+        return this.draw()
+      }
 
       const path  = this.notesPath
       const notes = this.pattern.notes
 
       if (d.mode == 'create') {
         this.sendPreview(d.note.note, false)   // stop audition, then commit
-        const i = notes.length
-        this.edit([['ins', [...path, i], d.note]], [['del', [...path, i]]],
-          'add note')
-        this.selected = new Set([i])
+        this.addNote(d.note)
 
       } else if (d.mode == 'move' && d.copy && (d.dBeat || d.dNote)) {
         const patch = []
@@ -555,40 +842,171 @@ export default {
             ['set', [...path, i, 'dur'], n.dur])
         }
         if (patch.length) this.edit(patch, inv, 'resize notes')
-
-      } else if (d.mode == 'marquee') this.selectInRect(d)
+      }
 
       this.draw()
     },
 
 
-    // Shift-drag, so it EXTENDS: what was selected stays (see
-    // docs/Mouse_Input.md).  It used to replace, which made a marquee useless
-    // for adding the one note a first sweep missed.
-    selectInRect(d) {
-      const b0  = this.xToBeat(Math.min(d.x0, d.x1))
-      const b1  = this.xToBeat(Math.max(d.x0, d.x1))
-      const n0  = this.yToNote(Math.max(d.y0, d.y1))
-      const n1  = this.yToNote(Math.min(d.y0, d.y1))
-      const sel = new Set(this.selected)
+    // One note onto the end of the pattern, selected.  Every way of writing
+    // one lands here: the Draw drag, a Pointer double-click, the library.
+    addNote(note) {
+      const i = this.pattern.notes.length
+      this.edit([['ins', [...this.notesPath, i], note]],
+        [['del', [...this.notesPath, i]]], 'add note')
+      this.selected = new Set([i])
+      this.draw()
+    },
 
-      this.pattern.notes.forEach((note, i) => {
-        if (n0 <= note.note && note.note <= n1 &&
-            b0 < note.t + note.dur && note.t < b1) sel.add(i)
+
+    // The Erase sweep, as one step (see startStrike)
+    commitStrike(d) {
+      if (d.mode == 'erase')
+        return this.deleteNotes([...d.hit.keys()], 'erase notes')
+
+      // ...and the Cut sweep, which replaces the list outright: each struck
+      // note becomes the two pieces the cut leaves, everything else is itself
+      if (!d.hit.size) return this.draw()
+      const out = []
+
+      this.pattern.notes.forEach((n, i) => {
+        const at = d.hit.get(i)
+        if (at == undefined) return out.push({...n})
+        out.push({...n, dur: at - n.t}, {...n, t: at, dur: n.t + n.dur - at})
       })
 
-      this.selected = sel
+      this.replace('cut notes', out)
+      this.draw()
     },
 
 
     onContextMenu(e) {
       e.preventDefault()
       e.stopPropagation()                    // don't open the component menu
-      const hit = this.hitTest(this.px(e), this.py(e))
+
+      const x = this.px(e)
+      const y = this.py(e)
+
+      // Inside a time range the right button opens what can be done TO the
+      // range: the one place in a content editor where it is a menu and not a
+      // delete, because a span of time is a dozen things and removing it is
+      // only one of them (see docs/Mouse_Input.md)
+      if (this.inTimeSel(x, y)) return this.openTimeMenu(e)
+
+      const hit = this.hitTest(x, y)
       if (!hit) return
       if (!this.selected.has(hit.i)) this.selected = new Set([hit.i])
       this.deleteSelected()
     },
+
+
+    // --- Time range -----------------------------------------------------------
+    // Whether a point is inside a TIME range, which is what claims the right
+    // button.  A band bounded in pitch is not one: the four things that menu
+    // offers all move time across every pitch there is.
+    inTimeSel(x, y) {
+      const r = this.sel?.time ? this.selRect() : null
+      return !!r && KEYW <= x && r.x0 <= x && x <= r.x1 &&
+        r.y0 <= y && y <= r.y1
+    },
+
+
+    // `menuOn` lays the popup down on first use, as a pad's does: Popup
+    // teleports to the body, and one hidden div per roll on screen is waste
+    openTimeMenu(e) {
+      if (this.menuOn) return this.$refs.menu.open(e)
+      this.menuOn = true
+      this.$nextTick(() => this.$refs.menu?.open(e))
+    },
+
+
+    onTimeMenu(item) {if (item.fn) this[item.fn]()},
+
+
+    // The loop markers onto the range.  They are fractions of the pattern and
+    // they are PORTS, so this is a value written to the leaf and not an edit
+    // of the pattern (see ui/elemLeaf.js).
+    // ...as ONE step, because a loop is the pair: an undo that put back one
+    // marker and left the other is a range nobody ever set (see ui/eqApply.js)
+    loopToSel() {
+      const s = this.sel
+      if (!s) return
+      const L = this.pattern.len || 1
+
+      this.$root.command('begin-block', 'set loop region')
+      this.setSib('start', clamp(s.b0 / L, 0, 1), this.start)
+      this.setSib('end',   clamp(s.b1 / L, 0, 1), this.end)
+      this.$root.command('end-block')
+    },
+
+
+    // The three that move time itself.  What each does to the notes is
+    // algo/timeRange.js; what is here is the length that goes with it, and
+    // where the range is left afterwards.
+    deleteTime() {
+      const s = this.sel
+      if (!s) return
+      this.setRange('delete time', deleteTime(this.pattern.notes, s.b0, s.b1),
+        Math.max(this.barBeats, this.pattern.len - (s.b1 - s.b0)))
+      this.sel = null                    // the span it named is gone
+    },
+
+
+    insertTime() {
+      const s = this.sel
+      if (!s) return
+      this.setRange('insert time', insertTime(this.pattern.notes, s.b0, s.b1),
+        this.pattern.len + s.b1 - s.b0)
+    },
+
+
+    // The range moves on to the copy, so running it again fills the bar
+    duplicateTime() {
+      const s = this.sel
+      if (!s) return
+      const by  = s.b1 - s.b0
+      const out = duplicateTime(this.pattern.notes, s.b0, s.b1)
+      if (out.length == this.pattern.notes.length) return   // nothing in it
+
+      this.setRange('duplicate time', out,
+        Math.max(this.pattern.len, s.b1 + by))
+      this.sel = {...s, b0: s.b1, b1: s.b1 + by}
+    },
+
+
+    // The notes and the length as ONE step: every time op changes both, and an
+    // undo that put the notes back but not the length would leave the pattern
+    // a different shape than it started
+    setRange(desc, notes, len) {
+      const base = ['data', 'patterns', this.data.pattern]
+      const set  = (key, val) => ['set', [...base, key], val]
+      const was  = this.pattern.notes.map(n => ({...n}))
+
+      this.edit([set('notes', notes), set('len', len)],
+        [set('notes', was), set('len', this.pattern.len)], desc)
+
+      this.selected = new Set()
+      this.draw()
+    },
+
+
+    // The tool digits are the EDITOR's and not the roll's: a press on the
+    // toolbar leaves the focus on a button, and `3` has to switch tools there
+    // as well.  Everything else on this element is editorKeys' (ui/editorKeys).
+    onRootKeys(e) {
+      const i = +e.key - 1
+
+      if (0 <= i && i < MODES.length && !ctrlKey(e) && !typing(e.target)) {
+        e.preventDefault()
+        e.stopPropagation()
+        return this.setTool(MODES[i].id)
+      }
+
+      this.onKeys(e)
+    },
+
+
+    setTool(id) {this.tool = id},
 
 
     onKeyDown(e) {
@@ -602,10 +1020,12 @@ export default {
           e.stopPropagation()
           return this.cancelDrag()
         }
-        if (!this.selected.size) return      // nothing of ours; let it bubble
+        // ...and a time range goes with the selection it made
+        if (!this.selected.size && !this.sel) return   // let it bubble
         e.preventDefault()
         e.stopPropagation()
         this.selected = new Set()
+        this.sel  = null
         return this.draw()
       }
 
@@ -637,6 +1057,13 @@ export default {
           e.preventDefault()
           e.stopPropagation()
           return this.paste()
+        }
+        // The loop off the time range, which is why Legato is on Ctrl-T (see
+        // ui/rollTools.js)
+        if (k == 'l' || k == 'L') {
+          e.preventDefault()
+          e.stopPropagation()
+          return this.loopToSel()
         }
 
         // The command tier, one key each (see ui/rollTools.js).  After the
@@ -790,10 +1217,19 @@ export default {
     // Abort an in-progress drag without committing (Esc, or lost capture)
     cancelDrag() {
       if (!this.drag) return
-      if (this.drag.mode == 'key')    this.sendPreview(this.drag.note, false)
-      if (this.drag.mode == 'create') this.sendPreview(this.drag.note.note, false)
-      if (this.drag.mode == 'resize') this.revertResize()
-      if (this.drag.mode == 'lane')   this.revertLane()
+      const d = this.drag
+      if (d.mode == 'key')    this.sendPreview(d.note, false)
+      if (d.mode == 'create') this.sendPreview(d.note.note, false)
+      if (d.mode == 'resize') this.revertResize()
+      if (d.mode == 'lane')   this.revertLane()
+
+      // A region drag has written both the region and the selection as it went
+      // (see selectSel), so backing out of one is putting both back
+      if (d.mode == 'marquee' || d.mode == 'time') this.sel = null
+      if (d.mode == 'sel') this.sel = d.sel0
+      if (d.mode == 'marquee' || d.mode == 'time' || d.mode == 'sel')
+        this.selectSel(d.base)
+
       this.drag = null
       const el = this.$refs.room
       if (el) {
@@ -926,7 +1362,17 @@ export default {
 
       if (x < KEYW && y < this.laneTop()) return this.selectPitch(this.yToNote(y))
 
-      if (!this.lane || y < this.laneTop()) return
+      // On the roll, the Pointer tool writes a note -- which is what leaves
+      // its plain drag free to select, as Live's and Bitwig's do.  Never over
+      // an existing note: that is a double-click on an OBJECT.
+      if (y < this.laneTop()) {
+        if (this.tool != 'point' || this.hitTest(x, y)) return
+        const t = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.floor))
+        return this.addNote({t, dur: this.snap, vel: 0.8,
+          note: clamp(this.snapPitch(this.yToNote(y)), 0, 127)})
+      }
+
+      if (!this.lane) return
       const targets = this.laneTargets(x)
       if (targets) this.commitLane({targets, val: this.laneDefault()})
     },
@@ -1016,10 +1462,11 @@ export default {
     },
 
 
-    // --- MIDI channel / record ------------------------------------------------
-    // Which channel recording listens to and an export is tagged with: a
-    // filter, not a note (see setPref)
-    setChannel(c) {this.setPref('channel', clamp(c, 0, 16))},
+    // --- Record ---------------------------------------------------------------
+    // Which channel recording listens to is `data.channel`, set from the
+    // inspector: it is what the component IS rather than how it is being
+    // looked at, and this bar is for what is done to the notes (see
+    // audio/PianoRoll.js `controls` and components/CompControls.vue).
 
 
     // Step input: the pattern is written a step at a time from the keyboard
@@ -1554,9 +2001,16 @@ export default {
       else if (hit)   this.tip = this.noteTip(hit.i)
       else            this.tip = ''
 
+      // A note is grabbable only under the tools that move one; everywhere
+      // else the roll wears what its tool wears (see ui/rollTools.js).  The
+      // region's handles come first, as the press does (see onPointerDown).
+      const grab = hit && (this.tool == 'point' || this.tool == 'draw')
+      const edge = ruler || keys ? null : this.selEdge(x, y)
+
       this.$refs.room.style.cursor = mark ? 'ew-resize'
         : ruler ? 'zoom-in' : keys ? 'pointer'
-          : hit ? (hit.edge ? 'ew-resize' : 'move') : 'crosshair'
+          : edge ? this.edgeCursor(edge)
+            : grab ? (hit.edge ? 'ew-resize' : 'move') : this.toolCursor
     },
 
 
@@ -1570,15 +2024,20 @@ export default {
     },
 
 
-    deleteSelected() {
-      if (!this.selected.size) return
+    deleteSelected() {this.deleteNotes(this.selIdx(), 'delete notes')},
+
+
+    // One step that takes a list of notes out.  Descending, so an earlier
+    // `del` cannot move the index of a later one.
+    deleteNotes(idx, desc) {
+      idx = [...idx].sort((a, b) => b - a)
+      if (!idx.length) return
       const path  = this.notesPath
       const notes = this.pattern.notes
-      const idx   = this.selIdx().sort((a, b) => b - a)        // descending
       const patch = idx.map(i => ['del', [...path, i]])
       const inv   = [...idx].reverse().map(i => ['ins', [...path, i], notes[i]])
 
-      this.edit(patch, inv, 'delete notes')
+      this.edit(patch, inv, desc)
       this.selected = new Set()
       this.draw()
     },
@@ -1593,24 +2052,51 @@ export default {
       const act = wheelAct(e)
       if (act == 'value') return this.wheelVel(e)
 
-      if (act == 'zoomY') {                  // rows only
-        this.rowH    = clamp(this.rowH * Math.exp(-e.deltaY * 0.002), 6, 32)
-        this.topNote = this.clampTop(this.topNote)
+      // WHICH AXIS is decided by the column the pointer is in: over the keys
+      // the wheel is pitch, over the roll it is time, and Shift is the other
+      // one either way (Joseph, 2026-09-11).  Ctrl zooms that same axis --
+      // which is the one thing a piano roll asks of the general rule, since it
+      // is two surfaces side by side and each has its own idea of "primary"
+      // (see docs/Mouse_Input.md).
+      const cross = act == 'scrollX' || act == 'zoomY'
+      const vert  = (this.px(e) < KEYW) != cross
 
-      } else if (act == 'zoom') {            // time only, about the pointer
-        const at  = this.xToBeat(this.px(e))
-        const ppb = clamp(this.pxPerBeat * Math.exp(-e.deltaY * 0.002), 8, 200)
-        this.pxPerBeat = ppb
-        this.scrollX   = Math.max(0, at - (this.px(e) - KEYW) / ppb)
+      if (act == 'zoom' || act == 'zoomY')
+        return vert ? this.zoomRows(e) : this.zoomTime(e)
 
-      } else if (act == 'scrollX')
-        this.scrollX = Math.max(0, this.scrollX + e.deltaY / this.pxPerBeat)
+      if (vert) return this.scrollRows(e)
+      this.scrollX = Math.max(0, this.scrollX + wheelPx(e) / this.pxPerBeat)
+    },
 
-      else if (this.foldRows)
-        this.foldTop = this.clampFold(this.foldTop + Math.sign(e.deltaY) * 2)
 
-      else this.topNote =
-        this.clampTop(Math.round(this.topNote - Math.sign(e.deltaY) * 2))
+    // Two rows a notch, folded or not
+    scrollRows(e) {
+      const by = Math.sign(e.deltaY) * 2
+      if (this.foldRows) this.foldTop = this.clampFold(this.foldTop + by)
+      else this.topNote = this.clampTop(Math.round(this.topNote - by))
+    },
+
+
+    // Both zooms hold what is under the pointer still: the beat stays under it
+    // horizontally, the row vertically.  A zoom that did not was a view that
+    // crept away from whatever you were looking at.
+    zoomTime(e) {
+      const x  = this.px(e)
+      const at = this.xToBeat(x)
+      this.pxPerBeat = clamp(this.pxPerBeat * Math.exp(-e.deltaY * 0.002),
+        8, 200)
+      this.scrollX = Math.max(0, at - (x - KEYW) / this.pxPerBeat)
+    },
+
+
+    zoomRows(e) {
+      const y   = this.py(e)
+      const at  = this.foldRows ? this.yToRowF(y) : this.yToNoteF(y)
+      this.rowH = clamp(this.rowH * Math.exp(-e.deltaY * 0.002), 6, 32)
+      const off = (y - this.rulerH) / this.rowH
+
+      if (this.foldRows) this.foldTop = this.clampFold(at - off)
+      else this.topNote = this.clampTop(at + off)
     },
 
 
@@ -1657,13 +2143,18 @@ export default {
 
 
     // The drag feedback rollDraw's scene leaves to the editor: the note being
-    // drawn, the ghost copies of a ctrl-drag, and the marquee.  Plus the step
-    // cue, which is not a drag but belongs on the same layer.
+    // drawn, the ghost copies of a ctrl-drag, and what a sweep has struck.
+    // Plus the selection region and the step cue, which are not drags at all
+    // but belong on the same layer.
     drawOverlays(ctx, w, rowH, ppb) {
       if (this.stepping) this.drawCue(ctx, w)
+      this.drawSel(ctx, w)
 
       const d = this.drag
       if (!d) return
+
+      if (d.mode == 'erase' || d.mode == 'cut')
+        return this.drawStrike(ctx, w, rowH, ppb)
 
       if (d.mode == 'create')
         this.drawNote(ctx, w, rowH, ppb, {...d.note, sel: true})
@@ -1679,13 +2170,76 @@ export default {
           })
         }
 
-      if (d.mode == 'marquee') {
-        const rx = Math.min(d.x0, d.x1)
-        const ry = Math.min(d.y0, d.y1)
-        ctx.fillStyle   = 'rgba(74, 158, 255, 0.15)'
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
-        ctx.fillRect(rx, ry, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0))
-        ctx.strokeRect(rx, ry, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0))
+    },
+
+
+    // The region: the Time tool's gold span across every pitch, or the band a
+    // Pointer drag left round the notes it holds.  It is drawn whether or not
+    // a drag is on, because it STAYS -- there is no separate marquee any more,
+    // only this at the size the pointer last left it (see selRect).
+    drawSel(ctx, w) {
+      const r = this.selRect()
+      if (!r) return
+
+      // Clipped to the grid, so a region reaching past an edge is drawn to it
+      // and not over the ruler, the keys or the lane.  Folded, a pitch with no
+      // row of its own has no y at all: it still holds what it holds, it is
+      // simply drawn to the full height.
+      const gy0 = this.rulerH
+      const gy1 = this.laneTop()
+      const to  = (v, dflt) => Number.isNaN(v) ? dflt : clamp(v, gy0, gy1)
+      const time = this.sel.time
+      const x0 = clamp(r.x0, KEYW, w)
+      const x1 = clamp(r.x1, KEYW, w)
+      const y0 = to(r.y0, gy0)
+      const y1 = to(r.y1, gy1)
+
+      ctx.fillStyle = time ? 'rgba(255, 210, 74, 0.12)'
+        : 'rgba(74, 158, 255, 0.15)'
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0)
+      ctx.strokeStyle = time ? 'rgba(255, 210, 74, 0.7)'
+        : 'rgba(255, 255, 255, 0.5)'
+      ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1)
+    },
+
+
+    // What a sweep has struck, drawn as good as gone -- which is what makes it
+    // safe to hold the whole sweep back to one step on release (see
+    // startStrike).  An erased note fades into the background; a cut one shows
+    // the line it will come apart on, under the guide the pointer carries.
+    drawStrike(ctx, w, rowH, ppb) {
+      const d  = this.drag
+      const nh = Math.max(1, rowH - 2)
+
+      if (d.mode == 'cut') {
+        const gx = this.beatToX(d.at)
+        if (KEYW <= gx && gx <= w) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
+          ctx.setLineDash([3, 3])
+          this.line(ctx, gx, this.rulerH, gx, this.laneTop())
+          ctx.setLineDash([])
+        }
+      }
+
+      for (const [i, at] of d.hit) {
+        const n = this.pattern.notes[i]
+        if (!n) continue
+        const y = this.noteToY(n.note)
+        if (Number.isNaN(y)) continue
+
+        if (d.mode == 'erase') {
+          const x = this.beatToX(n.t)
+          ctx.globalAlpha = 0.7
+          ctx.fillStyle   = '#1e1e1e'
+          ctx.fillRect(Math.max(KEYW, x), y + 1,
+            x + n.dur * ppb - Math.max(KEYW, x), nh)
+          ctx.globalAlpha = 1
+
+        } else {
+          const cx = this.beatToX(at)
+          ctx.strokeStyle = '#fff'
+          this.line(ctx, cx, y + 1, cx, y + 1 + nh)
+        }
       }
     },
 
@@ -1815,10 +2369,19 @@ export default {
 <template lang="pug">
 //- Focusable, so Ctrl-Z steps the pattern's own stack while the editor is being
 //- worked in (see ui/editorKeys.js)
-.pr-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
+.pr-editor(tabindex="-1", @keydown="onRootKeys", @pointerdown="takeFocus")
   //- Two rows: what the pattern IS above, what is done TO it below.  One row
   //- of all of it ran off the end of any panel narrower than the graph.
   .pr-bar(v-help)
+    //- What the left button does, first: it governs every gesture on the roll,
+    //- and its place in the list is the digit that picks it (ui/rollTools.js).
+    //- Down to its glyph on the bar, spelled out when it is opened.
+    Select.pr-sel(v-help="'part.tool'", :modelValue="tool", :title="toolTip",
+      :choices="modeSel.choices", :labels="modeSel.labels",
+      :icons="modeSel.icons", :hints="modeSel.hints", iconOnly,
+      @update:modelValue="setTool")
+    .pr-sep
+
     //- The library pair and the eraser act on the whole pattern -- opening,
     //- saving and emptying it -- so they come before anything inside it
     button(v-help="'tool.open'", @click="browsing = true",
@@ -1837,10 +2400,6 @@ export default {
     button(v-help="'tool.step'", @click="toggleStep", :class="{on: stepping}",
       title="Step input: play notes to write them a step at a time")
       .fa.fa-step-forward
-    select(v-help="'part.channel'", :value="channel",
-      @change="setChannel(+$event.target.value)", title="MIDI channel")
-      option(value="0") Omni
-      option(v-for="c in 16", :value="c") Ch{{c}}
     .pr-sep
 
     label.pr-num(v-help="'part.bars'", title="Pattern length (bars)")
@@ -1850,11 +2409,10 @@ export default {
       Input(type="number", min="1", :modelValue="bars", @change="setLen($event)")
     button(v-help="'tool.double'", @click="double",
       title="Double the length, pattern and all") ×2
-    select(v-if="leaf.inputs.play", v-help="'PianoRoll:input.play'",
-      :value="leaf.inputs.play.value",
-      title="What a gate edge starts",
-      @change="setSib('play', $event.target.value)")
-      option(v-for="m in leaf.inputs.play.choices", :value="m") {{m}}
+    Select.pr-sel(v-if="leaf.inputs.play", v-help="'PianoRoll:input.play'",
+      :modelValue="leaf.inputs.play.value", :title="playTip",
+      :choices="leaf.inputs.play.choices", :icons="playIcons", iconOnly,
+      @update:modelValue="setSib('play', $event)")
     .pr-sep
 
     select(v-help="'part.scale'", :value="scaleRoot",
@@ -1868,31 +2426,29 @@ export default {
       .fa.fa-lock
     .pr-sep
 
-    select(v-help="'part.lane'", :value="lane",
-      @change="setPref('lane', $event.target.value)", title="Edit lane")
-      option(value="") Lane
-      option(value="vel") Vel
-      option(value="pres") Press
-      option(value="glide") Glide
-      option(value="chance") Chance
-      option(value="range") Vel range
+    Select.pr-sel(v-help="'part.lane'", :modelValue="lane", :title="laneTip",
+      :choices="laneSel.choices", :labels="laneSel.labels",
+      :icons="laneSel.icons", iconOnly,
+      @update:modelValue="setPref('lane', $event)")
     select(v-help="'part.snap'", :value="snap",
       @change="setPref('snap', +$event.target.value)",
       title="Snap step (hold Alt to ignore it)")
+      option(:value="4") 1/1
+      option(:value="2") 1/2
       option(:value="1") 1/4
       option(:value="0.6667") 1/4T
       option(:value="0.5") 1/8
-      option(:value="0.375") 1/8·
+      option(:value="0.375") 1/8•
       option(:value="0.3333") 1/8T
       option(:value="0.25") 1/16
-      option(:value="0.1875") 1/16·
+      option(:value="0.1875") 1/16•
       option(:value="0.1667") 1/16T
       option(:value="0.125") 1/32
       option(:value="0.0625") 1/64
 
     //- What the gestures are, at the far end of the row that holds the
     //- settings they modify
-    .pr-hint(v-help="'part.gestures'", title="Ctrl-drag copies · Shift locks the axis · Alt ignores the snap · Alt-wheel sets velocity · right-click deletes")
+    .pr-hint(v-help="'part.gestures'", title="1-5 pick a tool · Ctrl-drag copies · Shift locks the axis · Alt ignores the snap · Alt-wheel sets velocity · right-click deletes")
       | ctrl = copy, shift = lock
 
   .pr-bar(v-help)
@@ -1957,6 +2513,10 @@ export default {
     @contextmenu="onContextMenu",
     @keydown="onKeyDown")
     canvas(ref="canvas")
+
+  //- What a time range can be done to, on the right button inside it
+  PopupMenu(v-if="menuOn", ref="menu", label="Time", :menu="timeMenu",
+    @select="onTimeMenu")
 
   MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
     @close="onCloseBrowser")
@@ -2047,6 +2607,11 @@ export default {
     .pr-bank
       min-width 34px
       text-align center
+
+    // The three icon dropdowns: sized by their glyph, and to the height of the
+    // buttons beside them (see components/Select.vue)
+    .pr-sel
+      height 20px
 
     // One of these ends each row, pushed right by the slack: the gestures on
     // the settings row, the loop range on the one that acts on the notes

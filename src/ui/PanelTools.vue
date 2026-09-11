@@ -58,8 +58,9 @@ template(v-for="(t, i) in list", :key="i")
   //- it (see ui/panelTools.js).  `?? null` and not a bare miss: an unkeyed tool
   //- must fall through to the bar rather than claim a section of this file.
   Select.pt-sel(v-else-if="t.choices", v-help="t.help ?? null",
-    :modelValue="state(t, 'value')",
+    :modelValue="state(t, 'value')", :class="{'pt-icons': t.iconOnly}",
     :choices="t.choices", :labels="t.labels", :title="t.title",
+    :icons="t.icons", :hints="t.hints", :iconOnly="!!t.iconOnly",
     @update:modelValue="t.act")
 
   button(v-else, v-help="t.help ?? null", :title="t.title",
@@ -85,4 +86,8 @@ template(v-for="(t, i) in list", :key="i")
   flex none
   width 74px
   height 24px
+
+  // ...unless it is down to a glyph, which sizes itself (see Select.vue)
+  &.pt-icons
+    width auto
 </style>
