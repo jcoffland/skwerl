@@ -80,37 +80,13 @@ plays on to its new end rather than jumping.
 Below `start` nothing is left to play: the head stops there, with a note under
 it held, gate up.
 
-## output.gate
+## output.note
 
-**1** while that voice is holding a note, **0** between them.
+The note this plays, on one wire: its gate, pitch, velocity and
+pressure together.  Wire it straight into an instrument -- what each
+lane drives is decided by the ports at the far end, not here.
 
-It drops for the single sample a note starts on, so two notes back to back
-retrigger a downstream envelope.
-
-A note still sounding when the range wraps is the same note across the seam, so
-the gate does not drop there.
-
-## output.freq
-
-The note's pitch in Hz, A4 = **440Hz**.
-
-It HOLDS between notes rather than falling to zero; what says whether anything
-is sounding is `gate`.
-
-Glide runs the pitch from whatever this voice last held, over the fraction of
-the note's own length the Glide lane says -- the previous note IN THAT VOICE,
-not necessarily the one before it on the grid.
-
-## output.vel
-
-How hard the note was struck, **0** to **1**; a note drawn in the editor gets
-**0.8**.  Held for the note's whole length and past the end of it, as `freq`
-is.
-
-## output.pres
-
-The note's pressure, **0** to **1**, **0** unless the Press lane has been drawn
-on.  A per-note constant, not a curve, held past the end as `freq` is.
+`Note Split` takes it apart where a lane needs processing of its own.
 
 ## state.pattern
 

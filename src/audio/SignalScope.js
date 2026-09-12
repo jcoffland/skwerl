@@ -94,7 +94,7 @@ export default class SignalScope {
 
       inputs: {
         signal: {type: 'signal'},
-        gate:   {type: 'signal'},
+        gate:   {type: 'signal', note: 'gate'},
         // Takes an oscillator's phase bus.  Declared `signal`, so an audio
         // phase bus arrives as its left channel -- the two differ only by
         // PhaseGen's stereo offset, and indexing by one of them is the point.

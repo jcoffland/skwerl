@@ -1,4 +1,4 @@
-import {channelInput} from '../engine/note.js'
+import {channelInput, GATE, FREQ, VEL} from '../engine/note.js'
 
 
 // Live MIDI notes as gate/freq/vel.  It owns a pool of `voices` voices and
@@ -24,11 +24,8 @@ export default class MIDIIn {
           min: 1, max: 16, step: 1, default: 8,
         },
       },
-      outputs: {
-        gate: {type: 'signal'},
-        freq: {type: 'signal'},
-        vel:  {type: 'signal'},
-      },
+      // A keyboard sends no aftertouch here, so `pres` rests at 0.
+      outputs: {note: {type: 'note'}},
 
     }
   }
@@ -37,10 +34,11 @@ export default class MIDIIn {
   process(inputs, outputs, ctx) {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       const voice = ctx.voices[vo]
+      const note  = outputs.note[vo]
 
-      outputs.gate[vo].set(voice.gate)
-      outputs.freq[vo].set(voice.freq)
-      outputs.vel[vo].set(voice.vel)
+      note[GATE].set(voice.gate)
+      note[FREQ].set(voice.freq)
+      note[VEL].set(voice.vel)
     }
   }
 }

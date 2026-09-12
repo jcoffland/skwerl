@@ -11,6 +11,9 @@
 
 const pWrap = p => p - Math.floor(p)
 
+import {FREQ, GATE} from '../engine/note.js'
+
+
 export default class PhaseGen {
   constructor(ctx) {
     this.phase        = new Float64Array(ctx.voices.length)  // Internal phase
@@ -26,9 +29,8 @@ export default class PhaseGen {
   static get config() {
     return {
       inputs: {
-        freq: {type: 'signal'},
+        note: {type: 'note'},
         fm:   {type: 'signal'},
-        gate: {type: 'signal'},
 
         sync: {
           type:    'scalar',
@@ -69,7 +71,8 @@ export default class PhaseGen {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const freq   = inputs.freq[vo]
+      const note   = inputs.note[vo]
+      const freq   = note[FREQ]
       const sync   = inputs.sync[vo]
       const stereo = inputs.stereo[vo] * 0.5   // Target stereo offset
       const fmMode = inputs.fmMode[vo]
@@ -82,7 +85,7 @@ export default class PhaseGen {
       let ss = this.smoothStereo[vo]
 
       for (let s = 0; s < _BLOCK_; s++) {
-        const gate = inputs.gate[vo][s]
+        const gate = note[GATE][s]
         let restart = 0
 
         // Edge detect

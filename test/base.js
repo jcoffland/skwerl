@@ -207,8 +207,8 @@ console.log('\na base carries the voices of whatever drives it')
     env: {type: 'ADSREnvelope', x: 2, y: 0, inputs: {attack: {value: 2}}},
     v:   box(),
     out: {type: 'AudioOut', x: 10, y: 0},
-  }, connections: [con('mi', 'gate', 'env', 'gate'),
-    con('mi', 'gate', 'v', 'gate'), con('env', 'env', 'v', 'cut'),
+  }, connections: [con('mi', 'note', 'env', 'gate'),
+    con('mi', 'note', 'v', 'gate'), con('env', 'env', 'v', 'cut'),
     con('v', 'out', 'out', 'audio')]})
 
   e.noteOn(40)

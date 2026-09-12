@@ -37,7 +37,7 @@ await e.load({
     out:  {type: 'AudioOut', x: 20, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'mix', 'audio0'),
     con('mix', 'audio', 'vsum', 'audio'),
@@ -143,7 +143,7 @@ await tapped.load({
     out:  {type: 'AudioOut', x: 20, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'tap', 'audio'),
     con('ws', 'signal', 'ins', 'audio'),

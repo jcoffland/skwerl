@@ -33,11 +33,11 @@ export default class VoiceSelect {
       collapse: true,
 
       inputs:  {
-        audio: {type: 'auto', bypass: 'audio'},
+        audio: {type: 'auto', bypass: 'audio', bundle: true},
         voice: {type: 'scalar', default: 0, min: 0, max: 32, step: 1,
           format: 'uint'},
       },
-      outputs: {audio: {type: 'auto', from: 'audio'}},
+      outputs: {audio: {type: 'auto', from: 'audio', bundle: true}},
 }
   }
 

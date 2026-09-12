@@ -1,4 +1,5 @@
-import {NOTE_LABELS, freqToNote, noteToFreq} from '../engine/note.js'
+import {NOTE_LABELS, FREQ, copyNote, freqToNote, noteToFreq}
+  from '../engine/note.js'
 import {CUSTOM, SCALE_LABELS, noteFlags, degreeList, snapOffset}
   from '../algo/quantize.js'
 
@@ -26,7 +27,7 @@ export default class NoteQuantize {
   static get config() {
     return {
       inputs: {
-        freq:  {type: 'signal', bypass: 'freq'},
+        note: {type: 'note', bypass: 'note'},
         scale: {type: 'enum', choices: ['<scales>', CUSTOM], default: 'Major'},
         // A stepped range IS its own choice list, so the select over it needs
         // no choices -- only what the values are called (see specChoices)
@@ -44,7 +45,7 @@ export default class NoteQuantize {
         },
       },
 
-      outputs: {freq: {type: 'signal'}},
+      outputs: {note: {type: 'note'}},
 
       // The `Custom` set: a flag per scale degree, 0 = the root.  Written by
       // the keys on the face through the `edit` command, and read only while
@@ -90,9 +91,11 @@ export default class NoteQuantize {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
-      const freq   = inputs.freq[vo]
+      copyNote(inputs.note[vo], outputs.note[vo])
+
+      const freq   = inputs.note[vo][FREQ]
       const amount = inputs.amount[vo]
-      const out    = outputs.freq[vo]
+      const out    = outputs.note[vo][FREQ]
       const root   = inputs.root[vo]
       const st     = this.state[vo]
 

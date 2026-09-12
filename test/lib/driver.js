@@ -44,9 +44,16 @@ export async function driver(name, values = {}, opts = {}) {
   const comp    = new Klass(ctx)
   const inputs  = {}
   const outputs = {}
-  const alloc   = type => Array.from({length: voices}, () => type == 'audio'
-    ? Array.from({length: CHS}, () => new Float32Array(BLOCK))
-    : new Float32Array(BLOCK))
+
+  // How many blocks a voice of this type holds, from the engine's own table
+  // rather than a copy here: audio is a channel pair, a note is four lanes,
+  // and anything else is one (see engine/portTypes/).
+  const {default: TYPES} = await import(join(work, 'engine/portTypes/index.js'))
+  const {NOTE} = await import(join(work, 'engine/note.js'))
+  const alloc = type => Array.from({length: voices}, () =>
+    1 < (TYPES[type]?.lanes ?? 1)
+      ? Array.from({length: TYPES[type].lanes}, () => new Float32Array(BLOCK))
+      : new Float32Array(BLOCK))
 
   // A port with a range and no type of its own is a scalar, as getConfig makes
   // it: one value per voice, not a buffer.  Delay's `smooth` is one, and handed
@@ -62,9 +69,19 @@ export async function driver(name, values = {}, opts = {}) {
     else if (type == 'enum') inputs[port] = val
     else {
       inputs[port] = alloc(type)
-      if (type != 'audio')
+      // Only a single-block type has one value to start at; a pair or a set of
+      // lanes is per channel, and `fill` on the outer array would replace them
+      if ((TYPES[type]?.lanes ?? 1) == 1)
         for (const buf of inputs[port]) buf.fill(val)
     }
+  }
+
+  // A lane named in `values` where the class takes a bundle: same rule as
+  // `set` below, so a test says `{freq: 440}` whichever shape the class has
+  for (const [port, val] of Object.entries(values)) {
+    if (cfg.inputs[port] || !inputs.note) continue
+    const lane = NOTE.indexOf(port)
+    if (0 <= lane) for (const v of inputs.note) v[lane].fill(val)
   }
 
   for (const [port, spec] of Object.entries(cfg.outputs))
@@ -73,9 +90,14 @@ export async function driver(name, values = {}, opts = {}) {
   return {
     comp, ctx, inputs, outputs,
 
-    // A value on every voice, or on one
+    // A value on every voice, or on one.  A class that takes a bundle has no
+    // port of its own for a lane, so a lane NAME means that lane of `note` --
+    // `set('gate', 1)` reads the same on either shape.
     set(port, val, vo) {
+      const lane = inputs[port] == undefined ? NOTE.indexOf(port) : -1
+
       const at = v => {
+        if (0 <= lane) return inputs.note[v][lane].fill(val)
         const buf = inputs[port][v]
         if (Array.isArray(buf)) for (const ch of buf) ch.fill(val)
         else if (typeof buf == 'number') inputs[port][v] = val

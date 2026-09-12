@@ -30,7 +30,7 @@ export default class SampleHold {
     return {
       inputs:  {
         signal: {type: 'signal'},
-        gate:   {type: 'signal'},
+        gate:   {type: 'signal', note: 'gate'},
         smooth: {
           type: 'scalar', scale: 'linear', min: 0, max: 1, default: 0,
           format: 'percent',

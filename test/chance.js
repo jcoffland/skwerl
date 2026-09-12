@@ -9,6 +9,8 @@ import {join} from 'path'
 import {installGlobals, WORK} from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
+const GATE = 0, FREQ = 1, VEL = 2, PRES = 3   // note lanes (engine/note.js)
+
 await installGlobals()
 
 const {default: PianoRoll} = await import(join(WORK, 'audio/PianoRoll.js'))
@@ -48,8 +50,8 @@ function run(roll, beats) {
   inputs.start = [new Float32Array(N).fill(0)]
   inputs.end   = [new Float32Array(N).fill(1)]
 
-  const out = k => [new Float32Array(N)]
-  const outputs = {gate: out(), freq: out(), vel: out(), pres: out()}
+  // One voice's note bundle: four lanes, as engine/portTypes/note.js shapes it
+  const outputs = {note: [Array.from({length: 4}, () => new Float32Array(N))]}
 
   const ctx = {
     voices: [{}], beat: 0, bps,
@@ -61,7 +63,7 @@ function run(roll, beats) {
 
   let up = 0, vel = 0
   for (let s = 0; s < N; s++) {
-    if (outputs.gate[0][s]) {up++; vel = outputs.vel[0][s]}
+    if (outputs.note[0][GATE][s]) {up++; vel = outputs.note[0][VEL][s]}
   }
 
   return {up, vel}

@@ -54,7 +54,7 @@ export default class RandomWalk {
       perVoice: true,
 
       inputs: {
-        gate: {type: 'signal'},
+        gate: {type: 'signal', note: 'gate'},
         mag: {
           type: 'scalar', scale: 'linear', min: 0, max: 1, default: 0.3,
           format: 'percent',

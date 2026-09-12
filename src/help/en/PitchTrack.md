@@ -30,13 +30,13 @@ above it, so the search cannot invert.
 The input, sample for sample and undelayed: this sits in line, not on a
 split.
 
-## output.freq
+## output.note
 
-The detected pitch in Hz, **0** while unvoiced, so it drives an
-oscillator directly.
+What the audio is playing, as a note: the pitch found, a gate that is
+high while there is one, and velocity held at full -- a tracked pitch
+carries no dynamics of its own.
 
-A new estimate every **256** samples, centred **27ms** behind the audio
-at 48kHz; a step to a new note is within **10c** of it in **45ms**.
+**0** on the pitch means nothing was found; `conf` is how sure it is.
 
 ## output.conf
 
@@ -44,7 +44,3 @@ How periodic the audio was at that pitch, **0** to **1**.
 
 Reads **0** or **0.4** and up, never between: voicing needs **0.65** to
 enter and **0.4** to stay.
-
-## output.gate
-
-**1** while a pitch is reported, **0** otherwise, for a gate input.

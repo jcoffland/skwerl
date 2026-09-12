@@ -274,7 +274,7 @@ async function filtered(ins, bypass = false) {
       out: {type: 'AudioOut', x: 12, y: 0},
     },
     connections: [
-      con('f', 'freq', 'pg', 'freq'),
+      con('f', 'freq', 'pg', 'note'),
       con('pg', 'phase', 'ws', 'phase'),
       ...(bypass ? [con('ws', 'signal', 'out', 'audio')]
         : [con('ws', 'signal', 'fm', 'audio'),

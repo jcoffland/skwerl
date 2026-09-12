@@ -19,7 +19,7 @@ export const basic = () => ({
     out: {type: 'AudioOut', x: 12, y: 0},
   },
   connections: [
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'flt', 'audio'),
     con('flt', 'audio', 'out', 'audio'),
@@ -50,9 +50,9 @@ export const modulated = () => ({
     out:  {type: 'AudioOut', x: 16, y: 4},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'flt', 'audio'),
     con('lfo', 'signal', 'flt', 'freq'),
@@ -82,8 +82,8 @@ export const poly = () => ({
     out:  {type: 'AudioOut', x: 28, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
-    con('midi', 'gate', 'env', 'gate'),
+    con('midi', 'note', 'ph', 'note'),
+    con('midi', 'note', 'env', 'gate'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'env', 'audio'),
     con('env', 'audio', 'flt', 'audio'),
@@ -115,11 +115,11 @@ export const mixed = () => ({
     out:  {type: 'AudioOut', x: 14, y: 0},
   },
   connections: [
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'mix', 'audio1'),
-    con('midi', 'freq', 'ph2', 'freq'),
-    con('midi', 'gate', 'env', 'gate'),
+    con('midi', 'note', 'ph2', 'note'),
+    con('midi', 'note', 'env', 'gate'),
     con('ph2', 'phase', 'ws2', 'phase'),
     con('ws2', 'signal', 'env', 'audio'),
     con('env', 'audio', 'mix', 'audio2'),
@@ -153,15 +153,15 @@ export const unison = () => ({
     out:  {type: 'AudioOut', x: 22, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
-    con('midi', 'freq', 'phs', 'freq'),
-    con('midi', 'gate', 'ph', 'gate'),
-    con('midi', 'gate', 'phs', 'gate'),
-    con('midi', 'gate', 'wt', 'gate'),
-    con('midi', 'gate', 'wtm', 'gate'),
+    con('midi', 'note', 'ph', 'note'),
+    con('midi', 'note', 'phs', 'note'),
+    con('midi', 'note', 'ph', 'note'),
+    con('midi', 'note', 'phs', 'note'),
+    con('midi', 'note', 'wt', 'gate'),
+    con('midi', 'note', 'wtm', 'gate'),
     con('ph', 'phase', 'wt', 'phase'),
     con('phs', 'phase', 'wtm', 'phase'),
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
     con('lfo', 'signal', 'wtm', 'index'),
     con('wt', 'signal', 'mix', 'audio1'),
@@ -235,7 +235,7 @@ export const disabled = () => ({
     out:  {type: 'AudioOut', x: 20, y: 4},
   },
   connections: [
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'flt', 'audio'),
     con('flt', 'audio', 'shp', 'audio'),
@@ -268,7 +268,7 @@ export const ports = () => ({
     out:  {type: 'AudioOut', x: 16, y: 4},
   },
   connections: [
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('k', 'value', 'ws', 'pw'),            // scalar -> scalar
     con('ws', 'signal', 'mix', 'audio0'),     // audio -> audio
@@ -316,8 +316,8 @@ export const faceEdit = () => ({
             mix: {type: 'Mixer', x: 8, y: 0},
           },
           connections: [
-            {srcID: 'hzA', srcPort: 'freq', dstID: 'phA', dstPort: 'freq'},
-            {srcID: 'hzB', srcPort: 'freq', dstID: 'phB', dstPort: 'freq'},
+            {srcID: 'hzA', srcPort: 'freq', dstID: 'phA', dstPort: 'note'},
+            {srcID: 'hzB', srcPort: 'freq', dstID: 'phB', dstPort: 'note'},
             {srcID: 'phA', srcPort: 'phase', dstID: 'wsA', dstPort: 'phase'},
             {srcID: 'phB', srcPort: 'phase', dstID: 'wsB', dstPort: 'phase'},
             {srcID: 'wsA', srcPort: 'signal', dstID: 'mix', dstPort: 'audio0'},
@@ -329,7 +329,7 @@ export const faceEdit = () => ({
     out: {type: 'AudioOut', x: 12, y: 0},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
     con('lfo', 'signal', 'comp', 'drive'),
     con('comp', 'signal', 'out', 'audio'),
@@ -356,7 +356,7 @@ export const bigGraph = () => {
     add(`ph${i}`, {type: 'PhaseGen'})
     add(`ws${i}`, {type: 'Waveshaper', inputs: {mode: {value: 'saw'}}})
     g.connections.push(
-      con(`hz${i}`, 'freq', `ph${i}`, 'freq'),
+      con(`hz${i}`, 'freq', `ph${i}`, 'note'),
       con(`ph${i}`, 'phase', `ws${i}`, 'phase'),
       con(`ws${i}`, 'signal', 'mix', `audio${i}`))
   }
@@ -397,9 +397,9 @@ export const comb = () => ({
     out:  {type: 'AudioOut', x: 16, y: 0},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('lfo', 'signal', 'cmb', 'freq'),
     con('ws', 'signal', 'cmb', 'audio'),
@@ -426,9 +426,9 @@ export const verb = () => ({
     out:  {type: 'AudioOut', x: 20, y: 0},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'ap', 'audio'),
     con('lfo', 'signal', 'fv', 'size'),
@@ -455,9 +455,9 @@ export const fdn = () => ({
     out:  {type: 'AudioOut', x: 16, y: 0},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('lfo', 'signal', 'rv', 'size'),
     con('ws', 'signal', 'rv', 'audio'),
@@ -490,13 +490,13 @@ export const strings = () => ({
     out:  {type: 'AudioOut', x: 26, y: 0},
   },
   connections: [
-    con('lfoHz', 'freq', 'lfoP', 'freq'),
+    con('lfoHz', 'freq', 'lfoP', 'note'),
     con('lfoP', 'phase', 'lfo', 'phase'),
     con('lfo', 'signal', 'str', 'pos'),
-    con('midi', 'gate', 'env', 'gate'),
-    con('midi', 'gate', 'str', 'gate'),
-    con('midi', 'freq', 'str', 'freq'),
-    con('midi', 'freq', 'pu', 'freq'),
+    con('midi', 'note', 'env', 'gate'),
+    con('midi', 'note', 'str', 'note'),
+    con('midi', 'note', 'str', 'freq'),
+    con('midi', 'note', 'pu', 'freq'),
     con('nz', 'audio', 'env', 'audio'),
     con('env', 'audio', 'str', 'exc'),
     con('str', 'audio', 'pu', 'audio'),
@@ -533,9 +533,9 @@ export const bowed = () => ({
     out:  {type: 'AudioOut', x: 28, y: 0},
   },
   connections: [
-    con('midi', 'gate', 'env', 'gate'),
-    con('midi', 'gate', 'str', 'gate'),
-    con('midi', 'freq', 'str', 'freq'),
+    con('midi', 'note', 'env', 'gate'),
+    con('midi', 'note', 'str', 'note'),
+    con('midi', 'note', 'str', 'freq'),
     con('env', 'env', 'str', 'bow'),
     con('str', 'audio', 'bdy', 'audio'),
     con('bdy', 'audio', 'vsum', 'audio'),
@@ -557,7 +557,7 @@ export const declick = () => ({
     out: {type: 'AudioOut', x: 12, y: 0},
   },
   connections: [
-    con('hz', 'freq', 'ph', 'freq'),
+    con('hz', 'freq', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'dc', 'audio'),
     con('dc', 'audio', 'out', 'audio'),

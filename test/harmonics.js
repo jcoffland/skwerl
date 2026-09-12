@@ -105,7 +105,7 @@ const oscGraph = (hz, data) => ({
     out: {type: 'AudioOut', x: 8, y: 0},
   },
   connections: [
-    con('f', 'freq', 'pg', 'freq'),
+    con('f', 'freq', 'pg', 'note'),
     con('pg', 'phase', 'h', 'phase'),
     con('h', 'signal', 'out', 'audio'),
   ],
@@ -212,10 +212,10 @@ console.log('\nMap')
       out:   {type: 'AudioOut', x: 14, y: 4},
     },
     connections: [
-      con('lfoHz', 'freq', 'pg', 'freq'),
+      con('lfoHz', 'freq', 'pg', 'note'),
       con('pg', 'phase', 'lfo', 'phase'),
       con('lfo', 'signal', 'm', 'signal'),
-      con('hz', 'freq', 'cpg', 'freq'),
+      con('hz', 'freq', 'cpg', 'note'),
       con('cpg', 'phase', 'car', 'phase'),
       con('car', 'signal', 'amp', 'audio0'),
       con('m', 'signal', 'amp', 'gain0'),
@@ -271,7 +271,7 @@ console.log('\nScope, swept by phase')
       out: {type: 'AudioOut', x: 12, y: 0},
     },
     connections: [
-      con('f', 'freq', 'pg', 'freq'),
+      con('f', 'freq', 'pg', 'note'),
       con('pg', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'sc', 'signal'),
       con('pg', 'phase', 'sc', 'phase'),
@@ -350,14 +350,16 @@ console.log('\nSub Bass, from the library')
       components: {
         f:   {type: 'FreqKnob', x: 0, y: 0, inputs: {freq: {value: HZ}}},
         g:   {type: 'Button', x: 0, y: 2, inputs: {button: {value: 1}}},
+        nj:  {type: 'NoteJoin', x: 2, y: 0},
         sb:  {type: 'compound', ref: {lib: 'bass', name: 'Sub Bass'}, x: 4, y: 0,
           inputs: Object.fromEntries(
             Object.entries(face).map(([k, v]) => [k, {value: v}]))},
         out: {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('f', 'freq', 'sb', 'freq'),
-        con('g', 'signal', 'sb', 'gate'),
+        con('f', 'freq', 'nj', 'freq'),
+        con('g', 'signal', 'nj', 'gate'),
+        con('nj', 'note', 'sb', 'note'),
         con('sb', 'audio', 'out', 'audio'),
       ],
     }
@@ -451,9 +453,7 @@ console.log('\nSub Bass, from the library')
         out: {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('mi', 'freq', 'sb', 'freq'),
-        con('mi', 'gate', 'sb', 'gate'),
-        con('mi', 'vel', 'sb', 'vel'),
+        con('mi', 'note', 'sb', 'note'),
         con('sb', 'audio', 'out', 'audio'),
       ],
     }

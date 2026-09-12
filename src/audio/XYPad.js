@@ -28,7 +28,7 @@ export default class XYPad {
       inputs: {
         x:    {type: 'scalar', min: -1, max: 1, default: 0},
         y:    {type: 'scalar', min: -1, max: 1, default: 0},
-        gate: {type: 'scalar', min: 0, max: 1, default: 0},
+        gate: {type: 'scalar', min: 0, max: 1, default: 0, note: 'gate'},
       },
 
       outputs: {x: {}, y: {}, gate: {}},

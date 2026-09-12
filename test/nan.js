@@ -19,10 +19,12 @@ const con = (srcID, srcPort, dstID, dstPort) => ({srcID, srcPort, dstID, dstPort
 const graph = values => ({
   components: {
     midi: {type: 'MIDIIn', x: 0, y: 0},
+    ns:   {type: 'NoteSplit', x: 2, y: 4},
     stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: 4}}},
     spr:  {type: 'VoiceSpread', x: 4, y: 8,
       data: {mode: 'free', bipolar: false, values}},
     math: {type: 'Math', x: 8, y: 8, inputs: {op: {value: '÷'}}},
+    nj:   {type: 'NoteJoin', x: 10, y: 4},
     ph:   {type: 'PhaseGen', x: 12, y: 0},
     ws:   {type: 'Waveshaper', x: 16, y: 0, inputs: {mode: {value: 'sine'}}},
     vsum: {type: 'VoiceSum', x: 20, y: 0},
@@ -30,11 +32,13 @@ const graph = values => ({
     out:  {type: 'AudioOut', x: 28, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'stk', 'signal'),
+    con('midi', 'note', 'ns', 'note'),
+    con('ns', 'freq', 'stk', 'signal'),
     con('stk', 'signal', 'math', 'x'),
     con('spr', 'signal', 'math', 'y'),
-    con('math', 'signal', 'ph', 'freq'),
-    con('midi', 'gate', 'ph', 'gate'),
+    con('math', 'signal', 'nj', 'freq'),
+    con('midi', 'note', 'nj', 'gate'),
+    con('nj', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'vsum', 'audio'),
     con('vsum', 'audio', 'dly', 'audio'),
@@ -133,9 +137,9 @@ const load = async values => {
       out:  {type: 'AudioOut', x: 16, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'), con('midi', 'gate', 'ph', 'gate'),
+      con('midi', 'note', 'ph', 'note'), con('midi', 'note', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
-      con('midi', 'gate', 'env', 'gate'), con('midi', 'freq', 'env', 'decay'),
+      con('midi', 'note', 'env', 'gate'), con('midi', 'note', 'env', 'decay'),
       con('env', 'audio', 'out', 'audio'),
     ],
   })

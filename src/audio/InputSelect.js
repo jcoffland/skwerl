@@ -47,17 +47,17 @@ export default class InputSelect {
       grow: {count: 'ins', max: INS},
 
       inputs: {
-        gate:  {type: 'signal'},   // rising edge = the next input
+        gate:  {type: 'signal', note: 'gate'},   // rising edge = the next input
         phase: {type: 'signal'},   // ...or 0..1 across them, which wins
 
         // One input per choice: `#` is the index, so this is `in0`, `in1`, ...
         // up to the count.  `in0` is declared again to say what only IT does --
         // a literal name overrides that one strip (see engine/strips.js).
-        'in#': {type: 'auto'},
+        'in#': {type: 'auto', bundle: true},
         in0:   {bypass: 'out'},
       },
 
-      outputs: {out: {type: 'auto', from: 'in*'}},
+      outputs: {out: {type: 'auto', from: 'in*', bundle: true}},
       // Where every voice's switch is, for the lamps beside the ports
       state:   {sel: {}},
       data:    {ins: 1},

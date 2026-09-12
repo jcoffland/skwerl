@@ -85,7 +85,7 @@ export default class DeClick {
       outputs: {
         audio:   {type: 'audio'},
         removed: {type: 'audio'},   // what was taken out, to audition
-        gate:    {type: 'signal'},  // high while a repair is playing
+        gate:    {type: 'signal', note: 'gate'},  // high while a repair is playing
       },
 
       state: {lit: {}},

@@ -27,14 +27,14 @@ multiplies the read rate: the play head in `repitch`, the grains alone
 in the grain modes -- which is why only there does it transpose without
 also changing how long the sample takes.
 
-## input.gate
+## input.note
 
-A rising edge starts a run and `play` says what follows; a wired
-`position` overrides both.
+The note to play, on one wire: gate, pitch, velocity and pressure
+together.
 
-Unwired it runs while the voice is active, so a sample plays on its
-note, and the falling edge is the voice going idle, not the key
-lifting.
+A single lane will do as well -- a bare gate from a `Button`, a pitch
+from a `Freq Knob` -- and then the other three rest at **0**, since one
+port takes one source.  `Note Join` is how several are put together.
 
 ## input.play
 

@@ -95,7 +95,7 @@ export default class Wavetable {
       inputs: {
         phase: {type: 'audio'},
         pm:    {type: 'signal'},
-        gate:  {type: 'signal'},
+        gate:  {type: 'signal', note: 'gate'},
 
         index: {
           type:    'signal',

@@ -1,7 +1,7 @@
 // Passes only the voices whose note falls in [lo, hi], muting the rest -- for
 // keyboard splits and stream routing.  Stays polyphonic (not a collapse): it
 // just zeroes the gate on out-of-range voices so their instrument is silent.
-import {NOTE, freqToNote} from '../engine/note.js'
+import {NOTE, GATE, FREQ, freqToNote} from '../engine/note.js'
 
 export default class NoteRange {
   static get config() {
@@ -10,11 +10,11 @@ export default class NoteRange {
 
     return {
       inputs: {
-        ...Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
+        note: {type: 'note'},
         lo: {...bound, default: 0, format: 'note'},
         hi: {...bound, default: 127, format: 'note'},
       },
-      outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
+      outputs: {note: {type: 'note'}},
 
     }
   }
@@ -27,11 +27,14 @@ export default class NoteRange {
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
+      const src = inputs.note[vo]
+      const dst = outputs.note[vo]
+
       for (let s = 0; s < _BLOCK_; s++) {
-        const n    = Math.round(freqToNote(inputs.freq[vo][s]))
+        const n    = Math.round(freqToNote(src[FREQ][s]))
         const pass = lo <= n && n <= hi
-        for (const m of NOTE)
-          outputs[m][vo][s] = (m == 'gate' && !pass) ? 0 : inputs[m][vo][s]
+        for (let l = 0; l < NOTE.length; l++)
+          dst[l][s] = (l == GATE && !pass) ? 0 : src[l][s]
       }
     }
   }

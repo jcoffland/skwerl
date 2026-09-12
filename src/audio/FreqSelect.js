@@ -17,7 +17,7 @@ export default class FreqSelect {
           default: 1,
         },
       },
-      outputs: {freq: {}},
+      outputs: {freq: {note: 'freq'}},
 
     }
   }

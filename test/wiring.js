@@ -40,7 +40,7 @@ const voice = (extra = {}) => ({
 })
 
 const chain = [
-  con('midi', 'freq', 'ph', 'freq'),
+  con('midi', 'note', 'ph', 'note'),
   con('ph', 'phase', 'ws', 'phase'),
   con('ws', 'signal', 'env', 'audio'),
   con('env', 'audio', 'vsum', 'audio'),
@@ -56,10 +56,10 @@ const play = e => summarize(e.run(80,
 // to, so there is not so much as a rounding difference to find.
 {
   const direct = await load(voice(),
-    [...chain, con('midi', 'gate', 'env', 'gate')])
+    [...chain, con('midi', 'note', 'env', 'gate')])
 
   const relay = await load(voice({n: {type: 'Node', x: 2, y: 8}}),
-    [...chain, con('midi', 'gate', 'n', 'in'), con('n', 'out', 'env', 'gate')])
+    [...chain, con('midi', 'note', 'n', 'in'), con('n', 'out', 'env', 'gate')])
 
   const a = play(direct), b = play(relay)
   check('a relay changes nothing about the audio', a.sum === b.sum,
@@ -73,7 +73,7 @@ const play = e => summarize(e.run(80,
 
   const src = relay.graph.components.get('env').sources.get('gate').con
   check('...because the consumer holds the producer itself',
-    src.srcID == 'midi' && src.srcPort == 'gate', `${src.srcID}.${src.srcPort}`)
+    src.srcID == 'midi' && src.srcPort == 'note', `${src.srcID}.${src.srcPort}`)
 }
 
 
@@ -92,7 +92,7 @@ const play = e => summarize(e.run(80,
   add(con('n1', 'out', 'n2', 'in'))       // ...then the middle of the chain
   check('a relay with no source feeds nothing', !gate())
 
-  add(con('midi', 'gate', 'n1', 'in'))    // ...and the source last
+  add(con('midi', 'note', 'n1', 'in'))    // ...and the source last
   check('...and wiring one re-points everything past it',
     gate()?.srcID == 'midi', `${gate()?.srcID}.${gate()?.srcPort}`)
 
@@ -102,7 +102,7 @@ const play = e => summarize(e.run(80,
 
   g.graph.connections = g.graph.connections
     .filter(c => !(c.srcID == 'midi' && c.dstID == 'n1'))
-  g.onDelConnection(con('midi', 'gate', 'n1', 'in'))
+  g.onDelConnection(con('midi', 'note', 'n1', 'in'))
 
   check('...and unwiring it lets go again', !gate())
 }
@@ -115,20 +115,21 @@ const play = e => summarize(e.run(80,
 {
   const shaper = extra => voice(extra)
   const wire   = [
-    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'note', 'ph', 'note'),
+    con('midi', 'note', 'ns', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'env', 'audio'),
-    con('midi', 'gate', 'env', 'gate'),
+    con('midi', 'note', 'env', 'gate'),
     con('env', 'audio', 'vsum', 'audio'),
     con('vsum', 'audio', 'out', 'audio'),
   ]
 
   const direct = await load(shaper(),
-    [...wire, con('midi', 'vel', 'ws', 'mode')])
+    [...wire, con('midi', 'note', 'ws', 'mode')])
   direct.run(2); direct.noteOn(60, 0.9); direct.run(10)
 
   const relay = await load(shaper({n: {type: 'Node', x: 2, y: 8}}),
-    [...wire, con('midi', 'vel', 'n', 'in'), con('n', 'out', 'ws', 'mode')])
+    [...wire, con('midi', 'note', 'n', 'in'), con('n', 'out', 'ws', 'mode')])
   relay.run(2); relay.noteOn(60, 0.9); relay.run(10)
 
   const a = direct.graph.components.get('ws').inputs.mode
@@ -153,7 +154,7 @@ const play = e => summarize(e.run(80,
         {ui: 'port', output: 'out', ref: {id: 'n', port: 'out'}}],
       data: {graph: {components: {n: {type: 'Node', x: 0, y: 0,
         inputs: {}, outputs: {}, state: {}}}, connections: []}}},
-  }), [...chain, con('midi', 'gate', 'cmp', 'in'),
+  }), [...chain, con('midi', 'note', 'cmp', 'in'),
     con('cmp', 'out', 'env', 'gate')])
 
   const gate = e.graph.components.get('env').sources.get('gate')?.con
@@ -188,6 +189,9 @@ const play = e => summarize(e.run(80,
 const stack = (src, dst) => ({
   components: {
     midi: {type: 'MIDIIn', x: 0, y: 0},
+    // A lane on its own, for the cases that need a bare SIGNAL in: a note
+    // source speaks the bundle now, and taking it apart is what this is for
+    ns:   {type: 'NoteSplit', x: 2, y: 4},
     ph:   {type: 'PhaseGen', x: 4, y: 0},
     ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
     stk:  {type: 'VoiceStack', x: 12, y: 0, inputs: {stack: {value: 2}}},
@@ -197,8 +201,9 @@ const stack = (src, dst) => ({
     out:  {type: 'AudioOut', x: 28, y: 0},
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
+    con('midi', 'note', 'ns', 'note'),
     con(...src, 'stk', 'signal'),
     con('stk', 'signal', ...dst),
     con('gp', 'audio', 'vsum', 'audio'),
@@ -211,7 +216,7 @@ const stacked = (src, dst) => load(...Object.values(stack(src, dst)))
 
 {
   // A control signal in: the port is a signal, and so is the output
-  const e = await stacked(['midi', 'freq'], ['gp', 'gain0'])
+  const e = await stacked(['ns', 'freq'], ['gp', 'gain0'])
   const stk = e.graph.components.get('stk')
 
   e.run(4)
@@ -247,16 +252,23 @@ const stacked = (src, dst) => load(...Object.values(stack(src, dst)))
     dst[0][0].toFixed(4))
 }
 
-// The point of allocating at the widest shape: a retype is a re-view, so
-// nothing is reallocated and everything holding the buffer keeps its reference
+// A retype is a re-view, not a reallocation: everything holding the buffer
+// keeps its reference.  Lanes are allocated as a type first asks for them --
+// an auto port that only ever carries a signal never pays for a pair -- and
+// every lane is cleared on the way in, so nothing a port held as one shape can
+// be read back as another (see AudioComponent.AutoBuffer).
 {
-  const e   = await stacked(['midi', 'freq'], ['gp', 'gain0'])
-  const stk = e.graph.components.get('stk')
-  const ins = stk.inputs.signal
-  const out = stk.outputs.signal
+  const e    = await stacked(['ns', 'freq'], ['gp', 'gain0'])
+  const stk  = e.graph.components.get('stk')
+  const ins  = stk.inputs.signal
+  const out  = stk.outputs.signal
+  const auto = stk.autos.get(stk.config.inputs.signal)
 
-  // Dirty the channel a signal-typed port never writes
-  stk.autos.get(stk.config.inputs.signal).pairs[0][1].fill(9)
+  check('a signal-typed auto port carries one lane',
+    auto.lanes[0].length == 1, auto.lanes[0].length)
+
+  // Dirty the lane it does write, so what is measured is the clear on the way in
+  auto.lanes[0][0].fill(9)
 
   stk.config.inputs.signal._type  = 'audio'
   stk.config.outputs.signal._type = 'audio'
@@ -265,7 +277,10 @@ const stacked = (src, dst) => load(...Object.values(stack(src, dst)))
   check('a retype keeps the buffer it hands out',
     stk.inputs.signal === ins && stk.outputs.signal === out)
   check('...re-viewed to the new shape', Array.isArray(stk.inputs.signal[0]))
-  check('...with nothing left of the old one', stk.inputs.signal[0][1][0] === 0)
+  check('...growing a lane for the shape it moved to',
+    auto.lanes[0].length == 2, auto.lanes[0].length)
+  check('...with nothing left of the old one',
+    stk.inputs.signal[0][0][0] === 0 && stk.inputs.signal[0][1][0] === 0)
 }
 
 
@@ -279,15 +294,21 @@ const stacked = (src, dst) => load(...Object.values(stack(src, dst)))
 const fold = async (type, inputs = {}, scalar = false) => {
   const e = await load({
     midi: {type: 'MIDIIn', x: 0, y: 0},
+    ns:   {type: 'NoteSplit', x: 2, y: 4},
     nc:   {type: 'NoteConst', x: 4, y: 0},
     fold: {type, x: 8, y: 0, inputs},
+    // An oscillator takes a note, so a computed frequency is joined back into
+    // one -- which is what wiring a single lane into a note port is for
+    nj:   {type: 'NoteJoin', x: 10, y: 4},
     ph:   {type: 'PhaseGen', x: 12, y: 0},
     ws:   {type: 'Waveshaper', x: 16, y: 0, inputs: {mode: {value: 'sine'}}},
     out:  {type: 'AudioOut', x: 20, y: 0},
   }, [
-    con('midi', 'freq', 'nc', 'note'),
-    con(...(scalar ? ['nc', 'note'] : ['midi', 'freq']), 'fold', 'audio'),
-    con('fold', 'audio', 'ph', 'freq'),
+    con('midi', 'note', 'ns', 'note'),
+    con('ns', 'freq', 'nc', 'note'),
+    con(...(scalar ? ['nc', 'note'] : ['ns', 'freq']), 'fold', 'audio'),
+    con('fold', 'audio', 'nj', 'freq'),
+    con('nj', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'out', 'audio'),
   ])

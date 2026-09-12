@@ -657,9 +657,7 @@ console.log('\nCello: the shipped library entry runs')
         out:  {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('midi', 'freq', 'vc', 'freq'),
-        con('midi', 'gate', 'vc', 'gate'),
-        con('midi', 'vel', 'vc', 'vel'),
+        con('midi', 'note', 'vc', 'note'),
         con('vc', 'audio', 'vsum', 'audio'),
         con('vsum', 'audio', 'out', 'audio'),
       ],
@@ -668,9 +666,12 @@ console.log('\nCello: the shipped library entry runs')
   }
 
   const {e, out} = await play({})
-  const fan = e.graph.resolveInputs('vc', 'gate')
-  check('gate reaches the envelope and the string', fan.length == 2,
-    fan.map(f => `${f.id}.${f.port}`).join(', '))
+  // One face port, three inner inputs: the string's own bundle, the envelope's
+  // gate and the level.  Which LANE each is handed is that port's business
+  // rather than this wire's (see engine/portTypes/note.js).
+  const fan = e.graph.resolveInputs('vc', 'note')
+  check('the note reaches the string, the envelope and the level',
+    fan.length == 3, fan.map(f => `${f.id}.${f.port}`).join(', '))
 
   const loud = dB(rms(out[0], 16000, 32000))
   check('it makes sound', -40 < loud && finite(out), `${loud.toFixed(1)} dBFS`)

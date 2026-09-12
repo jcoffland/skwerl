@@ -68,14 +68,15 @@ console.log('\na note that cannot be named is not sent')
 {
   // A sink has no outputs, so it is driven directly rather than through driver()
   const {default: MIDIOut} = await import(join(WORK, 'audio/MIDIOut.js'))
-  const buf = v => [new Float32Array(128).fill(v)]
+  const lane = v => new Float32Array(128).fill(v)
 
+  // One voice's note bundle: gate, freq, vel, pres (see engine/note.js)
   const sent = freq => {
     const out  = []
     const ctx  = {voices: [{active: true}], rate: 48000, onNote: v => out.push(v)}
     const comp = new MIDIOut(ctx)
 
-    comp.process({gate: buf(1), freq: buf(freq), vel: buf(0.8),
+    comp.process({note: [[lane(1), lane(freq), lane(0.8), lane(0)]],
       channel: new Float32Array([1])}, {}, ctx)
     return out
   }

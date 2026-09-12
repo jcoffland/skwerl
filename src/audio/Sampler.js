@@ -3,6 +3,7 @@ import STFTStretch  from '../algo/STFTStretch.js'
 import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import RingBuffer   from '../engine/RingBuffer.js'
+import {FREQ, GATE, laneOr} from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 import {HEAD, BLOCK, blockLen} from '../engine/waveBlock.js'
 
@@ -244,9 +245,10 @@ export default class Sampler {
 
       inputs: {
         audio:    {type: 'audio', bypass: 'audio'},
-        freq:     {type: 'signal', min: 20, max: 20000, default: 440,
-          scale: 'log'},
-        gate:     {type: 'signal'},
+        note:     {type: 'note'},
+        // A value-only knob: the pitch to play at when no note is wired
+        freq:     {type: 'signal', port: false, min: 20, max: 20000,
+          default: 440, scale: 'log'},
         play:     playInput('trigger'),
         mode:     {type: 'enum',
           choices: ['repitch', 'granular', 'stretch', 'spectral']},
@@ -1155,8 +1157,8 @@ export default class Sampler {
     // A connected position input takes the play head over: freeze mode, which
     // overrides the gated play modes.
     const frozen   = inputs.position.connected
-    const shift    = inputs.freq.connected
-    const gateConn = inputs.gate.connected
+    const shift    = inputs.note.connected || inputs.freq.connected
+    const gateConn = inputs.note.connected
 
     this.pin(inputs, ctx)
 
@@ -1172,8 +1174,8 @@ export default class Sampler {
 
       const head     = voice.head
       const outs     = outputs.audio[vo]
-      const gate     = inputs.gate[vo]
-      const freq     = inputs.freq[vo]
+      const gate     = inputs.note[vo][GATE]
+      const freq     = laneOr(inputs, FREQ, 'freq', vo)
       const speed    = inputs.speed[vo]
       const pos      = inputs.position[vo]
       const grsize   = inputs.grsize[vo]

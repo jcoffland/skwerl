@@ -29,11 +29,11 @@ export default class InputSwitch {
         gate:    gatePort(),
         // `signal0` is also what a disabled switch passes through, as the first
         // operand of a Math is (see BufferEngine, bypass)
-        signal0: {type: 'auto', bypass: 'signal'},
-        signal1: {type: 'auto'},
+        signal0: {type: 'auto', bypass: 'signal', bundle: true},
+        signal1: {type: 'auto', bundle: true},
       },
 
-      outputs: {signal: {type: 'auto', from: ['signal0', 'signal1']}},
+      outputs: {signal: {type: 'auto', from: ['signal0', 'signal1'], bundle: true}},
 
       // Which path every voice is on, for the lamps beside the ports
       state: {sel: {}},

@@ -30,7 +30,7 @@ export default class VoiceStack {
         // One port for either: it carries whatever it is given, and the output
         // follows it (see portType).  It used to be a signal pair and an audio
         // pair, which is two of everything to declare, wire and look at.
-        signal: {type: 'auto', bypass: 'signal'},
+        signal: {type: 'auto', bypass: 'signal', bundle: true},
         stack: {
           type: 'scalar', port: false, structural: true,
           min: 1, max: 16, step: 1, default: 2,
@@ -38,26 +38,29 @@ export default class VoiceStack {
         },
       },
 
-      outputs: {signal: {type: 'auto', from: 'signal'}},
+      outputs: {signal: {type: 'auto', from: 'signal', bundle: true}},
 
     }
   }
 
 
   // What the port carries is whatever it was wired to, so the shape is read off
-  // the buffer: a number per voice, one signal per voice, or a channel pair.
+  // the buffer: a number per voice, one block per voice, or SEVERAL -- a channel
+  // pair, or a note's four lanes.  How many is the buffer's own `length` rather
+  // than `_CHS_`, so a type with more lanes than audio passes through whole
+  // instead of losing everything past the pair (see engine/portTypes/).
   process(inputs, outputs, ctx) {
     const src    = inputs.signal
     const dst    = outputs.signal
     const scalar = typeof src[0] == 'number'
-    const audio  = Array.isArray(src[0])
+    const lanes  = Array.isArray(src[0]) ? src[0].length : 0
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
       if (scalar) dst[vo] = src[vo]
-      else if (!audio) dst[vo].set(src[vo])
-      else for (let ch = 0; ch < _CHS_; ch++) dst[vo][ch].set(src[vo][ch])
+      else if (!lanes) dst[vo].set(src[vo])
+      else for (let l = 0; l < lanes; l++) dst[vo][l].set(src[vo][l])
     }
   }
 }

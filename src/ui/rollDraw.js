@@ -24,6 +24,14 @@ export const LANEH  = 64                     // velocity/pressure/glide lane (px
 const GRIDMIN = 5                            // px between lines worth drawing
 const LABELH  = 9                            // px of note before it is named
 
+// Grid lines, coarsest brightest.  All three are drawn a whole pixel wide on a
+// half-pixel: the thinner widths this had were rendered as a blur across two
+// pixels at half the intensity, which is most of why the fine ones could not
+// be seen at all (Joseph, 2026-09-11).
+const SNAPL = '#464646'                      // the snap an edit lands on
+const BEATL = '#5a5a5a'                      // the beat
+const BARL  = '#7a7a7a'                      // the bar
+
 const BLACK   = [1, 3, 6, 8, 10]
 const ROW     = ['#2a2a2a', '#232323']       // grid row fill: white, black
 const ROWOFF  = ['#171717', '#131313']       // ... off the selected scale
@@ -193,6 +201,11 @@ export default {
       const {t, note, dur, vel, chance} = this.pattern.notes[i]
       return {t, note, dur, vel, chance, sel: false}
     },
+
+
+    // How many of them there are to draw.  The editor answers with what it has
+    // committed and not yet seen echoed back (see PianoRollEditor.noteNow).
+    noteTotal() {return this.pattern.notes.length},
 
 
     // The pitch rows on screen, top down: every row from the top edge, or --
@@ -371,12 +384,18 @@ export default {
       // Grid: the snap first, then the beats and bars over it.  Three passes
       // and not one loop, because a triplet or a dotted snap does not divide a
       // beat -- a single step lands on 1/3 and never on 1, so the beat lines
-      // would simply not be drawn.  Each drops out when its lines get too
-      // close together to read, which zoomed out (the preview) leaves the bars.
-      const bb = this.barBeats
-      this.gridLines(ctx, w, gh, this.snap, '#383838', 0.5)
-      this.gridLines(ctx, w, gh, 1,  '#4d4d4d', 0.75)
-      this.gridLines(ctx, w, gh, bb, '#6a6a6a', 1)
+      // would simply not be drawn.
+      //
+      // The beats go only where the snap is at least as fine as one.  A half
+      // or a whole-note snap is COARSER, and drawing every beat over it says
+      // the grid is something a note cannot land on -- so there it stands in
+      // for the beat and takes its weight (Joseph, 2026-09-11).
+      const bb   = this.barBeats
+      const fine = this.snap <= 1
+      ctx.lineWidth = 1
+      this.gridLines(ctx, w, gh, this.snapStep(), fine ? SNAPL : BEATL)
+      if (fine) this.gridLines(ctx, w, gh, 1, BEATL)
+      this.gridLines(ctx, w, gh, bb, BARL)
 
       this.drawRuler(ctx, w)
 
@@ -385,8 +404,8 @@ export default {
       this.drawMarker(ctx, w, gh, this.markerVal('end') * pat.len, '#e74c3c')
 
       // Notes
-      for (let i = 0; i < pat.notes.length; i++) this.drawNote(ctx, w, rowH,
-        ppb, this.noteRect(i))
+      for (let i = 0, n = this.noteTotal(); i < n; i++)
+        this.drawNote(ctx, w, rowH, ppb, this.noteRect(i))
 
       // The editor's drag feedback: create preview, ghost copies, marquee
       this.drawOverlays?.(ctx, w, rowH, ppb)
@@ -396,22 +415,41 @@ export default {
     },
 
 
+    // What the snap grid is DRAWN at: the snap itself, halved in density until
+    // its lines are far enough apart to read.  Zoomed out, a 1/32 grid that
+    // simply dropped left nothing between the beats; this leaves 1/16, then
+    // 1/8, and only then hands over to the beat (Joseph, 2026-09-11).
+    //
+    // Every step it passes through is still a place a note can land, the
+    // triplets included -- every other 1/3 is a 2/3.
+    snapStep() {
+      const ppb = this.v().pxPerBeat
+      let step  = this.snap
+      // ...to the bar and no further: past that the bar pass has it covered
+      while (ppb * step < GRIDMIN && step < this.barBeats) step *= 2
+      return step
+    },
+
+
     // One line every `step` beats across the grid, skipped entirely where they
-    // would be closer together than GRIDMIN and so read as a wash
-    gridLines(ctx, w, gh, step, color, lw) {
+    // would be closer together than GRIDMIN and so read as a wash.
+    //
+    // On a half-pixel, so a 1px line lands ON one pixel instead of blurring
+    // across two at half the intensity it was asked for.
+    gridLines(ctx, w, gh, step, color) {
       const v = this.v()
       if (step * v.pxPerBeat < GRIDMIN) return
 
       ctx.strokeStyle = color
-      ctx.lineWidth   = lw
 
       for (let i = Math.floor(v.scrollX / step); ; i++) {
         const x = this.beatToX(i * step)
         if (w < x) break
-        if (KEYW <= x) this.line(ctx, x, this.rulerH, x, gh)
+        if (KEYW <= x) {
+          const px = Math.round(x) + 0.5
+          this.line(ctx, px, this.rulerH, px, gh)
+        }
       }
-
-      ctx.lineWidth = 1
     },
 
 

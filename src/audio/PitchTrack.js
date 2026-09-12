@@ -1,4 +1,5 @@
 import PitchTracker from '../algo/PitchTracker.js'
+import {GATE, FREQ, VEL} from '../engine/note.js'
 
 // Pitch detection as a component: what note the audio is playing, as a freq
 // signal a synth or a filter can follow, with a confidence and a voiced gate.
@@ -39,11 +40,15 @@ export default class PitchTrack {
         },
       },
 
+      // The bundle and its lanes are one buffer, so what `process` writes
+      // to `freq` and `gate` is what leaves on `note`.  A tracked pitch
+      // carries no dynamics of its own, so `vel` is held at full rather
+      // than at the 0 an unwritten lane would rest at -- which is a note
+      // that arrives silent.
       outputs: {
         audio: {type: 'audio'},
-        freq:  {type: 'signal'},
         conf:  {type: 'signal'},
-        gate:  {type: 'signal'},
+        note:  {type: 'note'},
       },
 
     }
@@ -74,9 +79,12 @@ export default class PitchTrack {
 
       tracker.push(mono)
 
-      outputs.freq[vo].fill(tracker.freq)
+      const note = outputs.note[vo]
+
+      note[FREQ].fill(tracker.freq)
+      note[GATE].fill(tracker.freq ? 1 : 0)
+      note[VEL].fill(1)
       outputs.conf[vo].fill(tracker.conf)
-      outputs.gate[vo].fill(tracker.freq ? 1 : 0)
     }
   }
 }

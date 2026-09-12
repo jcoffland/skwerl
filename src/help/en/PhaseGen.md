@@ -6,31 +6,31 @@ There is no sound in this half: a Phase Gen with nothing after it is
 silence with a number in it.  The shipped Oscillator is this and a
 Waveshaper already wired together.
 
-Wire `freq` first: unwired, the ramp stands still.
+Wire `note` first: unwired, the ramp stands still.
 
-## input.freq
+## input.note
 
-How fast the ramp runs, in Hz, read per sample.  Wire-only: no default,
-so unwired it reads **0** and the phase never moves.
+What the ramp runs at, and what restarts it: the pitch lane sets the
+frequency and a rising gate restarts the phase and pulses `reset`.
 
-A frequency that is not finite is dropped, so the phase holds rather than
+Wire-only -- unwired it reads **0** and the phase never moves.  A
+frequency that is not finite is dropped, so the phase holds rather than
 latching a bad number into the bus.
+
+For an LFO, wire a `Freq Knob` straight in: its output says it is a
+pitch, so it lands on that lane and the gate never fires, which is
+exactly a free-running phase.
+
+Phase 0 is a zero crossing, so a gated sine starts near silence.  A
+constant **0.25** into Waveshaper's `pm` starts it at the peak.
 
 ## input.fm
 
-Added to `freq` before the integration, per sample.  Wire-only, like
-`freq`; `fmMode` decides what the number means.
+Added to the pitch before the integration, per sample.  Wire-only, like
+`note`; `fmMode` decides what the number means.
 
 Linear, a fixed depth is a fixed number of Hz and moves a low note by a
 wider interval than a high one.  Exponential keeps the part in tune.
-
-## input.gate
-
-A rising edge restarts the phase and pulses `reset`.  Unwired it never
-fires and the phase free-runs, which is what an LFO wants.
-
-Phase 0 is a zero crossing, so a gated sine starts near silence.  A
-constant **0.25** into Waveshaper's `pm` starts it at the peak instead.
 
 ## input.sync
 

@@ -19,7 +19,7 @@ export default class VoiceSum {
       collapse: true,
 
       inputs: {
-        audio: {type: 'auto', bypass: 'audio'},
+        audio: {type: 'auto', bypass: 'audio', bundle: true},
         gain:  {type: 'scalar', default: 1, min: 0, max: 2},
         // Structural: it decides which domain the output belongs to, so it is
         // a face value and re-analyzes the graph rather than being wired.
@@ -28,7 +28,7 @@ export default class VoiceSum {
           choices: ['all', 'stack'], default: 'all',
         },
       },
-      outputs: {audio: {type: 'auto', from: 'audio'}},
+      outputs: {audio: {type: 'auto', from: 'audio', bundle: true}},
 
     }
   }

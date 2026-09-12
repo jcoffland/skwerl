@@ -4,61 +4,32 @@ import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
 import {buildConfig, OWNED} from './strips.js'
-
-
-// An auto output may follow more than one input -- Math's follows both of its
-// operands -- and then it is the WIDEST of them: an audio pair times a mono
-// envelope is a pair.  Ranked, so the fold does not depend on the order.
-const TYPE_RANK = {scalar: 0, signal: 1, audio: 2}
-const widest = (a, b) => TYPE_RANK[b] > TYPE_RANK[a] ? b : a
+import TYPES, {widest}   from './portTypes/index.js'
 
 
 // Port buffers come out of the graph's arena (see Arena.js) so the whole graph's
-// audio sits in a few allocations rather than a few thousand.  The shape handed
-// back is unchanged: [voice][channel] of Float32Array for audio, [voice] for a
-// signal, one Float32Array across voices for a scalar.
-// Both flags a port carries, set at the one place a buffer is born so every
-// buffer has the same shape from the start.  Added later they would appear on
-// some ports and not others, leaving each `buf[vo]` site to cope with more than
-// one shape -- and this is also the one place to read what a port carries.
-const flagged = buf => {
-  buf.connected = false
-  buf.constant  = false
-  return buf
-}
+// audio sits in a few allocations rather than a few thousand.  What shape one
+// is belongs to the type (see portTypes/); this is where the arena reaches it.
+const allocFn = ctx =>
+  n => ctx.arena ? ctx.arena.alloc(n) : new Float32Array(n)
 
 
 const allocBuf = (type, ctx) => {
-  const voices = ctx.voices.length
-  const alloc  = n => ctx.arena ? ctx.arena.alloc(n) : new Float32Array(n)
+  const spec = TYPES[type]
+  if (!spec) throw `Unknown port type ${type}`
 
-  if (type == 'enum')   return
-  if (type == 'scalar') return flagged(alloc(voices))
-
-  const buf = new Array(voices)
-
-  for (let vo = 0; vo < voices; vo++)
-    if (type == 'signal') buf[vo] = alloc(_BLOCK_)
-    else if (type == 'audio') {
-      buf[vo] = new Array(_CHS_)
-
-      for (let ch = 0; ch < _CHS_; ch++)
-        buf[vo][ch] = alloc(_BLOCK_)
-
-    } else throw `Unknown port type ${type}`
-
-  return flagged(buf)
+  return spec.alloc(ctx.voices.length, allocFn(ctx))
 }
 
 
 // An `auto` port's buffer.  Its type is only known once the graph is wired and
-// changes when the wiring does, so it is allocated at the widest shape -- audio
-// -- and the same outer array is re-pointed at whatever part of that the
-// resolved type needs:
+// changes when the wiring does, so the same outer array is re-pointed at
+// whatever shape the resolved type reads:
 //
 //   audio   buf[vo] = [L, R]
 //   signal  buf[vo] = L
 //   scalar  buf[vo] = a number
+//   note    buf[vo] = [gate, freq, vel, pres]
 //
 // Only one is live at a time -- the transfer writes it and the component reads
 // it -- so the shapes need not agree with each other, and nothing is
@@ -66,9 +37,16 @@ const allocBuf = (type, ctx) => {
 // which is what lets a consumer cache it and the plan alias it across a
 // retype.  Dormant memory is cleared on the way in, so a flip to audio cannot
 // bring back whatever the right channel held the last time the port was one.
+//
+// Lanes are allocated as a type first ASKS for them rather than up front at the
+// widest shape there is.  A note is twice an audio pair and every auto port in
+// the patch would otherwise carry one, where in practice almost none of them
+// ever resolve past a signal.  The arena never moves a view (see Arena.js), so
+// growing later is as safe as allocating at the start.
 class AutoBuffer {
   constructor(ctx) {
-    this.pairs = allocBuf('audio', ctx)
+    this.alloc = allocFn(ctx)
+    this.lanes = Array.from({length: ctx.voices.length}, () => [])
     this.buf   = new Array(ctx.voices.length)
     this.type  = null
   }
@@ -78,12 +56,17 @@ class AutoBuffer {
     if (this.type == type) return false
     this.type = type
 
-    for (let vo = 0; vo < this.buf.length; vo++) {
-      const pair = this.pairs[vo]
-      pair[0].fill(0)
-      pair[1].fill(0)
+    const n = TYPES[type]?.lanes ?? 0
 
-      this.buf[vo] = type == 'audio' ? pair : type == 'signal' ? pair[0] : 0
+    for (let vo = 0; vo < this.buf.length; vo++) {
+      const lanes = this.lanes[vo]
+      while (lanes.length < n) lanes.push(this.alloc(_BLOCK_))
+      for (const lane of lanes) lane.fill(0)
+
+      // One lane is handed over bare, as a signal reads it; more than one as an
+      // array of exactly that many, so a consumer reading `.length` is told the
+      // truth about the shape it was given (see audio/VoiceStack.js).
+      this.buf[vo] = n == 0 ? 0 : n == 1 ? lanes[0] : lanes.slice(0, n)
     }
 
     return true
@@ -246,10 +229,17 @@ class AudioComponent {
       moved     = true
     }
 
+    // A bundle only enters an auto port that says it can carry one.  A port
+    // that PASSES its input along -- a Voice Stack, a switch -- can; one that
+    // does arithmetic on it cannot, and a note wired into a Math is read as the
+    // signal it names instead (see engine/portTypes/note.js).
+    const settle = (cfg, type) =>
+      type == 'note' && !cfg.bundle ? (cfg.auto ?? 'signal') : type
+
     for (const [port, cfg] of Object.entries(this.config.inputs))
       if (cfg.type == 'auto') {
         const src = this.sources.get(port)?.outCfg
-        set(cfg, src ? portType(src) : (cfg.auto ?? 'signal'))
+        set(cfg, settle(cfg, src ? portType(src) : (cfg.auto ?? 'signal')))
       }
 
     const ins = Object.keys(this.config.inputs)
@@ -264,7 +254,8 @@ class AudioComponent {
             ? ins.filter(n => n.startsWith(p.slice(0, -1))) : [p])
           .map(p => this.config.inputs[p]).filter(Boolean).map(portType)
 
-        set(cfg, from.length ? from.reduce(widest) : (cfg.auto ?? 'signal'))
+        set(cfg, settle(cfg,
+          from.length ? from.reduce(widest) : (cfg.auto ?? 'signal')))
       }
 
     return moved

@@ -19,6 +19,7 @@ export default {
       case 'control': return '#fbbf24'
       case 'phase':   return '#f87171'
       case 'gate':    return '#a78bfa'
+      case 'note':    return '#f0abfc'
       default:        return '#888'
       }
     }

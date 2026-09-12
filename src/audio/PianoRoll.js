@@ -1,5 +1,5 @@
 import {ACTIVE}                        from '../engine/VoicePool.js'
-import {NOTE}                          from '../engine/note.js'
+import {GATE, FREQ, VEL, PRES}         from '../engine/note.js'
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
 
@@ -52,13 +52,13 @@ export default class PianoRoll {
           min: 1, max: 16, step: 1, default: 8,
         },
         phase: {type: 'signal'},
-        gate:  {type: 'signal'},       // rising edge = play from the top
+        gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
         play:  playInput('loop'),
         start: {type: 'signal', min: 0, max: 1, default: 0},
         end:   {type: 'signal', min: 0, max: 1, default: 1},
       },
 
-      outputs: Object.fromEntries(NOTE.map(m => [m, {type: 'signal'}])),
+      outputs: {note: {type: 'note'}},
 
       // The roll itself: the pattern on show, drawn and edited.  Named for
       // what it holds, not for the position the worker pushes to it.
@@ -234,19 +234,12 @@ export default class PianoRoll {
 
   process(inputs, outputs, ctx) {
     const nv   = ctx.voices.length
-    const gate = outputs.gate
-    const freq = outputs.freq
-    const vel  = outputs.vel
-    const pres = outputs.pres
+    const note = outputs.note
     const len  = this.len
 
     if (!len) {
-      for (let v = 0; v < nv; v++) {
-        gate[v].fill(0)
-        freq[v].fill(0)
-        vel[v].fill(0)
-        pres[v].fill(0)
-      }
+      for (let v = 0; v < nv; v++)
+        for (let l = 0; l < note[v].length; l++) note[v][l].fill(0)
       return
     }
 
@@ -340,10 +333,10 @@ export default class PianoRoll {
         // Drop the gate on the onset sample so adjacent notes retrigger the
         // downstream envelope (it attacks on a gate rising edge).  A note that
         // lost its roll never raises it at all.
-        gate[v][s] = on && hold.live && !trig ? 1 : 0
-        freq[v][s] = hold.freq
-        vel[v][s]  = hold.vel
-        pres[v][s] = hold.pres
+        note[v][GATE][s] = on && hold.live && !trig ? 1 : 0
+        note[v][FREQ][s] = hold.freq
+        note[v][VEL][s]  = hold.vel
+        note[v][PRES][s] = hold.pres
       }
     }
 
@@ -375,10 +368,11 @@ export default class PianoRoll {
     this.previewQueue.length = 0
 
     for (const [n, v] of pn) {
-      outputs.gate[v].fill(1)
-      outputs.freq[v].fill(this.noteFreq(n))
-      outputs.vel[v].fill(0.8)
-      outputs.pres[v].fill(0)
+      const note = outputs.note[v]
+      note[GATE].fill(1)
+      note[FREQ].fill(this.noteFreq(n))
+      note[VEL].fill(0.8)
+      note[PRES].fill(0)
       ctx.voices[v].state = ACTIVE
       ctx.voices[v].live  = true
     }

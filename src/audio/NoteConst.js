@@ -10,7 +10,7 @@ export default class NoteConst {
       inputs: {note: {type: 'scalar', min: 0, max: 127, step: 1, default: 60,
         format: 'note'}},
       outputs: {
-        freq: {type: 'signal'},
+        freq: {type: 'signal', note: 'freq'},
         note: {type: 'scalar'},
       },
 

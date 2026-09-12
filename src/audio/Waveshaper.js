@@ -65,7 +65,7 @@ export default class Waveshaper {
       inputs: {
         phase: {type: 'audio'},
         pm:    {type: 'signal'},
-        gate:  {type: 'signal'},
+        gate:  {type: 'signal', note: 'gate'},
 
         pw: {
           type:    'scalar',

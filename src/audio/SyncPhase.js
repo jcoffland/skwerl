@@ -63,7 +63,7 @@ export default class SyncPhase {
 
       outputs: {
         phase: {type: 'audio'},
-        gate:  {type: 'signal'},
+        gate:  {type: 'signal', note: 'gate'},
       },
 
 }

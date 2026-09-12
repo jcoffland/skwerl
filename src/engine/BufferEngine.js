@@ -5,6 +5,8 @@ import {curve, posOf, valueAt, isLinear, rest} from './portCurve.js'
 import {voiceMap}   from './VoicePool.js'
 import {fastSqrt}   from '../algo/util.js'
 import {portType}   from './portType.js'
+import TYPES, {typeOf} from './portTypes/index.js'
+import {portVal}    from './portTypes/util.js'
 import {CLOCK}      from './ProfileClock.js'
 
 
@@ -12,22 +14,19 @@ import {CLOCK}      from './ProfileClock.js'
 // to the whole bus.
 const LIVE_RMS = 1 / 60
 
-// What a port holds when nothing is connected -- and so what a voice holds when
-// the source has none to give it.
-const portVal = cfg => cfg.value ?? cfg.default ?? 0
-
 // Nothing a curve is built from may be absent: what a missing one produces is
 // not a wrong number but a NaN, and a NaN in a port curve is a NaN in the bus.
 const finite = x => isFinite(x) ? x : 0
 
-// Does this component add what arrives at an audio input to something else?  A
+// Does this component add what arrives at an input to something else?  A
 // mixer adds its inputs to each other, an Audio Out (`hold`) and a Voice Sum
 // (`collapse`) add the voices together.  That is what a mono source must not be
-// broadcast into -- see VoicePool.voiceMap.  Audio only: nothing sums
-// modulation, and a Math in `add` mode is a mixer as well but says so in a port
-// rather than in its config, so there is nothing static to read.
+// broadcast into -- see VoicePool.voiceMap.  Only a `summable` type: nothing
+// sums modulation or a note, and a Math in `add` mode is a mixer as well but
+// says so in a port rather than in its config, so there is nothing static to
+// read.
 const summed = (cfg, type, collapses = cfg.collapse) =>
-  type == 'audio' && !!(cfg.mix || cfg.hold || collapses)
+  !!TYPES[type]?.summable && !!(cfg.mix || cfg.hold || collapses)
 
 
 // What a connected signal does to a port.  `raw` is the wire itself: the value
@@ -42,20 +41,6 @@ const summed = (cfg, type, collapses = cfg.collapse) =>
 // them (see _buildScaler).  Absent, a port with a depth is an offset and one
 // without is raw, which is what every project made before modes holds.
 const modeOf = cfg => modModeOf(cfg.mod, cfg.modMode)
-
-
-// The first `n` samples of a buffer, or all of it where it is shorter.  A
-// missing buffer counts as bad -- a port that should hold one and does not is
-// exactly what this is looking for.
-const badRun = (buf, n) => {
-  if (!buf) return true
-
-  const end = n < buf.length ? n : buf.length
-  for (let i = 0; i < end; i++)
-    if (!isFinite(buf[i])) return true
-
-  return false
-}
 
 
 // Never repeats, not even across the BufferEngines a rebuild throws away, so a
@@ -319,7 +304,23 @@ export default class BufferEngine {
   // once the shape is known.
   _transfer(comp, port, dst, dstCfg, pool, canAlias) {
     const ins = comp.inputs
-    const {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
+    let {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
+
+    // A wired `note` input feeds this component's own note LANES: a port tagged
+    // `note: '<lane>'` and not wired itself takes that lane from the bundle.
+    // One wire from a note source therefore reaches gate, freq, vel and pres at
+    // once, which is the whole point of the type -- and it is the ordinary
+    // conversion doing it, since `note.readChan` reads the lane the
+    // DESTINATION's spec names (see portTypes/note.js).
+    //
+    // A port wired directly still wins, so a patch may take the bundle and
+    // override one lane of it -- a transposed pitch against the same gate.
+    if (!src && dstCfg.note && port != 'note') {
+      const bundle = comp.sources.get('note')
+
+      if (bundle && portType(bundle.outCfg) == 'note')
+        ({con, outBuf: src, outCfg: srcCfg} = bundle)
+    }
 
     // Where this port's modulation departs from, as a signal rather than the
     // number on the knob.  Resolved HERE, at compile time, so a port without
@@ -327,8 +328,25 @@ export default class BufferEngine {
     const base = comp.bases.get(port)?.outBuf
 
     const srcType = srcCfg && portType(srcCfg)
-    const srcComp = con && this.components.get(con.srcID)
     const dstType = portType(dstCfg)
+
+    // The modules behind the two, resolved once here: what a conversion does is
+    // the types' business, and picking them per block was a chain of string
+    // comparisons (see portTypes/).
+    const srcT = srcCfg && typeOf(srcCfg)
+    const dstT = typeOf(dstCfg)
+
+    // A type may refuse a source outright rather than convert it: which lane of
+    // a note a bare signal meant is not a question the wire can answer (see
+    // audio/NoteJoin.js).  The wire stays in the graph -- it is the user's --
+    // and the port sits at rest, exactly as it does with nothing wired at all.
+    if (src && dstT.accepts && !dstT.accepts(srcType, srcCfg)) {
+      console.log(`Cannot wire a ${srcType} into ${comp.id}.${port}, ` +
+        `which is a ${dstType}`)
+      con = src = undefined
+    }
+
+    const srcComp = con && this.components.get(con.srcID)
 
     // Where each of this component's voices reads from in the source's.  Null
     // means the same set of voices -- they line up and go idle together, so an
@@ -353,7 +371,10 @@ export default class BufferEngine {
       const tmp = {connected: con != null}
 
       return () => {
-        this._acc(tmp, dstCfg, src, srcType, map, srcVoices)
+        if (src)
+          dstT.acc(this, tmp, src, srcT, dstCfg, map, srcVoices, null, srcCfg)
+        else this._fill(tmp, dstCfg)
+
         ins[port] = tmp.value
         pulse()
       }
@@ -362,21 +383,19 @@ export default class BufferEngine {
     // Whether a port is wired is a fact about the graph, not about this block
     dst.connected = con != null
 
-    // Same shape, one voice domain, no curve to apply: the destination can
-    // simply BE the source's buffer.  No component writes to an input (checked
-    // across src/audio), so there is nothing a copy would protect.
+    // Same shape, one voice domain, nothing to apply on the way in: the
+    // destination can simply BE the source's buffer.  No component writes to an
+    // input (checked across src/audio), so there is nothing a copy would
+    // protect.  A `scaled` type is out -- a curve has to be written somewhere.
     //
     // Not when disabled: there the target is the bypass OUTPUT, which downstream
     // components already hold by reference, so it has to be written into.
-    if (canAlias && src && !map &&
-        srcType == 'audio' && dstType == 'audio') {
+    if (canAlias && src && !map && srcType == dstType && dstT.alias) {
       ins[port]     = src
       src.connected = true
       return pulse
     }
 
-    // Which accumulate this port needs follows from the two port types, so pick
-    // it here rather than dispatching on type strings every block.
     // Nothing wired: the port is its base, or the constant it always was
     if (!src)
       return base ? () => {this._copy(dst, base, dstCfg); pulse()}
@@ -389,33 +408,23 @@ export default class BufferEngine {
     // as constant as what feeds it, and a curve maps a constant to a constant
     // so the scaler cannot break it.
     //
+    // A based port is as constant as its base AND its source: the base is a
+    // knob's position, and a knob that is not moving leaves this port as
+    // hoistable as it was without one (see audio/PortProxy.js).  A type that
+    // takes no base -- audio -- reduces to the source's own answer.
+    //
     // Nothing is obliged to read it: the buffer is filled either way, which is
     // what lets components opt in one at a time.
     const srcConst = srcType == 'scalar'
-
-    if (dstType == 'audio')
-      return () => {
-        dst.constant = srcConst || src.constant === true
-        this._accAudio(dst, src, srcType, map, srcVoices, portVal(dstCfg))
-        pulse()
-      }
-
-    // A based port is as constant as its base AND its source: the base is a
-    // knob's position, and a knob that is not moving leaves this port as
-    // hoistable as it was without one (see audio/PortProxy.js)
-    const still = () => (!base || base.constant === true) &&
+    const still    = () => (!base || base.constant === true) &&
       (srcConst || src.constant === true)
 
-    if (dstType == 'signal')
-      return () => {
-        dst.constant = still()
-        this._accSignal(dst, src, srcType, dstCfg, map, srcVoices, base)
-        pulse()
-      }
-
+    // Which accumulate this port needs is the destination type's, and it reads
+    // the source through the source type's -- so neither knows anything about
+    // the other's shape (see portTypes/).
     return () => {
       dst.constant = still()
-      this._accScalar(dst, src, srcType, dstCfg, map, srcVoices, base)
+      dstT.acc(this, dst, src, srcT, dstCfg, map, srcVoices, base, srcCfg)
       pulse()
     }
   }
@@ -453,14 +462,15 @@ export default class BufferEngine {
   _checkConstant(id, port, cfg, buf) {
     if (!buf?.constant) return
 
-    const type = portType(cfg)
-    if (type != 'signal' && type != 'audio') return
+    // A type with no lanes is one value a voice, so it cannot fail this
+    const type = typeOf(cfg)
+    if (!type.lanes) return
 
     for (let vo = 0; vo < this.voices.length; vo++) {
       if (!this.voices[vo].active) continue
 
-      for (let ch = 0; ch < (type == 'audio' ? _CHS_ : 1); ch++) {
-        const b = type == 'audio' ? buf[vo][ch] : buf[vo]
+      for (let ch = 0; ch < type.lanes; ch++) {
+        const b = type.at(buf, vo, ch)
 
         for (let i = 1; i < b.length; i++)
           if (b[i] !== b[0]) {
@@ -479,28 +489,11 @@ export default class BufferEngine {
   // isFinite, not isNaN: x/0 is Infinity, which stays a number all the way to
   // the first accumulator that adds it to itself.
   _isBadBuffer(cfg, buf, voices, n = 1) {
-    for (let vo = 0; vo < voices.length; vo++) {
-      if (!voices[vo].active) continue
+    const type = typeOf(cfg)
+    if (!type) return true
 
-      switch (portType(cfg)) {
-      case 'enum': return typeof buf != 'string'
-
-      case 'scalar':
-        if (!isFinite(buf[vo])) return true
-        break
-
-      case 'signal':
-        if (badRun(buf?.[vo], n)) return true
-        break
-
-      case 'audio':
-        for (let ch = 0; ch < _CHS_; ch++)
-          if (badRun(buf?.[vo]?.[ch], n)) return true
-        break
-
-      default: return true
-      }
-    }
+    for (let vo = 0; vo < voices.length; vo++)
+      if (voices[vo].active && type.bad(buf, vo, n)) return true
 
     return false
   }
@@ -583,33 +576,13 @@ export default class BufferEngine {
   // ignores its base by definition -- rightly, since raw means the wire IS the
   // value -- and that left a based port sitting at zero.
   _copy(buf, base, cfg) {
-    const type = portType(cfg)
-    const c    = curve(cfg)
-    const at   = p => valueAt(c, p < 0 ? 0 : (1 < p ? 1 : p))
+    const c  = curve(cfg)
+    const at = p => valueAt(c, p < 0 ? 0 : (1 < p ? 1 : p))
 
     const still = base.constant === true
     buf.constant = still
 
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      if (!this.voices[vo].active) continue
-      const b = base[vo] ?? base[0]
-
-      if (type == 'signal') {
-        // A knob that is not moving is one position, and the value at one
-        // position is one value: `valueAt` on a geometric curve is a pow, and
-        // this ran 128 of them a block to write the same number 128 times --
-        // on every face knob in the patch, which is most of the components in
-        // one (see AudioGraph._proxyFace).
-        if (still) buf[vo].fill(at(b[0]))
-        else for (let i = 0; i < _BLOCK_; i++) buf[vo][i] = at(b[i])
-        continue
-      }
-
-      const v = at(b[0])
-      if (type == 'audio')
-        for (let ch = 0; ch < _CHS_; ch++) buf[vo][ch].fill(v)
-      else buf[vo] = v
-    }
+    typeOf(cfg).copy(this, buf, base, at, still)
 
     if (cfg._subscribed) {
       const pub = this._pub(cfg)
@@ -625,22 +598,8 @@ export default class BufferEngine {
   _fill(buf, cfg) {
     const val = portVal(cfg)
 
-    const type = portType(cfg)
-
     buf.constant = true
-
-    if (type == 'enum') buf.value = val ?? cfg.default
-    else
-      for (let vo = 0; vo < this.voices.length; vo++) {
-        if (!this.voices[vo].active) continue
-
-        if (type == 'audio')
-          for (let ch = 0; ch < _CHS_; ch++)
-            buf[vo][ch].fill(val)
-
-        else if (type == 'signal') buf[vo].fill(val)
-        else buf[vo] = val
-      }
+    typeOf(cfg).fill(this, buf, val, cfg)
 
     if (cfg._subscribed) {
       const pub = this._pub(cfg)
@@ -789,48 +748,6 @@ export default class BufferEngine {
         const c = b.carry[vo]
         voices[vo].measured = c === -Infinity ? 0 : (c < LIVE_RMS ? -1 : 1)
       }
-    }
-  }
-
-
-  _acc(dst, cfg, src, srcType, map, srcVoices) {
-    if (!src) return this._fill(dst, cfg)
-
-    const type = portType(cfg)
-
-    if (type == 'enum') this._accEnum(dst, src, srcType, cfg)
-    else if (type == 'audio')
-      this._accAudio(dst, src, srcType, map, srcVoices, portVal(cfg))
-    else if (type == 'signal')
-      this._accSignal(dst, src, srcType, cfg, map, srcVoices)
-    else this._accScalar(dst, src, srcType, cfg, map, srcVoices)
-  }
-
-
-  _accEnum(dst, src, srcType, cfg) {
-    if (srcType == 'enum') return dst.value = src
-
-    let s
-    if      (srcType == 'scalar') s = src[0]
-    else if (srcType == 'signal') s = src[0][0]
-    else if (srcType == 'audio')  s = src[0][0][0]
-
-    const n   = cfg.choices.length
-    const idx = Math.max(0, Math.min(n - 1, Math.floor(s * n)))
-    dst.value = cfg.choices[idx] ?? null
-  }
-
-
-  _accAudio(dst, src, srcType, map, srcVoices, val) {
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      if (!this.voices[vo].active) continue
-      const sv = this._srcVoice(vo, map, srcVoices)
-
-      for (let ch = 0; ch < _CHS_; ch++)
-        if      (sv < 0)              dst[vo][ch].fill(val)
-        else if (srcType == 'scalar') dst[vo][ch].fill(src[sv])
-        else if (srcType == 'signal') dst[vo][ch].set(src[sv])
-        else                          dst[vo][ch].set(src[sv][ch])
     }
   }
 
@@ -1093,75 +1010,4 @@ export default class BufferEngine {
   }
 
 
-  _accSignal(dst, src, srcType, cfg, map, srcVoices, base) {
-    const {one, block, atBase} = this._scaler(cfg)
-
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      if (!this.voices[vo].active) continue
-      const sv = this._srcVoice(vo, map, srcVoices)
-      const b  = base && (base[vo] ?? base[0])
-
-      // Where the base is a signal the whole port is per sample, source held
-      // at one value or not -- the base is moving under it
-      if (b)
-        atBase(dst[vo], b, sv < 0 ? null
-          : srcType == 'scalar' ? src[sv]
-            : srcType == 'audio' ? src[sv][0] : src[sv])
-      else if (sv < 0)              dst[vo].fill(portVal(cfg))
-      else if (srcType == 'scalar') dst[vo].fill(one(src[sv]))
-      // An audio source drives a signal input from its left channel
-      else block(dst[vo], srcType == 'audio' ? src[sv][0] : src[sv])
-    }
-
-    if (cfg._subscribed) {
-      const pub = this._pub(cfg)
-
-      for (let vo = 0; vo < this.voices.length; vo++) {
-        if (!this.voices[vo].active) {pub[vo + 1] = NaN; continue}
-
-        // 1-pole low-pass at ~10Hz, per voice.  A voice that has just started
-        // takes the value outright rather than sliding up from a NaN.
-        const was = pub[vo + 1]
-        const s   = dst[vo][0]
-        pub[vo + 1] = isFinite(was) ? was + 0.15 * (s - was) : s
-      }
-    }
-  }
-
-
-  _accScalar(dst, src, srcType, cfg, map, srcVoices, base) {
-    const {one, oneAt} = this._scaler(cfg)
-
-    for (let vo = 0; vo < this.voices.length; vo++) {
-      if (!this.voices[vo].active) continue
-      const sv = this._srcVoice(vo, map, srcVoices)
-      const b  = base && (base[vo] ?? base[0])
-
-      // A scalar port is one value a block, so it takes the base's first
-      // sample -- which is the knob position for this block
-      if (b) {
-        let x = 0
-        if (0 <= sv)
-          x = srcType == 'audio' ? src[sv][0][0]
-            : srcType == 'signal' ? src[sv][0] : src[sv]
-
-        dst[vo] = oneAt(x, b[0])
-        continue
-      }
-
-      if (sv < 0) {dst[vo] = portVal(cfg); continue}
-
-      let x
-      if      (srcType == 'audio')  x = src[sv][0][0]
-      else if (srcType == 'signal') x = src[sv][0]
-      else                          x = src[sv]
-      dst[vo] = one(x)
-    }
-
-    if (cfg._subscribed) {
-      const pub = this._pub(cfg)
-      for (let vo = 0; vo < this.voices.length; vo++)
-        pub[vo + 1] = this.voices[vo].active ? dst[vo] : NaN
-    }
-  }
 }

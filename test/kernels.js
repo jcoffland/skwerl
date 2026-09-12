@@ -92,8 +92,8 @@ check('the kernel is built and loads', !!WaveKernel.module)
       out:  {type: 'AudioOut', x: 18, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'), con('midi', 'gate', 'ph', 'gate'),
-      con('midi', 'gate', 'wt', 'gate'), con('ph', 'phase', 'wt', 'phase'),
+      con('midi', 'note', 'ph', 'note'), con('midi', 'note', 'ph', 'note'),
+      con('midi', 'note', 'wt', 'gate'), con('ph', 'phase', 'wt', 'phase'),
       con('wt', 'signal', 'vsum', 'audio'), con('vsum', 'audio', 'out', 'audio'),
     ],
   })

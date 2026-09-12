@@ -3,6 +3,7 @@ export default class LowFreqKnob {
     return {
       inputs:  {
         freq: {
+          note: 'freq',
           scale:   'log',
           type:    'signal',
           min:     0.01,
@@ -11,7 +12,7 @@ export default class LowFreqKnob {
           format:  'freq',
         }
       },
-      outputs: {freq: {}},
+      outputs: {freq: {note: 'freq'}},
 
     }
   }

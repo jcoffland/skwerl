@@ -33,7 +33,7 @@
    "units": "px"
   },
   {
-   "input": "freq",
+   "input": "note",
    "ui": "port",
    "color": "#888",
    "units": "px",
@@ -46,16 +46,6 @@
    "color": "#888",
    "units": "px",
    "t": 38,
-   "l": -10,
-   "w": 8,
-   "h": 8
-  },
-  {
-   "input": "gate",
-   "ui": "port",
-   "color": "#888",
-   "units": "px",
-   "t": 22,
    "l": -10,
    "w": 8,
    "h": 8

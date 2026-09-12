@@ -1,5 +1,6 @@
 import StringLoop, {loopDelay, STAGES} from '../algo/StringLoop.js'
 import {onePoleCoef} from '../algo/util.js'
+import {FREQ, GATE, laneOr} from '../engine/note.js'
 
 const MIN_FREQ = 20       // What the delay lines are allocated for
 const LN1000   = Math.log(1000)
@@ -49,9 +50,13 @@ export default class StringModel {
     return {
       inputs: {
         exc:  {type: 'audio', bypass: 'audio'},
-        gate: {type: 'signal'},
+        note: {type: 'note'},
+        // A value-only knob: the string's own tuning, for when no note is
+        // wired.  A note at rest is 0 on every lane, which is a pitch of
+        // nothing rather than "use the setting" -- see note.js, laneOr
         freq: {
           type:    'signal',
+          port:    false,
           scale:   'log',
           min:     MIN_FREQ,
           max:     4000,
@@ -144,8 +149,12 @@ export default class StringModel {
       if (!ctx.voices[vo].active) continue
 
       const v    = this.voices[vo]
-      const f0   = Math.max(MIN_FREQ, inputs.freq[vo][0])
-      const gate = 0 < inputs.gate[vo][0]
+      // The pitch lane, or this string's own tuning knob.  Kept on the
+      // voice because the sample loop below is voice-major the other way
+      // round and would otherwise resolve it per sample.
+      const fIn  = v.fIn = laneOr(inputs, FREQ, 'freq', vo)
+      const f0   = Math.max(MIN_FREQ, fIn[0])
+      const gate = 0 < inputs.note[vo][GATE][0]
 
       // A voice is reused, and its lines still hold the last note.  A new pitch
       // on one is a new string, so it starts clean; the SAME pitch again is a
@@ -232,7 +241,7 @@ export default class StringModel {
         const vo  = list[i]
         const v   = this.voices[vo]
 
-        v.len = rate / Math.max(MIN_FREQ, inputs.freq[vo][s])
+        v.len = rate / Math.max(MIN_FREQ, v.fIn[s])
         // Pulling the string harder raises its average tension, so a hard pluck
         // starts sharp and settles as it decays
         v.la  = v.len * Math.max(TENS_MIN, 1 - v.tens * v.a.env) - v.comp

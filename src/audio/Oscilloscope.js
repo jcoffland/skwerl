@@ -80,7 +80,7 @@ export default class Oscilloscope {
       sink:   true,
 
       inputs: {
-        trigger: {type: 'signal'},
+        trigger: {type: 'signal', note: 'gate'},
         input0:  {
           type:  'audio',
           color: 'hsl(300, 70%, 60%)',

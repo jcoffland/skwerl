@@ -7,6 +7,9 @@ const SUSTAIN = 3
 const RELEASE = 4
 
 
+import {lanePort} from '../engine/note.js'
+
+
 export default class ADSREnvelope {
   constructor(ctx) {
     this.state  = new Array(ctx.voices.length)
@@ -23,7 +26,9 @@ export default class ADSREnvelope {
     return {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
-        gate:    {type: 'signal'},
+        // A gate and nothing else, so there is no bundle here to ignore:
+        // the tag is what lets a note wire drive it directly
+        gate:    lanePort('gate'),
         mute:    {type: 'signal'},   // choke: silence a note still sounding
         attack:  {
           type:    'signal',

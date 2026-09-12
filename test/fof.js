@@ -59,7 +59,7 @@ async function fof(hz, ins = {}, blocks = 500) {
       out: {type: 'AudioOut', x: 8, y: 0},
     },
     connections: [
-      con('f', 'freq', 'pg', 'freq'),
+      con('f', 'freq', 'pg', 'note'),
       con('pg', 'phase', 'fof', 'phase'),
       con('fof', 'audio', 'out', 'audio'),
     ],
@@ -275,8 +275,7 @@ function lamaGraph(face) {
       out: {type: 'AudioOut', x: 14, y: 0},
     },
     connections: [
-      con('m', 'freq', 'l', 'freq'),
-      con('m', 'gate', 'l', 'gate'),
+      con('m', 'note', 'l', 'note'),
       con('l', 'audio', 'out', 'audio'),
     ],
   }

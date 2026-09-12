@@ -57,25 +57,14 @@
 - The face editor calls the first mapping "SOURCE", the second one "Y AXIS" and the third "AXIS 3". Is it assuming any extras in "more" are all called "axis"?  Also, there's no way to add additional targets for the others.
 - Can't set x/y defaults for xypad on face.
 
-# Piano Roll
-- Snap step should allow 1/2 and whole note.  Dot should be larger.
-- Dragging the select box should (un)select notes in real-time.
-- It should be possible to adjust the select area from it's edges.  Show the correct mouse pointers.
-- Set loop region should be one operation on the undo stack.
-
 # Wavetable Osc
 - Phase knob clicks.
 
 # Sampler
-- BUG: Repitching by key on the Sampler is not working.  Maybe the formant input broke it.
 - Noise at end of Sampler clip in sampler-test in all modes but repitch
 
 
 - Add "Copy" to context menu.
 
 
-- I want to explore an idea.  It's a PITA to wire freq, gate and velocity for a note source.  But really all three could be encoded on one line.  The idea is that the freq going from 0 to it's freq value is the gate and can be held for the note duration.  Currently, when two of the same note follow each other immediately, a single sample zero is inserted in the gate signal to mark the new note.  Instead of this, a negative value could be inserted to represent the note velocity.  If velocity is zero then the note is simply not emitted.  This would require rewiring a lot of existing projects and compounds but it would really make things simpler for the user.  Do you see any problems with this idea?
-
-
-
-- If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to snap the grid to what the view would be if the panel were back in it's not fully expanded position.
+- If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to track that the grid has not yet been snapped and snap it when the panel edge moves.  The snap should happen when the user either lets go of the panel edge or after they double click or hit the down arrow.  But not while dragging.

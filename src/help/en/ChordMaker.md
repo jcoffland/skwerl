@@ -7,32 +7,14 @@ Voice Stack makes the copies, and this belongs straight after one.
 So the Voice Stack's count is what to set first: with no stack above it there
 is one column, applied to everything.
 
-## input.freq
+## input.note
 
-The note to build the chord on, in Hz.  What a column holds is an interval, so
-the chord is the same shape at every pitch.
+The note to build the chord from.  Its pitch and velocity are what
+this rewrites per stack voice; gate and pressure pass through.
 
-Wire-only: unwired it reads 0, which no ratio turns into a pitch.
+## output.note
 
-## input.vel
-
-The note's velocity, multiplied by the column's own.
-
-A voice past what the grid has stored gets **100%**, so growing the stack adds
-voices that change nothing until they are moved.
-
-## output.freq
-
-`freq` times that voice's column, chosen by the voice's position within its own
-note's group of copies -- so every held note gets the same chord rather than
-one note per column.  Disabled, `freq` passes through.
-
-## output.vel
-
-`vel` times that voice's column.
-
-Nothing balances it: a chord whose columns are all at **100%** is as many
-voices as the stack has, all at full velocity.
+One note per stack voice, at its own interval and level.
 
 ## state.chords
 

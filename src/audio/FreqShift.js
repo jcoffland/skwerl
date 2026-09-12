@@ -2,7 +2,7 @@ export default class FreqShift {
   static get config() {
     return {
       inputs:  {
-        freq: {},
+        freq: {note: 'freq'},
         cents: {
           min:     -4 * 1200,
           max:      4 * 1200,
@@ -11,7 +11,7 @@ export default class FreqShift {
           format:  'int',
         }
       },
-      outputs: {freq: {}},
+      outputs: {freq: {note: 'freq'}},
 
     }
   }

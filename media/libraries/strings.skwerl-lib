@@ -15,15 +15,6 @@
     "maxY": 16
    },
    "inputs": {
-    "freq": {
-     "type": "signal"
-    },
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "bite": {
      "type": "signal"
     },
@@ -68,6 +59,13 @@
     },
     "res": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
+    },
+    "freq": {
+     "type": "signal",
+     "port": false
     }
    },
    "outputs": {
@@ -78,15 +76,23 @@
    "ui": [
     {
      "ui": "port",
-     "input": "freq",
+     "input": "note",
      "ref": [
       {
        "id": "str",
-       "port": "freq"
+       "port": "note"
       },
       {
        "id": "pu",
        "port": "freq"
+      },
+      {
+       "id": "pk",
+       "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ],
      "units": "px",
@@ -94,38 +100,6 @@
      "h": 8,
      "l": -10,
      "t": 6
-    },
-    {
-     "ui": "port",
-     "input": "gate",
-     "ref": [
-      {
-       "id": "pk",
-       "port": "gate"
-      },
-      {
-       "id": "str",
-       "port": "gate"
-      }
-     ],
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "ref": {
-      "id": "amp",
-      "port": "gain0"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 42
     },
     {
      "ui": "port",
@@ -327,6 +301,20 @@
      "h": 8,
      "l": -10,
      "t": 132
+    },
+    {
+     "ui": "knob",
+     "input": "freq",
+     "ref": {
+      "id": "str",
+      "port": "freq"
+     },
+     "label": "Freq",
+     "units": "px",
+     "l": 6,
+     "t": 6,
+     "w": 34,
+     "h": 34
     }
    ],
    "data": {
@@ -571,6 +559,16 @@
          "value": 0.35
         }
        }
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -603,8 +601,15 @@
        "srcPort": "audio",
        "dstID": "pu",
        "dstPort": "audio"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "amp",
+       "dstPort": "gain0"
       }
-     ]
+     ],
+     "_split": "note-split"
     }
    }
   },
@@ -651,15 +656,6 @@
     "wood": {
      "type": "signal"
     },
-    "freq": {
-     "type": "signal"
-    },
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "sus": {
      "type": "signal"
     },
@@ -674,6 +670,13 @@
     },
     "symp": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
+    },
+    "freq": {
+     "type": "signal",
+     "port": false
     }
    },
    "outputs": {
@@ -827,48 +830,26 @@
     },
     {
      "ui": "port",
-     "input": "freq",
-     "ref": {
-      "id": "str",
-      "port": "freq"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 6
-    },
-    {
-     "ui": "port",
-     "input": "gate",
+     "input": "note",
      "ref": [
+      {
+       "id": "str",
+       "port": "note"
+      },
       {
        "id": "env",
        "port": "gate"
       },
       {
-       "id": "str",
-       "port": "gate"
+       "id": "note-split",
+       "port": "note"
       }
      ],
      "units": "px",
      "w": 8,
      "h": 8,
      "l": -10,
-     "t": 24
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "ref": {
-      "id": "amp",
-      "port": "y"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 42
+     "t": 6
     },
     {
      "ui": "port",
@@ -934,6 +915,20 @@
      "h": 8,
      "l": -10,
      "t": 132
+    },
+    {
+     "ui": "knob",
+     "input": "freq",
+     "ref": {
+      "id": "str",
+      "port": "freq"
+     },
+     "label": "Freq",
+     "units": "px",
+     "l": 6,
+     "t": 6,
+     "w": 34,
+     "h": 34
     }
    ],
    "data": {
@@ -1151,6 +1146,16 @@
          "value": 0.45
         }
        }
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -1171,8 +1176,15 @@
        "srcPort": "audio",
        "dstID": "bdy",
        "dstPort": "audio"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "amp",
+       "dstPort": "y"
       }
-     ]
+     ],
+     "_split": "note-split"
     }
    }
   }

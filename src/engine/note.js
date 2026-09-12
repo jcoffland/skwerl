@@ -1,7 +1,55 @@
 // Shared definition of the polyphonic note signals passed between note sources,
-// processors and instruments -- one port each.  `key` was dropped -- the note
-// number is derived from `freq` where needed (see freqToNote).
+// processors and instruments.  `key` was dropped -- the note number is derived
+// from `freq` where needed (see freqToNote).
+//
+// These are the LANES of the `note` port type, in this order, and the order is
+// the wire format: a note buffer is `buf[vo][lane]` exactly as an audio one is
+// `buf[vo][ch]` (see engine/portTypes/note.js).  They are still four separate
+// signal ports wherever a component has not been moved over yet, and the same
+// names serve both.
 export const NOTE = ['gate', 'freq', 'vel', 'pres']
+export const GATE = 0, FREQ = 1, VEL = 2, PRES = 3
+
+// A lane by name, for the `note:` key a port declares to say which one it takes
+// from a note wired into it (see portTypes/note.js).
+export const NOTE_LANE = Object.fromEntries(NOTE.map((n, i) => [n, i]))
+
+
+// The four lanes as separate signal ports, each tagged with the lane it IS.
+// Only the two converters declare these -- `NoteSplit` one way and `NoteJoin`
+// the other -- since everything else deals in the bundle or in a single lane.
+// `vel` rests at FULL rather than at 0, because a note built by hand without
+// one is a note you meant to hear: 0 there is silence, and the old separate
+// ports rested at whatever the leaf's own default was (unity, for a level).
+export const noteLanes = () => Object.fromEntries(
+  NOTE.map(m => [m, m == 'vel'
+    ? {type: 'signal', note: m, min: 0, max: 1, default: 1}
+    : {type: 'signal', note: m}]))
+
+
+// A component that deals in ONE lane keeps that lane as its port rather than a
+// bundle it would ignore: an envelope has a `gate` and nothing else.  The tag
+// is what lets a note wired into it pick the right lane, and what names the
+// lane when it drives a note port the other way (see portTypes/note.js).
+export const lanePort = (lane, extra = {}) =>
+  ({type: 'signal', note: lane, ...extra})
+
+
+// Every lane through unchanged.  A processor copies the bundle and then writes
+// whichever lanes it computes over the top -- one memcpy a lane, against having
+// to remember which of the other three it did not touch.  A lane nothing writes
+// holds what it held last block, which is a note that has already ended.
+export const copyNote = (src, dst) => {
+  for (let l = 0; l < NOTE.length; l++) dst[l].set(src[l])
+}
+
+
+// The lane a component reads, or its own setting where no note is wired.  A
+// note port at rest is 0 on every lane, and 0 is a pitch of nothing rather than
+// "use what the knob says" -- so an instrument whose pitch is also a control
+// (a string's tuning) has to ask which of the two it is being given.
+export const laneOr = (inputs, lane, port, vo) =>
+  inputs.note.connected ? inputs.note[vo][lane] : inputs[port][vo]
 
 // Fractional MIDI note number for a frequency (A4 = 69 = 440 Hz), and back.
 export const freqToNote = freq => 69 + 12 * Math.log2(freq / 440)

@@ -63,7 +63,7 @@ export function portStack({units, pitch, dot, lamp, edge, inset}) {
 // A fresh object per call: a port config is written on -- its resolved type,
 // its value -- so two components sharing one would share those too.
 export const gatePort = () =>
-  ({type: 'signal', label: 'Gate', min: 0, max: 1, default: 0})
+  ({type: 'signal', label: 'Gate', note: 'gate', min: 0, max: 1, default: 0})
 
 
 // Which path a sample is on

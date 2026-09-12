@@ -3,6 +3,7 @@ export default class FreqKnob {
     return {
       inputs:  {
         freq: {
+          note: 'freq',
           scale:   'log',
           type:    'signal',
           min:     0.1,
@@ -11,7 +12,7 @@ export default class FreqKnob {
           format:  'freq',
         }
       },
-      outputs: {freq: {}},
+      outputs: {freq: {note: 'freq'}},
 
     }
   }

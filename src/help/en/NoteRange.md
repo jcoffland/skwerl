@@ -12,24 +12,9 @@ drops: `freq` reads the last note played.  `vel` and `pres` are both
 Wire `freq` as well as `gate`: unwired, the range matches nothing and
 everything is muted.
 
-## input.gate
+## input.note
 
-**1** while the note is held -- the only one of the four this component
-touches.
-
-## input.freq
-
-The pitch, in Hz, tested against the range, rounded to the nearest
-semitone.
-
-## input.vel
-
-How hard the note was struck; passed through untouched.
-
-## input.pres
-
-Pressure after the note started; only a Piano Roll writes one, so a
-live keyboard reads **0**.
+The notes coming in, every voice of them.
 
 ## input.lo
 
@@ -39,22 +24,6 @@ Lowest note that passes, inclusive; set on the face, not wired.
 
 Highest note that passes, inclusive.  `lo` above `hi` passes nothing.
 
-## output.gate
+## output.note
 
-The input gate, held at **0** wherever the note is out of range.  A
-voice outside it never gives a rising edge, so no envelope opens; one
-that leaves while sounding gives a falling edge and releases as on a
-key lift.
-
-## output.freq
-
-The input, unchanged -- only the gate is muted, so a split still shows
-the silenced side's pitch.
-
-## output.vel
-
-The input, unchanged, in range or out.
-
-## output.pres
-
-The input, unchanged, in range or out.
+What comes out, on one wire.

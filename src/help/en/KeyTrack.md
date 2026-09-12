@@ -12,9 +12,9 @@ What gets scaled: a control value, not audio -- often the value a
 
 ## input.freq
 
-The note to track.  Unwired it is the voice's own note; wire it to
-follow a different part or a detected pitch instead.  **0** -- no note
--- passes `signal` at unity.
+The note to track -- wire it from the part whose pitch should move
+this, or from a detected pitch.  **0** -- no note, which is where the
+port rests when nothing is wired -- passes `signal` at unity.
 
 ## input.root
 

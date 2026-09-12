@@ -505,7 +505,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
         root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
 
       d.comp.onEdit({data: {_samples: [two, two]}})
-      d.inputs.gate.connected = true
+      d.inputs.note.connected = true
 
       // Held to block 500 -- past the 900Hz boundary at sample 48000 -- then
       // released for 40 blocks, then a fresh note

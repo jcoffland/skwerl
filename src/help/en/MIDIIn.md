@@ -28,20 +28,14 @@ downstream is twice this.
 No port and no face element: it is set on the **Voices** row of the
 inspector.
 
-## output.gate
+## output.note
 
-**1** while a key is held, **0** when it is not.
+Every key held, on one wire: gate, pitch and velocity.
 
-The first sample of a new note is forced to **0**, so an envelope sees
-a rising edge even where the voice was taken from a sounding note.
-
-## output.freq
-
-The note as a frequency, A4 = **440Hz**.  Fixed for the life of the
-note: nothing here sends pitch bend or glide.
-
-## output.vel
-
-How hard the key was struck, **0** to **1** -- the device's byte
-scaled at the edge, so it is the same scale a Piano Roll or a Beat Seq
-puts on its own `vel`, and reaches an instrument as a level.
+The first sample of a new note is forced to **0** on the gate, so an
+envelope sees a rising edge even where the voice was taken from a
+sounding note.  The pitch is A4 = **440Hz** and fixed for the life of
+the note -- nothing here sends pitch bend or glide -- and velocity is
+the device's byte scaled at the edge, so it is the same **0** to **1**
+a Piano Roll puts on its own.  A keyboard sends no aftertouch, so
+pressure rests at **0**.

@@ -45,14 +45,14 @@ export default class OutputSelect {
       grow: {count: 'outs', max: OUTS},
 
       inputs: {
-        in:    {type: 'auto', bypass: 'out0'},
-        gate:  {type: 'signal'},   // rising edge = the next output
+        in:    {type: 'auto', bypass: 'out0', bundle: true},
+        gate:  {type: 'signal', note: 'gate'},   // rising edge = the next output
         phase: {type: 'signal'},   // ...or 0..1 across them, which wins
       },
 
       // One output per choice: `#` is the index, so this is `out0`, `out1`,
       // ... up to the count (see engine/strips.js)
-      outputs: {'out#': {type: 'auto', from: 'in'}},
+      outputs: {'out#': {type: 'auto', from: 'in', bundle: true}},
 
       // Where every voice's switch is, for the lamps beside the ports
       state: {sel: {}},

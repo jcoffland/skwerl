@@ -7,13 +7,14 @@ Put an envelope on `bow` and on nothing else.  On `force` the bow keeps
 driving the string: the note thins out but never releases, falling 2dB a
 second where a `bow` release falls 12.
 
-## input.gate
+## input.note
 
-Does not start or stop the sound -- `bow` does.  A bow held up with the gate
-never raised sounds indefinitely.
+The note to play, on one wire: gate, pitch, velocity and pressure
+together.
 
-On the falling edge `mute` replaces `decay`.  On a rising edge at a NEW pitch
-the lines are cleared, not on the same pitch again -- a bow change.
+A single lane will do as well -- a bare gate from a `Button`, a pitch
+from a `Freq Knob` -- and then the other three rest at **0**, since one
+port takes one source.  `Note Join` is how several are put together.
 
 ## input.freq
 

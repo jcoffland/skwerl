@@ -15,12 +15,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -35,6 +29,9 @@
     },
     "punch": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -49,7 +46,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -65,11 +62,11 @@
        "port": "gate"
       },
       {
-       "id": "osc",
+       "id": "osc-note",
        "port": "gate"
       },
       {
-       "id": "posc",
+       "id": "posc-note",
        "port": "gate"
       },
       {
@@ -83,21 +80,12 @@
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -1831,6 +1819,36 @@
        "x": 108,
        "y": 60,
        "state": {}
+      },
+      "osc-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 90,
+       "y": 61,
+       "width": 1,
+       "height": 2
+      },
+      "posc-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 90,
+       "y": 64,
+       "width": 1,
+       "height": 2
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -1849,7 +1867,7 @@
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "osc",
+       "dstID": "osc-note",
        "dstPort": "freq"
       },
       {
@@ -1867,7 +1885,7 @@
       {
        "srcID": "phz",
        "srcPort": "freq",
-       "dstID": "posc",
+       "dstID": "posc-note",
        "dstPort": "freq"
       },
       {
@@ -1923,8 +1941,27 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "osc-note",
+       "srcPort": "note",
+       "dstID": "osc",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "posc-note",
+       "srcPort": "note",
+       "dstID": "posc",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -1945,12 +1982,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -1965,6 +1996,9 @@
     },
     "wires": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -1980,7 +2014,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -2000,31 +2034,22 @@
        "port": "gate"
       },
       {
-       "id": "head",
+       "id": "head-note",
        "port": "gate"
       },
       {
-       "id": "shell",
+       "id": "shell-note_",
        "port": "gate"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -3590,6 +3615,46 @@
        "x": 107,
        "y": 60,
        "state": {}
+      },
+      "shell-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 91,
+       "y": 64,
+       "width": 1,
+       "height": 2
+      },
+      "head-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 61,
+       "width": 1,
+       "height": 2
+      },
+      "shell-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 64,
+       "width": 1,
+       "height": 2
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -3602,7 +3667,7 @@
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "head",
+       "dstID": "head-note",
        "dstPort": "freq"
       },
       {
@@ -3612,9 +3677,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "shell-note",
+       "srcPort": "note",
+       "dstID": "shell-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "fifth",
        "srcPort": "signal",
-       "dstID": "shell",
+       "dstID": "shell-note",
        "dstPort": "freq"
       },
       {
@@ -3670,8 +3741,27 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "head-note",
+       "srcPort": "note",
+       "dstID": "head",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "shell-note_",
+       "srcPort": "note",
+       "dstID": "shell",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -3692,12 +3782,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -3712,6 +3796,9 @@
     },
     "res": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -3725,7 +3812,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -3737,31 +3824,22 @@
        "port": "gate"
       },
       {
-       "id": "o1",
+       "id": "o1-note",
        "port": "gate"
       },
       {
-       "id": "o2",
+       "id": "o2-note_",
        "port": "gate"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -4739,13 +4817,53 @@
        "x": 106,
        "y": 61,
        "state": {}
+      },
+      "o2-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 89,
+       "y": 62,
+       "width": 1,
+       "height": 2
+      },
+      "o1-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 86,
+       "y": 64,
+       "width": 1,
+       "height": 2
+      },
+      "o2-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 90,
+       "y": 62,
+       "width": 1,
+       "height": 2
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "o1",
+       "dstID": "o1-note",
        "dstPort": "freq"
       },
       {
@@ -4755,9 +4873,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o2-note",
+       "srcPort": "note",
+       "dstID": "o2-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "up",
        "srcPort": "signal",
-       "dstID": "o2",
+       "dstID": "o2-note",
        "dstPort": "freq"
       },
       {
@@ -4801,8 +4925,27 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "o1-note",
+       "srcPort": "note",
+       "dstID": "o1",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o2-note_",
+       "srcPort": "note",
+       "dstID": "o2",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -4823,12 +4966,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -4843,6 +4980,9 @@
     },
     "drive": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -4856,7 +4996,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -4870,21 +5010,12 @@
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -5800,6 +5931,16 @@
        "x": 104,
        "y": 63,
        "state": {}
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -5838,8 +5979,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -5860,12 +6008,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -5880,6 +6022,9 @@
     },
     "stick": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -5894,7 +6039,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -5910,7 +6055,7 @@
        "port": "gate"
       },
       {
-       "id": "osc",
+       "id": "osc-note",
        "port": "gate"
       },
       {
@@ -5920,21 +6065,12 @@
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -7299,6 +7435,26 @@
        "x": 107,
        "y": 61,
        "state": {}
+      },
+      "osc-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 62,
+       "width": 1,
+       "height": 2
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -7311,7 +7467,7 @@
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "osc",
+       "dstID": "osc-note",
        "dstPort": "freq"
       },
       {
@@ -7361,8 +7517,21 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "osc-note",
+       "srcPort": "note",
+       "dstID": "osc",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -7383,12 +7552,6 @@
     "maxY": 16
    },
    "inputs": {
-    "freq": {
-     "type": "signal"
-    },
-    "gate": {
-     "type": "signal"
-    },
     "tune": {
      "type": "signal"
     },
@@ -7397,6 +7560,9 @@
     },
     "width": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -7408,48 +7574,39 @@
    "ui": [
     {
      "ui": "port",
-     "input": "freq",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
      "l": -10,
      "t": 6,
-     "ref": {
-      "id": "hz",
-      "port": "freq"
-     }
-    },
-    {
-     "ui": "port",
-     "input": "gate",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
      "ref": [
       {
-       "id": "o0",
+       "id": "hz",
+       "port": "freq"
+      },
+      {
+       "id": "o0-note",
        "port": "gate"
       },
       {
-       "id": "o1",
+       "id": "o1-note_",
        "port": "gate"
       },
       {
-       "id": "o2",
+       "id": "o2-note_",
        "port": "gate"
       },
       {
-       "id": "o3",
+       "id": "o3-note_",
        "port": "gate"
       },
       {
-       "id": "o4",
+       "id": "o4-note_",
        "port": "gate"
       },
       {
-       "id": "o5",
+       "id": "o5-note_",
        "port": "gate"
       }
      ]
@@ -8589,13 +8746,123 @@
        "data": {
         "strips": 4
        }
+      },
+      "o1-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 60,
+       "width": 1,
+       "height": 2
+      },
+      "o2-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 63,
+       "width": 1,
+       "height": 2
+      },
+      "o3-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 66,
+       "width": 1,
+       "height": 2
+      },
+      "o4-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 69,
+       "width": 1,
+       "height": 2
+      },
+      "o5-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 92,
+       "y": 72,
+       "width": 1,
+       "height": 2
+      },
+      "o0-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 57,
+       "width": 1,
+       "height": 2
+      },
+      "o1-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 60,
+       "width": 1,
+       "height": 2
+      },
+      "o2-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 63,
+       "width": 1,
+       "height": 2
+      },
+      "o3-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 66,
+       "width": 1,
+       "height": 2
+      },
+      "o4-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 69,
+       "width": 1,
+       "height": 2
+      },
+      "o5-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 93,
+       "y": 72,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "o0",
+       "dstID": "o0-note",
        "dstPort": "freq"
       },
       {
@@ -8605,9 +8872,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o1-note",
+       "srcPort": "note",
+       "dstID": "o1-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "r1",
        "srcPort": "signal",
-       "dstID": "o1",
+       "dstID": "o1-note",
        "dstPort": "freq"
       },
       {
@@ -8617,9 +8890,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o2-note",
+       "srcPort": "note",
+       "dstID": "o2-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "r2",
        "srcPort": "signal",
-       "dstID": "o2",
+       "dstID": "o2-note",
        "dstPort": "freq"
       },
       {
@@ -8629,9 +8908,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o3-note",
+       "srcPort": "note",
+       "dstID": "o3-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "r3",
        "srcPort": "signal",
-       "dstID": "o3",
+       "dstID": "o3-note",
        "dstPort": "freq"
       },
       {
@@ -8641,9 +8926,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o4-note",
+       "srcPort": "note",
+       "dstID": "o4-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "r4",
        "srcPort": "signal",
-       "dstID": "o4",
+       "dstID": "o4-note",
        "dstPort": "freq"
       },
       {
@@ -8653,9 +8944,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o5-note",
+       "srcPort": "note",
+       "dstID": "o5-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "r5",
        "srcPort": "signal",
-       "dstID": "o5",
+       "dstID": "o5-note",
        "dstPort": "freq"
       },
       {
@@ -8717,6 +9014,42 @@
        "srcPort": "audio",
        "dstID": "sum",
        "dstPort": "audio1"
+      },
+      {
+       "srcID": "o0-note",
+       "srcPort": "note",
+       "dstID": "o0",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o1-note_",
+       "srcPort": "note",
+       "dstID": "o1",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o2-note_",
+       "srcPort": "note",
+       "dstID": "o2",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o3-note_",
+       "srcPort": "note",
+       "dstID": "o3",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o4-note_",
+       "srcPort": "note",
+       "dstID": "o4",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o5-note_",
+       "srcPort": "note",
+       "dstID": "o5",
+       "dstPort": "note"
       }
      ]
     },
@@ -8739,12 +9072,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -8759,6 +9086,9 @@
     },
     "noise": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -8772,7 +9102,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -8785,26 +9115,17 @@
       },
       {
        "id": "metal",
-       "port": "gate"
+       "port": "note"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -8931,9 +9252,6 @@
        "y": 63,
        "name": "Metal",
        "inputs": {
-        "freq": {
-         "value": 205
-        },
         "tune": {
          "value": 205
         },
@@ -9707,6 +10025,16 @@
          "r": -10
         }
        ]
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -9739,8 +10067,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     }
    }
   },
@@ -9757,12 +10092,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -9777,6 +10106,9 @@
     },
     "noise": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -9790,7 +10122,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -9803,26 +10135,17 @@
       },
       {
        "id": "metal",
-       "port": "gate"
+       "port": "note"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -10546,6 +10869,16 @@
        "x": 103,
        "y": 63,
        "state": {}
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -10578,8 +10911,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -10600,12 +10940,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -10620,6 +10954,9 @@
     },
     "noise": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -10633,7 +10970,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -10646,26 +10983,17 @@
       },
       {
        "id": "metal",
-       "port": "gate"
+       "port": "note"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -11548,6 +11876,16 @@
        "x": 105,
        "y": 63,
        "state": {}
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -11586,8 +11924,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -11608,12 +11953,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -11628,6 +11967,9 @@
     },
     "noise": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -11641,7 +11983,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -11654,26 +11996,17 @@
       },
       {
        "id": "metal",
-       "port": "gate"
+       "port": "note"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -12556,6 +12889,16 @@
        "x": 105,
        "y": 63,
        "state": {}
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -12594,8 +12937,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -12616,12 +12966,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -12636,6 +12980,9 @@
     },
     "res": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -12649,7 +12996,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -12661,31 +13008,22 @@
        "port": "gate"
       },
       {
-       "id": "o1",
+       "id": "o1-note",
        "port": "gate"
       },
       {
-       "id": "o2",
+       "id": "o2-note_",
        "port": "gate"
       },
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -13668,13 +14006,53 @@
        "x": 106,
        "y": 61,
        "state": {}
+      },
+      "o2-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 89,
+       "y": 62,
+       "width": 1,
+       "height": 2
+      },
+      "o1-note": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 86,
+       "y": 64,
+       "width": 1,
+       "height": 2
+      },
+      "o2-note_": {
+       "type": "NoteJoin",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 90,
+       "y": 62,
+       "width": 1,
+       "height": 2
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
       {
        "srcID": "hz",
        "srcPort": "freq",
-       "dstID": "o1",
+       "dstID": "o1-note",
        "dstPort": "freq"
       },
       {
@@ -13684,9 +14062,15 @@
        "dstPort": "signal"
       },
       {
+       "srcID": "o2-note",
+       "srcPort": "note",
+       "dstID": "o2-note_",
+       "dstPort": "freq"
+      },
+      {
        "srcID": "up",
        "srcPort": "signal",
-       "dstID": "o2",
+       "dstID": "o2-note",
        "dstPort": "freq"
       },
       {
@@ -13730,8 +14114,27 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "o1-note",
+       "srcPort": "note",
+       "dstID": "o1",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "o2-note_",
+       "srcPort": "note",
+       "dstID": "o2",
+       "dstPort": "note"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],
@@ -13752,12 +14155,6 @@
     "maxY": 16
    },
    "inputs": {
-    "gate": {
-     "type": "signal"
-    },
-    "vel": {
-     "type": "signal"
-    },
     "mute": {
      "type": "signal"
     },
@@ -13772,6 +14169,9 @@
     },
     "res": {
      "type": "signal"
+    },
+    "note": {
+     "type": "note"
     }
    },
    "outputs": {
@@ -13785,7 +14185,7 @@
    "ui": [
     {
      "ui": "port",
-     "input": "gate",
+     "input": "note",
      "units": "px",
      "w": 8,
      "h": 8,
@@ -13799,21 +14199,12 @@
       {
        "id": "hold",
        "port": "gate"
+      },
+      {
+       "id": "note-split",
+       "port": "note"
       }
      ]
-    },
-    {
-     "ui": "port",
-     "input": "vel",
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 24,
-     "ref": {
-      "id": "hold",
-      "port": "signal"
-     }
     },
     {
      "ui": "port",
@@ -14743,6 +15134,16 @@
        "x": 104,
        "y": 63,
        "state": {}
+      },
+      "note-split": {
+       "type": "NoteSplit",
+       "inputs": {},
+       "outputs": {},
+       "state": {},
+       "x": 0,
+       "y": 0,
+       "width": 1,
+       "height": 2
       }
      },
      "connections": [
@@ -14781,8 +15182,15 @@
        "srcPort": "signal",
        "dstID": "vca",
        "dstPort": "y"
+      },
+      {
+       "srcID": "note-split",
+       "srcPort": "vel",
+       "dstID": "hold",
+       "dstPort": "signal"
       }
-     ]
+     ],
+     "_split": "note-split"
     },
     "history": {
      "undo": [],

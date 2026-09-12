@@ -8,12 +8,10 @@ plays the note.  Auto Tune does the same on a *detected* pitch.
 Set `scale` and `root` first: with no degree enabled there is nowhere
 to snap to.
 
-## input.freq
+## input.note
 
-The pitch to snap, in Hz.  **0** or below is the no-note value and
-passes through untouched.
-
-The grid it snaps to is exact equal temperament against A4 = **440Hz**.
+The note to snap.  Only its pitch is touched; gate, velocity and
+pressure pass straight through.
 
 ## input.scale
 
@@ -48,9 +46,9 @@ distance in this long.  Three times it still leaves five cents on a
 semitone and sixty on an octave leap, so a wide interval wants a
 shorter setting.
 
-## output.freq
+## output.note
 
-The snapped pitch, in Hz, with `amount` and `glide` already in it.
+The same note with its pitch on the scale.
 
 ## state.degrees
 

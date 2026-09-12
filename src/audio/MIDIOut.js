@@ -1,4 +1,5 @@
-import {freqToNote, channelInput, toChannel} from '../engine/note.js'
+import {freqToNote, channelInput, toChannel, GATE, FREQ, VEL}
+  from '../engine/note.js'
 
 
 // Live MIDI notes out.  It owns the relay rather than writing a bundle for the
@@ -35,9 +36,7 @@ export default class MIDIOut {
       sink:    true,
 
       inputs:  {
-        gate:    {type: 'signal'},
-        freq:    {type: 'signal'},
-        vel:     {type: 'signal'},
+        note:    {type: 'note'},
         channel: channelInput(false),
       },
 
@@ -52,7 +51,7 @@ export default class MIDIOut {
 
 
   process(inputs, outputs, ctx) {
-    const {gate, freq, vel} = inputs
+    const note = inputs.note
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       // A voice that has gone away still owes a note-off for anything it was
@@ -66,17 +65,18 @@ export default class MIDIOut {
         // Nothing is started for a note that cannot be named, so nothing is
         // owed either.  The gate stays up, so a `freq` that comes back into
         // range starts the note then.
-        if (0 < gate[vo][s] && !this.on[vo]) {
-          const note = noteOf(freq[vo][s])
+        if (0 < note[vo][GATE][s] && !this.on[vo]) {
+          const n = noteOf(note[vo][FREQ][s])
 
-          if (0 <= note) {
-            this.note[vo] = note
+          if (0 <= n) {
+            this.note[vo] = n
             this.chan[vo] = toChannel(inputs.channel[vo])
-            this._send(vo, vel[vo][s] || 0.707, true, ctx)
+            this._send(vo, note[vo][VEL][s] || 0.707, true, ctx)
           }
         }
 
-        if (gate[vo][s] <= 0 && this.on[vo]) this._send(vo, 0, false, ctx)
+        if (note[vo][GATE][s] <= 0 && this.on[vo])
+          this._send(vo, 0, false, ctx)
       }
     }
   }

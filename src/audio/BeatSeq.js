@@ -106,7 +106,7 @@ export default class BeatSeq {
 
       inputs: {
         phase: {type: 'signal'},       // clock; the internal groove if unwired
-        gate:  {type: 'signal'},       // rising edge = play from the top
+        gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
         play:  playInput('loop'),
       },
 

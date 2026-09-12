@@ -15,6 +15,9 @@ import PlayHead, {playInput, runsOnce} from '../algo/PlayHead.js'
 // out by `play`; an unwired gate falls back to the voice's own, so a Curve used
 // as a per-voice envelope needs nothing patched.  The finite modes hold the
 // voice live until the cycle completes.
+import {lanePort} from '../engine/note.js'
+
+
 export default class Curve {
   constructor(ctx) {
     const nv = ctx.voices.length
@@ -34,7 +37,7 @@ export default class Curve {
     return {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
-        gate: {type: 'signal'},
+        gate: lanePort('gate'),
         mute:    {type: 'signal'},
         phase:   {type: 'signal'},
         timebase: {

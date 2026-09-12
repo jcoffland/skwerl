@@ -176,12 +176,14 @@ async function noted(ins, notes, voices = 1) {
   await e.load({
     components: {
       m:  {type: 'MIDIIn', x: 0, y: 0, inputs: {voices: {value: voices}}},
+      ns: {type: 'NoteSplit', x: 1, y: 2},
       sl: {type: 'Slew', x: 2, y: 0, inputs: Object.fromEntries(
         Object.entries(ins).map(([k, v]) => [k, {value: v}]))},
       out: {type: 'AudioOut', x: 6, y: 0},
     },
     connections: [
-      con('m', 'freq', 'sl', 'signal'),
+      con('m', 'note', 'ns', 'note'),
+      con('ns', 'freq', 'sl', 'signal'),
       con('sl', 'signal', 'out', 'audio'),
     ],
   })

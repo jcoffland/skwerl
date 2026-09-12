@@ -192,7 +192,7 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
     out2: {type: 'AudioOut', x: 8, y: 20},
   })
   graph.connections.push(
-    {srcID: 'hz2', srcPort: 'freq', dstID: 'ph2', dstPort: 'freq'},
+    {srcID: 'hz2', srcPort: 'freq', dstID: 'ph2', dstPort: 'note'},
     {srcID: 'ph2', srcPort: 'phase', dstID: 'ws2', dstPort: 'phase'},
     {srcID: 'ws2', srcPort: 'signal', dstID: 'out2', dstPort: 'audio'})
 
@@ -224,7 +224,7 @@ const modulated = (mod, tail = 'gp') => ({
     ...mod.components,
   },
   connections: [
-    con('midi', 'freq', 'ph', 'freq'),
+    con('midi', 'note', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'gp', 'audio0'),
     con('gp', 'audio', 'vsum', 'audio'),
@@ -259,7 +259,7 @@ const plainLFO = {
     lws: {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'sine'}}},
   },
   connections: [
-    con('lhz', 'freq', 'lph', 'freq'),
+    con('lhz', 'freq', 'lph', 'note'),
     con('lph', 'phase', 'lws', 'phase'),
   ],
 }
@@ -313,7 +313,7 @@ const plainLFO = {
   g.components.gp2 = {type: 'MixPan', x: 12, y: 16}
   g.components.out2 = {type: 'AudioOut', x: 24, y: 16}
   g.connections.push(
-    con('pr', 'gate', 'gp2', 'audio0'),
+    con('pr', 'note', 'gp2', 'audio0'),
     con('gp2', 'audio', 'out2', 'audio'),
     con('sh', 'signal', 'gp2', 'gain0'))
 
@@ -350,8 +350,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     ...extra.components,
   },
   connections: [
-    con('midi', 'freq', 'stk', 'signal'),
-    con('stk', 'signal', 'ph', 'freq'),
+    con('midi', 'note', 'stk', 'signal'),
+    con('stk', 'signal', 'ph', 'note'),
     con('ph', 'phase', 'ws', 'phase'),
     con('ws', 'signal', 'flt', 'audio'),
     con('flt', 'audio', 'vsum', 'audio'),
@@ -515,7 +515,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     },
     connections: [
       con('rnd', 'signal', 'stk', 'signal'),
-      con('stk', 'signal', 'ph', 'freq'),
+      con('stk', 'signal', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
@@ -719,6 +719,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         kon:  {type: 'Constant', x: 0, y: 12, inputs: {value: {value: 10}}},
         math: {type: 'Math', x: 8, y: 8, inputs: {op: {value: 'x'}}},
         rat:  {type: 'Ratio', x: 8, y: 0},
+        rnj:  {type: 'NoteJoin', x: 9, y: 2},
         ph:   {type: 'PhaseGen', x: 12, y: 0},
         ws:   {type: 'Waveshaper', x: 16, y: 0,
           inputs: {mode: {value: 'sine'}}},
@@ -727,19 +728,20 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         out:  {type: 'AudioOut', x: 28, y: 0},
       },
       connections: [
-        con('midi', 'freq', 'stk', 'signal'),
+        con('midi', 'note', 'stk', 'signal'),
         con('stk', 'signal', 'rat', 'signal'),
         con('spr', 'signal', 'math', 'x'),
         con('kon', 'value', 'math', 'y'),
         con('math', 'signal', 'rat', 'numer'),
         con('math', 'signal', 'scope', 'signal'),
-        con('rat', 'signal', 'ph', 'freq'),
+        con('rat', 'signal', 'rnj', 'freq'),
+        con('rnj', 'note', 'ph', 'note'),
         con('ph', 'phase', 'ws', 'phase'),
         con('ws', 'signal', 'vsum', 'audio'),
         con('vsum', 'audio', 'out', 'audio'),
       ],
     }
-    if (gate) g.connections.push(con('midi', 'gate', 'scope', 'gate'))
+    if (gate) g.connections.push(con('midi', 'note', 'scope', 'gate'))
     return g
   }
 
@@ -770,7 +772,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const g = scoped(false)
   g.components.pr = {type: 'PianoRoll', x: 0, y: 24}
   g.components.gp = {type: 'MixPan', x: 8, y: 24}
-  g.connections.push(con('pr', 'gate', 'gp', 'audio0'),
+  g.connections.push(con('pr', 'note', 'gp', 'audio0'),
     con('math', 'signal', 'gp', 'gain0'))
 
   const two = await load(g)
@@ -809,13 +811,13 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 20, y: 0},
     },
     connections: [
-      con('hz', 'freq', 'ph', 'freq'),
+      con('hz', 'freq', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'kt', 'signal'),
-      con('midi', 'freq', 'kt', 'freq'),
+      con('midi', 'note', 'kt', 'freq'),
       con('kt', 'signal', 'scope', 'signal'),
       con('kt', 'signal', 'env', 'audio'),
-      con('midi', 'gate', 'env', 'gate'),
+      con('midi', 'note', 'env', 'gate'),
       con('env', 'audio', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
     ],
@@ -868,8 +870,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 24, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'stk', 'signal'),
-      con('stk', 'signal', 'ph', 'freq'),
+      con('midi', 'note', 'stk', 'signal'),
+      con('stk', 'signal', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
       con('spr', 'signal', 'lp', 'rate'),
       con('lp', 'phase', 'lw', 'phase'),
@@ -929,6 +931,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         midi: {type: 'MIDIIn', x: 0, y: 0},
         stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: 4}}},
         rat:  {type: 'Ratio', x: 8, y: 0},
+        rnj:  {type: 'NoteJoin', x: 9, y: 2},
         ph:   {type: 'PhaseGen', x: 12, y: 0},
         ws:   {type: 'Waveshaper', x: 16, y: 0,
           inputs: {mode: {value: 'sine'}}},
@@ -938,9 +941,10 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         out:  {type: 'AudioOut', x: 28, y: 0},
       },
       connections: [
-        con('midi', 'freq', 'stk', 'signal'),
+        con('midi', 'note', 'stk', 'signal'),
         con('stk', 'signal', 'rat', 'signal'),
-        con('rat', 'signal', 'ph', 'freq'),
+        con('rat', 'signal', 'rnj', 'freq'),
+        con('rnj', 'note', 'ph', 'note'),
         con('ph', 'phase', 'ws', 'phase'),
         con('ws', 'signal', 'scope', 'signal'),
         con('ws', 'signal', 'vsum', 'audio'),
@@ -989,9 +993,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out: {type: 'AudioOut', x: 16, y: 0},
     },
     connections: [
-      con('m1', 'freq', 'p1', 'freq'),
+      con('m1', 'note', 'p1', 'note'),
       con('p1', 'phase', 'w1', 'phase'),
-      con('m2', 'freq', 'p2', 'freq'),
+      con('m2', 'note', 'p2', 'note'),
       con('p2', 'phase', 'w2', 'phase'),
       con('w1', 'signal', 'mix', 'audio0'),
       con('w2', 'signal', 'mix', 'audio1'),
@@ -1075,7 +1079,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       bs:   {type: 'BeatSeq', x: 4, y: 0},
       out:  {type: 'AudioOut', x: 12, y: 0},
     },
-    connections: [con('midi', 'gate', 'bs', 'gate')],
+    connections: [con('midi', 'note', 'bs', 'gate')],
   })
 
   check('a Beat Seq stays one voice wide behind a keyboard',
@@ -1094,8 +1098,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       o2:   {type: 'MIDIOut', x: 4, y: 4, inputs: {channel: {value: 7}}},
     },
     connections: [
-      con('midi', 'gate', 'o1', 'gate'), con('midi', 'freq', 'o1', 'freq'),
-      con('midi', 'gate', 'o2', 'gate'), con('midi', 'freq', 'o2', 'freq'),
+      con('midi', 'note', 'o1', 'note'), con('midi', 'note', 'o1', 'note'),
+      con('midi', 'note', 'o2', 'note'), con('midi', 'note', 'o2', 'note'),
     ],
   })
 
@@ -1167,7 +1171,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
         ...extra,
       },
       connections: [
-        con('midi', 'freq', 'ph', 'freq'),
+        con('midi', 'note', 'ph', 'note'),
         con('ph', 'phase', 'ws', 'phase'),
         con('ws', 'signal', 'vsum', 'audio'),
         con('vsum', 'audio', 'gp', 'audio0'),
@@ -1228,10 +1232,10 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 24, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'),
+      con('midi', 'note', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'env', 'audio'),
-      con('midi', 'gate', 'env', 'gate'),
+      con('midi', 'note', 'env', 'gate'),
       con('env', 'audio', 'vsum', 'audio'),
       con('vsum', 'audio', 'gp', 'audio0'),
       con('gp', 'audio', 'out', 'audio'),
@@ -1334,6 +1338,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const e = await load({
     components: {
       midi: {type: 'MIDIIn', x: 0, y: 0},
+      ns:   {type: 'NoteSplit', x: 2, y: 4},
       ph:   {type: 'PhaseGen', x: 4, y: 0},
       ws:   {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
       flt:  {type: 'FilterSVF', x: 12, y: 0},
@@ -1344,12 +1349,15 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 24, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'),
-      con('midi', 'freq', 'flt', 'freq'),  // a cutoff per voice, its own pitch
+      con('midi', 'note', 'ph', 'note'),
+      con('midi', 'note', 'ns', 'note'),
+      // A cutoff per voice, at its own pitch.  A filter's `freq` is a cutoff
+      // and says nothing about notes, so the lane is taken deliberately
+      con('ns', 'freq', 'flt', 'freq'),
       con('ph', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'flt', 'audio'),
       con('flt', 'audio', 'env', 'audio'),
-      con('midi', 'gate', 'env', 'gate'),
+      con('midi', 'note', 'env', 'gate'),
       con('env', 'audio', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
     ],
@@ -1410,9 +1418,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 16, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'),
+      con('midi', 'note', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
-      con('midi', 'vel', 'ws', 'pw'),
+      con('midi', 'note', 'ws', 'pw'),
       con('ws', 'signal', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
     ],
@@ -1476,9 +1484,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 16, y: 0},
     },
     connections: [
-      con('midi', 'freq', 'ph', 'freq'),
+      con('midi', 'note', 'ph', 'note'),
       con('ph', 'phase', 'wt', 'phase'),
-      con('midi', 'vel', 'wt', 'index'),   // each note reads its own frame
+      con('midi', 'note', 'wt', 'index'),   // each note reads its own frame
       con('wt', 'signal', 'vsum', 'audio'),
       con('vsum', 'audio', 'out', 'audio'),
     ],
@@ -1529,9 +1537,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out:  {type: 'AudioOut', x: 20, y: 0},
     },
     connections: [
-      con('midi', 'gate', 'cv', 'gate'),
-      con('midi', 'vel', 'cv', 'rate'),      // each note runs at its own rate
-      con('midi', 'freq', 'ph', 'freq'),
+      con('midi', 'note', 'cv', 'gate'),
+      con('midi', 'note', 'cv', 'rate'),      // each note runs at its own rate
+      con('midi', 'note', 'ph', 'note'),
       con('ph', 'phase', 'ws', 'phase'),
       con('ws', 'signal', 'gp', 'audio0'),
       con('cv', 'env', 'gp', 'gain0'),
@@ -1562,8 +1570,11 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 
 
 // A note reader can land where there is no note: two sources meeting makes a
-// VoiceSet, whose voices carry no note bundle at all.  Key Track's own header
-// calls an unwired `freq` the normal case, so this threw off the audio thread.
+// VoiceSet, whose voices carry no note bundle at all.  Key Track used to fall
+// back to the voice record's note when `freq` was unwired, and threw off the
+// audio thread here.  The fallback is gone -- the port is wired like any other
+// -- so an unwired `freq` rests at 0 and this is a pass-through by the same
+// rule that governs a note of 0.
 {
   const e = await load({
     components: {
@@ -1581,8 +1592,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       out: {type: 'AudioOut', x: 24, y: 0},
     },
     connections: [
-      con('mA', 'freq', 'pA', 'freq'), con('pA', 'phase', 'wA', 'phase'),
-      con('mB', 'freq', 'pB', 'freq'), con('pB', 'phase', 'wB', 'phase'),
+      con('mA', 'note', 'pA', 'note'), con('pA', 'phase', 'wA', 'phase'),
+      con('mB', 'note', 'pB', 'note'), con('pB', 'phase', 'wB', 'phase'),
       con('wA', 'signal', 'mix', 'audio0'),
       con('wB', 'signal', 'mix', 'audio1'),
       con('mix', 'audio', 'kt', 'signal'),
@@ -1639,9 +1650,9 @@ console.log('\nVoice Select')
         out: {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('m', 'freq', 'pg', 'freq'), con('m', 'gate', 'pg', 'gate'),
+        con('m', 'note', 'pg', 'note'), con('m', 'note', 'pg', 'note'),
         con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
-        con('m', 'gate', 'env', 'gate'), con('env', 'audio', 'vs', 'audio'),
+        con('m', 'note', 'env', 'gate'), con('env', 'audio', 'vs', 'audio'),
         con('vs', 'audio', 'out', 'audio'),
       ],
     })
@@ -1712,7 +1723,7 @@ console.log('\nVoice Select')
           out: {type: 'AudioOut', x: 12, y: 0},
         },
         connections: [
-          con('m', 'freq', 'pg', 'freq'), con('m', 'gate', 'pg', 'gate'),
+          con('m', 'note', 'pg', 'note'), con('m', 'note', 'pg', 'note'),
           con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'vs', 'audio'),
           con('vs', 'audio', 'out', 'audio'),
         ],
@@ -1778,9 +1789,9 @@ console.log('\na Piano Roll voice keeps its release')
         out: {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('pr', 'freq', 'pg', 'freq'), con('pr', 'gate', 'pg', 'gate'),
+        con('pr', 'note', 'pg', 'note'), con('pr', 'note', 'pg', 'note'),
         con('pg', 'phase', 'ws', 'phase'), con('ws', 'signal', 'env', 'audio'),
-        con('pr', 'gate', 'env', 'gate'), con('env', 'audio', 'out', 'audio'),
+        con('pr', 'note', 'env', 'gate'), con('env', 'audio', 'out', 'audio'),
       ],
     })
 

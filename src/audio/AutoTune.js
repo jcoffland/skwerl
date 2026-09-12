@@ -189,6 +189,7 @@ export default class AutoTune {
           type: 'audio',
         },
         freq: {                     // where the note was put
+          note: 'freq',
           type: 'signal',
         },
         detect: {                   // where it was found

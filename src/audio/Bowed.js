@@ -2,6 +2,7 @@ import BowedString from '../algo/BowedString.js'
 import Random      from '../algo/Random.js'
 import {loopDelay, STAGES} from '../algo/StringLoop.js'
 import {onePoleCoef} from '../algo/util.js'
+import {FREQ, GATE, laneOr} from '../engine/note.js'
 
 const MIN_FREQ = 20       // What the delay lines are allocated for
 const BOW_MIN  = 0.0015   // The `bow` port's floor, and so the friction's
@@ -75,9 +76,13 @@ export default class Bowed {
   static get config() {
     return {
       inputs: {
-        gate: {type: 'signal'},
+        note: {type: 'note'},
+        // A value-only knob: the string's own tuning, for when no note is
+        // wired.  A note at rest is 0 on every lane, which is a pitch of
+        // nothing rather than "use the setting" -- see note.js, laneOr
         freq: {
           type:    'signal',
+          port:    false,
           scale:   'log',
           min:     MIN_FREQ,
           max:     4000,
@@ -217,8 +222,12 @@ export default class Bowed {
       if (!ctx.voices[vo].active) continue
 
       const v    = this.voices[vo]
-      const f0   = Math.max(MIN_FREQ, inputs.freq[vo][0])
-      const gate = 0 < inputs.gate[vo][0]
+      // The pitch lane, or this string's own tuning knob.  Kept on the
+      // voice because the sample loop below is voice-major the other way
+      // round and would otherwise resolve it per sample.
+      const fIn  = v.fIn = laneOr(inputs, FREQ, 'freq', vo)
+      const f0   = Math.max(MIN_FREQ, fIn[0])
+      const gate = 0 < inputs.note[vo][GATE][0]
 
       // A voice is reused and its lines still hold the last note.  A new pitch
       // is a new string, so it starts clean; the SAME pitch again is a bow
@@ -281,7 +290,7 @@ export default class Bowed {
       for (let i = 0; i < n; i++) {
         const vo = list[i], v = this.voices[vo]
 
-        v.total = rate / Math.max(MIN_FREQ, inputs.freq[vo][s]) - v.comp
+        v.total = rate / Math.max(MIN_FREQ, v.fIn[s]) - v.comp
         common += v.rails.read(v.total, v.beta, v.gain, v.damp, v.disp, SLEW)
       }
 

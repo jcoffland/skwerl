@@ -26,6 +26,7 @@
 import VoicePool, {stackPool, voiceMap} from './VoicePool.js'
 import VoiceSet from './VoiceSet.js'
 import {portType} from './portType.js'
+import {typeOf}   from './portTypes/index.js'
 
 
 // Sounding voices any one component may hold.  Stacks chain, so without a
@@ -38,9 +39,11 @@ import {portType} from './portType.js'
 export const STACK_CAP = 64
 
 
-// Every port type but `enum` is [voices]-shaped, so every other one carries
-// width.  An enum is one value for the block however many voices there are.
-const voiced = cfg => !!cfg && portType(cfg) != 'enum'
+// Does this port carry width?  Every type but `enum` is [voices]-shaped; an
+// enum is one value for the block however many voices there are.  The type says
+// so itself, so a type added later is not a case to remember here (see
+// portTypes/).
+const voiced = cfg => !!cfg && !!typeOf(cfg)?.voiced
 
 const widthOf = set => set.voices.length
 

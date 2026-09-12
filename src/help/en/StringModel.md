@@ -14,15 +14,14 @@ What drives the string, and the only thing that makes it sound.
 It arrives at a POINT -- `pos` of the way along -- so it carries the
 pick-position comb with it.  Only the left channel is read.
 
-## input.gate
+## input.note
 
-Does not start or stop the sound -- `exc` does.  Two jobs only.
+The note to play, on one wire: gate, pitch, velocity and pressure
+together.
 
-On the falling edge `mute` replaces `decay`; with no gate there is no falling
-edge, so an excitation on its own still works.
-
-On a rising edge at a NEW pitch the lines are cleared, not on the same pitch
-again -- that is a second pluck of a ringing string.
+A single lane will do as well -- a bare gate from a `Button`, a pitch
+from a `Freq Knob` -- and then the other three rest at **0**, since one
+port takes one source.  `Note Join` is how several are put together.
 
 ## input.freq
 

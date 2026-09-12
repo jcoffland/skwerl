@@ -630,8 +630,7 @@ console.log('\nElectric Guitar: the shipped library entry runs')
         out:  {type: 'AudioOut', x: 12, y: 0},
       },
       connections: [
-        con('midi', 'freq', 'gtr', 'freq'),
-        con('midi', 'gate', 'gtr', 'gate'),
+        con('midi', 'note', 'gtr', 'note'),
         con('gtr', 'audio', 'vsum', 'audio'),
         con('vsum', 'audio', 'out', 'audio'),
       ],
@@ -641,15 +640,18 @@ console.log('\nElectric Guitar: the shipped library entry runs')
 
   const e = await load()
 
-  // One face port, two inner inputs: the string's pitch and the pickup's comb.
-  // A PORT on the face, so it is those two ports under another name and a wire
-  // into it feeds both -- where a control would be a port of its own in front
-  // of them (see AudioGraph._proxyFace).
-  const fan = e.graph.resolveInputs('gtr', 'freq')
-  console.log(`    freq reaches ${fan.map(f =>
+  // ONE face port, four inner inputs: the string's bundle, the pickup's comb,
+  // the pick envelope's gate and the level.  A PORT on the face, so those are
+  // the ports under another name and a wire into it feeds every one -- where a
+  // control would be a port of its own in front of them (see
+  // AudioGraph._proxyFace).  Which LANE each is handed is that port's own
+  // business, not this wire's (see engine/portTypes/note.js).
+  const fan = e.graph.resolveInputs('gtr', 'note')
+  console.log(`    note reaches ${fan.map(f =>
     `${f.id}.${f.port}`).join(', ')}`)
-  check('the freq port fans out to the string and the coil',
-    fan.length == 2 && fan.some(f => f.id == 'gtr/pu'))
+  check('the note port fans out to every leaf that takes one',
+    fan.length == 4 && fan.some(f => f.id == 'gtr/pu') &&
+    fan.some(f => f.id == 'gtr/str' && f.port == 'note'))
   check('  each wired, not based',
     fan.every(f => !e.graph.components.get(f.id)?.bases.has(f.port)))
 

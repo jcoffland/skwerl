@@ -150,41 +150,11 @@
    "h": 8
   },
   {
-   "output": "gate",
+   "output": "note",
    "ui": "port",
    "color": "#888",
    "units": "px",
    "t": 5,
-   "r": -10,
-   "w": 8,
-   "h": 8
-  },
-  {
-   "output": "freq",
-   "ui": "port",
-   "color": "#888",
-   "units": "px",
-   "t": 21,
-   "r": -10,
-   "w": 8,
-   "h": 8
-  },
-  {
-   "output": "vel",
-   "ui": "port",
-   "color": "#888",
-   "units": "px",
-   "t": 37,
-   "r": -10,
-   "w": 8,
-   "h": 8
-  },
-  {
-   "output": "pres",
-   "ui": "port",
-   "color": "#888",
-   "units": "px",
-   "t": 53,
    "r": -10,
    "w": 8,
    "h": 8

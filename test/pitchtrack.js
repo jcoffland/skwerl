@@ -14,6 +14,8 @@ import {driver}         from './lib/driver.js'
 import {cents}          from './lib/measure.js'
 import {check, done} from './lib/check.js'
 
+const GATE = 0, FREQ = 1, VEL = 2, PRES = 3   // note lanes (engine/note.js)
+
 const here  = dirname(fileURLToPath(import.meta.url))
 const BLOCK = 128
 const RATE  = 48000
@@ -136,18 +138,18 @@ console.log('\nPitch Track: the component wires it up')
 
   const d = await driver('PitchTrack')
   const [L] = d.run(400, src)
-  const f = d.outputs.freq[0][BLOCK - 1]
+  const f = d.outputs.note[0][FREQ][BLOCK - 1]
   const c = cents(f, 220)
 
   check('freq lands on the note',  Math.abs(c) <= 1, `${c.toFixed(2)}c`)
-  check('gate is high',            d.outputs.gate[0][BLOCK - 1] == 1)
+  check('gate is high',            d.outputs.note[0][GATE][BLOCK - 1] == 1)
   check('conf is high',            0.9 < d.outputs.conf[0][BLOCK - 1])
   check('audio passes through',    L.some(v => v != 0))
 
   const d2 = await driver('PitchTrack', {min: 300})
   d2.run(400, src)
   check('a note below `min` is not found',
-    !d2.outputs.freq[0][BLOCK - 1] && !d2.outputs.gate[0][BLOCK - 1])
+    !d2.outputs.note[0][FREQ][BLOCK - 1] && !d2.outputs.note[0][GATE][BLOCK - 1])
 }
 
 

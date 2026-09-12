@@ -1,4 +1,5 @@
 import {groupSize}          from '../algo/spread.js'
+import {FREQ, VEL, copyNote}  from '../engine/note.js'
 import {defaults, laneVals} from '../algo/chord.js'
 
 // A chord out of one note: every voice of the stack it sits in takes its own
@@ -19,13 +20,11 @@ export default class ChordMaker {
   static get config() {
     return {
       inputs: {
-        freq: {type: 'signal', bypass: 'freq'},
-        vel:  {type: 'signal', bypass: 'vel'},
+        note: {type: 'note', bypass: 'note'},
       },
 
       outputs: {
-        freq: {type: 'signal'},
-        vel:  {type: 'signal'},
+        note: {type: 'note'},
       },
 
       // A value per voice of the stack, edited from the face through the `edit`
@@ -70,13 +69,15 @@ export default class ChordMaker {
       if (!ctx.voices[vo].active) continue
 
       // Modulo, because the pool holds release slots past its polyphony limit
+      copyNote(inputs.note[vo], outputs.note[vo])
+
       const i     = vo % n
       const ratio = this.ratio[i]
       const scale = this.vel[i]
-      const freq  = inputs.freq[vo]
-      const vel   = inputs.vel[vo]
-      const oFreq = outputs.freq[vo]
-      const oVel  = outputs.vel[vo]
+      const freq  = inputs.note[vo][FREQ]
+      const vel   = inputs.note[vo][VEL]
+      const oFreq = outputs.note[vo][FREQ]
+      const oVel  = outputs.note[vo][VEL]
 
       for (let s = 0; s < _BLOCK_; s++) {
         oFreq[s] = freq[s] * ratio

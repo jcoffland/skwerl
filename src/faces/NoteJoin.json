@@ -1,0 +1,15 @@
+{
+  "name": "Note Join",
+  "cat": "note",
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"input":"gate","ui":"port","color":"#888","units":"px","t":5,"l":-10},
+    {"input":"freq","ui":"port","color":"#888","units":"px","t":19,"l":-10,"w":8,"h":8},
+    {"input":"vel","ui":"port","color":"#888","units":"px","t":33,"l":-10,"w":8,"h":8},
+    {"input":"pres","ui":"port","color":"#888","units":"px","t":47,"l":-10,"w":8,"h":8},
+    {"output":"note","ui":"port","color":"#888","units":"px","t":5,"r":-10},
+    {"ui":"icon","icon":"Music","units":"px","l":9,"t":11,"w":40,"h":40}
+  ]
+}

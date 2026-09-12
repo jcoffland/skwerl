@@ -61,6 +61,7 @@ export default class Pickup {
         audio: {type: 'audio', bypass: 'audio'},
         freq: {
           type:    'signal',
+          note:    'freq',
           scale:   'log',
           min:     MIN_FREQ,
           max:     4000,

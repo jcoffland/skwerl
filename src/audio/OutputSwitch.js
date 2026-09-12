@@ -25,12 +25,12 @@ export default class OutputSwitch {
       inputs: {
         gate:   gatePort(),
         // What a disabled switch passes through (see BufferEngine, bypass)
-        signal: {type: 'auto', bypass: 'signal0'},
+        signal: {type: 'auto', bypass: 'signal0', bundle: true},
       },
 
       outputs: {
-        signal0: {type: 'auto', from: 'signal'},
-        signal1: {type: 'auto', from: 'signal'},
+        signal0: {type: 'auto', from: 'signal', bundle: true},
+        signal1: {type: 'auto', from: 'signal', bundle: true},
       },
 
       // Which path every voice is on, for the lamps beside the ports
