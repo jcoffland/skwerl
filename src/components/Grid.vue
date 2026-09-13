@@ -29,7 +29,8 @@ import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph, OWNED}
   from '../engine/strips.js'
 import {usedPorts, replacementsFor} from '../engine/replace.js'
 import {makeRoom, clearFor} from './makeRoom.js'
-import {extract, isClip, reID, origin} from '../engine/Clipboard.js'
+import {extract, parseClip, reID, origin, holdClip, heldClip}
+  from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
 import {typing, ownsKeys} from '../ui/keys.js'
 import {computed, toRaw} from 'vue'
@@ -102,6 +103,7 @@ export default {
       portMap:     new GridPortMap,
       pendingComp: null,  // palette drag on its way here (see GraphPane)
       menuCell:    null,  // where the canvas menu was opened, in cells
+      pasteOK:     false, // ...and whether there was anything to paste there
       dragPos:     null,  // the pointer, in window px, while it is still off us
     }
   },
@@ -236,9 +238,11 @@ export default {
 
 
     canvasMenu() {
-      return [{name: 'paste', label: 'Paste here'},
+      return [
+        {name: 'paste', label: 'Paste here', icon: 'ClipboardPaste',
+          disabled: !this.pasteOK},
         {type: 'separator'},
-        {name: 'fit', label: 'Zoom to fit'}]
+        {name: 'fit', label: 'Zoom to fit', icon: 'Maximize'}]
     },
 
 
@@ -644,23 +648,51 @@ export default {
       if (e.type == 'paste') return this.onPaste(e)
       if (!this.selection.size) return
 
-      const n = this.selection.size
+      const text = this.clipText()
       e.preventDefault()
-      e.clipboardData.setData('text/plain',
-        JSON.stringify(extract(this.graph, this.selection), null, 2))
+      e.clipboardData.setData('text/plain', text)
+      this.copied(text, e.type == 'cut')
+    },
 
-      if (e.type == 'cut') this.deleteSelection()
+
+    // Copy or cut from a menu, where there is no clipboard event to write into.
+    // The write is what can fail -- a cut that dropped the components without
+    // putting them anywhere is a delete that lied -- so nothing follows until
+    // it lands.
+    async copySelection(cut) {
+      if (!this.selection.size) return
+      const text = this.clipText()
+
+      try {await navigator.clipboard.writeText(text)}
+      catch (e) {return this.message('Could not reach the clipboard')}
+
+      this.copied(text, cut)
+    },
+
+
+    // The selection as a clip.  Indented: it may well be read, or edited,
+    // wherever it is pasted.
+    clipText() {
+      return JSON.stringify(extract(this.graph, this.selection), null, 2)
+    },
+
+
+    // What a copy leaves behind, whichever way it was made: the text kept for a
+    // menu that may not read the clipboard itself (see canPaste), and none of
+    // the components where it was a cut.
+    copied(text, cut) {
+      const n = this.selection.size
+      holdClip(text)
+
+      if (cut) this.deleteSelection()
       else this.message(`Copied ${n} component${n == 1 ? '' : 's'}`)
     },
 
 
     onPaste(e) {
-      let clip
+      const clip = parseClip(e.clipboardData.getData('text/plain'))
+      if (!clip) return                      // not ours; leave it alone
 
-      try {clip = JSON.parse(e.clipboardData.getData('text/plain'))}
-      catch (err) {return}                   // not ours; leave it alone
-
-      if (!isClip(clip)) return
       e.preventDefault()
       this.pasteClip(clip)
     },
@@ -1043,11 +1075,29 @@ export default {
     // The canvas' own menu.  Right-click on empty graph used to prevent the
     // native menu and offer nothing in its place, so there was no way to paste
     // WHERE you were looking (see docs/Mouse_Input.md).
-    onCanvasMenu(e) {
+    async onCanvasMenu(e) {
       if (e.target.closest('.grid-component, .popup')) return
 
       this.menuCell = this.cellAt(e)
+      this.pasteOK  = await this.canPaste()
       this.$refs.canvasMenu.open(e)
+    },
+
+
+    // Whether there is anything to paste, answered without making the browser
+    // ask: reading the clipboard needs a permission it prompts for, and a
+    // prompt on every right-click is worse than the question is worth.  So the
+    // real clipboard only where reading it is already allowed, and otherwise
+    // what we last copied ourselves (see Clipboard.holdClip).
+    async canPaste() {
+      try {
+        const perm = await navigator.permissions.query({name: 'clipboard-read'})
+        if (perm.state == 'granted')
+          return !!parseClip(await navigator.clipboard.readText())
+
+      } catch (e) {}    // no permissions API, or it does not know the name
+
+      return !!heldClip()
     },
 
 
@@ -1060,19 +1110,19 @@ export default {
 
 
     // A paste that lands where the menu was opened rather than wherever the
-    // pointer last crossed the canvas (see pasteClip)
+    // pointer last crossed the canvas (see pasteClip).  Reading the clipboard
+    // may be refused outright; what we last copied stands in for it, so a paste
+    // within the app works either way (see Clipboard.holdClip).
     async pasteAt(cell) {
-      try {
-        const text = await navigator.clipboard.readText()
-        const clip = JSON.parse(text)
-        if (!isClip(clip)) return this.message('Nothing to paste')
+      let clip
 
-        this.lastCell = cell ?? this.lastCell
-        this.pasteClip(clip)
+      try {clip = parseClip(await navigator.clipboard.readText())}
+      catch (e) {clip = parseClip(heldClip())}
 
-      } catch (e) {
-        this.message('Nothing to paste')
-      }
+      if (!clip) return this.message('Nothing to paste')
+
+      this.lastCell = cell ?? this.lastCell
+      this.pasteClip(clip)
     },
 
 

@@ -120,9 +120,9 @@ console.log('\n...through a compound face, which is an alias and not a layer')
 console.log('\na wire into a face port lands on that port')
 {
   // A face port answers for itself.  What it publishes is the leaf's spec
-  // where it is an alias of one, and its OWN where it is not -- a compound
-  // that modulates that leaf itself puts a port in front of it, and the depth
-  // on the face is then the external one (see AudioGraph._proxyFace).  Either
+  // where it is an alias of one, and its OWN where it is not -- a control on
+  // the face is a knob layered over the leaf, and the depth on the face is then
+  // the external one (see AudioGraph._faceEdges).  Either
   // way it is the port the wire names, and resolving inward instead reported
   // the compound's internal modulation to whatever was wired to the outside.
   const inner = {f: filt({mod: 0.316, modMode: 'offset'})}
@@ -268,7 +268,7 @@ console.log('\nnaming a strip after what it is wired to')
   const g = {components: {
     bs: inst('BeatSeq', 'Beat Seq'), co: inst('Console', 'Console'),
     sp: {...box}, f: filt({mod: 0.316, modMode: 'offset'}),
-  }, connections: [con('bs', 'gate0', 'sp', 'gate'),
+  }, connections: [con('bs', 'note0', 'sp', 'gate'),
     con('sp', 'audio', 'co', 'audio0')]}
 
   use(g)

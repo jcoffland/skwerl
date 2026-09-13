@@ -39,26 +39,26 @@ The two that run once need a gate; ungated they sit idle.  The mode is the
 stack's, but each lane runs its own head over its own step count, so a short
 lane finishes while a long one is still going.
 
-## output.gate
+## output.note
 
-A lane's gate: **1** while its step sounds, **0** between.  One per lane,
-numbered by position from the top of the stack.
+The lane as a note, on one wire: when it fires and how hard.  One per lane,
+numbered by position from the top of the stack -- wire it straight into a drum.
 
-It drops for a single sample at every onset, so a row of full-length steps
-retriggers a downstream envelope instead of reading as one long note.  A step
-with no velocity never rises, and neither does one whose Length is **0**.
+The GATE is **1** while the step sounds and **0** between, and it drops for a
+single sample at every onset, so a row of full-length steps retriggers a
+downstream envelope instead of reading as one long note.  A step with no
+velocity never rises, and neither does one whose Length is **0**.  Length is
+measured from the onset -- which under `bounce` means from the end of the step
+on the way back.
 
-Length is measured from the onset -- which under `bounce` means from the end of
-the step on the way back.
+VELOCITY is the step's, **0** to **1**, and a rest reads **0**.  It is held for
+the whole STEP rather than for the note, so an instrument multiplied by it
+raw loses anything that outlasts a step; the drums in the shipped library take
+it through a Sample Hold clocked by the same lane for that reason, and let the
+amp envelope decide the length.
 
-## output.vel
-
-The step's velocity, **0** to **1**, one per lane.  A rest reads **0**.
-
-Held for the whole STEP rather than for the note, so multiplying an instrument
-by it cuts anything that outlasts a step.  Take it through a Sample Hold
-clocked by the same lane's gate instead, and let the amp envelope decide the
-length.
+There is no pitch here: a lane says *when*, not *what*.  `Note Join` is how you
+put one with a pitch from somewhere else.
 
 ## state.lane
 

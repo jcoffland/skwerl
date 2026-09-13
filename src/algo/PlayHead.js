@@ -55,6 +55,7 @@ export default class PlayHead {
     this.rate    = 0
     this.playing = false
     this.level   = 0       // last gate level, for edge detection
+    this.turned  = false   // the last `at` ended a pass; see below
   }
 
 
@@ -81,6 +82,7 @@ export default class PlayHead {
     this.rev     = rate < 0
     this.dir     = this.rev ? -1 : 1
     this.playing = true
+    this.turned  = false
   }
 
 
@@ -112,6 +114,7 @@ export default class PlayHead {
 
 
   at(now, rate, span, mode) {
+    this.turned = false
     if (!this.playing || span <= 0) return this.pos
 
     // Re-anchor at the last position, not this one: the head has to carry on
@@ -141,7 +144,22 @@ export default class PlayHead {
     if (!rate) return this.pos
     this.e = (now - this.origin) * rate
 
-    return this.pos = this.fold(this.e, span, mode)
+    const was = this.pos
+    const dir = this.dir
+
+    this.pos = this.fold(this.e, span, mode)
+
+    // A pass just ended: a loop came round to the top, or a bounce turned.  Read
+    // by a player that starts each pass clean rather than carrying state over
+    // one -- the Sampler's grain cloud, which cannot straddle two of them.
+    //
+    // Off the position and not off a pass count, because the position is the one
+    // thing every re-anchor above is written to keep continuous: a rate, mode or
+    // span change then reads as no turn at all, which is what it is.
+    this.turned = mode == 'bounce' ? this.dir != dir
+      : mode == 'loop' && (0 < rate ? this.pos < was : was < this.pos)
+
+    return this.pos
   }
 
 

@@ -79,6 +79,13 @@ export default {
   mixins: [editorKeys],
   components: {WaveView, ProgressDialog, ExportDialog, PanelFile,
     PanelSteps},
+
+  // Whoever owns the scope owns the stack, and reporting to a host is exactly
+  // that: the samples here are the host's buffer and what is made here is a
+  // description of what to do to it, so its stack is the one the buttons and
+  // Ctrl-Z step (see ui/WaveformPlot.vue and ui/editHost.js).
+  inject: {editHost: {default: null}},
+
   props: {
     // Audio to open, by uri: {name, sec, uri}
     clip:   {type: Object, default: null},
@@ -137,8 +144,14 @@ export default {
   computed: {
     length()  {return this.stat.length},
     dirty()   {return this.stat.dirty},
-    canUndo() {return this.stat.canUndo},
-    canRedo() {return this.stat.canRedo},
+
+    // The host's stack where there is one, the document's own otherwise.  With
+    // a host the document is never edited at all -- every op is reported rather
+    // than applied -- so its stack stands empty and these read dead.
+    canUndo()  {return this.editHost?.hostUndoable ?? this.stat.canUndo},
+    canRedo()  {return this.editHost?.hostRedoable ?? this.stat.canRedo},
+    undoDesc() {return this.editHost?.hostUndoDesc ?? this.stat.undoDesc},
+    redoDesc() {return this.editHost?.hostRedoDesc ?? this.stat.redoDesc},
 
     // Fixed for the life of the document, so this one can be read off it
     rate()    {return this.doc?.rate ?? 48000},
@@ -589,9 +602,10 @@ export default {
     },
 
 
-    // The stack is the document's, and `editorKeys` is what routes Ctrl-Z to it
-    hostUndo() {this.undo()},
-    hostRedo() {this.redo()},
+    // What Ctrl-Z means here, which is what the buttons mean too (see
+    // ui/editorKeys.js)
+    hostUndo() {this.editHost ? this.editHost.hostUndo() : this.undo()},
+    hostRedo() {this.editHost ? this.editHost.hostRedo() : this.redo()},
 
 
     undo() {
@@ -1267,12 +1281,12 @@ export default {
       saveTitle="Save to the library, or export a file",
       :openOff="!!busy", :saveOff="!ready || !!busy",
       @open="$emit('browse')", @save="saveAudio")
-    //- The clip's own stack, which Ctrl-Z reaches from the keyboard.  There were
-    //- no buttons for it at all: `canUndo` and `undoDesc` were computed and
-    //- nothing drew them.
+    //- Whichever stack this editor's edits are going on, which Ctrl-Z reaches
+    //- from the keyboard too.  There were no buttons for it at all: `canUndo`
+    //- and `undoDesc` were computed and nothing drew them.
     PanelSteps(:undoable="canUndo && !busy", :redoable="canRedo && !busy",
-      :undoDesc="stat.undoDesc", :redoDesc="stat.redoDesc",
-      @undo="undo", @redo="redo")
+      :undoDesc="undoDesc", :redoDesc="redoDesc",
+      @undo="hostUndo", @redo="hostRedo")
 
     span.pb-rule
 

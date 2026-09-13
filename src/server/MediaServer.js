@@ -1,8 +1,8 @@
 import fs   from 'fs'
 import path from 'path'
 import {createHash} from 'crypto'
-import WaveFile  from '../src/algo/WaveFile.js'
-import WaveTable from '../src/algo/WaveTable.js'
+import WaveFile  from '../algo/WaveFile.js'
+import WaveTable from '../algo/WaveTable.js'
 import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
@@ -17,7 +17,7 @@ import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 //
 // A shipped LIBRARY is source, exactly as a class face is, so editing one in
 // dev writes the file it shipped in rather than a copy in the browser (see
-// tools/FaceServer.js, engine/Libraries.store).  Dev only, and `configureServer`
+// server/FaceServer.js, engine/Libraries.store).  Dev only, and `configureServer`
 // is the whole of that gate: a build emits static files and has nowhere to PUT.
 // Only this kind -- the rest of the media directory is content, and the user's
 // own library is where a user's own media belongs.

@@ -248,7 +248,13 @@ export default {
     noteRange() {
       let lo = 127
       let hi = 0
+
+      // A note with no pitch is skipped rather than folded in: Math.max with
+      // `undefined` is NaN, NaN fails the empty test below (every comparison
+      // against it is false), and a NaN window draws NOTHING -- one malformed
+      // note and the whole roll reads as empty.
       for (const n of this.pattern.notes) {
+        if (!isFinite(n.note)) continue
         lo = Math.min(lo, n.note)
         hi = Math.max(hi, n.note)
       }

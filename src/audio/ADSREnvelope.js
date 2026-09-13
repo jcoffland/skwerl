@@ -29,7 +29,9 @@ export default class ADSREnvelope {
         // A gate and nothing else, so there is no bundle here to ignore:
         // the tag is what lets a note wire drive it directly
         gate:    lanePort('gate'),
-        mute:    {type: 'signal'},   // choke: silence a note still sounding
+        // A choke is a GATE, and says so: velocity is held for a whole
+        // step, so a note landing on the wrong lane mutes for ever
+        mute:    {type: 'signal', note: 'gate'},
         attack:  {
           type:    'signal',
           scale:   'log',

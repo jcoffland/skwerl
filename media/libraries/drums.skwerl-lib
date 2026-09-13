@@ -241,8 +241,6 @@
       "pitch": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -473,14 +471,16 @@
         }
        ],
        "type": "Curve",
-       "x": 83,
-       "y": 60
+       "layout": {
+        "x": 83,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "cnz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -538,13 +538,15 @@
         }
        ],
        "type": "Noise",
-       "x": 83,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 83,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -578,13 +580,15 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 87,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 87,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "phz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -618,15 +622,17 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 87,
-       "y": 62,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 87,
+        "y": 62,
+        "width": 1,
+        "height": 1
+       }
       },
       "cenv": {
        "name": "ADSR",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -773,8 +779,12 @@
         }
        ],
        "type": "ADSREnvelope",
-       "x": 87,
-       "y": 64
+       "layout": {
+        "x": 87,
+        "y": 64,
+        "width": 3,
+        "height": 2
+       }
       },
       "osc": {
        "type": "compound",
@@ -790,10 +800,12 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 91,
-       "y": 60
+       "layout": {
+        "x": 91,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "posc": {
        "type": "compound",
@@ -809,16 +821,16 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 91,
-       "y": 63
+       "layout": {
+        "x": 91,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "cflt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -970,14 +982,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 91,
-       "y": 66
+       "layout": {
+        "x": 91,
+        "y": 66,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -1228,14 +1242,16 @@
         }
        ],
        "type": "Curve",
-       "x": 95,
-       "y": 60
+       "layout": {
+        "x": 95,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "penv": {
        "name": "ADSR",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -1382,13 +1398,15 @@
         }
        ],
        "type": "ADSREnvelope",
-       "x": 95,
-       "y": 63
+       "layout": {
+        "x": 95,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "psat": {
        "cat": "fx",
-       "width": 2,
-       "height": 2,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -1502,13 +1520,15 @@
         }
        ],
        "type": "Shaper",
-       "x": 99,
-       "y": 60
+       "layout": {
+        "x": 99,
+        "y": 60,
+        "width": 2,
+        "height": 2
+       }
       },
       "mix": {
        "type": "MixPan",
-       "x": 102,
-       "y": 60,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -1621,13 +1641,15 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 102,
+        "y": 60
        }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -1683,14 +1705,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 105,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 105,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 105,
-       "y": 62,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -1717,12 +1741,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 105,
+        "y": 62
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -1816,39 +1842,43 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 108,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 108,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "osc-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 90,
-       "y": 61,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 89,
+        "y": 60
+       }
       },
       "posc-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 90,
-       "y": 64,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 87,
+        "y": 67
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 107,
+        "y": 60
+       }
       }
      },
      "connections": [
@@ -2230,8 +2260,6 @@
       "pitch": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -2452,14 +2480,16 @@
         }
        ],
        "type": "Curve",
-       "x": 85,
-       "y": 60
+       "layout": {
+        "x": 85,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "nz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -2517,13 +2547,15 @@
         }
        ],
        "type": "Noise",
-       "x": 85,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 85,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -2557,13 +2589,15 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 89,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 89,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "fifth": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -2639,15 +2673,17 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 89,
-       "y": 62,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 89,
+        "y": 62,
+        "width": 1,
+        "height": 1
+       }
       },
       "nflt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -2799,8 +2835,12 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 89,
-       "y": 64
+       "layout": {
+        "x": 89,
+        "y": 64,
+        "width": 3,
+        "height": 3
+       }
       },
       "head": {
        "type": "compound",
@@ -2816,10 +2856,12 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 93,
-       "y": 60
+       "layout": {
+        "x": 93,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "shell": {
        "type": "compound",
@@ -2835,16 +2877,16 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 93,
-       "y": 63
+       "layout": {
+        "x": 93,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "snap": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -3070,14 +3112,16 @@
         }
        ],
        "type": "Curve",
-       "x": 93,
-       "y": 66
+       "layout": {
+        "x": 93,
+        "y": 66,
+        "width": 3,
+        "height": 2
+       }
       },
       "tone": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -3298,13 +3342,15 @@
         }
        ],
        "type": "Curve",
-       "x": 97,
-       "y": 60
+       "layout": {
+        "x": 97,
+        "y": 60,
+        "width": 3,
+        "height": 2
+       }
       },
       "mix": {
        "type": "MixPan",
-       "x": 101,
-       "y": 60,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -3417,13 +3463,15 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 101,
+        "y": 60
        }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -3479,14 +3527,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 104,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 104,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 104,
-       "y": 62,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -3513,12 +3563,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 104,
+        "y": 62
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -3612,49 +3664,53 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 107,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 107,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "shell-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 91,
-       "y": 64,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 87,
+        "y": 62
+       }
       },
       "head-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 61,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 91,
+        "y": 60
+       }
       },
       "shell-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 64,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 89,
+        "y": 67
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 106,
+        "y": 60
+       }
       }
      },
      "connections": [
@@ -3957,8 +4013,6 @@
     "graph": {
      "components": {
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -3992,13 +4046,15 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 85,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 85,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "up": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -4074,9 +4130,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 87,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 87,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "o1": {
        "type": "compound",
@@ -4092,10 +4152,12 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 87,
-       "y": 63
+       "layout": {
+        "x": 87,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "o2": {
        "type": "compound",
@@ -4111,15 +4173,15 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 91,
-       "y": 61
+       "layout": {
+        "x": 91,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "mix": {
        "type": "MixPan",
-       "x": 91,
-       "y": 64,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -4232,13 +4294,15 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 91,
+        "y": 64
        }
       },
       "flt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -4390,14 +4454,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 95,
-       "y": 61
+       "layout": {
+        "x": 95,
+        "y": 61,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -4618,14 +4684,16 @@
         }
        ],
        "type": "Curve",
-       "x": 99,
-       "y": 61
+       "layout": {
+        "x": 99,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -4681,14 +4749,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 103,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 103,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 103,
-       "y": 63,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -4715,12 +4785,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 103,
+        "y": 63
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -4814,49 +4886,53 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 106,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 106,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "o2-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 89,
-       "y": 62,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 89,
+        "y": 61
+       }
       },
       "o1-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 86,
-       "y": 64,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 85,
+        "y": 63
+       }
       },
       "o2-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 90,
-       "y": 62,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 91,
+        "y": 59
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 105,
+        "y": 61
+       }
       }
      },
      "connections": [
@@ -5135,8 +5211,6 @@
       "nz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -5194,15 +5268,17 @@
         }
        ],
        "type": "Noise",
-       "x": 88,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 88,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "flt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -5354,14 +5430,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 90,
-       "y": 63
+       "layout": {
+        "x": 90,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -5612,13 +5690,15 @@
         }
        ],
        "type": "Curve",
-       "x": 94,
-       "y": 63
+       "layout": {
+        "x": 94,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "sat": {
        "cat": "fx",
-       "width": 2,
-       "height": 2,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -5732,14 +5812,16 @@
         }
        ],
        "type": "Shaper",
-       "x": 98,
-       "y": 63
+       "layout": {
+        "x": 98,
+        "y": 63,
+        "width": 2,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -5795,14 +5877,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 101,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 101,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 101,
-       "y": 65,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -5829,12 +5913,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 101,
+        "y": 65
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -5928,19 +6014,23 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 104,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 104,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 103,
+        "y": 63
+       }
       }
      },
      "connections": [
@@ -6225,8 +6315,6 @@
       "pitch": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -6452,14 +6540,16 @@
         }
        ],
        "type": "Curve",
-       "x": 85,
-       "y": 61
+       "layout": {
+        "x": 85,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "nz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -6517,13 +6607,15 @@
         }
        ],
        "type": "Noise",
-       "x": 85,
-       "y": 64,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 85,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -6557,15 +6649,17 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 89,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 89,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "nenv": {
        "name": "ADSR",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -6712,8 +6806,12 @@
         }
        ],
        "type": "ADSREnvelope",
-       "x": 89,
-       "y": 63
+       "layout": {
+        "x": 89,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "osc": {
        "type": "compound",
@@ -6729,16 +6827,16 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 93,
-       "y": 61
+       "layout": {
+        "x": 93,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "nflt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -6890,14 +6988,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 93,
-       "y": 64
+       "layout": {
+        "x": 93,
+        "y": 64,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -7118,13 +7218,15 @@
         }
        ],
        "type": "Curve",
-       "x": 97,
-       "y": 61
+       "layout": {
+        "x": 97,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "mix": {
        "type": "MixPan",
-       "x": 101,
-       "y": 61,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -7237,13 +7339,15 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 101,
+        "y": 61
        }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -7299,14 +7403,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 104,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 104,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 104,
-       "y": 63,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -7333,12 +7439,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 104,
+        "y": 63
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -7432,29 +7540,33 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 107,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 107,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "osc-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 62,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 91,
+        "y": 61
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 106,
+        "y": 61
+       }
       }
      },
      "connections": [
@@ -7671,8 +7783,6 @@
     "graph": {
      "components": {
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -7706,9 +7816,13 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 88,
-       "y": 56,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 88,
+        "y": 56,
+        "width": 1,
+        "height": 1
+       }
       },
       "o0": {
        "type": "compound",
@@ -7727,14 +7841,14 @@
          "value": 0
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 56
+       "layout": {
+        "x": 94,
+        "y": 56,
+        "width": 3,
+        "height": 2
+       }
       },
       "r1": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -7810,9 +7924,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 90,
-       "y": 56,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 90,
+        "y": 56,
+        "width": 1,
+        "height": 1
+       }
       },
       "o1": {
        "type": "compound",
@@ -7831,14 +7949,14 @@
          "value": 0.04
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 59
+       "layout": {
+        "x": 94,
+        "y": 59,
+        "width": 3,
+        "height": 2
+       }
       },
       "r2": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -7914,9 +8032,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 90,
-       "y": 58,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 90,
+        "y": 58,
+        "width": 1,
+        "height": 1
+       }
       },
       "o2": {
        "type": "compound",
@@ -7935,14 +8057,14 @@
          "value": 0.08
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 62
+       "layout": {
+        "x": 94,
+        "y": 62,
+        "width": 3,
+        "height": 2
+       }
       },
       "r3": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -8018,9 +8140,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 90,
-       "y": 60,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 90,
+        "y": 60,
+        "width": 1,
+        "height": 1
+       }
       },
       "o3": {
        "type": "compound",
@@ -8039,14 +8165,14 @@
          "value": 0.12
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 65
+       "layout": {
+        "x": 94,
+        "y": 65,
+        "width": 3,
+        "height": 2
+       }
       },
       "r4": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -8122,9 +8248,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 90,
-       "y": 62,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 90,
+        "y": 62,
+        "width": 1,
+        "height": 1
+       }
       },
       "o4": {
        "type": "compound",
@@ -8143,14 +8273,14 @@
          "value": 0.16
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 68
+       "layout": {
+        "x": 94,
+        "y": 68,
+        "width": 3,
+        "height": 2
+       }
       },
       "r5": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -8226,9 +8356,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 90,
-       "y": 64,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 90,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "o5": {
        "type": "compound",
@@ -8247,16 +8381,16 @@
          "value": 0.2
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 94,
-       "y": 71
+       "layout": {
+        "x": 94,
+        "y": 71,
+        "width": 3,
+        "height": 2
+       }
       },
       "m0": {
        "cat": "mix",
        "mix": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "audio0": {
          "type": "audio",
@@ -8324,15 +8458,17 @@
         }
        ],
        "type": "Mixer",
-       "x": 98,
-       "y": 56,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 98,
+        "y": 56,
+        "width": 1,
+        "height": 1
+       }
       },
       "m1": {
        "cat": "mix",
        "mix": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "audio0": {
          "type": "audio",
@@ -8400,15 +8536,17 @@
         }
        ],
        "type": "Mixer",
-       "x": 100,
-       "y": 56,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 100,
+        "y": 56,
+        "width": 1,
+        "height": 1
+       }
       },
       "nz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -8466,15 +8604,17 @@
         }
        ],
        "type": "Noise",
-       "x": 88,
-       "y": 58,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 88,
+        "y": 58,
+        "width": 1,
+        "height": 1
+       }
       },
       "nf": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -8626,13 +8766,15 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 90,
-       "y": 66
+       "layout": {
+        "x": 90,
+        "y": 66,
+        "width": 3,
+        "height": 3
+       }
       },
       "sum": {
        "type": "MixPan",
-       "x": 102,
-       "y": 56,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -8745,6 +8887,10 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 102,
+        "y": 56
        }
       },
       "o1-note": {
@@ -8752,110 +8898,110 @@
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 60,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 92,
+        "y": 56
+       }
       },
       "o2-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 63,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 92,
+        "y": 58
+       }
       },
       "o3-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 66,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 88,
+        "y": 60
+       }
       },
       "o4-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 69,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 88,
+        "y": 62
+       }
       },
       "o5-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 92,
-       "y": 72,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 88,
+        "y": 64
+       }
       },
       "o0-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 57,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 94,
+        "y": 54
+       }
       },
       "o1-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 60,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 92,
+        "y": 63
+       }
       },
       "o2-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 63,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 98,
+        "y": 58
+       }
       },
       "o3-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 66,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 90,
+        "y": 69
+       }
       },
       "o4-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 69,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 90,
+        "y": 72
+       }
       },
       "o5-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 93,
-       "y": 72,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 92,
+        "y": 71
+       }
       }
      },
      "connections": [
@@ -9248,8 +9394,6 @@
         "lib": "drums",
         "name": "Metal"
        },
-       "x": 88,
-       "y": 63,
        "name": "Metal",
        "inputs": {
         "tune": {
@@ -9261,6 +9405,10 @@
         "width": {
          "value": 0.2
         }
+       },
+       "layout": {
+        "x": 88,
+        "y": 63
        }
       },
       "hp": {
@@ -9334,10 +9482,6 @@
         "response": {}
        },
        "type": "FilterSVF",
-       "x": 92,
-       "y": 63,
-       "width": 3,
-       "height": 3,
        "disabled": false,
        "shared": false,
        "cat": "fx",
@@ -9421,7 +9565,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 92,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "inputs": {
@@ -9543,10 +9693,6 @@
         "gridDiv": 32
        },
        "type": "Curve",
-       "x": 96,
-       "y": 63,
-       "width": 3,
-       "height": 2,
        "disabled": false,
        "shared": false,
        "resize": {
@@ -9650,7 +9796,13 @@
          "t": 21,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 96,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "inputs": {
@@ -9676,10 +9828,6 @@
         }
        },
        "type": "SampleHold",
-       "x": 100,
-       "y": 63,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -9713,7 +9861,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 100,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "mix": true,
@@ -9815,10 +9969,6 @@
        },
        "type": "MixPan",
        "state": {},
-       "x": 100,
-       "y": 65,
-       "width": 3,
-       "height": 1,
        "disabled": false,
        "shared": false,
        "cat": "mix",
@@ -9925,7 +10075,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 100,
+        "y": 65,
+        "width": 3,
+        "height": 1
+       }
       },
       "vca": {
        "inputs": {
@@ -9987,10 +10143,6 @@
         }
        },
        "type": "Math",
-       "x": 103,
-       "y": 63,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -10024,17 +10176,23 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 103,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 102,
+        "y": 63
+       }
       }
      },
      "connections": [
@@ -10276,16 +10434,16 @@
          "value": -2
         }
        },
-       "width": 3,
-       "height": 1,
-       "x": 88,
-       "y": 63
+       "layout": {
+        "x": 88,
+        "y": 63,
+        "width": 3,
+        "height": 1
+       }
       },
       "hp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -10437,14 +10595,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 92,
-       "y": 63
+       "layout": {
+        "x": 92,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -10670,14 +10830,16 @@
         }
        ],
        "type": "Curve",
-       "x": 96,
-       "y": 63
+       "layout": {
+        "x": 96,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -10733,14 +10895,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 100,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 100,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 100,
-       "y": 65,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -10767,12 +10931,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 100,
+        "y": 65
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -10866,19 +11032,23 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 103,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 103,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 102,
+        "y": 63
+       }
       }
      },
      "connections": [
@@ -11124,16 +11294,16 @@
          "value": -11
         }
        },
-       "width": 3,
-       "height": 1,
-       "x": 86,
-       "y": 63
+       "layout": {
+        "x": 86,
+        "y": 63,
+        "width": 3,
+        "height": 1
+       }
       },
       "hp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -11285,14 +11455,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 90,
-       "y": 63
+       "layout": {
+        "x": 90,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "bp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -11444,14 +11616,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 94,
-       "y": 63
+       "layout": {
+        "x": 94,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -11677,14 +11851,16 @@
         }
        ],
        "type": "Curve",
-       "x": 98,
-       "y": 63
+       "layout": {
+        "x": 98,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -11740,14 +11916,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 102,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 102,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 102,
-       "y": 65,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -11774,12 +11952,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 102,
+        "y": 65
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -11873,19 +12053,23 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 105,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 105,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 104,
+        "y": 63
+       }
       }
      },
      "connections": [
@@ -12137,16 +12321,16 @@
          "value": -5
         }
        },
-       "width": 3,
-       "height": 1,
-       "x": 86,
-       "y": 63
+       "layout": {
+        "x": 86,
+        "y": 63,
+        "width": 3,
+        "height": 1
+       }
       },
       "hp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -12298,14 +12482,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 90,
-       "y": 63
+       "layout": {
+        "x": 90,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "bp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -12457,14 +12643,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 94,
-       "y": 63
+       "layout": {
+        "x": 94,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -12690,14 +12878,16 @@
         }
        ],
        "type": "Curve",
-       "x": 98,
-       "y": 63
+       "layout": {
+        "x": 98,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -12753,14 +12943,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 102,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 102,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 102,
-       "y": 65,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -12787,12 +12979,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 102,
+        "y": 65
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -12886,19 +13080,23 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 105,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 105,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 104,
+        "y": 63
+       }
       }
      },
      "connections": [
@@ -13141,8 +13339,6 @@
     "graph": {
      "components": {
       "hz": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "freq": {
          "scale": "log",
@@ -13176,13 +13372,15 @@
        ],
        "type": "FreqKnob",
        "cat": "utility",
-       "x": 85,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 85,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "up": {
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -13258,9 +13456,13 @@
        ],
        "type": "Ratio",
        "cat": "utility",
-       "x": 87,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 87,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "o1": {
        "type": "compound",
@@ -13276,10 +13478,12 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 87,
-       "y": 63
+       "layout": {
+        "x": 87,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "o2": {
        "type": "compound",
@@ -13295,15 +13499,15 @@
          "value": 1
         }
        },
-       "width": 3,
-       "height": 2,
-       "x": 91,
-       "y": 61
+       "layout": {
+        "x": 91,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "mix": {
        "type": "MixPan",
-       "x": 91,
-       "y": 64,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -13416,13 +13620,15 @@
        },
        "data": {
         "strips": 4
+       },
+       "layout": {
+        "x": 91,
+        "y": 64
        }
       },
       "flt": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -13574,14 +13780,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 95,
-       "y": 61
+       "layout": {
+        "x": 95,
+        "y": 61,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -13807,14 +14015,16 @@
         }
        ],
        "type": "Curve",
-       "x": 99,
-       "y": 61
+       "layout": {
+        "x": 99,
+        "y": 61,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -13870,14 +14080,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 103,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 103,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 103,
-       "y": 63,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -13904,12 +14116,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 103,
+        "y": 63
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -14003,49 +14217,53 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 106,
-       "y": 61,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 106,
+        "y": 61,
+        "width": 1,
+        "height": 1
+       }
       },
       "o2-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 89,
-       "y": 62,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 89,
+        "y": 61
+       }
       },
       "o1-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 86,
-       "y": 64,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 85,
+        "y": 63
+       }
       },
       "o2-note_": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 90,
-       "y": 62,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 91,
+        "y": 59
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 105,
+        "y": 61
+       }
       }
      },
      "connections": [
@@ -14324,8 +14542,6 @@
       "nz": {
        "cat": "random",
        "perVoice": true,
-       "width": 1,
-       "height": 1,
        "inputs": {
         "type": {
          "type": "enum",
@@ -14383,15 +14599,17 @@
         }
        ],
        "type": "Noise",
-       "x": 87,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 87,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "hp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -14543,14 +14761,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 89,
-       "y": 63
+       "layout": {
+        "x": 89,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "bp": {
        "name": "Filter SVF",
        "cat": "fx",
-       "width": 3,
-       "height": 3,
        "inputs": {
         "audio": {
          "type": "audio",
@@ -14702,14 +14922,16 @@
         }
        ],
        "type": "FilterSVF",
-       "x": 93,
-       "y": 63
+       "layout": {
+        "x": 93,
+        "y": 63,
+        "width": 3,
+        "height": 3
+       }
       },
       "amp": {
        "name": "Curve",
        "cat": "envelope",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 1,
@@ -14935,14 +15157,16 @@
         }
        ],
        "type": "Curve",
-       "x": 97,
-       "y": 63
+       "layout": {
+        "x": 97,
+        "y": 63,
+        "width": 3,
+        "height": 2
+       }
       },
       "hold": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal",
@@ -14998,14 +15222,16 @@
         }
        ],
        "type": "SampleHold",
-       "x": 101,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 101,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "trim": {
        "type": "MixPan",
-       "x": 101,
-       "y": 65,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -15032,12 +15258,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 101,
+        "y": 65
        }
       },
       "vca": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -15131,19 +15359,23 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 104,
-       "y": 63,
-       "state": {}
+       "state": {},
+       "layout": {
+        "x": 104,
+        "y": 63,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 103,
+        "y": 63
+       }
       }
      },
      "connections": [

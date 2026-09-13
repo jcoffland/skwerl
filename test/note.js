@@ -263,7 +263,7 @@ console.log('\nA note through a Voice Stack')
 // ---- A note processor publishes the lanes it did not touch -----------------
 // A lane nothing writes holds whatever it held last block, which is a note that
 // has already ended -- so a processor that rewrites one lane has to pass the
-// rest (see engine/note.js, passLanes).
+// rest (see engine/note.js, copyNote).
 console.log('\nA processor passes what it does not touch')
 {
   const e = await load({

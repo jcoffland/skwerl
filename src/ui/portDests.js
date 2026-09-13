@@ -20,10 +20,10 @@ import ComponentRegistry from '../engine/ComponentRegistry.js'
 // kept below, the way the media walk keeps what it cannot reach (see
 // MediaResolve.harvestMedia).
 //
-// Nothing here knows what a face port stands for or whether it has a proxy
-// behind it.  It reads ports: the one a wire names, with the range, unit and
-// depth that port carries.  The worker is what makes those true of a face port
-// (see CompoundMap.hoistFace, AudioGraph._proxyFace).
+// Nothing here knows what a face port stands for or what the worker does with
+// a wire onto one.  It reads ports: the one a wire names, with the range, unit
+// and depth that port carries.  The worker is what makes those true of a face
+// port (see CompoundMap.hoistFace, AudioGraph._faceEdges).
 
 
 // The internals of the linked compounds, by top-level component id.  Only what
@@ -109,7 +109,7 @@ const wires = computed(() => {
   // is called, what it ranges over, how far a signal into it moves it -- a
   // compound's face port as much as a leaf's, because that is what a face port
   // is once it can hold a value and a depth of its own (see
-  // AudioGraph._proxyFace).  Resolving inward instead reported the modulation
+  // AudioGraph._faceEdges).  Resolving inward instead reported the modulation
   // INSIDE a compound to whatever was wired to the outside of it.
   //
   // The SOURCE end is resolved, and has to be: the asker holds the port it

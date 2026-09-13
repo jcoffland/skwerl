@@ -141,8 +141,10 @@ export default class PianoRoll {
     const pat = patterns[pattern]
     this.len  = pat.len || 0
 
+    // A note with no pitch is not a note: `noteFreq` of one is NaN, and a NaN
+    // on the freq lane is a NaN in the bus (see docs, the NaN trap)
     const notes = pat.notes
-      .filter(n => 0 < n.dur)
+      .filter(n => 0 < n.dur && isFinite(n.note))
       .slice()
       .sort((a, b) => a.t - b.t)
 

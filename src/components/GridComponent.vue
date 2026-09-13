@@ -17,6 +17,17 @@ import {isPrimary} from '../ui/pointer.js'
 import {layoutOf} from '../engine/layout.js'
 
 
+// The tail of every component menu.  All three act on the SELECTION, which by
+// the time a menu is open includes this component (see onContextMenu), so they
+// read the same whether one component was picked or twenty.
+const CLIP_ITEMS = [
+  {type: 'separator'},
+  {name: 'copy',   label: 'Copy',   icon: 'Copy'},
+  {name: 'cut',    label: 'Cut',    icon: 'Scissors'},
+  {name: 'delete', label: 'Delete', icon: 'Trash2'},
+]
+
+
 export default {
   name:   'GridComponent',
   inject: {
@@ -106,7 +117,7 @@ export default {
         return [
           {name: 'active', label: 'Active', type: 'check',
             active: this.anyActive(this.multi)},
-          {name: 'delete', label: 'Delete'},
+          ...CLIP_ITEMS,
         ]
 
       const items = [
@@ -124,7 +135,7 @@ export default {
       // why it names the strip rather than saying "delete strip": the number is
       // the whole of what makes it unambiguous.
       if (0 <= this.menuStrip && 1 < growCount(this.comp))
-        items.push({name: 'del-strip',
+        items.push({name: 'del-strip', icon: 'ListMinus',
           label: `Delete ${this.comp.grow.noun ?? 'strip'} ` +
             `${this.menuStrip + 1}`})
 
@@ -149,30 +160,32 @@ export default {
       // library entry or drills in and turns Edit UI on, so what it says has to
       // be the difference (see App.editFace).
       if (this.$root.canEditFace(this.comp))
-        items.push({name: 'edit-face',
+        items.push({name: 'edit-face', icon: 'SquarePen',
           label: this.comp.type == 'compound' ? 'Edit Component' : 'Edit Face'})
 
       if (this.comp.type == 'compound') {
         // A linked compound is a black box: import it to get its internals
-        if (this.comp.ref) items.push({name: 'import', label: 'Import'})
-        else items.push({name: 'ungroup', label: 'Ungroup'})
+        if (this.comp.ref)
+          items.push({name: 'import', label: 'Import', icon: 'PackageOpen'})
+        else items.push({name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'})
 
-        items.push({name: 'save-lib', label: 'Save to Library…'})
+        items.push({name: 'save-lib', label: 'Save to Library…', icon: 'Save'})
       }
 
       // A component whose data is a library kind in its own right (a curve, a
       // set of patterns) can put it there
       if (SAVABLE[this.comp.type])
-        items.push({name: 'save-media', label: 'Save to Library…'})
+        items.push({name: 'save-media', label: 'Save to Library…', icon: 'Save'})
 
       // Everything that could stand in for it: same category, and every port it
       // is actually using (see engine/replace.js).  A row with children is only
       // a way in to them, so the parent needs no name of its own.
       if (this.swaps.length)
-        items.push({label: 'Replace with', items: this.swaps.map(s =>
-          ({name: 'replace', label: s.label, config: s.config}))})
+        items.push({label: 'Replace with', icon: 'Replace',
+          items: this.swaps.map(s =>
+            ({name: 'replace', label: s.label, config: s.config}))})
 
-      items.push({name: 'delete', label: 'Delete'})
+      items.push(...CLIP_ITEMS)
 
       return items
     },
@@ -364,6 +377,8 @@ export default {
 
       // Whatever is picked, which by here includes this component: the press
       // put it in the selection if it was not already there (see onContextMenu)
+      case 'copy':   this.$parent.copySelection?.(); break
+      case 'cut':    this.$parent.copySelection?.(true); break
       case 'delete': this.$parent.deleteSelection(); break
 
       case 'ungroup':    this.$emit('ungroup',    this.id); break

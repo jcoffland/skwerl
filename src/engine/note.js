@@ -44,12 +44,29 @@ export const copyNote = (src, dst) => {
 }
 
 
-// The lane a component reads, or its own setting where no note is wired.  A
-// note port at rest is 0 on every lane, and 0 is a pitch of nothing rather than
-// "use what the knob says" -- so an instrument whose pitch is also a control
-// (a string's tuning) has to ask which of the two it is being given.
+// The lane a component reads, or its own setting where the note does not carry
+// one.  An instrument whose pitch is also a control -- a string's tuning, a
+// sampler's -- has to ask which of the two it is being given.
+//
+// The question is whether the LANE is driven, not whether the port is: a Beat
+// Seq lane is a gate and a velocity and has no pitch to give, so a drum wired
+// from one has a connected note whose freq rests at 0 -- and 0 Hz is not a
+// pitch, it is the absence of one.  Asking `connected` handed a sampler 0 Hz
+// and it played nothing, which is how a kit wired to a Beat Seq went silent.
+//
+// At rest and not merely zero-at-this-sample: a note that has ended holds its
+// pitch (see PianoRoll, VoicePool), so a lane that is 0 for a WHOLE block is
+// one nothing ever wrote.  One pass over a block of a voice, against the
+// alternative of every note source declaring which lanes it fills -- which a
+// Note Join cannot answer, since its lanes are whichever ones were wired.
 export const laneOr = (inputs, lane, port, vo) =>
-  inputs.note.connected ? inputs.note[vo][lane] : inputs[port][vo]
+  inputs.note.connected && !atRest(inputs.note[vo][lane])
+    ? inputs.note[vo][lane] : inputs[port][vo]
+
+const atRest = buf => {
+  for (let s = 0; s < buf.length; s++) if (buf[s] != 0) return false
+  return true
+}
 
 // Fractional MIDI note number for a frequency (A4 = 69 = 440 Hz), and back.
 export const freqToNote = freq => 69 + 12 * Math.log2(freq / 440)

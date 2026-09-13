@@ -1,4 +1,5 @@
 import {beatsFor} from '../engine/MusicalTime.js'
+import {GATE, VEL}  from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 import {BLANK_SEQ, laneCount, seqOf, upgradeSeqData}
   from '../engine/seqData.js'
@@ -29,12 +30,8 @@ const mid = (i, n) => top(i, n) + row(n) / 2
 // lane is a function of the pair, which is what makes these four elements one
 // per lane (see engine/faces.js, stripEl).
 const LANE_UI = [{
-  ui: 'port', output: 'gate#', units: 'cells',
-  r: -0.13, t: (i, n) => mid(i, n) - DOT - SPLIT,
-
-}, {
-  ui: 'port', output: 'vel#', units: 'cells',
-  r: -0.13, t: (i, n) => mid(i, n) + SPLIT,
+  ui: 'port', output: 'note#', units: 'cells',
+  r: -0.13, t: (i, n) => mid(i, n) - DOT / 2,
 
 }, {
   state: 'label', ui: 'text', data: 'labels', index: i => i,
@@ -86,7 +83,7 @@ export default class BeatSeq {
     this.lanes   = 1                // all replaced by onEdit()
     this.seqs    = []               // {steps, vels, lens} per lane
     this.state   = []               // what each lane is playing right now
-    this.ports   = []               // {gate, vel} port names, per lane
+    this.ports   = []               // `note<i>` port name, per lane
     this.stepBeats = 1
     this.reset()
   }
@@ -113,7 +110,9 @@ export default class BeatSeq {
       // A gate and a velocity per lane: `#` is the lane index, so this is
       // `gate0`/`vel0`, `gate1`/`vel1`, ... up to the count (see
       // engine/strips.js)
-      outputs: {'gate#': {type: 'signal'}, 'vel#': {type: 'signal'}},
+      // A lane IS a note -- when it fires and how hard -- so it leaves as one,
+      // and a drum takes it on a single wire (see engine/note.js).
+      outputs: {'note#': {type: 'note'}},
 
       // A lane's steps and a lane's name field: one name for the whole stack
       // rather than one per lane, since which lane an element shows is its
@@ -226,7 +225,7 @@ export default class BeatSeq {
       if (this.state.length <= i) {
         this.state.push({head: new PlayHead, step: -1, cycle: 0, gap: 0,
           vel: 0, len: 1})
-        this.ports.push({gate: `gate${i}`, vel: `vel${i}`})
+        this.ports.push(`note${i}`)
       }
     }
 
@@ -329,15 +328,15 @@ export default class BeatSeq {
       vel[s] = st.vel
     }
 
-    const port  = this.ports[i]
-    const outG  = outputs[port.gate]
-    const outV  = outputs[port.vel]
+    const out   = outputs[this.ports[i]]
     this.pos[i] = head.pos / steps
 
+    // A lane has no pitch of its own, so `freq` and `pres` stay at 0: what a
+    // drum wants off one is the trigger and how hard (see engine/note.js).
     for (let vo = 0; vo < ctx.voices.length; vo++)
       if (ctx.voices[vo].active) {
-        outG[vo].set(gate)
-        outV[vo].set(vel)
+        out[vo][GATE].set(gate)
+        out[vo][VEL].set(vel)
       }
   }
 }

@@ -35,6 +35,28 @@ export function isClip(o) {
 }
 
 
+// Text as one of our clips, or null.  What comes off the clipboard may be
+// anything at all, so failing to parse is an answer rather than an error.
+export function parseClip(text) {
+  try {
+    const clip = JSON.parse(text)
+    return isClip(clip) ? clip : null
+
+  } catch (e) {return null}
+}
+
+
+// The last clip we put on the system clipboard.  Reading the real one needs a
+// permission the browser prompts for, so this is what a menu goes on when it
+// may not look: whether to offer Paste at all, and what to paste where the read
+// is refused (see Grid.canPaste, Grid.pasteAt).  It may be stale -- a copy in
+// another application replaces the clipboard without telling us.
+let held = null
+
+export const holdClip = text => held = text
+export const heldClip = () => held
+
+
 // The same set under fresh ids, with its connections remapped.  `allocID(type)`
 // hands out an unused id and must not hand out the same one twice.
 export function reID(clip, allocID) {

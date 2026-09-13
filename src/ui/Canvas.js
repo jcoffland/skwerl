@@ -31,28 +31,31 @@ export default class Canvas {
   }
 
 
-  drawGrid(rows, cols, color = '#444') {
+  // Over the whole canvas, or over box {x, y, w, h} for a view whose centre is
+  // not the canvas centre -- a wave lane under a ruler, say (see WaveView)
+  drawGrid(rows, cols, color = '#444', box = null) {
     const ctx = this.ctx
+    const {x: bx, y: by, w, h} = box ?? {x: 0, y: 0, w: this.w, h: this.h}
     ctx.save()
     ctx.strokeStyle = color
 
     // Rows
     for (let i = 0; i < rows; i++) {
-      let y = (i + 1) * this.h / (rows + 1)
+      let y = by + (i + 1) * h / (rows + 1)
       ctx.beginPath()
       ctx.lineWidth = i == Math.floor(rows / 2) ? 1 : 0.5
-      ctx.moveTo(0, y)
-      ctx.lineTo(this.w, y)
+      ctx.moveTo(bx, y)
+      ctx.lineTo(bx + w, y)
       ctx.stroke()
     }
 
     // Columns
     for (let i = 0; i < cols; i++) {
-      let x = (i + 1) * this.w / (cols + 1)
+      let x = bx + (i + 1) * w / (cols + 1)
       ctx.beginPath()
       ctx.lineWidth = i == Math.floor(cols / 2) ? 1 : 0.5
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, this.h)
+      ctx.moveTo(x, by)
+      ctx.lineTo(x, by + h)
       ctx.stroke()
     }
 

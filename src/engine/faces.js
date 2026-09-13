@@ -30,7 +30,7 @@
 import FILES              from './faceFiles.js'
 import ComponentRegistry  from './ComponentRegistry.js'
 import {autoFace}         from './autoFace.js'
-import {layoutFor, guardLayout} from './layout.js'
+import {layoutFor, sizeTo, guardLayout} from './layout.js'
 import {facePorts, isFamily, stripName} from './portConfig.js'
 import {expandSpec}       from './enums.js'
 import {buildConfig}      from './strips.js'
@@ -50,7 +50,7 @@ export const designed = () => Object.keys(FACES)
 
 
 // What is on disk, changed while the app is running: the editor writes a file
-// and takes one away (see tools/FaceServer.js), and this is the same change to
+// and takes one away (see server/FaceServer.js), and this is the same change to
 // what has already been loaded.  Without it the app goes on showing the face
 // from startup until a reload, so Revert would put the file back the way it was
 // and leave the wrong layout on screen.
@@ -182,6 +182,14 @@ export const faceOf = type =>
   ({...classFace(ComponentRegistry[type]), ...FACES[type]})
 
 
+// Whether this face's size is the ONLY size its components get.  A face with no
+// resize range cannot be dragged wider (see GridComponent.canResize), so there
+// is no instance size to respect and the face is free to say what it is.
+// Missing and null both mean no range -- `resize` is only written when the
+// editor was given one.
+const fixedSize = face => !!face?.width && !!face?.height && face.resize == null
+
+
 // The face for `type`, onto `config`.  The size comes with it: a face is laid
 // out at a size, and one designed at 4x2 says nothing about the same elements
 // in a 3x2 box.  A grown component still decides its own grown axis from the
@@ -192,10 +200,10 @@ export function buildFace(type, config) {
 
   guardLayout(config)     // dev-only, see engine/layout.js
 
-  // A component with NO size of its own is given the one its face was designed
-  // at.  Only where it has none: what was dragged is the instance's and a load
-  // must not undo it (see faceSize, which overwrites, and is for a component
-  // being made rather than one coming back).
+  // A RESIZABLE component with no size of its own is given the one its face was
+  // designed at.  Only where it has none: what was dragged is the instance's
+  // and a load must not undo it (see faceSize, which overwrites, and is for a
+  // component being made rather than one coming back).
   //
   // Here because here is where the face is.  Defaulted in the schema instead
   // -- which is where this was -- the answer came from the one layer with no
@@ -208,10 +216,20 @@ export function buildFace(type, config) {
   // box, and `growSize` at the end takes the grown axis from the strip count.
   const at = layoutFor(config)
 
-  at.x      ??= 0
-  at.y      ??= 0
-  at.width  ??= face?.width  ?? 3
-  at.height ??= face?.height ?? 2
+  at.x ??= 0
+  at.y ??= 0
+
+  // ...and a class with no resize grip is given it OUTRIGHT.  Nothing on the
+  // grid can have set a size there -- the grip is not offered (see
+  // GridComponent.canResize) -- so a stored one is always stale: a face laid
+  // out again since the file was written, or a graph built by hand.  Deferring
+  // to it made a class's own face unable to correct its instances, which is
+  // the one thing a designed face is for.
+  if (fixedSize(face)) sizeTo(config, face.width, face.height)
+  else {
+    at.width  ??= face?.width  ?? 3
+    at.height ??= face?.height ?? 2
+  }
 
   // How far it may be dragged, and how it grows: both travel with the face
   // rather than with the component.  `resize` is written even when there is

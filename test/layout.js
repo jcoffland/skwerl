@@ -68,10 +68,18 @@ const {upgradeConfig} = await import(w('engine/upgrade.js'))
     `${mix.layout.width}x${mix.layout.height}`, laid('MixPan', {strips: 4}))
 
   // ...and what was DRAGGED is never overwritten by a load
-  const held = {type: 'FilterSVF', layout: {x: 9, y: 9, width: 7, height: 3}}
-  buildFace('FilterSVF', held)
+  const held = {type: 'Curve', layout: {x: 9, y: 9, width: 7, height: 3}}
+  buildFace('Curve', held)
   same('a stored box is left alone',
     [held.layout.x, held.layout.width, held.layout.height], [9, 7, 3])
+
+  // A class with no resize grip has no dragged size to keep, so the face
+  // corrects it -- but where it SITS is still the instance's.  1x2 is what the
+  // note migration wrote into every Note Split it inserted; the face says 1x1.
+  const stale = {type: 'NoteSplit', layout: {x: 9, y: 9, width: 1, height: 2}}
+  buildFace('NoteSplit', stale)
+  same('...but a stale size on a fixed one is not',
+    [stale.layout.x, stale.layout.width, stale.layout.height], [9, 1, 1])
 }
 
 

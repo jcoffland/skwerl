@@ -309,13 +309,23 @@ const eq = (name, got, want) =>
   eq('a designed face gives its size to a config with none',
     sized('FilterSVF'), '5x4')
 
-  // ...and only where there is none: what was dragged is the instance's, and a
-  // load must not undo it
-  const held = buildConfig('FilterSVF')
+  // ...and only where there is none, for a class that can be DRAGGED: that
+  // size is the instance's and a load must not undo it
+  const held = buildConfig('Curve')
   held.layout = {width: 7, height: 3}
-  buildFace('FilterSVF', held)
-  eq('a stored size is left alone',
+  buildFace('Curve', held)
+  eq('a resizable class keeps a stored size',
     `${held.layout.width}x${held.layout.height}`, '7x3')
+
+  // One with no resize range has no grip, so nothing on the grid can have set a
+  // size and a stored one is always stale -- a face laid out again since the
+  // file was written, or a graph built by hand.  The migration wrote every Note
+  // Split it inserted at 1x2 and the face says 1x1.
+  const stale = buildConfig('FilterSVF')
+  stale.layout = {width: 7, height: 3}
+  buildFace('FilterSVF', stale)
+  eq('...and one that cannot be resized takes the face\'s back',
+    `${stale.layout.width}x${stale.layout.height}`, '5x4')
 
   // A grown component takes the face's width and the COUNT's height, which is
   // the case that found this: a four-channel Mix Pan upgraded from Mix Pan 4

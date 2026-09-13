@@ -4,7 +4,7 @@ import WaveView      from './WaveView.vue'
 import WaveEditor    from '../components/WaveEditor.vue'
 import liveInputs   from './liveInputs.js'
 import stateSub     from './stateSub.js'
-import editHost     from './editHost.js'
+import docEditor, {docKeyOf} from './docEditor.js'
 import MediaGallery from '../components/MediaGallery.vue'
 import elBox        from './elBox.js'
 import MsgType      from '../engine/MsgType.js'
@@ -64,8 +64,14 @@ export default {
   // Its own panel, asked for rather than opened: a region to drag makes this
   // take the press, so the grid never sees the click (see UIView.onOpenPanel)
   emits:      ['open'],
-  mixins:     [liveInputs, elBox, stateSub, editHost],
+  // `docEditor` LAST: it owns the edit surface, and brings the plain `editHost`
+  // one in under it for where this plot owns no scope (see docScope)
+  mixins:     [liveInputs, elBox, stateSub, docEditor],
   components: {WaveView, WaveEditor, MediaGallery},
+
+  // The editor inside this one writes and steps through here, Ctrl-Z included
+  // (see components/WaveEditor.vue)
+  provide() {return {editHost: this}},
 
   props: {
     compID: {type: String},
@@ -129,6 +135,19 @@ export default {
       return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.edits ?? [])}` +
         `#${JSON.stringify(this.own?.params ?? {})}`
     },
+
+
+    // --- the sample's own session (see ui/docEditor.js) -----------------------
+    // Only where this plot IS the editor.  A hundred trims and fades in there
+    // are a hundred entries on the sample and one on the project, which is the
+    // rule every other sub-editor follows; on a face the same commits -- a
+    // sample dropped on it, a take kept -- are the project's, and have to be
+    // undoable from the grid the moment they land.
+    docScope() {return this.roomy},
+
+    docBag()   {return this.own},
+    docStamp() {return docKeyOf(this.editKey)},
+    docDesc()  {return 'edit sample'},
 
 
     edges() {return EDGES},
@@ -286,6 +305,11 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
+      // Opening another sample ends the session: the edits and the values are
+      // dropped with `src` (see relinkFields), so what the stack holds describes
+      // a sample that is about to stop being loaded (see docEditor.docCommit)
+      this.docCommit()
+
       // Which fields go with `src`, and why, is shared with the wavetable views
       // and with the error panel that replaces a missing file (see
       // engine/relink.js).  The kind comes off the uri: a Sampler handed a
@@ -294,12 +318,33 @@ export default {
     },
 
 
-    // Fields of the element's own bag, as one undoable edit
+    // Fields of the element's own bag, as one undoable edit.  Which stack it
+    // lands on is `docScope`'s answer and not this one's.
     commit(next, desc) {
       const {patch, inverse} =
         bagPatch(this.own, elDataPath(this.comp, this.ui), next)
 
       this.hostEdit(patch, inverse, desc)
+    },
+
+
+    // What the sample IS, which is the whole of what a session moves: the file
+    // it came from, what has been done to it, and what it is set to.  Nothing
+    // else in the bag is the editor's -- `history` least of all.
+    docFields() {
+      const {src = null, name = null, edits = null, params = null} =
+        this.own ?? {}
+
+      return JSON.parse(JSON.stringify({src, name, edits, params}))
+    },
+
+
+    docOpen() {return this.docFields()},
+
+
+    // The one entry that stands for the session, against what it opened on
+    docExit(was) {
+      return bagPatch(was, elDataPath(this.comp, this.ui), this.docFields())
     },
 
 
@@ -371,6 +416,9 @@ export default {
               sec: dump.channels[0].length / dump.rate})
         }
 
+        // A take replaces the sample, so it ends the session for the same
+        // reason opening one does (see load)
+        this.docCommit()
         this.commit({src: uri, name: 'recording', edits: [], params: {}},
           'keep recording')
 

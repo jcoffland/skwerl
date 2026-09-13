@@ -1910,4 +1910,40 @@ console.log('\na Piano Roll voice keeps its release')
 }
 
 
+// A CONTROL is not a collapse.  One mouse moves an XY Pad, so the gesture is
+// one position -- but an axis is a port, and modulating it from something per
+// voice has to give each voice its own.  The class used to say there was
+// "nothing per-voice to compute" here, which is true of the gesture and false
+// of the port.
+{
+  const e = await load({
+    components: {
+      midi: {type: 'MIDIIn', x: 0, y: 0, inputs: {voices: {value: 4}}},
+      stk:  {type: 'VoiceStack', x: 4, y: 0, inputs: {stack: {value: 4}}},
+      walk: {type: 'RandomWalk', x: 8, y: 0},
+      pad:  {type: 'XYPad', x: 12, y: 0, inputs: {x: {value: 0}}},
+      out:  {type: 'AudioOut', x: 16, y: 0},
+    },
+    connections: [
+      con('midi', 'note', 'stk', 'signal'),
+      con('stk', 'signal', 'walk', 'gate'),
+      con('walk', 'signal', 'pad', 'x'),
+      con('pad', 'x', 'out', 'audio'),
+    ],
+  })
+  e.run(16)
+
+  const pad  = e.graph.components.get('pad')
+  const wide = e.graph.components.get('walk').width
+
+  check('a modulated pad runs as wide as what modulates it',
+    pad.width === wide, `${pad.width} vs ${wide}`)
+
+  const vals = [...pad.outputs.x].slice(0, pad.width).map(v => v[0])
+  check('...and each voice carries its own position',
+    1 < new Set(vals.map(v => v.toFixed(6))).size,
+    `${vals.length} voices, ${new Set(vals.map(v => v.toFixed(6))).size} distinct`)
+}
+
+
 done('voices')

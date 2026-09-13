@@ -94,7 +94,7 @@ check('  with a live message index',
   Number.isInteger(comp.state.wave._index))
 // A CONTROL on the face is a port of its own, so the hoist does not publish
 // the leaf's object over it: it mirrors the leaf's travel into the face's own
-// (see portConfig.facePort, AudioGraph._proxyFace)
+// (see portConfig.facePort, CompoundMap.faceInput)
 check('hoist keeps the face\'s own port for a control',
   comp.inputs.index !== leaf.inputs.index)
 eq('  mirroring the leaf\'s range',   comp.inputs.index.max,
@@ -128,7 +128,7 @@ eq('a face edit reaches the leaf',     leaf.data.name, 'Saw')
 // ---- 5. what is saved is the declaration, not the hoist -------------------
 // ...plus what a port OWNS.  A face port the compound also drives from inside
 // is its own port with its own position, and there is no leaf to derive that
-// from (see AudioGraph._proxyFace).  The spec still goes: `min`, `scale`,
+// from (see CompoundMap.faceInput).  The spec still goes: `min`, `scale`,
 // `format` and the rest come back from the leaf on load.
 const saved = faceStrip(comp)
 
@@ -374,7 +374,7 @@ eq('the outer face inherits the range',    uiIn.max, 1)
 eq('  and the format',                     uiIn.format, 'percent')
 // A face control is a port, so it has a message index of its OWN rather than
 // borrowing the leaf's -- which is what keeps the UI addressing the same port
-// whatever else changes (see AudioGraph._adoptFacePort).  The WORKER hands it
+// whatever else changes (see AudioGraph._mapFace).  The WORKER hands it
 // out, and a config hoisted here has none until the echo brings it: a face
 // edit applied on this side keeps whatever the port already had, and a
 // preview subscribes to nothing (see CompoundMap.hoistConfig).
@@ -407,8 +407,8 @@ eq('an edit reaches the instance store',
 // It is held on the face port it was set on -- that port IS the knob, with its
 // own address and its own depth -- and WRITTEN onto the leaf, which is where
 // the DSP reads it.  A knob nothing is modulating costs nothing more than that:
-// the port in front of the leaf appears when a wire does (see
-// AudioGraph._seedFace, _proxyFace).
+// the layer over the leaf appears when a wire does (see AudioGraph._seedFace,
+// _faceEdges).
 const leafIn = wEngine.graph.components.get('wtc/wto/wt').config.inputs.index
 
 wEngine.graph.command('set-value',
@@ -417,9 +417,8 @@ wEngine.graph.command('set-value',
 eq('a value set on the outer face is held there',
   wOuter.inputs.index.value, 0.75)
 eq('  and crosses both faces to the leaf', leafIn.value, 0.75)
-check('  with nothing in front of it',
-  !wEngine.graph.components.get('wtc/wto/#index') &&
-  !wEngine.graph.components.get('wtc/wto/wt').bases.has('index'))
+check('  with nothing layered over it',
+  !wEngine.graph.components.get('wtc/wto/wt').layers('index'))
 
 // ---- 13. a reference to a library that is not loaded ----------------------
 // The component keeps its place and its reference, and says what it is missing,
@@ -925,9 +924,9 @@ eq('a dangling link loads as an empty compound',
   const inner = face.data.graph.components.wt
 
   // Two CONTROLS over one leaf port are two ports of their own, each with its
-  // own position -- and each driving that leaf's base, so the last one written
-  // is what the leaf hears.  They were one port when a face element was
-  // another name for the leaf's (see AudioGraph._proxyFace).
+  // own position -- and each written onto that leaf, so the last one written is
+  // what the leaf hears.  They were one port when a face element was another
+  // name for the leaf's (see AudioGraph._seedFace).
   check('  each is a port of its own',
     face.inputs.index !== inner.inputs.index &&
     face.inputs.index2 !== inner.inputs.index &&
@@ -1034,9 +1033,9 @@ eq('a dangling link loads as an empty compound',
   // follows, and mapping only the primary is why modulating a Y axis did
   // nothing at all -- the port existed, took a connection, and resolved to no
   // leaf (see CompoundMap.portMap).
-  // With nothing wired to either, each routes straight to its leaf -- a port
-  // of its own appears in front of one when a wire does, and `leafRefs` names
-  // the leaf behind it either way (see CompoundMap.leafRefs)
+  // Each routes straight to its leaf, wired or not: a wire onto a face knob is
+  // a LAYER on that leaf's own port and never a node in between, so there is
+  // one answer to what the port names (see CompoundMap.leafRefs)
   const map = two.graph.compounds.get('wtc').portMap
   eq('and routes the primary binding',
     JSON.stringify(map.in.index), '[{"id":"wt","port":"index"}]')
@@ -1046,10 +1045,11 @@ eq('a dangling link loads as an empty compound',
   two.graph.command('add-con',
     {srcID: 'lfo', srcPort: 'x', dstID: 'wtc', dstPort: 'index'})
 
-  eq('  and a wire in front of it puts a port there',
-    JSON.stringify(map.in.index), '[{"id":"#index","port":"in"}]')
-  eq('  which still names the leaf behind it',
-    JSON.stringify(map.leaf.index), '[{"id":"wt","port":"index"}]')
+  eq('  and a wire onto it names the same leaf',
+    JSON.stringify(map.in.index), '[{"id":"wt","port":"index"}]')
+  check('  layering the face`s knob over it',
+    two.graph.components.get('wtc/wt').layered('index',
+      two.graph.graph.components.wtc.inputs.index))
   eq('...and the extra one just the same',
     JSON.stringify(map.in.unison), '[{"id":"wt","port":"unison"}]')
 
@@ -1058,7 +1058,7 @@ eq('a dangling link loads as an empty compound',
     two.graph.compounds.resolveInputs('wtc', port).map(refKey).join()
 
   eq('a wire into the primary reaches that port',
-    leafOf('index'), 'wtc/#index.in')
+    leafOf('index'), 'wtc/wt.index')
   eq('...and the extra one, with nothing wired, reaches its leaf',
     leafOf('unison'), 'wtc/wt.unison')
 

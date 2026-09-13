@@ -1,9 +1,11 @@
 // A port's BASE as a signal: where its modulation departs from, driven from
 // outside instead of set on the knob (see AudioComponent.connectBase).
 //
-// This is what lets a compound's face port drive a leaf's without displacing
-// whatever is wired inside it -- the face's result becomes the leaf's base and
-// the leaf's own wire stays its modulator (see docs/Port_Metadata.md).
+// The same arithmetic a compound's face port gets to: the knob outside becomes
+// the leaf's base and the leaf's own wire stays its modulator.  A face port
+// needs no base of its own to do it -- it is a LAYER on the leaf's port, folded
+// where the port is read (see BufferEngine._fold) -- so the second half of this
+// file checks the behaviour and never the machinery.
 //
 //   node test/base.js
 //
@@ -125,17 +127,14 @@ console.log('\na face port over a leaf the compound drives itself')
   const face = e.graph.graph.components.v
   const leaf = e.graph.components.get('v/p').config.inputs.x
 
-  // NOT a component of its own until something modulates it: a knob nothing is
-  // wired to is a number, written onto the leaf (see AudioGraph._seedFace)
-  check('the face port carries no proxy yet',
-    !e.graph.components.get('v/#cut'),
-    [...e.graph.components.keys()].join(' '))
+  // The knob is a NUMBER until something modulates it: what it holds is written
+  // onto the leaf, and there is no layer over it (see AudioGraph._seedFace)
+  check('the face port is not layered over the leaf yet',
+    !e.graph.components.get('v/p').layered('x', face.inputs.cut))
   check('  and is not the leaf\'s port', face.inputs.cut !== leaf)
   check('  so the internal modulation is not on it',
     face.inputs.cut.mod == undefined, `${face.inputs.cut.mod}`)
   check('  while the leaf keeps it', leaf.mod == 0.25, `${leaf.mod}`)
-  check('  so the leaf has no base',
-    !e.graph.components.get('v/p').bases.has('x'))
 
   // The internal wire still feeds it -- an lfo at 1 offsetting 0.25 of a -1..1
   // travel from a knob at 0, so 0.5
@@ -160,21 +159,21 @@ console.log('\na face port over a leaf the compound drives itself')
   const now = heard()
   check('an external one moves the knob under it',
     Math.abs(now - 1) < 2e-3, `${now}`)
-  check('  which is when the port in front of the leaf appears',
-    !!e.graph.components.get('v/#cut') &&
-    e.graph.components.get('v/p').bases.has('x'))
+  check('  which is when the knob becomes a layer over the leaf',
+    e.graph.components.get('v/p').layered('x', e.graph.graph.components.v
+      .inputs.cut))
   check('  without displacing the inner wire',
-    e.graph.components.get('v/p').sources.get('x')?.con.srcID == 'v/lfo',
-    `${e.graph.components.get('v/p').sources.get('x')?.con.srcID}`)
+    e.graph.components.get('v/p').sourceAt('x')?.con.srcID == 'v/lfo',
+    `${e.graph.components.get('v/p').sourceAt('x')?.con.srcID}`)
 
   // ...and taking it away leaves the compound as it was
   e.graph.command('del-con', con('a', 'x', 'v', 'cut'))
   const after = heard()
   check('and removing it gives the knob back',
     Math.abs(after - 0.5) < 2e-3, `${after}`)
-  check('  the port in front of it going with the wire',
-    !e.graph.components.get('v/#cut') &&
-    !e.graph.components.get('v/p').bases.has('x'))
+  check('  the layer going with the wire',
+    !e.graph.components.get('v/p').layered('x', e.graph.graph.components.v
+      .inputs.cut))
   check('  and the compound keeping its own depth', leaf.mod == 0.25,
     `${leaf.mod}`)
 }
@@ -182,11 +181,11 @@ console.log('\na face port over a leaf the compound drives itself')
 
 console.log('\na base carries the voices of whatever drives it')
 {
-  // A base is an INPUT, and the domain analysis reads it as one: the knob in
+  // A layer is an INPUT, and the domain analysis reads it as one: the knob in
   // front of a port may be driven per voice, and a leaf sized mono would read
-  // one voice of it and leave every other at the bottom of its range.  Read
-  // from the connection list alone it was invisible (see VoiceDomains.
-  // adjacency), which is the same blind spot `visitDeps` had.
+  // one voice of it and leave every other at the bottom of its range.  It is an
+  // ordinary tagged edge now, so the connection walk is the whole of it (see
+  // VoiceDomains.adjacency).
   const box = () => ({
     type: 'compound', name: 'Box', x: 4, y: 0,
     inputs: {cut: {mod: 0.2, modMode: 'offset'}, gate: {type: 'signal'}},

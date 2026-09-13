@@ -17,9 +17,9 @@ export const SOURCES = ['midi', 'pad']
 // each port once however many components publish it.
 //
 // A compound's FACE port is walked like anything else.  It is a port: it can be
-// mapped, and behind a proxy it is not the leaf's port at all -- so skipping a
-// derived face lost every mapping made on one, since that is exactly where the
-// mapping is stored (see AudioGraph._proxyFace).  Where the face port IS the
+// mapped, and where a knob is on it it is not the leaf's port at all -- so
+// skipping a derived face lost every mapping made on one, since that is exactly
+// where the mapping is stored (see knobPort).  Where the face port IS the
 // leaf's, which is most of them, the walk reaches one port twice, and `_index`
 // is what says so: it is what the UI addresses a port by, so two configs
 // carrying one are one port (see AudioEngine).  A port without one has not been
@@ -46,7 +46,7 @@ export function mappedPorts(comp, src, seen) {
 // A port with a KNOB: it carries a value, and that value is a position along a
 // travel rather than a choice.  Which is exactly what makes a compound's face
 // port a port of its OWN, with its own position, depth and mapping in front of
-// the leaf it stands for (see AudioGraph._proxyFace) -- everything else on a
+// the leaf it stands for (see AudioGraph._faceEdges) -- everything else on a
 // face is a wire through it, with no knob, no position and nothing that could
 // be modulated.
 //
@@ -126,7 +126,7 @@ export const modModeOf = (mod, modMode) =>
 // Here rather than with the face elements because BOTH sides narrow: a control
 // draws the travel its element exposes (see ui/BaseCtrl), and the DSP has to
 // modulate over that same travel or a depth means one thing on screen and
-// another in the sound (see AudioGraph._proxyFace).
+// another in the sound (see BufferEngine._fold).
 // `label` is here because a face CONTROL is a port of its own (see knobPort
 // below): what the author wrote on the element is what that port is CALLED,
 // and everything asking what a wire lands on reads the port (see
@@ -181,8 +181,9 @@ export function narrowSpec(spec, over) {
 // what it currently holds.  A value, a depth, a mode and a mapping belong to
 // the instance (see OWNED) and stay with whichever port owns them.
 //
-// Not `type`.  A face port has to read its own port per sample to turn a value
-// into a position, and a scalar port is one number a block (see PortProxy).
+// Not `type`.  What a face port CARRIES is the element's business -- a dot on a
+// scalar leaf is a scalar -- and the layering reads a value per sample whatever
+// it says (see BufferEngine._fold).
 export const MIRROR =
   ['min', 'max', 'step', 'scale', 'default', 'format', 'label', 'unit']
 
@@ -211,7 +212,7 @@ export function mirrorInto(target, cfg, over) {
 // face ports had a value of their own held a face knob.
 //
 // Not brought inside a narrowed travel: a value means what it means, and the
-// position it maps to at the far end is the leaf's (see audio/PortProxy.js).
+// position it maps to at the far end is the leaf's (see BufferEngine._fold).
 // Clamping it silenced an authored `vibrato: 0` on the Delay Lama, whose face
 // starts at one cycle a minute.
 //

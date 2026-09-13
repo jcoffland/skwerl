@@ -282,7 +282,7 @@ export default {
   // same tools, the same patches -- what differs is where the face comes from
   // and where it goes.  A compound's face is part of the project, so an edit is
   // an undoable command; a class's is a file under `src/faces`, so an edit goes
-  // to a draft and Save writes the file (see App.editClassFace, tools/FaceServer).
+  // to a draft and Save writes the file (see App.editClassFace, server/FaceServer).
   props: {
     compound:  {type: Object, default: null},
     classType: {type: String, default: null},

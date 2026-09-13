@@ -52,8 +52,7 @@ export default {
     hostEdit(patch, inverse, desc) {
       if (this.editHost) return this.editHost.hostEdit(patch, inverse, desc)
 
-      this.$root.command('edit',
-        {id: this.editID, port: this.editPort, patch, inverse, desc})
+      this.projEdit(patch, inverse, desc)
     },
 
 
@@ -64,6 +63,21 @@ export default {
     hostSet(patch, desc = 'set') {
       if (this.editHost) return this.editHost.hostSet(patch, desc)
 
+      this.projSet(patch, desc)
+    },
+
+
+    // The two of them against the PROJECT's stack, which is where they go when
+    // nothing else has claimed the scope.  Named, because a host that owns a
+    // scope only some of the time falls back to exactly these (see
+    // ui/docEditor.js, docScope).
+    projEdit(patch, inverse, desc) {
+      this.$root.command('edit',
+        {id: this.editID, port: this.editPort, patch, inverse, desc})
+    },
+
+
+    projSet(patch, desc = 'set') {
       this.$root.command('begin-transient')
       this.$root.command('edit',
         {id: this.editID, port: this.editPort, patch, inverse: [], desc})

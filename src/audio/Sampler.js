@@ -676,11 +676,22 @@ export default class Sampler {
   sampler(ch, offset) {return this.win.sample(ch, offset)}
 
 
-  wrap(pos, start, len) {
-    if (len <= 0) return start
-    pos = ((pos - start) % len)
-    if (pos < 0) pos += len
-    return start + pos
+  // `start`..`end` is all there is.  A read outside it is silence, in every play
+  // mode: the two ends of a sample are not continuous with each other unless one
+  // was written to be, so folding a read round from one to the other splices two
+  // unrelated pieces of audio -- on a trimmed kick, the attack laid over the
+  // tail.  A loop plays the sample and then plays it AGAIN, which is the head
+  // going round; a bounce is the same with the direction alternating.  Neither
+  // is a circular buffer, so only the head ever wraps and a grain or a frame
+  // that is mid-window when it does simply runs out of audio.
+  inside(pos, start, len) {return start <= pos && pos < start + len}
+
+
+  // The play head is the one thing that is never outside the region: `position`
+  // is a fraction of it, and what a modulation puts past either end is the end.
+  clamp(pos, start, len) {
+    const top = start + len - 1
+    return pos < start ? start : top < pos ? top : pos
   }
 
 
@@ -765,7 +776,7 @@ export default class Sampler {
   }
 
 
-  stftFill(voice, speed, ratio, start, len, form, f0) {
+  stftFill(voice, speed, ratio, dir, start, len, form, f0) {
     const st  = voice.stft
     const f   = this.frame
     const win = this.win
@@ -781,7 +792,6 @@ export default class Sampler {
     // them, and the measurement reads as a standstill.  The head still decides
     // where to READ; only the hop comes from the rate.
     const r   = Math.abs(speed) / ratio
-    const dir = speed < 0 ? -1 : 1
 
     // The two hops' ratio is the time scaling, and there are two ways to get
     // it.  Growing the ANALYSIS hop past `STFT_HOP` drops the analysis overlap
@@ -807,10 +817,15 @@ export default class Sampler {
 
     if (hopA < 1) hopA = 1
 
+    // The frame ends where the region does: past either edge it is zero-padded
+    // rather than folded round, so what the vocoder analyses is the sample
+    // running out and not the far end of it spliced on (see `inside`).
     for (let ch = 0; ch < _CHS_; ch++) {
-      for (let i = 0; i < STFT_SIZE; i++)
-        f[i] = win.sample(ch,
-          this.ok(voice, this.wrap(voice.pos + i * ratio * dir, start, len)))
+      for (let i = 0; i < STFT_SIZE; i++) {
+        const at = voice.pos + i * ratio * dir
+
+        f[i] = this.inside(at, start, len) ? win.sample(ch, this.ok(voice, at)) : 0
+      }
 
       st[ch].start(f, hopA, hopS)
 
@@ -831,7 +846,7 @@ export default class Sampler {
   // throwing that away: an overlap-add divides by the window energy that has
   // landed, so the first frames out are a ramp and not the sample (see
   // WavePlayer.seek, which does the same on a seek).
-  stftStart(voice, speed, ratio, start, len, form, f0) {
+  stftStart(voice, speed, ratio, dir, start, len, form, f0) {
     if (!voice.stft) {
       voice.stft = Array.from({length: _CHS_},
         () => new STFTStretch(STFT_SIZE, 'ipl', 'hann'))
@@ -852,7 +867,7 @@ export default class Sampler {
 
     // Over the audio about to play, at the rate it is about to play at
     for (let i = 0; i < STFT_HOPS; i++)
-      this.stftFill(voice, speed, ratio, start, len, form, f0)
+      this.stftFill(voice, speed, ratio, dir, start, len, form, f0)
 
     for (const st of voice.stft) st.ola.output.consume(st.ola.output.fill)
 
@@ -899,14 +914,31 @@ export default class Sampler {
   }
 
 
-  // A run starting over.  Every grain respawns at the new play head instead of
-  // finishing where the last one left off: a grain still running reads on from
-  // where the LAST note was for as long as its window has left, so at `grsize`
-  // 1s the first thing a new note plays is the whole of the old one's tail.
-  newRun(voice) {
+  // Every grain back on the play head, rather than finishing where the last one
+  // left off: a grain still running reads on from where the head USED to be for
+  // as long as its window has left, so at `grsize` 1s the first thing a new note
+  // plays is the whole of the old one's tail.
+  //
+  // A pass boundary is that same event.  Nothing folds round one (see `inside`),
+  // so a grain that straddled it would play out the rest of its window as
+  // silence -- measured on a seamless loop an octave up, a turn that should peak
+  // at 1.00 peaked at 0.001.  Handing the cloud over whole is what makes every
+  // pass sound like the first.
+  //
+  // The vocoder goes with it: its ring holds the frames either side of the head,
+  // and the ones from the pass that ended are zero past the region's edge, so
+  // left alone they overlap-add into the new pass for three hops and it fades
+  // in.  Primed, it starts at level (see stftStart).
+  respawn(voice) {
     for (const grain of voice.grain) grain.active = false
     voice.stftPrime = true
-    voice.forming   = false
+  }
+
+
+  // A run starting over -- the cloud, the vocoder, and `formant`'s own latch
+  newRun(voice) {
+    this.respawn(voice)
+    voice.forming = false
   }
 
 
@@ -926,7 +958,7 @@ export default class Sampler {
   // `density` is the overlap in both -- how many grains sound at once, spread
   // evenly across the grain period -- and cycles needs two of them, one grain
   // at a time being a window with gaps in it.
-  processGrains(voice, s, cycles, out, speed, ratio, root, _grsize, density,
+  processGrains(voice, s, cycles, out, dir, ratio, root, _grsize, density,
       start, len, shape, jitter, pitchjit, spread) {
 
     const least  = cycles ? 2 : 1
@@ -940,7 +972,6 @@ export default class Sampler {
     const grsize = cycles ? grains * period / ratio
       : Math.abs(_grsize[s] * this.rate)
     const hop    = grsize / grains
-    const back   = speed[s] < 0
     const win    = this.win
     const hann   = shape != 'tri'
 
@@ -982,7 +1013,7 @@ export default class Sampler {
         grain.offset = born ? j * hop : (over < grsize ? over : 0)
         grain.active = true
         grain.speed  = ratio
-        grain.dir    = back ? -1 : 1
+        grain.dir    = dir
 
         // An interval and not a rate: symmetric about the pitch the grain
         // would have played, never negative, and in semitones
@@ -1004,8 +1035,11 @@ export default class Sampler {
         // that granular stretching has and a wavetable does not.
         if (cycles) at = start + Math.floor((at - start) / period) * period
 
-        grain.pos = this.ok(voice,
-          this.wrap(at - grain.offset * grain.dir * grain.speed, start, len))
+        // Kept as a plain source position, neither folded into the region nor
+        // clamped into what is resident: the read below has to be able to tell a
+        // grain that has run out of audio from one that is merely somewhere
+        // else, and a wrapped anchor cannot say which it is.
+        grain.pos = at - grain.offset * grain.dir * grain.speed
 
         // ...and where in the field it lands, which the sampling loop below
         // applies.  The house pan law (see algo/MixPan): the near channel keeps
@@ -1019,9 +1053,7 @@ export default class Sampler {
           grain.gain[ch] = (pan < 0) == !!(ch & 1) ? far : 1
       }
 
-      // Compute grain sample position with robust wrapping
-      let gpos = grain.pos + grain.offset * grain.dir * grain.speed
-      gpos = this.ok(voice, this.wrap(gpos, start, len))
+      const gpos = grain.pos + grain.offset * grain.dir * grain.speed
 
       // Grain envelop window, read out of the table rather than through a call
       // per grain: `shape` is a block's enum, so the branch on it hoists and
@@ -1035,10 +1067,18 @@ export default class Sampler {
       // Sample the grain, where `spread` put it.  Every channel off one page
       // resolution, and into the accumulator rather than back through the
       // output buffer eight times.
-      win.sampleAll(gpos, tap)
+      //
+      // Past either edge of the region there is nothing to read, so the grain
+      // plays the rest of its window as silence.  It stays counted in `sum`
+      // though: the overlap it is part of is what the block is normalized by,
+      // and leaving it in is what turns running out of audio into a fade over
+      // the grains still on it rather than a step when the last one leaves.
+      if (this.inside(gpos, start, len)) {
+        win.sampleAll(this.ok(voice, gpos), tap)
 
-      for (let ch = 0; ch < _CHS_; ch++)
-        acc[ch] += tap[ch] * w * grain.gain[ch]
+        for (let ch = 0; ch < _CHS_; ch++)
+          acc[ch] += tap[ch] * w * grain.gain[ch]
+      }
 
       sum += w
       grain.offset++
@@ -1208,7 +1248,7 @@ export default class Sampler {
         // the frame counter, so the rate is buffer samples per output sample.
         if (frozen)
           voice.pos =
-            this.ok(voice, this.wrap(start + pos[s] * len, start, len))
+            this.ok(voice, this.clamp(start + pos[s] * len, start, len))
 
         else {
           const now  = ctx.frame + s
@@ -1221,6 +1261,10 @@ export default class Sampler {
           head.gate(lvl, play, now, rate)
           head.at(now, rate, len, play)
 
+          // A loop came round, or a bounce turned: the pass that was playing is
+          // over and the cloud starts the next one whole (see `respawn`)
+          if (head.turned) this.respawn(voice)
+
           if (!head.playing) {
             this.silence(outs, s)
             continue
@@ -1231,13 +1275,19 @@ export default class Sampler {
             start + (head.pos < len ? head.pos : len - 1))
         }
 
+        // Which way a grain or a frame reads, which is the way the HEAD is
+        // going and not just the sign of `speed`: a bounce is the sample played
+        // forwards and then backwards, so its backward leg reads backwards too.
+        const dir = (speed[s] < 0 ? -1 : 1) *
+          (play == 'bounce' && head.dir < 0 ? -1 : 1)
+
         if (repitch)
           for (let ch = 0; ch < _CHS_; ch++)
             outs[ch][s] = this.sampler(ch, voice.pos)
 
         else if (spectral) {
           if (!voice.stft || voice.stftPrime) {
-            this.stftStart(voice, speed[s], ratio, start, len,
+            this.stftStart(voice, speed[s], ratio, dir, start, len,
               Math.pow(2, formant[s] / 12), ratio * root)
             voice.stftPrime = false
           }
@@ -1246,7 +1296,7 @@ export default class Sampler {
           // has moved a hop's worth by the time one runs out, which is what
           // `stftFill` reads as its analysis hop.
           if (voice.avail <= 0) {
-            this.stftFill(voice, speed[s], ratio, start, len,
+            this.stftFill(voice, speed[s], ratio, dir, start, len,
               Math.pow(2, formant[s] / 12), ratio * root)
 
             // What the frame made, which is `STFT_HOP` only up to `speed` 1
@@ -1263,7 +1313,7 @@ export default class Sampler {
           voice.avail--
 
         } else
-          this.processGrains(voice, s, mode == 'stretch', outs, speed, ratio,
+          this.processGrains(voice, s, mode == 'stretch', outs, dir, ratio,
             root, grsize, density, start, len, shape, jitter, pitchjit, spread)
       }
 

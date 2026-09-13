@@ -12,10 +12,11 @@ export default ComponentRegistry
 
 
 // The classes a user may PLACE: everything but the ones the engine makes for
-// itself.  A `PortProxy` is the only one so far -- the worker puts one in
-// front of a face port and takes it away again -- and it has no face, no
-// category and nothing to set, so it appeared in the palette as an empty box
-// nobody could use (see audio/PortProxy.js, AudioGraph._proxyFace).
+// itself, which say so with `internal`.  There are none at present -- the last
+// was the component the worker put in front of a compound's face port, and a
+// face port is a layer on the wire now (see AudioComponent.connect) -- but a
+// class with no face, no category and nothing to set draws as an empty box in
+// the palette and in the replace menu, so the rule stays where it is declared.
 //
 // Read from the CLASS rather than from a built config: what a component is
 // for is the class's to say, and this is asked once, at startup.

@@ -31,7 +31,8 @@ export default class XYPad {
         gate: {type: 'scalar', min: 0, max: 1, default: 0, note: 'gate'},
       },
 
-      outputs: {x: {}, y: {}, gate: {}},
+      // The press is a gate, so it may start an instrument on its own
+      outputs: {x: {}, y: {}, gate: {note: 'gate'}},
 
     }
   }
@@ -40,8 +41,14 @@ export default class XYPad {
   // EVERY voice, active or not.  The engine never clears an output buffer, so a
   // slot skipped here keeps whatever the pad last put in it -- and a voice that
   // comes back for a new note would then read a gate that was raised for some
-  // other note, minutes ago.  There is nothing per-voice to compute anyway: a
-  // pad is one position, and every voice reads the same one.
+  // other note, minutes ago.
+  //
+  // And every voice SEPARATELY.  One mouse moves the surface, so the gesture is
+  // one position -- but an axis is a port, and a port takes a wire: modulate it
+  // from something per voice and each voice's axis is its own.  Reading voice 0
+  // and copying it would be the collapse this component has no business making;
+  // the width it runs at is decided by whatever drives it, like anything else
+  // (see engine/VoiceDomains.js).
   // Nothing is clamped or mapped on the way through: what is under the pointer
   // is what leaves the port.  Clamping to a range of this component's own was
   // the bug the floor replaced -- an axis narrowed to something real, a MIDI

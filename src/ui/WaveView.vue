@@ -185,15 +185,21 @@ export default {
       if (!c.w || !c.h) return
 
       c.clear('#111')
-      if (this.grid) c.drawGrid(7, 7)
 
-      const src = this.source
-      if (!src?.length) return this.drawGutter(c)
-
+      const src   = this.source
       const top   = this.ruler ? RULER : 0
       const over  = this.layout == 'overlap'
-      const lanes = over ? 1 : src.channels
+      const lanes = over || !src?.length ? 1 : src.channels
       const lane  = (c.h - top) / lanes
+
+      // One grid per lane, so its centre row IS that channel's zero and its
+      // columns divide the wave rather than the gutter (see drawChannel)
+      if (this.grid)
+        for (let i = 0; i < lanes; i++)
+          c.drawGrid(lanes > 1 ? 3 : 7, 7, '#444',
+            {x: this.left(), y: top + i * lane, w: this.plotW(), h: lane})
+
+      if (!src?.length) return this.drawGutter(c)
 
       this.drawRuler(c)
       this.drawSel(c, top, c.h - top)
@@ -273,14 +279,23 @@ export default {
       const hi = x => mid - clamp(this.buf[x * 2 + 1] * gain(x), -1, 1) * amp
       const lo = x => mid - clamp(this.buf[x * 2] * gain(x), -1, 1) * amp
 
-      // Out along the peaks and back along the troughs, so the envelope is one
-      // shape: filled through, and outlined so its edge stays legible
-      ctx.beginPath()
-      ctx.moveTo(x0 + 0.5, hi(0))
-      for (let x = 1; x < w; x++) ctx.lineTo(x0 + x + 0.5, hi(x))
-      for (let x = w - 1; 0 <= x; x--) ctx.lineTo(x0 + x + 0.5, lo(x))
-      ctx.closePath()
+      // Out along the top and back along the bottom, so a band is one shape
+      const band = (top, bot) => {
+        ctx.beginPath()
+        ctx.moveTo(x0 + 0.5, top(0))
+        for (let x = 1; x < w; x++) ctx.lineTo(x0 + x + 0.5, top(x))
+        for (let x = w - 1; 0 <= x; x--) ctx.lineTo(x0 + x + 0.5, bot(x))
+        ctx.closePath()
+      }
+
+      // The fill reaches zero wherever the peaks do not, so a one-sided run
+      // hangs off the zero line instead of floating clear of it -- the same
+      // curtain the trace draws when there is a sample per pixel (see above).
+      // The outline stays on the peaks themselves, which that clamp flattens
+      band(x => Math.min(hi(x), mid), x => Math.max(lo(x), mid))
       ctx.fill()
+
+      band(hi, lo)
       ctx.stroke()
     },
 

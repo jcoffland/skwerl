@@ -1,6 +1,11 @@
 export default class Updater {
-  constructor(cb) {
+  // `cfg` is the port config this one publishes, where it has one: two
+  // addresses may hold a subscription on one port and each has to be able to
+  // say whether the OTHER is still listening through the same object (see
+  // AudioComponent.onInputMsg).
+  constructor(cb, cfg = null) {
     this.cb      = cb
+    this.cfg     = cfg
     this.randIdx = (Math.random() * 32) | 0
   }
 

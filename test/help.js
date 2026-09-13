@@ -178,7 +178,7 @@ console.log('\nwhat a class element asks for')
   // documents every lane (see strips.js)
   const cfg = buildConfig('BeatSeq', {...registry.BeatSeq.config.data, lanes: 4})
   same('a strip port asks for its base',
-    elHelp(cfg, {output: 'gate3', ui: 'port'}), [{ref: 'BeatSeq:output.gate'}])
+    elHelp(cfg, {output: 'note3', ui: 'port'}), [{ref: 'BeatSeq:output.note'}])
 }
 
 

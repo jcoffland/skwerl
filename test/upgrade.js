@@ -198,7 +198,7 @@ console.log('\nthe upgrades that came before')
   check('a Beat Seq drawn before lanes is one lane',
     project.components.seq.data.banks?.[0].seqs[0].steps == 4)
   same('...and its wires name lane 0',
-    project.connections.map(c => c.srcPort), ['gate0'])
+    project.connections.map(c => c.srcPort), ['note0'])
   check('a lane drawn before lanes had a length spans the song it was saved with',
     project.components.auto.data.curves[0].bars == 16)
 }

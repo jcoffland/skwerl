@@ -1,3 +1,5 @@
+import editHost from './editHost.js'
+
 // A second undo scope, for an editor that owns a document.
 //
 // A hundred note edits in the piano roll are a hundred entries on the PATTERN
@@ -31,10 +33,12 @@
 //
 // An editor that is itself inside one that owns the scope -- the frame editor
 // opened by the library's standalone document editor -- forwards everything
-// outward instead, which is the `editHost` half (see ui/editHost.js).
+// outward instead, which is the `editHost` half (see ui/editHost.js).  So does
+// one that is only SOMETIMES the editor, which is `docScope`.
 //
 // PUT THIS LAST in `mixins`: it overrides the `editHost` surface that
-// `mediaHolder` brings in, and Vue lets the later mixin win.
+// `mediaHolder` brings in -- and that it brings in itself -- and Vue lets the
+// later mixin win.
 const HIST_MAX = 100
 
 // Debounced, because an edit reaches the graph as a worker ECHO: storing
@@ -58,7 +62,7 @@ export function docKeyOf(value) {
 
 
 export default {
-  inject: {editHost: {default: null}},
+  mixins: [editHost],
 
 
   // Not reactive: what the document was when this opened -- which is what a
@@ -73,7 +77,7 @@ export default {
 
   mounted() {
     const d = this.docBag
-    if (!d || this.editHost) return
+    if (!d || this.editHost || !this.docScope) return
 
     // A history is only valid for the document it was made against.  Anything
     // that moved it while this was closed -- an undo from outside, a preset, a
@@ -87,6 +91,8 @@ export default {
   // Closing the panel, picking another component and switching the panel's tab
   // all reach here, so nothing else has to be defined as "exit".
   beforeUnmount() {
+    if (!this.docScope) return
+
     clearTimeout(this.store)
     this.docFlush?.()
     this.docPush()
@@ -94,17 +100,36 @@ export default {
 
 
   computed: {
-    // Null while an outer host owns the scope: there is no stack of ours to step
-    stack() {return this.editHost ? null : this.docBag?.history ?? null},
+    // Whether this instance owns a scope at all.  An editor is an editor, so
+    // this is usually yes -- but a view that is the editor in a panel and a
+    // picture on a face is only the one of them where there is room for it (see
+    // ui/WaveformPlot.vue).  Where it is not, everything goes to the project
+    // exactly as it did before there was a scope: a sample dropped on the grid
+    // has to be undoable from the grid the moment it lands, not on some later
+    // unmount, and a face's instance must not touch the history the panel's is
+    // keeping.
+    docScope() {return true},
 
+
+    // Null while an outer host owns the scope: there is no stack of ours to step
+    stack() {
+      return this.editHost || !this.docScope ? null : this.docBag?.history ?? null
+    },
+
+    // What a step would reach: this session's stack, an outer host's, or -- with
+    // no scope of our own -- the project's, which is what `hostUndo` steps then
     hostUndoable() {
-      return this.editHost ? this.editHost.hostUndoable
-        : !!this.stack?.undo?.length
+      if (this.editHost)  return this.editHost.hostUndoable
+      if (!this.docScope) return this.$root.undoState.canUndo
+
+      return !!this.stack?.undo?.length
     },
 
     hostRedoable() {
-      return this.editHost ? this.editHost.hostRedoable
-        : !!this.stack?.redo?.length
+      if (this.editHost)  return this.editHost.hostRedoable
+      if (!this.docScope) return this.$root.undoState.canRedo
+
+      return !!this.stack?.redo?.length
     },
 
     // What the buttons SAY, which is what they would do: a stack of "move notes"
@@ -193,6 +218,7 @@ export default {
     // editor's own stack rather than the project's.
     hostEdit(patch, inverse, desc) {
       if (this.editHost) return this.editHost.hostEdit(patch, inverse, desc)
+      if (!this.docScope) return this.projEdit(patch, inverse, desc)
 
       // What this session undoes back TO, captured before its FIRST edit and not
       // on mount: a host may still be materializing the document when this
@@ -225,6 +251,7 @@ export default {
     // still asks for the autosave, so where the selection was survives a reload.
     hostSet(patch, desc = 'set') {
       if (this.editHost) return this.editHost.hostSet(patch, desc)
+      if (!this.docScope) return this.projSet(patch, desc)
 
       this.docApply(patch, desc)
     },
@@ -251,6 +278,8 @@ export default {
 
     hostUndo() {
       if (this.editHost) return this.editHost.hostUndo()
+      if (!this.docScope) return this.$root.undo()
+
       this.docWalk(this.docStack().undo, this.docStack().redo,
         e => e.inverse)
     },
@@ -258,6 +287,8 @@ export default {
 
     hostRedo() {
       if (this.editHost) return this.editHost.hostRedo()
+      if (!this.docScope) return this.$root.redo()
+
       this.docWalk(this.docStack().redo, this.docStack().undo,
         e => e.patch)
     },

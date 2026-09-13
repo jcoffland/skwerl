@@ -211,8 +211,6 @@
       "pg": {
        "name": "Phase Gen",
        "cat": "oscillator",
-       "width": 2,
-       "height": 2,
        "inputs": {
         "fm": {
          "type": "signal"
@@ -333,16 +331,18 @@
         }
        ],
        "type": "PhaseGen",
-       "x": 48,
-       "y": 32,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 48,
+        "y": 32,
+        "width": 2,
+        "height": 2
+       }
       },
       "ws": {
        "name": "Waveshaper",
        "cat": "oscillator",
-       "width": 4,
-       "height": 2,
        "inputs": {
         "phase": {
          "type": "audio"
@@ -468,9 +468,13 @@
         }
        ],
        "type": "Waveshaper",
-       "x": 51,
-       "y": 32,
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 51,
+        "y": 32,
+        "width": 4,
+        "height": 2
+       }
       }
      },
      "connections": [
@@ -704,8 +708,6 @@
       "sp": {
        "name": "Sync Phase",
        "cat": "oscillator",
-       "width": 2,
-       "height": 1,
        "inputs": {
         "div": {
          "type": "enum",
@@ -828,16 +830,18 @@
         }
        ],
        "type": "SyncPhase",
-       "x": 48,
-       "y": 32,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 48,
+        "y": 32,
+        "width": 2,
+        "height": 1
+       }
       },
       "ws": {
        "name": "Waveshaper",
        "cat": "oscillator",
-       "width": 4,
-       "height": 2,
        "inputs": {
         "phase": {
          "type": "audio"
@@ -963,9 +967,13 @@
         }
        ],
        "type": "Waveshaper",
-       "x": 50,
-       "y": 32,
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 50,
+        "y": 32,
+        "width": 4,
+        "height": 2
+       }
       }
      },
      "connections": [
@@ -1127,8 +1135,6 @@
       "sp": {
        "name": "Sync Phase",
        "cat": "oscillator",
-       "width": 2,
-       "height": 1,
        "inputs": {
         "div": {
          "type": "enum",
@@ -1241,16 +1247,18 @@
         }
        ],
        "type": "SyncPhase",
-       "x": 48,
-       "y": 32,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 48,
+        "y": 32,
+        "width": 2,
+        "height": 1
+       }
       },
       "rw": {
        "name": "Random Walk",
        "cat": "random",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "gate": {
          "type": "signal"
@@ -1319,16 +1327,18 @@
         }
        ],
        "type": "RandomWalk",
-       "x": 50,
-       "y": 32,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 50,
+        "y": 32,
+        "width": 1,
+        "height": 1
+       }
       },
       "sh": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -1390,17 +1400,19 @@
         }
        ],
        "type": "SampleHold",
-       "x": 50,
-       "y": 33,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 50,
+        "y": 33,
+        "width": 1,
+        "height": 1
+       }
       },
       "vz": {
        "name": "Scope",
        "cat": "display",
        "sink": true,
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "minY": 2,
@@ -1501,14 +1513,18 @@
         }
        ],
        "type": "SignalScope",
-       "x": 53,
-       "y": 33,
        "state": {
         "trace": {
          "points": 128
         }
        },
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 53,
+        "y": 33,
+        "width": 3,
+        "height": 2
+       }
       }
      },
      "connections": [
@@ -1877,8 +1893,6 @@
       "pg": {
        "name": "Phase Gen",
        "cat": "oscillator",
-       "width": 2,
-       "height": 2,
        "inputs": {
         "fm": {
          "type": "signal"
@@ -1985,17 +1999,19 @@
         }
        ],
        "type": "PhaseGen",
-       "x": 48,
-       "y": 32,
        "state": {},
        "disabled": false,
-       "shared": false
+       "shared": false,
+       "layout": {
+        "x": 48,
+        "y": 32,
+        "width": 2,
+        "height": 2
+       }
       },
       "wt": {
        "name": "Wavetable",
        "cat": "oscillator",
-       "width": 3,
-       "height": 2,
        "resize": {
         "minX": 3,
         "maxX": 6,
@@ -2243,10 +2259,14 @@
         }
        ],
        "type": "Wavetable",
-       "x": 50,
-       "y": 32,
        "disabled": false,
-       "shared": false
+       "shared": false,
+       "layout": {
+        "x": 50,
+        "y": 32,
+        "width": 3,
+        "height": 2
+       }
       }
      },
      "connections": [
@@ -2544,8 +2564,6 @@
       "sp": {
        "name": "Sync Phase",
        "cat": "oscillator",
-       "width": 2,
-       "height": 1,
        "inputs": {
         "div": {
          "type": "enum",
@@ -2658,16 +2676,18 @@
         }
        ],
        "type": "SyncPhase",
-       "x": 48,
-       "y": 32,
        "state": {},
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 48,
+        "y": 32,
+        "width": 2,
+        "height": 1
+       }
       },
       "wt": {
        "name": "Wavetable",
        "cat": "oscillator",
-       "width": 4,
-       "height": 3,
        "resize": {
         "minX": 4,
         "maxX": 12,
@@ -2898,9 +2918,13 @@
         }
        ],
        "type": "Wavetable",
-       "x": 50,
-       "y": 32,
-       "disabled": false
+       "disabled": false,
+       "layout": {
+        "x": 50,
+        "y": 32,
+        "width": 4,
+        "height": 3
+       }
       }
      },
      "connections": [
@@ -3005,8 +3029,6 @@
      "components": {
       "Math-0": {
        "name": "Math",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "x": {
          "type": "auto",
@@ -3097,17 +3119,19 @@
        ],
        "type": "Math",
        "cat": "utility",
-       "x": 97,
-       "y": 64,
        "state": {},
        "disabled": false,
-       "shared": false
+       "shared": false,
+       "layout": {
+        "x": 97,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "SampleHold-0": {
        "name": "S&H",
        "cat": "utility",
-       "width": 1,
-       "height": 1,
        "inputs": {
         "signal": {
          "type": "signal"
@@ -3161,21 +3185,25 @@
         }
        ],
        "type": "SampleHold",
-       "x": 96,
-       "y": 64,
        "state": {},
        "disabled": false,
-       "shared": false
+       "shared": false,
+       "layout": {
+        "x": 96,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 94,
+        "y": 64
+       }
       }
      },
      "connections": [

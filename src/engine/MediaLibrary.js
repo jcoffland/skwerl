@@ -1,7 +1,7 @@
 import WaveTable from '../algo/WaveTable.js'
 
 // Client for the media directory served under /media (see
-// tools/MediaServer.js).  This is the only place that knows how media is
+// server/MediaServer.js).  This is the only place that knows how media is
 // reached, so pointing it at cloud storage later is a change to this file.
 //
 // Requests are cached as promises, not results: a gallery mounting fifty
@@ -70,7 +70,7 @@ class MediaLibrary {
 
 
   // Write one back.  Dev only and libraries only -- a shipped library is source
-  // and is edited in place, the way a class face is (see tools/MediaServer,
+  // and is edited in place, the way a class face is (see server/MediaServer,
   // engine/Libraries.store).  There is no route to this in a build, which is
   // what makes trying it there an error rather than a silent no-op.
   async save(kind, path, text) {

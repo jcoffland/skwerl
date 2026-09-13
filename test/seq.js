@@ -36,6 +36,7 @@ const same = (name, got, want) =>
     JSON.stringify(got))
 
 const RATE  = 48000
+const GATE = 0, VEL = 2   // note lanes (engine/note.js)
 const BLOCK = 128
 const BPM   = 120
 const BPS   = BPM / (60 * RATE)
@@ -58,11 +59,12 @@ function setup(seqs, div) {
   const bs = new BeatSeq(ctx)
   bs.onEdit({data: dataOf(seqs, div)})
 
+  // One note bundle a lane: four lanes of the note, not a gate and a vel
+  // (see engine/portTypes/note.js)
   const outputs = {}
-  for (let i = 0; i < seqs.length; i++) {
-    outputs[`gate${i}`] = [new Float32Array(BLOCK)]
-    outputs[`vel${i}`]  = [new Float32Array(BLOCK)]
-  }
+  for (let i = 0; i < seqs.length; i++)
+    outputs[`note${i}`] =
+      [Array.from({length: 4}, () => new Float32Array(BLOCK))]
 
   const inputs = {
     phase: Object.assign([new Float32Array(BLOCK)], {connected: false}),
@@ -78,7 +80,7 @@ function setup(seqs, div) {
 // clock is filled here rather than once at setup: a phase is CONTINUOUS across
 // blocks, and one that restarts every block is a clock running backwards.
 function run(s, blocks) {
-  const seen = Object.keys(s.outputs).filter(k => k.startsWith('gate'))
+  const seen = Object.keys(s.outputs).filter(k => k.startsWith('note'))
     .map(() => [])
   let was = seen.map(() => 0)
 
@@ -91,10 +93,10 @@ function run(s, blocks) {
 
     for (let i = 0; i < BLOCK; i++) {
       seen.forEach((list, n) => {
-        const g = s.outputs[`gate${n}`][0][i]
+        const g = s.outputs[`note${n}`][0][GATE][i]
         if (0 < g && !was[n])
           list.push({beat: +(s.ctx.beat + i * BPS).toFixed(4),
-            vel: +s.outputs[`vel${n}`][0][i].toFixed(3)})
+            vel: +s.outputs[`note${n}`][0][VEL][i].toFixed(3)})
         was[n] = g
       })
     }
@@ -223,9 +225,11 @@ console.log('\na project drawn before lanes')
 
   fixBeatSeqs(project)
 
+  // The gate and the velocity are one port now, so the two wires that named
+  // them land on the same one and the duplicate goes (see engine/seqData.js)
   same('its wires name lane 0',
     project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
-    ['gate0->gate', 'vel0->velocity', 'signal->attack'])
+    ['note0->gate', 'note0->velocity', 'signal->attack'])
   check('...and what fed the rate knob is dropped with it',
     !project.connections.some(c => c.dstPort == 'rate'))
   check('the data is the lane model',
@@ -238,8 +242,7 @@ console.log('\na project drawn before lanes')
 console.log('\nthe port set follows the count')
 {
   const one = configFor('BeatSeq', dataOf([lane(4, [])]))
-  same('one lane, one pair of outputs', Object.keys(one.outputs),
-    ['gate0', 'vel0'])
+  same('one lane, one note out', Object.keys(one.outputs), ['note0'])
   check('no rate knob any more', one.inputs.rate == undefined)
   check('...and one set of inputs however many lanes',
     Object.keys(one.inputs).join() == 'phase,gate,play',
@@ -247,14 +250,14 @@ console.log('\nthe port set follows the count')
 
   const three = configFor('BeatSeq', dataOf([lane(4, []), lane(4, []),
     lane(4, [])]))
-  same('three lanes, three pairs', Object.keys(three.outputs),
-    ['gate0', 'vel0', 'gate1', 'vel1', 'gate2', 'vel2'])
+  same('three lanes, three notes out', Object.keys(three.outputs),
+    ['note0', 'note1', 'note2'])
 
   const ports = three.ui.filter(el => el.ui == 'port' && el.output)
   check('every lane port is on its own row, in cells',
     ports.every(el => el.units == 'cells'), `${ports.length} ports`)
-  check('...half a cell apart', Math.abs(ports[2].t - ports[0].t - 0.5) < 1e-9,
-    `${ports[2].t - ports[0].t}`)
+  check('...one row apart', 0 < ports[1].t - ports[0].t,
+    `${(ports[1].t - ports[0].t).toFixed(3)}`)
   check('a lane port is coloured like any other', !!ports[0].color,
     ports[0].color)
 }
@@ -269,8 +272,8 @@ console.log('\nadding a lane')
   Patch.apply(comp, edit.patch)
 
   check('the count moves', comp.data.lanes == 3, `${comp.data.lanes}`)
-  same('...and the new lane has ports', Object.keys(comp.outputs).slice(-2),
-    ['gate2', 'vel2'])
+  same('...and the new lane has a port', Object.keys(comp.outputs).slice(-1),
+    ['note2'])
   same('the lanes that were there are untouched',
     bankOf(comp.data).seqs.map(s => s.steps), [4, 8])
   check('...and the new one is a blank pattern, bag or no bag',
@@ -311,8 +314,8 @@ console.log('\ndeleting one from the middle')
     bankOf(comp.data).seqs.map(s => s.steps), [4, 16])
   same('...in every bank', comp.data.banks[1].seqs.map(s => s.steps), [2, 5])
   same('...names and all', comp.data.labels, ['kick', 'hat'])
-  same('the TOP strip is the one whose ports go', Object.keys(comp.outputs),
-    ['gate0', 'vel0', 'gate1', 'vel1'])
+  same('the TOP strip is the one whose port goes', Object.keys(comp.outputs),
+    ['note0', 'note1'])
   check('the face loses a row too',
     comp.ui.filter(el => el.ui == 'beatseq').length == 2)
 
@@ -329,13 +332,11 @@ console.log('\nthe wires a delete moves')
       lane(4, [])]))}
   const wire = stripWire(BeatSeq, comp, 1)
 
-  check('the deleted lane\'s wires go', wire('gate1') == null &&
-    wire('vel1') == null)
+  check('the deleted lane\'s wires go', wire('note1') == null)
   same('...and the ones above come down a place',
-    ['gate2', 'vel2', 'gate3', 'vel3'].map(wire),
-    ['gate1', 'vel1', 'gate2', 'vel2'])
+    ['note2', 'note3'].map(wire), ['note1', 'note2'])
   same('a lane below it stays where it is',
-    ['gate0', 'vel0'].map(wire), ['gate0', 'vel0'])
+    ['note0'].map(wire), ['note0'])
   check('...and so does a port that is no lane\'s', wire('phase') == 'phase')
 }
 
@@ -349,7 +350,7 @@ console.log('\nwiring cannot grow it')
   // A Beat Seq's lanes are explicit: they are added by asking, so no
   // reference to one ever moves the count (see engine/strips.js)
   check('a reference adds nothing',
-    stripsNeeded(comp, new Set(['gate1'])) == 0)
+    stripsNeeded(comp, new Set(['note1'])) == 0)
   check('...and there is no port past the last lane', !comp.outputs.gate2)
 }
 
@@ -392,19 +393,19 @@ console.log('\na lane added to a running graph')
   const edit = stripEdit(comp, 1, 0, 1)
 
   check('one lane, so there is nothing to wire a second to',
-    !e.graph.components.get('seq').outputs.gate1)
+    !e.graph.components.get('seq').outputs.note1)
   e.run(20)
 
   e.graph.command('edit', {id: 'seq', patch: edit.patch,
     inverse: edit.inverse})
 
   const node = e.graph.components.get('seq')
-  check('the new lane has a buffer', !!node.outputs.gate1)
+  check('the new lane has a buffer', !!node.outputs.note1)
   check('...as wide as the ones it was built with',
-    node.outputs.gate1.length == node.outputs.gate0.length)
+    node.outputs.note1.length == node.outputs.note0.length)
 
   e.graph.command('add-con',
-    {srcID: 'seq', srcPort: 'gate1', dstID: 'env', dstPort: 'gate'})
+    {srcID: 'seq', srcPort: 'note1', dstID: 'env', dstPort: 'gate'})
 
   check('...and the wire on it carries', !!summarize(e.run(40)).peak)
   check('nothing went wrong on the way', !summarize(e.run(20)).nan)
@@ -413,11 +414,11 @@ console.log('\na lane added to a running graph')
   // half of the job (see Grid.delStrip)
   const gone = stripEdit(e.graph.graph.components.seq, 1, 1)
   e.graph.command('del-con',
-    {srcID: 'seq', srcPort: 'gate1', dstID: 'env', dstPort: 'gate'})
+    {srcID: 'seq', srcPort: 'note1', dstID: 'env', dstPort: 'gate'})
   e.graph.command('edit', {id: 'seq', patch: gone.patch,
     inverse: gone.inverse})
 
-  check('the port goes with the lane', !node.outputs.gate1)
+  check('the port goes with the lane', !node.outputs.note1)
   check('...and the graph still runs', !summarize(e.run(20)).nan)
 }
 

@@ -14,7 +14,7 @@ import {docPreview, docKinds, frameCount} from './frameDoc.js'
 // expensive to re-read every time the selection moves.
 //
 // Disk wavetables are the exception -- the server generates those (see
-// tools/MediaServer.js) and this only asks for them.
+// server/MediaServer.js) and this only asks for them.
 
 const COLS = 512   // peak-envelope resolution
 const ECOL = 160   // ...and points across an EQ curve

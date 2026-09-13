@@ -33,7 +33,7 @@ export default {
       // position is one value: `valueAt` on a geometric curve is a pow, and
       // this ran 128 of them a block to write the same number 128 times -- on
       // every face knob in the patch, which is most of the components in one
-      // (see AudioGraph._proxyFace).
+      // (see BufferEngine._fold).
       if (still) buf[vo].fill(at(b[0]))
       else for (let i = 0; i < _BLOCK_; i++) buf[vo][i] = at(b[i])
     }

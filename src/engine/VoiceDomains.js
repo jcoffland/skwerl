@@ -122,12 +122,18 @@ export function analyze(components, connections, resolve, ctx, keep = null) {
 // Downstream and upstream adjacency, with compound ports resolved to leaves.
 // Upstream is per input port, which is what both width and liveness need.
 //
-// A LIST per port, not one source.  A port takes one connection, and it may
-// take a BASE as well -- the knob in front of it, which is a component of its
-// own (see AudioComponent.connectBase) -- so its width is the widest of them.
-// Read from the connection list alone, the base was invisible here: a filter
-// whose face knob was modulated per voice ran mono and read one voice of it,
-// leaving every other voice at the bottom of its range.
+// A LIST per port, not one source.  A port takes one connection PER LEVEL: the
+// wire its own graph drew, and the knob on a compound's face that is layered
+// over it (see AudioComponent.connect).  Both are ordinary connections and both
+// resolve to the same leaf input, so one pass over the list is the whole of it
+// -- its width is the widest of them.
+//
+// There was a second pass here, over every component's `bases`, because the
+// knob in front of a face port was a component no connection mentioned.  A
+// filter whose face knob was modulated per voice ran mono without it, read one
+// voice of that modulation and left every other voice at the bottom of its
+// range.  There is nothing between the source and the leaf now, so there is
+// nothing left to size wrongly.
 function adjacency(components, connections, resolve) {
   const out = new Map()
   const inp = new Map()
@@ -150,11 +156,6 @@ function adjacency(components, connections, resolve) {
     for (const d of resolve.resolveInputs(con.dstID, con.dstPort))
       edge(s.id, d.id, d.port)
   }
-
-  // ...and every base, which no connection list mentions
-  for (const [id, comp] of components)
-    for (const [port, base] of comp.bases)
-      edge(base.con.srcID, id, port)
 
   return {out, inp}
 }
@@ -216,7 +217,8 @@ function feeds(comp, ports, after, ctx) {
     if (!voiced(cfg)) continue
     if (comp.disabled && !cfg.bypass) continue
 
-    // Every set feeding this port -- its wire and its base (see adjacency)
+    // Every set feeding this port -- its wire and the knobs layered over it
+    // (see adjacency)
     for (const src of srcs) {
       const set = after.get(src) ?? ctx.mono
       if (widthOf(set) < 2 || seen.has(set)) continue

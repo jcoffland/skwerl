@@ -38,7 +38,7 @@ export default class Curve {
       inputs: {
         audio:   {type: 'audio', bypass: 'audio'},
         gate: lanePort('gate'),
-        mute:    {type: 'signal'},
+        mute:    {type: 'signal', note: 'gate'},
         phase:   {type: 'signal'},
         timebase: {
           // 'Hz' = absolute frequency; 'Sec' = absolute duration; 'Song' = one

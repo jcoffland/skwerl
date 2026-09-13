@@ -1,5 +1,6 @@
 <script>
 import Popup from './Popup.vue'
+import Icon  from '../ui/Icon.vue'
 import {isPrimary} from '../ui/pointer.js'
 
 
@@ -9,7 +10,7 @@ const SUB_W = 160
 
 export default {
   name: 'PopupMenu',
-  components: {Popup},
+  components: {Icon, Popup},
 
 
   props: {
@@ -85,7 +86,11 @@ export default {
     pick(item) {if (!item.items) this.select(item)},
 
 
+    // A dead row is inert rather than absent: what it would do is still part of
+    // the menu, it just cannot be done right now (see Grid.canvasMenu)
     select(item) {
+      if (item.disabled) return
+
       this.close()
       this.$emit('select', item)
     }
@@ -101,16 +106,19 @@ Popup.popup-menu(ref="popup")
   .pm-list
     template(v-for="(item, i) in menu")
       .separator(v-if="item.type == 'separator'")
-      .menu-item(v-else, :class="{open: sub == i}",
+      .menu-item(v-else, :class="{open: sub == i, off: item.disabled}",
           @pointerenter="enter(item, i, $event)",
           @pointerdown.stop="onPick(item, $event)")
         CheckIcon.icon(v-if="item.type == 'check' && item.active")
+        Icon.icon(v-else-if="item.icon", :ui="item")
         label {{item.label}}
         span.pm-arrow(v-if="item.items") ▸
 
   .pm-list.pm-sub(v-if="subItems.length", ref="sub", :style="subStyle")
     .menu-item(v-for="child in subItems", :key="child.label",
+        :class="{off: child.disabled}",
         @pointerdown.stop="onSelect(child, $event)")
+      Icon.icon(v-if="child.icon", :ui="child")
       label {{child.label}}
 </template>
 
@@ -162,6 +170,14 @@ Popup.popup-menu(ref="popup")
     &:hover, &.open
       color #222
       background #888
+
+    &.off
+      opacity 0.4
+      cursor default
+
+      &:hover
+        color inherit
+        background none
 
     > label
       flex 1

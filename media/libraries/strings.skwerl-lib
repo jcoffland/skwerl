@@ -322,8 +322,6 @@
      "components": {
       "nz": {
        "type": "Noise",
-       "x": 0,
-       "y": 0,
        "inputs": {
         "stereo": {
          "type": "scalar",
@@ -332,12 +330,14 @@
          "default": 1,
          "value": 0
         }
+       },
+       "layout": {
+        "x": 0,
+        "y": 0
        }
       },
       "pk": {
        "type": "ADSREnvelope",
-       "x": 4,
-       "y": 0,
        "inputs": {
         "attack": {
          "type": "signal",
@@ -378,12 +378,14 @@
          "format": "duration",
          "value": 0.003
         }
+       },
+       "layout": {
+        "x": 4,
+        "y": 0
        }
       },
       "flt": {
        "type": "FilterSVF",
-       "x": 8,
-       "y": 0,
        "inputs": {
         "freq": {
          "type": "signal",
@@ -402,12 +404,14 @@
          "default": 1,
          "value": 0.7
         }
+       },
+       "layout": {
+        "x": 8,
+        "y": 0
        }
       },
       "amp": {
        "type": "MixPan",
-       "x": 10,
-       "y": 0,
        "inputs": {
         "gain0": {
          "type": "signal",
@@ -423,12 +427,14 @@
        },
        "data": {
         "strips": 1
+       },
+       "layout": {
+        "x": 10,
+        "y": 0
        }
       },
       "str": {
        "type": "StringModel",
-       "x": 14,
-       "y": 0,
        "inputs": {
         "decay": {
          "type": "signal",
@@ -507,12 +513,14 @@
          "format": "duration",
          "value": 0.15
         }
+       },
+       "layout": {
+        "x": 14,
+        "y": 0
        }
       },
       "pu": {
        "type": "Pickup",
-       "x": 18,
-       "y": 0,
        "inputs": {
         "pos": {
          "type": "signal",
@@ -558,6 +566,10 @@
          "format": "percent",
          "value": 0.35
         }
+       },
+       "layout": {
+        "x": 18,
+        "y": 0
        }
       },
       "note-split": {
@@ -565,10 +577,10 @@
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 10,
+        "y": 2
+       }
       }
      },
      "connections": [
@@ -936,8 +948,6 @@
      "components": {
       "env": {
        "type": "ADSREnvelope",
-       "x": 0,
-       "y": 0,
        "inputs": {
         "attack": {
          "type": "signal",
@@ -978,12 +988,14 @@
          "format": "duration",
          "value": 0.22
         }
+       },
+       "layout": {
+        "x": 0,
+        "y": 0
        }
       },
       "amp": {
        "type": "Math",
-       "x": 4,
-       "y": 0,
        "inputs": {
         "op": {
          "type": "enum",
@@ -1025,12 +1037,14 @@
          "max": 1,
          "value": "x"
         }
+       },
+       "layout": {
+        "x": 4,
+        "y": 0
        }
       },
       "str": {
        "type": "Bowed",
-       "x": 6,
-       "y": 0,
        "inputs": {
         "bow": {
          "type": "signal",
@@ -1097,12 +1111,14 @@
          "format": "duration",
          "value": 0.5
         }
+       },
+       "layout": {
+        "x": 6,
+        "y": 0
        }
       },
       "bdy": {
        "type": "Body",
-       "x": 10,
-       "y": 0,
        "inputs": {
         "size": {
          "type": "signal",
@@ -1145,6 +1161,10 @@
          "format": "percent",
          "value": 0.45
         }
+       },
+       "layout": {
+        "x": 10,
+        "y": 0
        }
       },
       "note-split": {
@@ -1152,10 +1172,10 @@
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 4,
+        "y": 2
+       }
       }
      },
      "connections": [

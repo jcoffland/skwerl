@@ -1,8 +1,8 @@
 import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
-import mediaServer from './tools/MediaServer.js'
-import mediaBuild  from './tools/BuildMedia.js'
-import faceServer  from './tools/FaceServer.js'
+import mediaServer from './src/server/MediaServer.js'
+import mediaBuild  from './src/server/BuildMedia.js'
+import faceServer  from './src/server/FaceServer.js'
 
 
 export default defineConfig({
@@ -17,7 +17,7 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
     // The face editor writes these and has already moved what is loaded to
-    // match, and reads them back over HTTP at startup (see tools/FaceServer.js).
+    // match, and reads them back over HTTP at startup (see src/server/FaceServer.js).
     // Nothing here is a source change the page has to be reloaded for.
     watch: {ignored: ['**/src/faces/*.json']},
   },

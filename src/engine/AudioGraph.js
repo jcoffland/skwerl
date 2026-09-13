@@ -8,8 +8,9 @@ import * as VoiceDomains from './VoiceDomains.js'
 import {toChannel}      from './note.js'
 import {voiceStats}     from './voiceStats.js'
 import {portType}       from './portType.js'
+import {levelOf}        from './level.js'
 import MsgType          from './MsgType.js'
-import {OWNED, mirrorInto, facePort, knobPort} from './portConfig.js'
+import {knobPort}       from './portConfig.js'
 
 
 class AudioGraph extends ComponentGraph {
@@ -145,7 +146,8 @@ class AudioGraph extends ComponentGraph {
     if (!rebuilt) return
 
     for (const comp of this.components.values())
-      for (const src of [...comp.sources.values(), ...comp.bases.values()]) {
+      for (const src of [...comp.sources.values()].flat()
+        .concat([...comp.bases.values()])) {
         const s = this.components.get(src.con.srcID)
         if (s) src.outBuf = s.outputs[src.con.srcPort]
       }
@@ -269,10 +271,6 @@ class AudioGraph extends ComponentGraph {
 
       for (const con of g.connections || [])
         this.addConnection(this.compounds.prefixCon(id, con))
-
-      // ...and only now, with the compound's own wiring in place, can it be
-      // seen which face ports need a proxy (see below)
-      this._proxyFace(id, config)
     }
 
     this._expanding = wasExpanding
@@ -289,221 +287,84 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  // A face port that carries a VALUE is a port of its own -- a proxy -- and the
-  // leaf it stands for takes that proxy's position as its base.
+  // Where a wire onto a port actually lands, and what it arrives AS.  One entry
+  // per leaf input the port names -- through nested compounds, so one wire may
+  // become several -- each carrying the LEVEL it belongs to and, where it stops
+  // on a face, the knob whose travel it takes (see level.js).
   //
-  //   external x faceMod -> proxy -> leaf base -> internal x leafMod -> heard
+  // A CONTROL on a face is a port of its OWN:
   //
-  // Which is what a face knob is: a knob whose value may change by some
-  // mechanism the outside cannot see.  Aliasing the leaf's port instead put the
-  // leaf's own modulation on the face, where it could be edited, and an
-  // external wire resolved onto the leaf -- where one source per port means it
-  // displaced whatever the compound had wired inside itself.
+  //   external x faceMod -> leaf base -> internal x leafMod -> heard
   //
-  // EVERY such port, and for its whole life.  It was once only the ports that
-  // needed one -- driven from inside, or narrowed by the face -- and that made
-  // a face port's identity a thing that could change: a wire added inside a
-  // compound moved which port the UI was addressing, and the UI had to be told
-  // its new message index, by an echo the worker synthesized.  One rule with no
-  // exceptions costs a component per face knob and buys back all of that.
+  // which is what a face knob is -- a knob whose value may change by some
+  // mechanism the outside cannot see.  So the edge STOPS there, tagged with the
+  // level that face port lives at, and the compound's own wire onto the same
+  // leaf keeps the leaf's own level.  One source per port per level, and
+  // neither displaces the other (see BufferEngine._fold).
   //
-  // A port with no VALUE keeps the alias.  There is no knob and no position: a
-  // gate, an audio input or a plain signal is a wire through the face, and a
-  // base is not a signal (`_accAudio` does not take one at all).
-  _proxyFace(id, config, before) {
+  // A port with no VALUE is a dot: a wire THROUGH the face, with no knob and no
+  // position to layer.  The walk carries on inward and the edge ends at the
+  // leaf's own level, in the slot an inner wire would take -- or a signal into
+  // it becomes a knob position and never reaches the modulation the leaf was
+  // set up to apply.
+  _faceEdges(id, port, level = levelOf(id)) {
     const c = this.compounds.get(id)
-    if (!c) return
+    if (!c) return [{id, port, level}]
 
-    const pm = c.portMap
-    let moved = false
+    // `?? {}` because a compound is registered here before its config is stored
+    // (see ComponentGraph.addComponent), and an expansion wires as it goes
+    const config = this.graph.components[id] ?? {}
+    const {spec: under, own} =
+      this.compounds.faceInput(id, config, port, this.components)
 
-    // The leaves this face port fed before the edit, which may not be the ones
-    // it feeds now: an element re-pointed somewhere else leaves the old leaf
-    // holding a base from this proxy, and its own knob overridden for good.
-    const had = name => before
-      ? (before.leaf?.[name] ?? before.in?.[name] ?? []).flatMap(
-        r => this.resolveInputs(`${id}/${r.id}`, r.port)) : []
+    // Its own port: a layer over every leaf it names, however deep they are
+    if (own)
+      return this.resolveInputs(id, port)
+        .map(e => ({...e, level, spec: config.inputs?.[port], under}))
 
-    for (const name of Object.keys(pm.in)) {
-      const pid  = `${id}/#${name}`
-      const have = this.components.get(pid)
-
-      // The leaves this face port names, past any proxy already in front of
-      // them: that is what a base is connected to (see CompoundMap.leafInputs)
-      const targets = this.compounds.leafInputs(id, name)
-      const at      = targets[0]
-      const leafCfg = at && this.components.get(at.id)?.config.inputs[at.port]
-
-      // What the port IS comes from ONE LEVEL down, where a nested face's own
-      // narrowing lives, and whether it is a port of its OWN is a control on
-      // the face over a leaf with a position to carry -- the same answer the
-      // hoist publishes by (see CompoundMap.faceInput).
-      const {spec: on, own} = this.compounds.faceInput(id, config, name,
-        this.components)
-
-      // ...and a WIRE, which is what there is to keep apart from the leaf's
-      // own modulation.  Without one the knob is a NUMBER -- it reaches the
-      // leaf by being written onto it (see _seedFace), which costs nothing per
-      // block, where a proxy is a component in the plan with two buffers.
-      //
-      // Which is a thing that changes while the patch runs, and safely: the
-      // face port's mailbox is its own and does not move with the proxy (see
-      // _mapFace).
-      const want = own && this._faceWired(id, name)
-
-      // An element pointed somewhere ELSE is a knob on another port's travel
-      // entirely, so it takes that port's value -- the way an element pointed
-      // at a port shows that port (see CompoundMap.facePort).  Whether anything
-      // is modulating it or not: this is about the element moving.
-      const was = had(name)[0]
-      const cfg = config.inputs?.[name]
-
-      if (cfg && was && at && (was.id != at.id || was.port != at.port))
-        cfg.value = on?.value
-
-      if (!want) {
-        // Whatever was in front of this port is not wanted: the wire that
-        // modulated it has gone, the element has been re-pointed at something
-        // with no knob, or it is off the face altogether
-        if (have) {
-          this._dropProxy(id, name, [...targets, ...had(name)], have)
-          moved = true
-        }
-
-        continue
-      }
-
-      // The face port's own travel: the leaf's, as the element exposes it.  A
-      // face may show one decade of a knob that sweeps four, and everything
-      // about that port outside the compound is then in those terms -- where
-      // the knob sits, how far a depth moves it, what an automation lane
-      // reports (see ui/portDests.js).
-      // `leaf` is the travel a position means at the far end, which is the
-      // real leaf's; `spec` is what this face exposes of the port in front of
-      // it (see PortProxy, which carries both)
-      const leaf = mirrorInto({}, leafCfg ?? on)
-      const spec = mirrorInto({}, on, pm.spec[name])
-
-      if (have) {
-        // Already there: its travel may have moved under it, and the targets it
-        // drives may have (a re-pointed element).  What it HOLDS is its own and
-        // stays -- except where the element now points somewhere else, and then
-        // the knob is on another port's travel entirely: it takes that port's
-        // value, the way an element pointed at a port shows that port.
-        have.onEdit([['set', ['data'], {spec, base: leaf}]], this.ctx)
-        mirrorInto(have.config.inputs.in, on, pm.spec[name])
-
-      } else {
-        // `base` is the LEAF's travel, which is what a position means at the
-        // far end.  The same curve as the face's until something narrows it,
-        // and not the same one after (see PortProxy).
-        //
-        // Silently: a proxy is what makes a face port a port, and nothing
-        // outside the worker knows one exists (see onCommand, `_expanding`).
-        // Echoed, it would arrive as a component of the compound's own
-        // subgraph and be drawn there.
-        this._expanding = true
-        try {
-          this.addComponent({id: pid,
-            config: {type: 'PortProxy', data: {spec, base: leaf}, inputs: {}}})
-        } finally {this._expanding = false}
-
-        const proxy = this.components.get(pid)
-        if (!proxy) continue
-        proxy.owner = config
-        this._adoptFacePort(proxy, config, name, on, pm.spec[name], at)
-        moved = true
-      }
-
-      const proxy = this.components.get(pid)
-      const still = t => targets.some(n => n.id == t.id && n.port == t.port)
-
-      // Whatever it used to drive and no longer does, first
-      for (const t of had(name))
-        if (!still(t)) this.components.get(t.id)?.disconnectBase(t.port)
-
-      // Every target, every time: a re-pointed element drives other leaves now
-      for (const t of targets)
-        this.components.get(t.id)?.connectBase(t.port, {
-          con: {srcID: pid, srcPort: 'out', dstID: t.id, dstPort: t.port},
-          outBuf: proxy.outputs.out, outCfg: proxy.config.outputs.out,
-        })
-
-      this.compounds.proxyPort(id, name, `#${name}`)
-    }
-
-    return moved
+    // ...or a wire through it, which is a wire drawn inside this compound
+    return (c.portMap.in[port] || [])
+      .flatMap(m => this._faceEdges(`${id}/${m.id}`, m.port, id))
   }
 
 
-  // The proxy's port IS the face's port: the state a face knob holds -- where
-  // it stands, how deep its modulation runs, what control is mapped to it --
-  // lives on the compound's own config, which is where the UI reads and writes
-  // it and what a project saves (see CompoundMap.faceStrip).
+  // A wire made when this face port WAS the leaf's port left its DEPTH on the
+  // leaf -- they were one port then -- and that depth is the only evidence of
+  // what the wire meant.  Where there is one, it was an offset modulation and
+  // it comes across with the wire: without this, every project that modulated
+  // a compound's face knob came back with its filter at the bottom of its
+  // range, because a port that says nothing reads RAW -- a wire in its own
+  // units, clamped, which for an LFO into a cutoff is the bottom.
   //
-  // ADOPTED rather than copied, so there is one object and nothing to keep in
-  // step: the DSP reads its depth from the same place the UI wrote it, and the
-  // message index the UI addresses is the index of that object.  Copying it
-  // instead is what made a face port's identity move when a proxy appeared,
-  // and the UI had to be told the new index by an echo.
-  _adoptFacePort(proxy, config, name, on, over, at) {
-    const port = (config.inputs ??= {})[name] ??= {}
+  // Where there is NO depth anywhere, raw is what was meant and raw is what it
+  // keeps: an LFO wired into another's rate passes THROUGH it, and offsetting
+  // it by nothing silenced it.
+  //
+  // And not where the compound drives that leaf ITSELF: there the depth is the
+  // compound's own modulation, and taking it would move the inside onto the
+  // face -- which is what the layer exists to prevent.  A wire onto such a port
+  // keeps raw as well; what a NEW one means is decided by the gesture that
+  // makes it (see ConnectGridAction.armMode).
+  _adoptDepth(e) {
+    const port = e.spec
+    if (!port || port.mod != undefined || port.modMode != undefined) return
+    if (e.under?.mod == undefined) return
+    if (this.components.get(e.id)?.sourceAt(e.port)) return
 
-    // A SIGNAL whatever the face declared, because this has to read its own
-    // port per sample to turn a value into a position and a scalar port is one
-    // number a block (see PortProxy)
-    port.type = 'signal'
-
-    // Everything else is what a face port IS, and the hoist seeds exactly the
-    // same thing over on the main thread (see portConfig.facePort)
-    facePort(port, on, over)
-
-    // A wire made when this face port WAS the leaf's port left its DEPTH on the
-    // leaf -- they were one port then -- and that depth is the only evidence of
-    // what the wire meant.  Where there is one, it was an offset modulation and
-    // it comes across with the wire: without this, every project that modulated
-    // a compound's face knob came back with its filter at the bottom of its
-    // range, because a port that says nothing reads RAW -- a wire in its own
-    // units, clamped, which for an LFO into a cutoff is the bottom.
-    //
-    // Where there is NO depth anywhere, raw is what was meant and raw is what
-    // it keeps: an LFO wired into another's rate passes THROUGH it, and
-    // offsetting it by nothing silenced it.
-    //
-    // And not where the compound drives that leaf ITSELF: there the depth is
-    // the compound's own modulation, and taking it would move the inside onto
-    // the face -- which is what this port exists to prevent.  A wire onto such
-    // a port keeps raw as well; what a NEW one means is decided by the gesture
-    // that makes it (see ConnectGridAction.armMode).
-    if (port.mod == undefined && port.modMode == undefined &&
-        on.mod != undefined && !this.components.get(at.id)?.sources.has(at.port)) {
-      port.mod     = on.mod
-      port.modMode = 'offset'
-    }
-
-    // Its own mailbox goes: the face port has one of its own and the UI
-    // addresses that, whether or not this component exists (see _mapFace)
-    proxy.unmapPort(this.msgIdx, 'in', proxy.config)
-    proxy.config.inputs.in = port
-  }
-
-
-  // Is anything wired to this face port?  A wire onto a face names the
-  // compound, so this is the whole test.
-  _faceWired(id, name) {
-    return this.graph.connections.some(c => c.dstID == id && c.dstPort == name)
+    port.mod     = e.under.mod
+    port.modMode = 'offset'
   }
 
 
   // The ports a compound's FACE owns.  A control on it is a port (see
-  // _proxyFace), so it has a mailbox of its own: the address the UI writes a
+  // _faceEdges), so it has a mailbox of its own: the address the UI writes a
   // knob's value and depth to, and reads its live value back through.
   //
-  // The COMPOUND's mailbox, not the proxy's.  A proxy comes and goes with the
-  // wire that modulates the port, and the address must not move with it -- that
-  // is what made a face knob stop working after a live edit, and what an echo
-  // was invented to paper over.  An index is stable for its key (see
-  // MsgIndexMap), so a rebuild hands the same port the same number.
+  // The COMPOUND's own mailbox, so the address cannot move with whatever is
+  // wired to the port -- that is what made a face knob stop working after a
+  // live edit, and what an echo was invented to paper over.  An index is stable
+  // for its key (see MsgIndexMap), so a rebuild hands the same port the same
+  // number.
   _mapFace(id, config) {
     const pm = this.compounds.get(id)?.portMap
     if (!pm) return
@@ -549,44 +410,49 @@ class AudioGraph extends ComponentGraph {
   }
 
 
-  // What carries a face port's value right now: the proxy in front of the leaf
-  // while something is modulating it, and the leaf itself otherwise.
-  _backing(id, name) {
-    const proxy = this.components.get(`${id}/#${name}`)
-    if (proxy) return {comp: proxy, port: 'in'}
-
+  // What carries a face port's value right now: the leaf it stands for, and the
+  // config the DSP reads its position out of -- the FACE's where a wire is
+  // layered over that leaf, since the layer is what holds the knob, and the
+  // leaf's own where the knob is simply a number written onto it (see
+  // _seedFace, BufferEngine._fold).
+  _backing(id, name, cfg) {
     const e    = this.compounds.leafInputs(id, name)[0]
     const comp = e && this.components.get(e.id)
+    if (!comp) return null
 
-    return comp ? {comp, port: e.port} : null
+    return {comp, port: e.port,
+      cfg: comp.layered(e.port, cfg) ? cfg : comp.config.inputs[e.port]}
   }
 
 
   // ...and a message to that port, passed on to it.  The face's own config is
-  // what the UI reads back, so a value lands there as well -- with a proxy that
-  // is the same object, and without one it is the copy the knob draws (see
-  // _seedFace).
+  // what the UI reads back, so a value lands there as well -- layered that is
+  // the same object, and otherwise it is the copy the knob draws.
+  //
+  // Passed on even where the config is the face's own, because a SUBSCRIPTION
+  // has to live on a component in the plan: the knob has no port of its own in
+  // the graph, so the leaf it drives is what publishes for it.
   _faceMsg(id, name, cfg, msg) {
-    const at = this._backing(id, name)
+    const at = this._backing(id, name, cfg)
 
     if (msg.type == MsgType.VALUE) cfg.value = msg.data
-    if (at) at.comp.onInputMsg(msg, at.port, at.comp.config.inputs[at.port],
-      cfg._index)
+    if (at) at.comp.onInputMsg(msg, at.port, at.cfg, cfg._index)
   }
 
 
-  // A face knob with no proxy is a NUMBER in front of the leaf: what it holds
-  // is written onto the leaf, which is where the DSP reads it.  That is what a
-  // face port was when it was an alias of the leaf's -- one object, one value --
-  // and it costs nothing per block.
+  // A face knob nothing is wired to is a NUMBER in front of the leaf: what it
+  // holds is written onto the leaf, which is where the DSP reads it.  That is
+  // what a face port was when it was an alias of the leaf's -- one object, one
+  // value -- and it costs nothing per block.
   //
   // AFTER the hoist, always.  What the face holds is settled there: the
   // instance's own value where it stored one, and the leaf's where it did not
   // (see CompoundMap.facePort).  Run before it, this wrote the face's empty
   // declaration onto the leaf and took the entry author's value with it.
   //
-  // A port with a proxy is skipped -- the proxy carries its value -- and so is
-  // one holding nothing, since there is nothing to say.
+  // A layered port is skipped -- the layer carries its value, and writing it
+  // down would take the leaf's own -- and so is one holding nothing, since
+  // there is nothing to say.
   _seedFace(id, config) {
     const pm = this.compounds.get(id)?.portMap
     if (!pm) return
@@ -594,55 +460,54 @@ class AudioGraph extends ComponentGraph {
     for (const name of Object.keys(pm.ctrl)) {
       const cfg = config.inputs?.[name]
       if (!knobPort(cfg) || cfg.value == undefined) continue
-      if (this.components.get(`${id}/#${name}`)) continue
 
-      for (const e of this.compounds.leafInputs(id, name))
-        this.components.get(e.id)?.setValue(e.port, 'value', cfg.value)
+      for (const e of this.compounds.leafInputs(id, name)) {
+        const comp = this.components.get(e.id)
+        if (comp && !comp.layered(e.port, cfg))
+          comp.setValue(e.port, 'value', cfg.value)
+      }
     }
   }
 
 
-  // Take the port in front of a leaf away, when nothing is modulating that
-  // face port any more.
-  //
-  // Nothing is handed back.  The face port still exists -- its own object, its
-  // own mailbox, its own depth and mapping (see _mapFace) -- and what it holds
-  // goes on being what the knob holds; only the DSP component in front of the
-  // leaf is gone, and the value reaches the leaf by being written onto it (see
-  // _seedFace).  Handing the depth over instead put the face's on the leaf,
-  // where it replaced the compound's own.
-  _dropProxy(id, name, targets, proxy) {
-    for (const t of targets) this.components.get(t.id)?.disconnectBase(t.port)
-
-    // Its port is the FACE's object, adopted (see _adoptFacePort), and that
-    // object is not this component's to unmap or to keep
-    proxy.config.inputs.in = {type: 'signal'}
-    proxy.unmapParameters(this.msgIdx)
-    this.compounds.unproxyPort(id, name)
-    this.components.delete(`${id}/#${name}`)
-    delete this.graph.components[`${id}/#${name}`]
-  }
-
-
   // Bring a compound's face back in line with the elements on it: its port map,
-  // the proxies in front of it, what it publishes, and any wire that has to
-  // move because an element was re-pointed.
+  // what it publishes, and any wire that has to move because an element was
+  // re-pointed.
   //
   // Nothing is echoed and the UI is told nothing: which ports are ports of
   // their own follows from the face alone, so a face edit the UI has already
-  // applied leaves both sides agreeing on their own (see _proxyFace).
+  // applied leaves both sides agreeing on their own.
   _syncFace(id, config = this.graph.components[id]) {
     if (!config?.data?.graph || !this.compounds.has(id)) return
 
-    const before = this.compounds.get(id).portMap
-    const after  = this.compounds.set(id, config)
+    const before  = this.compounds.get(id).portMap
+    const after   = this.compounds.set(id, config)
+    const changed = this.compounds.changedInputs(id, before, after)
 
-    this._proxyFace(id, config, before)
+    this._repoint(id, config, changed)
     this.compounds.hoistFace(id, config, this.components)
     this._mapFace(id, config)
     this._seedFace(id, config)
-    this._rewire(id, before, after)
+    this._rewire(id, changed)
     this._reanalyze()
+  }
+
+
+  // An element pointed somewhere ELSE is a knob on another port's travel
+  // entirely, so it takes that port's value -- the way an element pointed at a
+  // port shows that port (see CompoundMap.facePort).  Whether anything is
+  // modulating it or not: this is about the element moving.
+  //
+  // Before the hoist, which seeds a value only where the port has none, and
+  // before the seed, which is what carries this one down to the new leaf.
+  _repoint(id, config, changed) {
+    for (const {name, was, now} of changed) {
+      const cfg = config.inputs?.[name]
+      if (!cfg || !was.length || !now.length) continue
+
+      const {spec} = this.compounds.faceInput(id, config, name, this.components)
+      if (spec) cfg.value = spec.value
+    }
   }
 
 
@@ -725,8 +590,8 @@ class AudioGraph extends ComponentGraph {
   // because what is recorded there has already been resolved, compounds, relays
   // and all.
   _relaySource(id) {
-    const [src] = this.components.get(id)?.sources.values() ?? []
-    return src?.con
+    const [srcs = []] = this.components.get(id)?.sources.values() ?? []
+    return srcs[srcs.length - 1]?.con
   }
 
 
@@ -749,17 +614,16 @@ class AudioGraph extends ComponentGraph {
 
 
   // A compound input may feed several leaves, so one connection becomes one per
-  // target -- each reading the same source buffer.
+  // target -- each reading the same source buffer, and each tagged with the
+  // level it belongs to (see _faceEdges).
   onAddConnection(con) {
-    // A wire onto a face knob is what gives that port a port of its own, and
-    // it has to exist BEFORE this connection is resolved -- or the wire lands
-    // on the leaf, where it would displace whatever the compound has wired
-    // inside itself (see _proxyFace)
-    this._syncFacePort(con.dstID, con.dstPort)
-
-    const dsts = this.resolveInputs(con.dstID, con.dstPort)
+    const dsts = this._faceEdges(con.dstID, con.dstPort)
     const s    = this._throughRelays(
       this.resolveEndpoint(con.srcID, con.srcPort, true))
+
+    // Before the wire is made, so a stored depth is on the knob by the time
+    // anything reads it
+    for (const d of dsts) this._adoptDepth(d)
 
     if (s) {
       const comp   = this.components.get(s.id)
@@ -770,41 +634,36 @@ class AudioGraph extends ComponentGraph {
         const rcon = {srcID: s.id, srcPort: s.port,
           dstID: d.id, dstPort: d.port}
 
-        this.components.get(d.id)?.connect(d.port, {con: rcon, outBuf, outCfg})
+        this.components.get(d.id)?.connect(d.port,
+          {con: rcon, outBuf, outCfg, level: d.level, spec: d.spec})
       }
     }
 
+    this._reseed(dsts)
     this._rewired(dsts)
   }
 
 
   onDelConnection(con) {
-    const dsts = this.resolveInputs(con.dstID, con.dstPort)
-    for (const d of dsts) this.components.get(d.id)?.disconnect(d.port)
+    const dsts = this._faceEdges(con.dstID, con.dstPort)
+    for (const d of dsts)
+      this.components.get(d.id)?.disconnect(d.port, d.level)
 
+    this._reseed(dsts)
     this._rewired(dsts)
-
-    // ...and with the last wire off it, the port in front of the leaf is not
-    // needed: what the knob holds goes back to being a number written onto the
-    // leaf (see _proxyFace, _seedFace)
-    this._syncFacePort(con.dstID, con.dstPort)
   }
 
 
-  // One face port, brought in line with whether anything is wired to it.  The
-  // whole compound would do, but a wire is made one at a time and this is the
-  // hot path of a drag.
-  _syncFacePort(id, name) {
-    const config = this.compounds.has(id) && this.graph.components[id]
-    if (!config || this._expanding) return
-
-    const pm = this.compounds.get(id).portMap
-    if (!pm.ctrl[name]) return
-    if (!this._proxyFace(id, config)) return
-
-    this.compounds.hoistFace(id, config, this.components)
-    this._seedFace(id, config)
-    this._reanalyze()
+  // A face knob's value written onto the leaf, or left to the layer that now
+  // carries it (see _seedFace).  Run when a wire onto one arrives or leaves,
+  // which is the only thing that moves that answer.
+  _reseed(edges) {
+    for (const e of edges) {
+      const comp = this.components.get(e.id)
+      if (!comp || e.spec?.value == undefined) continue
+      if (!comp.layered(e.port, e.spec))
+        comp.setValue(e.port, 'value', e.spec.value)
+    }
   }
 
 
@@ -865,21 +724,25 @@ class AudioGraph extends ComponentGraph {
       // there is no face port for it to fan out over -- one endpoint, not a
       // set (see ComponentGraph.setValue).
       if (sib == undefined) {
-        // A face knob with nothing modulating it is a NUMBER in front of the
+        // A face knob with nothing wired to it is a NUMBER in front of the
         // leaf, so its value is written onto the leaf (see _seedFace) -- and
         // only its value.  A depth, a mode and a control mapping belong to the
         // face port itself, where the config this command already wrote holds
         // them; pushed down, they landed on the compound's own modulation and
         // its mapping was bound twice.
         //
-        // With a proxy in front, resolution ends on it and all of it is the
-        // proxy's, which is the same object this wrote.
-        if (key != 'value' &&
-            this.compounds.get(id).portMap.ctrl[port] &&
-            !this.components.get(`${id}/#${port}`)) return
+        // ...and where a wire IS layered over the leaf, so does the value: the
+        // layer carries the knob, and writing it down would take the leaf's own.
+        const ctrl = this.compounds.get(id).portMap.ctrl[port]
+        const cfg  = this.graph.components[id]?.inputs?.[port]
 
-        for (const e of this.resolveInputs(id, port))
-          this.components.get(e.id)?.setValue(e.port, key, end)
+        if (ctrl && key != 'value') return
+
+        for (const e of this.resolveInputs(id, port)) {
+          const comp = this.components.get(e.id)
+          if (comp && !(ctrl && comp.layered(e.port, cfg)))
+            comp.setValue(e.port, key, end)
+        }
         return
       }
 
@@ -921,8 +784,8 @@ class AudioGraph extends ComponentGraph {
       // everything derived from it back in line -- the port map, so boundary
       // resolution sees new and removed external ports; what each element
       // publishes, which comes from the endpoint it maps to and the edit may
-      // just have re-pointed; and the proxies, since an element that narrows a
-      // range decides whether its port is one of its own (see _syncFace).
+      // just have re-pointed; and the wires, which an element pointed somewhere
+      // else has to follow (see _syncFace).
       const config = this.graph.components[id]
       Patch.apply(config, patch)
       return this._syncFace(id, config)
@@ -960,22 +823,28 @@ class AudioGraph extends ComponentGraph {
   // giving up a target.  Resolution alone doesn't move a connection that has
   // already been made, so anything wired to a changed port lets go of the leaves
   // it fed and connects to the ones it feeds now.
-  _rewire(id, before, after) {
-    for (const {name, was} of this.compounds.changedInputs(id, before, after)) {
+  _rewire(id, changed) {
+    for (const {name, was} of changed) {
       const cons = this.graph.connections.filter(
         c => c.dstID == id && c.dstPort == name)
       if (!cons.length) continue      // an unwired port has nothing to move
 
-      // Only what THIS face port put there.  The leaf it used to resolve to may
-      // be driven from inside the compound now -- that is one of the things
-      // that re-points a face port in the first place -- and that wire is not
-      // this port's to take away.
+      // What those wires RESOLVE to, which is what a port holds: the patch drew
+      // `a -> v.cut` and the entry says `a.x`.  Matching the drawn ids instead
+      // let a compound source slip through and the old edge stayed.
+      const from = cons.map(c => this._throughRelays(
+        this.resolveEndpoint(c.srcID, c.srcPort, true))).filter(Boolean)
+
+      // Only what THIS face port put there, at whatever level it put it.  The
+      // leaf it used to resolve to may be driven from inside the compound now
+      // -- that is one of the things that re-points a face port in the first
+      // place -- and that wire is not this port's to take away.
       for (const e of was) {
         const comp = this.components.get(e.id)
-        const held = comp?.sources.get(e.port)?.con
 
-        if (held && cons.some(c => c.srcID == held.srcID &&
-            c.srcPort == held.srcPort)) comp.disconnect(e.port)
+        for (const s of [...(comp?.sources.get(e.port) ?? [])])
+          if (from.some(f => f.id == s.con.srcID && f.port == s.con.srcPort))
+            comp.disconnect(e.port, s.level)
       }
 
       for (const con of cons) this.onAddConnection(con)

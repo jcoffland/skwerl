@@ -643,8 +643,8 @@ console.log('\nElectric Guitar: the shipped library entry runs')
   // ONE face port, four inner inputs: the string's bundle, the pickup's comb,
   // the pick envelope's gate and the level.  A PORT on the face, so those are
   // the ports under another name and a wire into it feeds every one -- where a
-  // control would be a port of its own in front of them (see
-  // AudioGraph._proxyFace).  Which LANE each is handed is that port's own
+  // control would be a port of its own, layered over them (see
+  // AudioGraph._faceEdges).  Which LANE each is handed is that port's own
   // business, not this wire's (see engine/portTypes/note.js).
   const fan = e.graph.resolveInputs('gtr', 'note')
   console.log(`    note reaches ${fan.map(f =>
@@ -652,8 +652,8 @@ console.log('\nElectric Guitar: the shipped library entry runs')
   check('the note port fans out to every leaf that takes one',
     fan.length == 4 && fan.some(f => f.id == 'gtr/pu') &&
     fan.some(f => f.id == 'gtr/str' && f.port == 'note'))
-  check('  each wired, not based',
-    fan.every(f => !e.graph.components.get(f.id)?.bases.has(f.port)))
+  check('  each wired, not layered',
+    fan.every(f => !e.graph.components.get(f.id)?.layers(f.port)))
 
   const out = e.run(300, {2: g => g.noteOn(40), 150: g => g.noteOff(40)})
   console.log(`    a low E: peak ${peak(out[0]).toFixed(4)}   RMS ${

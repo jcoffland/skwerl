@@ -64,7 +64,7 @@ class Libraries {
   // Every library file under the media root is one of the app's own, the same
   // way every wavetable there is.  Dropping one in adds it.  In DEV they are
   // writable and an edit rewrites the file, because that file is source -- see
-  // `store`, and tools/MediaServer for the other half.
+  // `store`, and server/MediaServer for the other half.
   async loadBuiltins() {
     for (const item of await registry.list({source: 'disk', kind: 'library'}))
       this.add(await registry.json(item.uri), true, parse(item.uri).path)
@@ -166,7 +166,7 @@ class Libraries {
 
   // A shipped library is writable in DEV, and editing one rewrites the file it
   // shipped in -- exactly as laying out a class face writes `src/faces` (see
-  // store, tools/MediaServer).  It used to be copied into the user's storage
+  // store, server/MediaServer).  It used to be copied into the user's storage
   // instead, under the same name, where it shadowed the file it came from: the
   // edit never reached the source, and everything ADDED to that source
   // afterwards was invisible from then on.

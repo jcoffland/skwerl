@@ -778,7 +778,7 @@ Built and green (`npm test`, `vite build`).
 | `ui/panels/Wavetable.vue` | **new** -- the oscillator's panel IS the frame editor: no edit mode, a transient take-up on the way in, and the reference put back if nothing was touched |
 | `ui/Wavetable3D.vue` | draws a document held inline, from the descriptions, as the library's own preview of the same file does |
 | `ui/framePos.js` | **new** -- where the frame an element addresses sits, as `{i, n, m}`; four views needed it and had three copies |
-| `tools/media.js` | `.skwerl-wt` is a `wavetable` extension the media server LISTS, and the content type follows the extension rather than the kind |
+| `src/server/media.js` | `.skwerl-wt` is a `wavetable` extension the media server LISTS, and the content type follows the extension rather than the kind |
 | `audio/Wavetable.js` | `data.frames`: the third way to hold a table, and the one the patch owns.  Plus `_frame`, the splice that makes a drag audible |
 | `algo/WaveTable.js` | `bandLimit` split out of `build`, and `frameLevels` / `setFrame` over it: one frame's levels, built and spliced |
 | `engine/wtWave.js` | **new** -- `.wav` in and out, `loadDoc` for either format out of the library, and `docSamples` for anything that wants the shapes as samples |

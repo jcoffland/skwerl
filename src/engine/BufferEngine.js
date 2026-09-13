@@ -304,7 +304,7 @@ export default class BufferEngine {
   // once the shape is known.
   _transfer(comp, port, dst, dstCfg, pool, canAlias) {
     const ins = comp.inputs
-    let {con, outBuf: src, outCfg: srcCfg} = comp.sources.get(port) || {}
+    let {con, outBuf: src, outCfg: srcCfg} = comp.sourceAt(port) || {}
 
     // A wired `note` input feeds this component's own note LANES: a port tagged
     // `note: '<lane>'` and not wired itself takes that lane from the bundle.
@@ -316,16 +316,19 @@ export default class BufferEngine {
     // A port wired directly still wins, so a patch may take the bundle and
     // override one lane of it -- a transposed pitch against the same gate.
     if (!src && dstCfg.note && port != 'note') {
-      const bundle = comp.sources.get('note')
+      const bundle = comp.sourceAt('note')
 
       if (bundle && portType(bundle.outCfg) == 'note')
         ({con, outBuf: src, outCfg: srcCfg} = bundle)
     }
 
     // Where this port's modulation departs from, as a signal rather than the
-    // number on the knob.  Resolved HERE, at compile time, so a port without
-    // one is the code it always was and costs nothing (see connectBase).
-    const base = comp.bases.get(port)?.outBuf
+    // number on the knob: the levels OUTSIDE it folded into one position, or a
+    // base wired straight onto it.  Resolved HERE, at compile time, so a port
+    // with neither is the code it always was and costs nothing.
+    const wired = comp.bases.get(port)?.outBuf
+    const fold  = this._fold(comp, port, dstCfg, pool) ??
+      (wired ? () => wired : null)
 
     const srcType = srcCfg && portType(srcCfg)
     const dstType = portType(dstCfg)
@@ -390,7 +393,7 @@ export default class BufferEngine {
     //
     // Not when disabled: there the target is the bypass OUTPUT, which downstream
     // components already hold by reference, so it has to be written into.
-    if (canAlias && src && !map && srcType == dstType && dstT.alias) {
+    if (canAlias && src && !map && !fold && srcType == dstType && dstT.alias) {
       ins[port]     = src
       src.connected = true
       return pulse
@@ -398,7 +401,7 @@ export default class BufferEngine {
 
     // Nothing wired: the port is its base, or the constant it always was
     if (!src)
-      return base ? () => {this._copy(dst, base, dstCfg); pulse()}
+      return fold ? () => {this._copy(dst, fold(), dstCfg); pulse()}
         : () => {this._fill(dst, dstCfg); pulse()}
 
     // Does every voice of this port hold one value for the whole block?  A
@@ -410,23 +413,151 @@ export default class BufferEngine {
     //
     // A based port is as constant as its base AND its source: the base is a
     // knob's position, and a knob that is not moving leaves this port as
-    // hoistable as it was without one (see audio/PortProxy.js).  A type that
-    // takes no base -- audio -- reduces to the source's own answer.
+    // hoistable as it was without one.  A type that takes no base -- audio --
+    // reduces to the source's own answer.
     //
     // Nothing is obliged to read it: the buffer is filled either way, which is
     // what lets components opt in one at a time.
     const srcConst = srcType == 'scalar'
-    const still    = () => (!base || base.constant === true) &&
-      (srcConst || src.constant === true)
 
     // Which accumulate this port needs is the destination type's, and it reads
     // the source through the source type's -- so neither knows anything about
     // the other's shape (see portTypes/).
     return () => {
-      dst.constant = still()
+      const base = fold && fold()
+
+      dst.constant = (!base || base.constant === true) &&
+        (srcConst || src.constant === true)
       dstT.acc(this, dst, src, srcT, dstCfg, map, srcVoices, base, srcCfg)
       pulse()
     }
+  }
+
+
+  // The layers over a port, folded into the base its own modulation departs
+  // from.  Null where there are none, which is every port that is not a
+  // compound's face knob driven from outside.
+  //
+  // From outside, a face knob is a knob like any other: a value, a depth and
+  // one of the modes decide where it sits, and where it sits IS the base of the
+  // port behind it -- as a POSITION along that port's travel, which is the
+  // space modulation is applied in everywhere else (see `_span`).  So an
+  // external modulation MOVES the knob rather than being summed alongside
+  // whatever the compound wires inside itself, and neither displaces the other.
+  //
+  // Recursive by construction: level after level, each level's value placed on
+  // the travel of the level beneath it.  A face on a face narrows again, and
+  // the outermost value is carried inward through every travel in turn.
+  //
+  // A STILL layer is folded once for the block rather than once a sample.  A
+  // knob whose modulator is not moving is one position, and `constant` already
+  // says which those are.
+  _fold(comp, port, dstCfg, pool) {
+    const layers = comp.layers(port)
+    if (!layers) return null
+
+    const dst   = comp.baseBuf(port)
+    const steps = layers.map((s, i) => {
+      const srcComp = this.components.get(s.con.srcID)
+      const map     = srcComp ? voiceMap(srcComp.pool, pool, false) : null
+
+      return {
+        cfg:       s.spec ?? dstCfg,
+        // The travel the level BENEATH takes this one's value as a position on
+        under:     curve(layers[i + 1]?.spec ?? dstCfg),
+        src:       s.outBuf,
+        srcT:      typeOf(s.outCfg),
+        map,
+        srcVoices: map ? srcComp.pool.voices : null,
+      }
+    })
+
+    return () => {
+      let moving = false
+
+      // The knob's own state moves while the patch runs and never recompiles
+      // the plan, so what a layer comes to is decided here and not above.
+      for (let k = 0; k < steps.length; k++) {
+        const st = steps[k]
+        st.scale = this._scaler(st.cfg)
+        st.raw   = modeOf(st.cfg) == 'raw'
+        st.pub   = st.cfg._subscribed ? this._pub(st.cfg) : null
+        if (st.src.constant !== true && st.srcT.name != 'scalar') moving = true
+      }
+
+      for (let vo = 0; vo < this.voices.length; vo++) {
+        const live = this.voices[vo].active
+
+        for (let k = 0; k < steps.length; k++) {
+          const st = steps[k]
+          const sv = live ? this._srcVoice(vo, st.map, st.srcVoices) : -1
+
+          st.sv   = sv
+          st.lane = 0 <= sv ? st.srcT.readChan(st.src, sv, 0, st.cfg) : null
+          st.val  = 0 <= sv ? st.srcT.readOne(st.src, sv, st.cfg) : 0
+        }
+
+        if (!live) {
+          for (let k = 0; k < steps.length; k++)
+            if (steps[k].pub) steps[k].pub[vo + 1] = NaN
+          continue
+        }
+
+        const p = this._layer(steps, 0)
+
+        // What a control watching a face knob reads: where that knob came to,
+        // in its OWN units -- smoothed per voice, exactly as a wired port's
+        // live value is (see portTypes/signal.js).  Nothing else publishes it:
+        // the knob has no port of its own in the graph any more.
+        for (let k = 0; k < steps.length; k++) {
+          const st  = steps[k]
+          if (!st.pub) continue
+          const was = st.pub[vo + 1]
+          st.pub[vo + 1] = isFinite(was) ? was + 0.15 * (st.v - was) : st.v
+        }
+
+        if (!moving) {dst[vo].fill(p); continue}
+
+        dst[vo][0] = p
+        for (let i = 1; i < _BLOCK_; i++) dst[vo][i] = this._layer(steps, i)
+      }
+
+      // A pulse is cleared the block after it arrives, here as anywhere else --
+      // after the block that used it, or a face button would stay pressed
+      for (let k = 0; k < steps.length; k++) {
+        const cfg = steps[k].cfg
+        if (cfg._pulse) {cfg._pulse = false; cfg.value = 0}
+      }
+
+      dst.constant = !moving
+      return dst
+    }
+  }
+
+
+  // One sample of a layer chain: each level's value, placed as a position on
+  // the travel of the level beneath it, which is where that level's own
+  // modulation departs from.  The outermost has no base and so departs from its
+  // own knob; every one after it departs from the level above.
+  //
+  // The cases are `portTypes/signal.js`'s, because a layer is exactly what that
+  // port would have done with the same source: a voice the source is not
+  // running leaves the knob where it is set, and `raw` takes the wire whole.
+  _layer(steps, i) {
+    let p = 0
+
+    for (let k = 0; k < steps.length; k++) {
+      const st = steps[k]
+      const x  = st.sv < 0 ? null : (st.lane ? st.lane[i] : st.val)
+
+      st.v = k == 0
+        ? (x == null ? portVal(st.cfg) : st.scale.one(x))
+        : st.scale.oneAt(x == null ? (st.raw ? p : 0) : x, p)
+
+      p = posOf(st.under, st.v)
+    }
+
+    return p
   }
 
 
@@ -569,7 +700,7 @@ export default class BufferEngine {
   // from it.
   //
   // Still mapped through the curve, not copied: a base is a POSITION along the
-  // port's travel and the buffer holds the port's VALUE (see connectBase).
+  // port's travel and the buffer holds the port's VALUE (see _fold).
   //
   // Through the curve DIRECTLY and not the port's scaler, because the scaler
   // answers what a wire does and there is no wire here.  A raw port's scaler
@@ -636,11 +767,15 @@ export default class BufferEngine {
     // of that wide pool was one collapsed group.
     const collapses = comp.config.collapse && !comp.disabled
 
-    for (const [port, src] of comp.sources) {
+    // The wire into each port, not the knobs layered over it: a layer carries a
+    // position rather than audio, so there is nothing of the output in it to
+    // walk back through (see _fold).
+    for (const port of comp.sources.keys()) {
+      const src     = comp.sourceAt(port)
       const cfg     = comp.config.inputs[port]
-      const srcComp = this.components.get(src.con.srcID)
+      const srcComp = src && this.components.get(src.con.srcID)
       const type    = cfg && portType(cfg)
-      if (!cfg || type == 'enum' || !srcComp) continue
+      if (!src || !cfg || type == 'enum' || !srcComp) continue
 
       edges.push({port, srcId: src.con.srcID, carry: null,
         map: voiceMap(srcComp.pool, pool,
@@ -763,8 +898,13 @@ export default class BufferEngine {
   //
   // Two forms: `one` maps a single value, `block` a whole buffer.  Built
   // together so they cannot fall out of step.
+  // `block` and not merely the cache object: these are FUNCTIONS on a config,
+  // and a config that has been through JSON comes back carrying `_scaleFns: {}`
+  // -- the key survives, everything in it does not.  The travel keys all match,
+  // so the check below passed and handed back an empty scaler: a port with no
+  // mapping at all, which reaches the DSP as `block is not a function`.
   _scaler(cfg) {
-    if (cfg._scaleFns && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
+    if (cfg._scaleFns?.block && cfg._sMod === cfg.mod && cfg._sVal === cfg.value &&
       cfg._sMin === cfg.min && cfg._sMax === cfg.max &&
       cfg._sScale === cfg.scale && cfg._sMode === cfg.modMode &&
       cfg._sRest === cfg.rest)
@@ -782,7 +922,7 @@ export default class BufferEngine {
       one:    this._buildScaler(cfg),
       block:  this._buildBlockScaler(cfg),
       // The same two with the base handed in rather than baked in, for a port
-      // whose knob position is itself a signal (see connectBase).  Built
+      // whose knob position is itself a signal (see _fold).  Built
       // together with the others so they cannot fall out of step.
       oneAt:  this._buildScalerAt(cfg),
       atBase: this._buildBaseScaler(cfg),
@@ -795,7 +935,7 @@ export default class BufferEngine {
   // the same call with a different second argument, not another curve.
   //
   // The base arrives as a POSITION, 0..1 along the port's travel, which is what
-  // `_span` computes and what the scalers expect there (see connectBase).
+  // `_span` computes and what the scalers expect there (see _fold).
   //
   // Where the knob position lands is the MODE's business, and `_span` is what
   // says so: offset departs from the knob and reaches `mod` of the travel, and

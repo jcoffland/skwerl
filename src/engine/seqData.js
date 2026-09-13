@@ -89,11 +89,19 @@ export function fixBeatSeqs(graph) {
 
   if (!renamed.size) return
 
-  const PORT = {gate: 'gate0', vel: 'vel0'}
+  // A lane's gate and velocity are one `note` port now, so the two wires that
+  // named them land on the same one -- and the second would replace the first,
+  // so the duplicate is dropped rather than kept (see engine/note.js).
+  const PORT = {gate: 'note0', vel: 'note0'}
+  const seen = new Set()
 
   graph.connections = (graph.connections || []).filter(con => {
     if (renamed.has(con.dstID) && con.dstPort == 'rate') return false
     if (renamed.has(con.srcID)) con.srcPort = PORT[con.srcPort] ?? con.srcPort
+
+    const key = `${con.srcID}.${con.srcPort}>${con.dstID}.${con.dstPort}`
+    if (seen.has(key)) return false
+    seen.add(key)
 
     return true
   })

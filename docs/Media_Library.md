@@ -102,10 +102,10 @@ stays generated and ignored.
 
 ### Serving
 
-Dev is unchanged in shape: `tools/MediaServer.js` stays a Vite plugin, walking
+Dev is unchanged in shape: `src/server/MediaServer.js` stays a Vite plugin, walking
 the media root live and generating previews on demand into `.cache/media`.
 
-A build has no backend, so `tools/BuildMedia.js` emits a static tree into
+A build has no backend, so `src/server/BuildMedia.js` emits a static tree into
 `dist/media`: `index.json` per kind, the files themselves, and pre-generated
 previews under the same names the dev server uses.  The disk provider cannot
 tell the two apart.

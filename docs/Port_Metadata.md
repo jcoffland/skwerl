@@ -7,6 +7,12 @@ automation lane says what it modulates.
 Steps 1-3 of the build order are built; step 4 is under way.  The last section
 is the one that is not, and it is the biggest.
 
+> A compound's face port was a COMPONENT for most of this document -- a
+> `PortProxy` in front of the leaf -- and it is not any more.  Every rule about
+> what a face port is WORTH still holds; the machinery described from **A face
+> port is its own port** onward does not.  See **The face port loses its node**
+> at the end for what replaced it.
+
 
 ## Contract
 
@@ -453,6 +459,69 @@ an enum, a knob over a port the entry never stored, and a knob through a
 nested face.
 
 
+## The face port loses its node -- BUILT
+
+Everything above about a `PortProxy` is the mechanism and no longer holds; what
+it was there to GUARANTEE is unchanged and `test/proxy.js` is still the matrix
+that says so.  The node is gone: `audio/PortProxy.js`, `AudioGraph._proxyFace`,
+`_adoptFacePort`, `_dropProxy`, `_syncFacePort`, `CompoundMap.proxyPort` /
+`unproxyPort` / `pm.leaf`, and `config.specPort` with them.
+
+It existed for one reason: a port holds ONE source, and a compound boundary has
+two wires wanting it -- the one the patch drew into the face, and the one the
+compound drew inside itself.  Converting the outer one into a base freed the
+source slot for the inner one.  Everything else about it was paid for that.
+
+**A port takes one source PER LEVEL instead** (`engine/level.js`).  The level is
+the compound path a wire was drawn inside -- `''` at the top, `'v'` for a wire
+between two of `v`'s own components -- so both wires are ordinary tagged edges
+on one port and neither can take the other's slot.  `AudioComponent.connect`
+keeps them outermost first, and the only query is level-scoped (`sourceAt`),
+so nothing can ask a port for all of what drives it.
+
+`AudioGraph._faceEdges` is the flattening.  Walking inward from the wire's
+destination, a CONTROL on a face stops the walk -- the edge takes that knob's
+level and carries the knob's own config as its `spec` -- while a dot passes the
+wire through and the walk carries on, ending at the leaf's own level in the slot
+an inner wire would take.  One wire onto a face may become several edges, one
+per leaf the port names, exactly as before.
+
+`BufferEngine._fold` is the composition, where the port is read: each level's
+value placed as a POSITION on the travel of the level beneath it, which is
+where that level's own modulation departs from.  Recursive with no limit, so a
+face on a face narrows again.  A STILL layer is folded once for the block --
+a knob whose modulator is not moving is one position, which is most of them --
+and the scratch a moving one needs lives on the component
+(`AudioComponent.baseBuf`) rather than in the arena, which never gives memory
+back and is rebuilt from on every edit.
+
+Four things that fell out:
+
+ - **The second pass over bases goes.**  `VoiceDomains.adjacency` walked the
+   connection list and then every component's `bases`, because a base was a
+   source no connection mentioned.  Every contribution is an ordinary tagged
+   edge now, so the first pass is the whole of it.
+ - **`connectBase` stays** for a genuine knob base -- `bases`, `visitDeps`'
+   second loop and `_copy`'s base path with it.  Nothing in the engine produces
+   one; what goes is the face port's use of them.
+ - **A face knob's live value is published by the leaf it drives.**  There is no
+   port of its own in the graph to hold the subscription, so `_backing` hands
+   the FACE's config to the leaf's `onInputMsg` where a wire is layered over it,
+   and `_fold` fills its `_pub` buffer -- same smoothing as a wired signal port.
+ - **`AudioComponent` clamps a stored value again, always.**  The exception was
+   for the proxy's own port, which carried a face's narrowed range; a face port
+   is never built as a component, so the only range a built port has is the
+   class's and the contract is unconditional.
+
+The open fault this fixes: `compound-0/#index` in `psi-grinder` ran at 1 voice
+while the envelope driving it and the oscillator reading it both ran at 32.
+`VoiceDomains.feeds` reads an unsized source as mono and drops it for being
+under two voices, and the walk reaches a compound through whichever of its
+inputs settles first -- so a face port whose modulation arrived late was sized
+before that modulation existed.  With nothing between the source and the leaf
+there is nothing left to size wrongly.
+
+
 ## Open
 
 **Two face ports on one leaf input.**  Delay Lama has both: a dot for wiring a
@@ -464,10 +533,10 @@ dot, which is how this was found.
 
 **A face element's caption is now part of its port's spec** (`label` in
 `SPEC_KEYS`).  That is what names an automation lane after the knob it drives,
-and it means a face port's label is no longer the leaf's.  The help chain
-resolves past the proxy (`leafRefs`), so documentation is unaffected -- but
-anything else that assumed a port's label came from its class will now see what
-the face author wrote.
+and it means a face port's label is no longer the leaf's.  The help chain names
+the leaf either way (`leafRefs`), so documentation is unaffected -- but anything
+else that assumed a port's label came from its class will now see what the face
+author wrote.
 
 **`armMode` has a sharp edge.**  `MixPan.gain0` and `FreqKnob.freq` are knobs
 that are also common pass-through targets, so a freshly wired envelope into a

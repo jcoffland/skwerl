@@ -3,6 +3,7 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
+import {levelOf}         from './level.js'
 import {buildConfig, OWNED} from './strips.js'
 import TYPES, {widest}   from './portTypes/index.js'
 
@@ -77,11 +78,13 @@ class AutoBuffer {
 class AudioComponent {
   constructor(id, config, ctx) {
     this.id       = id
+    this.level    = levelOf(id)  // the compound its own graph was drawn in
     this.inputs   = {}
     this.outputs  = {}
     this.owner    = null   // enclosing compound's config, if any
-    this.sources  = new Map()
+    this.sources  = new Map()   // per port, one entry per LEVEL (see connect)
     this.bases    = new Map()   // per-port base signals (see connectBase)
+    this.baseBufs = new Map()   // ...and the scratch a fold needs (see baseBuf)
     this.updaters = new Map()
     this.pool     = ctx.mono   // until analysis says otherwise
     this.width    = 0
@@ -112,19 +115,15 @@ class AudioComponent {
         cfg[key] = config.inputs[port]?.[key]
 
       // Normalize value.  A port cannot hold a value outside the range it
-      // declares -- EXCEPT where that range arrived with the instance rather
-      // than with the class: a compound's face may expose one decade of a knob
-      // that sweeps four, and that is an affordance and not a contract.  The
-      // contract is the leaf's, the leaf enforces it, and a setting from
-      // outside the decade on show still means what it says -- clamping it
-      // gave the Delay Lama a vibrato its author had turned off (see
-      // audio/PortProxy.js, portConfig.narrowSpec).
+      // declares -- which is the CLASS's range, and the only one a built
+      // component ever carries.  A compound's face may expose one decade of a
+      // knob that sweeps four, but that narrowing lives on the face port and a
+      // face port is not built here, so a setting from outside the decade on
+      // show still means what it says (see portConfig.narrowSpec, facePort).
       cfg.value = cfg.value ?? cfg.default ?? 0
 
-      if (this.config.specPort != port) {
-        if (cfg.min != undefined && cfg.value < cfg.min) cfg.value = cfg.min
-        if (cfg.max != undefined && cfg.max < cfg.value) cfg.value = cfg.max
-      }
+      if (cfg.min != undefined && cfg.value < cfg.min) cfg.value = cfg.min
+      if (cfg.max != undefined && cfg.max < cfg.value) cfg.value = cfg.max
 
       if (cfg.type == 'enum') {
         if (cfg.default == undefined) cfg.default = cfg.choices[0]
@@ -238,7 +237,9 @@ class AudioComponent {
 
     for (const [port, cfg] of Object.entries(this.config.inputs))
       if (cfg.type == 'auto') {
-        const src = this.sources.get(port)?.outCfg
+        // The wire into the port ITSELF, not a knob layered over it: a layer is
+        // a position along whatever this port already is (see connect)
+        const src = this.sourceAt(port)?.outCfg
         set(cfg, settle(cfg, src ? portType(src) : (cfg.auto ?? 'signal')))
       }
 
@@ -318,9 +319,9 @@ class AudioComponent {
   //
   // `at` is the index it answers ON, which is this port's own except when the
   // message came in through a compound's FACE: a face control is a port with a
-  // mailbox of its own, and what backs it is either this port or the proxy in
-  // front of it (see AudioGraph._faceMsg).  So a subscription can be held by
-  // two addresses at once, and each is published to separately.
+  // mailbox of its own, and `cfg` is then the knob's config rather than this
+  // port's (see AudioGraph._faceMsg).  So a subscription can be held by two
+  // addresses at once, and each is published to separately.
   onInputMsg(msg, port, cfg, at = cfg._index) {
     const key = `in:${port}@${at}`
 
@@ -339,17 +340,20 @@ class AudioComponent {
       // Nothing until a transfer has filled the per-voice buffer.  The
       // alternative is sending a bare `undefined`, which arrives as a NaN the
       // UI would then have to tell apart from a port with no sounding voice.
-      this.updaters.set(key,
-        new Updater(ctx => {if (cfg._actual) ctx.update(at, cfg._actual)}))
+      this.updaters.set(key, new Updater(
+        ctx => {if (cfg._actual) ctx.update(at, cfg._actual)}, cfg))
       cfg._subscribed = true
       break
 
     case MsgType.UNSUB:
       this.updaters.delete(key)
 
-      // ...but only when nothing else is listening: the face and the knob
-      // inside a compound are two addresses on one port
-      if (![...this.updaters.keys()].some(k => k.startsWith(`in:${port}@`)))
+      // ...but only when nothing else publishes through this CONFIG.  An
+      // aliased face port and the knob inside a compound are two addresses on
+      // one object; a face knob layered over that leaf is a second object on
+      // the same port, and unsubscribing one must not leave the other publishing
+      // for ever (see AudioGraph._backing).
+      if (![...this.updaters.values()].some(u => u.cfg === cfg))
         delete cfg._subscribed
       break
     }
@@ -406,22 +410,22 @@ class AudioComponent {
 
 
   visitDeps(visit) {
-    for (const src of this.sources.values()) {
-      if (this.disabled) {
-        const port = this.config.inputs[src.con.dstPort]
-        if (!port.bypass) continue
+    for (const [port, srcs] of this.sources)
+      for (const src of srcs) {
+        // A LAYER over the port is as much a dependency as the wire into it:
+        // what produces it has to have run before this component reads it, and
+        // it has to be in the plan at all -- one that reaches no sink any other
+        // way was pruned, and its buffer sat at zero.
+        //
+        // Not gated on `disabled`, which the wire is: a bypassed port takes
+        // nothing from either, and a layer still being produced costs one
+        // component nobody reads.
+        if (this.disabled && src.level == this.level &&
+          !this.config.inputs[port].bypass) continue
+
+        visit(src.con.srcID)
       }
 
-      visit(src.con.srcID)
-    }
-
-    // A port's base is as much a dependency as its source: what produces it has
-    // to have run before this component reads it, and it has to be in the plan
-    // at all -- one that reaches no sink any other way was pruned, and its
-    // buffer sat at zero (see connectBase).
-    //
-    // Not gated on `disabled`: a bypassed port takes nothing from either, and a
-    // base that is still being produced costs one component nobody reads.
     for (const src of this.bases.values()) visit(src.con.srcID)
   }
 
@@ -477,6 +481,7 @@ class AudioComponent {
           delete this.inputs[port]
           delete this.owned[port]
           this.sources.delete(port)
+          this.baseBufs.delete(port)
           this.updaters.delete(`in:${port}`)
           this.autos?.delete(cfg)
           removed.push(port)
@@ -521,19 +526,92 @@ class AudioComponent {
   onNote(v) {this.comp.onNote?.(v)}
 
 
-  // Whether the port EXISTS, which is a question for the config: an enum has no
-  // buffer to test, and a relay has none at all (see Node).  Testing the buffer
-  // meant nothing could be wired into an enum input -- the UI drew the wire and
-  // the engine quietly dropped it.
-  connect(port, con) {
+  // A port takes one source PER LEVEL: the wire its own graph drew, and -- for
+  // a leaf behind a compound's face -- the wire drawn onto the knob outside it.
+  // The second is a LAYER over the first rather than a replacement for it: it
+  // moves the knob, and the leaf's own modulation goes on departing from
+  // wherever that leaves it (see BufferEngine._fold, level.js).
+  //
+  // Outermost first, which is the order they compose in -- a level is always a
+  // prefix of the one inside it, so the shortest is the outermost.
+  //
+  // Within a level it REPLACES.  `connect` is called repeatedly for the same
+  // port during a load and a rewire with no matching `disconnect`, and a second
+  // wire into an input replaces the first everywhere a patch is drawn.
+  //
+  // Whether the port EXISTS is a question for the config: an enum has no buffer
+  // to test, and a relay has none at all (see Node).  Testing the buffer meant
+  // nothing could be wired into an enum input -- the UI drew the wire and the
+  // engine quietly dropped it.
+  connect(port, src) {
     if (!this.config.inputs[port])
       return console.log(`Input port does not exist ${this.id}.${port}`)
 
-    this.sources.set(port, con)
+    src.level ??= this.level
+
+    const at = this.sources.get(port)
+    if (!at) return void this.sources.set(port, [src])
+
+    const i = at.findIndex(s => s.level == src.level)
+    if (i < 0) at.push(src)
+    else at[i] = src
+
+    at.sort((a, b) => a.level.length - b.level.length)
   }
 
 
-  disconnect(port)  {this.sources.delete(port)}
+  disconnect(port, level = this.level) {
+    const at = this.sources.get(port)
+    const i  = at ? at.findIndex(s => s.level == level) : -1
+    if (i < 0) return
+
+    at.splice(i, 1)
+    if (!at.length) this.sources.delete(port)
+  }
+
+
+  // What drives this port at ONE level -- the only question anything asks of a
+  // port, so the separation cannot rot into "all of what drives it".  The
+  // component's own level by default, which is the wire into the port itself.
+  sourceAt(port, level = this.level) {
+    return this.sources.get(port)?.find(s => s.level == level)
+  }
+
+
+  // ...and the levels OUTSIDE it, outermost first: the knobs in front of the
+  // port, each one the base of the one beneath it.  Null where there are none,
+  // which is every port that is not a compound's face knob driven from outside.
+  layers(port) {
+    const at = this.sources.get(port)
+    if (!at) return null
+
+    const n = at.length - (at[at.length - 1].level == this.level ? 1 : 0)
+    return n ? at.slice(0, n) : null
+  }
+
+
+  // Is `spec` one of them?  Asked of a face port's own config, which is what a
+  // layer carries -- so a knob that is layered is one whose position the DSP
+  // takes from the layer rather than from the leaf it was written onto (see
+  // AudioGraph._seedFace).
+  layered(port, spec) {
+    return !!this.sources.get(port)?.some(s => s.spec === spec)
+  }
+
+
+  // Scratch for a port whose base is folded from the layers over it (see
+  // BufferEngine._fold).  Kept here rather than taken from the arena: the plan
+  // is rebuilt on every shape change and the arena never gives memory back, so
+  // one taken per compile would grow it on every edit.
+  baseBuf(port) {
+    let buf = this.baseBufs.get(port)
+
+    if (!buf || buf.length != this.pool.voices.length)
+      this.baseBufs.set(port,
+        buf = allocBuf('signal', {voices: this.pool.voices}))
+
+    return buf
+  }
 
 
   // A port's BASE, which is where its modulation departs from -- the knob
@@ -544,15 +622,16 @@ class AudioComponent {
   // ui/modSpan.js), so a base in units would have to be run back through the
   // port's curve every sample to be usable.
   //
-  // Separate from `sources` because it is not a source: the port still takes
-  // exactly one wire, and this is what that wire moves things FROM.  It is how
-  // a compound's face port drives a leaf's without displacing whatever is
-  // already wired inside (see docs/Port_Metadata.md).
+  // Separate from `sources` because it is not a source: it is not on any level
+  // and it is already a position rather than a value, so nothing composes with
+  // it.  A compound's face port is NOT this -- that is a knob, and a knob is a
+  // layer (see connect, docs/Port_Metadata.md).
+  //
   // A SIGNAL, refused otherwise.  A scalar source is one number a block and an
   // audio one is per channel; either would have to be reshaped every block to
   // be read per sample, and a position that moves is the whole point of this.
-  // Whatever produces a base is machinery rather than a patch (see
-  // AudioGraph._addCompound), so this is a bug and not a user's mistake.
+  // Whatever produces a base is machinery rather than a patch, so this is a bug
+  // and not a user's mistake.
   connectBase(port, con) {
     if (!this.config.inputs[port])
       return console.log(`Input port does not exist ${this.id}.${port}`)

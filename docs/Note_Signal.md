@@ -199,9 +199,9 @@ outputs: {freq: {type: 'signal', note: 'freq'}}   // a knob that emits a pitch
 ```
 
 Which lane a leaf is handed therefore falls out of that leaf's own spec, and a
-compound needs no new machinery: a face port with no value keeps its alias to
-the leaves rather than getting a `PortProxy`, and one face port may ref several
-inner endpoints.  So a Cello's three dots became one `note` dot ref'ing
+compound needs no new machinery: a face port with no value is a dot, so a wire
+into it lands on the leaves' own ports rather than being layered over them (see
+docs/Port_Metadata.md), and one face port may ref several inner endpoints.  So a Cello's three dots became one `note` dot ref'ing
 `str.note`, `env.gate` and `amp.y`, and each gets the right lane.
 
 **A knob that was also a lane keeps its knob.**  `StringModel.freq`,

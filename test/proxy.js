@@ -1,5 +1,5 @@
 // A compound's face port is its OWN port (see docs/Port_Metadata.md,
-// AudioGraph._proxyFace).  What that has to mean, and what each of these is
+// AudioGraph._faceEdges).  What that has to mean, and what each of these is
 // here to hold:
 //
 //  - The TRAVEL a knob on the face has is the leaf's, as the face element
@@ -18,8 +18,8 @@
 //
 //   node test/proxy.js
 //
-// Run test/build.sh first.  test/base.js covers the base a proxy drives the
-// leaf through; this is about the port in front of it.
+// Run test/build.sh first.  test/base.js covers the base a knob drives the leaf
+// through; this is about the knob.
 import {join} from 'path'
 import {installGlobals, Engine, WORK} from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
@@ -122,6 +122,12 @@ const heard = e => {
 const facePort = e => e.graph.graph.components.v.inputs.freq
 const leafPort = (e, at = 'v/k') => e.graph.components.get(at).config.inputs.freq
 
+// The knob a wire onto a face port layers over the leaf: an entry on the leaf's
+// own port, tagged with the level it was drawn at and carrying the face port's
+// config (see AudioComponent.connect, BufferEngine._fold)
+const layerOf = (e, at = 'v/k', port = 'freq') =>
+  e.graph.components.get(at)?.layers(port)?.[0]
+
 // The graph as the MAIN THREAD holds it.  The worker's own has an entry per
 // flattened leaf and per proxy; none of those is echoed -- a compound rides up
 // as one enriched add-comp (see AudioGraph.onCommand, `_expanding`) -- so what
@@ -168,12 +174,12 @@ console.log('the travel a depth is a fraction of')
 }
 
 
-console.log('\na wire is what puts a port in front of a leaf')
+console.log('\na wire is what layers a face knob over a leaf')
 {
   // ONE rule: a CONTROL on the face is a port of its own -- its own value, its
-  // own depth, its own address -- and a WIRE onto it is what needs a component
-  // in front of the leaf.  Without one the knob is a number, written onto the
-  // leaf, which costs nothing per block (see AudioGraph._seedFace).
+  // own depth, its own address -- and a WIRE onto it is what layers it over the
+  // leaf.  Without one the knob is a number, written onto the leaf, which costs
+  // nothing per block (see AudioGraph._seedFace).
   //
   // Whether the leaf is driven from inside, or the face narrows the port,
   // decides none of it: those decide what the port IS, not whether anything is
@@ -188,23 +194,21 @@ console.log('\na wire is what puts a port in front of a leaf')
   ]) {
     const e = await load(cfg)
 
-    check(`${what}: nothing in front of the leaf`,
-      !e.graph.components.get('v/#freq') &&
-      !e.graph.components.get('v/k').bases.has('freq'),
+    check(`${what}: nothing layered over the leaf`, !layerOf(e),
       [...e.graph.components.keys()].join(' '))
     check('  the face port still its own', facePort(e) !== leafPort(e))
     same('  and what it holds is on the leaf',
       leafPort(e).value, facePort(e).value)
 
-    // ...and a wire onto it is what puts one there
+    // ...and a wire onto it is what makes the layer
     e.graph.command('add-comp', {id: 'a', config:
       {type: 'XYPad', x: 0, y: 6, inputs: {x: {value: 1}}}})
     e.graph.command('add-con', con('a', 'x', 'v', 'freq'))
 
-    check('  until a wire arrives', !!e.graph.components.get('v/#freq') &&
-      e.graph.components.get('v/k').bases.has('freq'))
-    same('  which lands on it', e.graph.components.get('v/#freq')
-      .sources.get('in')?.con.srcID, 'a')
+    check('  until a wire arrives', !!layerOf(e))
+    same('  which lands on it',  layerOf(e)?.con.srcID, 'a')
+    same('  at the level it was drawn at', layerOf(e)?.level, '')
+    check('  carrying the face`s own port', layerOf(e)?.spec === facePort(e))
   }
 
   // A restriction still decides the TRAVEL, which is what a depth is a
@@ -221,7 +225,7 @@ console.log('\na wire is what puts a port in front of a leaf')
 console.log('\n...and a PORT on a face is the leaf\'s own port')
 {
   // A dot is a wire THROUGH the face: no knob, no position, nothing to
-  // modulate.  Proxying one turns a signal into a knob position and never
+  // modulate.  Layering one turns a signal into a knob position and never
   // reaches the modulation the leaf was set up to apply -- velocity into a
   // gain that scales it, which is how the shipped instruments are wired.
   const dot = {
@@ -236,18 +240,18 @@ console.log('\n...and a PORT on a face is the leaf\'s own port')
   }
 
   const e = await load(dot)
-  check('no port of its own', !e.graph.components.get('v/#freq'),
-    [...e.graph.components.keys()].join(' '))
   check('  the face IS the leaf\'s port', facePort(e) === leafPort(e))
 
-  // ...so a wire into it is the leaf's SOURCE, in the leaf's own mode
+  // ...so a wire into it is the leaf's SOURCE, at the leaf's own level and in
+  // the leaf's own mode
   e.graph.command('add-comp', {id: 'a', config:
     {type: 'XYPad', x: 0, y: 6, inputs: {x: {value: 0.25}}}})
   e.graph.command('add-con', con('a', 'x', 'v', 'freq'))
   same('  and a wire into it reaches the leaf',
-    e.graph.components.get('v/k').sources.get('freq')?.con.srcID, 'a')
-  check('  as a source, not a base',
-    !e.graph.components.get('v/k').bases.has('freq'))
+    e.graph.components.get('v/k').sourceAt('freq')?.con.srcID, 'a')
+  same('  at the leaf\'s own level',
+    e.graph.components.get('v/k').sourceAt('freq')?.level, 'v')
+  check('  as a source, not a layer', !layerOf(e))
 }
 
 
@@ -392,22 +396,23 @@ console.log('\nan enum face port is passed through')
     out: {type: 'AudioOut', x: 8, y: 0},
   }, connections: []})
 
-  check('no proxy for it', !e.graph.components.get('v/#op'),
+  check('nothing to layer over it', !layerOf(e, 'v/m', 'op'),
     [...e.graph.components.keys()].join(' '))
   same('and the face is the leaf\'s port',
     e.graph.graph.components.v.inputs.op.value, 'x')
 }
 
 
-console.log('\nnothing outside the worker knows it is there')
+console.log('\nnothing outside the worker knows how it is done')
 {
-  // The proxy is behind the face.  Outside, the port is an ordinary control on
-  // an ordinary component -- so nothing on the main thread has a rule about it,
-  // and none of them can drift from the worker's (see ui/portDests.js)
+  // The layering is behind the face.  Outside, the port is an ordinary control
+  // on an ordinary component -- so nothing on the main thread has a rule about
+  // it, and none of them can drift from the worker's (see ui/portDests.js)
   const e = await load(box({el: {min: 100, max: 2000},
-    leaf: {mod: 0.1, modMode: 'offset'}}))
+    leaf: {mod: 0.1, modMode: 'offset'}}), {ext: true})
 
-  check('the proxy is not echoed', !uiGraph(e).components['v/#freq'],
+  check('the compound crosses as one component',
+    !Object.keys(uiGraph(e).components).some(id => id.includes('/')),
     Object.keys(uiGraph(e).components).join(' '))
   same('and the face carries a port like any other',
     [typeof facePort(e).value, facePort(e).type], ['number', 'signal'])
@@ -509,39 +514,37 @@ console.log('\na control mapping made on the face')
 
 console.log('\na wire made inside a compound, while it runs')
 {
-  // What USED to change here: the proxy was created only where it was needed,
-  // so wiring a modulation inside an open sub-editor moved which port the
-  // outside was addressing -- and until the project was reloaded an external
-  // automation went on displacing that new internal wire.
+  // What USED to change here: a component stood in front of the leaf and was
+  // created only where it was needed, so wiring a modulation inside an open
+  // sub-editor moved which port the outside was addressing -- and until the
+  // project was reloaded an external automation went on displacing that new
+  // internal wire.
   //
-  // Nothing moves now.  The port in front of the leaf is there from the start,
-  // the wire from outside is on it, and the wire made inside lands on the leaf
-  // where it cannot collide with anything.
+  // Nothing moves now.  The two wires are two LEVELS of one port: the external
+  // one is the knob on the face, the internal one is the leaf's own, and
+  // neither can take the other's slot (see level.js).
   const e = await load(box({driven: false}), {ext: true})
-  const px = e.graph.components.get('v/#freq')
 
-  check('the face port is its own before any of it', !!px)
-  same('  with the external wire on it',
-    px?.sources.get('in')?.con.srcID, 'a')
+  check('the face port is layered over the leaf before any of it', !!layerOf(e))
+  same('  with the external wire on it', layerOf(e)?.con.srcID, 'a')
 
   // The wire an open sub-editor sends: prefixed, at the top level
   e.graph.command('add-con', con('v/lfo', 'x', 'v/k', 'freq'))
 
-  check('wiring one inside changes nothing about the port',
-    e.graph.components.get('v/#freq') === px)
-  same('  the external wire stays put',
-    px.sources.get('in')?.con.srcID, 'a')
+  check('wiring one inside changes nothing about the layer',
+    layerOf(e)?.spec === facePort(e))
+  same('  the external wire stays put', layerOf(e)?.con.srcID, 'a')
   same('  and the internal one takes the leaf',
-    e.graph.components.get('v/k').sources.get('freq')?.con.srcID, 'v/lfo')
-  check('  which still takes the port as its base',
-    e.graph.components.get('v/k').bases.has('freq'))
+    e.graph.components.get('v/k').sourceAt('freq')?.con.srcID, 'v/lfo')
+  same('  one port, two levels',
+    e.graph.components.get('v/k').sources.get('freq').map(s => s.level),
+    ['', 'v'])
 
   // ...and taking it away again leaves the face port exactly as it was
   e.graph.command('set-value', {id: 'v', port: 'freq', key: 'mod', end: 0.25})
   e.graph.command('del-con', con('v/lfo', 'x', 'v/k', 'freq'))
 
-  check('unwiring leaves it alone too',
-    e.graph.components.get('v/#freq') === px)
+  check('unwiring leaves it alone too', layerOf(e)?.spec === facePort(e))
   same('  the knob keeping what was set on it',
     [facePort(e).value, facePort(e).mod], [1000, 0.25])
 }
@@ -679,9 +682,9 @@ console.log('\nand the UI is left holding the port it has to drive')
   // that port's `_index` -- so when a face port stops being the leaf's and
   // becomes one of its own, the UI has to end up holding the new one.  It
   // cannot work an index out for itself; it CAN work out that the port is its
-  // own, from the same rule over its own copy (see CompoundMap.ownPort).
+  // own, from the same rule over its own copy (see CompoundMap.faceInput).
   //
-  // Which left a face knob driving the leaf's port, where the base overrode
+  // Which left a face knob driving the leaf's port, where the layer overrode
   // whatever it wrote -- the knob moved and nothing happened.
   const {default: CompGraphHistory} =
     await import(join(WORK, 'engine/CompGraphHistory.js'))
@@ -729,8 +732,8 @@ console.log('\nand the UI is left holding the port it has to drive')
 
   e.graph.command('add-con', con('v/lfo', 'x', 'v/k', 'freq'))
   agree('a wire made inside it')
-  check('  the proxy itself never crossing',
-    !cfg.data.graph.components['#freq'],
+  check('  the compound gaining nothing of its own',
+    Object.keys(cfg.data.graph.components).join() == 'k,lfo',
     Object.keys(cfg.data.graph.components).join(' '))
   same('  and no undo step for it', [root._undo.length, sub._undo.length],
     [0, 1])                                    // the wire, and nothing else
@@ -835,7 +838,7 @@ console.log('\na wire stored from before the port existed')
 }
 
 
-console.log('\nand every key an instance owns crosses onto the proxy')
+console.log('\nand every key an instance owns stays on the face port')
 {
   // What a stop and play, an undo or a reload rebuilds from.  A key dropped
   // here comes back as a port in a mode the UI is not showing -- which is what
@@ -851,22 +854,23 @@ console.log('\nand every key an instance owns crosses onto the proxy')
   same('all of them', OWNED.map(k => JSON.stringify(facePort(e)[k])),
     OWNED.map(k => JSON.stringify(face[k])))
 
-  // ...and a wire onto it finds them there: the port in front of the leaf
-  // ADOPTS this object rather than copying it (see _adoptFacePort)
+  // ...and a wire onto it finds them there: the layer carries this object
+  // rather than a copy of it, so the DSP reads its depth from where the UI
+  // wrote it (see AudioGraph._faceEdges)
   e.graph.command('add-comp', {id: 'a', config:
     {type: 'XYPad', x: 0, y: 6, inputs: {x: {value: 1}}}})
   e.graph.command('add-con', con('a', 'x', 'v', 'freq'))
 
-  check('the port in front of the leaf is that same object',
-    e.graph.components.get('v/#freq').config.inputs.in === facePort(e))
+  check('the layer over the leaf carries that same object',
+    layerOf(e)?.spec === facePort(e))
 }
 
 
 // Whether a face port owns what it holds is asked in three places -- the hoist
-// publishing the face, the worker deciding what to put a port in front of, and
+// publishing the face, the worker deciding what a wire onto it layers over, and
 // a library instance deciding where its stored state belongs -- and they were
 // one rule written three times over.  Two of them keeping an old answer is a
-// port the DSP proxies while the hoist republishes the leaf over it, which is
+// port the DSP layers while the hoist republishes the leaf over it, which is
 // silent and unfindable.  One rule now (CompoundMap.faceInput), and this is
 // what says so, from the outside, over the shapes the answer turns on.
 console.log('\nthe hoist, the worker and the library agree on what a face owns')
@@ -892,7 +896,7 @@ console.log('\nthe hoist, the worker and the library agree on what a face owns')
 
     // A dot is a wire THROUGH the face, whatever is behind it -- or a signal
     // into it becomes a knob position and never reaches the leaf's own
-    // modulation (see AudioGraph._proxyFace)
+    // modulation (see AudioGraph._faceEdges)
     ['a dot over the same port', false,
       entry({ui: 'port', ref: {id: 'k', port: 'freq'}}, {k: knob})],
 
@@ -928,19 +932,20 @@ console.log('\nthe hoist, the worker and the library agree on what a face owns')
     const kept = inst.inputs.p?.value == 700
     same(`${what}: the library keeps it on the face`, kept, own)
 
-    // The WORKER: a port in front of the leaf, once something is wired to it
+    // The WORKER: a layer over the leaf, once something is wired to it
     const e = new Engine({rate: 48000})
     await e.load({components: {v: inst,
       a: {type: 'XYPad', x: 0, y: 6, inputs: {x: {value: 1}}}},
     connections: [con('a', 'x', 'v', 'p')]})
 
-    same(`${what}: the worker puts a port in front of it`,
-      !!e.graph.components.get('v/#p'), own)
+    const at = e.graph.compounds.leafInputs('v', 'p')[0]
+
+    same(`${what}: the worker layers a wire over it`,
+      !!e.graph.components.get(at.id)?.layers(at.port), own)
 
     // The HOIST: a port of its own is its own OBJECT.  An alias publishes the
     // leaf's, which is what makes a value set inside the compound show on the
     // face with nothing to re-publish.
-    const at   = e.graph.compounds.leafInputs('v', 'p')[0]
     const leaf = at && e.graph.components.get(at.id)?.config.inputs[at.port]
     same(`${what}: the hoist publishes it as its own`,
       e.graph.graph.components.v.inputs.p !== leaf, own)
@@ -948,19 +953,21 @@ console.log('\nthe hoist, the worker and the library agree on what a face owns')
 }
 
 
-// The worker makes one of these; nobody places one.  It has no face, no
-// category and nothing to set, so it drew as an empty box in the palette --
-// and in the replace menu, which is fed by the same list (see App.componentTypes).
-console.log('\nand a proxy is not something you can place')
+// The worker used to make a component per face knob, and it had no face, no
+// category and nothing to set -- so it drew as an empty box in the palette and
+// in the replace menu, which is fed by the same list (see App.componentTypes).
+// A face knob is a layer on a wire now, so there is nothing to hide.
+console.log('\nand the face makes no component anybody has to hide')
 {
-  const {placeableTypes} = await import(join(WORK, 'engine/ComponentRegistry.js'))
-  const {default: Registry} = await import(join(WORK, 'engine/ComponentRegistry.js'))
+  const {default: Registry, placeableTypes} =
+    await import(join(WORK, 'engine/ComponentRegistry.js'))
 
-  check('the class says so', !!Registry.PortProxy.config.internal)
-  check('...so it is not in the list a palette is built from',
-    !placeableTypes().includes('PortProxy'))
-  check('...and everything else still is',
-    placeableTypes().length == Object.keys(Registry).length - 1)
+  const hidden = Object.keys(Registry)
+    .filter(t => Registry[t]?.config?.internal)
+
+  check('no class the engine makes for itself', !hidden.length, hidden.join(' '))
+  check('...so every one of them is placeable',
+    placeableTypes().length == Object.keys(Registry).length)
 }
 
 

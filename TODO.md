@@ -60,11 +60,8 @@
 # Wavetable Osc
 - Phase knob clicks.
 
-# Sampler
-- Noise at end of Sampler clip in sampler-test in all modes but repitch
-
-
-- Add "Copy" to context menu.
-
 
 - If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to track that the grid has not yet been snapped and snap it when the panel edge moves.  The snap should happen when the user either lets go of the panel edge or after they double click or hit the down arrow.  But not while dragging.
+
+- MIDI In channel should be in Inspector only like Piano Roll.  Should also have Omni mode.
+- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.

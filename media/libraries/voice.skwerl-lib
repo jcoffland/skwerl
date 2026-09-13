@@ -706,10 +706,6 @@
         }
        },
        "type": "Slew",
-       "x": 99,
-       "y": 64,
-       "width": 2,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -764,7 +760,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 99,
+        "y": 64,
+        "width": 2,
+        "height": 1
+       }
       },
       "vhz": {
        "inputs": {
@@ -784,10 +786,6 @@
         }
        },
        "type": "FreqKnob",
-       "x": 96,
-       "y": 66,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -805,7 +803,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 96,
+        "y": 66,
+        "width": 1,
+        "height": 1
+       }
       },
       "vph": {
        "inputs": {
@@ -847,10 +851,6 @@
         }
        },
        "type": "PhaseGen",
-       "x": 97,
-       "y": 66,
-       "width": 2,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -928,7 +928,13 @@
          "t": 21,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 97,
+        "y": 66,
+        "width": 2,
+        "height": 1
+       }
       },
       "vib": {
        "inputs": {
@@ -1044,10 +1050,6 @@
         "wave": {}
        },
        "type": "Waveshaper",
-       "x": 99,
-       "y": 66,
-       "width": 4,
-       "height": 2,
        "disabled": false,
        "shared": false,
        "resize": {
@@ -1196,7 +1198,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 99,
+        "y": 66,
+        "width": 4,
+        "height": 2
+       }
       },
       "vdp": {
        "inputs": {
@@ -1214,10 +1222,6 @@
         }
        },
        "type": "ValueKnob",
-       "x": 99,
-       "y": 65,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -1235,7 +1239,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 99,
+        "y": 65,
+        "width": 1,
+        "height": 1
+       }
       },
       "vmu": {
        "inputs": {
@@ -1297,10 +1307,6 @@
         }
        },
        "type": "Math",
-       "x": 100,
-       "y": 65,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -1334,7 +1340,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 100,
+        "y": 65,
+        "width": 1,
+        "height": 1
+       }
       },
       "pg": {
        "inputs": {
@@ -1376,10 +1388,6 @@
         }
        },
        "type": "PhaseGen",
-       "x": 101,
-       "y": 64,
-       "width": 2,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -1457,7 +1465,13 @@
          "t": 21,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 101,
+        "y": 64,
+        "width": 2,
+        "height": 1
+       }
       },
       "fof": {
        "inputs": {
@@ -1550,10 +1564,6 @@
        },
        "type": "FOF",
        "data": {},
-       "x": 103,
-       "y": 64,
-       "width": 3,
-       "height": 2,
        "disabled": false,
        "shared": false,
        "cat": "oscillator",
@@ -1668,7 +1678,13 @@
          "h": 25,
          "b": 3
         }
-       ]
+       ],
+       "layout": {
+        "x": 103,
+        "y": 64,
+        "width": 3,
+        "height": 2
+       }
       },
       "env": {
        "inputs": {
@@ -1734,10 +1750,6 @@
         }
        },
        "type": "ADSREnvelope",
-       "x": 106,
-       "y": 64,
-       "width": 3,
-       "height": 2,
        "disabled": false,
        "shared": false,
        "cat": "envelope",
@@ -1823,7 +1835,13 @@
          "t": 21,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 106,
+        "y": 64,
+        "width": 3,
+        "height": 2
+       }
       },
       "dly": {
        "inputs": {
@@ -1907,10 +1925,6 @@
         }
        },
        "type": "Delay",
-       "x": 110,
-       "y": 64,
-       "width": 3,
-       "height": 2,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -1993,7 +2007,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 110,
+        "y": 64,
+        "width": 3,
+        "height": 2
+       }
       },
       "VoiceSum-0": {
        "collapse": true,
@@ -2030,10 +2050,6 @@
         }
        },
        "type": "VoiceSum",
-       "x": 109,
-       "y": 64,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -2075,7 +2091,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 109,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "pad": {
        "inputs": {
@@ -2113,10 +2135,6 @@
         }
        },
        "type": "XYPad",
-       "x": 95,
-       "y": 63,
-       "width": 2,
-       "height": 2,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -2178,7 +2196,13 @@
          "t": 37,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 95,
+        "y": 63,
+        "width": 2,
+        "height": 2
+       }
       },
       "pn": {
        "inputs": {
@@ -2202,10 +2226,6 @@
         }
        },
        "type": "NoteConst",
-       "x": 97,
-       "y": 64,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -2232,7 +2252,13 @@
          "t": 21,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 97,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "vs": {
        "inputs": {
@@ -2283,10 +2309,6 @@
         }
        },
        "type": "Slew",
-       "x": 101,
-       "y": 63,
-       "width": 2,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -2341,7 +2363,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 101,
+        "y": 63,
+        "width": 2,
+        "height": 1
+       }
       },
       "gx": {
        "inputs": {
@@ -2403,10 +2431,6 @@
         }
        },
        "type": "Math",
-       "x": 100,
-       "y": 62,
-       "width": 1,
-       "height": 1,
        "state": {},
        "disabled": false,
        "shared": false,
@@ -2440,7 +2464,13 @@
          "t": 5,
          "r": -10
         }
-       ]
+       ],
+       "layout": {
+        "x": 100,
+        "y": 62,
+        "width": 1,
+        "height": 1
+       }
       },
       "sw": {
        "grow": {
@@ -2485,10 +2515,6 @@
         "ins": 2
        },
        "type": "InputSelect",
-       "x": 98,
-       "y": 64,
-       "width": 1,
-       "height": 1,
        "disabled": false,
        "shared": false,
        "cat": "utility",
@@ -2580,27 +2606,33 @@
          "h": 0.1,
          "grow": 2
         }
-       ]
+       ],
+       "layout": {
+        "x": 98,
+        "y": 64,
+        "width": 1,
+        "height": 1
+       }
       },
       "pg-note": {
        "type": "NoteJoin",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 99,
-       "y": 65,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 97,
+        "y": 60
+       }
       },
       "note-split": {
        "type": "NoteSplit",
        "inputs": {},
        "outputs": {},
        "state": {},
-       "x": 0,
-       "y": 0,
-       "width": 1,
-       "height": 2
+       "layout": {
+        "x": 98,
+        "y": 62
+       }
       }
      },
      "connections": [

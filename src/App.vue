@@ -975,8 +975,8 @@ export default {
       const {project, parts} = await unpackProject(await registry.raw(uri))
       if (parts.size) await installParts(parts)
 
-      this.loadProject(project)
       this.project  = name
+      this.loadProject(project)
       this.modified = false
       this.message(`Opened ${name}`)
     },
@@ -1197,7 +1197,7 @@ export default {
     },
 
 
-    // Lay out a class's face (dev only -- see tools/FaceServer.js).  The draft
+    // Lay out a class's face (dev only -- see server/FaceServer.js).  The draft
     // is built from the class the way any instance of it is, so what is being
     // dragged is exactly what a component of that type shows: the file that
     // designs it, or the class's own `ui`, or the automatic layout.
@@ -1767,8 +1767,8 @@ export default {
           // missing (see projectParts.js)
           if (parts.size) await installParts(parts)
 
-          this.loadProject(project)
           this.project  = removeExt(file.name)
+          this.loadProject(project)
           this.modified = false
           this.message(`Opened ${file.name}`)
 
@@ -1859,6 +1859,8 @@ export default {
 
 
     loadProject(project) {
+      console.log(`Loading project ${this.project}`)
+
       // Back to the top first.  An open compound's breadcrumb points into the
       // project being replaced, and its own id would swallow the load's echoes
       // (see toSub), leaving the pane on a subgraph that no longer exists.  A

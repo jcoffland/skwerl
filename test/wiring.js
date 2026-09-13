@@ -71,7 +71,7 @@ const play = e => summarize(e.run(80,
   check('...and no step in the plan',
     !relay.graph.bufEngine.order?.some(c => c.id == 'n'))
 
-  const src = relay.graph.components.get('env').sources.get('gate').con
+  const src = relay.graph.components.get('env').sourceAt('gate').con
   check('...because the consumer holds the producer itself',
     src.srcID == 'midi' && src.srcPort == 'note', `${src.srcID}.${src.srcPort}`)
 }
@@ -86,7 +86,7 @@ const play = e => summarize(e.run(80,
 
   const g   = e.graph
   const add = c => {g.graph.connections.push(c); g.onAddConnection(c)}
-  const gate = () => g.components.get('env').sources.get('gate')?.con
+  const gate = () => g.components.get('env').sourceAt('gate')?.con
 
   add(con('n2', 'out', 'env', 'gate'))    // the consumer first
   add(con('n1', 'out', 'n2', 'in'))       // ...then the middle of the chain
@@ -157,7 +157,7 @@ const play = e => summarize(e.run(80,
   }), [...chain, con('midi', 'note', 'cmp', 'in'),
     con('cmp', 'out', 'env', 'gate')])
 
-  const gate = e.graph.components.get('env').sources.get('gate')?.con
+  const gate = e.graph.components.get('env').sourceAt('gate')?.con
   check('a relay on a compound face resolves through both',
     gate?.srcID == 'midi', `${gate?.srcID}.${gate?.srcPort}`)
 
@@ -179,7 +179,7 @@ const play = e => summarize(e.run(80,
   add(con('n2', 'out', 'env', 'gate'))
 
   check('a loop of relays resolves to nothing',
-    !g.components.get('env').sources.has('gate'))
+    !g.components.get('env').sourceAt('gate'))
 }
 
 

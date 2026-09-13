@@ -218,7 +218,10 @@ console.log('\na drag, and the undo of it')
 
   // The host the views inside the panel write through, as FrameEditor is one
   const host = {
+    // `editHost` and `docScope` are what a Vue component computes; this one owns
+    // the scope and has nothing outside it, which is what those two say
     ...docEditor.methods, $options: {name: 'FrameEditor'}, editHost: null,
+    docScope: true,
     $root: {command: (c, d) => g.command(c, d), modified: false,
       storeProject() {}},
     compID: 'crv', port: undefined, opened: null, dirty: false, store: null,
