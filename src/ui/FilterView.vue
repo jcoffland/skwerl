@@ -1,6 +1,7 @@
 <script>
 import {bandParams, bandDb} from '../algo/svfMag.js'
 import {svfShape, isEQType} from '../algo/SVF.js'
+import {toPercent, fromPercent} from '../engine/portScale.js'
 import freqAxes     from './freqAxes.js'
 import portGesture  from './portGesture.js'
 import voiceDraw    from './voiceDraw.js'
@@ -16,8 +17,10 @@ const DBBOT = -42
 const DB_LINES = [18, 6, -6, -18, -30, -42]
 
 
-// Live magnitude-response plot for FilterSVF.  The maths is in algo/svfMag.js,
-// shared with the EQ's curve so a filter drawn on either reads the same.
+// Live magnitude-response plot for a filter -- FilterSVF or FilterMoog, and
+// nothing here knows which.  The maths is in algo/svfMag.js, keyed off the
+// `type` and shared with the EQ's curve, so a filter drawn on either reads the
+// same.
 //
 // One curve per sounding voice, colored the way the Scope colors its traces:
 // the newest note bright and filled, every other one a faint line behind it.
@@ -58,18 +61,23 @@ export default {
 
 
   computed: {
-    typ()  {return this.comp.inputs.type?.value ?? 'lp12'},   // enum: set value
+    // enum: set value.  `mode` beside it is what makes this a ladder rather
+    // than an SVF, and only FilterMoog has one (see svfMag.bandParams)
+    typ()  {return this.comp.inputs.type?.value ?? 'lp12'},
 
     roomy() {return !!this.panelHost},
 
     dbAxis() {return {top: DBTOP, bot: DBBOT, lines: DB_LINES}},
 
 
-    // Whether `gain` does anything in this mode.  Only the shelves and the bell
-    // run as a biquad that has one; on a pass filter or a notch the port is
-    // ignored by the DSP, and the vertical half of a drag with it (see
-    // EQView, where a band with no gain of its own only moves sideways).
-    hasGain() {return isEQType(svfShape(this.typ)[0])},
+    // Whether `gain` does anything here.  A ladder has no such port at all;
+    // otherwise only the shelves and the bell run as a biquad that has one, and
+    // on a pass filter or a notch the port is ignored by the DSP -- and the
+    // vertical half of a drag with it (see EQView, where a band with no gain of
+    // its own only moves sideways).
+    hasGain() {
+      return !!this.leaf.inputs?.gain && isEQType(svfShape(this.typ)[0])
+    },
 
 
     curves() {return this.voiceDraws('freq', vo => this.params(vo))},
@@ -132,8 +140,10 @@ export default {
     },
 
 
-    // Res, on the wheel.  Multiplicative, because res is a log port -- a notch
-    // is the same fraction of the travel wherever it is taken.
+    // Res, on the wheel.  Multiplicative where the port is log scaled -- a Q is
+    // the same ratio wherever it is taken -- and a fraction of the TRAVEL where
+    // it is linear, which is what a ladder's k is: a resonance resting at zero
+    // would never leave it by being multiplied.
     //
     // ALT-wheel, which is what adjusts a value under the pointer everywhere
     // (see docs/Mouse_Input.md): a bare wheel is the surface's, so rolling over
@@ -144,18 +154,24 @@ export default {
       e.preventDefault()
       e.stopPropagation()
 
+      const cfg = this.leaf.inputs.res
+      const by  = -wheelPx(e) / NOTCH / (fine(e) ? 8 : 2)
+
       this.hold('res')
-      this.send('res', this.leaf.inputs.res.value *
-        Math.pow(2, -wheelPx(e) / NOTCH / (fine(e) ? 8 : 2)))
+      this.send('res', cfg.scale == 'log' ? cfg.value * Math.pow(2, by)
+        : fromPercent(cfg, toPercent(cfg, cfg.value) + by / 6))
       this.redraw()
       this.settle()
     },
 
 
-    // One voice's parameters, and the coefficients they make
+    // One voice's parameters, and the coefficients they make.  Each port as the
+    // DSP read it -- what a family floors or clamps is bandParams' business, so
+    // the curve is floored exactly where the filter is
     params(vo) {
       return bandParams(this.typ, this.liveAt('freq', vo, 1000),
-        Math.max(0.05, this.liveAt('res', vo, 1)), this.liveAt('gain', vo, 0))
+        this.liveAt('res', vo, 1), this.liveAt('gain', vo, 0),
+        this.leaf.inputs?.mode?.value)
     },
 
 

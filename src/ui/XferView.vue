@@ -38,6 +38,9 @@ export default {
   panelIcon:  'fa-bolt',
   mixins:     [mediaHolder, viewTools],
   mediaKind:  'wavetable',
+  // A distortion's tables are a folder of the wavetables, not a kind of their
+  // own -- and its `curves` sibling is one row up (see engine/mediaPlaces.js)
+  mediaPlace: 'distortion',
   // Not the component's type: the same document is a distortion's curves and an
   // oscillator's frames and belongs to neither (see engine/mediaSave.js)
   mediaType:  'WaveDoc',
@@ -96,7 +99,7 @@ export default {
         // No separator: it opens the bar rather than closing it.
         {key: 'open', icon: 'folder-open',
           title: 'Open a wavetable or document',
-          act: () => this.browsing = true},
+          act: () => this.browsing = 'open'},
         {key: 'save', icon: 'floppy-o',
           title: 'Save these shapes to the library',
           act: () => this.saveToLibrary()},
@@ -144,12 +147,13 @@ export default {
   //- Open alone: saving belongs in the panel, with the disk (see ui/Curve.vue)
   .xv-tools(v-if="compID && onFace", @pointerdown.stop)
     i.fa.fa-folder-open(title="Open a wavetable or document",
-      @click.stop="browsing = true")
+      @click.stop="browsing = 'open'")
 
   //- Teleported, because it belongs to the SCREEN and not to this box
   teleport(to="body")
-    MediaGallery(v-if="browsing", :kind="mediaKind", title="Open Wavetable",
-      @pick="onPickMedia", @audition="onAuditionMedia", @close="onCloseBrowser")
+    MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+      :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
+      @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 
 

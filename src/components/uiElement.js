@@ -10,7 +10,7 @@
 // Shared by the grid (UIView) and the inspector's generic control list
 // (CompControls).
 
-import {faceLeaf}          from '../engine/CompoundMap.js'
+import {faceLeaf, pubState} from '../engine/CompoundMap.js'
 import {elDir}             from '../engine/Compound.js'
 import {helpRef, specKey}  from '../engine/helpRef.js'
 import {narrowSpec}        from '../engine/portConfig.js'
@@ -70,7 +70,7 @@ export const elCompID = (id, path = '') => [path, id].filter(Boolean).join('/')
 
 
 export const elConfig = (comp, ui) => {
-  if (ui.state)  return comp.state?.[ui.state]
+  if (ui.state)  return pubState(comp, ui.state)
   if (ui.input)  return comp.inputs?.[ui.input]
   if (ui.output) return comp.outputs?.[ui.output]
 }
@@ -90,7 +90,8 @@ export const elConfig = (comp, ui) => {
 //     user-authored compound has nowhere else to put
 //  2. what the hoist worked out for a compound's face: the nearest override on
 //     the way down to the leaf, then every level with docs of its own
-//     (CompoundMap.helpChain, `_help`, runtime only -- never stored)
+//     (CompoundMap.helpChain).  Under `pub`, which is everything the hoist
+//     derives and nothing a save keeps (see docs/Compound_Config.md)
 //  3. this component's own docs, for a class component or a library instance --
 //     keyed by the element's name, or by its family's where a port is one of a
 //     strip's (see specKey)
@@ -112,7 +113,7 @@ export function elHelp(comp, ui) {
 
   const key = specKey(dir, name, elConfig(comp, ui))
 
-  const chain = comp?._help?.[key]
+  const chain = comp?.pub?.help?.[key]
   if (chain) return chain
 
   const ref = helpRef(comp, key)
@@ -151,7 +152,8 @@ export const elLeaf = (comp, ui) => faceLeaf(comp, ui?.state)
 // none -- a class component keeps one bag, each element reading its part of it.
 // Undefined where there is none at all: a view that lays a missing subtree down
 // on its first edit tells the two apart (see NoteMask.edit).
-export const elData = (comp, ui) => comp.state?.[ui.state]?.data ?? comp.data
+export const elData = (comp, ui) =>
+  pubState(comp, ui.state)?.data ?? comp.data
 
 
 // Where in that bag the element's own settings live, as an `edit` path.  A

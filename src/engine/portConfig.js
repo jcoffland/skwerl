@@ -134,7 +134,7 @@ export const modModeOf = (mod, modMode) =>
 // which box it drove, never which knob.
 export const SPEC_KEYS =
   ['min', 'max', 'step', 'scale', 'default', 'choices', 'format', 'labels',
-    'label']
+    'long', 'label']
 
 
 // How each narrows against the port's own.  A key with no entry replaces

@@ -1,6 +1,5 @@
-import registry, {parse, format} from './MediaRegistry.js'
-import user     from './UserMedia.js'
-import WaveFile from '../algo/WaveFile.js'
+import registry, {format} from './MediaRegistry.js'
+import readAudio from '../algo/audioFile.js'
 
 // Listening to a sample or a recording straight from the library.  Deliberately
 // not through the engine: this is a file being auditioned, not part of the
@@ -21,25 +20,21 @@ const buffers = new Map()   // uri -> Promise<AudioBuffer>
 export const context = () => ctx ??= new AudioContext()
 
 
-// A WAV decodes without the audio stack, which keeps its declared rate rather
-// than resampling to the context's
+// A wav or a flac decodes without the audio stack, which keeps its declared
+// rate rather than resampling to the context's (see algo/audioFile.js)
 async function decode(uri) {
   const bytes = await registry.bytes(uri)
   const c     = context()
+  const file  = readAudio(bytes)
 
-  if (parse(uri).kind != 'recording')
-    try {
-      const wav = WaveFile.parse(bytes)
-      const buf = c.createBuffer(wav.channels.length, wav.channels[0].length,
-        wav.rate)
+  if (!file) return c.decodeAudioData(bytes)
 
-      wav.channels.forEach((ch, i) => buf.copyToChannel(ch, i))
+  const buf = c.createBuffer(file.channels.length, file.channels[0].length,
+    file.rate)
 
-      return buf
+  file.channels.forEach((ch, i) => buf.copyToChannel(ch, i))
 
-    } catch (e) {}   // not a WAV after all; let the decoder have a go
-
-  return c.decodeAudioData(bytes)
+  return buf
 }
 
 
@@ -60,8 +55,8 @@ export function forget(uri) {buffers.delete(uri)}
 // life of the page -- so saving over a sample would go on playing what it used
 // to be, everywhere but the editor it was saved from.  The same hook the
 // previews use (see mediaPreview).
-user.onChange((kind, path) =>
-  kind ? forget(format('user', kind, path)) : buffers.clear())
+registry.onChange((source, kind, path) =>
+  kind ? forget(format(source, kind, path)) : buffers.clear())
 
 
 // Play from the start.  The context is resumed before anything is awaited, so

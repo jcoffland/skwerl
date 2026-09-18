@@ -92,7 +92,10 @@ export default class BufferEngine {
   // rather than rebuilt here: one edit is often several commands (deleting a
   // component takes its connections with it), and this way they cost one
   // compile between them, on the block that needs it.
-  invalidate() {this.plan = this.back = this.order = this.prof = null}
+  invalidate() {
+    this.plan = this.back = this.order = this.prof = null
+    this.breaks = null
+  }
 
 
   // Lower the graph to a flat, ordered list of steps.  Everything that follows
@@ -115,12 +118,56 @@ export default class BufferEngine {
     const byId  = new Map()
     const order = []      // the same components, for findBad's report
 
-    const visit = comp => {
-      if (!comp || visited.has(comp.id)) return
+    // Declared cuts.  A Block Delay's output is last block's input, so nothing
+    // upstream of it has to have run first -- that is the whole of how it cuts
+    // a cycle.  Its step goes at the FRONT of the plan, where the input buffer
+    // still holds last block's samples, so the delay is exactly one block
+    // wherever the reader and the writer end up (see audio/BlockDelay.js).
+    //
+    // Three lists and not one: `order` is what findBad walks to name a
+    // component in the order the plan ran them, and `back` is what measure()
+    // walks BACKWARDS.  Both have to agree with the plan, so the front pass
+    // keeps its own of each and all three are joined the same way at the end.
+    const front = [], frontOrder = [], frontBack = []
+    const delays = []
+    const queued = new Set()
+
+    // ...and the undeclared ones.  A component is in `visited` from the moment
+    // the walk enters it and in `done` once its step is out, so an edge onto
+    // one that is visited-but-not-done points at an ancestor still on the
+    // stack: a BACK edge, and the only kind the plan pays for.  An edge onto a
+    // finished component is a cross edge and costs nothing -- reporting those
+    // too would flag most of a wide graph (see implicitBreaks).
+    const done   = new Set()
+    const breaks = []
+
+    const visit = (comp, from, port) => {
+      if (!comp) return
+
+      // Only while it is ON.  Switched off it is a wire (its input bypasses
+      // into its output), so it cuts nothing and the walk goes through it --
+      // which puts the loop back exactly as it was before the delay was added,
+      // implicit break and all.
+      if (comp.config.blockDelay && !comp.disabled) {
+        if (!queued.has(comp.id)) {queued.add(comp.id); delays.push(comp)}
+        return
+      }
+
+      if (visited.has(comp.id)) {
+        if (!done.has(comp.id) && from)
+          breaks.push({srcId: comp.id, dstId: from.id, port})
+        return
+      }
+
       visited.add(comp.id)
-      comp.visitDeps(dep => visit(components.get(dep)))
+      comp.visitDeps((dep, p) => visit(components.get(dep), comp, p))
+      emit(comp, steps, order, back)
+    }
+
+    const emit = (comp, steps, order, back) => {
       steps.push(this._step(comp, ctx))
       order.push(comp)
+      done.add(comp.id)
 
       const b = this._backStep(comp, ctx)
       back.push(b)
@@ -130,15 +177,43 @@ export default class BufferEngine {
     for (const comp of sinks)
       if (!comp.disabled) visit(comp)
 
+    // The delays, after the walk that found them.  Their dependencies are
+    // walked HERE and not skipped: a producer reachable only through a delay --
+    // the summing node of a comb, whose one path to a sink is the delay itself
+    // -- would otherwise never reach the plan and never fill anything.
+    //
+    // Discovery order, because the walk runs upstream: a delay reading another
+    // delay is met first, and it has to copy before that one overwrites.  The
+    // list grows as those dependencies turn up more of them, so it is indexed
+    // rather than iterated.
+    for (let i = 0; i < delays.length; i++) {
+      const comp = delays[i]
+      visited.add(comp.id)
+      comp.visitDeps((dep, p) => visit(components.get(dep), comp, p))
+      emit(comp, front, frontOrder, frontBack)
+    }
+
+    const allBack = frontBack.concat(back)
+
     // Resolved after the walk so a feedback edge finds its target too
-    for (const b of back)
+    for (const b of allBack)
       for (const e of b.edges) e.carry = byId.get(e.srcId)?.carry ?? null
 
-    this.back  = back
-    this.order = order
+    this.back   = allBack
+    this.order  = frontOrder.concat(order)
+    this.breaks = breaks
     this.planVersion = nextPlanVersion++
-    return this.plan = steps
+    return this.plan = front.concat(steps)
   }
+
+
+  // Where the plan reads last block's buffer without having been asked to: one
+  // entry per edge the walk had to come back on, as {srcId, dstId, port}.  What
+  // a Block Delay in that loop would make explicit (see compile).
+  //
+  // Empty until the plan is built, and rebuilt with it -- so a reader asks
+  // after a compile, which is what planIds() does as well.
+  implicitBreaks() {return this.breaks ?? []}
 
 
   // sinks/components are passed rather than held, so an array replaced upstream

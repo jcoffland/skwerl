@@ -1,6 +1,7 @@
 import {DIVISIONS}          from './MusicalTime.js'
 import {NOTE_LABELS, SCALES} from './note.js'
 import {SVF_TYPES}          from '../algo/SVF.js'
+import {LADDER_TYPES, LADDER_MODES} from '../algo/Ladder.js'
 
 // Named value sets, so a set more than one component offers is written once.
 //
@@ -26,6 +27,13 @@ export const ENUMS = {
   // it -- `['<scales>', CUSTOM]` -- which is why Custom is not in here
   scales:    Object.keys(SCALES),
   svf:       SVF_TYPES,
+  // The ladder's shapes overlap the SVF's names on purpose -- an lp24 is an
+  // lp24 wherever it is read -- and they are still two sets, since a ladder
+  // has no shelf and its band-passes come in two orders.  What tells the
+  // curves apart is the `mode` port beside it and not the value (see
+  // svfMag.bandParams).
+  ladder:     LADDER_TYPES,
+  ladderMode: LADDER_MODES,
 }
 
 

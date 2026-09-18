@@ -1,3 +1,5 @@
+import {hidden, isDir, DIR} from './mediaPath.js'
+
 // Everything the user owns lives in one IndexedDB database: wavetables,
 // samples, curves, MIDI, projects, component libraries and recordings.  Nothing
 // media-shaped goes to localStorage -- a 30MB clip and a 5MB quota do not mix.
@@ -10,6 +12,9 @@
 // stays flat however long the engine runs, and a clip survives the tab dying
 // mid-take.  Everything else writes one chunk and is `done` at once; anything
 // left `done: false` by a crash is an orphan for the owner to close out.
+//
+// One store of several: what the app asks of any of them is in
+// docs/File_Access.md, and nothing above MediaRegistry names this one.
 
 const DB   = 'skwerl-media'
 const VER  = 1
@@ -37,23 +42,16 @@ const chunkRange = (kind, path) =>
 
 const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
 
-// Dotted names are hidden, matching the disk walker: it is what keeps the
-// autosaved session out of the project listing.
-export const hidden = path => path.split('/').pop().startsWith('.')
-
-// A folder is part of a path, so one with anything in it needs nothing to
-// exist.  An empty one is this: a marker item the tree turns back into a
-// folder (see MediaRegistry.tree).  Being an item is also what carries a
-// folder through a workspace export.
-export const DIR   = '.dir'
-export const isDir = path => path.endsWith(`/${DIR}`)
-
-
 class UserMedia {
   constructor() {
     this.lists     = {}          // kind -> Promise<{kind, files}>
     this.listeners = new Set()
+    this.writable  = true
   }
+
+
+  // Everything: a kind the app has is a kind you can keep one of
+  carries(kind) {return true}
 
 
   // Anything that adds or drops an item announces it, so a view of the library

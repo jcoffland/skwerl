@@ -268,13 +268,13 @@ console.log('\nnothing is stored')
 {
   const {faceStrip} = await import(w('engine/CompoundMap.js'))
   const face = {type: 'compound', inputs: {}, outputs: {}, state: {},
-    ui: [], _help: {'input.x': [{ref: 'A:input.x'}]},
+    ui: [], pub: {help: {'input.x': [{ref: 'A:input.x'}]}},
     data: {graph: {components: {}, connections: []}}}
 
   const saved = JSON.parse(JSON.stringify(faceStrip(face),
     (k, v) => k.startsWith('_') ? undefined : v))
 
-  check('a save drops the resolved chain', saved._help == undefined)
+  check('a save drops the resolved chain', saved.pub == undefined)
 }
 
 

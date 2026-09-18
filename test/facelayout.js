@@ -18,7 +18,7 @@ const w = p => join(WORK, p)
 // From the mirror: faceLayout reads PORT_PX out of the engine, and that half
 // only imports outside a browser through the stand-ins build.sh puts there
 const {anchorsOf, anchorGeom, anchorSet, alignBoxes, packBoxes,
-  distributeBoxes, inFace, pxGeometry, freeSpot} =
+  distributeBoxes, inFace, pxGeometry, freeSpot, clampBox} =
   await import(w('components/faceLayout.js'))
 const {PORT_PX} = await import(w('engine/portConfig.js'))
 
@@ -270,7 +270,7 @@ console.log('\nthe first free space')
 
   check('nothing that fits is null',
     freeSpot([box(0, 0, 200, 100)], {w: 40, h: 20}, face) == null)
-  check('...as is a box bigger than the face',
+  check('...as is a box bigger than the room',
     freeSpot([], {w: 400, h: 20}, face) == null)
 
   // An edge port hangs outside the content box and takes no part in a
@@ -278,6 +278,73 @@ console.log('\nthe first free space')
   const port = freeSpot([box(-10, 6, 8, 8)], {w: 40, h: 20}, face)
   check('an edge port out in the gutter blocks nothing',
     port.x == 0 && port.y == 0, JSON.stringify(port))
+
+  // The ROOM is the graph paper, which reaches past the face: a full face does
+  // not mean there is nowhere to put the thing, it means it goes OFF the face.
+  // Nothing states that preference -- reading order is the preference, which is
+  // also why it lands beside the face before it lands under it.
+  const paper = {w: 300, h: 260}
+  const full  = [box(0, 0, 200, 100)]
+
+  const off = freeSpot(full, {w: 40, h: 20}, paper)
+  check('a full face spills off it rather than on top of it',
+    off.x == 200 && off.y == 0, JSON.stringify(off))
+
+  const room = freeSpot([box(0, 0, 100, 100)], {w: 40, h: 20}, paper)
+  check('...and a face with room in it still fills that first',
+    room.x == 100 && room.y == 0, JSON.stringify(room))
+
+  // What is parked out there already is in the way, the same as anything else
+  const parked = freeSpot([...full, box(200, 0, 40, 20)], {w: 40, h: 20}, paper)
+  check('...clear of whatever is parked there already',
+    parked.x == 240 && parked.y == 0, JSON.stringify(parked))
+
+  // ...and under it where that is the only way off it
+  const below = freeSpot(full, {w: 40, h: 20}, {w: 200, h: 260})
+  check('...or under the face where there is no room beside it',
+    below.x == 0 && below.y == 100, JSON.stringify(below))
+}
+
+
+// What stops an element being put where nothing can get it back.  The bound is
+// the GRAPH PAPER, which reaches past the face on every side -- an element out
+// there is still drawn and still draggable back.  The editor works in FACE px
+// -- screen px over the zoom -- so at the 0.3 the zoom bottoms out at, a drag a
+// quarter of the way across the screen is 800 of them, and an element out there
+// is off the panel: nothing to press on, and the rubber band never reaches it.
+// fm4.skwerl had two at -856,-206.
+console.log('\nheld on the graph paper')
+{
+  // A 200x100 face with 40px of paper around it
+  const area = {l: -40, t: -40, r: 240, b: 140}
+  const at   = b => `${b.l},${b.t}`
+
+  const far = clampBox(box(-856, -206, 50, 20), area)
+  check('a drag off the top left comes back to the paper',
+    at(far) == '-40,-40', at(far))
+
+  const past = clampBox(box(900, 400, 50, 20), area)
+  check('...and one off the bottom right likewise',
+    at(past) == '190,120', at(past))
+
+  // The face is NOT the bound: the port strip is out here by rights, and so is
+  // anything parked beside the face while a layout is worked out
+  const port = box(-PORT_PX, 6, PORT_PX, PORT_PX)
+  check('an edge port is left where it is',
+    same(clampBox(port, area), port), show(clampBox(port, area)))
+
+  const beside = box(-30, 110, 50, 20)
+  check('...as is one parked off the face, on the paper',
+    same(clampBox(beside, area), beside), show(clampBox(beside, area)))
+
+  const on = box(20, 30, 50, 20)
+  check('...as is anything already on the face',
+    same(clampBox(on, area), on), show(clampBox(on, area)))
+
+  // The size is the element's own business -- only where it sits is held
+  const big = clampBox(box(-900, 0, 400, 20), area)
+  check('a box wider than the paper keeps its size',
+    big.w == 400 && big.l == -40, show(big))
 }
 
 

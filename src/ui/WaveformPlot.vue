@@ -28,6 +28,7 @@ import {voiceColor} from './voiceColor.js'
 import {EnvelopeSource, ChannelSource} from './waveSource.js'
 import {applyParams, paramsOf} from '../algo/waveParams.js'
 import {ctrlKey} from './pointer.js'
+import {pubState} from '../engine/CompoundMap.js'
 
 
 // Waveform display for whatever holds one: a Sampler's buffer, an oscilloscope
@@ -227,7 +228,7 @@ export default {
       for (let marker of this.ui.markers || []) {
         const m = Object.assign({}, marker)
         m.port  = m.input ? this.leaf.inputs?.[m.input]
-          : this.comp.state?.[m.state]
+          : pubState(this.comp, m.state)
         if (m.port) l.push(m)
       }
 
@@ -636,7 +637,7 @@ export default {
   .wf-busy(v-if="busy")
     .wf-caching(v-if="caching") {{Math.round(caching * 100)}}%
 
-  MediaGallery(v-if="browsing", :kind="ui.browse", :src="own?.src",
+  MediaGallery(v-if="browsing", :place="ui.browse", :src="own?.src",
     @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
     @close="onCloseBrowser")
 

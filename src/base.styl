@@ -244,3 +244,59 @@ input, textarea
     color #9ef
     background #10242c
     border-color #00ccff
+
+
+// An icon bar: the face editor's tools, and the mode bar over the grid (see
+// FaceEditor.vue, FaceModeBar.vue).  Here rather than in either of them
+// because they are ONE bar shown in two places -- a button that saves a
+// library component must not look like a different button for having moved
+// out of the panel.
+//
+// Greyed out rather than dropped when there is nothing for one to act on, so
+// no button moves under the pointer.
+.fe-hint
+  font-size 8pt
+  color #666
+
+.fe-tools
+  display flex
+  align-items center
+  gap 1px
+
+  .fe-tool
+    display flex
+    padding 3px
+    color #bbb
+    cursor pointer
+    border-radius 3px
+
+    &:hover
+      color #fff
+      background #333
+
+    &.active
+      background #2b4a6b
+      color #fff
+
+    &.danger:hover
+      color #f88
+      background #411
+
+    // The face has edits the file does not: said on the button that would
+    // write them, since that is the one being looked for
+    &.dirty
+      color #7bd88f
+
+    &.off
+      opacity 0.25
+      cursor default
+
+      &:hover
+        color #bbb
+        background none
+
+  .fe-sep
+    width 1px
+    align-self stretch
+    margin 2px 5px
+    background #3a3a3a

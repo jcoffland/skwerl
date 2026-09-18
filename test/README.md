@@ -35,6 +35,8 @@ node test/face.js          # what a compound publishes on its face, both sides
 node test/facelayout.js    # face anchors, and the align/distribute tools
 node test/tools.js         # a view's tools on the panel toolbar; the curve zoom
 node test/math.js          # Math's auto ports: every operand pairing, stereo
+node test/blockdelay.js    # a declared cut in a feedback loop, and the implicit ones
+node test/fm4.js           # FM-4: the matrix, pitch invariance, sample-accurate feedback
 node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape
 node test/upgrade.js       # what an older project becomes on the way in
 node test/select.js        # the two switches: round robin, phase, port shapes

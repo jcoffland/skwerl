@@ -20,3 +20,11 @@ export const typing = el =>
 // panel that wants it (see ui/editorKeys.js, takeFocus).
 export const ownsKeys = el =>
   /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el?.tagName) || !!el?.isContentEditable
+
+
+// Nobody holds the keyboard: a fresh load, or a press that landed on something
+// unfocusable.  A scoped shortcut still fires then, falling to whatever it is
+// the default scope for -- the alternative is Ctrl-A doing nothing at all until
+// something has been clicked on.
+export const unclaimed = () =>
+  !document.activeElement || document.activeElement == document.body

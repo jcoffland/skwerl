@@ -1,40 +1,22 @@
 import disk from './MediaLibrary.js'
-import user, {isDir} from './UserMedia.js'
+import user from './UserMedia.js'
+import {baseName, isDir} from './mediaPath.js'
+import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
 // Sources are `disk` (shipped, read-only), `user` (this browser) and, later,
 // `cloud` -- see docs/Cloud_Library.md.  Everything above this module works in
-// URIs and never talks to a provider directly.
+// URIs and never talks to a store directly.
+//
+// What a store has to implement is in docs/File_Access.md.  The optional half
+// is called through `?.` here and nowhere else: a source that ships things has
+// no writes, no folders and no change to announce.
 
-// `text` kinds are stored and returned as strings; the rest are bytes.  `exts`
-// is what an imported file is recognised by -- .wav belongs to two kinds, which
-// is why importing has to look inside one (see mediaImport.js).
-export const KINDS = {
-  // Two formats in one bucket, because they are the same thing to look for: a
-  // `.wav` of raw samples (Serum's, import/export only) and a `.skwerl-wt` frame
-  // document, which is what a shape is KEPT as (see engine/frameDoc.js).  A
-  // reader tells them apart by the extension, not by the kind.
-  wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
-    icon: 'fa-area-chart'},
-  sample:    {label: 'Samples',    disk: true,  exts: ['.wav'],
-    icon: 'fa-file-audio-o'},
-  midi:      {label: 'MIDI',       disk: true,  exts: ['.mid', '.midi'],
-    icon: 'fa-music'},
-  curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
-    icon: 'fa-line-chart', text: true},
-  seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
-    icon: 'fa-th', text: true},
-  // No shipped side: what would be in one is the EQ's built-in presets, and
-  // those are a module rather than files (see ui/eqPresets.js)
-  eq:        {label: 'EQ Settings', disk: false, exts: ['.skwerl-eq'],
-    icon: 'fa-sliders', text: true},
-  project:   {label: 'Projects',   disk: true,  exts: ['.skwerl'],
-    icon: 'fa-sitemap', text: true},
-  library:   {label: 'Libraries',  disk: true,  exts: ['.skwerl-lib'],
-    icon: 'fa-book', text: true},
-  recording: {label: 'Recordings', disk: false, exts: [],
-    icon: 'fa-microphone'},
-}
+// What a path means, and what the library holds, are the same wherever it is
+// held -- so neither is any one store's (see mediaPath.js, mediaKinds.js).
+// Re-exported, so nothing that reads them had to move.
+export {baseName, joinPath, stemName, hidden, DIR, isDir} from './mediaPath.js'
+export {KINDS} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 
@@ -63,16 +45,6 @@ export const format = (source, kind, path) => `${source}:${kind}/${path}`
 // for, and only a reader cares which it got.
 export const WT_EXT = '.skwerl-wt'
 export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
-
-export const baseName = path => path.split('/').pop()
-
-// A name in a folder, where the library's root is the empty folder
-export const joinPath = (dir, name) => dir ? `${dir}/${name}` : name
-
-// ...and without its extension: what the item was CALLED when it was saved.
-// That is the only name a media file carries -- the contents of a curve or a
-// pattern hold none -- so it is what anything naming itself after one uses.
-export const stemName = path => baseName(path).replace(/\.[^./]+$/, '')
 
 
 // `kind:curve growl` -- either half may be missing
@@ -119,17 +91,38 @@ export function tree(files) {
 class MediaRegistry {
   constructor() {
     // Overwriting is asked about in one place: every write the user asks for
-    // goes through put(), while internal autosaves -- the session project, a
-    // library's own persistence, a recording -- talk to `user` directly.  The
-    // UI installs the hook; without one a write just proceeds.
+    // goes through put(), while one nothing asked for -- the session project, a
+    // library's own persistence, a recording -- goes through write().  The UI
+    // installs the hook; without one a write just proceeds.
     this.confirm = null
+
+    // Where a write that names no source goes.  `user` today; the signed in
+    // account once there is one, and moving it is the whole of what swapping
+    // the storage medium means (see docs/File_Access.md).
+    this.defaultSource = 'user'
   }
 
 
-  provider(source) {
-    const p = providers[source]
-    if (!p) throw new Error(`Unknown media source: ${source}`)
-    return p
+  store(source = this.defaultSource) {
+    const s = providers[source]
+    if (!s) throw new Error(`Unknown media source: ${source}`)
+    return s
+  }
+
+
+  // ...and one that can be written to.  Shipped media is what shipped.
+  writeStore(source) {
+    const store = this.store(source)
+    if (!store.writable) throw new Error('Built-in media is read-only')
+    return store
+  }
+
+
+  // Whether a source has a kind at all, which is the source's own answer --
+  // the shipped set holds no EQ settings and no recordings, and a third source
+  // will have a list of its own.  The one place that question is asked.
+  carries(source, kind) {
+    return !!KINDS[kind] && !!this.store(source).carries(kind)
   }
 
 
@@ -138,9 +131,9 @@ class MediaRegistry {
     for (const source of Object.keys(providers)) {
       if (filter.source && filter.source != source) continue
 
-      for (const [kind, spec] of Object.entries(KINDS)) {
+      for (const kind of Object.keys(KINDS)) {
         if (filter.kind && filter.kind != kind) continue
-        if (source == 'disk' && !spec.disk) continue
+        if (!this.carries(source, kind)) continue
         yield {source, kind}
       }
     }
@@ -157,7 +150,7 @@ class MediaRegistry {
     const jobs = [...this.slots(filter)].map(async ({source, kind}) => {
       let files = []
 
-      try {files = (await this.provider(source).list(kind)).files}
+      try {files = (await this.store(source).list(kind)).files}
       catch (e) {
         console.log(`No ${source} ${kind} media: ${e.message}`)
         return []
@@ -180,7 +173,15 @@ class MediaRegistry {
   // --- One item ------------------------------------------------------------
   raw(uri) {
     const {source, kind, path} = parse(uri)
-    return this.provider(source).load(kind, path)
+    return this.store(source).load(kind, path)
+  }
+
+
+  // The record -- size, mtime, meta -- without reading what is in it.  A file
+  // on disk has only what its listing said.
+  item(uri) {
+    const {source, kind, path} = parse(uri)
+    return this.store(source).get(kind, path)
   }
 
 
@@ -209,29 +210,46 @@ class MediaRegistry {
   async preview(uri) {
     const {source, kind, path} = parse(uri)
 
-    try {return await this.provider(source).preview(kind, path)}
+    try {return await this.store(source).preview(kind, path)}
     catch (e) {return null}
   }
 
 
+  // One built here, offered back to the store holding the item.  A source that
+  // caches nothing drops it, and it is made again next session.
+  putPreview(uri, data) {
+    const {source, kind, path} = parse(uri)
+    return this.store(source).putPreview?.(kind, path, data)
+  }
+
+
   // --- Writing -------------------------------------------------------------
-  async exists(kind, path) {return !!await user.get(kind, path)}
+  async exists(kind, path, source) {
+    return !!await this.store(source).get(kind, path)
+  }
 
 
-  // Only the user source is writable; disk is what shipped.  Returns null if
-  // an overwrite was declined, so a caller can tell that from a write.
-  async put(kind, path, data, meta) {
-    if (this.confirm && await this.exists(kind, path) &&
+  // A write the user asked for, so the overwrite question is asked here and
+  // nowhere else.  Returns null if it was declined, so a caller can tell that
+  // from a write.
+  async put(kind, path, data, meta, source) {
+    if (this.confirm && await this.exists(kind, path, source) &&
       !await this.confirm(kind, path)) return null
 
-    return user.put(kind, path, data, meta)
+    return this.write(kind, path, data, meta, source)
+  }
+
+
+  // ...and one nothing asked for: an autosave, a library persisting itself, a
+  // project installing its own media.  There is no slot to defend.
+  write(kind, path, data, meta, source) {
+    return this.writeStore(source).put(kind, path, data, meta)
   }
 
 
   remove(uri) {
     const {source, kind, path} = parse(uri)
-    if (source != 'user') throw new Error('Built-in media is read-only')
-    return user.remove(kind, path)
+    return this.writeStore(source).remove(kind, path)
   }
 
 
@@ -240,26 +258,35 @@ class MediaRegistry {
   // that reference exactly as a rename would.
   async move(uri, dest) {
     const {source, kind, path} = parse(uri)
-    if (source != 'user') throw new Error('Built-in media is read-only')
     if (dest == path) return uri
 
-    await user.move(kind, path, dest)
+    await this.writeStore(source).move(kind, path, dest)
 
     return format(source, kind, dest)
   }
 
 
-  // Folders exist in the user's library only: disk is what shipped
-  mkdir(kind, path)     {return user.mkdir(kind, path)}
-  removeDir(kind, path) {return user.removeDir(kind, path)}
+  mkdir(kind, path, source) {return this.writeStore(source).mkdir(kind, path)}
+
+
+  removeDir(kind, path, source) {
+    return this.writeStore(source).removeDir(kind, path)
+  }
 
 
   // Anything that adds or drops an item says so here, so a view of the library
-  // does not have to be told by whoever happened to write it
-  onChange(fn) {return user.onChange(fn)}
+  // does not have to be told by whoever happened to write it.  The SOURCE comes
+  // with it: a listener holding something derived from an item needs the uri,
+  // and the source is half of one.
+  onChange(fn) {
+    const offs = Object.entries(providers).map(([source, store]) =>
+      store.onChange?.((kind, path) => fn(source, kind, path))).filter(Boolean)
+
+    return () => offs.forEach(off => off())
+  }
 
 
-  writable(uri) {return parse(uri)?.source == 'user'}
+  writable(uri) {return !!providers[parse(uri)?.source]?.writable}
 }
 
 

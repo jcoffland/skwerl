@@ -1,9 +1,10 @@
-import user, {isDir} from './UserMedia.js'
+import registry from './MediaRegistry.js'
+import {isDir}  from './mediaPath.js'
 
 // Automatic recordings are user media like anything else -- kind `recording` in
-// the shared store (UserMedia.js), which is where the chunked writes this needs
-// come from: a clip is stored as it arrives, so memory stays flat however long
-// the engine runs and a take survives the tab dying mid-recording.
+// the library's own store, which is where the chunked writes this needs come
+// from: a clip is stored as it arrives, so memory stays flat however long the
+// engine runs and a take survives the tab dying mid-recording.
 //
 // What lives here is the policy the store knows nothing about: a recording's
 // identity is its name, only a finalized clip counts, and there is a limit on
@@ -30,8 +31,14 @@ const record = item =>
 
 
 class RecordingStore {
-  persist() {return user.persist()}
-  usage()   {return user.usage()}
+  // Wherever the app is writing now (see MediaRegistry.defaultSource).  Read
+  // per call rather than held: a clip is written over minutes and the store
+  // under it is not this module's to pin.
+  get store() {return registry.store()}
+
+
+  persist() {return this.store.persist()}
+  usage()   {return this.store.usage()}
 
 
   // The name is the path, so it cannot carry a separator or hide itself.  A
@@ -40,7 +47,7 @@ class RecordingStore {
   async path(name) {
     name = PREFIX + name.replace(/\//g, '-').replace(/^\.+/, '')
 
-    const taken = new Set((await user.all(KIND)).map(i => i.path))
+    const taken = new Set((await this.store.all(KIND)).map(i => i.path))
     if (!taken.has(name)) return name
 
     for (let i = 2; ; i++)
@@ -54,14 +61,14 @@ class RecordingStore {
 
     // So the folder is there to move clips out of before there is anything in
     // it to move, and stays once the last take has been pruned
-    await user.mkdir(KIND, FOLDER)
+    await this.store.mkdir(KIND, FOLDER)
 
-    return user.create(KIND, path,
+    return this.store.create(KIND, path,
       {...meta, date: Date.now(), sec: 0, chunks: 0})
   }
 
 
-  append(id, seq, blob) {return user.append(KIND, id, seq, blob)}
+  append(id, seq, blob) {return this.store.append(KIND, id, seq, blob)}
 
 
   // `size` and `done` belong to the item; everything else is the clip's own
@@ -73,28 +80,28 @@ class RecordingStore {
     if (done != undefined) item.done = done
     if (Object.keys(meta).length) item.meta = meta
 
-    return record(await user.update(KIND, id, item))
+    return record(await this.store.update(KIND, id, item))
   }
 
 
   finish(id, sec, size) {return this.update(id, {sec, size, done: true})}
 
 
-  async get(id) {return record(await user.get(KIND, id))}
+  async get(id) {return record(await this.store.get(KIND, id))}
 
 
   // Newest first, which is the order the dialog lists them in.  Only what is
   // in `recent`: a clip moved elsewhere is one the user asked to keep, and
   // this is what prune() and the quota guard act on.
   async list() {
-    return (await user.all(KIND)).filter(i => i.done && recent(i.path))
+    return (await this.store.all(KIND)).filter(i => i.done && recent(i.path))
       .map(record).sort((a, b) => b.date - a.date)
   }
 
 
   // The clip itself, reassembled from its chunks
   async blob(id) {
-    const data = await user.load(KIND, id)
+    const data = await this.store.load(KIND, id)
     if (data instanceof Blob) return data
 
     const rec = await this.get(id)
@@ -102,8 +109,8 @@ class RecordingStore {
   }
 
 
-  remove(id) {return user.remove(KIND, id)}
-  clear()    {return user.clear(KIND)}
+  remove(id) {return this.store.remove(KIND, id)}
+  clear()    {return this.store.clear(KIND)}
 
 
   // Drop the oldest past the limit.  Called after each recording finalizes, so
@@ -120,7 +127,7 @@ class RecordingStore {
   // Close out anything a crash left open: its chunks are already stored, so
   // the clip is intact up to the last one written.
   async recover() {
-    for (const item of await user.all(KIND)) {
+    for (const item of await this.store.all(KIND)) {
       if (item.done) continue
 
       const rec  = record(item)

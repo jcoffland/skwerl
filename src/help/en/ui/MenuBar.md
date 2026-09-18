@@ -14,12 +14,17 @@ A project from the library, in place of the one loaded.
 
 ## tool.save-project
 
-Saves under the name in the bar to the right.  **Ctrl-S**.
+Saves back over the project you opened, with no questions asked -- it is the
+one you are working on.  A project that has never been saved asks where to put
+it, once.  **Ctrl-S**.
 
-## tool.save-project-lib
+## tool.save-project-as
 
-Saves into a library, under a name you pick -- which is how a project becomes
-something another project can open, or reference.
+Saves under another name, or somewhere else, in the media browser.  From then
+on that is the project Save writes to.  **Ctrl-Shift-S**.
+
+Getting a `.skwerl` on or off the disk is Import and Export in that same
+browser.
 
 ## tool.export-space
 

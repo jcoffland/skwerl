@@ -1,8 +1,8 @@
 // Renders a project offline, through the output stage the engine ships, and
 // measures the things that decide whether an arrangement works.
 //
-//   node tools/SongReport.js rosin.skwerl [--wav out.wav] [--gaps 32,64,96]
-//   node tools/SongReport.js rosin.skwerl --from 184 --bars 16
+//   node scripts/SongReport.js rosin.skwerl [--wav out.wav] [--gaps 32,64,96]
+//   node scripts/SongReport.js rosin.skwerl --from 184 --bars 16
 //
 // Run test/build.sh first.  What is printed, and why (see
 // docs/Making_A_Psytrance_Song.md):

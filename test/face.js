@@ -31,6 +31,12 @@ const {OWNED}                  = await import(w('engine/portConfig.js'))
 
 await installGlobals()
 
+// What the face PUBLISHES, as against what it declares.  The hoist owns `pub`
+// and rebuilds it wholesale; `state` is the element names alone, plus whatever a
+// linked instance set on them (see CompoundMap.pubState, docs/Compound_Config.md)
+const pub = comp => comp.pub?.state ?? comp.state
+
+
 const eq = (name, got, want) =>
   check(name, got === want, got === want ? '' : `${want} -> ${got}`)
 
@@ -88,10 +94,10 @@ const e    = await load(local)
 const comp = e.graph.graph.components.wtc
 const leaf = comp.data.graph.components.wt
 
-eq('hoist publishes the leaf table',   comp.state.wave.data.name, 'PWM')
-check('  as the leaf\'s own bag',      comp.state.wave.data === leaf.data)
+eq('hoist publishes the leaf table',   pub(comp).wave.data.name, 'PWM')
+check('  as the leaf\'s own bag',      pub(comp).wave.data === leaf.data)
 check('  with a live message index',
-  Number.isInteger(comp.state.wave._index))
+  Number.isInteger(pub(comp).wave._index))
 // A CONTROL on the face is a port of its own, so the hoist does not publish
 // the leaf's object over it: it mirrors the leaf's travel into the face's own
 // (see portConfig.facePort, CompoundMap.faceInput)
@@ -106,7 +112,7 @@ eq('  and where the knob stands',      comp.inputs.index.value,
 // ---- 3. the UI resolves it with no knowledge of any of that ---------------
 eq('elPort is the element name',       elPort(wave), 'wave')
 eq('elCompID addresses the compound',  elCompID('wtc', ''), 'wtc')
-check('elConfig finds the state bag',  elConfig(comp, wave) === comp.state.wave)
+check('elConfig finds the state bag',  elConfig(comp, wave) === pub(comp).wave)
 check('elData finds the table',        elData(comp, wave) === leaf.data)
 check('elConfig finds the port',
   elConfig(comp, index) === comp.inputs.index)
@@ -118,7 +124,7 @@ eq('elData on a class component',      elData(leaf, WT_EL), leaf.data)
 // ---- 4. an edit from either side lands on one bag -------------------------
 e.graph.command('edit',
   {id: 'wtc/wt', patch: [['set', ['data', 'name'], 'Basic']]})
-eq('a leaf edit shows on the face',    comp.state.wave.data.name, 'Basic')
+eq('a leaf edit shows on the face',    pub(comp).wave.data.name, 'Basic')
 
 e.graph.command('edit',
   {id: 'wtc', port: 'wave', patch: [['set', ['data', 'name'], 'Saw']]})
@@ -140,12 +146,12 @@ eq('  keeping the internals',          saved.data.graph.components.wt.data.name,
   'Saw')
 
 const reloaded = (await load(saved)).graph.graph.components.wtc
-eq('a reload publishes it again',      reloaded.state.wave.data.name, 'Saw')
+eq('a reload publishes it again',      pub(reloaded).wave.data.name, 'Saw')
 
 
 // ---- 6. a preview renders from the config alone ---------------------------
 const preview = hoistConfig(JSON.parse(JSON.stringify(faceStrip(local))))
-eq('hoistConfig publishes the face',   preview.state.wave.data.name, 'PWM')
+eq('hoistConfig publishes the face',   pub(preview).wave.data.name, 'PWM')
 eq('  and the port spec',              preview.inputs.index.type, 'signal')
 
 
@@ -167,17 +173,17 @@ const inst = instance({type: 'compound', ref: {lib: 'mine', name: 'WT Osc'},
   x: 1, y: 1})
 const instComp = (await load(inst)).graph.graph.components.wtc
 
-eq('an instance publishes the entry',  instComp.state.wave.data.name, 'PWM')
+eq('an instance publishes the entry',  pub(instComp).wave.data.name, 'PWM')
 
 // Pick another table on the instance's face, save the project, load it again
-instComp.state.wave.data = {...instComp.state.wave.data, name: 'Reso',
+pub(instComp).wave.data = {...pub(instComp).wave.data, name: 'Reso',
   src: 'user://wavetables/Reso.wav'}
 
 const stored = JSON.parse(JSON.stringify(refConfig(instComp)))
 eq('the project stores the pick',      stored.state.wave.data.name, 'Reso')
 
 const back = (await load(instance(stored))).graph.graph.components.wtc
-eq('a reload keeps the pick',          back.state.wave.data.name, 'Reso')
+eq('a reload keeps the pick',          pub(back).wave.data.name, 'Reso')
 eq('  and pushes it to the leaf',      back.data.graph.components.wt.data.name,
   'Reso')
 
@@ -221,7 +227,7 @@ const old = instance({type: 'compound', ref: {lib: 'mine', name: 'Old Osc'},
 const oldComp = (await load(old)).graph.graph.components.wtc
 
 eq('a legacy entry is named on load',  oldComp.ui[0].state, 'wave')
-eq('  and keeps the instance pick',    oldComp.state.wave.data.name, 'Reso')
+eq('  and keeps the instance pick',    pub(oldComp).wave.data.name, 'Reso')
 
 // ---- 9. one media holder per bag, addressed by the face -------------------
 // The face name is what the UI auditions and reverts through, so that has to be
@@ -315,19 +321,19 @@ const repoint = {id: 'wtc',
 const worker = await load(two)
 worker.graph.command('edit', repoint)
 eq('the worker re-publishes',
-  worker.graph.graph.components.wtc.state.wave.data.name, 'Reso')
+  pub(worker.graph.graph.components.wtc).wave.data.name, 'Reso')
 
 const ui = new CompGraphHistory()
 ui.command('add-comp', {id: 'wtc', config: hoistConfig(two, 'wtc')})
 ui.command('edit', repoint)
 eq('the UI re-publishes',
-  ui.graph.components.wtc.state.wave.data.name, 'Reso')
+  pub(ui.graph.components.wtc).wave.data.name, 'Reso')
 
 // ---- 11. the face says what each element is -------------------------------
 // Saving an element's contents to the library goes by its kind (see
 // mediaSave.SAVABLE), which for a face element is the leaf's, not 'compound'.
-eq('the face publishes the kind',      comp.state.wave.type, 'Wavetable')
-eq('  even with none in reach',        instComp.state.wave.type, 'Wavetable')
+eq('the face publishes the kind',      pub(comp).wave.type, 'Wavetable')
+eq('  even with none in reach',        pub(instComp).wave.type, 'Wavetable')
 
 
 // ---- 12. an element over a LINKED compound --------------------------------
@@ -388,10 +394,10 @@ eq('  and a local hoist keeps one it is given',
       index: {...uiIn, _index: 99}}}).inputs.index._index, 99)
 
 eq('a view over it publishes the kind',
-  uiOuter.graph.components.wtc.state.wave.type, 'Wavetable')
+  pub(uiOuter.graph.components.wtc).wave.type, 'Wavetable')
 eq('  and the bag it draws',
-  uiOuter.graph.components.wtc.state.wave.data.name,
-  wOuter.state.wave.data.name)
+  pub(uiOuter.graph.components.wtc).wave.data.name,
+  pub(wOuter).wave.data.name)
 
 // An edit through the outer face has to land where the instance stores it: the
 // inner face's own entry, which is what a save keeps (see refConfig)
@@ -419,6 +425,34 @@ eq('a value set on the outer face is held there',
 eq('  and crosses both faces to the leaf', leafIn.value, 0.75)
 check('  with nothing layered over it',
   !wEngine.graph.components.get('wtc/wto/wt').layers('index'))
+
+// Taking the element off again releases the mailbox it was given, and undo
+// hands the port a new one.  The element's removal takes the input declaration
+// with it, so the `_index` that releases it goes in the same patch -- and the
+// registration used to outlive both, holding a closure over a config nothing
+// read any more.  Undo is where that stopped being a leak and threw:
+// "Message index in:compound-5.value6 already exists" (see
+// AudioGraph._releaseFace, MsgIndexMap.add).
+{
+  const at   = wOuter.ui.findIndex(u => u.input == 'index')
+  const gone = faceRemove(wOuter, [at])
+  const was  = wOuter.inputs.index._index
+
+  check('the face control has a mailbox to begin with', Number.isInteger(was))
+
+  wEngine.graph.command('edit', {id: 'wtc', ...gone})
+  check('taking the element off takes the port with it',
+    !wOuter.inputs.index && !wEngine.msgIdx.get(was))
+
+  // The throw was here
+  wEngine.graph.command('edit',
+    {id: 'wtc', patch: gone.inverse, inverse: gone.patch, desc: 'undo'})
+
+  const back = wOuter.inputs.index?._index
+  check('undo puts it back with a mailbox', Number.isInteger(back),
+    `${back}`)
+  eq('  and an index is stable for its key', back, was)
+}
 
 // ---- 13. a reference to a library that is not loaded ----------------------
 // The component keeps its place and its reference, and says what it is missing,
@@ -469,8 +503,8 @@ eq('a dangling link loads as an empty compound',
 
   const ce = (await load(c)).graph.graph.components.wtc
   check('the hoist publishes the leaf bag',
-    ce.state.cm.data === ce.data.graph.components.cm.data)
-  eq('  under the leaf kind',          ce.state.cm.type, 'ChordMaker')
+    pub(ce).cm.data === ce.data.graph.components.cm.data)
+  eq('  under the leaf kind',          pub(ce).cm.type, 'ChordMaker')
 
   // A save keeps the name alone; the load has to leave it there.  The rule that
   // dropped it took every portless ref for the old undefined-named ones.
@@ -570,7 +604,7 @@ eq('a dangling link loads as an empty compound',
   // And the worker publishes a face with them on it, unchanged
   const de = await load(c)
   const dc = de.graph.graph.components.wtc
-  eq('the hoist still publishes the real elements', dc.state.wave.data.name,
+  eq('the hoist still publishes the real elements', pub(dc).wave.data.name,
     'PWM')
   eq('  and nothing for the decorations',
     Object.keys(dc.state).length, Object.keys(c.state).length)
@@ -680,8 +714,8 @@ eq('a dangling link loads as an empty compound',
   // flags -- wrong, and plausible enough to be believed.  Nothing declares
   // them: the element stands for a component, and a component has ports.
   check('the hoist publishes the leaf\'s ports',
-    face.state.degrees.inputs === leaf.inputs)
-  check('  so the element resolves to it', elLeaf(face, keys) === face.state.degrees)
+    pub(face).degrees.inputs === leaf.inputs)
+  check('  so the element resolves to it', elLeaf(face, keys) === pub(face).degrees)
   check('  and a class element to its own component',
     elLeaf(leaf, elOf('notemask')) === leaf)
 
@@ -710,8 +744,10 @@ eq('a dangling link loads as an empty compound',
     'Custom')
   eq('  and the DSP node',
     fe.graph.components.get('wtc/at').config.inputs.scale.value, 'Custom')
-  eq('  recorded on the element it went through',
-    face.state.degrees.writes.scale.value, 'Custom')
+  // Its own key and not `state[element]`, which is the hoist's and is rebuilt
+  // from the leaf (see CompoundMap.faceOwn)
+  eq('  recorded under the element it went through',
+    face.writes.degrees.scale.value, 'Custom')
 
   // On a class component the same command names no element at all
   fe.graph.command('set-value',
@@ -741,20 +777,50 @@ eq('a dangling link loads as an empty compound',
   const lc   = link.graph.components.wtc
 
   link.command('set-value', {id: 'wtc', port: 'at', sib: 'scale',
-    start: lc.state.at.inputs.scale.value, end: 'Blues'})
+    start: pub(lc).at.inputs.scale.value, end: 'Blues'})
 
   eq('a sibling write on a linked face reaches its leaf',
     link.components.get('wtc/at').config.inputs.scale.value, 'Blues')
 
   const kept = JSON.parse(JSON.stringify(refConfig(lc)))
-  eq('the project stores it under the element', kept.state.at.writes.scale.value,
+  eq('the project stores it under the element', kept.writes.at.scale.value,
     'Blues')
 
-  const again = (await load(instance(kept))).graph
+  const again = (await load(instance(JSON.parse(JSON.stringify(kept))))).graph
   eq('and a reload puts it back on the leaf',
     again.components.get('wtc/at').config.inputs.scale.value, 'Blues')
   eq('  so the face reads it again',
-    again.graph.components.wtc.state.at.inputs.scale.value, 'Blues')
+    pub(again.graph.components.wtc).at.inputs.scale.value, 'Blues')
+
+  // ...and SAVES again.  The push onto the rebuilt leaf is not enough on its
+  // own: nothing there records that the value arrived through a face element,
+  // so a record the expansion dropped left the second save with nothing to
+  // write and the setting came back as the entry's default (Joseph,
+  // 2026-09-17).  This is what faceOwn is for.
+  const twice = JSON.parse(JSON.stringify(refConfig(again.graph.components.wtc)))
+  eq('  and the NEXT save still has it', twice.writes?.at?.scale?.value, 'Blues')
+
+  const third = (await load(instance(twice))).graph
+  eq('  so it survives any number of round trips',
+    third.components.get('wtc/at').config.inputs.scale.value, 'Blues')
+}
+
+
+// ---- a project written before `writes` had a key of its own ---------------
+{
+  const {upgradeConfig} = await import(w('engine/upgrade.js'))
+
+  const old = {type: 'compound', ref: {lib: 'mine', name: 'Tuned'},
+    state: {at: {writes: {scale: {value: 'Blues'}}}}}
+
+  upgradeConfig(old)
+  eq('the record moves off the hoist\'s key', old.writes.at.scale.value, 'Blues')
+  check('  and is gone from where it was',    !old.state.at.writes)
+
+  const twice = JSON.parse(JSON.stringify(old))
+  upgradeConfig(twice)
+  eq('...and a second pass changes nothing',
+    JSON.stringify(twice), JSON.stringify(old))
 }
 
 
@@ -829,7 +895,7 @@ eq('a dangling link loads as an empty compound',
     .graph.components.wtc
 
   check('a compound publishes the leaf data as a BAG',
-    !!wtc.state.wave.data && elData(wtc, WT_EL) === wtc.state.wave.data)
+    !!pub(wtc).wave.data && elData(wtc, WT_EL) === pub(wtc).wave.data)
   eq('...which is where the document is',
     elData(wtc, WT_EL).frames[0].src, 'tanh(3*x)')
   eq('...and the port that addresses it is the element name',
@@ -965,7 +1031,7 @@ eq('a dangling link loads as an empty compound',
 
   const two = await load(c)
   check('  and the hoist publishes for it',
-    !!two.graph.graph.components.wtc.state[name]?.inputs)
+    !!pub(two.graph.graph.components.wtc)[name]?.inputs)
 
   // A name nothing on the face answers to has no ref to copy, so there is
   // nothing to take -- the element would be dead, and this says so rather than

@@ -217,7 +217,8 @@ export default {
 
 <template lang="pug">
 teleport(to="body")
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",

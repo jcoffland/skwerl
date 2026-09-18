@@ -354,7 +354,8 @@ export function configFor(type, data) {
 // the audio thread neither sets nor reads either (see engine/layout.js).  It
 // cannot be rebuilt from a face, so the UI hands it back to itself across the
 // round trip (see App.command, keepLayout).
-const CLASS_LAYOUT = ['ui', 'face', 'resize', 'cat', 'controls', 'layout']
+const CLASS_LAYOUT =
+  ['ui', 'face', 'resize', 'cat', 'controls', 'layout', 'pub']
 
 
 // A component's config as the audio thread wants it.  A COMPOUND keeps its own
@@ -366,7 +367,7 @@ export function schemaOnly(config) {
 
   // A COMPOUND keeps its own face -- there is no class to lay one out from --
   // but not its box, which is the instance's like anyone else's
-  const {layout, ...rest} = config
+  const {layout, pub, ...rest} = config
 
   const out = config.type == 'compound' ? rest
     : Object.fromEntries(Object.entries(config)

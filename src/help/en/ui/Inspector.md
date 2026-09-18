@@ -37,6 +37,21 @@ compare against a reading taken at another buffer size.
 
 Only measured while **Profile CPU load** is on.
 
+
+## part.break
+
+An input the engine reads a block late without having been asked to, naming the
+wire it falls on.
+
+A feedback loop has to be cut somewhere, or the components in it cannot be put
+in an order at all.  Where nothing in the loop says where, the cut lands
+wherever the plan's walk first came back on itself -- so it is real, it is one
+block (2.7ms at 48kHz, most of a cycle at a few hundred Hz), and an edit
+somewhere else in the patch can move it to a different wire.
+
+Put a **Block Delay** in the loop to decide for yourself.  The cut then goes
+where it is drawn, it stays there, and this row goes away.
+
 ## part.selection
 
 What the whole selection costs together.  Not the sum of the rows above: what

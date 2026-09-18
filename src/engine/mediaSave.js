@@ -1,8 +1,9 @@
-import registry, {KINDS, WT_EXT, format, parse, baseName}
+import registry, {KINDS, WT_EXT, format, parse, baseName, stemName}
   from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
-import {encodeStream} from './encode.js'
-import {mediaSink}    from './sink.js'
+import {encodeStream}  from './encode.js'
+import {transcode}     from './mediaTranscode.js'
+import {mediaSink, blobSink, fileSink} from './sink.js'
 import {bankOf, laneCount} from './seqData.js'
 import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
@@ -124,31 +125,101 @@ export const SAVABLE = {
 }
 
 
-// The other direction from mediaImport: a library item written out to disk,
-// verbatim -- whatever bytes the library holds are the bytes that land.
-export async function exportMedia(uri) {
-  const data = await registry.raw(uri)
-  const url  = URL.createObjectURL(
+// A file onto the disk, held rather than streamed.  The one way out that works
+// in every browser, and what the workspace export falls back to where
+// showSaveFilePicker does not exist (see components/WorkspaceDialog.vue).
+export function download(name, data) {
+  const url = URL.createObjectURL(
     data instanceof Blob ? data : new Blob([data]))
-  const a    = document.createElement('a')
+  const a   = document.createElement('a')
 
   a.href     = url
-  a.download = baseName(parse(uri).path)
+  a.download = name
   a.click()
   URL.revokeObjectURL(url)
 }
 
 
-// Save `comp` under `name`, returning its uri -- or null if an overwrite was
-// declined (see MediaRegistry.put)
-export async function saveMedia(comp, name) {
-  const spec = SAVABLE[comp?.type]
+// Where an encoded export goes.  Straight into the file the user picked where
+// the browser can do that, which is what keeps an export unbounded -- nothing
+// is ever assembled (see encode.encodeStream).  Elsewhere the compressed bytes
+// are held and downloaded at the end, which is the only option Firefox and
+// Safari give and is why the sink says which it is.
+// `pick` is false for all but the first of a batch: the picker needs transient
+// activation and there is only one click, so eight files exported would put up
+// one dialog and then throw seven times.
+async function diskSink(name, fmt, pick) {
+  const type = fmt.mime || 'application/octet-stream'
+
+  if (!pick || !window.showSaveFilePicker) return blobSink(type)
+
+  // Before the encode, not after: the picker needs the click's user gesture,
+  // and an encode long enough to matter would have spent it.
+  const handle = await window.showSaveFilePicker({suggestedName: name,
+    types: [{description: fmt.label, accept: {[type]: [fmt.ext]}}]})
+
+  return fileSink(handle)
+}
+
+
+// The other direction from mediaImport: a library item written out to disk.
+//
+// Without a format the bytes the library holds are the bytes that land.  With
+// one, the audio is decoded and encoded on the way out -- which is where a WAV
+// becomes an AAC, and since the wave editor's own file picker went, the only
+// place it does (see mediaTranscode.js, docs/File_Access.md).
+export async function exportMedia(uri, fmt = null, opts = {}) {
+  const path = parse(uri).path
+
+  if (!fmt) return download(baseName(path), await registry.raw(uri))
+
+  const name = stemName(path) + fmt.ext
+  const sink = await diskSink(name, fmt, opts.pick)
+
+  await transcode(uri, fmt.id, sink, opts)
+
+  // The streaming sink already wrote the file; the held one has it now
+  if (sink.blob) download(name, sink.blob)
+}
+
+
+// ...and the same encode written back into the library instead of out to a
+// file.  Beside the original by default, which is what a transcode means: the
+// same audio in another form, not somewhere else.  Chunked, so a twelve hour
+// take needs nowhere to fit (see sink.mediaSink).
+export async function transcodeMedia(uri, dest, fmt, opts = {}) {
+  const sink = mediaSink(dest.kind, dest.path,
+    {mime: fmt.mime || 'audio/wav'}, dest.source)
+
+  await transcode(uri, fmt.id, sink, opts)
+
+  return format(dest.source ?? 'user', dest.kind, dest.path)
+}
+
+
+// Which SAVABLE writes a type in the form the Type dropdown chose.  A wavetable
+// is the only kind with two, and its second is what the Export buttons on the
+// Distortion and wavetable panels used to write into the library.
+const FORMS = {WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'}}
+
+export const savableFor = (type, fmtID) =>
+  SAVABLE[FORMS[type]?.[fmtID] ?? type]
+
+
+// Save `comp` into the destination the browser chose, returning its uri.
+//
+// `write` and not `put`: the dialog is looking at the folder, so it has already
+// asked about anything it would replace (see MediaGallery.commitSave).  The
+// path comes back with its extension on it -- the dialog put it there, from the
+// same Type the form is picked by.
+export async function saveMediaTo(comp, dest) {
+  const spec = savableFor(comp?.type, dest.format?.id)
   if (!spec) throw new Error(`Nothing to save from ${comp?.type}`)
 
-  const path = name.endsWith(spec.ext) ? name : name + spec.ext
-  if (!await registry.put(spec.kind, path, spec.data(comp))) return null
+  await registry.write(dest.kind, dest.path, spec.data(comp), undefined,
+    dest.source)
 
-  return format('user', spec.kind, path)
+  return format(dest.source, dest.kind, dest.path)
 }
 
 
@@ -169,10 +240,10 @@ export async function saveStream(kind, path, blocks, {rate, channels, frames}) {
 
 
 // A project is not a component, but it saves the same way
-export async function saveProject(name, json) {
-  const path = name.endsWith(KINDS.project.exts[0])
-    ? name : name + KINDS.project.exts[0]
-  if (!await registry.put('project', path, json)) return null
+export async function saveProject(uri, json) {
+  const {source, kind, path} = parse(uri)
 
-  return format('user', 'project', path)
+  await registry.write(kind, path, json, undefined, source)
+
+  return uri
 }

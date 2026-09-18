@@ -135,6 +135,39 @@ export default {
     // leaves are already charged to the compound upstream, so a path is looked
     // up rather than scanned for -- and a selection is siblings at one level,
     // none of which contains another, so their costs simply add.
+    // Inputs on this component that the plan reads a BLOCK LATE without having
+    // been asked to.  A loop has to be cut somewhere or it cannot be ordered at
+    // all, and when nothing in it says where, the cut falls wherever the walk
+    // came back on itself -- so it is worth saying out loud, because an edit
+    // somewhere else can move it (see BufferEngine.implicitBreaks).
+    //
+    // Keyed by the same path cpuFor resolves, since both come from the worker,
+    // where a leaf is named by its whole path.
+    breaksFor(id) {
+      const path = [this.compoundPath, id].filter(Boolean).join('/')
+
+      // By PREFIX, not by the exact path: a break falls on a LEAF, and the
+      // leaves of a compound are inside it -- so selecting the compound has to
+      // answer for the wires in it, or a matrix built out of compounds says
+      // nothing at the level it is drawn at.
+      return (this.$root.graphBreaks ?? [])
+        .filter(b => b.dstId == path || b.dstId.startsWith(path + '/'))
+        .map(b => ({...b, text: this.breakText(b, path)}))
+    },
+
+
+    // `port <- source`, both relative to where the user is standing: the inner
+    // component's name comes along when the break is below the selection, and
+    // the source drops the path they already know they are inside.
+    breakText(b, path) {
+      const base  = this.compoundPath ? this.compoundPath + '/' : ''
+      const inner = b.dstId == path ? '' : b.dstId.slice(path.length + 1) + '.'
+      const src   = b.srcId.startsWith(base) ? b.srcId.slice(base.length) : b.srcId
+
+      return `${inner}${b.port} \u2190 ${src}`
+    },
+
+
     cpuFor(ids) {
       const load = this.$root.cpuLoad
       if (!load) return null
@@ -243,6 +276,14 @@ export default {
         span.in-value {{cpuText(s.cpu)}}
         span.in-spike(:class="{on: spiking(s.cpu)}") {{spikeText(s.cpu)}}
 
+      //- One row per input the plan had to break a loop on.  Named rather than
+      //- counted: which wire pays for the cut is the whole of what is
+      //- surprising about it (see Inspector.breaksFor).
+      .in-row.in-break(v-for="b in breaksFor(s.id)",
+        :key="`brk:${b.dstId}.${b.port}`", v-help="'part.break'")
+        span.in-label Delayed
+        span.in-value {{b.text}}
+
       //- What the component keeps in `data`: a button's text, a step size
       CompControls(v-if="one", :id="s.id", :comp="s.comp", settingsOnly)
 
@@ -326,6 +367,11 @@ export default {
 
           &.on
             color #ffcc33
+
+      // A cut the patch did not ask for.  Amber rather than red: the loop runs,
+      // it just runs a block late somewhere nobody chose (see BlockDelay).
+      &.in-break .in-value
+        color #ffcc33
 
         .in-name
           flex 1

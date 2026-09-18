@@ -79,7 +79,8 @@ export default {
   SeqRow(v-else, :seq="seq", :span="span", :head="head", :perBeat="perBeat",
     :perBar="perBar")
 
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 

@@ -96,6 +96,9 @@ AAC has its overlap, Opus asks for 80ms — so what lies between the entry and
 the wanted audio is thrown away, which is far more than any codec needs.  No
 format has to declare how much pre-roll it wants.
 
+A wav and a flac need none of it: a sample number and a frame offset are both
+exact, and reading from one begins precisely where the entry says.
+
 ## Reading a container
 
 `decodeAudioData` cannot stream: it wants the whole compressed file in memory
@@ -109,6 +112,7 @@ demuxMP4.js     the sample table, flattened to one offset and size per sample
 demuxWebM.js    EBML; SimpleBlocks inside Clusters
 demuxOgg.js     pages and segments; Opus only
 audioSource.js  packets -> WebCodecs -> float blocks.  A wav skips the decoder.
+FlacFile.js     a flac too: frames decoded here, a frame at a time.
 ```
 
 All four answer the same way:

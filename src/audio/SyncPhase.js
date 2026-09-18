@@ -33,7 +33,7 @@ export default class SyncPhase {
     return {
       inputs: {
         div:   {type: 'enum', choices: ['<divisions>'], default: '1/4'},
-        reset: {type: 'signal'},
+        reset: {type: 'signal', note: 'gate'},
 
         sync: {
           type:    'scalar',

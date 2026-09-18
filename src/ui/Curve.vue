@@ -150,7 +150,7 @@ export default {
         // No separator: it opens the bar rather than closing it.
         {key: 'open', icon: 'folder-open',
           title: 'Open a curve from the library',
-          act: () => this.browsing = true},
+          act: () => this.browsing = 'open'},
         {key: 'save', icon: 'floppy-o',
           title: 'Save this curve to the library',
           act: () => this.saveToLibrary()},
@@ -356,9 +356,10 @@ export default {
     //- -- which is in the panel, where the disk is.
     .cv-tools(v-if="compID && !song", @pointerdown.stop)
       i.fa.fa-folder-open(title="Open a curve from the library",
-        @click.stop="browsing = true")
+        @click.stop="browsing = 'open'")
 
-  MediaGallery(v-if="browsing && !song", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing && !song", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 

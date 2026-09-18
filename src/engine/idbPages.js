@@ -1,13 +1,19 @@
 import user from './UserMedia.js'
 
-// Where a paged clip actually lives: the user's own IndexedDB, under a kind of
-// its own so it lists, sizes and clears like everything else (see UserMedia).
+// Where a paged clip actually lives: this browser's own IndexedDB, under a kind
+// of its own so it lists, sizes and clears like everything else (see
+// UserMedia).
 //
 // A cache and not a library: what is here can always be built again from the
 // source it was built from, so it is dropped without asking when it is stale
 // or when there are too many of them.  What it costs is real -- eight gigabytes
 // for a twelve hour clip -- and a user who never opens that clip again should
 // not be carrying it.
+//
+// The one place that names the local store on purpose, rather than going
+// through MediaRegistry: this must NOT follow the source the library is kept in
+// (see docs/File_Access.md).  Eight gigabytes of rebuildable int16 pages is not
+// something to put on a network, and `wavecache` was never a media kind.
 
 const KIND = 'wavecache'
 

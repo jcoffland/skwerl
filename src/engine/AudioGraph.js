@@ -400,6 +400,24 @@ class AudioGraph extends ComponentGraph {
   }
 
 
+  // The mailboxes of face ports the edit took AWAY.  An element removed takes
+  // its input declaration with it, so the `_index` that would release it goes
+  // in the same patch -- and the registration outlives both, holding a closure
+  // over a config nothing reads any more.
+  //
+  // Undo is where that stops being a leak and becomes an error: the port comes
+  // back as a fresh config with no index, _mapFace asks for one, and the key is
+  // still live (see MsgIndexMap.add).  Which is the map doing its job -- making
+  // `add` idempotent instead would leave the dead closure taking the messages.
+  _releaseFace(id, before, after) {
+    for (const name of Object.keys(before.ctrl)) {
+      if (after.ctrl[name]) continue
+      this.msgIdx.delKey(`in:${id}.${name}`)
+      this.msgIdx.delKey(`mod:${id}.${name}`)
+    }
+  }
+
+
   _unmapFace(id, config) {
     for (const cfg of Object.values(config.inputs ?? {})) {
       if (cfg._index != undefined) this.msgIdx.del(cfg._index)
@@ -486,6 +504,7 @@ class AudioGraph extends ComponentGraph {
 
     this._repoint(id, config, changed)
     this.compounds.hoistFace(id, config, this.components)
+    this._releaseFace(id, before, after)
     this._mapFace(id, config)
     this._seedFace(id, config)
     this._rewire(id, changed)

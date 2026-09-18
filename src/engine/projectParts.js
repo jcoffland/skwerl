@@ -1,13 +1,12 @@
 import registry, {parse, baseName, format} from './MediaRegistry.js'
 import {saveStream} from './mediaSave.js'
-import user from './UserMedia.js'
 
 // Media a project owns rather than references.
 //
 // A Sampler that has recorded something holds audio no library item points at,
 // and the project cannot reference its way there -- so it has to be carried.
 // It is kept as an ordinary user sample under a dotted name, which is what
-// keeps it out of the library listing (see UserMedia.hidden), and referenced by
+// keeps it out of the library listing (see mediaPath.hidden), and referenced by
 // `data.src` like any other sample.  Nothing in MediaResolve or the worker has
 // to know the difference.
 //
@@ -38,7 +37,7 @@ export const partName = id =>
 // through registry.put: this is the app's own bookkeeping and there is nothing
 // for the overwrite hook to ask about.
 export async function putPart(name, blob, meta = {}) {
-  await user.put(KIND, name, blob, {mime: 'audio/wav', ...meta})
+  await registry.write(KIND, name, blob, {mime: 'audio/wav', ...meta})
 
   return format('user', KIND, name)
 }
@@ -97,7 +96,7 @@ export async function collectParts(project) {
 // name is replaced -- the file being opened is the authority on its own media.
 export async function installParts(parts) {
   for (const [name, blob] of parts)
-    await user.put(KIND, name, blob, {mime: 'audio/wav'})
+    await registry.write(KIND, name, blob, {mime: 'audio/wav'})
 
   return parts.size
 }

@@ -1,4 +1,5 @@
 import WaveTable from '../algo/WaveTable.js'
+import {KINDS}   from './mediaKinds.js'
 
 // Client for the media directory served under /media (see
 // server/MediaServer.js).  This is the only place that knows how media is
@@ -19,7 +20,21 @@ class MediaLibrary {
   constructor() {
     this.lists    = {}          // kind -> Promise<{files}>
     this.previews = new Map()   // `kind/path` -> Promise<preview>
+
+    // What shipped is what shipped: the registry refuses every write, so this
+    // implements none of them.  `save` below is the exception and is not one of
+    // these -- it is a developer editing source (see docs/File_Access.md).
+    this.writable = false
   }
+
+
+  // Which kinds this source has at all.  Only some of them ship: there is no
+  // shipped EQ setting (the presets are a module) and no shipped recording.
+  //
+  // A QUESTION FOR THE STORE, not a string compared against 'disk'.  It was
+  // `source != 'disk' || spec.disk`, written out in three places, which a third
+  // source would have had to be added to in all three.
+  carries(kind) {return !!KINDS[kind]?.disk}
 
 
   url(action, kind, path = '') {
@@ -41,6 +56,13 @@ class MediaLibrary {
     return this.lists[kind] ??= this.fetch('list', kind)
       .then(rsp => rsp.json())
       .catch(err => {delete this.lists[kind]; throw err})
+  }
+
+
+  // The listing entry, which is the whole of what a file here has: there is no
+  // record beside it the way a stored item carries one
+  async get(kind, path) {
+    return (await this.list(kind)).files.find(f => f.path == path) ?? null
   }
 
 

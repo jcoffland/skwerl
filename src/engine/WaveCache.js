@@ -2,8 +2,7 @@ import PageStore   from './PageStore.js'
 import CacheWriter from './CacheWriter.js'
 import {idbPages, cacheKey, sweep} from './idbPages.js'
 import openSource from './audioSource.js'
-import registry, {parse} from './MediaRegistry.js'
-import user       from './UserMedia.js'
+import registry from './MediaRegistry.js'
 
 // Turning a clip too long to hold into one that can be worked on.
 //
@@ -31,9 +30,8 @@ import user       from './UserMedia.js'
 
 // Where a clip is cached, and whether it still matches what it was built from
 export async function cacheOf(uri) {
-  const {kind, path} = parse(uri)
-  const item  = await user.get(kind, path)
-  const key   = cacheKey(uri, item)
+  const item = await registry.item(uri)
+  const key  = cacheKey(uri, item)
 
   return {key, store: await PageStore.open(idbPages(key))}
 }

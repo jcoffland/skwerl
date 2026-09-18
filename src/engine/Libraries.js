@@ -9,18 +9,17 @@
 // values down to the inner ports.  Values only ever flow that way; the reverse
 // happens once, when a component is published to a library.
 
-import user     from './UserMedia.js'
 import registry, {parse} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
-import {faceStrip, hoistConfig, mapFor} from './CompoundMap.js'
+import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
 import {upgradeConfig} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
 import {layoutOf}      from './layout.js'
 
 
-const clean = o =>
-  JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v))
+const clean = o => JSON.parse(JSON.stringify(o,
+  (k, v) => k.startsWith('_') || k == 'pub' ? undefined : v))
 
 
 // What an INSTANCE of a library entry keeps of its own; everything else comes
@@ -159,7 +158,7 @@ class Libraries {
     if (!lib || lib.builtin) return
 
     delete this.libs[name]
-    user.remove(KIND, lib.file ?? name).catch(e =>
+    registry.store().remove(KIND, lib.file ?? name).catch(e =>
       console.log(`Could not remove library ${name}: ${e.message}`))
   }
 
@@ -188,7 +187,12 @@ class Libraries {
     const entry = clean(faceStrip(config))
     entry.name  = name
 
-    for (const key of ['ref', 'from', 'disabled']) delete entry[key]
+    // Instance state, not the component's.  `writes` is here because a LINKED
+    // instance is expanded before it is published (see App.saveToLibrary), and
+    // the expansion has already put those values on the leaves this entry
+    // stores -- keeping the record too would be a second copy of them, stale
+    // the moment the entry's own internals are edited.
+    for (const key of ['ref', 'from', 'disabled', 'writes']) delete entry[key]
 
     // An entry keeps the SIZE it was designed at and none of the placement:
     // where the instance it was published from happened to sit says nothing
@@ -234,9 +238,14 @@ class Libraries {
     const json = JSON.stringify(this.toJSON(name), null, lib.builtin ? 2 : 0)
 
     try {
+      // The one write that does not go through the registry: a shipped library
+      // is source, and rewriting it is a developer editing the tree rather than
+      // anything the app does with storage (see docs/File_Access.md)
       if (lib.builtin) return await media.save(KIND, lib.file, json)
 
-      await user.put(KIND, lib.file ?? name, json)
+      // ...and one the user did not ask for, so no overwrite to confirm: the
+      // slot is this library and it already exists
+      await registry.write(KIND, lib.file ?? name, json)
       return true
 
     } catch (e) {
@@ -251,8 +260,10 @@ class Libraries {
   // name of its own (see ownName), so it can be looked at and removed like any
   // other library instead of standing in for the file it was copied from.
   async restore() {
-    for (const item of (await user.list(KIND)).files) {
-      const lib  = JSON.parse(await user.load(KIND, item.path))
+    const store = registry.store()
+
+    for (const item of (await store.list(KIND)).files) {
+      const lib  = JSON.parse(await store.load(KIND, item.path))
       const name = this.ownName(lib.library)
 
       if (name != lib.library) {
@@ -306,18 +317,6 @@ const copyOwned = (src, dst) => {
 }
 
 
-// An element's own persistent data (a wavetable choice, a curve's points).
-// `_` keys are caches and never travel.
-const ownData = data => {
-  const out = {}
-
-  for (const [key, value] of Object.entries(data || {}))
-    if (!key.startsWith('_')) out[key] = value
-
-  return Object.keys(out).length ? out : null
-}
-
-
 // Element data goes inward the way a value does: to the endpoint the element
 // maps to.  A nested compound takes it on its own element, and its expansion
 // carries it deeper.
@@ -343,7 +342,7 @@ const pushWrites = (graph, ref, writes) => {
     const next = elRef((inner.ui || []).find(u => u.state == ref.port))
     if (inner.data?.graph && next)
       return pushWrites(inner.data.graph, next, writes)
-    return void (((inner.state ??= {})[ref.port] ??= {}).writes = writes)
+    return void ((inner.writes ??= {})[ref.port] = writes)
   }
 
   for (const [port, v] of Object.entries(writes))
@@ -386,10 +385,12 @@ export function expandRefs(config) {
     // the reference itself is kept, so loading the library brings it back.
     if (!entry) {config._missing = true; return false}
 
-    const face  = config.inputs || {}
-    const state = config.state  || {}
-    const full  = clean(entry)
-    full.ref    = config.ref
+    // Everything the instance owns, by the one rule that says what that is --
+    // asked BEFORE the entry replaces the config, since that is what wipes it
+    // (see CompoundMap.faceOwn)
+    const own  = faceOwn(config)
+    const full = clean(entry)
+    full.ref   = config.ref
 
     // An entry written before every face element had a name of its own carries
     // elements with a bare `ref`.  Name them here, by the same rule and so with
@@ -413,18 +414,25 @@ export function expandRefs(config) {
 
     for (const ui of full.ui || [])
       if (ui.state && ui.ref) {
-        pushData(full.data?.graph, elRef(ui), state[ui.state]?.data)
-        pushWrites(full.data?.graph, elRef(ui), state[ui.state]?.writes)
+        pushData(full.data?.graph, elRef(ui), own.data[ui.state])
+        pushWrites(full.data?.graph, elRef(ui), own.writes[ui.state])
       } else for (const b of elBinds(ui)) {  // an element may bind several...
         if (b.dir == 'input' &&
             map.faceInput('self', full, b.name, comps).own) {
-          keepOnFace(full, b.name, face[b.name])
+          keepOnFace(full, b.name, own.inputs[b.name])
           continue
         }
 
         for (const ref of elRefs(b))         // ...and an input feed several
-          pushDown(full.data?.graph, ref, face[b.name])
+          pushDown(full.data?.graph, ref, own.inputs[b.name])
       }
+
+    // A sibling value goes down AND stays: nothing on the leaf records that a
+    // value arrived through a face element, so the push alone leaves the next
+    // save with nothing to write.  Element data needs no such thing -- the hoist
+    // republishes it off the leaf that was just given it (see faceOwn, and
+    // CompoundMap.hoistFace, where `data` comes back and `writes` does not).
+    if (Object.keys(own.writes).length) full.writes = own.writes
 
     // Projects written before element data lived on the face
     applyInner(full.data?.graph, config.inner)
@@ -442,10 +450,9 @@ export function expandRefs(config) {
 
 // Shrink a linked compound back to what the project stores: its reference plus
 // the instance's own state.  Everything the library defines -- the face, its
-// size, the internals -- comes from the entry; what the interface can change
-// is per element: what a port owns in `inputs` -- its value, its modulation
-// depth and mode, its control mappings (see copyOwned) -- and an element's data
-// in `state`.
+// size, the internals -- comes from the entry; what the interface can change is
+// exactly what faceOwn names, which is the same list a local compound's save
+// keeps and the same list an expansion puts back.
 export function refConfig(config) {
   const out = {type: config.type, ref: config.ref}
 
@@ -454,27 +461,15 @@ export function refConfig(config) {
 
   if (config.layout) out.layout = {...config.layout}
 
-  const inputs = {}
-  for (const [name, cfg] of Object.entries(config.inputs || {})) {
-    const v = copyOwned(cfg, {})
-    if (Object.keys(v).length) inputs[name] = v
-  }
+  const own = faceOwn(config)
 
-  if (Object.keys(inputs).length) out.inputs = inputs
+  if (Object.keys(own.inputs).length) out.inputs = own.inputs
+  if (Object.keys(own.writes).length) out.writes = own.writes
 
   // Element data (a wavetable choice, a curve's points) belongs to the element
-  // it was set on, exactly like a port's value belongs to its port.  So does a
-  // sibling write made through it -- a scope's window, set on a face whose
-  // leaves the project does not store at all (see ComponentGraph.setValue).
+  // it was set on, exactly like a port's value belongs to its port
   const state = {}
-  for (const [name, cfg] of Object.entries(config.state || {})) {
-    const out  = {}
-    const data = ownData(cfg?.data)
-
-    if (data)        out.data   = data
-    if (cfg?.writes) out.writes = cfg.writes
-    if (Object.keys(out).length) state[name] = out
-  }
+  for (const [name, data] of Object.entries(own.data)) state[name] = {data}
 
   if (Object.keys(state).length) out.state = state
 

@@ -10,12 +10,14 @@ import editorKeys   from './editorKeys.js'
 import docEditor    from './docEditor.js'
 import {gestureSnap, gestureInverse} from './gestureSnap.js'
 import Patch        from '../engine/Patch.js'
+import {compile}    from '../algo/expr.js'
 import {compFam}    from './voiceColor.js'
 import {elPort, elData} from '../components/uiElement.js'
 import {docOf, insFrame, delFrame, asKind, posOf, docKey,
   MAX_FRAMES, DEF_SRC, KINDS, KIND_LABEL} from '../engine/frameDoc.js'
 import {BASES, BASIS_LABEL, basisOf} from '../algo/harmBasis.js'
 import {frameLevelOp} from '../engine/MediaResolve.js'
+import {pubState} from '../engine/CompoundMap.js'
 
 // The panel's own views: the frame being edited, and its bars.  Neither is on
 // any face -- a face has room for one picture and shows what the signal is going
@@ -145,7 +147,7 @@ export default {
     // Wavetable Osc (see uiElement.elData and CompoundMap.hoistFace).
     bagState() {
       const name = this.hostUi ? elPort(this.hostUi) : undefined
-      return name != undefined && this.comp?.state?.[name]?.data
+      return name != undefined && pubState(this.comp, name)?.data
         ? name : undefined
     },
 
@@ -158,7 +160,7 @@ export default {
 
 
     bag() {
-      return this.bagState ? this.comp.state[this.bagState].data
+      return this.bagState ? pubState(this.comp, this.bagState).data
         : this.comp?.data
     },
 
@@ -527,11 +529,35 @@ export default {
     },
 
 
+    // Whether an expression can be read at all, and what is wrong with it where
+    // it cannot.  The renderer falls back to the identity on a line it could not
+    // parse (see engine/frameDoc.compiled), so without this a typo silently
+    // flattens the curve and nothing says why.  The parser's own message names
+    // what it could not read and where.
+    //
+    // A CLEARED field is not a mistake and says nothing: emptying it is how the
+    // line is thrown away, and the parser's "Unexpected end at 1" is no answer
+    // to that (Joseph, 2026-09-14).
+    checkSrc(src) {
+      if (!String(src ?? '').trim()) return true
+
+      try {
+        compile(src)
+        return true
+
+      } catch (e) {
+        this.$root.message(`Bad expression: ${e.message}`)
+        return false
+      }
+    },
+
+
     // The expression, typed.  Remembered on the document as well, so a frame
     // switched to expression mode later starts from what was last written rather
-    // than from the class default.
+    // than from the class default.  One that does not parse is not committed:
+    // the field keeps what was typed, so it can be fixed rather than retyped.
     setSrc(src) {
-      if (src == this.src) return
+      if (src == this.src || !this.checkSrc(src)) return
 
       const at  = ['data', 'frames', this.at]
       const was = JSON.parse(JSON.stringify(this.frame))
@@ -560,6 +586,7 @@ export default {
     sweep() {
       const src = this.$refs.eq?.value ?? this.src
       const at  = ['data', 'eq']
+      if (!this.checkSrc(src)) return
 
       this.setDoc(this.frames.map(() => ({kind: 'equation', src})), undefined,
         'sweep equation', [['set', at, src]], [['set', at, this.bag?.eq]])

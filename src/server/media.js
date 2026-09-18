@@ -14,7 +14,7 @@ export const KINDS = {
   // looking for (see src/engine/MediaRegistry.js).  So the content type follows
   // the EXTENSION and not the kind.
   wavetable: {dir: 'wavetables', exts: ['.wav', '.skwerl-wt']},
-  sample:    {dir: 'samples',    exts: ['.wav']},
+  sample:    {dir: 'samples',    exts: ['.wav', '.flac']},
   curve:     {dir: 'curves',     exts: ['.skwerl-curve']},
   seq:       {dir: 'seqs',       exts: ['.skwerl-seq']},
   midi:      {dir: 'midi',       exts: ['.mid']},
@@ -22,7 +22,7 @@ export const KINDS = {
   library:   {dir: 'libraries',  exts: ['.skwerl-lib']},
 }
 
-const MIME = {'.wav': 'audio/wav', '.mid': 'audio/midi'}
+const MIME = {'.wav': 'audio/wav', '.flac': 'audio/flac', '.mid': 'audio/midi'}
 
 export const mimeOf = file =>
   MIME[path.extname(file).toLowerCase()] ?? 'application/json'

@@ -1,5 +1,6 @@
 import BlobReader from './blobReader.js'
 import WaveFile   from '../algo/WaveFile.js'
+import FlacFile   from '../algo/FlacFile.js'
 import {demux}    from './demux.js'
 
 // A blob decoded in order, without ever holding it.
@@ -25,6 +26,12 @@ import {demux}    from './demux.js'
 // allowed to get before the packets stop being fed to it
 const WAV_BLOCK = 65536
 const QUEUE     = 24
+
+// Bytes of a FLAC walked at a time, and how much of its metadata is read to
+// start with -- a picture block can make that arbitrarily large, so it is only
+// a guess and openFLAC goes back for more where it was a bad one
+const FLAC_WINDOW = 1 << 20
+const FLAC_HEAD   = 1 << 14
 
 const tag = (b, at) =>
   String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3])
@@ -82,6 +89,73 @@ async function openWAV(reader) {
 
         yield {chans: out, len: n, token: at}
         at += n
+      }
+    },
+  }
+}
+
+
+// FLAC: the other format read without a decoder of the browser's.  A frame
+// stands on its own and carries no length, so a token is the byte offset of
+// one and resuming there is exact -- there is nothing to pre-roll and the
+// header's own CRC says the offset really was a frame (see algo/FlacFile.js).
+async function openFLAC(reader) {
+  let head = null
+
+  for (let want = FLAC_HEAD; !head; want *= 8) {
+    head = FlacFile.head(await reader.bytes(0, want))
+    if (!head && reader.size <= want) throw new Error('Truncated FLAC metadata')
+  }
+
+  const {info} = head
+
+  // The most one frame can be: every sample written out whole, which is what a
+  // stretch that does not compress comes to.  Encoders write it down; where one
+  // did not, this is the bound it would have written.
+  const most = info.maxFrame ||
+    info.maxBlock * info.channels * ((info.bits + 7 >> 3) + 1) + 64
+
+  // An encoder writing into a pipe cannot go back and say how long the file
+  // turned out, and zero here would send a twelve hour one down the path that
+  // holds the whole thing (see WaveCache.clipSeconds).  So it is estimated from
+  // what the first frame compressed to, which is what the rest will compress to
+  let length = info.samples
+
+  if (!length) try {
+    const f = FlacFile.frame(await reader.bytes(head.at, most), 0, info)
+
+    length = Math.round((reader.size - head.at) * f.len / f.next)
+
+  } catch (e) {}
+
+  return {
+    rate: info.rate, channels: info.channels, length, kind: 'flac',
+
+    async *blocks(from = head.at) {
+      let done = 0
+
+      for (let at = from; at < reader.size;) {
+        const win  = await reader.bytes(at, Math.max(FLAC_WINDOW, most))
+        const tail = reader.size <= at + win.length
+        let off    = 0
+
+        // Only while a whole frame can still fit in what is left of the window;
+        // the frame that straddles the end is read again with the next one
+        while (off < win.length && (tail || off + most <= win.length)) {
+          const f = FlacFile.frame(win, off, info)
+
+          yield {chans: f.chans, len: f.len, token: at + off}
+
+          off   = f.next
+          done += f.len
+
+          // A tag glued on the end of the file is not a frame, so where the
+          // length was written down it is what ends this and not the sync
+          if (info.samples && info.samples <= done) return
+        }
+
+        if (!off) throw new Error('FLAC frame larger than the read window')
+        at += off
       }
     },
   }
@@ -170,6 +244,10 @@ async function openCoded(blob) {
 export default async function openSource(blob) {
   const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
 
-  return tag(head, 0) == 'RIFF' && tag(head, 8) == 'WAVE'
-    ? openWAV(new BlobReader(blob)) : openCoded(blob)
+  if (tag(head, 0) == 'RIFF' && tag(head, 8) == 'WAVE')
+    return openWAV(new BlobReader(blob))
+
+  if (tag(head, 0) == 'fLaC') return openFLAC(new BlobReader(blob))
+
+  return openCoded(blob)
 }

@@ -16,10 +16,16 @@ export default {
   // wide sitting among them -- and the menu is where there IS room to say what
   // each one is.  `hints` is the far column of that menu: the key that picks
   // the row, in brackets.
+  //
+  // `long` is the same idea for words: the control shows the SHORT name a face
+  // the size of three grid cells has room for -- `LP24` -- and the menu reads
+  // `LP24 - Low-pass 24dB`, so the short name is learned from the long one
+  // rather than instead of it.
   props: {
     modelValue: {type: [String, Number]},
     choices:    {type: Array},
     labels:     {type: Object},
+    long:       {type: Object},     // choice -> its full name, shown open only
     icons:      {type: Object},     // choice -> a Font Awesome name
     hints:      {type: Object},     // choice -> a shortcut, shown open only
     iconOnly:   {type: Boolean, default: false},
@@ -96,6 +102,7 @@ export default {
       //- glyph leaves a gap rather than pulling the words out of line
       i.fa.fa-fw(v-if="icons", :class="iconClass(choice)")
       span.label {{getLabel(choice)}}
+      span.long(v-if="long?.[choice]") - {{long[choice]}}
       span.hint(v-if="hints?.[choice]") ({{hints[choice]}})
 </template>
 
@@ -189,6 +196,18 @@ $text   = #e0e0e0
 
     .label
       flex 1
+
+    // What the short name on the control stands for.  Dimmer, so a menu read
+    // down its left edge is still a column of short names.  It takes over the
+    // label's stretch, which is what holds `.hint` out at the far column --
+    // without the `:has` a row with both would put the two names apart
+    .label:has(+ .long)
+      flex 0 0 auto
+
+    .long
+      flex 1
+      color alpha($text, 0.55)
+      margin-left -4px
 
     // The far column: what picks this row, in the space the name leaves
     .hint

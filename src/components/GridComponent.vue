@@ -153,12 +153,12 @@ export default {
       // Laying out this component's face, wherever its face lives -- the same
       // thing the inspector's Edit button does, offered by the same rule, so a
       // component that can be edited says so in both places (see
-      // App.canEditFace).  A compound is still drilled into by double-clicking
-      // it, which is the way in that does not turn Edit UI on.
+      // App.canEditFace).  This is the ONLY way into a compound now: the
+      // double-click that used to drill in is gone.
       // A class's face is a LAYOUT -- its ports and what they do are in its
       // source -- where a compound's is the component: editing one opens the
-      // library entry or drills in and turns Edit UI on, so what it says has to
-      // be the difference (see App.editFace).
+      // library entry or drills in, so what it says has to be the difference
+      // (see App.editFace).
       if (this.$root.canEditFace(this.comp))
         items.push({name: 'edit-face', icon: 'SquarePen',
           label: this.comp.type == 'compound' ? 'Edit Component' : 'Edit Face'})

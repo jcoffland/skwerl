@@ -99,7 +99,10 @@ export default {
   textarea.comment-src(v-if="editing", ref="edit", :value="text",
     spellcheck="false", placeholder="Markdown…", @change="commit",
     @blur="commit")
-  Markdown(v-else, ref="note", :text="text")
+  //- On the element and not on `.comment`: `.markdown` sets a size of its own,
+  //- and a class rule beats anything the note inherits
+  Markdown(v-else, ref="note", :text="text",
+    :style="{fontSize: ui.fontSize}")
 
   //- One look for every corner button in the app (see src/base.styl)
   .corner-btn(v-if="inPanel", :class="{on: editing}", @click="toggle",

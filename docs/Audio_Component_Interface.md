@@ -441,7 +441,7 @@ first, of which the first with anything to say wins (`elHelp`, resolved by
  1. `help` on the element itself -- an override, written as text.  A compound
     authored by a user has nowhere else to put one, and one authored anywhere
     can say something truer about a knob than its innards do.
- 2. what the hoist worked out for a compound's face (`_help`).
+ 2. what the hoist worked out for a compound's face (`pub.help`).
  3. this component's own file -- a class by its type, a library instance by its
     entry.
 
@@ -461,7 +461,7 @@ file, which jumps straight to the leaf -- and:
    is still there behind it for what the entry does not mention.
 
 None of that is stored.  A face element carries a copy of no ref and no text
-(unless it IS an override), `_help` is rebuilt by every hoist and dropped by
+(unless it IS an override), `pub.help` is rebuilt by every hoist and dropped by
 every save, and a library whose docs improve reaches every instance of it.
 
 Adding a component means adding its file -- and nothing enforces that, since an
@@ -525,7 +525,7 @@ Three things fall out of deriving them:
    with the curve editor wherever the bar it lands on happens to be.
  - **Drift is checked.**  `test/lib/uiRefs.js` reads the refs back out of the
    source; `test/help.js` fails on a UI section nothing declares, and
-   `tools/HelpCheck.js` lists the refs with nothing written.  A ref built from
+   `scripts/HelpCheck.js` lists the refs with nothing written.  A ref built from
    a variable is known by its kind alone, which is what the check allows for.
 
 An element whose candidates are COMPUTED -- a face element, whose chain the
@@ -881,8 +881,17 @@ the leaf's path -- `setSib('scale', 'Custom')`, which emits
 `set-value {id, port: <element>, sib: 'scale'}`.  A path would be stranded the
 moment a face element were re-pointed or a library restructured; the element is
 re-resolved from its `ref` every time.  On a linked compound the project stores
-no leaves at all, so the write is also recorded on the element as
-`state[name].writes` and `expandRefs` pushes it back down on load.
+no leaves at all, so the write is also recorded as `writes[<element>]`, and
+`expandRefs` pushes it back down on load.
+
+`writes` is a key of the compound's own, deliberately not part of `state`.  A
+face element's `state` entry is what the hoist publishes and is rebuilt from the
+leaf on every face edit -- and replaced outright by an expansion -- so a record
+kept there survived exactly one save.  What the face OWNS and what is derived
+from its internals is one rule, `CompoundMap.faceOwn`, and the three that take a
+face apart and put it back together all ask it: `faceStrip` (what a local
+compound saves), `refConfig` (what a reference stores) and `expandRefs` (what an
+expansion restores).
 
 #### Panels
 
@@ -1029,13 +1038,18 @@ one.  A reference stores only what the instance owns:
 {
   type:   'compound',
   ref:    {lib: 'default', name: 'Oscillator'},
-  x:      12,
-  y:      4,
+  layout: {x: 12, y: 4},          // where it sits (see engine/layout.js)
   name:   'Osc2',
-  inputs: {freq: {value: 440}},   // its own face values
-  inner:  {...},                  // anything else it changed, by leaf path
+  inputs: {freq: {value: 440}},   // its own face port values, depths, mappings
+  writes: {scope: {time: {value: 0.5}}},   // sibling values, by element
+  state:  {wave: {data: {...}}},  // an element's own data
 }
 ```
+
+What goes in it is `CompoundMap.faceOwn` and nothing else -- the same rule that
+decides what a local compound's save keeps, so the two cannot drift.  `inner` is
+its predecessor: projects written before element data lived on the face carry a
+map by leaf path, and `applyInner` still reads one.
 
 The face, its size and the internals all come from the entry.  A linked instance
 is a black box: the UI holds its face alone -- what the worker publishes on it

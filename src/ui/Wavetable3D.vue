@@ -229,7 +229,7 @@ export default {
     i.fa.fa-folder-open(title="Browse wavetables",
       @click.stop="browsing = true")
   .wt-busy(v-if="busy")
-  MediaGallery(v-if="browsing", kind="wavetable", :src="data.src",
+  MediaGallery(v-if="browsing", place="wavetable", :src="data.src",
     @pick="onPick", @audition="onAudition", @close="onClose")
 </template>
 

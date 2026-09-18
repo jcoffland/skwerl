@@ -3,9 +3,7 @@ import panelHost    from '../panelHost.js'
 import PanelView    from '../PanelView.vue'
 import PanelCtrl    from '../PanelCtrl.vue'
 import FrameEditor  from '../FrameEditor.vue'
-import {saveMedia}  from '../../engine/mediaSave.js'
-import {parse, baseName} from '../../engine/MediaRegistry.js'
-import {docFile, frameCount} from '../../engine/frameDoc.js'
+import {frameCount} from '../../engine/frameDoc.js'
 
 const GAIN   = ['index', 'drive', 'trim', 'mix']
 const CHAR   = ['bias', 'surge', 'hyst', 'coerce']
@@ -65,31 +63,6 @@ export default {
   },
 
 
-  methods: {
-    // `.wav` is Serum interop and lossy by nature: it holds samples, so an
-    // export keeps the shapes and loses every description behind them -- which
-    // is why it is an export and never the store (see engine/wtWave.js).
-    onExport() {
-      this.write('Export Wavetable',
-        {type: 'WaveDocWav', data: docFile(this.bag)})
-    },
-
-
-    async write(title, what) {
-      const name = await this.$root.prompt(
-        {title, value: this.comp.name || 'Distortion'})
-      if (!name) return
-
-      try {
-        const uri = await saveMedia(what, name)
-        if (uri) this.$root.message(`Saved ${baseName(parse(uri).path)}`)
-
-      } catch (e) {
-        this.$root.message(`Could not save: ${e.message}`)
-      }
-    },
-
-  },
 }
 </script>
 
@@ -97,18 +70,15 @@ export default {
 <template lang="pug">
 .dist-panel
   FrameEditor(ref="frames")
-    //- EXPORT alone.  Opening and saving belong to the VIEW, which is the
-    //- element the document lives on -- so they are published to this toolbar
-    //- from there, and its gallery auditions each document in the patch as the
-    //- selection moves (see ui/XferView.vue, ui/mediaHolder.js).  Both here
-    //- and there was two folders on one bar.
+    //- No file buttons here at all.  Opening and saving belong to the VIEW,
+    //- which is the element the document lives on -- so they are published to
+    //- this toolbar from there, and its gallery auditions each document in the
+    //- patch as the selection moves (see ui/XferView.vue, ui/mediaHolder.js).
+    //- Both here and there was two folders on one bar.
     //-
-    //- NOTE the named template: pug swallows anything indented under a `//-`
-    //- block comment, and these buttons once vanished into one -- silently,
-    //- with the mode and os selects after them.
-    template(#tools)
-      button(title="Export the frames as a .wav table", @click="onExport")
-        i.fa.fa-download
+    //- The `.wav` table used to be a download button of its own, writing into
+    //- the LIBRARY, which is not what Export means anywhere else.  It is the
+    //- save dialog's Type now (see engine/mediaFormats.js).
 
     //- ...and the document as the SIGNAL reads it, in place of the plain
     //- waterfall: the table in `scan`, the combined curve in `series`

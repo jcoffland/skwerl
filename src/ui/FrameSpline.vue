@@ -67,7 +67,7 @@ export default {
         // No separator: it opens the bar rather than closing it.
         {key: 'open', icon: 'folder-open',
           title: 'Open a curve from the library',
-          act: () => this.browsing = true},
+          act: () => this.browsing = 'open'},
         {key: 'save', icon: 'floppy-o',
           title: 'Save this shape to the library',
           act: () => this.saveToLibrary()},
@@ -142,7 +142,8 @@ export default {
 
 <template lang="pug">
 teleport(to="body")
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 LaneView.frame-spline(v-bind="$attrs", :lanes="lanes", ownsView, bipolar,

@@ -32,7 +32,7 @@ import {makeRoom, clearFor} from './makeRoom.js'
 import {extract, parseClip, reID, origin, holdClip, heldClip}
   from '../engine/Clipboard.js'
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
-import {typing, ownsKeys} from '../ui/keys.js'
+import {typing, ownsKeys, unclaimed} from '../ui/keys.js'
 import {computed, toRaw} from 'vue'
 
 
@@ -48,6 +48,9 @@ const portsEqual = (a, b) => {
 
 
 const CLIP_EVENTS = ['copy', 'cut', 'paste']
+
+// ...and the presses a clipboard event has to be told apart from (see onMouseBtn)
+const MOUSE_EVENTS = ['mousedown', 'mouseup']
 
 // Arrow keys move the selection, a cell at a time
 const NUDGE = {
@@ -115,14 +118,16 @@ export default {
 
 
   // Where the pointer last was, in cells; a paste lands there.  The arrow move
-  // waiting to be recorded (see nudgeSelection).  And the settle's bookkeeping:
-  // how many command blocks and transient windows are open, the wiring changes
-  // waiting to be answered, and whether we are inside the answer.
+  // waiting to be recorded (see nudgeSelection).  The button pressed this turn
+  // (see onMouseBtn).  And the settle's bookkeeping: how many command blocks and
+  // transient windows are open, the wiring changes waiting to be answered, and
+  // whether we are inside the answer.
   //
   // None of it is reactive: nothing renders from any of it, and the positions a
   // nudge moves are the components' own.
   created() {
     this.lastCell    = null
+    this.mouseBtn    = null
     this._nudge      = null
     this._nudgeTimer = 0
     this.blockDepth  = 0
@@ -287,6 +292,8 @@ export default {
   mounted() {
     document.addEventListener('keydown', this.onKeyDown)
     for (const t of CLIP_EVENTS) document.addEventListener(t, this.onClipboard)
+    for (const t of MOUSE_EVENTS)
+      document.addEventListener(t, this.onMouseBtn, true)
     this.$emit('selection', this.selectedArray)
   },
 
@@ -295,6 +302,8 @@ export default {
     this.commitNudge()   // don't lose a nudge that hasn't settled yet
     document.removeEventListener('keydown', this.onKeyDown)
     for (const t of CLIP_EVENTS) document.removeEventListener(t, this.onClipboard)
+    for (const t of MOUSE_EVENTS)
+      document.removeEventListener(t, this.onMouseBtn, true)
     document.removeEventListener('dragover', this.onDocDrag)
   },
 
@@ -349,8 +358,12 @@ export default {
         return this.abortAction()
       }
 
+      // Delete is about the grid's OWN selection, so it waits on the keyboard
+      // the same way the arrows below it do: an editor in the panel has a
+      // selection of its own, and Delete there was taking a component out of
+      // the graph behind it whenever that selection happened to be empty.
       if (e.key == 'Delete' || e.key == 'Backspace') {
-        if (typing(e.target)) return
+        if (typing(e.target) || !this.answersKeys()) return
         e.preventDefault()
         this.deleteSelection()
       }
@@ -359,7 +372,7 @@ export default {
       // keyboard: a panel editor has its own selection and its own arrows, and
       // so does a face being laid out on top of this one (see
       // PianoRollEditor.onKeys, FaceEditor.onKeyDown, ui/editorKeys.js).
-      if (dir && !typing(e.target) && this.hasKeys()) {
+      if (dir && !typing(e.target) && this.answersKeys()) {
         e.preventDefault()
         this.nudgeSelection(dir[0], dir[1])
       }
@@ -367,6 +380,13 @@ export default {
 
 
     hasKeys() {return this.$el.contains(document.activeElement)},
+
+
+    // Whether a grid-scoped shortcut should ACT: the grid holds the keyboard,
+    // or nobody does (see ui/keys.js).  Deliberately not hasKeys() -- takeFocus
+    // reads that to decide whether to TAKE the keyboard, and it has to stay
+    // false while the keyboard is going begging or nothing would ever claim it.
+    answersKeys() {return this.hasKeys() || unclaimed()},
 
 
     // A press anywhere in the grid gives it the keyboard, so the arrows are
@@ -384,17 +404,6 @@ export default {
       // A middle press belongs to the canvas underneath, which pans by it: a
       // component must not swallow the gesture just by being in the way
       if (!isPrimary(e)) return
-
-      // Double-click a compound to open its editor (pointer capture below
-      // swallows the DOM dblclick, so detect it by timing here).
-      const now = Date.now()
-      const dbl = id == this._lastDownID && now - (this._lastDownAt || 0) < 400
-      this._lastDownID = id
-      this._lastDownAt = now
-      if (dbl && this.graph.components[id]?.type == 'compound') {
-        e.stopPropagation()
-        return this.$emit('open-compound', id)
-      }
 
       // Where on the component the press landed: its body -- the plot, or
       // anywhere its controls do not take the press -- or its header, which
@@ -523,7 +532,13 @@ export default {
       // Laying out a face, the band picks UI ELEMENTS instead of components:
       // that is what a drag from the canvas is FOR in that mode, and picking
       // them one at a time was the whole of it (see UIView, faceSel).
-      const ui = !!this.uiEdit && !!this.faceSel
+      //
+      // Only where there are elements to pick: an element is a drag source
+      // only inside a compound (see UIView.isAddSrc), so at the project root
+      // the mode has nothing to act on and the band means components, whatever
+      // the flag says.  It is what the band DOES that is decided here, and a
+      // band that selects nothing at all is not a mode, it is a dead gesture.
+      const ui = !!this.uiEdit && !!this.faceSel && !!this.compoundPath
 
       // Shift keeps what is selected and adds to it; a plain drag replaces
       if (!extend(e) && !ctrlKey(e)) {
@@ -640,10 +655,25 @@ export default {
     },
 
 
+    // Which button a press was, for as long as the turn it happened in.  On
+    // Linux the browser pastes the primary selection on a middle click, and it
+    // arrives as a real `paste` event with nothing on it to say it was not
+    // Ctrl-V.  WHEN it comes is what tells them apart: the browser dispatches it
+    // while it is still handling the mouse event, so a press seen this turn is
+    // what the paste belongs to.  The turn is what clears it too, so a release
+    // that never arrives -- the button let go outside the window -- cannot wedge
+    // Ctrl-V off.  Captured, so nothing that stops propagation hides a press.
+    onMouseBtn(e) {
+      this.mouseBtn = e.button
+      setTimeout(() => this.mouseBtn = null)
+    },
+
+
     // Copy/cut/paste ride the clipboard's own events rather than the keys:
     // that is what reaches the system clipboard without a permission prompt,
     // and so what lets a copy outlive the project it came from.
     onClipboard(e) {
+      if (this.mouseBtn == 1) return         // the browser's middle-click paste
       if (clipTaken()) return
       if (e.type == 'paste') return this.onPaste(e)
       if (!this.selection.size) return

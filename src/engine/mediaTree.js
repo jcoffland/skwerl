@@ -1,4 +1,4 @@
-import {KINDS, SOURCES, tree} from './MediaRegistry.js'
+import registry, {KINDS, SOURCES, tree} from './MediaRegistry.js'
 
 // Row model for a media tree: source over kind over folders over items,
 // flattened, so it renders as one scrolling list at any depth.  The left panel
@@ -8,8 +8,10 @@ import {KINDS, SOURCES, tree} from './MediaRegistry.js'
 // Only what is open is turned into rows -- the media tree runs to thousands of
 // files and a fully expanded one would be that many DOM nodes.
 //
-// Component libraries are not here: they are containers of components rather
-// than files, and only the panel opens them.
+// Component libraries are not here by default: in the left panel they are
+// containers of components rather than files, and the panel builds those rows
+// itself.  A caller naming `library` in `filter.kinds` gets the FILES, which is
+// what a dialog opening or saving one wants.
 
 const count = node =>
   node.files.length + node.dirs.reduce((n, d) => n + count(d), 0)
@@ -20,9 +22,8 @@ export const sources = () =>
 
 
 export const kindsFor = source =>
-  Object.entries(KINDS)
-    .filter(([kind, spec]) => kind != 'library' && (source != 'disk' || spec.disk))
-    .map(([kind]) => kind)
+  Object.keys(KINDS)
+    .filter(kind => kind != 'library' && registry.carries(source, kind))
 
 
 export const matches = (item, text) =>
@@ -55,20 +56,31 @@ export function fileRows(base, files, depth, isOpen, dirsOnly) {
 }
 
 
-// One source's kinds, each with its folders under it.  `filter` is {kind, text}.
+// One source's kinds, each with its folders under it.  `filter` is
+// {kind, text, kinds} -- `kinds` being the whole of what a place offers, where
+// the browser is for one (see engine/mediaPlaces.js), and `kind` the one
+// narrowed to within it.
 export function kindRows(items, source, opts) {
   const {filter, isOpen, depth = 1, dirsOnly} = opts
   const out = []
 
-  for (const kind of kindsFor(source)) {
+  // An explicit set says what it wants, libraries included; without one the
+  // default view is what applies
+  const kinds = filter.kinds
+    ? filter.kinds.filter(k => registry.carries(source, k))
+    : kindsFor(source)
+
+  for (const kind of kinds) {
     if (filter.kind && filter.kind != kind) continue
 
     const files = items.filter(i =>
       i.source == source && i.kind == kind && matches(i, filter.text))
 
-    // An empty kind is noise -- unless it is the one being asked for, where it
-    // is the answer, and the branch a file is dropped on to force its kind
-    if (!files.length && filter.kind != kind) continue
+    // An empty kind is noise -- unless it is one being asked for, where it is
+    // the answer: the branch a file is dropped on to force its kind, and the
+    // folder a save with nothing in it yet has to be able to land in
+    if (!files.length && filter.kind != kind && !filter.kinds?.includes(kind))
+      continue
 
     // Counted in files: a folder marker is how an empty folder exists, not
     // something in the library (see UserMedia.mkdir)

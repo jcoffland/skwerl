@@ -224,7 +224,8 @@ export default {
 
 <template lang="pug">
 teleport(to="body")
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
 BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
@@ -233,7 +234,7 @@ BarGrid(v-bind="$attrs", ref="grid", :cols="cols", :vals="vals", :fill="0",
   template(#tools)
     PanelFile(openTitle="Open a spread from the library",
       saveTitle="Save this spread to the library",
-      @open="browsing = true", @save="saveToLibrary")
+      @open="browsing = 'open'", @save="saveToLibrary")
 
   template(#toolbar)
     select(:value="spread.mode", title="How each voice's value is worked out",

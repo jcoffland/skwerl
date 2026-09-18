@@ -44,28 +44,24 @@ its inverse, and blows the storage quota on the next autosave.
 Existing projects store a bare path meaning `disk:wavetable/<path>`; the
 resolver keeps that reading so the checked-in `.skwerl` files still load.
 
-## Providers
+## Stores
 
-Every source implements the same interface.  `MediaRegistry` fans out by source
-and merges listings.
-
-```js
-list()                 // -> [item]
-load(kind, path)       // -> ArrayBuffer (binary kinds) | object (JSON kinds)
-preview(kind, path)    // -> kind-specific preview data, or null
-put(kind, path, data)  // user and cloud only
-remove(kind, path)     // user and cloud only
-```
+Every source implements the same interface, and `MediaRegistry` fans out by
+source.  **The interface, and the rule that nothing above the registry names a
+store, are in [File_Access.md](File_Access.md)** — the sketch that was here was
+five methods and the app needs twenty.
 
 ```js
-registry.list(filter)  // filter: {kind, source, text}
-registry.load(uri)
+registry.list(filter)  // filter: {kind, source, text, dirs}
+registry.raw(uri)      // ...and bytes/text/json over it
 registry.preview(uri)
+registry.put(kind, path, data, meta, source)
 ```
 
-`MediaLibrary.js` becomes the disk provider — it is already a `kind` parameter
-away.  `UserMedia.js` is new.  Nothing else in the app talks to a provider
-directly.
+`MediaLibrary.js` is the disk store, `UserMedia.js` the browser's own, and
+`cloud` is the third (see `Cloud_Library.md`).  Which one a plain write goes to
+is `registry.defaultSource`, and moving it is the whole of swapping the storage
+medium.
 
 ## Disk source
 
@@ -97,7 +93,7 @@ with the source:
 /media/samples
 ```
 
-`tools/MakeDefaultTables.js` writes `media/wavetables/skwerl/Default.wav`, which
+`scripts/MakeDefaultTables.js` writes `media/wavetables/skwerl/Default.wav`, which
 stays generated and ignored.
 
 ### Serving
@@ -229,9 +225,13 @@ transport -- four hundred play buttons is not a transport.
 ### Gallery — dialog
 
 `MediaGallery.vue` is the same registry and the same tree, rendered as a gallery
-of cards instead of rows.  It takes a `kind`, so clicking a Wavetable element
-opens it as the wavetable browser, and an unfiltered one browses everything.
-There is one dialog; `WavetableBrowser.vue` and `WavetableCard.vue` are gone.
+of cards instead of rows.  There is one dialog; `WavetableBrowser.vue` and
+`WavetableCard.vue` are gone.
+
+It grew from a browser into **the** file dialog — three modes, a place to open
+at, a name and a type to save under, and transcoding.  That is
+[File_Access.md](File_Access.md), and it is where anything about opening or
+saving belongs now.
 
 Both views build their rows in `mediaTree.js`, and both draw a tile with
 `MediaPreview`, so they cannot drift apart.  The gallery's tree holds folders
@@ -305,10 +305,14 @@ tells them apart when nothing else does.  Dropping onto a branch of Mine says
 which kind you meant and wins, and dropping onto a folder imports into it.
 Built-in is read-only, so a drop there is a drop on nothing.
 
+Compressed audio comes in as itself — an MP3 is a sample like any other, and
+turning one into a WAV is the browser's Transcode (see `File_Access.md`).
+
 **From a component** — a component whose data is a library kind in its own
 right offers Save to Library on its context menu: a Curve's shape, a piano
 roll's patterns.  The project itself saves the same way, from the main menu.
-`mediaSave.js` is the mirror of `mediaDrop.js`.
+Both go through the same browser as Open does, in save mode.  `mediaSave.js` is
+the mirror of `mediaDrop.js`.
 
 Anything that writes announces it (`registry.onChange`), so the tree refreshes
 itself rather than being told by whoever did the writing.  A recording appears
@@ -321,9 +325,9 @@ when it is finalized, not on every chunk.
    channel data at the engine's rate (resampled if the file disagrees), and the
    Sampler takes it in `onEdit`.  A loaded sample survives the reset input --
    it is what the component is set to, not something recorded into it.
- - **Curve and MIDI as assets.** A `.skwerl-curve` format (points, as stored),
-   and a Save to Library path from both editors.  `MIDIFile.js` already reads
-   and writes `.mid`.
+ - ~~**Curve and MIDI as assets.**~~ A `.skwerl-curve` format (points, as
+   stored), and a Save to Library path from both editors.  `MIDIFile.js`
+   already reads and writes `.mid`.
  - ~~**Multiple projects.**~~ Save to Library from the main menu, and a project
    in the tree opens when dropped on the grid.
 
@@ -335,4 +339,5 @@ when it is finalized, not on every chunk.
 3. ~~Drag and drop to grid and to elements~~
 4. ~~Saving user assets: curves, MIDI, projects, file import onto the tree~~
 5. ~~Sampler load~~
-6. Cloud — see `Cloud_Library.md`
+6. ~~One dialog for every open and save — see `File_Access.md`~~
+7. Cloud — see `Cloud_Library.md`

@@ -23,10 +23,11 @@ import editorKeys  from '../ui/editorKeys.js'
 import {elConfig, elHelp, elPort, elSpec, specChoices} from './uiElement.js'
 import {helpText}    from '../help/index.js'
 import {alignBoxes, distributeBoxes, packBoxes, inFace, pxGeometry,
-  anchorsOf, anchorGeom, anchorSet, freeSpot}
+  anchorsOf, anchorGeom, anchorSet, freeSpot, clampBox}
   from './faceLayout.js'
 import {extend, ctrlKey, isPrimary} from '../ui/pointer.js'
 import {layoutOf, sizeTo} from '../engine/layout.js'
+import {pubState} from '../engine/CompoundMap.js'
 
 
 const NUDGE = {
@@ -60,7 +61,13 @@ const RESIZE_ROWS = [
 ]
 
 const ALIGNS = ['left', 'center', 'right']
-const SIZES  = ['8pt', '9pt', '10pt', '11pt', '12pt', '14pt', '18pt']
+
+// Elements that are nothing but text, so how big it is set in is theirs to say.
+// Blank is the size the element draws at with nothing said, which is not one
+// number: a heading and a readout do not start the same size.
+const SIZES = ['', '8pt', '9pt', '10pt', '11pt', '12pt', '14pt', '18pt']
+const SIZE_LABELS = {'': 'default'}
+const TEXT_KINDS = ['label', 'number', 'value', 'text', 'comment']
 
 // A fader takes its orientation from the element's shape unless told
 const ORIENTS = ['', 'h', 'v']
@@ -140,6 +147,14 @@ const MULTI_KINDS = Object.keys(UI_KINDS).filter(k => 1 < UI_KINDS[k].binds)
 
 const sizeOf = ui => ui == 'select' ? ADDED.select : ui == 'led' ? ADDED.led
   : PORT_KINDS.includes(ui) ? ADDED.knob : ADDED.view
+
+
+// One value out of a list where every one of them agrees, else undefined.  That
+// is what an inspector row over several elements shows: a setting they share,
+// or blank -- so a mixed selection never reads as one of its values, and typing
+// into it commits to all of them (see common).
+const agree = vals =>
+  vals.length && vals.every(v => v === vals[0]) ? vals[0] : undefined
 
 
 // What an anchor edit is called on the undo stack
@@ -258,7 +273,7 @@ export default {
   mixins:     [editorKeys],
   components: {GridComponent, Icon, IconPicker, Input, PopupMenu, Select,
     UIView},
-  emits:      ['edit', 'rename-port', 'msg', 'toggle-ui-edit'],
+  emits:      ['edit', 'rename-port', 'msg'],
 
 
   // Face elements render inert while editing; this panel owns their pointer
@@ -300,6 +315,7 @@ export default {
       tintLabels: TINT_LABELS,
       aligns:     ALIGNS,
       sizes:      SIZES,
+      sizeLabels: SIZE_LABELS,
       scales:     SCALES,
       scaleLabels: SCALE_LABELS,
       formatLabels: FORMAT_LABELS,
@@ -332,12 +348,6 @@ export default {
     // no component behind it whose controls would be worth reaching (see
     // App.editClassFace).  A compound's face is live until Edit UI is on.
     editing() {return this.classFace || !!this.uiEdit},
-
-
-    // The library entry the main pane is editing, if it is editing one rather
-    // than the project (see App.editLibComponent).  Finishing that edit belongs
-    // here: the face IS what a library component is to everything that uses it.
-    libEdit() {return this.$root.libEdit},
 
 
     // A class's face, not a compound's.  What a class OWNS is not editable here
@@ -410,34 +420,15 @@ export default {
     classSource() {return `${elDir(this.selEl)}:${elPort(this.selEl)}`},
 
 
-    // What this element could be instead of what it is.  On a class face that
-    // includes `port`, both ways: an input arrives as a dot and turning it into
-    // a knob is the ordinary thing to want -- the dot comes back on its own,
-    // since every port with no element of its own gets one (see portConfig).
+    // What the SELECTION could be instead of what it is: only what every one of
+    // them could be, since a kind that suits half a selection is not a kind the
+    // selection can be set to.  One element is the ordinary case and reads the
+    // same way -- its own list (see kindsOf).
     elKinds() {
-      const el = this.selEl
-      if (!el || this.isDecor) return []
+      const lists = this.selEls.map(el => this.kindsOf(el))
+      if (!lists.length) return []
 
-      const dir  = elDir(el)
-      const name = elPort(el)
-
-      // A VIEW can be swapped for another view on either kind of face.  It used
-      // to be a class's alone, which left a compound's view stuck as whatever
-      // it was dragged in as -- so a grain published as a plot could not be
-      // shown as the XY pad that reads the same leaf's ports.
-      if (dir == 'state')
-        return this.viewsFor(name, this.compound.state?.[name])
-
-      // Turning an element into a port dot and back is a class's, though: on a
-      // compound a dot is an external port, which is a different thing from a
-      // control over an inner one and not a swap.
-      if (!this.classFace)
-        return this.isCtrl ? [...KINDS, ...MULTI_KINDS] : []
-
-      const over = dir == 'output'
-        ? BARE_KINDS : this.kindsFor(this.compound.inputs?.[name])
-
-      return [...over, 'port']
+      return lists[0].filter(k => lists.every(l => l.includes(k)))
     },
 
 
@@ -475,8 +466,7 @@ export default {
     // An icon IS one, so it is always asked; a button wears one instead of its
     // caption, and only on a class face, where the caption is the class's
     canPickIcon() {
-      return this.selEl?.ui == 'icon' ||
-        (this.classFace && this.selEl?.ui == 'button')
+      return this.allAre('icon') || (this.classFace && this.allAre('button'))
     },
 
     sourceLabels() {
@@ -533,8 +523,11 @@ export default {
     },
 
 
-    // The inspector edits the whole selection; facts that are inherently
-    // per-element (type, source, port name) show only for a single one.
+    // The inspector edits the whole selection: a row is shown where every
+    // selected element answers the same way, and what it sets it sets on all of
+    // them (see every, common, pick).  Only what is inherently per-element --
+    // its name on the face, what it stands for inside, its extra bindings --
+    // waits for a single one.
     selIndexes() {return [...this.faceState.selected].sort((a, b) => a - b)},
 
 
@@ -568,24 +561,27 @@ export default {
     baseW() {return (this.compBox.width  || 2) * this.FACE_GRID},
     baseH() {return (this.compBox.height || 2) * this.FACE_GRID},
 
-    isPort()   {return this.selEl?.ui == 'port'},
+    // What the selection IS, asked of all of it: a row belongs to a kind of
+    // element, and half a selection being that kind is not enough to show it.
+    isPort()   {return this.allAre('port')},
 
     // A decoration binds nothing, so it has no source, no port and no spec --
     // what it does have is its own looks, which is all the inspector shows.
-    isDecor()  {return DECOR.includes(this.selEl?.ui)},
-    isPanel()  {return this.selEl?.ui == 'panel'},
-    isLabel()  {return this.selEl?.ui == 'label'},
-    panelTint(){return tintOf(this.selEl)},
+    isDecor()  {return this.every(e => DECOR.includes(e.ui))},
+    isPanel()  {return this.allAre('panel')},
+    isLabel()  {return this.allAre('label')},
+    isText()   {return this.every(e => TEXT_KINDS.includes(e.ui))},
+    panelTint(){return agree(this.selEls.map(tintOf)) ?? ''},
 
     // Where the selected element sits in the draw order, which is the whole of
     // whether a panel is behind its group or over it
     depth()    {return this.sel == null ? 0 : this.sel + 1},
     faceDepth(){return this.compound?.ui?.length ?? 0},
 
-    // The port the selected element drives, and whether it drives a value at
-    // all: anything resolving to one is a control, the rule the inspector uses.
-    // Only a control can be swapped for another kind or narrowed.
-    selCfg() {return this.selEl ? elConfig(this.compound, this.selEl) : null},
+    // The ports the selection drives, one per element and in its order: what
+    // the spec rows narrow, and what they show through where nothing is written
+    // on the element itself (see cfg).
+    selCfgs() {return this.selEls.map(e => elConfig(this.compound, e))},
 
 
     // What the Help row shows through when it is empty: what this element would
@@ -617,12 +613,17 @@ export default {
       const help = this.fullHelp
       return help ? help.trim().replace(/\s+/g, ' ').slice(0, 120) : '—'
     },
-    isCtrl() {return !this.isPort && this.selCfg?.value != undefined},
-    isEnum() {return this.selCfg?.type == 'enum'},
+    isCtrl() {return this.every(e => this.ctrlEl(e))},
+    isEnum() {return this.every(e => this.enumEl(e))},
+    noEnum() {return this.every(e => !this.enumEl(e))},
 
     // A list of choices, not a range: an enum port, or any port shown as a
-    // select -- which then needs choices of its own to list
-    isChoice() {return this.isEnum || this.selEl?.ui == 'select'},
+    // select -- which then needs choices of its own to list.  Asked both ways
+    // round, since a mixed selection is neither: what narrows a range and what
+    // narrows a list are different rows, and neither is offered for a selection
+    // holding both.
+    isChoice() {return this.every(e => this.choiceEl(e))},
+    noChoice() {return this.every(e => !this.choiceEl(e))},
 
     // Formatters, by the name a face element names one with
     formats() {return ['', ...Object.keys(this.$fmts).sort()]},
@@ -679,17 +680,28 @@ export default {
     },
 
     // An override shows as itself, the port's own spec as the placeholder, so
-    // it's clear which one is in force
-    choices()     {return (this.selEl?.choices ?? []).join(', ')},
-    portChoices() {return (this.selCfg?.choices ?? []).join(', ')},
+    // it's clear which one is in force.  A list is compared as it reads, since
+    // two elements narrowed the same way hold two arrays.
+    choices() {
+      return agree(this.selEls.map(e => (e.choices ?? []).join(', '))) ?? ''
+    },
+    portChoices() {
+      return agree(this.selCfgs.map(c => (c?.choices ?? []).join(', '))) ?? ''
+    },
 
 
     // What a default has to be one of: the values this element OFFERS, which is
     // the port's list under whatever the Choices row above narrowed it to (see
     // elSpec).  A stepped range counts -- it is a choice list written the long
     // way, and a select over one lists it (see specChoices).
+    //
+    // Over a selection, only where they all offer the SAME list: a value picked
+    // out of one element's list is not a value the next one has.
     selChoices() {
-      return this.selEl ? specChoices(elSpec(this.selCfg, this.selEl)) : []
+      const lists = this.selEls.map(
+        (e, i) => specChoices(elSpec(this.selCfgs[i], e)))
+
+      return agree(lists.map(l => l.join('\v'))) == undefined ? [] : lists[0]
     },
     defaultChoices() {return ['', ...this.selChoices]},
 
@@ -699,8 +711,8 @@ export default {
     // empty: which value is in force is the whole of what this row decides, and
     // an unset one is answered by the port, not by nothing.
     defaultLabels() {
-      const labels = {...this.selCfg?.labels, ...this.selEl?.labels}
-      const port   = this.selCfg?.default
+      const labels = {...this.cfg('labels'), ...this.common('labels')}
+      const port   = this.cfg('default')
 
       return {...labels, '': port == undefined ? 'inherit'
         : `inherit (${labels[port] ?? port})`}
@@ -926,7 +938,7 @@ export default {
         orig: {...this.compound.ui[i]},
         start: this.faceBox(this.$el.querySelector(`[data-face-index="${i}"]`))}))
       this._drag = {x0: e.clientX, y0: e.clientY, moved: false, resize, items,
-        face: this.faceSize()}
+        ref: this.faceRef()}
       e.currentTarget.setPointerCapture(e.pointerId)
     },
 
@@ -968,7 +980,7 @@ export default {
           ? {...s, w: Math.max(6, s.w + dx), h: Math.max(6, s.h + dy)}
           : {...s, l: s.l + dx, t: s.t + dy}
 
-        Object.assign(ui, this.geomFor(box, ui, d.face))
+        Object.assign(ui, this.geomFor(box, ui, d.ref))
       }
     },
 
@@ -984,16 +996,19 @@ export default {
 
 
     // One measured box as geometry to STORE: px, in whatever anchors the
-    // element already has (see faceLayout.anchorGeom).  Every write path goes
-    // through this -- drag, resize, nudge, align, distribute, pack -- so there
-    // is no path by which touching an element quietly detaches it.
+    // element already has (see faceLayout.anchorGeom), and held on the graph
+    // paper (see faceLayout.clampBox).  Every write path goes through this --
+    // drag, resize, nudge, align, distribute, pack -- so there is no path by
+    // which touching an element quietly detaches it, and none by which one is
+    // put somewhere the editor cannot get it back from.
     //
     // With no face measurement there is nothing to measure a right or bottom
     // anchor FROM, so the box is stored from the left, which is what every path
-    // here used to do unconditionally.
-    geomFor(box, el, face = this.faceSize()) {
-      return anchorGeom(box, face ? anchorsOf(el) : {l: true, t: true},
-        face ?? {w: 0, h: 0})
+    // here used to do unconditionally -- and nothing to clamp against either.
+    geomFor(box, el, ref = this.faceRef()) {
+      const {face, area} = ref
+      return anchorGeom(area ? clampBox(box, area) : box,
+        face ? anchorsOf(el) : {l: true, t: true}, face ?? {w: 0, h: 0})
     },
 
 
@@ -1062,11 +1077,11 @@ export default {
     // Write the given boxes back as one edit
     applyGeom(items, desc) {
       const patch = [], inverse = []
-      const face  = this.faceSize()
+      const ref   = this.faceRef()
 
       for (const {index, box} of items) {
         const el = this.compound.ui[index]
-        this.geomOps(index, this.geomFor(box, el, face), el, patch, inverse)
+        this.geomOps(index, this.geomFor(box, el, ref), el, patch, inverse)
       }
 
       this.emitGeomEdit({patch, inverse, desc})
@@ -1081,14 +1096,14 @@ export default {
         if (!items.length) return
         this._nudge = items.map(it =>
           ({...it, orig: {...this.compound.ui[it.index]}}))
-        this._nudgeFace = this.faceSize()
+        this._nudgeRef = this.faceRef()
       }
 
       for (const it of this._nudge) {
         it.box.l += dx
         it.box.t += dy
         Object.assign(this.compound.ui[it.index],
-          this.geomFor(it.box, this.compound.ui[it.index], this._nudgeFace))
+          this.geomFor(it.box, this.compound.ui[it.index], this._nudgeRef))
       }
 
       clearTimeout(this._nudgeTimer)
@@ -1111,6 +1126,28 @@ export default {
       const r = el.getBoundingClientRect()
       return {w: r.width / this.zoom, h: r.height / this.zoom}
     },
+
+
+    // Where an element may be PUT: the stage's graph paper, in that same space.
+    // The face is not the bound -- the paper reaches well past it, the port
+    // strip is out there already, and an element parked beside the face is one
+    // that can be dragged back.  What is off the paper is off the panel.
+    stageArea() {
+      const stage = this.$el.querySelector('.fe-stage')
+      const cr    = this.faceRect()
+      if (!stage || !cr) return null
+
+      const r = stage.getBoundingClientRect(), z = this.zoom
+      return {l: (r.left  - cr.left) / z, t: (r.top    - cr.top) / z,
+        r:      (r.right - cr.left) / z, b: (r.bottom - cr.top) / z}
+    },
+
+
+    // What geometry is measured against: the face, which the anchors are
+    // distances from, and the paper around it, which is what holds a box where
+    // the editor can reach it.  Read once per gesture -- both move as the panel
+    // is scrolled or zoomed.
+    faceRef() {return {face: this.faceSize(), area: this.stageArea()}},
 
 
     // Reference the tools work against: the face, or the selection itself
@@ -1221,26 +1258,58 @@ export default {
     },
 
 
+    // --- what the whole selection says ---------------------------------------
+    // Something true of every selected element, and nothing at all of none: a
+    // row shows where they agree, so an empty selection shows nothing.
+    every(fn)  {return !!this.selEls.length && this.selEls.every(fn)},
+    allAre(ui) {return this.every(e => e.ui == ui)},
+
+    // Anything resolving to a value is a control, the rule the inspector uses:
+    // only a control can be swapped for another kind or narrowed.
+    ctrlEl(el) {
+      return el.ui != 'port' &&
+        elConfig(this.compound, el)?.value != undefined
+    },
+    enumEl(el)   {return elConfig(this.compound, el)?.type == 'enum'},
+    choiceEl(el) {return this.enumEl(el) || el.ui == 'select'},
+
+
     // The value shared by every selected element, or undefined if they differ
     // -- the field then shows blank, so typing always commits to all of them.
-    common(key) {
-      const els = this.selEls
-      const v   = els[0]?.[key]
-      return els.every(e => e[key] === v) ? v : undefined
+    common(key) {return agree(this.selEls.map(e => e[key]))},
+
+
+    // ...and the same off the PORTS they drive, which is what a row shows
+    // through where nothing is written on the elements themselves
+    cfg(key) {return agree(this.selCfgs.map(c => c?.[key]))},
+
+
+    // What a dropdown shows: the choice they agree on, under whatever it falls
+    // back to unset -- and blank where they differ, since blank is no choice in
+    // any of these lists and so cannot be mistaken for one of them.
+    pick(key, dflt = '') {
+      return agree(this.selEls.map(e => e[key] ?? dflt)) ?? ''
     },
 
 
-    // Inspector: set one or more props on every selected element, as one edit
+    // Inspector: set one or more props on every selected element, as one edit.
+    // `props` may be a FUNCTION of the element, for a change that is not the
+    // same on each -- and null from it leaves that one alone (see setElKind).
     setProp(props) {
       const patch = [], inverse = []
+      let geom = false
 
       for (const index of this.selIndexes) {
         const el = this.compound.ui[index]
         if (!el) continue
 
-        for (const [k, v] of Object.entries(props)) {
+        const set = typeof props == 'function' ? props(el) : props
+        if (!set) continue
+
+        for (const [k, v] of Object.entries(set)) {
           patch.push(['set', ['ui', index, k], v])
           inverse.push(['set', ['ui', index, k], el[k]])
+          geom ||= GEOM.includes(k)
         }
       }
 
@@ -1250,7 +1319,7 @@ export default {
 
       // A geometry value typed into the inspector is px, like the rest of the
       // editor, so the face converts with it (see pxOps)
-      if (GEOM.some(k => k in props)) this.emitGeomEdit(edit)
+      if (geom) this.emitGeomEdit(edit)
       else this.$emit('edit', edit)
     },
 
@@ -1260,19 +1329,17 @@ export default {
     setTint(name) {this.setProp(tintStyle(name))},
 
 
-    // Change what kind of element this is.  A dot lives OUTSIDE the box, on the
+    // Change what kind the selection is.  A dot lives OUTSIDE the box, on the
     // edge, at a size the renderer forces -- so one turned into a control has
     // to be given somewhere to be and a size worth reading, or it lands where
-    // the face clips it.
+    // the face clips it.  Asked per element, since a selection may hold a dot
+    // and a knob and only one of them is being let off the edge.
     setElKind(ui) {
-      const was = this.selEl.ui
-      if (ui == was) return
+      const born = {units: 'px', l: ADD_AT.x, t: ADD_AT.y,
+        r: undefined, b: undefined, ...sizeOf(ui)}
 
-      if (was == 'port' && ui != 'port')
-        return this.setProp({ui, units: 'px', l: ADD_AT.x, t: ADD_AT.y,
-          r: undefined, b: undefined, ...sizeOf(ui)})
-
-      this.setProp({ui})
+      this.setProp(el => el.ui == ui ? null
+        : {ui, ...(el.ui == 'port' && ui != 'port' ? born : null)})
     },
 
 
@@ -1302,24 +1369,22 @@ export default {
     resetHelp() {this.setProp({help: undefined})},
 
 
-    // The face's own size.  Rooted at the config rather than at an element, but
-    // an ordinary edit either way -- so it undoes, and on a class face it goes
-    // to the draft with everything else (see App.editActiveCompound).
+    // The face's own size.  NOT an edit of the config: a component's box is the
+    // front end's and never crosses, so it travels as the command that already
+    // means that (see engine/layout.js, App.resizeActiveFace).
     setFaceSize(props) {
-      const patch = [], inverse = []
+      const at  = this.compBox
+      // Unlike an element's, a face's size is not optional: there is no such
+      // thing as a component with no width, so a blank box is left alone
+      const num = v =>
+        v == null || !isFinite(v) ? undefined : Math.max(1, Math.round(v))
 
-      for (const [key, v] of Object.entries(props)) {
-        // Unlike an element's, a face's size is not optional: there is no such
-        // thing as a component with no width, so a blank box is left alone
-        if (v == null || !isFinite(v)) continue
+      const width  = num(props.width)  ?? at.width
+      const height = num(props.height) ?? at.height
+      if (width == at.width && height == at.height) return
 
-        patch.push(['set', ['layout', key], Math.max(1, Math.round(v))])
-        inverse.push(['set', ['layout', key], this.compBox[key]])
-      }
-
-      if (!patch.length) return
-
-      this.$emit('edit', {patch, inverse, desc: 'resize face'})
+      this.$root.resizeActiveFace(
+        {width, height, oldWidth: at.width, oldHeight: at.height})
     },
 
 
@@ -1369,14 +1434,19 @@ export default {
     // a PANEL goes to the back of the draw order, so one that landed under an
     // existing element could not be seen at all, let alone grabbed.
     //
-    // Falls back to the top left when the face is full: no room is not a reason
-    // to refuse to make the element, and the one just made is selected either
-    // way, so it can be dragged straight out from under.
+    // Searched over the graph PAPER, not the face: a full face is not a reason
+    // to drop the new element on top of something, so the scan carries on under
+    // the face and it lands there instead (see faceLayout.freeSpot).  It is
+    // selected as it is made, so the next thing that happens is dragging it
+    // where it goes.
     spotFor(size) {
+      const area = this.stageArea()
+      if (!area) return ADD_AT
+
       const boxes = [...this.$el.querySelectorAll('[data-face-index]')]
         .map(el => this.faceBox(el))
 
-      return freeSpot(boxes, size, this.faceSize() ?? {w: 0, h: 0}) ?? ADD_AT
+      return freeSpot(boxes, size, {w: area.r, h: area.b}) ?? ADD_AT
     },
 
 
@@ -1693,15 +1763,23 @@ export default {
     },
 
 
+    // Is the pointer over the FACE?  The stage the drop is bound to is bigger
+    // than it -- graph paper all round -- so a drop out there is a drag that
+    // missed, and the ghost has to say so before it is let go of.
+    onFace(e) {
+      const cr = this.faceRect()
+      return !!cr && cr.left <= e.clientX && e.clientX <= cr.right &&
+        cr.top <= e.clientY && e.clientY <= cr.bottom
+    },
+
+
     // Where to draw the ghost: over the face, exactly where the drop will put
     // the element (so it snaps to what it will become); anywhere else, on the
     // pointer, so it's visible from the moment the drag leaves the grid element.
     onDocDrag(e) {
       const cr = this.faceRect()
-      const on = cr && cr.left <= e.clientX && e.clientX <= cr.right &&
-        cr.top <= e.clientY && e.clientY <= cr.bottom
 
-      if (!on) return this.dragPos = {left: e.clientX, top: e.clientY}
+      if (!this.onFace(e)) return this.dragPos = {left: e.clientX, top: e.clientY}
 
       const p = this.dropPos(e)
       this.dragPos =
@@ -1715,21 +1793,30 @@ export default {
     onDrop(e) {
       e.preventDefault()
       this.dragPos = null
-      if (!this.editing) return
-      const raw = e.dataTransfer?.getData('application/x-face-el')
-      const compUI = this.$el.querySelector('.component-ui')
-      if (!raw || !this.compound || !compUI) return
+
+      // Dropped short of the face: discarded, the way letting go anywhere else
+      // discards it.  The stage is graph paper well past the face's edges, and
+      // an element landed out there is one nothing can reach again.
+      if (!this.editing || !this.onFace(e)) return
+      const raw  = e.dataTransfer?.getData('application/x-face-el')
+      const area = this.stageArea()
+      if (!raw || !this.compound || !area) return
 
       const pos = this.dropPos(e)
 
       // The payload's dims are unscaled grid px, which is exactly what the face
       // stores -- the element keeps the size it has in the subgraph -- and so
-      // is its offset from the element under the pointer.  Nothing is clamped
-      // or nudged: a group lands in the shape it was picked up in, and where it
-      // lands is where it was dropped.
-      const add = JSON.parse(raw).map(el => ({...el,
-        w: Math.round(el.w || 60), h: Math.round(el.h || 40),
-        pos: {x: pos.x + (el.dx || 0), y: pos.y + (el.dy || 0)}}))
+      // is its offset from the element under the pointer: a group lands in the
+      // shape it was picked up in.  Only what that would put off the paper is
+      // moved, and only as far as its edge -- a wide pick has members hundreds
+      // of px from the one under the pointer.
+      const add = JSON.parse(raw).map(el => {
+        const w = Math.round(el.w || 60), h = Math.round(el.h || 40)
+        const box = clampBox(
+          {l: pos.x + (el.dx || 0), t: pos.y + (el.dy || 0), w, h}, area)
+
+        return {...el, w, h, pos: {x: box.l, y: box.t}}
+      })
 
       if (add.length) this.$emit('edit', faceElements(this.compound, add))
     },
@@ -1745,6 +1832,36 @@ export default {
 
     hostUndo() {this.$root.undoClassFace()},
     hostRedo() {this.$root.redoClassFace()},
+
+
+    // What ONE element could be instead of what it is.  On a class face that
+    // includes `port`, both ways: an input arrives as a dot and turning it into
+    // a knob is the ordinary thing to want -- the dot comes back on its own,
+    // since every port with no element of its own gets one (see portConfig).
+    kindsOf(el) {
+      if (DECOR.includes(el.ui)) return []
+
+      const dir  = elDir(el)
+      const name = elPort(el)
+
+      // A VIEW can be swapped for another view on either kind of face.  It used
+      // to be a class's alone, which left a compound's view stuck as whatever
+      // it was dragged in as -- so a grain published as a plot could not be
+      // shown as the XY pad that reads the same leaf's ports.
+      if (dir == 'state')
+        return this.viewsFor(name, pubState(this.compound, name))
+
+      // Turning an element into a port dot and back is a class's, though: on a
+      // compound a dot is an external port, which is a different thing from a
+      // control over an inner one and not a swap.
+      if (!this.classFace)
+        return this.ctrlEl(el) ? [...KINDS, ...MULTI_KINDS] : []
+
+      const over = dir == 'output'
+        ? BARE_KINDS : this.kindsFor(this.compound.inputs?.[name])
+
+      return [...over, 'port']
+    },
 
 
     // What this port can be shown as.  A control has to have something to drive:
@@ -1866,12 +1983,17 @@ export default {
       draft.ui = autoFace(draft)
       facePorts(draft)
 
-      this.$emit('edit', {
-        patch: [['set', ['ui'], draft.ui],
-          ['set', ['layout', 'height'], draft.layout.height]],
-        inverse: [['set', ['ui'], JSON.parse(JSON.stringify(c.ui))],
-          ['set', ['layout', 'height'], layoutOf(c).height]],
-        desc: 'lay the face out from scratch',
+      // autoFace grows the height to fit, and a box change is not an edit (see
+      // App.resizeActiveFace) -- so the two travel together and are put back
+      // together as one undo step there
+      const at = layoutOf(c)
+
+      this.$root.resizeActiveFace({
+        width: at.width, height: draft.layout.height,
+        oldWidth: at.width, oldHeight: at.height,
+        patch:   [['set', ['ui'], draft.ui]],
+        inverse: [['set', ['ui'], JSON.parse(JSON.stringify(c.ui))]],
+        desc:    'lay the face out from scratch',
       })
     },
 
@@ -1915,12 +2037,10 @@ export default {
       // even when the grip was only clicked
       if (!fr.pre.length && width == fr.w0 && height == fr.h0) return
 
-      this.$emit('edit', {
-        patch:   [...fr.pre, ['set', ['layout', 'width'], width],
-          ['set', ['layout', 'height'], height]],
-        inverse: [['set', ['layout', 'width'], fr.w0],
-          ['set', ['layout', 'height'], fr.h0], ...fr.preInv],
-        desc: 'resize face'})
+      // The conversion is an edit of the face and the size is not, so the two
+      // go separately and are put back together as one undo step there
+      this.$root.resizeActiveFace({width, height, oldWidth: fr.w0,
+        oldHeight: fr.h0, patch: fr.pre, inverse: fr.preInv})
     },
   },
 }
@@ -1948,19 +2068,12 @@ export default {
       PopupMenu(ref="classAdd", label="Add", :menu="classMenu",
         @select="addClassEl")
     .fe-spacer
-    //- What becomes of the work, on the right: the same icon bar as the tools,
-    //- so there is one place a button can be and one way it looks.
-    .fe-tools(v-if="libEdit")
-      .fe-tool(title="Save the library component and close the editor",
-        @click="$root.saveLibEdit()")
-        component(is="SaveIcon", :size="16")
-      //- Asks before dropping work: closing is not the same decision as
-      //- discarding, and only one of them is safe to take silently
-      .fe-tool(title="Close the editor",
-        @click="$root.askLibEdit()")
-        component(is="XIcon", :size="16")
+    //- The mode toggle and what becomes of a library entry are NOT here: they
+    //- are over the grid, where the mode applies and where the panel cannot
+    //- take them away with it (see FaceModeBar.vue).
     //- A class's face goes to a file rather than into the project, so what
-    //- becomes of it is decided here.
+    //- becomes of it is decided here.  It stays: laying one out is not a mode
+    //- the grid is in, and there is no live face to go back to.
     .fe-tools(v-if="classFace")
       .fe-tool(:class="{off: !faceUndo.canUndo}",
         title="Undo the face (Ctrl+Z, with the face editor focused)",
@@ -1981,14 +2094,6 @@ export default {
       .fe-tool(title="Stop laying this face out",
         @click="$root.closeClassFace()")
         component(is="XIcon", :size="16")
-    //- The mode toggle belongs to a COMPOUND's face, where the controls stay
-    //- live until it is on.  A class face is only ever being laid out.
-    .fe-tools(v-if="!classFace")
-      span.fe-hint(v-if="!editing") controls are live
-      .fe-tool(:class="{active: editing}",
-        title="Edit the face: move elements, and drag them in from the graph",
-        @click="$emit('toggle-ui-edit')")
-        component(is="PencilIcon", :size="16")
 
   .fe-body
     //- The inspector, BESIDE the face rather than above it, so selecting an
@@ -2056,22 +2161,25 @@ export default {
           span.fe-label Label
           Input.fe-name(:modelValue="common('label')", placeholder="—",
             @change="setProp({label: $event})")
-        //- What is inherently per-element -- type, source, port name, its spec --
-        //- needs a single one; the geometry below takes the whole selection.
+        //- What every selected element could be instead -- and nothing where
+        //- they have no kind in common (see elKinds)
+        .fe-row
+          span.fe-label Type
+          Select.fe-sel(v-if="1 < elKinds.length", :modelValue="common('ui') ?? ''",
+            :choices="elKinds", @change="setElKind")
+          span.fe-value(v-else) {{common('ui') ?? '—'}}
+        //- Picked by looking at them: what a button says is the picture, not
+        //- the name of it (see IconPicker)
+        .fe-row(v-if="canPickIcon")
+          span.fe-label Icon
+          .fe-icon(title="Pick an icon", @click="$refs.icons.show($event)")
+            Icon(v-if="common('icon')", :ui="{icon: common('icon')}")
+            span.fe-icon-none(v-else) none
+        IconPicker(ref="icons", @select="setProp({icon: $event})")
+        //- What is inherently per-element -- its name on the face, what it
+        //- stands for inside, its extra bindings -- needs a single one;
+        //- everything else takes the whole selection.
         template(v-if="selEl")
-          .fe-row
-            span.fe-label Type
-            Select.fe-sel(v-if="1 < elKinds.length", :modelValue="selEl.ui",
-              :choices="elKinds", @change="setElKind")
-            span.fe-value(v-else) {{selEl.ui}}
-          //- Picked by looking at them: what a button says is the picture, not
-          //- the name of it (see IconPicker)
-          .fe-row(v-if="canPickIcon")
-            span.fe-label Icon
-            .fe-icon(title="Pick an icon", @click="$refs.icons.show($event)")
-              Icon(v-if="selEl.icon", :ui="{icon: selEl.icon}")
-              span.fe-icon-none(v-else) none
-          IconPicker(ref="icons", @select="setProp({icon: $event})")
           //- What the face calls this element, which is the compound's own
           //- input/output/state name.  Renaming it is a change to what the
           //- component IS, so a class's is read-only here and changed in its
@@ -2199,12 +2307,16 @@ export default {
               @change="setProp({text: $event})")
           .fe-row
             span.fe-label Align
-            Select.fe-sel(:modelValue="selEl.align ?? 'right'", :choices="aligns",
+            Select.fe-sel(:modelValue="pick('align', 'right')", :choices="aligns",
               @change="setProp({align: $event})")
-          .fe-row
-            span.fe-label Size
-            Select.fe-sel(:modelValue="selEl.fontSize ?? '11pt'", :choices="sizes",
-              @change="setProp({fontSize: $event})")
+
+        //- Anything whose whole content is text says how big it is set in -- a
+        //- readout beside a knob as much as a heading over one (see TEXT_KINDS)
+        .fe-row(v-if="isText")
+          span.fe-label Size
+          Select.fe-sel(:modelValue="pick('fontSize')", :choices="sizes",
+            :labels="sizeLabels",
+            @change="setProp({fontSize: $event || undefined})")
 
         template(v-if="isPanel")
           .fe-row
@@ -2213,7 +2325,7 @@ export default {
               :labels="tintLabels", @change="setTint")
           .fe-row
             span.fe-label Radius
-            Input.fe-num(:modelValue="selEl.radius ?? null", format="int",
+            Input.fe-num(:modelValue="common('radius') ?? null", format="int",
               placeholder="3", @change="setProp({radius: $event})")
 
         //- What this element narrows about the port it drives: its own throw, not
@@ -2223,14 +2335,14 @@ export default {
           //- how a NUMBER reads, and a list shows the name of a value rather
           //- than the value (see SelectCtrl.labels, and `labels` on the port,
           //- which is where a choice's wording belongs).
-          .fe-row(v-if="!isChoice")
+          .fe-row(v-if="noChoice")
             span.fe-label Format
-            Select.fe-sel(:modelValue="selEl.format ?? ''", :choices="formats",
+            Select.fe-sel(:modelValue="pick('format')", :choices="formats",
               :labels="formatLabels",
               @change="setProp({format: $event || undefined})")
-          .fe-row(v-if="selEl.ui == 'fader'")
+          .fe-row(v-if="allAre('fader')")
             span.fe-label Orient
-            Select.fe-sel(:modelValue="selEl.orient ?? ''", :choices="orients",
+            Select.fe-sel(:modelValue="pick('orient')", :choices="orients",
               :labels="orientLabels",
               @change="setProp({orient: $event || undefined})")
           //- The range, then whatever overrides it, then where it rests.  A
@@ -2238,11 +2350,11 @@ export default {
           //- it lists (see specChoices), and a `choices` of its own replaces
           //- that enumeration rather than sitting beside it.  An enum has no
           //- range to narrow, so it gets the list alone.
-          template(v-if="!isEnum")
+          template(v-if="noEnum")
             .fe-row(v-for="r in rangeRows", :key="r.key")
               span.fe-label {{r.label}}
-              Input.fe-num(:modelValue="selEl[r.key] ?? null", optional,
-                :placeholder="String(selCfg[r.key] ?? '—')",
+              Input.fe-num(:modelValue="common(r.key) ?? null", optional,
+                :placeholder="String(cfg(r.key) ?? '—')",
                 @change="setSpec(r.key, $event)")
           .fe-row(v-if="isChoice")
             span.fe-label Choices
@@ -2251,20 +2363,21 @@ export default {
           //- One default, asked the way the element OFFERS the value: picked
           //- from the list where there is one -- rather than typed and left to
           //- match one of them or not -- and a plain number where there is not.
-          .fe-row
+          //- Neither for a selection holding both, which has no one answer.
+          .fe-row(v-if="isChoice || noChoice")
             span.fe-label Default
-            Select.fe-sel(v-if="isChoice", :modelValue="selEl.default ?? ''",
+            Select.fe-sel(v-if="isChoice", :modelValue="common('default') ?? ''",
               :choices="defaultChoices", :labels="defaultLabels",
               @change="setDefault")
-            Input.fe-num(v-else, :modelValue="selEl.default ?? null", optional,
-              :placeholder="String(selCfg.default ?? '—')",
+            Input.fe-num(v-else, :modelValue="common('default') ?? null", optional,
+              :placeholder="String(cfg('default') ?? '—')",
               @change="setSpec('default', $event)")
           //- Not for a picker: how a value maps onto a control's TRAVEL, and a
           //- list has none -- it lists every step whatever the curve (see
           //- specChoices), and a select has no Configure panel to read it either
-          .fe-row(v-if="!isChoice")
+          .fe-row(v-if="noChoice")
             span.fe-label Scale
-            Select.fe-sel(:modelValue="selEl.scale ?? ''",
+            Select.fe-sel(:modelValue="pick('scale')",
               :choices="scales", :labels="scaleLabels",
               @change="setProp({scale: $event || undefined})")
 
@@ -2329,55 +2442,11 @@ export default {
     .fe-spacer
       flex 1
 
-    .fe-hint
-      font-size 8pt
-      color #666
+    // `.fe-tools`, `.fe-tool`, `.fe-sep` and `.fe-hint` are in src/base.styl:
+    // the mode bar over the grid is the same bar (see FaceModeBar.vue), and one
+    // button may not look like another for being somewhere else.
 
-    // Make / align / order / remove.  Greyed out rather than dropped when there
-    // is nothing for one to act on, so no button moves under the pointer.
     .fe-tools
-      display flex
-      align-items center
-      gap 1px
-
-      .fe-tool
-        display flex
-        padding 3px
-        color #bbb
-        cursor pointer
-        border-radius 3px
-
-        &:hover
-          color #fff
-          background #333
-
-        &.active
-          background #2b4a6b
-          color #fff
-
-        &.danger:hover
-          color #f88
-          background #411
-
-        // The face has edits the file does not: said on the button that would
-        // write them, since that is the one being looked for
-        &.dirty
-          color #7bd88f
-
-        &.off
-          opacity 0.25
-          cursor default
-
-          &:hover
-            color #bbb
-            background none
-
-      .fe-sep
-        width 1px
-        align-self stretch
-        margin 2px 5px
-        background #3a3a3a
-
       // Where the selected element sits in the draw order (see TOOLS)
       .fe-depth
         margin 0 3px

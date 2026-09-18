@@ -1051,7 +1051,7 @@ export default {
   .bs-bar.panel-bar(v-help)
     PanelFile(:openTitle="`Open a sequence into lane ${sel + 1}`",
       :saveTitle="`Save lane ${sel + 1} to the library`",
-      @open="browsing = true", @save="saveToLibrary")
+      @open="browsing = 'open'", @save="saveToLibrary")
     PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
       :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
       @undo="hostUndo", @redo="hostRedo")
@@ -1151,7 +1151,8 @@ export default {
   //- pointer makes, not a thing in the document, and the stack scrolls
   .bs-band(v-if="band", :style="band")
 
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 

@@ -45,4 +45,14 @@ export default class MsgIndexMap {
   // isn't registered is a no-op: a teardown shouldn't care whether a rebuild or
   // a reset got there first.
   del(index) {this.index.delete(index)}
+
+
+  // ...and the same by KEY, for a port whose config has already gone: a face
+  // element taken off the face takes its input declaration with it, so the
+  // `_index` that would release it goes in the same patch (see
+  // AudioGraph._releaseFace).
+  delKey(key) {
+    const index = this.keys.get(key)
+    if (index != undefined) this.index.delete(index)
+  }
 }

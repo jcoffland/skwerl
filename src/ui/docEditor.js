@@ -1,3 +1,4 @@
+import {toRaw}  from 'vue'
 import editHost from './editHost.js'
 
 // A second undo scope, for an editor that owns a document.
@@ -44,6 +45,23 @@ const HIST_MAX = 100
 // Debounced, because an edit reaches the graph as a worker ECHO: storing
 // synchronously would serialize the document as it was a moment ago.
 const STORE_MS = 250
+
+
+// A patch value, detached from Vue.  The stack lives in `config.data` and that
+// is what a drag copy structured-clones (see components/DragGridAction.js), so
+// nothing on it may be a proxy -- and a patch value read straight off reactive
+// state is one: the note a delete puts back, the bank an import replaces.
+//
+// Deep, because Vue unwraps only the value it is HANDED: pushing an entry raws
+// the entry and leaves everything inside it alone, and the proxy four levels
+// down is what stopped a Piano Roll from being copied (Joseph, 2026-09-13).
+const plain = v => {
+  const raw = toRaw(v)
+  if (!raw || typeof raw != 'object') return raw
+  if (Array.isArray(raw)) return raw.map(plain)
+
+  return Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, plain(x)]))
+}
 
 
 // A cheap key over anything JSON, for a `docStamp`.  FNV-1a, the same hash the
@@ -231,7 +249,7 @@ export default {
 
       this.docApply(patch, desc)
 
-      stack.undo.push({patch, inverse, desc})
+      stack.undo.push({patch: plain(patch), inverse: plain(inverse), desc})
       stack.redo.length = 0
       const max = this.histMax
       if (max < stack.undo.length) stack.undo.splice(0, max >> 2)

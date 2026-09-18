@@ -6,8 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "default-tables": "node tools/MakeDefaultTables.js",
-    "help-check": "test/build.sh && node tools/HelpCheck.js",
+    "default-tables": "node scripts/MakeDefaultTables.js",
+    "help-check": "test/build.sh && node scripts/HelpCheck.js",
     "test": "test/suite.sh",
     "test:ab": "test/build.sh && test/build.sh HEAD && node test/tools/ab.js HEAD"
   },

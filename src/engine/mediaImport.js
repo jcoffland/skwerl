@@ -6,6 +6,9 @@ import WaveFile from '../algo/WaveFile.js'
 // declares its frame size in a `clm ` chunk, so that is what tells them apart
 // when nothing else does -- dropping onto a branch of the tree says which kind
 // you meant, and wins.
+//
+// Only `.wav` is ever ambiguous, so only `.wav` is opened to find out: an mp3
+// or an m4a names one kind and is imported on its extension alone.
 
 export const ACCEPT =
   [...new Set(Object.values(KINDS).flatMap(k => k.exts))].join(',')

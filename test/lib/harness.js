@@ -73,13 +73,15 @@ export function makeCtx(rate = 48000, nVoices = 4) {
 }
 
 
-// Stands in for MsgIndexMap without the ring buffer
-export class FakeMsgIdx {
-  constructor() {this.next = 1; this.map = new Map()}
-  add(key, cb) {const i = this.next++; this.map.set(i, cb ?? null); return i}
-  get(i)       {return this.map.get(i)}
-  del(i)       {this.map.delete(i)}
-  reset()      {this.next = 1; this.map.clear()}
+// The REAL map, not a stand-in.  It needs nothing of the worklet -- no ring
+// buffer, no port -- and the stand-in that used to sit here modelled neither
+// half of what it does: it handed out a new index every time (so an index was
+// not stable for its key) and took a duplicate registration quietly (so a
+// mailbox left live by a teardown that missed it was invisible here and threw
+// in the browser).  Loaded from the mirror, like the rest of the engine.
+export async function makeMsgIdx() {
+  const {default: MsgIndexMap} = await import(join(WORK, 'engine/MsgIndexMap.js'))
+  return new MsgIndexMap()
 }
 
 
@@ -127,7 +129,7 @@ export class Engine {
     const {default: VoiceManager} = await import(join(WORK, 'engine/VoiceManager.js'))
 
     this.voiceMan = new VoiceManager(this.ctx)
-    this.msgIdx   = new FakeMsgIdx()
+    this.msgIdx   = await makeMsgIdx()
     this.graph    = new AudioGraph(this.msgIdx, this.ctx)
     this.graph.command('load', normalize(graph))
     return this

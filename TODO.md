@@ -29,6 +29,9 @@
 - Delete key to delete item(s) but don't delete from grid.
 - Show file time on saved files in the lib.
 - Allow dragging file(s) to a different directory.
+- When saving a new comp to the "default" lib, its position jumps to the top right.
+- When saving a lib comp its undo history is lost.  The history should stay with the comp in the library but *not* be copied when imported.
+
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
@@ -46,11 +49,12 @@
 # UI
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
 - There should be a progress bar when loading a project.
+- Main menu needs "Revert", "Import/Export Project".
 
 # Media browser
-- Saving or opening anywhere should open the media browser in the correct location.  Saving should allow creating directories.
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
-- Remember where the user was and what folders were open.
+- Show mod times and sizes and allow ordering.
+- Allow renaming
 
 # XYPad
 - Can't modulate button of XYPad.  Cannot find connection.  When hovering a connection over a UI element it should reveal it's modulation connection points.
@@ -65,3 +69,29 @@
 
 - MIDI In channel should be in Inspector only like Piano Roll.  Should also have Omni mode.
 - BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.
+
+
+- Convolution reverb needs a default.
+
+# Distortion
+- Initially says "default".  After loading a WT it says nothing.
+- "os" resets on every reload.
+- The activation range only shows in single frame mode.
+
+
+# Piano Roll
+- Pops up a non-app-standard dialog when importing MIDI
+
+
+# Components
+- "Shared across voices", why do we need it?  Move it to Inspector or drop it.
+- Add "Active" checkbox to Inspector
+- Icon in top-left does nothing.  Some comps have it other don't
+
+
+# Face editor
+- Allow coloring labels, icons, ctrls, frames in the face editor.  Color chooser offers a base color pallet but also color selection from a color space or explicit RGBA hex.
+
+
+# Automation
+- Why does it use so much CPU with 16 lanes?

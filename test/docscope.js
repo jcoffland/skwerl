@@ -17,6 +17,7 @@
 //   node test/docscope.js       (regenerate test/.work first: test/build.sh)
 import {installGlobals, WORK} from './lib/harness.js'
 import {join} from 'path'
+import {reactive, isProxy} from 'vue'
 import {check, done} from './lib/check.js'
 
 await installGlobals()
@@ -163,6 +164,34 @@ console.log('\nthe same commit on the face')
 
   // Nothing to push: there was no session to close
   check('leaving lays down nothing', !h.docPush())
+
+  clearTimeout(h.store)
+}
+
+
+// --- what a patch value may be ----------------------------------------------
+// The session stack lives in the component's own config.data, and a drag copy
+// structured-clones the whole component (see components/DragGridAction.js).  A
+// patch value read straight off the reactive graph -- the note a delete puts
+// back -- is a Vue proxy, and one of those on the stack made the component
+// impossible to copy: "#<Object> could not be cloned" (Joseph, 2026-09-13).
+console.log('\na patch value read off the reactive graph')
+{
+  const g    = graph()
+  const h    = holder(g, true)
+  const live = reactive(g.graph.components.smp)
+
+  // The shape PianoRollEditor.deleteNotes had: the inverse carries the thing
+  // being removed, read back out of the graph
+  h.hostEdit([['set', [...AT, 'edits'], []]],
+    [['set', [...AT, 'edits'], live.data.edits]], 'undo an edit')
+
+  const put = dataOf(g).history.undo[0].inverse[0][2]
+  check('the stack takes a copy, not the proxy', !isProxy(put), json(put))
+
+  let copied = true
+  try {structuredClone(g.graph.components.smp)} catch (e) {copied = e.message}
+  check('...so the component can still be copied', copied === true, copied)
 
   clearTimeout(h.store)
 }

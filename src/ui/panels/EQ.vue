@@ -9,7 +9,7 @@ import MediaGallery from '../../components/MediaGallery.vue'
 import eqApply      from '../eqApply.js'
 import PRESETS, {FLAT} from '../../engine/eqPresets.js'
 import {bandCount}  from '../../algo/eqBands.js'
-import {saveMedia}  from '../../engine/mediaSave.js'
+import {saveMediaTo} from '../../engine/mediaSave.js'
 import {parse, baseName} from '../../engine/MediaRegistry.js'
 
 const PICK = '—'          // the dropdown's resting label: nothing picked
@@ -60,7 +60,7 @@ export default {
   panelIcon:  'fa-sliders',
 
 
-  data() {return {browsing: false, picked: PICK}},
+  data() {return {browsing: null, picked: PICK}},
 
 
   computed: {
@@ -92,15 +92,13 @@ export default {
     },
 
 
-    async save() {
-      const name = await this.$root.prompt(
-        {title: 'Save EQ Settings', value: this.comp.name || 'EQ'})
-      if (!name) return
+    async onSave(dest) {
+      this.browsing = null
 
       try {
-        const uri = await saveMedia(
-          {type: this.comp.type, inputs: this.comp.inputs}, name)
-        if (uri) this.$root.message(`Saved ${baseName(parse(uri).path)}`)
+        const uri = await saveMediaTo(
+          {type: this.comp.type, inputs: this.comp.inputs}, dest)
+        this.$root.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
         this.$root.message(`Could not save: ${e.message}`)
@@ -109,7 +107,7 @@ export default {
 
 
     onPick(files) {
-      this.browsing = false
+      this.browsing = null
       this.loadEQ(files?.[0]?.uri)
     },
   },
@@ -124,7 +122,7 @@ export default {
   //- ordinary edit on the project's own stack.
   .eq-tools.panel-bar
     PanelFile(openTitle="Load EQ settings", saveTitle="Save EQ settings",
-      @open="browsing = true", @save="save")
+      @open="browsing = 'open'", @save="browsing = 'save'")
 
     .pb-rule
 
@@ -149,8 +147,9 @@ export default {
       PanelCtrls.eq-knobs(:only="['trim', 'mix', 'shift']")
       PanelCtrls.eq-basis(:only="['basis']")
 
-  MediaGallery(v-if="browsing", kind="eq", title="Load EQ Settings",
-    @pick="onPick", @close="browsing = false")
+  MediaGallery(v-if="browsing", :mode="browsing", place="eq",
+    :name="comp.name || 'EQ'", @pick="onPick", @save="onSave",
+    @close="browsing = null")
 </template>
 
 

@@ -6,9 +6,12 @@ export default {
   helpArea: 'StatusBar',
 
   // `Edit UI` used to live here, and so did a library edit's Save and Discard.
-  // Both moved to the face panel's own bar: they only mean anything when there
-  // is a face, and they belong next to it rather than at the top of the window.
-  // What is left is what a breadcrumb is -- where you are, and the way back.
+  // Both are on the mode bar over the grid now -- by way of the face panel,
+  // which could be scrolled away from the mode it was announcing (see
+  // FaceModeBar.vue).  What is left is what a breadcrumb is: where you are, and
+  // the way back.  Clicking one leaves a level at a time, asking as it goes
+  // (see App.leaveTo), so a jump to the top is not one silent decision about
+  // three compounds.
   props: {
     stack:   {type: Array,   default: () => []},   // [{id, name}]
     libEdit: {type: Object,  default: null},       // {lib, name, dirty}

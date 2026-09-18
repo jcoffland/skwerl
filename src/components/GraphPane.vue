@@ -4,6 +4,7 @@ import LibraryTree  from './LibraryTree.vue'
 import TransportBar from './TransportBar.vue'
 import PanelDivider from './PanelDivider.vue'
 import BottomPanel  from './BottomPanel.vue'
+import FaceModeBar  from './FaceModeBar.vue'
 import HelpPanel    from './HelpPanel.vue'
 import help         from '../help/panel.js'
 
@@ -19,7 +20,7 @@ import help         from '../help/panel.js'
 export default {
   name:       'GraphPane',
   components: {Grid, LibraryTree, TransportBar, PanelDivider, BottomPanel,
-    HelpPanel},
+    FaceModeBar, HelpPanel},
 
   // Scope internal controls to the flattened leaf ids.  App keys this pane by
   // path, so a fresh instance (and provide) is created per level.  hoverState is
@@ -119,6 +120,11 @@ export default {
     groupSelection() {this.$refs.grid.groupSelection()},
     clearSelection() {this.$refs.grid.clearSelection()},
     abortAction()    {return this.$refs.grid.abortAction()},
+
+    // Whether a grid-scoped shortcut is the grid's to answer right now.  Asked
+    // of the GRID and not of this pane: the bottom panel is a sibling of it in
+    // here, so a face being laid out is inside the pane too (see App.onKeyDown).
+    answersKeys()    {return !!this.$refs.grid?.answersKeys()},
   },
 }
 </script>
@@ -134,15 +140,20 @@ export default {
   .gp-col
     TransportBar
 
-    Grid(ref="grid", :graph="graph", :compound="compound",
-      :palette="components",
-      @cmd="command", @msg="$emit('msg', $event)",
-      @open-compound="$emit('open-compound', $event)",
-      @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
-      @save-lib="$emit('save-lib', $event)",
-      @save-media="$emit('save-media', $event)",
-      @media-drop="$emit('media-drop', $event)",
-      @selection="onSelection")
+    //- The mode bar sits OVER the grid, so the grid needs a box of its own to
+    //- be positioned against -- `.gp-col` starts at the timeline, which is not
+    //- where "the top of the graph" is (see FaceModeBar)
+    .gp-graph
+      Grid(ref="grid", :graph="graph", :compound="compound",
+        :palette="components",
+        @cmd="command", @msg="$emit('msg', $event)",
+        @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
+        @save-lib="$emit('save-lib', $event)",
+        @save-media="$emit('save-media', $event)",
+        @media-drop="$emit('media-drop', $event)",
+        @selection="onSelection")
+
+      FaceModeBar
 
     PanelDivider
 
@@ -150,7 +161,7 @@ export default {
       :compound="compound", :components="components", :classFace="classFace",
       @rename="onRename", @edit="$emit('edit', $event)",
       @rename-port="$emit('rename-port', $event)", @edit-face="$emit('edit-face', $event)",
-      @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
+      @msg="$emit('msg', $event)")
 
   //- The divider is always there, arrows and all: it is what brings the panel
     back, so it cannot go away with it.  The panel itself is unmounted while
@@ -203,6 +214,15 @@ export default {
     flex 1
     display flex
     flex-direction column
+    min-height 0
+    min-width 0
+
+  // What the mode bar is pinned to.  Takes the flex the grid used to have, and
+  // gives nothing else away: one child, laid out exactly as before.
+  .gp-graph
+    position relative
+    flex 1
+    display flex
     min-height 0
     min-width 0
 </style>

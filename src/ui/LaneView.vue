@@ -1,5 +1,5 @@
 <script>
-import {pointsOf, handleMode, MAX_POINTS} from '../algo/CurveShape.js'
+import {handleMode, MAX_POINTS} from '../algo/CurveShape.js'
 import PanelTools   from './PanelTools.vue'
 import {makeTools, withHelp} from './panelTools.js'
 import {zAxis, thumbOf} from './curveZoom.js'
@@ -1356,57 +1356,6 @@ export default {
 
       this.zwin = {t0, t1: t0 + ts, v0, v1: v0 + vs}
       this.wantDraw()
-    },
-
-
-    // --- files ---------------------------------------------------------------
-    onSave() {
-      const at   = this.selected?.lane ?? 0
-      const data = JSON.stringify({version: 1,
-        points: clonePoints(this.settled(at))})
-      const url  = URL.createObjectURL(new Blob([data],
-        {type: 'application/json'}))
-      const a    = document.createElement('a')
-
-      a.href     = url
-      a.download = this.name + '.curve.json'
-      a.click()
-      URL.revokeObjectURL(url)
-    },
-
-
-    onLoad() {
-      const inp  = document.createElement('input')
-      inp.type   = 'file'
-      inp.accept = '.json'
-      inp.onchange = () => {
-        const file = inp.files[0]
-        if (!file) return
-
-        file.text().then(txt => {
-          let pts
-          try {pts = JSON.parse(txt).points} catch (e) {return}
-          const out = this.normalize(pts)
-          if (out) this.commit(this.selected?.lane ?? 0, out)
-        })
-      }
-      inp.click()
-    },
-
-
-    // A loaded array as a valid shape, or null for something that is not one.
-    //
-    // Through the format's OWN gate, which sorts, clamps and keeps the Bezier
-    // handles.  The endpoints are pinned after it, which is this view's rule
-    // rather than the format's.
-    normalize(pts) {
-      const out = pointsOf(pts)
-      if (!out) return null
-
-      out[0].t              = 0
-      out[out.length - 1].t = 1
-
-      return out
     },
 
 

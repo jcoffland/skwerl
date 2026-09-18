@@ -14,6 +14,28 @@ export const inFace = (b, face) =>
   0 < b.l + b.w && b.l < face.w && 0 < b.t + b.h && b.t < face.h
 
 
+// A box held where the editor can still reach it: somewhere on the face's
+// GRAPH PAPER, which is not the face.  A layout is worked out on the paper
+// around it -- an element parked out there is still drawn, still selectable and
+// still draggable back -- and the port strip lives out there by rights, a port
+// sitting flush outside an edge at l = -w.  Off the paper is off the panel:
+// nothing to press on, and the rubber band never reaches it.
+//
+// `area` is that paper as {l, t, r, b} in FACE px -- screen px divided by the
+// zoom, the space the editor works in.  At the 0.3 the zoom bottoms out at, a
+// drag a quarter of the way across the screen is eight hundred of them.
+//
+// The size is the element's own business: a box too big for the paper keeps it
+// and lands against the near edge.
+export function clampBox(box, area) {
+  const at = (pos, size, lo, hi) =>
+    Math.max(lo, Math.min(box[pos], hi - box[size]))
+
+  return {...box, l: at('l', 'w', area.l, area.r),
+    t: at('t', 'h', area.t, area.b)}
+}
+
+
 // Grid units -> px for one element, preserving what it resolves to: the anchors
 // it sets stay the ones it sets, and w/h default to one cell, like UIView.  px
 // is the unit the editor works in, so a face converts on its first edit.
@@ -48,16 +70,24 @@ const overlaps = (a, b) =>
 // BACK of the draw order, so one that landed under an existing element could
 // not be seen at all, let alone grabbed.
 //
-// Null when nothing fits.  A face with no room left is not a reason to refuse
-// to make the element, so the caller decides where it goes instead.
-export function freeSpot(boxes, size, face) {
-  const on  = boxes.filter(b => inFace(b, face))
-  const fit = (vals, span, room) =>
-    [...new Set(vals)].filter(v => 0 <= v && v + span <= room)
+// `room` is where it may go, measured from the FACE's top left: the graph paper,
+// which reaches past the face on every side (see FaceEditor.stageArea).  That is
+// what lets a FULL face still take another element -- the scan reaches the rows
+// under it and the new one lands there, hanging off the bottom, rather than on
+// top of what is already there.  Nothing prefers the face: reading order does
+// it, since every spot on the face comes before every spot below it.
+//
+// Null when nothing fits anywhere in the room, which is the caller's to answer.
+export function freeSpot(boxes, size, room) {
+  // What is out in the gutters is not in the way: an edge port hangs outside
+  // the face's top left corner, which is where the room starts counting
+  const on  = boxes.filter(b => inFace(b, room))
+  const fit = (vals, span, limit) =>
+    [...new Set(vals)].filter(v => 0 <= v && v + span <= limit)
       .sort((a, b) => a - b)
 
-  const xs = fit([0, ...on.map(b => b.l + b.w)], size.w, face.w)
-  const ys = fit([0, ...on.map(b => b.t + b.h)], size.h, face.h)
+  const xs = fit([0, ...on.map(b => b.l + b.w)], size.w, room.w)
+  const ys = fit([0, ...on.map(b => b.t + b.h)], size.h, room.h)
 
   for (const y of ys)
     for (const x of xs) {

@@ -12,6 +12,7 @@ import {elRefs, elRef, elDir, elBinds} from './Compound.js'
 import {OWNED, specOver, facePort, knobPort, portSpec} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {helpWho, helpKey, specKey, dirMap} from './helpRef.js'
+import {guardProxy, rawOf} from './guardProxy.js'
 
 
 // Which map a face element is named in, and under what name: the pair the help
@@ -20,16 +21,34 @@ const elAt = ui => ({dir: elDir(ui), port: ui.state ?? ui.input ?? ui.output})
 
 
 // A leaf's own data without the caches -- `_levels` alone is megabytes, and this
-// crosses to the UI on every echo.
-const ownData = data => {
-  if (!data) return undefined
+// crosses to the UI on every echo.  Undefined where there is nothing left, so a
+// caller storing it can leave the key out (see faceOwn, Libraries.refConfig).
+//
+// One copy of this rule: the library boundary asked it too, in a second version
+// of these four lines.
+export const ownData = data => {
+  // Unwrapped once here as well as in mapFor: this is also reached from the
+  // library boundary, where what it is handed is a config nothing walked (see
+  // Libraries.refConfig, engine/guardProxy.js).
+  const raw = rawOf(data) || {}
   const out = {}
-  for (const k in data) if (!k.startsWith('_')) out[k] = data[k]
-  return out
+
+  for (const k in raw) if (!k.startsWith('_')) out[k] = raw[k]
+
+  return Object.keys(out).length ? out : undefined
 }
 
 
 const depth = id => id.split('/').length
+
+
+// What a component publishes under an element's name.  On a COMPOUND that is
+// derived from its internals and lives under `pub`, which the hoist owns and
+// rebuilds; `state` there is the declaration alone -- which element names exist,
+// and what a linked instance set on them.  Every other component declares its
+// own, so the two are one read (see docs/Compound_Config.md).
+export const pubState = (comp, name) =>
+  comp?.pub?.state?.[name] ?? comp?.state?.[name]
 
 
 // The component a face element stands for, as far as anything outside the
@@ -38,7 +57,8 @@ const depth = id => id.split('/').length
 // under the element's name.  A view reads the SIBLINGS of what it draws through
 // this, and a sibling write is applied to it (see ComponentGraph.setValue).
 export const faceLeaf = (comp, name) =>
-  name != undefined && comp?.state?.[name]?.inputs ? comp.state[name] : comp
+  name != undefined && pubState(comp, name)?.inputs
+    ? pubState(comp, name) : comp
 
 
 // The data bag a face element publishes.  The resolved bag itself where the UI
@@ -59,6 +79,61 @@ const faceData = (config, path, data) => {
 }
 
 
+// What a compound's face OWNS: the parts of it that are NOT derived from its
+// internals, so whatever takes a face apart and builds it again has to carry
+// them across untouched.
+//
+// `OWNED` is this question about one PORT (see portConfig.js, whose comment is
+// about the last time a copy of it went two keys short).  This is the same
+// question about a whole face, and the three that ask it each answered it for
+// themselves: what a save keeps (faceStrip), what a library reference keeps
+// (Libraries.refConfig) and what an expansion puts back (Libraries.expandRefs).
+// A sibling value was in two of the three, so one set on a linked compound
+// survived exactly one save -- the expansion pushed it onto the rebuilt leaf and
+// dropped the record, and the next save had nothing left to write (Joseph,
+// 2026-09-17).
+//
+//  - a PORT's value, depth, mode and control mapping, ALWAYS.  A face control
+//    is a port of its own, so a knob on the face and the knob behind it are two
+//    ports and neither holds the other's position (see docs/Port_Metadata.md).
+//
+//  - a SIBLING value (`writes`) and an element's data bag, only where there are
+//    no internals to take them from.  A LINKED compound's leaves are the
+//    library's and are rebuilt on every load, so the face is the only record; a
+//    local one's are stored with it, and a second copy here could only disagree
+//    with them.
+export function faceOwn(config) {
+  const own = {inputs: {}, writes: {}, data: {}}
+
+  for (const [name, cfg] of Object.entries(config.inputs || {})) {
+    const port = {}
+
+    for (const key of OWNED)
+      if (cfg[key] != undefined) port[key] = cfg[key]
+
+    if (Object.keys(port).length) own.inputs[name] = port
+  }
+
+  if (!config.ref) return own
+
+  for (const [name, w] of Object.entries(config.writes || {}))
+    if (w && Object.keys(w).length) own.writes[name] = w
+
+  // Read through the PUBLICATION, because across a library boundary that is
+  // where the instance's copy is: the hoist cannot publish the leaf's own bag
+  // -- a linked compound is a black box and its caches must not cross -- so it
+  // publishes a copy, and the copy is what the UI edits (see faceData).  The
+  // one piece of authored state still kept on a derived key; it survives only
+  // because it round-trips through the leaf, which `writes` did not.
+  for (const name of Object.keys(config.state || {})) {
+    const data = ownData(pubState(config, name)?.data)
+    if (data) own.data[name] = data
+  }
+
+  return own
+}
+
+
 // What a compound publishes is derived from its leaves, so only the declaration
 // is stored: a port's type, and an element's name alone.  The hoist puts the
 // rest back on load.  A linked compound is the other way round -- its face IS
@@ -69,21 +144,24 @@ const faceData = (config, path, data) => {
 // derive those from -- they belong to the knob (see portConfig.knobPort).
 // Harmless on a port that is an alias: the hoist publishes the leaf over it on
 // load, so what is stored is simply not read.
+//
+// `writes` goes with them -- it is the face's, not the hoist's -- and comes out
+// empty for a local compound, which is what faceOwn says it is worth there.
 export function faceStrip(config) {
   if (!config.data?.graph) return config
 
-  const out = {...config, inputs: {}, outputs: {}, state: {}}
+  const own = faceOwn(config)
+  const {writes, pub, ...rest} = config
+  const out = {...rest, inputs: {}, outputs: {}, state: {}}
 
-  for (const [name, cfg] of Object.entries(config.inputs || {})) {
-    out.inputs[name] = {type: cfg.type}
-
-    for (const key of OWNED)
-      if (cfg[key] != undefined) out.inputs[name][key] = cfg[key]
-  }
+  for (const [name, cfg] of Object.entries(config.inputs || {}))
+    out.inputs[name] = {type: cfg.type, ...own.inputs[name]}
   for (const [name, cfg] of Object.entries(config.outputs || {}))
     out.outputs[name] = {type: cfg.type}
   for (const name of Object.keys(config.state || {}))
     out.state[name] = {}
+
+  if (Object.keys(own.writes).length) out.writes = own.writes
 
   return out
 }
@@ -96,11 +174,26 @@ export function faceStrip(config) {
 // one, whose face IS its store (see refConfig) -- is a leaf, and its face
 // already publishes what an element of it stands for.  Walking into it instead
 // would resolve to a leaf this side has never seen.
+//
+// EVERY config in it is RAW, and that is what makes the hoist safe to write
+// (see engine/guardProxy.js).  On the UI side this walks a reactive graph, where
+// every read hands back a proxy -- so anything the hoist then builds out of what
+// it read carries one, into a config that is cloned by a drag copy and refused.
+//
+// Here and not at each read: the hoist reads a leaf's ports, its bag, its class
+// and its published element, and a rule that has to be remembered at eight sites
+// is one that will be missed at the ninth.  It was, three times over: `inputs`,
+// then `data`, then `{...held}`, where spreading a reactive object copies every
+// key THROUGH it.  Unwrapping where the configs are FOUND leaves nothing to
+// remember, and writes still go to the caller's own reactive config, so the UI
+// is told what changed exactly as before (Joseph, 2026-09-17).
 export function mapFor(config, id = 'self') {
   const map   = new CompoundMap()
   const comps = new Map()
 
   const walk = (cfg, path) => {
+    cfg = rawOf(cfg)
+
     if (cfg.type != 'compound' || !cfg.data?.graph)
       return void comps.set(path, {config: cfg})
     map.set(path, cfg)
@@ -121,7 +214,7 @@ export function mapFor(config, id = 'self') {
 export function hoistConfig(config, id = 'self') {
   const {map, comps} = mapFor(config, id)
   map.hoistFace(id, config, comps)
-  return config
+  return guardProxy(config, id)   // dev-only, see engine/guardProxy.js
 }
 
 
@@ -322,7 +415,7 @@ export default class CompoundMap {
   //  - every level that has docs of its own -- a library entry, and the leaf's
   //    class -- is somewhere to look, outermost first
   //
-  // Nothing here is stored: `_help` is rebuilt by the hoist, so a library
+  // Nothing here is stored: the chain is rebuilt by the hoist, so a library
   // updated under a project reaches every instance of it.
   helpChain(id, dir, port, components) {
     const chain = []
@@ -434,15 +527,22 @@ export default class CompoundMap {
     const leafConfig = (ref, out) => {
       const e = this.resolveEndpoint(id + '/' + ref.id, ref.port, out)
       const c = e && components.get(e.id)?.config
-      return c && (c.inputs?.[e.port] ?? c.outputs?.[e.port] ?? c.state?.[e.port])
+      return c &&
+        (c.inputs?.[e.port] ?? c.outputs?.[e.port] ?? pubState(c, e.port))
     }
+
+    // What the face PUBLISHES, as against what it holds.  Assigned wholesale
+    // and owned by the hoist outright: nothing authored lives under here, so
+    // there is nothing to merge with and nothing a rebuild can destroy, and
+    // everything that saves a config or sends one drops it by name (see
+    // docs/Compound_Config.md, faceOwn for the other half).
+    const pub = config.pub = {help: {}, state: {}}
 
     // Where each element's help could come from, keyed as the UI asks for it.
     // Beside the specs rather than in them: a spec is published as the leaf's
     // OWN object, so that a value set inside the compound is on the face with
     // nothing to re-publish -- and writing into it here would be writing on the
-    // leaf.  Runtime only, dropped by every save (see App.serializeJSON).
-    config._help = {}
+    // leaf.
 
     for (const ui of config.ui || []) {
       // A face element's spec comes from its primary target (see elRef)
@@ -451,7 +551,7 @@ export default class CompoundMap {
 
       const {dir, port} = elAt(ui)
       const chain = this.helpChain(id, dir, port, components)
-      if (chain.length) config._help[helpKey(dir, port)] = chain
+      if (chain.length) pub.help[helpKey(dir, port)] = chain
 
       if (ui.state) {
         const e = this.resolveElement(id + '/' + ref.id, ref.port)
@@ -471,8 +571,13 @@ export default class CompoundMap {
         // map, so a value set inside the compound is on the face with nothing
         // to re-publish; a copy where the UI cannot see it anyway, which is the
         // echo's doing and the same rule the data bag follows (see faceData).
-        const pub = (c && c.state?.[e.port]) ?? {}
-        if (c) config.state[ui.state] = pub.type ? pub : {...pub,
+        //
+        // Everything read here is raw, because mapFor unwrapped it -- which is
+        // what makes this spread safe.  Reading a reactive object copies every
+        // key THROUGH it, and a proxy in a fresh object is one nothing unwraps
+        // (see mapFor, engine/guardProxy.js).
+        const held = (c && pubState(c, e.port)) ?? {}
+        if (c) pub.state[ui.state] = held.type ? held : {...held,
           type: c.type, inputs: c.inputs ?? {},
           data: faceData(config, e.id.split('/').slice(depth(id)), c.data)}
         continue
@@ -522,7 +627,7 @@ export default class CompoundMap {
       }
     }
 
-    if (!Object.keys(config._help).length) delete config._help
+    if (!Object.keys(pub.help).length) delete pub.help
   }
 
 

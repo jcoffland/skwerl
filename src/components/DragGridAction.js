@@ -2,6 +2,7 @@ import {toRaw}    from 'vue'
 import GridAction from './GridAction.js'
 import {reID}     from '../engine/Clipboard.js'
 import {layoutOf, moveTo} from '../engine/layout.js'
+import {guardProxy} from '../engine/guardProxy.js'
 
 
 export default class DragGridAction extends GridAction {
@@ -43,7 +44,15 @@ export default class DragGridAction extends GridAction {
   newCompID(type) {return this.grid.newCompID(type)}
 
 
-  createComponent(tmpl) {return structuredClone(toRaw(tmpl))}
+  // Guarded because this is where a proxy in the graph SURFACES: the clone
+  // refuses it, naming only `#<Object>` or `[object Array]`, and the failure is
+  // a component that cannot be copied with nothing to say why.  The guard runs
+  // first, in dev, and names the path (see engine/guardProxy.js).
+  createComponent(tmpl) {
+    const raw = toRaw(tmpl)
+    guardProxy(raw, raw.type ?? '')
+    return structuredClone(raw)
+  }
 
 
   // A drag copy is structured-cloned rather than serialized, so it keeps what

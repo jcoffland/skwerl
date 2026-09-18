@@ -1,8 +1,8 @@
 // The import: a file on disk turned into pages, an envelope and an index.
 //
-// A wav needs no decoder, so the whole pipeline runs here and every part of it
-// can be held against the samples it was built from.  What is checked is what
-// would be silently wrong otherwise:
+// A wav and a flac need no decoder of the browser's, so the whole pipeline
+// runs here and every part of it can be held against the samples it was built
+// from.  What is checked is what would be silently wrong otherwise:
 //
 //  - the pages hold the clip, in order, at the right length
 //  - the envelope covers what the samples did, at every zoom
@@ -21,7 +21,7 @@ import openSource from '../src/engine/audioSource.js'
 import PageStore  from '../src/engine/PageStore.js'
 import PagedDoc   from '../src/engine/PagedDoc.js'
 import {PagedSource, ChannelSource} from '../src/ui/waveSource.js'
-import WaveFile   from '../src/algo/WaveFile.js'
+import readAudio  from '../src/algo/audioFile.js'
 import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
@@ -47,13 +47,13 @@ function memBackend() {
 }
 
 
-for (const file of ['t.wav', 't24.wav', 't32f.wav']) {
+for (const file of ['t.wav', 't24.wav', 't32f.wav', 't.flac', 'n.flac']) {
   const bytes = readFileSync(join(media, file))
   const blob  = new Blob([bytes])
   const back  = memBackend()
 
   // What the file really holds, decoded the plain way
-  const truth = WaveFile.parse(bytes)
+  const truth = readAudio(bytes)
 
   let last = 0
   const store = await writeCache(back, await openSource(blob),

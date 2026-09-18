@@ -8,6 +8,7 @@ import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
 import {mediaFailed, clearHolder} from './projectErrors.js'
 import {elRef}     from './Compound.js'
+import {pubState}  from './CompoundMap.js'
 
 // A project references a media table by path rather than embedding it, and the
 // samples never travel through the command system either: the undo history is
@@ -179,9 +180,11 @@ export default async function resolveMedia(graph, engine, path = '',
       const cid = path ? `${path}/${id}` : id
 
       // Face elements first: where one shares its leaf's bag, the face name is
-      // the holder and the leaf's own request below is the duplicate.
-      for (const [port, el] of Object.entries(comp.state || {}))
-        request(cid, port, el?.data)
+      // the holder and the leaf's own request below is the duplicate.  Through
+      // the PUBLICATION, since a compound's bag is the leaf's and lives there
+      // (see CompoundMap.pubState).
+      for (const port of Object.keys(comp.pub?.state ?? comp.state ?? {}))
+        request(cid, port, pubState(comp, port)?.data)
 
       request(cid, undefined, comp.data)
       walk(comp.data?.graph, cid)

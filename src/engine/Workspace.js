@@ -1,11 +1,15 @@
-import user, {hidden, isDir} from './UserMedia.js'
-import {KINDS}        from './MediaRegistry.js'
+import registry, {KINDS} from './MediaRegistry.js'
+import {hidden, isDir}   from './mediaPath.js'
 import {ZipWriter, ZipReader} from './zip.js'
 
-// Everything this browser holds, in one file: every media kind -- projects and
+// Everything the library holds, in one file: every media kind -- projects and
 // libraries among them -- plus the localStorage settings.  It is an ordinary
 // zip, so a workspace can be opened with any unzip and a single project pulled
 // back out of it.
+//
+// The one pair that is always a FILE on disk, whatever is holding the library
+// (see docs/File_Access.md): a backup of a store is the one thing that cannot
+// go through one.
 //
 // manifest.json is the archive; the reader trusts it rather than the entry
 // names.  It is what carries each item's kind, path and meta, and meta is not
@@ -19,6 +23,10 @@ export const EXT      = '.skwerlspace'
 // Deflating means holding the packed copy as well, and what gets this big is
 // audio, which barely compresses
 const STORE_OVER = 64 << 20
+
+// Whichever store the library is being kept in, read per call: a transfer runs
+// for minutes and the store under it is not this module's to pin
+const store = () => registry.store()
 
 
 // The three groups the export dialog can turn off; everything else travels.
@@ -59,7 +67,7 @@ async function contents() {
   const out = []
 
   for (const kind of Object.keys(KINDS))
-    for (const item of await user.all(kind))
+    for (const item of await store().all(kind))
       if (item.done)
         out.push({file: `${kind}/${item.path}`, kind, path: item.path,
           size: item.size, mtime: item.mtime, meta: item.meta})
@@ -117,7 +125,7 @@ export async function exportSpace(sink, opts = {}, prog = null) {
     if (prog?.stopped()) throw new Error('Export cancelled')
     prog?.set(i / list.length, `Writing ${item.path}`)
 
-    await zip.add(item.file, await user.load(item.kind, item.path),
+    await zip.add(item.file, await store().load(item.kind, item.path),
       {mtime: item.mtime,
         store: item.kind == 'recording' || STORE_OVER < item.size})
   }
@@ -159,7 +167,7 @@ export async function importSpace(space, opts = {}, prog = null) {
   const list = wanted(space.items, opts)
 
   if (opts.replace)
-    for (const kind of new Set(list.map(i => i.kind))) await user.clear(kind)
+    for (const kind of new Set(list.map(i => i.kind))) await store().clear(kind)
 
   for (let i = 0; i < list.length; i++) {
     const item = list[i]
@@ -167,7 +175,7 @@ export async function importSpace(space, opts = {}, prog = null) {
     prog?.set(i / list.length, `Reading ${item.path}`)
 
     const data = await space.zip.blobOf(item.file)
-    await user.put(item.kind, item.path,
+    await store().put(item.kind, item.path,
       KINDS[item.kind].text ? await data.text() : data, item.meta || {})
   }
 

@@ -532,4 +532,39 @@ console.log('\nan XY pad`s axes')
 }
 
 
+console.log('\nthe ladder type that became a shape and a circuit')
+{
+  const moog = (value, rest = {}) => ({type: 'FilterMoog',
+    inputs: {freq: {value: 800}, type: {value}, ...rest}})
+
+  for (const [was, type, mode] of [['mgl6', 'lp6', 'norm'],
+    ['mgl24', 'lp24', 'norm'], ['acid', 'lp24', 'acid'],
+    ['ems', 'lp24', 'ems'], ['dirty', 'lp24', 'dirty']]) {
+    const c = moog(was)
+    upgradeConfig(c)
+    check(`${was} is ${type} on ${mode}`,
+      c.inputs.type.value == type && c.inputs.mode.value == mode,
+      `${c.inputs.type.value} / ${c.inputs.mode.value}`)
+  }
+
+  // What the instance owned rides along: the split is a value, not a port move
+  const kept = moog('acid', {freq: {value: 120, mod: 0.4}})
+  upgradeConfig(kept)
+  check('everything else on the component is untouched',
+    kept.inputs.freq.value == 120 && kept.inputs.freq.mod == 0.4)
+
+  const c = moog('ems')
+  upgradeConfig(c)
+  const twice = JSON.stringify(c)
+  upgradeConfig(c)
+  check('running it again changes nothing', JSON.stringify(c) == twice)
+
+  // A current file names a shape, and no shape is in the old vocabulary
+  const now = moog('hp12', {mode: {value: 'dirty'}})
+  const was = JSON.stringify(now)
+  upgradeConfig(now)
+  check('a file saved since is left alone', JSON.stringify(now) == was)
+}
+
+
 done('upgrade')

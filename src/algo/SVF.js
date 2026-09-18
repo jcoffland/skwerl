@@ -1,7 +1,9 @@
 import {shelfExp, shelfSlope} from './rbj.js'
 import {f64Table} from './util.js'
 
-const DENORM = 1e-15   // bipolar dither keeping IIR states out of denormals
+// Bipolar dither keeping IIR states out of denormals.  Exported for the other
+// filter built on these integrators (algo/Ladder.js)
+export const DENORM = 1e-15
 
 // Param-smoothing time constant (s); short = FM-ready.  Exported because
 // anything applying a stage of its own around this filter -- an output `trim`
@@ -61,7 +63,7 @@ for (let ch = 0; ch < _CHS_; ch++) SC.push(new Float64Array(_BLOCK_))
 // every sample of a block with a constant target gives the same coefficients --
 // computing one set is then not an approximation but the same arithmetic done
 // once.  Reached ~4 blocks after a parameter moves.
-const atRest = (v, target, sm, lo = -Infinity) =>
+export const atRest = (v, target, sm, lo = -Infinity) =>
   Math.max(lo, v + (target - v) * sm) == v
 
 
@@ -78,7 +80,12 @@ const TAN    = f64Table(Math.tan, Math.PI * 0.49, TAN_N)
 // point: the two must agree, or a filter would shift cutoff a hair every time
 // its smoother settled.  Error is 8.9e-6 relative at the top of the range,
 // where tan is steepest, and 3.5e-8 below 16 kHz.
-const warp = (f, rate) => {
+//
+// Exported for the same reason SMOOTH is: the ladder's integrators are these
+// integrators, and a second table would be a second answer to what a cutoff
+// is.  The clamp to 0.49 of the rate is part of it -- tan runs away at Nyquist,
+// and a modulated cutoff sweep reaches there.
+export const warp = (f, rate) => {
   const p = Math.min(f, rate * 0.49) * TAN_K / rate
   const i = p | 0
   return TAN[i] + (TAN[i + 1] - TAN[i]) * (p - i)

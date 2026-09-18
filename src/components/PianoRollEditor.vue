@@ -2118,13 +2118,16 @@ export default {
 
     // One step that takes a list of notes out.  Descending, so an earlier
     // `del` cannot move the index of a later one.
+    //
+    // A COPY of each note goes on the inverse: what an edit puts back is what
+    // the note was when it went, not a live reference into the pattern.
     deleteNotes(idx, desc) {
       idx = [...idx].sort((a, b) => b - a)
       if (!idx.length) return
       const path  = this.notesPath
       const patch = idx.map(i => ['del', [...path, i]])
       const inv   = [...idx].reverse().map(
-        i => ['ins', [...path, i], this.noteNow(i)])
+        i => ['ins', [...path, i], {...this.noteNow(i)}])
 
       this.edit(patch, inv, desc)
       this.selected = new Set()
@@ -2480,7 +2483,7 @@ export default {
 
     //- The library pair and the eraser act on the whole pattern -- opening,
     //- saving and emptying it -- so they come before anything inside it
-    button(v-help="'tool.open'", @click="browsing = true",
+    button(v-help="'tool.open'", @click="browsing = 'open'",
       title="Browse the library")
       .fa.fa-folder-open
     button(v-help="'tool.save'", @click="saveToLibrary",
@@ -2614,7 +2617,8 @@ export default {
   PopupMenu(v-if="menuOn", ref="menu", label="Time", :menu="timeMenu",
     @select="onTimeMenu")
 
-  MediaGallery(v-if="browsing", :kind="mediaKind", @pick="onPickMedia",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+    :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @close="onCloseBrowser")
 
   //- How a MIDI file's tracks map onto banks

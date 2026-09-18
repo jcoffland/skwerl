@@ -423,10 +423,13 @@ class AudioComponent {
         if (this.disabled && src.level == this.level &&
           !this.config.inputs[port].bypass) continue
 
-        visit(src.con.srcID)
+        // The port comes with it: a dependency the walk has to come back on is
+        // a wire somebody drew, and naming the component alone does not say
+        // which one (see BufferEngine.implicitBreaks).
+        visit(src.con.srcID, port)
       }
 
-    for (const src of this.bases.values()) visit(src.con.srcID)
+    for (const [port, src] of this.bases) visit(src.con.srcID, port)
   }
 
 

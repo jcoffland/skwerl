@@ -4,7 +4,7 @@ Where the files live and how a text is found is in
 [Audio_Component_Interface.md](Audio_Component_Interface.md) under **Help**.
 This is what to put in them.
 
-`node tools/HelpCheck.js <Type>` prints exactly the sections that component can
+`node scripts/HelpCheck.js <Type>` prints exactly the sections that component can
 answer to.  That list is the assignment, and the names in it are exact.  A
 strip's ports appear once under the name its family shares, so one
 `## input.gain` documents every channel of a Console.

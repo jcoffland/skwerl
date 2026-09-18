@@ -112,9 +112,15 @@ export default class ComponentGraph {
   }
 
 
+  // Resolved rather than looked up flat: a compound's face is resized from
+  // INSIDE it, where it answers to '' (see CompGraphHistory._resolveComp,
+  // App.resizeActiveFace).
   rszComponent(data) {
     const {id, width, height, oldWidth, oldHeight} = data
-    sizeTo(this.graph.components[id], width, height)
+    const comp = this._resolveComp(id)
+    if (!comp) throw `Component ${id} not found.`
+
+    sizeTo(comp, width, height)
     this.onRszComponent(id, width, height, oldWidth, oldHeight)
     this.onCommand('rsz-comp', data)
   }
@@ -186,11 +192,14 @@ export default class ComponentGraph {
 
     // A linked compound stores its face and nothing else, so a sibling write
     // made through one has nowhere else to live (see refConfig).  Kept for
-    // every compound, since a save takes only what its own kind needs.
-    if (sib != undefined && comp.type == 'compound') {
-      const el = ((comp.state ??= {})[port] ??= {})
-      ;((el.writes ??= {})[sib] ??= {})[key] = end
-    }
+    // every compound, since a save takes only what its own kind needs
+    // (see CompoundMap.faceOwn).
+    //
+    // Its own key and NOT `state[port]`: that one is the hoist's, rebuilt from
+    // the leaf on every face edit and replaced outright by an expansion, so a
+    // record left there is one nothing can rely on finding.
+    if (sib != undefined && comp.type == 'compound')
+      (((comp.writes ??= {})[port] ??= {})[sib] ??= {})[key] = end
 
     this.onSetValue({...data, key})
     this.onCommand('set-value', data)

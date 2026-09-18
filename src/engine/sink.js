@@ -1,4 +1,4 @@
-import user from './UserMedia.js'
+import registry from './MediaRegistry.js'
 
 // Where an export goes, as it is made.
 //
@@ -43,10 +43,12 @@ export function fileSink(handle) {
 }
 
 
-// The user's own library, written in chunks the way a recording is (see
-// UserMedia): nothing is held, and a crash leaves an item marked unfinished
-// rather than a half a file pretending to be whole.
-export function mediaSink(kind, path, meta = {}) {
+// The library, written in chunks the way a recording is: nothing is held, and a
+// crash leaves an item marked unfinished rather than half a file pretending to
+// be whole.  Chunked writing is why this talks to the store rather than to
+// registry.put -- there is no Blob to hand over (see docs/File_Access.md).
+export function mediaSink(kind, path, meta = {}, source) {
+  const store = registry.store(source)
   let seq = 0
   let at  = 0
 
@@ -54,21 +56,21 @@ export function mediaSink(kind, path, meta = {}) {
     seekable: false,
 
     async open() {
-      await user.remove(kind, path).catch(() => {})
-      await user.create(kind, path, meta)
+      await store.remove(kind, path).catch(() => {})
+      await store.create(kind, path, meta)
     },
 
     async write(bytes) {
-      await user.append(kind, path, seq++, new Blob([bytes]))
+      await store.append(kind, path, seq++, new Blob([bytes]))
       at += bytes.byteLength ?? bytes.length
     },
 
     async close() {
-      await user.update(kind, path, {size: at, meta: {...meta, size: at},
+      await store.update(kind, path, {size: at, meta: {...meta, size: at},
         done: true})
     },
 
-    async abort() {await user.remove(kind, path).catch(() => {})},
+    async abort() {await store.remove(kind, path).catch(() => {})},
 
     get size() {return at},
   }

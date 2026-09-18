@@ -1,6 +1,7 @@
 <script>
 import PopupMenu     from './PopupMenu.vue'
 import MediaGallery  from './MediaGallery.vue'
+import MediaKinds    from './MediaKinds.vue'
 import pickList      from './pickList.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
@@ -37,7 +38,7 @@ const OPEN_DEFAULT =
 
 export default {
   name:       'LibraryTree',
-  components: {PopupMenu, MediaGallery},
+  components: {PopupMenu, MediaGallery, MediaKinds},
   mixins:     [pickList],
 
 
@@ -48,6 +49,8 @@ export default {
       query:   '',
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
+      browsing: null,         // the library browser's mode while it is up
+      saving:  null,          // ...and which loaded library it would write
       target:  null,          // context menu subject
       cursorKey: null,        // row the arrow keys are on (see onKey)
       error:   null,
@@ -76,12 +79,6 @@ export default {
 
 
     sources() {return sources()},
-
-
-    kinds() {
-      return Object.entries(KINDS)
-        .map(([kind, spec]) => ({kind, label: spec.label, icon: spec.icon}))
-    },
 
 
     // The icon strip and the `kind:` word in the search box mean the same
@@ -247,22 +244,29 @@ export default {
     },
 
 
-    toggleKind(kind) {
-      this.kindOnly = this.kindOnly == kind ? null : kind
-    },
-
-
     toggle(key) {
       this.open[key] = !this.open[key]
       localStorage.setItem(OPEN_KEY, JSON.stringify(this.open))
     },
 
 
+    // Libraries are not one of the tree's file kinds -- they hold what is
+    // LOADED, so this builds their rows itself -- but they take their place in
+    // the order like everything else (see MediaRegistry.KINDS).  They used to
+    // be appended, which put them last however the order read.
     sourceRows(source, q) {
-      return [
-        ...kindRows(this.items, source, {filter: q, isOpen: this.isOpen}),
-        ...this.libRows(source, q),
-      ]
+      const rows = kindRows(this.items, source, {filter: q, isOpen: this.isOpen})
+      const libs = this.libRows(source, q)
+      if (!libs.length) return rows
+
+      // The first row of the first kind that sorts AFTER libraries; rows come
+      // out kind by kind, so that is where these go in front of
+      const order = Object.keys(KINDS)
+      const after = new Set(order.slice(order.indexOf('library') + 1))
+      const at    = rows.findIndex(r => after.has(r.kind))
+
+      return at < 0 ? [...rows, ...libs]
+        : [...rows.slice(0, at), ...libs, ...rows.slice(at)]
     },
 
 
@@ -753,42 +757,57 @@ export default {
     },
 
 
-    openLib() {
-      const input  = document.createElement('input')
-      input.type   = 'file'
-      input.accept = '.skwerl-lib'
+    // From the library, like everything else.  It was a file input, which made
+    // this the one place a `.skwerl-lib` could be reached at all -- a library
+    // file sitting in the tree could not be opened, and one on the disk could
+    // not be kept.  Getting one in off the disk is the browser's own Import
+    // now (see docs/File_Access.md).
+    openLib() {this.browsing = 'library'},
 
-      input.onchange = e => {
-        const file = e.target.files[0]
-        if (!file) return
 
-        const reader = new FileReader
-        reader.onload = async ev => {
-          try {
-            const lib = JSON.parse(ev.target.result)
-            if (libraries.has(lib?.library) &&
-              !await this.$root.confirm({title: 'Replace?', label: 'Replace',
-                message: `Replace the loaded “${lib.library}” library?`})) return
+    async onOpenLib(files) {
+      this.browsing = null
+      const uri = files?.[0]?.uri
+      if (!uri) return
 
-            const name = libraries.open(lib)
-            const n    = this.$root.relinkLibrary(name)
-            this.message(`Opened library ${name}` +
-              (n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''))
-            this.refresh()
+      try {
+        const lib = await registry.json(uri)
 
-          } catch (err) {this.message(`Error loading library: ${err.message}`)}
-        }
-        reader.readAsText(file)
-      }
+        if (libraries.has(lib?.library) &&
+          !await this.$root.confirm({title: 'Replace?', label: 'Replace',
+            message: `Replace the loaded “${lib.library}” library?`})) return
 
-      input.click()
+        const name = libraries.open(lib)
+        const n    = this.$root.relinkLibrary(name)
+        this.message(`Opened library ${name}` +
+          (n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''))
+        this.refresh()
+
+      } catch (err) {this.message(`Error loading library: ${err.message}`)}
     },
 
 
+    // Into the library, under a name the browser chose.  This used to download
+    // a `.skwerl-lib`, which is what Export does -- and Export reaches a
+    // built-in library's file as well, which this cannot.
     saveLib(name) {
-      this.$root.downloadFile(`${name}.skwerl-lib`,
-        JSON.stringify(libraries.toJSON(name), null, 2) + '\n')
-      this.message(`Saved ${name}.skwerl-lib`)
+      this.saving = name
+      this.browsing = 'library'
+    },
+
+
+    async onSaveLib(dest) {
+      const name = this.saving
+      this.browsing = null
+      this.saving   = null
+
+      try {
+        await registry.write(dest.kind, dest.path,
+          JSON.stringify(libraries.toJSON(name), null, 2) + '\n',
+          undefined, dest.source)
+        this.message(`Saved ${baseName(dest.path)}`)
+
+      } catch (e) {this.message(`Could not save: ${e.message}`)}
     },
 
 
@@ -824,10 +843,10 @@ export default {
   input.lt-search(v-help="'part.search'", v-model="query", spellcheck="false",
     placeholder="search — name, or kind:curve")
 
-  .lt-kinds(v-help="'part.kinds'")
-    .lt-kind(v-for="k in kinds", :key="k.kind", :title="k.label",
-      :class="{on: kindOnly == k.kind}", @click="toggleKind(k.kind)")
-      .fa(:class="k.icon")
+  //- The same strip the gallery draws, so filtering the library looks and
+  //- works the same in both (see MediaKinds.vue).  The ref is derived from
+  //- where v-help is WRITTEN, so naming it here keeps it this file's.
+  MediaKinds.lt-kinds(v-help="'part.kinds'", v-model="kindOnly")
 
   .lt-tree(ref="tree", tabindex="-1", :class="{files: overKey != null}",
     @pointerdown="takeFocus", @keydown="onKey",
@@ -853,8 +872,13 @@ export default {
 
   //- Which folder to move into: the same gallery, showing folders to pick
   //- from rather than items (see MediaGallery)
-  MediaGallery(v-if="moving", folders, :kind="moving[0].item.kind",
+  MediaGallery(v-if="moving", mode="folder", :kind="moving[0].item.kind",
     :title="moveTitle", @folder="onMoveTo", @close="moving = null")
+
+  //- ...and the same one again for a library file, opening or saving one
+  MediaGallery(v-if="browsing", :mode="saving ? 'save' : 'open'",
+    place="library", :name="saving ?? ''", @pick="onOpenLib", @save="onSaveLib",
+    @close="browsing = null; saving = null")
 </template>
 
 
@@ -902,29 +926,9 @@ export default {
     &::placeholder
       color #555
 
+  // The strip itself is MediaKinds.vue; this is only where it sits
   .lt-kinds
-    flex-shrink 0
-    display flex
-    gap 2px
-    padding 2px 6px 4px
-
-    .lt-kind
-      flex 1
-      display flex
-      align-items center
-      justify-content center
-      padding 3px 0
-      border-radius 3px
-      color #777
-      cursor pointer
-
-      &:hover
-        color #ccc
-        background #222
-
-      &.on
-        color #000
-        background #5ccacb
+    margin 2px 6px 4px
 
   .lt-tree
     flex 1

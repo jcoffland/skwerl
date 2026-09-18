@@ -1,6 +1,6 @@
 import MediaGallery  from '../components/MediaGallery.vue'
 import editHost       from './editHost.js'
-import {saveMedia}   from '../engine/mediaSave.js'
+import {saveMediaTo} from '../engine/mediaSave.js'
 import {parse, baseName} from '../engine/MediaRegistry.js'
 import {growCount}       from '../engine/grow.js'
 import {elConfig, elValue, elDataPath} from '../components/uiElement.js'
@@ -22,7 +22,9 @@ export default {
   mixins:     [editHost],
 
 
-  data() {return {browsing: false}},
+  // The gallery's mode while it is up, or null: Open and Save are the same
+  // dialog and only one of them is ever on screen (see docs/File_Access.md)
+  data() {return {browsing: null}},
 
 
   // Not reactive: what an audition replaced, to put back -- or null
@@ -35,6 +37,17 @@ export default {
 
   computed: {
     mediaKind() {return this.$options.mediaKind},
+
+
+    // What this browser is FOR.  A view declares one where its kind is not the
+    // whole answer -- a Distortion's tables are a folder of the wavetables (see
+    // engine/mediaPlaces.js) -- and otherwise the kind IS the place.
+    mediaPlace() {return this.$options.mediaPlace ?? this.mediaKind},
+
+
+    // What a save is called before anything is typed: what the component is
+    // called, which is what the old name prompt offered too
+    mediaName() {return this.comp?.name || this.comp?.type || ''},
 
 
     // What this element holds, for the SAVABLE table: what the view declares
@@ -58,15 +71,20 @@ export default {
     mediaComp() {return {type: this.elKind, data: elValue(this.comp, this.ui)}},
 
 
-    // Saved through mediaSave's SAVABLE table, so the library gets exactly what
-    // the component's context-menu Save writes
-    async saveToLibrary() {
-      const name = await this.$root.prompt({title: 'Save to Library',
-        value: this.comp.name || this.comp.type})
-      if (!name) return
+    // The same browser Open uses, in save mode: where a thing comes from and
+    // where it goes are the same question, so they are the same dialog and it
+    // opens in the same place (Joseph, 2026-09-13).  It used to be a one-line
+    // name prompt with no folder and no sight of what was already there.
+    saveToLibrary() {this.browsing = 'save'},
+
+
+    // Written through mediaSave's SAVABLE table, so the library gets exactly
+    // what the component's context-menu Save writes
+    async onSaveMedia(dest) {
+      this.browsing = null
 
       try {
-        const uri = await saveMedia(this.mediaComp(), name)
+        const uri = await saveMediaTo(this.mediaComp(), dest)
         this.$root.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
@@ -168,7 +186,7 @@ export default {
 
 
     onPickMedia(files) {
-      this.browsing = false
+      this.browsing = null
       this.loadMediaList(files.map(f => f.uri))
     },
 
@@ -222,7 +240,7 @@ export default {
 
 
     onCloseBrowser() {
-      this.browsing = false
+      this.browsing = null
       this.revertMedia()
     },
   },

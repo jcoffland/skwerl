@@ -340,6 +340,9 @@ export default class AudioEngine {
   onCaching(id, progress) {}
   onCPU(values) {}
   onCPUIds(ids) {}
+
+  // [{srcId, dstId, port}] the plan reads a block late without being asked to
+  onBreaks(rows) {}
   onPos(pos) {}
 
 
@@ -374,6 +377,12 @@ export default class AudioEngine {
     // only when the plan behind them has been rebuilt.
     case 'cpu-ids':
       this.onCPUIds(data)
+      break
+
+    // Wires the plan had to come back on: an implicit one-block delay, which
+    // a Block Delay in that loop would make deliberate (see audio/BlockDelay)
+    case 'breaks':
+      this.onBreaks(data)
       break
 
     case 'note':

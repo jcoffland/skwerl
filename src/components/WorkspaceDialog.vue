@@ -4,6 +4,7 @@ import ProgressDialog from './ProgressDialog.vue'
 import Toggle         from './Toggle.vue'
 import {BlobSink}     from '../engine/zip.js'
 import {scan, exportSpace, importSpace, EXT} from '../engine/Workspace.js'
+import {download}     from '../engine/mediaSave.js'
 
 // Both directions of a .skwerlspace: what is in this browser, or what is in a
 // file, as the same four rows.  Media always travels; the rest is the user's
@@ -145,7 +146,7 @@ export default {
 
       try {
         const n = await exportSpace(sink, this.opts, prog)
-        if (sink.blob) this.$root.downloadFile(name, sink.blob, 'application/zip')
+        if (sink.blob) download(name, sink.blob)
         this.done(`Exported ${plural(n, 'item')}`)
 
       } catch (e) {

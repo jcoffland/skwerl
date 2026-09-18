@@ -46,7 +46,7 @@ export const specKey = (dir, name, spec) =>
 // Every section a component can answer to: itself, then each port and element
 // under the name its family shares.  What is written about a component is
 // written against this list, and both the drift test and the coverage tool
-// check the files against it (see test/help.js, tools/HelpCheck.js).
+// check the files against it (see test/help.js, scripts/HelpCheck.js).
 export function helpKeys(config) {
   const keys = ['']
 

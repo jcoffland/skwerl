@@ -27,6 +27,9 @@ const {layoutOf, layoutFor, moveTo, sizeTo, layoutTree, applyLayout} =
 const {schemaOnly, buildFace, configFor} = await import(w('engine/faces.js'))
 const {buildConfig} = await import(w('engine/strips.js'))
 const {upgradeConfig} = await import(w('engine/upgrade.js'))
+const {default: Patch} = await import(w('engine/Patch.js'))
+const {default: CompGraphHistory} =
+  await import(w('engine/CompGraphHistory.js'))
 
 
 // ---- the accessor --------------------------------------------------------
@@ -100,6 +103,49 @@ const {upgradeConfig} = await import(w('engine/upgrade.js'))
   check('...and loses its box like anyone else', box.layout === undefined)
   check('...as do its leaves',
     box.data.graph.components.f.layout === undefined)
+
+  // So a patch naming `layout` has nothing to land on over there.  This is the
+  // one that got through: the face editor resized a compound with an `edit`,
+  // which the worker applies to its own copy, and `Patch.apply` threw on the
+  // key schemaOnly had just taken off -- before the echo, so the face resized
+  // on screen with nothing on the undo stack (Joseph, 2026-09-17).
+  let threw = false
+  try {Patch.apply(box, [['set', ['layout', 'width'], 6]])}
+  catch (e) {threw = true}
+  check('a patch naming the box cannot be applied there', threw)
+}
+
+
+// ---- ...so a box change is a command, not an edit ------------------------
+//
+// `rsz-comp`, which the worker sequences and ignores (AudioGraph.rszComponent)
+// and the UI applies from the echo.  A compound's own face is resized from
+// INSIDE it, where it answers to '' -- so this is the only box change that does
+// not name a component of the graph it arrives in (see App.resizeActiveFace).
+{
+  const face = {type: 'compound', layout: {x: 5, y: 6, width: 4, height: 3},
+    inputs: {}, outputs: {}, state: {}, ui: [],
+    data: {graph: {components: {f: configFor('FilterSVF')}, connections: []}}}
+
+  const sub = new CompGraphHistory(face.data.graph, true)
+  sub._self = face
+
+  sub.command('rsz-comp',
+    {id: '', width: 7, height: 5, oldWidth: 4, oldHeight: 3})
+  same('the face resizes from inside itself',
+    [face.layout.width, face.layout.height], [7, 5])
+  same('...and does not move', [face.layout.x, face.layout.y], [5, 6])
+
+  sub.undo((cmd, data) => sub.command(cmd, data))
+  same('...and undo puts the size back',
+    [face.layout.width, face.layout.height], [4, 3])
+
+  // A leaf is still addressed by name in the same graph
+  sub.command('rsz-comp', {id: 'f', width: 2, height: 2, oldWidth: 3,
+    oldHeight: 2})
+  same('a leaf resizes by name',
+    [face.data.graph.components.f.layout.width,
+      face.data.graph.components.f.layout.height], [2, 2])
 }
 
 

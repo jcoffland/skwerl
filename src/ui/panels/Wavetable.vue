@@ -5,9 +5,9 @@ import PanelCtrl    from '../PanelCtrl.vue'
 import PanelFile    from '../PanelFile.vue'
 import FrameEditor  from '../FrameEditor.vue'
 import MediaGallery from '../../components/MediaGallery.vue'
-import {saveMedia}  from '../../engine/mediaSave.js'
+import {saveMediaTo} from '../../engine/mediaSave.js'
 import {parse, baseName} from '../../engine/MediaRegistry.js'
-import {docOf, docFile} from '../../engine/frameDoc.js'
+import {docOf}          from '../../engine/frameDoc.js'
 import {loadDoc, docFromSamples} from '../../engine/wtWave.js'
 import WaveTable, {defaultFrames, SIZE} from '../../algo/WaveTable.js'
 
@@ -56,7 +56,7 @@ export default {
 
   // `was` is what was referenced on the way in, so closing untouched can put it
   // back and undoing a session can too (see `exit`)
-  data() {return {browsing: false, was: null}},
+  data() {return {browsing: null, was: null}},
 
 
   mounted() {this.take()},
@@ -117,15 +117,6 @@ export default {
 
 
   methods: {
-    onSave() {
-      this.write('Save Wave Doc', {type: 'WaveDoc', data: docFile(this.bag)})
-    },
-
-
-    onExport() {
-      this.write('Export Wavetable',
-        {type: 'WaveDocWav', data: docFile(this.bag)})
-    },
 
 
     // Whatever is PLAYING, as a document the patch holds -- and that is all three
@@ -179,7 +170,7 @@ export default {
     // and the watcher above takes it straight back up, so the editor goes on
     // showing the frames of whatever is playing.
     onPick(files) {
-      this.browsing = false
+      this.browsing = null
       const uri = files?.[0]?.uri
       if (!uri) return
 
@@ -194,13 +185,19 @@ export default {
     },
 
 
-    async write(title, what) {
-      const name = await this.$root.prompt({title, value: this.name})
-      if (!name) return
+    // Which of the two forms it goes out in is the dialog's Type dropdown, and
+    // the only place that choice lives: a `.wav` table used to be an Export
+    // button beside the pair, writing into the library (see
+    // engine/mediaFormats.js, docs/File_Access.md).
+    async onSave(dest) {
+      this.browsing = null
 
       try {
-        const uri = await saveMedia(what, name)
-        if (uri) this.$root.message(`Saved ${baseName(parse(uri).path)}`)
+        // The BAG, not a document made of it: the SAVABLE entry is what turns
+        // one into a file, and the view's own Save hands it the same thing
+        // (see engine/mediaSave.js, ui/mediaHolder.mediaComp)
+        const uri = await saveMediaTo({type: 'WaveDoc', data: this.bag}, dest)
+        this.$root.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
         this.$root.message(`Could not save: ${e.message}`)
@@ -219,13 +216,7 @@ export default {
     template(#file)
       PanelFile(openTitle="Open a wavetable or document",
         saveTitle="Save the frames to the library",
-        @open="browsing = true", @save="onSave")
-
-    //- Export is not Save: it writes a .wav table for something else to read,
-    //- so it goes with the editor's own tools rather than in the file pair
-    template(#tools)
-      button(title="Export the frames as a .wav table", @click="onExport")
-        i.fa.fa-download
+        @open="browsing = 'open'", @save="browsing = 'save'")
 
   .wt-lower(v-if="!nested")
     .wt-grp
@@ -235,8 +226,8 @@ export default {
       PanelCtrl.wt-sel(v-for="p of shape", :key="p", :port="p")
       PanelCtrl.wt-sw(v-for="p of switches", :key="p", :port="p")
 
-  MediaGallery(v-if="browsing", kind="wavetable", title="Open Wavetable",
-    @pick="onPick", @close="browsing = false")
+  MediaGallery(v-if="browsing", :mode="browsing", place="wavetable",
+    :name="name", @pick="onPick", @save="onSave", @close="browsing = null")
 </template>
 
 

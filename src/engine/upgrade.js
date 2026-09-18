@@ -193,6 +193,39 @@ function portMoves(config) {
 }
 
 
+// Filter Moog's `type` carried the circuit and the shape in one value --
+// `mgl24` for the Moog's fourth tap, `acid` for a diode ladder at the same
+// tap -- before the two became `type` and `mode`.  They are orthogonal: a
+// circuit is a saturator and a pole spread, a shape is which weights the
+// cascade's nodes are summed with, and every combination of the two is a
+// filter.  So the taps become the lowpass they always were and the three
+// circuits all land on `lp24`, which is where each of them was taken.
+//
+// Recognized by the VALUE, which nothing current answers to: `type` holds
+// `lp24` or `hp12` now, so this cannot fire a second time.
+const MOOG_SPLIT = {
+  mgl6:  ['lp6',  'norm'],
+  mgl12: ['lp12', 'norm'],
+  mgl18: ['lp18', 'norm'],
+  mgl24: ['lp24', 'norm'],
+  acid:  ['lp24', 'acid'],
+  ems:   ['lp24', 'ems'],
+  dirty: ['lp24', 'dirty'],
+}
+
+
+function fixMoogModes(config) {
+  if (config?.type != 'FilterMoog') return
+
+  const cfg = config.inputs?.type
+  const was = MOOG_SPLIT[cfg?.value]
+  if (!was) return
+
+  cfg.value = was[0]
+  config.inputs.mode = {...config.inputs.mode, value: was[1]}
+}
+
+
 // Where a component sits and how big it is used to be four fields folded in
 // beside its ports.  They are one `layout` key now: layout is the front end's
 // and the schema is the audio thread's, and mixing the two is what had the
@@ -240,6 +273,25 @@ function fixGrownFaces(config) {
   const at = layoutFor(config)
   if (at.width  < grew.width)  at.width  = grew.width
   if (at.height < grew.height) at.height = grew.height
+}
+
+
+// A sibling value set through a face element -- a scope's window, a keyboard's
+// scale -- used to be recorded under `state[element].writes`, which is the key
+// the hoist rebuilds from the leaf and an expansion replaces outright.  So it
+// survived exactly one save: `expandRefs` pushed it onto the rebuilt leaf and
+// dropped the record, and the next save had nothing left to write.
+//
+// It is `writes[element]` now -- the face's own key, which nothing derived
+// touches (see CompoundMap.faceOwn).  Recognized by the old shape, and
+// idempotent: an entry already moved leaves nothing under `state` to find.
+function fixFaceWrites(config) {
+  for (const [name, cfg] of Object.entries(config?.state || {})) {
+    if (!cfg?.writes) continue
+
+    ;(config.writes ??= {})[name] ??= cfg.writes
+    delete cfg.writes
+  }
 }
 
 
@@ -476,8 +528,10 @@ export function upgradeConfig(config) {
   fixWidenerFreq(config)
   fixEQProc(config)
   fixGrownFaces(config)
+  fixFaceWrites(config)
   fixXYPad(config)
   fixCurveDoc(config)
+  fixMoogModes(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]

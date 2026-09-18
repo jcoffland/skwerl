@@ -1,7 +1,7 @@
 import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'
-import {hoistConfig}  from './CompoundMap.js'
+import {hoistConfig, pubState} from './CompoundMap.js'
 import {buildFace, buildFaces} from './faces.js'
 
 const deepCopy = o => JSON.parse(JSON.stringify(o))
@@ -106,7 +106,7 @@ export default class CompGraphHistory extends ComponentGraph {
 
 
   onRszComponent(id, width, height, oldWidth, oldHeight) {
-    const desc = this.graph.components[id].type
+    const desc = this._resolveComp(id).type
     const data = {
       id,
       width:     oldWidth,
@@ -166,9 +166,11 @@ export default class CompGraphHistory extends ComponentGraph {
     const comp = this._resolveComp(id)
     if (port == undefined || comp.type != 'compound') return comp
 
-    // The element's data bag exists as soon as something writes to it: the
-    // worker hoists one, but an edit must not fail if it hasn't yet
-    const el = ((comp.state ??= {})[port] ??= {})
+    // The bag the hoist published, which IS the leaf's -- an edit through the
+    // face and an edit inside the compound are two names for one thing.  Where
+    // there has been no hoist yet the declaration takes the write, which is
+    // where a linked instance keeps it anyway (see CompoundMap.pubState).
+    const el = pubState(comp, port) ?? ((comp.state ??= {})[port] ??= {})
     el.data ??= {}
 
     return el

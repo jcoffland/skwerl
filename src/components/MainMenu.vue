@@ -14,10 +14,17 @@ const ITEMS = [
     hotkey: 'Ctrl-N'},
   {action: 'open-project',     icon: 'folder-open', label: 'Open',
     hotkey: 'Ctrl-O'},
+  // Nothing to write is nothing to do: Save writes back over the project with
+  // no questions asked, so an unchanged one has no save in it (Joseph,
+  // 2026-09-13).  Save As stays live -- that is how a copy is made.
   {action: 'save-project',     icon: 'save',        label: 'Save',
-    hotkey: 'Ctrl-S'},
-  {action: 'save-project-lib', icon: 'book',        label: 'Save to Library…'},
+    hotkey: 'Ctrl-S', dead: root => !root.modified},
+  {action: 'save-project-as',  icon: 'book',        label: 'Save As…',
+    hotkey: 'Ctrl-Shift-S'},
   {sep: true},
+  // The one pair that is always a FILE.  Everything else opens and saves in the
+  // library, and getting one project on or off the disk is the browser's own
+  // Import and Export (see docs/File_Access.md).
   {action: 'export-space',     icon: 'download',    label: 'Export Workspace…'},
   {action: 'import-space',     icon: 'upload',      label: 'Import Workspace…'},
   {sep: true},

@@ -1,8 +1,8 @@
 import registry, {parse, format, isWaveDoc} from './MediaRegistry.js'
 import {unpackProject} from './projectFile.js'
-import user      from './UserMedia.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
+import readAudio from '../algo/audioFile.js'
 import WaveTable from '../algo/WaveTable.js'
 import MIDIFile  from '../algo/MIDIFile.js'
 import {eqCurve} from './eqCurve.js'
@@ -62,14 +62,16 @@ const wave = (channels, rate, sec) =>
   ({type: 'wave', peaks: peaks(channels), channels: channels.length, rate, sec})
 
 
-// A .wav decodes without the audio stack; anything else is a compressed clip
-async function audioPreview(uri, compressed) {
+// A wav or a flac decodes without the audio stack; anything else is a
+// compressed clip and is the browser's.  By what the bytes ARE and not by the
+// kind: a sample is any container the app can read, so deciding on the kind
+// drew nothing at all for an imported mp3 (see algo/audioFile.js).
+async function audioPreview(uri) {
   const bytes = await registry.bytes(uri)
+  const file  = readAudio(bytes)
 
-  if (!compressed) {
-    const w = WaveFile.parse(bytes)
-    return wave(w.channels, w.rate, w.channels[0].length / w.rate)
-  }
+  if (file) return wave(file.channels, file.rate,
+    file.channels[0].length / file.rate)
 
   const buf   = await context().decodeAudioData(bytes)
   const chans = []
@@ -81,8 +83,15 @@ async function audioPreview(uri, compressed) {
 
 
 async function tablePreview(uri) {
-  const hit = await registry.preview(uri)      // server side, for disk tables
-  if (hit) return {type: 'table', ...hit}
+  // The SOURCE's own preview, never one of ours.  A cached one carries `_v`,
+  // and `build` has already looked at it and rejected it as the wrong version
+  // -- wrapping it here would serve it for the life of the item anyway.
+  //
+  // The SHAPE says which, rather than the source name: a store that both
+  // generates previews and caches them -- which the cloud will -- answers both
+  // callers correctly without either one naming it.
+  const hit = await registry.preview(uri)
+  if (hit && !hit._v) return {type: 'table', ...hit}
 
   const wav  = WaveFile.parse(await registry.bytes(uri))
   const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
@@ -200,8 +209,8 @@ async function libraryPreview(uri) {
 async function make(uri, kind, path) {
   switch (kind) {
   case 'wavetable': return isWaveDoc(path) ? wtPreview(uri) : tablePreview(uri)
-  case 'sample':    return audioPreview(uri, false)
-  case 'recording': return audioPreview(uri, true)
+  case 'sample':
+  case 'recording': return audioPreview(uri)
   case 'curve':     {
     const {points, bars} = await registry.json(uri)
     return {type: 'curve', points: points ?? [], bars}
@@ -231,19 +240,21 @@ export default function preview(uri) {
 
 
 async function build(uri) {
-  const {source, kind, path} = parse(uri)
+  const {kind, path} = parse(uri)
 
-  if (source == 'user') {
-    const stored = await user.preview(kind, path)
-    if (stored?._v == VERSION) return stored
-  }
+  // What the store has ready, if it is one of these: a cached preview carries
+  // the version it was built at, and anything else the source hands back --
+  // the media server's own wavetable grid -- is for `make` to ask for itself.
+  const stored = await registry.preview(uri)
+  if (stored?._v == VERSION) return stored
 
   const made = await make(uri, kind, path)
-  if (made) made._v = VERSION
 
-  if (made && source == 'user')
-    user.putPreview(kind, path, made).catch(e =>
+  if (made) {
+    made._v = VERSION
+    registry.putPreview(uri, made)?.catch(e =>
       console.log(`Could not cache ${uri} preview: ${e.message}`))
+  }
 
   return made
 }
@@ -256,5 +267,5 @@ export function forget(uri) {memo.delete(uri)}
 // own copy on write (see UserMedia.put), but this session's memo would go on
 // serving the old one for the life of the page -- which is what left an
 // overwritten curve showing its previous shape in the browser.
-user.onChange((kind, path) =>
-  kind ? forget(format('user', kind, path)) : memo.clear())
+registry.onChange((source, kind, path) =>
+  kind ? forget(format(source, kind, path)) : memo.clear())

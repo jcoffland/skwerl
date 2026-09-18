@@ -139,6 +139,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.peakMs   = 0
     this.cpuBlocks = 0
     this.cpuPlan   = -1
+    this.breakPlan = -1
     this.addSysIndices()
     this.postPortMessage('stats', this.statsIdx)
     this.postPortMessage('bpm',   this.bpmIdx)
@@ -393,6 +394,23 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // Which wires the plan had to break for itself, so the Inspector can say so
+  // (see BufferEngine.implicitBreaks).  Checked every block because that is an
+  // integer compare, and sent only when the plan behind it moved.
+  //
+  // Version 0 stands for "no plan": an edit invalidates it, and reporting that
+  // as an empty list is what clears a warning about a loop the user has just
+  // taken out.  The real list arrives when the next block rebuilds the plan.
+  reportBreaks() {
+    const engine = this.graph.bufEngine
+    const version = engine.plan ? engine.planVersion : 0
+    if (this.breakPlan == version) return
+
+    this.breakPlan = version
+    this.postPortMessage('breaks', engine.implicitBreaks())
+  }
+
+
   // What each component cost, while profiling is on.  The ids ride a separate
   // message: they are strings, and they only move when the plan is recompiled.
   reportCPU() {
@@ -515,6 +533,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
       this.bpmUpdater.update(this.ctx)
       this.reportPos()
+      this.reportBreaks()
       this.computeStats(start, Date.now())
       if (this.ctx.clock) this.reportCPU()
     }

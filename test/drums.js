@@ -30,7 +30,8 @@ await installGlobals()
 
 const {default: libraries, expandRefs} =
   await import(join(WORK, 'engine/Libraries.js'))
-const {hoistConfig}    = await import(join(WORK, 'engine/CompoundMap.js'))
+const {hoistConfig, pubState} =
+  await import(join(WORK, 'engine/CompoundMap.js'))
 const {default: RealFFT} = await import(join(WORK, 'algo/RealFFT.js'))
 
 for (const f of ['default', 'drums'])
@@ -265,7 +266,7 @@ for (const {name} of [...KIT, {name: 'Metal'}]) {
     // name; an element that resolved to nothing publishes neither
     if (el.input && face.inputs[el.input]?.type == undefined)
       bad.push(`knob ${el.input}`)
-    if (el.state && !face.state[el.state]?.type)
+    if (el.state && !pubState(face, el.state)?.type)
       bad.push(`curve ${el.state}`)
   }
 
@@ -276,10 +277,10 @@ for (const {name} of [...KIT, {name: 'Metal'}]) {
 // draw and nothing to edit
 {
   const face = hoisted('Kick')
-  const pts = face.state.amp?.data?.frames?.[0]?.points
+  const pts = pubState(face, 'amp')?.data?.frames?.[0]?.points
   check('Kick: the amp curve publishes its points', 8 == pts?.length,
     `${pts?.length} points`)
-  check('Kick: ...and its leaf is a Curve', face.state.amp?.type == 'Curve')
+  check('Kick: ...and its leaf is a Curve', pubState(face, 'amp')?.type == 'Curve')
 }
 
 

@@ -72,6 +72,16 @@ export default {
     },
 
 
+    // ...and what those names stand for, shown in the menu alone (Select.vue).
+    // A face three cells wide has room for `LP24` and not for `Low-pass 24dB`,
+    // and one without the other is either a control nobody can read or a
+    // control that does not fit.
+    long() {
+      const {long} = this.spec
+      return long || this.ui.long ? {...long, ...this.ui.long} : null
+    },
+
+
     // An element may own the color of its control (see Select.vue)
     style() {return this.ui.color ? {'--sel-color': this.ui.color} : {}},
   },
@@ -98,7 +108,7 @@ export default {
 
 <template lang="pug">
 Select(:modelValue="value", :choices="choices", :labels="labels",
-  :style="style", @change="onChange")
+  :long="long", :style="style", @change="onChange")
 </template>
 
 <style lang="stylus" scoped>

@@ -9,8 +9,8 @@
 // what runs is every line of policy over them.
 //
 //   node test/folders.js
-import user, {DIR, isDir} from '../src/engine/UserMedia.js'
-import {tree}             from '../src/engine/MediaRegistry.js'
+import user from '../src/engine/UserMedia.js'
+import {tree, DIR, isDir} from '../src/engine/MediaRegistry.js'
 import {check, done} from './lib/check.js'
 import recordings, {FOLDER, MAX_RECORDINGS}
   from '../src/engine/RecordingStore.js'

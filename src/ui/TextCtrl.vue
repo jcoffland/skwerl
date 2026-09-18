@@ -70,6 +70,7 @@ export default {
 
 <template lang="pug">
 input.text-ctrl(:value="text", :placeholder="hint",
+  :style="{fontSize: ui.fontSize}",
   spellcheck="false", @pointerdown.stop, @change="commit", @blur="commit",
   @keydown.enter="$event.target.blur()")
 </template>

@@ -11,7 +11,7 @@ import CompGraphHistory from './engine/CompGraphHistory.js'
 import AudioEngine      from './engine/AudioEngine.js'
 import CtrlMap          from './engine/CtrlMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
-import SaveMediaDialog  from './components/SaveMediaDialog.vue'
+import MediaGallery     from './components/MediaGallery.vue'
 import ConfirmDialog    from './components/ConfirmDialog.vue'
 import {modalOpen}      from './components/Dialog.vue'
 import {typing}         from './ui/keys.js'
@@ -23,10 +23,9 @@ import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import renderSong       from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
-import user             from './engine/UserMedia.js'
-import registry, {parse, baseName} from './engine/MediaRegistry.js'
+import registry, {parse, format, baseName} from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
-import {SAVABLE, saveMedia, saveProject} from './engine/mediaSave.js'
+import {SAVABLE, saveMediaTo, saveProject} from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
 import resolveMedia, {harvestMedia, dropMedia} from './engine/MediaResolve.js'
@@ -82,8 +81,6 @@ const missingRefs = config => {
 }
 
 
-const removeExt = path => path.substring(0, path.lastIndexOf('.'))
-
 // What a project stored in the library is called here
 const projectName = path => baseName(path).replace(/\.skwerl$/i, '')
 
@@ -122,7 +119,7 @@ export default {
     SettingsDialog,
     AboutDialog,
     SaveLibDialog,
-    SaveMediaDialog,
+    MediaGallery,
     ConfirmDialog,
     PromptDialog,
     RenderDialog,
@@ -134,6 +131,14 @@ export default {
     return {
       engine:    null,
       project:   'unnamed',
+      // The library slot Save writes to, or null for a project that has never
+      // been saved -- which is the only time Save asks anything (see
+      // saveProjectNow, docs/File_Access.md)
+      projectURI: null,
+      // What the media browser is doing while it is up, or null.  The app owns
+      // one for the things that belong to no editor: the project, and a
+      // component's data from the grid's own menu.
+      browse:    null,
       // Transport: 'stopped' | 'playing' | 'paused'.  Stopped is a standing
       // start -- pausing keeps everything the graph has built up.
       state:     'stopped',
@@ -164,13 +169,21 @@ export default {
       libGraph:       {components: {}, connections: []},   // library-edit scratch
       libEdit:        null, // {lib, name, dirty} while editing a library entry
       classFace:      null, // {type, config} while laying out a CLASS's face
-      compoundStack:  [],   // open compound editors: [{id, name}], deepest last
+      compoundStack:  [],   // open compound editors: [{id, name, mark}], deepest
+                            // last; `mark` is its history depth on the way in
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
       voiceStats:     null,  // per-component width and memory, by leaf path
       profiling:      false, // measuring per-component CPU; costs a worker
       cpu:            {},    // component path -> packed load level, while it is
       cpuLoad:        null,  // ...and the same measurement unrounded, by path
+
+      // Wires the plan reads a block late without having been asked to, as
+      // [{srcId, dstId, port}] with both ends named by PATH.  A loop has to be
+      // cut somewhere, and this is where the cut landed by itself -- what a
+      // Block Delay makes deliberate (see audio/BlockDelay.js,
+      // BufferEngine.implicitBreaks).
+      graphBreaks:    [],
       clockRes:       0,     // us the profiling clock turned out to resolve to
       blockUS:        0,     // the block every measurement is a share of
 
@@ -191,6 +204,21 @@ export default {
     // at the depth it was saved at is back at what was saved, and a fresh edit
     // past that clears the redo stack, so the depth can never coincide by
     // accident (see editClassFace).
+    // The compound being edited IS the library entry: one level deep with a
+    // library edit open.  What is dirty there is the ENTRY against the
+    // library, so its own flag answers and this one stands aside.
+    onLibRoot() {return !!this.libEdit && this.compoundStack.length == 1},
+
+
+    // Edits made in the open compound since it was entered
+    compoundDirty() {
+      const frame = this.compoundStack[this.compoundStack.length - 1]
+      if (!frame || this.onLibRoot) return false
+
+      return (this.activeCompound?.data?.history?.undo?.length ?? 0) != frame.mark
+    },
+
+
     faceDirty() {
       const cf = this.classFace
       return !!cf && cf.undo.length != cf.mark
@@ -403,6 +431,7 @@ export default {
         if (p < 1) this.message(`Preparing sample: ${Math.round(p * 100)}%`)
       }
       // Per component CPU, while the toolbar toggle is on
+      this.engine.onBreaks  = rows => this.onBreaks(rows)
       this.engine.onCPUIds  = ids => this._cpuIds = ids
       this.engine.onCPU     = values => this.onCPU(values)
       this._cpuIds = []
@@ -700,6 +729,12 @@ export default {
 
       } else this.rootHistory(cmd, data).command(cmd, data)
 
+      // A discard is finished when its last undo has come BACK, not when it was
+      // sent: only then is it safe to leave the compound and change what an
+      // echo would be routed by (see revertCompound).  After the routing above,
+      // so the sub-editor has the edit before the exit it releases.
+      if (cmd == 'end-undo') this._undone?.()
+
       // Sub-editor commands never reach the root graph's listeners, so the
       // media resolve there would miss them -- and the leaves are the same
       // objects either way, addressed from the root by their full path.
@@ -887,21 +922,50 @@ export default {
     },
 
 
+    // --- The media browser ---------------------------------------------------
+    // One dialog for every open and every save in the app, opened here for the
+    // things that belong to no editor: a component's data from the grid's own
+    // menu, and the project (see docs/File_Access.md).
+    //
+    // `browse` is what it is doing while it is up: {mode, place, name}.
+    // Resolves with what the dialog answered -- the items picked, or the
+    // destination chosen -- and null if it was dismissed.
+    //
+    // The ANSWER and not the outcome, deliberately: acting on it can open this
+    // dialog again (opening a project with unsaved work in it asks to save, and
+    // a project with no slot yet asks where).  Settling on the answer means the
+    // first browser is finished with before the second one starts, rather than
+    // two of them sharing one pending promise.
+    openBrowser(opts) {
+      this.browse = opts
+
+      return new Promise(resolve => {this.browseDone = resolve})
+    },
+
+
+    onBrowsed(got = null) {
+      this.browse = null
+      this.browseDone?.(got)
+      this.browseDone = null
+    },
+
+
     // --- Saving to the library -----------------------------------------------
     // A component whose data is a library kind in its own right: a curve's
-    // shape, a piano roll's patterns.
+    // shape, a piano roll's patterns.  The same browser its own editor's Save
+    // opens, so the grid menu and the toolbar are one dialog.
     async saveComponentMedia(id) {
       const comp = deepRaw(this.activeGraph.components[id])
       const kind = SAVABLE[comp?.type]?.kind
       if (!kind) return this.message(`Nothing to save from ${comp?.type}`)
 
-      const name = await this.$refs.saveMediaDialog.open(
-        {kind, name: comp?.name ?? id})
-      if (!name) return
+      const dest = await this.openBrowser(
+        {mode: 'save', place: kind, name: comp?.name ?? id})
+      if (!dest) return
 
       try {
-        const uri = await saveMedia(comp, name)
-        if (uri) this.message(`Saved ${baseName(parse(uri).path)}`)
+        const uri = await saveMediaTo(comp, dest)
+        this.message(`Saved ${baseName(parse(uri).path)}`)
 
       } catch (e) {
         this.message(`Could not save: ${e.message}`)
@@ -909,38 +973,56 @@ export default {
     },
 
 
-    // True once the project is in the library, so a caller can tell a save
-    // that happened from one that was cancelled
-    async saveProjectToLibrary() {
-      const name = await this.$refs.saveMediaDialog.open({kind: 'project',
-        title: 'Save Project to Library', label: 'Project', name: this.project})
-      if (!name) return false
-
-      // The slot's name is the project's name from here on, so it is what goes
-      // into the file too -- put back if the save doesn't happen
-      const was    = this.project
-      this.project = projectName(name)
+    // --- The project ---------------------------------------------------------
+    // Save means write to the slot this project came from: no dialog, no name,
+    // no overwrite prompt.  It is the file being worked on (Joseph,
+    // 2026-09-13).  A project that has never been saved has no slot yet, and
+    // that -- once -- is the only time Save asks anything.
+    //
+    // True once the project is in the library, so a caller can tell a save that
+    // happened from one that was cancelled.
+    async saveProjectNow() {
+      if (!this.projectURI) return this.saveProjectAs()
 
       try {
         const data = this.getProject()
-        const uri  = await saveProject(name, await packProject(
+        await saveProject(this.projectURI, await packProject(
           serializeJSON(data, 2), await collectParts(data)))
 
-        if (uri) {
-          this.modified = false
-          this.storeProject()
-          this.message(`Saved ${baseName(parse(uri).path)} to the library`)
+        this.modified = false
+        this.storeProject()
+        this.message(`Saved ${this.project}`)
 
-          return true
-        }
+        return true
 
       } catch (e) {
         this.message(`Could not save: ${e.message}`)
+
+        return false
       }
+    },
 
-      this.project = was
 
-      return false
+    // What Ctrl-S and the menu press.  Nothing changed is nothing to write, and
+    // the menu entry is dead then too (see MainMenu) -- the guard is here as
+    // well because the keystroke stays live either way.
+    //
+    // NOT in saveProjectNow: Save As on an untouched project still has a copy
+    // to make, and that goes through it.
+    saveProject() {return this.modified ? this.saveProjectNow() : true},
+
+
+    async saveProjectAs() {
+      const dest = await this.openBrowser(
+        {mode: 'save', place: 'project', name: this.project})
+      if (!dest) return false
+
+      // The slot's name is the project's name from here on, so it is what goes
+      // into the file too
+      this.project    = projectName(dest.path)
+      this.projectURI = format(dest.source, dest.kind, dest.path)
+
+      return this.saveProjectNow()
     },
 
 
@@ -957,14 +1039,14 @@ export default {
           {name: 'cancel', label: 'Cancel'}],
       })
 
-      if (choice == 'save') return this.saveProjectToLibrary()
+      if (choice == 'save') return !!await this.saveProjectNow()
 
       return choice == 'discard'
     },
 
 
     // A project from the library replaces what is loaded, whether it was
-    // dropped on the grid or opened from the tree
+    // dropped on the grid, picked in the browser, or opened from the tree
     async openProjectMedia(uri) {
       if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
@@ -975,7 +1057,8 @@ export default {
       const {project, parts} = await unpackProject(await registry.raw(uri))
       if (parts.size) await installParts(parts)
 
-      this.project  = name
+      this.project    = name
+      this.projectURI = uri
       this.loadProject(project)
       this.modified = false
       this.message(`Opened ${name}`)
@@ -1040,12 +1123,17 @@ export default {
       this._subGraph = null
 
       if (cfg) {
+        // Filled in place, never rebuilt from itself.  `{undo: cfg...undo}`
+        // reads the array back THROUGH the reactive config and nests the proxy
+        // it gets in a fresh object, where nothing unwraps it -- so the compound
+        // could no longer be structured-cloned, and a Ctrl-drag copy of it died
+        // with `[object Array] could not be cloned` (Joseph, 2026-09-17).  See
+        // engine/guardProxy.js; this is the shape, and it is invisible.
         cfg.data ??= {graph: {components: {}, connections: []}}
         cfg.data.graph ??= {components: {}, connections: []}
-        cfg.data.history = {
-          undo: cfg.data.history?.undo || [],
-          redo: cfg.data.history?.redo || [],
-        }
+        cfg.data.history ??= {}
+        cfg.data.history.undo ??= []
+        cfg.data.history.redo ??= []
         this._subGraph = new CompGraphHistory(cfg.data.graph, true)
         this._subGraph.history = cfg.data.history
         this._subGraph._self = cfg // the compound's own config, for face self-edits
@@ -1094,16 +1182,111 @@ export default {
       if (!await this.enterEditor()) return
 
       this.$refs.pane?.clearSelection()
-      this.compoundStack.push({id, name: cfg.name ?? id})
+
+      // Where this compound's own history stood on the way in, which is the
+      // whole of what "unchanged" means for it: its stack lives on the config
+      // and survives leaving and coming back (see makeSubGraph), so a depth is
+      // the only thing that can tell this visit's edits from an earlier one's.
+      this.compoundStack.push({id, name: cfg.name ?? id,
+        mark: cfg.data?.history?.undo?.length ?? 0})
+
       this.makeSubGraph()
       this.storeProject()   // remember where the breadcrumb is
     },
 
 
+    // The raw move, asking nothing.  For the paths where there is no decision
+    // left to take: the project is being replaced under it, or a library edit
+    // has just been saved or discarded and this is the tidy-up.
+    //
+    // Leaving drops the layout mode, the way entering does (see enterEditor).
+    // It is one flag for the whole app but the face it lays out is the one you
+    // are standing in, so carrying it out left the mode on with nothing on
+    // screen saying so -- the toggle is only shown inside a compound (see
+    // FaceModeBar.shown) -- and the band on the graph then picked elements
+    // that no longer existed instead of components.
     jumpCompound(depth, store = true) {
       this.compoundStack.splice(depth)
+      this.uiEdit = false
       this.makeSubGraph()
       if (store) this.storeProject()
+    },
+
+
+    // ...and the move a person makes, which asks.  ONE LEVEL AT A TIME, even
+    // for a breadcrumb jump several deep: each compound is its own piece of
+    // work and answers for itself, and Cancel leaves you where the answering
+    // stopped rather than back where the gesture started.
+    async leaveTo(depth) {
+      while (depth < this.compoundStack.length) {
+        if (!await this.askCompound()) return false
+        this.jumpCompound(this.compoundStack.length - 1)
+      }
+
+      return true
+    },
+
+
+    // Back to the state it was entered in.  Its history is isolated, so these
+    // are edits the project's own Ctrl+Z could never have reached anyway --
+    // there is nothing for a discard to leave behind.
+    //
+    // AWAITED, and that is not a detail.  An undo is SENT to the worker and
+    // comes back as an echo, and an echo is routed by where the editor is
+    // standing when it LANDS (see toSub, which reads activePath).  Leaving
+    // first points every one of them at the project graph, which has no
+    // `compound-5/Math-4` in it -- so the discard threw there and the edits it
+    // was undoing stayed exactly where they were.  The exit waits for the last
+    // `end-undo` to come home, the way opening a compound waits for its add
+    // (see onAdded).
+    revertCompound() {
+      const frame = this.compoundStack[this.compoundStack.length - 1]
+      const undo  = this.activeCompound?.data?.history?.undo
+      if (!frame || !undo || undo.length <= frame.mark) return Promise.resolve()
+
+      // Sent first and counted, so the echoes cannot outrun the promise: this
+      // is one synchronous block and nothing can come back inside it.
+      let pending = 0
+      while (frame.mark < undo.length) {
+        pending++
+        this._subGraph.undo(this.subCommand)
+      }
+
+      return new Promise(resolve => {
+        this._undone = () => {
+          if (--pending) return
+          this._undone = null
+          resolve()
+        }
+      })
+    },
+
+
+    // Keep what was done and close it -- the Save half of the pair over the
+    // grid.  There is no file to write: a compound is part of the project, and
+    // the project is saved by Ctrl+S as it always was.
+    saveCompound() {this.jumpCompound(this.compoundStack.length - 1)},
+
+
+    // False if the compound is to stay open, the way askLibEdit answers for a
+    // library entry -- and worded the same, so one dialog does not call it
+    // saving and the other keeping.
+    async askCompound() {
+      if (!this.compoundDirty) return true
+
+      const name = this.compoundStack[this.compoundStack.length - 1].name
+
+      const choice = await this.$refs.confirmDialog.open({
+        title:   'Unsaved changes',
+        message: `Keep the changes to “${name}”?`,
+        buttons: [{name: 'save', label: 'Save', accept: true},
+          {name: 'discard', label: 'Discard'},
+          {name: 'cancel', label: 'Cancel'}],
+      })
+
+      if (choice == 'discard') await this.revertCompound()
+
+      return choice == 'save' || choice == 'discard'
     },
 
 
@@ -1121,7 +1304,9 @@ export default {
     toggleUIEdit() {this.uiEdit = !this.uiEdit},
 
 
-    exitCompound() {this.jumpCompound(this.compoundStack.length - 1)},
+    // One level, asking on the way out (see leaveTo).  Escape means this, and
+    // Escape has always meant one level -- a stack three deep takes three.
+    async exitCompound() {await this.leaveTo(this.compoundStack.length - 1)},
 
 
     // Dispatch a face edit (from FaceEditor) to the current compound.  Sent to
@@ -1143,6 +1328,46 @@ export default {
       }
 
       if (this._subGraph) this.command('edit', {id: this.activePath(), patch, inverse, desc})
+    },
+
+
+    // The face's own box, and the px conversion a first geometry edit brings
+    // with it (see FaceEditor.pxOps).  The box is NOT an edit: where a
+    // component sits and how big it is is the front end's and is stripped off
+    // everything that crosses, so a patch naming `layout` threw in the worker
+    // -- before the echo, which left the face resized on screen with nothing on
+    // the undo stack.  It travels as the command that already means a box
+    // changed, which the worker sequences without storing (see
+    // engine/layout.js, AudioGraph.rszComponent).
+    //
+    // `patch` is whatever edit of the face came with it -- the px conversion, a
+    // whole new element list -- which does cross as an edit.  Two commands, so a
+    // block makes them one undo step.
+    resizeActiveFace({width, height, oldWidth, oldHeight,
+      patch = [], inverse = [], desc = 'resize face'}) {
+      const sized = width != oldWidth || height != oldHeight
+      const box   = (w, h) =>
+        [['set', ['layout', 'width'], w], ['set', ['layout', 'height'], h]]
+
+      // A CLASS's face is a draft here with no graph to command, so all of it
+      // stays one patch on the draft's own stack (see editClassFace)
+      if (this.classFace)
+        return this.editActiveCompound({
+          patch:   [...patch, ...(sized ? box(width, height) : [])],
+          inverse: [...(sized ? box(oldWidth, oldHeight) : []), ...inverse],
+          desc})
+
+      if (!this._subGraph) return
+
+      const block = patch.length && sized
+      if (block) this.command('begin-block', desc)
+
+      if (patch.length) this.editActiveCompound({patch, inverse, desc})
+
+      if (sized) this.command('rsz-comp',
+        {id: this.activePath(), width, height, oldWidth, oldHeight})
+
+      if (block) this.command('end-block')
     },
 
 
@@ -1187,13 +1412,13 @@ export default {
         return this.editLibComponent({...deepRaw(entry), ref: comp.ref})
       }
 
-      // uiEdit AFTER the move: entering an editor clears it, along with
-      // whatever else the panel was about (see enterEditor)
+      // Opened, not opened-for-layout: `enterEditor` clears uiEdit and nothing
+      // here turns it back on, which is the same way in a linked entry already
+      // takes (see editLibComponent).  Laying the face out is a mode you go
+      // into once you are inside, not a thing entering decides for you -- so
+      // the two kinds of compound behave alike, and the way in no longer
+      // depends on which of them you picked.
       await this.openCompound(id)
-      if (this.compoundStack[this.compoundStack.length - 1]?.id != id) return
-
-      this.uiEdit = true
-      panel.setTab('face')
     },
 
 
@@ -1456,6 +1681,9 @@ export default {
     // the leaves it actually runs, so each one is charged to every path that
     // contains it -- that is what makes a compound show what its contents cost,
     // and the same map work inside one.
+    onBreaks(rows) {this.graphBreaks = rows || []},
+
+
     onCPU(values) {
       const n    = values.length / 2
       const load = {}
@@ -1737,47 +1965,21 @@ export default {
       if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
 
-      this.project = 'unnamed'
-      this.modified = false
+      this.project    = 'unnamed'
+      this.projectURI = null     // ...so the first Save asks where it goes
+      this.modified   = false
       this.loadProject({components: {}, connections: [],
         length: DEFAULT_BARS, lengthUnit: 'bars'})
       this.message('New project created')
     },
 
 
+    // The library, not a file input.  Opening a project was the one thing in
+    // the app that could not see the library it is stored in; getting a
+    // `.skwerl` in off the disk is the browser's Import, like anything else.
     async openProject() {
-      if (!await this.askSaveProject()) return
-      if (!await this.leaveLibEdit()) return
-
-      const input  = document.createElement('input')
-      input.type   = 'file'
-      input.accept = '.skwerl'
-
-      // The file itself, not its text: a project carrying media is a zip, and
-      // reading that as text is what would corrupt it (see projectFile.js)
-      input.onchange = async e => {
-        const file = e.target.files[0]
-        if (!file) return
-
-        try {
-          const {project, parts} = await unpackProject(file)
-
-          // Before the load: the components resolve their media as they come
-          // up, and a recording that is not in the store yet is one they find
-          // missing (see projectParts.js)
-          if (parts.size) await installParts(parts)
-
-          this.project  = removeExt(file.name)
-          this.loadProject(project)
-          this.modified = false
-          this.message(`Opened ${file.name}`)
-
-        } catch (err) {
-          this.message(`Error loading project: ${err.message}`)
-        }
-      }
-
-      input.click()
+      const got = await this.openBrowser({mode: 'open', place: 'project'})
+      if (got?.[0]) await this.openProjectMedia(got[0].uri)
     },
 
 
@@ -1794,6 +1996,9 @@ export default {
 
       const data = {
         name:     this.project,
+        // Which slot Save writes to, so a reload goes on saving where the
+        // session left off rather than asking again
+        uri:      this.projectURI,
         project:  this.getProject(),
         modified: this.modified,
         // Where the breadcrumb is, so a reload comes back to it.  A library
@@ -1801,7 +2006,9 @@ export default {
         stack:    this.libEdit ? [] : this.compoundStack.map(s => s.id),
       }
 
-      try {await user.put('project', SESSION, serializeJSON(data))}
+      // write(), not put(): the session slot is the app's own and there is no
+      // overwrite to ask about (see MediaRegistry)
+      try {await registry.write('project', SESSION, serializeJSON(data))}
       catch (e) {console.log(`Autosave failed: ${e.message}`)}
     },
 
@@ -1814,47 +2021,15 @@ export default {
     async restoreProject() {
       let data
 
-      try {data = JSON.parse(await user.load('project', SESSION))}
+      try {data = JSON.parse(await registry.store().load('project', SESSION))}
       catch (e) {return}   // nothing stored yet
 
-      this.project   = data.name
-      this.modified  = data.modified
-      this.restoring = true
+      this.project    = data.name
+      this.projectURI = data.uri ?? null
+      this.modified   = data.modified
+      this.restoring  = true
       this._restoreStack = data.stack   // re-opened once the load lands
       this.loadProject(data.project)
-    },
-
-
-    downloadFile(filename, data, type = 'application/json') {
-      const blob = new File([data], filename, {type})
-      const url  = URL.createObjectURL(blob)
-      const a    = document.createElement('a')
-      a.href     = url
-      a.download = filename
-      a.click()
-      URL.revokeObjectURL(url)
-    },
-
-
-    // A project holding media of its own goes out as the container; one that
-    // does not stays the text it has always been (see projectFile.js)
-    async saveProject() {
-      try {
-        const data = this.getProject()
-        const out  = await packProject(serializeJSON(data, 2),
-          await collectParts(data))
-
-        this.downloadFile(this.project + '.skwerl', out,
-          typeof out == 'string' ? 'application/json' : 'application/zip')
-
-        this.modified = false
-        this.storeProject() // Save modified state
-
-        this.message('Project saved')
-
-      } catch (e) {
-        this.message(`Could not save: ${e.message}`)
-      }
     },
 
 
@@ -2104,15 +2279,29 @@ export default {
       if (e.ctrlKey || e.metaKey) {
         let match = true
 
+        // Which of these a keystroke means is decided by WHERE the keyboard is,
+        // the rule the whole app follows (see ui/editorKeys.js).  Three of them
+        // act on the GRID, so they stand aside while an editor holds it -- a
+        // face being laid out has a select-all of its own, and Ctrl-A there was
+        // selecting every component in the graph behind it.
+        //
+        // Swallowed either way: what the browser does with an unhandled Ctrl-A
+        // is select the whole document, which is no improvement on nothing.
+        const grid = this.$refs.pane?.answersKeys() ? this.$refs.pane : null
+
+        // `key` is upper case while Shift is down, which is the whole of how
+        // Save As is told from Save -- and why the rest stay lower case: a
+        // shifted one of those is not this shortcut
         switch (e.key) {
-        case 'a': this.$refs.pane?.selectAll();      break
-        case 'g': this.$refs.pane?.groupSelection(); break
+        case 'a': grid?.selectAll();      break
+        case 'g': grid?.groupSelection(); break
         case 'z': this.undo();        break
         case 'y': this.redo();        break
-        case 's': this.saveProject(); break
+        case 's': this.saveProject();    break
+        case 'S': this.saveProjectAs();  break
         case 'n': this.newProject();  break
         case 'o': this.openProject(); break
-        case '0': this.snap();        break
+        case '0': grid?.snap();       break
         default: match = false
         }
 
@@ -2201,7 +2390,7 @@ export default {
       case 'new-project':   return this.newProject()
       case 'open-project':  return this.openProject()
       case 'save-project':  return this.saveProject()
-      case 'save-project-lib': return this.saveProjectToLibrary()
+      case 'save-project-as': return this.saveProjectAs()
       case 'open-settings': return this.openSettings()
       case 'render-song':   return this.renderSong()
       case 'cancel-render': return this.cancelRender()
@@ -2230,20 +2419,25 @@ export default {
     @cmd="onGridCommand", @open-compound="openCompound",
     @import="importCompound",
     @save-lib="saveToLibrary", @save-media="saveComponentMedia",
-    @media-drop="onMediaDrop", @toggle-ui-edit="toggleUIEdit",
+    @media-drop="onMediaDrop",
     @edit-face="editFace",
     @edit="editActiveCompound", @rename-port="renamePort", @msg="message")
 
   StatusBar(:message="statusMessage")
-    Breadcrumb(:stack="compoundStack", :libEdit="libEdit", @jump="jumpCompound")
+    Breadcrumb(:stack="compoundStack", :libEdit="libEdit", @jump="leaveTo")
   SettingsDialog(ref="settingsDialog")
   AboutDialog(ref="aboutDialog")
   SaveLibDialog(ref="saveLibDialog")
-  SaveMediaDialog(ref="saveMediaDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
   RenderDialog(ref="renderDialog")
   WorkspaceDialog(ref="workspaceDialog")
+
+  //- The one file dialog, for the things that belong to no editor (see
+  //- openBrowser).  `pick` and `save` are the two answers it can give.
+  MediaGallery(v-if="browse", :mode="browse.mode", :place="browse.place",
+    :name="browse.name", @pick="onBrowsed", @save="onBrowsed",
+    @close="onBrowsed()")
 </template>
 
 <style lang="stylus">

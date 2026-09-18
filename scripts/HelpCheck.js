@@ -1,8 +1,8 @@
 // What is still undocumented, and what documents nothing.
 //
-//   node tools/HelpCheck.js              what is missing
-//   node tools/HelpCheck.js --all        every component, documented or not
-//   node tools/HelpCheck.js AutoTune Curve      only these
+//   node scripts/HelpCheck.js              what is missing
+//   node scripts/HelpCheck.js --all        every component, documented or not
+//   node scripts/HelpCheck.js AutoTune Curve      only these
 //
 // Run test/build.sh first.
 //

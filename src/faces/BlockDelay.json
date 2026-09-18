@@ -1,0 +1,10 @@
+{
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"input":"signal","ui":"port","color":"#888","units":"px","t":4,"l":-10},
+    {"output":"signal","ui":"port","color":"#888","units":"px","t":4,"r":-10},
+    {"ui":"icon","icon":"AlarmClockPlus","units":"px","l":9,"t":11,"w":40,"h":40}
+  ]
+}

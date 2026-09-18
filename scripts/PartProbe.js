@@ -2,9 +2,9 @@
 // hides.  A tease, a cancellation null and a stereo image below 400 Hz are all
 // invisible in an average spectrum of the whole track.
 //
-//   node tools/PartProbe.js rosin.skwerl kick --from 192
-//   node tools/PartProbe.js rosin.skwerl kick,bass --from 192 --null
-//   node tools/PartProbe.js rosin.skwerl --all --from 192
+//   node scripts/PartProbe.js rosin.skwerl kick --from 192
+//   node scripts/PartProbe.js rosin.skwerl kick,bass --from 192 --null
+//   node scripts/PartProbe.js rosin.skwerl --all --from 192
 //
 // Run test/build.sh first.  Everything renders at the summed bus with no
 // output stage: probes rendered against a headroom trim and a soft clip clip

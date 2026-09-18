@@ -34,7 +34,7 @@ export default {
     CtrlMapPanel, ProjectPanel, ErrorPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
-  emits:  ['edit', 'rename-port', 'toggle-ui-edit', 'rename', 'msg',
+  emits:  ['edit', 'rename-port', 'rename', 'msg',
     'edit-face'],
 
 
@@ -193,7 +193,7 @@ export default {
       :compound="classFace ? classFace.config : compound",
       :classType="classFace?.type",
       @edit="$emit('edit', $event)", @rename-port="$emit('rename-port', $event)",
-      @toggle-ui-edit="$emit('toggle-ui-edit')", @msg="$emit('msg', $event)")
+      @msg="$emit('msg', $event)")
 
     //- Kept mounted while it is claimed, not while its tab is on show: a panel
     //- holds a canvas, a scroll position and a live subscription, and going to

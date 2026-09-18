@@ -2,19 +2,19 @@
 import {markRaw}              from 'vue'
 import WaveView               from '../ui/WaveView.vue'
 import ProgressDialog         from './ProgressDialog.vue'
-import ExportDialog            from './ExportDialog.vue'
+import MediaGallery           from './MediaGallery.vue'
 import previewURL              from '../engine/WavePreview.js?worker&url'
 import FFT                     from '../algo/FFT.js'
-import registry, {format}    from '../engine/MediaRegistry.js'
+import {format}              from '../engine/MediaRegistry.js'
 import WaveDoc, {copyOf, isShared} from '../algo/WaveDoc.js'
 import * as edit              from '../algo/waveEdit.js'
 import * as pieceEdit         from '../algo/pieceEdit.js'
-import {formats, encodeStream} from '../engine/encode.js'
+import {encodeStream}          from '../engine/encode.js'
 import {ChannelSource, clampView, clock} from '../ui/waveSource.js'
 import {openPagedClip}    from '../ui/clipSource.js'
 import {cacheOf, blobOf, clipSeconds} from '../engine/WaveCache.js'
 import {streamPieces, streamChans}   from '../engine/waveStream.js'
-import {fileSink, mediaSink}         from '../engine/sink.js'
+import {mediaSink}                  from '../engine/sink.js'
 import PagedDoc  from '../engine/PagedDoc.js'
 import openSource from '../engine/audioSource.js'
 import editorKeys from '../ui/editorKeys.js'
@@ -47,8 +47,6 @@ import {DEFAULTS, ALGOS, paramsOf, trimParams, applyParams, renderParams,
 // is nowhere for twelve hours of new samples to go.
 const MEM_SECONDS = 30 * 60
 
-const FMT_KEY = 'recExportFormat'
-
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
 // How far the pointer travels for one unit of each tool, and on which axis.
@@ -77,7 +75,7 @@ const SLOW = new Set(['stretch', 'pitch'])
 export default {
   name: 'WaveEditor',
   mixins: [editorKeys],
-  components: {WaveView, ProgressDialog, ExportDialog, PanelFile,
+  components: {WaveView, ProgressDialog, MediaGallery, PanelFile,
     PanelSteps},
 
   // Whoever owns the scope owns the stack, and reporting to a host is exactly
@@ -130,8 +128,8 @@ export default {
       tool:    'select',       // select, fade, gain, stretch, pitch
       pending: null,           // where a drag has the values, mid-gesture
       dragFade: '',            // ...and which fade handle is being dragged
-      fmts:    [],
-      fmt:     localStorage.getItem(FMT_KEY) || 'aac',
+      browsing: null,          // the save browser's mode while it is up
+      savePart: 'all',         // ...and what its footer control says to write
       busy:    '',
       // The clip is on disk rather than in memory: {store, key}.  Everything
       // that differs between the two modes keys off this being set.
@@ -352,21 +350,43 @@ export default {
 
 
   methods: {
-    // What this browser can encode depends on the clip: ask about the rate and
-    // channel count actually being exported, not a guess.
-    async pickFormats(rate, channels) {
-      this.fmts = await formats(rate, channels)
-      if (!this.fmts.some(f => f.id == this.fmt)) this.fmt = this.fmts[0].id
+    // Which formats this clip can go out in is the browser's question now, and
+    // it asks it of the kind on show (see engine/mediaFormats.js).  A save
+    // starts on the whole clip: one that wrote whatever happened to be selected
+    // would be a trap.
+    //
+    // A PROMISE, because leaving asks whether the work was kept and the browser
+    // is a mounted component rather than something to await.  It resolves with
+    // the uri saved to, or null if the dialog was dismissed.
+    openSave() {
+      this.savePart = 'all'
+      this.browsing = 'save'
+
+      return new Promise(resolve => {this.saveDone = resolve})
+    },
+
+
+    settleSave(uri) {
+      this.saveDone?.(uri)
+      this.saveDone = null
+
+      return uri
+    },
+
+
+    closeSave() {
+      this.browsing = null
+      this.settleSave(null)
     },
 
 
     async load() {
-      // Handed over already decoded, by a host that owns it
+      // Handed over already decoded, by a host that owns it.  There is no clip
+      // to read behind it -- a Sampler's buffer is not a file (see WaveformPlot)
+      // -- so this is the whole of the load.
       if (this.audio) {
         const {chans, rate} = this.audio
-        this.take(chans.map(copyOf), rate)
-
-        return this.pickFormats(rate, chans.length)
+        return this.take(chans.map(copyOf), rate)
       }
 
       this.busy = 'Reading'
@@ -396,8 +416,6 @@ export default {
 
         this.take(chs, buf.sampleRate)
         this.busy = ''
-
-        await this.pickFormats(buf.sampleRate, buf.numberOfChannels)
 
       } catch (e) {
         this.busy = `Could not decode this clip: ${e.message}`
@@ -439,8 +457,6 @@ export default {
         this.sel  = {start: 0, end: this.doc.length}
         this.busy = ''
         this.refresh()
-
-        await this.pickFormats(held.rate, held.channels)
 
       } catch (e) {
         this.caching = 0
@@ -1095,7 +1111,7 @@ export default {
           {name: 'cancel', label: 'Cancel'}],
       })
 
-      if (choice == 'save') return !!await this.saveAudio()
+      if (choice == 'save') return !!await this.openSave()
 
       return choice == 'discard'
     },
@@ -1146,121 +1162,67 @@ export default {
     },
 
 
-    setFormat(fmt) {
-      this.fmt = fmt
-      localStorage.setItem(FMT_KEY, fmt)
-    },
-
-
-    // Into the user's library rather than out to a file.  Always a WAV: that is
-    // the only thing the sample kind holds, and what everything loading one
-    // expects to read (see MediaRegistry.KINDS).
+    // Into the library, at the destination and in the format the browser chose.
     //
-    // A range, because export can ask for one -- but the toolbar's own Save
-    // hands over the whole clip.  An edit that saved only what happened to be
-    // selected would be a trap.
-    async saveToLibrary(name, from = 0, to = this.length) {
-      if (to <= from || !name) return null
+    // Written in chunks as it is encoded, the way a recording is: a twelve hour
+    // wav is eight gigabytes and there is no Blob to be made of one.  That is
+    // the whole reason the save dialog hands back a DESTINATION rather than
+    // taking bytes (see docs/File_Access.md).
+    //
+    // Getting a file onto the disk is Export in that same browser now.  This
+    // used to carry a file picker of its own, which made the wave editor the one
+    // place in the app that could write an AAC.
+    async saveTo(dest, from, to) {
+      this.browsing = null
+      if (to <= from) return this.$emit('msg', 'Nothing to save')
 
-      const path = name.endsWith('.wav') ? name : `${name}.wav`
-
-      if (registry.confirm && await registry.exists('sample', path) &&
-        !await registry.confirm('sample', path)) return null
+      const prog = this.$refs.progress
+      const fmt  = dest.format
+      let open   = false
 
       try {
         this.busy = 'Encoding'
+        prog.open(`Writing ${clock((to - from) / this.rate, false)} ` +
+          `as ${fmt.label}`)
+        open = true
 
-        // Written in chunks as it is encoded, the way a recording is: a twelve
-        // hour wav is eight gigabytes and there is no Blob to be made of it.
-        // `sec` is what the panel checks before it decodes one of these again.
-        const sink = mediaSink('sample', path, {mime: 'audio/wav',
-          sec: (to - from) / this.rate})
+        const sink = mediaSink(dest.kind, dest.path,
+          {mime: fmt.mime || 'audio/wav', sec: (to - from) / this.rate},
+          dest.source)
 
-        await encodeStream('wav', this.outFor(from, to), this.rate,
-          this.doc.channels, sink, {frames: to - from})
+        await encodeStream(fmt.id, this.outFor(from, to), this.rate,
+          this.doc.channels, sink, {frames: to - from,
+            onProgress: p => prog.set(p), stopped: () => prog.stopped()})
+
+        open = false
+        prog.close()
 
         this.busy = ''
         this.doc.markSaved()
         this.refresh()                   // ...which is what clears `dirty`
-        this.$emit('msg', `Saved ${path}`)
+        this.$emit('msg', `Saved ${dest.path}`)
 
-        return format('user', 'sample', path)
+        return format(dest.source, dest.kind, dest.path)
 
       } catch (e) {
         this.busy = ''
-        this.$emit('msg', `Could not save: ${e.message}`)
+        if (open) prog.close()
+        this.$emit('msg', e.name == 'AbortError'
+          ? 'Save cancelled' : `Could not save: ${e.message}`)
 
         return null
       }
     },
 
 
-    // One dialog for both: where it goes, how much of it, and what to call it.
-    // Returns the library uri where it went there, so a caller waiting to find
-    // out whether the work was kept can tell.
-    async saveAudio() {
-      const got = await this.$refs.exportDlg.open({fmts: this.fmts,
-        fmt: this.fmt, hasSel: !this.whole, name: this.name})
-      if (!got) return null
+    // What the footer's own control says: the whole clip, or the marked range.
+    // Handed to the browser through its `tools` slot -- the footer DISPLAYS it
+    // and this owns what it means (Joseph, 2026-09-13).
+    async onSaveAudio(dest) {
+      const {start, end} = this.savePart == 'sel' && this.sel
+        ? this.sel : {start: 0, end: this.length}
 
-      const {start, end} = got.whole ? {start: 0, end: this.length} : this.sel
-
-      if (got.dest == 'lib') return this.saveToLibrary(got.name, start, end)
-
-      this.setFormat(got.fmt)
-      await this.toFile(got.fmt, start, end)
-
-      return null
-    },
-
-
-    // The picker has to come first: it needs the click's user gesture, which an
-    // encode long enough to matter would have spent.
-    async toFile(id, start, end) {
-      const fmt = this.fmts.find(f => f.id == id) ?? this.fmts[0]
-      if (end <= start) return this.$emit('msg', 'Nothing to export')
-
-      const prog = this.$refs.progress
-      let open   = false
-
-      try {
-        const file = await window.showSaveFilePicker({
-          suggestedName: `${this.name}.${fmt.ext}`,
-          types: [{description: 'Audio',
-            accept: {[fmt.mime]: [`.${fmt.ext}`]}}],
-        })
-
-        this.busy = 'Encoding'
-
-        const secs = (end - start) / this.rate
-
-        prog.open(`Writing ${clock(secs, false)} as ${fmt.label}`)
-        open = true
-
-        // Straight into the file as it is made: nothing is assembled here and
-        // nothing is held, so how long the export runs to is only how long it
-        // takes (see encodeStream)
-        const sink = fileSink(file)
-
-        await encodeStream(fmt.id, this.outFor(start, end), this.rate,
-          this.doc.channels, sink, {frames: end - start,
-            onProgress: p => prog.set(p),
-            stopped:    () => prog.stopped(),
-          })
-
-        open = false
-        prog.close()
-
-        this.busy = ''
-        this.$emit('msg', `Exported ${(sink.size / 1e6).toFixed(1)}MB ` +
-          `as ${fmt.label}`)
-
-      } catch (e) {
-        this.busy = ''
-        if (open) prog.close()
-        if (e.name == 'AbortError') this.$emit('msg', 'Export cancelled')
-        else this.$emit('msg', `Export failed: ${e.message}`)
-      }
+      return this.settleSave(await this.saveTo(dest, start, end))
     },
   }
 }
@@ -1278,9 +1240,8 @@ export default {
   //- going.  The readout takes what is left, on the right.
   .wave-tools.panel-bar(v-help)
     PanelFile(:open="report", openTitle="Load a sample from the library",
-      saveTitle="Save to the library, or export a file",
-      :openOff="!!busy", :saveOff="!ready || !!busy",
-      @open="$emit('browse')", @save="saveAudio")
+      saveTitle="Save to the library", :openOff="!!busy",
+      :saveOff="!ready || !!busy", @open="$emit('browse')", @save="openSave")
     //- Whichever stack this editor's edits are going on, which Ctrl-Z reaches
     //- from the keyboard too.  There were no buttons for it at all: `canUndo`
     //- and `undoDesc` were computed and nothing drew them.
@@ -1391,7 +1352,17 @@ export default {
     @fade-drag="onFadeDrag", @fade-done="onFadeDone", @cancel="onCancel")
 
   ProgressDialog(ref="progress")
-  ExportDialog(ref="exportDlg")
+
+  //- The one save dialog, with a control of this editor's own in its footer:
+  //- how much of the clip to write.  The footer draws it and this owns what it
+  //- means (see components/MediaGallery.vue).
+  MediaGallery(v-if="browsing", :mode="browsing", place="sample", :name="name",
+    @save="onSaveAudio", @close="closeSave")
+    template(#tools)
+      select.we-part(v-model="savePart")
+        option(value="all") Whole clip
+        option(value="sel", :disabled="whole") Selection
+
 </template>
 
 
@@ -1408,6 +1379,16 @@ export default {
   // have a look of its own: borderless, darker and rounder than every other,
   // so the same Open button was two different controls depending on where you
   // met it.
+  // The save browser's footer control, which is this editor's and not the
+  // dialog's (see components/MediaGallery.vue)
+  .we-part
+    background #1a1a1a
+    border 1px solid #3a3a3a
+    border-radius 3px
+    color #e0e0e0
+    font-size 12px
+    padding 4px 6px
+
   .wave-tools
     gap 4px
 

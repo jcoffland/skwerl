@@ -1,5 +1,6 @@
 import {markRaw} from 'vue'
 import uiKinds    from '../uiKinds.js'
+import {pubState} from '../../engine/CompoundMap.js'
 
 
 // Every component panel there is, by the class it is for: one `.vue` per class
@@ -44,7 +45,7 @@ export const viewFor = ui =>
 // wavetable editor on the library Wavetable Osc, and the curve editor on each of
 // a drum's three curves: the panel reads and edits the element's published bag
 // through its port, exactly as the face's own views do (see panelHost).
-export const leafPanel = (comp, ui) => panels[comp?.state?.[ui?.state]?.type]
+export const leafPanel = (comp, ui) => panels[pubState(comp, ui?.state)?.type]
 
 
 // Whether an element is worth a panel at all, either way round.  Both halves,
