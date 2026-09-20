@@ -51,6 +51,8 @@
 - There should be a progress bar when loading a project.
 - Main menu needs "Revert", "Import/Export Project".
 - Setting values in ctrl's configure panel allows going beyond the port limits.
+- Pause and Stop click.  They should fade out over a short period but the fade should not make it into the recording.
+- Add a "Save" icon to the tool bar that's only active when the current project is modified.  Replaces the modified dot next to the filename.
 
 # Media browser
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
@@ -93,8 +95,8 @@
 
 # Face editor
 - Allow coloring labels, icons, ctrls, frames in the face editor.  Color chooser offers a base color pallet but also color selection from a color space or explicit RGBA hex.
+- Dragging a strip component UI element fails with no error message.
 
 
-
-# Automation
-- The doubling function should be available for the regular curve editor.  I.e. for the "Curve" component.
+# Curve
+- The doubling function should be available for the regular curve editor.

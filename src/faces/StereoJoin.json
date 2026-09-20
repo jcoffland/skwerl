@@ -1,0 +1,26 @@
+{
+ "name": "Stereo Join",
+ "cat": "mix",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "ui": "icon",
+   "icon": "Merge",
+   "l": 0,
+   "t": 0,
+   "w": 1,
+   "h": 0.6
+  },
+  {
+   "input": "ms",
+   "ui": "button",
+   "label": "M/S",
+   "title": "Left/Right, or Mid/Side",
+   "l": 0,
+   "b": 0,
+   "w": 1,
+   "h": 0.3
+  }
+ ]
+}

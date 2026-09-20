@@ -1,0 +1,12 @@
+{
+ "cat": "mix",
+ "width": 1,
+ "height": 1,
+ "ui": [
+  {
+   "input": "gain",
+   "ui": "knob",
+   "marker": 0
+  }
+ ]
+}

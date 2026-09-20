@@ -1134,7 +1134,7 @@ export default {
       // name strip moves it and the vertical edges trim it (see clipHit).
       // Selecting it is the `pick` above, which has already happened.
       const on   = this.clipUnder(x, y)
-      const grip = 0 <= on ? this.clipHit(on, x, y) : null
+      const grip = this.gripAt(on, x, y)
 
       // A tool changes what the left button MEANS on the material, and nothing
       // else -- middle still pans, right still removes, Alt still ignores the
@@ -1633,10 +1633,47 @@ export default {
       if (t == 'time')  return 0 <= on ? CURSORS.time : ''
       if (on < 0) return ''
 
-      const grip = this.clipHit(on, x, y)
+      const grip = this.gripAt(on, x, y)
 
-      return grip == 'l' || grip == 'r' ? 'ew-resize'
-        : grip == 'move' ? 'grab' : ''
+      if (grip == 'l' || grip == 'r') return 'ew-resize'
+      if (grip == 'move') return 'grab'
+
+      // The shape, which is what the press will take wherever it is under the
+      // pointer -- including ON an edge, where it has just won the press from
+      // the trim.  Without this the pointer fell back to the plain arrow there,
+      // so the one place the two actions overlap was the one place nothing said
+      // which of them you were about to get (Joseph, 2026-09-20).
+      return this.onPoint(on, x, y) ? 'move' : ''
+    },
+
+
+    // Whether the SHAPE is under the pointer: a point, or one of the selected
+    // point's handles.  Asked by the press and by the cursor, so the two cannot
+    // come to different answers about what a press would do.
+    onPoint(on, x, y) {
+      if (on < 0) return false
+      const C = this.laneOf(on)
+
+      return 0 <= C.hitPoint(x, y) || !!C.hitHandle(x, y)
+    },
+
+
+    // The clip chrome under the pointer, after the shape has had its say.
+    //
+    // An EDGE yields to a point, exactly as a marker does (see markerAt): the
+    // two overlap over the plot, and the point is the thing that can ONLY be
+    // grabbed there -- a trim can be taken anywhere along the edge, while a
+    // point near either end of a clip could not be moved at all, the trim
+    // taking every press (Joseph, 2026-09-20).  The name strip keeps its
+    // priority: it is in the header, where there is no shape to be under it.
+    //
+    // One answer for the press and the cursor both, so the pointer cannot
+    // promise a trim that the press will not perform.
+    gripAt(on, x, y) {
+      const grip = 0 <= on ? this.clipHit(on, x, y) : null
+      if (!grip || grip == 'move') return grip
+
+      return this.onPoint(on, x, y) ? null : grip
     },
 
 
