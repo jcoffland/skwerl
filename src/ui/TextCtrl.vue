@@ -69,7 +69,17 @@ export default {
 
 
 <template lang="pug">
-input.text-ctrl(:value="text", :placeholder="hint",
+//- `readonly`: a LABEL, not a field.  The name is typed in the editor that owns
+//- the strip, and the face only says what it is -- so the two sources of that
+//- name have to read the same, which a placeholder cannot do (see the style,
+//- and audio/Automation.js).
+//- Two spans: the outer one centres the block in the box, the inner one is what
+//- wraps and clamps.  One element cannot do both -- the clamp needs
+//- `-webkit-box`, which is not a flex container.
+span.text-ctrl.text-read(v-if="ui.readonly", :style="{fontSize: ui.fontSize}")
+  span.text-clamp {{text || hint}}
+
+input.text-ctrl(v-else, :value="text", :placeholder="hint",
   :style="{fontSize: ui.fontSize}",
   spellcheck="false", @pointerdown.stop, @change="commit", @blur="commit",
   @keydown.enter="$event.target.blur()")
@@ -99,4 +109,38 @@ input.text-ctrl(:value="text", :placeholder="hint",
   &:focus
     border-color #4a9eff
     color #fff
+
+  // ONE colour whatever the name came from.  Drawn as a placeholder, a name
+  // borrowed from what the lane drives came out dimmer than a typed one -- so
+  // a named lane read as an unnamed one, which is the opposite of what the
+  // borrowing is for (Joseph, 2026-09-20).  No field either: nothing is typed
+  // here, and the press belongs to the face under it.
+  &.text-read
+    display flex
+    align-items center
+    justify-content flex-start
+    text-align left
+    background none
+    border none
+    overflow hidden
+    cursor default
+    user-select none
+    pointer-events none
+
+    // Wrapped, then cut with an ellipsis where it still does not fit.  Two
+    // lines is what the box holds at the size the element is laid out at (a
+    // lane's name field is 0.3 of a cell, and the font does not scale with the
+    // grid's zoom the way the box does).  `anywhere` is for the single word
+    // longer than the column: without it a long name pushes out of its box
+    // instead of being cut.
+    .text-clamp
+      display -webkit-box
+      -webkit-box-orient vertical
+      -webkit-line-clamp 2
+      line-clamp 2
+      line-height 1.2
+      overflow hidden
+      white-space normal
+      overflow-wrap anywhere
+      min-width 0
 </style>

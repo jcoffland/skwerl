@@ -1853,10 +1853,9 @@ export default {
     border-right 1px solid #333
 
   .auto-label
-    grid-column 1          // a run of them now, not one per lane row (see above)
     display flex
     align-items center
-    padding 0 4px
+    padding 0
     border-right 1px solid #333
     border-top 1px solid #222
     background #141414
@@ -1865,18 +1864,16 @@ export default {
     &.on
       background #1d2530
 
-    // `input.input` rather than `input`: Input.vue's own rules are scoped, so a
-    // bare selector here loses the specificity contest to them and the label
-    // comes out right-aligned and teal.
-    input.input
-      width 100%
-      padding 2px 0
+    textarea
+      flex 1
+      padding 4px 0
       background transparent
       border 0
       color #ccc
       text-align left
       font-size 11px
       outline none
+
 
   // One canvas over every lane row, pinned below the ruler while the rows
   // scroll past under it (see the template).  The line between two lanes is

@@ -70,7 +70,11 @@ const LANE_UI = [{
   t: (i, n) => i < n ? top(i, n) + (LANE - DOT) / 2 : top(i, n) - PAD - DOT,
 
 }, {
-  state: 'label', ui: 'text', data: 'labels', index: i => i,
+  // Read-only here: a lane is NAMED in the editor, which is where its name sits
+  // beside the lane it belongs to.  The face only says which lane is which, and
+  // says it the same way whether the name was typed or borrowed from what the
+  // lane drives (see ui/TextCtrl.vue, portDests.stripLabel).
+  state: 'label', ui: 'text', data: 'labels', index: i => i, readonly: true,
   placeholder: i => `${i + 1}`,
   l: 0.02, t: (i, n) => top(i, n) + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
 

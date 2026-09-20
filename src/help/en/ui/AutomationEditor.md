@@ -33,6 +33,9 @@ What this LANE is called -- a clip has a name of its own, which its strip shows
 and its menu changes.  It is the name its output port takes, so naming a
 lane names the wire that comes off it.
 
+Here and nowhere else: the face shows the name but does not take one, and
+shows what the lane DRIVES where it has not been given one.
+
 ## tool.snap
 
 Points, the play head and the loop region all land on the grid beside it.
