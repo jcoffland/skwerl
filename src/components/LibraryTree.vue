@@ -5,11 +5,12 @@ import MediaKinds    from './MediaKinds.vue'
 import pickList      from './pickList.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
-import registry, {KINDS, parseQuery, baseName, joinPath}
+import registry, {KINDS, isReferenced, parseQuery, parse, baseName, stemName,
+  dirOf, joinPath}
   from '../engine/MediaRegistry.js'
 import {sources, kindRows}           from '../engine/mediaTree.js'
 import {hideDragImage}  from './dragImage.js'
-import {startMediaDrag} from './mediaDrag.js'
+import {startMediaDrag, dragKinds, mediaURIs} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {ACCEPT, importFiles} from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
@@ -34,6 +35,15 @@ const OPEN_KEY = 'libOpen'
 // component libraries are what this panel was for, so they start open.
 const OPEN_DEFAULT =
   {disk: 1, user: 1, 'disk/library': 1, 'user/library': 1}
+
+// What may be moved or renamed: the user's own, of a kind nothing holds the
+// address of -- which is projects and nothing else (see mediaKinds.js).  Every
+// other kind is referenced BY a project, so reorganising one breaks it.
+const canMove = item => item.source == 'user' && !isReferenced(item.kind)
+
+// Same one as the workspace dialog's, spelled the same so both are found at
+// once if there is ever a third
+const plural = (n, unit) => `${n} ${unit}${n == 1 ? '' : 's'}`
 
 
 export default {
@@ -137,10 +147,10 @@ export default {
     pickedComps() {return this.picks.filter(p => p.type == 'comp')},
 
 
-    // Only the user's own move, and only all of one kind: what is picked is a
-    // folder, and a folder belongs to a kind
+    // What Move… acts on, and only all of one kind: what is picked is a folder,
+    // and a folder belongs to a kind (see canMove)
     movable() {
-      const rows = this.pickedItems.filter(p => p.item.source == 'user')
+      const rows = this.pickedItems.filter(p => canMove(p.item))
 
       return rows.every(r => r.item.kind == rows[0]?.item.kind) ? rows : []
     },
@@ -180,6 +190,9 @@ export default {
         const mv  = this.movable.length
         const del = this.pickedItems.filter(p => p.item.source == 'user').length
         const items = [{name: 'export', label: `${this.verb('Save', n)}…`}]
+        // One at a time: a rename is a name, and several items cannot share one
+        if (n == 1 && canMove(t.item))
+          items.push({name: 'rename', label: 'Rename…'})
         if (mv)  items.push({name: 'move', label: `${this.verb('Move', mv)}…`})
         if (del) items.push({name: 'del-item', label: this.verb('Delete', del)})
         return items
@@ -191,6 +204,10 @@ export default {
         if (t.source != 'user' || t.kind == 'library') return []
 
         const items = [{name: 'new-dir', label: 'New Folder…'}]
+        // Renaming a folder re-addresses everything in it, so it is offered
+        // where moving one item is (see canMove)
+        if (t.type == 'dir' && !isReferenced(t.kind))
+          items.push({name: 'ren-dir', label: 'Rename Folder…'})
         if (t.type == 'dir')
           items.push({name: 'del-dir', label: 'Delete Folder'})
 
@@ -533,27 +550,75 @@ export default {
     hasFiles(e) {return [...(e.dataTransfer?.types ?? [])].includes('Files')},
 
 
-    onFilesOver(e) {
-      if (!this.hasFiles(e)) return
+    // --- Dropping on the tree ------------------------------------------------
+    // Two drags land here.  From the desktop it is files, and the branch under
+    // the cursor says which kind and which folder to import into.  From inside
+    // the app it is library items, and the branch is where to MOVE them.
+    //
+    // A move only means anything within one kind, and which kinds are being
+    // dragged is the one thing readable during dragover -- the uris are not
+    // (see mediaDrag.js).  So that is what decides whether the drop is taken,
+    // and the drop itself filters to the items it can actually move.
+    moveTarget(key, e) {
+      const at = this.dropTarget(key)
+      if (!at.kind || isReferenced(at.kind)) return null
 
-      e.preventDefault()
-      e.dataTransfer.dropEffect = 'copy'
-      this.overKey = e.target.closest('.lt-row')?.dataset.key ?? ''
+      return dragKinds(e).includes(at.kind) ? at : null
     },
 
 
-    onFilesLeave(e) {
+    onDragOver(e) {
+      if (this.hasFiles(e)) {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        this.overKey = e.target.closest('.lt-row')?.dataset.key ?? ''
+        return
+      }
+
+      const key = e.target.closest('.lt-row')?.dataset.key ?? ''
+
+      // Cleared rather than left: dragging on over the shipped library would
+      // otherwise keep the highlight on the last branch that would have taken
+      // it, which reads as an offer that is no longer there
+      if (!this.moveTarget(key, e)) {
+        this.overKey = null
+        return
+      }
+
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      this.overKey = key
+    },
+
+
+    onDragLeave(e) {
       if (!this.$el.contains(e.relatedTarget)) this.overKey = null
     },
 
 
-    async onFilesDrop(e) {
-      if (!this.hasFiles(e)) return
+    async onDrop(e) {
+      const key = this.overKey
+      this.overKey = null
+
+      if (this.hasFiles(e)) {
+        e.preventDefault()
+        const {kind, dir} = this.dropTarget(key)
+
+        return this.importInto([...e.dataTransfer.files], kind, dir)
+      }
+
+      const at = this.moveTarget(key, e)
+      if (!at) return
       e.preventDefault()
 
-      const {kind, dir} = this.dropTarget(this.overKey)
-      this.overKey = null
-      await this.importInto([...e.dataTransfer.files], kind, dir)
+      // Only what can move: the shipped library is read-only, and a move keeps
+      // an item's kind, so anything else in the drag stays where it is
+      const uris = mediaURIs(e).filter(uri =>
+        registry.writable(uri) && parse(uri).kind == at.kind)
+
+      if (!uris.length) return this.message('Nothing there to move')
+
+      await this.moveTo(at.kind, at.dir, uris)
     },
 
 
@@ -611,8 +676,10 @@ export default {
       case 'remove-lib': this.removeLib(t.lib.name);          break
       case 'export':     this.exportItems(this.pickedItems);  break
       case 'del-item':   this.delItems(this.pickedItems);     break
+      case 'rename':     this.renameItem(t.item);             break
       case 'move':       this.moving = this.movable;          break
       case 'new-dir':    this.newFolder(t);                   break
+      case 'ren-dir':    this.renameFolder(t);                break
       case 'del-dir':    this.delFolder(t);                   break
       }
     },
@@ -669,31 +736,112 @@ export default {
     },
 
 
-    // --- Folders -------------------------------------------------------------
-    // Where the gallery says, keeping each item's own name.  A project holds
-    // the uri, so this breaks a reference to what moved -- the same as a
-    // rename would, and the reason a folder is chosen rather than a name.
-    async onMoveTo({kind, path}) {
-      const rows  = this.moving ?? []
-      this.moving = null
+    // --- Moving --------------------------------------------------------------
+    // Into `dir`, keeping each item's own name.  The one mover: the folder
+    // picker and a drag onto a branch both end here, so they cannot come to
+    // differ about what a move does.
+    //
+    // A project holds the uri, so moving breaks a reference to what moved --
+    // the same as renaming does.  The error panel's Locate… is what puts one
+    // back (see components/ErrorPanel.vue).
+    async moveTo(kind, dir, uris) {
       const moved = []
 
-      for (const {item} of rows) {
-        const dest = joinPath(path, baseName(item.path))
-        if (dest == item.path) continue
+      for (const uri of uris) {
+        const path = parse(uri).path
+        const dest = joinPath(dir, baseName(path))
+        if (dest == path) continue
 
         try {
-          await registry.move(item.uri, dest)
-          moved.push(item)
+          // Null is an overwrite declined, which is a skip and not a failure
+          if (await registry.move(uri, dest)) moved.push(baseName(dest))
+
         } catch (e) {return this.message(`Could not move: ${e.message}`)}
       }
 
-      if (!moved.length) return this.message('Already there')
+      if (!moved.length) return this.message('Nothing moved')
 
-      this.dropPicks(rows)
+      this.dropPicks(this.pickedItems.filter(p => uris.includes(p.item.uri)))
       await this.reload()
-      this.message(`Moved ${moved.length == 1 ? moved[0].name :
-        `${moved.length} items`} to ${path || KINDS[kind].label}`)
+      this.message(`Moved ${moved.length == 1 ? moved[0] :
+        `${moved.length} items`} to ${dir || KINDS[kind].label}`)
+    },
+
+
+    onMoveTo({kind, path}) {
+      const rows  = this.moving ?? []
+      this.moving = null
+
+      return this.moveTo(kind, path, rows.map(r => r.item.uri))
+    },
+
+
+    // A folder is a prefix, so this re-addresses everything under it in one go
+    // (see MediaRegistry.moveDir) -- and asks about what it would land on once,
+    // for the folder, rather than once per file in it.
+    async renameFolder(row) {
+      const {kind, source} = row
+      const path = row.dir.path
+      const name = await this.$root.prompt(
+        {title: 'Rename Folder', label: 'Folder', value: baseName(path)})
+      if (!name) return
+
+      const dest = joinPath(dirOf(path), name.replace(/\//g, '-'))
+      if (dest == path) return
+
+      try {
+        const n = await registry.moveDir(kind, path, dest, source,
+          taken => this.$root.confirm({title: 'Replace?', label: 'Replace',
+            message: `“${dest}” already holds ${plural(taken.length, 'file')}` +
+              ` of the same name.  Replace ${taken.length == 1 ? 'it' :
+                'them'}?`}))
+
+        if (n == null) return
+        // The folder is its contents, so one that held nothing moved nothing
+        if (!n) return this.message('That folder is empty')
+
+        await this.reload()
+        this.showRow(dest, kind, source)
+        this.message(`Renamed to ${baseName(dest)}`)
+
+      } catch (e) {this.message(`Could not rename: ${e.message}`)}
+    },
+
+
+    // Open down to a folder and put the cursor on it, so what was just renamed
+    // is what is selected
+    showRow(path, kind, source) {
+      let key = `${source}/${kind}`
+
+      for (const part of path.split('/')) {
+        this.open[key] = true
+        key = `${key}/${part}`
+      }
+
+      this.cursorKey = key
+    },
+
+
+    // The name only, in the folder it is already in.  The EXTENSION is kept:
+    // it is what the file's format is, which a rename is not the place to
+    // change -- saving under another Type is (see engine/mediaFormats.js).
+    async renameItem(item) {
+      const ext  = item.path.slice(stemName(item.path).length)
+      const name = await this.$root.prompt(
+        {title: 'Rename', label: 'Name', value: stemName(item.path)})
+      if (!name) return
+
+      const dest = joinPath(dirOf(item.path), name.replace(/\//g, '-') + ext)
+      if (dest == item.path) return
+
+      try {
+        if (!await registry.move(item.uri, dest)) return
+
+      } catch (e) {return this.message(`Could not rename: ${e.message}`)}
+
+      this.dropPicks(this.pickedItems.filter(p => p.item.uri == item.uri))
+      await this.reload()
+      this.message(`Renamed to ${baseName(dest)}`)
     },
 
 
@@ -850,8 +998,8 @@ export default {
 
   .lt-tree(ref="tree", tabindex="-1", :class="{files: overKey != null}",
     @pointerdown="takeFocus", @keydown="onKey",
-    @dragenter="onFilesOver", @dragover="onFilesOver",
-    @dragleave="onFilesLeave", @drop="onFilesDrop")
+    @dragenter="onDragOver", @dragover="onDragOver",
+    @dragleave="onDragLeave", @drop="onDrop")
     .lt-error(v-if="error") {{error}}
     .lt-empty(v-else-if="!rows.length") Nothing here
 

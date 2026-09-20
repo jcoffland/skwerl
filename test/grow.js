@@ -217,7 +217,8 @@ console.log('\na lane out of the middle')
 {
   const cfg = {...Automation.config}
   cfg.data  = {lanes: 3, labels: ['a', 'b', 'c'],
-    curves: [{bars: 1}, {bars: 2}, {bars: 3}], snap: true, laneH: 60}
+    clips: [[{at: 0, len: 1, bars: 1}], [{at: 0, len: 2, bars: 2}],
+      [{at: 0, len: 3, bars: 3}]], snap: true, laneH: 60}
   applyStrips(Automation, cfg, stripsFor(cfg))
 
   const wire = stripWire(Automation, cfg, 1)
@@ -227,8 +228,8 @@ console.log('\na lane out of the middle')
   Patch.apply(cfg, stripEdit({...cfg, type: 'Automation'}, 1, 1).patch)
 
   check('the count comes down', growCount(cfg), 2)
-  check('...the curves close up',
-    cfg.data.curves.map(c => c?.bars), [1, 3])
+  check('...the clips close up',
+    cfg.data.clips.map(l => l[0]?.bars), [1, 3])
   check('...and the names with them', cfg.data.labels, ['a', 'c'])
   check('the top lane`s port is the one that goes',
     Object.keys(cfg.outputs), ['out0', 'out1', 'out2'])
@@ -243,7 +244,7 @@ console.log('\nwhat holds a strip')
     stripsNeeded(configFor(type, data), new Set(ports))
 
   const CON = {strips: 1, labels: []}
-  const AUT = {lanes: 1, labels: [], curves: []}
+  const AUT = {lanes: 1, labels: [], clips: []}
 
   check('nothing on it is one strip', needs('Console', CON), 1)
   check('a wire on the spare holds it', needs('Console', CON, 'audio1'), 2)
@@ -260,12 +261,13 @@ console.log('\nwhat holds a strip')
   check('an output holds a lane',
     needs('Automation', {...AUT, lanes: 3}, 'out2'), 3)
 
-  // ...and data holds one with no wire at all, which is what a curve dropped
-  // on a lane is
-  check('a curve drawn on a lane holds it',
-    needs('Automation', {...AUT, curves: [null, null, {bars: 4}]}), 3)
-  check('...but a blank entry holds nothing',
-    needs('Automation', {...AUT, curves: [null, null, null]}), 1)
+  // ...and data holds one with no wire at all, which is what a clip dropped
+  // on a lane is.  An empty LIST is the blank here, so a lane with no clips on
+  // it holds nothing however far up the stack it sits.
+  check('a clip on a lane holds it',
+    needs('Automation', {...AUT, clips: [[], [], [{at: 0, len: 4}]]}), 3)
+  check('...but a lane with no clips holds nothing',
+    needs('Automation', {...AUT, clips: [[], [], []]}), 1)
   check('a name typed on a lane holds it',
     needs('Automation', {...AUT, labels: ['a', 'b']}), 2)
   check('...and a blank one does not',

@@ -15,8 +15,9 @@ import {KINDS} from './mediaKinds.js'
 // What a path means, and what the library holds, are the same wherever it is
 // held -- so neither is any one store's (see mediaPath.js, mediaKinds.js).
 // Re-exported, so nothing that reads them had to move.
-export {baseName, joinPath, stemName, hidden, DIR, isDir} from './mediaPath.js'
-export {KINDS} from './mediaKinds.js'
+export {baseName, dirOf, joinPath, stemName, hidden, DIR, isDir}
+  from './mediaPath.js'
+export {KINDS, isReferenced} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 
@@ -44,6 +45,13 @@ export const format = (source, kind, path) => `${source}:${kind}/${path}`
 // because both live under `wavetable` -- they are the same thing to go looking
 // for, and only a reader cares which it got.
 export const WT_EXT = '.skwerl-wt'
+
+// A whole Automation -- every lane and every clip on it -- which lives under
+// the `curve` kind beside the single curves.  Same reason a wavetable and a
+// .wav share one: they are the same thing to go looking for, and only a reader
+// cares which it got (see engine/mediaSave.js).
+export const AUTO_EXT = '.skwerl-auto'
+export const isAuto   = path => !!path && path.endsWith(AUTO_EXT)
 export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
 
 
@@ -256,13 +264,64 @@ class MediaRegistry {
   // Somewhere else in the same kind.  What an item IS does not change with the
   // folder it sits in, and a project references it by uri -- so a move breaks
   // that reference exactly as a rename would.
+  // A move can land on something, so it asks the same question a save does and
+  // in the same place (see put).  Null means it was declined, so a caller can
+  // tell that from a move that happened.
+  //
+  // The store refuses to move onto an occupied path rather than deciding for
+  // itself what an overwrite means, so what stood there is dropped here first
+  // -- after the answer, never before it.
   async move(uri, dest) {
     const {source, kind, path} = parse(uri)
     if (dest == path) return uri
 
-    await this.writeStore(source).move(kind, path, dest)
+    const store = this.writeStore(source)
+
+    if (await this.exists(kind, dest, source)) {
+      if (this.confirm && !await this.confirm(kind, dest)) return null
+      await store.remove(kind, dest)
+    }
+
+    await store.move(kind, path, dest)
 
     return format(source, kind, dest)
+  }
+
+
+  // Everything under a folder, re-keyed -- which is what renaming one is.  A
+  // folder is a prefix rather than a thing, so there is nothing to rename: the
+  // marker that makes an empty one exist is an item like any other and travels
+  // with the rest (see mediaPath.DIR).
+  //
+  // `onClash` is asked ONCE, with every path already taken at the destination,
+  // and answers whether to replace them -- a folder-full of separate dialogs is
+  // not a question, it is an obstacle.  Without one a collision refuses the
+  // whole rename rather than quietly writing over anything.
+  //
+  // Returns how many items moved, or null if it was declined.
+  async moveDir(kind, path, dest, source, onClash = null) {
+    const store = this.writeStore(source)
+    const from  = `${path}/`
+
+    const jobs = (await store.all(kind))
+      .filter(i => i.path.startsWith(from))
+      .map(i => ({from: i.path, to: `${dest}/${i.path.slice(from.length)}`}))
+      .filter(j => j.to != j.from)
+
+    if (!jobs.length) return 0
+
+    const taken = new Set()
+    for (const job of jobs)
+      if (await store.get(kind, job.to)) taken.add(job.to)
+
+    if (taken.size && !await onClash?.([...taken])) return null
+
+    for (const job of jobs) {
+      if (taken.has(job.to)) await store.remove(kind, job.to)
+      await store.move(kind, job.from, job.to)
+    }
+
+    return jobs.length
   }
 
 

@@ -93,6 +93,26 @@ export default {
   },
 
 
+  watch: {
+    // The document SETTLED -- an edit reached the worker and echoed back, which
+    // is the only moment its stamp can be taken (see docApply).  Stamping here
+    // rather than only at unmount is what makes a snapshot taken at any other
+    // moment consistent: a DELETE deep-copies the config where it stands (see
+    // CompGraphHistory.onDelComponent), and with the key written only on the
+    // way out that copy carried the stamp of the PREVIOUS session -- so
+    // restoring the component handed the mount guard below a stack that looked
+    // stale, and it threw away every step (Joseph, 2026-09-19).
+    //
+    // Only for a session that has actually edited something: an untouched stack
+    // whose document moved from outside is exactly what the guard is for, and
+    // stamping that one would keep a stack describing a shape that is gone.
+    docStamp(key) {
+      if (this.dirty && !this.editHost && this.docScope && this.stack)
+        this.stack.key = key
+    },
+  },
+
+
   mounted() {
     const d = this.docBag
     if (!d || this.editHost || !this.docScope) return

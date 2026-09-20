@@ -22,7 +22,8 @@
 // a load, since a compound also arrives from the library and from the face
 // editor, and it has to be current whichever it came from.
 
-import {fixLaneBars} from './transport.js'
+import {fixLaneBars, LANE_BARS} from './transport.js'
+import {clampClip}   from './clips.js'
 import {fixBeatSeqs} from './seqData.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
@@ -516,6 +517,49 @@ function fixCurveDoc(config) {
 }
 
 
+// An Automation lane was ONE curve with a length of its own -- {points, bars}
+// under `curves` -- and is a list of CLIPS now, each placed on the lane and as
+// long as it was made (see docs/Automation_Clips.md).
+//
+// The old lane started at the song's zero and ran for its own `bars`, so it
+// becomes exactly one clip at 0 of that length.  Same shape, same place, same
+// sound: what the old lane held past its end is what the gap after the clip
+// holds now, by the same rule and to the same value.
+//
+// A lane that was never drawn on becomes an empty list rather than a flat clip.
+// It put out nothing before and puts out nothing now, and a clip nobody made is
+// a clip in the way of making one.
+//
+// `bars` is already filled in by the time this runs where a song could say (see
+// transport.fixLaneBars); LANE_BARS is for a lane reached without one at all --
+// a library entry's internals, or a config off the undo stack.
+function fixLaneClips(config) {
+  const d = config?.data
+  if (config?.type != 'Automation') return
+
+  if (d?.curves) {
+    const lanes = d.curves
+    delete d.curves
+
+    if (!d.clips) d.clips = lanes.map(lane => {       // already converted?
+      if (!lane?.points?.length) return []
+      const bars = 0 < lane.bars ? lane.bars : LANE_BARS
+
+      return [{at: 0, len: bars, bars, points: lane.points}]
+    })
+  }
+
+  // ...and every clip held to what a clip may hold, however it got here.  This
+  // is the repair as well as the rule: a file written while a trim could walk
+  // `off` outside its own curve has clips in it that no gesture can straighten,
+  // and they come back viable rather than needing to be found and fixed by hand
+  // (see clips.clampClip).
+  if (Array.isArray(d?.clips))
+    d.clips = d.clips.map(list => Array.isArray(list)
+      ? list.map(clampClip).filter(Boolean) : [])
+}
+
+
 // One component, wherever it was found -- a graph, or a command on the undo
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
@@ -531,6 +575,7 @@ export function upgradeConfig(config) {
   fixFaceWrites(config)
   fixXYPad(config)
   fixCurveDoc(config)
+  fixLaneClips(config)
   fixMoogModes(config)
   renamePorts(config)
 

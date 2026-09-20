@@ -136,7 +136,7 @@ input.input(v-else, :placeholder="placeholder", @change="onChange",
   :class="{valid: isValid}")
 </template>
 
-<style lang="stylus" scoped>
+<style lang="stylus">
 .input
   background #141414
   color #5ccacb

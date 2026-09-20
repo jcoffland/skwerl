@@ -68,6 +68,29 @@ export default class FM4 {
     // one -- which is the ordering problem the whole component exists to avoid.
     this.cur = new Float64Array(4)
     this.f   = new Float64Array(4)
+
+    // What a matrix cell, K and an operator's Mod come to once multiplied
+    // together, smoothed.  The PRODUCT and not the three of them: it is the
+    // only thing the DSP reads, so one slew covers all three controls and costs
+    // what one of them would.
+    //
+    // Stepping it clicks, and worst in PM, where the coefficient IS a phase
+    // offset -- moving it jumps the output to another point on the waveform.
+    // (In FM it steps the frequency, which the accumulator carries
+    // continuously, so that mode only clicks on the output levels.)
+    this.coef  = new Float64Array(nv * 4 * COLS.length)
+    this.gainS = new Float64Array(nv * 4)
+    this.tc    = new Float64Array(4 * COLS.length)
+    this.tg    = new Float64Array(4)
+
+    // Snapped rather than slewed the first time a voice is used, and again at
+    // every note start: ramping up from nothing would put a swell on the front
+    // of every note, and a note start is silent anyway so there is nothing to
+    // click.
+    this.primed = new Uint8Array(nv)
+
+    // ~8ms, the same shape PhaseGen smooths its stereo offset with
+    this.slew = 1 - Math.exp(-ctx.invRate / 0.008)
   }
 
 
@@ -94,7 +117,7 @@ export default class FM4 {
 
     OPS.forEach((op, i) => {
       inputs[`ratio${i}`] = {
-        type: 'scalar', min: 0.01, max: 32, default: 1, step: 0.01,
+        type: 'scalar', min: 0.01, max: 256, default: 1, step: 0.01,
         format: 'float', label: `${op.toUpperCase()} ratio`,
       }
 
@@ -191,17 +214,45 @@ export default class FM4 {
 
       // Read once a block: none of these is a per-sample quantity, and the
       // matrix amount is deliberately not modulatable (the device it follows
-      // does not offer it either).
-      const ratio = [], offset = [], modAmt = [], gain = [], m = []
+      // does not offer it either).  The frequencies are read raw -- a step in
+      // a ratio or an offset moves the rate, which the phase accumulator
+      // carries continuously, so there is nothing there to click.
+      const ratio = [], offset = [], modAmt = []
+      const tc = this.tc, tg = this.tg
       for (let i = 0; i < 4; i++) {
         ratio[i]  = inputs[`ratio${i}`][vo]
         offset[i] = inputs[`offset${i}`][vo]
         modAmt[i] = inputs[`mod${i}`][vo]
-        gain[i]   = inputs[`out${i}`][vo]
-        m[i] = COLS.map(col => inputs[`m${i}${col}`][vo] / FULL * k)
+        tg[i]     = inputs[`out${i}`][vo]
       }
 
+      // A second pass, because a cell is scaled by the Mod of its SOURCE and
+      // the sources are not all read until the loop above has finished
+      for (let i = 0; i < 4; i++)
+        // The external column takes no Mod: there is no operator behind it
+        for (let j = 0; j < COLS.length; j++)
+          tc[i * COLS.length + j] = inputs[`m${i}${COLS[j]}`][vo] / FULL * k *
+            (j < 4 ? modAmt[j] : 1)
+
       const pi = vo * 4
+      const ci = vo * 4 * COLS.length
+
+      // Nothing moving is the usual case, and it costs one pass to find out --
+      // after which the sample loop does no smoothing at all
+      let settled = !!this.primed[vo]
+      if (settled)
+        for (let n = 0; n < tc.length && settled; n++)
+          settled = Math.abs(this.coef[ci + n] - tc[n]) < 1e-9
+      if (settled)
+        for (let i = 0; i < 4 && settled; i++)
+          settled = Math.abs(this.gainS[pi + i] - tg[i]) < 1e-9
+
+      if (settled || !this.primed[vo]) {
+        this.primed[vo] = 1
+        this.coef.set(tc, ci)
+        this.gainS.set(tg, pi)
+        settled = true
+      }
       let lg = this.gate[vo]
 
       for (let s = 0; s < _BLOCK_; s++) {
@@ -209,11 +260,26 @@ export default class FM4 {
 
         // A note starts every operator at the same place, so one note sounds
         // like the next.  Free-running phases make an FM patch a lottery.
-        if (0 < g && lg <= 0)
+        if (0 < g && lg <= 0) {
           for (let i = 0; i < 4; i++) {
             this.phase[pi + i] = this.last[pi + i] = this.lastPh[pi + i] = 0
           }
+          // ...and the slew starts where it is going, not where it was
+          this.coef.set(tc, ci)
+          this.gainS.set(tg, pi)
+          settled = true
+        }
         lg = g
+
+        // Toward the targets, where anything moved.  One branch a sample
+        // rather than 24 multiply-adds, since usually nothing has.
+        if (!settled) {
+          const r = this.slew
+          for (let n = 0; n < tc.length; n++)
+            this.coef[ci + n] += (tc[n] - this.coef[ci + n]) * r
+          for (let i = 0; i < 4; i++)
+            this.gainS[pi + i] += (tg[i] - this.gainS[pi + i]) * r
+        }
 
         const base = freq[s]
         for (let i = 0; i < 4; i++) f[i] = base * ratio[i] + offset[i]
@@ -221,7 +287,7 @@ export default class FM4 {
         const xs = ext[s]
 
         for (let i = 0; i < 4; i++) {
-          const row = m[i]
+          const row = ci + i * COLS.length
 
           // The previous sample from every source, this one included: one
           // sample of delay round every loop, uniformly, which is the only
@@ -230,13 +296,14 @@ export default class FM4 {
           // already a phase index and there is nothing to scale it by.
           let mod = 0
           for (let j = 0; j < 4; j++) {
-            const a = row[j] * modAmt[j] * this.last[pi + j]
+            const a = this.coef[row + j] * this.last[pi + j]
             mod += pm ? a : a * f[j]
           }
 
           // ...and the external column, which has no frequency of its own, so
           // FM falls back to the DESTINATION's
-          mod += pm ? row[4] * xs : row[4] * xs * f[i]
+          const xc = this.coef[row + 4]
+          mod += pm ? xc * xs : xc * xs * f[i]
 
           // The accumulator carries the CARRIER's phase either way.  PM adds
           // its offset where the wave is read, not into the accumulator: put
@@ -258,7 +325,7 @@ export default class FM4 {
 
         let y = 0
         for (let i = 0; i < 4; i++) {
-          y += gain[i] * cur[i]
+          y += this.gainS[pi + i] * cur[i]
           this.last[pi + i] = cur[i]
         }
 

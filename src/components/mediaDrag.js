@@ -18,7 +18,11 @@ export function startMediaDrag(e, items) {
   for (const kind of new Set(list.map(i => i.kind)))
     e.dataTransfer.setData(`${MEDIA}/${kind}`, '')
 
-  e.dataTransfer.effectAllowed = 'copy'
+  // Both, because the same drag means two things depending on where it lands:
+  // onto the grid it copies an item into a component, onto a folder in the
+  // library it moves the item there (see LibraryTree).  Each target names its
+  // own dropEffect, and one outside effectAllowed kills the drag outright.
+  e.dataTransfer.effectAllowed = 'copyMove'
 }
 
 

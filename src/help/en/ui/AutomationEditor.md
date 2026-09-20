@@ -1,12 +1,36 @@
-A stack of curve lanes, each drawn over its own number of bars.  A lane's length
-lives in the lane, not in the song: a two-bar shape stays two bars long whatever
-the song does around it.
+A stack of lanes, each a stretch of the arrangement with curve **clips** on it.
+Several to a lane, never overlapping, each as long as it was made -- and a
+clip's length lives in the clip, not in the song: a two-bar shape stays two bars
+long whatever the song does around it.
 
-The bar acts on the SELECTED lane -- click a lane to select it.
+- **Double-click** empty lane space to make a clip there.  It takes the room up to the next one, and starts flat at whatever the lane is already holding.
+- **Drag** a clip's name strip to move it, along the lane or onto another one.
+- **Drag** either end to change how long it runs.  Past the end of its curve the shape repeats, and a dashed line marks every repeat.
+- Both snap to the grid AND to the edges of every other clip, on every lane.  **Alt** ignores the snap for one gesture.
+- **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
+- **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead.
+- **Delete** removes every selected clip, or the selected points where points are what is selected.
+- Between clips the lane holds the last value it put out, drawn as the flat dashed line it is.  Before the first clip it puts out zero.
+
+A clip dropped on another **overwrites** what it lands on -- and one dropped
+into the middle of another splits it in two.  Making a clip is the exception: it
+never overwrites, it only takes the room that is free.
+
+The bar acts on the SELECTED clip -- click one to select it.
+
+## part.tool
+
+What the left button does on a lane: **Pointer** selects, moves and resizes;
+**Time** spans time; **Draw** writes a clip; **Erase** deletes the one under it;
+**Cut** splits one, showing the line it would cut on.  Draw drags a clip out to
+the length you want.  **Time** slides a clip's PHASE -- the curve moves inside
+it and the clip itself does not move at all.  `1`-`5` pick them, the same digits
+the piano roll uses for the same five.
 
 ## part.label
 
-What this lane is called.  It is the name its output port takes, so naming a
+What this LANE is called -- a clip has a name of its own, which its strip shows
+and its menu changes.  It is the name its output port takes, so naming a
 lane names the wire that comes off it.
 
 ## tool.snap
@@ -18,18 +42,9 @@ Points, the play head and the loop region all land on the grid beside it.
 
 What that grid is: the bar, or a note division of it.
 
-## tool.reset-lane
-
-Empties the selected lane back to a flat line.
-
 ## tool.del-lane
 
 Removes the selected lane, and any wires on it.
-
-## part.bars
-
-How many bars the selected lane is drawn over.  Changing it does not rescale
-the shape: the points keep their positions and the lane's end moves.
 
 ## tool.fit
 

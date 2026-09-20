@@ -7,15 +7,17 @@ import {PHOSPHOR}   from './voiceColor.js'
 import {typing}     from './keys.js'
 import {Lane, Rows, contentOf, clipRect, sampleBuf, HR, EPS}
   from './curveLane.js'
+import {sampleCurve} from '../algo/CurveShape.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
   cycleHandles} from './curveEdit.js'
 import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
   paintCurve, paintBends, paintPoints, paintHandles, paintBand, paintCursor,
-  paintHead, paintBars, paintLabels, paintScale, paintHover, TICKS, SB}
-  from './curvePaint.js'
-import {wheelAct, wheelPx, NOTCH, freeform, isPrimary, isPan, isRemove,
+  paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
+  paintGaps, paintMarkers, CLIP_BAR, MARK_H, TICKS, SB} from './curvePaint.js'
+import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
+import {CURSORS}   from './toolCursor.js'
 
 // Default margins, for a view that is one lane filling its box: the axis labels
 // go in them.  A stack passes its own -- the ruler and the readouts are the
@@ -24,16 +26,30 @@ const MARGINS = {l: 34, r: 14, t: 12, b: 26}
 const NO_BARS = {h: false, v: false}
 const FULL    = {t0: 0, t1: 1, v0: 0, v1: 1}
 
+// How close together a grid line and a LABEL may be drawn.  A line is a line at
+// any spacing; a label has to clear the text either side of it, so the two pick
+// different steps off the same ladder and the labelled ones come out heavy (see
+// timeStep).
+const GRID_PX  = 9
+const LABEL_PX = 46
+
 // Wheel zoom: exponential in wheel distance, held at the pointer.  The rate and
 // the deltaMode normalization are the Automation editor's, so one notch means
 // the same everywhere (see components/AutomationEditor.vue); the window
 // arithmetic is in ui/curveZoom.js.
 const ZOOM = 0.002
-// How far one wheel notch scrolls the window, as a fraction of it
-const PAN = 0.15
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const EMPTY = new Set()
+
+// How near a clip's vertical edge a press has to be to take hold of it, in px.
+// Wider than it looks: the frame is a hairline, and an edge that can only be
+// grabbed on its own pixel cannot be grabbed at all.
+const EDGE = 5
+
+// The closest two markers may be brought, on the axis.  Not zero: a region of
+// no width is one nothing can be dragged back out of.
+const MARK_GAP = 1e-3
 
 // The selection, copied: lane -> the point indexes picked in it.  Deep, since
 // the Sets are what a band extends and a Set held by reference would extend the
@@ -97,6 +113,14 @@ export default {
     //              the left half and the rest of the row is its hold.  Past 0..1
     //              is shaded, since out there the curve holds its last value --
     //              exactly what the DSP does.
+    //   row        which ROW it draws in.  Its own index by default, so a view
+    //              of N lanes says nothing; a stack with CLIPS on it puts
+    //              several entries in one row (see `rowCount`)
+    //   span       the slice of the window it occupies, {start, end} in window
+    //              units.  The whole row by default.  What this DOES not say is
+    //              where it is on screen: a clip reaching off either edge is
+    //              clamped to the plot here, and its `axis` narrowed to match,
+    //              so the sampled buffer is never wider than what is on show.
     //   snapTo     what this lane's time axis snaps to, where it is not the
     //              value grid's divisions (a lane on the song's bars)
     //   bezier     whether this lane has Bezier handles at all.  A stacked lane
@@ -110,6 +134,10 @@ export default {
     // deeply, so a head arriving 47 times a second would rebuild the picture
     // that often.  Those get their own props below (see `head`, `playheads`).
     lanes: {type: Array, required: true},
+
+    // How many ROWS the entries are spread over.  Zero is one row per entry,
+    // which is every view but a clip stack.
+    rowCount:  {type: Number, default: 0},
 
     // Row height in px, and the space between one row's plot and the next.  Zero
     // is the other layout entirely: one lane, filling the box.
@@ -151,7 +179,32 @@ export default {
     // but one.  A curve is drawn over 0..1 whatever it drives, so without this
     // an axis can only say 0..1 (see valueText).
     valueFmt:   {type: Function, default: null},
+    // What the TIME axis reads in, where 0..1 is not what it means -- a clip's
+    // shape runs over bars (see ui/curvePaint.paintLabels)
+    timeFmt:    {type: Function, default: null},
     readonly:   {type: Boolean, default: false},
+    // Where a CLIP may be put, in window units: the host's, since what a clip
+    // snaps to is the grid and the other clips, and only the host knows either.
+    // Called `(at, free)` -- `free` is Alt held, which turns the snap off for
+    // the gesture exactly as it does for a point.
+    clipSnap:   {type: Function, default: null},
+    // What the left button does on a clip: the host's tool (see ui/rollTools
+    // CLIP_MODES).  'point' is what every other view has and never changes.
+    tool:       {type: String, default: 'point'},
+    // A clip waiting to be PUT somewhere: {len, bars, points, name}.  It
+    // follows the pointer, snapping, and the next click deposits it -- which is
+    // what a curve opened into a lane does, there being no drop position in a
+    // file (see docs/Automation_Clips.md).
+    ghost:      {type: Object, default: null},
+    // The earliest a clip waiting to be put down may land, in window units.
+    // The host's to say: the view has no idea where the arrangement starts in
+    // a window it may have scrolled (see AutomationEditor.barsAt).
+    minAt:      {type: Number,  default: -Infinity},
+    // Region markers, as [{id, at, side, color}] -- `at` in the lane's own t,
+    // `side` 'l' or 'r' for which way the flag points.  Draggable, and what
+    // they MEAN is the host's (see ui/curvePaint.paintMarkers).
+    markers:    {type: Array, default: null},
+
     // Whether the t axis is TIME.  A transfer curve's is amplitude, so there is
     // nothing there to compress logarithmically and the toggle for it would be a
     // control that means nothing (see ui/FrameSpline.vue).
@@ -160,6 +213,11 @@ export default {
     logTime:    {type: Boolean, default: false},
     snap:       {type: Boolean, default: true},
     gridDiv:    {type: Number,  default: 16},
+    // How much of the axis ONE BAR is, which is what `gridDiv` divides.  1 for
+    // a shape whose length is a unit of its own; 1/bars for a clip, where the
+    // grid is a note division and the shape is 90 of them (see
+    // curveLane.Lane.gridStep).
+    gridBase:   {type: Number,  default: 1},
     defaultPoints: {type: Array, default: () => [{t: 0, v: 0}, {t: 1, v: 1}]},
     // Handle radius, relative: a lane a few dozen px tall wants smaller dots
     // than a dialog-sized editor.  What can be GRABBED does not shrink with
@@ -171,7 +229,8 @@ export default {
   },
 
 
-  emits: ['preview', 'change', 'hover', 'pick', 'update:logTime',
+  emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
+    'menu', 'drop', 'marker', 'update:logTime',
     'update:snap', 'update:gridDiv'],
 
 
@@ -238,6 +297,11 @@ export default {
     this.seen     = null       // the shapes last seen from the host (see echoed)
     this.seenAx   = null       // ...and their axes, which a pan moves
     this.dirty    = null       // which rows are stale; null = all (see wantDraw)
+    this.pendClip = null       // a committed clip placement, until it echoes back
+    this.clipSel  = new Set    // which CLIPS are selected, by entry index
+    this.ghostAt  = null       // ...and where a clip waiting to be put down is
+    this.cutAt    = null       // ...and where the Cut tool would cut
+    this.pendMark = null       // a committed marker, until it echoes back
     this.marks    = []         // what the overlay drew last frame (see paint)
   },
 
@@ -352,11 +416,16 @@ export default {
     area() {
       const c = this.$refs.canvas
       const m = this.margins
-      const s = this.bars()
+
+      // The scrollbars' room is reserved WHENEVER they can appear, not only
+      // while they are there: taken as they appeared, the plot shrank and
+      // everything in it jumped up -- the axis labels landing under the bar
+      // that had just displaced them (Joseph, 2026-09-20).
+      const sb = this.ownsView ? SB : 0
 
       return {x: m.l, y: m.t,
-        w: c.width  - m.l - m.r - (s.v ? SB : 0),
-        h: c.height - m.t - m.b - (s.h ? SB : 0)}
+        w: c.width  - m.l - m.r - sb,
+        h: c.height - m.t - m.b - sb}
     },
 
 
@@ -366,18 +435,404 @@ export default {
     // does is against one snapshot.
     rows() {
       return new Rows({area: this.area(), rowH: this.rowH, gap: this.gap,
-        count: this.lanes.length, scrollTop: this.scrollTop})
+        count: this.nRows(), scrollTop: this.scrollTop})
     },
 
 
-    plotOf(i)  {return this.rows().plot(i)},
-    rowOf(i)   {return this.rows().row(i)},
+    // How many rows there are, and which one an ENTRY is in.  One row per entry
+    // unless the host says otherwise, which is what keeps every view but a clip
+    // stack exactly as it was.
+    nRows()    {return this.rowCount || this.lanes.length},
+    // Which row an entry draws in -- the row a clip is being dragged INTO while
+    // that is happening, so the preview follows the pointer between lanes
+    rowIdx(i) {
+      const d = this.drag
+      if (d?.clip === i && d.row != null) return d.row
+
+      if (d?.group?.has(i) && d.drow)
+        return clamp((this.lanes[i]?.row ?? i) + d.drow, 0, this.nRows() - 1)
+
+      const p = this.pend(i)
+      if (p?.row != null) return p.row
+
+      return this.lanes[i]?.row ?? i
+    },
+
+
+    // A clip's placement while it is being dragged: its own until the gesture
+    // moves it.  The preview lives HERE and not in the `lanes` prop, because
+    // that prop is watched deeply -- rebuilding it per pointer move would
+    // redraw the whole canvas for a gesture that moves one clip.
+    //
+    // The content rides along: a move takes its axis with it untouched, and an
+    // edge moved by `dn` in window units moves the axis by `dn * cpw` -- the
+    // same arithmetic as engine/clips.edgeTo, in the units this view works in.
+    // The host commits the authoritative version on release.
+    dragSpan(i) {
+      const d = this.drag
+
+      if (d?.clip === i && d.at != null && !d.copy) return d.span
+
+      // Every other clip in the gesture, by the one delta.  Not for a COPY:
+      // the originals stay put and what follows the pointer is drawn beside
+      // them (see the overlay).
+      if (d?.group?.has(i) && d.dn && !d.copy) {
+        const s = this.lanes[i]?.span
+        if (s) return {start: s.start + d.dn, end: s.end + d.dn}
+      }
+
+      return this.pend(i)?.span ?? null
+    },
+
+
+    // ...and the axis that goes with it, for an edge drag
+    dragAxis(i) {
+      const d = this.drag
+      if (d?.clip === i && d.axis) return d.axis
+
+      return this.pend(i)?.axis ?? null
+    },
+
+
+    // The placement a commit is still waiting on, or null.  Retired the moment
+    // the host hands over a different `lanes` -- which is the round trip
+    // arriving, whatever it turned that clip into: a move can split a
+    // neighbour, so the entry INDEX after it is not the one that went out.
+    pend(i) {
+      const p = this.pendClip
+      if (!p) return null
+
+      if (p.seen !== this.lanes) {
+        this.pendClip = null
+        return null
+      }
+
+      return p.entry === i ? p : null
+    },
+
+    // Which entries draw in row `r`, in the order the host listed them
+    inRow(r) {
+      const out = []
+      for (let i = 0; i < this.lanes.length; i++)
+        if (this.rowIdx(i) == r) out.push(i)
+
+      return out
+    },
+
+
+    plotOf(i)  {return this.rows().plot(this.rowIdx(i))},
+    rowOf(i)   {return this.rows().row(this.rowIdx(i))},
+
+
+    // An entry's own rect and the slice of its shape that rect shows.
+    //
+    // An entry spanning part of the row is CLAMPED to the plot, and its axis
+    // narrowed by however much was cut off.  Two reasons it has to be here
+    // rather than in what the host passes: the host works in window units and
+    // does not know where the plot is, and an unclamped rect would be sampled
+    // per pixel across its whole width -- a clip a thousand bars long, zoomed
+    // in, is a buffer nobody can allocate.
+    //
+    // Null where none of it is on screen at all.
+    entryOf(i) {
+      const p = this.plotOf(i)
+      const s = this.dragSpan(i) ?? this.lanes[i]?.span
+
+      if (!s) return {rect: p, axis: this.lanes[i]?.axis}
+
+      const x0 = this.xAt(s.start), x1 = this.xAt(s.end)
+      const cx = Math.max(x0, p.x), cw = Math.min(x1, p.x + p.w) - cx
+
+      if (cw <= 0 || x1 <= x0) return null
+
+      const a  = this.dragAxis(i) ?? this.lanes[i]?.axis ?? {start: 0, end: 1}
+      const sc = (a.end - a.start) / (x1 - x0)
+
+      return {
+        rect: {x: cx, y: p.y, w: cw, h: p.h},
+        axis: {start: a.start + (cx - x0) * sc,
+          end: a.start + (cx + cw - x0) * sc},
+      }
+    },
     // What the shared axis runs over: the plot's extent, which is the area less
     // the pad at either end (see ui/curveLane.Rows.span)
     span()     {return this.rows().span()},
     stack()    {return this.rows().box()},
     laneAt(y)  {return this.rows().at(y)},
+
+
+    // Which clips are selected.  The GRID's rules, because a clip is an object
+    // on a surface exactly as a component is (see components/GridSelection.vue
+    // and docs/Mouse_Input.md):
+    //
+    //   plain press   what is under it, replacing the selection -- but not
+    //                 until the RELEASE where it is already in one, so a drag
+    //                 of a group does not collapse it first
+    //   Ctrl          toggles that one and leaves the rest
+    //   empty space   clears it
+    //
+    // Held as entry indices, and dropped whenever the host hands over a
+    // different `lanes`: an edit can split, merge or delete clips, so an index
+    // that survives the round trip is not something this can assume.
+    selectClips(set) {
+      const was = this.clipSel
+
+      this.clipSel = set
+      this.seenSel = this.lanes
+
+      const rows = new Set
+      for (const i of [...was, ...set]) rows.add(this.rowIdx(i))
+
+      this.wantRows(rows)
+      this.$emit('clips', [...set])
+    },
+
+
+    clipPicked(i) {
+      if (this.seenSel !== this.lanes) return false
+
+      return this.clipSel.has(i)
+    },
+
+
+    toggleClip(i) {
+      const next = new Set(this.clipPicked(i) ? this.clipSel : [])
+      if (this.clipPicked(i)) next.delete(i)
+      else next.add(i)
+
+      // Ctrl keeps what was there; a fresh set means the old one had lapsed
+      if (this.seenSel === this.lanes)
+        for (const k of this.clipSel) if (k != i) next.add(k)
+
+      this.selectClips(next)
+    },
+
+
+    // What part of a CLIP a press landed on: its name strip is the grip, its
+    // vertical edges are the trims, and everything else is the shape inside it.
+    // Nothing at all for an entry that is not a clip -- a view of one lane a row
+    // has no chrome and never had (see entryOf).
+    clipHit(i, x, y) {
+      const e = this.lanes[i]?.span && this.entryOf(i)
+      if (!e) return null
+
+      const r = e.rect
+      const h = this.headerOf(i)
+
+      if (y < h.y || r.y + r.h < y) return null
+
+      // The edges first: they overlap the header, and a press in the corner is
+      // far more likely to be aiming at the edge than at the name
+      if (Math.abs(x - r.x) <= EDGE) return 'l'
+      if (Math.abs(x - (r.x + r.w)) <= EDGE) return 'r'
+
+      // ...then the REPEAT boundary, which is a handle under either tool and
+      // means a different thing in each (see startEdge)
+      if (this.repEdge(i, x)) return 'bars'
+
+      return y < r.y ? 'move' : null
+    },
+
+
+    // Where the first repeat falls, if the pointer is on it.  Only the FIRST:
+    // it is the one that says how long the curve is, and the rest are copies of
+    // that answer -- dragging the fourth to mean the same thing would move it
+    // four times as far per pixel.
+    repEdge(i, x) {
+      const L = this.laneOf(i)
+      if (!L.repeat) return false
+
+      const at = L.xOf(Math.floor(L.axis.start) + 1)
+
+      return Math.abs(x - at) <= EDGE &&
+        at < (this.entryOf(i)?.rect.x ?? 0) + (this.entryOf(i)?.rect.w ?? 0)
+    },
+
+
+    // A clip's header: the space between the top of its row and the top of its
+    // plot, which is the row GAP and is not part of any lane's axis.
+    //
+    // There rather than over the plot (Joseph, 2026-09-19): over it, a point
+    // near the top of a clip sits under the grip and the two fight for every
+    // press.  In the gap there is nothing to collide with -- the points cannot
+    // reach it, because it is not plot.
+    headerOf(i) {
+      const r = this.entryOf(i)?.rect ?? this.plotOf(i)
+      const w = this.rows().row(this.rowIdx(i))
+
+      return {x: r.x, y: w.y, w: r.w, h: Math.max(1, r.y - w.y)}
+    },
+
+
+    // The clip a point is actually ON, or -1.  `entryAt` falls back to the
+    // row's first entry so a press always names something to edit; this is the
+    // question with no fallback -- is there a clip here at all.
+    clipUnder(x, y) {
+      for (const i of this.inRow(this.laneAt(y))) {
+        const e = this.lanes[i]?.span && this.entryOf(i)
+        if (e && e.rect.x <= x && x <= e.rect.x + e.rect.w) return i
+      }
+
+      return -1
+    },
+
+
+    // Which marker a press landed on, or null.  Only in the top band, where the
+    // flag is: the line runs the height of the plot and grabbing it anywhere
+    // would take every press meant for the curve behind it.
+    markerAt(x, y) {
+      if (!this.markers?.length) return null
+
+      const L = this.laneOf(0)
+      const r = L.rect
+
+      // The flag, and the LINE under it.  Both: the flag is the sure grab and
+      // the line is where the eye goes, so refusing the line made the marker
+      // feel stuck (Joseph, 2026-09-19).
+      //
+      // On the line it yields to a point -- over the plot the two overlap, and
+      // the point is the thing that can only be grabbed there.
+      if (y < r.y - MARK_H || r.y + r.h < y) return null
+
+      if (r.y < y && (0 <= L.hitPoint(x, y) || L.hitHandle(x, y))) return null
+
+      let at = null, best = MARK_H
+
+      for (let i = 0; i < this.markers.length; i++) {
+        const d = Math.abs(x - L.xOf(this.markers[i].at))
+        if (d < best) {best = d; at = i}
+      }
+
+      return at
+    },
+
+
+    // ...and held on its own side of the others.  A start cannot pass an end,
+    // nor an end a start: clamped HERE rather than on the commit, or the drag
+    // draws it somewhere the host will not put it and it snaps back on release
+    // (Joseph, 2026-09-19).
+    markBound(id, at) {
+      const me = this.markers.find(m => m.id == id)
+      if (!me) return at
+
+      let lo = -Infinity, hi = Infinity
+
+      for (const m of this.markers) {
+        if (m.id == id || m.side == me.side) continue
+
+        const at = this.pendAt(m.id) ?? m.at
+
+        if (m.side == 'r') hi = Math.min(hi, at - MARK_GAP)
+        else lo = Math.max(lo, at + MARK_GAP)
+      }
+
+      return clamp(at, lo, hi)
+    },
+
+
+    // Where a marker was PUT, until the host says so itself.  Retired by the
+    // prop being handed over again, whatever it then says: the host may clamp
+    // what it was given, and its answer is the one that stands.
+    pendAt(id) {
+      const p = this.pendMark
+      if (!p) return null
+
+      if (p.seen !== this.markers) {
+        this.pendMark = null
+        return null
+      }
+
+      return p.id == id ? p.at : null
+    },
+
+
+    // A marker's position snapped, in the LANE's t: the host snaps in its own
+    // units, so this goes out through the window and back
+    markSnap(t) {
+      const L = this.laneOf(0)
+      return L.rawT(this.xAt(this.clipSnap(this.atOf(L.xOf(t)))))
+    },
+
+
+    // Whether this view is a stack of clips at all, which is what decides
+    // whether empty lane space is somewhere to MAKE one
+    hasClips() {return this.lanes.some(l => l?.span)},
+
+
+    // Which ENTRY a point is on: the row it is in, then the entry in that row
+    // whose span covers it -- the last one that does, so an entry drawn over
+    // another is the one that answers, as it is the one that is seen.
+    //
+    // Falls back to the row's first entry where nothing covers it, so a press
+    // in a gap still names the lane it is in and a stack of one entry a row is
+    // the same question it always was.
+    entryAt(x, y) {
+      const r  = this.laneAt(y)
+      const in_ = this.inRow(r)
+      let out  = in_.length ? in_[0] : 0
+
+      for (const i of in_) {
+        const e = this.entryOf(i)
+        if (e && e.rect.x <= x && x <= e.rect.x + e.rect.w) out = i
+      }
+
+      return out
+    },
     visible()  {return this.rows().visible(this.$refs.canvas.height)},
+
+
+    // What a row is putting out where no clip is: between them, and past the
+    // last one.  Derived from the entries HERE rather than handed over by the
+    // host, because the entries carry the live drag -- a gap taken from a prop
+    // only moved when the edit committed, so the lines sat where the clips used
+    // to be for the whole of a drag (Joseph, 2026-09-19).
+    gapsIn(ri, row) {
+      const on = this.inRow(ri)
+        .filter(i => this.lanes[i]?.span)
+        .map(i => ({i, s: this.dragSpan(i) ?? this.lanes[i].span}))
+        .sort((a, b) => a.s.start - b.s.start)
+
+      const out = []
+      let prev  = null
+
+      for (const {i, s} of on) {
+        if (prev && prev.s.end < s.start - 1e-9)
+          out.push({x0: this.xAt(prev.s.end), x1: this.xAt(s.start),
+            v: this.endValue(prev.i)})
+
+        if (!prev || prev.s.end < s.end) prev = {i, s}
+      }
+
+      // ...and past the last clip, out to the end of the row
+      if (prev && prev.s.end < 1)
+        out.push({x0: this.xAt(prev.s.end), x1: row.x + row.w,
+          v: this.endValue(prev.i)})
+
+      return out
+    },
+
+
+    // What entry `i` is putting out as it ENDS, which is what the gap after it
+    // holds.  The limit from INSIDE: a clip that ends exactly on a repeat wraps
+    // to 0, and reading that literally would hold its first value (see
+    // engine/clips.endValues, which says the same thing in bars).
+    endValue(i) {
+      const L = this.laneOf(i)
+      const t = L.axis.end - Math.floor(L.axis.end)
+
+      return sampleCurve(L.points, t || 1)
+    },
+
+
+    // The ENTRIES on those rows, which is what a band select and anything else
+    // walking what is on screen wants: a row can hold several clips, so the
+    // rows are not the things to iterate (see inRow).
+    visibleEntries() {
+      const out = []
+      for (const r of this.visible()) out.push(...this.inRow(r))
+
+      return out
+    },
 
 
     // Lane i's geometry, built from where everything stands NOW (see
@@ -388,10 +843,26 @@ export default {
     laneOf(i) {
       const s   = this.lanes[i] ?? {}
       const hot = this.hot?.lane === i ? this.hot : null
+      const e   = this.entryOf(i) ?? {rect: this.plotOf(i), axis: s.axis}
 
-      return new Lane({rect: this.plotOf(i), view: this.view(), axis: s.axis,
-        points: this.shape(i), logTime: this.logTime, snap: this.snap,
+      // Repeating is a fact about the axis, not a flag the host sets: a drag
+      // that takes a clip past its curve's length starts repeating THEN, and
+      // waiting for the commit drew the shape shrinking into the clip instead
+      // (Joseph, 2026-09-19).
+      // ...or because the drag has taken it across one: a clip repeats the
+      // moment its slice CROSSES a boundary, which a clip started part-way into
+      // its curve does before it is a whole curve long
+      // A loop makes the period the loop's width, so "crosses a boundary" is
+      // asked in those units (see curveLane.Lane.period)
+      const w   = s.loop ? Math.max(1e-9, s.loop.to - s.loop.from) : 1
+      const rep = !!s.repeat || (!!s.span && e.axis &&
+        Math.floor((e.axis.end - 1e-9) / w) > Math.floor((e.axis.start + 1e-9) / w))
+
+      return new Lane({rect: e.rect, view: this.view(), axis: e.axis,
+        points: this.shape(i), logTime: this.logTime && !rep,
+        repeat: rep, loop: s.loop, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
+        gridBase: this.gridBase,
         handles: this.handles, bezier: !!s.bezier,
         selected: this.selected?.lane === i ? this.selected.index : null,
         hotPoint: hot?.point, hotBend: hot?.bend})
@@ -599,7 +1070,7 @@ export default {
       // of them.  Before the guards and on ANY button, since it is only saying
       // where the pointer is -- which is what the element each lane used to have
       // said with a `pointerdown` of its own.
-      this.$emit('pick', this.laneAt(this.ey(e)))
+      this.$emit('pick', this.entryAt(this.ex(e), this.ey(e)))
 
       if (this.readonly || isRemove(e)) return
       // Held for the whole gesture: the snap is bypassed by the key that was
@@ -622,6 +1093,13 @@ export default {
         return this.capture(e)
       }
 
+      // A clip waiting to be put down takes the press, and that is all the
+      // press does: nothing is selected, nothing is drawn, nothing is dragged
+      if (this.ghost && isPrimary(e)) {
+        e.preventDefault()
+        return this.$emit('drop', this.ghostAtOf(x, y, e))
+      }
+
       if (!isPrimary(e)) return
 
       // A scrollbar, which is over the plot and so is tested before anything in
@@ -636,8 +1114,101 @@ export default {
         return this.capture(e)
       }
 
-      const li = this.laneAt(y)
-      const L  = this.laneOf(li)
+      let li  = this.entryAt(x, y)
+      const L = this.laneOf(li)
+
+      // A marker, before anything in the lane under it: its flag sits in the
+      // top band where a point could also be, and the marker is the thing you
+      // can see there (see ui/curvePaint.paintMarkers)
+      const mk = this.markerAt(x, y)
+
+      if (mk != null) {
+        this.drag = {mode: 'mark', id: this.markers[mk].id, at: this.markers[mk].at,
+          x0: x, grab: x - L.xOf(this.markers[mk].at),
+          works: new Map, origs: new Map}
+
+        return this.capture(e)
+      }
+
+      // A clip's own chrome, before anything about the shape inside it: the
+      // name strip moves it and the vertical edges trim it (see clipHit).
+      // Selecting it is the `pick` above, which has already happened.
+      const on   = this.clipUnder(x, y)
+      const grip = 0 <= on ? this.clipHit(on, x, y) : null
+
+      // A tool changes what the left button MEANS on the material, and nothing
+      // else -- middle still pans, right still removes, Alt still ignores the
+      // snap (see docs/Mouse_Input.md, Tools)
+      if (this.hasClips() && this.tool != 'point') {
+        // Time works on the LENGTHS: an edge sizes the clip, and the dashed
+        // repeat boundary is where the curve's own length is set -- the one
+        // control the toolbar used to carry (Joseph, 2026-09-19).
+        // Time slides the clip's PHASE: the curve moves WITHIN the clip, and
+        // the clip itself does not move at all -- not its place on the lane,
+        // not either of its edges (Joseph, 2026-09-19).  Which is the one thing
+        // no other gesture does, and the reason the tool exists.
+        if (this.tool == 'time' && 0 <= on) {
+          this.selectClips(new Set([on]))
+          return this.startEdge(e, on, 'phase', x, y)
+        }
+
+        if (this.tool == 'erase')
+          return 0 <= on && this.$emit('clip', {entry: on, del: true})
+
+        if (this.tool == 'cut')
+          return 0 <= on &&
+            this.$emit('clip', {entry: on, cut: this.snapClipAt(x, e)})
+
+        // Draw DRAGS a clip out: a click alone is the same gesture with no
+        // travel, and the host gives that one a default length (Joseph,
+        // 2026-09-19).  Snapped at both ends, Alt off, as everything else is.
+        // Draw ignores the grips entirely: dragging from the edge of a clip
+        // draws a NEW one over it, which is what the tool is for -- taking the
+        // edge instead made Draw behave as Pointer wherever a clip already was
+        // (Joseph, 2026-09-19).  What it lands on is `place`'s business.
+        if (this.tool == 'draw') {
+          this.drag = {mode: 'range', row: this.laneAt(y),
+            from: this.snapClipAt(x, e), to: this.snapClipAt(x, e),
+            works: new Map, origs: new Map}
+
+          return this.capture(e)
+        }
+      }
+
+      if (grip) {
+        li = on                        // the clip under the pointer, not the row's
+
+        // Ctrl COPIES what is dragged and TOGGLES what is clicked, and which of
+        // the two it was is settled on release by whether the pointer travelled
+        // -- the pair the whole app uses (see docs/Mouse_Input.md, and the same
+        // rule a point already follows above).
+        const copy = ctrlKey(e)
+
+        // Already in the selection: leave it be, so a drag moves the whole
+        // group.  A plain press on anything else replaces the selection.
+        if (!copy && !this.clipPicked(li)) this.selectClips(new Set([li]))
+
+        const s = this.lanes[li].span
+        const a = this.lanes[li].axis ?? {start: 0, end: 1}
+
+        // A move carries every selected clip; a TRIM is the one under the
+        // pointer alone -- two clips of different lengths cannot share one
+        // edge, so there is nothing sensible for the others to do.
+        const grp = grip == 'move' || copy ? new Set(this.clipSel) : new Set
+        grp.add(li)
+
+        this.drag = {mode: 'clip', clip: li, copy,
+          side: copy ? null : grip == 'move' ? null
+            : grip == 'bars' ? this.barsMode(e) : grip,
+          x0: x, y0: y, at: this.atOf(x), span: {...s}, axis: {...a},
+          span0: {...s}, axis0: {...a}, row: this.rowIdx(li), row0: this.rowIdx(li),
+          group: grp, dn: 0, drow: 0,
+          cpw: (a.end - a.start) / Math.max(1e-9, s.end - s.start),
+          works: new Map, origs: new Map}
+
+        this.selected = {lane: li, index: null}
+        return this.capture(e)
+      }
 
       // Ctrl COPIES what is dragged and TOGGLES what is clicked -- the pair the
       // whole app uses (see docs/Mouse_Input.md), and which of the two it was is
@@ -653,8 +1224,13 @@ export default {
         // stops at it rather than laying down points `pointsOf` would drop off
         // the end.  All or nothing: a copy that quietly left one lane out would
         // be worse than one that refused.
+        //
+        // ...and it SAYS so.  A gesture that does nothing at all, on a shape
+        // that already has plenty of room on screen, reads as the copy being
+        // broken rather than as a limit being reached (Joseph, 2026-09-19).
         for (const [k, src] of runOf(this.picked, li, i))
-          if (MAX_POINTS < this.settled(k).length + src.length) return
+          if (MAX_POINTS < this.settled(k).length + src.length)
+            return this.tooMany()
 
         return this.startDrag(e, 'copy', li, i)
       }
@@ -674,7 +1250,7 @@ export default {
       // The selected point's handles are on top of everything, since they are
       // drawn over the curve and often over a neighbouring point
       const h = L.hitHandle(x, y)
-      if (h) return this.startDrag(e, 'handle', li, h.index, undefined, h.side)
+      if (h) return this.startDrag(e, 'handle', li, h.index, h.side)
 
       const i = L.hitPoint(x, y)
 
@@ -689,26 +1265,22 @@ export default {
       }
 
       this.pickClear()
+      if (this.hasClips() && this.clipSel.size) this.selectClips(new Set)
 
       const s = L.hitCurve(x, y)
       if (0 <= s) return this.startDrag(e, 'curve', li, s)
 
-      // Empty space: insert a point and drag it (commit on release).  The two
-      // ways out of here still have to REDRAW -- the group was just emptied, and
-      // the rings on it are drawn rather than reactive.
-      const r = L.rect
-      if (x < r.x - HR || r.x + r.w + HR < x) return
-
-      // Off the ends of the curve itself -- the window either side of a lane
-      // shorter than it, or a press that snapped onto an endpoint.  The
-      // endpoints are already there and are permanent, so there is nothing to
-      // add: dragging one is how either end moves.
-      const t = L.snapT(L.tOf(x))
-      if (t <= 0 || 1 <= t) return
-
-      const w = clonePoints(this.settled(li))
-      const k = insertPoint(w, {t, v: L.snapV(L.vOf(y))})
-      this.startDrag(e, 'move', li, k, w)
+      // Empty space BANDS, and a DOUBLE-click is what creates -- the piano
+      // roll's Pointer exactly, and for its reason: creation on the plain drag
+      // makes the gesture you aim at a point with draw one instead, every time
+      // the aim is off (Joseph, 2026-09-19; see onDblClick, docs/Mouse_Input.md).
+      //
+      // From nothing rather than from what is picked: Shift is what adds to a
+      // selection, so a plain band replaces one -- which `pickClear` above has
+      // already done.
+      this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
+        base: new Map, works: new Map, origs: new Map}
+      this.capture(e)
     },
 
 
@@ -718,16 +1290,16 @@ export default {
     },
 
 
-    // `moved` starts true only where the press itself already changed the shape
-    // -- a point inserted.  On what exists it waits for the threshold in onMove,
-    // so a plain CLICK selects and commits nothing: it used to snap the point to
-    // the grid where it stood.
+    // `moved` waits for the threshold in onMove, so a plain CLICK selects and
+    // commits nothing: it used to snap the point to the grid where it stood.
+    // Nothing starts it true any more -- the one press that changed the shape
+    // by happening was the insert, and that is a double-click now.
     //
     // A working copy PER LANE, always -- one entry for every gesture but a group
     // drag, which carries every lane the group spans.  Keeping them in a map
     // rather than as one array is what lets `shape` answer for any lane without
     // knowing which kind of drag is in progress.
-    startDrag(e, mode, lane, index, working, side) {
+    startDrag(e, mode, lane, index, side) {
       if (mode != 'curve') this.selected = {lane, index}
 
       // What the gesture carries, settled at the PRESS: the whole selection
@@ -742,11 +1314,10 @@ export default {
 
       for (const li of on) {
         origs.set(li, clonePoints(this.settled(li)))
-        works.set(li, li == lane && working
-          ? working : clonePoints(this.settled(li)))
+        works.set(li, clonePoints(this.settled(li)))
       }
 
-      this.drag = {mode, lane, index, side, src, moved: !!working,
+      this.drag = {mode, lane, index, side, src, moved: false,
         x0: e.clientX, y0: e.clientY, origs, works}
       this.capture(e)
       // The press itself changed what is DRAWN -- the point is selected now, and
@@ -761,23 +1332,72 @@ export default {
     onMove(e) {
       const x = this.ex(e), y = this.ey(e)
       const d = this.drag
+
+      // Read every move, not settled at the press: Alt turns the snap off and
+      // on again mid-drag, which is how it works everywhere else and what makes
+      // it usable for nudging something into place (Joseph, 2026-09-19)
+      this.free = freeform(e)
       // The lane the gesture is in, which for a drag is the one it STARTED in --
       // a point being dragged does not change lanes when the pointer wanders
       // into the row below
-      const li = d?.lane ?? this.laneAt(y)
+      const li = d?.lane ?? this.entryAt(x, y)
       const L  = this.laneOf(li)
 
-      this.hover = {t: L.tOf(x), v: L.vOf(y), lane: li}  // while dragging too
-      this.$emit('hover', this.atOf(x), this.hover.v, li)
+      // Where the gesture would LAND, not where the pointer is: a readout that
+      // says 89.4 while the thing being dragged is going to 90 is telling you
+      // about the mouse, which you can already see (Joseph, 2026-09-20).  Both
+      // snaps are the ones the gesture itself uses, so Alt frees the readout
+      // with everything else.
+      this.hover = {t: L.snapT(L.tOf(x)), v: L.vOf(y), lane: li} // while dragging
+      this.$emit('hover', this.snapClipAt(x, e), this.hover.v, li)
 
       // No drag: only the readout moved, which is an overlay -- this used to
       // rebuild every row on screen on every pointer move.  A dot the pointer
       // has arrived on or left is part of the picture and does need one, but
       // only on the frame it changes (see hotTo).
       if (!d) {
+        // The cursor is wanted in every view that has markers, not only in a
+        // stack of clips (see cursorAtOf)
+        if (this.markers?.length) this.cursorFor(li, x, y)
+
+        if (this.ghost) {
+          this.ghostAt = this.ghostAtOf(x, y, e)
+          return this.wantPaint()
+        }
+
+        // Where Cut would land, which has to be visible BEFORE the click: a cut
+        // you cannot aim is a cut you undo (Joseph, 2026-09-19)
+        const cut = this.tool == 'cut' && this.hasClips() &&
+          0 <= this.clipUnder(x, y)
+
+        this.cutAt = cut ? {row: this.laneAt(y), at: this.snapClip(this.atOf(x))}
+          : null
+
+        this.cursorFor(li, x, y)
         this.hotTo(li, L, x, y)
         return this.wantPaint()
       }
+
+      if (d.mode == 'mark') {
+        // Held where it was taken hold of, and snapped through the host: what
+        // a marker lands on is the same grid a clip does (see clipSnap)
+        const L0 = this.laneOf(0)
+        const t  = L0.rawT(x - d.grab)
+
+        d.at = this.markBound(d.id,
+          this.clipSnap && !this.free ? this.markSnap(t) : t)
+
+        this.$emit('marker', {id: d.id, at: d.at, live: true})
+
+        return this.wantPaint()
+      }
+
+      if (d.mode == 'range') {
+        d.to = this.snapClip(this.atOf(x))
+        return this.wantPaint()
+      }
+
+      if (d.mode == 'clip') return this.clipTo(d, x, y)
 
       if (d.mode == 'band') return this.bandTo(d, x, y)
 
@@ -853,8 +1473,12 @@ export default {
     // that rebuilt every row on screen is the thing that cache exists to stop
     // (see onMove).
     hotTo(li, L, x, y) {
-      // Nothing here can be taken in a read-only view, so nothing lights up
-      if (this.readonly) return
+      // Nothing here can be taken in a read-only view, so nothing lights up.
+      // Nor under any tool but Pointer: Draw, Erase, Cut and Time all act on
+      // the CLIP, and a point lighting up under them offers something that
+      // pressing would not do (Joseph, 2026-09-19).
+      if (this.readonly || (this.hasClips() && this.tool != 'point'))
+        return this.hot && (this.hot = null, this.wantDraw())
 
       const point = L.hitPoint(x, y)
       const bend  = point < 0 ? L.hitCurve(x, y) : -1
@@ -891,7 +1515,9 @@ export default {
       const to = Math.min(d.y0, y), bo = Math.max(d.y0, y)
       const next = copyPicks(d.base)
 
-      for (const li of this.visible()) {
+      // Every ENTRY on a visible row, since a band reaches across whatever is
+      // drawn -- clips included (see visibleEntries)
+      for (const li of this.visibleEntries()) {
         const L   = this.laneOf(li)
         const pts = L.points
         const add = []
@@ -910,6 +1536,249 @@ export default {
 
       this.pickSet(next)
       this.wantPaint()          // ...and the rectangle itself, which is an overlay
+    },
+
+
+    // What the pointer says it would do here.  A grip nobody can see is a grip
+    // nobody finds: the frame is a hairline and the strip is a dozen pixels, so
+    // the cursor is most of what advertises either (Joseph, 2026-09-19).
+    cursorFor(li, x, y) {
+      const c = this.$refs.canvas
+      if (!c) return
+
+      const want = this.readonly ? '' : this.cursorAtOf(li, x, y)
+      if (c.style.cursor != want) c.style.cursor = want
+    },
+
+
+    // A clip that is not in the document yet -- one on the pointer, or a copy
+    // being dragged out -- drawn where it would land.  Header included: without
+    // it the thing following the pointer does not look like the thing it is
+    // about to become (Joseph, 2026-09-19).
+    ghostRect(row, x0, x1) {
+      const r = this.rows().row(row)
+      const p = this.rows().plot(row)
+
+      return {x: x0, y: r.y, w: Math.max(2, x1 - x0),
+        h: p.y + p.h - r.y, top: p.y - r.y}
+    },
+
+
+    paintGhost(ctx, r, name, points) {
+      ctx.save()
+      ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
+      ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
+      ctx.fillRect(r.x, r.y, r.w, r.h)
+
+      // The header, in the same blue a selected clip's is
+      ctx.fillStyle = 'rgba(90, 150, 200, 0.55)'
+      ctx.fillRect(r.x, r.y, r.w, r.top)
+
+      if (name && 24 < r.w && 6 < r.top) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(r.x + 2, r.y, r.w - 4, r.top)
+        ctx.clip()
+        ctx.fillStyle    = '#ddd'
+        ctx.font         = '9px sans-serif'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(name, r.x + 3, r.y + r.top / 2 + 0.5)
+        ctx.restore()
+      }
+
+      ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5,
+        Math.round(r.w) - 1, Math.round(r.h) - 1)
+
+      // ...and the SHAPE in it.  An empty box says a clip is coming; it does
+      // not say WHICH, and picking the right curve out of a library is the
+      // whole reason to carry one on the pointer.
+      if (1 < points?.length && 2 < r.w) {
+        const y = r.y + r.top
+        const G = new Lane({rect: {x: r.x, y: y + 2, w: r.w, h: r.h - r.top - 4},
+          view: FULL, axis: {start: 0, end: 1}, points})
+
+        this._gys = sampleBuf(Math.max(1, Math.round(r.w)), this._gys)
+        paintCurve(ctx, G, G.rect, G.samples(this._gys), this.hue, this.bipolar)
+      }
+
+      ctx.restore()
+    },
+
+
+    // What the pointer should say here, which depends on the TOOL as much as on
+    // what is under it: Pointer's grips do not exist for Draw, and a cursor
+    // that promises a resize and then makes a clip is worse than none
+    // (Joseph, 2026-09-19).
+    //
+    // Only over a clip.  It used to answer from `clipHit`, which falls back to
+    // the row's first entry -- so the move cursor showed over empty lane and a
+    // drag there moved whichever clip was selected.
+    cursorAtOf(li, x, y) {
+      // A marker first, and whatever else the view holds: a flag is a handle
+      // wherever it is drawn
+      if (this.markerAt(x, y) != null) return 'ew-resize'
+
+      if (!this.hasClips()) return ''
+
+      const on = this.clipUnder(x, y)
+      const t  = this.tool
+
+      // A tool's own glyph, so what the pointer shows is what the toolbar says
+      // (see ui/toolCursor.js).  Draw is armed everywhere -- it draws OVER a
+      // clip as readily as beside one -- and the rest only where they have
+      // something to act on.
+      if (t == 'draw')  return CURSORS.draw
+      if (t == 'erase') return 0 <= on ? CURSORS.erase : ''
+      if (t == 'cut')   return 0 <= on ? CURSORS.cut : ''
+      if (t == 'time')  return 0 <= on ? CURSORS.time : ''
+      if (on < 0) return ''
+
+      const grip = this.clipHit(on, x, y)
+
+      return grip == 'l' || grip == 'r' ? 'ew-resize'
+        : grip == 'move' ? 'grab' : ''
+    },
+
+
+    // Dragging the repeat line moves the CLIP'S END and nothing else -- it is a
+    // resize handle, not a control over the curve (Joseph, 2026-09-19, twice).
+    //
+    // RELATIVE: the end moves by however far the pointer does, rather than
+    // snapping to it.  The line is not at the end, so an absolute drag made the
+    // edge jump to the pointer the moment the gesture began -- and setting the
+    // curve's length here instead scaled the shape, which is the other thing it
+    // must not do.
+    barsMode() {return 'end'},
+
+
+    // An edge drag, or the repeat boundary -- which is the same gesture on a
+    // different number: one moves where the clip STOPS and the other how long
+    // the curve inside it is (see clipTo).
+    startEdge(e, li, side, x, y) {
+      const s = this.lanes[li].span
+      const a = this.lanes[li].axis ?? {start: 0, end: 1}
+
+      this.drag = {mode: 'clip', clip: li, side, x0: x, y0: y,
+        at: this.atOf(x), span: {...s}, axis: {...a},
+        span0: {...s}, axis0: {...a}, row: this.rowIdx(li), row0: this.rowIdx(li),
+        group: new Set([li]), dn: 0, drow: 0,
+        cpw: (a.end - a.start) / Math.max(1e-9, s.end - s.start),
+        works: new Map, origs: new Map}
+
+      this.selected = {lane: li, index: null}
+      return this.capture(e)
+    },
+
+
+    // A clip moved or trimmed, live.  Snapped through the host, which is the
+    // only place that knows what a clip snaps TO -- the grid and the edges of
+    // every other clip, on every lane (see docs/Automation_Clips.md).
+    //
+    // Damage is both rows: the one it left and the one it is over, since a row
+    // is rebuilt whole and the clip has to come off the first one.
+    clipTo(d, x, y) {
+      const to   = this.snapClip(this.atOf(x))
+      const was  = d.row
+      const s    = d.span0, a = d.axis0
+      const rows = new Set([was])
+
+      // The repeat boundary: the clip stays put and its CURVE gets longer or
+      // shorter, so the axis narrows while the span does not move at all
+      // The phase: the span is untouched and the AXIS slides under it, which is
+      // the curve moving inside a clip that stays exactly where it is.
+      if (d.side == 'phase') {
+        // BOTH ends snapped, so what the phase slides by is a whole number of
+        // grid steps.  Snapping the destination alone would put the content
+        // wherever the grab happened to be off the grid, which is the mistake
+        // the clip move made (see the move branch); Alt is read per move and
+        // turns it off (Joseph, 2026-09-19).
+        const dn = (this.snapClip(this.atOf(x)) - this.snapClip(d.at)) * d.cpw
+
+        d.axis  = {start: a.start - dn, end: a.end - dn}
+        d.moved = true
+        rows.add(d.row)
+
+        return this.wantRows(rows)
+      }
+
+      // The clip's end, moved by what the pointer travelled.  The axis grows
+      // with the span, since the content per bar is what does not change.
+      if (d.side == 'end') {
+        const raw = s.end + (this.atOf(x) - d.at)
+        const end = Math.max(s.start + 1e-6, this.snapClip(raw))
+
+        d.span  = {start: s.start, end}
+        d.axis  = {start: a.start, end: a.start + (end - s.start) * d.cpw}
+        d.moved = true
+        rows.add(d.row)
+
+        return this.wantRows(rows)
+      }
+
+      if (d.side == 'l') {
+        const at = Math.min(to, s.end - 1e-6)
+        d.span   = {start: at, end: s.end}
+        d.axis   = {start: a.start - (s.start - at) * d.cpw, end: a.end}
+
+      } else if (d.side == 'r') {
+        const at = Math.max(to, s.start + 1e-6)
+        d.span   = {start: s.start, end: at}
+        d.axis   = {start: a.start, end: a.start + (at - s.start) * d.cpw}
+
+      } else {
+        // The clip's own START is what snaps, not the pointer: snapping both
+        // and taking the difference kept the grab offset and so landed the clip
+        // wherever it was picked up, off the grid by that much every time
+        // (Joseph, 2026-09-19).  Travel is raw; where it lands is snapped.
+        const dn = this.atOf(x) - d.at
+        const at = Math.max(0, this.snapClip(s.start + dn))
+
+        d.span = {start: at, end: at + (s.end - s.start)}
+        d.row  = this.laneAt(y)
+
+        // What the REST of the selection moves by: one delta for the group, so
+        // it keeps its shape (see dragSpan)
+        d.dn   = at - s.start
+        d.drow = d.row - d.row0
+
+        for (const i of d.group) if (i != d.clip) rows.add(this.rowIdx(i))
+      }
+
+      d.moved = true
+      rows.add(d.row)
+      for (const i of d.group) if (i != d.clip) rows.add(this.rowIdx(i))
+
+      // A copy changes nothing in the picture -- the originals have not moved
+      // -- so only the overlay it is drawn on needs the frame
+      if (d.copy) return this.wantPaint()
+
+      this.wantRows(rows)
+    },
+
+
+    // What the host says a clip position snaps to, or the position itself where
+    // there is no host rule or Alt is down
+    snapClip(at) {
+      return this.clipSnap && !this.free ? this.clipSnap(at) : at
+    },
+
+
+    // ...for a gesture that has not set `free` yet, the press itself carrying
+    // the modifier
+    snapClipAt(x, e) {
+      return this.clipSnap && !freeform(e)
+        ? this.clipSnap(this.atOf(x)) : this.atOf(x)
+    },
+
+
+    // Where the clip waiting to be put down would land.  Held at `minAt`, which
+    // is the drop's own rule: `at` was clamped to zero as it was written and
+    // the ghost was not, so the preview offered a placement before the start of
+    // the song and the clip jumped right on the click that took it.  Alt is no
+    // exception -- it drops the SNAP, not the start of the arrangement (Joseph,
+    // 2026-09-20).
+    ghostAtOf(x, y, e) {
+      return {row: this.laneAt(y), at: Math.max(this.minAt, this.snapClipAt(x, e))}
     },
 
 
@@ -987,6 +1856,79 @@ export default {
       if (!d) return
       this.endDrag()
 
+      // A marker let go: the host makes it true.  It has been told all the way
+      // through -- the shape follows the marker, so a preview it could not see
+      // would be a marker moving over a curve that had not noticed.
+      if (d.mode == 'mark') {
+        // Held until the host hands over a different `markers`.  The commit is
+        // a worker round trip and the prop still says where the marker WAS, so
+        // without this it flashes back for a frame or more -- the same trap the
+        // clip placement has (see pend).
+        this.pendMark = {id: d.id, at: d.at, seen: this.markers}
+
+        this.$emit('marker', {id: d.id, at: d.at})
+        return this.wantPaint()
+      }
+
+      // A clip drawn out: where it started and how far it was dragged.  A
+      // press that never travelled has no length of its own and the host
+      // decides one.
+      if (d.mode == 'mark') {
+        // Held where it was taken hold of, and snapped through the host: what
+        // a marker lands on is the same grid a clip does (see clipSnap)
+        const L0 = this.laneOf(0)
+        const t  = L0.rawT(x - d.grab)
+
+        d.at = this.markBound(d.id,
+          this.clipSnap && !this.free ? this.markSnap(t) : t)
+
+        this.$emit('marker', {id: d.id, at: d.at, live: true})
+
+        return this.wantPaint()
+      }
+
+      if (d.mode == 'range') {
+        const at  = Math.min(d.from, d.to)
+        const len = Math.abs(d.to - d.from)
+
+        this.$emit('newclip', {row: d.row, at, len: len || undefined})
+        return this.wantPaint()
+      }
+
+      // A clip: where it ended up, for the host to commit.  Nothing is emitted
+      // for a press that never travelled -- that was a selection, and `pick`
+      // said so on the way down.
+      if (d.mode == 'clip') {
+        const rows = new Set([d.row, this.rowIdx(d.clip)])
+
+        // Held until the host echoes the new placement back, exactly as a
+        // committed SHAPE is (see `pending` and settled).  A commit is a worker
+        // round trip and the prop still says where the clip was, so without
+        // this the clip snaps back to where it started for a frame or more --
+        // which reads as the edit being refused (Joseph, 2026-09-19).
+        // A Ctrl press that never travelled was a selection toggle, not a copy
+        if (!d.moved && d.copy) {
+          this.toggleClip(d.clip)
+          return
+        }
+
+        if (d.moved) {
+          // A copy leaves the originals where they are, so there is nothing to
+          // hold: what comes back is a NEW clip and the prop will say so
+          if (!d.copy)
+            this.pendClip = {entry: d.clip, span: d.span, axis: d.axis,
+              row: d.row, seen: this.lanes}
+
+          this.$emit('clip', {entry: d.clip, side: d.side, row: d.row,
+            copy: d.copy, axis: d.axis,
+            start: d.span.start, end: d.span.end,
+            group: d.side ? null : [...d.group], dn: d.dn, drow: d.drow})
+        }
+
+        this.wantRows(rows)
+        return
+      }
+
       // Ctrl: what travelled was a copy, what did not was a selection toggle
       if (d.mode == 'copy')
         return d.moved ? this.dropCopy(d) : this.togglePick(d.lane, d.index)
@@ -1037,6 +1979,13 @@ export default {
           ({lane, points: clonePoints(this.settled(lane))})))
 
       this.endDrag()
+
+      // Nothing was committed, so no prop is coming back to trigger the redraw
+      // a finished gesture gets for free -- and `endDrag` only repaints the
+      // rows a POINT drag was working, which for a clip or a band is none at
+      // all.  Without this the abandoned drag stayed on screen until the
+      // pointer moved again (Joseph, 2026-09-20).
+      this.wantDraw()
     },
 
 
@@ -1114,15 +2063,29 @@ export default {
       if (this.readonly) return
 
       const x = this.ex(e), y = this.ey(e)
-      const li = this.laneAt(y)
+      const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
+      const i  = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
 
-      this.remove(li, L.hitHandle(x, y)?.index ?? L.hitPoint(x, y))
+      // The right button REMOVES what is under it, and on a point that is still
+      // the whole of it.  Anywhere ELSE on a lane of clips it opens the clip's
+      // menu -- the two share the button and cannot be in doubt about which is
+      // meant, a point being a few pixels wide (see docs/Automation_Clips.md).
+      if (0 <= i || !this.hasClips()) return this.remove(li, i)
+
+      const on = this.clipUnder(x, y)
+      if (0 <= on) this.selected = {lane: on, index: null}
+
+      this.$emit('menu', {entry: on, row: this.laneAt(y), at: this.atOf(x),
+        event: e})
     },
 
 
     // Double-click a POINT to give it Bezier handles, and again to cycle what
     // they do -- sym, smooth, corner, off.  Nothing in a lane that has none.
+    // On the line between two points it straightens that segment, and on EMPTY
+    // space it writes a point -- which is where creation lives now that the
+    // plain drag bands (see onDown).
     //
     // The point is tried before the curve, since a point sits ON the line it
     // belongs to and the bend handle is the thing between two of them.
@@ -1130,7 +2093,7 @@ export default {
       if (this.readonly) return
 
       const x = this.ex(e), y = this.ey(e)
-      const li = this.laneAt(y)
+      const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
 
       const i = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
@@ -1139,13 +2102,46 @@ export default {
         return
       }
 
+      // On a lane of clips, empty space is where a CLIP is made -- the same
+      // gesture one level up, and unambiguous: inside a clip this writes a
+      // point, outside every clip it writes a clip (see docs/Automation_Clips.md)
+      if (this.hasClips() && this.clipUnder(x, y) < 0)
+        return this.$emit('newclip', {row: this.laneAt(y), at: this.atOf(x)})
+
       // ...else the dot between two points, which straightens that segment
       const s = L.hitCurve(x, y)
-      if (s < 0) return
+
+      if (0 <= s) {
+        const w = clonePoints(this.settled(li))
+        straighten(w[s])
+        return this.commit(li, w)
+      }
+
+      if (x < L.rect.x - HR || L.rect.x + L.rect.w + HR < x) return
+
+      // Off the ends of the curve itself -- the window either side of a lane
+      // shorter than it, or a press that snapped onto an endpoint.  The
+      // endpoints are already there and are permanent, so there is nothing to
+      // add: dragging one is how either end moves.
+      //
+      // `free` is the Alt of the press that opened the double-click, which is
+      // the gesture's own (see onDown).
+      const t = L.snapT(L.tOf(x))
+      if (t <= 0 || 1 <= t) return
+
+      // The same cap the copy stops at, for the same reason: past it `pointsOf`
+      // drops what is added off the end of the saved shape
+      if (MAX_POINTS <= this.settled(li).length) return this.tooMany()
 
       const w = clonePoints(this.settled(li))
-      straighten(w[s])
+      this.selected = {lane: li, index: insertPoint(w, {t, v: L.snapV(L.vOf(y))})}
       this.commit(li, w)
+    },
+
+
+    // Why a gesture that would pass the format's point cap did nothing
+    tooMany() {
+      this.$root.message(`A curve holds at most ${MAX_POINTS} points`)
     },
 
 
@@ -1171,6 +2167,11 @@ export default {
         e.stopPropagation()
 
         if (this.nPicked) this.removePicked()
+        // A selected CLIP rather than a point in one: the two are exclusive,
+        // so Delete never has to guess which it means
+        else if (this.clipSel.size)
+          this.$emit('clip', {group: [...this.clipSel], del: true})
+
         else if (this.selected) this.remove(this.selected.lane,
           this.selected.index)
       }
@@ -1244,20 +2245,16 @@ export default {
       e.preventDefault()
       e.stopPropagation()
 
-      if (act == 'scroll' || act == 'scrollX') {
-        // Nothing to scroll when the whole content is on screen -- and panning
-        // there would lay down a zoom window identical to the content, which is
-        // what `setZoom(null)` exists to avoid
-        if (!this.zwin) return
-
-        const z  = this.view()
-        const by = wheelPx(e) / NOTCH * PAN
-
-        // Down scrolls DOWN the value axis and right along time
-        return act == 'scrollX'
-          ? this.panTo(z.t0 + by * (z.t1 - z.t0), z.v0)
-          : this.panTo(z.t0, z.v0 - by * (z.v1 - z.v0))
-      }
+      // In a view that owns its zoom, the WHEEL is the zoom: plain takes time,
+      // Shift the value.  Ctrl does the same, so the app-wide pair still works
+      // (see docs/Mouse_Input.md) -- but a bare wheel here scrolled a window
+      // that usually does not exist yet, which is to say it did nothing
+      // (Joseph, 2026-09-20).
+      //
+      // Panning is the scrollbars and the middle drag, which is where it is in
+      // every other surface that zooms.
+      const zoomAct = act == 'scroll' ? 'zoom'
+        : act == 'scrollX' ? 'zoomY' : act
 
       const f = Math.exp(wheelPx(e) * ZOOM)
       const a = this.area()
@@ -1267,11 +2264,18 @@ export default {
       const nx = clamp((this.ex(e) - s.x) / s.w, 0, 1)
       const ny = clamp(1 - (this.ey(e) - a.y) / a.h, 0, 1)
 
-      // Ctrl takes both axes; Ctrl-Shift the value axis alone, as it is the
-      // cross axis everywhere else (a piano roll's row height, a lane's)
-      const [t0, t1] = act == 'zoomY' ? [z.t0, z.t1]
+      // One axis at a time: Ctrl takes TIME and Ctrl-Shift the value, which is
+      // the cross axis everywhere else (a piano roll's row height, a lane's).
+      //
+      // It used to take time and value together on a plain Ctrl, so zooming in
+      // on a moment in the shape squashed the shape as well (Joseph,
+      // 2026-09-20).
+      const yOnly = zoomAct == 'zoomY'
+
+      const [t0, t1] = yOnly ? [z.t0, z.t1]
         : zAxis(c.t0, c.t1, z.t0, z.t1, nx, f)
-      const [v0, v1] = zAxis(c.v0, c.v1, z.v0, z.v1, ny, f)
+      const [v0, v1] = yOnly ? zAxis(c.v0, c.v1, z.v0, z.v1, ny, f)
+        : [z.v0, z.v1]
       const zw = {t0, t1, v0, v1}
 
       // Wheeling all the way back out IS fitting, so the window goes away rather
@@ -1374,7 +2378,15 @@ export default {
     //
     // Anything that moves the WINDOW is everything, since every lane's axis went
     // with it.  So is the grid, the row layout and the scroll offset.
+    // `rows` names ENTRIES, as every caller here has one to hand; what gets
+    // rebuilt is the ROW each of them is in, since a row is painted whole.
     wantDraw(rows) {
+      if (rows) rows = new Set([...rows].map(i => this.rowIdx(i)))
+      return this.wantRows(rows)
+    },
+
+
+    wantRows(rows) {
       if (!rows) this.dirty = null
       else if (this.dirty) for (const i of rows) this.dirty.add(i)
 
@@ -1428,8 +2440,9 @@ export default {
       this.renderScene(s.getContext('2d'), rows)
 
       // Put back exactly what the rebuild touched and nothing else: a one-row
-      // edit is one row's blit, not the whole viewport's
-      this.paint(rows && [...rows].map(i => this.clip(this.rowOf(i))))
+      // edit is one row's blit, not the whole viewport's.  `rows` holds ROW
+      // indices, not entries -- wantDraw converts on the way in.
+      this.paint(rows && [...rows].map(i => this.clip(this.rows().row(i))))
     },
 
 
@@ -1517,10 +2530,113 @@ export default {
       }
 
       // ...and the corner readout, which changes on every pointer move.  In the
+      // The markers, over everything: they bound what is drawn, so they are read
+      // against it and must not be hidden by it
+      if (this.markers?.length) {
+        const L = this.laneOf(0)
+        const d = this.drag
+
+        paintMarkers(ctx, L, L.rect, this.markers.map(m => {
+          const held = this.pendAt(m.id)
+          const on   = d?.mode == 'mark' && d.id == m.id
+
+          return {...m, on, at: on ? d.at : held ?? m.at}
+        }))
+
+        // Up to the top of the GUTTER: the flags are drawn above the plot, so
+        // a rect that starts at the plot leaves them on screen and a dragged
+        // marker trails copies of itself (Joseph, 2026-09-19)
+        next.push(this.clip({x: L.rect.x - 12, y: L.rect.y - MARK_H - 2,
+          w: L.rect.w + 24, h: L.rect.h + MARK_H + 4}))
+      }
+
+      // What Cut would cut on, and the range Draw is dragging out.  Both are
+      // pointer-rate and neither is in the document, so both are overlay marks
+      // and never touch the cached picture.
+      const d0 = this.drag
+
+      if (d0?.mode == 'range') {
+        const row = this.rows().row(d0.row)
+        const x0  = this.xAt(Math.min(d0.from, d0.to))
+        const x1  = this.xAt(Math.max(d0.from, d0.to))
+
+        ctx.save()
+        ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
+        ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
+        ctx.fillRect(x0, row.y, Math.max(1, x1 - x0), row.h)
+        ctx.strokeRect(Math.round(x0) + 0.5, Math.round(row.y) + 0.5,
+          Math.max(1, Math.round(x1 - x0)) - 1, Math.round(row.h) - 1)
+        ctx.restore()
+
+        next.push(this.clip({x: x0 - 2, y: row.y - 2,
+          w: x1 - x0 + 5, h: row.h + 5}))
+      }
+
+      if (this.cutAt != null) {
+        const row = this.rows().row(this.cutAt.row)
+        const x   = Math.round(this.xAt(this.cutAt.at)) + 0.5
+
+        ctx.save()
+        ctx.strokeStyle = 'rgba(255, 180, 120, 0.95)'
+        ctx.lineWidth   = 1
+        ctx.setLineDash([4, 3])
+        ctx.beginPath()
+        ctx.moveTo(x, row.y)
+        ctx.lineTo(x, row.y + row.h)
+        ctx.stroke()
+        ctx.restore()
+
+        next.push(this.markAt(x, row))
+      }
+
+      // A Ctrl-drag: the originals stay drawn where they are and these are the
+      // copies, following the pointer.  Both at once is the whole point --
+      // seeing only the destination says nothing about what is being left
+      // behind (Joseph, 2026-09-19).
+      if (d0?.mode == 'clip' && d0.copy && d0.moved) {
+        ctx.save()
+        ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
+        ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
+
+        for (const i of d0.group) {
+          const s0 = this.lanes[i]?.span
+          if (!s0) continue
+
+          const to  = clamp((this.lanes[i].row ?? i) + (d0.drow || 0), 0,
+            this.nRows() - 1)
+          const x0  = this.xAt(s0.start + d0.dn)
+          const x1  = this.xAt(s0.end + d0.dn)
+          const r   = this.ghostRect(to, x0, x1)
+
+          this.paintGhost(ctx, r, this.lanes[i].name)
+          next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
+        }
+
+        ctx.restore()
+      }
+
+      // A clip waiting to be put down, where it would land.  On the OVERLAY:
+      // it follows the pointer, and the cached picture must not be rebuilt for
+      // something that is not in the document yet.
+      const g = this.ghost && this.ghostAt
+
+      if (g) {
+        // `span` is in WINDOW units, as every position crossing this boundary
+        // is: it was being handed over in bars and added to a window position,
+        // which drew the ghost as wide as the number of bars happened to be
+        // (Joseph, 2026-09-19).
+        const x0 = this.xAt(g.at)
+        const x1 = this.xAt(g.at + (this.ghost.span ?? 0))
+        const r  = this.ghostRect(g.row, x0, x1)
+
+        this.paintGhost(ctx, r, this.ghost.name, this.ghost.points)
+        next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
+      }
+
       // picture it made moving the mouse rebuild every row on screen.
       if (this.labelled())
         next.push(this.clip(
-          paintHover(ctx, c.width, c.height, this.hoverText())))
+          paintHover(ctx, this.area(), this.margins, this.hoverText())))
 
       this.marks = next.filter(Boolean)
     },
@@ -1577,10 +2693,13 @@ export default {
       const lp = this.loop?.on && this.loop.start < this.loop.end
         ? [this.xAt(this.loop.start), this.xAt(this.loop.end)] : null
 
-      for (const li of todo) {
-        const L   = this.laneOf(li)
-        const row = this.rowOf(li)
-        const r   = L.rect
+
+      // A ROW at a time, and the entries in it after: the background, the grid
+      // and the loop are the ROW's and are painted once, or the second entry in
+      // a row would clear the first one off it.
+      for (const ri of todo) {
+        const row = this.rows().row(ri)
+        const on  = this.inRow(ri)
 
         ctx.save()
         ctx.beginPath()
@@ -1593,19 +2712,66 @@ export default {
         paintPlot(ctx, row)
         if (this.rowH) paintEdge(ctx, row)
 
-        paintHold(ctx, L, row)
+        // The value grid runs over the row, so it is mapped by whatever entry
+        // the row has -- every one of them shares the value axis
+        const R = this.laneOf(on.length ? on[0] : 0)
+
+        paintHold(ctx, R, row)
         if (lp) paintLoop(ctx, row, lp[0], lp[1])
 
         paintGrid(ctx, row,
-          xs ?? this.derivedXs(L), ys.map(g => ({y: L.yOf(g.v), major: g.major})))
+          xs ?? this.derivedXs(R), ys.map(g => ({y: R.yOf(g.v), major: g.major})))
 
-        if (this.bipolar) paintZero(ctx, L, row)
+        if (this.bipolar) paintZero(ctx, R, row)
 
-        this._ys = sampleBuf(r.w, this._ys)
-        paintCurve(ctx, L, r, L.samples(this._ys), this.hue, this.bipolar)
-        paintBends(ctx, L, this.hue)
-        paintPoints(ctx, L, this.hue, this.picked.get(li))
-        paintHandles(ctx, L, this.hue)
+        if (this.hasClips()) paintGaps(ctx, R, row, this.gapsIn(ri, row))
+
+        for (const li of on) {
+          if (!this.entryOf(li)) continue        // wholly off screen
+
+          const spec = this.lanes[li]
+          const L    = this.laneOf(li)
+          const r    = L.rect
+
+          // A clip is clipped to its own rect: its curve stays inside it by
+          // construction, but its points do not -- one at either end reaches a
+          // handle's radius past, which would put it on the neighbour
+          if (spec.span) {
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(r.x, r.y, r.w, r.h)
+            ctx.clip()
+          }
+
+          this._ys = sampleBuf(r.w, this._ys)
+          paintCurve(ctx, L, r, L.samples(this._ys), this.hue, this.bipolar)
+
+          // Once per REPETITION: the curve repeats per pixel inside `samples`,
+          // but a point is drawn at its own t and so lands in the first one
+          // only.  Translated rather than re-mapped, the axis being affine in
+          // exactly that coordinate (see curveLane.Lane.reps).
+          // `reps` hands back OFFSETS on the axis, so the pixels to shift by
+          // are what the axis says that offset is worth.  Multiplying by a
+          // per-period width was right only while a period was 1 of them: with
+          // a loop it is the loop's WIDTH, and every repetition after the first
+          // landed a fraction of the way along (Joseph, 2026-09-20).
+          const x0 = L.xOf(0)
+
+          for (const k of (L.repeat ? L.reps(6) : [0])) {
+            ctx.save()
+            if (k) ctx.translate(L.xOf(k) - x0, 0)
+            paintBends(ctx, L, this.hue)
+            paintPoints(ctx, L, this.hue, this.picked.get(li))
+            paintHandles(ctx, L, this.hue)
+            ctx.restore()
+          }
+
+          if (spec.span) {
+            ctx.restore()
+            paintClip(ctx, L, r, this.headerOf(li),
+              {name: spec.name, on: this.clipPicked(li)})
+          }
+        }
 
         ctx.restore()
       }
@@ -1617,8 +2783,14 @@ export default {
       // The axis labels and the scale are the FILL layout's: a stack has no
       // margins to put them in, and its host labels the shared axis once above.
       if (this.labelled()) {
-        paintLabels(ctx, this.laneOf(0), this.area(), this.margins,
-          this.axisText)
+        // Labelled where the HEAVY grid lines are, so a label always has a line
+        // under it and both refine together as the view zooms (see derivedXs).
+        // Log time keeps the fixed fifths, as its grid does.
+        const L0 = this.laneOf(0)
+
+        paintLabels(ctx, L0, this.area(), this.margins, this.axisText,
+          this.timeFmt, this.ownsView ? SB : 0,
+          this.logTime ? null : this.gridTs(L0, LABEL_PX))
         paintScale(ctx, c.height, this.scaleLabel)
       }
     },
@@ -1629,13 +2801,68 @@ export default {
     labelled() {return 14 <= this.margins.b && this.lanes.length},
 
 
+    // The step the time grid is DRAWN at, in axis t: the grid's own division
+    // (Lane.gridStep) doubled until the lines are at least `minPx` apart.
+    //
+    // The division alone is not drawable at every zoom.  A 90-bar clip at 1/8
+    // is 720 of them -- a grey wash unzoomed, and every label on top of the
+    // next -- while the fixed fifths this used to draw never refined at all, so
+    // zooming in on that same clip still showed lines 18 bars apart.  The step
+    // has to follow the zoom in both directions, and stop at the division
+    // itself going in (Joseph, 2026-09-20).
+    timeStep(L, minPx) {
+      const a = L.axis, z = L.view
+      const span = (z.t1 - z.t0) * (a.end - a.start)     // t across the plot
+      const fine = L.gridStep
+
+      if (!(0 < span) || !(0 < L.rect.w) || !(0 < fine)) return 0
+
+      const want = span * minPx / L.rect.w
+      let step = fine
+      while (step < want) step *= 2
+
+      return step
+    },
+
+
+    // The t of every grid line on show, coarsest first so `major` wins where
+    // the two land together
+    gridTs(L, minPx) {
+      const step = this.timeStep(L, minPx)
+      if (!(0 < step)) return []
+
+      const t0  = L.rawT(L.rect.x), t1 = L.rawT(L.rect.x + L.rect.w)
+      const out = []
+
+      for (let i = Math.ceil(Math.min(t0, t1) / step - 1e-9);
+        i * step <= Math.max(t0, t1) + 1e-9; i++) out.push(i * step)
+
+      return out
+    },
+
+
     // Grid lines derived from the value grid, in the LANE's own t -- which is
     // what carries the log-time warp, and why these cannot be mapped with the
-    // shared `xAt`
+    // shared `xAt`.
+    //
+    // Log time keeps the fixed fifths: the warp makes a uniform step in t a
+    // non-uniform one on screen, so "far enough apart to read" is not one
+    // answer for the whole axis.
     derivedXs(L) {
       const out = []
-      for (let i = 1; i < this.gridDiv; i++) out.push({x: L.xOf(i / this.gridDiv)})
-      for (const t of TICKS) out.push({x: L.xOf(t), major: true})
+
+      if (this.logTime) {
+        for (let i = 1; i < this.gridDiv; i++)
+          out.push({x: L.xOf(i / this.gridDiv)})
+        for (const t of TICKS) out.push({x: L.xOf(t), major: true})
+
+        return out
+      }
+
+      const major = new Set(this.gridTs(L, LABEL_PX).map(t => t.toFixed(9)))
+
+      for (const t of this.gridTs(L, GRID_PX))
+        out.push({x: L.xOf(t), major: major.has(t.toFixed(9))})
 
       return out
     },
@@ -1648,15 +2875,23 @@ export default {
     // answer, so they cannot disagree.  `valueFmt` where the host knows what
     // the curve drives; otherwise the window itself, which is 0..1 or -1..1
     // depending only on how the curve is read.
-    valueText() {
-      if (this.valueFmt) return this.valueFmt
+    // Returns the STRING, not a formatter that makes one: both callers below
+    // treat it as the answer, so handing back a function put the function's own
+    // source in the readout and on the axis labels (Joseph, 2026-09-19).  It
+    // only showed where a host supplies `valueFmt` AND there are margins to
+    // label, which the clip editor is the first view to do.
+    valueText(v, lane) {
+      if (this.valueFmt) return this.valueFmt(v, lane)
 
-      return v => (this.bipolar ? v * 2 - 1 : v).toFixed(2)
+      return (this.bipolar ? v * 2 - 1 : v).toFixed(2)
     },
 
 
-    // The axis labels are the FILL layout's, which is one lane filling its box
-    axisText() {return v => this.valueText(v, 0)},
+    // The axis labels are the FILL layout's, which is one lane filling its box.
+    // Takes the value, like every other formatter here: this is a METHOD, so
+    // handing back an arrow made `fmt(v)` the arrow itself, and the axis read
+    // the tail of its own source (Joseph, 2026-09-20).
+    axisText(v) {return this.valueText(v, 0)},
 
 
     //

@@ -190,6 +190,138 @@ console.log('\nwhat a type writes')
 }
 
 
+// --- Moving -----------------------------------------------------------------
+// A move can land on something, and both the things that do one -- a rename and
+// a drag onto a folder -- go through here.  The store REFUSES to move onto an
+// occupied path, so getting this wrong is not a silent overwrite; it is a move
+// that fails.  Getting it wrong the other way IS a silent overwrite.
+console.log('\na move that lands on something')
+{
+  const held = new Map([['a/one.wav', 1], ['b/one.wav', 2]])
+  const gone = []
+
+  registry.store = () => ({
+    writable: true,
+    get:    async (kind, path) => held.has(path) ? {path} : undefined,
+    remove: async (kind, path) => {gone.push(path); held.delete(path)},
+    move:   async (kind, path, dest) => {
+      if (held.has(dest)) throw new Error(`Already here: ${dest}`)
+      held.set(dest, held.get(path))
+      held.delete(path)
+    },
+  })
+
+  // Somewhere empty: nothing to ask about
+  let asked = 0
+  registry.confirm = async () => {asked++; return true}
+
+  await registry.move('user:sample/a/one.wav', 'c/one.wav')
+  check('a clear path is not asked about', !asked)
+  check('...and the item is there', held.has('c/one.wav') && !held.has('a/one.wav'))
+
+  // Onto something, declined
+  registry.confirm = async () => {asked++; return false}
+  const no = await registry.move('user:sample/c/one.wav', 'b/one.wav')
+
+  check('landing on something asks', asked == 1)
+  check('...declining moves nothing', no === null && held.has('c/one.wav'))
+  check('...and leaves what was there', held.get('b/one.wav') == 2)
+
+  // Onto something, accepted
+  registry.confirm = async () => {asked++; return true}
+  const yes = await registry.move('user:sample/c/one.wav', 'b/one.wav')
+
+  check('accepting moves it', yes == 'user:sample/b/one.wav', yes)
+  check('...over what was there', held.get('b/one.wav') == 1)
+  check('...which was dropped first, not left', gone.includes('b/one.wav'))
+  check('...and the source is gone', !held.has('c/one.wav'))
+
+  // A move onto itself is not an overwrite of itself
+  const was  = asked
+  const same = await registry.move('user:sample/b/one.wav', 'b/one.wav')
+
+  check('a move that goes nowhere asks nothing', asked == was && !!same,
+    `${asked - was} asks`)
+
+  registry.confirm = null
+}
+
+
+// --- Renaming a folder ------------------------------------------------------
+// A folder is a PREFIX, not a thing, so renaming one re-keys everything under
+// it -- nested folders and the marker that makes an empty one exist included.
+// Getting the prefix wrong moves the wrong files; getting the marker wrong
+// leaves a folder that cannot be found again.
+console.log('\nrenaming a folder')
+{
+  const start = () => new Map([
+    ['old/.dir', 1], ['old/a.skwerl', 2], ['old/deep/.dir', 3],
+    ['old/deep/b.skwerl', 4], ['older/keep.skwerl', 5], ['new/a.skwerl', 6],
+  ])
+  let held = start()
+  const gone = []
+
+  registry.store = () => ({
+    writable: true,
+    all:    async () => [...held.keys()].map(path => ({path})),
+    get:    async (kind, path) => held.has(path) ? {path} : undefined,
+    remove: async (kind, path) => {gone.push(path); held.delete(path)},
+    move:   async (kind, path, dest) => {
+      if (held.has(dest)) throw new Error(`Already here: ${dest}`)
+      held.set(dest, held.get(path))
+      held.delete(path)
+    },
+  })
+
+  // Somewhere clear
+  let n = await registry.moveDir('project', 'old', 'fresh', 'user')
+
+  check('everything under it moved', n == 4, `${n} items`)
+  check('...the marker with it', held.has('fresh/.dir'))
+  check('...and a nested folder whole',
+    held.has('fresh/deep/.dir') && held.has('fresh/deep/b.skwerl'))
+  check('...leaving nothing behind',
+    ![...held.keys()].some(p => p.startsWith('old/')))
+
+  // A name that merely starts the same is not under it
+  check('a sibling with a shared prefix is untouched',
+    held.has('older/keep.skwerl'))
+
+  // Onto a folder holding the same name, declined
+  held = start()
+  let asked = null
+  n = await registry.moveDir('project', 'old', 'new', 'user',
+    t => {asked = t; return false})
+
+  check('a collision asks once, with every path', asked?.length == 1 &&
+    asked[0] == 'new/a.skwerl', JSON.stringify(asked))
+  check('...declining moves nothing at all', n === null &&
+    held.has('old/a.skwerl') && held.has('old/deep/b.skwerl'))
+  check('...and leaves what was there', held.get('new/a.skwerl') == 6)
+
+  // ...and accepted
+  held = start()
+  gone.length = 0
+  n = await registry.moveDir('project', 'old', 'new', 'user', () => true)
+
+  check('accepting moves the lot', n == 4, `${n} items`)
+  check('...over what clashed', held.get('new/a.skwerl') == 2)
+  check('...which was dropped first', gone.includes('new/a.skwerl'))
+  check('...and the rest came too', held.has('new/deep/b.skwerl'))
+
+  // No answer offered is not a silent overwrite
+  held = start()
+  n = await registry.moveDir('project', 'old', 'new', 'user')
+  check('with nobody to ask, a collision refuses', n === null &&
+    held.get('new/a.skwerl') == 6)
+
+  // An empty folder is one with only its marker; a missing one has nothing
+  held = start()
+  check('a folder that is not there moves nothing',
+    await registry.moveDir('project', 'nope', 'new', 'user') === 0)
+}
+
+
 // --- Transcoding ------------------------------------------------------------
 console.log('\naudio out in another format')
 {

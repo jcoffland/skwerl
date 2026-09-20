@@ -21,6 +21,10 @@ export const CR  = 4        // curvature handle radius (px), likewise
 export const BR  = 3.5      // Bezier handle radius; never scaled
 export const EPS = 1e-4     // min t gap / flat-segment threshold
 
+// The most repetitions of one shape drawn on a lane.  Past this they are a few
+// pixels apart and the picture is the same whether they are drawn or not.
+const REP_CAP = 256
+
 // How much bigger a dot is drawn with the pointer ON it.  A SIZE as well as a
 // color (voiceColor.hotColor), because the color is already taken on the dot
 // the highlight has to survive on: a selected point is white, and a hover that
@@ -76,9 +80,14 @@ const HPICK = 5
 const DEFAULTS = {
   axis: {start: 0, end: 1}, view: {t0: 0, t1: 1, v0: 0, v1: 1},
   points: [], logTime: false, snap: false, free: false, snapTo: null,
-  gridDiv: 16, handles: 1, bezier: false, selected: null,
-  hotPoint: null, hotBend: null,
+  gridDiv: 16, gridBase: 1, handles: 1, bezier: false, selected: null,
+  hotPoint: null, hotBend: null, repeat: false, loop: null,
 }
+
+
+// Positive remainder: JS `%` takes the sign of its left operand, so a position
+// before a repeating shape's origin would wrap the wrong way
+const wrap1 = t => t - Math.floor(t)
 
 
 // Where a handle sits on the axis, which is its point plus its offset
@@ -320,7 +329,98 @@ export class Lane {
   }
 
 
-  tOf(x) {return clamp(this.rawT(x), 0, 1)}
+  // A REPEATING lane wraps instead of clamping: past its end the shape starts
+  // again, so what is under the pointer out there is the same shape at the
+  // phase it is showing -- which is what makes a point in the third repetition
+  // the same point as in the first, since it IS the same point (see reps).
+  tOf(x) {return this.fold(this.rawT(x))}
+
+
+  // A position on the axis folded into what actually repeats.
+  //
+  // Which is the LOOP where there is one: a clip plays a WINDOW into its curve
+  // -- [from, to] of it -- and repeats that, not the whole shape (see
+  // engine/clips.phaseOf).  No loop, and it is the shape's own 0..1, which is
+  // the same statement with from 0 and to 1.
+  // Twice round, as phaseOf goes: into the WINDOW, and then into the SHAPE.
+  //
+  // The second wrap is the one this did not do.  A region is a phase offset
+  // plus a width, so it can run past the end of the curve and come round to the
+  // beginning -- which is exactly what a left trim leaves behind.  Folded into
+  // the window alone, the part of it past the end was sampled past t=1, where
+  // sampleCurve clamps: the clip drew the shape's last value held flat for the
+  // whole of the stretch that should have started over (Joseph, 2026-09-20).
+  //
+  // Which is why the lane and the DSP disagreed while the face did not: the
+  // face draws the points, and only these two read the region.
+  fold(t) {
+    const l = this.loop
+    const w = l ? l.to - l.from : 1
+
+    const at = !this.repeat ? clamp(t, l ? l.from : 0, l ? l.to : 1)
+      : !l    ? wrap1(t)
+      : w <= 0 ? l.from
+      : l.from + wrap1((t - l.from) / w) * w
+
+    // `wrap1` alone would take the far endpoint to 0; a shape ends AT 1
+    return at < 0 || 1 < at ? wrap1(at) : at
+  }
+
+
+  // Whether a point is in what PLAYS.  A clip loops a window into its curve,
+  // and the points outside that window are part of the shape but not part of
+  // what the clip does -- drawn at their own t they land inside the window's
+  // repetitions, which reads as the shape wrapping round on itself (Joseph,
+  // 2026-09-19).
+  inLoop(t) {
+    const l = this.loop
+    if (!l) return true
+    if (l.from - EPS <= t && t <= l.to + EPS) return true
+
+    // The region wraps where it runs past the end of the shape, so a point
+    // BEFORE it can still be in what plays -- one shape further along (see fold)
+    return 1 < l.to && t + 1 <= l.to + EPS
+  }
+
+
+  // How far apart two repetitions are, on the axis: the loop's width, or the
+  // whole shape where there is no loop
+  period() {
+    const l = this.loop
+    return l ? Math.max(1e-9, l.to - l.from) : 1
+  }
+
+
+  // Which repetitions of the shape are on this lane's axis, as whole offsets to
+  // add to a point's own t -- `xOf(p.t + k)` is where that point sits in the
+  // k-th one, the mapping being affine in exactly that coordinate.
+  //
+  // One, [0], for a lane that does not repeat, so every caller can loop over
+  // this without asking.  Capped: zoomed out far enough a clip can hold
+  // thousands, and past the point where one is a few pixels wide there is
+  // nothing to see and nothing to aim at.
+  reps(minPx = 0) {
+    const a = this.axis
+    if (!this.repeat) return [0]
+
+    const w = this.rect.w / (a.end - a.start) /
+      ((this.view.t1 - this.view.t0) || 1)
+
+    if (minPx && w < minPx) return []
+
+    // In units of the PERIOD, which is the loop's width where there is one --
+    // `xOf(p.t + k)` puts a point in the k-th repetition only if a repetition
+    // is that far along the axis
+    const p   = this.period()
+    const out = []
+
+    for (let k = Math.floor(a.start / p) * p; k <= a.end; k += p) {
+      out.push(k)
+      if (REP_CAP <= out.length) break
+    }
+
+    return out
+  }
 
 
   // Unclamped, and clamped into the shape's own range: a handle may be dragged
@@ -346,10 +446,24 @@ export class Lane {
   }
 
 
+  // The grid's own step, in axis t: a BAR over `gridDiv`, where `gridBase` says
+  // how much of the axis a bar is.  1 for a shape that is a length unto itself
+  // -- a Curve, a transfer curve -- so those divide the whole as they always
+  // did; 1/bars for a clip, whose shape is a number of bars long and whose
+  // grid is a note division of one of them (Joseph, 2026-09-20).
+  //
+  // What is DRAWN coarsens from here as the view zooms out (see
+  // LaneView.timeStep); what SNAPS never does, or the same drag would land
+  // somewhere else at a different zoom.
+  get gridStep() {return this.gridBase / Math.max(1, this.gridDiv)}
+
+
   snapT(t) {
     if (!this.snap || this.free) return t
     if (this.snapTo) return this.snapTo(t)
-    return Math.round(t * this.gridDiv) / this.gridDiv
+
+    const q = this.gridStep
+    return 0 < q ? Math.round(t / q) * q : t
   }
 
 
@@ -361,10 +475,17 @@ export class Lane {
     const pts = this.points
     let at = -1, best = HR + PICK
 
-    for (let i = 0; i < pts.length; i++) {
-      const d = Math.hypot(x - this.xOf(pts[i].t), y - this.yOf(pts[i].v))
-      if (d < best) {best = d; at = i}
-    }
+    // Every REPETITION on show, not only the first: a repeated shape is one
+    // shape drawn several times, so a point in the third copy is the same point
+    // as in the first and has to be grabbable there (Joseph, 2026-09-19).
+    // Moving it moves all of them, because there is only one.
+    for (const k of this.reps(6))
+      for (let i = 0; i < pts.length; i++) {
+        if (!this.inLoop(pts[i].t)) continue
+
+        const d = Math.hypot(x - this.xOf(pts[i].t + k), y - this.yOf(pts[i].v))
+        if (d < best) {best = d; at = i}
+      }
 
     return at
   }
@@ -374,14 +495,16 @@ export class Lane {
   hitCurve(x, y) {
     const pts = this.points
 
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1]
-      if (!segMidVisible(a, b)) continue
+    for (const k of this.reps(6))
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1]
+        if (!segMidVisible(a, b) || !this.inLoop(a.t)) continue
 
-      const tm = segAnchor(a, b)
-      const vm = sampleCurve(pts, tm)
-      if (Math.hypot(x - this.xOf(tm), y - this.yOf(vm)) < CR + PICK) return i
-    }
+        const tm = segAnchor(a, b)
+        const vm = sampleCurve(pts, tm)
+        if (Math.hypot(x - this.xOf(tm + k), y - this.yOf(vm)) < CR + PICK)
+          return i
+      }
 
     return -1
   }
@@ -393,11 +516,13 @@ export class Lane {
     const p = this.bezier && i != null ? this.points[i] : null
     if (!p) return null
 
-    for (const side of ['out', 'in']) {
-      const at = handleAt(p, side)
-      if (at && Math.hypot(x - this.xOf(at.t), y - this.yOf(at.v)) < BR + HPICK)
-        return {index: i, side}
-    }
+    for (const k of this.reps(6))
+      for (const side of ['out', 'in']) {
+        const at = handleAt(p, side)
+        if (at &&
+            Math.hypot(x - this.xOf(at.t + k), y - this.yOf(at.v)) < BR + HPICK)
+          return {index: i, side}
+      }
 
     return null
   }
@@ -423,7 +548,7 @@ export class Lane {
 
     for (let px = 0; px <= n; px++) {
       const u = a.start + (z.t0 + (px / r.w) * ztw) * span
-      const t = clamp(warp ? timeUnwarp(u) : u, 0, 1)
+      const t = this.fold(warp ? timeUnwarp(u) : u)
       ys[px] = r.y + (1 - (sampleCurve(pts, t) - z.v0) / zvw) * r.h
     }
 

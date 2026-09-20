@@ -6,6 +6,19 @@
 // evaluates, so a store importing back from it would find nothing there (the
 // same reason mediaPath.js exists).
 
+// Whether anything else holds the ADDRESS of an item of this kind.
+//
+// Everything but a project.  A project stores the uri of the sample it plays,
+// the wavetable it scans, the curve it draws -- so moving or renaming one of
+// those leaves the project finding nothing there, silently, until it is loaded
+// again.  The error panel's Locate… can put a reference back, but having to is
+// the thing this avoids.
+//
+// A project is the one thing nothing points at, so it is the one kind the
+// library lets you reorganise (Joseph, 2026-09-19).
+export const isReferenced = kind => kind != 'project'
+
+
 // `text` kinds are stored and returned as strings; the rest are bytes.  `exts`
 // is what an imported file is recognised by -- .wav belongs to two kinds, which
 // is why importing has to look inside one (see mediaImport.js).
@@ -36,7 +49,12 @@ export const KINDS = {
   // reader tells them apart by the extension, not by the kind.
   wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
     icon: 'fa-area-chart'},
-  curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
+  // Two files live here: one curve, and a whole Automation -- every lane and
+  // every clip on it.  The same arrangement a wavetable and a .wav have: they
+  // are the same thing to go looking for, and only a reader cares which it got
+  // (see engine/mediaSave.js, MediaRegistry.isAuto).
+  curve:     {label: 'Curves',     disk: true,
+    exts: ['.skwerl-curve', '.skwerl-auto'],
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
     icon: 'fa-th', text: true},

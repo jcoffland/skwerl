@@ -5,6 +5,7 @@ import framePos     from './framePos.js'
 import viewTools    from './panelTools.js'
 import registry     from '../engine/MediaRegistry.js'
 import {pointsOf}   from '../algo/CurveShape.js'
+import {doublePoints} from './curveEdit.js'
 import {elHue}      from './voiceColor.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {frameOf, framePoints} from '../engine/frameDoc.js'
@@ -71,6 +72,13 @@ export default {
         {key: 'save', icon: 'floppy-o',
           title: 'Save this shape to the library',
           act: () => this.saveToLibrary()},
+        // The same verb an Automation clip has, and the same arithmetic: what
+        // reads the length from outside -- a clip's repeat boundary, a Curve's
+        // time base -- then runs the shape twice in the span it ran once
+        // (Joseph, 2026-09-20; see ui/curveEdit.doublePoints).
+        {key: 'double', label: '2x', sep: true,
+          title: 'The shape again after itself, in the same span',
+          act: () => this.double()},
       ]
     },
 
@@ -101,11 +109,17 @@ export default {
     // One lane, so one entry: the view reports every lane an edit touched, which
     // is what makes a cross-lane edit a single undo step in a stack (see
     // ui/LaneView.commitAll).
-    onChange([{points}]) {
+    double() {
+      const pts = pointsOf(doublePoints(this.points))
+      if (pts) this.onChange([{points: pts}], 'double shape')
+    },
+
+
+    onChange([{points}], desc = 'draw curve') {
       const at = elDataPath(this.comp, this.ui)
 
       this.hostEdit([['set', at, this.splineFrame(points)]],
-        [['set', at, raw(this.frame)]], 'draw curve')
+        [['set', at, raw(this.frame)]], desc)
     },
 
 

@@ -1,17 +1,25 @@
 import {sampleCurve} from '../algo/CurveShape.js'
+import {sortClips, clipAt, clipEnd, endValues, phaseOf, REST}
+  from '../engine/clips.js'
 
-// Automation lanes: a stack of breakpoint curves, each running over a length of
-// its own and putting out 0..1 on an output of its own.  It starts as one lane
-// and a spare output, and patching the spare reveals the next -- see
-// engine/grow.js for how, and components/makeRoom.js for what happens to
-// whatever is in the way.  Console grows the same way, on its inputs.
+// Automation lanes: a stack of them, each a stretch of the arrangement with
+// curve CLIPS on it and an output of its own.  It starts as one lane and a
+// spare output, and patching the spare reveals the next -- see engine/grow.js
+// for how, and components/makeRoom.js for what happens to whatever is in the
+// way.  Console grows the same way, on its inputs.
 //
-// A lane's curve is drawn over a fixed number of bars, kept with the shape (the
-// `bars` in each lane's bag), so changing the song's length leaves every lane
-// exactly where it was drawn; past its own end a lane holds its last value.
-// The position IS the transport's, taken straight off ctx.beat, so every lane is
-// locked to the arrangement and a seek moves them all without anything being
-// told.
+// A clip has a place on the lane, a length of its own, and a curve with a
+// length of its own; run past that and the curve repeats.  Between clips the
+// lane holds the last value it put out, and before the first one it puts out
+// zero.  That arithmetic is engine/clips.js, which the editor draws and edits
+// through as well, so the two cannot come to different answers about what a
+// lane is doing.
+//
+// Nothing here is a function of the song's length: a clip is where it was put
+// and as long as it was made, and moving the arrangement's end moves neither
+// (see docs/Automation_Clips.md).  The position IS the transport's, taken
+// straight off ctx.beat, so every lane is locked to the arrangement and a seek
+// moves them all without anything being told.
 //
 // Bars means beats, even in a song whose end is set in time: beats are what the
 // transport counts whatever its end is measured in, and turning a length in
@@ -24,14 +32,11 @@ import {sampleCurve} from '../algo/CurveShape.js'
 
 const LANES = 64
 
-// A lane's own default, and what one is read as before it has been drawn on
+// A clip's own default, and what one is read as before it has been drawn on
 const FLAT = [{t: 0, v: 0, c: 0}, {t: 1, v: 0, c: 0}]
 
-// What a lane spans when its curve does not say.  Loading is where a curve
-// without a length gets one -- the song's, which is what its points used to
-// span (see engine/transport.js, fixLaneBars) -- so this is only a backstop for
-// one that arrives from somewhere else entirely.
-const BARS = 4
+const shapeOf = pts =>
+  Array.isArray(pts) && pts.length ? pts.slice().sort((a, b) => a.t - b.t) : FLAT
 
 // Face geometry, in cells.  A lane is half a cell tall, so two share a row and
 // a stack of them is half the footprint it would otherwise be; the odd one out
@@ -73,7 +78,14 @@ const LANE_UI = [{
   // `song` puts the transport's position on it instead of a play head's, and
   // `media` lets a library curve be dropped on one lane.  See
   // components/AutomationEditor.vue for what clicking one opens.
-  state: 'curve', ui: 'curve', data: 'curves', index: i => i, song: true,
+  //
+  // Addressed as one CLIP -- `['clips', lane]` and an index into it -- rather
+  // than as the lane, so what this element holds is a bag of points exactly as
+  // it always was, and every mechanism that reads or writes an element's bag
+  // goes on working without knowing a lane holds several (see
+  // uiElement.elPath, ui/mediaHolder.js).  `stripEl` resolves a function for
+  // any key, which is what lets the lane index reach `data`.
+  state: 'curve', ui: 'curve', data: i => ['clips', i], index: 0, song: true,
   media: ['curve'],
   l: LABEL + 0.04, t: (i, n) => top(i, n) + PAD, r: 0.03,
   h: (i, n) => row(n) - 2 * PAD,
@@ -82,9 +94,9 @@ const LANE_UI = [{
 
 export default class Automation {
   constructor(ctx) {
-    this.curves = []      // working shapes, sorted, one per lane
-    this.bars   = []      // ...how long each one is, in bars
-    this.lanes  = 1       // ...and how many of them are in use
+    this.clips = []       // working clips, sorted, one list per lane
+    this.ends  = []       // ...what each one is worth as it ends, for the gaps
+    this.lanes = 1        // ...and how many lanes are in use
   }
 
 
@@ -95,12 +107,14 @@ export default class Automation {
       // engine/strips.js).  How tall a lane IS, and which wire reveals the
       // next, are layout and live on the face below.
       grow: {count: 'lanes', max: LANES},
-      // Persistent, edited via the `edit` command.  Each lane is a bag of its
-      // own -- {points, bars} -- so the Curve view reads and patches it exactly
-      // as it does a Curve's (see uiElement.elValue), and a lane saved to the
-      // library carries its length with it.  `snap` and `laneH` are editor prefs
-      // that ride along so they survive close and reload, as a Curve's do.
-      data: {lanes: 1, labels: [], curves: [], snap: true, laneH: 60},
+      // Persistent, edited via the `edit` command.  `clips` is one LIST per
+      // lane, sorted and non-overlapping, and each clip in it is a bag of its
+      // own -- {at, len, off, bars, points, name} -- so the Curve view reads and
+      // patches one exactly as it does a Curve's (see uiElement.elValue), and a
+      // clip saved to the library carries its curve's length with it.  `snap`
+      // and `laneH` are editor prefs that ride along so they survive close and
+      // reload, as a Curve's do.
+      data: {lanes: 1, labels: [], clips: [], snap: true, laneH: 60},
 
       // One output per lane: `#` is the lane index, so this is `out0`, `out1`,
       // ... up to the count (see engine/strips.js)
@@ -136,29 +150,38 @@ export default class Automation {
 
 
   // The config.data arrays holding one entry per lane, for a lane inserted or
-  // deleted in the middle (see engine/strips.js).  A lane never drawn on has no
-  // bag at all, which is what the Curve view reads as an empty one.
+  // deleted in the middle (see engine/strips.js).  A lane never drawn on has an
+  // empty clip list, which is a lane that puts out nothing.
   static get stripLists() {
     return [
       {at: ['labels'], blank: () => ''},
-      {at: ['curves'], blank: () => null},
+      {at: ['clips'],  blank: () => []},
     ]
   }
 
 
-  // Rebuild the working shapes whenever config.data changes.  A lane past the
-  // count is not drawn and so cannot be wired to; running it would be a curve
-  // sampled 128 times a block for nobody.
+  // Rebuild the working clips whenever config.data changes.  A lane past the
+  // count is not built at all: it is not drawn and so cannot be wired to, and
+  // running it would be a curve sampled 128 times a block for nobody.
+  //
+  // Sorted here rather than trusted, since a file can hold them in any order,
+  // and the points sorted with them for the same reason (see
+  // CurveShape.sampleCurve, which binary-searches and so needs them ordered).
   onEdit(config) {
     this.lanes  = Math.max(1, Math.min(LANES, Math.round(config.data.lanes ?? 1)))
-    const lanes = config.data.curves || []
+    const lanes = config.data.clips || []
 
-    this.curves = lanes.map(lane => {
-      const pts = lane?.points
-      return Array.isArray(pts) && pts.length
-        ? pts.slice().sort((a, b) => a.t - b.t) : FLAT
-    })
-    this.bars = lanes.map(lane => 0 < lane?.bars ? lane.bars : BARS)
+    this.clips = []
+    this.ends  = []
+
+    for (let i = 0; i < this.lanes; i++) {
+      const list = sortClips((lanes[i] || [])
+        .filter(c => c && 0 < c.len)
+        .map(c => ({...c, points: shapeOf(c.points)})))
+
+      this.clips.push(list)
+      this.ends.push(endValues(list))
+    }
   }
 
 
@@ -170,16 +193,44 @@ export default class Automation {
       const out = outputs[`out${i}`]
       if (!out) continue
 
-      const pts  = this.curves[i] || FLAT
-      const span = (this.bars[i] ?? BARS) * bar     // the lane's length, in beats
-      let now    = ctx.beat
+      const clips = this.clips[i]
+      const ends  = this.ends[i]
+      let now     = ctx.beat
+
+      // The REGION the position is in and where it stops being that region: a
+      // clip, or the gap after one.  Looked up again only when the position
+      // leaves it, which is a handful of times a block at most -- a clip
+      // boundary is rare and the alternative is searching the lane 128 times
+      // for an answer that did not change.  `lo` catches a seek backwards.
+      let clip = null, hold = REST
+      let lo = 0, hi = -1
 
       for (let s = 0; s < _BLOCK_; s++) {
         now += ctx.bps[s]
+        const x = now / bar        // ...in BARS, which is what a clip is placed in
 
-        // Past its end the lane holds its last value: the curve is over, and a
-        // wrap back to the start would be a jump nothing asked for.
-        const v = sampleCurve(pts, now < 0 ? 0 : span < now ? 1 : now / span)
+        if (x < lo || hi <= x) {
+          const j = clipAt(clips, x)
+
+          if (0 <= j) {
+            clip = clips[j]
+            lo   = clip.at
+            hi   = clipEnd(clip)
+
+          } else {
+            // A gap, or before the first clip: hold what the one before it was
+            // putting out as it ended, and run to wherever the next one starts
+            let p = -1
+            while (p + 1 < clips.length && clips[p + 1].at <= x) p++
+
+            clip = null
+            hold = p < 0 ? REST : ends[p]
+            lo   = p < 0 ? -Infinity : clipEnd(clips[p])
+            hi   = p + 1 < clips.length ? clips[p + 1].at : Infinity
+          }
+        }
+
+        const v = clip ? sampleCurve(clip.points, phaseOf(clip, x)) : hold
 
         for (let vo = 0; vo < nv; vo++) out[vo][s] = v
       }

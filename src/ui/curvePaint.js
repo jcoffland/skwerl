@@ -18,6 +18,31 @@ import {HR, CR, BR, HOT, handleAt, segAnchor, segMidVisible} from './curveLane.j
 // saving, and a painter that mapped them itself could not have it.
 
 export const TICKS = [0, 0.25, 0.5, 0.75, 1]   // labelled axis marks
+
+
+// Labelled marks across a VISIBLE range: 1, 2 or 5 times a power of ten, the
+// largest step that still keeps them `minPx` apart.  The value axis used to
+// draw the fixed fifths above, which are fractions of the whole shape -- so
+// zooming in dropped them one at a time until an axis had none left, and what
+// survived was spread by the shape's length rather than by the zoom (Joseph,
+// 2026-09-20).
+export function axisTicks(lo, hi, px, minPx = 26) {
+  const range = hi - lo
+  if (!(0 < range) || !(0 < px)) return []
+
+  const want = range / Math.max(1, Math.floor(px / minPx))
+  const mag  = Math.pow(10, Math.floor(Math.log10(want)))
+  const mul  = want / mag
+  const step = (mul <= 1 ? 1 : mul <= 2 ? 2 : mul <= 5 ? 5 : 10) * mag
+
+  const out = []
+  // Rounded as it goes: stepping by 0.1 eight times lands on 0.7999999999 and
+  // the label reads that way at any precision the formatter asks for
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9; i++)
+    out.push(+(i * step).toFixed(10))
+
+  return out
+}
 export const SB    = 9                         // scrollbar thickness (px)
 const FONT    = '10px sans-serif'
 // How wide a corner readout is taken to be.  It is right-aligned text, so its
@@ -32,6 +57,167 @@ const READOUT = 200
 export function paintPlot(ctx, box) {
   ctx.fillStyle = '#161616'
   ctx.fillRect(box.x, box.y, box.w, box.h)
+}
+
+
+// A CLIP's own chrome: the frame that says where it starts and stops, the name
+// strip along its top, and a dashed line at every repeat boundary inside it.
+//
+// The frame is what makes a lane of clips readable at all -- the plot runs edge
+// to edge and a gap looks exactly like a flat stretch of curve without it (see
+// paintGaps, which is the other half of the same answer).
+//
+// The dashes are where the shape starts over.  They are drawn from the LANE's
+// own repetitions rather than from a count, so a clip trimmed off its content
+// origin still shows them where the curve actually restarts (see
+// curveLane.Lane.reps).
+// The header sits in the ROW GAP, above the plot: over the plot it would share
+// its pixels with the points, and a grip that has to be aimed between points is
+// not a grip (Joseph, 2026-09-19).
+export const CLIP_BAR = 11        // what a header wants, in px
+
+export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
+  const bar = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
+
+  // Every repetition but the first: the first boundary IS the clip's left edge
+  // and the frame already draws it
+  const reps = lane.reps(6)
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(rect.x, bar.y, rect.w, rect.y + rect.h - bar.y)
+  ctx.clip()
+
+  // Where the shape starts OVER, which is the loop's own start plus a whole
+  // number of its widths -- not the offset alone, which is only the same thing
+  // when the loop begins at zero (Joseph, 2026-09-20)
+  const from = lane.loop ? lane.loop.from : 0
+
+  // The header first, and the boundary over it: the line has to run the clip's
+  // whole height, header included, or it stops short of the one edge that says
+  // which clip it belongs to.  Drawn before the header, it was painted over by
+  // it and started below (Joseph, 2026-09-20).
+  ctx.fillStyle = on ? 'rgba(90, 150, 200, 0.55)' : 'rgba(255, 255, 255, 0.13)'
+  ctx.fillRect(bar.x, bar.y, bar.w, bar.h)
+
+  if (name && 24 < bar.w && 6 < bar.h) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(bar.x + 2, bar.y, bar.w - 4, bar.h)
+    ctx.clip()
+    ctx.fillStyle    = '#ddd'
+    ctx.font         = '9px sans-serif'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(name, bar.x + 3, bar.y + bar.h / 2 + 0.5)
+    ctx.restore()
+  }
+
+  ctx.beginPath()
+  for (const k of reps) {
+    if (k <= 0) continue
+    const x = Math.round(lane.xOf(from + k)) + 0.5
+    ctx.moveTo(x, bar.y)
+    ctx.lineTo(x, rect.y + rect.h)
+  }
+
+  // Dark under, white dashes over -- so the gaps in the dash are a colour of
+  // their own rather than whatever is behind them.  A 28% white dash over a lit
+  // phosphor line is the same colour as the line, so the boundary disappeared
+  // exactly where the curve crossed it, which is where it is worth reading.
+  ctx.lineWidth   = 1
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'
+  ctx.setLineDash([])
+  ctx.stroke()
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+  ctx.setLineDash([3, 3])
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  ctx.strokeStyle = on ? 'rgba(130, 190, 240, 0.9)' : 'rgba(255, 255, 255, 0.35)'
+  ctx.strokeRect(Math.round(rect.x) + 0.5, Math.round(bar.y) + 0.5,
+    Math.round(rect.w) - 1, Math.round(rect.y + rect.h - bar.y) - 1)
+
+  ctx.restore()
+}
+
+
+// What a lane is putting out where no clip is: the value the one before it left
+// behind, drawn as the flat line it IS rather than left as empty plot.  Dimmer
+// than curve, because it is not something that can be edited out there -- it is
+// what the lane holds until the next clip starts.
+export function paintGaps(ctx, lane, row, gaps) {
+  if (!gaps?.length) return
+
+  ctx.save()
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'
+  ctx.lineWidth   = 1
+  ctx.setLineDash([2, 2])
+  ctx.beginPath()
+
+  for (const g of gaps) {
+    const y = Math.round(lane.yOf(g.v)) + 0.5
+    ctx.moveTo(g.x0, y)
+    ctx.lineTo(g.x1, y)
+  }
+
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.restore()
+}
+
+
+// Region markers: a vertical line with a triangle at the top, the way the wave
+// editor marks a sample's start and end.  A START points right and an END
+// points left, so a pair reads as the bracket it is, and each carries its own
+// colour -- what a marker MEANS is not guessable from a line (Joseph,
+// 2026-09-19).
+// The flags live in a GUTTER above the plot, not over it: over the curve they
+// sit exactly where a point near the top of the shape does, and the two fight
+// for every press (Joseph, 2026-09-19).  A host that wants markers leaves
+// `MARK_H` of top margin for them (see components/ClipEditor.margins).
+export const MARK_H = 14          // the gutter, and the flag's grab height
+
+export function paintMarkers(ctx, lane, rect, marks) {
+  if (!marks?.length) return
+
+  const top = rect.y - MARK_H
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(rect.x - 10, top, rect.w + 20, rect.h + MARK_H)
+  ctx.clip()
+
+  for (const m of marks) {
+    const at = lane.xOf(m.at)
+    if (at < rect.x - 10 || rect.x + rect.w + 10 < at) continue
+
+    // The LINE is snapped to a half pixel, which is what makes a 1px stroke
+    // land on one pixel rather than smeared across two.  The FLAG is not: it is
+    // a filled diagonal, and forcing its apex onto that same grid is what made
+    // its edge climb in steps (Joseph, 2026-09-19).
+    const x = Math.round(at) + 0.5
+    const w = m.side == 'l' ? MARK_H * 0.8 : -MARK_H * 0.8
+
+    ctx.strokeStyle = m.color
+    ctx.fillStyle   = m.color
+    ctx.lineWidth   = m.on ? 2 : 1
+
+    ctx.beginPath()
+    ctx.moveTo(x, top)
+    ctx.lineTo(x, rect.y + rect.h)
+    ctx.stroke()
+
+    // The flag, in the gutter, pointing INTO what it bounds
+    ctx.beginPath()
+    ctx.moveTo(at, top)
+    ctx.lineTo(at + w, top)
+    ctx.lineTo(at, top + MARK_H)
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  ctx.restore()
 }
 
 
@@ -160,7 +346,9 @@ export function paintBends(ctx, lane, hue) {
 
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1]
-    if (!segMidVisible(a, b)) continue
+    // Only what PLAYS: a point outside the loop window is part of the curve and
+    // not part of what this clip does (see curveLane.Lane.inLoop)
+    if (!segMidVisible(a, b) || !lane.inLoop(a.t)) continue
 
     const tm = segAnchor(a, b)
     ctx.beginPath()
@@ -176,6 +364,8 @@ export function paintPoints(ctx, lane, hue, picked) {
   const pts = lane.points
 
   for (let i = 0; i < pts.length; i++) {
+    if (!lane.inLoop(pts[i].t)) continue
+
     const px = lane.xOf(pts[i].t), py = lane.yOf(pts[i].v)
     const hot = i === lane.hotPoint
     const r   = HR * lane.handles + (hot ? HOT : 0)
@@ -206,7 +396,7 @@ export function paintPoints(ctx, lane, hue, picked) {
 export function paintHandles(ctx, lane, hue) {
   const sel  = lane.bezier ? lane.points[lane.selected] : null
   const mode = sel && handleMode(sel)
-  if (!mode) return null
+  if (!mode || !lane.inLoop(sel.t)) return null
 
   const px = lane.xOf(sel.t), py = lane.yOf(sel.v)
   ctx.strokeStyle = ctx.fillStyle = soloColor(hue, 1, 75)
@@ -309,26 +499,59 @@ export function paintBars(ctx, bars, rectOf, thumbOf) {
 // A curve is drawn over 0..1 whatever it drives, so the axis is the one place
 // that knows what those numbers MEAN, and its caller is the one that knows what
 // the curve is wired to (see LaneView.valueText).
-export function paintLabels(ctx, lane, rect, margins, fmt) {
+// `timeFmt` is what the T axis reads in, where 0..1 is not what it means: a
+// clip's shape runs over a number of BARS and saying 0.25 about it tells the
+// reader nothing they can act on (Joseph, 2026-09-19).  Absent, it is the
+// fraction it always was.
+// `gut` is the room reserved under the plot for a scrollbar, which the time
+// labels have to clear -- they are drawn below the plot and the bar is between
+// (see ui/LaneView.area).
+// `timeTs` is where the time labels go, in the lane's own t.  The caller picks
+// them so they land on the grid lines it drew heavy; absent, they are the fixed
+// fifths of the whole shape, which is all a view with no grid of its own can
+// say (see LaneView.gridTs).
+export function paintLabels(ctx, lane, rect, margins, fmt, timeFmt, gut = 0,
+  timeTs = null) {
   ctx.font      = FONT
   ctx.fillStyle = '#888'
 
+  // Over what the view actually SHOWS, so a zoom subdivides rather than losing
+  // the marks one by one (see axisTicks)
   if (20 < margins.l) {
     ctx.textAlign = 'right'
-    for (const v of TICKS) {
+    let was = null
+
+    for (const v of axisTicks(lane.view.v0, lane.view.v1, rect.h)) {
       const y = lane.yOf(v)
       if (y < rect.y - 1 || rect.y + rect.h + 1 < y) continue
-      ctx.fillText(fmt(v), rect.x - 4, y + 3)
+
+      // The formatter decides how fine the axis can READ, whatever step it is
+      // marked at: a zoom past two decimals would otherwise label three marks
+      // running 0.50 (see LaneView.valueText, and `fmt` is the host's units)
+      const text = fmt(v)
+      if (text == was) continue
+
+      ctx.fillText(text, rect.x - 4, y + 3)
+      was = text
     }
   }
 
   if (margins.b < 14) return false
 
   ctx.textAlign = 'center'
-  for (const t of TICKS) {
+  let last = null
+
+  for (const t of timeTs ?? TICKS) {
     const x = lane.xOf(t)
-    if (rect.x - 1 <= x && x <= rect.x + rect.w + 1)
-      ctx.fillText(t.toFixed(2), x, rect.y + rect.h + 12)
+    if (x < rect.x - 1 || rect.x + rect.w + 1 < x) continue
+
+    // As on the value axis: the formatter decides how fine the axis can READ,
+    // and a zoom finer than that would write the same label three times
+    const text = timeFmt ? timeFmt(t) : t.toFixed(2)
+    if (text == last) continue
+
+    ctx.fillText(text, x, rect.y + rect.h + gut + 12)
+    last = text
   }
 
   return true
@@ -354,14 +577,18 @@ export function paintScale(ctx, h, text) {
 //
 // Returns the box it wrote in, so the next frame can put the picture back under
 // it (see ui/LaneView.paint).
-export function paintHover(ctx, w, h, text) {
-  const box = {x: Math.max(0, w - READOUT), y: h - 15, w: READOUT, h: 15}
+// Top RIGHT of the plot, not bottom right: the bottom is where a scrollbar and
+// the axis labels already are, and the top is clear.  Inside the plot, so it
+// sits under whatever gutter the host left above it for markers.
+export function paintHover(ctx, area, margins, text) {
+  const right = area.x + area.w
+  const box   = {x: right - READOUT, y: area.y, w: READOUT, h: 15}
   if (!text) return box
 
   ctx.font      = FONT
   ctx.fillStyle = '#888'
   ctx.textAlign = 'right'
-  ctx.fillText(text, w - 2, h - 4)
+  ctx.fillText(text, right - 3, area.y + 11)
   ctx.textAlign = 'left'
 
   return box

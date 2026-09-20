@@ -50,6 +50,12 @@ export default {
     mediaName() {return this.comp?.name || this.comp?.type || ''},
 
 
+    // Which FORM a save writes, for a kind that holds more than one.  Null
+    // leaves the dialog to choose, which is right wherever there is only one
+    // (see components/MediaGallery.format).
+    mediaFormat() {return this.$options.mediaFormat ?? null},
+
+
     // What this element holds, for the SAVABLE table: what the view declares
     // (`mediaType`) where it holds the same thing on any component -- a curve
     // is a curve whether it sits on a Curve or on an Automation lane -- else
@@ -104,7 +110,7 @@ export default {
     // strips that do not exist yet, so the count moves with them, and the
     // footprint with the count.  All of it is one undo step.
     async loadMediaList(uris) {
-      const at   = this.ui.index
+      const at   = this.mediaAt()
       const g    = this.comp?.grow
       const desc = `load ${this.mediaKind}`
 
@@ -136,6 +142,14 @@ export default {
 
       if (many) this.$root.command('end-block')
     },
+
+
+    // Which entry of the growing list this element IS, for the arithmetic
+    // above.  Its own index, unless the view addresses its element some other
+    // way -- an Automation lane holds a LIST of clips, so the entry a load
+    // fills forward from is the lane and not the clip (see
+    // components/AutomationEditor.vue).
+    mediaAt() {return this.ui.index},
 
 
     // Where the nth item of a list load goes: this element, then the entries

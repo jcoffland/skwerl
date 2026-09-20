@@ -1,12 +1,14 @@
 A shape as breakpoints, with a bend between each pair.  One lane on its own, or a stack of them on one time axis -- the same picture and the same gestures either way.
 
-- **Drag** empty space to add a point and place it, a point to move it.
+- **Double-click** empty space to add a point, as a double-click writes a note on the piano roll.
+- **Drag** a point to move it, empty space to band the points the box covers.  In a stack the band reaches ACROSS lanes, and what it takes moves and deletes as one thing -- one step to undo.
 - **Drag** the dot on a segment to bend it: up and down for how much, left and right for where along the segment the bend sits.
 - **Click** a point to select it without moving it.
-- **Shift-click** to group points; **Shift-drag** empty space to band them.  In a stack the band reaches ACROSS lanes, and what it takes moves and deletes as one thing -- one step to undo.
+- **Shift-click** to group points; **Shift-drag** empty space adds what the box covers to the group, where a plain drag would replace it.
 - **Click** a point with nothing held to leave that one selected and no other.
 - **Ctrl-drag** a point copies it along the time axis, the whole group where the point is in one -- across every lane the group spans, exactly as Delete takes it, and as one step to undo.  The copies keep their values and their bends and go in where they are dropped.  **Ctrl-click** takes one point in or out of the group.
 - **Double-click** a point for Bezier handles, again to cycle what they do.  Not in an Automation lane: a handle reaches outside the row it would be drawn in, so a lane bends with the dot alone.
+- **Double-click** the dot on a segment to straighten it.
 - **Right-click** a point to remove it.  On a handle it removes the point the handle belongs to, which is what was under the pointer before the handles appeared.
 - **Alt** ignores the snap for the whole gesture.
 - **Wheel** zooms about the pointer, **middle-drag** pans.
@@ -14,6 +16,9 @@ A shape as breakpoints, with a bend between each pair.  One lane on its own, or 
 
 The two endpoints are permanent: either end of the shape is moved by dragging
 its point, not by adding one.
+
+A shape holds at most 128 points.  A copy that would pass it is refused whole
+rather than laid down in part, and says so.
 
 ## tool.log-time
 

@@ -1,5 +1,5 @@
-// Automation lanes: each runs over a fixed number of bars and puts out 0..1
-// (see src/audio/Automation.js).
+// Automation lanes: a lane is a stretch of the arrangement with curve CLIPS on
+// it (see src/audio/Automation.js and docs/Automation_Clips.md).
 //
 //   node test/automation.js
 //
@@ -13,7 +13,12 @@ import {check, done} from './lib/check.js'
 await installGlobals()
 
 const {default: Automation} = await import(join(WORK, 'audio/Automation.js'))
-const {extendLane} = await import(join(WORK, 'engine/transport.js'))
+const {sampleCurve} = await import(join(WORK, 'algo/CurveShape.js'))
+const {valueAt, endValues, trimTo, edgeTo, moveTo, place, clipAt, phaseOf,
+  chopTo, spanOf, roomAt, MIN_LEN, clampClip, offOf}
+  = await import(join(WORK, 'engine/clips.js'))
+const {extractClips, parseClips, isClip, parseClip, extract}
+  = await import(join(WORK, 'engine/Clipboard.js'))
 
 const RATE  = 48000
 const BLOCK = 128
@@ -24,7 +29,11 @@ const ramp = [{t: 0, v: 0, c: 0}, {t: 1, v: 1, c: 0}]
 const half = [{t: 0, v: 0.5, c: 0}, {t: 1, v: 0.5, c: 0}]
 
 
-function setup(lanes = 1, curves = [{points: ramp, bars: 2}]) {
+// One clip at the song's zero, as long as its curve -- which is exactly what a
+// lane WAS, so every check below is the check it was before clips existed
+const one = (points, bars) => [{at: 0, len: bars, bars, points}]
+
+function setup(lanes = 1, clips = [one(ramp, 2)]) {
   const ctx = makeCtx(RATE, 1)
   ctx.voices    = [{active: true, on: true}]
   ctx.lastVoice = 0
@@ -32,7 +41,7 @@ function setup(lanes = 1, curves = [{points: ramp, bars: 2}]) {
   ctx.bpm.fill(BPM)
 
   const aut = new Automation(ctx)
-  aut.onEdit({data: {lanes, labels: [], curves}})
+  aut.onEdit({data: {lanes, labels: [], clips}})
 
   const outputs = {}
   for (let i = 0; i < 16; i++) outputs[`out${i}`] = [new Float32Array(BLOCK)]
@@ -85,7 +94,7 @@ console.log('a lane spans its own bars')
 }
 
 {
-  const s = setup(1, [{points: ramp, bars: 0.5}])
+  const s = setup(1, [one(ramp, 0.5)])
   check('a fractional length runs short', spans(run(s, 500), 2))
 }
 
@@ -100,8 +109,9 @@ console.log('a lane spans its own bars')
 {
   // A lane with nothing to say about its length: the UI fills one in on load, so
   // this is the backstop and not a length anything is drawn against on purpose
-  const s = setup(1, [{points: ramp}])
-  check('no length falls back to a fixed one', spans(run(s, 1600), 16))
+  const s = setup(1, [[{at: 0, len: 16, points: ramp}]])
+  check('a clip with no curve length of its own is one pass of it',
+    spans(run(s, 1600), 64))
 }
 
 console.log('\nthe song does not stretch a lane')
@@ -129,7 +139,7 @@ console.log('\nthe song does not stretch a lane')
 
 console.log('\npast its end')
 {
-  const s = setup(1, [{points: ramp, bars: 0.25}])   // 1 beat: half a second
+  const s = setup(1, [one(ramp, 0.25)])   // 1 beat: half a second
   const out = run(s, 400)
 
   check('holds the last value', near(out.at(-1).lane[0], 1))
@@ -139,7 +149,7 @@ console.log('\npast its end')
 console.log('\nlanes')
 {
   // Each lane's own length, which is the point of keeping it with the shape
-  const s = setup(2, [{points: ramp, bars: 2}, {points: ramp, bars: 4}])
+  const s = setup(2, [one(ramp, 2), one(ramp, 4)])
   const out = run(s, 1600)
 
   check('lane 0 runs its own 2 bars', spans(out, 8, 0))
@@ -147,15 +157,14 @@ console.log('\nlanes')
 }
 
 {
-  const s = setup(3, [{points: ramp, bars: 2}, {points: half, bars: 2},
-    {points: ramp, bars: 2}])
+  const s = setup(3, [one(ramp, 2), one(half, 2), one(ramp, 2)])
   const out = run(s, 400)
 
   check('each lane runs its own shape',
     near(out.at(-1).lane[1], 0.5) && out.at(-1).lane[0] != 0.5,
     `${out.at(-1).lane[0].toFixed(3)}, ${out.at(-1).lane[1].toFixed(3)}`)
 
-  const bare = setup(2, [{points: ramp, bars: 2}])
+  const bare = setup(2, [one(ramp, 2)])
   check('a lane with no shape of its own reads flat',
     near(run(bare, 5).at(-1).lane[1], 0))
 }
@@ -163,57 +172,388 @@ console.log('\nlanes')
 {
   // Past the count nothing runs: those lanes are not drawn, so they cannot be
   // wired to and sampling them would be work for nobody
-  const s = setup(1, [{points: ramp, bars: 2}, {points: half, bars: 2}])
+  const s = setup(1, [one(ramp, 2), one(half, 2)])
   run(s, 10)
 
   check('a lane past the count is left alone', s.outputs.out1[0][0] === 0)
 }
 
-// ---- extending a lane to a longer song -----------------------------------
-// The whole justification for doing this automatically is that it CANNOT change
-// the sound: the points are compensated so each stays on its own bar, and the
-// new stretch comes out flat at the value the lane already held past its end.
-// That is a claim about output, so it is checked as one.
-console.log('extending a lane to a longer song')
+console.log('\nclips on a lane')
 {
-  // A shape with a few interior points, so a rescale that missed one shows up
-  const shape = [{t: 0, v: 0.2, c: 0}, {t: 0.25, v: 0.9, c: 0.4},
-    {t: 0.5, v: 0.3, c: -0.3}, {t: 1, v: 0.7, c: 0}]
+  // Two clips with a gap between them, on one lane: bars 0..2 and 4..6
+  const two = [{at: 0, len: 2, bars: 2, points: ramp},
+    {at: 4, len: 2, bars: 2, points: half}]
+  const ends = endValues(two)
 
-  const before = run(setup(1, [{points: shape, bars: 4}]), 3200)
+  check('inside the first clip, its own phase',
+    near(valueAt(two, 1, ends), 0.5) && near(valueAt(two, 0, ends), 0))
+  check('inside the second, its own shape', near(valueAt(two, 5, ends), 0.5))
 
-  const grown = extendLane({points: shape, bars: 4}, 16)
-  check('a shorter lane is grown', grown?.bars === 16)
-  check('  and its points compensated',
-    grown.points.every((p, i) => near(p.t, shape[i].t / 4, 1e-9)),
-    grown.points.map(p => p.t.toFixed(3)).join(' '))
-  check('  keeping curvature and value',
-    grown.points.every((p, i) => p.v === shape[i].v && p.c === shape[i].c))
+  // The gap: what the clip before it was putting out AS IT ENDED, which for a
+  // 0 -> 1 ramp is 1 and not the 0 it starts at
+  check('a gap holds the last value out', near(valueAt(two, 3, ends), 1),
+    `${valueAt(two, 3, ends)}`)
+  check('...at the moment the clip ends, not where it restarts',
+    near(ends[0], 1), `${ends[0]}`)
+  check('before the first clip, silence', valueAt(two, -1, ends) === 0)
+  check('an empty lane is silent', valueAt([], 5) === 0)
 
-  const after = run(setup(1, [grown]), 3200)
+  // A clip covers its start and not its end, so two butted together hand over
+  // without a sample from both
+  const abut = [{at: 0, len: 2, bars: 2, points: ramp},
+    {at: 2, len: 2, bars: 2, points: half}]
+  check('a clip owns its start and not its end',
+    clipAt(abut, 0) === 0 && clipAt(abut, 2) === 1 &&
+    clipAt(abut, 1.999) === 0)
+}
 
-  // Sample for sample over the whole run: the original 4 bars AND the hold
-  // past them, which is the part the extension is meant to leave alone
+{
+  // A clip longer than its curve repeats, and the LAST value before a boundary
+  // is the curve's end rather than its start
+  const rep = [{at: 0, len: 6, bars: 2, points: ramp}]
+  const ends = endValues(rep)
+
+  check('a clip longer than its curve repeats',
+    near(phaseOf(rep[0], 1), 0.5) && near(phaseOf(rep[0], 3), 0.5) &&
+    near(phaseOf(rep[0], 5), 0.5))
+  check('...with a partial last repetition',
+    near(phaseOf({at: 0, len: 3, bars: 2, points: ramp}, 2.5), 0.25))
+
+  // len is a whole number of periods, so the phase at the end wraps to 0 --
+  // and reading that literally would hold the ramp's FIRST value through the
+  // gap after it instead of its last
+  check('a whole number of repeats still ends on its last value',
+    near(ends[0], 1), `${ends[0]}`)
+}
+
+{
+  // `off` is what a left trim leaves behind: the content stays where it is in
+  // time, so the shape does not slide out from under the drag
+  const c = {at: 0, len: 4, bars: 4, points: ramp}
+  const t = trimTo(c, 1, 4)
+
+  check('a left trim moves the start and the offset together',
+    t.at === 1 && t.len === 3 && t.off === 1)
+  check('...and the content stays where it was in time',
+    near(phaseOf(t, 2), phaseOf(c, 2)) && near(phaseOf(t, 3.5), phaseOf(c, 3.5)))
+
+  // Dragging the edge back out is not a trim -- it reveals the repetition
+  // before the clip -- so it is `edgeTo` that has to undo itself exactly
+  const back = edgeTo(edgeTo(c, 'l', 1), 'l', 0)
+  check('...so dragging the left edge out and back returns the original',
+    back.at === 0 && back.len === 4 && !back.off)
+  // Dragging the left edge OUT reveals the repetition before the clip, which
+  // is the whole reason the content stays anchored.  Measured on a clip that
+  // starts inside the arrangement, since the edge stops at zero.
+  const far = {at: 4, len: 2, bars: 2, points: ramp}
+  const out = edgeTo(far, 'l', 2)
+
+  // The offset comes back REDUCED into the curve -- what has to survive the
+  // trim is the phase, not the number (see clips.clampClip).  -2 on a 2-bar
+  // curve is 0, and plays identically.
+  check('...and dragging it out reveals the repeat before it',
+    !out.off && out.at === 2 && out.len === 4 &&
+    near(phaseOf(out, 3), phaseOf(far, 5), 1e-12))
+
+  check('a right trim leaves the offset alone',
+    trimTo(c, 0, 2).len === 2 && !trimTo(c, 0, 2).off)
+  check('a trim to nothing is nothing',
+    trimTo(c, 0, MIN_LEN / 2) === null && trimTo(c, 4, 8) === null)
+}
+
+console.log('\na clip is held to a viable range')
+{
+  // The state a trim used to be able to write: an offset outside the curve it
+  // is an offset INTO.  It played (phaseOf wraps) but nothing could be aimed at
+  // it, so the clip was stranded wherever it had drifted to.
+  const strayed = {at: 0, len: 8, bars: 4, off: 26, span: 4, points: ramp}
+  const held    = clampClip(strayed)
+
+  check('an offset outside the curve comes back inside it',
+    held.off === 2 && 0 <= held.off && held.off < held.bars)
+  check('...playing exactly what it played before',
+    near(phaseOf(held, 3), phaseOf(strayed, 3), 1e-12) &&
+    near(phaseOf(held, 7.5), phaseOf(strayed, 7.5), 1e-12))
+
+  check('a span wider than the curve is the curve',
+    clampClip({at: 0, len: 4, bars: 4, span: 99}).span === 4)
+  check('a clip never starts before zero', clampClip({at: -3, len: 4}).at === 0)
+  check('a clip is never shorter than the minimum',
+    clampClip({at: 0, len: 0}).len === MIN_LEN)
+
+  // Idempotent, which is what lets it run over a loaded file as well as an edit
+  check('holding a held clip changes nothing',
+    JSON.stringify(clampClip(held)) === JSON.stringify(held))
+
+  // What the view reads is what the DSP wraps to, however the clip got there
+  check('offOf agrees with the phase the DSP takes',
+    offOf(strayed) === 2 && offOf(held) === 2)
+
+  // The gestures that write one all come through it
+  check('a trim cannot strand a clip',
+    edgeTo({at: 4, len: 2, bars: 2, off: 1, points: ramp}, 'l', 0).off < 2)
+  check('a move cannot put one before zero', moveTo(strayed, -5).at === 0)
+}
+
+
+console.log('\ndropping one clip on another')
+{
+  const at = (a, l) => ({at: a, len: l, bars: l, points: ramp})
+  const spans = list => list.map(c => `${c.at}..${+(c.at + c.len).toFixed(3)}`)
+
+  check('clear of everything, both stay',
+    `${spans(place([at(0, 2)], at(4, 2)))}` === '0..2,4..6')
+  check('covered entirely, gone',
+    `${spans(place([at(1, 1)], at(0, 4)))}` === '0..4')
+  check('overlapped on its right, shortened',
+    `${spans(place([at(0, 4)], at(3, 2)))}` === '0..3,3..5')
+  check('overlapped on its left, moved up',
+    `${spans(place([at(2, 4)], at(0, 3)))}` === '0..3,3..6')
+
+  // Landing wholly inside one splits it, and the right half keeps its phase
+  const split = place([{at: 0, len: 8, bars: 8, points: ramp}], at(3, 2))
+  check('landing inside one splits it',
+    `${spans(split)}` === '0..3,3..5,5..8')
+  check('...and the right half keeps its phase',
+    split[2].off === 5 &&
+    near(phaseOf(split[2], 6), phaseOf({at: 0, len: 8, bars: 8}, 6)))
+
+  check('the result is sorted and does not overlap',
+    place([at(6, 2), at(0, 2)], at(3, 1)).every((c, i, l) =>
+      !i || l[i - 1].at + l[i - 1].len <= c.at))
+}
+
+{
+  // Creation is the one thing that never overwrites
+  const lane = [{at: 0, len: 2, bars: 2, points: ramp},
+    {at: 3, len: 2, bars: 2, points: ramp}]
+
+  check('a new clip takes the room up to the next', roomAt(lane, 2, 4) === 1)
+  check('...all of what it asked for where there is room',
+    roomAt(lane, 5, 4) === 4)
+  check('...and none at all inside a clip', roomAt(lane, 1, 4) === 0)
+}
+
+console.log('\nthe lane plays what the clips say')
+{
+  // Through the DSP, not the arithmetic: a gap between two clips comes out as
+  // the held value for every sample of it
+  const s = setup(1, [[{at: 0, len: 1, bars: 1, points: ramp},
+    {at: 2, len: 1, bars: 1, points: half}]])
+  const out = run(s, 3200)          // 4 bars at 120bpm = 8s
+
+  const at = b => out.find(o => b * 4 <= o.at).lane[0]
+
+  check('the first clip runs', near(at(0.5), 0.5, 2e-3), `${at(0.5)}`)
+  check('the gap holds its last value', near(at(1.5), 1, 2e-3), `${at(1.5)}`)
+  check('the second clip takes over', near(at(2.5), 0.5, 2e-3), `${at(2.5)}`)
+  check('and holds past the end', near(at(3.5), 0.5, 2e-3), `${at(3.5)}`)
+}
+
+{
+  // A seek must not be able to change the answer: the lane is read from the
+  // position, and nothing is accumulated as playback goes past.
+  //
+  // Compared at the SAME position and demanded EXACTLY equal, which is what
+  // makes it a statement about state rather than about tolerance: a block is
+  // seeded with the beat the straight run reached before it, so the two are
+  // sampling the identical instants.
+  const clips = [[{at: 0, len: 1, bars: 1, points: ramp},
+    {at: 2, len: 1, bars: 1, points: half}]]
+
+  const straight = run(setup(1, clips), 3200)
   let worst = 0
-  for (let i = 0; i < before.length; i++)
-    worst = Math.max(worst, Math.abs(before[i].lane[0] - after[i].lane[0]))
 
-  check('the output is unchanged, sample for sample', worst < 1e-6,
+  for (const k of [1, 40, 400, 1200, 2000, 3100]) {
+    const s = setup(1, clips)
+    s.beat = s.ctx.beat = straight[k - 1].at
+
+    worst = Math.max(worst, Math.abs(run(s, 1)[0].lane[0] - straight[k].lane[0]))
+  }
+
+  check('seeking to a position gives what playing to it gives', !worst,
     `max diff ${worst.toExponential(1)}`)
+}
 
-  // ...and the far end really is the hold, not a wrap or a ramp
-  const tail = after.at(-1).lane[0]
-  check('  and past the old end it holds the last value', near(tail, 0.7),
-    tail.toFixed(4))
 
-  // Growth only, and idempotent
-  check('a lane already long enough is left alone',
-    extendLane({points: shape, bars: 16}, 16) === null)
-  check('a shortened song does not shrink it',
-    extendLane({points: shape, bars: 16}, 4) === null)
-  check('a lane with no length of its own is left alone',
-    extendLane({points: shape}, 16) === null)
-  check('nothing at all is left alone', extendLane(undefined, 16) === null)
+console.log('\nthe play region')
+{
+  // A WINDOW into the curve, which is what repeats -- moving it changes what is
+  // heard and nothing about the shape or the clip (Joseph, 2026-09-19).
+  const whole = {at: 0, len: 4, bars: 4, points: ramp}
+
+  check('absent, the region is the whole curve', spanOf(whole) === 4)
+  // `off` is a phase offset, not a region start: absent, the region is still
+  // the whole curve and simply begins later in it
+  check('...whatever `off` says', spanOf({...whole, off: 1}) === 4)
+
+  // Half the curve, looping twice across a four-bar clip
+  const half2 = {at: 0, len: 4, bars: 4, off: 0, span: 2, points: ramp}
+
+  check('a region shorter than the clip repeats',
+    near(phaseOf(half2, 0), 0) && near(phaseOf(half2, 1), 0.25) &&
+    near(phaseOf(half2, 2), 0) && near(phaseOf(half2, 3), 0.25),
+    [0, 1, 2, 3].map(x => phaseOf(half2, x).toFixed(3)).join(' '))
+  check('...and never reads past its own end',
+    [0, 0.5, 1.9, 2.4, 3.99].every(x => phaseOf(half2, x) < 0.5 + 1e-9))
+
+  // ...and the second half of it, which is where `off` comes in
+  const back = {...half2, off: 2}
+
+  check('a region can start anywhere in the curve',
+    near(phaseOf(back, 0), 0.5) && near(phaseOf(back, 1), 0.75) &&
+    near(phaseOf(back, 2), 0.5))
+
+  // The region is clamped to the curve: a file cannot ask for one that runs off
+  // the end of a shape that is not there
+  check('a region is held inside the curve',
+    spanOf({...whole, span: 99}) === 4 && spanOf({...whole, span: 0}) === 4)
+}
+
+
+console.log('\nmoving a clip is not trimming one')
+{
+  // The phase belongs to the CLIP: sliding one along the lane cannot change
+  // what it plays, or where the repeats inside it fall.  This was wrong -- a
+  // move went through the trim primitive, so every move re-phased the shape
+  // (Joseph, 2026-09-19).
+  const c = {at: 4, len: 4, bars: 2, points: ramp}
+  const m = moveTo(c, 9)
+
+  check('a move leaves the offset alone', !m.off && m.at === 9)
+  check('...so the shape plays the same wherever it is',
+    [0, 0.25, 0.5, 0.9, 1.5, 3.9].every(d =>
+      near(phaseOf(m, 9 + d), phaseOf(c, 4 + d), 1e-12)))
+
+  // ...and one carried off the front comes back unshifted, because it never
+  // went out there in the first place
+  check('a clip cannot be moved before zero', moveTo(c, -3).at === 0)
+  check('...and is unshifted when it comes back',
+    !moveTo(moveTo(c, -3), 4).off && moveTo(moveTo(c, -3), 4).at === 4)
+
+  // The trim is the one that re-phases, and still does
+  const t = edgeTo(c, 'l', 5)
+  check('a trim still anchors the content in time',
+    t.off === 1 && near(phaseOf(t, 6), phaseOf(c, 6), 1e-12))
+  check('...and its left edge stops at zero',
+    edgeTo({at: 2, len: 2, bars: 2, points: ramp}, 'l', -5).at === 0)
+}
+
+
+console.log('\nchopping a clip to what it shows')
+{
+  // What it PLAYS must not change: the whole point is to throw away the part
+  // that was never heard, so every position in the clip has to come back the
+  // same value it did before.
+  // Over what the clip COVERS, which is its start and not its end: at the end
+  // itself neither clip is playing and the lane holds a value instead, so
+  // sampling there compares two answers nobody reads (see endValues)
+  const same = (a, b) => {
+    let worst = 0
+    for (let i = 0; i < 400; i++) {
+      const x = a.at + a.len * i / 400
+      worst = Math.max(worst, Math.abs(
+        sampleCurve(a.points, phaseOf(a, x)) -
+        sampleCurve(b.points, phaseOf(b, x))))
+    }
+    return worst
+  }
+
+  // A clip trimmed off its content origin: chopping bakes the trim in
+  const cut = {at: 4, len: 3, bars: 4, off: 1, points: ramp}
+  const c1  = chopTo(cut)
+
+  check('a chopped clip owns its whole curve',
+    c1.bars === 3 && c1.off === undefined && c1.at === 4 && c1.len === 3)
+  check('...and plays exactly what it played', same(cut, c1) < 2e-3,
+    same(cut, c1).toExponential(1))
+
+  // ...and a repeating one: the repeats become part of the shape
+  const rep = {at: 0, len: 6, bars: 2, points: ramp}
+  const c2  = chopTo(rep)
+
+  // Three passes of a two-point ramp: a start and an end for each, the pair at
+  // every wrap a hair apart
+  check('a repeating clip bakes its repeats in',
+    c2.bars === 6 && 6 <= c2.points.length, `${c2.points.length} points`)
+  check('...and plays exactly what it played', same(rep, c2) < 2e-3,
+    same(rep, c2).toExponential(1))
+
+  // A BENT curve, which is where this went wrong: the first point of every
+  // stretch was synthesized bare, so `c` was dropped from shapes the chop was
+  // not cutting at all
+  const bent = [{t: 0, v: 0, c: 0.7}, {t: 0.5, v: 1, c: -0.4}, {t: 1, v: 0.2}]
+  const keep = {at: 0, len: 2, bars: 2, points: bent}
+  const c3   = chopTo(keep)
+
+  check('an untouched bend survives the chop',
+    c3.points[0].c === 0.7 && c3.points[1].c === -0.4,
+    JSON.stringify(c3.points.map(p => p.c)))
+  check('...and it still plays the same', same(keep, c3) < 1e-9,
+    same(keep, c3).toExponential(1))
+
+  // Idempotent: a clip that shows all of its curve already is left as it is
+  const whole = {at: 0, len: 2, bars: 2, points: ramp}
+  check('one that already shows its whole curve is unchanged',
+    same(whole, chopTo(whole)) < 1e-9)
+  check('...and chopping twice changes nothing',
+    same(chopTo(c2), c2) < 1e-9)
+}
+
+
+console.log('\nclips on the clipboard')
+{
+  // Relative to the earliest start and the topmost lane, so a copy keeps its
+  // SHAPE wherever it lands
+  const picked = [
+    {lane: 3, clip: {at: 8, len: 2, bars: 2, points: ramp}},
+    {lane: 5, clip: {at: 9, len: 1, bars: 1, points: half}},
+  ]
+
+  const text = JSON.stringify(extractClips(picked))
+  const back = parseClips(text)
+
+  check('a copy is relative to its own corner',
+    back.clips[0].at === 0 && back.clips[0].lane === 0 &&
+    back.clips[1].at === 1 && back.clips[1].lane === 2)
+  check('...and carries the shapes with it',
+    back.clips[0].points.length === ramp.length)
+
+  // The two payloads must not be mistaken for each other: the grid pastes
+  // components off the same clipboard
+  check('a clip payload is not a component payload', !isClip(back))
+  check('...nor the other way round',
+    parseClips(JSON.stringify({'skwerl-clip': 1, components: {a: {}}})) === null)
+  check('anything else parses as nothing',
+    parseClips('not json') === null && parseClips('{}') === null)
+
+  // An editor's undo stack must not ride along on a COMPONENT copy.  It is
+  // only valid for the document it was made against -- and a copy's document is
+  // identical, so the stamp matches and the stale-stack guard keeps it: Ctrl-Z
+  // in the pasted component's editor would rewind through edits made to the
+  // original (Joseph, 2026-09-19; a library entry already strips it).
+  {
+    const graph = {components: {a: {type: 'Automation', data: {
+      clips: [[{at: 0, len: 2, bars: 2, points: ramp}]],
+      history: {undo: [{patch: []}], redo: [], key: 7},
+      _port: 3}}}, connections: []}
+
+    const copy = extract(graph, ['a'])
+
+    check('a copied component carries no undo stack',
+      copy.components.a.data.history === undefined)
+    check('...and still carries its document',
+      copy.components.a.data.clips[0][0].len === 2)
+    check('...and no engine bookkeeping either',
+      copy.components.a.data._port === undefined)
+  }
+
+  // Pasting is placing, so it resolves against what is there by the same rule
+  const lane = [{at: 0, len: 4, bars: 4, points: ramp}]
+  const put  = place(lane, {...back.clips[0], at: 2})
+
+  check('a pasted clip overwrites what it lands on',
+    put.length === 2 && put[0].len === 2 && put[1].at === 2)
 }
 
 

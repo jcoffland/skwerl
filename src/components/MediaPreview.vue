@@ -104,6 +104,9 @@ export default {
       // A length only where the curve has one of its own (see mediaSave)
       case 'curve': return [`${d.points.length} points`,
         0 < d.bars ? `${+d.bars.toFixed(3)} bars` : ''].filter(Boolean)
+      case 'auto':  return [`${d.lanes.length} lane` +
+        (d.lanes.length == 1 ? '' : 's'),
+      `${d.lanes.reduce((n, l) => n + l.length, 0)} clips`]
       case 'midi':  return [`${d.notes.length} notes`,
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]
@@ -223,6 +226,7 @@ export default {
       case 'wave':  return this.drawWave(cv)
       case 'wt':    return this.drawRow(cv)
       case 'curve': return this.drawCurve(cv)
+      case 'auto':  return this.drawAuto(cv)
       case 'midi':  return this.drawMidi(cv)
       case 'seq':   return this.drawSeq(cv)
       case 'eq':    return this.drawEq(cv)
@@ -393,6 +397,27 @@ export default {
         else ctx.moveTo(xs(i), y)
       }
       ctx.stroke()
+    },
+
+
+    // A whole Automation: its lanes stacked, and where the clips sit on each.
+    // A shape per clip would be a few pixels of squiggle; what says what this
+    // file IS is the arrangement of them.
+    drawAuto(cv) {
+      const {ctx, w, h} = cv
+      const lanes = this.data.lanes
+      if (!lanes.length) return
+
+      const end = Math.max(1, ...lanes.flat().map(c => c.at + c.len))
+      const rh  = h / lanes.length
+
+      ctx.fillStyle = '#5ccacb'
+
+      lanes.forEach((list, i) => {
+        for (const c of list)
+          ctx.fillRect(c.at / end * w, i * rh + 1,
+            Math.max(1, c.len / end * w - 1), Math.max(1, rh - 2))
+      })
     },
 
 

@@ -190,7 +190,11 @@ export default {
     onMove(e) {
       const x  = this.ex(e)
       const at = this.at(e)
-      this.$emit('hover', this.posAt(x))
+
+      // The SNAPPED position -- where a seek would land, which is what the
+      // marker and the readout are for.  `at` is that already and was computed
+      // here anyway; the raw one said where the mouse was (Joseph, 2026-09-20).
+      this.$emit('hover', at)
 
       // Held for the whole drag: an edge dragged past the end of the ruler is
       // still an edge being dragged, and re-reading it there would swap the

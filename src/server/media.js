@@ -15,7 +15,7 @@ export const KINDS = {
   // the EXTENSION and not the kind.
   wavetable: {dir: 'wavetables', exts: ['.wav', '.skwerl-wt']},
   sample:    {dir: 'samples',    exts: ['.wav', '.flac']},
-  curve:     {dir: 'curves',     exts: ['.skwerl-curve']},
+  curve:     {dir: 'curves',     exts: ['.skwerl-curve', '.skwerl-auto']},
   seq:       {dir: 'seqs',       exts: ['.skwerl-seq']},
   midi:      {dir: 'midi',       exts: ['.mid']},
   project:   {dir: 'projects',   exts: ['.skwerl']},

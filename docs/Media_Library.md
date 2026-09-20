@@ -140,13 +140,23 @@ item is also what carries a folder through a workspace export.
 
 Moving an item is `UserMedia.move`, which re-keys the record, its chunks and
 its preview in one transaction — a chunk at a time, since a twelve hour
-recording is thousands of them.  The uri changes, so a project referencing what
-moved no longer finds it; that is why what a move asks for is a folder rather
-than a name.
+recording is thousands of them.  The store refuses to move onto an occupied
+path; deciding what an overwrite means is `registry.move`'s, which asks the same
+question a save does and drops what stood there only once it has an answer.
 
-New Folder, Move… and Delete Folder are on the tree's context menu; the gallery
-takes a `folders` flag that makes it a folder picker (the user's own library
-only) and is what Move… opens.
+The uri changes either way, so a project referencing what moved no longer finds
+it.  That is why **moving and renaming are offered for projects and nothing
+else** — `isReferenced(kind)` in `mediaKinds.js` is the rule.  Every other kind
+is held BY a project, by address; a project is the one thing nothing points at,
+so it is the one kind that can be reorganised without breaking something
+silently.
+
+New Folder, Rename…, Rename Folder…, Move… and Delete Folder are on the tree's
+context menu, and a project dragged onto one of the user's folders moves there —
+the same mover either way (`LibraryTree.moveTo`).  Renaming a folder is
+`registry.moveDir`, which re-keys everything under the prefix and asks about
+collisions once rather than once per file.  The gallery's `folder` mode makes it
+a folder picker (writable libraries only) and is what Move… opens.
 
 ### Recordings and `recent`
 

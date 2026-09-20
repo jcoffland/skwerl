@@ -270,6 +270,55 @@ console.log('\nthe external column')
 }
 
 
+console.log('\nmoving a control mid-note')
+{
+  // A click is a sample-to-sample jump far bigger than the waveform's own
+  // slope, so the measure is the worst step around the change against the
+  // worst step while nothing is moving.  Nothing about "sounds smooth" needs
+  // to be taken on trust.
+  const BLK = 128
+  const jump = async (port, from, to) => {
+    const e = new Engine({rate: RATE})
+    await e.load({
+      components: {
+        midi: {type: 'MIDIIn', x: 0, y: 0},
+        fm:   {type: 'FM4', x: 2, y: 0, inputs: {
+          ratio1: {value: 2}, m0b: {value: 400}, k: {value: 4},
+          [port]: {value: from}}},
+        out:  {type: 'AudioOut', x: 8, y: 0},
+      },
+      connections: [con('midi', 'note', 'fm', 'note'),
+        con('fm', 'audio', 'out', 'audio')],
+    })
+
+    const AT = 200
+    const x = e.run(400, {0: en => en.noteOn(36, 1),
+      [AT]: en => en.setValue('fm', port, to)})[0]
+
+    // The change lands on a block boundary, so the click is ONE known sample.
+    // Comparing windows either side measures the waveform's own slope instead,
+    // which is much larger and hides it.
+    const at = AT * BLK
+    const step = Math.abs(x[at] - x[at - 1])
+
+    let w = 0
+    for (let i = at - 960; i < at - 1; i++)
+      w = Math.max(w, Math.abs(x[i + 1] - x[i]))
+
+    return {step, normal: w}
+  }
+
+  for (const [port, from, to] of [
+    ['m0b', 0, 999], ['k', 1, 20], ['mod1', 1, 0], ['out0', 1, 0],
+  ]) {
+    const r = await jump(port, from, to)
+    check(`${port} moves without a step`, r.step <= r.normal,
+      `step at the change ${r.step.toFixed(4)}, ` +
+      `biggest before it ${r.normal.toFixed(4)}`)
+  }
+}
+
+
 console.log('\nlevels')
 {
   const quiet = await play({out0: 0})

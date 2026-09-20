@@ -318,6 +318,9 @@ export default {
   min-height 0
   min-width 0
 
+  input
+    text-align left
+
   // The face's own column, so the button sits in its corner and not over the
   // help beside it
   .in-face

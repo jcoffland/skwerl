@@ -28,11 +28,29 @@
 // off the handles themselves (see handleMode), so there is no field that can
 // disagree with the shape and nothing to migrate.
 
-// The most points one shape holds.  `sampleCurve` searches from the front, so a
-// render costs points x samples -- and 128 handles is already well past what
-// anyone drags.  It is also how many `fitPoints` measures over, so a fit can
-// never come back with more than the format allows.
-export const MAX_POINTS = 128
+// The most points one shape holds.  Raised from 128 (Joseph, 2026-09-19): an
+// Automation lane drawn over an arrangement runs out of points long before it
+// runs out of things to say, and the cap was a rendering cost rather than a
+// format limit.
+//
+// `sampleCurve` used to WALK from the front, so a render cost points x samples
+// and the cap was what kept that bearable: 64 Automation lanes measured at 2.0%
+// of a core with 2 points each and 17.7% with 128, and 1024 would have been most
+// of the machine.  `segAt` is a hint in front of a binary search now, and the
+// same measurement is 2.5% / 2.9% / 2.9% -- flat in the point count, which is
+// what makes a cap this size affordable at all.
+//
+// What is still linear in the count: `clonePoints` per pointer move while
+// dragging, the hit tests, and painting the points themselves.  1024 is chosen
+// to leave all three comfortable rather than because sampling minds.
+export const MAX_POINTS = 1024
+
+// ...and how many a FIT may come back with, which is a different question: a
+// fit measures over this many samples and emits at most this many points, and
+// what makes a fitted shape worth having is that it is COARSE (see fitPoints).
+// Tied to the cap, a raised cap would silently make every capture and every
+// equation land a thousand points in the editor.
+export const FIT_POINTS = 128
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
@@ -92,10 +110,10 @@ export function handleMode(p) {
 // A point list as the format wants it, or null for something that is not a
 // shape at all: at least two points, sorted, every field finite and in range.
 //
-// Sorted rather than refused out of order.  `sampleCurve` walks forward and
-// would stop at the first step back, so an unsorted list draws as a shape that
-// was never authored -- where a file whose points arrived in the wrong order
-// still says perfectly well what was meant.
+// Sorted rather than refused out of order.  `sampleCurve` binary-searches the
+// segment (see segAt), so an unsorted list draws as a shape that was never
+// authored -- where a file whose points arrived in the wrong order still says
+// perfectly well what was meant.
 export function pointsOf(points) {
   if (!Array.isArray(points) || points.length < 2) return null
 
@@ -142,7 +160,7 @@ export function pointsOf(points) {
 // on a line.  No `c` anywhere -- the bend is in where the points are, and
 // fitting an exponential per segment as well would be a second and much harder
 // fit for shapes this already describes to a fifth of a percent.
-export function fitPoints(vAt, tol = 0.002, n = MAX_POINTS) {
+export function fitPoints(vAt, tol = 0.002, n = FIT_POINTS) {
   const v    = Array.from({length: n}, (_, i) => vAt(i / (n - 1)))
   const keep = new Uint8Array(n)
   keep[0] = keep[n - 1] = 1
@@ -272,7 +290,7 @@ function segOf(v, a, b, tol) {
 }
 
 
-export function fitCurve(vAt, tol = 0.002, n = MAX_POINTS, max = 16) {
+export function fitCurve(vAt, tol = 0.002, n = FIT_POINTS, max = 16) {
   const v      = Array.from({length: n}, (_, i) => vAt(i / (n - 1)))
   const breaks = [0, n - 1]
 
@@ -311,10 +329,62 @@ export function fitCurve(vAt, tol = 0.002, n = MAX_POINTS, max = 16) {
 }
 
 
+// exp over the only range a bend can ask for.  `c` is clamped to +/-1, so
+// k = 6c is within +/-6 and so is k*u: the whole domain is 12 wide and is
+// tabulated once, at build.
+//
+// A table at 512 steps plus a SERIES for the remainder, not an interpolation
+// between entries: exp(x0 + dx) = exp(x0) * exp(dx), and over a step this short
+// four terms of exp(dx) are good to 1e-8.  Lerping between entries would need
+// thousands of them for the same accuracy and the table would stop fitting in
+// cache.
+//
+// And expm1 rather than exp, because the formula wants exp(x) - 1: for a gentle
+// bend that subtraction cancels almost everything, and a table accurate to 1e-8
+// in exp is only accurate to 1e-3 in exp - 1.  Measured over the whole domain,
+// the exp form is out by 2.1e-6 and this by 9.7e-9.
+//
+// Why at all: a bent segment cost more than the whole rest of the lane put
+// together.  64 Automation lanes of two points each, measured end to end
+// through Automation.process (Joseph, 2026-09-19):
+//
+//    straight            2.5% of a core
+//    bent, Math.exp      8.7%
+//    bent, this          5.9%
+const EXP_K = 6
+const EXP_N = 512
+const EXP_S = EXP_N / (2 * EXP_K)
+const EXP_T = new Float64Array(EXP_N + 1)      // exp at each step...
+const EXM_T = new Float64Array(EXP_N + 1)      // ...and exp - 1 at each step
+
+for (let i = 0; i <= EXP_N; i++) {
+  EXP_T[i] = Math.exp(i / EXP_S - EXP_K)
+  EXM_T[i] = Math.expm1(i / EXP_S - EXP_K)
+}
+
+
+// exp(x) - 1, to 1e-8 over -6..6.  Exact at x = 0: the domain is symmetric and
+// the step count even, so 0 is an entry and its remainder is zero -- which is
+// what keeps a warped segment passing through its own endpoints exactly.
+function expm1K(x) {
+  const f  = (x + EXP_K) * EXP_S
+  const i  = f < 0 ? 0 : EXP_N < f ? EXP_N : f | 0
+  const dx = x - (i / EXP_S - EXP_K)
+
+  // expm1(x0 + dx) = expm1(x0) + exp(x0) * expm1(dx), which never subtracts two
+  // numbers that are nearly equal
+  return EXM_T[i] +
+    EXP_T[i] * dx * (1 + dx * (0.5 + dx * (1 / 6 + dx * (1 / 24))))
+}
+
+
 export function warp(u, c) {
   if (-1e-6 < c && c < 1e-6) return u
   const k = c * 6
-  return (Math.exp(k * u) - 1) / (Math.exp(k) - 1)
+
+  // Both ends through the same table, so u = 1 comes back as exactly 1 whatever
+  // the table says: the two are the same number and they divide out
+  return expm1K(k * u) / expm1K(k)
 }
 
 
@@ -383,15 +453,65 @@ function bezAt(a, b, t, span) {
 }
 
 
+// Which segment `phase` is in: the LAST point at or before it, which is what a
+// walk from the front arrived at and so what every shape in every saved project
+// was authored against.  The tie matters -- a copied run may land exactly on an
+// existing point, and taking the last of the two is what makes that pair read as
+// a step (see ui/curveEdit.copyRun).
+//
+// Sorted input is assumed, as it always was: `pointsOf` sorts, and so does every
+// edit that can reorder one.
+// Where the last one landed, and in which array.  Nearly every reader of a
+// curve SWEEPS it -- a lane sample by sample, a row pixel by pixel -- so the
+// answer is usually the last one or the one after it, and both are settled in a
+// compare or two.  128 samples of a lane arrive in a row, so a single entry is
+// enough for a stack of them (Joseph, 2026-09-19).
+//
+// It cannot go wrong, only miss: the remembered index is CHECKED against the
+// array it is used on, so a jump, a second curve, or an in-place edit under the
+// same array falls through to the search rather than answering from a stale
+// hint.
+let hintPts = null, hintAt = 0
+
+export function segAt(points, phase) {
+  const n = points.length
+
+  // The remembered segment, then the one after it.  A phase step can pass any
+  // number of points -- a seek, a loop, a transfer curve read at whatever
+  // arrives -- so this is a fast path in FRONT of the search and not a
+  // replacement for it (Joseph, 2026-09-19).
+  if (points === hintPts) {
+    const i = hintAt
+
+    if (i < n && points[i].t <= phase &&
+        (n - 1 <= i || phase < points[i + 1].t)) return i
+
+    const j = i + 1
+
+    if (j < n && points[j].t <= phase &&
+        (n - 1 <= j || phase < points[j + 1].t)) return hintAt = j
+  }
+
+  let lo = 0, hi = n - 1
+
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (points[mid].t <= phase) lo = mid
+    else hi = mid - 1
+  }
+
+  hintPts = points
+  return hintAt = lo
+}
+
+
 export function sampleCurve(points, phase) {
   const n = points.length
   if (!n) return 0
   if (phase <= 0)  return points[0].v
   if (1 <= phase)  return points[n - 1].v
 
-  let i = 0
-  while (i < n - 1 && points[i + 1].t <= phase) i++
-
+  const i    = segAt(points, phase)
   const a    = points[i]
   const b    = points[i + 1] ?? a
   const span = b.t - a.t

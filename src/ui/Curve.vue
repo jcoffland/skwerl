@@ -12,6 +12,7 @@ import {marksOf}     from './voiceValues.js'
 import {destFmt, destOf} from './portDests.js'
 import {voicePen, soloColor, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
+import {sortClips, endValues, valueAt} from '../engine/clips.js'
 import {clamp}       from '../engine/transport.js'
 
 
@@ -60,6 +61,11 @@ export default {
 
   watch: {
     data:         {handler() {this.draw()}, deep: true},
+    // The whole LANE, not just the clip this element addresses: the face draws
+    // every clip on it, so a change to any of them is a redraw -- and so is the
+    // song's length, which is what they are placed against (see faceBars)
+    clips:        {handler() {this.draw()}, deep: true},
+    faceBars()    {this.draw()},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
     // Per-frame: blit the cached shape and draw the heads over it.  Watched on
@@ -94,8 +100,31 @@ export default {
     playheads() {
       if (!this.ui.song) return marksOf(this.heads)
 
-      const bars = this.data?.bars || this.$root.songBars
-      return [{value: clamp(this.$root.posBars / bars, 0, 1), vo: 0, live: true}]
+      // An Automation lane reads against the SONG: the face shows the whole
+      // arrangement with the lane's clips placed on it, so the head is where
+      // the transport is in that (see clips)
+      return [{value: clamp(this.$root.posBars / this.faceBars, 0, 1),
+        vo: 0, live: true}]
+    },
+
+
+    // What the face spans, in bars: the song, or far enough to show a clip that
+    // runs past its end -- shortening the song must not hide what is drawn
+    faceBars() {
+      const song = this.$root.songBars || 1
+      return Math.max(song, ...this.clips.map(c => c.at + c.len), 1)
+    },
+
+
+    // The lane's clips.  The element addresses ONE of them -- that is what a
+    // load, a save and a drop act on -- but what it DRAWS is the whole lane, so
+    // this reads the list the element's own path sits in (see
+    // audio/Automation.LANE_UI and uiElement.elPath).
+    clips() {
+      if (!this.song) return []
+
+      const list = elValue(this.comp, {data: this.ui.data})
+      return sortClips((list ?? []).filter(c => c && 0 < c.len))
     },
     // One lane, filling its box, with the room for Bezier handles that a stacked
     // one has not (see ui/LaneView.vue).
@@ -104,7 +133,41 @@ export default {
     // frame while anything sounds -- so a head in the spec is a full rebuild of
     // the picture 47 times a second.  They go down as their own prop, which is
     // the cheap repaint path (see ui/LaneView.paint).
-    lanes() {return [{points: this.points, bezier: true}]},
+    lanes() {
+      if (!this.song) return [{points: this.points, bezier: true}]
+
+      // A lane of clips: one entry each, placed on the song's own axis, with
+      // the repeat where a clip outruns its curve -- the same shape the panel
+      // draws, at a few dozen pixels (see components/AutomationEditor.laneSpecs)
+      const total = this.faceBars
+
+      return this.clips.map(c => {
+        const bars = 0 < c.bars ? c.bars : c.len
+        const o    = (c.off || 0) / bars
+
+        return {row: 0, points: c.points ?? [], name: c.name,
+          span: {start: c.at / total, end: (c.at + c.len) / total},
+          axis: {start: o, end: o + c.len / bars},
+          repeat: Math.floor(o + c.len / bars - 1e-9) > Math.floor(o + 1e-9)}
+      })
+    },
+
+
+    // ...and what it holds between them (see ui/curvePaint.paintGaps)
+    gaps() {
+      if (!this.song || !this.clips.length) return []
+
+      const total = this.faceBars
+      const ends  = endValues(this.clips)
+
+      return this.clips.map((c, i) => {
+        const from = c.at + c.len
+        const to   = i + 1 < this.clips.length ? this.clips[i + 1].at : total
+
+        return from < to
+          ? {row: 0, start: from / total, end: to / total, v: ends[i]} : null
+      }).filter(Boolean)
+    },
     // Whether the shape is read against a CLOCK.  Map draws the same kind of
     // curve but reads it against the signal itself, so it has no time base, no
     // rate and no play mode -- and the toolbar has to leave those out rather
@@ -297,17 +360,29 @@ export default {
         ctx.stroke()
       }
 
-      const pts = this.points
-      if (!pts.length) return
+      const pts  = this.points
+      const lane = this.song ? this.clips : null
+
+      if (lane ? !lane.length : !pts.length) return
 
       const yOf   = v => (1 - v) * (h - 2) + 1
       const yBase = yOf(this.bipolarOn ? 0.5 : 0)
       const tAt   = px => this.logTime ? timeUnwarp(px / w) : px / w
 
+      // An Automation lane draws the WHOLE lane -- every clip on it, where it
+      // sits on the song, and what the lane holds between them -- rather than
+      // the one clip this element addresses.  It is the same picture the panel
+      // draws, at a few dozen pixels, and it is read through the same
+      // arithmetic so the two cannot disagree (see engine/clips.valueAt).
+      const total = this.faceBars
+      const ends  = lane ? endValues(lane) : null
+      const vAt   = px => lane
+        ? valueAt(lane, px / w * total, ends) : sampleCurve(pts, tAt(px))
+
       // Filled area between the curve and zero
       ctx.beginPath()
       ctx.moveTo(0, yBase)
-      for (let px = 0; px <= w; px++) ctx.lineTo(px, yOf(sampleCurve(pts, tAt(px))))
+      for (let px = 0; px <= w; px++) ctx.lineTo(px, yOf(vAt(px)))
       ctx.lineTo(w, yBase)
       ctx.closePath()
       ctx.fillStyle = soloColor(this.hue, 0.18)
@@ -318,10 +393,28 @@ export default {
       ctx.lineJoin    = 'round'
       ctx.beginPath()
       for (let px = 0; px <= w; px++) {
-        const y = yOf(sampleCurve(pts, tAt(px)))
+        const y = yOf(vAt(px))
         if (px) ctx.lineTo(px, y)
         else ctx.moveTo(px, y)
       }
+      ctx.stroke()
+
+      if (!lane) return
+
+      // Where each clip starts and stops.  Without them a lane of clips and one
+      // long shape look the same: the held value between two clips is drawn as
+      // the flat line it is, and nothing else says it is not curve.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)'
+      ctx.lineWidth   = 1
+      ctx.beginPath()
+
+      for (const c of lane)
+        for (const b of [c.at, c.at + c.len]) {
+          const x = Math.round(b / total * w) + 0.5
+          ctx.moveTo(x, 0)
+          ctx.lineTo(x, h)
+        }
+
       ctx.stroke()
     },
   },

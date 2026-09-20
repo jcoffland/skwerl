@@ -103,6 +103,39 @@ difference is whether a dialog is owed.
 Chunked writers -- a recording, a long export -- go to `registry.store()`
 directly, because there is no Blob to hand to either of them.
 
+### Moving is a write too
+
+`move()` asks the overwrite question the same way `put()` does, and returns null
+when it is declined -- so a caller can tell a move that happened from one that
+did not.  The store refuses to move onto an occupied path rather than deciding
+for itself what an overwrite means, so what stood there is dropped here, after
+the answer and never before it.
+
+Three things do one: **Rename…**, which is a new name in the same folder;
+**dragging an item onto a folder**, which is the same name in a new one; and
+**Move…**, the folder picker.  The first two go through `LibraryTree.moveTo`, so
+they cannot come to differ.
+
+**All three are projects only** (Joseph, 2026-09-19).  `isReferenced(kind)` is
+the rule and it is in `mediaKinds.js`: everything but a project is held BY a
+project, by address, so moving one of those breaks whatever was using it with
+nothing to say so until that project is next loaded.  A project is the one thing
+nothing points at.
+
+`moveDir()` renames a folder, which is not a rename at all -- a folder is a
+prefix, so it re-keys every item under it, nested folders and the marker that
+makes an empty one exist included.  It asks about collisions **once, for the
+folder**, through a callback rather than the `confirm` hook: a folder-full of
+separate dialogs is not a question, it is an obstacle.  With nobody to ask, a
+collision refuses the whole rename rather than quietly writing over anything.
+
+A media drag therefore means two things by where it lands -- copy into a
+component on the grid, move into a folder in the library -- so `startMediaDrag`
+allows `copyMove` and each target names its own effect.  Which kinds are in the
+drag is the one thing readable during `dragover`; the uris are not.  So the kind
+decides whether a branch takes the drop, and the drop itself filters to the
+items it can actually move.
+
 ### Which kinds a source has
 
 Not every source has every kind: nothing shipped is an EQ setting (those presets

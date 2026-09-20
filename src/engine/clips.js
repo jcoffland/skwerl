@@ -1,0 +1,358 @@
+import {sampleCurve} from '../algo/CurveShape.js'
+
+// A lane of Automation is a stretch of the arrangement that curve CLIPS live on
+// -- several to a lane, never overlapping, each with a length of its own (see
+// docs/Automation_Clips.md).  This is all the arithmetic of that, and nothing
+// else: no component, no canvas, no Vue.  The worker plays a lane through it
+// and the editor draws and edits one through it, so the two cannot come to
+// different answers about where a clip is or what it is worth.
+//
+// A clip:
+//
+//   at    where it starts on the lane, in bars from the song's start
+//   len   how far it runs, in bars
+//   off   where in the curve the PLAY REGION starts, in bars.  Absent means 0
+//   span  how much of the curve plays before it starts over, in bars.  Absent
+//         means all of it, which is every clip until the markers are moved
+//   bars  the curve's own length, and so the period it repeats at
+//   points  the shape, t over 0..1 of `bars` -- exactly a .skwerl-curve
+//   name  what it is called; absent where it has never been named
+//
+// A list is sorted by `at` and its clips do not overlap.  Everything here
+// takes that as given and `place` is what maintains it.
+
+// The shortest clip there is any point in having, in bars -- a 64th of one.
+// Trimming to less than this leaves a sliver that cannot be seen or grabbed,
+// so a trim that would produce one removes the clip instead.
+export const MIN_LEN = 1 / 64
+
+// What a lane puts out where no clip has ever played: silence, not the first
+// clip's opening value.  A lane reaching back before anything was drawn on it
+// is a lane with nothing to say (see docs/Automation_Clips.md).
+export const REST = 0
+
+export const clipEnd = c => c.at + c.len
+
+// Positive remainder.  JS `%` takes the sign of the dividend, so a position
+// before a clip's content origin would wrap the wrong way.
+const mod = (x, n) => (x % n + n) % n
+
+
+// Sorted by start.  Stable where two share one, which cannot happen in a list
+// `place` maintains but can in one a file handed over.
+export const sortClips = clips =>
+  clips.slice().sort((a, b) => a.at - b.at)
+
+
+// How far through its curve clip `c` is at position `x`, as 0..1.
+//
+// `bars` is the period: run past it and the shape repeats, which is what an
+// extended clip does.  A clip with no length of its own repeats never -- the
+// whole of it is one pass, which is also what a curve dropped on a lane gets.
+// The PLAY REGION is what repeats, and it is a window INTO the curve rather
+// than the whole of it: [off, off + span] of a shape that is `bars` long.  So
+// moving the region changes what is heard and nothing about the curve -- not
+// its length, not a point in it (Joseph, 2026-09-19).
+//
+// Absent, `span` is the whole curve from `off` on, which is what every clip is
+// until a marker is moved, and what the old two-field form meant.
+// Absent, it is the WHOLE curve -- not the whole curve from `off` on.  `off` is
+// a phase offset and the region wraps around the shape's end, which is what
+// keeps a left-trimmed clip anchored in time (see trimTo, and the test that
+// says so).
+export const spanOf = c => {
+  const bars = 0 < c.bars ? c.bars : c.len
+  const span = 0 < c.span ? c.span : bars
+
+  return Math.max(MIN_LEN, Math.min(span, bars))
+}
+
+
+// The offset REDUCED into the curve, which is where `phaseOf` reads it from.
+// Anything drawing the clip has to come through here: `off` is kept raw as it
+// is written (see spanTo), so trimming a left edge forward walks it past the
+// curve's own length, and a view that took it literally drew an axis with no
+// curve under it -- a straight line on the lane while the DSP went on wrapping
+// and playing exactly the right thing (Joseph, 2026-09-20).
+export const offOf = c => {
+  const bars = 0 < c.bars ? c.bars : c.len
+  return 0 < bars ? mod(c.off || 0, bars) : 0
+}
+
+
+// What a clip is ALLOWED to hold, in one place.  Every writer ends here, so no
+// gesture can leave one in a state the next gesture cannot get it out of.
+//
+// That is what stranded a clip whose `off` a trim had walked outside its own
+// curve: the DSP wrapped and played it, the lane drew an axis with no shape
+// under it, and neither the Time tool nor the curve editor could bring it back,
+// because every one of them worked from a number that named no part of the
+// shape (Joseph, 2026-09-20).
+//
+// Idempotent, which is what lets it run over a loaded file as well as over an
+// edit (see engine/upgrade.fixLaneClips).
+export function clampClip(c) {
+  if (!c) return c
+
+  const len  = Math.max(MIN_LEN, c.len || 0)
+  const bars = 0 < c.bars ? c.bars : len
+  const out  = {...c, at: Math.max(0, c.at || 0), len}
+
+  // The region is a window INTO the curve: an offset outside it names no part
+  // of the shape, and a window wider than the shape cannot be one either
+  const off = 0 < bars ? mod(c.off || 0, bars) : 0
+
+  if (off) out.off = off
+  else delete out.off
+
+  if (0 < c.span) out.span = Math.min(Math.max(MIN_LEN, c.span), bars)
+
+  return out
+}
+
+
+export function phaseOf(c, x) {
+  const bars = 0 < c.bars ? c.bars : c.len
+  if (!(0 < bars)) return 0
+
+  // Where in the CURVE the region has reached, as 0..1 of it.  Twice round:
+  // once to loop the region, once because a region starting late in the shape
+  // runs off its end and back to the beginning.
+  return mod((c.off || 0) + mod(x - c.at, spanOf(c)), bars) / bars
+}
+
+
+// The clip covering `x`, or -1.  A clip covers its start and not its end, so
+// two butted together hand over without either a gap or a sample from both.
+//
+// Linear: a lane holds a handful of clips, and the DSP does not ask per sample
+// anyway -- it asks again when the position leaves the clip it is in (see
+// audio/Automation.js).
+export function clipAt(clips, x) {
+  for (let i = 0; i < clips.length; i++) {
+    if (x < clips[i].at) return -1              // sorted: nothing further can
+    if (x < clipEnd(clips[i])) return i
+  }
+
+  return -1
+}
+
+
+// What each clip is putting out as it ENDS, which is what the gap after it
+// holds.  Precomputed per clip, since a gap is read as often as anything else
+// and the answer only changes when the shape does.
+//
+// The limit approached from INSIDE the clip: a clip exactly a whole number of
+// periods long lands on phase 0, and reading that literally would hold the
+// curve's FIRST value through the gap instead of its last.
+export function endValues(clips) {
+  return clips.map(c => {
+    const p = phaseOf(c, clipEnd(c))
+    return sampleCurve(c.points || [], p || 1)
+  })
+}
+
+
+// What the lane puts out at `x`: the clip covering it, else the last value out
+// before the gap, else silence.
+//
+// Read as a function of the position and never accumulated as playback goes
+// past.  A held value carried forward would have to be reset on a seek, would
+// be wrong after a loop jump, and would make an offline render depend on how it
+// was reached; this way all three are the same answer.
+export function valueAt(clips, x, ends) {
+  if (!clips.length) return REST
+
+  const i = clipAt(clips, x)
+  if (0 <= i) return sampleCurve(clips[i].points || [], phaseOf(clips[i], x))
+
+  // In a gap, or before the first clip: the one that ended last
+  let prev = -1
+  for (let k = 0; k < clips.length && clips[k].at <= x; k++) prev = k
+
+  return prev < 0 ? REST : (ends ?? endValues(clips))[prev]
+}
+
+
+// A clip put at `at` for `len`, with its CONTENT left where it is in time:
+// moving the start by d moves the content origin with it, so the shape does not
+// slide out from under an edge being dragged and nothing to the right of that
+// edge re-phases (see docs/Automation_Clips.md).  Null where the result is too
+// short to be worth keeping.
+//
+// This is the one piece of that arithmetic.  A left-edge drag, a right-edge
+// drag, and every trim `place` does to a neighbour all come through here, which
+// is what stops the three from disagreeing about where a repeat boundary went.
+//
+// `off` comes out reduced into the curve, as everything that reads it does.
+// It used to be kept RAW, so that dragging an edge out and back gave the same
+// number rather than a wrapped copy of it -- but the number is not what has to
+// come back, the PHASE is, and wrapping preserves that exactly.  Raw, a trim
+// could walk the offset outside the curve and strand the clip somewhere no
+// gesture could reach (see clampClip).
+export function spanTo(clip, at, len) {
+  if (len < MIN_LEN) return null
+
+  return clampClip({...clip, at, len,
+    off: (clip.off || 0) + (at - clip.at)})
+}
+
+
+// A clip MOVED.  Its content goes WITH it: the phase belongs to the clip, so
+// sliding one along the lane cannot change what it plays or where its repeats
+// fall inside it (Joseph, 2026-09-19).
+//
+// Which is the opposite of `spanTo`, and the distinction is the whole of it:
+// spanTo is a TRIM -- the content stays put in time and an edge moves over it,
+// so `off` has to absorb the difference.  A move is not a trim and must not
+// touch `off` at all.
+//
+// Never before zero: there is no arrangement out there to play it in, and a
+// clip dragged past the start used to come back with its shape shifted.
+export const moveTo = (clip, at) => clampClip({...clip, at})
+
+
+// One EDGE moved to `x`.  Both directions through one function, because they
+// are one gesture: dragging the left edge inward trims the clip and dragging it
+// outward reveals the repetition before it, and neither is a special case of
+// the other.
+export const edgeTo = (clip, side, x) =>
+  side == 'l' ? spanTo(clip, Math.max(0, x), clipEnd(clip) - Math.max(0, x))
+    : spanTo(clip, clip.at, x - clip.at)
+
+
+// A clip cut down to what of it lies within [start, end), or null where that
+// leaves nothing.  Shrinks only -- it is an intersection, so it can never hand
+// back more clip than it was given (cf. edgeTo, which is the gesture).
+export function trimTo(clip, start, end) {
+  const at = Math.max(clip.at, start)
+
+  return spanTo(clip, at, Math.min(clipEnd(clip), end) - at)
+}
+
+
+// `clip` onto the lane, OVERWRITING what it lands on -- which is what a move, a
+// paste and a drop all do, as they do in Bitwig and in Live (Joseph,
+// 2026-09-19).  Clamping into the nearest gap instead loses nothing, but it
+// puts the clip somewhere other than where it was let go, which is worse to
+// work with than an undo away.
+//
+// Four things can happen to a clip already there: nothing, a trim from one
+// side, deletion, or -- where the landing span is wholly inside it -- a SPLIT,
+// with the right half keeping its phase through `off`.  Splitting is what makes
+// the result honest: dropping into the middle of a clip leaves the parts either
+// side of what was dropped, rather than eating one of them.
+export function place(clips, clip) {
+  const out = []
+  const s   = clip.at
+  const e   = clipEnd(clip)
+
+  for (const o of clips) {
+    const os = o.at, oe = clipEnd(o)
+
+    if (oe <= s || e <= os) {out.push(o); continue}     // clear of it
+    if (s <= os && oe <= e) continue                    // covered: gone
+
+    if (os < s && e < oe) {                             // split in two
+      out.push(trimTo(o, os, s), trimTo(o, e, oe))
+      continue
+    }
+
+    // Overlapped on one side: keep the part outside the landing span
+    out.push(oe <= e ? trimTo(o, os, s) : trimTo(o, e, oe))
+  }
+
+  out.push(clip)
+
+  return sortClips(out.filter(Boolean))
+}
+
+
+// A clip with what it SHOWS baked into its curve: the part outside its own
+// start and end thrown away, and whatever is left made the whole of the shape.
+// So `bars` becomes `len`, `off` goes, and a clip that was repeating or was
+// trimmed off its content origin stops being either (Joseph, 2026-09-19).
+//
+// The points inside each repetition are carried over as they stand, bends and
+// all; only where a repetition is CUT is a point invented, and that one is
+// sampled from the curve so the value at the cut is exactly what was drawn
+// there.  The partial segment's bend is not carried -- a bend describes a span
+// that no longer exists.
+export function chopTo(clip) {
+  const bars = 0 < clip.bars ? clip.bars : clip.len
+  const pts  = clip.points || []
+  if (pts.length < 2 || !(0 < clip.len)) return clip
+
+  const off = clip.off || 0
+  const out = []
+  const vAt = ph => sampleCurve(pts, ph)
+
+  const add = (t, v, from) => {
+    const p = {t: clamp01(t), v}
+    if (from?.c) p.c = from.c
+    if (from?.s) p.s = from.s
+    if (from?.out) p.out = from.out
+    if (from?.in)  p.in  = from.in
+
+    // Never two at the same t -- a zero-length segment is not a shape.  The
+    // pair EITHER side of a repeat boundary is what EPS_T leaves room for.
+    if (!out.length || EPS_T / 2 < p.t - out[out.length - 1].t) out.push(p)
+  }
+
+  // The visible span in the CLIP's own time, one repetition at a time
+  for (let x = 0; x < clip.len - EPS_T;) {
+    const phase = mod(x + off, bars)          // where in the curve this starts
+    const room  = Math.min(bars - phase, clip.len - x)
+    const t0    = x / clip.len
+    const t1    = (x + room) / clip.len
+
+    // The stretch's first point.  Where it lands exactly ON a source point --
+    // which is every stretch of a clip that was never trimmed -- that point
+    // comes over WHOLE: its bend describes the segment leaving it, and
+    // synthesizing a bare point there threw the curvature away from shapes the
+    // chop was not even cutting (Joseph, 2026-09-19).
+    const at0 = pts.find(p => Math.abs(p.t * bars - phase) < EPS_T * bars)
+
+    add(t0, at0 ? at0.v : vAt(phase / bars), at0)
+
+    for (const p of pts) {
+      const at = p.t * bars - phase
+      if (at <= EPS_T * bars || room <= at) continue
+      add(t0 + at / clip.len, p.v, p)
+    }
+
+    // Where the shape STARTS OVER, both sides of it: the curve's last value and
+    // then its first, a hair apart.  Without the pair the wrap reads as a ramp
+    // between the two across the whole next repetition, which is the one thing
+    // a repeat is not (Joseph, 2026-09-19).
+    if (t1 < 1) add(t1 - EPS_T, vAt((phase + room) / bars))
+
+    x += room
+  }
+
+  add(1, vAt(mod(clip.len + off, bars) / bars || 1))
+
+  const next = {...clip, bars: clip.len, points: out}
+  delete next.off
+
+  return next
+}
+
+
+const EPS_T = 1e-6
+const clamp01 = t => t < 0 ? 0 : 1 < t ? 1 : t
+
+
+// Room for a NEW clip at `x`, up to `want` bars: the space to the next clip and
+// no further.  Creation is the one thing that never overwrites -- making
+// something is not a reason to destroy something that exists -- so a
+// double-click in a gap too small for a whole clip gets a short one, and one
+// with no room at all gets nothing (see docs/Automation_Clips.md).
+export function roomAt(clips, x, want) {
+  if (0 <= clipAt(clips, x)) return 0
+
+  let end = Infinity
+  for (const c of clips) if (x < c.at && c.at < end) end = c.at
+
+  return Math.min(want, end - x)
+}

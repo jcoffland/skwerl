@@ -1,4 +1,4 @@
-import registry, {KINDS, WT_EXT, format, parse, baseName, stemName}
+import registry, {KINDS, WT_EXT, AUTO_EXT, format, parse, baseName, stemName}
   from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream}  from './encode.js'
@@ -8,6 +8,7 @@ import {bankOf, laneCount} from './seqData.js'
 import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
 import {wavFromDoc} from './wtWave.js'
+import {withExt}    from './mediaFormats.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -39,6 +40,22 @@ export const SAVABLE = {
       return JSON.stringify(
         {...shape, ...(0 < d.bars ? {bars: d.bars} : {})}, null, 2) + '\n'
     },
+  },
+
+  // The whole stack: every lane, its clips and its name.  A clip on its own is
+  // a `.skwerl-curve` and always was -- this is the ARRANGEMENT of them, which
+  // no single curve can carry (Joseph, 2026-09-19).
+  //
+  // Lane for lane as it stands, holes included: a file that closed up its empty
+  // lanes would load back with its wiring one lane out.
+  Automation: {
+    kind: 'curve',
+    ext:  AUTO_EXT,
+    data: comp => JSON.stringify({auto: 1,
+      labels: comp.data?.labels ?? [],
+      lanes:  (comp.data?.clips ?? []).map(l => l ?? [])}, null, 2) + '\n',
+    // No `points` anywhere in it: a reader that finds none knows this is not a
+    // curve, and the preview asks the same question (see MediaPreview)
   },
 
   // A frame document, which is not a component type at all: the view that holds
@@ -200,7 +217,15 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 // Which SAVABLE writes a type in the form the Type dropdown chose.  A wavetable
 // is the only kind with two, and its second is what the Export buttons on the
 // Distortion and wavetable panels used to write into the library.
-const FORMS = {WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'}}
+// An Automation writes the whole stack under either name: what it HAS is
+// lanes, and a component cannot write a shape it does not hold.  The extension
+// still follows the spec (see saveMediaTo), so picking Curve for one writes the
+// stack under `.skwerl-auto` rather than a mislabelled file.
+const FORMS = {
+  WaveDoc:    {wt: 'WaveDoc', wav: 'WaveDocWav'},
+  Automation: {curve: 'Automation', auto: 'Automation'},
+  Curve:      {curve: 'Curve', auto: 'Curve'},
+}
 
 export const savableFor = (type, fmtID) =>
   SAVABLE[FORMS[type]?.[fmtID] ?? type]
@@ -216,10 +241,17 @@ export async function saveMediaTo(comp, dest) {
   const spec = savableFor(comp?.type, dest.format?.id)
   if (!spec) throw new Error(`Nothing to save from ${comp?.type}`)
 
-  await registry.write(dest.kind, dest.path, spec.data(comp), undefined,
-    dest.source)
+  // The SPEC's extension wins over the one the dialog put on.  A kind can hold
+  // more than one file -- a curve and a whole Automation both live under
+  // `curve` -- and the dialog names them from the kind's FIRST extension, so a
+  // stack was being written as `.skwerl-curve` and then failing to load as one
+  // (Joseph, 2026-09-19).  Where the dialog offered the choice, `savableFor`
+  // resolved the spec from it and the two already agree.
+  const path = withExt(dest.path, spec, KINDS[dest.kind]?.exts.map(ext => ({ext})))
 
-  return format(dest.source, dest.kind, dest.path)
+  await registry.write(dest.kind, path, spec.data(comp), undefined, dest.source)
+
+  return format(dest.source, dest.kind, path)
 }
 
 

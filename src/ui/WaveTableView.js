@@ -13,12 +13,12 @@ import {voicePen, voiceColor, PHOSPHOR} from './voiceColor.js'
 
 const DEFAULTS = {
   marks:   [],     // {index 0..1, vo, live}: the waves to emphasize
-  skew:    0.34,   // how far the back row shifts right, fraction of width
+  skew:    0.3,   // how far the back row shifts right, fraction of width
   // How the height is shared out: the back row rises by `depth` and a wave
   // swings `amp` either side of its own row.  Only the ratio matters -- they
   // are scaled to fill the height exactly, so the box fits at any size.
-  depth:   0.75,
-  amp:     0.15,
+  depth:   0.5,
+  amp:     0.4,
   maxRows: 48,     // cap the line count; small views want fewer
   margin:  0.04,   // inset all round, fraction of the shorter side
   bg:      '#000',

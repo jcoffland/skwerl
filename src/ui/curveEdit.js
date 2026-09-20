@@ -1,4 +1,4 @@
-import {handleMode, SMAX} from '../algo/CurveShape.js'
+import {handleMode, SMAX, sampleCurve} from '../algo/CurveShape.js'
 import {EPS} from './curveLane.js'
 
 // What an edit to a breakpoint curve DOES, as operations on a plain point array.
@@ -179,6 +179,77 @@ export function copyRun(o, src, dt) {
   // Sorted, and stable: where a copy lands on an existing point the original
   // stays first, so the pair reads as a step up or down at that t
   return {copies, points: [...clonePoints(o), ...copies].sort((a, b) => a.t - b.t)}
+}
+
+
+// --- doubling ---------------------------------------------------------------
+// The shape again after itself, in the same 0..1: two copies where there was
+// one.  What it is FOR is the pair of things that read a shape's length from
+// outside it -- a clip's repeat boundary, a Curve's time base -- where doubling
+// the length and the shape together leaves what plays unchanged and the period
+// twice as long (see components/ClipEditor.double).
+//
+// The join needs TWO points a hair apart, not one: the copy starts where the
+// original ended, and a single point there would ramp from one to the other
+// across the whole second half instead of starting over.
+export function doublePoints(pts) {
+  const out = []
+
+  for (const k of [0, 1])
+    for (const p of pts) {
+      const t = (p.t + k) / 2
+
+      if (out.length && t - out[out.length - 1].t < EPS)
+        out.push({...p, t: t + EPS})
+      else out.push({...p, t})
+    }
+
+  return out
+}
+
+
+// The same shape over a DIFFERENT length, in the two ways that can mean.
+//
+//   scale   the shape stretches with it: every point keeps its share of the
+//           span, and what plays is the same curve faster or slower
+//   else    the shape stays where it is in TIME -- so growing appends silence
+//           and shrinking chops, exactly as a clip's edges do to a curve
+//
+// `from` and `to` are the old and new lengths, in whatever unit the caller
+// counts in; only their ratio is used.  The points are 0..1 of the length
+// either way, which is why a stretch is the identity here.
+export function resizeCurve(pts, from, to, scale) {
+  if (scale || !(0 < from) || !(0 < to)) return clonePoints(pts)
+
+  const k   = from / to               // where an old t lands on the new span
+  const out = []
+
+  for (const p of pts) {
+    const t = p.t * k
+    if (1 + EPS < t) break            // past the new end: chopped
+    out.push({...p, t: Math.min(1, t)})
+  }
+
+  // Shrunk: the shape is cut mid-flight, so the new end takes the value it had
+  // there rather than whatever the last surviving point said
+  if (to < from) {
+    const at = sampleCurve(pts, Math.min(1, 1 / k))
+
+    if (out.length && 1 - EPS <= out[out.length - 1].t) out.pop()
+    out.push({t: 1, v: at})
+
+  // Grown: what was added was never drawn, so it is silent -- and the shape
+  // ends where it ended rather than ramping across the new room
+  } else if (from < to) {
+    const last = out[out.length - 1]
+
+    if (last && last.t < 1 - EPS) {
+      out.push({t: Math.min(1, last.t + EPS), v: 0})
+      out.push({t: 1, v: 0})
+    }
+  }
+
+  return out.length < 2 ? clonePoints(pts) : out
 }
 
 

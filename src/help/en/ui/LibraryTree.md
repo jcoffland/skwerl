@@ -4,10 +4,20 @@ projects, recordings, and the components a library ships.
 - **Click** a row to select it, and see it in the Media tab.
 - **Double-click** to hear an item, open a project, or edit a component.
 - **Drag** an item onto a component that takes its kind to load it there.
-- **Right-click** for what can be done with it -- rename, move, export, delete.
+- **Drag** a project onto one of your own folders to move it there instead.
+- **Right-click** for what can be done with it -- export, rename, move, delete.
 - **Ctrl** or **Shift** click to select several at once.
 
 Drop files anywhere in the tree to import them.
+
+**Only projects can be moved or renamed**, folders of them included.  Everything
+else is held by address: a project stores the uri of the sample it plays and the
+wavetable it scans, so moving one of those would leave the project finding
+nothing there.
+
+Renaming keeps the file's type -- it is the name that changes, not the format --
+and anything that would be written over is asked about first.  Renaming a folder
+asks once, for the folder, however many files are in it.
 
 ## tool.import
 

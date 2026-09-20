@@ -67,20 +67,26 @@ console.log('\nbar.beat counts what the player counts')
 
   // 4/4: four beats, each one quarter note
   const v44 = view('4/4')
-  check('4/4 reads 1.1 at the downbeat', fmtBar(v44, 0) == '1.1')
+  // The downbeat is the bar alone: a bar LINE has to read as the number the
+  // ruler labels it with (see transport.fmtBar)
+  check('4/4 reads 1 at the downbeat', fmtBar(v44, 0) == '1', fmtBar(v44, 0))
   check('...1.4 on the last beat', fmtBar(v44, 3) == '1.4', fmtBar(v44, 3))
-  check('...and 2.1 in the next bar', fmtBar(v44, 4) == '2.1', fmtBar(v44, 4))
+  check('...and 2 in the next bar', fmtBar(v44, 4) == '2', fmtBar(v44, 4))
 
   // 7/8: three and a half beats, but SEVEN eighths to count
   const v78 = view('7/8')
-  check('7/8 reads 1.1 at the downbeat', fmtBar(v78, 0) == '1.1')
+  check('7/8 reads 1 at the downbeat', fmtBar(v78, 0) == '1', fmtBar(v78, 0))
   check('...1.7 on the last eighth', fmtBar(v78, 3) == '1.7', fmtBar(v78, 3))
-  check('...and 2.1 a bar in', fmtBar(v78, 3.5) == '2.1', fmtBar(v78, 3.5))
+  check('...and 2 a bar in', fmtBar(v78, 3.5) == '2', fmtBar(v78, 3.5))
 
   // 6/8 counts six where 3/4 counts three, over the same span
   const v68 = view('6/8'), v34 = view('3/4')
   check('6/8 counts six to the bar', fmtBar(v68, 2.5) == '1.6', fmtBar(v68, 2.5))
   check('...where 3/4 counts three', fmtBar(v34, 2.5) == '1.3', fmtBar(v34, 2.5))
+
+  // Off the downbeat it still counts, which is what tells the two apart
+  check('a beat in the bar keeps its pulse', fmtBar(v44, 1) == '1.2',
+    fmtBar(v44, 1))
 
   // A view built before `pulses` existed still reads as it always did
   check('a view with no pulses falls back to beats',

@@ -17,6 +17,16 @@ const WAVETABLE = [
   {id: 'wav', ext: '.wav',       label: 'Serum Table'},
 ]
 
+// ...and the two a curve is.  One shape, or a whole Automation -- every lane
+// and every clip on it (see engine/mediaSave.SAVABLE.Automation).  The dropdown
+// is what makes the difference visible: the dialog names the file from the
+// chosen one, so the overwrite it warns about is the file that will be written
+// (Joseph, 2026-09-19).
+const CURVE = [
+  {id: 'curve', ext: '.skwerl-curve', label: 'Curve'},
+  {id: 'auto',  ext: '.skwerl-auto',  label: 'Automation'},
+]
+
 export const AUDIO = new Set(['sample', 'recording'])
 
 
@@ -25,6 +35,7 @@ export const AUDIO = new Set(['sample', 'recording'])
 // encode.formats).
 export async function saveFormats(kind, rate = 48000, channels = 2) {
   if (kind == 'wavetable') return WAVETABLE
+  if (kind == 'curve')     return CURVE
 
   if (AUDIO.has(kind))
     return (await audioFormats(rate, channels)).map(f =>

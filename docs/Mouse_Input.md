@@ -31,7 +31,8 @@ is no fourth case:
 
 | Where | Gesture | Meaning |
 |---|---|---|
-| Content editor, empty | drag | **Create** — a note, a point, a value |
+| Content editor, empty | drag | **Create** — a note, a step, a value |
+| Content editor, empty | double-click | **Create**, where the plain drag selects instead |
 | Content editor, object | drag | Move it |
 | Content editor, object edge | drag | Resize it |
 | Content editor, a value in the selection | drag | Set **every** selected value |
@@ -48,6 +49,13 @@ to marquee, and a layout surface needs none.
 **Where the editor has tools, the first row is the TOOL's** (see *Tools*
 below): the piano roll's Pointer selects with the gesture its Draw creates
 with.  Everything else in the table holds whichever tool is up.
+
+Two surfaces select with the plain drag and create with a **double-click**: the
+roll's Pointer, and the curve.  The curve has no tools to put creation under,
+and it is worked on by aiming at points a few pixels across -- so creation on
+the plain drag meant every near miss drew a point instead of selecting one
+(Joseph, 2026-09-19).  Double-click never creates on top of an object: on one it
+is that object's own gesture.
 
 What a press does to the **selection** is decided on the way UP, not the way
 down, wherever a press can also begin a drag.  A press on something already

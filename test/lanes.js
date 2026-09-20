@@ -16,6 +16,7 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
   from '../src/ui/curveEdit.js'
 import {sampleCurve, handleMode, SMAX} from '../src/algo/CurveShape.js'
+import {phaseOf, spanOf, offOf, clampClip} from '../src/engine/clips.js'
 import {check, done} from './lib/check.js'
 
 const near  = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
@@ -679,6 +680,44 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
     if (!s || s.x > Math.max(0, lo) || Math.min(W, hi + 1) > s.x + s.w) ok = false
   }
   check('a mark strip covers the whole pen it puts back', ok)
+}
+
+
+// --- a region that runs past the end of the shape ---------------------------
+// `off` is a phase offset, so a region can start late and come round: a left
+// trim leaves exactly that.  The lane has to fold TWICE, as phaseOf does --
+// into the window, and then into the shape.  Folding into the window alone
+// sampled past t=1, where sampleCurve clamps, and the clip drew the shape's
+// last value held flat over three quarters of itself.
+console.log('\na region that wraps round the end of the curve')
+{
+  const c = clampClip({at: 0, len: 8, bars: 4, off: 3, span: 4, points: RAMP})
+  const o = offOf(c) / c.bars, reg = spanOf(c) / c.bars
+
+  const L = lane({axis: {start: o, end: o + c.len / c.bars},
+    loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / c.bars})
+
+  check('the region does run past the shape', 1 < o + reg)
+
+  // Every drawn column agrees with what the DSP plays at the same place
+  let worst = 0
+  for (let i = 0; i <= 64; i++) {
+    const x = c.at + i * c.len / 64
+    const d = Math.abs(L.fold(o + (x - c.at) / c.bars) - phaseOf(c, x))
+    worst = Math.max(worst, Math.min(d, Math.abs(d - 1)))
+  }
+  check('the lane folds to exactly the phase the DSP plays', worst < 1e-9, worst)
+
+  // ...and nothing lands outside the shape, which is what read as flat
+  let out = 0
+  for (let i = 0; i <= 64; i++)
+    if (1 + EPS < L.fold(o + i / 64 * (c.len / c.bars))) out++
+  check('nothing is sampled past the end of the shape', out === 0, out)
+
+  // A point before the region is still in what plays, one shape further along
+  check('a point the wrap reaches is in the loop', L.inLoop(0.2))
+  check('...and one it does not reach is not',
+    !lane({loop: {from: 0.75, to: 1.2}}).inLoop(0.3))
 }
 
 

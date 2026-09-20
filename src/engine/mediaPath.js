@@ -8,6 +8,12 @@
 
 export const baseName = path => path.split('/').pop()
 
+// ...and the folder it is in, which is '' at the library's root
+export const dirOf = path => {
+  const at = path.lastIndexOf('/')
+  return at < 0 ? '' : path.slice(0, at)
+}
+
 // A name in a folder, where the library's root is the empty folder
 export const joinPath = (dir, name) => dir ? `${dir}/${name}` : name
 

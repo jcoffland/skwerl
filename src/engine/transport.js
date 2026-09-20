@@ -58,12 +58,18 @@ export function fmtTime(sec) {
 // bar.beat, both counted from 1 as every sequencer shows them.  The beat is the
 // signature's own pulse, not a quarter note: 7/8 counts 1 to 7, where counting
 // the beats it LASTS would read 1 to 4 with a half-length last one.
+// The downbeat is the BAR and nothing after it.  Counting the pulse from one
+// means a bar LINE reads as `N.1`, so the line the ruler labels 90 never says
+// 90 under the pointer: hovering across it stepped 89.4 -> 90.1 (Joseph,
+// 2026-09-20).  Every other pulse still carries one, which is what says a
+// position is off the line.
 export function fmtBar(v, pos) {
   const beats  = Math.max(0, beatAt(v, pos))
   const bar    = Math.floor(beats / v.beats)
   const pulses = v.pulses || v.beats
+  const pulse  = Math.floor((beats / v.beats - bar) * pulses)
 
-  return `${bar + 1}.${Math.floor((beats / v.beats - bar) * pulses) + 1}`
+  return pulse ? `${bar + 1}.${pulse + 1}` : `${bar + 1}`
 }
 
 
@@ -80,14 +86,17 @@ export function ticks(v, w, minPx = 46) {
 }
 
 
-// An Automation lane's curve is drawn over a length of its own, in bars, kept
-// with the shape (see audio/Automation.js).  One drawn before they had one --
-// or loaded from a file that does not say -- spanned the whole song instead, so
-// that is the length its points cover and the length it is given here.  Walks
-// compound internals, since an Automation can be inside one.
+// LEGACY.  An Automation lane used to be one curve with a length of its own, in
+// bars, kept with the shape; it is a list of clips now (see upgrade.fixLaneClips
+// and docs/Automation_Clips.md).  A lane drawn before lanes had a length -- or
+// loaded from a file that does not say -- spanned the whole song instead, so
+// that is the length its points cover and the length it is given here, before
+// the conversion turns it into a clip of exactly that length.  Walks compound
+// internals, since an Automation can be inside one.
 //
-// Idempotent, and the only place a lane length appears from nowhere: everything
-// after this reads what the curve itself holds.
+// Idempotent, and the only place a lane length appears from nowhere.  It needs
+// the song, which is why it runs from upgradeProject and not with the rest of
+// the per-component upgrades.
 export function fixLaneBars(components, bars) {
   for (const config of Object.values(components || {})) {
     if (config.data?.graph) fixLaneBars(config.data.graph.components, bars)
@@ -99,38 +108,6 @@ export function fixLaneBars(components, bars) {
 }
 
 
-// Grow a lane's curve to `bars` without moving anything it holds.
-//
-// A point's `t` is a fraction of the lane's OWN length, so lengthening the lane
-// and leaving the points alone stretches the shape over the new time -- which is
-// what setting the length by hand deliberately does, and is the opposite of
-// extending.  Each point is compensated instead:
-//
-//     t' = t * (oldBars / newBars)
-//
-// so every point stays on the bar it was drawn on and the new stretch is empty.
-// Nothing is appended: sampleCurve holds the last point's value past it, so the
-// extension comes out flat at whatever the lane used to end on -- which is
-// exactly what it already put out there.
-//
-// So this cannot change the sound, only how much of the lane can be drawn on.
-// That is what makes it safe to do automatically.  Growth only: shrinking to a
-// shortened song would throw away whatever was drawn past the new end.
-//
-// Returns the new bag, or null when there is nothing to do -- a lane with no
-// length of its own already follows the song.
-export function extendLane(lane, bars) {
-  if (!(0 < lane?.bars) || !(lane.bars < bars)) return null
-
-  const scale = lane.bars / bars
-  return {...lane, bars,
-    points: (lane.points || []).map(p => ({...p, t: p.t * scale}))}
-}
-
-
-// The range to show for a song of `length` (0 for one with no end), with the
-// head at `pos`.  A song with an end shows all of it; one without has no scale,
-// so it pages through a fixed window rather than sliding under the cursor.
 export function viewRange(v, pos, length) {
   if (length) return {start: 0, end: length}
 

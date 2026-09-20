@@ -16,8 +16,8 @@ import {BASES, BASIS_LABEL, phasesOf, renderBasis, analyzeBasis}
   from '../src/algo/harmBasis.js'
 import {framePoints} from '../src/engine/frameDoc.js'
 import {docFromWav, wavFromDoc, docSamples} from '../src/engine/wtWave.js'
-import {MAX_POINTS, pointsOf, fitPoints, fitCurve, sampleCurve, warp, handleMode}
-  from '../src/algo/CurveShape.js'
+import {MAX_POINTS, pointsOf, fitPoints, fitCurve, sampleCurve, segAt, warp,
+  handleMode} from '../src/algo/CurveShape.js'
 import WaveTable, {WaveMorph, sampleFarrow} from '../src/algo/WaveTable.js'
 import {check, done} from './lib/check.js'
 import {MAX_HARM, MAX_AMP, LUT, analyze, readLut, xAt}
@@ -207,15 +207,17 @@ check('converting a corner to bars loses it', 0.01 < lost,
     frameOf(draw([{t: 0, v: 0}])).kind == 'harm' &&
     frameOf(draw([])).kind == 'harm')
   check('...sorted', frameOf(draw([{t: 1, v: 1}, {t: 0, v: 0}])).points[0].t == 0,
-    'sampleCurve walks forward and would stop at the first step back')
+    'sampleCurve binary-searches the segment and needs them ordered')
   check('...in range', pointsOf([{t: -9, v: 9, c: -9}, {t: 1, v: 1}])[0].t == 0 &&
     pointsOf([{t: -9, v: 9, c: -9}, {t: 1, v: 1}])[0].v == 1 &&
     pointsOf([{t: -9, v: 9, c: -9}, {t: 1, v: 1}])[0].c == -1)
   check('...and numbers', frameOf(draw([{t: 0, v: 'x'}, {t: 1, v: 1}])).kind ==
     'harm')
+  // Off the constant, not a number that happened to be past it: the cap moved
+  // once (128 -> 1024) and a literal quietly stopped testing anything
   check('...capped at MAX_POINTS', frameOf(draw(Array.from(
-    {length: 999}, (_, i) => ({t: i / 998, v: 0.5})))).points.length ==
-    MAX_POINTS, 'a render costs points x samples')
+    {length: MAX_POINTS + 11}, (_, i) => ({t: i / (MAX_POINTS + 10), v: 0.5}))))
+    .points.length == MAX_POINTS, 'what a shape may hold is the format\'s')
 
   // The curvature is the same warp a Curve reads, which is what "the same list"
   // has to mean if a shape is to move between them unchanged
@@ -937,6 +939,115 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
     !near(sampleFarrow(m.level(0), 512, 0.25), was, 1e-6) &&
     sampleFarrow(m.level(0), 512, 0.25) ===
       sampleFarrow(fresh.level(0), 512, 0.25))
+}
+
+
+// --- the bend's exp table ----------------------------------------------------
+// `warp` reads exp - 1 out of a table rather than calling Math.exp, which is a
+// third off what a bent lane costs (see algo/CurveShape.js).  What it must not
+// cost is the shape: an error here is every curve in every project drawn and
+// PLAYED a little differently, with nothing on screen to say so.
+{
+  const exact = (u, c) => {
+    if (-1e-6 < c && c < 1e-6) return u
+    const k = c * 6
+    return Math.expm1(k * u) / Math.expm1(k)
+  }
+
+  let worst = 0, ends = 0, mono = true
+
+  for (let ci = -1000; ci <= 1000; ci++) {
+    const c = ci / 1000
+    let prev = -Infinity
+
+    // The endpoints are a point's own value and are not negotiable
+    ends = Math.max(ends, Math.abs(warp(0, c)), Math.abs(warp(1, c) - 1))
+
+    for (let ui = 0; ui <= 1000; ui++) {
+      const u = ui / 1000
+      const v = warp(u, c)
+
+      worst = Math.max(worst, Math.abs(v - exact(u, c)))
+      if (v < prev - 1e-15) mono = false
+      prev = v
+    }
+  }
+
+  check('the bend table is within 1e-8 of exp', worst < 1e-8,
+    `worst ${worst.toExponential(2)}`)
+  check('...exact at both ends of a segment', !ends,
+    `worst ${ends.toExponential(2)}`)
+  // A bend that is not monotone is a shape that goes backwards in time
+  check('...and monotone the whole way', mono)
+}
+
+
+// --- the segment search ------------------------------------------------------
+// `segAt` is a validated HINT in front of a binary search, and both have to
+// answer exactly what the walk from the front used to (see algo/CurveShape.js).
+// A wrong answer here is a shape that renders differently in one place than
+// another, and nothing on screen would say so -- so it is checked against the
+// walk itself, on the cases built to make a remembered index lie: duplicate
+// t (a copied run landing on a point), a jump past many points at once, two
+// arrays alternating, and an array EDITED IN PLACE under the same identity.
+{
+  // What it replaced, verbatim
+  const walk = (pts, phase) => {
+    let i = 0
+    while (i < pts.length - 1 && pts[i + 1].t <= phase) i++
+    return i
+  }
+
+  const agree = (pts, ts) => ts.every(t => segAt(pts, t) == walk(pts, t))
+
+  // 0, 1 and everything between, plus the point positions themselves -- the
+  // ties are where an off-by-one hides
+  const probes = pts => {
+    const out = []
+    for (let i = 0; i <= 200; i++) out.push(i / 200)
+    for (const p of pts) out.push(p.t, p.t - 1e-9, p.t + 1e-9)
+    return out
+  }
+
+  const even = n => Array.from({length: n}, (_, i) => ({t: i / (n - 1), v: 0.5}))
+
+  let ok = true
+  for (const n of [2, 3, 8, 129, 1024]) ok = ok && agree(even(n), probes(even(n)))
+  check('segAt matches the walk it replaced', ok)
+
+  // Ties: two points at the same t, which is what a copy dropped on one makes
+  const dup = [{t: 0, v: 0}, {t: 0.5, v: 0.2}, {t: 0.5, v: 0.8}, {t: 1, v: 1}]
+  check('...on duplicate t, the LAST of them',
+    agree(dup, probes(dup)) && segAt(dup, 0.5) == 2)
+
+  // Sweeping, then jumping: the hint is right for the sweep and must not
+  // survive the jump
+  const big = even(512)
+  let jump = true
+  for (let i = 0; i < 512; i++) {
+    const t = (i * 0.37) % 1          // never adjacent to the last one
+    jump = jump && segAt(big, t) == walk(big, t)
+  }
+  check('...across jumps that pass many points at once', jump)
+
+  // Two shapes read alternately -- one entry cannot hold both, and taking the
+  // other's index would be a silent wrong answer rather than a slow one
+  const a = even(64), b = even(97)
+  let alt = true
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200
+    alt = alt && segAt(a, t) == walk(a, t) && segAt(b, t) == walk(b, t)
+  }
+  check('...alternating between two shapes', alt)
+
+  // The same array, shortened in place: a drag edits a working copy through
+  // `splice`, so the identity stays and the remembered index can point past the
+  // end (see ui/curveEdit.removeAt)
+  const live = even(40)
+  segAt(live, 0.97)                   // leave the hint near the end
+  live.splice(3)                      // ...now a 3-point shape
+  check('...after the array is edited in place',
+    segAt(live, 0.97) == walk(live, 0.97) && agree(live, probes(live)))
 }
 
 

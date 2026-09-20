@@ -199,8 +199,13 @@ console.log('\nthe upgrades that came before')
     project.components.seq.data.banks?.[0].seqs[0].steps == 4)
   same('...and its wires name lane 0',
     project.connections.map(c => c.srcPort), ['note0'])
+  // ...and that length is what the clip it becomes is made as: one clip at the
+  // song's zero, as long as the lane was (see upgrade.fixLaneClips)
+  const clip = project.components.auto.data.clips[0][0]
   check('a lane drawn before lanes had a length spans the song it was saved with',
-    project.components.auto.data.curves[0].bars == 16)
+    clip.bars == 16 && clip.len == 16 && clip.at == 0)
+  check('...and `curves` is gone with it',
+    project.components.auto.data.curves === undefined)
 }
 
 

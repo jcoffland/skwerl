@@ -25,7 +25,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 4
+const VERSION = 5
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -212,8 +212,17 @@ async function make(uri, kind, path) {
   case 'sample':
   case 'recording': return audioPreview(uri)
   case 'curve':     {
-    const {points, bars} = await registry.json(uri)
-    return {type: 'curve', points: points ?? [], bars}
+    const d = await registry.json(uri)
+
+    // Two files live under this kind: one curve, and a whole Automation (see
+    // mediaSave.SAVABLE.Automation).  A reader tells them apart by what is in
+    // them -- a stack has lanes and no points, and read as a curve it drew as
+    // the identity, which is what an empty point list renders as.
+    if (Array.isArray(d?.lanes))
+      return {type: 'auto', lanes: d.lanes.map(l => (l ?? []).map(c =>
+        ({at: +c.at || 0, len: +c.len || 0})))}
+
+    return {type: 'curve', points: d?.points ?? [], bars: d?.bars}
   }
   case 'seq':       return seqPreview(uri)
   case 'eq':        return eqPreview(uri)

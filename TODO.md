@@ -28,7 +28,7 @@
 # Library
 - Delete key to delete item(s) but don't delete from grid.
 - Show file time on saved files in the lib.
-- Allow dragging file(s) to a different directory.
++ Allow dragging file(s) to a different directory.
 - When saving a new comp to the "default" lib, its position jumps to the top right.
 - When saving a lib comp its undo history is lost.  The history should stay with the comp in the library but *not* be copied when imported.
 
@@ -50,6 +50,7 @@
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
 - There should be a progress bar when loading a project.
 - Main menu needs "Revert", "Import/Export Project".
+- Setting values in ctrl's configure panel allows going beyond the port limits.
 
 # Media browser
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
@@ -81,6 +82,7 @@
 
 # Piano Roll
 - Pops up a non-app-standard dialog when importing MIDI
+- Seems to use too much CPU
 
 
 # Components
@@ -93,5 +95,6 @@
 - Allow coloring labels, icons, ctrls, frames in the face editor.  Color chooser offers a base color pallet but also color selection from a color space or explicit RGBA hex.
 
 
+
 # Automation
-- Why does it use so much CPU with 16 lanes?
+- The doubling function should be available for the regular curve editor.  I.e. for the "Curve" component.

@@ -4,7 +4,7 @@ import MediaKinds     from './MediaKinds.vue'
 import ProgressDialog from './ProgressDialog.vue'
 import Dialog         from './Dialog.vue'
 import pickList       from './pickList.js'
-import registry, {KINDS, parseQuery, parse, joinPath, stemName}
+import registry, {KINDS, parseQuery, parse, joinPath, stemName, dirOf}
   from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {placeOf, recall, recallKind, remember} from '../engine/mediaPlaces.js'
@@ -60,6 +60,12 @@ export default {
     kind:  {type: String, default: null},     // ...or a bare kind as its own
     src:   {type: String, default: null},     // uri already loaded, to open at
     name:  {type: String, default: ''},       // what a save is called by default
+    // ...and which FORM it is saved in, where the caller knows: a kind can hold
+    // more than one and the dialog would otherwise offer the first (see
+    // engine/mediaFormats.saveFormats).  The name it puts up and the overwrite
+    // it warns about both follow the form, so a caller that writes one thing
+    // and lets the dialog name another warns about the wrong file.
+    format: {type: String, default: null},
     title: {type: String, default: null},
   },
 
@@ -322,7 +328,7 @@ export default {
       const at   = src && parse(src)
       const kind = this.spot.kinds[0]
 
-      if (at && this.showDir(at.source, at.kind, this.dirOf(at.path))) {
+      if (at && this.showDir(at.source, at.kind, dirOf(at.path))) {
         const file = this.items.find(i => i.uri == src)
         if (file) this.pickOnly(file)
         return
@@ -361,12 +367,6 @@ export default {
         if (node.files.length || this.writeOnly)
           return this.select(node, row.key)
       }
-    },
-
-
-    dirOf(path) {
-      const at = path.lastIndexOf('/')
-      return at < 0 ? '' : path.slice(0, at)
     },
 
 
@@ -411,10 +411,7 @@ export default {
 
 
     // A result's folder, for tiles shown outside the folder they live in
-    folder(file) {
-      const at = file.path.lastIndexOf('/')
-      return at < 0 ? '' : file.path.slice(0, at)
-    },
+    folder(file) {return dirOf(file.path)},
 
 
     onKey(e) {
@@ -537,8 +534,10 @@ export default {
 
       // In open mode the selection says what Export would be acting on, so the
       // format it already IS is the one offered: a plain copy costs no encode
-      const at = !this.saving && this.picks[0]?.path
-      this.fmtID = (at ? formatOf(list, at) : list[0])?.id ?? null
+      const at   = !this.saving && this.picks[0]?.path
+      const want = this.format && list.find(f => f.id == this.format)
+
+      this.fmtID = (want ?? (at ? formatOf(list, at) : list[0]))?.id ?? null
     },
 
 

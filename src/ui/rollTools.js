@@ -62,6 +62,28 @@ export const MODES = [
 ]
 
 
+// The same five on an AUTOMATION lane, where the material is CLIPS.  Same
+// digits, same glyphs, same verbs -- what changes is only what they are aimed
+// at, so nothing about the roll has to be learned twice (Joseph, 2026-09-19).
+//
+// `time` has no meaning on a lane of clips and is not dropped for it: the
+// digit that picks a tool is its PLACE in the list, so leaving a hole would
+// move every tool after it and the two editors would answer different keys.
+// It selects across lanes instead, which is what a time range is here.
+export const CLIP_MODES = [
+  {id: 'point', name: 'Pointer', cursor: 'default', icon: 'mouse-pointer',
+    hint: 'drag selects, double-click writes a clip'},
+  {id: 'time',  name: 'Time',    cursor: 'col-resize', icon: 'arrows-h',
+    hint: 'drag a span of time across every lane'},
+  {id: 'draw',  name: 'Draw',    cursor: 'crosshair', icon: 'pencil',
+    hint: 'click writes a clip'},
+  {id: 'erase', name: 'Erase',   cursor: 'cell', icon: 'eraser',
+    hint: 'click deletes the clip under it'},
+  {id: 'cut',   name: 'Cut',     cursor: 'col-resize', icon: 'scissors',
+    hint: 'click splits a clip at the snap, Alt where the pointer is'},
+]
+
+
 // The expression lanes the strip under the roll offers, in the order it offers
 // them: what each is called, its glyph, and what a note that has never been
 // given one rests at.  `chance` is 1 -- a note plays unless you say otherwise
@@ -92,4 +114,5 @@ export const selTables = (list, hint) => ({
 // The tool dropdown, where a mode's PLACE in the list is the digit that picks
 // it -- stated here and nowhere else
 export const MODE_SEL = selTables(MODES, (m, i) => i + 1)
+export const CLIP_SEL = selTables(CLIP_MODES, (m, i) => i + 1)
 export const LANE_SEL = selTables(LANES)
