@@ -94,8 +94,24 @@ export function analyze(components, connections, resolve, ctx, keep = null) {
   const order      = inputOrder(components, inp)
   const sources    = [...components.values()].filter(c => c.config.polySource)
 
+  // A pool per SOURCE, keyed by the component -- which is every note source
+  // there is: a MIDI In and a Piano Roll have one note output each, so one set
+  // serves all of them.
   const pools = new Map()
   for (const src of sources) pools.set(src.id, sourcePool(src, ctx, keep?.pools))
+
+  // ...and a pool per OUTPUT for a source that has several.  A Lanes lane is a
+  // domain of its own, so two lanes playing notes cannot steal each other's
+  // voices (see docs/Lanes.md).  Keyed `id:port`, which is what `setOf` looks
+  // for before it falls back to the component's own.
+  //
+  // Nothing about the rest of `analyze` changes: a port's pool is a pool, and
+  // the component that owns it is assigned from its own entry above or from
+  // what feeds it, exactly as before.
+  for (const comp of components.values())
+    for (const {port, voices} of polyPortsOf(comp))
+      pools.set(`${comp.id}:${port}`,
+        portPool(comp, port, voices, ctx, keep?.pools))
 
   // A voice-divergent component takes the width of what it feeds, which is only
   // knowable once everything else has one.  Repeated to a fixed point, since
@@ -138,11 +154,16 @@ function adjacency(components, connections, resolve) {
   const out = new Map()
   const inp = new Map()
 
+  // Upstream carries the source PORT as well as the component.  A component
+  // publishes one set for all its outputs today, so the port changes nothing --
+  // but a source with several note outputs roots a domain per OUTPUT, and then
+  // which port a wire left by is what decides how wide it is (see docs/Lanes.md,
+  // and `setOf` for the lookup that prefers a port's own answer).
   const edge = (src, dst, port) => {
-    if (!components.has(src) || !components.has(dst)) return
+    if (!components.has(src.id) || !components.has(dst)) return
 
-    if (!out.has(src)) out.set(src, new Set())
-    out.get(src).add(dst)
+    if (!out.has(src.id)) out.set(src.id, new Set())
+    out.get(src.id).add(dst)
 
     if (!inp.has(dst)) inp.set(dst, new Map())
     const at = inp.get(dst)
@@ -154,7 +175,7 @@ function adjacency(components, connections, resolve) {
     if (!s) continue
 
     for (const d of resolve.resolveInputs(con.dstID, con.dstPort))
-      edge(s.id, d.id, d.port)
+      edge({id: s.id, port: s.port}, d.id, d.port)
   }
 
   return {out, inp}
@@ -172,12 +193,41 @@ function inputOrder(components, inp) {
     if (seen.has(id)) return
     seen.add(id)
     for (const srcs of inp.get(id)?.values() ?? [])
-      for (const src of srcs) visit(src)
+      for (const src of srcs) visit(src.id)
     order.push(id)
   }
 
   for (const id of components.keys()) visit(id)
   return order
+}
+
+
+// The outputs this component roots a domain on, as [{port, voices}].
+//
+// Off the CLASS and not the config: a config crosses to the worker as data, so
+// it can hold `polySource: true` but never a function.  The class is resolved
+// on both sides from the same registry, which is where every other question of
+// this shape is answered too (see engine/strips.stripKeys).
+const polyPortsOf = comp => comp.klass?.polyPorts?.(comp.config) ?? []
+
+
+// One OUTPUT's pool, for a source that roots a domain per port rather than one
+// for the whole component.  The same rule as `sourcePool` -- twice the
+// polyphony in slots so a released voice can ring while a new one starts, and
+// the same pool kept where nothing about it moved, so the notes it is holding
+// survive an edit somewhere else on the component.
+function portPool(comp, port, voices, ctx, prev) {
+  const n   = Math.max(1, Math.round(voices ?? ctx.nVoices))
+  const key = `${comp.id}:${port}`
+  const had = prev?.get(key)
+
+  if (had && had.source === comp && had.nVoices == n) return had
+
+  const pool = new VoicePool(ctx, {size: n * 2, limit: n, keep: true})
+  pool.source = comp
+  pool.port   = port
+
+  return pool
 }
 
 
@@ -197,6 +247,17 @@ function sourcePool(comp, ctx, prev) {
   pool.source = comp
   return pool
 }
+
+
+// What a wire out of `src` carries: the set that source publishes for THAT
+// output where it publishes one per output, and otherwise its own.
+//
+// One component, one set is the rule for every source there is today -- a MIDI
+// In and a Piano Roll each have a single note output.  A component with several
+// roots a domain per output, and then two wires out of the same component can
+// be different widths (see docs/Lanes.md).
+const setOf = (after, src, ctx) =>
+  after.get(`${src.id}:${src.port}`) ?? after.get(src.id) ?? ctx.mono
 
 
 // The sets feeding this component that can bring a voice to life: its voiced
@@ -220,7 +281,7 @@ function feeds(comp, ports, after, ctx) {
     // Every set feeding this port -- its wire and the knobs layered over it
     // (see adjacency)
     for (const src of srcs) {
-      const set = after.get(src) ?? ctx.mono
+      const set = setOf(after, src, ctx)
       if (widthOf(set) < 2 || seen.has(set)) continue
 
       seen.add(set)
@@ -279,6 +340,21 @@ function assign(components, inp, order, pools, pull, cache, ctx, prev) {
   for (const id of order) {
     const comp = components.get(id)
     const cfg  = comp.config
+
+    // Outputs that root a domain of their OWN, published under the key `setOf`
+    // looks for before it falls back to the component.  This is not the
+    // component's set -- what IT runs at is decided by the branches below, and
+    // for a Lanes that is mono, because its lanes are what carry voices and it
+    // is not a voice of anything itself.
+    comp.pools = null
+
+    for (const {port} of polyPortsOf(comp)) {
+      const pool = pools.get(`${id}:${port}`)
+      if (!pool) continue
+
+      ;(comp.pools ??= new Map()).set(port, pool)
+      after.set(`${id}:${port}`, pool)
+    }
 
     if (pools.has(id)) {take(comp, pools.get(id)); continue}
 

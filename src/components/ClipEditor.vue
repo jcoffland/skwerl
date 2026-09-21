@@ -11,8 +11,10 @@ import registry    from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from './uiElement.js'
 import {stripDest, fmtOf}    from '../ui/portDests.js'
 import {PHOSPHOR}  from '../ui/voiceColor.js'
-import {MIN_LEN, spanOf, offOf, clampClip} from '../engine/clips.js'
-import {MAX_BARS}  from '../engine/MusicalTime.js'
+import {MIN_LEN, spanOf, offOf, clampClip, regionOf, regionTo}
+  from '../engine/clips.js'
+import {kindOf}    from '../engine/clipKinds.js'
+import {MAX_BARS, barBeats} from '../engine/MusicalTime.js'
 import {MARK_H, SB} from '../ui/curvePaint.js'
 import {doublePoints, resizeCurve} from '../ui/curveEdit.js'
 
@@ -28,7 +30,7 @@ const raw   = o => JSON.parse(JSON.stringify(o))
 // 2026-09-19): the two edit different things over different axes and want
 // different toolbars, and sharing one left every Automation control on the bar
 // with no lanes under it to act on.  The panel shows whichever is being worked
-// on (see ui/panels/Automation.vue).
+// on (see ui/panels/Lanes.vue).
 //
 // What it draws is the shape over its OWN length -- 0..1 of the curve, labelled
 // in the bars that is -- rather than a slice of the timeline.  So this is the
@@ -55,6 +57,11 @@ export default {
     comp:   {type: Object},
     lane:   {type: Number, default: 0},
     at:     {type: Number, default: 0},     // which clip on it
+
+    // Where the clip lives, which the panel hands to every clip editor.  This
+    // one addresses its own through `ui`, as every element view does; declared
+    // so it does not fall through onto the root element as an attribute.
+    clipAt: {type: Array, default: null},
   },
 
   emits: ['close'],
@@ -64,8 +71,10 @@ export default {
     toolBar() {return makeTools()},
 
     // The clip this is editing, addressed exactly as the stack addresses one
-    // (see components/AutomationEditor.clipUI)
-    ui()   {return {data: ['clips', this.lane], index: this.at}},
+    // (see components/LanesEditor.clipUI).  `lane` is a SLOT here, not a
+    // row: the stack resolves the one to the other when it opens this, so the
+    // clip being edited cannot move under it when the lanes are reordered.
+    ui()   {return {data: ['lanes', this.lane, 'clips'], index: this.at}},
     port() {return undefined},
 
     clip()   {return elValue(this.comp, this.ui)},
@@ -133,15 +142,28 @@ export default {
     // one number, and moving one of these appeared to move the other pair.
     markers() {
       // In the CURVE's own t, which is what they bound: the region is a window
-      // into the shape, so its markers live on the shape and not on the lane
-      const from = this.clip ? offOf(this.clip) / this.bars : 0
+      // into the shape, so its markers live on the shape and not on the lane.
+      // A curve's own unit IS 0..1 of itself, which is why the conversion these
+      // read through looks like none at all here -- it is the same one a wave
+      // editor's selection goes through in frames (see clips.regionOf).
+      const {from, to} = this.clip ? regionOf(this.clip, this.units)
+        : {from: 0, to: 1}
 
       // White: the curve is the coloured thing here, and a marker in the same
       // phosphor reads as part of it (Joseph, 2026-09-19)
       return [
-        {id: 'rs', at: from,                         side: 'l', color: '#fff'},
-        {id: 're', at: from + this.span / this.bars, side: 'r', color: '#fff'},
+        {id: 'rs', at: from, side: 'l', color: '#fff'},
+        {id: 're', at: to,   side: 'r', color: '#fff'},
       ]
+    },
+
+
+    // How long this clip's content is in the units it is authored in, which is
+    // the one thing that differs between the four kinds of region (see
+    // clipKinds.ClipKind.units)
+    units() {
+      return kindOf(this.clip ?? {}).units(this.clip,
+        {beats: barBeats(this.$root.timeSig)})
     },
 
     // --- the session (see ui/docEditor.js) ------------------------------------
@@ -235,17 +257,20 @@ export default {
       const c = this.clip
       if (!c || live) return              // live is the view's own preview
 
-      const b    = clamp(at * this.bars, 0, this.bars)    // ...in curve bars
-      const from = c.off || 0
-      const to   = from + this.span
+      // The edge that moved, against the one that did not -- in the CONTENT's
+      // own units, whatever they are, so the clamping reads the same for a
+      // curve's t as it does for a wave editor's frames
+      const u    = this.units
+      const was  = regionOf(c, u)
+      const thin = MIN_LEN / this.bars * u        // the shortest region there is
+      const b    = clamp(at * u, 0, u)
 
       const next = id == 'rs'
-        ? {...raw(c), off: Math.min(b, to - MIN_LEN), span: to - Math.min(b, to - MIN_LEN)}
-        : {...raw(c), off: from, span: Math.max(MIN_LEN, b - from)}
+        ? {from: Math.min(b, was.to - thin), to: was.to}
+        : {from: was.from, to: Math.max(b, was.from + thin)}
 
-      if (!next.off) delete next.off
-
-      this.set(next, id == 'rs' ? 'region start' : 'region end')
+      this.set({...raw(c), ...regionTo(c, next, u)},
+        id == 'rs' ? 'region start' : 'region end')
     },
 
 
@@ -329,7 +354,7 @@ export default {
 
 
     // A library curve loaded over this one: the CURVE changes and the clip's
-    // placement does not (see components/AutomationEditor.mediaData)
+    // placement does not (see components/LanesEditor.mediaData)
     async mediaData(uri) {
       try {
         const {points, bars} = await registry.json(uri)

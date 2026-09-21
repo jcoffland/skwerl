@@ -1946,4 +1946,150 @@ console.log('\na Piano Roll voice keeps its release')
 }
 
 
+
+// --- a domain per OUTPUT ------------------------------------------------------
+// Every note source until now had ONE note output, so a pool per component and
+// a pool per output were the same statement.  A Lanes lane is a domain of its
+// own, which is the first time they differ: two lanes playing notes must not
+// share voices, and each is as polyphonic as its own setting says (see
+// docs/Lanes.md, VoiceDomains.polyPorts).
+console.log('\na voice domain per note output')
+{
+  const notes = n => [{kind: 'note', at: 0, len: 4, bars: 4,
+    notes: [{t: 0, dur: 1, note: 60 + n, vel: 0.8}]}]
+
+  const graph = () => ({
+    components: {
+      lanes: {type: 'Lanes', x: 0, y: 0, data: {
+        lanes: [
+          {name: 'a', clips: notes(0), voices: 3},
+          {name: 'b', clips: notes(7), voices: 5},
+          {name: 'c', clips: []},                 // no note clips: mono
+        ],
+        order: [0, 1, 2], snap: true, laneH: 60}},
+      pa:  {type: 'PhaseGen', x: 4, y: 0},
+      pb:  {type: 'PhaseGen', x: 4, y: 4},
+      pc:  {type: 'PhaseGen', x: 4, y: 8},
+      wa:  {type: 'Waveshaper', x: 8, y: 0},
+      wb:  {type: 'Waveshaper', x: 8, y: 4},
+      wc:  {type: 'Waveshaper', x: 8, y: 8},
+      out: {type: 'AudioOut', x: 12, y: 0},
+    },
+    // All the way to a sink: the plan walks UPSTREAM from one, so a chain that
+    // ends nowhere is never planned and never runs (see BufferEngine.compile)
+    connections: [
+      {srcID: 'lanes', srcPort: 'note0', dstID: 'pa', dstPort: 'note'},
+      {srcID: 'lanes', srcPort: 'note1', dstID: 'pb', dstPort: 'note'},
+      {srcID: 'lanes', srcPort: 'note2', dstID: 'pc', dstPort: 'note'},
+      {srcID: 'pa', srcPort: 'phase', dstID: 'wa', dstPort: 'phase'},
+      {srcID: 'pb', srcPort: 'phase', dstID: 'wb', dstPort: 'phase'},
+      {srcID: 'pc', srcPort: 'phase', dstID: 'wc', dstPort: 'phase'},
+      {srcID: 'wa', srcPort: 'signal', dstID: 'out', dstPort: 'audio'},
+      {srcID: 'wb', srcPort: 'signal', dstID: 'out', dstPort: 'audio'},
+      {srcID: 'wc', srcPort: 'signal', dstID: 'out', dstPort: 'audio'},
+    ],
+  })
+
+  const e    = await load(graph())
+  const comp = e.graph.components.get('lanes')
+
+  check('a lane with note clips roots a pool of its own',
+    !!comp.pools?.get('note0') && !!comp.pools?.get('note1'))
+  check('...and they are not the same pool',
+    comp.pools.get('note0') !== comp.pools.get('note1'))
+  check('a lane with NO note clips roots nothing',
+    !comp.pools.has('note2'), [...comp.pools.keys()].join(' '))
+
+  // Each is as wide as its own setting says, which is the point of the whole
+  // change: a part does not take its polyphony from whatever else is in the
+  // patch
+  check('each is as wide as its lane asked for',
+    comp.pools.get('note0').nVoices == 3 &&
+    comp.pools.get('note1').nVoices == 5,
+    `${comp.pools.get('note0').nVoices} ${comp.pools.get('note1').nVoices}`)
+
+  // The component itself is voiceless -- it is not a voice of anything, its
+  // lanes are
+  check('the component runs mono', comp.pool === e.ctx.mono)
+
+  // ...and the OUTPUT buffers are sized by the port rather than the component,
+  // which is what a wire out of one carries
+  const w = port => comp.outputs[port]?.gate?.length ?? comp.outputs[port]?.length
+  check('a note output is as wide as its own pool',
+    w('note0') == comp.pools.get('note0').voices.length, `${w('note0')}`)
+  check('...and a mono one stays mono', w('note2') == 1, `${w('note2')}`)
+
+  // The far end of each wire takes the width of the PORT it came from, not of
+  // the component -- which is the bug this whole slice exists to make
+  // impossible (see BufferEngine, poolFor)
+  const width = id => e.graph.components.get(id).pool.voices.length
+  check('what a lane feeds is as wide as that lane',
+    width('pa') == comp.pools.get('note0').voices.length, `${width('pa')}`)
+  check('...and the other lane`s consumer is its own width',
+    width('pb') == comp.pools.get('note1').voices.length, `${width('pb')}`)
+  check('...and they differ, so nothing was shared',
+    width('pa') != width('pb'), `${width('pa')} ${width('pb')}`)
+  check('a lane with no notes feeds a mono consumer', width('pc') == 1,
+    `${width('pc')}`)
+
+  // ...and the notes actually SOUND, on the voices of the lane they are on.
+  // The two lanes hold different pitches, so where a note comes out says which
+  // lane put it there.
+  await e.run(8)
+
+  // Every pitch the port's GATE is open on, which is what that lane sounded
+  const freqs = port => {
+    const buf = comp.outputs[port]
+    const out = new Set()
+
+    for (let v = 0; v < buf.length; v++)
+      for (let i = 0; i < buf[v][0].length; i++)
+        if (0 < buf[v][0][i]) out.add(Math.round(buf[v][1][i]))
+
+    return [...out].sort((a, b) => a - b)
+  }
+
+  const a = freqs('note0'), b = freqs('note1')
+
+  check('lane a sounds its own note', a.length == 1 && a[0] == 262, `${a}`)
+  check('lane b sounds its own', b.length == 1 && b[0] == 392, `${b}`)
+  check('...and neither is on the other`s output',
+    !a.includes(392) && !b.includes(262))
+
+  // A step pattern is the other thing that feeds a note port -- a trigger and a
+  // velocity, no pitch (see algo/noteSched.stepEmit)
+  // AWAITED.  Handing `check` the promise passes on truthiness alone and never
+  // looks at a buffer -- which is exactly what it did the first time.
+  check('a step pattern triggers on the same port', await seqGate())
+
+  async function seqGate() {
+    const g = new Engine()
+
+    await g.load({components: {
+      l: {type: 'Lanes', x: 0, y: 0, data: {lanes: [{name: 's', clips: [
+        {kind: 'seq', at: 0, len: 4, bars: 4,
+          seq: {steps: 4, vels: [1, 0, 1, 0], lens: [1, 1, 1, 1]}}]}],
+        order: [0], snap: true, laneH: 60}},
+      p: {type: 'PhaseGen', x: 4, y: 0},
+      w: {type: 'Waveshaper', x: 8, y: 0},
+      o: {type: 'AudioOut', x: 12, y: 0}},
+      connections: [
+        {srcID: 'l', srcPort: 'note0', dstID: 'p', dstPort: 'note'},
+        {srcID: 'p', srcPort: 'phase', dstID: 'w', dstPort: 'phase'},
+        {srcID: 'w', srcPort: 'signal', dstID: 'o', dstPort: 'audio'}],
+    })
+
+    // Long enough for the head to cross a step boundary at 120bpm
+    for (let b = 0; b < 400; b++) {
+      await g.run(1)
+      const buf = g.graph.components.get('l').outputs.note0
+
+      for (let i = 0; i < buf[0][0].length; i++)
+        if (0 < buf[0][0][i]) return true
+    }
+
+    return false
+  }
+}
+
 done('voices')

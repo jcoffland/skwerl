@@ -48,6 +48,16 @@ between them while the patch runs, so a bank is a variation to switch to.
 How many steps the selected lane has, up to **1024**.  Lanes may differ: a
 three-step lane against a four-step one is a polyrhythm.
 
+## part.loop
+
+Which steps a CLIP plays, first and last.  The clip loops that window and
+repeats it for as long as it runs on the lane, so a sixteen-step pattern looped
+over steps 1–4 is those four, four times a bar.
+
+Only for a clip on a Lanes lane: a Beat Seq's own lanes play all of their steps
+and use the transport for the rest.  It is the same play region a curve clip's
+two markers move, counted here in steps.
+
 ## tool.double
 
 Doubles the steps and repeats the pattern into the new half.

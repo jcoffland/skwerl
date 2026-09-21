@@ -79,19 +79,15 @@ export const CLIP_BAR = 11        // what a header wants, in px
 export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   const bar = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
 
-  // Every repetition but the first: the first boundary IS the clip's left edge
-  // and the frame already draws it
-  const reps = lane.reps(6)
+  // Wherever the shape comes round INSIDE the clip -- the loop's own wrap and
+  // the curve's, whichever of them is a jump (see curveLane.Lane.bounds).  The
+  // edges are the frame's, which is why nothing is drawn at either end.
+  const bounds = lane.bounds(6)
 
   ctx.save()
   ctx.beginPath()
   ctx.rect(rect.x, bar.y, rect.w, rect.y + rect.h - bar.y)
   ctx.clip()
-
-  // Where the shape starts OVER, which is the loop's own start plus a whole
-  // number of its widths -- not the offset alone, which is only the same thing
-  // when the loop begins at zero (Joseph, 2026-09-20)
-  const from = lane.loop ? lane.loop.from : 0
 
   // The header first, and the boundary over it: the line has to run the clip's
   // whole height, header included, or it stops short of the one edge that says
@@ -113,9 +109,8 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   }
 
   ctx.beginPath()
-  for (const k of reps) {
-    if (k <= 0) continue
-    const x = Math.round(lane.xOf(from + k)) + 0.5
+  for (const u of bounds) {
+    const x = Math.round(lane.xOf(u)) + 0.5
     ctx.moveTo(x, bar.y)
     ctx.lineTo(x, rect.y + rect.h)
   }
@@ -139,6 +134,130 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
     Math.round(rect.w) - 1, Math.round(rect.y + rect.h - bar.y) - 1)
 
   ctx.restore()
+}
+
+
+// A note pattern as a block on a lane: one bar per note, laid along the time
+// axis at the pitch it sounds.
+//
+// Not a piano roll.  A lane is a few dozen pixels tall and the editor is where
+// a note is aimed at; what this has to say is WHERE the notes are and roughly
+// how high, so the block reads as the pattern it is rather than as an empty box
+// with a name on it.
+//
+// The pitch range is the pattern's OWN, not 0..127: a bass part and a hi-hat
+// would otherwise both draw as a line a couple of pixels from the edge.  One
+// note, or a chord all on one pitch, sits in the middle.
+// `beats` is how long the pattern is, so a note's time can be put on an axis
+// that runs in the CONTENT's own 0..1.  Without it a note at beat 1 drew a
+// whole content-length to the right and the block came out empty (Joseph,
+// 2026-09-20).
+export function paintNotes(ctx, lane, rect, hue, beats) {
+  const notes = lane.notes ?? []
+  if (!notes.length || !(0 < beats)) return
+
+  let lo = Infinity, hi = -Infinity
+  for (const n of notes) {
+    lo = Math.min(lo, n.note ?? 60)
+    hi = Math.max(hi, n.note ?? 60)
+  }
+
+  const span = Math.max(1, hi - lo)
+  const h    = Math.max(1, Math.min(4, rect.h / (span + 1)))
+
+  ctx.fillStyle = soloColor(hue, 0.85)
+
+  for (const n of notes) {
+    if (!lane.inLoop(n.t / beats)) continue
+
+    const t0 = lane.xOf(n.t / beats)
+    const t1 = lane.xOf((n.t + Math.max(0, n.dur ?? 0)) / beats)
+    const y  = rect.y + rect.h - h -
+      ((n.note ?? 60) - lo) / span * (rect.h - h)
+
+    ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, n.vel ?? 0.8)
+    ctx.fillRect(t0, y, Math.max(1, t1 - t0), h)
+  }
+
+  ctx.globalAlpha = 1
+}
+
+
+// A step pattern as a block on a lane: one bar per step that has a velocity,
+// as tall as that velocity.  The empty steps are left empty rather than drawn
+// at zero height, so the pattern reads as a rhythm and not as a solid bar.
+//
+// Drawn at its own t, so it is laid down once per REPETITION by the view and
+// the steps outside the play region are left out -- the same two rules a
+// curve's points follow, for the same reason (see paintPoints, LaneView).
+export function paintSteps(ctx, lane, rect, hue) {
+  const seq = lane.seq
+  const n   = Math.max(1, seq?.steps | 0)
+  if (!seq?.vels?.length) return
+
+  ctx.fillStyle = soloColor(hue, 0.85)
+
+  for (let i = 0; i < n; i++) {
+    const v = seq.vels[i] || 0
+    if (!(0 < v) || !lane.inLoop(i / n)) continue
+
+    const x0 = lane.xOf(i / n)
+    const x1 = lane.xOf((i + (seq.lens?.[i] ?? 1)) / n)
+    const h  = Math.max(1, v * rect.h)
+
+    ctx.fillRect(x0, rect.y + rect.h - h, Math.max(1, Math.min(x1 - x0,
+      lane.xOf(1 / n) - lane.xOf(0))), h)
+  }
+}
+
+
+// A sample as a block on a lane: its peaks, mirrored about the middle.
+//
+// From the PEAKS and not the samples: a clip a few hundred pixels wide over a
+// file of millions of them would be a million reads a frame, and the peaks are
+// what every other waveform in the app is drawn from (see ui/WaveformPlot.vue,
+// engine/mediaPreview.js).  A clip with none yet -- the fetch has not landed --
+// draws nothing, which is the same bargain every other kind makes.
+//
+// Through the lane's own fold, exactly as a curve is: a clip longer than its
+// content REPEATS the file, and one trimmed plays a window into it.  Drawn
+// straight across the rect instead, a clip dragged out to five bars showed one
+// waveform stretched over all five while the repeat lines said otherwise
+// (Joseph, 2026-09-20).
+//
+// `ts` is the folded position of every column (see curveLane.Lane.phases), and
+// a column covers the stretch between its own position and the next -- so what
+// it shows is the extreme over that stretch, not one sample out of the middle
+// of it.  A column that spans a repeat boundary wraps, and takes the near side.
+export function paintWave(ctx, lane, rect, hue, buf) {
+  const pk   = lane.peaks
+  const cols = (pk?.length ?? 0) >> 1          // interleaved min/max PAIRS
+  if (cols < 2 || !buf?.length) return
+
+  const ts  = lane.phases(buf)
+  const w   = Math.min(rect.w, ts.length)
+  const mid = rect.y + rect.h / 2
+  const amp = rect.h / 2
+  ctx.fillStyle = soloColor(hue, 0.7)
+
+  for (let px = 0; px < w; px++) {
+    const t0 = ts[px]
+    const t1 = px + 1 < w ? ts[px + 1] : t0
+    const a  = Math.max(0, Math.min(cols - 1, Math.floor(t0 * cols)))
+    const b  = t1 < t0 ? a
+      : Math.max(a, Math.min(cols - 1, Math.floor(t1 * cols)))
+
+    let lo = 0, hi = 0
+    for (let i = a; i <= b; i++) {
+      if (pk[i * 2] < lo)     lo = pk[i * 2]
+      if (hi < pk[i * 2 + 1]) hi = pk[i * 2 + 1]
+    }
+
+    const y0 = mid - hi * amp
+    const y1 = mid - lo * amp
+
+    ctx.fillRect(rect.x + px, y0, 1, Math.max(0.5, y1 - y0))
+  }
 }
 
 

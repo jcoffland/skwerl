@@ -14,7 +14,7 @@ export default {
     optional:    {type: Boolean, default: false},
     disabled:    {type: Boolean, default: false},
     // A block that WRAPS rather than one line that scrolls, for a field whose
-    // whole value has to be readable -- a lane's name (see AutomationEditor).
+    // whole value has to be readable -- a lane's name (see LanesEditor).
     // Enter still commits, so a name never gains a newline; the wrap is soft.
     multiline:   {type: Boolean, default: false},
     format:      {type: String,  default: 'null'},

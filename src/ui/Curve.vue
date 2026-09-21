@@ -29,7 +29,7 @@ import {clamp}       from '../engine/transport.js'
 // The element says where its shape lives (see uiElement.elValue), so the same
 // view draws a Curve's own and one lane of an Automation.  A lane declares
 // `song`: it runs on the transport rather than on a play head of its own, and
-// its whole stack is edited together (see components/AutomationEditor.vue).
+// its whole stack is edited together (see components/LanesEditor.vue).
 export default {
   name:       'Curve',
   panel:      true,             // worth a panel of its own (see panels/index.js)
@@ -138,7 +138,7 @@ export default {
 
       // A lane of clips: one entry each, placed on the song's own axis, with
       // the repeat where a clip outruns its curve -- the same shape the panel
-      // draws, at a few dozen pixels (see components/AutomationEditor.laneSpecs)
+      // draws, at a few dozen pixels (see components/LanesEditor.laneSpecs)
       const total = this.faceBars
 
       return this.clips.map(c => {

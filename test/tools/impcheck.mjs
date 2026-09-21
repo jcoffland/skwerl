@@ -19,7 +19,14 @@ for (const f of process.argv.slice(2)) {
     try {src = readFileSync(path, 'utf8')} catch {continue}
 
     for (const n of names) {
-      const re = new RegExp(`export\\s+(?:async\\s+)?(?:function|const|let|class)\\s+${n}\\b|export\\s*\\{[^}]*\\b${n}\\b`)
+      // `export async function *gen`, and a `const` with SEVERAL declarators --
+      // `export const GATE = 0, FREQ = 1` exports all four.  Without those two
+      // forms this cried wolf thirty times over one line of note.js, which is
+      // a checker nobody reads (Joseph, 2026-09-21).
+      const re = new RegExp(
+        `export\\s+(?:async\\s+)?(?:function\\s*\\*?\\s*|const\\s|let\\s|class\\s)\\s*${n}\\b` +
+        `|export\\s+(?:const|let)\\s[^\\n;]*[,{]\\s*${n}\\b` +
+        `|export\\s*\\{[^}]*\\b${n}\\b`)
       if (!re.test(src)) console.log(`${f}: '${n}' is not exported by ${m[3]}`)
     }
   }

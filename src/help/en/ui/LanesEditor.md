@@ -60,3 +60,28 @@ Taller or shorter lanes.  **Ctrl-Shift-wheel** does the same.
 ## part.readout
 
 Where the pointer is, and what the lane under it is worth there.
+
+## part.grip
+
+Drag to REORDER the lane.  Only where it is drawn changes: the lane keeps its
+ports and every wire on them, so moving a lane moves what it drives with it.
+
+**Right-click** deletes the lane, and its ports with it.
+
+## tool.add
+
+Adds two lanes at the bottom -- two at a time, so the count stays even and a row
+of the component's face always holds a pair.
+
+## tool.kind
+
+What the **Draw** tool makes: a curve, a sequence, a note pattern or a sample.
+
+The clip menu on empty lane offers all four by name as well, which is the way
+round that does not need this set first.
+
+A lane takes all four and may hold more than one kind at once, so this is not a
+setting on the LANE -- it is what the next clip you draw will be.
+
+Dropping a file on a lane ignores it: what lands is a clip of whatever kind the
+file is.

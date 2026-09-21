@@ -79,7 +79,10 @@ const HPICK = 5
 //             press would take THAT one (see curvePaint, HOT above).
 const DEFAULTS = {
   axis: {start: 0, end: 1}, view: {t0: 0, t1: 1, v0: 0, v1: 1},
-  points: [], logTime: false, snap: false, free: false, snapTo: null,
+  // `points` is a curve's payload and `notes` a note pattern's.  A lane carries
+  // whichever its kind reads -- the Lane itself does not know which, and only
+  // the painter for that kind ever looks (see ui/clipPaint.js).
+  points: [], notes: [], seq: null, peaks: null, logTime: false, snap: false, free: false, snapTo: null,
   gridDiv: 16, gridBase: 1, handles: 1, bezier: false, selected: null,
   hotPoint: null, hotBend: null, repeat: false, loop: null,
 }
@@ -423,6 +426,63 @@ export class Lane {
   }
 
 
+  // Where the drawn shape RESTARTS, as positions on the axis -- every place
+  // `fold` jumps, and so every place a repeat boundary is worth a line.
+  //
+  // There are TWO kinds and the old line drew neither reliably, because it took
+  // `reps` -- offsets anchored to the period, which is what puts a POINT in its
+  // k-th copy and not where anything comes round:
+  //
+  //   the LOOP comes round, at from + k*w
+  //   the SHAPE comes round inside it, wherever the region crosses the end of
+  //   the curve -- which is what a left trim leaves behind
+  //
+  // Where the region is a whole number of shapes wide the loop's own wrap is
+  // continuous: it lands exactly where the shape wraps, so the only line is the
+  // shape's.  Drawing the loop's regardless put the boundary a fraction of a
+  // period out and left the real one unmarked -- dragging a left edge slid a
+  // line in from the right while the place the curve actually started over had
+  // nothing on it (Joseph, 2026-09-20).
+  bounds(minPx = 0) {
+    const a    = this.axis
+    const from = this.loop ? this.loop.from : 0
+    const w    = this.period()
+
+    // Too fine to read, as reps is: past this there is nothing to see
+    const px = this.rect.w / (a.end - a.start) /
+      ((this.view.t1 - this.view.t0) || 1)
+    if (minPx && px * Math.min(w, 1) < minPx) return []
+
+    const out = []
+    const add = u => {
+      if (u <= a.start + EPS || a.end - EPS <= u) return
+      if (!out.some(v => Math.abs(v - u) < EPS)) out.push(u)
+    }
+
+    // Whether the loop coming round is a JUMP.  The shape phase it leaves is
+    // the limit from BELOW, which is 1 and not 0 where the region ends exactly
+    // on the end of the curve -- reading it as 0 said a clip repeating its
+    // whole curve had no boundaries at all.
+    const leave = wrap1(from + w) < EPS ? 1 : wrap1(from + w)
+    const jumps = EPS < Math.abs(leave - wrap1(from))
+
+    const last = this.repeat ? Math.ceil((a.end - from) / w) : 0
+
+    for (let k = 0; k <= last && out.length < REP_CAP; k++) {
+      const base = from + k * w
+
+      if (0 < k && jumps) add(base)
+
+      // ...and the shape coming round INSIDE this repetition, which is the
+      // region running past the end of the curve
+      for (let m = Math.ceil(from + EPS); m < from + w - EPS; m++)
+        add(base + (m - from))
+    }
+
+    return out.sort((p, q) => p - q)
+  }
+
+
   // Unclamped, and clamped into the shape's own range: a handle may be dragged
   // outside 0..1 and a POINT may not (see content)
   rawV(y) {
@@ -536,22 +596,40 @@ export class Lane {
   // the one loop that runs per PIXEL rather than per point, and each of those
   // reads the rect and the window again.
   samples(ys) {
+    const r   = this.rect
+    const z   = this.view
+    const pts = this.points
+    const zvw = z.v1 - z.v0
+
+    this.phases(ys)                    // in place: t per column, then its y
+
+    for (let px = 0; px < ys.length; px++)
+      ys[px] = r.y + (1 - (sampleCurve(pts, ys[px]) - z.v0) / zvw) * r.h
+
+    return ys
+  }
+
+
+  // ...and the POSITION every pixel column is at, folded into what repeats.
+  // The same walk, for a body that is not a curve: a waveform is indexed by
+  // 0..1 of its content, so folding here is what makes a clip longer than its
+  // content repeat the file instead of stretching it over the whole block
+  // (Joseph, 2026-09-20 -- which is what a sample clip did, while its five
+  // repeat lines were drawn correctly around it).
+  phases(ts) {
     const r    = this.rect
     const a    = this.axis
     const z    = this.view
-    const pts  = this.points
-    const n    = ys.length - 1
+    const n    = ts.length - 1
     const span = a.end - a.start
     const warp = this.logTime
     const ztw  = z.t1 - z.t0
-    const zvw  = z.v1 - z.v0
 
     for (let px = 0; px <= n; px++) {
       const u = a.start + (z.t0 + (px / r.w) * ztw) * span
-      const t = this.fold(warp ? timeUnwarp(u) : u)
-      ys[px] = r.y + (1 - (sampleCurve(pts, t) - z.v0) / zvw) * r.h
+      ts[px] = this.fold(warp ? timeUnwarp(u) : u)
     }
 
-    return ys
+    return ts
   }
 }

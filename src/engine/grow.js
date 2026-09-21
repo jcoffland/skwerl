@@ -128,11 +128,19 @@ export function growDim(comp, ui, wired) {
 }
 
 
+// How many strips a component COUNTS, from the one field in its data that says
+// so.  A number, or the length of a LIST there: `Lanes` counts its rows by the
+// order they are drawn in, and keeping a second field saying how many there are
+// is a copy of something the list already knows -- which is the copy that goes
+// wrong (see docs/Lanes.md).
 export function growCount(comp) {
   const g = comp?.grow
   if (!g) return 0
 
-  return Math.max(1, Math.min(g.max, Math.round(comp.data?.[g.count] ?? 1)))
+  const at = comp.data?.[g.count]
+  const n  = Array.isArray(at) ? at.length : Math.round(at ?? 1)
+
+  return Math.max(1, Math.min(g.max, n))
 }
 
 

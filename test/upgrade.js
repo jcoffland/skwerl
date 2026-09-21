@@ -200,12 +200,63 @@ console.log('\nthe upgrades that came before')
   same('...and its wires name lane 0',
     project.connections.map(c => c.srcPort), ['note0'])
   // ...and that length is what the clip it becomes is made as: one clip at the
-  // song's zero, as long as the lane was (see upgrade.fixLaneClips)
-  const clip = project.components.auto.data.clips[0][0]
+  // song's zero, as long as the lane was (see upgrade.fixLaneClips).  Read off
+  // a LANES now -- an Automation is retired into one on the way in, and its
+  // curves come across untouched (see docs/Lanes.md)
+  const auto = project.components.auto
+  const clip = auto.data.lanes[0].clips[0]
   check('a lane drawn before lanes had a length spans the song it was saved with',
     clip.bars == 16 && clip.len == 16 && clip.at == 0)
-  check('...and `curves` is gone with it',
-    project.components.auto.data.curves === undefined)
+  check('...and `curves` is gone with it', auto.data.curves === undefined)
+}
+
+
+console.log('\nan Automation is a Lanes')
+{
+  // Every lane the old component COUNTED comes across, empty ones included:
+  // the count is what its ports were built from, so an empty lane still had a
+  // wire's worth of meaning.
+  const project = {
+    components: {
+      a: {type: 'Automation', inputs: {}, outputs: {},
+        data: {lanes: 3, labels: ['cut', '', 'amp'], snap: false, laneH: 80,
+          clips: [[{at: 0, len: 4, bars: 4, points: [{t: 0, v: 0}]}], [],
+            [{at: 2, len: 2, bars: 2, points: [{t: 0, v: 1}]}]]}},
+    },
+    connections: [
+      {srcID: 'a', srcPort: 'out0', dstID: 'b', dstPort: 'in'},
+      {srcID: 'a', srcPort: 'out2', dstID: 'b', dstPort: 'other'},
+    ],
+  }
+
+  upgradeProject(project, 16)
+  const d = project.components.a.data
+
+  check('the class is retired', project.components.a.type == 'Lanes')
+  check('every lane it counted comes across', d.lanes.length == 3)
+  check('...in slot order, drawn in that order too', `${d.order}` == '0,1,2')
+  check('a label becomes the lane`s name',
+    d.lanes[0].name == 'cut' && d.lanes[2].name == 'amp')
+  check('the clips come over untouched',
+    d.lanes[0].clips[0].len == 4 && d.lanes[2].clips[0].at == 2)
+  check('...and an empty lane stays empty', d.lanes[1].clips.length == 0)
+  check('the editor prefs come with it', d.snap === false && d.laneH == 80)
+
+  // The old keys are GONE, not merged over.  A bag that kept them would carry
+  // them in every file from now on (see upgrade.retire).
+  check('nothing of the old shape is left',
+    d.clips === undefined && d.labels === undefined &&
+    !Number.isFinite(d.lanes))
+
+  // Lane i -> slot i, so every wire lands where it was
+  same('every wire follows its lane',
+    project.connections.map(c => c.srcPort), ['auto0', 'auto2'])
+
+  // Idempotent, as every upgrade here is
+  const again = JSON.parse(JSON.stringify(project))
+  upgradeProject(again, 16)
+  check('running it twice changes nothing',
+    JSON.stringify(again.components.a) == JSON.stringify(project.components.a))
 }
 
 

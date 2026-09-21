@@ -115,4 +115,24 @@ export const selTables = (list, hint) => ({
 // it -- stated here and nowhere else
 export const MODE_SEL = selTables(MODES, (m, i) => i + 1)
 export const CLIP_SEL = selTables(CLIP_MODES, (m, i) => i + 1)
+
+
+// What the pointer does in the WAVE editor.  Here rather than in that file for
+// the same reason every other tool list is: one statement of the glyph, the
+// name and the digit that picks it, and one dropdown drawn from it (see
+// components/WaveEditor.vue).
+export const WAVE_MODES = [
+  {id: 'select',  name: 'Select',  icon: 'i-cursor',
+    hint: 'drag marks the range an edit acts on'},
+  {id: 'fade',    name: 'Fade',    icon: 'sort-amount-asc',
+    hint: 'drag an end for its length, a middle to bend it'},
+  {id: 'gain',    name: 'Gain',    icon: 'arrows-v',
+    hint: 'drag the wave up or down'},
+  {id: 'pitch',   name: 'Pitch',   icon: 'music',
+    hint: 'drag up or down to shift it'},
+  {id: 'stretch', name: 'Stretch', icon: 'arrows-h',
+    hint: 'drag sideways to change its length'},
+]
+
+export const WAVE_SEL = selTables(WAVE_MODES, (m, i) => i + 1)
 export const LANE_SEL = selTables(LANES)

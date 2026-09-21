@@ -1,5 +1,7 @@
 import {ACTIVE}                        from '../engine/VoicePool.js'
 import {GATE, FREQ, VEL, PRES}         from '../engine/note.js'
+import {slotsFor, activeAt, emit, newHold, noteFreq}
+  from '../algo/noteSched.js'
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
 
@@ -110,13 +112,11 @@ export default class PianoRoll {
     this.playing     = new Array(this.nSlots).fill(false)
     // `live` and `rvel` are rolled once per onset: whether this occurrence of
     // the note sounds, and the velocity it sounds at (see process)
-    this.hold        = Array.from({length: this.nSlots},
-      () => ({freq: 0, vel: 0, pres: 0, curT: null, live: true, rvel: 0,
-        gFrom: 0, gTo: 0, gTime: 0, gPos: 0}))
+    this.hold        = Array.from({length: this.nSlots}, newHold)
   }
 
 
-  noteFreq(n) {return 440 * Math.pow(2, (n - 69) / 12)}
+
 
 
   // Greedy interval coloring: assign notes to voices so each voice holds a
@@ -148,84 +148,12 @@ export default class PianoRoll {
       .slice()
       .sort((a, b) => a.t - b.t)
 
-    const slots    = []
-    const voiceEnd = []
-    const voiceOn  = []   // each voice's first onset: what the wrap brings back
-
-    for (const n of notes) {
-      const end = Math.min(n.t + n.dur, this.len)
-      if (end <= n.t) continue
-
-      let v = -1
-
-      if (voiceEnd.length < this.maxVoices) {      // one not used yet
-        v = voiceEnd.length
-        voiceEnd.push(0)
-        voiceOn.push(n.t)
-        slots.push([])
-
-      } else {
-        // The widest room, before and after, whichever of the two is tighter.
-        // Negative before it is a steal, which cuts the note it takes the voice
-        // from short -- so a voice whose last note starts at this very instant
-        // is no candidate at all: there would be nothing left of it.  Where
-        // none of them is (a chord too big for the voice count) the note that
-        // does not fit is the one dropped, rather than both being lost.
-        let best = -Infinity
-
-        for (let i = 0; i < voiceEnd.length; i++) {
-          const prev = slots[i][slots[i].length - 1]
-          if (prev.t == n.t) continue
-
-          const room = Math.min(n.t - voiceEnd[i],
-            this.len - end + voiceOn[i])
-
-          if (best < room) {
-            best = room
-            v    = i
-          }
-        }
-
-        if (v < 0) continue
-      }
-
-      // Keep each voice non-overlapping so lookup stays a binary search
-      const slot = slots[v]
-      if (slot.length && n.t < slot[slot.length - 1].end)
-        slot[slot.length - 1].end = n.t
-
-      slot.push({
-        t:    n.t,
-        end,
-        freq:  this.noteFreq(n.note),
-        vel:   n.vel ?? 0.8,
-        pres:  n.pres ?? 0,
-        glide: (n.glide ?? 0) * n.dur,   // portamento time, in beats
-        // Decided per PASS rather than stored: how likely this note is to
-        // sound at all, and how far its velocity may wander from `vel`
-        chance: n.chance ?? 1,
-        range:  n.range ?? 0,
-      })
-      voiceEnd[v] = end
-    }
+    // Which voice each note is given, so no voice ever holds two at once.
+    // The algorithm is shared: a Lanes lane assigns its clips' notes exactly
+    // the same way, against a pool of its own (see algo/noteSched.js).
+    const slots = slotsFor(pat.notes, this.len, this.maxVoices)
 
     this.slots = slots
-  }
-
-
-  activeAt(slot, pos) {
-    let lo = 0
-    let hi = slot.length - 1
-
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1
-      const ev  = slot[mid]
-      if (pos < ev.t) hi = mid - 1
-      else if (ev.end <= pos) lo = mid + 1
-      else return ev
-    }
-
-    return null
   }
 
 
@@ -292,53 +220,10 @@ export default class PianoRoll {
 
       for (let v = 0; v < nv; v++) {
         const slot = this.slots[v]
-        const on   = head.playing && slot ? this.activeAt(slot, this.pos) : null
-        const hold = this.hold[v]
-        // Onset-keyed rising edge: a voice's slots are non-overlapping with
-        // distinct onsets, so on.t identifies the held note and survives an
-        // edit rebuilding slots (object identity would falsely retrigger).
-        const trig = on && on.t !== hold.curT
+        const on   = head.playing && slot ? activeAt(slot, this.pos) : null
 
-        if (on) {
-          if (trig) {                        // note start: arm any glide ramp
-            if (0 < on.glide && 0 < hold.freq) {
-              hold.gFrom = hold.freq
-              hold.gTo   = on.freq
-              hold.gTime = on.glide
-              hold.gPos  = 0
-            } else hold.gTime = 0
-            hold.curT = on.t
-
-            // Rolled HERE and nowhere else: once per onset, so the answer
-            // holds for the note's whole length and a new pass over the same
-            // note asks again.  That is what makes a looping pattern vary.
-            hold.live = 1 <= on.chance || this.rand.unit() < on.chance
-            hold.rvel = on.range
-              ? clamp01(on.vel + this.rand.bipolar() * on.range)
-              : on.vel
-          }
-
-          if (0 < hold.gTime && hold.gPos < hold.gTime) {
-            hold.freq  = hold.gFrom +
-              (hold.gTo - hold.gFrom) * (hold.gPos / hold.gTime)
-            hold.gPos += ctx.bps[s]
-          } else hold.freq = on.freq
-
-          if (hold.live) {
-            hold.vel   = hold.rvel
-            hold.pres  = on.pres
-            playing[v] = true
-          }
-
-        } else hold.curT = null            // gap: next hit re-arms glide
-
-        // Drop the gate on the onset sample so adjacent notes retrigger the
-        // downstream envelope (it attacks on a gate rising edge).  A note that
-        // lost its roll never raises it at all.
-        note[v][GATE][s] = on && hold.live && !trig ? 1 : 0
-        note[v][FREQ][s] = hold.freq
-        note[v][VEL][s]  = hold.vel
-        note[v][PRES][s] = hold.pres
+        if (emit(note, v, s, on, this.hold[v], ctx.bps[s], this.rand))
+          playing[v] = true
       }
     }
 
@@ -372,7 +257,7 @@ export default class PianoRoll {
     for (const [n, v] of pn) {
       const note = outputs.note[v]
       note[GATE].fill(1)
-      note[FREQ].fill(this.noteFreq(n))
+      note[FREQ].fill(noteFreq(n))
       note[VEL].fill(0.8)
       note[PRES].fill(0)
       ctx.voices[v].state = ACTIVE

@@ -17,6 +17,8 @@ import {PLAY_ICONS} from '../algo/PlayHead.js'
 import Random       from '../algo/Random.js'
 import {mix32}      from '../algo/seed.js'
 import {patternLen} from '../engine/mediaDrop.js'
+import {kindOf}     from '../engine/clipKinds.js'
+import {MIN_LEN, regionOf, regionTo} from '../engine/clips.js'
 import {MINDUR, SCALES} from '../engine/note.js'
 import PopupMenu    from './PopupMenu.vue'
 import Select       from './Select.vue'
@@ -105,7 +107,19 @@ export default {
     comp:   {type: Object},
     el:     {type: Object, default: {}},   // the face element that opened this
     config: {type: Object, default: {}},   // state.pattern port
+    // A pattern this editor is opened ON, rather than the component's own: the
+    // path into `config.data` where it lives.  A Lanes note clip is one (see
+    // ui/rollDraw.patPath).  Absent, it edits its own component.
+    bag:    {type: Array, default: null},
+
+    // ...and where the CLIP lives, where a clip is what was opened.  The same
+    // place as `bag` here -- a note clip IS a pattern -- and asked separately
+    // because it is a different question: a seq clip's pattern sits one level
+    // inside its clip (see ui/panels/Lanes.vue).
+    clipAt: {type: Array, default: null},
   },
+
+  emits: ['close'],
 
 
   data() {
@@ -195,16 +209,64 @@ export default {
     // is on show, the scale -- and not one element's subtree of config.data, so
     // it addresses the root of it and not `elDataPath`.  A Piano Roll has no
     // per-element division of its data: the element IS the component's view.
-    notesPath() {return ['data', 'patterns', this.data.pattern, 'notes']},
+    notesPath() {return [...this.patPath, 'notes']},
+
+
+    // Whether this editor owns a LIST of patterns.  It does when it is editing
+    // its own component; it does not when a host opened it on one bag -- a
+    // Lanes clip IS a pattern and there is no bank to switch to (see
+    // ui/rollDraw.patPath, docs/Lanes.md).
+    //
+    // Everything below that reads `data.patterns` is bank machinery and is only
+    // reachable when this is true.  Without it the bank readout alone crashed
+    // the whole panel the moment a note clip was opened (Joseph, 2026-09-20).
+    banked() {return !this.bag},
 
 
     bankLabel() {
       const d = this.data
+      if (!this.banked) return ''
+
       return `${d.pattern + 1}/${d.patterns.length}`
     },
 
 
-    bars() {return Math.max(1, Math.round(this.pattern.len / this.barBeats))},
+    bars() {return Math.max(1, Math.round(this.patBeats / this.barBeats))},
+
+
+    // --- opened on a CLIP ------------------------------------------------------
+    // A note clip on a Lanes lane, or null where this is a component's own
+    // pattern.  The two differ in exactly two places and both are here: how long
+    // the content is, and where the play region lives (see docs/Lanes.md).
+    clipNow() {return this.clipAt ? this.pattern : null},
+
+
+    // The pattern's length in BEATS.  A component's pattern carries its own; a
+    // clip carries BARS, and its `len` is how much LANE it covers -- a different
+    // number entirely, which this view read as beats and laid a bar's worth of
+    // notes across a grid one beat long (Joseph, 2026-09-20).
+    //
+    // Through the kind, which is the one place that says what a content's own
+    // units are (see clipKinds.NoteClip.units).
+    patBeats() {
+      return this.clipNow
+        ? kindOf(this.clipNow).units(this.clipNow, {beats: this.barBeats})
+        : this.pattern.len || 1
+    },
+
+
+    // What plays, as 0..1 of the pattern: a component holds it on two inputs, a
+    // clip holds it as its play region -- the same region a curve's two markers
+    // move and a wave editor's selection sets (see clips.regionOf)
+    start() {
+      if (!this.clipNow) return this.leaf.inputs.start?.value ?? 0
+      return regionOf(this.clipNow, this.patBeats).from / this.patBeats
+    },
+
+    end() {
+      if (!this.clipNow) return this.leaf.inputs.end?.value ?? 1
+      return regionOf(this.clipNow, this.patBeats).to / this.patBeats
+    },
 
     scaleNames() {return Object.keys(SCALES)},
     channel()    {return this.data.channel ?? 0},
@@ -224,14 +286,16 @@ export default {
     // Where the notes and the history live, and what says whether a stored
     // history still describes the notes it was made against
     docBag()   {return this.data},
-    docStamp() {return patKey(this.data?.patterns)},
+    docStamp() {
+      return patKey(this.bag ? [this.pattern] : this.data?.patterns)
+    },
     docDesc()  {return 'edit notes'},
 
 
     // The loop range in bars, which the two markers otherwise only imply
     loopText() {
       const bb = this.barBeats
-      const at = f => +(f * this.pattern.len / bb + 1).toFixed(2)
+      const at = f => +(f * this.patBeats / bb + 1).toFixed(2)
       return `${at(this.start)} – ${at(this.end)}`
     },
   },
@@ -323,17 +387,28 @@ export default {
     // Which pattern is on show goes with the notes: switching bank mid-session
     // is part of what the session did.
     docOpen() {
-      return JSON.parse(JSON.stringify(
-        {patterns: this.data.patterns, pattern: this.data.pattern}))
+      const raw = v => JSON.parse(JSON.stringify(v ?? null))
+
+      // Opened on one bag there is no list and no "which one": the session is
+      // that pattern, and undoing back to it is one `set`.
+      if (!this.banked) return {one: raw(this.pattern)}
+
+      return raw({patterns: this.data.patterns, pattern: this.data.pattern})
     },
 
 
     docExit(was) {
-      const d = this.data
+      const d   = this.data
+      const raw = v => JSON.parse(JSON.stringify(v ?? null))
+
+      if (!this.banked) return {
+        patch:   [['set', this.patPath, raw(this.pattern)]],
+        inverse: [['set', this.patPath, was.one]],
+      }
+
       return {
-        patch:   [['set', ['data', 'patterns'],
-          JSON.parse(JSON.stringify(d.patterns))],
-        ['set', ['data', 'pattern'], d.pattern]],
+        patch:   [['set', ['data', 'patterns'], raw(d.patterns)],
+          ['set', ['data', 'pattern'], d.pattern]],
         inverse: [['set', ['data', 'patterns'], was.patterns],
           ['set', ['data', 'pattern'], was.pattern]],
       }
@@ -649,7 +724,7 @@ export default {
     // Where a time-range edge lands: on the snap, inside the pattern
     timeAt(x, e) {
       return clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0,
-        this.pattern.len || 1)
+        this.patBeats)
     },
 
 
@@ -684,7 +759,7 @@ export default {
       }
 
       if (d.mode == 'marker') {
-        const L = this.pattern.len || 1
+        const L = this.patBeats
         let frac = clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0, L) / L
         if (d.port == 'start') frac = Math.min(frac, this.end)
         else frac = Math.max(frac, this.start)
@@ -832,8 +907,10 @@ export default {
       }
 
       if (d.mode == 'marker') {
-        const cur = d.port == 'start' ? this.start : this.end
-        this.setSib(d.port, d.frac, cur)
+        if (this.clipNow) this.setRegion(d.port, d.frac)
+        else this.setSib(d.port, d.frac,
+          d.port == 'start' ? this.start : this.end)
+
         return this.draw()
       }
 
@@ -1009,12 +1086,46 @@ export default {
     loopToSel() {
       const s = this.sel
       if (!s) return
-      const L = this.pattern.len || 1
+      const L = this.patBeats
+
+      // On a clip the pair IS one field pair, so it is already one step
+      if (this.clipNow)
+        return this.regionEdit({from: clamp(s.b0, 0, L), to: clamp(s.b1, 0, L)},
+          'set loop region')
 
       this.$root.command('begin-block', 'set loop region')
       this.setSib('start', clamp(s.b0 / L, 0, 1), this.start)
       this.setSib('end',   clamp(s.b1 / L, 0, 1), this.end)
       this.$root.command('end-block')
+    },
+
+
+    // --- the clip's play region ------------------------------------------------
+    // One marker moved, the other held: the same gesture the curve editor's two
+    // markers make, in the beats this view lays out in (see clips.regionTo)
+    setRegion(port, frac) {
+      const u    = this.patBeats
+      const was  = regionOf(this.clipNow, u)
+      const at   = clamp(frac, 0, 1) * u
+
+      this.regionEdit(port == 'start'
+        ? {from: Math.min(at, was.to), to: was.to}
+        : {from: was.from, to: Math.max(at, was.from)},
+        port == 'start' ? 'region start' : 'region end')
+    },
+
+
+    // ...committed as the two fields the clip actually holds.  `regionTo` is
+    // the only writer of those, so the shortest-region rule is stated once and
+    // not in every editor's drag maths (see engine/clips.js).
+    regionEdit(range, desc) {
+      const c    = this.clipNow
+      const base = this.patPath
+      const next = regionTo(c, range, this.patBeats)
+
+      this.edit(
+        Object.entries(next).map(([k, v]) => ['set', [...base, k], v]),
+        Object.keys(next).map(k => ['set', [...base, k], c[k] ?? null]), desc)
     },
 
 
@@ -1025,7 +1136,7 @@ export default {
       const s = this.sel
       if (!s) return
       this.setRange('delete time', deleteTime(this.notesNow(), s.b0, s.b1),
-        Math.max(this.barBeats, this.pattern.len - (s.b1 - s.b0)))
+        Math.max(this.barBeats, this.patBeats - (s.b1 - s.b0)))
       this.sel = null                    // the span it named is gone
     },
 
@@ -1034,7 +1145,7 @@ export default {
       const s = this.sel
       if (!s) return
       this.setRange('insert time', insertTime(this.notesNow(), s.b0, s.b1),
-        this.pattern.len + s.b1 - s.b0)
+        this.patBeats + s.b1 - s.b0)
     },
 
 
@@ -1047,7 +1158,7 @@ export default {
       if (out.length == this.noteTotal()) return            // nothing in it
 
       this.setRange('duplicate time', out,
-        Math.max(this.pattern.len, s.b1 + by))
+        Math.max(this.patBeats, s.b1 + by))
       this.sel = {...s, b0: s.b1, b1: s.b1 + by}
     },
 
@@ -1056,15 +1167,29 @@ export default {
     // undo that put the notes back but not the length would leave the pattern
     // a different shape than it started
     setRange(desc, notes, len) {
-      const base = ['data', 'patterns', this.data.pattern]
+      const base = this.patPath
       const set  = (key, val) => ['set', [...base, key], val]
       const was  = this.notesNow().map(n => ({...n}))
 
-      this.edit([set('notes', notes), set('len', len)],
-        [set('notes', was), set('len', this.pattern.len)], desc)
+      this.edit([set('notes', notes), this.lenOp(len)],
+        [set('notes', was), this.lenOp(this.patBeats)], desc)
 
       this.selected = new Set()
       this.draw()
+    },
+
+
+    // The op that sets how long the pattern is, given a length in BEATS.  A
+    // component's pattern holds that in `len`; a clip holds BARS, and its own
+    // `len` is how much lane it covers -- so writing a beat count straight to
+    // `len` would have moved the clip's end on the lane by a factor of the
+    // signature (see engine/clipKinds.NoteClip).
+    lenOp(beats) {
+      const base = this.patPath
+
+      return this.clipNow
+        ? ['set', [...base, 'bars'], Math.max(MIN_LEN, beats / this.barBeats)]
+        : ['set', [...base, 'len'], beats]
     },
 
 
@@ -1266,7 +1391,7 @@ export default {
     paste() {
       if (!clipboard?.length) return
       const path  = this.notesPath
-      const where = this.hoverBeat ?? this.playhead * this.pattern.len
+      const where = this.hoverBeat ?? this.playhead * this.patBeats
       const at    = Math.max(0, this.snapTo(where, null, Math.round))
       const patch = []
       const inv   = []
@@ -1608,7 +1733,7 @@ export default {
     // Move the cue, wrapping inside the pattern.  A rest is just a step with
     // nothing written at it.
     stepBy(n) {
-      const len = this.pattern.len || 1
+      const len = this.patBeats
       let at = this.cue + n * this.snap
       while (at < 0) at += len
       this.cue = at % len
@@ -1639,7 +1764,7 @@ export default {
     onRecMIDINote(d) {
       if (!this.recording) return
       if (this.channel && d.channel != this.channel - 1) return
-      const beat = this.qBeat(this.playhead * this.pattern.len)
+      const beat = this.qBeat(this.playhead * this.patBeats)
       if (d.on) {
         this.recPending.set(d.note, {beat, vel: d.velocity})
         this.sendPreview(d.note)             // audition through our output
@@ -1654,7 +1779,7 @@ export default {
       const p = this.recPending.get(n)
       if (!p) return
       this.recPending.delete(n)
-      let dur = this.qBeat(this.playhead * this.pattern.len) - p.beat
+      let dur = this.qBeat(this.playhead * this.patBeats) - p.beat
       if (dur <= 0) dur = this.snap            // note-off after a loop wrap
       const i   = this.addIndex()
       const put = {t: p.beat, dur, note: n, vel: p.vel}
@@ -1910,7 +2035,7 @@ export default {
       const d = this.data
       const i = d.patterns.length
       this.edit(
-        [['ins', ['data', 'patterns', i], {len: this.pattern.len, notes: []}],
+        [['ins', ['data', 'patterns', i], {len: this.patBeats, notes: []}],
           ['set', ['data', 'pattern'], i]],
         [['set', ['data', 'pattern'], d.pattern],
           ['del', ['data', 'patterns', i]]], 'add bank')
@@ -1947,24 +2072,24 @@ export default {
 
     setLen(val) {
       const len = Math.max(1, Math.round(+val || 1)) * this.barBeats
-      const cur = this.pattern.len
+      const cur = this.patBeats
       if (len == cur) return
-      const path = ['data', 'patterns', this.data.pattern, 'len']
-      this.edit([['set', path, len]], [['set', path, cur]], 'set length')
+
+      this.edit([this.lenOp(len)], [this.lenOp(cur)], 'set length')
     },
 
 
     // Twice as long, the current pattern copied into the new half
     double() {
-      const base  = ['data', 'patterns', this.data.pattern]
-      const len   = this.pattern.len
+      const base  = this.patPath
+      const len   = this.patBeats
       const notes = this.notesNow().map(n => ({...n}))
 
       this.edit(
-        [['set', [...base, 'len'], len * 2],
+        [this.lenOp(len * 2),
           ['set', [...base, 'notes'],
             [...notes, ...notes.map(n => ({...n, t: n.t + len}))]]],
-        [['set', [...base, 'len'], len],
+        [this.lenOp(len),
           ['set', [...base, 'notes'], notes]], 'double pattern')
     },
 
@@ -2064,7 +2189,7 @@ export default {
 
     // Which loop marker's handle x is over, if any
     nearMarker(x) {
-      const L = this.pattern.len || 1
+      const L = this.patBeats
       if (Math.abs(x - this.beatToX(this.end * L)) <= EDGE) return 'end'
       if (Math.abs(x - this.beatToX(this.start * L)) <= EDGE) return 'start'
       return null
@@ -2397,7 +2522,7 @@ export default {
       }
       if (maxB <= minB) {                    // empty: the whole pattern
         minB = 0
-        maxB = this.pattern.len || 1
+        maxB = this.patBeats
       }
 
       const c = this.$refs.canvas
@@ -2444,7 +2569,7 @@ export default {
     // The view stays inside the pattern: at most its own length wide, at most
     // the 128 note rows tall, and never scrolled past either end
     clampView(w, h) {
-      const len      = this.pattern.len || 1
+      const len      = this.patBeats
       this.pxPerBeat = Math.max(this.pxPerBeat, (w - KEYW) / len)
       const span     = (w - KEYW) / this.pxPerBeat
       this.scrollX   = clamp(this.scrollX, 0, Math.max(0, len - span))
@@ -2472,6 +2597,13 @@ export default {
   //- Two rows: what the pattern IS above, what is done TO it below.  One row
   //- of all of it ran off the end of any panel narrower than the graph.
   .pr-bar(v-help)
+    //- Back to whatever opened this, where something did.  A roll opened on a
+    //- Lanes clip has a stack behind it and no other way out of it -- the curve
+    //- editor has had this since the clip editor existed and this did not
+    //- (Joseph, 2026-09-20).
+    button(v-if="bag", @click="$emit('close')", title="Back to the lanes")
+      .fa.fa-chevron-left
+
     //- What the left button does, first: it governs every gesture on the roll,
     //- and its place in the list is the digit that picks it (ui/rollTools.js).
     //- Down to its glyph on the bar, spelled out when it is opened.
@@ -2588,15 +2720,20 @@ export default {
 
     //- The banks last of the left-hand group: which pattern is on show is the
     //- coarsest thing here, and switching one is a step you take between edits
-    //- rather than during them
-    button(v-help="'part.banks'", @click="setBank(data.pattern - 1)",
-      title="Previous bank") ‹
-    span.pr-bank(v-help="'part.banks'") {{bankLabel}}
-    button(v-help="'part.banks'", @click="setBank(data.pattern + 1)",
-      title="Next bank") ›
-    button(v-help="'part.banks'", @click="addBank", title="Add bank") +
-    button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
-    button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
+    //- rather than during them.
+    //-
+    //- Only where there IS a list of them.  Opened on one bag -- a Lanes note
+    //- clip -- the pattern is the whole of what there is, and every one of
+    //- these reads a list that is not there (see `banked`).
+    template(v-if="banked")
+      button(v-help="'part.banks'", @click="setBank(data.pattern - 1)",
+        title="Previous bank") ‹
+      span.pr-bank(v-help="'part.banks'") {{bankLabel}}
+      button(v-help="'part.banks'", @click="setBank(data.pattern + 1)",
+        title="Next bank") ›
+      button(v-help="'part.banks'", @click="addBank", title="Add bank") +
+      button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
+      button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
 
     span.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag the markers in the ruler")

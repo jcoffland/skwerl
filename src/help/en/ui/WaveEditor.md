@@ -19,28 +19,50 @@ Repeats what is playing.
 
 Plays the selection alone rather than the whole clip.
 
-## tool.select
+## part.tool
 
-Marks a range for everything else to act on.  With nothing marked, a command
-acts on the whole clip.
+What the pointer does.  **1**–**5** pick them in the order they are listed, as
+the digits do in the curve editor and the piano roll.
 
-## tool.fade
+- **Select** — marks a range for everything else to act on.
+- **Fade** — drag an end for its length, a middle to bend it.
+- **Gain** — level.  Drag the wave up or down.
+- **Pitch** — semitones.  Drag up or down.  The `algo` setting says how.
+- **Stretch** — length.  Drag sideways.
 
-The fades at either end.  Drag an end for its length, and the middle of a fade
-to bend its curve.
+Pitch and Stretch resynthesise, so neither is offered on a clip too long to
+hold in memory.
 
-## tool.gain
 
-Level.  Drag the wave up or down.
+## part.loop
 
-## tool.pitch
+The play region: the stretch of the sample that sounds, and the window a clip
+loops on its lane.  Amber, with a flag at each end pointing into the region.
 
-Pitch, in semitones.  Drag the wave up or down.  How it is worked out is the
-`algo` setting.
+Drag either flag.  On a Sampler it moves that component's `start` and `end`
+inputs; on a lane it moves the clip's own region.  Same markers, same gesture,
+both.
 
-## tool.stretch
+## tool.snap
 
-Length.  Drag the wave sideways.
+Holds the markers to the grid — both pairs.  Off, they land wherever the
+pointer does; **hold Alt** to ignore the grid for one drag without turning it
+off.
+
+## part.snap
+
+How far apart the grid is, in note values.  It is MUSICAL, at the project
+tempo, because a range in a sample is nearly always a range of beats — a loop,
+one bar of a break, a single hit out of a row of them — and a marker a few
+frames off the beat is a marker in the wrong place.
+
+The scale above the wave counts the same grid, so there is one set of lines and
+one set of numbers rather than two that disagree.  Bars are named; a grid too
+fine to draw falls back to bars.
+
+
+
+
 
 ## part.algo
 
@@ -94,8 +116,3 @@ Channels stacked, or drawn over each other.
 ## tool.measure
 
 Reports the level and the root key of what is selected.
-
-## part.info
-
-What is selected, in time and in samples -- or what a job that is running has
-got to.

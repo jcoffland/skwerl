@@ -426,15 +426,21 @@ export default class BufferEngine {
 
     const srcComp = con && this.components.get(con.srcID)
 
+    // The pool of the PORT the wire left by, which is the component's own for
+    // everything but a source that roots a domain per output (see
+    // AudioComponent.poolFor).  Reading the component's would give two lanes of
+    // a Lanes the same width, and a note would land on the wrong voice.
+    const srcPool = srcComp?.poolFor(con.srcPort) ?? srcComp?.pool
+
     // Where each of this component's voices reads from in the source's.  Null
     // means the same set of voices -- they line up and go idle together, so an
     // audio input can simply BE the source's buffer.  See VoicePool.voiceMap.
     const map = srcComp
-      ? voiceMap(srcComp.pool, pool, summed(comp.config, dstType)) : null
+      ? voiceMap(srcPool, pool, summed(comp.config, dstType)) : null
 
     // Only needed alongside a map: two different sets do not go idle together,
     // so whether the SOURCE is running a voice has to be checked as well.
-    const srcVoices = map ? srcComp.pool.voices : null
+    const srcVoices = map ? srcPool.voices : null
 
     // A pulse is cleared the block after it arrives, whatever the port does
     const pulse = () => {
@@ -534,7 +540,9 @@ export default class BufferEngine {
     const dst   = comp.baseBuf(port)
     const steps = layers.map((s, i) => {
       const srcComp = this.components.get(s.con.srcID)
-      const map     = srcComp ? voiceMap(srcComp.pool, pool, false) : null
+      // The PORT's pool, as everywhere a source's width is read (see _step)
+      const srcPool = srcComp?.poolFor(s.con.srcPort) ?? srcComp?.pool
+      const map     = srcComp ? voiceMap(srcPool, pool, false) : null
 
       return {
         cfg:       s.spec ?? dstCfg,
@@ -543,7 +551,7 @@ export default class BufferEngine {
         src:       s.outBuf,
         srcT:      typeOf(s.outCfg),
         map,
-        srcVoices: map ? srcComp.pool.voices : null,
+        srcVoices: map ? srcPool.voices : null,
       }
     })
 
@@ -853,7 +861,8 @@ export default class BufferEngine {
       if (!src || !cfg || type == 'enum' || !srcComp) continue
 
       edges.push({port, srcId: src.con.srcID, carry: null,
-        map: voiceMap(srcComp.pool, pool,
+        // The PORT's pool, as everywhere a source's width is read (see _step)
+        map: voiceMap(srcComp.poolFor(src.con.srcPort), pool,
           summed(comp.config, type, collapses)),
         rms: meas.has(port) ? new Float32Array(width) : null})
     }

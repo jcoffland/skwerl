@@ -14,7 +14,7 @@ import {same as check, done} from './lib/check.js'
 
 // strips.js reaches the component registry, which is Vite's glob until the
 // mirror rewrites it -- so that one comes from the built tree (test/build.sh)
-const {applyStrips, stripEdit, stripWire} =
+const {applyStrips, stripEdit, stripWire, stripKeys} =
   await import(join(WORK, 'engine/strips.js'))
 // A face is laid out on the main thread alone, so a config with one comes
 // from here rather than from the schema builder (see engine/faces.js)
@@ -219,7 +219,11 @@ console.log('\na lane out of the middle')
   cfg.data  = {lanes: 3, labels: ['a', 'b', 'c'],
     clips: [[{at: 0, len: 1, bars: 1}], [{at: 0, len: 2, bars: 2}],
       [{at: 0, len: 3, bars: 3}]], snap: true, laneH: 60}
-  applyStrips(Automation, cfg, stripsFor(cfg))
+  // `applyStrips` takes the KEYS the strips are named by now, not a count --
+  // for a positional component like this one they are 0..n-1, which is what
+  // `stripKeys` hands back when the class does not say otherwise (see
+  // strips.stripKeys, and docs/Lanes.md for the class that does)
+  applyStrips(Automation, cfg, stripKeys(Automation, cfg))
 
   const wire = stripWire(Automation, cfg, 1)
   check('the deleted lane`s wire goes', wire('out1'), null)

@@ -18,6 +18,11 @@ import {mediaSink}                  from '../engine/sink.js'
 import PagedDoc  from '../engine/PagedDoc.js'
 import openSource from '../engine/audioSource.js'
 import editorKeys from '../ui/editorKeys.js'
+import Select     from './Select.vue'
+import {WAVE_MODES, WAVE_SEL} from '../ui/rollTools.js'
+import {typing}   from '../ui/keys.js'
+import {ctrlKey}  from '../ui/pointer.js'
+import {DIVISIONS, beatsFor, barBeats} from '../engine/MusicalTime.js'
 import PanelFile  from '../ui/PanelFile.vue'
 import PanelSteps from '../ui/PanelSteps.vue'
 import feederURL from '../engine/WaveFeeder.js?worker&url'
@@ -76,7 +81,7 @@ export default {
   name: 'WaveEditor',
   mixins: [editorKeys],
   components: {WaveView, ProgressDialog, MediaGallery, PanelFile,
-    PanelSteps},
+    PanelSteps, Select},
 
   // Whoever owns the scope owns the stack, and reporting to a host is exactly
   // that: the samples here are the host's buffer and what is made here is a
@@ -95,9 +100,24 @@ export default {
     // What the host has those values set to, where it keeps them itself
     values: {type: Object, default: null},
     report: {type: Boolean, default: false},
+
+    // The stretch of the clip that PLAYS, in FRAMES: `{from, to}`, or null for
+    // all of it.  A host that has a play region of its own -- a Lanes sample
+    // clip, whose region is the window it loops -- hands it over here and takes
+    // it back through `loop-range`, so the selection in this editor and the
+    // repeat lines on the lane are one thing (see SampleClipEditor).
+    //
+    // Frames, because that is what a selection in here IS.  The host converts
+    // through the one pair that does it for every kind of clip, against the
+    // number its kind gives for its own content -- frames here, beats in a
+    // piano roll, steps in a step editor (see clips.regionOf, clipKinds.units).
+    //
+    // Not `play` or `region`: this editor already has a `play()` and a
+    // `region()`, and either would have quietly shadowed one of them.
+    loopRange: {type: Object, default: null},
   },
 
-  emits: ['msg', 'edit', 'params', 'browse'],
+  emits: ['msg', 'edit', 'params', 'browse', 'loop-range'],
 
 
   data() {
@@ -121,9 +141,16 @@ export default {
       sel:     null,           // {start, end} in samples, ordered
       pos:     0,              // playhead, in samples
       playing: false,
-      loop:    false,
-      only:    false,          // playback kept inside the selection
+      repeat:  false,          // the transport goes round
+      only:    false,          // ...and stays inside the selection
+      loop:    null,           // the host's PLAY REGION, in samples
       layout:  'stack',
+      // Where the markers land.  MUSICAL, at the project tempo: a range in a
+      // sample is nearly always a range of beats -- a loop, a bar of a break,
+      // one hit out of a row of them -- and a marker a few frames off a beat is
+      // a marker in the wrong place (Joseph, 2026-09-21).
+      snapOn:  true,
+      snapDiv: '1/16',
       note:    '',             // what the last measurement said
       tool:    'select',       // select, fade, gain, stretch, pitch
       pending: null,           // where a drag has the values, mid-gesture
@@ -252,6 +279,66 @@ export default {
     range() {return this.sel ?? {start: 0, end: this.length}},
 
 
+    // --- the grid ---------------------------------------------------------
+    // One step of it, in FRAMES.  The sample's own rate, not the engine's: the
+    // document is drawn and marked out in its own samples (see take).
+    snapStep() {
+      const beats = beatsFor(this.snapDiv)
+      const bpm   = this.$root.bpm || 120
+
+      return 0 < beats ? beats * this.rate * 60 / bpm : 0
+    },
+
+    divs() {return DIVISIONS},
+
+    // The tool dropdown, and what it says it is.  A tool that cannot run here
+    // is still in the list and still says why -- a paged clip has nowhere to
+    // put resynthesised samples (see `canRender`).
+    toolSel() {return WAVE_SEL},
+
+    toolTip() {
+      const t = WAVE_MODES.find(m => m.id == this.tool)
+
+      return `${t?.name ?? 'Select'} — ${t?.hint ?? ''}` +
+        (SLOW.has(this.tool) && !this.canRender
+          ? ' (not on a clip this long)' : '')
+    },
+
+    // ...and where its lines fall across what is on show, with the BARS named.
+    // The ruler draws these too, so there is one scale over the wave and not
+    // two disagreeing ones (see WaveView.drawGridRuler).
+    //
+    // Capped: zoomed out, a sixteenth grid over a minute of audio is thousands
+    // of lines a pixel apart, which is a grey wash and a wasted frame.  A
+    // coarser grid is still drawn, so the ruler never goes blank.
+    gridAt() {
+      if (!this.length) return null
+
+      const bar  = this.rate * 60 / (this.$root.bpm || 120) *
+        barBeats(this.$root.timeSig)
+      const fine = this.snapOn ? this.snapStep : 0
+      const start = this.view?.start ?? 0
+      const end   = this.view?.end ?? this.length
+
+      // The finest of the grid, the bar and nothing that will fit
+      const step = 0 < fine && (end - start) / fine <= 400 ? fine
+        : (end - start) / bar <= 400 ? bar : 0
+      if (!(0 < step)) return null
+
+      const out = []
+      const eps = step / 1000
+
+      for (let s = Math.ceil(start / step) * step; s <= end; s += step) {
+        const at  = s / bar
+        const on  = Math.abs(at - Math.round(at)) * bar < eps
+
+        out.push({at: s, label: on ? `${Math.round(at) + 1}` : ''})
+      }
+
+      return out
+    },
+
+
     // What a tool is set to right now, in its own units
     toolNote() {
       const p = this.pending ?? this.params
@@ -319,6 +406,16 @@ export default {
   watch: {
     // The host re-derived it -- an edit landed, or an undo took one back
     audio() {this.load()},
+
+
+    // ...and the same for the region, which is the host's and can move without
+    // this editor touching it: an UNDO is the ordinary way, and it landed on the
+    // clip while the markers stayed where they were put -- which reads as undo
+    // not working at all (Joseph, 2026-09-21).
+    //
+    // Seeding it on load alone was the bug.  No round trip: what comes back is
+    // what was just sent, and `showLoop` only assigns.
+    loopRange: {deep: true, handler() {this.showLoop()}},
 
 
     // Where a loop goes round is the one thing that can change under a source
@@ -501,7 +598,91 @@ export default {
       this.sel = sel
       this.refresh()
       this.view = view && clampView(view.start, view.end, this.source)
+      this.showLoop()
       this.resume(was)
+    },
+
+
+    // The host's play region as this editor's selection, once there is a length
+    // to measure it against.  Only where there is one to show: a host without a
+    // region of its own leaves the selection alone, and so does one whose region
+    // is the whole clip -- marking that out would read as a selection somebody
+    // made (see the `loopRange` prop).
+    //
+    // `only` goes on with it, so this editor's own transport plays what the clip
+    // plays.  That is the whole of what `only` does.
+    showLoop() {
+      const p = this.loopRange
+      if (!p || !this.length) return this.loop = null
+
+      const from = Math.max(0, Math.min(this.length, p.from ?? 0))
+      const to   = Math.max(from, Math.min(this.length, p.to ?? this.length))
+
+      this.loop = {start: Math.round(from), end: Math.round(to)}
+    },
+
+
+    // ...and back, whenever a marker SETTLES -- a drag's every frame would be
+    // an undo entry apiece.
+    //
+    // The play region is its OWN pair of markers.  It was the selection, so
+    // every stretch you marked out to normalize moved what the clip plays, and
+    // the two things a wave editor is for were one control (Joseph,
+    // 2026-09-21).  The selection is what an edit acts on and is thrown away
+    // after; this is what the host holds.
+    tellLoop() {
+      if (!this.report || !this.loop) return
+
+      this.$emit('loop-range', {from: this.loop.start, to: this.loop.end})
+    },
+
+
+    // A marker moved, live.  Snapped here for the same reason the selection is:
+    // what a step is worth is the tempo's business (see onSel).
+    onLoop(r, meta) {this.loop = this.snapRange(r, meta)},
+
+    onLoopDone() {this.tellLoop()},
+
+
+    onSel(s, meta) {this.sel = this.snapRange(s, meta)},
+
+
+    // A range as the view hands it over, on the grid.  Snapped HERE and not in
+    // the view: what a step is worth is the tempo's business and the view counts
+    // in samples (see gridAt).
+    //
+    // `meta.free` is Alt held: not this time.  Every editor in the app reads it
+    // the same way, and a grid you cannot step off is a grid in the way.
+    //
+    // `meta.hold` NAMES the edge the gesture pivots on, and that edge is left
+    // exactly where it stands: only what is being dragged snaps.  Snapping both
+    // pulled a marker deliberately placed off the grid onto it the moment the
+    // other one was touched (Joseph, 2026-09-22).  It is a name and not a value
+    // because the two are equal the instant a drag collapses the range.
+    //
+    // Never to nothing, and never across: two markers on top of each other are
+    // a range nobody can grab an edge of again, so the moving one is held a
+    // step clear of the pin.
+    snapRange(s, meta) {
+      const step = this.snapStep
+
+      if (!s || !this.snapOn || meta?.free || !(0 < step)) return s
+
+      const at = n => Math.max(0, Math.min(this.length,
+        Math.round(Math.round(n / step) * step)))
+
+      if (meta?.hold == 'start')
+        return {start: s.start,
+          end: Math.max(at(s.end), Math.min(this.length, s.start + step))}
+
+      if (meta?.hold == 'end')
+        return {start: Math.min(at(s.start), Math.max(0, s.end - step)),
+          end: s.end}
+
+      const lo = at(s.start), hi = at(s.end)
+
+      return lo == hi ? {start: Math.max(0, lo - step), end: hi}
+        : {start: Math.min(lo, hi), end: Math.max(lo, hi)}
     },
 
 
@@ -590,7 +771,7 @@ export default {
       const {start, end} = this.region
 
       this.feed.postMessage({pieces: this.doc.plain, seek: Math.round(at),
-        run: turn, region: [start, end], loop: this.loop})
+        run: turn, region: [start, end], loop: this.repeat})
       this.wave?.port.postMessage({run: turn, turn})
     },
 
@@ -713,6 +894,24 @@ export default {
       this.pending  = null
       this.dragFrom = null
       this.note     = ''
+    },
+
+
+    // 1-5 pick a tool wherever this editor has the keyboard, exactly as they do
+    // on the roll and in the stack -- then everything else it answers (see
+    // ui/editorKeys.onKeys, which this wraps rather than replaces).
+    onWaveKeys(e) {
+      const i = +e.key - 1
+
+      if (0 <= i && i < WAVE_MODES.length && !ctrlKey(e) && !typing(e.target)) {
+        e.preventDefault()
+        this.tool = WAVE_MODES[i].id
+        this.pending = this.dragFrom = null
+        this.note = ''
+        return
+      }
+
+      this.onKeys(e)
     },
 
 
@@ -900,7 +1099,12 @@ export default {
 
 
     zoomAll()   {this.view = null},
-    selectAll() {this.sel = {start: 0, end: this.length}},
+
+    // Selecting everything is a way of clearing the region, so it says so
+    selectAll() {
+      this.sel = {start: 0, end: this.length}
+      this.tellLoop()
+    },
 
 
     // --- Playing -------------------------------------------------------------
@@ -993,7 +1197,7 @@ export default {
       const p = this.pending ?? this.params
 
       return {stretch: p.stretch, pitch: p.pitch, algo: p.algo,
-        loop: this.loop}
+        loop: this.repeat}
     },
 
 
@@ -1003,7 +1207,7 @@ export default {
       if (this.paged) {
         const {start, end} = this.region
 
-        return this.feed?.postMessage({region: [start, end], loop: this.loop})
+        return this.feed?.postMessage({region: [start, end], loop: this.repeat})
       }
 
       if (!this.wave) return
@@ -1060,7 +1264,7 @@ export default {
       // so what is already in the ring from the last run is dropped rather
       // than heard (see waveBlock.js)
       if (this.paged) {
-        this.feed.postMessage({region: [start, end], loop: this.loop,
+        this.feed.postMessage({region: [start, end], loop: this.repeat,
           seek: Math.round(from), run: turn})
         node.port.postMessage({run: turn, playing: true, turn})
 
@@ -1087,7 +1291,7 @@ export default {
     // Both take effect on the next frame the worklet asks for, so neither
     // interrupts what is sounding
     toggleLoop() {
-      this.loop = !this.loop
+      this.repeat = !this.repeat
       this.sendValues()
     },
 
@@ -1233,7 +1437,7 @@ export default {
 //- Focusable, so Ctrl-Z steps the CLIP's stack while the editor is being worked
 //- in.  Without it Ctrl-Z here undid the patch behind the panel, which is not
 //- what the editor in front of you should do (see ui/editorKeys.js).
-.wave-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
+.wave-editor(tabindex="-1", @keydown="onWaveKeys", @pointerdown="takeFocus")
   //- One row, in the order the work happens: Open and Save, then Undo and Redo
   //- -- the run every panel toolbar opens with (see ui/PanelFile.vue) -- then
   //- what is playing, the tool in hand, what that tool acts on, and where it is
@@ -1254,7 +1458,7 @@ export default {
     button(v-help="'tool.play'", @click="playing ? stop() : play()",
       :disabled="!ready", :title="playing ? 'Stop' : 'Play from the playhead'")
       .fa(:class="playing ? 'fa-stop' : 'fa-play'")
-    button(v-help="'tool.loop'", @click="toggleLoop", :class="{on: loop}",
+    button(v-help="'tool.loop'", @click="toggleLoop", :class="{on: repeat}",
       :disabled="!ready", title="Loop what is playing")
       .fa.fa-repeat
     button(v-help="'tool.only'", @click="toggleOnly", :class="{on: only}",
@@ -1263,28 +1467,25 @@ export default {
 
     span.pb-rule
 
-    //- The five tools.  Select is where the pointer is unless one of the
-    //- others has taken it; the fade shows its curve either way.
-    button(v-help="'tool.select'", @click="armTool('select')",
-      :class="{on: tool == 'select'}",
-      :disabled="!!busy", title="Select a range")
-      .fa.fa-i-cursor
-    button(v-help="'tool.fade'", @click="armTool('fade')",
-      :class="{on: tool == 'fade'}", :disabled="!!busy",
-      title="Fades — drag an end for its length, a middle to bend the curve")
-      .fa.fa-sort-amount-asc
-    button(v-help="'tool.gain'", @click="armTool('gain')",
-      :class="{on: tool == 'gain'}",
-      :disabled="!!busy", title="Gain — drag the wave up or down")
-      .fa.fa-arrows-v
-    button(v-help="'tool.pitch'", @click="armTool('pitch')",
-      :class="{on: tool == 'pitch'}", :disabled="!!busy || !canRender",
-      title="Pitch shift — drag the wave up or down")
-      .fa.fa-music
-    button(v-help="'tool.stretch'", @click="armTool('stretch')",
-      :class="{on: tool == 'stretch'}", :disabled="!!busy || !canRender",
-      title="Time stretch — drag the wave sideways")
-      .fa.fa-arrows-h
+    //- The five tools, in a dropdown the digits reach -- the same control the
+    //- curve editor has, drawn from the same table (see ui/rollTools.js)
+    Select.wave-tool(v-help="'part.tool'", :modelValue="tool",
+      :title="toolTip", :choices="toolSel.choices",
+      :labels="toolSel.labels", :icons="toolSel.icons",
+      :hints="toolSel.hints", iconOnly,
+      @update:modelValue="armTool")
+
+    span.pb-rule
+
+    //- Where the markers land, and how far apart the lines are.  Musical, at
+    //- the project tempo: a range in a sample is nearly always a range of beats.
+    button(v-help="'tool.snap'", @click="snapOn = !snapOn",
+      :class="{on: snapOn}", title="Snap the markers to the grid")
+      .fa.fa-magnet
+    select.algo(v-help="'part.snap'", :value="snapDiv", :disabled="!snapOn",
+      title="How far apart the grid is",
+      @change="snapDiv = $event.target.value")
+      option(v-for="d in divs", :value="d") {{d}}
 
     //- How a stretch is worked out.  A native select: nothing here needs a
     //- teleported popup.
@@ -1334,7 +1535,7 @@ export default {
       .fa.fa-info-circle
 
 
-    span.info(v-help="'part.info'", :class="{dirty}") {{busy || selInfo}}
+    span.info(:class="{dirty}") {{busy || selInfo}}
 
   .too-long(v-if="caching")
     | Preparing {{name}} — {{Math.round(caching * 100)}}%
@@ -1342,9 +1543,15 @@ export default {
     | It is too long to hold in memory, so it is being written to disk once.
     | Opening it again will be immediate.
 
+  //- TWO pairs of markers, and they are different things: `sel` is the range an
+  //- edit acts on and is thrown away after, `loop` is what the host plays.
+  //- Nothing listens for `sel-done` -- settling a selection commits nothing.
   WaveView(v-else, ref="view", :source="source", :marks="marks",
     :layout="layout",
-    v-model:sel="sel", v-model:view="view", ruler, grid, zoom, interactive,
+    :sel="sel", @update:sel="onSel",
+    v-help="'part.loop'",
+    :loop="loop", @update:loop="onLoop", @loop-done="onLoopDone",
+    v-model:view="view", ruler, zoom, interactive, :gridAt="gridAt",
     :tool="tool == 'select' ? '' : tool", :shape="shape", :fades="fades",
     :fade-grab="tool == 'fade'", :gutter="gutter", :time-scale="timeScale",
     @click="onClick", @dblclick="onDblClick",

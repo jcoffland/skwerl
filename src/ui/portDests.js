@@ -287,7 +287,7 @@ export function stripDest(comp, id, i) {
 // One rule for all of them, because they are one shape: an Automation lane, a
 // Beat Seq lane and a Console strip are each a row with a name field and ports
 // of its own.  Nothing about naming one is special to its editor -- which is
-// the mistake this replaced, a copy of it living in AutomationEditor.
+// the mistake this replaced, a copy of it living in LanesEditor.
 //
 // Outward first, then inward: a lane that DRIVES something is named after what
 // it drives, and a mixer strip after what feeds it.  A strip wired neither way

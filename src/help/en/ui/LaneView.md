@@ -1,10 +1,10 @@
 A shape as breakpoints, with a bend between each pair.  One lane on its own, or a stack of them on one time axis -- the same picture and the same gestures either way.
 
 - **Double-click** empty space to add a point, as a double-click writes a note on the piano roll.
-- **Drag** a point to move it, empty space to band the points the box covers.  In a stack the band reaches ACROSS lanes, and what it takes moves and deletes as one thing -- one step to undo.
+- **Drag** a point to move it, empty space to band what the box covers.  In a STACK the band takes CLIPS, as one on the grid takes components -- the points inside a clip are the clip editor's.  Either way it reaches ACROSS lanes, and what it takes moves and deletes as one thing, in one step to undo.
 - **Drag** the dot on a segment to bend it: up and down for how much, left and right for where along the segment the bend sits.
 - **Click** a point to select it without moving it.
-- **Shift-click** to group points; **Shift-drag** empty space adds what the box covers to the group, where a plain drag would replace it.
+- **Shift-click** to group points, or clips; **Shift-drag** empty space adds what the box covers to the group, where a plain drag would replace it.  Shift only ever ADDS -- taking one back out is Ctrl-click.
 - **Click** a point with nothing held to leave that one selected and no other.
 - **Ctrl-drag** a point copies it along the time axis, the whole group where the point is in one -- across every lane the group spans, exactly as Delete takes it, and as one step to undo.  The copies keep their values and their bends and go in where they are dropped.  **Ctrl-click** takes one point in or out of the group.
 - **Double-click** a point for Bezier handles, again to cycle what they do.  Not in an Automation lane: a handle reaches outside the row it would be drawn in, so a lane bends with the dot alone.

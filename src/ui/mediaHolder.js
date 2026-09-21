@@ -148,7 +148,7 @@ export default {
     // above.  Its own index, unless the view addresses its element some other
     // way -- an Automation lane holds a LIST of clips, so the entry a load
     // fills forward from is the lane and not the clip (see
-    // components/AutomationEditor.vue).
+    // components/LanesEditor.vue).
     mediaAt() {return this.ui.index},
 
 

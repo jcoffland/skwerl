@@ -16,7 +16,7 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
   from '../src/ui/curveEdit.js'
 import {sampleCurve, handleMode, SMAX} from '../src/algo/CurveShape.js'
-import {phaseOf, spanOf, offOf, clampClip} from '../src/engine/clips.js'
+import {phaseOf, spanOf, offOf, clampClip, edgeTo} from '../src/engine/clips.js'
 import {check, done} from './lib/check.js'
 
 const near  = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
@@ -718,6 +718,104 @@ console.log('\na region that wraps round the end of the curve')
   check('a point the wrap reaches is in the loop', L.inLoop(0.2))
   check('...and one it does not reach is not',
     !lane({loop: {from: 0.75, to: 1.2}}).inLoop(0.3))
+}
+
+
+// --- where the repeat boundary goes -----------------------------------------
+// The dashed line has to land where the shape actually comes round, which is
+// where the DSP's phase drops.  It used to be drawn from `reps` -- offsets
+// anchored to the period, which is what puts a POINT in its k-th copy and says
+// nothing about where anything restarts.  Dragging a left edge out slid a line
+// in from the right while the place the curve really started over had none.
+console.log('\nthe repeat boundary lands where the shape comes round')
+{
+  const clipLane = c => {
+    const o = offOf(c) / c.bars, reg = spanOf(c) / c.bars
+
+    return lane({axis: {start: o, end: o + c.len / c.bars},
+      loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / c.bars})
+  }
+
+  // Where the DSP restarts the shape, as bars on the lane -- the oracle
+  const restarts = c => {
+    const out = []
+    for (let x = c.at + 1e-6; x < c.at + c.len - 1e-6; x += 0.005)
+      if (phaseOf(c, x) < phaseOf(c, x - 0.005) - 1e-9) out.push(+x.toFixed(1))
+
+    return out.filter(x => c.at < x)          // the left edge is the frame's
+  }
+
+  const agrees = (name, c) => {
+    const o = offOf(c) / c.bars
+    const at = u => +(c.at + (u - o) * c.bars).toFixed(1)
+
+    check(name, `${clipLane(c).bounds(0).map(at)}` === `${restarts(c)}`,
+      `${clipLane(c).bounds(0).map(at)} vs ${restarts(c)}`)
+  }
+
+  const C = {at: 4, len: 4, bars: 4, span: 4, points: RAMP}
+
+  agrees('a left edge dragged out marks where the curve starts over',
+    edgeTo(C, 'l', 2))
+  agrees('...and one dragged out of a clip that already repeated',
+    edgeTo({at: 8, len: 8, bars: 2, span: 2, points: RAMP}, 'l', 5))
+  agrees('a curve repeating whole is marked every time round',
+    {at: 0, len: 8, bars: 2, span: 2, points: RAMP})
+  agrees('a region shorter than its curve is marked every loop',
+    {at: 0, len: 8, bars: 4, off: 1, span: 2, points: RAMP})
+  agrees('an offset off the grid keeps its boundaries',
+    {at: 0, len: 9, bars: 3, off: 1.5, span: 3, points: RAMP})
+
+  check('a clip that does not repeat has no boundary at all',
+    clipLane(C).bounds(0).length === 0)
+}
+
+
+console.log('\na clip longer than its content repeats what is DRAWN in it')
+{
+  // The pixel walk a body paints from.  A waveform is indexed by 0..1 of its
+  // content, so this is what makes five bars of a one-bar sample five copies of
+  // the file rather than one stretched over all five -- which is what a sample
+  // clip drew, with its five repeat lines around it drawn correctly (Joseph,
+  // 2026-09-20).  A curve never showed it: its own painter has folded since the
+  // clip spine existed, and a second body was written that did not.
+  const L  = lane({axis: {start: 0, end: 5}, repeat: true,
+    loop: {from: 0, to: 1}})
+  const ts = L.phases(sampleBuf(RECT.w))
+
+  // Over the columns a painter DRAWS, which is the rect's width: the buffer
+  // carries one more, and that one is the clip's end -- the start of a
+  // repetition that is not in it, a clip covering its start and not its end
+  // (see clips.clipAt)
+  let back = 0
+  for (let i = 1; i < RECT.w; i++) if (ts[i] < ts[i - 1]) back++
+
+  check('the walk starts over once per repetition', back == 4, `${back}`)
+  check('...from the top of the content each time', near(ts[0], 0))
+  check('...so the middle of the clip is the middle of the content',
+    near(ts[Math.round(RECT.w / 2)], 0.5, 0.01),
+    `${ts[Math.round(RECT.w / 2)]}`)
+
+  // ...and every column covers a slice of the same size, which is what stops a
+  // repetition being drawn wider or narrower than its neighbours
+  const step = ts[1] - ts[0]
+  let even = true
+  for (let i = 1; i < ts.length; i++) {
+    const d = ts[i] - ts[i - 1]
+    if (0 < d && !near(d, step, 1e-9)) even = false
+  }
+  check('...at one rate throughout', even, `${step}`)
+
+  // A clip that does not repeat sweeps its content once, which is what every
+  // clip did before this and has to go on doing
+  const once = lane({axis: {start: 0, end: 1}})
+  const os   = once.phases(sampleBuf(RECT.w))
+  let mono = true
+  for (let i = 1; i < os.length; i++) if (os[i] < os[i - 1]) mono = false
+
+  check('a clip that does not repeat sweeps it once', mono)
+  check('...end to end', near(os[0], 0) && near(os[os.length - 1], 1, 0.01),
+    `${os[0]}..${os[os.length - 1]}`)
 }
 
 

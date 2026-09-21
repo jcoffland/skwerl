@@ -13,6 +13,8 @@ import {typing}     from '../ui/keys.js'
 import editorKeys   from '../ui/editorKeys.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import {elData, elDataPath} from './uiElement.js'
+import {kindOf}     from '../engine/clipKinds.js'
+import {regionOf, regionTo} from '../engine/clips.js'
 import {BLANK_SEQ, SEQ_MODES, bankOf, laneCount, seqOf}
   from '../engine/seqData.js'
 import {copyPicks, pickCount, pickBox, pickToggle, pickRun, pickBounds,
@@ -81,7 +83,23 @@ export default {
     el:     {type: Object, default: {}},   // the face element that opened this
     lane:   {type: Number, default: 0},    // which one was clicked
     heads:  {default: null},               // where every lane is playing
+    // A bag this editor is opened ON, rather than the component's own: the path
+    // into `config.data` where the pattern lives.  A Lanes clip is one, which
+    // is how the same editor edits a Beat Seq's own lane and a seq CLIP on a
+    // lane without knowing the difference (see docs/Lanes.md, ui/clipPaint.js,
+    // and components/ClipEditor.vue, which is the worked example of this).
+    //
+    // Absent, it edits its own component, which is what it has always done.
+    bag:    {type: Array, default: null},
+
+    // ...and where the CLIP itself lives, where a clip is what was opened.  A
+    // seq clip keeps its pattern under `seq`, so `bag` names the pattern and
+    // this names the clip around it -- which is what holds the play region (see
+    // ui/panels/Lanes.vue, engine/clips.regionOf).
+    clipAt: {type: Array, default: null},
   },
+
+  emits: ['close'],
 
 
   data() {
@@ -110,9 +128,11 @@ export default {
     // Every bank of every lane, which bank is on show and the names beside the
     // lanes: switching bank mid-session is part of what the session did.
     docBag()   {return this.data},
-    docStamp() {return docKeyOf(this.data?.banks)},
+    docStamp() {
+      return docKeyOf(this.bag ? this.seq(0) : this.data?.banks)
+    },
     docDesc()  {return 'edit steps'},
-    lanes() {return laneCount(this.data)},
+    lanes() {return this.bag ? 1 : laneCount(this.data)},
     modes() {return SEQ_MODES},
     divs()  {return DIVISIONS},
 
@@ -176,6 +196,39 @@ export default {
 
     bank()  {return this.data?.bank ?? 0},
     banks() {return this.data?.banks ?? []},
+
+    // Whether this editor owns a list of BANKS.  It does when it is editing its
+    // own component; it does not when a host opened it on one bag -- a Lanes
+    // seq clip IS a pattern, with no bank to switch to and no list to read
+    // (see `bag`, and the roll's `banked`, which is the same statement).
+    banked() {return !this.bag},
+
+
+    // --- the clip's play region ------------------------------------------------
+    // The window of the pattern that PLAYS, in STEPS -- which is what this
+    // editor lays out in, so it is what the region is shown and set in.  The
+    // conversion to the two fields a clip holds is the same one a curve's
+    // markers and a wave editor's selection go through (see clips.regionOf and
+    // clipKinds.SeqClip.units, which is the only thing that differs).
+    clipNow() {
+      if (!this.clipAt) return null
+
+      let v = this.comp
+      for (const k of this.clipAt) v = v?.[k]
+
+      return v ?? null
+    },
+
+    clipSteps() {return kindOf(this.clipNow ?? {}).units(this.clipNow)},
+
+    loopRange() {
+      return this.clipNow ? regionOf(this.clipNow, this.clipSteps) : null
+    },
+
+    // 1-based and inclusive, which is how the steps are counted everywhere else
+    // on this bar
+    loopFrom() {return Math.round((this.loopRange?.from ?? 0) + 1)},
+    loopTo()   {return Math.round(this.loopRange?.to ?? this.clipSteps)},
     seqs()  {return bankOf(this.data).seqs},
 
 
@@ -253,16 +306,29 @@ export default {
   methods: {
     // What one session undoes back TO, and what leaving lays down to say so
     docOpen() {
-      const d = this.data
-      return JSON.parse(JSON.stringify({banks: d?.banks ?? null,
-        bank: d?.bank ?? 0, labels: d?.labels ?? null}))
+      const d   = this.data
+      const raw = v => JSON.parse(JSON.stringify(v ?? null))
+
+      // Opened on one bag there is no bank list and no names beside lanes:
+      // the session is that pattern, and undoing back to it is one `set`.
+      if (!this.banked) return {one: raw(this.seq(0))}
+
+      return raw({banks: d?.banks ?? null, bank: d?.bank ?? 0,
+        labels: d?.labels ?? null})
     },
 
 
     docExit(was) {
       const d   = this.data
-      const now = JSON.parse(JSON.stringify(
-        {banks: d?.banks ?? null, bank: d?.bank ?? 0, labels: d?.labels ?? null}))
+      const raw = v => JSON.parse(JSON.stringify(v ?? null))
+
+      if (!this.banked) return {
+        patch:   [['set', this.lanePath(0), raw(this.seq(0))]],
+        inverse: [['set', this.lanePath(0), was.one]],
+      }
+
+      const now = raw({banks: d?.banks ?? null, bank: d?.bank ?? 0,
+        labels: d?.labels ?? null})
 
       return {
         patch: [['set', ['data', 'banks'], now.banks],
@@ -279,7 +345,17 @@ export default {
     docStep() {this.picks = new Map},
 
 
-    seq(i)   {return seqOf(this.data, i)},
+    // ONE lane when this is opened on a bag: a clip holds a pattern, not a
+    // stack of them, so there is nothing to index
+    seq(i) {
+      if (!this.bag) return seqOf(this.data, i)
+
+      // Walked from the component, since `at` is a whole path into config.data
+      let v = this.comp
+      for (const k of this.bag) v = v?.[k]
+
+      return v ?? BLANK_SEQ()
+    },
     steps(i) {return clamp(Math.round(this.seq(i).steps || 1), 1, MAXSTEPS)},
     label(i) {return this.data?.labels?.[i] ?? ''},
 
@@ -297,6 +373,8 @@ export default {
     // says it -- ['banks', '@bank', 'seqs'] and the index -- so this asks it
     // rather than repeating the path (see uiElement.elDataPath)
     lanePath(i, key) {
+      if (this.bag) return [...this.bag, ...(key ? [key] : [])]
+
       return [...elDataPath(this.comp, {...this.el, index: i}),
         ...(key ? [key] : [])]
     },
@@ -552,7 +630,7 @@ export default {
 
     // Where every lane row is, measured once at the press: they neither move
     // nor resize during a drag, and reading them per move is a forced layout on
-    // every one of them (cf. AutomationEditor.onBar)
+    // every one of them (cf. LanesEditor.onBar)
     rowRects() {
       return [...(this.$refs.grid?.querySelectorAll('.bs-lane') ?? [])]
         .map(el => el.getBoundingClientRect())
@@ -905,7 +983,7 @@ export default {
 
 
     // Blank and unset are the same lane name, so clearing an empty one is not
-    // an edit (see components/AutomationEditor.vue, setLabel)
+    // an edit (see components/LanesEditor.vue, setLabel)
     setLabel(i, text) {
       const prev = this.label(i)
       if (prev === (text ?? '')) return
@@ -918,6 +996,31 @@ export default {
     // the stack -- so it addresses the root of config.data and not the element's
     // own subtree of it (see elDataPath).  Undoable: the step size decides when
     // a lane fires, and the inspector offers the same one (see BeatSeq.controls).
+    // One end of the play region, in 1-based inclusive steps.  The other is held
+    // where it is, and `regionTo` is what turns the pair into the two fields the
+    // clip actually holds -- so the shortest-region rule is not restated here
+    // (see engine/clips.js).
+    setLoop(edge, val) {
+      const c = this.clipNow
+      if (!c) return
+
+      const u = this.clipSteps
+      const r = regionOf(c, u)
+      const v = Math.max(0, Math.min(u, Math.round(+val || 0)))
+
+      const next = edge == 'from'
+        ? {from: Math.min(v - 1, r.to - 1), to: r.to}
+        : {from: r.from, to: Math.max(v, r.from + 1)}
+
+      const ops = regionTo(c, next, u)
+
+      this.hostEdit(
+        Object.entries(ops).map(([k, x]) => ['set', [...this.clipAt, k], x]),
+        Object.keys(ops).map(k => ['set', [...this.clipAt, k], c[k] ?? null]),
+        'loop region')
+    },
+
+
     setData(key, val) {
       this.hostEditAt(['data', key], val, this.data?.[key], 'set ' + key)
     },
@@ -999,7 +1102,7 @@ export default {
 
     // --- Lane height ---------------------------------------------------------
     // A notch is a PROPORTION, not a number of px: a fixed step is a fraction
-    // of a tall lane and a doubling of a short one (see AutomationEditor)
+    // of a tall lane and a doubling of a short one (see LanesEditor)
     zoom(by) {
       const h = clampH(this.laneH * by)
       if (h == this.laneH) return
@@ -1049,6 +1152,11 @@ export default {
   //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
   //- lane, which is what its tooltips say.
   .bs-bar.panel-bar(v-help)
+    //- Back to whatever opened this, where something did.  A seq editor opened
+    //- on a Lanes clip has a stack behind it and no other way out of it.
+    button(v-if="bag", @click="$emit('close')", title="Back to the lanes")
+      .fa.fa-chevron-left
+
     PanelFile(:openTitle="`Open a sequence into lane ${sel + 1}`",
       :saveTitle="`Save lane ${sel + 1} to the library`",
       @open="browsing = 'open'", @save="saveToLibrary")
@@ -1069,17 +1177,20 @@ export default {
       option(v-for="m in modes", :value="m.key") {{m.label}}
     .bs-sep
 
-    span.bs-group(v-help="'part.banks'") Bank:
-    button(v-help="'part.banks'", @click="setBank(bank - 1)",
-      title="Previous bank") ‹
-    span.bs-bank(v-help="'part.banks'") {{bankLabel}}
-    button(v-help="'part.banks'", @click="setBank(bank + 1)",
-      title="Next bank") ›
-    button(v-help="'part.banks'", @click="addBank(false)", title="Add bank") +
-    button(v-help="'part.banks'", @click="addBank(true)",
-      title="Duplicate bank") ⧉
-    button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
-    .bs-sep
+    //- Only where there IS a list of banks: opened on one bag the pattern is
+    //- the whole of what there is (see `banked`)
+    template(v-if="banked")
+      span.bs-group(v-help="'part.banks'") Bank:
+      button(v-help="'part.banks'", @click="setBank(bank - 1)",
+        title="Previous bank") ‹
+      span.bs-bank(v-help="'part.banks'") {{bankLabel}}
+      button(v-help="'part.banks'", @click="setBank(bank + 1)",
+        title="Next bank") ›
+      button(v-help="'part.banks'", @click="addBank(false)", title="Add bank") +
+      button(v-help="'part.banks'", @click="addBank(true)",
+        title="Duplicate bank") ⧉
+      button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
+      .bs-sep
 
     label.bs-num(v-help="'part.steps'",
       :title="`How many steps lane ${sel + 1} is`")
@@ -1090,6 +1201,23 @@ export default {
         @change="setSteps(sel, $event)")
     button(v-help="'tool.double'", @click="double(sel)",
       title="Double the steps, pattern and all") ×2
+
+    //- Which steps PLAY, where this is a clip on a lane: the window it loops,
+    //- in the steps this editor counts in.  The same region a curve clip's two
+    //- markers move (see engine/clips.regionOf).
+    template(v-if="clipAt")
+      .bs-sep
+      label.bs-num(v-help="'part.loop'",
+        title="The first step this clip plays")
+        | loop
+        Input(type="number", min="1", :max="clipSteps", :modelValue="loopFrom",
+          @change="setLoop('from', $event)")
+      label.bs-num(v-help="'part.loop'",
+        title="...and the last one, after which it starts over")
+        | –
+        Input(type="number", min="1", :max="clipSteps", :modelValue="loopTo",
+          @change="setLoop('to', $event)")
+
     .bs-sep
 
     //- The lane the bar acts on: add one, take this one away, empty it, or roll

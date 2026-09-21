@@ -1,5 +1,9 @@
-// Automation lanes: a lane is a stretch of the arrangement with curve CLIPS on
-// it (see src/audio/Automation.js and docs/Automation_Clips.md).
+// Lanes: a lane is a stretch of the arrangement with CLIPS on it (see
+// src/audio/Lanes.js, docs/Automation_Clips.md and docs/Lanes.md).
+//
+// Named for the Automation this began as -- the component is retired and every
+// project holding one is converted on the way in (see upgrade.RETIRED) -- but
+// what it checks is the clip spine, which did not change with the class.
 //
 //   node test/automation.js
 //
@@ -12,11 +16,13 @@ import {check, done} from './lib/check.js'
 
 await installGlobals()
 
-const {default: Automation} = await import(join(WORK, 'audio/Automation.js'))
+const {default: Lanes} = await import(join(WORK, 'audio/Lanes.js'))
 const {sampleCurve} = await import(join(WORK, 'algo/CurveShape.js'))
 const {valueAt, endValues, trimTo, edgeTo, moveTo, place, clipAt, phaseOf,
-  chopTo, spanOf, roomAt, MIN_LEN, clampClip, offOf}
+  chopTo, spanOf, roomAt, MIN_LEN, clampClip, offOf, stretches}
   = await import(join(WORK, 'engine/clips.js'))
+const {kindOf, KINDS, CURVE, UNKNOWN} =
+  await import(join(WORK, 'engine/clipKinds.js'))
 const {extractClips, parseClips, isClip, parseClip, extract}
   = await import(join(WORK, 'engine/Clipboard.js'))
 
@@ -33,6 +39,8 @@ const half = [{t: 0, v: 0.5, c: 0}, {t: 1, v: 0.5, c: 0}]
 // lane WAS, so every check below is the check it was before clips existed
 const one = (points, bars) => [{at: 0, len: bars, bars, points}]
 
+// `lanes` is how many are in the ORDER, which is what a Lanes counts by -- a
+// lane holding clips but left out of it is one the component does not have
 function setup(lanes = 1, clips = [one(ramp, 2)]) {
   const ctx = makeCtx(RATE, 1)
   ctx.voices    = [{active: true, on: true}]
@@ -40,11 +48,13 @@ function setup(lanes = 1, clips = [one(ramp, 2)]) {
   ctx.bps.fill(BPS)
   ctx.bpm.fill(BPM)
 
-  const aut = new Automation(ctx)
-  aut.onEdit({data: {lanes, labels: [], clips}})
+  const aut = new Lanes(ctx)
+  aut.onEdit({data: {
+    lanes: clips.map(list => ({name: '', clips: list})),
+    order: clips.map((_, i) => i).slice(0, lanes)}})
 
   const outputs = {}
-  for (let i = 0; i < 16; i++) outputs[`out${i}`] = [new Float32Array(BLOCK)]
+  for (let i = 0; i < 16; i++) outputs[`auto${i}`] = [new Float32Array(BLOCK)]
 
   return {ctx, aut, outputs, beat: 0}
 }
@@ -63,7 +73,7 @@ function run(s, blocks) {
     out.push({
       at:   s.beat,
       lane: Array.from({length: 16},
-        (_, i) => s.outputs[`out${i}`][0][BLOCK - 1]),
+        (_, i) => s.outputs[`auto${i}`][0][BLOCK - 1]),
     })
 
     s.ctx.beat      = s.beat
@@ -175,7 +185,7 @@ console.log('\nlanes')
   const s = setup(1, [one(ramp, 2), one(half, 2)])
   run(s, 10)
 
-  check('a lane past the count is left alone', s.outputs.out1[0][0] === 0)
+  check('a lane past the count is left alone', s.outputs.auto1[0][0] === 0)
 }
 
 console.log('\nclips on a lane')
@@ -260,6 +270,42 @@ console.log('\nclips on a lane')
   check('a trim to nothing is nothing',
     trimTo(c, 0, MIN_LEN / 2) === null && trimTo(c, 4, 8) === null)
 }
+
+console.log('\nwhat a clip holds is the kind\'s, where it sits is not')
+{
+  // The seam the four kinds share (see docs/Lanes.md, engine/clipKinds.js).
+  // A clip with no kind is a curve -- which is what every clip ever written is,
+  // so nothing already saved needs converting.
+  check('no kind is a curve', kindOf({points: ramp}) === KINDS.curve)
+  // ...but a kind this build does not have is UNKNOWN, not a curve.  It still
+  // resolves, so the clip draws and can be moved and deleted; it feeds no port,
+  // so nothing guesses what it would sound like (see clipKinds.UNKNOWN)
+  check('an unheard-of kind resolves without becoming a curve',
+    kindOf({kind: 'trombone'}) === UNKNOWN)
+  check('...and plays nowhere', UNKNOWN.out === null && CURVE.out === 'auto')
+  check('a curve says where its payload lives', KINDS.curve.key === 'points')
+
+  // The placement asks the kind what a clip is WORTH, and nothing else
+  const c = {at: 0, len: 4, bars: 4, points: ramp}
+  check('the kind answers at a phase',
+    kindOf(c).valueAt(c, 0.5) === sampleCurve(ramp, 0.5))
+
+  // The repetition walk is the PLACEMENT's, so every kind gets the same one
+  const {list, bars, end} = stretches({at: 0, len: 6, bars: 4, points: ramp})
+  check('a clip longer than its curve is walked once per repetition',
+    list.length === 2 && bars === 4)
+  check('...the first covering the whole curve',
+    list[0].phase === 0 && list[0].room === 4)
+  check('...and the second what is left of it',
+    list[1].phase === 0 && list[1].room === 2)
+  check('a clip a whole number of periods long ends on its LAST value',
+    stretches({at: 0, len: 8, bars: 4, points: ramp}).end === 1)
+
+  // A kind that cannot bake itself hands back nothing, and the clip stands
+  check('a chop with nothing to bake leaves the clip alone',
+    chopTo({at: 0, len: 4, bars: 4, points: [{t: 0, v: 1}]}).points.length === 1)
+}
+
 
 console.log('\na clip is held to a viable range')
 {
@@ -533,7 +579,7 @@ console.log('\nclips on the clipboard')
   // in the pasted component's editor would rewind through edits made to the
   // original (Joseph, 2026-09-19; a library entry already strips it).
   {
-    const graph = {components: {a: {type: 'Automation', data: {
+    const graph = {components: {a: {type: 'Lanes', data: {
       clips: [[{at: 0, len: 2, bars: 2, points: ramp}]],
       history: {undo: [{patch: []}], redo: [], key: 7},
       _port: 3}}}, connections: []}

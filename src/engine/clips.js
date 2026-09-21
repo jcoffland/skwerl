@@ -1,11 +1,18 @@
-import {sampleCurve} from '../algo/CurveShape.js'
+import {kindOf} from './clipKinds.js'
 
-// A lane of Automation is a stretch of the arrangement that curve CLIPS live on
-// -- several to a lane, never overlapping, each with a length of its own (see
-// docs/Automation_Clips.md).  This is all the arithmetic of that, and nothing
-// else: no component, no canvas, no Vue.  The worker plays a lane through it
-// and the editor draws and edits one through it, so the two cannot come to
-// different answers about where a clip is or what it is worth.
+// A lane is a stretch of the arrangement that CLIPS live on -- several to a
+// lane, never overlapping, each with a length of its own (see
+// docs/Automation_Clips.md and docs/Lanes.md).  This is all the arithmetic of
+// that, and nothing else: no component, no canvas, no Vue.  The worker plays a
+// lane through it and the editor draws and edits one through it, so the two
+// cannot come to different answers about where a clip is or what it is worth.
+//
+// PLACEMENT ONLY.  Nothing here knows what is inside a clip: where it sits, how
+// long it runs, which window of its content plays and how that window repeats
+// are the same questions whatever it holds, and a curve, a sequence, a note
+// pattern and a sample all answer them the same way.  The two questions that do
+// depend on the content are asked of `engine/clipKinds.js`, which is the only
+// place a kind is switched on.
 //
 // A clip:
 //
@@ -80,6 +87,40 @@ export const offOf = c => {
 }
 
 
+// --- the play region, in the content's own units ----------------------------
+// `off` and `span` are in BARS of the content, which is what the placement and
+// the DSP want and what no editor marks a region out in: a curve editor has t
+// over 0..1, a piano roll has beats, a step editor has steps, a wave editor has
+// frames.  Every one of those is LINEAR in the phase -- the content is the thing
+// the phase runs over, by definition -- so the conversion is this pair, written
+// once, and a kind says only how many of its own units the content is (see
+// clipKinds.ClipKind.units).
+//
+// Which is what stops this being four conversions in four editors, one of them
+// written wrong (Joseph, 2026-09-20).
+const barsOf = c => 0 < c?.bars ? c.bars : c?.len || 1
+
+export function regionOf(c, units = 1) {
+  const per  = units / barsOf(c)
+  const from = offOf(c) * per
+
+  return {from, to: from + spanOf(c) * per}
+}
+
+
+// ...and back: the two fields that put the region THERE, for a caller to commit.
+// Nothing else moves -- not where the clip sits, not how much lane it covers,
+// not how long its content is (see components/ClipEditor.onMarker, which has
+// said so since the markers were four).
+export function regionTo(c, {from, to}, units = 1) {
+  const bars = barsOf(c)
+  const per  = bars / (0 < units ? units : 1)
+  const off  = Math.max(0, Math.min(units, from)) * per
+
+  return {off, span: Math.max(MIN_LEN, Math.min(bars, (to - from) * per))}
+}
+
+
 // What a clip is ALLOWED to hold, in one place.  Every writer ends here, so no
 // gesture can leave one in a state the next gesture cannot get it out of.
 //
@@ -118,8 +159,17 @@ export function phaseOf(c, x) {
   // Where in the CURVE the region has reached, as 0..1 of it.  Twice round:
   // once to loop the region, once because a region starting late in the shape
   // runs off its end and back to the beginning.
-  return mod((c.off || 0) + mod(x - c.at, spanOf(c)), bars) / bars
+  return mod((c.off || 0) + intoOf(c, x), bars) / bars
 }
+
+
+// ...and how far into the CURRENT repetition of the region `x` is, in bars.
+//
+// The inner half of `phaseOf`, on its own for the reader that needs elapsed
+// TIME rather than a position in the content: a sample plays at its own rate
+// from the top of each repetition, so what it wants is how long this one has
+// been running (see audio/Lanes.playAudio).
+export const intoOf = (c, x) => mod(x - c.at, spanOf(c))
 
 
 // The clip covering `x`, or -1.  A clip covers its start and not its end, so
@@ -146,10 +196,7 @@ export function clipAt(clips, x) {
 // periods long lands on phase 0, and reading that literally would hold the
 // curve's FIRST value through the gap instead of its last.
 export function endValues(clips) {
-  return clips.map(c => {
-    const p = phaseOf(c, clipEnd(c))
-    return sampleCurve(c.points || [], p || 1)
-  })
+  return clips.map(c => kindOf(c).valueAt(c, phaseOf(c, clipEnd(c)) || 1))
 }
 
 
@@ -164,7 +211,7 @@ export function valueAt(clips, x, ends) {
   if (!clips.length) return REST
 
   const i = clipAt(clips, x)
-  if (0 <= i) return sampleCurve(clips[i].points || [], phaseOf(clips[i], x))
+  if (0 <= i) return kindOf(clips[i]).valueAt(clips[i], phaseOf(clips[i], x))
 
   // In a gap, or before the first clip: the one that ended last
   let prev = -1
@@ -278,69 +325,56 @@ export function place(clips, clip) {
 // sampled from the curve so the value at the cut is exactly what was drawn
 // there.  The partial segment's bend is not carried -- a bend describes a span
 // that no longer exists.
-export function chopTo(clip) {
+// The REPETITIONS a clip plays, as the stretches of its own time each one
+// covers: where in the content that stretch starts (`phase`), how much of the
+// content it gets through before the shape starts over (`room`), and the two
+// ends of it in the clip's own 0..1.
+//
+// Pure placement, so every kind that can bake its repeats in walks this same
+// list and only what is done PER stretch is the kind's (see clipKinds.chop).
+//
+// `end` is where the clip leaves off, as a phase -- the limit from INSIDE, so
+// one a whole number of periods long ends on the content's last value and not
+// on its first.
+export function stretches(clip) {
   const bars = 0 < clip.bars ? clip.bars : clip.len
-  const pts  = clip.points || []
-  if (pts.length < 2 || !(0 < clip.len)) return clip
+  const off  = clip.off || 0
+  const list = []
 
-  const off = clip.off || 0
-  const out = []
-  const vAt = ph => sampleCurve(pts, ph)
-
-  const add = (t, v, from) => {
-    const p = {t: clamp01(t), v}
-    if (from?.c) p.c = from.c
-    if (from?.s) p.s = from.s
-    if (from?.out) p.out = from.out
-    if (from?.in)  p.in  = from.in
-
-    // Never two at the same t -- a zero-length segment is not a shape.  The
-    // pair EITHER side of a repeat boundary is what EPS_T leaves room for.
-    if (!out.length || EPS_T / 2 < p.t - out[out.length - 1].t) out.push(p)
-  }
-
-  // The visible span in the CLIP's own time, one repetition at a time
   for (let x = 0; x < clip.len - EPS_T;) {
-    const phase = mod(x + off, bars)          // where in the curve this starts
+    const phase = mod(x + off, bars)
     const room  = Math.min(bars - phase, clip.len - x)
-    const t0    = x / clip.len
-    const t1    = (x + room) / clip.len
 
-    // The stretch's first point.  Where it lands exactly ON a source point --
-    // which is every stretch of a clip that was never trimmed -- that point
-    // comes over WHOLE: its bend describes the segment leaving it, and
-    // synthesizing a bare point there threw the curvature away from shapes the
-    // chop was not even cutting (Joseph, 2026-09-19).
-    const at0 = pts.find(p => Math.abs(p.t * bars - phase) < EPS_T * bars)
-
-    add(t0, at0 ? at0.v : vAt(phase / bars), at0)
-
-    for (const p of pts) {
-      const at = p.t * bars - phase
-      if (at <= EPS_T * bars || room <= at) continue
-      add(t0 + at / clip.len, p.v, p)
-    }
-
-    // Where the shape STARTS OVER, both sides of it: the curve's last value and
-    // then its first, a hair apart.  Without the pair the wrap reads as a ramp
-    // between the two across the whole next repetition, which is the one thing
-    // a repeat is not (Joseph, 2026-09-19).
-    if (t1 < 1) add(t1 - EPS_T, vAt((phase + room) / bars))
-
+    list.push({phase, room, t0: x / clip.len, t1: (x + room) / clip.len})
     x += room
   }
 
-  add(1, vAt(mod(clip.len + off, bars) / bars || 1))
-
-  const next = {...clip, bars: clip.len, points: out}
-  delete next.off
-
-  return next
+  return {bars, off, list, end: mod(clip.len + off, bars) / bars || 1}
 }
 
 
+// A clip with what it SHOWS baked into its content: the part outside its own
+// start and end thrown away, and whatever is left made the whole of it.  So
+// `bars` becomes `len`, `off` goes, and a clip that was repeating or was
+// trimmed off its content origin stops being either (Joseph, 2026-09-19).
+//
+// What that MEANS is the kind's -- a curve rewrites its points, and a sample
+// reference cannot be baked at all and says so by handing back nothing.  The
+// walk over the repetitions is this file's, because it is the same walk
+// whatever is being baked.
+export function chopTo(clip) {
+  if (!(0 < clip.len)) return clip
+
+  // A kind that cannot bake its region in says so with `canChop`, and its
+  // inherited `chop` hands back nothing -- a sample names a file, and there is
+  // nowhere to write a region into a name (see clipKinds.ClipKind)
+  return kindOf(clip).chop(clip, stretches(clip)) ?? clip
+}
+
+
+// A stretch of time too short to be worth emitting.  Not the same idea as
+// clipKinds' EPS_T, which is about two POINTS too close together to be two.
 const EPS_T = 1e-6
-const clamp01 = t => t < 0 ? 0 : 1 < t ? 1 : t
 
 
 // Room for a NEW clip at `x`, up to `want` bars: the space to the next clip and

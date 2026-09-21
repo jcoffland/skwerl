@@ -62,12 +62,35 @@ export default {
   computed: {
     data() {return elData(this.comp, this.ui)},
 
-    pattern() {
-      const d = this.data
-      return d.patterns[d.pattern]
+    // Where the pattern being drawn LIVES, as a path into config.data.  The
+    // component's own by default -- whichever of its patterns is on show -- and
+    // a host may name another: a Lanes note CLIP is one, which is how the same
+    // roll edits a Piano Roll's pattern and a clip on a lane without knowing
+    // the difference (see docs/Lanes.md, components/ClipEditor.vue).
+    patPath() {
+      return this.bag ?? ['data', 'patterns', this.data.pattern]
     },
 
 
+    pattern() {
+      let v = this.comp
+      for (const k of this.patPath) v = v?.[k]
+
+      return v ?? {len: 16, notes: []}
+    },
+
+
+    // How long the pattern is, in BEATS -- which is the unit a note's `t` is in
+    // and so the unit this whole view lays out in.  A roll pattern carries its
+    // own in `len`; a CLIP does not, and `len` on a clip is how much lane it
+    // covers, so reading it here laid a bar's worth of notes across a grid one
+    // beat long (see components/PianoRollEditor.patBeats, which overrides this).
+    patBeats() {return this.pattern.len || 1},
+
+
+    // What plays: 0..1 of the pattern.  A component holds it on two inputs; a
+    // clip holds it as its play region, and the editor is the half that knows
+    // which it is on (see clips.regionOf).
     start() {return this.leaf.inputs.start?.value ?? 0},
     end()   {return this.leaf.inputs.end?.value ?? 1},
 
@@ -234,7 +257,7 @@ export default {
     litNotes() {
       const lit  = new Set()
       const pat  = this.pattern
-      const beat = this.playhead * pat.len
+      const beat = this.playhead * this.patBeats
 
       for (const n of pat.notes)
         if (n.t <= beat && beat < n.t + n.dur) lit.add(n.note)
@@ -278,7 +301,7 @@ export default {
 
       return {
         laneOn:    false,                    // the expression lane is the editor's
-        pxPerBeat: (w - KEYW) / (this.pattern.len || 1),
+        pxPerBeat: (w - KEYW) / this.patBeats,
         scrollX:   0,
         rowH,
         topNote:   Math.min(127, hi + (h / rowH - rows) / 2),
@@ -360,7 +383,7 @@ export default {
       }
 
       if (this.playhead) {
-        const x = this.beatToX(this.playhead * this.pattern.len)
+        const x = this.beatToX(this.playhead * this.patBeats)
         if (KEYW <= x && x <= el.width) {
           ctx.strokeStyle = '#fff'
           this.line(ctx, x, this.rulerH, x, gh)
@@ -406,8 +429,8 @@ export default {
       this.drawRuler(ctx, w)
 
       // Loop markers (draggable + modulatable via the start/end inputs)
-      this.drawMarker(ctx, w, gh, this.markerVal('start') * pat.len, '#2ecc71')
-      this.drawMarker(ctx, w, gh, this.markerVal('end') * pat.len, '#e74c3c')
+      this.drawMarker(ctx, w, gh, this.markerVal('start') * this.patBeats, '#2ecc71')
+      this.drawMarker(ctx, w, gh, this.markerVal('end') * this.patBeats, '#e74c3c')
 
       // Notes
       for (let i = 0, n = this.noteTotal(); i < n; i++)

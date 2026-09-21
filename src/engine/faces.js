@@ -33,7 +33,7 @@ import {autoFace}         from './autoFace.js'
 import {layoutFor, sizeTo, guardLayout} from './layout.js'
 import {facePorts, isFamily, stripName} from './portConfig.js'
 import {expandSpec}       from './enums.js'
-import {buildConfig}      from './strips.js'
+import {buildConfig, stripKeys} from './strips.js'
 import {growCount, growSize, stripsFor} from './grow.js'
 
 
@@ -116,20 +116,26 @@ const repeats = el => NAMED.some(k => isFamily(el[k])) ||
   Object.values(el).some(v => typeof v == 'function')
 
 
-// Strip `i` of `n`: `#` replaced by the index in every name that carries one,
-// every computed value called with the pair, and `grow` tagging which strip it
-// belongs to -- which is what the face, the inspector and strips.js all read a
-// strip by.
+// Strip at row `i` of `n`, named by `key`: `#` replaced by the key in every
+// name that carries one, every computed value called with the row and the
+// count, and `grow` tagging which strip it belongs to -- which is what the
+// face, the inspector and strips.js all read a strip by.
+//
+// The row and the key are the same number for every component that names a
+// strip by its position, which is all of them but one.  `Lanes` names a lane by
+// a slot it keeps for life, so its third row may be called `auto7`: WHERE an
+// element is drawn is the row's business and WHAT IT IS WIRED TO is the key's,
+// and conflating the two is what a reorder would break (see docs/Lanes.md).
 //
 // `n` is the COUNT, not how many exist: it is what tells an element drawn past
 // the last strip that it is the spare, and what tells the only strip there is
 // that it has a whole row rather than its share of one.
-function stripEl(el, i, n) {
+function stripEl(el, i, n, key = i) {
   const out = {}
 
-  for (const [key, v] of Object.entries(el))
-    out[key] = typeof v == 'function' ? v(i, n)
-      : NAMED.includes(key) ? stripName(v, i) : copy(v)
+  for (const [name, v] of Object.entries(el))
+    out[name] = typeof v == 'function' ? v(i, n)
+      : NAMED.includes(name) ? stripName(v, key) : copy(v)
 
   out.grow = i
 
@@ -155,9 +161,32 @@ function expandStrips(ui, config) {
   const out = fixed.map(copy)
   const n   = growCount(config)
 
-  if (strip.length)
-    for (let i = 0; i < stripsFor(config); i++)
-      for (const el of strip) out.push(stripEl(el, i, n))
+  // Asked for only where there ARE strips: a face with none has no `grow`
+  // either, and the count machinery has nothing to count (see grow.stripsFor)
+  if (strip.length) {
+    // In ROW order, so the row is the position in this list and the entry is
+    // what that row's ports are called (see strips.stripKeys)
+    const keys = stripKeys(ComponentRegistry[config.type], config)
+
+    // The KEYS are how many, wherever a class hands them over: they are what
+    // named the ports (`buildConfig` walks the same list), so counting anything
+    // else can draw a row whose port was never built.
+    //
+    // A Lanes counts `data.order` and keys off the slots in it that `data.lanes`
+    // really holds -- the count reads the array's length and the keys filter it,
+    // so an order naming a lane that is not there made one more row than there
+    // were ports and the face asked for `audio8` on a component with eight
+    // lanes (Joseph, 2026-09-21).
+    //
+    // A class with no keys of its own still gets the SPARE, which is a strip
+    // with a port and no data behind it yet -- that one is `stripsFor`'s, and
+    // `stripKeys` falls back to exactly that list (see grow.stripsFor).
+    const rows = ComponentRegistry[config.type]?.stripKeys
+      ? keys.length : stripsFor(config)
+
+    for (let i = 0; i < rows; i++)
+      for (const el of strip) out.push(stripEl(el, i, n, keys[i] ?? i))
+  }
 
   return out
 }

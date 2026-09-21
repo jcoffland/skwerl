@@ -1,0 +1,759 @@
+import {sortClips, clipAt, clipEnd, endValues, phaseOf, intoOf, offOf, REST,
+  clampClip, spanOf as clipSpan} from '../engine/clips.js'
+import SampleWindow from '../algo/SampleWindow.js'
+import {kindOf, SampleClip} from '../engine/clipKinds.js'
+import {newHold, newStep} from '../algo/noteSched.js'
+import {ACTIVE} from '../engine/VoicePool.js'
+import Random    from '../algo/Random.js'
+
+// Lanes: a stack of tracks, each a stretch of the arrangement with CLIPS on it
+// and three outputs of its own (see docs/Lanes.md).  It replaces Automation,
+// which was the same thing for curves alone.
+//
+// A lane holds any kind of clip and may hold more than one kind at once -- a
+// curve, a beat sequence, a note pattern or a sample, side by side on the same
+// row.  What a clip IS, where it sits and how its region repeats is
+// engine/clips.js for every one of them; what it HOLDS and what it is worth is
+// engine/clipKinds.js.  Nothing here switches on a kind.
+//
+//   audio<slot>   what the sample clips on the lane play
+//   note<slot>    what the beat-seq and note clips on it play
+//   auto<slot>    what the curve clips on it put out
+//
+// Three always, never ports that come and go as clips are added: a wire whose
+// survival depended on what was on the lane at the time is the one thing a
+// patch cannot tolerate.  A port with nothing feeding it is quiet, and quiet is
+// cheap -- the loop below skips a lane with no clips of that kind entirely.
+//
+// P1 fills `auto` only.  `audio` and `note` exist, are wired like anything
+// else, and are silent until P3 and P4.
+//
+// --- slots -------------------------------------------------------------
+//
+// A lane has two numbers and they are not the same.  Its SLOT is its identity:
+// its ports are named from it and keep those names for life, and `data.lanes`
+// is indexed by it.  Its ROW is where it is drawn, and `data.order` is the only
+// place that lives.  So reordering lanes permutes one array and touches nothing
+// else -- no port renamed, no connection moved, no buffer rebuilt.
+//
+// A deleted lane leaves a hole, which is `null` in `data.lanes`: it costs no
+// port and no buffer, and the next lane added takes the lowest slot not in use.
+// That is the free list, and it is derived rather than kept -- a stored one can
+// disagree with the lanes themselves after an undo, and then the component
+// hands out a slot that is already wired.
+
+// ...and so 192 ports, which is the real ceiling.  Exported because the editor
+// asks the same question and a second 64 written there is one to keep in step.
+export const MAX_LANES = 64
+const LANES = MAX_LANES
+
+const barsOf = c => 0 < c.bars ? c.bars : c.len
+
+// What the fetch was asked for, as a comparable value -- the file and what has
+// been done to it, which is the identity MediaResolve keys its own cache by
+// (see `wanted` there).  Two clips on the same sample ask for the same audio;
+// changing either the file or an edit asks for something else.
+const mediaKey = c =>
+  `${c.src}#${JSON.stringify(c.edits ?? [])}#${JSON.stringify(c.params ?? {})}`
+
+
+// A held window over decoded channels, exactly as a Sampler holds one for a
+// sample short enough to keep in memory (see audio/Sampler.js, _load)
+function holdWin(chans) {
+  const len = chans?.[0]?.length ?? 0
+  if (!len) return null
+
+  const win = SampleWindow.hold(chans.length, len)
+  win.write(chans, len)
+
+  return win
+}
+
+
+// A voice with nothing on it this sample.  Every lane of a note port has to be
+// written every sample: a buffer is reused block to block, so a lane left alone
+// holds whatever it last held (see engine/note.js).
+const rest = (out, v, s) => {
+  for (let l = 0; l < out[v].length; l++) out[v][l][s] = 0
+}
+
+// Face geometry, in cells.  A lane is half a cell tall, so two share a row and
+// a stack of them is half the footprint it would otherwise be; the odd one out
+// at the end of a row leaves the other half empty, and one lane on its own
+// takes the whole row rather than sitting in the top of it (see `row`).
+const LABEL = 0.75      // the name column
+const LANE  = 0.5       // a lane's own row
+const PAD   = 0.03      // ...and what separates one lane's plot from the next
+const DOT   = 0.12      // a port, for centring it on its lane
+const TEXT  = 0.3       // the name field
+
+const row = n => n < 2 ? 1 : LANE
+const top = (i, n) => i * row(n)
+
+// The three outputs, down the right-hand edge of the lane, in the order a
+// signal chain reads them.  Evenly spaced over whatever height the lane has, so
+// one lane on its own spreads them over a whole cell and a stack shares half.
+const OUTS = [
+  {port: 'audio#', type: 'audio'},
+  {port: 'note#',  type: 'note'},
+  {port: 'auto#',  type: 'signal'},
+]
+
+const outT = (k) => (i, n) =>
+  top(i, n) + (row(n) - OUTS.length * DOT) / 2 + k * DOT
+
+
+// How one lane is drawn.  `#` is the lane's SLOT and every place on it is a
+// function of the row and the count -- which is what makes these one element
+// per lane rather than several (see engine/faces.js, stripEl, whose row and
+// key are two arguments for exactly this reason).
+const LANE_UI = [
+  ...OUTS.map((o, k) => ({
+    ui: 'port', output: o.port, units: 'cells', r: -0.13, t: outT(k),
+  })),
+
+  {
+    // Read-only: a lane is NAMED in the editor, which is where its name sits
+    // beside the lane it belongs to.  The face only says which lane is which,
+    // and says it the same way whether the name was typed or borrowed from what
+    // the lane drives (see ui/TextCtrl.vue, portDests.stripLabel).
+    state: 'label', ui: 'text', data: i => ['lanes', i, 'name'], readonly: true,
+    placeholder: i => `${i + 1}`,
+    l: 0.02, t: (i, n) => top(i, n) + (LANE - TEXT) / 2, w: LABEL, h: TEXT,
+  },
+
+  {
+    // `song` puts the transport's position on it rather than a play head's, and
+    // `media` lets a library curve be dropped on one lane.  Addressed as one
+    // CLIP -- the lane's list and an index into it -- so what this element holds
+    // is a bag of points exactly as a Curve's is, and every mechanism that
+    // reads or writes an element's bag goes on working without knowing a lane
+    // holds several (see ui/mediaHolder.js, uiElement.elPath).
+    state: 'curve', ui: 'curve', data: i => ['lanes', i, 'clips'], index: 0,
+    // ANY kind a clip can be, since a lane takes all of them -- drop a
+    // sequence, a sample or a curve on one and it becomes a clip of that kind
+    // (see components/LanesEditor.mediaData, engine/clipKinds.js)
+    song: true, media: ['curve', 'seq', 'sample'],
+    l: LABEL + 0.04, t: (i, n) => top(i, n) + PAD, r: 0.03,
+    h: (i, n) => row(n) - 2 * PAD,
+  },
+]
+
+
+// A lane as it is born: no name, no clips, and no `voices` until something on
+// it needs one (see P3 -- a lane with no note clips is mono, and mono is what
+// an absent setting means).
+const newLane = () => ({name: '', clips: []})
+
+
+// The slots in ROW order, which is what names this component's ports and how
+// many rows its face has.  Both questions, one answer (see strips.stripKeys).
+const orderOf = data => {
+  const order = Array.isArray(data?.order) ? data.order : []
+  const lanes = Array.isArray(data?.lanes) ? data.lanes : []
+
+  // Only slots that are really there.  A file naming a slot it does not hold
+  // would otherwise build ports for a lane that cannot be drawn.
+  return order.filter(s => Number.isInteger(s) && lanes[s])
+}
+
+
+// The lowest slot not in use -- the free list, derived
+const freeSlot = lanes => {
+  for (let s = 0; s < LANES; s++) if (!lanes[s]) return s
+  return -1
+}
+
+
+export default class Lanes {
+  constructor(ctx) {
+    this.lanes = []       // [{slot, clips, ends}] -- only lanes with curve clips
+    this.notes = []       // [{slot, clips, hold}]  -- ...and with note clips
+    this.audio = []       // [{slot, clips}]        -- ...and with sample clips
+    this.slots = []       // every lane's, for the ports that must be cleared
+
+    // The audio the fetch has handed over, by what was asked for (see
+    // `mediaKey`).  It arrives as an edit ON THE CLIP, which is the right place
+    // for it right up until something rewrites the clip list -- and moving or
+    // resizing a clip does exactly that, from a UI copy that has never held a
+    // sample in its life.  So an ordinary drag threw the audio away, and
+    // nothing fetched it again: the main thread still held that it had been
+    // delivered.  A sample clip played once and then never again (Joseph,
+    // 2026-09-20).
+    //
+    // Which makes this component the one that HOLDS its audio, and the config
+    // the way it arrives -- the same relationship `winOf` already has with the
+    // windows built over it.
+    this.got = new Map()
+    this.nVoices = ctx?.nVoices || 1
+    // How long a bar is, in beats.  A note pattern is laid out in beats and a
+    // clip is placed in bars, so this is what turns one into the other -- and
+    // it is the SIGNATURE's, not four: a clip's placement already reads
+    // `ctx.barBeats`, and hardcoding it here made the two disagree in every
+    // song that is not in 4/4 (Joseph, 2026-09-20).
+    this.barBeats = ctx?.barBeats || 4
+    this.rand    = new Random(ctx?.nextSeed?.() ?? 1)
+  }
+
+
+  // In row order, so the row is the position and the entry is the slot whose
+  // ports that row carries
+  static stripKeys(config) {return orderOf(config?.data)}
+
+
+  // The `data` ops for a splice of the ROWS: `remove` rows at `at` replaced by
+  // `insert` new lanes.  This is what the resize grip and the editor's own add
+  // and delete both go through, so there is one statement of what adding and
+  // removing a lane does (see engine/strips.js, stripData).
+  //
+  // Two arrays move, and they say different things.  `order` is spliced, since
+  // that IS the row order.  `lanes` is indexed by slot, so a new lane is
+  // written at the lowest free one and a deleted lane's entry becomes a hole --
+  // `null`, which costs no port and no buffer and is what the next add fills.
+  static stripData(config, at, remove = 0, insert = 0) {
+    const data  = config.data ?? {}
+    const order = orderOf(data)
+    const lanes = Array.isArray(data.lanes) ? [...data.lanes] : []
+
+    remove = Math.max(0, Math.min(remove, order.length - 1))
+    insert = Math.max(0, Math.min(insert, LANES - order.length + remove))
+    if (!remove && !insert) return null
+
+    const next = [...order]
+    const gone = next.splice(at, remove)
+
+    for (const slot of gone) lanes[slot] = null
+
+    const born = []
+    for (let i = 0; i < insert; i++) {
+      const slot = freeSlot(lanes)
+      if (slot < 0) break
+
+      lanes[slot] = newLane()
+      born.push(slot)
+    }
+
+    next.splice(at, 0, ...born)
+
+    // Trailing holes are not kept: an hour's editing would otherwise leave a
+    // tail of nulls in the file for lanes nobody remembers
+    while (lanes.length && !lanes[lanes.length - 1]) lanes.pop()
+
+    return {
+      n: next.length, at, remove: gone.length, insert: born.length, shift: true,
+      patch: [['set', ['data', 'order'], next],
+        ['set', ['data', 'lanes'], lanes]],
+      inverse: [['set', ['data', 'order'], copy(data.order)],
+        ['set', ['data', 'lanes'], copy(data.lanes)]],
+    }
+  }
+
+
+  // The bags inside this component's data that hold MEDIA, as {at, data}.
+  //
+  // A sample clip names a file rather than carrying one -- a `.skwerl` is a
+  // document, and inlining takes is what Long_Clips.md already refused to do --
+  // so the audio is fetched and handed over exactly as a Sampler's is.  What is
+  // different is only how deep the bag sits: a lane, then a clip, where every
+  // other holder is a component or one of its face elements and neither walk
+  // reaches this (see engine/MediaResolve.js).
+  static mediaBags(config) {
+    const data = config?.data ?? {}
+    const out  = []
+
+    for (const slot of orderOf(data))
+      (data.lanes[slot].clips ?? []).forEach((c, i) => {
+        if (c && kindOf(c).out == 'audio' && c.src)
+          out.push({at: ['data', 'lanes', slot, 'clips', i], data: c})
+      })
+
+    return out
+  }
+
+
+  // A clip whose stored content length disagrees with the audio that turned up
+  // for it, as the ops that put it right.
+  //
+  // A sample clip's content IS the file, so its length is the file's -- and
+  // that is a musical length, which moves with the tempo and with the clip's
+  // own rate.  Written once at the drop and trusted after, it goes stale the
+  // first time either changes, and a clip saved before it was written at all
+  // never had it: the waveform was drawn across a whole bar of content while
+  // the audio stopped half way through, with a gap of silence after it (Joseph,
+  // 2026-09-21).
+  //
+  // `bags` is what `mediaBags` named, with the frame count of what was actually
+  // fetched for each (see engine/MediaResolve.settleBags).
+  static settleBags(config, bags, ctx) {
+    const out = []
+
+    for (const {at, data: c, frames} of bags) {
+      if (!frames || !c) continue
+
+      const was = 0 < c.bars ? c.bars : c.len
+      const now = SampleClip.barsOfAudio(frames, ctx, c.rate)
+
+      // A hair either way is the arithmetic, not a disagreement
+      if (!(0 < now) || !(0 < was) || Math.abs(now - was) < 1e-4) continue
+
+      out.push(['set', [...at, 'bars'], now])
+
+      // The region is written against the content's length, so it moves with
+      // it: the same window of the same audio, in the new number
+      if (0 < c.off)  out.push(['set', [...at, 'off'],  c.off / was * now])
+      if (0 < c.span) out.push(['set', [...at, 'span'], c.span / was * now])
+    }
+
+    return out
+  }
+
+
+  // The outputs that root a VOICE DOMAIN of their own, and how wide.
+  //
+  // A lane with note clips on it is a domain: two lanes playing notes cannot
+  // steal each other's voices, and a part is as polyphonic as its own setting
+  // says rather than as whatever else is in the patch (see docs/Lanes.md).
+  //
+  // A lane with NO note clips roots nothing at all -- it is mono, its `note`
+  // port is a mono port, and it costs no pool, no voice slots and no buffers.
+  // The pool appears when the first note clip lands and goes when the last one
+  // leaves, which is an ordinary re-analysis on a shape change.
+  //
+  // `voices` absent means the context's default, which is what a lane that has
+  // never been asked about polyphony should be.
+  static polyPorts(config) {
+    const data = config?.data ?? {}
+    const out  = []
+
+    for (const slot of orderOf(data)) {
+      const lane = data.lanes[slot]
+
+      if (lane.clips?.some(c => kindOf(c).out == 'note'))
+        out.push({port: `note${slot}`, voices: lane.voices})
+    }
+
+    return out
+  }
+
+
+  // Whether the face's resize grip may take this down to `n` rows.  It may
+  // always ADD; taking one away is only allowed where the lane going is empty
+  // and nothing is wired to it, because the grip is a size control and not a
+  // delete -- losing a lane's clips to a drag on the corner of a box is not
+  // something anyone asked for (see docs/Lanes.md).
+  //
+  // `held` is the ports something REFERS to, which is the same three-way hold
+  // strips.js already uses: a wire, a compound's face, or data (see heldPorts).
+  // Deleting a lane ON PURPOSE goes through the editor's own grip and is not
+  // asked -- that one is a delete and says so.
+  static canShrink(config, n, held) {
+    const order = orderOf(config?.data)
+    const lanes = config?.data?.lanes ?? []
+
+    for (let row = n; row < order.length; row++) {
+      const slot = order[row]
+
+      if (lanes[slot]?.clips?.length) return false
+      if (OUTS.some(o => held?.has(o.port.replace('#', slot)))) return false
+    }
+
+    return true
+  }
+
+
+  static get config() {
+    return {
+      voiceless: true,      // one lane value, the same for every voice
+
+      // Explicit: three ports a lane means there is no one spare to reach for,
+      // so a lane is ADDED by asking rather than revealed by wiring (see
+      // grow.js, and the `+` in the editor).  The count is the length of the
+      // order, not a field of its own -- a second field saying how many rows
+      // there are is a copy of what the list already knows.
+      grow: {count: 'order', explicit: true, max: LANES},
+
+      // Persistent, edited via the `edit` command.  `lanes` is BY SLOT and may
+      // hold nulls; `order` is row -> slot and is the only place the drawn
+      // order lives.  `snap` and `laneH` are editor prefs that ride along so
+      // they survive close and reload, as a Curve's do.
+      data: {
+        lanes: [{name: '', clips: []}, {name: '', clips: []}],
+        order: [0, 1],
+        snap: true, laneH: 60,
+      },
+
+      outputs: Object.fromEntries(OUTS.map(o => [o.port, {type: o.type}])),
+
+      // What a lane's elements are called.  One name for every lane, not one
+      // per lane: they are the same thing repeated, and which lane an element
+      // shows is its `data` path's business (see audio/BeatSeq.js, same
+      // reason).
+      state: {label: {}, curve: {}},
+
+      face: {
+        name:   'Lanes',
+        cat:    'envelope',
+        width:  3,
+        height: 1,          // a row of two lanes; `grow` keeps this in step
+        grow:   {port: 'auto', side: 'output', y: LANE, noun: 'lane'},
+
+        // Lanes run the length of an arrangement, so the width is worth having;
+        // the height is the lane count's, and the grip leaves a grown axis
+        // alone (see ResizeGridAction).
+        resize: {minX: 3, minY: 1, maxX: 24, maxY: Math.ceil(LANES * LANE)},
+
+        ui: LANE_UI,
+      },
+    }
+  }
+
+
+  // Rebuild the working lanes whenever config.data changes.  Only lanes with
+  // curve clips are built at all: one with none has nothing to say on `auto`
+  // and running it would be a search per block for an answer that is always the
+  // rest value.
+  //
+  // Sorted here rather than trusted, since a file can hold them in any order,
+  // and held to a viable range for the same reason (see clips.clampClip).
+  update(config, ctx) {
+    // The signature can change under a loaded pattern, and the layout above is
+    // a function of it
+    if (ctx.barBeats && ctx.barBeats != this.barBeats) {
+      this.barBeats = ctx.barBeats
+      this.onEdit(config)
+    }
+  }
+
+
+  // A window already built over these exact channels, where the last edit made
+  // one.  Building one COPIES the whole file, so a gain change must not: what
+  // decides is the identity of the decoded arrays, which only a new fetch
+  // replaces (cf. audio/Sampler._load, which asks the same question).
+  winOf(chans) {
+    for (const lane of this.wasAudio ?? [])
+      for (const e of lane.clips)
+        if (e.clip._samples === chans) return e.win
+
+    return null
+  }
+
+
+  // A clip with its audio on it: what this edit carried, where it carried any,
+  // and otherwise what was handed over for the same file last time.  Asking
+  // again is not an option down here -- fetching is the main thread's, and it
+  // believes this component already has it.
+  heldAudio(c) {
+    if (!c.src) return c
+
+    const key = mediaKey(c)
+    if (c._samples?.length) {
+      this.got.set(key, c._samples)
+      return c
+    }
+
+    const had = this.got.get(key)
+    return had ? {...c, _samples: had} : c
+  }
+
+
+  onEdit(config) {
+    const data = config.data ?? {}
+    const was  = this.audio          // for winOf, before it is replaced
+    const want = new Set()           // the audio still asked for anywhere
+
+    this.lanes = []
+    this.notes = []
+    this.audio = []
+    this.slots = orderOf(data)
+    this.wasAudio = was
+
+    for (const slot of this.slots) {
+      const lane  = data.lanes[slot]
+      const clips = sortClips((lane.clips ?? [])
+        .filter(c => c && 0 < c.len && kindOf(c).out == 'auto')
+        .map(clampClip))
+
+      if (clips.length) this.lanes.push({slot, clips, ends: endValues(clips)})
+
+      // ...and the NOTE clips, scheduled onto voices the same way a Piano Roll
+      // schedules a pattern -- the same code, against this lane's own pool (see
+      // algo/noteSched.js, and VoiceDomains for where the pool comes from).
+      //
+      // Per CLIP, because each has its own notes; the voice assignment is what
+      // decides how a chord is spread, and two clips on one lane are two
+      // patterns rather than one long one.
+      const nv  = Math.max(1, Math.round(lane.voices ?? this.nVoices))
+      const own = sortClips((lane.clips ?? [])
+        .filter(c => c && 0 < c.len && kindOf(c).out == 'note')
+        .map(clampClip))
+
+      // The SAMPLE clips, which play a file the main thread decoded and handed
+      // over.  One with nothing in it yet is kept out: the fetch lands as an
+      // edit, and until it does there is nothing to read (see mediaBags).
+      //
+      // `heldAudio` before the filter, not after: the clip this edit carries
+      // may be a UI copy with no samples on it at all, and what it plays is
+      // then what was handed over for the same file before (see `got`).
+      const wav = sortClips((lane.clips ?? [])
+        .filter(c => c && 0 < c.len && kindOf(c).out == 'audio')
+        .map(c => this.heldAudio(clampClip(c)))
+        .filter(c => {
+          if (c.src) want.add(mediaKey(c))
+          return c._samples?.length
+        }))
+
+      // Each in a SampleWindow, which is what a Sampler plays out of -- so a
+      // clip is READ by exactly the code a Sampler reads by, cubic Lagrange and
+      // all, rather than by a second interpolator written here (see
+      // algo/SampleWindow.js, audio/Sampler.js).
+      //
+      // Kept across an edit where the audio has not changed: building one
+      // copies the whole file, and an edit to a clip's gain must not do that.
+      if (wav.length) this.audio.push({slot, clips: wav.map(c => {
+        const had = this.winOf(c._samples)
+
+        return {clip: c, win: had ?? holdWin(c._samples)}
+      })})
+
+      if (!own.length) continue
+
+      // Whatever each kind wants worked out once per edit.  What that IS is
+      // the kind's business -- a note pattern lays its notes onto voices, a
+      // step pattern has nothing to lay out -- so there is no switch here (see
+      // clipKinds.ClipKind.prepare).
+      this.notes.push({
+        slot, nv,
+        clips: own.map(c => ({clip: c, kind: kindOf(c),
+          prep: kindOf(c).prepare(c, nv, this.barBeats)})),
+        // The state a kind carries between samples.  Both are held per LANE
+        // rather than per clip: a glide and a step onset run across a clip
+        // boundary exactly as they run across a repeat.
+        hold: Array.from({length: nv}, newHold),
+        step: newStep(),
+      })
+    }
+
+    // Audio nothing asks for any more: a clip deleted, or pointed somewhere
+    // else.  Megabytes apiece, so it is not kept on the chance it comes back --
+    // the main thread fetches again if it does (see MediaResolve, which prunes
+    // its own cache on the same rule).
+    for (const key of this.got.keys())
+      if (!want.has(key)) this.got.delete(key)
+  }
+
+
+  process(inputs, outputs, ctx) {
+    const nv  = ctx.voices.length
+    const bar = ctx.barBeats
+
+    for (const lane of this.lanes) {
+      const out = outputs[`auto${lane.slot}`]
+      if (!out) continue
+
+      const clips = lane.clips
+      const ends  = lane.ends
+      let now     = ctx.beat
+
+      // The REGION the position is in and where it stops being that region: a
+      // clip, or the gap after one.  Looked up again only when the position
+      // leaves it, which is a handful of times a block at most -- a clip
+      // boundary is rare and the alternative is searching the lane 128 times
+      // for an answer that did not change.  `lo` catches a seek backwards.
+      let clip = null, hold = REST
+      let lo = 0, hi = -1
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        now += ctx.bps[s]
+        const x = now / bar      // ...in BARS, which is what a clip is placed in
+
+        if (x < lo || hi <= x) {
+          const j = clipAt(clips, x)
+
+          if (0 <= j) {
+            clip = clips[j]
+            lo   = clip.at
+            hi   = clipEnd(clip)
+
+          } else {
+            // A gap, or before the first clip: hold what the one before it was
+            // putting out as it ended, and run to wherever the next one starts
+            let p = -1
+            while (p + 1 < clips.length && clips[p + 1].at <= x) p++
+
+            clip = null
+            hold = p < 0 ? REST : ends[p]
+            lo   = p < 0 ? -Infinity : clipEnd(clips[p])
+            hi   = p + 1 < clips.length ? clips[p + 1].at : Infinity
+          }
+        }
+
+        const v = clip ? kindOf(clip).valueAt(clip, phaseOf(clip, x)) : hold
+
+        for (let vo = 0; vo < nv; vo++) out[vo][s] = v
+      }
+    }
+
+    this.playNotes(outputs, ctx, bar)
+    this.playAudio(outputs, ctx, bar)
+  }
+
+
+  // The sample clips on every lane that has any.
+  //
+  // The placement is the clip spine's, as everything else here is: `phaseOf`
+  // says how far into the file the region has reached, so a sample trims,
+  // repeats and wraps exactly as a curve does.  What `loop` decides is only
+  // what happens PAST the end of the file -- round again, or silence -- since
+  // the region already wraps within it.
+  //
+  // Read at a RATE, with linear interpolation between neighbours.  A rate is a
+  // resample and nothing more: no pitch tracking, no grains, no stretch (see
+  // docs/Lanes.md, and audio/Sampler.js for the component that has all three).
+  playAudio(outputs, ctx, bar) {
+    // EVERY lane's audio port, not only the ones with something to play: a
+    // buffer is reused block to block, so a lane that stops having sample clips
+    // -- one deleted, or audio that went away -- went on emitting the last
+    // block it wrote, for ever.  The curve and note paths write every sample
+    // either way, which is why this is the only port it could happen on.
+    for (const slot of this.slots) {
+      const out = outputs[`audio${slot}`]
+      if (!out) continue
+
+      // An audio buffer is [voice][channel][sample].  Clearing it is per
+      // CHANNEL: `out[vo].fill(0)` replaces the channel arrays themselves with
+      // zeroes and destroys the port (Joseph, 2026-09-20 -- and the first
+      // version of this did exactly that, behind a test that modelled the
+      // wrong shape).
+      for (let vo = 0; vo < out.length; vo++)
+        for (let ch = 0; ch < out[vo].length; ch++) out[vo][ch].fill(0)
+    }
+
+    for (const lane of this.audio) {
+      const out = outputs[`audio${lane.slot}`]
+      if (!out) continue
+
+      const list = lane.clips.map(e => e.clip)
+      const buf  = this.chans ??= new Float32Array(8)
+      let now    = ctx.beat
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        now += ctx.bps[s]
+        const x = now / bar
+
+        const j = clipAt(list, x)
+        if (j < 0) continue
+
+        const e   = lane.clips[j]
+        const c   = e.clip
+        const win = e.win
+        const n   = win.length
+        const b   = barsOf(c)
+
+        // WHERE in the file the region is, as a share of it: the content of a
+        // sample clip IS the file, so a window over the content is the same
+        // window over the frames.  Which is exactly how the block on the lane is
+        // drawn -- `paintWave` indexes the peaks by phase -- and the two have to
+        // agree about what the region means.
+        //
+        // They did not.  This turned the phase into SECONDS at the tempo and
+        // then into frames, so a region only landed on the audio it was drawn
+        // around while the clip's `bars` happened to equal the file's length in
+        // bars: the picture showed the right part and the DSP played another
+        // one, or nothing (Joseph, 2026-09-21).
+        const from = offOf(c) / b * n
+        const room = clipSpan(c) / b * n
+
+        // ...and HOW FAST: its own rate, from the top of every repetition.  The
+        // region says where to start and how much of the file to use; the tempo
+        // says how often to start over, and never how quickly to play.
+        const pos = from + intoOf(c, x) * this.barBeats /
+          (ctx.bpm[s] / 60) * ctx.rate * (0 < c.rate ? c.rate : 1)
+
+        if (!(pos < from + room) && !c.loop) continue
+
+        // The Sampler's own read: every channel at one position, cubic
+        // Lagrange (see SampleWindow.sampleAll)
+        win.sampleAll(c.loop ? from + (pos - from) % room : pos, buf)
+
+        const g = c.gain ?? 1
+
+        // ...and out to every channel the PORT has, from the ones the FILE has.
+        // `sampleAll` writes as many as the window holds and no more, so a mono
+        // clip left `buf[1]` untouched -- and `buf` is one scratch array for
+        // every lane, so what stayed there was the last stereo clip's right
+        // channel.  One lane's audio came out of another's, which is the
+        // cross-talk Joseph heard (2026-09-21); with nothing else playing the
+        // same clip was simply silent on the right.
+        //
+        // Fanned rather than zero-filled: a mono file is CENTRED, which is what
+        // it means, and what the Sampler does by holding its window at the
+        // port's width (see audio/Sampler._load).  Held at the file's here, so
+        // a mono sample costs half the memory.
+        const nch = win.chans
+
+        for (let vo = 0; vo < out.length; vo++)
+          for (let ch = 0; ch < out[vo].length; ch++)
+            out[vo][ch][s] = buf[ch < nch ? ch : nch - 1] * g
+      }
+    }
+  }
+
+
+  // The note clips on every lane that has any, onto that lane's own voices.
+  //
+  // The placement is the same spine the curves go through -- which clip covers
+  // this position, and how far into its content the region has reached -- so a
+  // note pattern trims, repeats and wraps exactly as a curve does and none of
+  // that is written twice (see engine/clips.phaseOf).
+  playNotes(outputs, ctx, bar) {
+    for (const lane of this.notes) {
+      const out  = outputs[`note${lane.slot}`]
+      const pool = ctx.pools?.get(`note${lane.slot}`)
+      if (!out || !pool) continue
+
+      const nv      = Math.min(lane.nv, out.length)
+      const playing = this.playing ??= []
+      playing.length = 0
+
+      let now = ctx.beat
+
+      for (let s = 0; s < _BLOCK_; s++) {
+        now += ctx.bps[s]
+        const x = now / bar
+
+        const j = clipAt(lane.clips.map(e => e.clip), x)
+        const e = 0 <= j ? lane.clips[j] : null
+
+        // Where in the pattern this sample is, as 0..1 of the content.
+        // `phaseOf` answers that whatever the kind holds, so trims, regions and
+        // repeats work the same for all of them -- and turning it back into a
+        // POSITION is the kind's, because only the kind knows what its content
+        // is measured in.
+        const ph = e ? phaseOf(e.clip, x) : 0
+
+        // Which pass over the content this is.  The region wraps, so an index
+        // into it cannot tell a loop coming round from standing still (see
+        // algo/noteSched.stepAt).
+        const cycle = e ? Math.floor((x - e.clip.at) / clipSpan(e.clip)) : 0
+
+        if (e) e.kind.play(e, ph, out, s, lane,
+          {nv, cycle, beats: this.barBeats, bps: ctx.bps[s], rand: this.rand,
+            playing})
+        else for (let v = 0; v < nv; v++) rest(out, v, s)
+      }
+
+      // Claim every voice that sounded, so the pool cannot retire one mid-note.
+      // What happens AFTER the note is the pool's: it holds a voice through
+      // ACTIVE -> GRACE -> IDLE for as long as anything downstream keeps it
+      // live (see audio/PianoRoll.updateVoices, which learnt this the hard way).
+      for (let v = 0; v < nv; v++)
+        if (playing[v]) {
+          pool.voices[v].state = ACTIVE
+          pool.voices[v].live  = true
+        }
+    }
+  }
+}
+
+
+const copy = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))

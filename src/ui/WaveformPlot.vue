@@ -7,10 +7,9 @@ import stateSub     from './stateSub.js'
 import docEditor, {docKeyOf} from './docEditor.js'
 import MediaGallery from '../components/MediaGallery.vue'
 import elBox        from './elBox.js'
-import MsgType      from '../engine/MsgType.js'
 import WaveFile     from '../algo/WaveFile.js'
-import registry, {parse} from '../engine/MediaRegistry.js'
-import {relinkFields, bagPatch} from '../engine/relink.js'
+import registry     from '../engine/MediaRegistry.js'
+import sampleBag    from './sampleBag.js'
 import resolveMedia, {audition}    from '../engine/MediaResolve.js'
 import {partName, putPart, putPartStream} from '../engine/projectParts.js'
 import {takeStore, HOLD_SECONDS} from '../engine/samplePages.js'
@@ -18,9 +17,6 @@ import {saveStream}  from '../engine/mediaSave.js'
 import {streamStore} from '../engine/waveStream.js'
 import {clipSeconds} from '../engine/WaveCache.js'
 import {openPagedClip} from './clipSource.js'
-import {samples}    from '../engine/mediaAudio.js'
-import WaveDoc      from '../algo/WaveDoc.js'
-import {replay}     from '../algo/waveEdit.js'
 import {clamp}      from '../engine/portScale.js'
 import {marksOf}    from './voiceValues.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
@@ -67,7 +63,7 @@ export default {
   emits:      ['open'],
   // `docEditor` LAST: it owns the edit surface, and brings the plain `editHost`
   // one in under it for where this plot owns no scope (see docScope)
-  mixins:     [liveInputs, elBox, stateSub, docEditor],
+  mixins:     [liveInputs, elBox, stateSub, sampleBag, docEditor],
   components: {WaveView, WaveEditor, MediaGallery},
 
   // The editor inside this one writes and steps through here, Ctrl-Z included
@@ -131,13 +127,6 @@ export default {
     },
 
 
-    // Everything the buffer is derived from, as one comparable value
-    editKey() {
-      return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.edits ?? [])}` +
-        `#${JSON.stringify(this.own?.params ?? {})}`
-    },
-
-
     // --- the sample's own session (see ui/docEditor.js) -----------------------
     // Only where this plot IS the editor.  A hundred trims and fades in there
     // are a hundred entries on the sample and one on the project, which is the
@@ -152,6 +141,25 @@ export default {
 
 
     edges() {return EDGES},
+
+
+    // --- the play region ------------------------------------------------------
+    // The two inputs this component marks its start and end with, as the range
+    // the EDITOR shows: `range` names them, the source says how long the buffer
+    // is, and the editor counts in frames as everything else does (see
+    // WaveEditor.loopRange).
+    //
+    // It used to be the face plot's SELECTION, dragged out there.  Two things
+    // wanted to be markers and there was one pair of them, so marking out a
+    // stretch to normalize moved what the Sampler plays -- the same conflation
+    // a sample clip had, and the same answer (Joseph, 2026-09-21).
+    loopRange() {
+      const len = this.source?.length
+      if (this.range.length < 2 || !len) return null
+
+      return {from: this.live(this.range[0]) * len,
+        to: this.live(this.range[1]) * len}
+    },
 
 
     // The worker sends the whole buffer decimated, and nothing here knows how
@@ -180,15 +188,12 @@ export default {
     },
 
 
-    sel() {
-      const len = this.source?.length
-      if (!this.range.length || !len) return null
-
-      const [a, b] = this.range.map(port => this.live(port) * len)
-      if (!isFinite(a) || !isFinite(b)) return null
-
-      return {start: Math.min(a, b), end: Math.max(a, b)}
-    },
+    // The face plot marks NOTHING out.  `range` names the region's two inputs
+    // and the EDITOR is where they are moved; out here they are drawn as
+    // markers, which is what they are on a face -- a readout (see the Sampler's
+    // own face, and `loopRange`).  So the press on this plot has one meaning
+    // again: open the panel.
+    sel() {return null},
 
 
     // Everything over the wave that is not the range.  A state marker is a
@@ -266,16 +271,13 @@ export default {
       editing:  null,      // the buffer handed to the editor, when open
       states:   {},        // a state marker's payload, by element name
       browsing: false,
-      busy:     false,
       caching:  0,         // a long sample being paged in, 0..1
     }
   },
 
 
-  // Not reactive: drag and audition bookkeeping only.  `was` is the range as it
-  // stood when a drag began, which is what its undo entry puts back.
+  // Not reactive: audition bookkeeping only
   created() {
-    this.was         = null
     this.auditioning = false
     this.token       = 0
   },
@@ -315,38 +317,13 @@ export default {
       // and with the error panel that replaces a missing file (see
       // engine/relink.js).  The kind comes off the uri: a Sampler handed a
       // recording drops the same fields it does for a sample.
-      this.commit(relinkFields(parse(uri)?.kind, uri, name), 'load sample')
+      this.openSrc(uri, name)
     },
 
 
-    // Fields of the element's own bag, as one undoable edit.  Which stack it
-    // lands on is `docScope`'s answer and not this one's.
-    commit(next, desc) {
-      const {patch, inverse} =
-        bagPatch(this.own, elDataPath(this.comp, this.ui), next)
-
-      this.hostEdit(patch, inverse, desc)
-    },
-
-
-    // What the sample IS, which is the whole of what a session moves: the file
-    // it came from, what has been done to it, and what it is set to.  Nothing
-    // else in the bag is the editor's -- `history` least of all.
-    docFields() {
-      const {src = null, name = null, edits = null, params = null} =
-        this.own ?? {}
-
-      return JSON.parse(JSON.stringify({src, name, edits, params}))
-    },
-
-
-    docOpen() {return this.docFields()},
-
-
-    // The one entry that stands for the session, against what it opened on
-    docExit(was) {
-      return bagPatch(was, elDataPath(this.comp, this.ui), this.docFields())
-    },
+    // Where this element's bag lives, which is what the mixin commits into and
+    // what a session's one entry is written against (see ui/sampleBag.js)
+    dataPath() {return elDataPath(this.comp, this.ui)},
 
 
     // --- Browsing ---------------------------------------------------------
@@ -436,17 +413,6 @@ export default {
     rebuild() {this.buildDoc()},
 
 
-    // An empty document, so an editable plot has an EDITOR even with nothing in
-    // it: the editor's toolbar is what there is to load one from, and it is
-    // where every other thing you would do to a sample lives.  One silent
-    // sample rather than none -- a zero-length buffer has no peaks to build a
-    // pyramid from (see algo/WaveDoc).
-    blank() {
-      return {name: this.name, chans: [new Float32Array(1)],
-        rate: this.$root.engine?.ctx?.sampleRate ?? 48000}
-    },
-
-
     async buildDoc() {
       const src = this.own?.src
 
@@ -456,50 +422,54 @@ export default {
         return
       }
 
-      const key = this.editKey
-      this.busy = true
-
       try {
-        const rate = this.$root.engine?.ctx?.sampleRate ?? 48000
+        // A sample too long to hold is not decoded at all: it is drawn from the
+        // envelope beside its pages, which is the same source the library's
+        // editor draws a long clip with (see ui/clipSource.js).  Nothing is
+        // editable -- the component plays the pages as they are, so there is
+        // nowhere for an edit to go (see MediaResolve.decode).  That is the one
+        // thing this does that a bag alone cannot answer, which is why the
+        // mixin declines it rather than deciding it (see ui/sampleBag.js).
+        if (HOLD_SECONDS < await clipSeconds(src)) return this.pagedDoc(src)
 
-        // A sample too long to hold is not decoded here either: it is drawn
-        // from the envelope beside its pages, which is the same source the
-        // library's editor draws a long clip with (see ui/clipSource.js).
-        // Nothing is editable -- the component plays the pages as they are, so
-        // there is nowhere for an edit to go (see MediaResolve.decode).
-        if (HOLD_SECONDS < await clipSeconds(src)) {
-          const {source} = await openPagedClip(src,
-            {onProgress: p => this.caching = p,
-              onReady: () => this.$forceUpdate()})
-
-          this.caching = 0
-          if (key != this.editKey) return
-
-          this.editing = null
-          this.shown   = markRaw(source)
-
-          return
-        }
-
-        const {channels} = await samples(src, rate)
-        if (key != this.editKey) return          // an edit overtook this one
-
-        const doc = new WaveDoc(channels.map(ch => ch.slice()), rate)
-        replay(doc, this.own.edits)
+        // The file with this bag's own edits replayed onto it, derived the way
+        // MediaResolve derives it for the worker
+        const got = await this.sampleBuf()
+        if (!got) return
+        const {chans, rate} = got
 
         // Edits only.  The values go to the editor as values, not baked into
         // what it is shown -- it puts them on itself, so dragging one moves it
         // instead of adding another (see algo/waveParams.js).
-        if (this.roomy)
-          this.editing = {name: this.name, chans: doc.chans, rate}
+        if (this.roomy) this.editing = {name: this.name, chans, rate}
 
         // ...whereas the plot wants the finished thing, values and all
         this.shown = markRaw(new ChannelSource(
-          applyParams(doc.chans, rate, paramsOf(this.own.params)), rate))
+          applyParams(chans, rate, paramsOf(this.own.params)), rate))
 
       } catch (e) {
         this.$root.message(`Cannot show sample: ${e.message}`)
         this.editing = this.shown = null
+      }
+    },
+
+
+    // The long branch: pages on disk, an envelope to draw them from, and no
+    // editor at all
+    async pagedDoc(src) {
+      const key = this.editKey
+      this.busy = true
+
+      try {
+        const {source} = await openPagedClip(src,
+          {onProgress: p => this.caching = p,
+            onReady: () => this.$forceUpdate()})
+
+        this.caching = 0
+        if (key != this.editKey) return
+
+        this.editing = null
+        this.shown   = markRaw(source)
 
       } finally {this.busy = false}
     },
@@ -558,52 +528,29 @@ export default {
     onToolDown(e) {if (!ctrlKey(e)) e.stopPropagation()},
 
 
-    // --- Range drag ---------------------------------------------------------
-    // Straight to the worker so the drag is heard, and into the mixin's own
-    // values so the edges follow without waiting for the 30Hz echo.  One
-    // voice's worth is the whole of it: the drag is one value per end, and the
-    // echo replaces it with what every voice actually used.
-    onSel(sel) {
+    // --- the play region ------------------------------------------------------
+    // The editor moved a marker: onto the two inputs this component marks its
+    // start and end with, as ONE undo step for the pair.  A step that put one
+    // back and left the other is a region nobody ever set.
+    //
+    // Set values and not live ones -- what an undo puts back is what was
+    // committed, not what the last modulated frame happened to use.
+    onLoopRange({from, to}) {
       const len = this.source?.length
-      if (!this.range.length || !len) return
+      if (this.range.length < 2 || !len) return
 
-      const at = [sel.start / len, sel.end / len]
-      // The set values, not the live ones: they are what an undo puts back
-      this.was ??= this.range.map(p => this.leaf.inputs[p].value)
-
-      for (let i = 0; i < this.range.length; i++) {
-        const name = this.range[i]
-        const port = this.leaf.inputs[name]
-        const val  = clamp(port, at[i])
-
-        this.$root.engine.sendMsg(MsgType.VALUE, port._index, val)
-        port.value          = val
-        this.liveVals[name] = Float32Array.of(0, val)
-      }
-    },
-
-
-    // One block for the whole gesture, so both ends undo in one step
-    onSelDone() {
-      const was = this.was
-      this.was  = null
-      if (!was) return
-
-      const moved = this.range
-        .map((port, i) => ({port, start: was[i],
-          end: this.leaf.inputs[port].value}))
-        .filter(m => m.start != m.end)
-
-      if (!moved.length) return
+      const at = [from / len, to / len]
 
       this.$root.command('begin-block', 'sample range')
 
-      for (const {port, start, end} of moved) this.setSib(port, end, start)
+      for (let i = 0; i < 2; i++) {
+        const port = this.leaf.inputs[this.range[i]]
+
+        this.setSib(this.range[i], clamp(port, at[i]), port.value)
+      }
 
       this.$root.command('end-block')
     },
-
-
   }
 }
 </script>
@@ -617,15 +564,21 @@ export default {
 .waveform-plot.el-stack(:class="{'wf-big': roomy}")
   //- The component's own buffer, editable.  What comes back is a description of
   //- the edit, which the component keeps (see onEdit).
+  //-
+  //- ...and the play region, which is the two INPUTS this component marks its
+  //- start and end with.  Dragged in here rather than on the face, where the
+  //- selection doubled as both: the same two markers a sample clip has, in the
+  //- same editor, by the same mechanism (see components/WaveEditor.vue).
   WaveEditor(v-if="roomy && ui.edit && editing", :audio="editing",
-    :values="own?.params", report, @edit="onEdit", @params="onParams",
+    :values="own?.params", :loopRange="loopRange", report,
+    @edit="onEdit", @params="onParams", @loop-range="onLoopRange",
     @browse="browsing = true", @msg="$root.message($event)")
 
-  //- A region to drag makes this take the press, so the grid never sees the
-  //- click that would have opened the panel -- this one opens it (see elBox)
-  WaveView(v-else, :source="source", :sel="sel", :marks="marks", :edges="edges",
-    layout="overlap", grid, :interactive="interactive",
-    @update:sel="onSel", @sel-done="onSelDone", @click="onOpen")
+  //- A readout, and a click that opens the panel.  It marked a region out
+  //- before, which is the editor's now -- so the press here has one meaning
+  //- again (see elBox, `sel`).
+  WaveView(v-else, :source="source", :marks="marks", :edges="edges",
+    layout="overlap", grid, :interactive="interactive", @click="onOpen")
 
   //- A shortcut for loading one, on the FACE only: with room this is the editor,
   //- whose own toolbar carries both loading and saving, and a second pair

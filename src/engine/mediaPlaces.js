@@ -28,6 +28,11 @@ export const PLACES = {
   // which is why the kind is in the uri at all (see docs/Media_Library.md)
   sample:     {kinds: ['sample', 'recording']},
   impulse:    {kinds: ['sample', 'recording'], dir: 'reverbs/im'},
+  // A LANE takes every kind of clip there is, so opening one offers all of
+  // them: what lands is a clip of whatever the file was (see
+  // components/LanesEditor.mediaData, engine/clipKinds.js).  Curves first,
+  // which is what most lanes hold.
+  lanes:      {kinds: ['curve', 'seq', 'midi', 'sample', 'recording']},
   eq:         {kinds: ['eq']},
   project:    {kinds: ['project']},
   library:    {kinds: ['library']},

@@ -28,7 +28,8 @@ import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
 import {SAVABLE, saveMediaTo, saveProject} from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
-import resolveMedia, {harvestMedia, dropMedia} from './engine/MediaResolve.js'
+import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld}
+  from './engine/MediaResolve.js'
 import {watchGraph, harvestGraph, dropGraph} from './ui/portDests.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
@@ -430,6 +431,14 @@ export default {
       this.engine.onCaching = (id, p) => {
         if (p < 1) this.message(`Preparing sample: ${Math.round(p * 100)}%`)
       }
+      // The worker rebuilt its graph, so everything the UI had fetched for it
+      // went with it.  Forget what it was believed to hold and send it again --
+      // nothing did, so a rebuild left a Lanes playing silence until the page
+      // was reloaded (see engine/MediaResolve.forgetHeld).
+      this.engine.onRebuilt = () => {
+        forgetHeld()
+        this.resolveMedia()
+      }
       // Per component CPU, while the toolbar toggle is on
       this.engine.onBreaks  = rows => this.onBreaks(rows)
       this.engine.onCPUIds  = ids => this._cpuIds = ids
@@ -669,7 +678,7 @@ export default {
         this.$nextTick(() => {this.settleStrips(); this.action('snap')})
 
         // Media tables are stored by path, so fetch what the project referenced
-        resolveMedia(this.graph, this.engine)
+        this.resolveMedia()
 
         if (this.restoring) {
           this.restoring = false
@@ -684,7 +693,7 @@ export default {
         // A media table is referenced by path; the samples are a cache that
         // has to be refilled whenever an edit, undo, redo or paste changes
         // which table a component points at.  No-ops when nothing moved.
-        resolveMedia(this.graph, this.engine)
+        this.resolveMedia()
 
         if (!this._graph._inLoad && !this._graph._transient) {
           this.undoState = this._graph.undoState
@@ -738,7 +747,7 @@ export default {
       // Sub-editor commands never reach the root graph's listeners, so the
       // media resolve there would miss them -- and the leaves are the same
       // objects either way, addressed from the root by their full path.
-      resolveMedia(this.graph, this.engine)
+      this.resolveMedia()
 
       if (cmd == 'add-comp' && this._openAfter) this.onAdded(data.id)
     },
@@ -884,6 +893,34 @@ export default {
     // it.  The grid owns it, because the footprint and the room for it are the
     // grid's (see Grid.settle); this is the reach for everything that writes a
     // strip's data rather than wiring one -- a media drop onto a lane.
+    // Fetch what the project references, and then put right whatever the files
+    // themselves decide.  Both here, so the three callers cannot drift.
+    resolveMedia() {
+      resolveMedia(this.graph, this.engine)
+        .then(() => this.settleMedia())
+        .catch(e => console.log(`Media: ${e.message}`))
+    },
+
+
+    // A clip whose stored content length disagrees with the audio that arrived
+    // for it, and anything else a class derives from the file it names (see
+    // engine/MediaResolve.settleMedia).
+    //
+    // TRANSIENT: a fetch landing is not something the user did, so an undo
+    // entry for it would be a step that appears from nowhere and undoes itself.
+    settleMedia() {
+      const ops = settleMedia(this.graph, {rate: this.engine?.ctx?.sampleRate,
+        bpm: this.bpm, beats: barBeats(this.timeSig)})
+
+      if (!ops.length) return
+
+      this.command('begin-transient')
+      for (const {id, patch} of ops)
+        this.command('edit', {id, patch, inverse: [], desc: 'sample length'})
+      this.command('end-transient')
+    },
+
+
     settleStrips() {this.$refs.pane?.settle()},
 
 

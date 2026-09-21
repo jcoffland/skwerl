@@ -13,6 +13,22 @@
 
 import {readFileSync} from 'fs'
 
+// One top-level option block out of a component's script, by name.  Brace
+// counted rather than matched, since the block holds objects of its own.
+function cut(src, key) {
+  const at = src.indexOf(`\n  ${key}: {`)
+  if (at < 0) return src
+
+  let i = src.indexOf('{', at), d = 0
+
+  for (; i < src.length; i++) {
+    if (src[i] == '{') d++
+    else if (src[i] == '}' && !--d) break
+  }
+
+  return src.slice(0, at) + src.slice(i)
+}
+
 for (const f of process.argv.slice(2)) {
   const s = readFileSync(f, 'utf8')
   const script = s.slice(0, s.indexOf('</script>'))
@@ -32,4 +48,23 @@ for (const f of process.argv.slice(2)) {
     if (!has.has(m[1])) miss.add(m[1])
 
   if (miss.size) console.log(`${f}\n  ${[...miss].join(', ')}`)
+
+  // ...and a name used for TWO things.  An instance field wins over a method
+  // of the same name, so the method is simply not there and every call to it
+  // throws the first time the gesture runs -- which is the same silent shape
+  // as a method nobody wrote (Joseph, 2026-09-21: LaneView's `pending`).
+  //
+  // WITHOUT the watchers: a watcher is NAMED for the thing it watches, so
+  // `hover() {...}` beside a `hover` field is how one is written and not a
+  // collision at all.  Everything else -- a method, a computed -- is.
+  const body = cut(script, 'watch')
+
+  const fields = new Set()
+  for (const m of script.matchAll(/this\.(\w+)\s*=[^=]/g)) fields.add(m[1])
+
+  const both = [...fields].filter(n =>
+    new RegExp(`^ {4}(?:async\\s+)?${n}\\s*\\(`, 'm').test(body))
+
+  if (both.length)
+    console.log(`${f}\n  ${both.join(', ')} -- a field AND a method`)
 }

@@ -1,11 +1,11 @@
 import {beatsFor} from '../engine/MusicalTime.js'
 import {GATE, VEL}  from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
+import {stepAt}     from '../algo/noteSched.js'
 import {BLANK_SEQ, laneCount, seqOf, upgradeSeqData}
   from '../engine/seqData.js'
 
 const LANES = 128
-const GAP   = 1   // samples the gate is forced low at each step onset
 
 // Face geometry, in cells.  A lane is half a cell tall, so two of them share a
 // row and a stack is half the footprint it would otherwise be; the one lane
@@ -303,29 +303,14 @@ export default class BeatSeq {
       if (gated) head.gate(trig[0][s], play, at, rate)
       head.at(at, rate, steps, play)
 
-      // Onset: a new step, or the same one entered again -- a one step pattern,
-      // a loop wrap or a bounce turnaround must still retrigger.  `e` is
-      // unwrapped, so its pass count catches what the step index cannot.
-      const step  = Math.min(steps - 1, Math.floor(head.pos))
-      const cycle = Math.floor(head.e / steps)
+      // The onset rule is shared with a Lanes lane, which plays the same kind
+      // of pattern off a clip instead of a play head (see algo/noteSched.js).
+      // `e` is UNWRAPPED, so its pass count is what catches a loop wrap or a
+      // bounce turnaround re-entering the step it was already on.
+      const on = stepAt(seq, head.pos, Math.floor(head.e / steps), st)
 
-      if (step != st.step || cycle != st.cycle) {
-        st.step  = step
-        st.cycle = cycle
-        st.gap   = GAP
-        st.vel   = seq.vels[step] || 0
-        st.len   = seq.lens[step] ?? 1
-      }
-
-      // Held for the step's length, so a short step ends before the next onset
-      if (0 < st.gap) {
-        st.gap--
-        gate[s] = 0
-
-      } else gate[s] = head.playing && 0 < st.vel &&
-        head.pos - step < st.len ? 1 : 0
-
-      vel[s] = st.vel
+      gate[s] = head.playing ? on : 0
+      vel[s]  = st.vel
     }
 
     const out   = outputs[this.ports[i]]

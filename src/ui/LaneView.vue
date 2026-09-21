@@ -12,9 +12,10 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
   cycleHandles} from './curveEdit.js'
 import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
-  paintCurve, paintBends, paintPoints, paintHandles, paintBand, paintCursor,
+  paintBand, paintCursor,
   paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
   paintGaps, paintMarkers, CLIP_BAR, MARK_H, TICKS, SB} from './curvePaint.js'
+import {paintOf} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
 import {CURSORS}   from './toolCursor.js'
@@ -35,7 +36,7 @@ const LABEL_PX = 46
 
 // Wheel zoom: exponential in wheel distance, held at the pointer.  The rate and
 // the deltaMode normalization are the Automation editor's, so one notch means
-// the same everywhere (see components/AutomationEditor.vue); the window
+// the same everywhere (see components/LanesEditor.vue); the window
 // arithmetic is in ui/curveZoom.js.
 const ZOOM = 0.002
 
@@ -121,6 +122,9 @@ export default {
     //              where it is on screen: a clip reaching off either edge is
     //              clamped to the plot here, and its `axis` narrowed to match,
     //              so the sampled buffer is never wider than what is on show.
+    //   kind       what the entry HOLDS, which decides how its body and its
+    //              grabbable overlay are drawn (see ui/clipPaint.js).  Absent
+    //              is a curve, which is what every host without clips means
     //   snapTo     what this lane's time axis snaps to, where it is not the
     //              value grid's divisions (a lane on the song's bars)
     //   bezier     whether this lane has Bezier handles at all.  A stacked lane
@@ -198,7 +202,7 @@ export default {
     ghost:      {type: Object, default: null},
     // The earliest a clip waiting to be put down may land, in window units.
     // The host's to say: the view has no idea where the arrangement starts in
-    // a window it may have scrolled (see AutomationEditor.barsAt).
+    // a window it may have scrolled (see LanesEditor.barsAt).
     minAt:      {type: Number,  default: -Infinity},
     // Region markers, as [{id, at, side, color}] -- `at` in the lane's own t,
     // `side` 'l' or 'r' for which way the flag points.  Draggable, and what
@@ -299,6 +303,7 @@ export default {
     this.dirty    = null       // which rows are stale; null = all (see wantDraw)
     this.pendClip = null       // a committed clip placement, until it echoes back
     this.clipSel  = new Set    // which CLIPS are selected, by entry index
+    this.seenSel  = null       // ...and the entries that was true of (see below)
     this.ghostAt  = null       // ...and where a clip waiting to be put down is
     this.cutAt    = null       // ...and where the Cut tool would cut
     this.pendMark = null       // a committed marker, until it echoes back
@@ -321,6 +326,22 @@ export default {
 
 
   computed: {
+    // What the entries ARE, as the clips they name.  The clip selection is held
+    // as indexes into them, and an index only means anything while the list
+    // still names the same clips in the same order (see selectClips).
+    //
+    // A VALUE and not the array's identity: `lanes` is rebuilt for any change
+    // of view -- a zoom, a pan, a resize -- and every one of those handed over
+    // a new array naming exactly the same clips.  Measuring identity meant a
+    // wheel zoom cleared the selection (Joseph, 2026-09-21).
+    //
+    // Computed, so it is worked out once per rebuild rather than once per
+    // entry per frame: `clipPicked` is asked for every block that is drawn.
+    entryStamp() {
+      return (this.lanes ?? []).map(l => `${l?.lane}:${l?.at}`).join()
+    },
+
+
     // The toolbar these tools go on: the host's where there is one, else the one
     // drawn below.  A COMPUTED because `provide` reads it and that runs before
     // `created` -- and cached, so it is one registry and not one per read
@@ -452,8 +473,11 @@ export default {
       if (d?.group?.has(i) && d.drow)
         return clamp((this.lanes[i]?.row ?? i) + d.drow, 0, this.nRows() - 1)
 
-      const p = this.pend(i)
-      if (p?.row != null) return p.row
+      const p = this.pendNow()
+      if (p?.entry === i && p.row != null) return p.row
+
+      if (p?.group?.has(i) && p.drow)
+        return clamp((this.lanes[i]?.row ?? i) + p.drow, 0, this.nRows() - 1)
 
       return this.lanes[i]?.row ?? i
     },
@@ -481,7 +505,17 @@ export default {
         if (s) return {start: s.start + d.dn, end: s.end + d.dn}
       }
 
-      return this.pend(i)?.span ?? null
+      const p = this.pendNow()
+      if (p?.entry === i) return p.span
+
+      // ...and every other clip the COMMIT carried, by that same delta, until
+      // the round trip lands
+      if (p?.group?.has(i) && p.dn) {
+        const s = this.lanes[i]?.span
+        if (s) return {start: s.start + p.dn, end: s.end + p.dn}
+      }
+
+      return null
     },
 
 
@@ -494,11 +528,16 @@ export default {
     },
 
 
-    // The placement a commit is still waiting on, or null.  Retired the moment
+    // The commit still waiting on its round trip, or null.  NOT `pending`,
+    // which is the Map of committed SHAPES this view already had -- an instance
+    // field wins over a method of the same name, so the method was simply not
+    // there (Joseph, 2026-09-21).
+    //
+    // Retired the moment
     // the host hands over a different `lanes` -- which is the round trip
     // arriving, whatever it turned that clip into: a move can split a
     // neighbour, so the entry INDEX after it is not the one that went out.
-    pend(i) {
+    pendNow() {
       const p = this.pendClip
       if (!p) return null
 
@@ -507,7 +546,18 @@ export default {
         return null
       }
 
-      return p.entry === i ? p : null
+      return p
+    },
+
+
+    // ...for the clip the pointer had.  Every OTHER clip the gesture carried is
+    // held by the same DELTA the drag drew it with (see dragSpan, rowIdx): only
+    // this one was, so a move of several snapped the rest back to where the
+    // prop still said they were, for the frame or more the round trip takes
+    // (Joseph, 2026-09-21).
+    pend(i) {
+      const p = this.pendNow()
+      return p?.entry === i ? p : null
     },
 
     // Which entries draw in row `r`, in the order the host listed them
@@ -571,14 +621,18 @@ export default {
     //   Ctrl          toggles that one and leaves the rest
     //   empty space   clears it
     //
-    // Held as entry indices, and dropped whenever the host hands over a
-    // different `lanes`: an edit can split, merge or delete clips, so an index
-    // that survives the round trip is not something this can assume.
+    // Held as entry indices, and dropped when those indices stop meaning what
+    // they meant: an edit can split, merge or delete clips, so an index that
+    // survives the round trip is not something this can assume.
+    //
+    // Against `entryStamp` and not against the ARRAY -- `lanes` is rebuilt for
+    // any change of view at all, so measuring identity meant a wheel zoom
+    // cleared the selection (Joseph, 2026-09-21).
     selectClips(set) {
       const was = this.clipSel
 
       this.clipSel = set
-      this.seenSel = this.lanes
+      this.seenSel = this.entryStamp
 
       const rows = new Set
       for (const i of [...was, ...set]) rows.add(this.rowIdx(i))
@@ -589,7 +643,7 @@ export default {
 
 
     clipPicked(i) {
-      if (this.seenSel !== this.lanes) return false
+      if (this.seenSel !== this.entryStamp) return false
 
       return this.clipSel.has(i)
     },
@@ -601,7 +655,7 @@ export default {
       else next.add(i)
 
       // Ctrl keeps what was there; a fresh set means the old one had lapsed
-      if (this.seenSel === this.lanes)
+      if (this.seenSel === this.entryStamp)
         for (const k of this.clipSel) if (k != i) next.add(k)
 
       this.selectClips(next)
@@ -858,9 +912,28 @@ export default {
       const rep = !!s.repeat || (!!s.span && e.axis &&
         Math.floor((e.axis.end - 1e-9) / w) > Math.floor((e.axis.start + 1e-9) / w))
 
+      // The loop slides with the AXIS, and a drag moves the axis before
+      // anything is committed.  Both are built from the clip's offset into its
+      // curve -- they are the same number (see LanesEditor.laneSpecs) --
+      // so taking the loop from the committed spec left it standing still for
+      // the whole of a left-edge drag, and the repeat boundaries only moved on
+      // the drop.  A right-edge drag looked right by luck: its axis START never
+      // moves (Joseph, 2026-09-20).
+      //
+      // Off the UNCLIPPED axis: `e.axis` is cut to what is on screen, so a clip
+      // running off the left of the window would put the loop's origin at the
+      // window edge instead of at the clip's own start.
+      const a0   = this.dragAxis(i) ?? s.axis
+      const loop = s.loop && a0
+        ? {from: a0.start, to: a0.start + (s.loop.to - s.loop.from)} : s.loop
+
       return new Lane({rect: e.rect, view: this.view(), axis: e.axis,
-        points: this.shape(i), logTime: this.logTime && !rep,
-        repeat: rep, loop: s.loop, snap: this.snap,
+        // The shape is the DRAG's working copy where there is one; everything
+        // else a painter reads comes off the spec, which the host filled from
+        // the kind (see clipKinds.ClipKind.view)
+        points: this.shape(i), notes: s.notes, seq: s.seq, peaks: s.peaks,
+        beats: s.beats, logTime: this.logTime && !rep,
+        repeat: rep, loop, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
         gridBase: this.gridBase,
         handles: this.handles, bezier: !!s.bezier,
@@ -1081,7 +1154,7 @@ export default {
 
       // The middle button pans, wherever there is anywhere to pan to.  Not
       // swallowed where the host owns the view: a stack pans its own timeline
-      // from a listener above this (see components/AutomationEditor.onGridDown).
+      // from a listener above this (see components/LanesEditor.onGridDown).
       if (isPan(e)) {
         if (!this.ownsView) return
         const b = this.bars()
@@ -1184,9 +1257,16 @@ export default {
         // rule a point already follows above).
         const copy = ctrlKey(e)
 
+        // ...and Shift ADDS, never removes: a graph has no order, so "extend to
+        // here" comes to adding this one, and taking things back out is Ctrl's
+        // (see docs/Mouse_Input.md, and GridSelection.addSelect, which says the
+        // same about components).  It used to REPLACE, so a clip could be added
+        // to a group by band but not by clicking (Joseph, 2026-09-21).
+        if (extend(e)) this.selectClips(new Set([...this.clipSel, li]))
+
         // Already in the selection: leave it be, so a drag moves the whole
         // group.  A plain press on anything else replaces the selection.
-        if (!copy && !this.clipPicked(li)) this.selectClips(new Set([li]))
+        else if (!copy && !this.clipPicked(li)) this.selectClips(new Set([li]))
 
         const s = this.lanes[li].span
         const a = this.lanes[li].axis ?? {start: 0, end: 1}
@@ -1242,8 +1322,11 @@ export default {
 
         if (0 <= i) return this.togglePick(li, i)
 
+        // Shift keeps what is selected and ADDS to it -- both kinds of it, since
+        // which one a band picks is the view's and not the gesture's
         this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
-          base: copyPicks(this.picked), works: new Map, origs: new Map}
+          base: copyPicks(this.picked), clips: new Set(this.clipSel),
+          works: new Map, origs: new Map}
         return this.capture(e)
       }
 
@@ -1279,7 +1362,7 @@ export default {
       // selection, so a plain band replaces one -- which `pickClear` above has
       // already done.
       this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
-        base: new Map, works: new Map, origs: new Map}
+        base: new Map, clips: new Set, works: new Map, origs: new Map}
       this.capture(e)
     },
 
@@ -1513,6 +1596,13 @@ export default {
 
       const lo = Math.min(d.x0, x), hi = Math.max(d.x0, x)
       const to = Math.min(d.y0, y), bo = Math.max(d.y0, y)
+
+      // Over CLIPS wherever there are clips.  A band in the stack picks the
+      // blocks it covers, as one on the grid picks components -- the points
+      // inside a block belong to the clip editor, and that view has no clips at
+      // all, which is what tells the two apart (Joseph, 2026-09-21).
+      if (this.hasClips()) return this.bandClips(d, lo, hi, to, bo)
+
       const next = copyPicks(d.base)
 
       // Every ENTRY on a visible row, since a band reaches across whatever is
@@ -1536,6 +1626,34 @@ export default {
 
       this.pickSet(next)
       this.wantPaint()          // ...and the rectangle itself, which is an overlay
+    },
+
+
+    // Every clip the box TOUCHES, added to what the band started with -- which
+    // is the current selection under Shift and nothing otherwise.  Overlap and
+    // not containment, and add and never remove, because that is what the
+    // grid's band does (see components/SelectGridAction).
+    //
+    // The header strip counts as part of the block: it is the widest part of a
+    // narrow clip and the part you would aim a band at.
+    bandClips(d, lo, hi, to, bo) {
+      const next = new Set(d.clips)
+
+      for (const li of this.visibleEntries()) {
+        if (!this.lanes[li]?.span) continue
+
+        const e = this.entryOf(li)
+        if (!e) continue
+
+        const r = e.rect
+        const t = Math.min(r.y, this.headerOf(li).y)
+
+        if (!(hi < r.x || r.x + r.w < lo || bo < t || r.y + r.h < to))
+          next.add(li)
+      }
+
+      this.selectClips(next)
+      this.wantPaint()
     },
 
 
@@ -1564,7 +1682,7 @@ export default {
     },
 
 
-    paintGhost(ctx, r, name, points) {
+    paintGhost(ctx, r, name) {
       ctx.save()
       ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
       ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
@@ -1589,16 +1707,30 @@ export default {
       ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5,
         Math.round(r.w) - 1, Math.round(r.h) - 1)
 
-      // ...and the SHAPE in it.  An empty box says a clip is coming; it does
-      // not say WHICH, and picking the right curve out of a library is the
-      // whole reason to carry one on the pointer.
-      if (1 < points?.length && 2 < r.w) {
-        const y = r.y + r.top
-        const G = new Lane({rect: {x: r.x, y: y + 2, w: r.w, h: r.h - r.top - 4},
-          view: FULL, axis: {start: 0, end: 1}, points})
+      // ...and the CONTENT in it.  An empty box says a clip is coming; it does
+      // not say WHICH, and picking the right file out of a library is the whole
+      // reason to carry one on the pointer.
+      //
+      // The ghost is a PREVIEW of the thing being placed, so it is drawn by
+      // the same painter from the same fields the lane's own block uses -- the
+      // host fills both from `ClipPaint.view` (see ui/clipPaint.js).  Built with
+      // `points` alone, a sample or a pattern on the pointer showed as an empty
+      // curve and then landed as something else (Joseph, 2026-09-20).
+      //
+      // BOTH halves, since which of the two a kind draws in is the kind's own
+      // business: a ghost never repeats -- it is one copy of the thing on the
+      // pointer -- so the overlay goes down once and nothing is translated.
+      if (2 < r.w) {
+        const y     = r.y + r.top
+        const rect  = {x: r.x, y: y + 2, w: r.w, h: r.h - r.top - 4}
+        const G     = new Lane({rect, view: FULL, axis: {start: 0, end: 1},
+          ...(this.ghost?.view ?? {})})
+        const paint = paintOf(this.ghost?.kind)
+        const arg   = {lane: G, rect, hue: this.hue, bipolar: this.bipolar}
 
         this._gys = sampleBuf(Math.max(1, Math.round(r.w)), this._gys)
-        paintCurve(ctx, G, G.rect, G.samples(this._gys), this.hue, this.bipolar)
+        paint.body(ctx, {...arg, buf: this._gys})
+        paint.overlay(ctx, arg)
       }
 
       ctx.restore()
@@ -1954,7 +2086,8 @@ export default {
           // hold: what comes back is a NEW clip and the prop will say so
           if (!d.copy)
             this.pendClip = {entry: d.clip, span: d.span, axis: d.axis,
-              row: d.row, seen: this.lanes}
+              row: d.row, group: d.group, dn: d.dn, drow: d.drow,
+              seen: this.lanes}
 
           this.$emit('clip', {entry: d.clip, side: d.side, row: d.row,
             copy: d.copy, axis: d.axis,
@@ -2666,7 +2799,7 @@ export default {
         const x1 = this.xAt(g.at + (this.ghost.span ?? 0))
         const r  = this.ghostRect(g.row, x0, x1)
 
-        this.paintGhost(ctx, r, this.ghost.name, this.ghost.points)
+        this.paintGhost(ctx, r, this.ghost.name)
         next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
       }
 
@@ -2753,7 +2886,13 @@ export default {
         // the row has -- every one of them shares the value axis
         const R = this.laneOf(on.length ? on[0] : 0)
 
-        paintHold(ctx, R, row)
+        // A HOLD is one curve's own end, so only a row that is one curve has
+        // one: where a row holds clips, what it puts out past the last of them
+        // is the gaps' answer, and a clip's axis runs past 1 as soon as it
+        // repeats -- which drew 45% black from the end of its first repetition
+        // out to the edge of the row, a shadow behind every repeating clip
+        // (Joseph, 2026-09-21)
+        if (!this.hasClips()) paintHold(ctx, R, row)
         if (lp) paintLoop(ctx, row, lp[0], lp[1])
 
         paintGrid(ctx, row,
@@ -2780,10 +2919,17 @@ export default {
             ctx.clip()
           }
 
-          this._ys = sampleBuf(r.w, this._ys)
-          paintCurve(ctx, L, r, L.samples(this._ys), this.hue, this.bipolar)
+          // What is IN the clip is the kind's to draw; where it goes, how often
+          // and what is clipped to what is this view's (see ui/clipPaint.js).
+          // A host with no clips at all -- a Curve, a transfer curve -- names no
+          // kind and gets the curve painter, which is what it has always had.
+          const paint = paintOf(spec.kind)
 
-          // Once per REPETITION: the curve repeats per pixel inside `samples`,
+          this._ys = sampleBuf(r.w, this._ys)
+          paint.body(ctx, {lane: L, rect: r, hue: this.hue,
+            bipolar: this.bipolar, buf: this._ys, beats: spec.beats})
+
+          // Once per REPETITION: a curve repeats per pixel inside `samples`,
           // but a point is drawn at its own t and so lands in the first one
           // only.  Translated rather than re-mapped, the axis being affine in
           // exactly that coordinate (see curveLane.Lane.reps).
@@ -2797,9 +2943,8 @@ export default {
           for (const k of (L.repeat ? L.reps(6) : [0])) {
             ctx.save()
             if (k) ctx.translate(L.xOf(k) - x0, 0)
-            paintBends(ctx, L, this.hue)
-            paintPoints(ctx, L, this.hue, this.picked.get(li))
-            paintHandles(ctx, L, this.hue)
+            paint.overlay(ctx, {lane: L, rect: r, hue: this.hue,
+              picked: this.picked.get(li)})
             ctx.restore()
           }
 

@@ -429,9 +429,11 @@ export default class AudioEngine {
       break
 
     // The graph was torn down and rebuilt, so the worker has lost track of what
-    // the UI is watching
+    // the UI is watching -- AND of every table and sample the UI had fetched
+    // for it, which is the half nothing used to answer for
     case 'rebuilt':
       this.resubscribe()
+      this.onRebuilt?.()
       break
     }
   }

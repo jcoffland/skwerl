@@ -87,6 +87,10 @@ class AudioComponent {
     this.baseBufs = new Map()   // ...and the scratch a fold needs (see baseBuf)
     this.updaters = new Map()
     this.pool     = ctx.mono   // until analysis says otherwise
+    // Outputs that root a domain of their OWN, where the class has any: port ->
+    // pool.  A Lanes lane is one (see engine/VoiceDomains.js, docs/Lanes.md);
+    // for every other component this stays null and `poolFor` is `pool`.
+    this.pools    = null
     this.width    = 0
 
     this.klass = ComponentRegistry[config.type]
@@ -175,8 +179,15 @@ class AudioComponent {
       for (const [port, cfg] of Object.entries(this.config.inputs))
         this.inputs[port] = this._alloc(port, cfg, ctx)
 
-      for (const [port, cfg] of Object.entries(this.config.outputs))
+      // At the PORT's width, which is the component's for all but a source
+      // that roots a domain per output.  `ctx.voices` is what `_alloc` sizes
+      // from, so it is scoped per port rather than once for the component.
+      for (const [port, cfg] of Object.entries(this.config.outputs)) {
+        ctx.voices = this.poolFor(port).voices
         this.outputs[port] = this._alloc(port, cfg, ctx)
+      }
+
+      ctx.voices = this.pool.voices
 
       // The buffers this component owns.  A plan may point an input at an
       // upstream output instead of copying into it (BufferEngine._transfer),
@@ -198,6 +209,13 @@ class AudioComponent {
       ctx.nVoices = savedN
     }
   }
+
+
+  // Which pool a PORT runs at: its own where it roots a domain, and the
+  // component's otherwise.  Every width question about a port comes through
+  // here -- how big its buffer is, and what a wire out of it carries (see
+  // BufferEngine, and VoiceDomains.setOf for the other half of the same rule).
+  poolFor(port) {return this.pools?.get(port) ?? this.pool}
 
 
   // One port's buffer.  An auto port keeps its container so the type can move
@@ -274,11 +292,35 @@ class AudioComponent {
   // Rebuild for the pool analysis put this component in, if that is not the
   // width it already has.  Only the WIDTH costs anything -- nothing else about
   // a domain reaches in here -- and most edits leave every width alone.
+  //
+  // An OUTPUT's width counts too.  A Lanes is mono itself and its lanes are
+  // what carry voices, so its own width never moves and the check above would
+  // never fire -- leaving every note output at the mono buffer it was first
+  // built with, however wide its pool had become (see poolFor, and
+  // VoiceDomains.polyPorts).
   resize(ctx) {
-    if (this.width == this.pool.voices.length) return false
+    if (this.width == this.pool.voices.length && !this._portsResized())
+      return false
 
     this._build(ctx)
     return true
+  }
+
+
+  // Whether any port's own pool is no longer the width its buffer was built at
+  _portsResized() {
+    for (const [port, pool] of this.pools ?? []) {
+      const buf = this.outputs[port]
+      if (!buf) return true
+
+      // Every port buffer is voices-first, whatever it holds inside: a note is
+      // [voice][lane][sample] and audio is [voice][channel][sample], so the
+      // first dimension is the voice count either way.  A first cut guessed at
+      // a `.gate`/`.voices` shape that no buffer has (Joseph, 2026-09-20).
+      if (buf.length != pool.voices.length) return true
+    }
+
+    return false
   }
 
 
@@ -477,7 +519,11 @@ class AudioComponent {
         }
 
       for (const [port, cfg] of Object.entries(this.config.outputs))
-        if (!outWas[port]) this.outputs[port] = this._alloc(port, cfg, ctx)
+        if (!outWas[port]) {
+          ctx.voices = this.poolFor(port).voices
+          this.outputs[port] = this._alloc(port, cfg, ctx)
+          ctx.voices = this.pool.voices
+        }
 
       for (const [port, cfg] of Object.entries(was.inputs))
         if (!this.config.inputs[port]) {
@@ -650,11 +696,21 @@ class AudioComponent {
   onMIDI(data, ctx) {this.comp.onMIDI(data, ctx)}
 
 
+  // `ctx.voices`/`ctx.nVoices` are the COMPONENT's, scoped by the plan before
+  // this runs.  `ctx.pools` is the other thing a source with a domain per
+  // output needs: the pool behind each of those ports, so it can allocate a
+  // voice for a note on the lane the note belongs to (see VoiceDomains, and
+  // docs/Lanes.md).  Null for every component that has none, which is all but
+  // one -- a DSP that never asks never sees it.
   process(ins, outs, ctx) {
     for (let updater of this.updaters.values())
       updater.update(ctx)
 
-    this.comp.process(ins, outs, ctx)
+    const saved = ctx.pools
+    ctx.pools   = this.pools
+
+    try {this.comp.process(ins, outs, ctx)}
+    finally {ctx.pools = saved}
   }
 }
 

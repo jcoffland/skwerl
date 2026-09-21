@@ -196,14 +196,16 @@ console.log('\nwhat an older project becomes')
   const map = upgradeConfig({type: 'Map', data: {points: DIP}})
   same('a Map upgrades the same way', map.data.frames, drawn(DIP))
 
-  // An Automation CLIP stores its polyline and always did: it is the user's own
-  // input, not a render of anything, so the document upgrade does not touch it
-  // -- what it does go through is the lane-to-clips conversion, which keeps the
-  // shape whole (see upgrade.fixLaneClips)
+  // A CLIP stores its polyline and always did: it is the user's own input, not a
+  // render of anything, so the document upgrade does not touch it.  What it
+  // does go through is the lane-to-clips conversion and then the retirement of
+  // Automation into Lanes, neither of which rewrites a shape (see
+  // upgrade.fixLaneClips, toLanes)
   const lane = upgradeConfig(
     {type: 'Automation', data: {curves: [{points: DIP, bars: 2}]}})
-  same('an Automation clip keeps its polyline',
-    lane.data.clips, [[{at: 0, len: 2, bars: 2, points: DIP}]])
+  check('the lane is a Lanes lane now', lane.type == 'Lanes')
+  same('a clip keeps its polyline',
+    lane.data.lanes[0].clips, [{at: 0, len: 2, bars: 2, points: DIP}])
 }
 
 

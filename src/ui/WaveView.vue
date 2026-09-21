@@ -19,6 +19,11 @@ const GRAB  = 10      // how near the pointer has to land to take an edge
 const SLOP  = 3       // ...and how far a press travels before it is a drag
 const TAB_W = 9       // the handle drawn at the top of an edge
 const TAB_H = 7
+
+// The play region's own colour.  Not either of the selection's: the two are
+// different things and reading them apart at a glance is the whole point of
+// having two (see the `loop` prop).
+const LOOP = '#ffb000'
 // The same handles the curve editor draws, so a curve is a curve wherever it
 // is: a point is a cyan dot, the thing that bends it an amber one
 const KNOB  = 5       // point handle radius
@@ -44,6 +49,13 @@ export default {
   props: {
     source: {type: Object, default: null},    // see waveSource.js
     sel:    {type: Object, default: null},    // {start, end} in samples
+
+    // ...and the PLAY REGION, which is a different thing entirely: the
+    // selection is what an edit acts on and is thrown away after, the loop is
+    // what the host plays and is part of what it holds.  One pair of markers
+    // doing both meant every edit you marked out moved what plays (Joseph,
+    // 2026-09-21).  Null where the host has no such thing.
+    loop:   {type: Object, default: null},
     view:   {type: Object, default: null},    // ...or null for the whole thing
     // Read-only overlays -- a playhead, a voice's position: {at, color, width}
     marks:  {type: Array,  default: () => []},
@@ -51,6 +63,16 @@ export default {
     edges:  {type: Array,  default: () => ['#00f7ff', '#00f7ff']},
     ruler:  {type: Boolean, default: false},
     grid:   {type: Boolean, default: false},
+
+    // ...and a TIME grid: `[{at, label}]`, positions in samples and what to
+    // call the ones worth naming.  Worked out by the host, which is the side
+    // that knows what a division is worth in frames -- this only draws where it
+    // is told (see WaveEditor.gridAt).
+    //
+    // The RULER draws these too where they are given.  It counted seconds of
+    // its own before, so there were two grids over one wave and neither lined
+    // up with the other (Joseph, 2026-09-21).
+    gridAt: {type: Array, default: null},
     zoom:   {type: Boolean, default: false},
     interactive: {type: Boolean, default: false},
     // A tool takes the drag over: instead of marking a range out, the pointer
@@ -73,13 +95,16 @@ export default {
     timeScale: {type: Number, default: 1},
   },
 
-  emits: ['update:sel', 'sel-done', 'update:view', 'click', 'dblclick',
-    'tool-move', 'tool-done', 'fade-drag', 'fade-done', 'cancel'],
+  emits: ['update:sel', 'sel-done', 'update:loop', 'loop-done', 'update:view',
+    'click', 'dblclick', 'tool-move', 'tool-done', 'fade-drag', 'fade-done',
+    'cancel'],
 
 
   watch: {
     source() {this.draw()},
     sel:    {handler() {this.draw()}, deep: true},
+    loop:   {handler() {this.draw()}, deep: true},
+    hoverLoop() {this.draw()},
     view:   {handler() {this.draw()}, deep: true},
     marks:  {handler() {this.draw()}, deep: true},
     layout() {this.draw()},
@@ -91,6 +116,7 @@ export default {
     gutter: {handler() {this.draw()}, deep: true},
     timeScale() {this.draw()},
     tool() {this.draw()},
+    gridAt: {handler() {this.draw()}, deep: true},
   },
 
 
@@ -107,7 +133,8 @@ export default {
         live:     this.interactive,
         tool:     !!this.tool,
         sideways: this.tool == 'stretch',
-        grab:     (this.hover && !this.tool) || !!this.onFade,
+        grab:     ((this.hover || this.hoverLoop) && !this.tool) ||
+          !!this.onFade,
       }
     },
   },
@@ -116,6 +143,7 @@ export default {
   data() {
     return {
       hover: '',                     // the edge the pointer is over, if any
+      hoverLoop: '',                 // ...and the play region's, which wins
       onFade: '',                    // ...or the fade handle: in-end, out-mid
     }
   },
@@ -201,13 +229,17 @@ export default {
 
       if (!src?.length) return this.drawGutter(c)
 
+      this.drawTimeGrid(c, top, c.h - top)
       this.drawRuler(c)
-      this.drawSel(c, top, c.h - top)
+      this.drawSelFill(c, top, c.h - top)
 
       for (let ch = 0; ch < src.channels; ch++)
         this.drawChannel(c, ch, top + (over ? 0 : ch * lane), lane)
 
+      // Over the wave, all three: they are what is aimed at
       this.drawFades(c, top, c.h - top)
+      this.drawSel(c, top, c.h - top)
+      this.drawLoop(c, top, c.h - top)
       this.drawMarks(c)
       this.drawGutter(c)
     },
@@ -314,6 +346,10 @@ export default {
       ctx.fillStyle   = '#181818'
       ctx.fillRect(this.left(), 0, c.w, RULER)
 
+      // The SAME grid the wave is ruled with, where there is one: two scales
+      // over one picture, neither agreeing with the other, is worse than either
+      if (this.gridAt?.length) return this.drawGridRuler(c)
+
       // Ticks the loop below would never advance past
       if (step * rate / spp < 1) return
 
@@ -337,6 +373,47 @@ export default {
     },
 
 
+    // The grid the markers land on, behind everything: what a snap is is the
+    // host's to say, and being able to SEE it is most of what makes one useful
+    drawTimeGrid(c, top, h) {
+      const at = this.gridAt
+      if (!at?.length) return
+
+      const {ctx} = c
+      const x1 = this.left() + this.plotW()
+
+      ctx.save()
+      ctx.strokeStyle = '#3a3a3a'
+      ctx.lineWidth   = 1
+      ctx.beginPath()
+
+      for (const g of at) {
+        const x = Math.round(this.sampleToX(g.at)) + 0.5
+        if (x < this.left() || x1 < x) continue
+
+        ctx.moveTo(x, top)
+        ctx.lineTo(x, top + h)
+      }
+
+      ctx.stroke()
+      ctx.restore()
+    },
+
+
+    // The WASH, which goes behind the wave: a tint over the samples reads as
+    // part of the picture, and one over the top of them mutes it
+    drawSelFill(c, top, h) {
+      if (!this.sel) return
+
+      const x0 = this.sampleToX(this.sel.start)
+
+      c.ctx.fillStyle = 'rgba(0, 247, 255, 0.12)'
+      c.ctx.fillRect(x0, top, this.sampleToX(this.sel.end) - x0, h)
+    },
+
+
+    // ...and the MARKERS, which go in front of it.  They are what is aimed at,
+    // and a line hidden behind the wave it marks cannot be (Joseph, 2026-09-21).
     drawSel(c, top, h) {
       if (!this.sel) return
 
@@ -351,8 +428,6 @@ export default {
       const inset = x => clamp(x, 1, c.w - 1)
       const xs = [inset(x0), inset(x1)]
 
-      ctx.fillStyle = 'rgba(0, 247, 255, 0.12)'
-      ctx.fillRect(x0, top, x1 - x0, h)
       ctx.lineWidth = 1
 
       for (let i = 0; i < xs.length; i++) {
@@ -383,6 +458,86 @@ export default {
             ctx.fill()
           }
       }
+    },
+
+
+    // The grid's own scale, for the host that supplies one: a tick on every
+    // line and a name on the ones that carry one
+    drawGridRuler(c) {
+      const {ctx} = c
+      const x1 = this.left() + this.plotW()
+
+      ctx.strokeStyle  = '#444'
+      ctx.lineWidth    = 1
+      ctx.font         = '9px monospace'
+      ctx.textBaseline = 'top'
+
+      for (const g of this.gridAt) {
+        const x = Math.round(this.sampleToX(g.at)) + 0.5
+        if (x < this.left() || x1 < x) continue
+
+        ctx.strokeStyle = g.label ? '#666' : '#3a3a3a'
+        ctx.beginPath()
+        ctx.moveTo(x, g.label ? 0 : RULER - 4)
+        ctx.lineTo(x, RULER)
+        ctx.stroke()
+
+        if (!g.label) continue
+
+        ctx.fillStyle = '#888'
+        ctx.fillText(g.label, x + 3, 3)
+      }
+    },
+
+
+    // The PLAY REGION: two flags and the line between them, in a colour of
+    // their own so there is no mistaking them for the selection.  Along the top
+    // rather than full height -- what plays is a property of the clip, and a
+    // line down the middle of the wave would read as something to edit.
+    drawLoop(c, top, h) {
+      if (!this.loop) return
+
+      const {ctx} = c
+      const inset = x => clamp(x, 1, c.w - 1)
+      const xs    = [inset(this.sampleToX(this.loop.start)),
+        inset(this.sampleToX(this.loop.end))]
+
+      ctx.save()
+      ctx.strokeStyle = LOOP
+      ctx.fillStyle   = LOOP
+      ctx.lineWidth   = 1
+
+      // The span, as a bar across the top
+      ctx.globalAlpha = 0.5
+      ctx.fillRect(xs[0], top, xs[1] - xs[0], 2)
+      ctx.globalAlpha = 1
+
+      for (let i = 0; i < xs.length; i++) {
+        const x  = xs[i]
+        const on = this.hoverLoop == (i ? 'end' : 'start')
+
+        ctx.lineWidth = on ? 3 : 1
+        ctx.beginPath()
+        ctx.moveTo(x + 0.5, top)
+        ctx.lineTo(x + 0.5, top + h)
+        ctx.stroke()
+        ctx.lineWidth = 1
+
+        if (!this.interactive) continue
+
+        // A flag at the top, pointing INTO the region, so which end is which is
+        // readable without measuring
+        const w = (on ? TAB_W * 1.6 : TAB_W) * (i ? -1 : 1)
+
+        ctx.beginPath()
+        ctx.moveTo(x, top)
+        ctx.lineTo(x + w, top)
+        ctx.lineTo(x, top + (on ? TAB_H * 1.6 : TAB_H))
+        ctx.closePath()
+        ctx.fill()
+      }
+
+      ctx.restore()
     },
 
 
@@ -597,11 +752,18 @@ export default {
 
     // --- Pointer ------------------------------------------------------------
     // Which end of the selection the pointer is on, if either
-    edgeAt(x) {
-      if (!this.sel) return null
+    edgeAt(x) {return this.nearEdge(x, this.sel)},
 
-      const d0 = Math.abs(x - this.sampleToX(this.sel.start))
-      const d1 = Math.abs(x - this.sampleToX(this.sel.end))
+    // ...and the play region's, which WINS where the two sit on top of each
+    // other: the loop is the thing you came to move, and a selection can always
+    // be marked out again from anywhere
+    loopAt(x) {return this.nearEdge(x, this.loop)},
+
+    nearEdge(x, r) {
+      if (!r) return null
+
+      const d0 = Math.abs(x - this.sampleToX(r.start))
+      const d1 = Math.abs(x - this.sampleToX(r.end))
       if (GRAB < Math.min(d0, d1)) return null
 
       return d0 <= d1 ? 'start' : 'end'
@@ -631,11 +793,18 @@ export default {
       // With nothing to draw there is nothing to drag either, but a press must
       // still count as a click -- it is what opens the enlarged view, and a
       // component whose worker has not spoken yet is exactly when you want it
+      // The play region's markers are grabbed before anything else that is not
+      // a fade knob: they are the small target, and marking out a selection can
+      // start anywhere
+      const lo = this.tool ? null : this.loopAt(x)
+
       this.drag = {
         x,
         y:     e.clientY,
         at:    this.xToSample(x),
-        edge:  this.edgeAt(x),
+        loop:  lo,
+        was:   lo && {...this.loop},
+        edge:  lo ? null : this.edgeAt(x),
         from:  this.sel && {...this.sel},
         // A pan still gets through with a tool armed: it is how you look at
         // what you are about to change
@@ -654,9 +823,13 @@ export default {
       if (!drag) {
         const live = this.interactive && this.source?.length
 
-        this.onFade = live ? this.fadeAt(this.localX(e), this.localY(e)) : ''
-        this.hover  = live && !this.onFade && !this.tool
-          ? this.edgeAt(this.localX(e)) ?? '' : ''
+        const x = this.localX(e)
+
+        this.onFade   = live ? this.fadeAt(x, this.localY(e)) : ''
+        this.hoverLoop = live && !this.onFade && !this.tool
+          ? this.loopAt(x) ?? '' : ''
+        this.hover    = live && !this.onFade && !this.tool && !this.hoverLoop
+          ? this.edgeAt(x) ?? '' : ''
 
         return
       }
@@ -696,14 +869,38 @@ export default {
       // selection drag
       if (this.tool) return
 
+      const at = clamp(this.xToSample(x), 0, this.source.length)
+
+      // `free` is the host's to act on: what a snap is is its business, and
+      // Alt saying "not this time" is a modifier on the gesture, so it travels
+      // with the gesture rather than being read out of the air afterwards
+      const meta = {free: e.altKey}
+
+      // The play region's marker, if that is what was taken.  One end moves and
+      // the other stays; they may not cross.  `hold` NAMES the one that stays,
+      // so the host snaps the moving marker only -- a marker deliberately
+      // placed off the grid must not be pulled onto it by the other one
+      // (Joseph, 2026-09-22).
+      if (drag.loop) {
+        const o = drag.loop == 'start' ? drag.was.end : drag.was.start
+
+        return this.$emit('update:loop', drag.loop == 'start'
+          ? {start: Math.min(at, o), end: o} : {start: o, end: Math.max(at, o)},
+          {...meta, hold: drag.loop == 'start' ? 'end' : 'start'})
+      }
+
       // An edge drag moves that end of what is already there and pivots on the
       // other; anything else draws a new range from where the press landed
-      const at    = clamp(this.xToSample(x), 0, this.source.length)
+      // ...and the pivot is held, exactly as a loop marker's is.  Named after
+      // ORDERING, because an edge dragged past the other one changes which side
+      // of the range it is.  A range drawn from nothing pins nothing: both ends
+      // are this gesture's own.
       const fixed = !drag.edge ? drag.at
         : drag.edge == 'start' ? drag.from.end : drag.from.start
 
       this.$emit('update:sel',
-        {start: Math.min(fixed, at), end: Math.max(fixed, at)})
+        {start: Math.min(fixed, at), end: Math.max(fixed, at)},
+        drag.edge ? {...meta, hold: fixed <= at ? 'start' : 'end'} : meta)
     },
 
 
@@ -743,6 +940,8 @@ export default {
 
       if (drag.pan) return
       if (this.tool) return this.$emit('tool-done')
+      if (drag.loop) return this.$emit('loop-done', {loop: this.loop,
+        from: drag.was})
 
       this.$emit('sel-done', {sel: this.sel, from: drag.from})
     },
@@ -758,7 +957,7 @@ export default {
     },
 
 
-    onLeave() {this.hover = this.onFade = ''},
+    onLeave() {this.hover = this.hoverLoop = this.onFade = ''},
 
 
     // The wheel SCROLLS the window along time and Ctrl zooms it, as everywhere

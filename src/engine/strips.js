@@ -78,10 +78,27 @@ export const stripNames = (klass, side, i) =>
     .map(name => stripName(name, i))
 
 
+// What each strip is NAMED by, in the order the strips are held.
+//
+// For every component that has ever had strips the key IS the row: strip 2 is
+// called `out2` and moving it renames it, which is what `stripWire` exists to
+// carry the connections through.  That is the default and stays the default.
+//
+// A class may say otherwise.  `Lanes` names a lane by a SLOT it keeps for life,
+// so reordering lanes changes which row each is drawn on and renames nothing --
+// the ports go with the lane for free, and no connection is touched (see
+// docs/Lanes.md, audio/Lanes.js).  The list is in ROW order either way, so it
+// answers both questions at once: how many strips there are, and what the one
+// at each row is called.
+export const stripKeys = (klass, config) =>
+  klass?.stripKeys?.(config) ??
+    Array.from({length: stripsFor(config)}, (_, i) => i)
 
 
-// The ports strips 0..n-1 own, onto `config` itself.  Built from the class
-// rather than from the config being worked on, so applying this twice is
+
+
+// The ports the strips in `keys` own, onto `config` itself.  Built from the
+// class rather than from the config being worked on, so applying this twice is
 // applying it once.
 //
 // A name the class ALSO declares literally is an override of that one strip,
@@ -91,7 +108,7 @@ export const stripNames = (klass, side, i) =>
 //
 // Ports only.  What a strip LOOKS like is laid out on the main thread from the
 // same `#` (see faces.js, buildFace).
-export function applyStrips(klass, config, n) {
+export function applyStrips(klass, config, keys) {
   const base = klass.config
 
   for (const side of SIDES) {
@@ -101,8 +118,8 @@ export function applyStrips(klass, config, n) {
     const out      = {}
 
     for (const name of families)
-      for (let i = 0; i < n; i++)
-        if (stripName(name, i) in from) over.add(stripName(name, i))
+      for (const k of keys)
+        if (stripName(name, k) in from) over.add(stripName(name, k))
 
     // What the class is without any strips, in the order it declares it
     for (const [name, cfg] of Object.entries(from))
@@ -110,9 +127,9 @@ export function applyStrips(klass, config, n) {
 
     // ...and then the strips, a whole one at a time: lane 1's ports follow
     // lane 0's, which is the order they are drawn and addressed in
-    for (let i = 0; i < n; i++)
+    for (const k of keys)
       for (const name of families) {
-        const at = stripName(name, i)
+        const at = stripName(name, k)
         out[at] = {...from[name], ...from[at], base: baseName(name)}
       }
 
@@ -138,7 +155,7 @@ export function buildConfig(type, data) {
 
   if (data != undefined) config.data = data
 
-  if (hasStrips(klass)) applyStrips(klass, config, stripsFor(config))
+  if (hasStrips(klass)) applyStrips(klass, config, stripKeys(klass, config))
 
   // The layout the class declares goes no further than this.  `face` is where a
   // class keeps it and `ui` is what a face was expanded to; a config from here
@@ -167,6 +184,16 @@ export function buildConfig(type, data) {
 // Null when the count cannot move: a component at its maximum, or the last
 // strip there is.
 export function stripData(klass, config, at, remove = 0, insert = 0) {
+  // A class may own this outright.  The count field and the per-strip lists
+  // below describe a component whose strips ARE their positions; `Lanes` keeps
+  // its lanes by slot and its order in a list of its own, so the splice it
+  // wants is not a splice of either (see audio/Lanes.js, docs/Lanes.md).
+  //
+  // Whatever comes back is `data` ops and nothing else -- `stripEdit` works out
+  // the ports from the data by rebuilding the config, so a class that says how
+  // its data moves has said the whole of it.
+  if (klass?.stripData) return klass.stripData(config, at, remove, insert)
+
   const g    = config.grow
   const have = growCount(config)
 

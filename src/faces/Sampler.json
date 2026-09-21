@@ -29,6 +29,14 @@
      "state": "position",
      "vertical": true,
      "color": "#bbb"
+    },
+    {
+     "input": "start",
+     "color": "#ffb000"
+    },
+    {
+     "input": "end",
+     "color": "#ffb000"
     }
    ],
    "l": 0.75,

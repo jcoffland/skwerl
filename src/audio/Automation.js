@@ -106,6 +106,20 @@ export default class Automation {
 
   static get config() {
     return {
+      // RETIRED.  Lanes replaced this (see docs/Lanes.md, upgrade.RETIRED), and
+      // every project holding one is converted on the way in -- so this class
+      // can no longer appear in a patch, and it is not offered in the palette.
+      //
+      // Not `internal`, which says the ENGINE makes one for itself and is a
+      // different claim (see engine/ComponentRegistry.js).  This is a class on
+      // its way out, kept for one reason: `test/grow.js` is written against it.
+      // It was the only component that grew IMPLICITLY on a wired OUTPUT --
+      // half of what strips.js does -- and the suite reads that machinery
+      // through this face's geometry.  Re-pointing those tests at OutputSelect,
+      // the other implicit output-grower, is what lets this file go; deleting
+      // it before then would delete the coverage with it.
+      retired: true,
+
       voiceless: true,     // one lane value, the same for every voice
       // How many lanes there are, which is what decides the port set (see
       // engine/strips.js).  How tall a lane IS, and which wire reveals the

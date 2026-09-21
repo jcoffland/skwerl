@@ -1,3 +1,4 @@
+import {shallowReactive} from 'vue'
 import registry, {parse, isWaveDoc} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
@@ -6,6 +7,8 @@ import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
 import {clipSeconds} from './WaveCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import {derive, isDefault} from '../algo/waveParams.js'
+import ComponentRegistry from './ComponentRegistry.js'
+import {peaks} from './mediaPreview.js'
 import {mediaFailed, clearHolder} from './projectErrors.js'
 import {elRef}     from './Compound.js'
 import {pubState}  from './CompoundMap.js'
@@ -87,6 +90,19 @@ export function harvestMedia(id, config) {
 }
 
 
+// The worker tore its graph down and built it again, so everything it was
+// holding went with it -- `held` is now a claim about a worker that no longer
+// exists.  Forgetting it makes the next resolve send the lot again.
+//
+// `sent` and `drawn` are kept: those are THIS side's caches of what was
+// decoded, and a rebuild over there says nothing about them.
+//
+// Nothing did this, so after a rebuild a Lanes played silence until something
+// changed a `src` or the page was reloaded -- "samples just stop playing for
+// some unknown reason" (Joseph, 2026-09-21).
+export function forgetHeld() {loaded.clear()}
+
+
 // A component that went away, or the whole graph replaced
 export function dropMedia(id) {
   if (id == undefined) deep.clear()
@@ -117,6 +133,32 @@ const cacheable = data =>
 const sent = new Map()
 
 export const sentSamples = cid => sent.get(cid) ?? null
+
+
+// ...and the peak envelope of what was sent, for a view that draws a bag it has
+// no other account of.  A Lanes sample clip is the case: the block on the lane
+// has to show THE AUDIO THE DSP IS PLAYING -- the file with that clip's own
+// edits and values on it -- and deriving that again on the UI side would be a
+// second decode and a second answer to a question already answered here.
+//
+// So the envelope is of the very arrays that went to the worker, which is as
+// close to "what you see is what you hear" as a picture gets: no envelope means
+// the audio never reached the DSP, and that is worth being able to see.
+//
+// Only for a NESTED bag.  Every other holder is a component, and a component's
+// views draw from the file themselves (see ui/sampleBag.js, WaveformPlot).
+//
+// Reactive because a canvas is not: the write brings back every view holding
+// that key, through whatever computed built it.  Shallow -- the envelope is a
+// typed array, and a deep proxy over one would be read a pixel at a time.
+const drawn = shallowReactive(new Map())
+
+export const sentPeaks = key => drawn.get(key) ?? null
+
+// How a nested bag is keyed, for a view that wants to ask about one: by WHAT IT
+// WANTS, which is the file and what has been done to it.  Not by where it sits
+// -- a clip's path is its index in a list and a list moves under it.
+export const bagKey = (cid, data) => `${cid}#${wanted(data) ?? ''}`
 
 
 // What a component's config asks for, as a comparable key.  The edits are part
@@ -159,9 +201,28 @@ export default async function resolveMedia(graph, engine, path = '',
   // What is still wanted anywhere, so the decode cache can be pruned to it
   const wants = new Set()
 
-  const request = (cid, port, data) => {
+  // Nested bags, gathered by KEY before any of them is fetched: one fetch per
+  // distinct thing wanted, written to every bag that wants it.
+  const nest = new Map()     // key -> {cid, want, data, ats}
+
+  // `at` is where the decoded values are WRITTEN, as a path into the component's
+  // config.  `['data']` for a component's own bag, which is every holder there
+  // was until a Lanes clip -- one of those is a bag nested inside `data`, and
+  // the only thing that differs about it is how deep it sits (see mediaBags).
+  const request = (cid, port, data, at) => {
     if (data && bags.has(data)) return
     if (data) bags.add(data)
+
+    // A nested bag is keyed by WHAT IT WANTS and not by where it sits.  Its
+    // path is its position in a list, and a list moves: adding a clip to a lane
+    // renumbered every clip after it, so every one of their keys went stale --
+    // the old ones swept, the new ones fetched afresh.  Which is a flicker
+    // through the WRONG clip's waveform on every add, and a re-fetch of audio
+    // nothing had lost (Joseph, 2026-09-21).
+    //
+    // Two clips on one file are then one holder, which is what they should
+    // always have been: one decode, one envelope, both written.
+    if (at) return nestBag(cid, data, at)
 
     const key = port == undefined ? cid : `${cid}.${port}`
     live.add(key)
@@ -171,8 +232,19 @@ export default async function resolveMedia(graph, engine, path = '',
     if (want == (held.get(key) ?? null) || inflight.has(key)) return
 
     inflight.add(key)
-    jobs.push(load(data, key, want, engine, cid, port, held)
+    jobs.push(load(data, key, want, engine, cid, port, held, [at])
       .finally(() => inflight.delete(key)))
+  }
+
+
+  const nestBag = (cid, data, at) => {
+    const want = wanted(data)
+    const key  = bagKey(cid, data)
+    const hit  = nest.get(key)
+
+    if (hit) return hit.ats.push(at)
+
+    nest.set(key, {cid, want, data, ats: [at]})
   }
 
   const walk = (graph, path) => {
@@ -187,6 +259,13 @@ export default async function resolveMedia(graph, engine, path = '',
         request(cid, port, pubState(comp, port)?.data)
 
       request(cid, undefined, comp.data)
+
+      // ...and any media bag the CLASS says it holds inside its data.  A Lanes
+      // keeps one per sample clip, several lanes deep, which no walk over
+      // components and face elements could find (see audio/Lanes.mediaBags).
+      for (const b of ComponentRegistry[comp.type]?.mediaBags?.(comp) ?? [])
+        request(cid, undefined, b.data, b.at)
+
       walk(comp.data?.graph, cid)
 
       // ...and whatever is buried where this walk cannot follow, which is
@@ -199,11 +278,23 @@ export default async function resolveMedia(graph, engine, path = '',
 
   walk(graph, path)
 
+  // ...and now the nested ones, one fetch apiece however many bags asked
+  for (const [key, {cid, want, data, ats}] of nest) {
+    live.add(key)
+    if (want) wants.add(want)
+    if (want == (held.get(key) ?? null) || inflight.has(key)) continue
+
+    inflight.add(key)
+    jobs.push(load(data, key, want, engine, cid, undefined, held, ats)
+      .finally(() => inflight.delete(key)))
+  }
+
   // Holders that went away, and whatever was being kept filled for them
   if (!path) for (const key of held.keys())
     if (!live.has(key) && !inflight.has(key)) {
       held.delete(key)
       sent.delete(key)
+      drawn.delete(key)
       closeSample(key)
       clearHolder(key)      // ...including one blamed for a missing file
     }
@@ -329,7 +420,7 @@ const decodeOnce = (data, engine, cid, want) => {
 // Hand a component its media, or clear it back to the default.  `held` is set
 // either way, so an unavailable file falls back instead of refetching on every
 // command; nothing here is persisted, so a reload retries.
-async function load(data, key, want, engine, cid, port, held) {
+async function load(data, key, want, engine, cid, port, held, ats = [null]) {
   const values = {...CLEAR}
 
   // Whatever this holder was blamed for, it is being resolved again -- and it
@@ -350,12 +441,59 @@ async function load(data, key, want, engine, cid, port, held) {
       console.log(`Media ${want} unavailable: ${e.message}`)
     }
 
-  if (values._samples) sent.set(key, values._samples)
-  else sent.delete(key)
+  const nested = ats[0] != null
+
+  if (values._samples) {
+    sent.set(key, values._samples)
+    if (nested) drawn.set(key, peaks(values._samples))
+
+  } else {
+    sent.delete(key)
+    drawn.delete(key)
+  }
 
   held.set(key, want)
-  engine?.previewEdit(cid,
-    Object.entries(values).map(([k, v]) => ['set', ['data', k], v]), port)
+
+  // ...to EVERY bag that asked for it.  One fetch and one decode however many
+  // clips name the same file, and each of them written where it lives.
+  for (const at of ats)
+    engine?.previewEdit(cid, Object.entries(values)
+      .map(([k, v]) => ['set', [...(at ?? ['data']), k], v]),
+    nested ? undefined : port)
+}
+
+
+// What a component's own data says about a bag, once the audio for it has
+// turned up: a class with something DERIVED from the file it names -- how long
+// a sample clip's content is, which is how long its file is at the tempo -- says
+// so here and gets the ops to put it right (see audio/Lanes.settleBags).
+//
+// A repair and not an edit: the fetch is not something the user did, so the
+// caller applies these transiently and they leave no undo entry (see
+// App.settleMedia).
+//
+// Only bags with a PATH: a component's own media is the component's business
+// and it has `update` for it.  The frame count comes from what was sent, which
+// is the only account of it this side has (see `sent`).
+export function settleMedia(graph, ctx, path = '') {
+  const out = []
+
+  for (const [id, comp] of Object.entries(graph?.components ?? {})) {
+    const cid   = path ? `${path}/${id}` : id
+    const Klass = ComponentRegistry[comp.type]
+    const bags  = Klass?.settleBags && Klass.mediaBags?.(comp)
+
+    if (bags?.length) {
+      const patch = Klass.settleBags(comp, bags.map(b =>
+        ({...b, frames: sent.get(bagKey(cid, b.data))?.[0]?.length ?? 0})), ctx)
+
+      if (patch?.length) out.push({id: cid, patch})
+    }
+
+    out.push(...settleMedia(comp.data?.graph, ctx, cid))
+  }
+
+  return out
 }
 
 

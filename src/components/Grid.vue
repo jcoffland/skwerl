@@ -25,8 +25,8 @@ import {replaceCommands} from '../engine/Libraries.js'
 import {growSize, growCount} from '../engine/grow.js'
 import {layoutOf, layoutFor, moveTo, previewMoves}
   from '../engine/layout.js'
-import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph, OWNED}
-  from '../engine/strips.js'
+import {stripEdit, stripsTo, stripWire, settleStrips, pendingGraph, heldPorts,
+  OWNED} from '../engine/strips.js'
 import {usedPorts, replacementsFor} from '../engine/replace.js'
 import {makeRoom, clearFor} from './makeRoom.js'
 import {extract, parseClip, reID, origin, holdClip, heldClip}
@@ -888,6 +888,17 @@ export default {
       // addresses the leaf inside it, whose footprint is the subgraph's
       if (!comp?.grow) return false
       if (n == growCount(comp)) return true
+
+      // A class may refuse to LOSE a strip.  The grip is a size control, so a
+      // Lanes will not let one carrying clips or wires be dragged away -- it
+      // stops at the last lane that is neither (see audio/Lanes.canShrink).
+      const klass = ComponentRegistry[comp.type]
+
+      if (n < growCount(comp) && klass?.canShrink &&
+        !klass.canShrink(comp, n, heldPorts(this.graph)?.get(id))) {
+        this.message('That lane is not empty')
+        return false
+      }
 
       // A component whose strips are built on demand needs its ports moved
       // with the count; one that declares them all needs only the count

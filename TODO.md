@@ -12,6 +12,8 @@
 - Binaural audio effect with 3D visuals and functions for 3D path.
 - Waterfall like visual of stereo spread over time.
 - Stereo width visual across frequencies.
+- AutoGrid like tool
+- Glitch random repeats
 
 # Presets
 - Rhodes piano sounds
@@ -100,3 +102,22 @@
 
 # Curve
 - The doubling function should be available for the regular curve editor.
+
+
+# Lanes
+- Dragging a lane needs to preview the move and Esc cancels it.
+- Dragging any of the 4 types from the lib to Lanes should work.  To make this practical the click drag from the lib must not immediately switch to the panel view of the item being clicked.
+- Don't record an undo when a clip move or resize is a net no-op.
+
+- Adding new lanes, needs to push other comps out of the way in the grid or fail.
+- Only add one lane at a time with the "+" button and start out a new Lanes with only one lane not two.
+
+- When editing notes, there's no way to go back like there is with curve.
+
+- When loading a new clip the preview *still* does not show the clip content until the clip is dropped.
+
+- Clip context menu needs a "Fit to length" option which resizes the clip to match the content's play loop length and resets the clip's phase so that it starts at the beginning of the play loop.
+
+- In the Lanes face view, super impose the labels in white text over the top left of the lane preview and let the preview take up the full width of the face.
+
+- Need a way to resize a sample just like we resize a curve.  It should be possible to change the samples length without stretching the audio.

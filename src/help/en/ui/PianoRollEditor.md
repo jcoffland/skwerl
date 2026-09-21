@@ -173,3 +173,7 @@ switch to rather than a place to keep spare work.
 ## part.loop
 
 Where the pattern repeats, in bars.  Drag the markers in the ruler to set it.
+
+On a CLIP the same two markers move the clip's play region — the window it
+loops on its lane — rather than the component's `start` and `end` inputs.  It is
+the same region a curve clip's markers move, counted here in beats.

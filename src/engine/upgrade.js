@@ -86,8 +86,55 @@ const RETIRED = {
   // Counted from what the old config declares rather than from the class, which
   // no longer exists to ask.  The count then settles like any other: a channel
   // nothing refers to -- no wire, no value -- collapses on the first pass.
-  GainPan: {type: 'MixPan', data: () => ({strips: 1})},
-  MixPan4: {type: 'MixPan', data: config => ({strips: audioCount(config)})},
+  GainPan: {type: 'MixPan', data: c => ({...c.data, strips: 1})},
+  MixPan4: {type: 'MixPan',
+    data: c => ({...c.data, strips: audioCount(c)})},
+
+  // Automation became Lanes, which is the same component for every kind of clip
+  // rather than for curves alone (see docs/Lanes.md).  A curve clip is already a
+  // Lanes clip -- no `kind` means curve -- so not one of them is rewritten; what
+  // moves is the shape AROUND them.
+  //
+  // Automation kept a lane count, a list of labels and a list of clip lists, all
+  // three indexed by position.  Lanes keeps one list of lane bags indexed by
+  // SLOT and a separate order saying which row each is drawn on.  Lane `i`
+  // becomes slot `i`, so `out<i>` becomes `auto<i>` and every wire lands where
+  // it was.
+  Automation: {type: 'Lanes', data: toLanes, outputs: AUTO_PORTS()},
+}
+
+
+// `out0` -> `auto0`, for as many lanes as an Automation could have.  A wire
+// names a port, so the whole family has to be here whether or not a given
+// project used it -- and it is generated rather than written out because it is
+// 64 lines of nothing (see engine/strips.js for where the names come from).
+function AUTO_PORTS() {
+  const out = {}
+  for (let i = 0; i < 64; i++) out[`out${i}`] = `auto${i}`
+
+  return out
+}
+
+
+// An Automation's data as a Lanes'.  Lane `i` -> slot `i`, so the ports line up
+// and no wire moves.
+//
+// Every lane the old component COUNTED comes across, including ones with
+// nothing on them: the count is what its ports were built from, so a lane with
+// no clips still had a wire's worth of meaning.  What it does not carry is the
+// old keys -- `lanes` as a number, `labels`, `clips` -- which is why this
+// states the whole bag rather than merging over it (see retire).
+function toLanes(config) {
+  const d = config?.data ?? {}
+  const n = Math.max(1, Math.min(64, Math.round(d.lanes ?? 1)))
+
+  const lanes = []
+  for (let i = 0; i < n; i++)
+    lanes.push({name: d.labels?.[i] ?? '',
+      clips: (d.clips?.[i] ?? []).map(clampClip).filter(Boolean)})
+
+  return {lanes, order: lanes.map((_, i) => i),
+    snap: d.snap ?? true, laneH: d.laneH ?? 60}
 }
 
 
@@ -476,11 +523,14 @@ function retire(config, spec) {
 
   if (Object.keys(inputs).length) out.inputs = inputs
 
-  // What the replacement has to be told about itself.  A strip count is the one
-  // so far: the port set is built from `data` before anything reads it, so a
-  // component whose strips are created on demand needs its count in hand or its
-  // wires have nowhere to land (see strips.js, buildConfig).
-  if (spec.data) out.data = {...config.data, ...spec.data(config)}
+  // What the replacement holds, which the hook states WHOLE.  It used to be
+  // merged over the old data here, which is right where a replacement is the
+  // same component with one more field -- a strip count, so the port set can be
+  // built before anything reads it (see strips.buildConfig) -- and wrong where
+  // it is not: Automation stored its lanes under keys Lanes does not have, and
+  // a merge left them in the file for ever.  A hook that wants the old data
+  // spreads it, which is what the two mixers above do.
+  if (spec.data) out.data = spec.data(config)
 
   return out
 }
@@ -560,6 +610,35 @@ function fixLaneClips(config) {
 }
 
 
+// `order` and `lanes` back in step, on the way in.
+//
+// They are two halves of one fact -- `order` is row -> slot and `lanes` is what
+// each slot holds -- and everything that writes them writes both (see
+// Lanes.stripData).  A file that has them apart is a file where the count and
+// the KEYS disagree: the count reads `order.length` and the keys are the slots
+// that really exist, so one extra entry draws one more row than there are
+// ports and its port element asks for a port that was never built (Joseph,
+// 2026-09-21: `audio8` on a component with eight lanes).
+//
+// The face defends itself too (see faces.expandStrips), but a project carrying
+// the disagreement would go on carrying it.  Idempotent, like every other
+// repair here.
+function fixLaneOrder(config) {
+  const d = config?.data
+  if (config?.type != 'Lanes' || !Array.isArray(d?.lanes)) return
+
+  const order = (Array.isArray(d.order) ? d.order : [])
+    .filter(s => Number.isInteger(s) && d.lanes[s])
+
+  // ...and a lane nothing names is drawn at the end rather than lost: it holds
+  // its slot's ports, so dropping it would take wires with it
+  const seen = new Set(order)
+  d.lanes.forEach((lane, s) => {if (lane && !seen.has(s)) order.push(s)})
+
+  d.order = order.length ? order : d.lanes.map((_, i) => i).filter(i => d.lanes[i])
+}
+
+
 // One component, wherever it was found -- a graph, or a command on the undo
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
@@ -576,6 +655,7 @@ export function upgradeConfig(config) {
   fixXYPad(config)
   fixCurveDoc(config)
   fixLaneClips(config)
+  fixLaneOrder(config)
   fixMoogModes(config)
   renamePorts(config)
 
