@@ -1,11 +1,28 @@
-A clip, and what is done to it.  The tools on the left of the second run are
-NON-DESTRUCTIVE -- a fade, a gain, a pitch, a stretch are settings on the clip
-and can be put back to nothing at any time.  The commands to the right of them
-rewrite the audio.
+A sample, and what is done to it.  Nothing here is destructive: a sample NAMES
+a file and says which stretches of it to play, so a fade, a gain, a pitch or a
+stretch is a setting that can be put back to nothing at any time, and erasing
+a stretch takes it out of the list rather than out of the file.
 
-- **Drag** the wave to select a range, its ends to move them.
-- **Drag** with a tool armed to set that tool's value.
+Each of those stretches is a REGION, drawn with a frame around it and a header
+in the band above the wave -- above it rather than over it, so the header is
+something to aim at and the audio under it is all there to see.  A sample starts as one region over the whole file; chopping
+it makes two, and from there each carries its own effects.  What lies between
+two regions is silence, which is what it plays.
+
+- **Click a region** to select it, Shift- or Ctrl-click to add another.
+- **Drag a region's header** to move it; Ctrl-drag to copy what is selected.
+- **Drag a region's edge**, anywhere down it, to trim that end.
+- **With Select armed**, drag out a stretch of time to act on.
+- **With Stretch armed**, an edge stretches; the middle slides the audio.
+- **With Cut armed**, a click splits where the pointer is.
+- **Ctrl-X, Ctrl-C, Ctrl-V** cut, copy and paste, at the pointer.
+- **Right-click** anywhere for what can be done there.
+- **Open** offers a **Replace audio** switch beside Load once the sample has regions: it puts another take under every region and effect, where Load forgets them.
 - **Ctrl-wheel** zooms, **middle-drag** pans.
+
+A faint white line follows the pointer, at the place a click would actually
+land once the snap has had it -- where a cut goes, where a paste lands.  The
+playhead is the green one.
 
 ## tool.play
 
@@ -15,39 +32,68 @@ Plays from the playhead, or stops.
 
 Repeats what is playing.
 
-## tool.only
-
-Plays the selection alone rather than the whole clip.
-
 ## part.tool
 
-What the pointer does.  **1**–**5** pick them in the order they are listed, as
+What the pointer does.  **1**–**7** pick them in the order they are listed, as
 the digits do in the curve editor and the piano roll.
 
-- **Select** — marks a range for everything else to act on.
+- **Pointer** — select regions, move them by the header, drag their edges.
+- **Select** — marks a stretch of time out.  The drag belongs to it, so no region can be selected while it is in hand.
+- **Cut** — a click splits wherever the pointer is.  Alt to ignore the snap.
 - **Fade** — drag an end for its length, a middle to bend it.
 - **Gain** — level.  Drag the wave up or down.
-- **Pitch** — semitones.  Drag up or down.  The `algo` setting says how.
-- **Stretch** — length.  Drag sideways.
+- **Pitch** — semitones.  Drag up or down.
+- **Stretch** — an edge stretches; the middle slides the audio under it.
 
 Pitch and Stretch resynthesise, so neither is offered on a clip too long to
-hold in memory.
+hold in memory.  How a stretch is worked out is the region's own setting, in
+its Edit dialog.
+
+One stretch of the toolbar belongs to whatever tool is in hand: with the range
+tool it holds what can be done to a range, and otherwise what can be done to
+the selected regions.
 
 
 ## part.loop
 
-The play region: the stretch of the sample that sounds, and the window a clip
-loops on its lane.  Amber, with a flag at each end pointing into the region.
+The play region: the stretch of the sample that sounds, and the loop a clip
+repeats on its lane.  Amber, with a flag at each end pointing into the region.
+
+Where it STARTS is a point in the audio and stays on that sound whatever the
+tempo.  How LONG it is is musical -- mark out a quarter note and the clip
+repeats every quarter note at any tempo, with the audio inside covering more or
+less of it as the tempo moves.  Audio that runs out before the end of the loop
+plays silence for the rest; a loop that should turn over twice as often is a
+loop half the length.
 
 Drag either flag.  On a Sampler it moves that component's `start` and `end`
-inputs; on a lane it moves the clip's own region.  Same markers, same gesture,
-both.
+inputs; on a lane it is the clip's loop.  Same markers, same gesture, both.
+
+## tool.snapedge
+
+Holds what is being dragged to the EDGES of other regions, of the play region,
+and of the document.  An edge wins over the grid where both are near, because
+it is the more particular of the two: a grid line is everywhere and an edge is
+somewhere.
+
+Its own switch, so butting one region against another and laying things out on
+the beat are separate decisions.
+
+## tool.snapcue
+
+Holds what is being dragged to the TRANSIENTS, once there are any to hold it
+to.  Magnetic like the edges rather than forced: movement is free until
+something is near.  Dead until Detect transients has been run, because until
+then there is nothing to snap to.
+
+An attack wins over an edge, and an edge over the grid: each is more particular
+than the one after it.
 
 ## tool.snap
 
-Holds the markers to the grid — both pairs.  Off, they land wherever the
-pointer does; **hold Alt** to ignore the grid for one drag without turning it
-off.
+Holds the markers and the regions to the grid.  Off, they land wherever the
+pointer does; **hold Alt** to ignore both snaps for one drag without turning
+either off.
 
 ## part.snap
 
@@ -64,50 +110,97 @@ fine to draw falls back to bars.
 
 
 
-## part.algo
-
-How a pitch or a stretch is worked out:
-
-- **Resample** — replays at another rate, so pitch and length move together.
-- **Vocoder (IPL)** — phase vocoder, locked per identity peak.
-- **Vocoder (PVDR)** — phase vocoder, phase-locked by region.
-
-Resampling is exact rather than resynthesised, so a clip that has not been
-asked for anything clever comes back as itself.
-
 ## tool.del
 
-Removes the selection, closing the gap.
+With the range tool in hand, removes what the range covers: regions it covers
+entirely go, ones it reaches into are cut at its edges, and what is left is a
+gap, which plays as the silence it is.  In any other mode it removes the
+selected regions.  **Del** does the same.
+
+## tool.collapse
+
+Removes what the range covers and closes the gap up: everything after it moves
+left by the length of the range.  What each region READS is untouched, so the
+phase of a chopped loop survives.
 
 ## tool.trim
 
-Throws away everything outside the selection.
+Throws away everything outside the range.
+
+## tool.copy
+
+Copies what Delete would have taken: the range's content, or the selected
+regions.  **Ctrl-C**.
+
+## tool.cut
+
+The same, and removes it.  **Ctrl-X**.
+
+## tool.paste
+
+Puts what was copied down where the pointer is, over whatever is there.
+**Ctrl-V**.  Nothing moves out of the way -- making room is what Repeat does.
 
 ## tool.silence
 
 Zeroes the selection, keeping its length.
 
+## tool.repeat
+
+Puts a copy straight after itself, pushing what was there to the right.  It
+reads the same audio, so repeating a slice costs nothing but the line in the
+file.  With the range tool it repeats the range; otherwise, the selected
+regions.
+
 ## tool.reverse
 
-Plays the selection backwards.
+Plays it backwards.  A range is cut at its edges first, so what is reversed is
+what was marked out.
 
 ## tool.invert
 
-Flips the phase of the selection.  Inaudible on its own; it matters against
-another copy of the same material.
+Flips the phase.  Inaudible on its own; it matters against another copy of the
+same material.
 
 ## tool.normalize
 
-Brings the selection's peak up to full scale.
+Brings the peak up to full scale.
 
 ## tool.reset
 
-Puts the fades, gain, pitch and stretch back to nothing.  The audio itself is
+Puts every effect on the selected regions back to nothing.  The audio itself is
 untouched -- what goes is the settings over it.
 
 ## tool.select-all
 
 Puts the markers back around the whole clip.
+
+## tool.detect
+
+Detects transients and marks each one with a notch on the region
+header it falls in.  They are found against the FILE, so a marker stays on the
+sound it was found on when a region is moved, trimmed or slid -- and a hit
+copied to four places is marked in all four.
+
+Not saved, and not on the undo stack: they are a measurement of the audio, and
+the audio is what the file holds.
+
+## tool.chopcues
+
+Cuts at every transient, so each hit becomes its own region with its own
+effects.  The cut lands just BEFORE the attack, never on it.
+
+## tool.chopgrid
+
+The same, on the snap grid rather than on the audio.
+
+What either one acts on is what is selected: the range where one is marked out,
+the selected regions where there are any, and the whole sample otherwise.
+
+## tool.fit
+
+Fits the view to the whole sample.  Same glyph as the graph's own zoom to fit,
+because it is the same act.
 
 ## tool.layout
 

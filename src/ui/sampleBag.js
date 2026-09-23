@@ -2,7 +2,9 @@ import {samples}      from '../engine/mediaAudio.js'
 import {clipSeconds}  from '../engine/WaveCache.js'
 import {HOLD_SECONDS} from '../engine/samplePages.js'
 import {bagPatch, relinkFields} from '../engine/relink.js'
-import {parse}        from '../engine/MediaRegistry.js'
+import registry, {parse, isSampDoc, stemName}
+  from '../engine/MediaRegistry.js'
+import {parseSamp} from '../engine/sampDoc.js'
 import WaveDoc        from '../algo/WaveDoc.js'
 import {replay}       from '../algo/waveEdit.js'
 
@@ -19,6 +21,29 @@ import {replay}       from '../algo/waveEdit.js'
 //
 // A host supplies `own` (the bag) and `dataPath()` (where it lives), and takes
 // what `sampleBuf` returns wherever it wants to draw it.
+// What OPENING `uri` means on anything that holds a sample, as the fields to
+// commit.  A SAMPLE DOCUMENT is not audio: it names the audio and says which
+// stretches of it to play, so opening one takes the whole of that -- the file it
+// names, its regions, its loop -- and it is what Save wrote (see
+// engine/sampDoc.js, engine/mediaSave.SAVABLE.SampleDoc).  Anything else IS the
+// audio.
+//
+// One answer for every way a sample arrives.  A document dropped on a lane went
+// in as `src: <the .skwerl-samp>` -- audio that is not audio -- and the fetch
+// reported the document itself as a missing file (Joseph, 2026-09-23).
+export async function sampleFields(uri, name) {
+  const path = parse(uri)?.path
+
+  if (!isSampDoc(path)) return relinkFields(parse(uri)?.kind, uri, name)
+
+  const doc = parseSamp(await registry.json(uri))
+
+  return {src: doc.src, name: doc.name || stemName(name || path || ''),
+    regions: doc.regions, play: doc.play, slip: doc.slip, seq: doc.seq,
+    edits: null, params: null}
+}
+
+
 export default {
   data() {return {busy: false}},
 
@@ -27,6 +52,10 @@ export default {
     // Everything the buffer is derived from, as one comparable value.  A watch
     // on this is what rebuilds the buffer when an edit lands or an undo takes
     // one back.
+    //
+    // NOT the regions: those are read where the sample is played and drawn, so
+    // moving one changes no buffer at all (see engine/SampleSource.js).  The
+    // editor watches the document itself.
     editKey() {
       return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.edits ?? [])}` +
         `#${JSON.stringify(this.own?.params ?? {})}`
@@ -103,13 +132,56 @@ export default {
     onParams(params) {this.commit({params}, 'sample settings')},
 
 
+    // ...and the same for the DOCUMENT, which is where those values live once a
+    // sample has any: a few fields of the bag, committed together, so one
+    // commit takes the lot and one undo brings it back (see engine/sampDoc.js).
+    //
+    // The whole document and not its regions alone: the play region and the
+    // slip are equally the document's, and leaving them out was an edit that
+    // silently did half of what it said.
+    //
+    // `params` and `edits` go with them.  A bag that has regions IS a document,
+    // and those two are the older shape it was made from -- left behind they
+    // would be a second account of the same thing, and the stale one.
+    onDoc(doc, desc = 'sample regions') {
+      this.commit({regions: doc.regions, play: doc.play, slip: doc.slip ?? 0,
+        params: null, edits: null}, desc)
+    },
+
+
+    // ...and the same document as a PREVIEW, which is what a drag in the editor
+    // sounds like before it is let go.  No undo entry and nothing stored: it
+    // goes to the worker so the project's transport follows the gesture, and
+    // the real commit replaces it on the drop (see ui/editHost.hostPreview,
+    // components/WaveEditor.audition).
+    onDocLive(doc) {
+      const {patch} = bagPatch(this.own, this.dataPath(),
+        {regions: doc.regions, play: doc.play, slip: doc.slip ?? 0})
+
+      this.hostPreview(patch)
+    },
+
+
     // Point the bag at a file.  `src` alone would leave the old file's edits
     // playing over the new file's samples, which is what `relinkFields` exists
     // to stop (see engine/relink.js).  `extra` is for a holder with more that
     // belongs to the file it names -- a clip's content length and its play
     // region both do (see SampleClipEditor.onPickMedia).
-    openSrc(uri, name, extra, desc = 'load sample') {
-      this.commit({...relinkFields(parse(uri)?.kind, uri, name), ...extra}, desc)
+    async openSrc(uri, name, extra, desc = 'load sample') {
+      this.commit({...await sampleFields(uri, name), ...extra}, desc)
+    },
+
+
+    // ...and the other way of pointing at a file: REPLACE the audio and keep
+    // every region and every effect exactly as they are.
+    //
+    // Open means "play this file" and drops what was done to the last one;
+    // this means "the same edit, another take".  A document reads its file by
+    // TIME, so the regions go on meaning what they meant -- which is what the
+    // format is for (see docs/Sample_Clips.md, engine/sampDoc.js).
+    replaceSrc(uri, name) {
+      this.commit({src: uri, name: stemName(name || parse(uri)?.path || '')},
+        'replace audio')
     },
 
 
@@ -122,11 +194,12 @@ export default {
     // editor sets the play region too, and that is the CLIP's and not the
     // sample's -- a Sampler's bag has no such thing (see SampleClipEditor).
     docFields() {
-      const {src = null, name = null, edits = null, params = null} =
-        this.own ?? {}
+      const {src = null, name = null, edits = null, params = null,
+        regions = null, play = null, slip = null} = this.own ?? {}
 
       return JSON.parse(JSON.stringify(
-        {src, name, edits, params, ...this.docExtra?.()}))
+        {src, name, edits, params, regions, play, slip,
+          ...this.docExtra?.()}))
     },
 
 

@@ -1,4 +1,6 @@
-import SampleWindow from '../algo/SampleWindow.js'
+import SampleWindow, {chansOf} from '../algo/SampleWindow.js'
+import {sourceFor} from '../engine/SampleSource.js'
+import {spbOf}     from '../engine/sampDoc.js'
 import STFTStretch  from '../algo/STFTStretch.js'
 import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
@@ -82,14 +84,20 @@ export default class Sampler {
     this.nVoices   = ctx.voices.length
     this.maxGrains = MAX_GRAINS
     this.rate      = ctx.rate
+    // A bar in seconds, which is what a document PLACES in (see
+    // engine/sampDoc.js).  A sampler is not on a timeline, but its document is
+    // the same document a lane's clip holds and says where its regions sit in
+    // the same units.
+    this.spb       = spbOf(ctx.bpm?.[0] ?? ctx.bpm, ctx.barBeats)
     this.vizRes    = 1024
 
     this.viz     = new Float32Array(this.vizRes * _CHS_)
     this.vout    = new Uint8Array(this.viz.buffer)
     this.env     = new Float32Array(this.vizRes * _CHS_)
     this.win     = null      // the audio, held or paged
-    this.samples = null      // ...as channel data, where it is held
-    this.paged   = null      // ...or as a window descriptor, where it is not
+    this.desc    = null      // ...as a window descriptor, held or paged
+    this.samples = null      // ...and its channels, where it is all here
+    this.src     = null      // ...and what it plays out of that: its document
     this.take    = null      // the flush to disk, while recording
 
     // Scratch for the grain loop: one read out of the window, and the block's
@@ -174,50 +182,56 @@ export default class Sampler {
   }
 
 
-  // A library sample arrives as channel data already at the engine's rate (see
-  // MediaResolve): decoding here would stall the audio thread.  Mono fills both
-  // channels.  One too long to hold arrives as a window over its cache instead,
-  // and a take being recorded arrives as somewhere to flush it to.
+  // A library sample arrives as a WINDOW already at the engine's rate (see
+  // MediaResolve): decoding here would stall the audio thread.  One short
+  // enough to keep comes filled, one too long comes empty over the pages of its
+  // cache, and a take being recorded arrives as somewhere to flush it to.
+  //
+  // `samples` is the same memory read a channel at a time, for the one thing
+  // that needs it after the window has been replaced by a take's (see heldAt).
   onEdit(config) {
     const data = config.data ?? {}
 
     if (data._take !== this.taken) this.setTake(data._take ?? null)
-    if (data._samples === this.samples && data._window === this.paged) return
+    if (data._window === this.desc) return
 
-    this.samples = data._samples ?? null
-    this.paged   = data._window ?? null
+    this.desc    = data._window ?? null
+    this.samples = chansOf(this.desc)
+    this.bag     = data
     this.reset()
   }
 
 
-  // What the component is set to, as a window over it
+  // What the component is set to, as a window over it.  One shape for both: a
+  // held window is a window whose one page is already here (see
+  // algo/SampleWindow.js).
   fill() {
-    if (this.paged) {
-      this.win = new SampleWindow(this.paged)
-      this.win.length = this.paged.length
-      this.recHead    = this.flushed = this.win.length
-      this.envOff     = true       // twelve hours is not scanned; see update
+    const desc = this.desc
 
-      // The head of the clip, asked for straight away rather than on the first
-      // block that reads it -- a hardware sampler's preload.  So a note played
-      // the moment a long sample loads has something to read, and an offline
-      // render can have the pages in hand before its first block (see
-      // RenderWorker).
-      this.win.want(0, this.win.capacity)
+    this.win = desc?.length ? new SampleWindow(desc) : null
+    this.src = null
+    if (!this.win) return
 
-      return
-    }
+    this.win.length = desc.length
 
-    this.envOff   = false
-    const samples = this.samples
-    const len     = samples?.[0]?.length ?? 0
+    // ...and what it PLAYS out of that window, which is what its document says:
+    // which stretches of the file, in what order, with what done to each.  A
+    // component that says nothing a window does not plays the window itself
+    // (see engine/SampleSource.js).
+    this.src     = sourceFor(this.bag, this.win, this.rate,
+      this.bag?._frozen, this.spb)
+    this.recHead = this.flushed = this.win.length
 
-    this.win = len ? SampleWindow.hold(_CHS_, len) : null
-    if (!len) return
+    // Twelve hours is not scanned (see update); what is all here is, once
+    this.envOff = !this.win.held
 
-    this.win.write(samples, len)
-    this.recHead = this.flushed = len
-    this.envFill(samples, len)
+    // The head of a paged clip, asked for straight away rather than on the
+    // first block that reads it -- a hardware sampler's preload.  So a note
+    // played the moment a long sample loads has something to read, and an
+    // offline render can have the pages in hand before its first block (see
+    // RenderWorker).
+    if (this.envOff) this.src.want(0, this.win.capacity)
+    else this.envDraw()
   }
 
 
@@ -227,7 +241,7 @@ export default class Sampler {
   // a long take IS lives on disk, and is streamed from there instead (see
   // engine/waveStream.js, streamStore).
   dump() {
-    const win = this.win
+    const win = this.src
     if (!win?.length || !win.held) return null
 
     const channels = Array.from({length: _CHS_},
@@ -368,14 +382,20 @@ export default class Sampler {
   // A whole buffer at once, for a sample that has just been loaded.  Its bucket
   // is known here, so the columns come out full and recording carries on from
   // where this left off.
-  envFill(chans, len) {
+  //
+  // Read through the SOURCE, so the plot is the audio the component plays and
+  // not the file behind it: a region reversed, faded or turned down looks on
+  // the plot the way it sounds (see engine/SampleSource.js).
+  envDraw() {
+    const src = this.src
+    const len = src?.length ?? 0
+
     this.envInit(Math.max(1, len / this.vizRes))
 
     for (let i = 0; i < len; i++) {
       this.envSeek()
 
-      for (let ch = 0; ch < _CHS_; ch++)
-        this.envAdd(ch, (chans[ch] ?? chans[0])[i])
+      for (let ch = 0; ch < _CHS_; ch++) this.envAdd(ch, src.sample(ch, i))
 
       this.envStep()
     }
@@ -461,6 +481,9 @@ export default class Sampler {
     // side builds its own window from, and how much of the take is already on
     // disk is read straight off it (see samplePages.openTake)
     this.win.length = this.win.desc.length = len
+    // What is being recorded is played back as itself -- a document describes
+    // the file the component was pointed at, and a take is not that file
+    this.src        = this.win
     this.recHead    = this.flushed = over ? 0 : len
     this.recording  = true
     this.stalled    = false
@@ -605,8 +628,11 @@ export default class Sampler {
   // streamed where it does not -- and then every read is clamped into the run
   // that is actually resident, so a miss cannot be heard.
   pin(inputs, ctx) {
-    const win = this.win
-    if (win.held) return this.pinned = true
+    // Asked of the SOURCE and not of the window: a document reads a file at
+    // positions of its own, so which pages a block will need is its question
+    // (see engine/SampleSource.want)
+    const win = this.src
+    if (!win || win.held) return this.pinned = true
 
     const len   = win.length
     const start = Math.max(0, Math.floor(inputs.start[0][0] * len))
@@ -663,7 +689,7 @@ export default class Sampler {
   ok(voice, pos) {
     if (this.pinned) return pos
 
-    const win = this.win
+    const win = this.src
     const lo  = voice.from ? voice.from + 1 : 0
     const hi  = voice.to < win.length ? voice.to - 3 : win.length - 1
 
@@ -673,7 +699,7 @@ export default class Sampler {
   }
 
 
-  sampler(ch, offset) {return this.win.sample(ch, offset)}
+  sampler(ch, offset) {return this.src.sample(ch, offset)}
 
 
   // `start`..`end` is all there is.  A read outside it is silence, in every play
@@ -779,7 +805,7 @@ export default class Sampler {
   stftFill(voice, speed, ratio, dir, start, len, form, f0) {
     const st  = voice.stft
     const f   = this.frame
-    const win = this.win
+    const win = this.src
 
     // Frame samples the head covers per output sample: it moves at `speed`
     // source samples, and the read steps at `ratio`, so a frame sample is
@@ -972,7 +998,7 @@ export default class Sampler {
     const grsize = cycles ? grains * period / ratio
       : Math.abs(_grsize[s] * this.rate)
     const hop    = grsize / grains
-    const win    = this.win
+    const win    = this.src
     const hann   = shape != 'tri'
 
     // An overlap-add is normalized by the sum of the windows over it, not by a
@@ -1109,7 +1135,7 @@ export default class Sampler {
     // mentioning; half a second's worth means nothing is filling the window at
     // all -- no worker, or a disk that has stopped answering -- and the
     // component is playing silence rather than the sample it was given.
-    if (this.win && !this.warned && MISS_WARN < this.win.misses) {
+    if (this.src && !this.warned && MISS_WARN < this.src.misses) {
       this.warned = true
       ctx.warn('Sampler: sample pages are not arriving; it is playing silence')
     }
@@ -1117,7 +1143,7 @@ export default class Sampler {
     // Where each voice is playing.  Every note reads its own position -- its
     // own start, its own speed, its own place in a loop -- so the plot draws a
     // line for each rather than voice 0's and a guess (see VoiceValues).
-    const len = this.win?.length ?? 0
+    const len = this.src?.length ?? 0
 
     this.heads.update(config, ctx, 'position',
       vo => len ? this.voices[vo].pos / len : NaN)
@@ -1177,7 +1203,7 @@ export default class Sampler {
       ctx.take?.(this.cid, {done: this.recHead})
     }
 
-    const win = this.win
+    const win = this.src
 
     if (!win?.length) {
       for (let vo = 0; vo < ctx.voices.length; vo++)

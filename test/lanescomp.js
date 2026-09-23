@@ -14,17 +14,18 @@
 //
 //   node test/lanescomp.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {installGlobals, makeCtx, Engine, WORK} from './lib/harness.js'
+import {installGlobals, makeCtx, Engine, WORK, sampleWindow}
+  from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: Lanes} = await import(join(WORK, 'audio/Lanes.js'))
-const {buildConfig, stripKeys, stripEdit} =
+const {buildConfig, stripKeys, stripEdit, stripWire} =
   await import(join(WORK, 'engine/strips.js'))
 const {configFor} = await import(join(WORK, 'engine/faces.js'))
 const {valueAt, endValues, sortClips, chopTo, regionOf, regionTo, offOf,
-  MIN_LEN} = await import(join(WORK, 'engine/clips.js'))
+  barsOf, clampClip, MIN_LEN} = await import(join(WORK, 'engine/clips.js'))
 const {kindOf, KINDS, CURVE, kindForMedia, clipFrom} =
   await import(join(WORK, 'engine/clipKinds.js'))
 const {activeAt, newHold} = await import(join(WORK, 'algo/noteSched.js'))
@@ -118,6 +119,72 @@ console.log('\nadding, deleting and the free list')
 
   check('the last lane cannot be deleted',
     Lanes.stripData({...cfg, data: data([lane([])])}, 0, 1, 0) === null)
+}
+
+
+console.log('\ndeleting a lane takes ITS ports and wires, and nothing else')
+{
+  // A lane is named by the slot it keeps for life, so deleting one out of the
+  // middle moves nothing.  Both halves of the delete were walked by POSITION:
+  // the ports removed were the top lane's, and every wire above the hole was
+  // slid onto its neighbour's port -- one of which no longer existed (Joseph,
+  // 2026-09-23).
+  const d    = data([lane([]), lane([]), lane([]), lane([])])
+  const comp = {...buildConfig('Lanes', d), type: 'Lanes', data: d}
+  const edit = stripEdit(comp, 1, 1, 0)
+  const gone = edit.patch.filter(o => o[0] == 'del').map(o => o[1][1]).sort()
+
+  same('the deleted lane\'s three ports go', gone,
+    ['audio1', 'auto1', 'note1'])
+  check('...and no other lane loses one',
+    !edit.patch.some(o => o[0] == 'del' && /[023]$/.test(o[1][1])))
+
+  const wire = stripWire(Lanes, comp, 1)
+
+  check('its wires go with it', wire('auto1') === null && wire('audio1') === null)
+  same('...and every other lane\'s stay exactly where they were',
+    ['auto0', 'auto2', 'note3', 'audio3'].map(wire),
+    ['auto0', 'auto2', 'note3', 'audio3'])
+
+  // ...and deleting by ROW when the order is not the slots: row 0 here is the
+  // lane in slot 3
+  const r    = {...d, order: [3, 0, 1, 2]}
+  const rc   = {...buildConfig('Lanes', r), type: 'Lanes', data: r}
+  const redit = stripEdit(rc, 0, 1, 0)
+
+  same('a row is deleted by the slot it shows, not by its number',
+    redit.patch.filter(o => o[0] == 'del').map(o => o[1][1]).sort(),
+    ['audio3', 'auto3', 'note3'])
+  check('...and its wires are that slot\'s', stripWire(Lanes, rc, 0)('auto3')
+    === null && stripWire(Lanes, rc, 0)('auto0') == 'auto0')
+}
+
+
+console.log('\neach row of the face shows its OWN lane')
+{
+  // A row is where a lane is DRAWN and a slot is which lane it IS, and
+  // `data.lanes` is by slot.  The face's elements were handed the row alone, so
+  // after a reorder a row read another lane's clips and name -- and a label
+  // with no index asked what strip 0 was wired to, which is why every unnamed
+  // lane on the face was called after the first one's destination (Joseph,
+  // 2026-09-23).
+  const d   = {lanes: [{name: 'zero', clips: []}, {name: 'one', clips: []},
+    {name: '', clips: []}], order: [2, 0, 1], snap: true}
+  const cfg = configFor('Lanes', d)
+  const of  = kind => (cfg.ui ?? []).filter(e => e.ui == kind)
+    .sort((a, b) => a.grow - b.grow)
+
+  same('row by row, the labels read the lanes the order names',
+    of('text').map(e => e.data[1]), [2, 0, 1])
+  same('...and ask about those lanes\' wiring, not strip 0\'s',
+    of('text').map(e => e.index), [2, 0, 1])
+  same('...and the previews show those lanes\' clips',
+    of('curve').map(e => e.data[1]), [2, 0, 1])
+  same('...with the ports they sit beside', of('port')
+    .filter(e => e.output.startsWith('auto')).sort((a, b) => a.grow - b.grow)
+    .map(e => e.output), ['auto2', 'auto0', 'auto1'])
+  same('an unnamed lane is numbered by where it is drawn',
+    of('text').map(e => e.placeholder), ['1', '2', '3'])
 }
 
 
@@ -399,7 +466,7 @@ console.log('\na sample clip plays the audio it was handed')
     components: {
       l: {type: 'Lanes', x: 0, y: 0, data: {order: [0], lanes: [{name: 'a',
         clips: [{kind: 'sample', at: 0, len: 4, bars: 4, src: 'x:y',
-          gain: 1, rate: 1, _samples: [tone], ...extra}]}]}},
+          gain: 1, rate: 1, _window: sampleWindow([tone]), ...extra}]}]}},
       o: {type: 'AudioOut', x: 8, y: 0}},
     connections: [{srcID: 'l', srcPort: 'audio0', dstID: 'o', dstPort: 'audio'}],
   })
@@ -429,10 +496,43 @@ console.log('\na sample clip plays the audio it was handed')
     buf[0].length == 2, `${buf[0].length}`)
   check('the lane puts the file out', 0.4 < peak && peak < 0.6, `${peak}`)
 
-  const quarter = await play({gain: 0.25})
-  check('gain scales what comes out',
-    Math.abs(quarter.peak - peak * 0.25) < 1e-6,
+  // A clip-wide gain, rate or loop switch is NOT read.  How loud a sample is
+  // and how fast it plays are the document's -- one region at a time -- and a
+  // second pair of knobs over the whole clip was a second account of `gain` and
+  // `stretch` (Joseph, 2026-09-22).  A project written before they went still
+  // carries them, so what matters is that they are ignored rather than obeyed.
+  const quarter = await play({gain: 0.25, rate: 2})
+  check('a clip-wide gain and rate are not read',
+    Math.abs(quarter.peak - peak) < 1e-6,
     `${peak.toFixed(4)} -> ${quarter.peak.toFixed(4)}`)
+
+  // ...and a clip that is a DOCUMENT: what comes out is what its regions say,
+  // READ rather than rendered into the buffer (see engine/SampleSource.js).
+  // The file is one tenth of a second at 48k, and four blocks is ten
+  // milliseconds of it, so these all land inside the first region.
+  const SEC = N / 48000
+
+  const flip = await play({regions: [{at: 0, from: 0, to: SEC,
+    fx: {invert: true}}], play: {from: 0, to: SEC}})
+
+  check('a region flips the phase where it says to',
+    flip.buf[0][0][10] < 0 && Math.abs(flip.peak - peak) < 1e-6,
+    `${flip.buf[0][0][10].toFixed(4)}`)
+
+  const soft = await play({regions: [{at: 0, from: 0, to: SEC,
+    fx: {gain: -6}}], play: {from: 0, to: SEC}})
+
+  check('...and a gain is applied as it is read',
+    Math.abs(soft.peak - peak * 0.5012) < 1e-3,
+    `${peak.toFixed(4)} -> ${soft.peak.toFixed(4)}`)
+
+  // A region that starts later leaves silence in front of it, which is what a
+  // lane plays there: no region, no sample
+  const late = await play({regions: [{at: SEC / 2, from: 0, to: SEC / 2}],
+    play: {from: 0, to: SEC}})
+
+  check('...and where no region covers, the lane plays silence',
+    !late.buf[0][0][10], `${late.buf[0][0][10]}`)
 
   // A clip that names a file nothing has decoded yet is silent rather than
   // broken: the fetch lands as an edit, and until it does there is nothing
@@ -465,8 +565,8 @@ console.log('\na sample clip plays the audio it was handed')
   })
 
   two.graph.onEdit({id: 'l', patch: [
-    ['set', ['data', 'lanes', 0, 'clips', 0, '_samples'], [both, both]],
-    ['set', ['data', 'lanes', 1, 'clips', 0, '_samples'], [solo]]]})
+    ['set', ['data', 'lanes', 0, 'clips', 0, '_window'], sampleWindow([both, both])],
+    ['set', ['data', 'lanes', 1, 'clips', 0, '_window'], sampleWindow([solo])]]})
 
   await two.run(4)
 
@@ -526,9 +626,9 @@ console.log('\n...and the audio ARRIVES the way it really does')
   // Exactly what MediaResolve sends: previewEdit(cid, ops) with no port, the
   // ops written at the bag's own path
   e.graph.onEdit({id: 'l', patch: [
-    ['set', ['data', 'lanes', 0, 'clips', 0, '_samples'], [tone]]]})
+    ['set', ['data', 'lanes', 0, 'clips', 0, '_window'], sampleWindow([tone])]]})
 
-  check('the edit reaches the clip', !!comp.config.data.lanes[0].clips[0]._samples)
+  check('the edit reaches the clip', !!comp.config.data.lanes[0].clips[0]._window)
   check('...and the component notices', comp.comp.audio.length == 1)
 
   await e.run(4)
@@ -576,11 +676,14 @@ console.log('\nthe play region, in whatever units the content is authored in')
   // type but consistently").
   const CTX = {beats: 4, frames: 44100}
 
+  // Not a SAMPLE, which has no play region of its own to convert: its loop is
+  // its document's, and the wave editor marks one out on the document it is
+  // already showing (see clipKinds.SampleClip, which says so where `units`
+  // used to be).
   const held = {
     curve:  [{points: RAMP},                    1],
     note:   [{notes: []},                       8],    // 2 bars of 4
     seq:    [{seq: {steps: 16}},               16],
-    sample: [{src: 'x:y'},                  44100],
   }
 
   for (const [kind, [payload, units]] of Object.entries(held)) {
@@ -691,7 +794,7 @@ console.log('\nthe play region names a window of the FILE')
     })
 
     e.graph.onEdit({id: 'l',
-      patch: [['set', ['data', 'lanes', 0, 'clips', 0, '_samples'], chans]]})
+      patch: [['set', ['data', 'lanes', 0, 'clips', 0, '_window'], sampleWindow(chans)]]})
     await e.run(8)
 
     const buf = e.graph.components.get('l').outputs.audio0
@@ -705,19 +808,26 @@ console.log('\nthe play region names a window of the FILE')
     return p
   }
 
-  const wav = (off, span) => ({kind: 'sample', at: 0, len: 1, bars: 1,
-    src: 'x:y', gain: 1, rate: 1, ...(off || span ? {off, span} : {})})
+  // A sample clip's loop is its DOCUMENT's: where it starts, in seconds of the
+  // audio, and how long one time round is, in bars.  Not the clip's own
+  // `off`/`span`, which is how a curve is windowed -- a sample clip carries
+  // neither, and carrying both is what made one repeat at the product of the
+  // two (Joseph, 2026-09-23, and see engine/sampDoc.js).
+  //
+  // 120bpm, 4/4, 48k: a bar is two seconds, so half a bar of file is one.
+  const wav = (from, bars = 1) => ({kind: 'sample', at: 0, len: 1,
+    src: 'x:y', gain: 1, rate: 1, play: {from, bars}})
 
   check('a region over the back half starts in the back half',
-    1 === await play(wav(0.5, 0.5), [back]))
+    1 === await play(wav(1, 0.5), [back]))
   check('...and one over the front half starts in the front',
     0 === await play(wav(0, 0.5), [back]))
 
   // The same two the other way up, so neither can pass by drawing its answer
   // from the file rather than from the region
   check('...which is the file talking, not the region',
-    0 === await play(wav(0.5, 0.5), [front]))
-  check('no region at all starts at the top', 1 === await play(wav(), [front]))
+    0 === await play(wav(1, 0.5), [front]))
+  check('no region at all starts at the top', 1 === await play(wav(0), [front]))
 
   // ...and the file NOT being a bar long is the ordinary case, not the odd one:
   // a clip saved before its length came from the file has whatever length it
@@ -734,27 +844,28 @@ console.log('\nthe play region names a window of the FILE')
   const short = new Float32Array(BAR >> 4)     // a sixteenth of a bar long
   short.fill(1, short.length >> 1)
 
-  const eighth = {kind: 'sample', at: 0, len: 1, bars: 1, src: 'x:y',
-    gain: 1, rate: 1}
+  const eighth = {kind: 'sample', at: 0, len: 1, src: 'x:y', gain: 1, rate: 1}
+  const secs   = short.length / 48000
 
-  // Asked for the way the editor asks: the back half, in FRAMES of the file
-  const half = regionTo(eighth, {from: short.length / 2, to: short.length},
-    KINDS.sample.units(eighth, {frames: short.length}))
-
-  check('a region over the back half of a SHORT file plays it',
-    1 === await play({...eighth, ...half}, [short]), 'silent')
-  check('...and over the front half, silence',
-    0 === await play({...eighth,
-      ...regionTo(eighth, {from: 0, to: short.length / 2},
-        KINDS.sample.units(eighth, {frames: short.length}))}, [short]))
-  check('...and with no region at all it plays from the top',
+  // Where a loop STARTS is seconds of the audio, so it names the same audio at
+  // any tempo and whatever the clip's length -- which is the whole reason it is
+  // not bars.  Measured in musical time it only landed right while the clip's
+  // length happened to match the file's (Joseph, 2026-09-21: "how are you
+  // missing this in the tests?").
+  check('a loop starting in the back half of a SHORT file plays it',
+    1 === await play({...eighth, play: {from: secs / 2, bars: 1}}, [short]),
+    'silent')
+  check('...and one starting at the front, silence',
+    0 === await play({...eighth, play: {from: 0, bars: 1}}, [short]))
+  check('...and with no loop at all it plays from the top',
     0 === await play(eighth, [short]))
 
-  // ...and the GAP.  With the content as long as the audio, one repetition IS
-  // the file and the next starts as this one ends; with the content twice that,
-  // the file plays for half of every repetition and the rest is silence --
-  // which is what Joseph heard, and saw as a waveform drawn across a bar of
-  // content that only had half a bar of audio in it (2026-09-21).
+  // ...and what happens PAST the audio, which is that it goes round again.
+  // With the content as long as the audio, one repetition IS the file and the
+  // next starts as this one ends; with the content twice that, the file plays
+  // twice within every repetition.  It used to fall silent unless a `loop`
+  // switch was on -- a third account of what the play region already says
+  // (Joseph, 2026-09-22).
   const solid = new Float32Array(BAR >> 1)          // half a bar, all of it
   solid.fill(1)
 
@@ -768,7 +879,7 @@ console.log('\nthe play region names a window of the FILE')
     })
 
     e.graph.onEdit({id: 'l',
-      patch: [['set', ['data', 'lanes', 0, 'clips', 0, '_samples'], [solid]]]})
+      patch: [['set', ['data', 'lanes', 0, 'clips', 0, '_window'], sampleWindow([solid])]]})
 
     const buf = e.graph.components.get('l').outputs.audio0
     let all = 0, off = 0
@@ -783,27 +894,26 @@ console.log('\nthe play region names a window of the FILE')
     return off / all
   }
 
-  const fit  = {kind: 'sample', at: 0, len: 4, bars: 0.5, src: 'x:y',
-    gain: 1, rate: 1}
+  const fit  = {kind: 'sample', at: 0, len: 4, src: 'x:y',
+    play: {from: 0, bars: 0.5}}
   const fits  = await quietIn(fit)
-  const stale = await quietIn({...fit, bars: 1})
+  const stale = await quietIn({...fit, play: {from: 0, bars: 1}})
 
   check('a clip as long as its audio plays with no gap in it',
     fits < 0.02, `${(fits * 100).toFixed(1)}% silent`)
-  check('...while one twice that long is quiet for half of every repetition',
-    Math.abs(stale - 0.5) < 0.05, `${(stale * 100).toFixed(1)}% silent`)
+  // ...and a loop LONGER than its audio is silence for the rest of it, because
+  // the loop length is the period and the audio is what is in it.  One loop
+  // point, not two: the audio used to go round again at its own end as well,
+  // which is a second repeat inside the first and is where a quarter-note loop
+  // came to repeat at an eighth (Joseph, 2026-09-23).  A loop that should turn
+  // over twice as often is a loop set to half the length.
+  check('...and one twice that long plays its audio once, then silence',
+    0.45 < stale && stale < 0.55, `${(stale * 100).toFixed(1)}% silent`)
 }
 
 
-console.log('\na sample clip is as long as its sample, and stays that way')
+console.log('\na sample clip repeats at its document`s loop, and nothing else')
 {
-  // The content of a sample clip IS the file, so its length is the file's.  It
-  // is written at the drop -- but that is a MUSICAL length, and it goes stale
-  // the first time the tempo or the clip's rate moves, and a clip saved before
-  // it was written at all never had it.  Then the waveform is drawn across a
-  // bar of content while the audio stops half way through and leaves a gap
-  // (Joseph, 2026-09-21).
-  //
   // 120bpm, 4/4, 48k: a bar is two seconds, so a one-second file is half a bar.
   const CTX = {rate: 48000, bpm: 120, beats: 4}
 
@@ -811,40 +921,81 @@ console.log('\na sample clip is as long as its sample, and stays that way')
     KINDS.sample.barsOfAudio(48000, CTX) == 0.5)
   check('...a quarter of one at 60', KINDS.sample.barsOfAudio(48000,
     {...CTX, bpm: 60}) == 0.25)
-  check('...and half again played twice as fast',
-    KINDS.sample.barsOfAudio(48000, CTX, 2) == 0.25)
+  check('...and twice as long at half the tempo',
+    KINDS.sample.barsOfAudio(96000, CTX) == 1)
 
-  // The repair, as the ops that put a stale clip right
-  const stale = {kind: 'sample', at: 0, len: 4, bars: 1, src: 'x:y',
-    off: 0.5, span: 0.5, rate: 1}
-  const cfg   = {type: 'Lanes', data: {order: [0], lanes: [lane([stale])]}}
-  const bags  = Lanes.mediaBags(cfg).map(b => ({...b, frames: 48000}))
-  const ops   = Lanes.settleBags(cfg, bags, CTX)
+  // HOW OFTEN a sample clip repeats is its document's loop length, in bars, and
+  // it is not stored anywhere else.  Nothing derives it, nothing keeps it in
+  // step, and a `bars` left on the clip by an older build is ignored rather
+  // than read -- which is what stopped a stale one winning (Joseph,
+  // 2026-09-23).
+  const secs = 0.40816                         // a quarter note at 147
+  const doc  = {regions: [{id: 1, at: 0, from: 0, to: secs}],
+    play: {from: 0, bars: 0.25}, slip: 0, seq: 2}
+  const one  = {kind: 'sample', at: 0, len: 4, src: 'x:y', ...doc}
 
-  const of = key => ops.find(o => o[1][o[1].length - 1] == key)?.[2]
+  check('the clip repeats at the loop the document sets', barsOf(one) == 0.25,
+    barsOf(one))
+  check('...at any tempo, because bars are not seconds', barsOf(one) == 0.25)
+  check('...and a stale content length on the clip is not read',
+    barsOf({...one, bars: 2}) == 0.25, barsOf({...one, bars: 2}))
 
-  check('a clip a bar long over half a bar of audio is put right',
-    of('bars') == 0.5, json(ops))
+  // ...and moving the loop is the whole of what changes it
+  check('a shorter loop repeats sooner',
+    barsOf({...one, play: {from: 0, bars: 0.125}}) == 0.125)
 
-  // The region moves WITH it: the same window of the same audio, renumbered
-  check('...and its region with it', of('off') == 0.25 && of('span') == 0.25,
-    `${of('off')} ${of('span')}`)
-  check('...which is the same share of the file it named',
-    of('off') / of('bars') == stale.off / stale.bars)
+  // A curve still carries its own, since a drawn shape is as long as it was
+  // drawn and nothing else says so
+  check('a curve clip still carries its own length',
+    barsOf({at: 0, len: 4, bars: 2, points: []}) == 2)
 
-  // Nothing to say where it already agrees, so this cannot loop: the repair is
-  // applied as an edit, and an edit runs the resolve that produced it again
-  check('a clip that already agrees is left alone',
-    Lanes.settleBags({type: 'Lanes', data: {order: [0], lanes: [lane([
-      {kind: 'sample', at: 0, len: 4, bars: 0.5, src: 'x:y'}])]}},
-    [{at: ['data', 'lanes', 0, 'clips', 0], frames: 48000,
-      data: {kind: 'sample', at: 0, len: 4, bars: 0.5, src: 'x:y'}}],
-    CTX).length == 0)
+  // ...and with it, its own window into that shape.  A sample has none: its
+  // loop is the document's, and a `span` beside it is a second answer to how
+  // long one time round is, which both get applied.  A file written while one
+  // could be set still has it, and this is where it goes.
+  const held = clampClip({...one, span: 0.125, off: 0.1})
+
+  check('a leftover span on a sample clip is dropped',
+    held.span === undefined, json(held.span))
+  check('...and its offset, which is the lane trim, is not',
+    Math.abs(held.off - 0.1) < 1e-9, held.off)
+  check('a curve keeps both', clampClip({at: 0, len: 4, bars: 2, span: 1,
+    off: 0.5, points: []}).span == 1)
+  check('...and a clip with nothing to say covers itself once',
+    barsOf({kind: 'sample', at: 0, len: 3, src: 'x:y'}) == 3)
+
+  // The ONE thing the settle does: a document that has never had a loop gets
+  // one, covering the file at the tempo it landed at.  It has to start
+  // somewhere; from then on it is the document's.
+  const frames = Math.round(secs * 48000)
+  const bare = {kind: 'sample', at: 0, len: 1, src: 'x:y',
+    regions: [{id: 1, at: 0, from: 0, to: secs}], slip: 0, seq: 2}
+  const bcfg = {type: 'Lanes', data: {order: [0], lanes: [lane([bare])]}}
+  const wrote = Lanes.settleBags(bcfg,
+    Lanes.mediaBags(bcfg).map(b => ({...b, frames})),
+    {rate: 48000, bpm: 147, beats: 4})
+    .find(o => o[1][o[1].length - 1] == 'play')
+
+  check('a clip with no loop is given one', !!wrote, json(wrote))
+  check('...as long as the file at the tempo it landed at',
+    wrote && Math.abs(wrote[2].bars - 0.25) < 1e-3, json(wrote?.[2]))
+  check('...starting at the top of it', wrote && wrote[2].from === 0)
+
+  // ...and one that HAS a loop is not touched, at any tempo: this is the pass
+  // that used to re-measure the clip against the audio on every settle and was
+  // wrong in both directions for two days
+  const cfg  = {type: 'Lanes', data: {order: [0], lanes: [lane([one])]}}
+  const bags = Lanes.mediaBags(cfg).map(b => ({...b, frames}))
+
+  check('a clip with a loop is left alone', 0 == Lanes.settleBags(cfg, bags,
+    CTX).length, json(Lanes.settleBags(cfg, bags, CTX)))
+  check('...at every tempo', [60, 147, 200].every(bpm =>
+    0 == Lanes.settleBags(cfg, bags, {...CTX, bpm}).length))
 
   // ...and a clip whose audio has not arrived is not guessed at
   check('a clip with no audio yet is left alone',
-    Lanes.settleBags(cfg, Lanes.mediaBags(cfg).map(b => ({...b, frames: 0})),
-      CTX).length == 0)
+    Lanes.settleBags(bcfg,
+      Lanes.mediaBags(bcfg).map(b => ({...b, frames: 0})), CTX).length == 0)
 }
 
 
@@ -867,12 +1018,14 @@ console.log('\na clip`s media holder is what it WANTS, not where it sits')
   // Two clips on one file are ONE holder, which is one decode and one envelope
   check('two clips on one file share it', bagKey('L', one) == bagKey('L', two))
 
-  // ...and what they ask for is still what they ask for: a different file, or
-  // the same file edited differently, is a different holder
+  // ...and what they ask for is the FILE.  What a clip does to it -- a gain, a
+  // stretch, a region -- is read rather than rendered, so two clips playing one
+  // file quite differently still want one decode (see engine/SampleSource.js).
   check('a different file does not',
     bagKey('L', one) != bagKey('L', {...one, src: 'lib:sample/b'}))
-  check('...nor the same file edited',
-    bagKey('L', one) != bagKey('L', {...one, edits: [{op: 'trim'}]}))
+  check('...but the same file shaped differently does',
+    bagKey('L', one) == bagKey('L', {...one, params: {gain: -6},
+      regions: [{at: 0, from: 0, to: 1}]}))
   check('...nor the same file in another component',
     bagKey('L', one) != bagKey('M', one))
 }
@@ -886,13 +1039,20 @@ console.log('\na library file becomes a clip, placement and all')
   const made = clipFrom('sample', {src: 'x:y', rate: 1, gain: 1}, 2)
 
   check('it is placed', made.at === 0)
-  check('...and as long as the file', made.len == 2 && made.bars == 2)
+  // It COVERS the file's length, and carries no content length of its own: a
+  // sample's is its document's loop, and a second copy on the clip is what
+  // there is nowhere to keep in step (see clipKinds.storedBars)
+  check('...and as long as the file', made.len == 2)
+  check('...with no content length written on it', made.bars === undefined,
+    json(made.bars))
+  check('a curve, whose content IS authored, does carry one',
+    clipFrom('curve', {points: []}, 2).bars == 2)
   check('...and says what it is', made.kind == 'sample')
   check('...and carries the payload', made.src == 'x:y')
 
   const on = new Lanes({nVoices: 1})
-  on.onEdit({data: {order: [0], lanes: [lane([{...made, _samples: [
-    new Float32Array(8).fill(1)]}])]}})
+  on.onEdit({data: {order: [0], lanes: [lane([{...made, _window: sampleWindow([
+    new Float32Array(8).fill(1)])}])]}})
   check('...so a lane runs it', on.audio.length == 1)
 
   // A curve is the kind that says nothing, since absent means curve
@@ -945,7 +1105,7 @@ console.log('\nONE lane, all three ports, all at once')
     {kind: 'seq', at: 4, len: 2, bars: 2,
       seq: {steps: 4, vels: [1, 1, 1, 1], lens: [1, 1, 1, 1]}},  // seq   -> note
     {kind: 'sample', at: 6, len: 2, bars: 2, src: 'x:y',
-      gain: 1, rate: 1, _samples: [tone]},                      // sample -> audio
+      gain: 1, rate: 1, _window: sampleWindow([tone])},                      // sample -> audio
   ]
 
   const comp = new Lanes({nVoices: 4, nextSeed: () => 1})
@@ -1014,6 +1174,69 @@ console.log('\nthe curve DSP is the spine, sample for sample')
     order: [0]}})
   check('a lane with no CURVE clips puts nothing on `auto`',
     other.lanes.length == 0)
+}
+
+
+console.log('\n-- the block on a lane draws the DOCUMENT')
+{
+  // The file's own envelope: a ramp from nothing to full scale, so which part
+  // of the file a column came from is readable off the column
+  const COLS = 64
+  const file = new Float32Array(COLS * 2)
+
+  for (let i = 0; i < COLS; i++) {
+    file[i * 2]     = -(i + 1) / COLS
+    file[i * 2 + 1] = (i + 1) / COLS
+  }
+
+  const {docPeaks} = await import(join(WORK, 'ui/clipPaint.js'))
+
+  // Two seconds of file, and a clip playing the SECOND half of it
+  const clip = {kind: 'sample', at: 0, len: 1, bars: 1, src: 'x:y',
+    regions: [{at: 0, from: 1, to: 2}], play: {from: 0, to: 1}}
+
+  check('a clip with no regions draws the file as it is',
+    docPeaks({...clip, regions: undefined}, file, 2) === file)
+  check('...and so does one with no audio fetched for it',
+    !docPeaks(clip, null, 2))
+
+  const drawn = docPeaks(clip, file, 2)
+
+  check('the block is the length of the file\'s envelope',
+    drawn.length == file.length, `${drawn.length}`)
+  check('...and its first column is the file\'s MIDDLE',
+    0.45 < drawn[1] && drawn[1] < 0.55, drawn[1].toFixed(3))
+  check('...its last the file\'s end', 0.95 < drawn[(COLS - 1) * 2 + 1],
+    drawn[(COLS - 1) * 2 + 1].toFixed(3))
+
+  // A gain is in the picture, because it is in the sound
+  const soft = docPeaks({...clip,
+    regions: [{at: 0, from: 1, to: 2, fx: {gain: -6}}]}, file, 2)
+
+  check('a gain is drawn as it is played',
+    Math.abs(soft[1] / drawn[1] - 0.5012) < 0.01,
+    (soft[1] / drawn[1]).toFixed(4))
+
+  // ...and where no region covers, the block is flat: that is the silence it
+  // plays, and a picture of the file there would be a picture of a lie
+  const gap = docPeaks({...clip, regions: [{at: 0.5, from: 1, to: 1.5}],
+    play: {from: 0, to: 1}}, file, 2)
+
+  check('a gap draws as the silence it plays', !gap[1] && !gap[3],
+    `${gap[1]}`)
+
+  // Normalize is a gain worked out from the AUDIO, and the block has only the
+  // envelope -- which answers the same question at a coarser resolution.  It
+  // used to ask the window, which a block does not have: every lane holding a
+  // normalized clip threw on render (Joseph, 2026-09-22).
+  const norm = docPeaks({...clip,
+    regions: [{at: 0, from: 1, to: 2, fx: {norm: 0}}]}, file, 2)
+
+  check('a normalized region is drawn lifted', 0.98 < norm[(COLS - 1) * 2 + 1],
+    norm[(COLS - 1) * 2 + 1].toFixed(3))
+  check('...which is more than it was', drawn[(COLS - 1) * 2 + 1] <=
+    norm[(COLS - 1) * 2 + 1])
+  check('...and what follows it is drawn', !!gap[COLS + 4])
 }
 
 

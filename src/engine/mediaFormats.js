@@ -1,5 +1,5 @@
-import {KINDS} from './MediaRegistry.js'
-import {formats as audioFormats} from './encode.js'
+import {KINDS, SAMP_EXT} from './MediaRegistry.js'
+import {formats as audioFormats, findFormat} from './encode.js'
 
 // What a kind can be WRITTEN as.
 //
@@ -27,24 +27,43 @@ const CURVE = [
   {id: 'auto',  ext: '.skwerl-auto',  label: 'Automation'},
 ]
 
+// A sample that is a DOCUMENT goes out as one: the file it reads and the
+// regions it plays of it, which is what a chopped-up break IS (see
+// engine/sampDoc.js).  The only form offered for one -- audio is what a Bounce
+// makes (see saveFormats).
+export const SAMP = {id: 'samp', ext: SAMP_EXT, label: 'Skwerl Sample'}
+
 export const AUDIO = new Set(['sample', 'recording'])
 
 
 // Audio is asked of the browser rather than listed: which codecs a machine can
 // encode is the machine's own answer, and it depends on the rate (see
 // encode.formats).
-export async function saveFormats(kind, rate = 48000, channels = 2) {
+export async function saveFormats(kind, rate = 48000, channels = 2,
+    doc = false) {
   if (kind == 'wavetable') return WAVETABLE
   if (kind == 'curve')     return CURVE
 
+  // A sample that is a DOCUMENT is saved as one, and only as one: it is a page
+  // of JSON naming a file, and turning it into audio is a different act with a
+  // name of its own (see WaveEditor.bounce).  Offered the encodings as well, a
+  // save of a clip's regions could quietly become a render of them (Joseph,
+  // 2026-09-23).
   if (AUDIO.has(kind))
-    return (await audioFormats(rate, channels)).map(f =>
-      ({id: f.id, ext: `.${f.ext}`, label: f.label, mime: f.mime}))
+    return doc ? [SAMP] : (await audioFormats(rate, channels)).map(asSave)
 
   const ext = KINDS[kind]?.exts[0] ?? ''
 
   return [{id: ext.slice(1) || 'file', ext, label: KINDS[kind]?.label ?? 'File'}]
 }
+
+
+// An encoder's format as the dialog lists one
+const asSave = f => ({id: f.id, ext: `.${f.ext}`, label: f.label, mime: f.mime})
+
+// ...and the one a render is written in: uncompressed, whatever the browser can
+// encode, so a bounce is the audio and not an approximation of it
+export const WAV = asSave(findFormat('wav'))
 
 
 // Which of them an item already is, so Export offers that first and a plain

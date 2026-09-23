@@ -1,5 +1,6 @@
 import Convolver from '../algo/Convolver.js'
 import FracDelay from '../algo/FracDelay.js'
+import {chansOf} from '../algo/SampleWindow.js'
 
 // Reverb by convolution: the audio is run through a recorded impulse response,
 // so the space is whatever was recorded rather than whatever a network of
@@ -26,7 +27,8 @@ const LN1000   = 6.907755  // ln(1000): the exponent that reaches -60dB
 
 export default class ConvolutionReverb {
   constructor(ctx) {
-    this.samples = null      // The file, at the engine's rate
+    this.desc    = null      // The file, as the window it arrived in
+    this.samples = null      // ...read a channel at a time, at the engine's rate
     this.ir      = null      // ...shaped, one array per channel
     this.set     = new Float64Array(5).fill(NaN)   // ...by these settings
     this.dirty   = false
@@ -119,9 +121,14 @@ export default class ConvolutionReverb {
   onEdit(config) {
     const data = config.data ?? {}
 
-    if (data._samples === this.samples) return
+    if (data._window === this.desc) return
 
-    this.samples = data._samples ?? null
+    // The window's own memory, read a channel at a time: an impulse is a kernel
+    // rather than something played, so this reads it once and partitions it.
+    // A window that is not all here answers null, which is the same as no file
+    // -- and that is what a file too long to hold IS to a reverb.
+    this.desc    = data._window ?? null
+    this.samples = chansOf(this.desc)
     this.set.fill(NaN)       // Forces a rebuild on the next block
     this.since   = this.span  // ...and not one interval after it
   }

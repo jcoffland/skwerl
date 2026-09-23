@@ -18,6 +18,11 @@ export default {
     menu:  {type: Array}
   },
 
+  // Declared, so a host that binds the wrong name gets a warning rather than a
+  // menu whose every command does nothing: the wave editor bound `pick`, which
+  // nothing emits, and it fell through as an attribute (Joseph, 2026-09-22).
+  emits: ['select'],
+
 
   // `sub` is the index of the open flyout.  It is positioned against the row it
   // belongs to and lives OUTSIDE the scrolling list, which would clip it.

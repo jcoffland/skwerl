@@ -248,6 +248,19 @@ const sourceOf = ({at, remove, insert}) => j =>
 // strips down, or every wire above the hole ends up on the strip that took its
 // name (see Grid.delStrip).
 export function stripWire(klass, config, at, remove = 1) {
+  // ...unless the class names its strips by KEY, which is a name kept for
+  // life: the strips going take their own ports' wires with them and nothing
+  // else moves.  Walked by position, deleting a lane dropped the wires of
+  // whichever lane had that NUMBER and slid the rest onto their neighbours'
+  // ports -- one of which no longer existed, which is the console full of
+  // errors (Joseph, 2026-09-23).
+  if (klass?.stripKeys) {
+    const gone = new Set(stripKeys(klass, config).slice(at, at + remove)
+      .flatMap(k => SIDES.flatMap(side => stripNames(klass, side, k))))
+
+    return port => gone.has(port) ? null : port
+  }
+
   const moved = new Map()
   const gone  = new Set()
 
@@ -485,19 +498,34 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
   // many the component HOLDS, not by how many it counts: one that reveals them
   // holds a spare as well, so growing it builds the strip past the new count
   // and shrinking it drops the one past the old (see grow.js, stripsFor).
-  const was = stripsFor(comp)
-  const now = stripsFor({grow: comp.grow, data: held.data})
+  //
+  // For a class that names its strips by KEY it is which keys came and went,
+  // not how many: a lane deleted out of the middle takes ITS ports, and the
+  // count-based walk took the top one's -- a lane that was still there lost
+  // its outputs, and the deleted one's were left behind (Joseph, 2026-09-23).
+  const port = (del, side, name) => {
+    patch.push(del ? ['del', [side, name]]
+      : ['set', [side, name], next[side][name]])
+    inverse.push(del ? ['set', [side, name], copy(comp[side]?.[name])]
+      : ['del', [side, name]])
+  }
 
-  for (let i = Math.min(was, now); i < Math.max(was, now); i++) {
-    const del = now < was
+  if (klass.stripKeys) {
+    const was = stripKeys(klass, comp)
+    const now = stripKeys(klass, {grow: comp.grow, data: held.data})
 
-    for (const side of SIDES)
-      for (const name of stripNames(klass, side, i)) {
-        patch.push(del ? ['del', [side, name]]
-          : ['set', [side, name], next[side][name]])
-        inverse.push(del ? ['set', [side, name], copy(comp[side]?.[name])]
-          : ['del', [side, name]])
-      }
+    for (const [keys, other, del] of [[was, now, true], [now, was, false]])
+      for (const k of keys)
+        if (!other.includes(k))
+          for (const side of SIDES)
+            for (const name of stripNames(klass, side, k)) port(del, side, name)
+  } else {
+    const was = stripsFor(comp)
+    const now = stripsFor({grow: comp.grow, data: held.data})
+
+    for (let i = Math.min(was, now); i < Math.max(was, now); i++)
+      for (const side of SIDES)
+        for (const name of stripNames(klass, side, i)) port(now < was, side, name)
   }
 
   // ...and the values the strips that moved carry with them

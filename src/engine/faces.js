@@ -117,15 +117,21 @@ const repeats = el => NAMED.some(k => isFamily(el[k])) ||
 
 
 // Strip at row `i` of `n`, named by `key`: `#` replaced by the key in every
-// name that carries one, every computed value called with the row and the
-// count, and `grow` tagging which strip it belongs to -- which is what the
-// face, the inspector and strips.js all read a strip by.
+// name that carries one, every computed value called with the row, the count
+// and the key, and `grow` tagging which strip it belongs to -- which is what
+// the face, the inspector and strips.js all read a strip by.
 //
 // The row and the key are the same number for every component that names a
 // strip by its position, which is all of them but one.  `Lanes` names a lane by
 // a slot it keeps for life, so its third row may be called `auto7`: WHERE an
 // element is drawn is the row's business and WHAT IT IS WIRED TO is the key's,
 // and conflating the two is what a reorder would break (see docs/Lanes.md).
+//
+// Which is why a computed value is handed the KEY as well.  Given the row
+// alone, a Lanes element could place itself but not find its own lane: its
+// data path read `lanes[row]` where `lanes` is by slot, and its label asked
+// what strip 0 was wired to -- so every unnamed lane on the face was called
+// after the first one's destination (Joseph, 2026-09-23).
 //
 // `n` is the COUNT, not how many exist: it is what tells an element drawn past
 // the last strip that it is the spare, and what tells the only strip there is
@@ -134,7 +140,7 @@ function stripEl(el, i, n, key = i) {
   const out = {}
 
   for (const [name, v] of Object.entries(el))
-    out[name] = typeof v == 'function' ? v(i, n)
+    out[name] = typeof v == 'function' ? v(i, n, key)
       : NAMED.includes(name) ? stripName(v, key) : copy(v)
 
   out.grow = i

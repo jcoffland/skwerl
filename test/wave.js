@@ -11,8 +11,10 @@
 //    were not drawn at all.
 //
 //   node test/wave.js       (regenerate test/.work first: test/build.sh)
-import {ChannelSource, EnvelopeSource, clampView} from '../src/ui/waveSource.js'
+import {ChannelSource, EnvelopeSource, clampView, PAD}
+  from '../src/ui/waveSource.js'
 import Sampler from './.work/audio/Sampler.js'
+import {sampleWindow} from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
 // --- Sources ---------------------------------------------------------------
@@ -128,12 +130,26 @@ check('...with nothing to zoom into', es.minSpan == es.length)
 
 
 // --- The view window -------------------------------------------------------
-check('a view is kept inside the source',
-  JSON.stringify(clampView(-500, N + 500, src)) ==
-  JSON.stringify({start: 0, end: N}))
+// A view may hang over either end by PAD of ITSELF and no further: a margin,
+// so a marker on zero or on the last frame is a whole marker and not half of
+// one against the edge (Joseph, 2026-09-23).  A share of the span, so it is the
+// same margin at every zoom.
+const hang = v => (v.end - v.start) * PAD
+const near = (a, b) => Math.abs(a - b) < 1e-6
+
+const out = clampView(-9e9, -9e9 + 1000, src)
+check('a view panned far before zero stops a margin short of it',
+  near(out.start, -hang(out)), JSON.stringify(out))
+const past = clampView(9e9, 9e9 + 1000, src)
+check('...and one panned far past the end, a margin past it',
+  near(past.end, N + hang(past)), JSON.stringify(past))
 check('...and never narrower than can be drawn',
   clampView(100, 104, src).end - clampView(100, 104, src).start == src.minSpan)
-check('...or wider than there is', clampView(0, 9e9, es).end == es.length)
+
+const broad = clampView(-9e9, 9e9, es)
+check('...or wider than there is, plus its margin at each end',
+  near(broad.start, -hang(broad)) && near(broad.end, es.length + hang(broad)),
+  JSON.stringify(broad))
 
 
 // --- The Sampler's envelope spans what the markers address -----------------
@@ -149,8 +165,9 @@ const samp = new Sampler(ctx, 1 << 16)
 const tone = new Float32Array(REC)
 tone[REC - 100] = 1                  // a click in the tail, near the very end
 
-samp.samples = [tone, tone]
-samp.reset()
+// Handed over the way MediaResolve hands one over, which is the only way a
+// component takes audio: a window descriptor (see algo/SampleWindow.of)
+samp.onEdit({data: {_window: sampleWindow([tone, tone])}})
 
 const config = {state: {waveform: {_index: 7}, position: {_index: 8}}}
 samp.update(config, ctx)

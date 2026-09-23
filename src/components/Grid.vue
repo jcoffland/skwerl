@@ -805,7 +805,10 @@ export default {
 
       for (const con of cons) this.command('del-con', con)
 
+      // ...and if the strip cannot go after all, its wires come back: a delete
+      // that fails is a delete that did nothing
       if (!this.resize(id, edit.n, edit)) {
+        for (const con of cons) this.command('add-con', con)
         this.command('end-block')
         return false
       }
@@ -892,9 +895,15 @@ export default {
       // A class may refuse to LOSE a strip.  The grip is a size control, so a
       // Lanes will not let one carrying clips or wires be dragged away -- it
       // stops at the last lane that is neither (see audio/Lanes.canShrink).
+      //
+      // The GRIP's rule, so only where no `edit` says which strip goes.  A
+      // delete names its strip, and was refused by this check of the strips
+      // at the END -- after its wires had already been taken off, so a lane
+      // survived its own delete with its outputs disconnected (Joseph,
+      // 2026-09-23).
       const klass = ComponentRegistry[comp.type]
 
-      if (n < growCount(comp) && klass?.canShrink &&
+      if (!edit && n < growCount(comp) && klass?.canShrink &&
         !klass.canShrink(comp, n, heldPorts(this.graph)?.get(id))) {
         this.message('That lane is not empty')
         return false

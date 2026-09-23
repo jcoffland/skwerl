@@ -10,10 +10,13 @@ import {parse, baseName} from './MediaRegistry.js'
 // to leave the tab up for as long as the condition lasts, and what stops a
 // stale entry outliving the project it was about.
 //
-// Media is the only producer so far.  The engine's warnings and the NaN halt
-// (see App.onWarn/onHalt) flash in the status bar for three seconds and are
-// then lost, including the one that names the component that went bad; they
-// belong here too, and nothing in this file is about media.
+// Two producers.  A missing file is one, and something a LOAD could not carry
+// over is the other -- a notice, which has no fix button because there is
+// nothing to point anywhere: it says what was dropped and which component it
+// was dropped from.  The engine's warnings and the NaN halt (see
+// App.onWarn/onHalt) flash in the status bar for three seconds and are then
+// lost, including the one that names the component that went bad; they belong
+// here too.
 //
 // TWO stores, and the split matters.  What the panel DRAWS is reactive; the
 // bag a fix has to patch is not, because it is the live config object of a
@@ -31,7 +34,8 @@ const bags = new Map()
 
 export default media
 
-export const errorCount = () => Object.keys(media).length
+export const errorCount = () =>
+  Object.keys(media).length + Object.keys(notes).length
 
 // Insertion order, which is the order they were found in the graph
 export const mediaErrors = () => Object.values(media)
@@ -62,6 +66,7 @@ export function mediaFailed(uri, {key, cid, port, data}) {
 // for a different file, and it must not stay attached to the old one's entry.
 export function clearHolder(key) {
   bags.delete(key)
+  delete notes[key]
 
   for (const [uri, hit] of Object.entries(media)) {
     const at = hit.keys.indexOf(key)
@@ -75,5 +80,22 @@ export function clearHolder(key) {
 
 export function clearAll() {
   for (const uri of Object.keys(media)) delete media[uri]
+  for (const key of Object.keys(notes)) delete notes[key]
   bags.clear()
+}
+
+
+// --- notices -----------------------------------------------------------------
+// Something a load could not carry over.  Keyed by the holder, so a component
+// resolved again replaces its own notice rather than adding a second one, and
+// one that goes away takes its notice with it (see clearHolder).
+//
+// Derived state like the rest of this file, which is what makes it safe to
+// leave up: it lasts exactly as long as the condition does.
+const notes = reactive({})
+
+export const notices = () => Object.values(notes)
+
+export function noticed(key, {cid, text}) {
+  notes[key] = {key, cid, text}
 }

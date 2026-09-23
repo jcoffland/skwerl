@@ -1,5 +1,5 @@
-import registry, {KINDS, WT_EXT, AUTO_EXT, format, parse, baseName, stemName}
-  from './MediaRegistry.js'
+import registry, {KINDS, WT_EXT, AUTO_EXT, SAMP_EXT, format, parse, baseName,
+  stemName} from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream}  from './encode.js'
 import {transcode}     from './mediaTranscode.js'
@@ -40,6 +40,21 @@ export const SAVABLE = {
       return JSON.stringify(
         {...shape, ...(0 < d.bars ? {bars: d.bars} : {})}, null, 2) + '\n'
     },
+  },
+
+  // A sample DOCUMENT: the file it names and the regions it plays of it, as the
+  // page of JSON it is.  No audio in it -- rendering one is a Bounce (see
+  // LanesEditor.bounceClip).  One entry, so the sample editor's Save and a clip
+  // saved off the Lanes menu write the same file: the menu was sending every
+  // clip out as a curve.
+  //
+  // Handed the FILE already, trimmed by `sampDoc.sampFile`, rather than making
+  // it here: that module is the DSP's, and this one is imported where nothing
+  // else of it is -- a project pack, a Node test (see ui/clipPaint.saveData).
+  SampleDoc: {
+    kind: 'sample',
+    ext:  SAMP_EXT,
+    data: comp => JSON.stringify(comp.data, null, 2) + '\n',
   },
 
   // The whole stack: every lane, its clips and its name.  A clip on its own is
@@ -252,6 +267,22 @@ export async function saveMediaTo(comp, dest) {
   await registry.write(dest.kind, path, spec.data(comp), undefined, dest.source)
 
   return format(dest.source, dest.kind, path)
+}
+
+
+// Rendered audio into the destination the browser chose, as a WAV: what a
+// Bounce writes (see freeze.renderLoop).  Held in memory already, so it goes to
+// the encoder as the one block it is.
+export async function saveWavTo(dest, chans, rate) {
+  const frames = chans[0]?.length ?? 0
+
+  await encodeStream('wav', (async function* () {
+    yield {chans, from: 0, len: frames}
+  })(), rate, chans.length, mediaSink(dest.kind, dest.path,
+    {mime: 'audio/wav', rate, channels: chans.length, sec: frames / rate},
+    dest.source), {frames})
+
+  return format(dest.source, dest.kind, dest.path)
 }
 
 

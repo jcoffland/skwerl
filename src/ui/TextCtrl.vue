@@ -29,7 +29,15 @@ export default {
     // The list itself, which is the element's own path without its entry index
     list()  {return elValue(this.comp, {...this.ui, index: undefined}) ?? []},
     index() {return this.ui.index ?? 0},
-    text()  {return this.list[this.index] ?? ''},
+
+    // ...or the text ITSELF, where the element's path goes all the way to it: a
+    // lane is named at `lanes[slot].name` rather than out of a list of names.
+    // Indexed like a list, that read one letter of it -- every named lane's
+    // face said "K" for "Kick" (Joseph, 2026-09-23).
+    text() {
+      const v = this.list
+      return typeof v == 'string' ? v : v[this.index] ?? ''
+    },
 
 
     // What this strip is wired to, where it has not been named by hand.  The
@@ -76,7 +84,8 @@ export default {
 //- Two spans: the outer one centres the block in the box, the inner one is what
 //- wraps and clamps.  One element cannot do both -- the clamp needs
 //- `-webkit-box`, which is not a flex container.
-span.text-ctrl.text-read(v-if="ui.readonly", :style="{fontSize: ui.fontSize}")
+span.text-ctrl.text-read(v-if="ui.readonly", :class="{'text-over': ui.overlay}",
+  :style="{fontSize: ui.fontSize}")
   span.text-clamp {{text || hint}}
 
 input.text-ctrl(v-else, :value="text", :placeholder="hint",
@@ -143,4 +152,23 @@ input.text-ctrl(v-else, :value="text", :placeholder="hint",
       white-space normal
       overflow-wrap anywhere
       min-width 0
+
+    // A label laid OVER something -- a lane's name on its own plot.  White, to
+    // read against whatever is drawn under it, with a shadow for where that is
+    // a bright waveform; one line in the top corner, so it covers as little of
+    // the plot as a name can.
+    //
+    // One line is a plain ellipsis, not the clamp above: a clamped box sizes
+    // itself to its narrowest break, and with a break allowed anywhere that is
+    // one letter -- the label read "K" in a box four hundred pixels wide.
+    &.text-over
+      align-items flex-start
+      color #fff
+      text-shadow 0 0 2px #000, 0 0 2px #000
+
+      .text-clamp
+        display block
+        flex 1
+        white-space nowrap
+        text-overflow ellipsis
 </style>

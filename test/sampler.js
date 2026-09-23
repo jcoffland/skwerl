@@ -18,6 +18,7 @@ import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
 import {driver} from './lib/driver.js'
+import {sampleWindow} from './lib/harness.js'
 import {dftMag, formantPeak, peak, rms, vowel} from './lib/measure.js'
 import {check, done} from './lib/check.js'
 
@@ -212,7 +213,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const d = await driver('Sampler', {speed: 1, start: 0, end: 1, mode: 'repitch',
     play: 'trigger', gate: 1}, {rate: RATE})
 
-  d.comp.onEdit({data: {_samples: [l, r]}, state: {waveform: {_index: 1},
+  d.comp.onEdit({data: {_window: sampleWindow([l, r])}, state: {waveform: {_index: 1},
     position: {_index: 2}}})
 
   check('a loaded sample is the window', d.comp.win?.length == N,
@@ -255,7 +256,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       gate: 1, speed: 1, start: 0, end: 1, density: 1, grsize: 0.02, spread},
       {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [m]}, state: {waveform: {_index: 1},
+    d.comp.onEdit({data: {_window: sampleWindow([m])}, state: {waveform: {_index: 1},
       position: {_index: 2}}})
 
     return d.run(60, () => 0, b => d.ctx.frame = b * BLOCK)
@@ -309,7 +310,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const d = await driver('Sampler',
       {play: 'loop', gate: 1, root: 60, ...values}, {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [src, src]}})
+    d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
     if (values.freq) d.inputs.freq.connected = true
 
     return d.run(blocks, () => 0, b => d.ctx.frame = b * BLOCK)
@@ -381,7 +382,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       {mode: 'stretch', play: 'loop', gate: 1, root: 60, density: 4,
         ...values}, {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [src, src]}})
+    d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
     if (values.freq) d.inputs.freq.connected = true
 
     return d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
@@ -434,7 +435,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
       speed: 0, start: 0.3, density: 4}, {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [src, src]}})
+    d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
 
     const out = d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
 
@@ -462,7 +463,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
         speed, start: 0, end: 1}, {rate: RATE})
 
-      d.comp.onEdit({data: {_samples: [src, src]}})
+      d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
       d.run(BLOCKS, () => 0, b => d.ctx.frame = b * BLOCK)
 
       return d.comp.voices[0].pos
@@ -504,7 +505,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       const d = await driver('Sampler', {mode: 'granular', play: 'one-shot',
         root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
 
-      d.comp.onEdit({data: {_samples: [two, two]}})
+      d.comp.onEdit({data: {_window: sampleWindow([two, two])}})
       d.inputs.note.connected = true
 
       // Held to block 500 -- past the 900Hz boundary at sample 48000 -- then
@@ -548,7 +549,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
         gate: 1, root: 60, ...values}, {rate: RATE})
 
-      d.comp.onEdit({data: {_samples: [saw, saw]}})
+      d.comp.onEdit({data: {_window: sampleWindow([saw, saw])}})
       if (values.freq) d.inputs.freq.connected = true
 
       return d.run(900, () => 0, b => d.ctx.frame = b * BLOCK)
@@ -613,7 +614,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
         const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
           gate: 1, root: note, formant: st}, {rate: RATE})
 
-        d.comp.onEdit({data: {_samples: [vow, vow]}})
+        d.comp.onEdit({data: {_window: sampleWindow([vow, vow])}})
 
         const out = d.run(400, () => 0, b => d.ctx.frame = b * BLOCK)
         const got = formantPeak(out[0], 20000, 16384, F0, RATE)
@@ -659,7 +660,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
           gate: 1, root: note, grsize: 0.05, density: 4, formant: st},
           {rate: RATE})
 
-        d.comp.onEdit({data: {_samples: [vow, vow]}})
+        d.comp.onEdit({data: {_window: sampleWindow([vow, vow])}})
 
         return d.run(400, () => 0, b => d.ctx.frame = b * BLOCK)[0]
       }
@@ -710,7 +711,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const d = await driver('Sampler', {mode: 'granular', play: 'loop', gate: 1,
       speed: 0.5, pitchjit: 1, grsize: 0.02}, {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [src, src]}})
+    d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
 
     const orig = d.comp.processGrains.bind(d.comp)
     let neg = 0, seen = 0
@@ -781,7 +782,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const d = await driver('Sampler', {rec: 1, dub, speed: 1, start: 0, end: 1,
       mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
-    d.comp.onEdit({data: {_samples: [l, r]}, state: {waveform: {_index: 1},
+    d.comp.onEdit({data: {_window: sampleWindow([l, r])}, state: {waveform: {_index: 1},
       position: {_index: 2}}})
 
     d.run(RUN / BLOCK, () => IN)
@@ -828,7 +829,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const l = tone(N)
   const d = await driver('Sampler', {}, {rate: RATE})
   const sent = []
-  const cfg  = {data: {_samples: [l, l]},
+  const cfg  = {data: {_window: sampleWindow([l, l])},
     state: {waveform: {_index: 1}, position: {_index: 2}}}
 
   d.ctx.update = (idx, buf) => sent.push([idx, buf.byteLength])
@@ -853,9 +854,11 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   check('...and holds the true peak', Math.abs(top - real) < 0.02,
     `${top.toFixed(3)} vs ${real.toFixed(3)}`)
 
-  // Doubling: a buffer sixteen times longer still comes out in 1024 columns
+  // Doubling: a buffer sixteen times longer still comes out in 1024 columns.
+  // Loaded the way one is loaded, since what the plot draws is what the
+  // component PLAYS and that is read through its source (see Sampler.envDraw)
   const long = tone(res * 40)
-  d.comp.envFill([long, long], long.length)
+  d.comp.onEdit({data: {_window: sampleWindow([long, long])}})
 
   check('a long buffer folds into the same columns',
     d.comp.envUsed <= res && res / 2 <= d.comp.envUsed,

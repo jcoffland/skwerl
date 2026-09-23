@@ -42,6 +42,19 @@ const PAYLOAD = {seq: 'seq', note: 'notes'}
 //
 // Which is up is the PANEL's state, not the editor's: an editor that owned it
 // would have to keep drawing itself while the other one was on show.
+//
+// ...and it survives the panel being thrown away, per component, because
+// selecting another component and coming back must not decide whether you are
+// still in the clip you were editing.  It did: a component with no panel view
+// left this one MOUNTED, so the clip was still open and its session still had
+// the undo stack; one with a panel view remounted it, which closed the clip and
+// pushed the session's one entry onto the project.  Two ways back from the same
+// gesture (Joseph, 2026-09-22).
+//
+// Not in `comp.data`: what is open is not part of the project, and saving it
+// would put a cursor position in the file.
+const OPEN = new Map()
+
 export default {
   name:       'LanesPanel',
   components: {LanesEditor},
@@ -49,7 +62,7 @@ export default {
   panelIcon:  'fa-sliders',
 
 
-  data() {return {editing: null}},
+  data() {return {editing: OPEN.get(this.id) ?? null}},
 
 
   computed: {
@@ -107,9 +120,23 @@ export default {
 
 
   watch: {
-    // A different component in the panel is a different stack: whatever clip
-    // was open belonged to the last one
-    id() {this.editing = null},
+    // A different component is a different set of clips, so what was open under
+    // the last one is put away -- and what was open under THIS one comes back
+    id(now) {this.editing = OPEN.get(now) ?? null},
+
+    // ...and remembered, so it is still there however this panel was got back to
+    editing(at) {
+      if (at) OPEN.set(this.id, at)
+      else OPEN.delete(this.id)
+    },
+  },
+
+
+  // A clip that has gone -- the lane deleted, the clip removed -- is not a clip
+  // to reopen.  Checked on the way in rather than on the way out: what happened
+  // to it may have happened while this panel was not mounted at all.
+  created() {
+    if (this.editing && !this.clip) this.editing = null
   },
 
 

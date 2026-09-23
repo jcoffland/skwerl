@@ -9,6 +9,8 @@ long whatever the song does around it.
 - Both snap to the grid AND to the edges of every other clip, on every lane.  **Alt** ignores the snap for one gesture.
 - **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
 - **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead.
+- **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
+- **Bounce** renders a sample -- one time round of its loop, regions and effects and all -- to a `.wav`, and points the clip at that file with nothing done to it.  The lane plays exactly what it played before; what is gone is the editing, which is the point.
 - **Delete** removes every selected clip, or the selected points where points are what is selected.
 - Between clips the lane holds the last value it put out, drawn as the flat dashed line it is.  Before the first clip it puts out zero.
 
@@ -70,8 +72,8 @@ ports and every wire on them, so moving a lane moves what it drives with it.
 
 ## tool.add
 
-Adds two lanes at the bottom -- two at a time, so the count stays even and a row
-of the component's face always holds a pair.
+Adds a lane at the bottom.  The component grows to fit it, pushing whatever is
+below it out of the way -- or, where nothing can move, says there is no room.
 
 ## tool.kind
 

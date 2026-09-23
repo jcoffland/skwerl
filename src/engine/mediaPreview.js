@@ -1,4 +1,4 @@
-import registry, {parse, format, isWaveDoc} from './MediaRegistry.js'
+import registry, {parse, format, isWaveDoc, isSampDoc} from './MediaRegistry.js'
 import {unpackProject} from './projectFile.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
@@ -67,18 +67,53 @@ const wave = (channels, rate, sec) =>
 // kind: a sample is any container the app can read, so deciding on the kind
 // drew nothing at all for an imported mp3 (see algo/audioFile.js).
 async function audioPreview(uri) {
+  const {chans, rate} = await decoded(uri)
+
+  return wave(chans, rate, chans[0].length / rate)
+}
+
+
+async function decoded(uri) {
   const bytes = await registry.bytes(uri)
   const file  = readAudio(bytes)
 
-  if (file) return wave(file.channels, file.rate,
-    file.channels[0].length / file.rate)
+  if (file) return {chans: file.channels, rate: file.rate}
 
   const buf   = await context().decodeAudioData(bytes)
   const chans = []
   for (let ch = 0; ch < buf.numberOfChannels; ch++)
     chans.push(buf.getChannelData(ch))
 
-  return wave(chans, buf.sampleRate, buf.duration)
+  return {chans, rate: buf.sampleRate}
+}
+
+
+// A sample DOCUMENT, drawn as what it plays: the file it names, read through
+// its regions -- their gains, their fades, the silence between them -- over the
+// whole of what it covers.  Its EXTENT and not its loop: how long the loop is
+// is bars, and a library preview has no tempo to make seconds of them with.
+//
+// It was handed to the audio preview, which tried to decode a page of JSON and
+// drew nothing (Joseph, 2026-09-23).
+//
+// The reader is loaded here and not at the top: it is the DSP's, and this
+// module is imported where none of that is -- a Node test, a project pack.
+async function sampPreview(uri) {
+  const [{parseSamp, extentOf}, {default: SampleSource},
+    {default: SampleWindow}] = await Promise.all([import('./sampDoc.js'),
+    import('./SampleSource.js'), import('../algo/SampleWindow.js')])
+
+  const doc = parseSamp(await registry.json(uri))
+  const {chans, rate} = await decoded(doc.src)
+  const e   = extentOf(doc)
+  const len = Math.max(1, Math.round((e.to - e.from) * rate))
+  const src = new SampleSource({...doc, play: {from: e.from, bars: 1}},
+    new SampleWindow(SampleWindow.of(chans)), rate)
+  const out = Array.from({length: _CHS_}, () => new Float32Array(len))
+
+  src.read(out, len)
+
+  return wave(out.slice(0, chans.length), rate, len / rate)
 }
 
 
@@ -209,7 +244,7 @@ async function libraryPreview(uri) {
 async function make(uri, kind, path) {
   switch (kind) {
   case 'wavetable': return isWaveDoc(path) ? wtPreview(uri) : tablePreview(uri)
-  case 'sample':
+  case 'sample':    return isSampDoc(path) ? sampPreview(uri) : audioPreview(uri)
   case 'recording': return audioPreview(uri)
   case 'curve':     {
     const d = await registry.json(uri)

@@ -1,4 +1,4 @@
-import {kindOf} from './clipKinds.js'
+import {kindOf, storesBars} from './clipKinds.js'
 
 // A lane is a stretch of the arrangement that CLIPS live on -- several to a
 // lane, never overlapping, each with a length of its own (see
@@ -68,7 +68,7 @@ export const sortClips = clips =>
 // keeps a left-trimmed clip anchored in time (see trimTo, and the test that
 // says so).
 export const spanOf = c => {
-  const bars = 0 < c.bars ? c.bars : c.len
+  const bars = barsOf(c)
   const span = 0 < c.span ? c.span : bars
 
   return Math.max(MIN_LEN, Math.min(span, bars))
@@ -82,7 +82,7 @@ export const spanOf = c => {
 // curve under it -- a straight line on the lane while the DSP went on wrapping
 // and playing exactly the right thing (Joseph, 2026-09-20).
 export const offOf = c => {
-  const bars = 0 < c.bars ? c.bars : c.len
+  const bars = barsOf(c)
   return 0 < bars ? mod(c.off || 0, bars) : 0
 }
 
@@ -98,7 +98,23 @@ export const offOf = c => {
 //
 // Which is what stops this being four conversions in four editors, one of them
 // written wrong (Joseph, 2026-09-20).
-const barsOf = c => 0 < c?.bars ? c.bars : c?.len || 1
+// How long ONE TIME ROUND of a clip's content is, in bars.  The one answer,
+// asked for in six places in this file alone before it was written down.
+//
+// A kind whose content is AUTHORED carries the number: a curve is as long as it
+// was drawn, and nothing but the drawing says so.  A kind whose content says it
+// ITSELF is asked -- a sample's loop length lives in its document, and storing
+// a second copy on the clip is what made a quarter-note loop repeat at an
+// eighth every time the two drifted (Joseph, 2026-09-23).
+//
+// `len` is the fallback and not a default: a clip whose content has not
+// arrived yet is as long as it covers, so it draws and plays as one repetition
+// rather than as nothing at all.
+export const barsOf = c => {
+  const own = kindOf(c).contentBars(c)
+
+  return 0 < own ? own : (0 < c?.len ? c.len : 1)
+}
 
 export function regionOf(c, units = 1) {
   const per  = units / barsOf(c)
@@ -136,7 +152,7 @@ export function clampClip(c) {
   if (!c) return c
 
   const len  = Math.max(MIN_LEN, c.len || 0)
-  const bars = 0 < c.bars ? c.bars : len
+  const bars = barsOf({...c, len})
   const out  = {...c, at: Math.max(0, c.at || 0), len}
 
   // The region is a window INTO the curve: an offset outside it names no part
@@ -146,14 +162,20 @@ export function clampClip(c) {
   if (off) out.off = off
   else delete out.off
 
-  if (0 < c.span) out.span = Math.min(Math.max(MIN_LEN, c.span), bars)
+  // ...and a kind that says its own content length has no window of its own to
+  // keep.  A `span` beside it is a SECOND answer to how long one time round is,
+  // and both get applied: a quarter-note loop under a half-content span
+  // repeated every eighth, for two days (Joseph, 2026-09-23).  Files written
+  // then still carry one, and this is where they lose it.
+  if (!storesBars(kindOf(c))) delete out.span
+  else if (0 < c.span) out.span = Math.min(Math.max(MIN_LEN, c.span), bars)
 
   return out
 }
 
 
 export function phaseOf(c, x) {
-  const bars = 0 < c.bars ? c.bars : c.len
+  const bars = barsOf(c)
   if (!(0 < bars)) return 0
 
   // Where in the CURVE the region has reached, as 0..1 of it.  Twice round:
@@ -337,7 +359,7 @@ export function place(clips, clip) {
 // one a whole number of periods long ends on the content's last value and not
 // on its first.
 export function stretches(clip) {
-  const bars = 0 < clip.bars ? clip.bars : clip.len
+  const bars = barsOf(clip)
   const off  = clip.off || 0
   const list = []
 

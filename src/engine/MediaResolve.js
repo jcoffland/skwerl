@@ -1,15 +1,17 @@
 import {shallowReactive} from 'vue'
-import registry, {parse, isWaveDoc} from './MediaRegistry.js'
+import registry, {parse, isWaveDoc, baseName} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
 import {docSamples} from './wtWave.js'
 import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
 import {clipSeconds} from './WaveCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
-import {derive, isDefault} from '../algo/waveParams.js'
+import SampleWindow, {chansOf} from '../algo/SampleWindow.js'
+import {droppedEdits, sampOf, freezing} from './sampDoc.js'
+import {freezeDoc, forgetFrozen} from './freeze.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {peaks} from './mediaPreview.js'
-import {mediaFailed, clearHolder} from './projectErrors.js'
+import {mediaFailed, clearHolder, noticed} from './projectErrors.js'
 import {elRef}     from './Compound.js'
 import {pubState}  from './CompoundMap.js'
 
@@ -103,10 +105,14 @@ export function harvestMedia(id, config) {
 export function forgetHeld() {loaded.clear()}
 
 
-// A component that went away, or the whole graph replaced
+// A component that went away, or the whole graph replaced.  A new project has
+// no use for the last one's renders either (see engine/freeze.js).
 export function dropMedia(id) {
-  if (id == undefined) deep.clear()
-  else deep.delete(id)
+  if (id == undefined) {
+    deep.clear()
+    forgetFrozen()
+
+  } else deep.delete(id)
 }
 
 
@@ -156,18 +162,16 @@ const drawn = shallowReactive(new Map())
 export const sentPeaks = key => drawn.get(key) ?? null
 
 // How a nested bag is keyed, for a view that wants to ask about one: by WHAT IT
-// WANTS, which is the file and what has been done to it.  Not by where it sits
-// -- a clip's path is its index in a list and a list moves under it.
+// WANTS, which is the FILE.  Not by where it sits -- a clip's path is its index
+// in a list and a list moves under it.
 export const bagKey = (cid, data) => `${cid}#${wanted(data) ?? ''}`
 
 
-// What a component's config asks for, as a comparable key.  The edits are part
-// of it: they are what turns the base into the buffer, so changing them asks
-// for something the worker is not holding (see decode).
+// What a component's config asks for, as a comparable key.  The file and
+// nothing else: what is done to a sample is read rather than rendered, so two
+// bags on one file want the same thing however differently they play it (see
+// decode, engine/SampleSource.js).
 const wanted = data => {
-  const edits = (data?.edits?.length ? `#${JSON.stringify(data.edits)}` : '') +
-    (isDefault(data?.params) ? '' : `#${JSON.stringify(data.params)}`)
-
   // A document held INLINE, which is what an oscillator authoring its own frames
   // holds instead of a path -- and it wins over one, since a component asked to
   // edit its frames is no longer playing the file they came from.
@@ -177,7 +181,12 @@ const wanted = data => {
   // it.
   if (data?.frames?.length) return `doc:${docKey(data.frames)}`
 
-  if (typeof data?.src == 'string' && data.src) return data.src + edits
+  // The file, plus whatever has to be RENDERED from it: a region asking for a
+  // vocoder is work the fetch does, so changing one has to ask for something
+  // the worker is not holding (see engine/freeze.js).  Everything else about a
+  // document is read where the sample is played and belongs to no key at all.
+  if (typeof data?.src == 'string' && data.src)
+    return data.src + freezing(data).map(f => `#${f.key}`).join('')
   if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
   return null
 }
@@ -313,7 +322,7 @@ export default async function resolveMedia(graph, engine, path = '',
 // time, so switching a component from one kind of media to another leaves
 // nothing of the old behind -- including a take, which a newly loaded sample
 // replaces.
-const CLEAR = {_levels: null, _size: null, _samples: null, _window: null,
+const CLEAR = {_levels: null, _size: null, _window: null, _frozen: null,
   _take: null, _frame: null}
 
 
@@ -371,29 +380,34 @@ async function decode(data, engine, cid) {
 
   const rate = engine?.ctx?.sampleRate ?? 44100
 
-  // A sample too long to hold is not decoded at all: what goes over is a window
-  // over its page cache, which a worker keeps filled (see samplePages).  Its
-  // own edits do not come with it -- reading a piece list per sample is not what
-  // a grain cloud should be doing -- so the region ports are the trim there.
-  if (HOLD_SECONDS < await clipSeconds(data.src)) {
-    if (data.edits?.length || !isDefault(data.params))
-      console.log(`Sample ${data.src} is too long to edit; playing it as it is`)
-
+  // A sample too long to hold is a window over its page cache, which a worker
+  // keeps filled (see samplePages).  Its document comes with it either way now:
+  // what a region does is READ, so a long file is chopped and shaped exactly as
+  // a short one is (see engine/SampleSource.js).
+  if (HOLD_SECONDS < await clipSeconds(data.src))
     return {_window: await openPaged(data.src, cid,
       {onProgress: p => engine?.onCaching?.(cid, p), serve: !engine?.offline})}
-  }
 
-  const {channels} = await samples(data.src, rate)
-  if (!data.edits?.length && isDefault(data.params)) return {_samples: channels}
-
-  // A component's own edits, replayed onto what it loaded.  Copied first --
-  // these are the decode cache's own arrays, and every other component loading
-  // the same sample is handed them too (see mediaAudio.load).
+  // One form, whatever the length: a WINDOW.  Short enough to keep, it is
+  // filled here and is all here; too long, it is a window over the pages a
+  // worker fills.  Every reader is then the same reader -- `SampleWindow` was
+  // already both of those things, and what the five minute line really split
+  // was who had to know (see docs/Sample_Clips.md).
   //
-  // This is where a Sampler's buffer comes from: a base it never writes to,
-  // plus a list of what was done to it.  The library item is left alone, the
-  // edits ride in the project, and undoing one is an ordinary command.
-  return {_samples: derive(channels, rate, data.edits, data.params)}
+  // The FILE, as it is.  Nothing is rendered here any more: a gain, a fade, a
+  // reverse, a stretch are what the document says about a region and they are
+  // applied where the sample is read (see engine/SampleSource.js).  Which is
+  // also why two components on one file now share one decode however
+  // differently they play it -- what they want is the same file.
+  const {channels} = await samples(data.src, rate)
+
+  // ...and the regions that ask for a vocoder, rendered here where the FFT can
+  // afford to run.  Keyed, so a player reads the right one per region and a
+  // value that does not resynthesise anything never costs a render (see
+  // engine/freeze.js).
+  return {_window: SampleWindow.of(channels),
+    _frozen: freezeDoc(sampOf(data, {secs: channels[0].length / rate, rate}),
+      channels, rate)}
 }
 
 
@@ -427,6 +441,18 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
   // may be asking for a different file this time (see projectErrors)
   clearHolder(key)
 
+  // A sample carrying the destructive edit list an older Skwerl kept is loaded
+  // WITHOUT it: those were ops on a buffer that is not rendered any more, and
+  // nothing here could replay them onto a file it no longer writes to (see
+  // engine/sampDoc.sampOf).  The values carry over exactly; the edits are the
+  // loss, so it is said out loud rather than left to be noticed (Joseph,
+  // 2026-09-22).
+  const lost = droppedEdits(data)
+
+  if (lost) noticed(key, {cid, text: `${baseName(parse(data.src)?.path ?? '')}` +
+    `: ${lost} sample ${lost == 1 ? 'edit' : 'edits'} could not be loaded` +
+    ' -- trim, erase and reverse are regions now'})
+
   if (want)
     try {
       Object.assign(values, await decodeOnce(data, engine, cid, want))
@@ -443,9 +469,14 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
 
   const nested = ats[0] != null
 
-  if (values._samples) {
-    sent.set(key, values._samples)
-    if (nested) drawn.set(key, peaks(values._samples))
+  // What went over, for the side that needs the audio rather than a note of
+  // which sample it was.  Views into the window's own memory: nothing is copied
+  // and a paged window answers nothing, having none of it here (see chansOf).
+  const chans = chansOf(values._window)
+
+  if (chans) {
+    sent.set(key, chans)
+    if (nested) drawn.set(key, peaks(chans))
 
   } else {
     sent.delete(key)

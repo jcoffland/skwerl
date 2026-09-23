@@ -235,7 +235,7 @@ export default {
 
   emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
     'menu', 'drop', 'marker', 'update:logTime',
-    'update:snap', 'update:gridDiv'],
+    'update:snap', 'update:gridDiv', 'openclip'],
 
 
   // What the TOOLBAR needs to know, and nothing else: whether the wheel has
@@ -271,6 +271,8 @@ export default {
     scrollTop()  {this.wantDraw()},
     margins:     {handler() {this.resize()}, deep: true},
     loop:        {handler() {this.wantDraw()}, deep: true},
+    // ...and the clip on the pointer, whose picture may arrive after it does
+    ghost()      {this.wantDraw()},
     cursor()     {this.wantPaint()},   // per-frame: blit the cache, then these
     head()       {this.wantPaint()},
     playheads()  {this.wantPaint()},
@@ -1731,6 +1733,7 @@ export default {
         this._gys = sampleBuf(Math.max(1, Math.round(r.w)), this._gys)
         paint.body(ctx, {...arg, buf: this._gys})
         paint.overlay(ctx, arg)
+        paint.handles(ctx, arg)
       }
 
       ctx.restore()
@@ -2265,6 +2268,18 @@ export default {
       const x = this.ex(e), y = this.ey(e)
       const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
+
+      // A clip OPENS.  Anywhere on it for every kind but a curve, whose body is
+      // where a double-click writes a point -- so there it is the header, which
+      // is the one part of a curve clip that is not curve (Joseph, 2026-09-22).
+      const ci = this.clipUnder(x, y)
+
+      if (0 <= ci) {
+        const kind = this.lanes[ci]?.kind
+        const head = y <= this.headerOf(ci).y + this.headerOf(ci).h
+
+        if (head || (kind && kind != 'curve')) return this.$emit('openclip', ci)
+      }
 
       const i = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
       if (0 <= i) {
@@ -2941,10 +2956,13 @@ export default {
           const x0 = L.xOf(0)
 
           for (const k of (L.repeat ? L.reps(6) : [0])) {
+            const arg = {lane: L, rect: r, hue: this.hue,
+              picked: this.picked.get(li)}
+
             ctx.save()
             if (k) ctx.translate(L.xOf(k) - x0, 0)
-            paint.overlay(ctx, {lane: L, rect: r, hue: this.hue,
-              picked: this.picked.get(li)})
+            paint.overlay(ctx, arg)
+            paint.handles(ctx, arg)
             ctx.restore()
           }
 

@@ -6,20 +6,23 @@ import mediaHolder  from '../ui/mediaHolder.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
 import registry, {parse, stemName, isAuto} from '../engine/MediaRegistry.js'
-import {saveMediaTo} from '../engine/mediaSave.js'
+import {saveMediaTo, saveWavTo} from '../engine/mediaSave.js'
+import {WAV, AUDIO} from '../engine/mediaFormats.js'
+import {sampOf, playLen, spbOf} from '../engine/sampDoc.js'
+import {renderLoop}  from '../engine/freeze.js'
+import {relinkFields, bagPatch} from '../engine/relink.js'
 import {elValue, elDataPath} from './uiElement.js'
 import {MIN_LEN, sortClips, endValues, valueAt, place, moveTo, edgeTo, trimTo,
-  chopTo, clipEnd, roomAt, offOf, spanOf as clipSpan} from '../engine/clips.js'
+  chopTo, clipEnd, roomAt, offOf, barsOf} from '../engine/clips.js'
 import {extractClips, parseClips, holdClip, heldClip}
   from '../engine/Clipboard.js'
-import {blankClip, clipFrom, kindList, kindOf, KINDS}
+import {blankClip, clipFrom, kindList, kindOf, storedBars, KINDS}
   from '../engine/clipKinds.js'
-import {paintOf, paintForMedia} from '../ui/clipPaint.js'
-import {bagKey}      from '../engine/MediaResolve.js'
+import {paintOf, paintForMedia, clipSpec} from '../ui/clipPaint.js'
+import {bagKey, sentSamples} from '../engine/MediaResolve.js'
 import {MAX_LANES} from '../audio/Lanes.js'
 import {typing} from '../ui/keys.js'
 import {isPrimary} from '../ui/pointer.js'
-import {stripEdit} from '../engine/strips.js'
 import {stripDest, stripLabel, fmtOf} from '../ui/portDests.js'
 import Input        from './Input.vue'
 import PopupMenu    from './PopupMenu.vue'
@@ -161,14 +164,26 @@ export default {
       // Whether the browser was opened INTO a clip (the clip menu) or for the
       // lane at large (the toolbar).  The two offer different things.
       intoClip: false,
-      // A lane being dragged by its grip, and the row it would land on
-      gripRow: null, dropRow: null,
+      // A lane being dragged by its grip, and the row it would land on -- and
+      // the order a drop WROTE, until the component's own catches up with it
+      gripRow: null, dropRow: null, gripSel: 0, pendOrder: null,
+      // The clip a Bounce is asking where to write to, while the browser is up
+      bouncing: null,
       // Where the timeline was left, restored on the way in (see setWin).  Held
       // here as well as on the component so a drag moves it without writing
       // through on every pointer event.
       hoverPos: null, hoverV: null, hoverLane: null,
       width: 600, left: 0,
       zoomH: null, win: null, scrollTop: 0, viewH: 200}
+  },
+
+
+  watch: {
+    // The component's order MOVED, so a dropped one is no longer pending.  On
+    // any move and not on arriving at what was written: an undo straight
+    // after is a move back to where it started, and a hold retired only by a
+    // match would have come back to life for it (see `order`).
+    orderKey() {this.pendOrder = null},
   },
 
 
@@ -240,6 +255,7 @@ export default {
     this.ro?.disconnect()
     clearTimeout(this._zoomT)
     cancelAnimationFrame(this.barRaf)
+    window.removeEventListener('keydown', this.onGripKey, true)
   },
 
 
@@ -270,20 +286,57 @@ export default {
     },
 
 
+    // The clip on the pointer, with what its painter draws.  A computed, so the
+    // picture follows whatever it is drawn from as that arrives -- the library's
+    // picture of a sample is fetched on first sight (see clipPaint.clipArt).
+    //
+    // `view` BESIDE the payload and not folded into it: a sample's peaks are
+    // megabytes of file, and `onDrop` writes the payload into the clip -- so a
+    // peak array folded in goes into the project and the undo stack with it.
+    ghostShown() {
+      const g = this.ghost
+      if (!g) return null
+
+      return {...g, view: paintOf(g.kind).view(g, {beats: this.barBeats,
+        bpm: this.$root.bpm, rate: this.$root.engine?.ctx?.sampleRate ?? 48000})}
+    },
+
+
     // What the browser OFFERS.  Every kind a clip can be when it is opened from
     // the toolbar -- a lane takes all of them -- and the selected clip's kind
     // alone when it is opened INTO one, since that clip already holds a kind
     // and a file of another is not something it can become (Joseph,
     // 2026-09-20).
+    //
+    // A SAVE of one clip opens on that clip's kind too: opened on the whole of
+    // `lanes`, the form it offered was whatever folder it landed on -- audio
+    // encodings in a sample folder, a curve in a curve one.  A Bounce writes a
+    // WAV, so it opens on samples.
     mediaPlace() {
-      if (!this.intoClip) return 'lanes'
+      if (this.bouncing) return 'sample'
+      if (!this.intoClip && (this.browsing != 'save' || this.savingAll))
+        return 'lanes'
 
       return kindOf(this.clip(this.sel, this.selClip) ?? {}).media ?? 'curve'
     },
 
+    // A sample clip is saved as its DOCUMENT, which is then the only form on
+    // offer (see engine/mediaFormats.saveFormats)
+    mediaDoc() {
+      return this.browsing == 'save' && !this.bouncing && !this.savingAll &&
+        AUDIO.has(this.mediaPlace)
+    },
+
+    // ...and a Bounce as a WAV and nothing else
+    mediaFormats() {return this.bouncing ? [WAV] : null},
+
 
     mediaName() {
       if (this.savingAll) return this.comp.name || 'Automation'
+      if (this.bouncing) {
+        const {lane, at} = this.bouncing
+        return `${this.clip(lane, at)?.name || 'sample'} bounce`
+      }
 
       return this.clip(this.sel, this.selClip)?.name ||
         this.comp.name || 'Automation'
@@ -314,6 +367,37 @@ export default {
     // `order` is the one place the mapping lives -- so reordering lanes permutes
     // that array and nothing else moves (see audio/Lanes.js, docs/Lanes.md).
     order() {
+      const at = this.savedOrder
+      const g  = this.gripRow, d = this.dropRow
+
+      // ...with the lane in hand where it WOULD land, while one is being
+      // dragged: the labels, the names and the clips all read rows through
+      // here, so the whole stack shows the move before it is made, and Esc
+      // puts it back by forgetting it (Joseph, 2026-09-23).  Nothing is
+      // written until the drop (see onGripUp).
+      if (g != null && d != null && g != d) {
+        const out = [...at]
+        out.splice(d, 0, ...out.splice(g, 1))
+
+        return out
+      }
+
+      // ...and after the drop, what it wrote, until the component says so
+      // itself.  The edit goes by way of the worker, so for a frame or more
+      // the component still holds the OLD order -- and the stack flashed back
+      // to where it was before jumping to where it was dropped (Joseph,
+      // 2026-09-23; the same echo as every other snap-back, see
+      // WaveEditor.pendDoc).  Only while it holds what it held when the drop
+      // was made: once it has moved, it is the answer.
+      const p = this.pendOrder
+
+      return p && at.join() == p.was ? p.order : at
+    },
+
+    orderKey() {return this.savedOrder.join()},
+
+    // ...and the order as it IS, which is what a reorder is committed against
+    savedOrder() {
       const d  = this.comp.data
       const at = Array.isArray(d?.order) ? d.order : []
 
@@ -324,7 +408,7 @@ export default {
 
     // Whether there is room for another pair.  A COMPUTED: read as a value in
     // the template, a method would be a function and so always truthy.
-    canAddLanes() {return this.lanes + 2 <= MAX_LANES},
+    canAddLanes() {return this.lanes < MAX_LANES},
 
     // Local, so the watcher above has something to watch: a watcher named for a
     // `$root` property is watching a name this component does not have
@@ -397,7 +481,7 @@ export default {
     // The selected lane's, which is the one the toolbar edits
     selBars() {
       const c = this.clip(this.sel, this.selClip)
-      return 0 < c?.bars ? c.bars : this.songBars
+      return c ? barsOf(c) : this.songBars
     },
 
 
@@ -454,41 +538,20 @@ export default {
       const out = []
 
       this.laneClips.forEach((list, lane) => list.forEach((c, at) => {
-        const bars = 0 < c.bars ? c.bars : c.len
-        const t0   = (c.at * this.per - v.start) / spanOf(v)
-        const t1   = ((c.at + c.len) * this.per - v.start) / spanOf(v)
-        const o    = offOf(c) / bars       // INTO the curve -- see clips.offOf
-        // What repeats is the REGION -- a window into the curve -- so the axis
-        // runs in those units and the view folds into it (see
-        // engine/clips.spanOf, ui/curveLane.Lane.fold)
-        const reg  = clipSpan(c) / bars
+        // What is in the clip and how it repeats, the same as the face draws
+        // it (see ui/clipPaint.clipSpec); where it sits and what it snaps to
+        // are this view's
+        const spec = clipSpec(c, {beats: this.barBeats,
+          key: bagKey(this.compID, c), bpm: this.$root.bpm,
+          rate: this.$root.engine?.ctx?.sampleRate ?? 48000})
+        const bars = barsOf(c)
+        const o    = spec.axis.start
 
-        out.push({
-          row:    lane,
+        out.push({...spec,
+          row:  lane,
           lane, at,                            // where its bag lives
-          // What it HOLDS, which is what draws it and what opens it (see
-          // ui/clipPaint.js).  Absent on a curve, as the format has it.
-          kind:   c.kind,
-          // ...and exactly the fields its painter reads.  ONE answer, shared
-          // with the ghost, so a clip looks the same being dragged as it does
-          // once dropped (see ui/clipPaint.ClipPaint.view).
-          //
-          // `key` is how the fetch tracks THIS clip's bag, which is what lets a
-          // sample block draw the audio that went to the DSP rather than a
-          // likeness of the file (see engine/MediaResolve.bagKey).
-          ...paintOf(c.kind).view(c, {beats: this.barBeats,
-            key: bagKey(this.compID, c)}),
-          name:   c.name,
-          points: c.points ?? FLAT,
-          span:   {start: t0, end: t1},
-          loop:   {from: o, to: o + reg},
-          axis:   {start: o, end: o + (c.len / bars)},
-          // It repeats when the slice it shows CROSSES a boundary, not merely
-          // when it is longer than its curve: a clip started part-way into one
-          // (`off`) reaches the next boundary before it is a whole curve long,
-          // and drew neither the line nor the points past it until it was
-          // (Joseph, 2026-09-19).
-          repeat: reg + 1e-9 < c.len / bars,
+          span: {start: (c.at * this.per - v.start) / spanOf(v),
+            end: ((c.at + c.len) * this.per - v.start) / spanOf(v)},
           // The grid is the SONG's, so a position in the clip's own t goes out
           // to the timeline, snaps there, and comes back
           snapTo: t => (snapPos(v, (c.at + (t - o) * bars) * this.per, q) /
@@ -612,7 +675,11 @@ export default {
     // Addressed by `compID` with no element in the way: this is a panel over a
     // component rather than a face element standing for one, so the id it was
     // opened with is already the path the graph knows it by.
-    dest(i) {return stripDest(this.comp, this.compID, i)},
+    //
+    // `i` is a ROW and the ports are named by SLOT, so it goes through `slotAt`:
+    // straight through, a lane asked about whichever lane had its number, and
+    // after a delete or a reorder was named and scaled after the wrong one.
+    dest(i) {return stripDest(this.comp, this.compID, this.slotAt(i))},
 
 
     // The lane's name where it has not been given one: what it is wired to,
@@ -622,8 +689,11 @@ export default {
     //
     // A default rather than a value: what is typed is the lane's own and this
     // must not overwrite it, so it goes in as the placeholder (see setLabel).
+    //
+    // Asked by SLOT, like `dest`; numbered by ROW, like the face (see
+    // audio/Lanes.LANE_UI).
     laneName(i) {
-      return stripLabel(this.comp, this.compID, i) ?? `${i + 1}`
+      return stripLabel(this.comp, this.compID, this.slotAt(i)) ?? `${i + 1}`
     },
 
 
@@ -666,6 +736,9 @@ export default {
       return on ? [
         {name: 'open',   label: 'Open into clip', icon: 'FolderOpen'},
         {name: 'save',   label: 'Save clip', icon: 'Save'},
+        // ...and a sample rendered to a file of its own, the clip pointed at it
+        {name: 'bounce', label: 'Bounce', icon: 'Download',
+          disabled: !k.canBounce},
         {type: 'separator'},
         // A kind that cannot bake its region in says so by having no `chop` at
         // all, which is exactly what makes this answerable here
@@ -836,7 +909,7 @@ export default {
       // The Time tool slid the PHASE: the clip is where it was and the curve
       // inside it has moved.  `off` is that, in bars.
       if (side == 'phase') {
-        const bars = 0 < was.bars ? was.bars : was.len
+        const bars = barsOf(was)
 
         // Into the curve, never past it: the tool slides a window over a shape
         // that repeats, so dragging on comes round to the start again rather
@@ -942,10 +1015,14 @@ export default {
       if (!at || !name) return
 
       if (name == 'open') {
+        // ...the clip the menu was opened ON, which is what a load writes into
+        const e = this.entry(at.entry)
+        this.sel = e.lane; this.selClip = e.at
         this.intoClip = true
         return this.browsing = 'open'
       }
-      if (name == 'save')   return this.saveToLibrary()
+      if (name == 'save')   return this.saveClip()
+      if (name == 'bounce') return this.bounceClip(at.entry)
       if (name == 'clear')  return this.resetLane()
       if (name == 'chop')   return this.chopClip(at.entry)
       if (name == 'edit')   return this.openCurve(at.entry)
@@ -987,16 +1064,83 @@ export default {
 
     // Which of the two a save writes.  `mediaComp` is what mediaHolder hands to
     // the SAVABLE table, so this is the one place the choice is made.
+    // What a clip is written as is its KIND's to say -- a curve its points, a
+    // sample its document -- and not a curve whatever it holds, which is what
+    // every clip was saved as (see ui/clipPaint.ClipPaint.save).
     mediaComp() {
-      if (!this.savingAll)
-        return {type: 'Curve', data: elValue(this.comp, this.ui)}
+      if (this.savingAll) return {type: 'Automation', data: this.comp.data}
 
-      return {type: 'Automation', data: this.comp.data}
+      const clip  = elValue(this.comp, this.ui)
+      const paint = paintOf(clip?.kind)
+
+      return {type: paint.save, data: paint.saveData(clip)}
+    },
+
+
+    // Save the selected clip: asked of its kind, which may have no writer yet
+    saveClip() {
+      const clip = elValue(this.comp, this.ui)
+      if (!paintOf(clip?.kind).save)
+        return this.$root.message(
+          `A ${kindOf(clip ?? {}).label.toLowerCase()} clip cannot be saved yet`)
+
+      this.saveToLibrary()
+    },
+
+
+    // --- bouncing ------------------------------------------------------------
+    // A sample RENDERED: one time round of what the clip plays -- its regions,
+    // their effects, its loop -- written to a WAV, and the clip pointed at that
+    // file as if it had been opened raw.  No regions, no effects, no slip; the
+    // loop is kept, and since the file is exactly one time round of it, the
+    // lane plays what it played before (Joseph, 2026-09-23).
+    //
+    // What is rendered is the audio that went to the DSP (see sentSamples), so
+    // it asks where to write first and fails early if none has arrived.
+    bounceClip(i) {
+      const {lane, at} = this.entry(i)
+      const clip = this.clip(lane, at)
+
+      if (!sentSamples(bagKey(this.compID, clip))?.[0]?.length)
+        return this.$root.message('The audio for that clip has not arrived yet')
+
+      this.bouncing = {lane, at}
+      this.browsing = 'save'
+    },
+
+
+    async finishBounce(dest) {
+      const {lane, at} = this.bouncing
+      this.bouncing = null
+      this.browsing = null
+
+      const clip  = this.clip(lane, at)
+      const chans = sentSamples(bagKey(this.compID, clip))
+      if (!clip || !chans?.[0]?.length) return
+
+      try {
+        const rate = this.$root.engine?.ctx?.sampleRate ?? 48000
+        const spb  = spbOf(this.$root.bpm, this.barBeats)
+        const doc  = sampOf(clip, {secs: chans[0].length / rate, rate, spb})
+        const uri  = await saveWavTo(dest, renderLoop(doc, chans, rate, spb), rate)
+
+        // The file, raw: what opening it would give, and the loop it played
+        const {patch, inverse} = bagPatch(raw(clip), this.lanePath(lane, at),
+          {...relinkFields('sample', uri, stemName(dest.path)),
+            regions: null, slip: 0, seq: null, play: {from: 0, bars: playLen(doc)}})
+
+        this.hostEdit(patch, inverse, 'bounce clip')
+        this.$root.message(`Bounced to ${stemName(dest.path)}`)
+
+      } catch (e) {
+        this.$root.message(`Could not bounce: ${e.message}`)
+      }
     },
 
 
     onCloseBrowser() {
       this.savingAll = false
+      this.bouncing  = null
       this.browsing  = null
       this.revertMedia()
     },
@@ -1065,24 +1209,29 @@ export default {
       if (isAuto(parse(first.uri).path) || await this.isWholeFile(first.uri))
         return this.loadWhole(first.uri)
 
+      // The clip menu's "Open into clip": into THAT clip, which is what it says.
+      // It set `intoClip` and then placed a new one like any other Open.
+      if (this.intoClip) return this.loadMedia(first.uri)
+
       // A curve is a CLIP, and a file says nothing about where on the lane it
       // goes -- so it follows the pointer, snapping, until a click puts it down
       // (Joseph, 2026-09-19).  Dropping one FROM the library still lands where
       // it was dropped, that gesture having a position of its own.
-      const one = await this.mediaData(files[0].uri)
+      const one = await this.mediaData(files[0].uri, false)
       if (!one) return
 
       // In WINDOW units, which is what the view places things in -- a length
-      // in bars handed over here drew a ghost as wide as the bar count
-      const len = 0 < one.bars ? one.bars : 1
+      // in bars handed over here drew a ghost as wide as the bar count.  The
+      // clip's LEN, which is how much lane it covers: `bars` is a content
+      // length, and a kind that derives its own does not carry one
+      const len = 0 < one.len ? one.len : 1
 
-      // `view` BESIDE the payload and not folded into it: what a painter reads
-      // is worked out (a sample's peaks are megabytes of file), and `onDrop`
-      // writes the payload into the clip -- so a peak array folded in here goes
-      // into the project and into the undo stack with it.
+      // No `view` here: what a painter reads is worked out, and for a sample it
+      // is the library's picture of the file, which has not arrived yet the
+      // first time -- worked out once, here, the ghost was an empty box for
+      // good (Joseph, 2026-09-23).  See `ghostShown`.
       this.ghost = {...one, name: stemName(parse(files[0].uri).path),
-        span: len * this.per / spanOf(this.view),
-        view: paintOf(one.kind).view(one, {beats: this.barBeats})}
+        span: len * this.per / spanOf(this.view)}
       this.$root.message('Click to place the clip')
     },
 
@@ -1194,16 +1343,17 @@ export default {
       this.ghost = null
       if (!g) return
 
-      const len  = 0 < g.bars ? g.bars : 1
+      // How much lane it covers, as the ghost was drawn (see onPickMedia)
+      const len  = 0 < g.len ? g.len : 1
 
       // Whatever the ghost HOLDS, not a curve's points: the payload came from
       // the kind and goes down as the kind (see ui/clipPaint.ClipPaint.read).
       // Naming `points` here is what placed a dragged sample as a flat curve
       // carrying the sample's name (Joseph, 2026-09-20).  What the ghost was
       // DRAWN from goes no further -- it is worked out from the payload.
-      const {span, name, bars, view, ...load} = g
-      const clip = {...load, at: Math.max(0, this.atBars(at)), len, bars: len,
-        name}
+      const {span, name, bars, ...load} = g
+      const clip = {...load, at: Math.max(0, this.atBars(at)), len,
+        ...storedBars(kindOf(load), len), name}
 
       const to   = this.clipsAt(row)
       const list = this.laneClips[row] ?? []
@@ -1246,35 +1396,18 @@ export default {
 
 
     // --- lanes ---------------------------------------------------------------
-    // Two at a time, and never past the class's own ceiling.  The edit is the
-    // component's to describe -- it knows that a lane is a SLOT and the order
-    // is a list of them -- so this asks for a splice and does not say how (see
-    // audio/Lanes.stripData, engine/strips.stripEdit).
-    addLanes() {
-      if (this.canAddLanes) this.spliceLanes(this.lanes, 0, 2)
-    },
-
-
-    // A lane removed.  The one operation that really takes ports away, so it
-    // takes the wires on them too -- which is `delStrip`'s job on the grid, and
-    // the reason this asks the root rather than editing the bag itself.
-    delLane(row) {
-      if (this.lanes < 2) return this.$root.message('A Lanes keeps one lane')
-
-      this.spliceLanes(row, 1, 0)
-    },
-
-
-    // The one way rows are added or removed, so the two cannot drift.  The
-    // connections a delete disturbs are the grid's business (see Grid.delStrip).
-    spliceLanes(at, remove, insert) {
-      const edit = stripEdit(this.comp, at, remove, insert)
-      if (!edit) return
+    // ONE at a time, at the bottom, through the GRID: a lane makes the box
+    // taller, and the grid is what pushes its neighbours out of the way or says
+    // there is no room (see Grid.insStrip, Grid.resize).  This used to write the
+    // lane into the bag itself, so the box grew over whatever was below it
+    // (Joseph, 2026-09-23).  Structural, so the project's and not this
+    // session's (see docCommit).
+    addLane() {
+      if (!this.canAddLanes) return
 
       this.clearWrites()
-      this.hostEdit(edit.patch, edit.inverse,
-        insert ? 'add lanes' : 'delete lane')
-      this.$root.settleStrips?.()
+      this.docCommit()
+      this.$root.insStrip(this.compID, this.lanes)
     },
 
 
@@ -1287,36 +1420,63 @@ export default {
 
       this.gripRow = row
       this.dropRow = row
+      this.gripSel = this.sel
+      this.sel     = row
       e.target.setPointerCapture?.(e.pointerId)
+
+      // Esc wherever the keyboard is: the grip swallows the press, so this
+      // editor may not have focus to hear it
+      window.addEventListener('keydown', this.onGripKey, true)
     },
 
 
     onGripMove(e) {
       if (this.gripRow == null) return
 
-      const box = this.$refs.grid?.getBoundingClientRect()
-      if (!box) return
+      // Which row the pointer is over, off the labels themselves: they ARE the
+      // rows.  Worked out from the row height instead, it assumed the ruler
+      // above them was a lane tall -- it is not -- and every drop landed a row
+      // short of where it was let go (Joseph, 2026-09-23).
+      const rows = [...this.$el.querySelectorAll('.auto-label')]
+      if (!rows.length) return
 
-      // Which row the pointer is over, measured off the same grid the rows are
-      // laid out on -- the ruler is row one, so the lanes start below it
-      const y  = e.clientY - box.top + this.scrollTop - (this.laneH + this.gap)
-      const at = Math.floor(y / (this.laneH + this.gap))
+      let at = rows.findIndex(r => e.clientY < r.getBoundingClientRect().bottom)
+      if (at < 0) at = rows.length - 1
 
-      this.dropRow = Math.max(0, Math.min(this.lanes - 1, at))
+      // ...and the selection with it, since the lane in hand is drawn there
+      this.dropRow = this.sel = at
     },
 
 
+    // The drop: what the stack is SHOWING becomes the order
     onGripUp() {
-      const from = this.gripRow, to = this.dropRow
+      if (this.gripRow == null) return
 
+      const next = [...this.order]
+      const was  = [...this.savedOrder]
+
+      this.endGrip()
+      if (next.every((s, k) => s == was[k])) return
+
+      this.pendOrder = {order: next, was: was.join()}
+      this.hostEditAt(['data', 'order'], next, was, 'reorder lanes')
+    },
+
+
+    // Esc: the lane goes back where it was, and so does the selection
+    onGripKey(e) {
+      if (e.key != 'Escape') return
+
+      e.preventDefault()
+      e.stopPropagation()
+      this.sel = this.gripSel
+      this.endGrip()
+    },
+
+
+    endGrip() {
       this.gripRow = this.dropRow = null
-      if (from == null || to == null || from == to) return
-
-      const order = [...this.order]
-      order.splice(to, 0, ...order.splice(from, 1))
-
-      this.hostEditAt(['data', 'order'], order, [...this.order], 'reorder lanes')
-      this.sel = to
+      window.removeEventListener('keydown', this.onGripKey, true)
     },
 
 
@@ -1820,14 +1980,20 @@ export default {
     },
 
 
-    // A lane out of the stack, its wires with it: the lanes above it come down
-    // a place and their wires move with them (see Grid.delStrip).  Wiring is
-    // what ADDS one -- patch the spare port at the bottom -- so this is the
-    // only way the count comes down.
-    delLane() {
+    // A lane out of the stack, its wires with it, through the grid for the same
+    // reason a lane goes IN through it (see addLane, Grid.delStrip).  Only that
+    // lane's wires: every other lane keeps its ports, since a lane is named by
+    // the slot it holds for life (see strips.stripWire).
+    //
+    // There were two of these.  The second silently replaced the first, so the
+    // grip's right-click -- which passed the row it was on -- deleted whatever
+    // lane happened to be SELECTED instead.
+    delLane(row) {
       if (this.lanes < 2) return this.$root.message('The last lane stays')
+
+      this.clearWrites()
       this.docCommit()      // structural: the project's, not this session's
-      this.$root.delStrip(this.compID, this.sel)
+      this.$root.delStrip(this.compID, row)
     },
 
 
@@ -1838,7 +2004,13 @@ export default {
     // file of that media is, and what payload it makes of it -- so there is no
     // switch here and adding a kind needs no change to this at all (see
     // ui/clipPaint.ClipPaint.read, engine/clipKinds.js).
-    async mediaData(uri) {
+    // `into` is whether it goes INTO the selected clip or makes a clip of its
+    // own.  A drop onto the panel means the selection, as it always has; the
+    // toolbar's Open always makes one (see onPickMedia).  Decided by the
+    // selection alone, an Open made while a clip was selected handed the ghost
+    // a payload with no length, and a bar-long clip went down (Joseph,
+    // 2026-09-23).
+    async mediaData(uri, into = !!this.bag(this.sel, this.selClip)) {
       const paint = paintForMedia(parse(uri).kind)
       if (!paint) return null
 
@@ -1859,7 +2031,14 @@ export default {
       // The clip keeps the length it was dragged to, so a shorter file loaded
       // into it repeats rather than moving its edges -- but `bars` goes with the
       // content, since it says how long THAT is.
-      if (this.bag(this.sel, this.selClip)) return {...of, ...load, bars}
+      //
+      // ...unless the file says how long one time round of it is: a sample
+      // document carries its loop, and a clip reloaded with one IS one time
+      // round of it, from the top.  Kept at its old length it stayed as long as
+      // the audio it held before -- the raw file, unedited (Joseph, 2026-09-23).
+      if (into)
+        return {...of, ...load, ...storedBars(kind, bars),
+          ...(0 < load.play?.bars ? {len: load.play.bars, off: 0} : {})}
 
       // ...and where there is no clip yet, the file MAKES one -- placement and
       // all, since a payload on its own has nowhere to be (see
@@ -1905,7 +2084,7 @@ export default {
       title="What the snap lands on",
       @change="setPref('snapDiv', $event.target.value, 'snap step')")
       option(v-for="d in snapDivs", :value="d") {{d}}
-    button(v-help="'tool.del-lane'", @click="delLane",
+    button(v-help="'tool.del-lane'", @click="delLane(sel)",
       :title="`Delete lane ${sel + 1} and its wires`")
       Trash2Icon(:size="14")
     button.zoom(v-help="'tool.fit'", @click="fit",
@@ -1972,11 +2151,10 @@ export default {
       Input(multiline, :modelValue="label(i - 1)",
         :placeholder="laneName(i - 1)", @change="setLabel(i - 1, $event)")
 
-    //- Lanes are added TWO at a time, so the count stays even and a row of the
-    //- face always holds a pair (see docs/Lanes.md)
+    //- One lane at a time, at the bottom (see addLane)
     .auto-add(:style="{gridRow: `${lanes + 2}`}")
-      button(v-help="'tool.add'", @click="addLanes", :disabled="!canAddLanes",
-        title="Add two lanes")
+      button(v-help="'tool.add'", @click="addLane", :disabled="!canAddLanes",
+        title="Add a lane")
         .fa.fa-plus
 
     //- ...and ONE canvas for all of them in the right, spanning every lane row.
@@ -1992,7 +2170,8 @@ export default {
         :head="headAt", :defaultPoints="flat", :valueFmt="entryFmt",
         @pick="onPick", @hover="onHover", :clipSnap="clipSnap",
         @clip="onClip", @clips="onClips", @newclip="onNewClip", @menu="onMenu",
-        :ghost="ghost", @drop="onDrop", :minAt="barsAt(0)",
+        @openclip="openCurve",
+        :ghost="ghostShown", @drop="onDrop", :minAt="barsAt(0)",
         @preview="onPreview", @change="onChange")
 
   //- Under the stack rather than in it, so it stays put while the lanes scroll
@@ -2007,8 +2186,9 @@ export default {
     @select="onMenuPick")
 
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
-    :name="mediaName", :format="mediaFormat", @pick="onPickMedia",
-    @save="onSaveMedia",
+    :name="mediaName", :format="mediaFormat", :doc="mediaDoc",
+    :formats="mediaFormats", @pick="onPickMedia",
+    @save="bouncing ? finishBounce($event) : onSaveMedia($event)",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 
@@ -2167,10 +2347,10 @@ export default {
     &.on
       background #1d2530
 
-    // Where a grip drag would land, shown on the ROW rather than on the lane
-    // being dragged: what moves is the order, and the order is this column
+    // The lane in hand, drawn where it would land -- the rest of the stack has
+    // already made room for it (see `order`)
     &.drop
-      box-shadow inset 0 2px 0 #4a9eff
+      box-shadow inset 0 0 0 1px #4a9eff
 
     // The reorder grip.  Its own cursor, and it swallows the press so dragging
     // it does not also select the lane under it.

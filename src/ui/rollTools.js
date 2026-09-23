@@ -122,8 +122,15 @@ export const CLIP_SEL = selTables(CLIP_MODES, (m, i) => i + 1)
 // name and the digit that picks it, and one dropdown drawn from it (see
 // components/WaveEditor.vue).
 export const WAVE_MODES = [
-  {id: 'select',  name: 'Select',  icon: 'i-cursor',
-    hint: 'drag marks the range an edit acts on'},
+  {id: 'pointer', name: 'Pointer', icon: 'mouse-pointer',
+    hint: 'move a region by its header, drag its edges, click to select'},
+  // Marking a stretch of time out is a TOOL and not the thing the pointer does
+  // when it is doing nothing else: it has its own set of commands, and while it
+  // is in hand a drag cannot also mean "move that region" (Joseph, 2026-09-22).
+  {id: 'range',   name: 'Select',  icon: 'i-cursor',
+    hint: 'drag out a stretch of time, then act on it from the toolbar'},
+  {id: 'cut',     name: 'Cut',     icon: 'scissors',
+    hint: 'click splits a region where the pointer is, Alt off the snap'},
   {id: 'fade',    name: 'Fade',    icon: 'sort-amount-asc',
     hint: 'drag an end for its length, a middle to bend it'},
   {id: 'gain',    name: 'Gain',    icon: 'arrows-v',
@@ -131,8 +138,16 @@ export const WAVE_MODES = [
   {id: 'pitch',   name: 'Pitch',   icon: 'music',
     hint: 'drag up or down to shift it'},
   {id: 'stretch', name: 'Stretch', icon: 'arrows-h',
-    hint: 'drag sideways to change its length'},
+    hint: 'drag an edge to stretch it, the middle to slide the audio under it'},
 ]
+
+
+// What the pointer IS in each of them, which is three answers and not a
+// boolean: a VALUE tool takes the whole drag for its own parameter, RANGE marks
+// a stretch of time out, and the rest leave the drag to the regions themselves.
+// Stated here so the view and the editor cannot disagree about it.
+export const WAVE_VALUE = new Set(['gain', 'pitch', 'stretch'])
+export const WAVE_GRIP  = new Set(['', 'pointer', 'stretch'])
 
 export const WAVE_SEL = selTables(WAVE_MODES, (m, i) => i + 1)
 export const LANE_SEL = selTables(LANES)

@@ -104,6 +104,13 @@ export default {
 
 
   computed: {
+    // The browser's second accept, where there is something to keep: a sample
+    // that is already a document has regions and effects that a REPLACE holds
+    // on to and an OPEN drops (see components/MediaGallery.alt)
+    replaceAlt() {
+      return this.own?.regions?.length ? 'Replace audio' : ''
+    },
+
     // Markers bound to an input follow the value the DSP used, so a modulated
     // one tracks (the mixin's own list is static; this replaces it)
     livePorts() {
@@ -302,6 +309,20 @@ export default {
     onMediaDrop(uri) {this.load(uri)},
 
 
+    // Which accept the browser was closed with: Load drops what was done to the
+    // last file, Replace audio keeps every region and puts another take under
+    // them (see components/MediaGallery.alt, ui/sampleBag.replaceSrc)
+    onPicked(files, how) {
+      const f = files?.[0]
+      if (!f) return
+
+      if (how != 'alt') return this.load(f.uri, f.name)
+
+      this.browsing = false
+      this.replaceSrc(f.uri, f.name)
+    },
+
+
     load(uri, name) {
       this.browsing    = false
       this.auditioning = false
@@ -317,6 +338,8 @@ export default {
       // and with the error panel that replaces a missing file (see
       // engine/relink.js).  The kind comes off the uri: a Sampler handed a
       // recording drops the same fields it does for a sample.
+      if (this.browsing == 'replace') return this.replaceSrc(uri, name)
+
       this.openSrc(uri, name)
     },
 
@@ -570,9 +593,10 @@ export default {
   //- selection doubled as both: the same two markers a sample clip has, in the
   //- same editor, by the same mechanism (see components/WaveEditor.vue).
   WaveEditor(v-if="roomy && ui.edit && editing", :audio="editing",
-    :values="own?.params", :loopRange="loopRange", report,
-    @edit="onEdit", @params="onParams", @loop-range="onLoopRange",
-    @browse="browsing = true", @msg="$root.message($event)")
+    :values="own?.params", :loopRange="loopRange", :bag="own", report,
+    @edit="onEdit", @params="onParams", @doc="onDoc", @live="onDocLive",
+    @loop-range="onLoopRange", @browse="browsing = $event || true",
+    @msg="$root.message($event)")
 
   //- A readout, and a click that opens the panel.  It marked a region out
   //- before, which is the editor's now -- so the press here has one meaning
@@ -591,7 +615,7 @@ export default {
     .wf-caching(v-if="caching") {{Math.round(caching * 100)}}%
 
   MediaGallery(v-if="browsing", :place="ui.browse", :src="own?.src",
-    @pick="load($event[0].uri, $event[0].name)", @audition="onAudition",
+    :alt="replaceAlt", @pick="onPicked", @audition="onAudition",
     @close="onCloseBrowser")
 
 </template>

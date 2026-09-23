@@ -24,6 +24,7 @@ import {join} from 'path'
 import {fileURLToPath} from 'url'
 import {dirname} from 'path'
 import {driver} from './lib/driver.js'
+import {sampleWindow} from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
 const here  = dirname(fileURLToPath(import.meta.url))
@@ -122,17 +123,29 @@ async function paged(store, values, opts = {}) {
 
 
 // Run the audio thread against the feed the way the browser does: blocks are
-// synchronous, and the feed only gets to move between them
+// synchronous, and the feed only gets to move between them.
+//
+// Answers the loudest sample of the WHOLE run.  A grain cloud at full jitter
+// schedules its grains at random, so whether the last block of one happens to
+// hold a grain is a coin toss -- and a check that read only that block failed
+// about half the time, whatever the code did (Joseph's suite, 2026-09-22).
 async function play(d, feed, store, blocks, onBlock) {
+  let loud = 0
+
   for (let b = 0; b < blocks; b++) {
     onBlock?.(b, d)
     d.ctx.frame = (d.ctx.frame ?? 0) + BLOCK
     d.comp.process(d.inputs, d.outputs, d.ctx)
 
+    for (const v of d.outputs.audio[0][0])
+      if (loud < Math.abs(v)) loud = Math.abs(v)
+
     store?.backend.step()
     feed.tick()
     await yieldOnce()
   }
+
+  return loud
 }
 
 
@@ -172,10 +185,11 @@ async function warm(feed, d, store, blocks = 300) {
     `${d.comp.win.misses}`)
 
   d.inputs.position.connected = true
-  await play(d, feed, store, 200, b => d.set('position', (b * 37 % 100) / 100))
+  const loud = await play(d, feed, store, 200,
+    b => d.set('position', (b * 37 % 100) / 100))
 
   check('...nor does scrubbing it', !d.comp.win.misses, `${d.comp.win.misses}`)
-  check('...and it is making sound', d.outputs.audio[0][0].some(v => v))
+  check('...and it is making sound', 0 < loud, loud.toFixed(4))
 }
 
 
@@ -308,7 +322,7 @@ async function warm(feed, d, store, blocks = 300) {
   const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
     mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
-  d.comp.onEdit({data: {_samples: held},
+  d.comp.onEdit({data: {_window: sampleWindow(held)},
     state: {waveform: {_index: 1}, position: {_index: 2}}})
 
   const blocks = 300
@@ -379,6 +393,45 @@ async function warm(feed, d, store, blocks = 300) {
 
   check('...and it reads back as the audio that went in', worst < 1e-6,
     `worst ${worst.toExponential(2)} at ${worstAt}`)
+}
+
+
+// --- The form every sample arrives in ---------------------------------------
+// What MediaResolve builds and what the UI reads back out of it are two halves
+// of one thing: the audio goes over as a window and the UI's account of what
+// went over is a view into that same memory (see MediaResolve.load, `sent`).
+// Nothing else checks that pair, and the fetch that feeds it needs a browser.
+{
+  const {default: SampleWindow, chansOf} =
+    await import('./.work/algo/SampleWindow.js')
+
+  // Mono, because that is the case with a shape to get wrong: a file with one
+  // channel is written to both of the window's
+  const mono = new Float32Array(1000).map((_, i) => Math.sin(i / 7))
+  const desc = SampleWindow.of([mono])
+  const back = chansOf(desc)
+
+  check('a held sample arrives as a window', !!desc && desc.length == 1000,
+    `${desc?.length}`)
+  check('...that is all here', new SampleWindow(desc).held)
+  check('...with both channels written', back?.length == 2, `${back?.length}`)
+
+  let worst = 0
+  for (let i = 0; i < mono.length; i++)
+    for (const ch of back) worst = Math.max(worst, Math.abs(ch[i] - mono[i]))
+
+  check('...and it reads back as what went in', !worst,
+    worst.toExponential(2))
+
+  const win = new SampleWindow(desc)
+  check('...as the DSP reads it too', win.at(0, 500) == mono[500] &&
+    win.at(1, 500) == mono[500], `${win.at(1, 500)} / ${mono[500]}`)
+  check('...having missed nothing', !win.misses, `${win.misses}`)
+
+  check('nothing to hold is no window', !SampleWindow.of([]))
+  check('...and a paged window has no channels to hand back',
+    !chansOf(SampleWindow.allocate(2,
+      {length: 9e5, pageSamples: 4096, slots: 8})))
 }
 
 

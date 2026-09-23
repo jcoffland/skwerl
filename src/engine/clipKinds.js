@@ -47,6 +47,11 @@ export class ClipKind {
   // names a file, and there is nowhere to write a region into a name.
   static canChop = true
 
+  // ...and whether what it plays can be RENDERED to a file of its own and the
+  // clip pointed at that -- which is the sample's way of baking itself in (see
+  // LanesEditor.bounceClip)
+  static canBounce = false
+
 
   // --- what it holds ---------------------------------------------------------
   // A new, empty payload.  `opts` carries what the lane can offer -- the value
@@ -55,6 +60,15 @@ export class ClipKind {
 
   // How long a loaded payload is, in bars
   static barsOf(payload, beats = 4) {return 1}
+
+
+  // How long ONE TIME ROUND of a clip's content is, in bars.  Stored on the
+  // clip, for a kind whose content is AUTHORED: a curve is as long as it was
+  // drawn and only the drawing says so, and the same goes for a pattern and a
+  // sequence.  A kind whose content says it ITSELF overrides this and answers
+  // from the payload, so there is no second copy to drift (see SampleClip, and
+  // clips.barsOf, which is what asks).
+  static contentBars(clip) {return 0 < clip?.bars ? clip.bars : 0}
 
 
   // ...and how long the CONTENT is in the units it is authored in: a curve is
@@ -316,13 +330,13 @@ export class SeqClip extends ClipKind {
 
 // A sample: a REFERENCE to a file, plus how to play it.  The audio itself is
 // never in the clip -- the worker's copy is fetched and written on as
-// `_samples`, exactly as a Sampler's is (see audio/Lanes.mediaBags,
+// `_window`, exactly as a Sampler's is (see audio/Lanes.mediaBags,
 // engine/MediaResolve.js), and the UI draws the library's own envelope of the
 // same file (see ui/clipPaint.clipArt).
 //
-// Basic playback: a rate, a gain and an optional loop.  No paged window, no
-// grain train, no stretch -- those are Sampler's, and a clip that needs them is
-// a Sampler wired to a note lane.
+// Basic playback: a rate, a gain and an optional loop.  No grain train and no
+// stretch -- those are Sampler's, and a clip that needs them is a Sampler wired
+// to a note lane.
 export class SampleClip extends ClipKind {
   static kind    = 'sample'
   static key     = 'src'
@@ -330,29 +344,36 @@ export class SampleClip extends ClipKind {
   static media   = 'sample'
   static label   = 'Sample'
   static canChop = false
+  static canBounce = true
 
   static blank() {return {src: null, rate: 1, gain: 1, loop: false}}
 
-  // The file's own frames, which is what a wave editor marks a selection out
-  // in.  It is not on the clip -- a clip names a file rather than holding one --
-  // so whoever has the audio says how much of it there was.
-  static units(clip, {frames = 0} = {}) {return 0 < frames ? frames : 1}
 
-
-  // How long that audio is in BARS, which is how long the clip's CONTENT is:
-  // the content of a sample clip IS the file.  So the waveform fills exactly
-  // one repetition, the next one starts as the audio ends, and the region names
-  // a share of what you can hear.
+  // ...and its content length is its DOCUMENT's loop, which is already in bars
+  // and is the only musical number a sample document has (see sampDoc's
+  // header).  Nothing is stored on the clip and nothing keeps anything in step:
+  // setting the loop in the editor IS setting how often the lane repeats.
   //
-  // It moves with the tempo and with the clip's own rate, so it cannot simply
-  // be written once when the file is dropped and trusted after -- a clip saved
-  // before that was written at all had whatever length it was given, and the
-  // waveform was drawn across a bar of content while the audio stopped half way
-  // through it (Joseph, 2026-09-21).  See `Lanes.settleBags`, which is what
-  // keeps it true.
-  static barsOfAudio(frames, {rate = 48000, bpm = 120, beats = 4} = {},
-      speed = 1) {
-    const secs = frames / (0 < rate ? rate : 48000) / (0 < speed ? speed : 1)
+  // A `bars` left on an older clip is ignored rather than read, so a stale one
+  // cannot come back and win.
+  static contentBars(clip) {return 0 < clip?.play?.bars ? clip.play.bars : 0}
+
+  // No `units`.  That is how a clip's own `off`/`span` are turned into an
+  // editor's units and back, and a sample clip has neither: its loop is its
+  // document's, and the wave editor is already showing that document (see
+  // clips.regionOf, components/SampleClipEditor.loopRange).
+
+
+  // How much BAR a stretch of audio covers at a given tempo.  Used to decide
+  // how long one time round of a NEW clip should be -- the file, once -- and
+  // for nothing after that: from then on the loop is the document's and moving
+  // it is the only thing that changes it (see contentBars, Lanes.settleBags).
+  //
+  // The one place this arithmetic is written, so the block a drop makes and the
+  // loop the settle writes cannot disagree about it (see
+  // ui/clipPaint.SamplePaint.barsOf, which asks).
+  static barsOfAudio(frames, {rate = 48000, bpm = 120, beats = 4} = {}) {
+    const secs = frames / (0 < rate ? rate : 48000)
 
     return secs * (bpm / 60) / (0 < beats ? beats : 4)
   }
@@ -410,10 +431,28 @@ export function blankClip(kind, at, len, opts) {
 // reason -- a payload on its own has nowhere to be, and every reader of a lane
 // skips a clip with no length, so one dropped from the library was invisible
 // and silent while its audio was fetched anyway (Joseph, 2026-09-20).
+// `bars` may be NULL: nothing knows how long the content is yet, which is a
+// sample whose file has no preview.  The clip is a bar of lane either way, and
+// is sized the moment its audio turns up -- guessing here would be a length it
+// then keeps (see ui/clipPaint.SamplePaint.barsOf, audio/Lanes.settleBags).
 export function clipFrom(kind, load, bars) {
   const k   = KINDS[kind] ?? CurveClip
   const len = 0 < bars ? bars : 1
 
-  return {at: 0, len, bars: len,
+  return {at: 0, len, ...storedBars(k, bars),
     ...(k.kind == 'curve' ? {} : {kind: k.kind}), ...load}
 }
+
+
+// Whether a kind keeps its content length ON THE CLIP, or works it out from
+// what the clip holds.  ASKED rather than declared, so there is no second thing
+// to say and no way for the two to disagree: offer the kind a stored length and
+// see whether it takes it.
+export const storesBars = kind => 0 < kind.contentBars({bars: 1})
+
+
+// ...and a content length to WRITE DOWN, or nothing.  Storing a second copy
+// beside what a kind derives its length from is the whole of what went wrong
+// with sample clips (see SampleClip.contentBars).
+export const storedBars = (kind, bars) =>
+  0 < bars && storesBars(kind) ? {bars} : {}

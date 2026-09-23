@@ -19,7 +19,7 @@
 //   test/build.sh && node test/convolve.js
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
-import {installGlobals} from './lib/harness.js'
+import {installGlobals, sampleWindow} from './lib/harness.js'
 import {driver} from './lib/driver.js'
 import {check, done} from './lib/check.js'
 
@@ -515,7 +515,7 @@ console.log('\nThe component')
   // Driven directly, and handed its impulse the way MediaResolve hands one over
   const load = async values => {
     const d = await driver('ConvolutionReverb', {mix: 1, pre: 0, ...values})
-    d.comp.onEdit({data: {_samples: [A, B]}})
+    d.comp.onEdit({data: {_window: sampleWindow([A, B])}})
     return d
   }
 
@@ -676,7 +676,7 @@ console.log('\nThe component')
     let missed = 0
 
     for (const ir of IRS) {
-      d.comp.onEdit({data: {_samples: [ir, ir]}})
+      d.comp.onEdit({data: {_window: sampleWindow([ir, ir])}})
       d.run(40, hit)
       if (corr(d.comp.ir[0], ir, IRLEN) < 0.8) missed++
     }
@@ -694,7 +694,7 @@ console.log('\nThe component')
     const d = await driver('ConvolutionReverb', {mix: 1, pre: 0},
       {voices: 4, active: false})
 
-    d.comp.onEdit({data: {_samples: [A, A]}})
+    d.comp.onEdit({data: {_window: sampleWindow([A, A])}})
 
     const built = d.comp._build.bind(d.comp)
     let builds  = 0

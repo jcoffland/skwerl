@@ -34,6 +34,19 @@ export async function installGlobals(rate = 48000) {
 }
 
 
+// Audio as a component is handed it: a window descriptor, which is what
+// MediaResolve sends and the only form a player reads (see
+// algo/SampleWindow.of, docs/Sample_Clips.md).  Tests used to pass the channel
+// arrays straight in, which stopped being a shape anything accepts.
+//
+// Loaded at import rather than in `installGlobals`, because the tests that hand
+// a component its audio are driver tests and a driver sets up its own context
+// -- it never calls that (see lib/driver.js).
+const {default: SampleWindow} = await import(join(WORK, 'algo/SampleWindow.js'))
+
+export const sampleWindow = chans => SampleWindow.of(chans)
+
+
 // Loaded from the BUILT tree in installGlobals, so the tests exercise the seed
 // source that ships rather than a copy of it here (see algo/seed.js)
 let seedSource

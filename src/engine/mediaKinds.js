@@ -38,8 +38,12 @@ export const KINDS = {
   // (see algo/audioFile.js, engine/audioSource.js); the other four are demuxed
   // and go through the browser's decoders (see engine/demux.js).  Turning any
   // of them into a wav is Transcode (see mediaTranscode.js).
+  // `.skwerl-samp` is here for the same reason `.skwerl-wt` is under wavetable:
+  // it is the same thing to go looking for.  It holds no audio -- it names a
+  // file and says which stretches of it to play (see engine/sampDoc.js).
   sample:    {label: 'Samples',    disk: true,
-    exts: ['.wav', '.flac', '.mp3', '.m4a', '.mp4', '.ogg', '.oga', '.webm'],
+    exts: ['.wav', '.flac', '.mp3', '.m4a', '.mp4', '.ogg', '.oga', '.webm',
+      '.skwerl-samp'],
     icon: 'fa-file-audio-o'},
   midi:      {label: 'MIDI',       disk: true,  exts: ['.mid', '.midi'],
     icon: 'fa-music'},

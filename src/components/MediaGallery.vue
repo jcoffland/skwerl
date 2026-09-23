@@ -67,6 +67,27 @@ export default {
     // and lets the dialog name another warns about the wrong file.
     format: {type: String, default: null},
     title: {type: String, default: null},
+
+    // Whether what is being saved is a DOCUMENT and not audio, which is then the
+    // one form offered (see engine/mediaFormats.saveFormats).  The caller says
+    // so because the dialog cannot tell: a sample is a sample.
+    doc:   {type: Boolean, default: false},
+
+    // ...or the forms outright, where the caller is writing something the
+    // kind's own list does not describe -- a Bounce writes a WAV, whatever
+    // else the machine could encode (see engine/mediaFormats.WAV)
+    formats: {type: Array, default: null},
+
+    // A SWITCH on what Load MEANS, as the words beside it: "Replace audio" for
+    // a sample that is a document, where opening a file and putting another one
+    // under the edits you already have are two different things.  Blank for the
+    // callers that have only one meaning.
+    //
+    // A checkbox and not a second button: there is still one act here -- choose
+    // a file and accept -- and two accept buttons made it read as two
+    // (Joseph, 2026-09-23).  What it MEANS is the caller's; `pick` carries
+    // whether it was ticked.
+    alt:   {type: String, default: ''},
   },
 
   emits: ['pick', 'save', 'folder', 'audition', 'close'],
@@ -87,6 +108,7 @@ export default {
       loading:  true,
       busy:     false,    // a dialog of our own is up over this one
       working:  false,    // ...or an encode is running
+      useAlt:   false,    // ...and whether Load means the caller's other thing
     }
   },
 
@@ -488,8 +510,11 @@ export default {
     },
 
 
+    // `alt` says the caller's switch was ticked; the gallery does not know what
+    // it means (see the `alt` prop)
     load() {
-      if (this.picks.length) this.$emit('pick', this.picks)
+      if (this.picks.length)
+        this.$emit('pick', this.picks, this.useAlt ? 'alt' : '')
     },
 
 
@@ -529,7 +554,7 @@ export default {
       const kind = this.node?.kind ?? this.picks[0]?.kind ?? this.spot.kinds[0]
       if (!kind) return
 
-      const list = await saveFormats(kind)
+      const list = this.formats ?? await saveFormats(kind, 48000, 2, this.doc)
       this.fmts  = list
 
       // In open mode the selection says what Export would be acting on, so the
@@ -827,7 +852,12 @@ Dialog.media-gallery(ref="dialog", v-help)
       @click="moveHere") Move Here
     button.accept-button(v-else-if="saving", :inert="!dest",
       @click="commitSave") Save
-    button.accept-button(v-else, :inert="!picks.length", @click="load") Load
+    template(v-else)
+      //- What Load means, where the caller offers a choice about it
+      label.mg-alt(v-if="alt", :title="alt")
+        input(type="checkbox", v-model="useAlt")
+        span {{alt}}
+      button.accept-button(:inert="!picks.length", @click="load") Load
 
   ProgressDialog(ref="progress")
 </template>
@@ -994,6 +1024,20 @@ Dialog.media-gallery(ref="dialog", v-help)
 
       .mp-name
         flex 1 0 100%
+
+// The caller's switch on what Load means, beside it
+.mg-alt
+  display flex
+  align-items center
+  gap 4px
+  color #aaa
+  font-size 12px
+  white-space nowrap
+  cursor pointer
+
+  input
+    accent-color #cf0f76
+    margin 0
 
 // Sits in the shared footer, which pushes the buttons right on its own
 .mg-sel

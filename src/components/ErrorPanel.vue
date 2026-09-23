@@ -1,7 +1,8 @@
 <script>
 import MediaGallery from './MediaGallery.vue'
 import {KINDS, SOURCES} from '../engine/MediaRegistry.js'
-import {mediaErrors, mediaHolders} from '../engine/projectErrors.js'
+import {mediaErrors, mediaHolders, notices as loadNotices}
+  from '../engine/projectErrors.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
 
 
@@ -25,6 +26,22 @@ export default {
 
   computed: {
     errors() {return mediaErrors()},
+
+    // ...and what a LOAD could not carry over, which has no fix: nothing can be
+    // pointed anywhere, so it says what went and which component it went from
+    // (see engine/projectErrors.noticed)
+    notices() {return loadNotices()},
+
+    // What the head says.  Two conditions with one tab between them, so it
+    // names whichever there is and counts both where there are both.
+    headline() {
+      const n = this.errors.length, m = this.notices.length
+      const files = `${n} missing ${n == 1 ? 'file' : 'files'}`
+
+      if (!n) return `${m} ${m == 1 ? 'notice' : 'notices'}`
+
+      return m ? `${files}, ${m} ${m == 1 ? 'notice' : 'notices'}` : files
+    },
   },
 
 
@@ -96,9 +113,9 @@ export default {
 .error-panel(v-help)
   .ep-head
     .fa.fa-exclamation-triangle
-    span {{errors.length}} missing {{errors.length == 1 ? 'file' : 'files'}}
+    span {{headline}}
 
-  p.ep-hint.
+  p.ep-hint(v-if="errors.length").
     The project asks for media this machine does not have.  Each component is
     playing its default instead, so the patch is not the one that was saved.
     Locate the file to point it somewhere it exists.
@@ -111,6 +128,13 @@ export default {
         .ep-path {{where(e)}} · {{e.path}}
       .ep-who(:title="at(e)") {{who(e)}}
       button.ep-fix(@click="browsing = e") Locate…
+
+    //- ...and the ones with nothing to fix, which is why they have no button
+    .ep-row(v-for="n in notices", :key="n.key")
+      .fa.ep-icon.fa-info-circle
+      .ep-what
+        .ep-name {{n.text}}
+      .ep-who(:title="n.cid") {{compName(n.cid)}}
 
   MediaGallery(v-if="browsing", :kind="browsing.kind",
     :title="`Locate ${browsing.name}`", @pick="onPick",

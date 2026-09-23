@@ -51,8 +51,15 @@ export const WT_EXT = '.skwerl-wt'
 // .wav share one: they are the same thing to go looking for, and only a reader
 // cares which it got (see engine/mediaSave.js).
 export const AUTO_EXT = '.skwerl-auto'
-export const isAuto   = path => !!path && path.endsWith(AUTO_EXT)
+
+// ...and a SAMPLE DOCUMENT, which lives under `sample` beside the audio files.
+// It holds no audio at all: it names one and says which stretches of it to
+// play and what to do to each (see engine/sampDoc.js).
+export const SAMP_EXT = '.skwerl-samp'
+
+export const isAuto    = path => !!path && path.endsWith(AUTO_EXT)
 export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
+export const isSampDoc = path => !!path && path.endsWith(SAMP_EXT)
 
 
 // `kind:curve growl` -- either half may be missing

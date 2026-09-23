@@ -34,6 +34,21 @@ const bitsFor = n => {
 }
 
 
+// The audio in a HELD window, as a view per channel.  Nothing is copied -- these
+// are the very samples the DSP reads -- so this is what the UI side keeps its
+// account of what went over in (see engine/MediaResolve.sent).
+//
+// Null for a paged window, which is not all here by definition.
+export function chansOf(desc) {
+  if (!desc || desc.pageBits != HELD_BITS || !desc.length) return null
+
+  const {data, chans, stride, length} = desc
+
+  return Array.from({length: chans},
+    (_, c) => data.subarray(c * stride, c * stride + length))
+}
+
+
 export default class SampleWindow {
   // `desc` is what allocate() hands back, from either side of the port
   constructor(desc) {
@@ -89,6 +104,29 @@ export default class SampleWindow {
   // worker.  This is what almost every sample is.
   static hold(chans, length) {
     return new SampleWindow(SampleWindow.allocate(chans, {length}))
+  }
+
+
+  // ...and one FILLED from decoded channels, as the descriptor both sides build
+  // from.  This is what a sample short enough to keep in memory arrives as: a
+  // window that is all here, which is the same thing a paged one is once its
+  // pages land (see engine/MediaResolve.decode, docs/Sample_Clips.md).
+  //
+  // `_CHS_` channels and not the file's, mono written to both: it is what the
+  // Sampler's own loader did, and a reader that has to ask how many channels a
+  // window has is a reader with a branch in it.  The audio IS this memory, so
+  // wrapping it in a SampleWindow copies nothing and every holder of the same
+  // file can share one.
+  static of(chans) {
+    const len = chans?.[0]?.length ?? 0
+    if (!len) return null
+
+    const desc = SampleWindow.allocate(_CHS_, {length: len})
+
+    new SampleWindow(desc).write(chans, len)
+    desc.length = len
+
+    return desc
   }
 
 

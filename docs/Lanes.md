@@ -1633,3 +1633,75 @@ Left deliberately, each stated where it was decided:
 And the one loose end from the build: `src/audio/Automation.js` is still in the
 tree, `retired` and out of the palette, because `test/grow.js` is written
 against it as the only component that grew implicitly on a wired output.
+
+
+## 2026-09-23 -- the face, drawn as the panel draws it
+
+The face had never stopped being Automation's.  Three things, all in the
+lane's two face elements:
+
+ - **Each clip drawn by its kind.**  The face sampled the lane's CURVE value
+   across the song, so a sample, note or sequence clip -- which has no curve --
+   was a line along the bottom, and a gap was the value held over it.  It now
+   does what the panel does: a spec per clip (`clipPaint.clipSpec`, which the
+   panel's `laneSpecs` now builds from too), a `Lane` in the clip's rect, and
+   the kind's painter.  Nothing is drawn between clips.
+ - **`overlay` split from `handles`.**  The painters' `overlay` was content for
+   a note or step clip and edit handles for a curve, so the face could not draw
+   notes without drawing breakpoints.  A curve's points, bends and Bezier
+   handles are its `handles` now; the panel and the drag ghost draw both, the
+   face draws `overlay` alone.
+ - **A clip on the panel's grey.**  Each clip sits on the plot background the
+   panel paints (`curvePaint.paintPlot`, `#161616`), against the face's black,
+   rather than in an outlined frame.
+ - **The name over the plot.**  Full-width previews, the name in white in the
+   top left corner of each (`overlay: true` on the text element), taking no
+   pointer so a drop there still lands on the lane.
+
+And two wrong-lane bugs the name exposed, both in HEAD:
+
+ - `faces.stripEl` called an element's computed fields with the ROW alone, and
+   `data.lanes` is by SLOT -- so after a reorder a row read another lane's name
+   and clips.  It passes the key as a third argument now.
+ - The name label had no `index`, so an unnamed lane asked what STRIP 0 was
+   wired to: every one was called after the first lane's destination.  And
+   `TextCtrl` indexed into the name as if it were a list, so a named lane read
+   one letter of it.
+
+
+## 2026-09-23 -- adding, deleting and reordering lanes
+
+ - **One lane at a time**, and a new Lanes starts with one.  One lane already
+   filled a whole row of the face; the pairs rule was only ever about the face
+   not having half a row empty, and it may.
+ - **Through the grid, both ways.**  The editor's `+` wrote the lane into the
+   bag itself, so the box grew over whatever was under it.  It asks the grid
+   now (`insStrip`), which pushes the neighbours along or says there is no
+   room -- `Grid.resize` and `makeRoom` already did exactly that for every
+   other way a component grows.
+ - **A delete takes its own lane's ports and wires, and nothing else.**  Both
+   halves of the shared strip delete were walked by POSITION -- `stripEdit`
+   took the TOP strip's ports, `stripWire` slid every wire above the hole onto
+   its neighbour's port -- which is right for a component that names its strips
+   by row and wrong for one that names them by slot.  Both now honour
+   `stripKeys` where a class declares it.
+ - **The grip's rule is the grip's.**  `Lanes.canShrink` refuses to let the
+   resize grip drag away a lane with clips or wires, checking the lanes at the
+   END.  `Grid.resize` asked it on a delete too -- after the delete had already
+   taken the wires off -- so a lane survived its own delete with its outputs
+   disconnected.  It is asked only when no explicit edit names the strip, and a
+   delete that fails now puts its wires back.
+ - **There were two `delLane` methods.**  The second silently replaced the
+   first, so the grip's right-click deleted whichever lane was SELECTED.
+   `keycheck` does not see duplicate METHOD shorthand, only `key:` entries.
+ - **Reorder is shown before it is made.**  `order` returns the order the drop
+   would make while a lane is in hand, so the whole stack moves under the
+   pointer; Esc forgets it.  After the drop it returns what the drop WROTE
+   (`pendOrder`) until the component's own order moves -- the worker echo,
+   which otherwise showed the old order for a frame.  Traced both ways:
+   `ABC / 012` then `BCA / 120` without the hold, `BCA` throughout with it.  The drop row is read off the label elements -- the
+   row-height arithmetic assumed the ruler was a lane tall and landed every
+   drop a row short.
+ - **The panel's borrowed names and value scales were asked by row.**  `dest`
+   and `laneName` passed a row where `stripDest`/`stripLabel` want a slot, so
+   after a delete or a reorder a lane was named and scaled after another.

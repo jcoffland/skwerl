@@ -1,16 +1,12 @@
 <script>
 import WaveEditor   from './WaveEditor.vue'
 import MediaGallery from './MediaGallery.vue'
-import Input        from './Input.vue'
 import editorKeys   from '../ui/editorKeys.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import mediaHolder  from '../ui/mediaHolder.js'
-import sampleBag    from '../ui/sampleBag.js'
-import {paintOf}    from '../ui/clipPaint.js'
+import sampleBag, {sampleFields} from '../ui/sampleBag.js'
 import {elValue}    from './uiElement.js'
-import {regionOf, regionTo} from '../engine/clips.js'
-import {kindOf}    from '../engine/clipKinds.js'
-import {sentSamples, bagKey} from '../engine/MediaResolve.js'
+import {barsOf}     from '../engine/clips.js'
 import {barBeats}   from '../engine/MusicalTime.js'
 
 
@@ -23,11 +19,16 @@ import {barBeats}   from '../engine/MusicalTime.js'
 // canvas of its own drawing a peak envelope, which looked like nothing else in
 // the app and could not edit anything (Joseph, 2026-09-20).
 //
-// Two bars, and they are about different things.  This one is the CLIP's -- the
-// way back, the name, and how fast to play it, how loud, and whether it runs on
-// past its end.  The editor's own, below it, is the SAMPLE's: Open, Save, the
-// transport and the tools, exactly as a Sampler gets them, so there is no second
-// loader here to keep in step with that one.
+// ONE bar, the editor's own: Open, Save, the transport, the tools and the way
+// back, exactly as a Sampler gets them, so there is no second loader here to
+// keep in step with that one.
+//
+// There used to be a bar above it with the clip's own Rate, Gain and Loop on
+// it.  All three are gone (Joseph, 2026-09-22): how fast a sample plays and how
+// loud it is are the DOCUMENT's, one region at a time, and a clip stretched
+// past what it plays now always repeats -- which is what a clip stretched past
+// its content means everywhere else here (see engine/sampDoc.FX, audio/Lanes.
+// playAudio).
 //
 // Trimming, fading and the rest are edits on the bag; where the clip sits on the
 // lane and how much of it plays are its edges and its region markers, which
@@ -38,7 +39,7 @@ import {barBeats}   from '../engine/MusicalTime.js'
 // buffer, so there would be nothing to hear (see audio/Lanes.playAudio).
 export default {
   name:       'SampleClipEditor',
-  components: {WaveEditor, MediaGallery, Input},
+  components: {WaveEditor, MediaGallery},
   mixins:     [mediaHolder, sampleBag, editorKeys, docEditor],
   mediaKind:  'sample',
 
@@ -79,44 +80,33 @@ export default {
     name()  {return this.clip?.name || this.srcName || 'sample'},
     srcName() {return (this.clip?.src ?? '').split('/').pop() || ''},
 
-    rate()  {return this.clip?.rate ?? 1},
-    gain()  {return this.clip?.gain ?? 1},
-    loop()  {return !!this.clip?.loop},
-
-    // How long the clip's CONTENT is, in bars -- what its region is measured
-    // against.  Not `len`, which is how much lane it covers: the difference
-    // between the two is the repeat.
-    bars()  {return 0 < this.clip?.bars ? this.clip.bars : this.clip?.len || 1},
+    // How long the clip's CONTENT is, in bars -- how often the lane repeats it.
+    // Not `len`, which is how much lane it covers: the difference between the
+    // two is the repeat.  The kind answers, so a sample's comes from its own
+    // document and is not stored twice (see clips.barsOf).
+    bars()  {return barsOf(this.clip)},
 
     barBeats() {return barBeats(this.$root.timeSig)},
 
-    // The clip's PLAY REGION in the units this editor marks one out in, which
-    // for a wave editor is frames.  No arithmetic here: the kind says how long
-    // its content is in its own units and `clips.regionOf` does the rest, so
-    // this reads the same as the curve editor's markers do (see
-    // clipKinds.SampleClip.units).
-    loopRange() {
-      return this.clip ? regionOf(this.clip, this.units) : null
-    },
-
-
-    // How many frames the audio turned out to be -- what a clip names a file
-    // rather than holding, so the side with the buffer is the side that knows.
+    // The clip's loop, in the units this editor marks one out in -- frames.
     //
-    // The arrays that went to the DSP, which are the file with this clip's
-    // edits AND values on it (see MediaResolve.sentSamples, waveParams.derive).
-    // The editor's own buffer is the fallback and carries the edits alone, so
-    // the two differ by exactly a stretch -- close enough to place a marker
-    // with before the fetch lands, and replaced by the real count when it does.
-    units() {
-      const sent = sentSamples(bagKey(this.compID, this.clip))
-      const n    = sent?.[0]?.length || this.editing?.chans?.[0]?.length || 0
+    // NOT `clips.regionOf`, which every other editor uses: that reads the
+    // clip's own `off`/`span`, and a sample clip has neither.  Its loop is its
+    // document's, and the document is what the editor is already showing, so
+    // the editor reads it there and this stays null (see WaveEditor.tellLoop,
+    // engine/sampDoc.playOf).
+    loopRange() {return null},
 
-      return kindOf(this.clip ?? {}).units(this.clip, {frames: n})
-    },
 
     // A clip is saved as a SAMPLE reference, and called what it is called
     mediaFormat() {return 'sample'},
+
+    // The browser's second accept, where there is something to keep: a clip
+    // that is already a document has regions and effects that a REPLACE holds
+    // on to and an OPEN drops (see ui/sampleBag.replaceSrc)
+    replaceAlt() {
+      return this.clip?.regions?.length ? 'Replace audio' : ''
+    },
     mediaName()   {return this.name},
 
     // Why there is no editor.  One reason, since nothing loaded gets an empty
@@ -170,41 +160,35 @@ export default {
     },
 
 
-    // One of the clip's own three, undoably
-    set(key, value, desc) {
-      if (this.clip && this.clip[key] !== value) this.commit({[key]: value}, desc)
-    },
-
-
-    // The selection in the editor, back onto the clip as its PLAY REGION: a
-    // window into the file that the clip loops, which is what the curve editor's
-    // two markers move and what the lane draws its repeat lines from.
-    //
-    // The region only.  Not `at`, not `len`, not `bars` -- where the clip sits
-    // and how much lane it covers are its edges on the lane, and a second way to
-    // set them from in here would be two controls over one number (see
-    // components/ClipEditor.onMarker, which says the same for a curve).
-    onLoopRange(range) {
-      if (!this.clip) return
-
-      this.commit(regionTo(this.clip, range, this.units), 'sample loop range')
-    },
-
-
     // The file this clip names.  Its edits go with it -- they describe the file
     // being replaced (see engine/relink.js) -- and so do the two things measured
     // against the content: how long the content IS, and the window into it that
     // plays.  Where the clip sits on the lane and how much of it it covers are
     // left alone; those are its edges, not the file's business.
-    async onPickMedia(files) {
+    //
+    // `how` is WHICH button the browser was accepted with: it offers a second
+    // one where this clip is a document, since opening a file and putting
+    // another one under the edits you already have are different acts (see
+    // components/MediaGallery.alt).
+    async onPickMedia(files, how) {
       const f = files?.[0]
       this.browsing = null
       if (!f) return
 
-      const bars = await paintOf('sample').barsOf(f.uri, null,
-        {beats: this.barBeats, bpm: this.$root.bpm})
+      // Replacing the audio keeps the regions AND the clip's placement: what
+      // changed is which file they read (see ui/sampleBag.replaceSrc)
+      if (how == 'alt') return this.replaceSrc(f.uri, f.name)
 
-      this.openSrc(f.uri, f.name, {bars, off: 0, span: 0})
+      // No content length and no region: how long one time round is comes from
+      // the document, which `settleBags` writes once the audio has turned up
+      // and said how much of it there is (see clipKinds.SampleClip.contentBars)
+      //
+      // ...and a document that already says so makes the clip ONE time round
+      // of it, as it does opened from the lanes (see LanesEditor.mediaData)
+      const fields = await sampleFields(f.uri, f.name)
+
+      this.commit({...fields, bars: null, off: 0, span: 0,
+        ...(0 < fields.play?.bars ? {len: fields.play.bars} : {})}, 'load sample')
     },
   },
 }
@@ -213,40 +197,21 @@ export default {
 
 <template lang="pug">
 .sample-clip-editor
-  .panel-bar
-    button.back(@click="$emit('close')", title="Back to the lanes")
-      .fa.fa-chevron-left
-    .sce-name {{name}}
-    .sce-sep
-
-    //- The CLIP's three, not the sample's: the sample's own are the editor's
-    label Rate
-    Input.sce-num(:modelValue="rate", format="float", :min="0.01", :max="16",
-      @change="set('rate', +$event, 'sample rate')")
-
-    label Gain
-    Input.sce-num(:modelValue="gain", format="float", :min="0", :max="4",
-      @change="set('gain', +$event, 'sample gain')")
-
-    label Loop
-    input.sce-check(type="checkbox", :checked="loop",
-      @change="set('loop', $event.target.checked, 'sample loop')")
-
   //- The library's own sample editor, on this clip's bag.  `report` is what
   //- makes the edits land on the clip rather than on a document of its own: it
   //- hands back what was done and waits to be given the result (see WaveEditor).
   //- The loop range is the clip's own play region, so the selection in there and
   //- the repeat lines out on the lane are one thing in both directions
   WaveEditor(v-if="editing", :audio="editing", :values="clip?.params",
-    :loopRange="loopRange", report,
-    @edit="onEdit", @params="onParams", @loop-range="onLoopRange",
-    @browse="browsing = 'open'", @msg="$root.message($event)")
+    :loopRange="loopRange", :bag="clip", report, back, @back="$emit('close')",
+    @edit="onEdit", @params="onParams", @doc="onDoc", @live="onDocLive",
+    @browse="browsing = $event || 'open'", @msg="$root.message($event)")
 
   .sce-empty(v-else) {{empty}}
 
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
-    :name="mediaName", :format="mediaFormat", @pick="onPickMedia",
-    @close="browsing = null")
+    :name="mediaName", :format="mediaFormat", :alt="replaceAlt",
+    @pick="onPickMedia", @close="browsing = null")
 </template>
 
 
@@ -257,24 +222,6 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-
-  .sce-name
-    color #aaa
-    padding 0 6px
-
-  .sce-sep
-    flex 1
-
-  label
-    color #888
-    padding 0 4px
-
-  .sce-num
-    width 4em
-
-  .sce-check
-    margin 0 6px 0 0
-    accent-color #cf0f76
 
   .sce-empty
     flex 1

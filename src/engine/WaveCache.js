@@ -86,7 +86,17 @@ export async function buildCache(uri, {onProgress, signal} = {}) {
 // (see SampleServer).  What is here is the decode loop and the index's token.
 export async function writeCache(back, src, {onProgress, signal, source} = {}) {
   const {rate, channels} = src
-  const out = new CacheWriter(back, {rate, channels})
+  // FLOAT32, so what a component PLAYS out of these pages is the resolution it
+  // decoded at.  They were int16 while they were only a picture to draw and
+  // something to monitor -- the real audio came from decoding the source again
+  // -- but a sample is played through its pages now, whatever its length, so
+  // the cache is the master (Joseph, 2026-09-22: see docs/Sample_Clips.md).
+  // Twice the disk for a twelve hour recording; `idbPages.sweep` already prunes
+  // what nothing references.
+  //
+  // An int16 cache already on disk goes on reading correctly: a store carries
+  // its own `bits` (see PageStore.bits).
+  const out = new CacheWriter(back, {rate, channels, bits: 32})
   let token = null
 
   await out.open()

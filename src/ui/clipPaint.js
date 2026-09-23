@@ -4,8 +4,12 @@ import {paintCurve, paintBends, paintPoints, paintHandles, paintNotes,
 import {KINDS}       from '../engine/clipKinds.js'
 import registry      from '../engine/MediaRegistry.js'
 import preview       from '../engine/mediaPreview.js'
-import {sentPeaks}   from '../engine/MediaResolve.js'
-import {relinkFields} from '../engine/relink.js'
+import {sentPeaks, sentSamples} from '../engine/MediaResolve.js'
+import {sampOf, playOf, spbOf, sampFile} from '../engine/sampDoc.js'
+import {regionsOf}   from '../engine/SampleSource.js'
+import {fadeGain}    from '../algo/waveParams.js'
+import {sampleFields} from './sampleBag.js'
+import {barsOf, offOf, spanOf} from '../engine/clips.js'
 import {midiPattern} from '../engine/mediaDrop.js'
 
 // How a clip is DRAWN on a lane, and which editor opens it.  One class per
@@ -75,13 +79,23 @@ export class ClipPaint {
   static kind   = 'clip'
   static editor = null
 
-  // The fields `body` and `overlay` read, as a flat bag.  `ctx` is what the
-  // clip cannot say for itself: `beats` is how many beats a bar is, which is the
-  // song's and not the clip's.
+  // The fields `body`, `overlay` and `handles` read, as a flat bag.  `ctx` is
+  // what the clip cannot say for itself: `beats` is how many beats a bar is,
+  // which is the song's and not the clip's.
   static view(clip, ctx) {return {}}
 
+  // What the clip HOLDS, in two halves by how it repeats: `body` is drawn once
+  // across the clip and folds its own repeats per pixel, `overlay` is drawn at
+  // its own t and so once per repetition (see LaneView).
   static body(ctx, view) {}
   static overlay(ctx, view) {}
+
+  // ...and what can be GRABBED in it, drawn only where it can be: the panel,
+  // not the face.  Split from `overlay` because the two were one method --
+  // content for a note clip, handles for a curve -- so the face could draw a
+  // note clip's notes only by drawing a curve's breakpoints with them (Joseph,
+  // 2026-09-23).
+  static handles(ctx, view) {}
 
 
   // How long a loaded file is, IN BARS.  Usually the payload says -- a curve
@@ -102,18 +116,29 @@ export class ClipPaint {
   // (Joseph, 2026-09-20).  A caller deciding which to use would be the switch
   // this design exists to delete, so the kind decides.
   static async read(uri) {return null}
+
+  // ...and the other way: which entry of the library's writers a clip of this
+  // kind is SAVED by, handed the clip as its data (see engine/mediaSave.SAVABLE).
+  // Null where there is none yet.  The Lanes clip menu sent every clip out as a
+  // curve, so a sample was written as an empty `.skwerl-curve` (Joseph,
+  // 2026-09-23); a kind with no writer is now refused rather than written as
+  // something it is not.
+  static save = null
+
+  // ...and what that writer is handed: the clip, unless the kind's file is
+  // something made FROM the clip
+  static saveData(clip) {return clip}
 }
 
 
 // How long a clip's CONTENT is, in bars -- the same rule the lane specs place a
 // block by (see LanesEditor.laneSpecs).  `bars` is the content and `len` is how
 // much lane it covers; they are equal until a clip is trimmed or repeated.
-const barsOf = clip => 0 < clip?.bars ? clip.bars : clip?.len || 1
-
 
 export class CurvePaint extends ClipPaint {
   static kind   = 'curve'
   static editor = 'ClipEditor'
+  static save   = 'Curve'
 
   static view(clip) {return {points: clip.points}}
 
@@ -121,7 +146,7 @@ export class CurvePaint extends ClipPaint {
     paintCurve(ctx, lane, rect, lane.samples(buf), hue, bipolar)
   }
 
-  static overlay(ctx, {lane, hue, picked}) {
+  static handles(ctx, {lane, hue, picked}) {
     paintBends(ctx, lane, hue)
     paintPoints(ctx, lane, hue, picked)
     paintHandles(ctx, lane, hue)
@@ -191,9 +216,93 @@ export class SeqPaint extends ClipPaint {
 
 
 // The waveform of the audio this clip plays
+// The envelope of the DOCUMENT, out of the envelope of the file it reads.
+//
+// What went to the DSP is the file as it is -- nothing is rendered any more --
+// so the file's picture is a picture of the wrong thing the moment a clip is
+// chopped, faded, turned down or reversed.  This walks the block's own
+// timeline instead: for each column, which region covers it, where that region
+// reads, and what it is multiplied by there.  A stretch of document no region
+// covers comes out flat, which is the silence it plays (Joseph, 2026-09-22).
+//
+// Over the PLAY REGION, since that is what the clip's content IS (see
+// engine/SampleSource.js, which reads exactly this way).
+//
+// The file's own envelope is handed straight back where the clip says nothing
+// a file does not: a clip nobody has edited costs nothing here.
+// An ENVELOPE as something `regionsOf` can measure a region against.  It asks a
+// window two things -- how many channels, and the peak over a run -- and an
+// envelope answers both: it is the same question at a coarser resolution, which
+// is all a normalize needs to be drawn right (see SampleSource.level).
+const peakWin = (file, full) => ({
+  chans: 1,
+
+  peak(ch, from, n) {
+    const cols = file.length >> 1
+    const a    = Math.max(0, Math.min(cols - 1, Math.floor(from / full * cols)))
+    const b    = Math.max(a, Math.min(cols - 1,
+      Math.ceil((from + n) / full * cols) - 1))
+    let top = 0
+
+    for (let i = a; i <= b; i++)
+      top = Math.max(top, Math.abs(file[i * 2]), Math.abs(file[i * 2 + 1]))
+
+    return top
+  },
+})
+
+
+export function docPeaks(clip, file, secs, spb = 1) {
+  if (!file || !clip?.regions?.length || !(0 < secs)) return file
+
+  // The reader's own units, at a scale of its own: `rate` is 1000 here, so a
+  // "frame" is a millisecond and the numbers are small.  It is not a fact about
+  // anything -- it only has to be the same on both sides (see regionsOf, which
+  // this asks for the same placement the DSP reads).
+  const rate = 1000
+  const doc  = sampOf(clip, {secs, rate, spb})
+  const from = Math.round(playOf(doc).from * rate)
+  const rs   = regionsOf(doc, rate, peakWin(file, secs * rate))
+  const cols = file.length >> 1
+  const out  = new Float32Array(cols * 2)
+  const full = secs * rate
+
+  // How much AUDIO one time round covers: the loop's length is bars and this
+  // is the one place the picture needs to know what a bar is worth.  The audio
+  // inside runs at its own rate, so at one tempo the loop is filled and at
+  // another it stops half way and plays silence -- which is what the block on
+  // the lane has to show (Joseph, 2026-09-22).
+  const over = Math.max(1, Math.round(barsOf(clip) * (0 < spb ? spb : 1) * rate))
+
+  for (let i = 0; i < cols; i++) {
+    // How far through one time round this column is, as audio
+    const at = from + (i + 0.5) / cols * over
+    const r  = rs.find(x => x.d0 <= at && at < x.d1)
+    if (!r) continue
+
+    // Where in the FILE that lands, as a share of it -- which is the axis the
+    // file's own envelope is indexed on
+    const f = (r.rev ? r.to - (at - r.d0) * r.step
+      : r.from + (at - r.d0) * r.step) / full
+    const j = Math.max(0, Math.min(cols - 1, Math.floor(f * cols)))
+    const g = r.fade
+      ? r.level * fadeGain(at - r.d0, r.d1 - r.d0, r.fade) : r.level
+
+    out[i * 2]     = file[j * 2] * g
+    out[i * 2 + 1] = file[j * 2 + 1] * g
+  }
+
+  return out
+}
+
+
 export class SamplePaint extends ClipPaint {
   static kind   = 'sample'
   static editor = 'SampleClipEditor'
+  static save   = 'SampleDoc'   // the document, never the audio -- see Bounce
+
+  // The document as its file: trimmed, and nothing about the clip it sits on
+  static saveData(clip) {return sampFile(clip)}
 
   // THE AUDIO ITSELF, where this clip is in the config: the envelope of the
   // very arrays that went to the DSP, edits and values and all (see
@@ -204,8 +313,17 @@ export class SamplePaint extends ClipPaint {
   // The library's own picture of the file is the fallback, which is what a clip
   // still on the POINTER has: it is not in the config, so nothing has fetched
   // for it, and what it will play when it lands is that file (see clipArt).
-  static view(clip, {key} = {}) {
-    return {peaks: sentPeaks(key) ?? clipArt(clip.src)?.peaks ?? null}
+  static view(clip, {key, rate = 48000, beats = 4, bpm = 120} = {}) {
+    const art  = clipArt(clip.src)
+    const file = sentPeaks(key) ?? art?.peaks ?? null
+    const sent = sentSamples(key)?.[0]?.length ?? 0
+
+    // How long that file is, from whichever of the two it came from: without
+    // it the document cannot be laid over the file, and a clip on the pointer
+    // -- which has sent nothing -- drew the raw file, or nothing at all
+    const secs = sent ? sent / rate : art?.sec ?? 0
+
+    return {peaks: docPeaks(clip, file, secs, spbOf(bpm, beats))}
   }
 
   // A BODY, since a waveform repeats per pixel inside the fold exactly as a
@@ -213,15 +331,11 @@ export class SamplePaint extends ClipPaint {
   // exists to hold the answers to
   static body(ctx, {lane, rect, hue, buf}) {paintWave(ctx, lane, rect, hue, buf)}
 
-  // Nothing is read at all: the uri IS the payload, and the audio arrives later,
-  // written onto the worker's copy by the fetch (see audio/Lanes.mediaBags).
-  //
-  // Through `relinkFields` for the same reason a Sampler opens a file through
-  // it: `src` on its own leaves the last file's edit list playing over the new
-  // file's samples (see engine/relink.js).
-  static async read(uri) {
-    return {...relinkFields('sample', uri), rate: 1, gain: 1, loop: false}
-  }
+  // What opening the file gives any sample holder: for audio the uri IS the
+  // payload and the audio arrives later, written onto the worker's copy by the
+  // fetch (see audio/Lanes.mediaBags); for a document, the file it names and
+  // the regions it plays of it (see ui/sampleBag.sampleFields).
+  static async read(uri) {return sampleFields(uri)}
 
 
   // ...and how long it is: the FILE's own length at the project tempo, so
@@ -238,11 +352,21 @@ export class SamplePaint extends ClipPaint {
   // (see engine/mediaPreview.audioPreview).  NOT rounded to a musical length: a
   // one-shot is as long as it is, and a loop recorded in time already lands on
   // one.
+  // NULL where nothing knows the duration yet -- no preview, or one without
+  // one.  A guess of "a bar" would be a length the clip then KEEPS, since a
+  // content length is authored once and left alone; answering nothing lets the
+  // clip be sized the moment its audio actually turns up (see
+  // audio/Lanes.settleBags).
   static async barsOf(uri, load, {beats = 4, bpm = 120} = {}) {
+    // A document says how long one time round is itself, in bars, and a clip
+    // of it covers that once -- at any tempo
+    if (0 < load?.play?.bars) return load.play.bars
+
     const art = await preview(uri).catch(() => null)
     const sec = 0 < art?.sec ? art.sec : 0
 
-    return sec ? sec * (bpm / 60) / beats : 1
+    return sec ? KINDS.sample.barsOfAudio(sec * 48000,
+      {rate: 48000, bpm, beats}) : null
   }
 }
 
@@ -252,6 +376,52 @@ export class SamplePaint extends ClipPaint {
 // down either way, so an unknown clip is still a visible, selectable, movable
 // block -- just an empty one.  The same bargain `clipKinds.UnknownClip` makes.
 export class BlankPaint extends ClipPaint {}
+
+
+// What a view needs to DRAW one clip, in the clip's own units: which painter,
+// what that painter reads, the window its content repeats over, and how far
+// along that the clip runs.  WHERE it goes on the view -- its `span` -- is the
+// view's own business and is not in here.
+//
+// One place, so the panel and the face draw a clip the same way.  The face drew
+// every lane as Automation drew its curves -- the lane's value, sampled across
+// the song -- so a sample or a note clip was a line along the bottom and a gap
+// was the held value (Joseph, 2026-09-23).
+//
+// `key` is how the fetch tracks this clip's bag, which is what lets a sample
+// block draw the audio that went to the DSP rather than a likeness of the file
+// (see engine/MediaResolve.bagKey).  `rate` is what the file's frames are
+// counted in, which is the one thing a painter cannot work out for itself.
+export function clipSpec(c, {key, beats = 4, bpm = 120, rate = 48000} = {}) {
+  // How long ONE TIME ROUND of the content is, asked of the kind: a sample's
+  // is its document's loop and is not on the clip (see clips.barsOf)
+  const bars = barsOf(c)
+  const o    = offOf(c) / bars       // INTO the content -- see clips.offOf
+  // What repeats is the REGION -- a window into the content -- so the axis
+  // runs in those units and the view folds into it (see curveLane.Lane.fold)
+  const reg  = spanOf(c) / bars
+
+  return {
+    // What it HOLDS, which is what draws it and what opens it.  Absent on a
+    // curve, as the format has it.
+    kind:   c.kind,
+    // ...and exactly the fields its painter reads.  ONE answer, shared with
+    // the ghost, so a clip looks the same being dragged as it does once dropped
+    ...paintOf(c.kind).view(c, {beats, key, bpm, rate}),
+    name:   c.name,
+    points: c.points ?? FLAT,
+    loop:   {from: o, to: o + reg},
+    axis:   {start: o, end: o + c.len / bars},
+    // It repeats when the slice it shows CROSSES a boundary, not merely when it
+    // is longer than its content: a clip started part-way into one (`off`)
+    // reaches the next boundary before it is a whole content long, and drew
+    // neither the line nor the points past it until it was (Joseph,
+    // 2026-09-19).
+    repeat: reg + 1e-9 < c.len / bars,
+  }
+}
+
+const FLAT = [{t: 0, v: 0}, {t: 1, v: 0}]
 
 
 const PAINT = {

@@ -23,12 +23,22 @@ export const clock = (sec, frac = true) => {
 
 // A view window kept inside what there is to see, and no narrower than the
 // source can draw
-export function clampView(start, end, source) {
-  const len = source?.length ?? 0
+// How far a view may hang over either end of its axis, as a share of itself.
+// Without it a marker sitting on zero was half off the canvas, and one on the
+// last frame was jammed against whatever is beside the view (Joseph,
+// 2026-09-23).  A share and not a pixel count, so it is the same margin at
+// every zoom and needs nothing measured.  Only the VIEW overhangs: there is
+// still no such thing as a position before zero (see WaveEditor.snapOne).
+export const PAD = 1 / 32
+
+
+export function clampView(start, end, source, extent = 0) {
+  const len = extent || source?.length || 0
   if (!len) return {start: 0, end: 0}
 
-  const span = Math.min(Math.max(end - start, source.minSpan), len)
-  start = Math.max(0, Math.min(start, len - span))
+  const span = Math.min(Math.max(end - start, source.minSpan), len / (1 - 2 * PAD))
+  const over = span * PAD
+  start = Math.max(-over, Math.min(start, len - span + over))
 
   return {start, end: start + span}
 }

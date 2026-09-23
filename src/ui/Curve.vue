@@ -12,7 +12,17 @@ import {marksOf}     from './voiceValues.js'
 import {destFmt, destOf} from './portDests.js'
 import {voicePen, soloColor, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
-import {sortClips, endValues, valueAt} from '../engine/clips.js'
+import {sortClips} from '../engine/clips.js'
+import {bagKey}      from '../engine/MediaResolve.js'
+import {barBeats}    from '../engine/MusicalTime.js'
+import {Lane, sampleBuf} from './curveLane.js'
+import {paintOf, clipSpec} from './clipPaint.js'
+import {paintPlot}   from './curvePaint.js'
+
+// The whole of a clip's axis across its rect, and 0..1 up it: the face has no
+// zoom of its own (see LaneView, which has the same window when it does not own
+// its view)
+const FULL = {t0: 0, t1: 1, v0: 0, v1: 1}
 import {clamp}       from '../engine/transport.js'
 
 
@@ -66,6 +76,7 @@ export default {
     // song's length, which is what they are placed against (see faceBars)
     clips:        {handler() {this.draw()}, deep: true},
     faceBars()    {this.draw()},
+    lanes()       {this.draw()},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
     // Per-frame: blit the cached shape and draw the heads over it.  Watched on
@@ -136,38 +147,25 @@ export default {
     lanes() {
       if (!this.song) return [{points: this.points, bezier: true}]
 
-      // A lane of clips: one entry each, placed on the song's own axis, with
-      // the repeat where a clip outruns its curve -- the same shape the panel
-      // draws, at a few dozen pixels (see components/LanesEditor.laneSpecs)
+      // A lane of clips: one entry each, placed on the song's own axis, and
+      // each drawn by ITS KIND -- a sample as its audio, a pattern as its notes
+      // -- exactly as the panel draws it, at a few dozen pixels (see
+      // ui/clipPaint.clipSpec, components/LanesEditor.laneSpecs).
+      //
+      // A computed and not worked out in the draw: a sample's picture is the
+      // audio that went to the DSP, which arrives after the clip does, and
+      // reading it here is what redraws the face when it lands (see
+      // MediaResolve.sentPeaks).
       const total = this.faceBars
+      const opts  = {beats: barBeats(this.$root.timeSig), bpm: this.$root.bpm,
+        rate: this.$root.engine?.ctx?.sampleRate ?? 48000}
 
-      return this.clips.map(c => {
-        const bars = 0 < c.bars ? c.bars : c.len
-        const o    = (c.off || 0) / bars
-
-        return {row: 0, points: c.points ?? [], name: c.name,
-          span: {start: c.at / total, end: (c.at + c.len) / total},
-          axis: {start: o, end: o + c.len / bars},
-          repeat: Math.floor(o + c.len / bars - 1e-9) > Math.floor(o + 1e-9)}
-      })
+      return this.clips.map(c => ({
+        ...clipSpec(c, {...opts, key: bagKey(this.compID, c)}), row: 0,
+        span: {start: c.at / total, end: (c.at + c.len) / total}}))
     },
 
 
-    // ...and what it holds between them (see ui/curvePaint.paintGaps)
-    gaps() {
-      if (!this.song || !this.clips.length) return []
-
-      const total = this.faceBars
-      const ends  = endValues(this.clips)
-
-      return this.clips.map((c, i) => {
-        const from = c.at + c.len
-        const to   = i + 1 < this.clips.length ? this.clips[i + 1].at : total
-
-        return from < to
-          ? {row: 0, start: from / total, end: to / total, v: ends[i]} : null
-      }).filter(Boolean)
-    },
     // Whether the shape is read against a CLOCK.  Map draws the same kind of
     // curve but reads it against the signal itself, so it has no time base, no
     // rate and no play mode -- and the toolbar has to leave those out rather
@@ -360,24 +358,15 @@ export default {
         ctx.stroke()
       }
 
-      const pts  = this.points
-      const lane = this.song ? this.clips : null
+      if (this.song) return this.renderClips(ctx, w, h)
 
-      if (lane ? !lane.length : !pts.length) return
+      const pts = this.points
+      if (!pts.length) return
 
       const yOf   = v => (1 - v) * (h - 2) + 1
       const yBase = yOf(this.bipolarOn ? 0.5 : 0)
       const tAt   = px => this.logTime ? timeUnwarp(px / w) : px / w
-
-      // An Automation lane draws the WHOLE lane -- every clip on it, where it
-      // sits on the song, and what the lane holds between them -- rather than
-      // the one clip this element addresses.  It is the same picture the panel
-      // draws, at a few dozen pixels, and it is read through the same
-      // arithmetic so the two cannot disagree (see engine/clips.valueAt).
-      const total = this.faceBars
-      const ends  = lane ? endValues(lane) : null
-      const vAt   = px => lane
-        ? valueAt(lane, px / w * total, ends) : sampleCurve(pts, tAt(px))
+      const vAt   = px => sampleCurve(pts, tAt(px))
 
       // Filled area between the curve and zero
       ctx.beginPath()
@@ -398,24 +387,53 @@ export default {
         else ctx.moveTo(px, y)
       }
       ctx.stroke()
+    },
 
-      if (!lane) return
 
-      // Where each clip starts and stops.  Without them a lane of clips and one
-      // long shape look the same: the held value between two clips is drawn as
-      // the flat line it is, and nothing else says it is not curve.
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)'
-      ctx.lineWidth   = 1
-      ctx.beginPath()
+    // A lane: every clip where it sits on the song, each drawn by its KIND's
+    // painter -- the same call the panel makes, into a rect of the face -- and
+    // NOTHING between them.  This used to sample the lane's curve value across
+    // the whole song, which is Automation's picture: a sample or a pattern has
+    // no curve, so it drew as a line along the bottom, and a gap drew as the
+    // value held over it (Joseph, 2026-09-23).
+    renderClips(ctx, w, h) {
+      for (const s of this.lanes) {
+        const x0   = Math.round(s.span.start * w)
+        const x1   = Math.round(s.span.end * w)
+        const rect = {x: x0, y: 1, w: Math.max(1, x1 - x0), h: h - 2}
+        const lane = new Lane({rect, view: FULL, axis: s.axis, points: s.points,
+          notes: s.notes, seq: s.seq, peaks: s.peaks, beats: s.beats,
+          repeat: s.repeat, loop: s.loop})
 
-      for (const c of lane)
-        for (const b of [c.at, c.at + c.len]) {
-          const x = Math.round(b / total * w) + 0.5
-          ctx.moveTo(x, 0)
-          ctx.lineTo(x, h)
+        // Behind it, the plot's own grey -- the panel's, by the panel's call --
+        // so a clip reads as a block against the black between clips
+        paintPlot(ctx, {x: rect.x, y: 0, w: rect.w, h})
+
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(rect.x, 0, rect.w, h)
+        ctx.clip()
+
+        const paint = paintOf(s.kind)
+        const arg   = {lane, rect, hue: this.hue, bipolar: this.bipolarOn}
+
+        this._ys = sampleBuf(rect.w, this._ys)
+        paint.body(ctx, {...arg, buf: this._ys, beats: s.beats})
+
+        // ...and what is at its own t, once per repetition -- a note clip's
+        // notes, a sequence's steps.  Not its `handles`: nothing is grabbed on
+        // a face (see ui/clipPaint.ClipPaint)
+        const first = lane.xOf(0)
+
+        for (const k of lane.repeat ? lane.reps(2) : [0]) {
+          ctx.save()
+          if (k) ctx.translate(lane.xOf(k) - first, 0)
+          paint.overlay(ctx, arg)
+          ctx.restore()
         }
 
-      ctx.stroke()
+        ctx.restore()
+      }
     },
   },
 }
