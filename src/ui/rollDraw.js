@@ -2,23 +2,28 @@ import {NOTE_NAMES, SCALES} from '../engine/note.js'
 import {elData}   from '../components/uiElement.js'
 import {barBeats} from '../engine/transport.js'
 import stateSub   from './stateSub.js'
+import {NOTECOL}  from './voiceColor.js'   // note fill: plain, selected
+import {NoteClip} from '../engine/clipKinds.js'
+import {paintLoop} from './loopPaint.js'
 
 // What the thumbnail and the editor share: the pattern, the scale, the view
 // mapping and the whole rendering of a piano roll onto a canvas.  The face
 // element (ui/PianoRoll.vue) is a fitted preview of it; the editor
 // (components/PianoRollEditor.vue) is the same picture at the user's own zoom,
 // with the gestures on top -- so the drag-dependent pieces are hooks the editor
-// overrides (noteRect, markerVal, drawOverlays, drawLane) and the mixin's own
-// answers are the still ones.
+// overrides (noteRect, loopNow, loopHover, drawOverlays, drawLane) and the
+// mixin's own answers are the still ones.
 //
 // A host provides: `comp`, `compID`, `config` and a `ui` entry (prop or
-// computed), the elemLeaf mixin (start/end read the leaf), and -- if it edits --
-// `editing: true` plus the view fields (pxPerBeat, rowH, scrollX, topNote) and
-// clampView.  A non-editor is fitted to its box on every draw instead.
+// computed), the elemLeaf mixin, and -- if it edits --
+// `editing: true` plus the view fields (pxPerBeat, rowH, scrollX, topNote),
+// clampView and ppbOf.  A non-editor is fitted to its box on every draw instead.
 
 export const KEYW   = 44                     // key column width (px)
-export const EDGE   = 6                      // resize/marker handle width (px)
-export const RULER  = 10                     // loop-marker handle strip (px)
+const KEYFONT       = '8px sans-serif'       // a key's name
+const KEYX          = 4                      // ...where it starts
+const MARKW         = 6                      // ...and the scale marker after
+export const EDGE   = 6                      // resize handle width (px)
 export const LANEH  = 64                     // velocity/pressure/glide lane (px)
 
 const GRIDMIN = 5                            // px between lines worth drawing
@@ -35,17 +40,36 @@ const BARL  = '#7a7a7a'                      // the bar
 const BLACK   = [1, 3, 6, 8, 10]
 const ROW     = ['#2a2a2a', '#232323']       // grid row fill: white, black
 const ROWOFF  = ['#171717', '#131313']       // ... off the selected scale
-const NOTECOL = ['#4a9eff', '#7ab8ff']       // note fill: plain, selected
 const NOTEOFF = ['#2d5c8a', '#4e7cad']       // ... off the selected scale
 
 export const isBlack = n => BLACK.includes(((n % 12) + 12) % 12)
 export const clamp   = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 export const pc      = n => ((n % 12) + 12) % 12   // pitch class
 
+const noteName = n => NOTE_NAMES[pc(n)] + (Math.floor(n / 12) - 1)
+
+
+// The face's key column: just wide enough for the widest key name, measured
+// in the font it is drawn in, and the scale marker beside it.  Once, lazily:
+// the answer is the font's, and it takes a canvas to ask.
+let faceKeyW = 0
+
+function faceKeys() {
+  if (faceKeyW) return faceKeyW
+
+  const ctx = document.createElement('canvas').getContext('2d')
+  ctx.font  = KEYFONT
+  let w = 0
+  for (let n = 0; n < 128; n++)
+    w = Math.max(w, ctx.measureText(noteName(n)).width)
+
+  return faceKeyW = Math.ceil(KEYX + w + MARKW)
+}
+
 
 export default {
   mixins: [stateSub],                        // the playhead push (see onMessage)
-  data() {return {playhead: 0}},             // 0-1 within pattern
+  data() {return {playhead: 0}},             // beats into the pattern
 
 
   // None of them reactive: the canvas is drawn imperatively.
@@ -76,23 +100,26 @@ export default {
       let v = this.comp
       for (const k of this.patPath) v = v?.[k]
 
-      return v ?? {len: 16, notes: []}
+      return v ?? {notes: [], play: {from: 0, bars: 4}}
     },
 
 
-    // How long the pattern is, in BEATS -- which is the unit a note's `t` is in
-    // and so the unit this whole view lays out in.  A roll pattern carries its
-    // own in `len`; a CLIP does not, and `len` on a clip is how much lane it
-    // covers, so reading it here laid a bar's worth of notes across a grid one
-    // beat long (see components/PianoRollEditor.patBeats, which overrides this).
-    patBeats() {return this.pattern.len || 1},
+    // What plays, in BEATS -- the unit a note's `t` is in and so the unit this
+    // whole view lays out in: the pattern's own loop, whether the pattern is a
+    // Piano Roll's or a clip's on a lane (see engine/clipKinds.NoteClip).
+    loop() {
+      const {from, len} = NoteClip.loop(this.pattern, this.barBeats)
+      return {from, to: from + len}
+    },
 
 
-    // What plays: 0..1 of the pattern.  A component holds it on two inputs; a
-    // clip holds it as its play region, and the editor is the half that knows
-    // which it is on (see clips.regionOf).
-    start() {return this.leaf.inputs.start?.value ?? 0},
-    end()   {return this.leaf.inputs.end?.value ?? 1},
+    // ...and how far the content reaches: to the loop's end or the last note's,
+    // whichever is later.  Notes outside the loop are still the pattern's.
+    extent() {
+      let end = this.loop.to
+      for (const n of this.pattern.notes) end = Math.max(end, n.t + n.dur)
+      return end
+    },
 
     // The editor says otherwise; everything else is a fitted preview
     editing() {return false},
@@ -110,6 +137,10 @@ export default {
     },
 
     barBeats() {return barBeats(this.$root.timeSig)},
+
+    // The key column: the editor's has room to spare, and the face's is just
+    // wide enough to name the keys
+    keyW() {return this.editing ? KEYW : faceKeys()},
 
     // The grid an edit lands on, which is also the grid that is DRAWN: a line
     // behind the notes that a note cannot land on is a lie.  Here rather than
@@ -131,10 +162,6 @@ export default {
   watch: {
     data: {handler() {this.draw()}, deep: true},
     playhead() {this.paint()},         // per-frame: blit cache + playhead
-    // Port values land on the graph only when the worker echoes the command
-    // back, so the markers have to be redrawn then, not on release
-    start() {this.draw()},
-    end()   {this.draw()},
     barBeats() {this.draw()},
   },
 
@@ -155,7 +182,10 @@ export default {
 
     // Coordinate mapping.  The grid hangs below the ruler; folded, a pitch is
     // where its ROW is, and a pitch with no row is nowhere (NaN draws nothing).
-    beatToX(b) {const v = this.v(); return KEYW + (b - v.scrollX) * v.pxPerBeat},
+    beatToX(b) {
+      const v = this.v()
+      return this.keyW + (b - v.scrollX) * v.pxPerBeat
+    },
 
     noteToY(n) {
       const v = this.v()
@@ -168,7 +198,7 @@ export default {
 
     // The other way round is only ever asked by the pointer, which is the
     // editor's, so these two read the editor's own fields
-    xToBeat(x) {return this.scrollX + (x - KEYW) / this.pxPerBeat},
+    xToBeat(x) {return this.scrollX + (x - this.keyW) / this.pxPerBeat},
 
     yToNote(y) {
       const fold = this.foldRows
@@ -211,12 +241,14 @@ export default {
     },
 
 
-    noteName(n) {return NOTE_NAMES[pc(n)] + (Math.floor(n / 12) - 1)},
+    noteName(n) {return noteName(n)},
     inScale(n) {return !this.scaleSet || this.scaleSet.has(pc(n - this.scaleRoot))},
 
 
-    // The editor answers with the live drag value while a marker is held
-    markerVal(port) {return port == 'start' ? this.start : this.end},
+    // The editor answers with the live drag value while an edge is held, and
+    // with the edge under the pointer
+    loopNow()   {return this.loop},
+    loopHover() {return ''},
 
 
     // Display geometry of note i; the editor's applies the drag transform
@@ -257,7 +289,7 @@ export default {
     litNotes() {
       const lit  = new Set()
       const pat  = this.pattern
-      const beat = this.playhead * this.patBeats
+      const beat = this.playhead
 
       for (const n of pat.notes)
         if (n.t <= beat && beat < n.t + n.dur) lit.add(n.note)
@@ -289,7 +321,7 @@ export default {
     },
 
 
-    // A fitted view: exactly the pattern's own length across the width, with
+    // A fitted view: the pattern's whole extent across the width, with
     // its notes framed vertically.  Handed back rather than written to the
     // component -- an editor's zoom and scroll are the user's, and drawing a
     // small preview must not move them (see v()).
@@ -301,7 +333,7 @@ export default {
 
       return {
         laneOn:    false,                    // the expression lane is the editor's
-        pxPerBeat: (w - KEYW) / this.patBeats,
+        pxPerBeat: (w - this.keyW) / this.extent,
         scrollX:   0,
         rowH,
         topNote:   Math.min(127, hi + (h / rowH - rows) / 2),
@@ -349,14 +381,13 @@ export default {
     // The GRID and not the canvas, so opening the expression lane -- which
     // takes 64px off the bottom -- scales the rows by the same rule.
     rescale(w, h) {
-      const gw  = w - KEYW
+      const gw  = w - this.keyW
       const gh  = this.gridH(h) - this.rulerH
       const was = this.lastBox
       this.lastBox = {w: gw, h: gh}
       if (!was || was.w <= 0 || was.h <= 0 || gw <= 0 || gh <= 0) return
 
-      if (gw != was.w)
-        this.pxPerBeat = clamp(this.pxPerBeat * gw / was.w, 8, 200)
+      if (gw != was.w) this.pxPerBeat = this.ppbOf(this.pxPerBeat * gw / was.w)
       if (gh != was.h) this.rowH = clamp(this.rowH * gh / was.h, 6, 32)
     },
 
@@ -374,17 +405,18 @@ export default {
       const rowH = this.v().rowH
       ctx.drawImage(scene, 0, 0)
 
-      // Currently-sounding keys highlight (scene holds only the base keys)
-      ctx.fillStyle = '#4a9eff'
+      // Currently-sounding keys highlight (scene holds only the base keys), in
+      // the notes' own colour
+      ctx.fillStyle = NOTECOL[0]
       for (const n of this.litNotes()) {
         const y = this.noteToY(n)
         if (this.rulerH <= y + rowH && y < gh)
-          ctx.fillRect(0, y + 0.5, KEYW - 1, rowH - 1)
+          ctx.fillRect(0, y + 0.5, this.keyW - 1, rowH - 1)
       }
 
       if (this.playhead) {
-        const x = this.beatToX(this.playhead * this.patBeats)
-        if (KEYW <= x && x <= el.width) {
+        const x = this.beatToX(this.playhead)
+        if (this.keyW <= x && x <= el.width) {
           ctx.strokeStyle = '#fff'
           this.line(ctx, x, this.rulerH, x, gh)
         }
@@ -405,9 +437,9 @@ export default {
       // can be put there.
       for (const {n, y} of this.visibleRows(gh)) {
         ctx.fillStyle = (this.inScale(n) ? ROW : ROWOFF)[isBlack(n) ? 1 : 0]
-        ctx.fillRect(KEYW, y, w - KEYW, rowH)
+        ctx.fillRect(this.keyW, y, w - this.keyW, rowH)
         ctx.strokeStyle = n % 12 == 0 ? '#111' : '#191919'
-        this.line(ctx, KEYW, y + rowH, w, y + rowH)
+        this.line(ctx, this.keyW, y + rowH, w, y + rowH)
       }
 
       // Grid: the snap first, then the beats and bars over it.  Three passes
@@ -428,9 +460,13 @@ export default {
 
       this.drawRuler(ctx, w)
 
-      // Loop markers (draggable + modulatable via the start/end inputs)
-      this.drawMarker(ctx, w, gh, this.markerVal('start') * this.patBeats, '#2ecc71')
-      this.drawMarker(ctx, w, gh, this.markerVal('end') * this.patBeats, '#e74c3c')
+      // The loop, as a wave editor draws a sample's (see ui/loopPaint.js).
+      // In the editor only: on the face it is a line nothing can take hold of.
+      if (this.editing) {
+        const lp = this.loopNow()
+        paintLoop(ctx, [this.beatToX(lp.from), this.beatToX(lp.to)],
+          {x0: this.keyW, x1: w, top: 0, h: gh, hover: this.loopHover()})
+      }
 
       // Notes
       for (let i = 0, n = this.noteTotal(); i < n; i++)
@@ -474,7 +510,7 @@ export default {
       for (let i = Math.floor(v.scrollX / step); ; i++) {
         const x = this.beatToX(i * step)
         if (w < x) break
-        if (KEYW <= x) {
+        if (this.keyW <= x) {
           const px = Math.round(x) + 0.5
           this.line(ctx, px, this.rulerH, px, gh)
         }
@@ -500,7 +536,7 @@ export default {
       for (let bar = Math.floor(v.scrollX / bb); ; bar++) {
         const x = this.beatToX(bar * bb)
         if (w < x) break
-        if (x < KEYW) continue
+        if (x < this.keyW) continue
         ctx.strokeStyle = '#333'
         this.line(ctx, x, 0, x, rh)
         ctx.fillText(bar + 1, x + 4, rh - 5)
@@ -508,25 +544,13 @@ export default {
     },
 
 
-    drawMarker(ctx, w, h, beat, color) {
-      const x = this.beatToX(beat)
-      if (x < KEYW || w < x) return
-      ctx.strokeStyle = color
-      ctx.lineWidth   = 1.5
-      this.line(ctx, x, this.rulerH, x, h)
-      ctx.lineWidth   = 1
-      ctx.fillStyle   = color
-      ctx.fillRect(x - 3, 0, 6, this.rulerH || RULER)
-    },
-
-
     drawNote(ctx, w, rowH, ppb, r) {
       const x  = this.beatToX(r.t)
       const nw = r.dur * ppb
-      if (x + nw < KEYW || w < x) return
+      if (x + nw < this.keyW || w < x) return
       const y  = this.noteToY(r.note)
       if (Number.isNaN(y)) return            // folded away
-      const xx = Math.max(KEYW, x)
+      const xx = Math.max(this.keyW, x)
       const nh = Math.max(1, rowH - 2)       // the preview's rows can be thin
 
       // Velocity is the brightness, so the mix reads without opening the lane
@@ -573,29 +597,29 @@ export default {
       const scale = this.scaleSet
 
       ctx.fillStyle    = '#000'
-      ctx.fillRect(0, 0, KEYW, h)
+      ctx.fillRect(0, 0, this.keyW, h)
       ctx.textBaseline = 'middle'
 
       for (const {n, y} of this.visibleRows(h)) {
         ctx.fillStyle = isBlack(n) ? '#1a1a1a' : '#e6e6e6'
-        ctx.fillRect(0, y + 0.5, KEYW - 1, rowH - 1)
+        ctx.fillRect(0, y + 0.5, this.keyW - 1, rowH - 1)
 
         // Scale marker: gold on the root, green on other in-scale keys
         if (scale && this.inScale(n)) {
           ctx.fillStyle = pc(n - this.scaleRoot) == 0 ? '#ffd24a' : '#2ecc71'
-          ctx.fillRect(KEYW - 5, y + 1.5, 3, rowH - 2)
+          ctx.fillRect(this.keyW - 5, y + 1.5, 3, rowH - 2)
         }
 
         if (rowH >= 8) {
           ctx.fillStyle = isBlack(n) ? '#999' : '#555'
-          ctx.font      = '8px sans-serif'
-          ctx.fillText(this.noteName(n), 4, y + rowH / 2)
+          ctx.font      = KEYFONT
+          ctx.fillText(noteName(n), KEYX, y + rowH / 2)
         }
       }
 
       ctx.textBaseline = 'alphabetic'
       ctx.strokeStyle  = '#000'
-      this.line(ctx, KEYW, 0, KEYW, h)
+      this.line(ctx, this.keyW, 0, this.keyW, h)
     },
 
 

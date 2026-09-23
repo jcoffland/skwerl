@@ -23,6 +23,9 @@ import {elValue, elDataPath} from '../components/uiElement.js'
 import {voiceColor} from './voiceColor.js'
 import {EnvelopeSource, ChannelSource} from './waveSource.js'
 import {applyParams, paramsOf} from '../algo/waveParams.js'
+import {sampOf, playOf, spbOf} from '../engine/sampDoc.js'
+import {renderLoop}  from '../engine/freeze.js'
+import {barBeats}    from '../engine/MusicalTime.js'
 import {ctrlKey} from './pointer.js'
 import {pubState} from '../engine/CompoundMap.js'
 
@@ -85,6 +88,9 @@ export default {
     // made in the editor comes back -- it is committed to the component, and
     // the component hands back what that produced (see onEdit).
     editKey: {immediate: true, handler() {this.rebuild()}},
+
+    // ...and what it plays out of that: redrawn from the audio already here
+    playKey() {this.showDoc()},
 
     // With room it becomes the editor, which needs the buffer BEFORE the
     // values are baked into it (see rebuild)
@@ -203,25 +209,31 @@ export default {
     sel() {return null},
 
 
-    // Everything over the wave that is not the range.  A state marker is a
-    // readout and the component sends one value per voice (see voiceValues),
-    // so a poly Sampler shows where every note is playing.
+    // Everything over the wave.  A state marker is a readout and the component
+    // sends one value per voice (see voiceValues), so a poly Sampler shows
+    // where every note is playing.
+    //
+    // The range's two are markers here too, green and red as the range has
+    // always been.  They were skipped as the selection's to draw, and when the
+    // face stopped having one they were drawn nowhere (Joseph, 2026-09-24).
     marks() {
       const len = this.source?.length ?? 0
       const out = []
 
       for (const marker of this.markers) {
-        if (this.range.includes(marker.input)) continue
+        const edge = this.range.indexOf(marker.input)
 
         for (const m of this.marksFor(marker)) {
           const at = this.fracOf(marker, m.value) * len
           if (!isFinite(at)) continue
 
-          const color = marker.input ? marker.color || '#bbbb00'
-            : voiceColor(m.vo, m.live ? 1 : 0.45)
+          const color = 0 <= edge ? EDGES[edge]
+            : marker.input ? marker.color || '#bbbb00'
+              : voiceColor(m.vo, m.live ? 1 : 0.45)
           const width = marker.input ? marker.width || 1 : m.live ? 1.5 : 1
 
-          out.push({at, color, width})
+          out.push({at, color, width,
+            ...(0 <= edge ? {edge: edge ? 'end' : 'start'} : {})})
         }
       }
 
@@ -268,6 +280,16 @@ export default {
 
 
     name() {return this.own?.name || this.comp.name || this.comp.type},
+
+
+    // Everything that changes what the component plays out of its audio, as
+    // against the audio itself (see sampleBag.editKey): the document, and the
+    // tempo its loop is measured against
+    playKey() {
+      const o = this.own
+      return JSON.stringify([o?.regions, o?.play, o?.slip, this.$root.bpm,
+        this.$root.timeSig])
+    },
   },
 
 
@@ -287,6 +309,7 @@ export default {
   created() {
     this.auditioning = false
     this.token       = 0
+    this.file        = null      // the decoded audio the plot is drawn from
   },
 
 
@@ -439,6 +462,8 @@ export default {
     async buildDoc() {
       const src = this.own?.src
 
+      this.file = null
+
       if (!src) {
         this.shown   = null
         this.editing = this.ui.edit ? this.blank() : null
@@ -466,14 +491,37 @@ export default {
         // instead of adding another (see algo/waveParams.js).
         if (this.roomy) this.editing = {name: this.name, chans, rate}
 
-        // ...whereas the plot wants the finished thing, values and all
-        this.shown = markRaw(new ChannelSource(
-          applyParams(chans, rate, paramsOf(this.own.params)), rate))
+        this.file = {chans, rate}
+        this.showDoc()
 
       } catch (e) {
         this.$root.message(`Cannot show sample: ${e.message}`)
-        this.editing = this.shown = null
+        this.editing = this.shown = this.file = null
       }
+    },
+
+
+    // ...whereas the plot wants the finished thing: the audio as the component
+    // PLAYS it.  A document with a loop is that loop once round, rendered as a
+    // Bounce renders it -- its regions and what is done to them, and exactly
+    // what `start` and `end` are fractions of (see audio/Sampler.loopLen).  It
+    // drew the file, which is not what was heard (Joseph, 2026-09-24).
+    showDoc() {
+      const f = this.file
+      if (!f) return
+
+      const {chans, rate} = f
+      let out = null
+
+      if (0 < playOf(this.own).bars) {
+        const spb = spbOf(this.$root.bpm, barBeats(this.$root.timeSig))
+
+        out = renderLoop(sampOf(this.own, {secs: chans[0].length / rate, rate,
+          spb}), chans, rate, spb)
+
+      } else out = applyParams(chans, rate, paramsOf(this.own.params))
+
+      this.shown = markRaw(new ChannelSource(out, rate))
     },
 
 
@@ -594,8 +642,10 @@ export default {
   //- same editor, by the same mechanism (see components/WaveEditor.vue).
   WaveEditor(v-if="roomy && ui.edit && editing", :audio="editing",
     :values="own?.params", :loopRange="loopRange", :bag="own", report,
+    :setsRoot="!!leaf.inputs?.root",
     @edit="onEdit", @params="onParams", @doc="onDoc", @live="onDocLive",
-    @loop-range="onLoopRange", @browse="browsing = $event || true",
+    @loop-range="onLoopRange", @root="setSib('root', $event)",
+    @browse="browsing = $event || true",
     @msg="$root.message($event)")
 
   //- A readout, and a click that opens the panel.  It marked a region out

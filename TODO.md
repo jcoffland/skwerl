@@ -2,7 +2,6 @@
 - Save to cloud
 
 # Audio Components
-+ Chorus
 + Step Quantizer
 - SoundFont player
 - Arp
@@ -15,25 +14,18 @@
 - AutoGrid like tool
 - Glitch random repeats
 
-# Presets
-- Rhodes piano sounds
-
 # Sampler
 - Sample banks
 
 # Delay
 - Add keep pitch feature.
 
-# Curve
-- X-axis should show actual time based on current BPM and timebase
-
 # Library
 - Delete key to delete item(s) but don't delete from grid.
 - Show file time on saved files in the lib.
-+ Allow dragging file(s) to a different directory.
 - When saving a new comp to the "default" lib, its position jumps to the top right.
 - When saving a lib comp its undo history is lost.  The history should stay with the comp in the library but *not* be copied when imported.
-
+- The project "Save" option in the context menu should be "Export" since that what we call saving to disk.
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
@@ -43,10 +35,7 @@
 # WaveEditor
 - In loop play mode, allow audition other audio via gallery.
 - Show the "Decoding" message floating over the center of the wave view.
-- Fade curve handle shows wrong mouse icon.
 - Waveeditor playback head looping in wrong place after reverse+stretch.
-- Chop audio based on grid or transient detection.
-- Needs a play/pause + stop to reset the playhead.
 
 # UI
 - Rename workspace files .skwerl.space. Other .skwerl-<name> files should be .skwerl.<name> as well.
@@ -55,6 +44,7 @@
 - Setting values in ctrl's configure panel allows going beyond the port limits.
 - Pause and Stop click.  They should fade out over a short period but the fade should not make it into the recording.
 - Add a "Save" icon to the tool bar that's only active when the current project is modified.  Replaces the modified dot next to the filename.
+- Add "Import" & "Export" options to the main menu which load and save projects to/from disk.
 
 # Media browser
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
@@ -69,25 +59,22 @@
 # Wavetable Osc
 - Phase knob clicks.
 
-
+# Grid
 - If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to track that the grid has not yet been snapped and snap it when the panel edge moves.  The snap should happen when the user either lets go of the panel edge or after they double click or hit the down arrow.  But not while dragging.
 
+# MIDI In
 - MIDI In channel should be in Inspector only like Piano Roll.  Should also have Omni mode.
+
+# BeatSeq
 - BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.
 
-
+# Reverb
 - Convolution reverb needs a default.
 
 # Distortion
 - Initially says "default".  After loading a WT it says nothing.
 - "os" resets on every reload.
 - The activation range only shows in single frame mode.
-
-
-# Piano Roll
-- Pops up a non-app-standard dialog when importing MIDI
-- Seems to use too much CPU
-
 
 # Components
 - "Shared across voices", why do we need it?  Move it to Inspector or drop it.
@@ -103,13 +90,18 @@
 # Curve
 - The doubling function should be available for the regular curve editor.
 - Show the beats ticks in the bottom gutter as bar.beat.# format rather than floating point values.
-
+- X-axis should show actual time based on current BPM and timebase
 
 # Lanes
 - Dragging any of the 4 types from the lib to Lanes should work.  To make this practical the click drag from the lib must not immediately switch to the panel view of the item being clicked.
-- Don't record an undo when a clip move or resize is a net no-op.
-- When editing notes, there's no way to go back to Lanes like there is with curve.
-- When loading a new clip the preview *still* does not show the clip content until the clip is dropped.
-- Clip context menu needs a "Fit to length" option which resizes the clip to match the content's play loop length and resets the clip's phase so that it starts at the beginning of the play loop.
 
+
+- Don't record an undo when a clip move or resize is a net no-op.
 - A bounce and edit sample land in the global undo not the Lanes' undo as they should.
+
+
+# Piano Roll
+- Seems to use too much CPU
+
+
+# Sampler

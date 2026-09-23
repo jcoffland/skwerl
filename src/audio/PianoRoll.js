@@ -1,11 +1,10 @@
 import {ACTIVE}                        from '../engine/VoicePool.js'
 import {GATE, FREQ, VEL, PRES}         from '../engine/note.js'
-import {slotsFor, activeAt, emit, newHold, noteFreq}
+import {activeAt, emit, newHold, noteFreq}
   from '../algo/noteSched.js'
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput}           from '../algo/PlayHead.js'
-
-const clamp01 = x => x < 0 ? 0 : 1 < x ? 1 : x
+import {NoteClip}                      from '../engine/clipKinds.js'
 
 // Inspector choices: 0 = omni + the 16 channels.  The scales and the pitch
 // classes are named sets (see engine/enums.js)
@@ -19,8 +18,8 @@ for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 // and drives that pool: marking voices active/releasing and writing
 // gate/freq/vel/pres per sample.
 //
-// `gate` starts it and `play` says what follows (see PlayHead); the loop
-// markers are the span it runs over.  With no gate wired the looping modes
+// `gate` starts it and `play` says what follows (see PlayHead); the pattern's
+// own loop is the span it runs over.  With no gate wired the looping modes
 // free-run against the song's own beat count, so the pattern stays on the
 // transport's grid.
 export default class PianoRoll {
@@ -37,6 +36,9 @@ export default class PianoRoll {
     // at once (see algo/seed.js).  NOT reset with the rest: a reset is a
     // transport event, and re-seeding there would make the same pass repeat.
     this.rand      = new Random(ctx.nextSeed?.() ?? 1)
+    // The bar the notes were last laid out for.  The loop is in bars and the
+    // notes in beats, and the signature can change under it (see process).
+    this.bar       = ctx.barBeats || 4
     this.reset()
   }
 
@@ -56,8 +58,6 @@ export default class PianoRoll {
         phase: {type: 'signal'},
         gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
         play:  playInput('loop'),
-        start: {type: 'signal', min: 0, max: 1, default: 0},
-        end:   {type: 'signal', min: 0, max: 1, default: 1},
       },
 
       outputs: {note: {type: 'note'}},
@@ -66,13 +66,15 @@ export default class PianoRoll {
       // what it holds, not for the position the worker pushes to it.
       state: {pattern: {}},
 
-      // Persistent, edited via the `edit` command.  len is in beats; each note
+      // Persistent, edited via the `edit` command.  A pattern is a note clip's
+      // content: its notes and the loop it plays, `play: {from, bars}` with
+      // `from` in beats (see engine/clipKinds.NoteClip).  Each note
       // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1 (portamento
       // from the previous pitch, as a fraction of the note's dur), chance 0-1
       // (how likely it is to sound, rolled per pass) and range 0-1 (how far
       // its velocity may wander, rolled with it).
       data: {
-        patterns:  [{len: 16, notes: []}],
+        patterns:  [{notes: [], play: {from: 0, bars: 4}}],
         pattern:   0,
         scale:     'Chromatic',   // UI-only: scale-view highlighting/snap
         root:      0,
@@ -101,8 +103,9 @@ export default class PianoRoll {
   reset() {
     this.head.reset()
     this.slots        = []
-    this.len          = 0
-    this.pos          = 0
+    this.len          = 0           // the loop, in beats
+    this.from         = 0           // ...and where it starts
+    this.pos          = 0           // beats into the loop
     this.clock        = 0           // beats, from a wired phase input
     this.phasePrev    = 0           // last clock phase, for delta integration
     this.previewNotes = new Map()   // note -> voice, currently auditioned
@@ -134,37 +137,40 @@ export default class PianoRoll {
   // starting at 0, and one voice holding both cuts that tail every pass.  So a
   // candidate is scored by the tighter of the gap BEFORE it and the gap after
   // it to whatever the wrap brings back, and the widest wins.  (The loop range
-  // is a pair of signals read per sample, so the only wrap knowable here is the
-  // pattern's own.)
+  // is the pattern's own, so the wrap is the loop's.)
+  //
+  // Which voice each note is given, so no voice ever holds two at once.  The
+  // algorithm is shared: a Lanes lane assigns its clips' notes exactly the same
+  // way, against a pool of its own (see algo/noteSched.js, clipKinds.NoteClip).
   onEdit(config) {
     const {patterns, pattern} = config.data
-    const pat = patterns[pattern]
-    this.len  = pat.len || 0
-
-    // A note with no pitch is not a note: `noteFreq` of one is NaN, and a NaN
-    // on the freq lane is a NaN in the bus (see docs, the NaN trap)
-    const notes = pat.notes
-      .filter(n => 0 < n.dur && isFinite(n.note))
-      .slice()
-      .sort((a, b) => a.t - b.t)
-
-    // Which voice each note is given, so no voice ever holds two at once.
-    // The algorithm is shared: a Lanes lane assigns its clips' notes exactly
-    // the same way, against a pool of its own (see algo/noteSched.js).
-    const slots = slotsFor(pat.notes, this.len, this.maxVoices)
-
-    this.slots = slots
+    this.pat = patterns[pattern]
+    this.layout(this.bar)
   }
 
 
+  // ...against a bar of `beats`
+  layout(beats) {
+    const {from} = NoteClip.loop(this.pat, beats)
+    const prep   = this.pat ? NoteClip.prepare(this.pat, this.maxVoices, beats)
+      : {slots: [], len: 0}
+
+    this.slots = prep.slots
+    this.len   = prep.len
+    this.from  = from
+  }
+
+
+  // Where the play head is, in beats into the pattern
   update(config, ctx) {
-    if (this.len) ctx.update(config.state.pattern._index, this.pos / this.len)
+    if (this.len) ctx.update(config.state.pattern._index, this.from + this.pos)
   }
 
 
   process(inputs, outputs, ctx) {
     const nv   = ctx.voices.length
     const note = outputs.note
+    if (ctx.barBeats != this.bar) this.layout(this.bar = ctx.barBeats)
     const len  = this.len
 
     if (!len) {
@@ -174,8 +180,6 @@ export default class PianoRoll {
     }
 
     const phase     = inputs.phase
-    const loopA     = inputs.start
-    const loopB     = inputs.end
     const gateIn    = inputs.gate
     const play      = inputs.play
     const head      = this.head
@@ -195,11 +199,6 @@ export default class PianoRoll {
     let beat  = ctx.beat
 
     for (let s = 0; s < _BLOCK_; s++) {
-      // Loop range [lo, hi) in beats, from the start/end inputs
-      const lo   = clamp01(loopA[0][s]) * len
-      const hi   = clamp01(loopB[0][s]) * len
-      const span = hi - lo
-
       beat += ctx.bps[s]
       let now
 
@@ -215,8 +214,8 @@ export default class PianoRoll {
       } else now = beat + ctx.grooveOut[s]
 
       if (gateConn) head.gate(gateIn[0][s], play, now, 1)
-      head.at(now, 1, span, play)
-      this.pos = span <= 0 ? lo : lo + head.pos
+      head.at(now, 1, len, play)
+      this.pos = head.pos
 
       for (let v = 0; v < nv; v++) {
         const slot = this.slots[v]

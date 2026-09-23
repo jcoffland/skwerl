@@ -208,4 +208,5 @@ Channels stacked, or drawn over each other.
 
 ## tool.measure
 
-Reports the level and the root key of what is selected.
+Reports the level and the root key of what is selected.  In a Sampler,
+**Set Root Key** sets its `root` to the nearest note.

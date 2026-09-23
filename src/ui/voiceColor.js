@@ -71,3 +71,9 @@ export const voicePen = (ctx, vo, live, fam) => {
   ctx.lineWidth   = live ? 1.5 : 1
   ctx.lineJoin    = 'round'
 }
+
+
+// A NOTE's fill, plain and selected: the piano roll's, and what a note clip on a
+// lane is drawn in, so a pattern is the same blue wherever it is shown (Joseph,
+// 2026-09-23; see ui/rollDraw.js, curvePaint.paintNotes)
+export const NOTECOL = ['#4a9eff', '#7ab8ff']

@@ -197,6 +197,30 @@ check('...and nothing is heard in silence',
 check('...or in a clip too short to hold a frame',
   ops.rootKey(WaveDoc.empty(1, RATE, 64)) == null)
 
+// ...and to the cent, low and high.  The difference function was a circular
+// autocorrelation, which wraps: a pure 110Hz sine was not found at all and a
+// 220Hz one read 19 cents sharp.  Scored by depth, every multiple of the period
+// was as likely as the period, and a bright 880Hz tone read an octave down
+// (Joseph, 2026-09-24).
+const keyed = (f, harm) => new WaveDoc([Float32Array.from(
+  {length: RATE}, (_, i) => {
+    let v = 0
+    for (let k = 1; k <= harm; k++) v += Math.sin(2 * Math.PI * k * f * i / RATE) / k
+    return 0.3 * v
+  })], RATE)
+const off = (f, harm) => {
+  const r = ops.rootKey(keyed(f, harm))
+  return r ? Math.abs(r.note + r.cents / 100 - (69 + 12 * Math.log2(f / 440)))
+    : Infinity
+}
+
+const sines = [50, 82.4, 110, 146.8, 220, 440, 880, 1200]
+const sineOff = Math.max(...sines.map(f => off(f, 1)))
+check('a sine is found from 50Hz to 1.2kHz, to the cent', sineOff <= 0.01,
+  `worst ${(sineOff * 100).toFixed(1)}c`)
+check('...and a bright 880Hz tone is not read an octave down',
+  off(880, 20) <= 0.01, `${(off(880, 20) * 100).toFixed(1)}c`)
+
 
 // --- Stretch and pitch ------------------------------------------------------
 // A phase vocoder is not transparent and is not meant to be, so what is asked

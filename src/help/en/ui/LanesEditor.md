@@ -10,6 +10,7 @@ long whatever the song does around it.
 - **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
 - **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead.
 - **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
+- **Fit to length** makes a clip exactly one time round of what it plays: as long as its loop, starting at the loop's start.  Every kind -- a curve's window, a pattern, a sequence, a sample's loop.  A clip that grows overwrites what it grows onto, as any placement does; with several clips selected it fits them all.
 - **Bounce** renders a sample -- one time round of its loop, regions and effects and all -- to a `.wav`, and points the clip at that file with nothing done to it.  The lane plays exactly what it played before; what is gone is the editing, which is the point.
 - **Delete** removes every selected clip, or the selected points where points are what is selected.
 - Between clips the lane holds the last value it put out, drawn as the flat dashed line it is.  Before the first clip it puts out zero.

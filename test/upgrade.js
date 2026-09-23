@@ -623,4 +623,30 @@ console.log('\nthe ladder type that became a shape and a circuit')
 }
 
 
+console.log('\nthe piano roll whose loop was two inputs')
+{
+  const roll = () => ({type: 'PianoRoll',
+    inputs: {start: {value: 0}, end: {value: 1}, gate: {}},
+    data: {patterns: [{len: 8, notes: []}, {len: 12, notes: []}], pattern: 0}})
+
+  const c = roll()
+  upgradeConfig(c)
+  same('each pattern loops over what it was long, from the top',
+    c.data.patterns.map(p => p.play), [{from: 0, bars: 2}, {from: 0, bars: 3}])
+  check('...with no `len` left', c.data.patterns.every(p => !('len' in p)))
+  check('...and no start or end', !c.inputs.start && !c.inputs.end &&
+    !!c.inputs.gate)
+
+  const twice = JSON.stringify(c)
+  upgradeConfig(c)
+  check('running it again changes nothing', JSON.stringify(c) == twice)
+
+  // A project knows how long its bar is
+  const p = {timeSig: '3/4', components: {pr: roll()}, connections: []}
+  upgradeProject(p, 16)
+  same('...and in 3/4 a bar is three beats',
+    p.components.pr.data.patterns.map(p => p.play.bars), [8 / 3, 4])
+}
+
+
 done('upgrade')

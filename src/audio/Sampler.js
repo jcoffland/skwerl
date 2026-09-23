@@ -1,6 +1,6 @@
 import SampleWindow, {chansOf} from '../algo/SampleWindow.js'
 import {sourceFor} from '../engine/SampleSource.js'
-import {spbOf}     from '../engine/sampDoc.js'
+import {playOf}    from '../engine/sampDoc.js'
 import STFTStretch  from '../algo/STFTStretch.js'
 import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
@@ -84,11 +84,6 @@ export default class Sampler {
     this.nVoices   = ctx.voices.length
     this.maxGrains = MAX_GRAINS
     this.rate      = ctx.rate
-    // A bar in seconds, which is what a document PLACES in (see
-    // engine/sampDoc.js).  A sampler is not on a timeline, but its document is
-    // the same document a lane's clip holds and says where its regions sit in
-    // the same units.
-    this.spb       = spbOf(ctx.bpm?.[0] ?? ctx.bpm, ctx.barBeats)
     this.vizRes    = 1024
 
     this.viz     = new Float32Array(this.vizRes * _CHS_)
@@ -219,7 +214,10 @@ export default class Sampler {
     // component that says nothing a window does not plays the window itself
     // (see engine/SampleSource.js).
     this.src     = sourceFor(this.bag, this.win, this.rate,
-      this.bag?._frozen, this.spb)
+      this.bag?._frozen)
+    // ...and how long one time round of it is, in bars: nothing where there is
+    // no loop, and it plays all of it (see loopLen)
+    this.bars    = playOf(this.bag).bars
     this.recHead = this.flushed = this.win.length
 
     // Twelve hours is not scanned (see update); what is all here is, once
@@ -283,6 +281,7 @@ export default class Sampler {
         // at once, and what it costs is linear in it
         density:  {type: 'signal', min: 1, max: MAX_GRAINS, default: 8,
           step: 1, format: 'uint'},
+        // Fractions of what one time round plays (see loopLen)
         start:    {type: 'signal', min: 0,    max: 1, default: 0},
         end:      {type: 'signal', min: 0,    max: 1, default: 1},
         // A time and not a fraction of the region: a spray measured against
@@ -634,7 +633,7 @@ export default class Sampler {
     const win = this.src
     if (!win || win.held) return this.pinned = true
 
-    const len   = win.length
+    const len   = this.loopLen(ctx, 0)
     const start = Math.max(0, Math.floor(inputs.start[0][0] * len))
     const end   = Math.min(len, Math.ceil(inputs.end[0][0] * len))
 
@@ -700,6 +699,18 @@ export default class Sampler {
 
 
   sampler(ch, offset) {return this.src.sample(ch, offset)}
+
+
+  // What `start` and `end` are fractions of, in frames: the document's LOOP at
+  // the tempo this sample plays at, where it has one, and otherwise all of it.
+  // A quarter note is a quarter note at any tempo, so the conversion is made
+  // here, where the tempo is known (see docs/Sample_Clips.md, "ONE BAR
+  // NUMBER").  A loop longer than its audio is silence past the end, as it is
+  // on a lane (Joseph, 2026-09-24).
+  loopLen(ctx, s) {
+    return this.bars ? this.bars * ctx.barBeats * 60 / ctx.bpm[s] * this.rate
+      : this.src.length
+  }
 
 
   // `start`..`end` is all there is.  A read outside it is silence, in every play
@@ -1143,7 +1154,7 @@ export default class Sampler {
     // Where each voice is playing.  Every note reads its own position -- its
     // own start, its own speed, its own place in a loop -- so the plot draws a
     // line for each rather than voice 0's and a guess (see VoiceValues).
-    const len = this.src?.length ?? 0
+    const len = this.src ? this.loopLen(ctx, 0) : 0
 
     this.heads.update(config, ctx, 'position',
       vo => len ? this.voices[vo].pos / len : NaN)
@@ -1218,7 +1229,6 @@ export default class Sampler {
     const shape   = inputs.window
     const repitch  = mode == 'repitch'
     const spectral = mode == 'spectral'
-    const recLen  = win.length
 
     // A connected position input takes the play head over: freeze mode, which
     // overrides the gated play modes.
@@ -1255,9 +1265,10 @@ export default class Sampler {
       const root = 440 * Math.pow(2, (inputs.root[vo] - 69) / 12)
 
       for (let s = 0; s < _BLOCK_; s++) {
-        // Playback
-        const start = inputs.start[vo][s] * recLen
-        const end   = Math.max(inputs.end[vo][s] * recLen, start)
+        // Playback, over the loop
+        const loop  = this.loopLen(ctx, s)
+        const start = inputs.start[vo][s] * loop
+        const end   = Math.max(inputs.end[vo][s] * loop, start)
         const len   = Math.max(0, end - start)
 
         if (!len) {

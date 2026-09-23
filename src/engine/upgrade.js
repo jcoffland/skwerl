@@ -30,6 +30,7 @@ import {pointsOf}    from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf, layoutFor} from './layout.js'
+import {barBeats}    from './MusicalTime.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -610,6 +611,38 @@ function fixLaneClips(config) {
 }
 
 
+// A Piano Roll's pattern was {len, notes}, `len` in beats, looping over a span
+// its `start` and `end` inputs set as fractions of it.  A pattern is a note
+// clip's content now and plays its own loop (see clipKinds.NoteClip), so `len`
+// becomes that loop, from the top, and the two inputs go.  No saved project
+// wired them or moved them off 0 and 1.
+//
+// `beats` is the song's bar, which only a project can say: a roll reached
+// without one -- a library entry, the undo stack -- is taken as 4/4 (see
+// upgradeProject, which gets there first with the real one).
+function fixRollLoops(config, beats = 4) {
+  if (config?.type != 'PianoRoll') return
+
+  delete config.inputs?.start
+  delete config.inputs?.end
+
+  for (const p of config.data?.patterns ?? [])
+    if (p && !p.play) {
+      p.play = {from: 0, bars: (0 < p.len ? p.len : 16) / beats}
+      delete p.len
+    }
+}
+
+
+// ...every roll in a project, compounds included, against its own signature
+function rollLoopsIn(components, beats) {
+  for (const config of Object.values(components || {})) {
+    if (config.data?.graph) rollLoopsIn(config.data.graph.components, beats)
+    fixRollLoops(config, beats)
+  }
+}
+
+
 // `order` and `lanes` back in step, on the way in.
 //
 // They are two halves of one fact -- `order` is row -> slot and `lanes` is what
@@ -656,6 +689,7 @@ export function upgradeConfig(config) {
   fixCurveDoc(config)
   fixLaneClips(config)
   fixLaneOrder(config)
+  fixRollLoops(config)
   fixMoogModes(config)
   renamePorts(config)
 
@@ -728,6 +762,8 @@ export function upgradeProject(project, bars) {
   // A Beat Seq drawn before it had lanes is one lane, and its wires name the
   // outputs it had then (see seqData.js, fixBeatSeqs)
   fixBeatSeqs(project)
+
+  rollLoopsIn(project.components, barBeats(project.timeSig ?? '4/4'))
 
   upgradeGraph(project)
   upgradeHistory(project.history)

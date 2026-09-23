@@ -51,13 +51,12 @@ export default {
 
 
   methods: {
-    // A MIDI file dropped from the library (see UIView) replaces this bank --
-    // a drop has nowhere to offer the import dialog's choices (the editor's)
+    // A MIDI file dropped from the library (see UIView) replaces this bank
     async onMediaDrop(uri) {
       try {
         const d    = this.data
         const path = ['data', 'patterns', d.pattern]
-        const pat  = await midiPattern(uri)
+        const pat  = await midiPattern(uri, this.barBeats)
 
         this.hostEdit([['set', path, pat]],
           [['set', path, d.patterns[d.pattern]]], 'load MIDI')

@@ -119,11 +119,12 @@ console.log('\na new connection onto a knob is armed in offset')
   const {default: ConnectGridAction} =
     await import(join(WORK, 'components/ConnectGridAction.js'))
 
-  // The real action, over a fake grid that records what it issues
-  const drop = (port, cfg, cons = []) => {
+  // The real action, over a fake grid that records what it issues.  The face
+  // has a knob on `freq`, as a Filter SVF's does.
+  const drop = (port, cfg, cons = [], ui = [{ui: 'knob', input: 'freq'}]) => {
     const cmds = []
     const grid = {
-      graph: {components: {f: {type: 'FilterSVF', inputs: {[port]: cfg}}},
+      graph: {components: {f: {type: 'FilterSVF', inputs: {[port]: cfg}, ui}},
         connections: cons},
       command: (cmd, data) => cmds.push(
         cmd == 'set-value' ? `${cmd} ${data.key}=${data.end}` : cmd),
@@ -145,6 +146,22 @@ console.log('\na new connection onto a knob is armed in offset')
   // it at zero -- a gate, an audio input, a plain signal is a wire through
   same('a port with no knob keeps raw',
     drop('audio', {type: 'audio'}), ['add-con'])
+
+  // ...and nor does one with a value but no CONTROL on the face: there is no
+  // ring to set a depth on, so offset at none would leave the wire doing
+  // nothing -- a knob into a Sampler's `start` (Joseph, 2026-09-24)
+  same('a port with no control on the face keeps raw',
+    drop('freq', {type: 'signal', value: 1000}, [], [{ui: 'port',
+      input: 'freq'}]), ['add-con'])
+
+  // ...and one a bare port still carries is CLEARED, in the same step: nothing
+  // on screen can show or change it, so a wire into the port did nothing and
+  // there was no way to find out why (Joseph, 2026-09-24)
+  same('a bare port loses a modulation it cannot show',
+    drop('freq', {type: 'signal', value: 1000, mod: 0.5, modMode: 'offset'},
+      [], []),
+    ['begin-block', 'add-con', 'set-value mod=undefined',
+      'set-value modMode=undefined', 'end-block'])
 
   // ...and nothing that already says something is touched: a mode outright,
   // or a depth, which means offset already

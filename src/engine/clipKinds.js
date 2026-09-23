@@ -198,6 +198,13 @@ export class CurveClip extends ClipKind {
 //
 // It answers no `valueAt`: a note is an EVENT and not a value at a phase, so
 // what a lane does with these is schedule them onto voices (see audio/Lanes.js).
+//
+// What plays is its LOOP, `play: {from, bars}`, exactly as a sample document's
+// is: `from` in the content's own units -- beats, where the notes are -- and
+// the loop's length in bars, the one number the lane repeats at.  Notes outside
+// it stay in the pattern and are not heard.  So a note clip has no window of
+// its own either, and setting the loop in the roll IS setting how often the
+// lane repeats (see SampleClip.contentBars, docs/Sample_Clips.md).
 export class NoteClip extends ClipKind {
   static kind  = 'note'
   static key   = 'notes'
@@ -205,35 +212,43 @@ export class NoteClip extends ClipKind {
   static media = 'midi'
   static label = 'Notes'
 
-  static blank() {return {notes: []}}
+  static blank({bars = 1} = {}) {return {notes: [], play: {from: 0, bars}}}
 
-  // A roll pattern's `len` is in BEATS and a clip's length is in bars
-  static barsOf(p, beats = 4) {
-    return Math.max(1, Math.round((p?.len ?? beats) / beats))
+  static barsOf(p) {return 0 < p?.play?.bars ? p.play.bars : 1}
+
+  // A `bars` left on an older clip is ignored rather than read, as a sample's is
+  static contentBars(clip) {return 0 < clip?.play?.bars ? clip.play.bars : 0}
+
+
+  // The loop in BEATS: where it starts and how long it is.  A clip whose
+  // pattern has no loop yet plays as much as it covers.
+  static loop(clip, beats = 4) {
+    const bars = NoteClip.contentBars(clip) || (0 < clip?.len ? clip.len : 1)
+
+    return {from: clip?.play?.from ?? 0, len: bars * beats}
   }
 
-  // ...and a note sits at its own t, in beats
-  static units(clip, {beats = 4} = {}) {
-    return (0 < clip?.bars ? clip.bars : clip?.len || 1) * beats
-  }
 
   // The notes laid onto voices, so no voice ever holds two at once.  Once per
   // edit, because the assignment is the expensive half (see algo/noteSched.js).
+  //
+  // Laid out from the loop's start, so a position is how far into the loop it
+  // is and the wrap the voices are scored against is the loop's.  A note that
+  // ends before the loop starts is not in it.
   static prepare(clip, nv, beats) {
-    return {slots: slotsFor(clip.notes, NoteClip.units(clip, {beats}), nv)}
+    const {from, len} = NoteClip.loop(clip, beats)
+    const notes = (clip.notes ?? []).filter(n => from < n.t + n.dur)
+      .map(n => ({...n, t: n.t - from}))
+
+    return {slots: slotsFor(notes, len, nv), len}
   }
 
 
-  // `at` is how far into the pattern this sample is, as 0..1 of the content.
-  // Each voice reads its own slot list; a note that lost its chance roll holds
-  // the lane at rest and claims nothing.
-  // `barsOf` is the reader for a loaded PAYLOAD -- it divides `len` by the beats
-  // in a bar -- and a placed clip's `len` is already in bars, so reading the
-  // content's length with it squeezed a four-bar pattern into one.  A one-bar
-  // clip was right by accident, which is why the mixed-lane test never saw it
-  // (Joseph, 2026-09-20).  `units` is the content's own length and says so.
-  static play(e, at, out, s, st, {nv, beats, bps, rand, playing}) {
-    const pos = at * NoteClip.units(e.clip, {beats})
+  // `at` is how far into the loop this sample is, as 0..1 of it.  Each voice
+  // reads its own slot list; a note that lost its chance roll holds the lane at
+  // rest and claims nothing.
+  static play(e, at, out, s, st, {nv, bps, rand, playing}) {
+    const pos = at * (e.prep?.len ?? 0)
 
     for (let v = 0; v < nv; v++) {
       const slot = e.prep?.slots?.[v]
@@ -244,22 +259,24 @@ export class NoteClip extends ClipKind {
   }
 
 
-  // The repeats laid out as notes, over the same walk a curve's chop takes
-  static chop(clip, {bars, list}) {
+  // The repeats laid out as notes, over the same walk a curve's chop takes.
+  // The walk is in bars and the notes in beats, hence `beats`.
+  static chop(clip, {list, beats = 4}) {
     const notes = clip.notes || []
     if (!notes.length) return null
 
-    const out = []
+    const {from} = NoteClip.loop(clip, beats)
+    const out    = []
 
     for (const {phase, room, t0} of list)
       for (const n of notes) {
-        const at = n.t - phase
-        if (at < -EPS_T || room <= at) continue
+        const at = n.t - from - phase * beats
+        if (at < -EPS_T || room * beats <= at) continue
 
-        out.push({...n, t: t0 * clip.len + at})
+        out.push({...n, t: t0 * clip.len * beats + at})
       }
 
-    const next = {...clip, bars: clip.len, notes: out}
+    const next = {...clip, notes: out, play: {from: 0, bars: clip.len}}
     delete next.off
 
     return next
@@ -421,8 +438,8 @@ export const kindList = () => Object.values(KINDS)
 export function blankClip(kind, at, len, opts) {
   const k = KINDS[kind] ?? CurveClip
 
-  return {at, len, bars: len,
-    ...(k.kind == 'curve' ? {} : {kind: k.kind}), ...k.blank(opts)}
+  return {at, len, ...storedBars(k, len),
+    ...(k.kind == 'curve' ? {} : {kind: k.kind}), ...k.blank({...opts, bars: len})}
 }
 
 

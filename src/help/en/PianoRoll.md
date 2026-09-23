@@ -20,8 +20,8 @@ Voices are handed out when the pattern is EDITED, not while it plays, and they
 rotate: a note takes a voice nothing has used yet before one that is merely
 free, so its predecessor's release has the rest of the rotation to ring in.
 Once they are all in use it comes back round to whichever has the most room
-around it, counting the loop as a circle -- the note that ends at the pattern's
-end is next to the one that starts at its beginning.
+around it, counting the loop as a circle -- the note that ends at the loop's
+end is next to the one that starts it.
 
 A note that will not fit is cut short to make room for the one taking its
 voice.  Where there is nothing to cut -- a chord bigger than the voice count,
@@ -59,26 +59,6 @@ What a gate edge starts.
 The two that run once need a gate; ungated they sit idle.  `loop` and `bounce`
 free-run there instead, from the song's own beat 0, so every pattern lands on
 the transport's grid whatever its length.
-
-## input.start
-
-Where the played range begins, as a fraction of the pattern's length.  Notes
-outside the range never sound, though they are still drawn.
-
-Moving it keeps the head's place WITHIN the range, so the pattern under it
-slides by however far the marker went.
-
-Ungated, the RANGE is what locks to beat 0: half a pattern repeats twice as
-often.
-
-## input.end
-
-Where the played range ends, as a fraction of the pattern's length; **1** is
-its own end.  Moving it keeps the head where it is, so dragging that marker
-plays on to its new end rather than jumping.
-
-Below `start` nothing is left to play: the head stops there, with a note under
-it held, gate up.
 
 ## output.note
 
@@ -142,9 +122,10 @@ drawn with a broken outline.  **Vel range** is how far its velocity may wander
 either side of what the Vel lane says, rolled at the same moment.  Both are
 per note and neither is stored in what plays, so a render is not the same twice.
 
-**Length** is in bars of the song's own time signature; `×2` doubles it and
-copies the pattern into the new half.  A note past the end never sounds, but it
-is still drawn.
+**The loop** is what plays: the stretch between the two amber flags in the
+ruler, in bars of the song's own time signature.  A note outside it never
+sounds, but it is kept and still drawn.  `×2` doubles the loop and copies its
+notes in after it.
 
 **Scale.**  The root and scale selects only light the grid, rows off the scale
 darker, until the lock beside them is on -- with it on, an edited note lands on
@@ -166,5 +147,7 @@ switches one while the song runs -- it is an edit, and it undoes like one.
 **Record** captures live MIDI against the play head, quantized to the snap; the
 select beside it filters by channel.
 
-A MIDI file dropped straight on the component replaces the current bank;
-through the library browser you get the choice.
+A MIDI file dropped straight on the component replaces the current bank.
+Loaded through the library browser, its first track replaces the current bank
+and each track after it goes into the next bank along, replacing one where
+there is one and adding one where there is not.

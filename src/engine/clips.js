@@ -337,6 +337,20 @@ export function place(clips, clip) {
 }
 
 
+// A clip made exactly ONE time round of what it plays, from the top: as long as
+// its play loop, with its phase back at the loop's start (Joseph, 2026-09-23).
+//
+// One rule for every kind, because the loop is found the same way in all of
+// them.  A clip with a window of its own (`span`) loops [off, off + span] of its
+// content, so its loop STARTS at `off` and that stays.  Without one, its loop is
+// the whole content -- a curve's shape, a sample's document loop (see
+// clipKinds.SampleClip.contentBars) -- and `off` is only a phase, which a trim
+// left behind, and which goes back to zero.
+export function fitClip(c) {
+  return clampClip({...c, len: spanOf(c), off: 0 < c.span ? c.off : 0})
+}
+
+
 // A clip with what it SHOWS baked into its curve: the part outside its own
 // start and end thrown away, and whatever is left made the whole of the shape.
 // So `bars` becomes `len`, `off` goes, and a clip that was repeating or was
@@ -384,13 +398,14 @@ export function stretches(clip) {
 // reference cannot be baked at all and says so by handing back nothing.  The
 // walk over the repetitions is this file's, because it is the same walk
 // whatever is being baked.
-export function chopTo(clip) {
+export function chopTo(clip, beats = 4) {
   if (!(0 < clip.len)) return clip
 
   // A kind that cannot bake its region in says so with `canChop`, and its
   // inherited `chop` hands back nothing -- a sample names a file, and there is
-  // nowhere to write a region into a name (see clipKinds.ClipKind)
-  return kindOf(clip).chop(clip, stretches(clip)) ?? clip
+  // nowhere to write a region into a name (see clipKinds.ClipKind).  `beats`
+  // is for a kind whose content is not in bars: a pattern's notes are in beats.
+  return kindOf(clip).chop(clip, {...stretches(clip), beats}) ?? clip
 }
 
 

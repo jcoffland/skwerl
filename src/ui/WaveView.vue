@@ -6,6 +6,7 @@ import {wheelAct, wheelPx, NOTCH, ctrlKey, isPan, extend, isRemove}
   from './pointer.js'
 import {WAVE_VALUE, WAVE_GRIP} from './rollTools.js'
 import {PHOSPHOR, soloColor}   from './voiceColor.js'
+import {paintLoop, paintEdge, edgeAt, GRAB, TAB_W, TAB_H} from './loopPaint.js'
 
 // The one wave display.  The library's editor and a component's own plot are
 // this with different things bound to it (see WaveEditor, WaveformPlot).
@@ -41,16 +42,8 @@ const RULER = 16      // px of time scale above the lanes
 // the grid happened to fit, so the numbers changed meaning as you zoomed
 // (Joseph, 2026-09-22).  Time on top, beats underneath the audio.
 const BEATS = 13
-const GRAB  = 10      // how near the pointer has to land to take an edge
 const SLOP  = 3       // ...and how far a press travels before it is a drag
 const BAR   = 11      // a region's header, the same as a clip's (CLIP_BAR)
-const TAB_W = 9       // the handle drawn at the top of an edge
-const TAB_H = 7
-
-// The play region's own colour.  Not either of the selection's: the two are
-// different things and reading them apart at a glance is the whole point of
-// having two (see the `loop` prop).
-const LOOP = '#ffb000'
 // The same handles the curve editor draws, so a curve is a curve wherever it
 // is: a point is a cyan dot, the thing that bends it an amber one
 const KNOB  = 5       // point handle radius
@@ -132,7 +125,8 @@ export default {
     // 2026-09-21).  Null where the host has no such thing.
     loop:   {type: Object, default: null},
     view:   {type: Object, default: null},    // ...or null for the whole thing
-    // Read-only overlays -- a playhead, a voice's position: {at, color, width}
+    // Read-only overlays -- a playhead, a voice's position: {at, color, width},
+    // and `edge: 'start'|'end'` for one that bounds a region and is flagged
     marks:  {type: Array,  default: () => []},
     layout: {type: String, default: 'stack'}, // or 'overlap'
     edges:  {type: Array,  default: () => ['#00f7ff', '#00f7ff']},
@@ -951,61 +945,15 @@ export default {
     },
 
 
-    // The PLAY REGION: two flags and the line between them, in a colour of
-    // their own so there is no mistaking them for the selection.  Along the top
-    // rather than full height -- what plays is a property of the clip, and a
-    // line down the middle of the wave would read as something to edit.
+    // The PLAY REGION, drawn as every content editor draws one (see
+    // ui/loopPaint.js)
     drawLoop(c, top, h) {
       if (!this.loop) return
 
-      const {ctx} = c
-      const inset = x => clamp(x, 1, c.w - 1)
-      const at    = [this.sampleToX(this.loop.start), this.sampleToX(this.loop.end)]
-      const xs    = at.map(inset)
-
-      ctx.save()
-      ctx.strokeStyle = LOOP
-      ctx.fillStyle   = LOOP
-      ctx.lineWidth   = 1
-
-      // The span, as a bar across the top -- to the edge where it runs off it,
-      // which is true: it carries on out of sight
-      ctx.globalAlpha = 0.5
-      ctx.fillRect(xs[0], top, xs[1] - xs[0], 2)
-      ctx.globalAlpha = 1
-
-      for (let i = 0; i < xs.length; i++) {
-        // A marker out of the window is not drawn.  Pinned to the edge it read
-        // as a marker THERE -- the loop's end sat on the end of the audio until
-        // the view was zoomed out far enough to reach it (Joseph, 2026-09-23).
-        // The inset is for one that is ON the edge, by a pixel or so.
-        if (at[i] < -1 || c.w + 1 < at[i]) continue
-
-        const x  = xs[i]
-        const on = this.hoverLoop == (i ? 'end' : 'start')
-
-        ctx.lineWidth = on ? 3 : 1
-        ctx.beginPath()
-        ctx.moveTo(x + 0.5, top)
-        ctx.lineTo(x + 0.5, top + h)
-        ctx.stroke()
-        ctx.lineWidth = 1
-
-        if (!this.interactive) continue
-
-        // A flag at the top, pointing INTO the region, so which end is which is
-        // readable without measuring
-        const w = (on ? TAB_W * 1.6 : TAB_W) * (i ? -1 : 1)
-
-        ctx.beginPath()
-        ctx.moveTo(x, top)
-        ctx.lineTo(x + w, top)
-        ctx.lineTo(x, top + (on ? TAB_H * 1.6 : TAB_H))
-        ctx.closePath()
-        ctx.fill()
-      }
-
-      ctx.restore()
+      paintLoop(c.ctx,
+        [this.sampleToX(this.loop.start), this.sampleToX(this.loop.end)],
+        {x0: 0, x1: c.w, top, h, hover: this.hoverLoop,
+          flags: this.interactive})
     },
 
 
@@ -1017,7 +965,19 @@ export default {
       if (this.point != null) this.drawHead(c, this.point, HOVER, 1)
 
       for (const mark of this.marks)
-        this.drawHead(c, mark.at, mark.color ?? HEAD, mark.width ?? 1)
+        if (mark.edge) this.drawEdge(c, mark)
+        else this.drawHead(c, mark.at, mark.color ?? HEAD, mark.width ?? 1)
+    },
+
+
+    // An edge, flagged as the loop's are, and held a pixel inside the canvas:
+    // one ON the end of the audio fell just past it and was not seen
+    drawEdge(c, mark) {
+      const x = this.sampleToX(mark.at)
+      if (!isFinite(x) || x < -1 || c.w + 1 < x) return
+
+      paintEdge(c.ctx, clamp(x, 1, c.w - 1), {top: 0, h: c.h,
+        color: mark.color ?? HEAD, end: mark.edge == 'end'})
     },
 
 
@@ -1316,13 +1276,8 @@ export default {
     loopAt(x) {return this.nearEdge(x, this.loop)},
 
     nearEdge(x, r) {
-      if (!r) return null
-
-      const d0 = Math.abs(x - this.sampleToX(r.start))
-      const d1 = Math.abs(x - this.sampleToX(r.end))
-      if (GRAB < Math.min(d0, d1)) return null
-
-      return d0 <= d1 ? 'start' : 'end'
+      return r ? edgeAt(x, [this.sampleToX(r.start), this.sampleToX(r.end)])
+        : null
     },
 
 

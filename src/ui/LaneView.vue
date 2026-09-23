@@ -15,7 +15,7 @@ import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
   paintBand, paintCursor,
   paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
   paintGaps, paintMarkers, CLIP_BAR, MARK_H, TICKS, SB} from './curvePaint.js'
-import {paintOf} from './clipPaint.js'
+import {paintOf, drawClip} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
 import {CURSORS}   from './toolCursor.js'
@@ -1684,57 +1684,29 @@ export default {
     },
 
 
-    paintGhost(ctx, r, name) {
+    // A clip that is not on the lane yet: one being dragged, or one on the
+    // pointer waiting to be put down.  A tinted body, and the header and frame a
+    // SELECTED clip has -- by the call that draws those for every clip on a
+    // lane, so the two headers cannot come apart (see curvePaint.paintClip).
+    //
+    // `spec` is what it HOLDS, for one on the pointer: an empty box says a clip
+    // is coming but not WHICH, and picking the right file out of a library is
+    // the whole reason to carry one.  Drawn as every clip outside the editor is
+    // -- what it holds and nothing that can be grabbed, one copy, no repeats
+    // (see ui/clipPaint.drawClip).  A clip being dragged has none: it was drawn
+    // from a ghost that is not there, as a flat line along its bottom.
+    paintGhost(ctx, r, name, spec = null) {
       ctx.save()
-      ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
-      ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
+      ctx.fillStyle = 'rgba(90, 150, 200, 0.25)'
       ctx.fillRect(r.x, r.y, r.w, r.h)
 
-      // The header, in the same blue a selected clip's is
-      ctx.fillStyle = 'rgba(90, 150, 200, 0.55)'
-      ctx.fillRect(r.x, r.y, r.w, r.top)
+      if (spec && 2 < r.w)
+        this._gys = drawClip(ctx, spec,
+          {x: r.x, y: r.y + r.top + 2, w: r.w, h: r.h - r.top - 4},
+          {hue: this.hue, bipolar: this.bipolar, buf: this._gys})
 
-      if (name && 24 < r.w && 6 < r.top) {
-        ctx.save()
-        ctx.beginPath()
-        ctx.rect(r.x + 2, r.y, r.w - 4, r.top)
-        ctx.clip()
-        ctx.fillStyle    = '#ddd'
-        ctx.font         = '9px sans-serif'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(name, r.x + 3, r.y + r.top / 2 + 0.5)
-        ctx.restore()
-      }
-
-      ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5,
-        Math.round(r.w) - 1, Math.round(r.h) - 1)
-
-      // ...and the CONTENT in it.  An empty box says a clip is coming; it does
-      // not say WHICH, and picking the right file out of a library is the whole
-      // reason to carry one on the pointer.
-      //
-      // The ghost is a PREVIEW of the thing being placed, so it is drawn by
-      // the same painter from the same fields the lane's own block uses -- the
-      // host fills both from `ClipPaint.view` (see ui/clipPaint.js).  Built with
-      // `points` alone, a sample or a pattern on the pointer showed as an empty
-      // curve and then landed as something else (Joseph, 2026-09-20).
-      //
-      // BOTH halves, since which of the two a kind draws in is the kind's own
-      // business: a ghost never repeats -- it is one copy of the thing on the
-      // pointer -- so the overlay goes down once and nothing is translated.
-      if (2 < r.w) {
-        const y     = r.y + r.top
-        const rect  = {x: r.x, y: y + 2, w: r.w, h: r.h - r.top - 4}
-        const G     = new Lane({rect, view: FULL, axis: {start: 0, end: 1},
-          ...(this.ghost?.view ?? {})})
-        const paint = paintOf(this.ghost?.kind)
-        const arg   = {lane: G, rect, hue: this.hue, bipolar: this.bipolar}
-
-        this._gys = sampleBuf(Math.max(1, Math.round(r.w)), this._gys)
-        paint.body(ctx, {...arg, buf: this._gys})
-        paint.overlay(ctx, arg)
-        paint.handles(ctx, arg)
-      }
+      paintClip(ctx, null, {x: r.x, y: r.y + r.top, w: r.w, h: r.h - r.top},
+        {x: r.x, y: r.y, w: r.w, h: r.top}, {name, on: true})
 
       ctx.restore()
     },
@@ -2814,7 +2786,8 @@ export default {
         const x1 = this.xAt(g.at + (this.ghost.span ?? 0))
         const r  = this.ghostRect(g.row, x0, x1)
 
-        this.paintGhost(ctx, r, this.ghost.name)
+        this.paintGhost(ctx, r, this.ghost.name,
+          {kind: this.ghost.kind, ...(this.ghost.view ?? {})})
         next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
       }
 

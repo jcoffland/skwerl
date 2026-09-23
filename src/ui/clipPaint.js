@@ -10,6 +10,8 @@ import {regionsOf}   from '../engine/SampleSource.js'
 import {fadeGain}    from '../algo/waveParams.js'
 import {sampleFields} from './sampleBag.js'
 import {barsOf, offOf, spanOf} from '../engine/clips.js'
+import {Lane, sampleBuf} from './curveLane.js'
+import {docPoints}   from '../engine/frameDoc.js'
 import {midiPattern} from '../engine/mediaDrop.js'
 
 // How a clip is DRAWN on a lane, and which editor opens it.  One class per
@@ -87,11 +89,15 @@ export class ClipPaint {
   // What the clip HOLDS, in two halves by how it repeats: `body` is drawn once
   // across the clip and folds its own repeats per pixel, `overlay` is drawn at
   // its own t and so once per repetition (see LaneView).
-  static body(ctx, view) {}
+  static body(ctx, {rect}) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h)
+  }
+
   static overlay(ctx, view) {}
 
-  // ...and what can be GRABBED in it, drawn only where it can be: the panel,
-  // not the face.  Split from `overlay` because the two were one method --
+  // ...and what can be GRABBED in it, drawn only where it can be: the panel's
+  // own clips, not the face and not the clip on the pointer.  Split from `overlay` because the two were one method --
   // content for a note clip, handles for a curve -- so the face could draw a
   // note clip's notes only by drawing a curve's breakpoints with them (Joseph,
   // 2026-09-23).
@@ -99,7 +105,7 @@ export class ClipPaint {
 
 
   // How long a loaded file is, IN BARS.  Usually the payload says -- a curve
-  // carries its length, a MIDI file its beats -- so this hands the question
+  // carries its length, a MIDI pattern its loop -- so this hands the question
   // straight to the engine half, and is here for the kind whose answer is in
   // the file itself rather than in anything read out of it.
   static async barsOf(uri, load, {beats = 4, bpm = 120} = {}) {
@@ -115,7 +121,10 @@ export class ClipPaint {
   // json on either throws on the first byte -- `MThd` is not valid JSON
   // (Joseph, 2026-09-20).  A caller deciding which to use would be the switch
   // this design exists to delete, so the kind decides.
-  static async read(uri) {return null}
+  //
+  // `song` is what `barsOf` is handed, for a payload whose length depends on
+  // the bar: a MIDI file's loop is a whole number of them.
+  static async read(uri, song) {return null}
 
   // ...and the other way: which entry of the library's writers a clip of this
   // kind is SAVED by, handed the clip as its data (see engine/mediaSave.SAVABLE).
@@ -142,7 +151,9 @@ export class CurvePaint extends ClipPaint {
 
   static view(clip) {return {points: clip.points}}
 
-  static body(ctx, {lane, rect, hue, bipolar, buf}) {
+  static body(ctx, args) {
+    ClipPaint.body(ctx, args)
+    const {lane, rect, hue, bipolar, buf} = args
     paintCurve(ctx, lane, rect, lane.samples(buf), hue, bipolar)
   }
 
@@ -155,8 +166,13 @@ export class CurvePaint extends ClipPaint {
   static async read(uri) {
     const json = await registry.json(uri)
 
-    return json?.points?.length
-      ? {points: json.points, bars: 0 < json.bars ? json.bars : 1} : null
+    // The polyline, or the one its DOCUMENT derives where the file carries only
+    // that -- a curve authored as an expression is still a curve to put on a
+    // lane (see engine/mediaSave.SAVABLE.Curve)
+    const points = json?.points?.length ? json.points
+      : json?.frames?.length ? docPoints(json) : null
+
+    return points ? {points, bars: 0 < json.bars ? json.bars : 1} : null
   }
 }
 
@@ -167,19 +183,22 @@ export class CurvePaint extends ClipPaint {
 // An OVERLAY, because a note is at its own t.  It was a body, so a repeating
 // clip drew its notes in the first repetition and nothing in the rest -- the
 // same mistake the sample block made in the other direction (Joseph,
-// 2026-09-20).
+// 2026-09-20).  The body is only the ground they sit on.
 export class NotePaint extends ClipPaint {
   static kind   = 'note'
   static editor = 'PianoRollEditor'
 
   // A note's `t` is in BEATS, and the axis it is drawn on is 0..1 of the
-  // content -- so what turns one into the other is how many beats the content
-  // is, which is its bars times the song's.  It was `clip.len`, which is bars:
-  // the same clip drew its notes right on the pointer, where a freshly read
-  // pattern still carried its length in beats, and four times too wide once it
-  // had landed.
+  // LOOP -- so the notes are moved to where the loop starts, and what turns
+  // one into the other is how many beats the loop is (see clipKinds.NoteClip).
+  // It was `clip.len`, which is bars: the same clip drew its notes right on the
+  // pointer, where a freshly read pattern still carried its length in beats,
+  // and four times too wide once it had landed.
   static view(clip, {beats = 4} = {}) {
-    return {notes: clip.notes, beats: barsOf(clip) * beats}
+    const {from, len} = KINDS.note.loop(clip, beats)
+
+    return {notes: from ? clip.notes.map(n => ({...n, t: n.t - from}))
+      : clip.notes, beats: len}
   }
 
   static overlay(ctx, {lane, rect, hue}) {
@@ -187,12 +206,18 @@ export class NotePaint extends ClipPaint {
   }
 
   // A `.mid`, through the same parser the roll's own import uses: every track
-  // flattened into one pattern, since a clip has nowhere to ask which (see
-  // engine/mediaDrop.midiPattern)
-  static async read(uri) {
-    const pat = await midiPattern(uri)
+  // flattened into one pattern, since a clip has nowhere to ask which, and a
+  // loop over all of it in the song's bars (see engine/mediaDrop.midiPattern)
+  //
+  // How long one time round is, is then the loop it came with (see
+  // clipKinds.NoteClip.barsOf).  Never a `len`, which in a pattern was BEATS,
+  // and spread onto a clip it became the clip's length in BARS -- a two-bar
+  // file went down eight bars long, playing four times over (Joseph,
+  // 2026-09-23).
+  static async read(uri, {beats = 4} = {}) {
+    const pat = await midiPattern(uri, beats)
 
-    return pat?.notes?.length ? {notes: pat.notes, len: pat.len} : null
+    return pat.notes.length ? pat : null
   }
 }
 
@@ -207,10 +232,15 @@ export class SeqPaint extends ClipPaint {
 
   static overlay(ctx, {lane, rect, hue}) {paintSteps(ctx, lane, rect, hue)}
 
+  // A `.skwerl-seq` is a LIST of sequences, a lane at a time, and a clip holds
+  // one: the first (see engine/mediaSave.SAVABLE.BeatSeq).  Read as though the
+  // file were one bare sequence, every real one came back as nothing -- it could
+  // not be dropped on a lane at all (Joseph, 2026-09-23).  A bare one still reads.
   static async read(uri) {
     const json = await registry.json(uri)
+    const seq  = json?.patterns?.[0] ?? json
 
-    return 0 < json?.steps ? {seq: json} : null
+    return 0 < seq?.steps ? {seq} : null
   }
 }
 
@@ -329,7 +359,10 @@ export class SamplePaint extends ClipPaint {
   // A BODY, since a waveform repeats per pixel inside the fold exactly as a
   // curve does -- which is the question every kind has to answer and this file
   // exists to hold the answers to
-  static body(ctx, {lane, rect, hue, buf}) {paintWave(ctx, lane, rect, hue, buf)}
+  static body(ctx, args) {
+    ClipPaint.body(ctx, args)
+    paintWave(ctx, args.lane, args.rect, args.hue, args.buf)
+  }
 
   // What opening the file gives any sample holder: for audio the uri IS the
   // payload and the audio arrives later, written onto the worker's copy by the
@@ -376,6 +409,49 @@ export class SamplePaint extends ClipPaint {
 // down either way, so an unknown clip is still a visible, selectable, movable
 // block -- just an empty one.  The same bargain `clipKinds.UnknownClip` makes.
 export class BlankPaint extends ClipPaint {}
+
+
+// A clip's CONTENT drawn into `rect`: its kind's painter, the body once and
+// what sits at its own t once per repetition, and nothing that can be grabbed.
+//
+// The one way a clip is drawn anywhere but the lane editor itself -- the Lanes
+// face, the clip on the pointer, the library's preview, a Curve's own face --
+// so a clip looks the same wherever it is shown.  The library drew every kind
+// with drawing of its own, and a curve, a pattern and a sequence each looked
+// one way there and another on a lane (Joseph, 2026-09-23).
+//
+// `spec` is what the view knows: what `clipSpec` makes of a clip, or only a
+// kind and its painter's fields where there is no clip -- a Curve's shape.
+// `buf` is scratch the caller keeps between draws, and the one used comes back.
+export function drawClip(ctx, spec, rect, {hue, bipolar = false, logTime = false,
+    buf} = {}) {
+  const lane  = new Lane({rect, view: FULL, axis: spec.axis ?? {start: 0, end: 1},
+    points: spec.points, notes: spec.notes, seq: spec.seq, peaks: spec.peaks,
+    beats: spec.beats, repeat: spec.repeat, loop: spec.loop, logTime})
+  const paint = paintOf(spec.kind)
+  const arg   = {lane, rect, hue, bipolar}
+
+  buf = sampleBuf(rect.w, buf)
+  paint.body(ctx, {...arg, buf, beats: spec.beats})
+
+  // Translated rather than re-mapped, the axis being affine in exactly that
+  // coordinate (see curveLane.Lane.reps)
+  const first = lane.xOf(0)
+
+  for (const k of lane.repeat ? lane.reps(2) : [0]) {
+    ctx.save()
+    if (k) ctx.translate(lane.xOf(k) - first, 0)
+    paint.overlay(ctx, arg)
+    ctx.restore()
+  }
+
+  return buf
+}
+
+// The whole of a clip's axis across its rect, and 0..1 up it: none of these
+// views zooms (see LaneView, which has the same window when it does not own
+// its view)
+const FULL = {t0: 0, t1: 1, v0: 0, v1: 1}
 
 
 // What a view needs to DRAW one clip, in the clip's own units: which painter,

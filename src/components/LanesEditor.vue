@@ -13,6 +13,7 @@ import {renderLoop}  from '../engine/freeze.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
 import {elValue, elDataPath} from './uiElement.js'
 import {MIN_LEN, sortClips, endValues, valueAt, place, moveTo, edgeTo, trimTo,
+  fitClip,
   chopTo, clipEnd, roomAt, offOf, barsOf} from '../engine/clips.js'
 import {extractClips, parseClips, holdClip, heldClip}
   from '../engine/Clipboard.js'
@@ -744,6 +745,8 @@ export default {
         // all, which is exactly what makes this answerable here
         {name: 'chop',   label: 'Chop to size', icon: 'Scissors',
           disabled: !k.canChop},
+        // ...and the other way about: the CLIP made to fit what it plays
+        {name: 'fit',    label: 'Fit to length', icon: 'FoldHorizontal'},
         {name: 'clear',  label: 'Clear', icon: 'RotateCcw'},
         {type: 'separator'},
         {name: 'edit',   label: 'Edit clip', icon: 'PenLine'},
@@ -1025,6 +1028,7 @@ export default {
       if (name == 'bounce') return this.bounceClip(at.entry)
       if (name == 'clear')  return this.resetLane()
       if (name == 'chop')   return this.chopClip(at.entry)
+      if (name == 'fit')    return this.fitClips(at.entry)
       if (name == 'edit')   return this.openCurve(at.entry)
       if (name == 'delete')
         return this.onClip({group: this.pickedOr(at.entry), del: true})
@@ -1729,11 +1733,46 @@ export default {
       // Nothing to do is nothing DONE: a clip already showing its whole curve
       // would otherwise push a step that undoes to itself, and an undo that
       // changes nothing reads as one that skipped (Joseph, 2026-09-19).
-      const next = chopTo(prev)
+      const next = chopTo(prev, this.barBeats)
       if (JSON.stringify(next) == JSON.stringify(prev))
         return this.$root.message('Nothing to chop')
 
       this.laneSet(e.lane, next, prev, 'chop clip', e.at)
+    },
+
+
+    // Every picked clip one time round of its play loop, from the top (see
+    // engine/clips.fitClip) -- as ONE step across every lane it touches, and
+    // resolved against each lane by the rule every placement goes by, so a clip
+    // that grows overwrites what it grows onto (see engine/clips.place).
+    fitClips(entry) {
+      const byLane = new Map()
+
+      for (const i of this.pickedOr(entry)) {
+        const {lane, at} = this.entry(i)
+        byLane.set(lane, [...(byLane.get(lane) ?? []), at])
+      }
+
+      const patch = [], inverse = []
+
+      for (const [lane, ats] of byLane) {
+        const list = this.laneClips[lane] ?? []
+        const fit  = ats.map(k => fitClip(list[k])).sort((a, b) => a.at - b.at)
+        let next   = list.filter((c, k) => !ats.includes(k))
+
+        for (const c of fit) next = place(next, c)
+        if (JSON.stringify(next) == JSON.stringify(list)) continue
+
+        const to = this.clipsAt(lane)
+        patch.push(['set', to, raw(next)])
+        inverse.push(['set', to, raw(list)])
+      }
+
+      // Nothing to do is nothing done, as for Chop
+      if (!patch.length) return this.$root.message('Already fits')
+
+      this.clearWrites()
+      this.hostEdit(patch, inverse, 'fit clips')
     },
 
 
@@ -2017,14 +2056,14 @@ export default {
       // The KIND reads its own file -- json, MIDI bytes, or nothing at all for a
       // sample, whose uri is the payload.  Deciding that here is what threw on
       // the first byte of a `.mid` (see ui/clipPaint.ClipPaint.read).
-      const load = await paint.read(uri)
+      const song = {beats: this.barBeats, bpm: this.$root.bpm}
+      const load = await paint.read(uri, song)
       if (!load) return null
 
       // How long it is, asked of the KIND's UI half: usually the payload says,
       // and a sample's answer is in the file (see ui/clipPaint.barsOf)
       const kind = KINDS[paint.kind]
-      const bars = await paint.barsOf(uri, load,
-        {beats: this.barBeats, bpm: this.$root.bpm})
+      const bars = await paint.barsOf(uri, load, song)
       const of   = kind.kind == 'curve' ? {} : {kind: kind.kind}
 
       // Into an existing clip: the CONTENT changes and the placement does not.

@@ -12,6 +12,8 @@
 const TOOLS = [
   {label: 'Q', name: 'Quantize',  key: 'q', fn: 'quantize',
     hint: 'note starts onto the snap grid'},
+  {label: '≈', name: 'Humanize', fn: 'humanize',
+    hint: 'nudge timing and velocity a little'},
   // Ctrl-T and not the obvious Ctrl-L, which sets the loop from a time
   // selection -- a tie is near enough to what legato does to carry the key
   {label: '⇥', name: 'Legato',    key: 't', fn: 'legato',
@@ -27,8 +29,6 @@ const TOOLS = [
   {label: '↕', name: 'Invert',   fn: 'invert',
     hint: 'mirror the pitches about the middle'},
   {label: '↔', name: 'Reverse',  fn: 'reverse',  hint: 'mirror the timing'},
-  {label: '≈', name: 'Humanize', fn: 'humanize',
-    hint: 'nudge timing and velocity a little'},
 ]
 
 export default TOOLS

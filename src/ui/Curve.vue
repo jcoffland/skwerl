@@ -1,5 +1,5 @@
 <script>
-import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
+import {timeWarp}    from '../algo/CurveShape.js'
 import registry      from '../engine/MediaRegistry.js'
 import {docPoints}   from '../engine/frameDoc.js'
 import LaneView      from './LaneView.vue'
@@ -10,19 +10,14 @@ import stateSub      from './stateSub.js'
 import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
 import {destFmt, destOf} from './portDests.js'
-import {voicePen, soloColor, elHue} from './voiceColor.js'
+import {voicePen, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
 import {sortClips} from '../engine/clips.js'
 import {bagKey}      from '../engine/MediaResolve.js'
 import {barBeats}    from '../engine/MusicalTime.js'
-import {Lane, sampleBuf} from './curveLane.js'
-import {paintOf, clipSpec} from './clipPaint.js'
+import {clipSpec, drawClip} from './clipPaint.js'
 import {paintPlot}   from './curvePaint.js'
 
-// The whole of a clip's axis across its rect, and 0..1 up it: the face has no
-// zoom of its own (see LaneView, which has the same window when it does not own
-// its view)
-const FULL = {t0: 0, t1: 1, v0: 0, v1: 1}
 import {clamp}       from '../engine/transport.js'
 
 
@@ -359,34 +354,13 @@ export default {
       }
 
       if (this.song) return this.renderClips(ctx, w, h)
+      if (!this.points.length) return
 
-      const pts = this.points
-      if (!pts.length) return
-
-      const yOf   = v => (1 - v) * (h - 2) + 1
-      const yBase = yOf(this.bipolarOn ? 0.5 : 0)
-      const tAt   = px => this.logTime ? timeUnwarp(px / w) : px / w
-      const vAt   = px => sampleCurve(pts, tAt(px))
-
-      // Filled area between the curve and zero
-      ctx.beginPath()
-      ctx.moveTo(0, yBase)
-      for (let px = 0; px <= w; px++) ctx.lineTo(px, yOf(vAt(px)))
-      ctx.lineTo(w, yBase)
-      ctx.closePath()
-      ctx.fillStyle = soloColor(this.hue, 0.18)
-      ctx.fill()
-
-      ctx.strokeStyle = soloColor(this.hue)
-      ctx.lineWidth   = 1.5
-      ctx.lineJoin    = 'round'
-      ctx.beginPath()
-      for (let px = 0; px <= w; px++) {
-        const y = yOf(vAt(px))
-        if (px) ctx.lineTo(px, y)
-        else ctx.moveTo(px, y)
-      }
-      ctx.stroke()
+      // The shape, drawn by the curve painter every clip is drawn by, with this
+      // element's own hue -- which is the whole of how its face was coloured
+      this._ys = drawClip(ctx, {points: this.points}, {x: 0, y: 1, w, h: h - 2},
+        {hue: this.hue, bipolar: this.bipolarOn, logTime: this.logTime,
+          buf: this._ys})
     },
 
 
@@ -401,10 +375,6 @@ export default {
         const x0   = Math.round(s.span.start * w)
         const x1   = Math.round(s.span.end * w)
         const rect = {x: x0, y: 1, w: Math.max(1, x1 - x0), h: h - 2}
-        const lane = new Lane({rect, view: FULL, axis: s.axis, points: s.points,
-          notes: s.notes, seq: s.seq, peaks: s.peaks, beats: s.beats,
-          repeat: s.repeat, loop: s.loop})
-
         // Behind it, the plot's own grey -- the panel's, by the panel's call --
         // so a clip reads as a block against the black between clips
         paintPlot(ctx, {x: rect.x, y: 0, w: rect.w, h})
@@ -414,23 +384,8 @@ export default {
         ctx.rect(rect.x, 0, rect.w, h)
         ctx.clip()
 
-        const paint = paintOf(s.kind)
-        const arg   = {lane, rect, hue: this.hue, bipolar: this.bipolarOn}
-
-        this._ys = sampleBuf(rect.w, this._ys)
-        paint.body(ctx, {...arg, buf: this._ys, beats: s.beats})
-
-        // ...and what is at its own t, once per repetition -- a note clip's
-        // notes, a sequence's steps.  Not its `handles`: nothing is grabbed on
-        // a face (see ui/clipPaint.ClipPaint)
-        const first = lane.xOf(0)
-
-        for (const k of lane.repeat ? lane.reps(2) : [0]) {
-          ctx.save()
-          if (k) ctx.translate(lane.xOf(k) - first, 0)
-          paint.overlay(ctx, arg)
-          ctx.restore()
-        }
+        this._ys = drawClip(ctx, s, rect,
+          {hue: this.hue, bipolar: this.bipolarOn, buf: this._ys})
 
         ctx.restore()
       }

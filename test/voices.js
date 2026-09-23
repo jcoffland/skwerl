@@ -1777,7 +1777,8 @@ console.log('\na Piano Roll voice keeps its release')
     await e.load({
       components: {
         pr:  {type: 'PianoRoll', x: 0, y: 0,
-          data: {patterns: [{len: 16, notes}], pattern: 0, scale: 'Chromatic',
+          data: {patterns: [{notes, play: {from: 0, bars: 4}}], pattern: 0,
+            scale: 'Chromatic',
             root: 0, scaleLock: true, channel: 0, snap: 0.25, lane: '',
             fold: false},
           inputs: {voices: {value: voices}, play: {value: 'loop'}}},
@@ -1955,7 +1956,7 @@ console.log('\na Piano Roll voice keeps its release')
 // docs/Lanes.md, VoiceDomains.polyPorts).
 console.log('\na voice domain per note output')
 {
-  const notes = n => [{kind: 'note', at: 0, len: 4, bars: 4,
+  const notes = n => [{kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
     notes: [{t: 0, dur: 1, note: 60 + n, vel: 0.8}]}]
 
   const graph = () => ({

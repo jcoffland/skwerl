@@ -46,7 +46,7 @@ An Erase or Cut sweep is one undo step, however many notes it went through.
 
 **Right-click inside a time range** for what can be done to that span: set the
 loop from it (**Ctrl-L**), or delete, insert or duplicate that much time — the
-last three move the notes after the range, and the pattern's length with them.
+last three move the notes after the range, and the loop's edges with them.
 
 The tool is Pointer every time the editor opens.
 
@@ -75,14 +75,10 @@ Writes what is played in live, while the transport runs.
 Writes what is played in one step at a time, without the transport running.
 The **right arrow** leaves a rest, the **left arrow** takes the last step back.
 
-## part.bars
-
-How long the pattern is, in bars.  Shortening it leaves the notes past the end
-alone: they stop playing, and are there again if it is lengthened.
-
 ## tool.double
 
-Doubles the length and repeats the pattern into the new half.
+Doubles the loop and copies its notes in after it.  Notes past the loop move
+along to make room.
 
 ## part.scale
 
@@ -172,8 +168,8 @@ switch to rather than a place to keep spare work.
 
 ## part.loop
 
-Where the pattern repeats, in bars.  Drag the markers in the ruler to set it.
+Where the pattern repeats, in bars.  Drag either edge by its flag in the ruler
+to set it.  Notes outside the loop are kept and drawn, but do not play.
 
-On a CLIP the same two markers move the clip's play region — the window it
-loops on its lane — rather than the component's `start` and `end` inputs.  It is
-the same region a curve clip's markers move, counted here in beats.
+On a CLIP it is the clip's loop, as a sample's is: how often the clip repeats on
+its lane.

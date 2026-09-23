@@ -1705,3 +1705,119 @@ And two wrong-lane bugs the name exposed, both in HEAD:
  - **The panel's borrowed names and value scales were asked by row.**  `dest`
    and `laneName` passed a row where `stripDest`/`stripLabel` want a slot, so
    after a delete or a reorder a lane was named and scaled after another.
+
+
+## 2026-09-23 -- Fit to length
+
+Clip menu.  Every picked clip made exactly ONE time round of what it plays:
+`len = spanOf(c)` and the phase back at the loop's start (`clips.fitClip`).
+One rule for every kind, because `off` means one of two things by whether the
+clip has a window of its own: with a `span` the loop is `[off, off + span]` and
+starts at `off`, which stays; without one the loop is the whole content (a
+curve's shape, a sample's document loop) and `off` is only the phase a trim
+left behind, which goes to zero.  A clip that grows is resolved against its lane
+by `place`, like any placement; several clips fit as one undo step.
+
+
+## 2026-09-23 -- one way to draw a clip
+
+`clipPaint.drawClip(ctx, spec, rect, {hue, bipolar, logTime, buf})` draws a
+clip's CONTENT into a rect: the kind's painter, the body once and the overlay
+once per repetition, no handles.  It is how a clip is drawn everywhere but the
+lane editor itself, which adds handles, the frame and the header on top:
+
+ - the Lanes face (`Curve.renderClips`), on the panel's grey
+ - the clip on the pointer (`LaneView`'s ghost)
+ - the library's preview of anything a lane can hold -- curve, sequence, MIDI,
+   sample, sample document (`MediaPreview.clipOf` reads the file as the lane
+   would, `drawAsClip` draws it, in the lanes' cyan)
+ - a Curve component's own face, in its own hue -- the curve painter's colours
+   were already exactly the ones it drew itself in
+
+`MediaPreview` keeps drawing of its own only for what no lane holds: wavetables,
+EQ settings, whole Automation stacks, recordings.  Its curve, MIDI and sequence
+drawers are gone.
+
+Three reading bugs this turned up, all in what a lane is handed:
+
+ - `SeqPaint.read` expected one bare sequence; a `.skwerl-seq` is a LIST of
+   them.  Every real one read as nothing and could not be dropped on a lane.
+ - `NotePaint.read` handed over the pattern's `len`, which is beats; spread
+   onto the clip it became the clip's length in bars -- a two-bar MIDI file went
+   down eight bars long, four repeats.  Its length comes from the notes now.
+ - `CurvePaint.read` took no curve that carried only its document.
+
+And the Media panel opened a `.skwerl-samp` in the sample editor as audio; it is
+previewed now.
+
+**MIDI into a note clip** (same day) threw: `PianoRollEditor.applyImport` is
+bank machinery -- `data.patterns[data.pattern]` -- and ran on a Lanes clip,
+which has no banks, as `undefined[undefined]`.  Opened on a clip (`!banked`),
+an import writes every track into the clip's notes and sizes its content to
+them, with no dialog -- which bank to use is a question only a component with
+banks has.  The clip's lane length stays, as it does for MIDI loaded into a
+clip from the lanes.
+
+**Notes inside the lines** (same day).  `paintNotes` laid its bars out to the
+rect's own edges, and a clip's frame IS those edges: the lowest note and the
+first and last sat on it, and a run of notes merged into one bar.  They are a
+pixel in on every side now, and a pixel in from each end of every note.  One
+pitch sits in the middle, as the painter's comment always said.  A note clip
+has a `body` now -- a light ground (`NOTE_GROUND`) the notes sit on -- which
+every place that draws a clip picks up (see `drawClip`).
+
+**One header, one note blue** (same day).  `LaneView.paintGhost` -- a clip
+being dragged, or one on the pointer -- drew its own copy of the header, name
+and frame; it calls `curvePaint.paintClip` with `on: true` now and keeps only
+its tinted body.  Its content is passed in, so a clip being DRAGGED is the empty
+box the comment always meant, not an empty curve drawn from a ghost that is not
+there.  Notes on a lane are the piano roll's blue: `NOTECOL` lives in
+`ui/voiceColor.js` and the roll, the roll's sounding-key highlight and
+`paintNotes` all read it.
+
+### Open, as of 2026-09-23 (end of session)
+
+ - **Load keeps a document's regions** though its help says it forgets them
+   (see docs/Sample_Clips.md).  Asked whether to clear them in Load only; no
+   answer yet.
+ - **The Lanes toolbar Save** (the whole stack) still writes Automation's
+   format, which has nothing of a Lanes' data in it -- an empty file.
+ - **Note and sequence clips** have no single-clip writer; Save clip refuses
+   them with a message rather than writing a curve.
+ - **A library drop onto the panel** ignores the pointer: into the selected
+   clip, or at bar 1.  Asked which way the snap report came from; no answer.
+ - **Fit to length** overwrites what a clip grows onto; asked whether it
+   should stop at the next clip instead.
+ - A multi-bank `.skwerl-seq` previews and loads its FIRST bank only.
+ - `mediaPreview.sampPreview` still renders a document for its facts line;
+   its peaks are no longer drawn (the painter draws the picture).
+
+
+## 2026-09-24 -- a pattern plays its own loop
+
+Joseph: the Piano Roll's `start`/`end` ports go, and a pattern carries its own
+loop, as a sample document does.  One shape for a roll's bank and a lane's note
+clip: `{notes, play: {from, bars}}` -- `from` in beats, where the notes are, and
+the loop's length in bars.  It replaces the roll's `len` (beats), the clip's
+`bars`, and the clip's own window (`span`): `NoteClip.contentBars` reads
+`play.bars`, so `storesBars(note)` is false and `clampClip` drops a span, as it
+does a sample's.  Notes outside the loop stay in the pattern and do not play.
+
+ - `NoteClip.loop(clip, beats)` is the loop in beats; `prepare` lays the notes
+   out from its start, so a position is how far into the LOOP it is and the
+   voice wrap is the loop's.  The Piano Roll's DSP goes through the same
+   `prepare`, laid out again when the signature changes.
+ - `upgrade.fixRollLoops`: `len` becomes `play: {from: 0, bars: len / beats}`
+   against the project's signature, and the two inputs are dropped.  None of the
+   27 projects holding a roll wired them or moved them off 0 and 1.  No saved
+   project has a Lanes component, so no note clip is converted.
+ - The roll: no bars field, no "Beats" in the inspector.  The loop is drawn by
+   `ui/loopPaint.paintLoop`, which WaveView now draws its loop with too, and its
+   edges are taken in the ruler only -- on the roll the start would sit over
+   every note that begins the loop.  The committed loop is held until the echo
+   (`pendLoop`).  Zoom goes out to twice the extent (loop or notes, whichever
+   reaches further) plus the wave editor's `PAD` either side.
+ - Insert/Delete/Duplicate time move the loop's edges as a note starting there
+   would move; Double copies the loop's notes in after it.
+ - A painter's `read` is handed the song (`{beats, bpm}`), as `barsOf` is: a
+   MIDI file's loop is a whole number of bars.

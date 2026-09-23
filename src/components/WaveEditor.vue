@@ -133,6 +133,9 @@ export default {
     // What the host has those values set to, where it keeps them itself
     values: {type: Object, default: null},
     report: {type: Boolean, default: false},
+    // Whether the host plays at a root key it can be told -- a Sampler -- so
+    // what `measure` finds can be handed back through `root`
+    setsRoot: {type: Boolean, default: false},
 
     // The stretch of the clip that PLAYS, in FRAMES: `{from, to}`, or null for
     // all of it.  A host that has a play region of its own -- a Lanes sample
@@ -172,7 +175,7 @@ export default {
   // dropped both -- which read as the play region refusing to be moved
   // (Joseph, 2026-09-22).
   emits: ['msg', 'edit', 'params', 'browse', 'loop-range', 'doc', 'live',
-    'back'],
+    'back', 'root'],
 
 
   data() {
@@ -222,7 +225,7 @@ export default {
       // the edges and not forced: movement is free until something is near.
       snapCue: kept('waveSnapCue', '1') == '1',
       snapDiv: kept('waveSnapDiv', '1/16', DIVISIONS),
-      note:    '',             // what the last measurement said
+      note:    '',             // what the last tool said
       tool:    kept('waveTool', 'pointer', WAVE_MODES.map(m => m.id)),
       pending: null,           // where a drag has the values, mid-gesture
       dragFade: '',            // ...and which fade handle is being dragged
@@ -2453,8 +2456,12 @@ export default {
     },
 
 
-    measure() {
+    // What is found is said in the app's own dialog, and a host that plays at
+    // a root key is offered it: the nearest note, since that is what the key
+    // takes (Joseph, 2026-09-24).
+    async measure() {
       const {start, end} = this.range
+      let msg, root = null
 
       // A paged clip's samples are on disk, so its level comes off the
       // envelope and there is no pitch detection to run over twelve hours
@@ -2462,20 +2469,28 @@ export default {
         const peak = pieceEdit.peakOf(this.doc, start, end - start,
           this.doc.level(this.source?.levels))
 
-        this.note = `peak ${pieceEdit.dbOf(peak).toFixed(1)}dB ` +
-          '(from the envelope)'
+        msg = `Peak ${pieceEdit.dbOf(peak).toFixed(1)}dB (from the envelope)`
 
-        return
+      } else {
+        const on = this.measured()
+        const {peak, rms} = edit.peakRMS(on, start, end - start)
+        root = edit.rootKey(on, start, end - start)
+
+        msg = `Peak ${edit.dbOf(peak).toFixed(1)}dB · ` +
+          `RMS ${edit.dbOf(rms).toFixed(1)}dB · ` +
+          (root ? `root ${this.noteName(root.note)} ` +
+            `${0 <= root.cents ? '+' : ''}${root.cents}c` : 'no pitch found')
       }
 
-      const on = this.measured()
-      const {peak, rms} = edit.peakRMS(on, start, end - start)
-      const root = edit.rootKey(on, start, end - start)
+      const set  = this.setsRoot && root
+      const pick = await this.$root.$refs.confirmDialog.open({
+        title:   'Level and root key',
+        message: msg,
+        buttons: set ? [{name: 'cancel', label: 'Cancel'},
+          {name: 'root', label: 'Set Root Key', accept: true}]
+          : [{name: 'ok', label: 'Ok', accept: true}]})
 
-      this.note = `peak ${edit.dbOf(peak).toFixed(1)}dB · ` +
-        `RMS ${edit.dbOf(rms).toFixed(1)}dB · ` +
-        (root ? `root ${this.noteName(root.note)} ` +
-          `${0 <= root.cents ? '+' : ''}${root.cents}c` : 'no pitch found')
+      if (pick == 'root') this.$emit('root', root.note)
     },
 
 
@@ -2924,9 +2939,23 @@ export default {
   .wave-tools.panel-bar(v-help)
     button.back(v-if="back", @click="$emit('back')", title="Back to the lanes")
       ChevronLeftIcon(:size="14")
+
+    //- The five tools, in a dropdown the digits reach -- the same control the
+    //- curve editor has, drawn from the same table (see ui/rollTools.js)
+    Select.wave-tool(v-help="'part.tool'", :modelValue="tool",
+      :title="toolTip", :choices="toolSel.choices",
+      :labels="toolSel.labels", :icons="toolSel.icons",
+      :hints="toolSel.hints", iconOnly,
+      @update:modelValue="armTool")
+
+    span.pb-rule
+
     PanelFile(:open="report", openTitle="Load a sample from the library",
       saveTitle="Save to the library", :openOff="!!busy",
       :saveOff="!ready || !!busy", @open="$emit('browse')", @save="openSave")
+
+    span.pb-rule
+
     //- Whichever stack this editor's edits are going on, which Ctrl-Z reaches
     //- from the keyboard too.  There were no buttons for it at all: `canUndo`
     //- and `undoDesc` were computed and nothing drew them.
@@ -2944,29 +2973,19 @@ export default {
       .fa.fa-repeat
     span.pb-rule
 
-    //- The five tools, in a dropdown the digits reach -- the same control the
-    //- curve editor has, drawn from the same table (see ui/rollTools.js)
-    Select.wave-tool(v-help="'part.tool'", :modelValue="tool",
-      :title="toolTip", :choices="toolSel.choices",
-      :labels="toolSel.labels", :icons="toolSel.icons",
-      :hints="toolSel.hints", iconOnly,
-      @update:modelValue="armTool")
-
-    span.pb-rule
-
     //- Where the markers land, and how far apart the lines are.  Musical, at
     //- the project tempo: a range in a sample is nearly always a range of beats.
     button(v-help="'tool.snapedge'", @click="snapEdge = !snapEdge",
       :class="{on: snapEdge}",
       title="Snap to the edges of other regions and the play region")
-      .fa.fa-compress
+      .fa.fa-magnet
     button(v-if="sampDoc", v-help="'tool.snapcue'", @click="snapCue = !snapCue",
       :class="{on: cueSnap}", :disabled="!cues.length",
       title="Snap to the transients")
-      .fa.fa-bolt
+      ActivityIcon(:size="14")
     button(v-help="'tool.snap'", @click="snapOn = !snapOn",
       :class="{on: snapOn}", title="Snap the markers to the grid")
-      .fa.fa-magnet
+      .fa.fa-lock
     //- Settable with the snap OFF: it is what the grid is drawn at and what
     //- Chop on the grid cuts at, and a control you have to turn something else
     //- on to reach reads as a control that does not work (Joseph, 2026-09-22)
@@ -3065,9 +3084,6 @@ export default {
         :disabled="!!busy || plain || (sampDoc && !picks.length)",
         title="Put every effect back to nothing")
         .fa.fa-refresh
-      button(v-help="'tool.measure'", @click="measure", :disabled="!!busy",
-        title="Level and root key")
-        .fa.fa-info-circle
 
     span.pb-rule
 
@@ -3076,19 +3092,25 @@ export default {
     //- range where one is marked out, the selected regions where there are any,
     //- the whole document otherwise (see chopIn).
     template(v-if="sampDoc")
-      //- An action and not a toggle: it runs every time it is pressed, and
-      //- nothing about it is a state to be left on (Joseph, 2026-09-22)
-      button(v-help="'tool.detect'", @click="detect",
-        :disabled="!!busy || !canRender", title="Detect transients")
-        .fa.fa-bolt
-      button(v-help="'tool.chopcues'", @click="chopCues",
-        :disabled="!!busy || !cues.length", title="Chop at the transients")
-        .fa.fa-scissors
       button(v-help="'tool.chopgrid'", @click="chopGrid",
         :disabled="!!busy || !snapStep", title="Chop on the grid")
         .fa.fa-th
 
+      button(v-help="'tool.chopcues'", @click="chopCues",
+        :disabled="!!busy || !cues.length", title="Chop at the transients")
+        .fa.fa-scissors
+
+      //- An action and not a toggle: it runs every time it is pressed, and
+      //- nothing about it is a state to be left on (Joseph, 2026-09-22)
+      button(v-help="'tool.detect'", @click="detect",
+        :disabled="!!busy || !canRender", title="Detect transients")
+        ActivityIcon(:size="14")
+
       span.pb-rule
+
+      button(v-help="'tool.measure'", @click="measure", :disabled="!!busy",
+        title="Level and root key")
+        .fa.fa-info-circle
 
     button(v-if="!sampDoc", v-help="'tool.select-all'", @click="selectAll",
       :disabled="!ready || whole",

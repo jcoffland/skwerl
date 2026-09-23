@@ -51,20 +51,23 @@ export async function mediaValues(uri, config) {
 
 
 // Notes are in beats; a pattern is a whole number of bars
-export function patternLen(notes) {
+export function patternLen(notes, beats = 4) {
   let end = 0
   for (const n of notes) end = Math.max(end, n.t + n.dur)
 
-  return Math.max(4, Math.ceil(end / 4) * 4)
+  return Math.max(beats, Math.ceil(end / beats) * beats)
 }
 
 
-// Every track flattened into one pattern, as a drop has nowhere to ask
-export async function midiPattern(uri) {
-  const notes = MIDIFile.parse(await registry.bytes(uri))
-    .tracks.flatMap(t => t.notes)
+// A pattern of loaded notes: looping over all of them, from the top
+export const notePattern = (notes, beats = 4) =>
+  ({notes, play: {from: 0, bars: patternLen(notes, beats) / beats}})
 
-  return {len: patternLen(notes), notes}
+
+// Every track flattened into one pattern, as a drop has nowhere to ask
+export async function midiPattern(uri, beats = 4) {
+  return notePattern(MIDIFile.parse(await registry.bytes(uri))
+    .tracks.flatMap(t => t.notes), beats)
 }
 
 

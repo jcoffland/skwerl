@@ -95,8 +95,8 @@ export default {
     // component's data unless it is handed one of these, so this is what points
     // it at the CLIP instead (see BeatSeqEditor.bag, rollDraw.patPath).
     //
-    // A note clip IS a pattern -- `{notes, bars}` against a roll's
-    // `{notes, len}` -- so the roll is handed the clip itself; a seq clip keeps
+    // A note clip IS a pattern -- `{notes, play}`, exactly a roll's -- so the
+    // roll is handed the clip itself; a seq clip keeps
     // its pattern under `seq`, so that is what the step editor is handed.
     bag() {
       const key = PAYLOAD[this.clip?.kind]

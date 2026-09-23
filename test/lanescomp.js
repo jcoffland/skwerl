@@ -25,7 +25,7 @@ const {buildConfig, stripKeys, stripEdit, stripWire} =
   await import(join(WORK, 'engine/strips.js'))
 const {configFor} = await import(join(WORK, 'engine/faces.js'))
 const {valueAt, endValues, sortClips, chopTo, regionOf, regionTo, offOf,
-  barsOf, clampClip, MIN_LEN} = await import(join(WORK, 'engine/clips.js'))
+  barsOf, clampClip, fitClip, MIN_LEN} = await import(join(WORK, 'engine/clips.js'))
 const {kindOf, KINDS, CURVE, kindForMedia, clipFrom} =
   await import(join(WORK, 'engine/clipKinds.js'))
 const {activeAt, newHold} = await import(join(WORK, 'algo/noteSched.js'))
@@ -38,6 +38,7 @@ const {default: Random}   = await import(join(WORK, 'algo/Random.js'))
 // outside the mirror has no `_BLOCK_` substituted (see test/build.sh)
 const {paintOf, paintForMedia, BLANK, CURVE: CURVE_PAINT} =
   await import(join(WORK, 'ui/clipPaint.js'))
+const {notePattern}       = await import(join(WORK, 'engine/mediaDrop.js'))
 
 const json = v => JSON.stringify(v)
 const same = (name, got, want) => check(name, json(got) == json(want), json(got))
@@ -119,6 +120,74 @@ console.log('\nadding, deleting and the free list')
 
   check('the last lane cannot be deleted',
     Lanes.stripData({...cfg, data: data([lane([])])}, 0, 1, 0) === null)
+}
+
+
+console.log('\nnotes are drawn inside the lines')
+{
+  // A clip's frame is its rect's outermost pixels, so a note laid out to the
+  // rect's own edges sat ON it -- the lowest, the first and the last -- and a
+  // run of notes merged into one bar.  And one pitch sat on the bottom, which
+  // the painter's own comment said should be the middle (Joseph, 2026-09-23).
+  const {paintNotes} = await import(join(WORK, 'ui/curvePaint.js'))
+  const {Lane}       = await import(join(WORK, 'ui/curveLane.js'))
+  const rect = {x: 10, y: 20, w: 100, h: 40}
+  const bars = notes => {
+    const out = []
+    const ctx = {fillRect: (x, y, w, h) => out.push({x, y, w, h}),
+      set fillStyle(v) {}, set globalAlpha(v) {}}
+    paintNotes(ctx, new Lane({rect, view: {t0: 0, t1: 1, v0: 0, v1: 1},
+      axis: {start: 0, end: 1}, notes}), rect, 192, 4)
+    return out
+  }
+
+  const arp = bars([60, 64, 67, 72].map((note, t) => ({t, dur: 1, note})))
+  const inside = b => rect.x < b.x && b.x + b.w < rect.x + rect.w &&
+    rect.y < b.y && b.y + b.h < rect.y + rect.h
+
+  check('every note is inside the frame', arp.every(inside), json(arp))
+  check('...and two in a row are two', arp.every((b, i) =>
+    !i || arp[i - 1].x + arp[i - 1].w < b.x), json(arp.map(b => [b.x, b.w])))
+
+  const one = bars([0, 1, 2, 3].map(t => ({t, dur: 1, note: 60})))
+  const mid = one[0].y + one[0].h / 2
+
+  check('a pattern on one pitch sits in the middle',
+    Math.abs(mid - (rect.y + rect.h / 2)) < 1, mid)
+}
+
+
+console.log('\nfit to length: one time round of the play loop, from the top')
+{
+  // Every kind by one rule: `len` becomes the loop's length, and the phase goes
+  // back to the loop's start -- which is `off` for a clip with a window of its
+  // own, and zero for one whose loop is its whole content (Joseph, 2026-09-23)
+  const pts = [{t: 0, v: 0}, {t: 1, v: 1}]
+  const cases = [
+    ['a trimmed curve',   {at: 2, len: 3, bars: 1, off: 0.3, points: pts},
+      {len: 1, off: undefined}],
+    ['a windowed curve',  {at: 2, len: 3, bars: 2, off: 0.5, span: 0.5, points: pts},
+      {len: 0.5, off: 0.5}],
+    ['a note pattern',    {kind: 'note', at: 0, len: 4, off: 0.25, notes: [],
+      play: {from: 2, bars: 1}}, {len: 1, off: undefined}],
+    ['a step sequence',   {kind: 'seq', at: 0, len: 2, bars: 1, seq: {steps: 16}},
+      {len: 1, off: undefined}],
+    ['a sample',          {kind: 'sample', at: 1, len: 2, off: 0.1, src: 'x:y',
+      play: {from: 0.2, bars: 0.25}}, {len: 0.25, off: undefined}],
+  ]
+
+  for (const [what, clip, want] of cases) {
+    const got = fitClip(clip)
+
+    check(`${what} fits its loop`, Math.abs(got.len - want.len) < 1e-9 &&
+      got.off === want.off && got.at === clip.at,
+      json({len: got.len, off: got.off, at: got.at}))
+  }
+
+  // ...and a clip that already fits is left exactly as it was
+  const done = {at: 0, len: 1, bars: 1, points: pts}
+  check('a clip that fits is unchanged', json(fitClip(done)) == json(done),
+    json(fitClip(done)))
 }
 
 
@@ -286,8 +355,20 @@ console.log('\na library file becomes the clip it IS')
     Object.values(KINDS).every(k => k.view === undefined))
 
   // ...and each says how long its own payload is, in bars
-  check('a note pattern in beats becomes bars',
-    KINDS.note.barsOf({len: 8}, 4) == 2)
+  check('a note pattern is as long as its loop',
+    KINDS.note.barsOf({notes: [], play: {from: 4, bars: 2}}) == 2)
+
+  // ...and a MIDI file's clip is as long as its notes, and no longer.  Its
+  // payload carried the pattern's `len` -- beats -- and spread onto the clip it
+  // became the clip's length in bars: eight bars, four repeats of a two-bar
+  // arpeggio (Joseph, 2026-09-23)
+  const arp   = notePattern([0, 1, 2, 3, 4, 5, 6, 7].map(t =>
+    ({t, dur: 0.9, note: 60 + t, vel: 1})), 4)
+  const nbars = await paintOf('note').barsOf(null, arp, {beats: 4})
+  const nclip = clipFrom('note', arp, nbars)
+
+  check('a two-bar MIDI pattern makes a two-bar clip', nbars == 2 &&
+    nclip.len == 2, json({bars: nbars, len: nclip.len}))
   check('a curve carries its own length',
     KINDS.curve.barsOf({bars: 3}) == 3)
 }
@@ -336,12 +417,18 @@ console.log('\nwhat is dragged is what lands')
   check('a note publishes no points',
     paintOf('note').view({notes: []}).points === undefined)
 
-  // A note's `t` is in beats and the axis is 0..1 of the CONTENT, so what the
-  // painter is handed is the content's length in beats -- bars times the song's
+  // A note's `t` is in beats and the axis is 0..1 of the LOOP, so what the
+  // painter is handed is the loop's length in beats -- bars times the song's
   // beats to a bar.  It was `clip.len`, which is bars: the pointer drew a
   // freshly read pattern right and the placed clip four times too wide.
   check('a note clip is drawn over its own beats',
-    paintOf('note').view({notes: [], bars: 4, len: 4}, {beats: 4}).beats == 16)
+    paintOf('note').view({notes: [], play: {from: 0, bars: 4}, len: 1},
+      {beats: 4}).beats == 16)
+
+  // ...from where the loop starts
+  check('...its notes from where its loop does',
+    paintOf('note').view({notes: [{t: 6, dur: 1, note: 60}],
+      play: {from: 4, bars: 1}}, {beats: 4}).notes[0].t == 2)
 }
 
 
@@ -360,7 +447,8 @@ console.log('\nevery kind opens its own editor, on its own payload')
   }
 
   const curve = {at: 0, len: 4, bars: 4, points: RAMP}
-  const note  = {kind: 'note', at: 0, len: 4, bars: 4, notes: []}
+  const note  = {kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
+    notes: []}
   const seq   = {kind: 'seq', at: 0, len: 4, bars: 4, seq: {steps: 16}}
 
   const wav = {kind: 'sample', at: 0, len: 4, bars: 4, src: 'x:y'}
@@ -676,13 +764,12 @@ console.log('\nthe play region, in whatever units the content is authored in')
   // type but consistently").
   const CTX = {beats: 4, frames: 44100}
 
-  // Not a SAMPLE, which has no play region of its own to convert: its loop is
-  // its document's, and the wave editor marks one out on the document it is
-  // already showing (see clipKinds.SampleClip, which says so where `units`
-  // used to be).
+  // Not a SAMPLE or a NOTE pattern, which have no play region of their own to
+  // convert: each loop is its content's, and the wave editor and the roll mark
+  // one out on the content they are already showing (see clipKinds.SampleClip
+  // and NoteClip).
   const held = {
     curve:  [{points: RAMP},                    1],
-    note:   [{notes: []},                       8],    // 2 bars of 4
     seq:    [{seq: {steps: 16}},               16],
   }
 
@@ -720,15 +807,15 @@ console.log('\nthe play region, in whatever units the content is authored in')
 
 console.log('\na note clip is as long as its own content says')
 {
-  // `barsOf` is the reader for a loaded PAYLOAD -- it divides `len` by the beats
-  // in a bar -- and a placed clip's `len` is already in bars.  Reading the
-  // content's length with it squeezed a four-bar pattern into one, and a
-  // one-bar clip was right by accident (Joseph, 2026-09-20).
-  const two = {kind: 'note', at: 0, len: 2, bars: 2,
+  // A placed clip's `len` is how much LANE it covers, and its content is as
+  // long as its pattern's loop.  Reading the content's length off the wrong
+  // one squeezed a four-bar pattern into one, and a one-bar clip was right by
+  // accident (Joseph, 2026-09-20).
+  const two = {kind: 'note', at: 0, len: 2, play: {from: 0, bars: 2},
     notes: [{t: 6, dur: 1, note: 60, vel: 1}]}   // ...in the SECOND bar
 
   check('two bars of 4 is eight beats of content',
-    KINDS.note.units(two, {beats: 4}) == 8)
+    KINDS.note.loop(two, 4).len == 8)
 
   // The note is laid onto a voice at the beat it was written at, which is the
   // half of this that `prepare` answers for
@@ -757,6 +844,13 @@ console.log('\na note clip is as long as its own content says')
   check('the gate is up three quarters of the way in', 0 < on(6.1 / 8),
     `${on(6.1 / 8)}`)
   check('...and down a quarter of the way in', !on(2 / 8), `${on(2 / 8)}`)
+
+  // ...and a loop that starts late in the pattern plays from there: a position
+  // is how far into the LOOP it is, so beat 6 of a loop from beat 4 is 2 in
+  const late = KINDS.note.prepare({...two, play: {from: 4, bars: 1}}, 1, 4)
+
+  check('a loop from beat 4 has beat 6 two beats in',
+    activeAt(late.slots[0], 2.1)?.t == 2)
 }
 
 
@@ -1100,7 +1194,7 @@ console.log('\nONE lane, all three ports, all at once')
 
   const mixed = [
     {at: 0, len: 2, bars: 2, points: RAMP},                     // curve -> auto
-    {kind: 'note', at: 2, len: 2, bars: 2,
+    {kind: 'note', at: 2, len: 2, play: {from: 0, bars: 2},
       notes: [{t: 0, dur: 1, note: 60, vel: 0.8}]},             // note  -> note
     {kind: 'seq', at: 4, len: 2, bars: 2,
       seq: {steps: 4, vels: [1, 1, 1, 1], lens: [1, 1, 1, 1]}},  // seq   -> note

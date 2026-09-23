@@ -4,7 +4,7 @@ import WaveEditor    from './WaveEditor.vue'
 import WaveDocEditor from './WaveDocEditor.vue'
 import CompFace      from './CompFace.vue'
 import panel         from './panelState.js'
-import {stemName} from '../engine/MediaRegistry.js'
+import {stemName, isSampDoc} from '../engine/MediaRegistry.js'
 
 // Kinds that get the wave editor rather than a picture: anything you might want
 // to hear, cut a piece out of, and export.  A recording is one of these -- it is
@@ -33,7 +33,13 @@ export default {
     sel()  {return panel.media.sel},
     item() {return this.sel?.item ?? null},
     comp() {return this.sel?.comp ?? null},
-    audio() {return AUDIO.has(this.shown?.kind)},
+    // Not a sample DOCUMENT, which is a page of JSON naming audio rather than
+    // audio: handed to the editor as a clip, it tried to decode it and showed
+    // nothing (Joseph, 2026-09-23).  It is drawn as a lane would draw it (see
+    // MediaPreview).
+    audio() {
+      return AUDIO.has(this.shown?.kind) && !isSampDoc(this.shown?.path)
+    },
 
     // A wavetable gets an editor of its own, for the same reason a clip does: it
     // is a thing you WORK on, and a picture of one is no use.  BOTH extensions --

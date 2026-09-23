@@ -1,5 +1,5 @@
 import {sampleCurve, handleMode} from '../algo/CurveShape.js'
-import {voicePen, soloColor, accent, hotColor} from './voiceColor.js'
+import {voicePen, soloColor, accent, hotColor, NOTECOL} from './voiceColor.js'
 import {HR, CR, BR, HOT, handleAt, segAnchor, segMidVisible} from './curveLane.js'
 
 // How a lane is DRAWN, and nothing else: every function here takes a context, a
@@ -82,7 +82,7 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   // Wherever the shape comes round INSIDE the clip -- the loop's own wrap and
   // the curve's, whichever of them is a jump (see curveLane.Lane.bounds).  The
   // edges are the frame's, which is why nothing is drawn at either end.
-  const bounds = lane.bounds(6)
+  const bounds = lane?.bounds(6) ?? []     // none for a clip that is not placed
 
   ctx.save()
   ctx.beginPath()
@@ -152,6 +152,12 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
 // that runs in the CONTENT's own 0..1.  Without it a note at beat 1 drew a
 // whole content-length to the right and the block came out empty (Joseph,
 // 2026-09-20).
+//
+// INSIDE the lines: a pixel in from the rect on every side, which is where a
+// clip's frame is drawn, and a pixel in from each end of every note so that two
+// in a row read as two.  Laid out to the rect's own edges, the lowest note and
+// the first and last sat ON the frame, and a run of notes was one bar (Joseph,
+// 2026-09-23).
 export function paintNotes(ctx, lane, rect, hue, beats) {
   const notes = lane.notes ?? []
   if (!notes.length || !(0 < beats)) return
@@ -162,21 +168,28 @@ export function paintNotes(ctx, lane, rect, hue, beats) {
     hi = Math.max(hi, n.note ?? 60)
   }
 
-  const span = Math.max(1, hi - lo)
-  const h    = Math.max(1, Math.min(4, rect.h / (span + 1)))
+  const top  = rect.y + 1
+  const room = Math.max(1, rect.h - 2)
+  const span = hi - lo
+  const h    = Math.max(1, Math.min(4, room / (span + 1)))
 
-  ctx.fillStyle = soloColor(hue, 0.85)
+  // Height up the rows, 0..1 -- and the middle for a pattern on ONE pitch,
+  // which is what the comment above always said and the arithmetic did not
+  const up = note => span ? (note - lo) / span : 0.5
+
+  // The piano roll's own blue, so a pattern is the same colour on a lane as in
+  // the editor it is opened in
+  ctx.fillStyle = NOTECOL[0]
 
   for (const n of notes) {
     if (!lane.inLoop(n.t / beats)) continue
 
-    const t0 = lane.xOf(n.t / beats)
-    const t1 = lane.xOf((n.t + Math.max(0, n.dur ?? 0)) / beats)
-    const y  = rect.y + rect.h - h -
-      ((n.note ?? 60) - lo) / span * (rect.h - h)
+    const x0 = Math.round(lane.xOf(n.t / beats))
+    const x1 = Math.round(lane.xOf((n.t + Math.max(0, n.dur ?? 0)) / beats))
+    const y  = top + (room - h) * (1 - up(n.note ?? 60))
 
     ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, n.vel ?? 0.8)
-    ctx.fillRect(t0, y, Math.max(1, t1 - t0), h)
+    ctx.fillRect(x0 + 1, y, Math.max(1, x1 - x0 - 2), h)
   }
 
   ctx.globalAlpha = 1

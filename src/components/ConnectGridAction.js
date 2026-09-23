@@ -1,6 +1,11 @@
 import GridAction from './GridAction.js'
 import {knobPort} from '../engine/portConfig.js'
+import {elBinds}  from '../engine/Compound.js'
 import Connection from '../engine/Connection.js'
+
+// The face elements a wire can be MODULATING: the ones with a ring to set a
+// depth on (see ui/BaseCtrl.vue)
+const RINGED = new Set(['knob', 'fader', 'number', 'xypad'])
 
 
 export default class ConnectGridAction extends GridAction {
@@ -186,20 +191,26 @@ export default class ConnectGridAction extends GridAction {
   // that happens on the way out: the wire IS the reference that holds the strip,
   // so the grid settles the count from it (see Grid.command).
   connectTo(dst) {
-    const grid = this.grid
-    const mode = this.armMode(dst)
+    const grid  = this.grid
+    const mode  = this.armMode(dst)
+    const stale = this.staleMod(dst)
+    const block = mode || stale.length
 
-    if (mode) grid.command('begin-block', 'connect')
+    if (block) grid.command('begin-block', 'connect')
 
     this.replace(dst.id, dst.port)
     const con = Connection.create(this.id, this.port, dst.id, dst.port)
     grid.command('add-con', con)
 
-    if (mode) {
+    if (mode)
       grid.command('set-value',
         {id: dst.id, port: dst.port, key: 'modMode', end: 'offset'})
-      grid.command('end-block')
-    }
+
+    for (const [key, start] of stale)
+      grid.command('set-value',
+        {id: dst.id, port: dst.port, key, start, end: undefined})
+
+    if (block) grid.command('end-block')
 
     grid.message('Connection created')
 
@@ -223,10 +234,42 @@ export default class ConnectGridAction extends GridAction {
   // Nothing that already says something is touched -- a mode, or a depth, which
   // means offset already -- and nothing that has no knob to move: a port with
   // no value is a wire through, and offsetting it would leave it at zero.
+  //
+  // ...and only a port a CONTROL on the face is bound to.  A bare port has no
+  // ring to set a depth on, so offset at none left a wire into it doing nothing
+  // at all, with no way to make it do anything: a knob into a Sampler's `start`
+  // (Joseph, 2026-09-24).  A wire into a bare port sets it.
   armMode(dst) {
-    const cfg = this.grid.graph.components[dst.id]?.inputs?.[dst.port]
+    const cfg = this.cfgOf(dst)
 
-    return knobPort(cfg) && cfg.modMode == undefined && cfg.mod == undefined
+    return knobPort(cfg) && cfg.modMode == undefined && cfg.mod == undefined &&
+      this.ringed(dst)
+  }
+
+
+  // ...and the other way: a modulation a bare port is still carrying, as
+  // [key, value] pairs to clear.  Nothing on screen shows one or can change it
+  // -- there is no ring, so no menu -- and a wire into the port did nothing,
+  // for no reason anyone could see (Joseph, 2026-09-24).  Cleared, the port
+  // reads raw and the wire sets it.
+  staleMod(dst) {
+    const cfg = this.cfgOf(dst)
+    if (!cfg || this.ringed(dst)) return []
+
+    return ['mod', 'modMode'].filter(k => cfg[k] != undefined)
+      .map(k => [k, cfg[k]])
+  }
+
+
+  cfgOf(dst) {return this.grid.graph.components[dst.id]?.inputs?.[dst.port]}
+
+
+  // Whether a control with a ring on the face is bound to this input
+  ringed(dst) {
+    const ui = this.grid.graph.components[dst.id]?.ui ?? []
+
+    return ui.some(el => RINGED.has(el.ui) &&
+      elBinds(el).some(b => b.dir == 'input' && b.name == dst.port))
   }
 
 

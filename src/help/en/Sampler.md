@@ -125,7 +125,10 @@ texture and not the volume.
 
 ## input.start
 
-The near edge of what is played, as a fraction of the whole buffer.
+The near edge of what is played, as a fraction of the sample's loop -- the
+play region set in the sample editor, one time round at the song's tempo --
+or of the whole buffer where it has none.  A loop longer than its audio is
+silence past the end.  Drawn green on the face, and `end` red.
 
 For a paged sample it and `end` are the only trim there is, and they
 decide whether one glitches: a region inside the resident window -- 32MB,

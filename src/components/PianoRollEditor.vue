@@ -13,16 +13,14 @@ import {typing} from '../ui/keys.js'
 import {deleteTime, insertTime, duplicateTime} from '../algo/timeRange.js'
 import TOOLS, {BY_KEY, MODES, MODE_SEL, LANE_DEF, LANE_SEL}
   from '../ui/rollTools.js'
-import {PLAY_ICONS} from '../algo/PlayHead.js'
 import Random       from '../algo/Random.js'
 import {mix32}      from '../algo/seed.js'
-import {patternLen} from '../engine/mediaDrop.js'
-import {kindOf}     from '../engine/clipKinds.js'
-import {MIN_LEN, regionOf, regionTo} from '../engine/clips.js'
+import {patternLen, notePattern} from '../engine/mediaDrop.js'
+import {edgeAt}     from '../ui/loopPaint.js'
+import {PAD}        from '../ui/waveSource.js'
 import {MINDUR, SCALES} from '../engine/note.js'
 import PopupMenu    from './PopupMenu.vue'
 import Select       from './Select.vue'
-import Input        from './Input.vue'
 
 let clipboard = null                        // shared across piano rolls
 
@@ -49,6 +47,11 @@ const TIME_MENU = [
 // startNote.
 const TRAVEL = 3
 
+// The closest the roll zooms in, px per beat: a 1/64 note some 60px wide.  It
+// was 200, and a fit on a short pattern in a wide panel stopped there, with the
+// slack all after the notes (Joseph, 2026-09-24).
+const MAXPPB = 4000
+
 
 // A cheap key over the patterns, for deciding whether a stored history still
 // describes the notes that are actually there (see `mounted`).  FNV-1a, exactly
@@ -60,7 +63,7 @@ function patKey(patterns) {
   const num = v => {h = fold(h, Math.round((+v || 0) * 1e6))}
 
   for (const p of patterns ?? []) {
-    num(p?.len)
+    num(p?.play?.from); num(p?.play?.bars)
     for (const n of p?.notes ?? []) {
       num(n?.t); num(n?.dur); num(n?.note)
       num(n?.vel); num(n?.pres); num(n?.glide)
@@ -82,7 +85,7 @@ function patKey(patterns) {
 // thumbnail has no use for.
 export default {
   name: 'PianoRollEditor',
-  components: {Input, PopupMenu, Select},
+  components: {PopupMenu, Select},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:    [mediaHolder, elBox, elemLeaf, rollDraw, editorKeys, docEditor],
   mediaKind: 'midi',
@@ -129,11 +132,12 @@ export default {
       scrollX:   0,                          // beats at left edge
       topNote:   84,                         // MIDI note at top edge
       tip:       '',                         // tooltip for what is hovered
+      hoverLoop: '',                         // the loop edge under the pointer
+      pendLoop:  null,                       // a loop committed, until the echo
       hoverBeat: null,                       // where the pointer last was
       foldTop:   0,                          // first folded row on show
       selected:  new Set(),
       drag:      null,
-      importData: null,
       recording: false,                      // capturing live MIDI
       stepping:  false,                      // step input: keys write at `cue`
       cue:       0,                          // ...where the next note lands
@@ -198,12 +202,7 @@ export default {
     // The other two dropdowns that are down to a glyph on the bar.  A tooltip
     // each, because what they are is no longer written beside them.
     laneSel()   {return LANE_SEL},
-    playIcons() {return PLAY_ICONS},
     laneTip()   {return `Edit lane: ${LANE_SEL.labels[this.lane]}`},
-    playTip()   {
-      return `What a gate edge starts: ${this.leaf.inputs.play?.value}`
-    },
-
 
     // Everything this writes is the COMPONENT's own -- the patterns, which one
     // is on show, the scale -- and not one element's subtree of config.data, so
@@ -231,43 +230,6 @@ export default {
     },
 
 
-    bars() {return Math.max(1, Math.round(this.patBeats / this.barBeats))},
-
-
-    // --- opened on a CLIP ------------------------------------------------------
-    // A note clip on a Lanes lane, or null where this is a component's own
-    // pattern.  The two differ in exactly two places and both are here: how long
-    // the content is, and where the play region lives (see docs/Lanes.md).
-    clipNow() {return this.clipAt ? this.pattern : null},
-
-
-    // The pattern's length in BEATS.  A component's pattern carries its own; a
-    // clip carries BARS, and its `len` is how much LANE it covers -- a different
-    // number entirely, which this view read as beats and laid a bar's worth of
-    // notes across a grid one beat long (Joseph, 2026-09-20).
-    //
-    // Through the kind, which is the one place that says what a content's own
-    // units are (see clipKinds.NoteClip.units).
-    patBeats() {
-      return this.clipNow
-        ? kindOf(this.clipNow).units(this.clipNow, {beats: this.barBeats})
-        : this.pattern.len || 1
-    },
-
-
-    // What plays, as 0..1 of the pattern: a component holds it on two inputs, a
-    // clip holds it as its play region -- the same region a curve's two markers
-    // move and a wave editor's selection sets (see clips.regionOf)
-    start() {
-      if (!this.clipNow) return this.leaf.inputs.start?.value ?? 0
-      return regionOf(this.clipNow, this.patBeats).from / this.patBeats
-    },
-
-    end() {
-      if (!this.clipNow) return this.leaf.inputs.end?.value ?? 1
-      return regionOf(this.clipNow, this.patBeats).to / this.patBeats
-    },
-
     scaleNames() {return Object.keys(SCALES)},
     channel()    {return this.data.channel ?? 0},
     tools()      {return TOOLS},
@@ -292,11 +254,10 @@ export default {
     docDesc()  {return 'edit notes'},
 
 
-    // The loop range in bars, which the two markers otherwise only imply
+    // The loop in bars, which its two edges otherwise only imply
     loopText() {
-      const bb = this.barBeats
-      const at = f => +(f * this.patBeats / bb + 1).toFixed(2)
-      return `${at(this.start)} – ${at(this.end)}`
+      const at = b => +(b / this.barBeats + 1).toFixed(2)
+      return `${at(this.loop.from)} – ${at(this.loop.to)}`
     },
   },
 
@@ -334,6 +295,14 @@ export default {
     //
     // It draws as well as clearing: the mixin's own watcher runs first, so the
     // frame it drew still had the hold in it.
+    // ...and the loop, by the same rule
+    'pattern.play'() {
+      if (!this.pendLoop) return
+      this.pendLoop = null
+      this.draw()
+    },
+
+
     'pattern.notes': {deep: true, handler() {
       if (!this.pending.size && !this.added.length && !this.pendingList) return
       this.pending.clear()
@@ -529,8 +498,8 @@ export default {
 
       if (y < this.rulerH) {                 // the ruler: markers, then zoom
         if (x < KEYW) return
-        const m = this.nearMarker(x)
-        if (m) return this.startMarker(m)
+        const m = this.loopAt(x)
+        if (m) return this.startLoop(m)
         this.drag = {mode: 'ruler', x0: x, beat0: this.xToBeat(x),
           ppb0: this.pxPerBeat}
         this.$refs.room.style.cursor = 'zoom-in'
@@ -721,10 +690,9 @@ export default {
     },
 
 
-    // Where a time-range edge lands: on the snap, inside the pattern
+    // Where a time-range edge lands: on the snap, never before the start
     timeAt(x, e) {
-      return clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0,
-        this.patBeats)
+      return Math.max(0, this.snapTo(this.xToBeat(x), e, Math.round))
     },
 
 
@@ -741,8 +709,7 @@ export default {
         Math.abs(x - this.startX) + Math.abs(y - this.startY)) d.moved = true
 
       if (d.mode == 'pan') {
-        this.scrollX = Math.max(0,
-          d.scroll0 - (x - this.startX) / this.pxPerBeat)
+        this.scrollX = d.scroll0 - (x - this.startX) / this.pxPerBeat
         const rows = (y - this.startY) / this.rowH
         if (this.foldRows) this.foldTop = this.clampFold(d.foldTop0 - rows)
         else this.topNote = this.clampTop(d.top0 + rows)
@@ -752,18 +719,20 @@ export default {
       // A drag in the ruler zooms about where it started, as Live's does
       if (d.mode == 'ruler') {
         const f = Math.exp(-(y - this.startY) * 0.01)
-        this.pxPerBeat = clamp(d.ppb0 * f, 8, 200)
-        this.scrollX   = Math.max(0,
-          d.beat0 - (d.x0 - KEYW) / this.pxPerBeat)
+        this.pxPerBeat = this.ppbOf(d.ppb0 * f)
+        this.scrollX   = d.beat0 - (d.x0 - KEYW) / this.pxPerBeat
         return
       }
 
-      if (d.mode == 'marker') {
-        const L = this.patBeats
-        let frac = clamp(this.snapTo(this.xToBeat(x), e, Math.round), 0, L) / L
-        if (d.port == 'start') frac = Math.min(frac, this.end)
-        else frac = Math.max(frac, this.start)
-        d.frac = frac
+      // One edge moves and the other holds, never nearer than a step
+      if (d.mode == 'loop') {
+        const at  = Math.max(0, this.snapTo(this.xToBeat(x), e, Math.round))
+        const {from, to} = d.was
+        const min = this.snap || MINDUR
+
+        d.loop = d.port == 'start'
+          ? {from: Math.max(0, Math.min(at, to - min)), to}
+          : {from, to: Math.max(at, from + min)}
         this.draw()
         return
       }
@@ -906,10 +875,9 @@ export default {
         return this.draw()
       }
 
-      if (d.mode == 'marker') {
-        if (this.clipNow) this.setRegion(d.port, d.frac)
-        else this.setSib(d.port, d.frac,
-          d.port == 'start' ? this.start : this.end)
+      if (d.mode == 'loop') {
+        if (d.loop.from != d.was.from || d.loop.to != d.was.to)
+          this.setLoop(d.loop, d.port == 'start' ? 'loop start' : 'loop end')
 
         return this.draw()
       }
@@ -1078,118 +1046,97 @@ export default {
     onTimeMenu(item) {if (item.fn) this[item.fn]()},
 
 
-    // The loop markers onto the range.  They are fractions of the pattern and
-    // they are PORTS, so this is a value written to the leaf and not an edit
-    // of the pattern (see ui/elemLeaf.js).
-    // ...as ONE step, because a loop is the pair: an undo that put back one
-    // marker and left the other is a range nobody ever set (see ui/eqApply.js)
+    // The loop onto the range
     loopToSel() {
       const s = this.sel
-      if (!s) return
-      const L = this.patBeats
-
-      // On a clip the pair IS one field pair, so it is already one step
-      if (this.clipNow)
-        return this.regionEdit({from: clamp(s.b0, 0, L), to: clamp(s.b1, 0, L)},
-          'set loop region')
-
-      this.$root.command('begin-block', 'set loop region')
-      this.setSib('start', clamp(s.b0 / L, 0, 1), this.start)
-      this.setSib('end',   clamp(s.b1 / L, 0, 1), this.end)
-      this.$root.command('end-block')
+      if (s) this.setLoop({from: s.b0, to: s.b1}, 'set loop region')
     },
 
 
-    // --- the clip's play region ------------------------------------------------
-    // One marker moved, the other held: the same gesture the curve editor's two
-    // markers make, in the beats this view lays out in (see clips.regionTo)
-    setRegion(port, frac) {
-      const u    = this.patBeats
-      const was  = regionOf(this.clipNow, u)
-      const at   = clamp(frac, 0, 1) * u
-
-      this.regionEdit(port == 'start'
-        ? {from: Math.min(at, was.to), to: was.to}
-        : {from: was.from, to: Math.max(at, was.from)},
-        port == 'start' ? 'region start' : 'region end')
+    // --- the loop ------------------------------------------------------------
+    // The pattern's own `play`, as a sample document holds its loop: where it
+    // starts, in beats, and how long it is in bars (see clipKinds.NoteClip).
+    // Committed as one field, so the pair is always one step.
+    setLoop(loop, desc) {
+      const [op, inv] = this.loopOps(loop)
+      this.edit([op], [inv], desc)
     },
 
 
-    // ...committed as the two fields the clip actually holds.  `regionTo` is
-    // the only writer of those, so the shortest-region rule is stated once and
-    // not in every editor's drag maths (see engine/clips.js).
-    regionEdit(range, desc) {
-      const c    = this.clipNow
-      const base = this.patPath
-      const next = regionTo(c, range, this.patBeats)
+    // ...the op that writes it and the one that puts it back.  What was
+    // written is held until the echo brings it back, as a note is, or an edge
+    // let go of flashes back to where it was (see noteNow, `pattern.play`).
+    loopOps(loop) {
+      const path = [...this.patPath, 'play']
+      const op   = ['set', path,
+        {from: loop.from, bars: (loop.to - loop.from) / this.barBeats}]
+      const inv  = ['set', path, this.pattern.play ?? null]
 
-      this.edit(
-        Object.entries(next).map(([k, v]) => ['set', [...base, k], v]),
-        Object.keys(next).map(k => ['set', [...base, k], c[k] ?? null]), desc)
+      this.pendLoop = loop
+      return [op, inv]
     },
 
 
     // The three that move time itself.  What each does to the notes is
-    // algo/timeRange.js; what is here is the length that goes with it, and
+    // algo/timeRange.js; what is here is where the loop goes with them, and
     // where the range is left afterwards.
+    //
+    // A loop edge moves as a note starting there would, so the loop keeps
+    // playing the same notes -- less what was deleted, plus what was inserted.
     deleteTime() {
       const s = this.sel
       if (!s) return
+      const by  = s.b1 - s.b0
+      const cut = b => b <= s.b0 ? b : b < s.b1 ? s.b0 : b - by
+      const {from, to} = this.loopNow()
+
       this.setRange('delete time', deleteTime(this.notesNow(), s.b0, s.b1),
-        Math.max(this.barBeats, this.patBeats - (s.b1 - s.b0)))
+        {from: cut(from), to: Math.max(cut(from) + (this.snap || MINDUR), cut(to))})
       this.sel = null                    // the span it named is gone
     },
 
 
+    // An insert AT the loop's start is inside it, and so is one at its end:
+    // the time goes into the loop either way
     insertTime() {
       const s = this.sel
       if (!s) return
+      const by = s.b1 - s.b0
+      const {from, to} = this.loopNow()
+
       this.setRange('insert time', insertTime(this.notesNow(), s.b0, s.b1),
-        this.patBeats + s.b1 - s.b0)
+        {from: s.b0 < from ? from + by : from, to: s.b0 <= to ? to + by : to})
     },
 
 
-    // The range moves on to the copy, so running it again fills the bar
+    // The range moves on to the copy, so running it again fills the bar.  The
+    // loop reaches the copy if it did not already.
     duplicateTime() {
       const s = this.sel
       if (!s) return
       const by  = s.b1 - s.b0
       const out = duplicateTime(this.notesNow(), s.b0, s.b1)
       if (out.length == this.noteTotal()) return            // nothing in it
+      const {from, to} = this.loopNow()
 
       this.setRange('duplicate time', out,
-        Math.max(this.patBeats, s.b1 + by))
+        {from, to: Math.max(to, s.b1 + by)})
       this.sel = {...s, b0: s.b1, b1: s.b1 + by}
     },
 
 
-    // The notes and the length as ONE step: every time op changes both, and an
-    // undo that put the notes back but not the length would leave the pattern
-    // a different shape than it started
-    setRange(desc, notes, len) {
-      const base = this.patPath
-      const set  = (key, val) => ['set', [...base, key], val]
+    // The notes and the loop as ONE step: every time op changes both, and an
+    // undo that put the notes back but not the loop would leave the pattern a
+    // different shape than it started
+    setRange(desc, notes, loop) {
+      const path = this.notesPath
       const was  = this.notesNow().map(n => ({...n}))
+      const [op, inv] = this.loopOps(loop)
 
-      this.edit([set('notes', notes), this.lenOp(len)],
-        [set('notes', was), this.lenOp(this.patBeats)], desc)
+      this.edit([['set', path, notes], op], [['set', path, was], inv], desc)
 
       this.selected = new Set()
       this.draw()
-    },
-
-
-    // The op that sets how long the pattern is, given a length in BEATS.  A
-    // component's pattern holds that in `len`; a clip holds BARS, and its own
-    // `len` is how much lane it covers -- so writing a beat count straight to
-    // `len` would have moved the clip's end on the lane by a factor of the
-    // signature (see engine/clipKinds.NoteClip).
-    lenOp(beats) {
-      const base = this.patPath
-
-      return this.clipNow
-        ? ['set', [...base, 'bars'], Math.max(MIN_LEN, beats / this.barBeats)]
-        : ['set', [...base, 'len'], beats]
     },
 
 
@@ -1391,7 +1338,7 @@ export default {
     paste() {
       if (!clipboard?.length) return
       const path  = this.notesPath
-      const where = this.hoverBeat ?? this.playhead * this.patBeats
+      const where = this.hoverBeat ?? this.playhead
       const at    = Math.max(0, this.snapTo(where, null, Math.round))
       const patch = []
       const inv   = []
@@ -1730,13 +1677,13 @@ export default {
     },
 
 
-    // Move the cue, wrapping inside the pattern.  A rest is just a step with
+    // Move the cue, wrapping inside the loop.  A rest is just a step with
     // nothing written at it.
     stepBy(n) {
-      const len = this.patBeats
-      let at = this.cue + n * this.snap
-      while (at < 0) at += len
-      this.cue = at % len
+      const {from, to} = this.loopNow()
+      const len = to - from
+
+      this.cue = from + (((this.cue - from + n * this.snap) % len) + len) % len
       this.draw()
     },
 
@@ -1764,7 +1711,7 @@ export default {
     onRecMIDINote(d) {
       if (!this.recording) return
       if (this.channel && d.channel != this.channel - 1) return
-      const beat = this.qBeat(this.playhead * this.patBeats)
+      const beat = this.qBeat(this.playhead)
       if (d.on) {
         this.recPending.set(d.note, {beat, vel: d.velocity})
         this.sendPreview(d.note)             // audition through our output
@@ -1779,7 +1726,7 @@ export default {
       const p = this.recPending.get(n)
       if (!p) return
       this.recPending.delete(n)
-      let dur = this.qBeat(this.playhead * this.patBeats) - p.beat
+      let dur = this.qBeat(this.playhead) - p.beat
       if (dur <= 0) dur = this.snap            // note-off after a loop wrap
       const i   = this.addIndex()
       const put = {t: p.beat, dur, note: n, vel: p.vel}
@@ -2035,7 +1982,9 @@ export default {
       const d = this.data
       const i = d.patterns.length
       this.edit(
-        [['ins', ['data', 'patterns', i], {len: this.patBeats, notes: []}],
+        [['ins', ['data', 'patterns', i],
+          {notes: [], play: {from: 0,
+            bars: (this.loop.to - this.loop.from) / this.barBeats}}],
           ['set', ['data', 'pattern'], i]],
         [['set', ['data', 'pattern'], d.pattern],
           ['del', ['data', 'patterns', i]]], 'add bank')
@@ -2047,7 +1996,7 @@ export default {
       const d   = this.data
       const i   = d.patterns.length
       const src = d.patterns[d.pattern]
-      const copy = {len: src.len, notes: src.notes.map(n => ({...n}))}
+      const copy = {notes: src.notes.map(n => ({...n})), play: {...src.play}}
       this.edit(
         [['ins', ['data', 'patterns', i], copy], ['set', ['data', 'pattern'], i]],
         [['set', ['data', 'pattern'], d.pattern],
@@ -2070,27 +2019,21 @@ export default {
     },
 
 
-    setLen(val) {
-      const len = Math.max(1, Math.round(+val || 1)) * this.barBeats
-      const cur = this.patBeats
-      if (len == cur) return
-
-      this.edit([this.lenOp(len)], [this.lenOp(cur)], 'set length')
-    },
-
-
-    // Twice as long, the current pattern copied into the new half
+    // Twice as long: the loop's notes copied in after it, and anything past the
+    // loop moved on to make room
     double() {
-      const base  = this.patPath
-      const len   = this.patBeats
+      const path = this.notesPath
+      const {from, to} = this.loopNow()
+      const by    = to - from
       const notes = this.notesNow().map(n => ({...n}))
+      const out   = notes.map(n => to <= n.t ? {...n, t: n.t + by} : {...n})
 
-      this.edit(
-        [this.lenOp(len * 2),
-          ['set', [...base, 'notes'],
-            [...notes, ...notes.map(n => ({...n, t: n.t + len}))]]],
-        [this.lenOp(len),
-          ['set', [...base, 'notes'], notes]], 'double pattern')
+      for (const n of notes)
+        if (from <= n.t && n.t < to) out.push({...n, t: n.t + by})
+
+      const [op, inv] = this.loopOps({from, to: to + by})
+      this.edit([op, ['set', path, out]], [inv, ['set', path, notes]],
+        'double pattern')
     },
 
 
@@ -2109,90 +2052,96 @@ export default {
     // file on or off the disk lives (see MediaGallery's Import/Export)
     //
     // The list load is the mixin's, and a MIDI file is not a bag of data keys:
-    // which bank its tracks land on is the import dialog's question, so a pick
-    // comes back here one file at a time (see ui/mediaHolder.js)
+    // its tracks land on banks, so a pick comes back here one file at a time
+    // (see ui/mediaHolder.js)
     loadMediaList(uris) {return this.loadMedia(uris[0])},
 
 
     async loadMedia(uri) {
+      let tracks
+
       try {
-        this.importData = MIDIFile.parse(await registry.bytes(uri))
+        tracks = MIDIFile.parse(await registry.bytes(uri)).tracks
       } catch (e) {
         return this.$root.message(`Could not read MIDI: ${e.message}`)
       }
 
-      if (this.importData.tracks.length) this.$refs.importDlg.showModal()
-      else this.$root.message('No notes in that file')
+      if (!tracks.length) return this.$root.message('No notes in that file')
+
+      this.applyImport(tracks)
     },
 
 
-    closeImport() {
-      this.$refs.importDlg.close()
-      this.importData = null
-    },
-
-
-    applyImport(mode) {
-      const tracks = this.importData?.tracks || []
-      this.$refs.importDlg.close()
-      this.importData = null
-      if (!tracks.length) return
-
-      const d    = this.data
-      const path = ['data', 'patterns']
-
-      if (mode == 'replace') {
+    // The first track into the bank on show, and each one after it into the
+    // next bank along, replaced where there is one and added where there is not
+    applyImport(tracks) {
+      // Opened on a lane CLIP: every track into its notes, and its loop over
+      // all of them -- how much lane it covers is its edges' business, so a
+      // shorter pattern repeats rather than moving them.  Everything past this
+      // is bank machinery, and read `data.patterns` off a Lanes component that
+      // has none (Joseph, 2026-09-23; see `banked`).
+      if (!this.banked) {
         const notes = tracks.flatMap(t => t.notes)
-        const i     = d.pattern
-        this.edit([['set', [...path, i], {len: patternLen(notes), notes}]],
-          [['set', [...path, i], d.patterns[i]]], 'import MIDI')
+        const [op, inv] = this.loopOps(
+          {from: 0, to: patternLen(notes, this.barBeats)})
 
-      } else if (mode == 'merge') {
-        const notes = tracks.flatMap(t => t.notes)
-        const i     = d.patterns.length
-        this.edit(
-          [['ins', [...path, i], {len: patternLen(notes), notes}],
-            ['set', ['data', 'pattern'], i]],
-          [['set', ['data', 'pattern'], d.pattern], ['del', [...path, i]]],
-          'import MIDI')
-
-      } else {                               // one bank per track
-        const base  = d.patterns.length
-        const patch = tracks.map((t, k) => ['ins', [...path, base + k],
-          {len: patternLen(t.notes), notes: t.notes}])
-        patch.push(['set', ['data', 'pattern'], base])
-        const inv = [['set', ['data', 'pattern'], d.pattern]]
-        for (let k = tracks.length - 1; 0 <= k; k--)
-          inv.push(['del', [...path, base + k]])
-        this.edit(patch, inv, 'import MIDI')
+        this.edit([['set', this.notesPath, notes], op],
+          [['set', this.notesPath, this.pattern.notes ?? []], inv], 'import MIDI')
+        this.selected = new Set()
+        return
       }
 
+      const d     = this.data
+      const n     = d.patterns.length
+      const patch = [], inv = []
+
+      tracks.forEach((t, k) => {
+        const i   = d.pattern + k
+        const at  = ['data', 'patterns', i]
+        const pat = notePattern(t.notes, this.barBeats)
+
+        if (i < n) {
+          patch.push(['set', at, pat])
+          inv.push(['set', at, d.patterns[i]])
+        } else {
+          patch.push(['ins', at, pat])
+          inv.unshift(['del', at])
+        }
+      })
+
+      this.edit(patch, inv, 'import MIDI')
       this.selected = new Set()
     },
 
 
-    // --- Loop markers ----------------------------------------------------------
-    startMarker(port) {
-      this.drag = {mode: 'marker', port,
-        frac: port == 'start' ? this.start : this.end}
+    // --- the loop's edges ------------------------------------------------------
+    // Taken in the RULER, where their flags are, and nowhere else: on the roll
+    // the start would sit over every note that begins the loop.  Drawn as a
+    // wave editor draws a sample's (see ui/loopPaint.js).
+    startLoop(port) {
+      const was = this.loopNow()
+      this.drag = {mode: 'loop', port, was, loop: was}
       this.$refs.room.style.cursor = 'ew-resize'
       this.draw()
     },
 
 
-    markerVal(port) {
-      if (this.drag?.mode == 'marker' && this.drag.port == port)
-        return this.drag.frac
-      return port == 'start' ? this.start : this.end
+    // The loop as it is about to be: an edge being dragged, else what was
+    // committed and not yet echoed back, else the pattern's own
+    loopNow() {
+      return this.drag?.mode == 'loop' ? this.drag.loop
+        : this.pendLoop ?? this.loop
+    },
+
+    loopHover() {
+      return this.drag?.mode == 'loop' ? this.drag.port : this.hoverLoop
     },
 
 
-    // Which loop marker's handle x is over, if any
-    nearMarker(x) {
-      const L = this.patBeats
-      if (Math.abs(x - this.beatToX(this.end * L)) <= EDGE) return 'end'
-      if (Math.abs(x - this.beatToX(this.start * L)) <= EDGE) return 'start'
-      return null
+    // Which edge of the loop x is on, if either
+    loopAt(x) {
+      const {from, to} = this.loopNow()
+      return edgeAt(x, [this.beatToX(from), this.beatToX(to)])
     },
 
 
@@ -2202,9 +2151,14 @@ export default {
       this.hoverBeat = KEYW <= x ? this.xToBeat(x) : null
 
       const ruler = y < this.rulerH
-      const mark  = ruler ? this.nearMarker(x) : null
+      const mark  = ruler && KEYW <= x ? this.loopAt(x) : null
       const keys  = !ruler && x < KEYW && y < this.laneTop()
       const hit   = !ruler && !keys ? this.hitTest(x, y) : null
+
+      if ((mark ?? '') != this.hoverLoop) {
+        this.hoverLoop = mark ?? ''
+        this.draw()
+      }
 
       if (mark)       this.tip = mark == 'start' ? 'Loop start' : 'Loop end'
       else if (ruler) this.tip = 'Drag to zoom, double-click to fit'
@@ -2282,7 +2236,7 @@ export default {
         return vert ? this.zoomRows(e) : this.zoomTime(e)
 
       if (vert) return this.scrollRows(e)
-      this.scrollX = Math.max(0, this.scrollX + wheelPx(e) / this.pxPerBeat)
+      this.scrollX = this.scrollX + wheelPx(e) / this.pxPerBeat
     },
 
 
@@ -2300,9 +2254,8 @@ export default {
     zoomTime(e) {
       const x  = this.px(e)
       const at = this.xToBeat(x)
-      this.pxPerBeat = clamp(this.pxPerBeat * Math.exp(-e.deltaY * 0.002),
-        8, 200)
-      this.scrollX = Math.max(0, at - (x - KEYW) / this.pxPerBeat)
+      this.pxPerBeat = this.ppbOf(this.pxPerBeat * Math.exp(-e.deltaY * 0.002))
+      this.scrollX = at - (x - KEYW) / this.pxPerBeat
     },
 
 
@@ -2520,15 +2473,18 @@ export default {
         minB = Math.min(minB, n.t)
         maxB = Math.max(maxB, n.t + n.dur)
       }
-      if (maxB <= minB) {                    // empty: the whole pattern
-        minB = 0
-        maxB = this.patBeats
+      if (maxB <= minB) {                    // empty: the loop
+        minB = this.loop.from
+        maxB = this.loop.to
       }
 
+      // Centred, so the gap is the same either side: the margin the view may
+      // hang over at each end (see clampView)
       const c = this.$refs.canvas
       if (!c) return
-      this.pxPerBeat = clamp((c.width - KEYW) / ((maxB - minB) * 1.1), 8, 200)
-      this.scrollX   = Math.max(0, minB - 0.5)
+      const gw = c.width - KEYW
+      this.pxPerBeat = this.ppbOf(gw * (1 - 2 * PAD) / (maxB - minB))
+      this.scrollX   = (minB + maxB - gw / this.pxPerBeat) / 2
 
       const fold = this.foldRows
       if (fold) {
@@ -2548,8 +2504,8 @@ export default {
       if (rows) this.rowH = clamp(this.rowH * by, 6, 32)
       else {
         const mid = this.scrollX + this.span() / 2
-        this.pxPerBeat = clamp(this.pxPerBeat * by, 8, 200)
-        this.scrollX   = Math.max(0, mid - this.span() / 2)
+        this.pxPerBeat = this.ppbOf(this.pxPerBeat * by)
+        this.scrollX   = mid - this.span() / 2
       }
       if (this.foldRows) this.foldTop = this.clampFold(this.foldTop)
       else this.topNote = this.clampTop(this.topNote)
@@ -2566,13 +2522,30 @@ export default {
     toggleFold() {this.setPref('fold', !this.folded)},
 
 
-    // The view stays inside the pattern: at most its own length wide, at most
-    // the 128 note rows tall, and never scrolled past either end
+    // The most the roll shows across: TWICE the pattern's extent -- the loop or
+    // the notes, whichever reaches further -- so there is room past both to
+    // draw into (Joseph, 2026-09-24), and a sliver over either end as a wave
+    // editor leaves one, so an edge on zero is not half off the canvas (see
+    // ui/waveSource.clampView)
+    mostBeats() {return 2 * this.extent / (1 - 2 * PAD)},
+
+
+    // A zoom, held to what the roll may show
+    ppbOf(ppb) {
+      const c = this.$refs.canvas
+      return clamp(ppb, ((c?.width ?? 0) - KEYW) / this.mostBeats(), MAXPPB)
+    },
+
+
+    // The view stays where the pattern is: at most `mostBeats` wide, at most the
+    // 128 note rows tall, and scrolled no further than a sliver past either end
     clampView(w, h) {
-      const len      = this.patBeats
-      this.pxPerBeat = Math.max(this.pxPerBeat, (w - KEYW) / len)
+      const len      = 2 * this.extent
+      this.pxPerBeat = Math.max(this.pxPerBeat, (w - KEYW) / this.mostBeats())
       const span     = (w - KEYW) / this.pxPerBeat
-      this.scrollX   = clamp(this.scrollX, 0, Math.max(0, len - span))
+      const over     = span * PAD
+      this.scrollX   = clamp(this.scrollX, -over,
+        Math.max(-over, len - span + over))
 
       if (this.foldRows) {
         // A folded view has as many rows as there are pitches, which is
@@ -2602,7 +2575,7 @@ export default {
     //- editor has had this since the clip editor existed and this did not
     //- (Joseph, 2026-09-20).
     button(v-if="bag", @click="$emit('close')", title="Back to the lanes")
-      .fa.fa-chevron-left
+      ChevronLeftIcon(:size="12")
 
     //- What the left button does, first: it governs every gesture on the roll,
     //- and its place in the list is the digit that picks it (ui/rollTools.js).
@@ -2626,6 +2599,17 @@ export default {
       .fa.fa-eraser
     .pr-sep
 
+    //- What steps the work comes first, as it does on the frame editor's bar.
+    //- These are the ROLL's own stack -- the whole session is one step on the
+    //- project's (see beforeUnmount).
+    button(v-help="'tool.undo'", :disabled="!hostUndoable",
+      :title="undoTitle", @click="hostUndo")
+      .fa.fa-undo
+    button(v-help="'tool.redo'", :disabled="!hostRedoable",
+      :title="redoTitle", @click="hostRedo")
+      .fa.fa-repeat
+    .pr-sep
+
     button(v-help="'tool.record'", @click="toggleRecord",
       :class="{'pr-rec': recording}", title="Record live MIDI") ●
     button(v-help="'tool.step'", @click="toggleStep", :class="{on: stepping}",
@@ -2633,34 +2617,15 @@ export default {
       .fa.fa-step-forward
     .pr-sep
 
-    label.pr-num(v-help="'part.bars'", title="Pattern length (bars)")
-      | bars
-      //- Input, not a bare field: a bound `value` is re-patched over what is
-      //- being typed on every re-render, and the roll re-renders every frame
-      Input(type="number", min="1", :modelValue="bars", @change="setLen($event)")
-    button(v-help="'tool.double'", @click="double",
-      title="Double the length, pattern and all") ×2
-    Select.pr-sel(v-if="leaf.inputs.play", v-help="'PianoRoll:input.play'",
-      :modelValue="leaf.inputs.play.value", :title="playTip",
-      :choices="leaf.inputs.play.choices", :icons="playIcons", iconOnly,
-      @update:modelValue="setSib('play', $event)")
-    .pr-sep
-
+    span Scale:
     select(v-help="'part.scale'", :value="scaleRoot",
       @change="setRoot(+$event.target.value)", title="Scale root")
       option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
     select(v-help="'part.scale'", :value="scaleName",
       @change="setScale($event.target.value)", title="Scale")
       option(v-for="nm in scaleNames", :value="nm") {{nm}}
-    button(v-help="'tool.lock'", @click="toggleLock", :class="{on: scaleLock}",
-      title="Snap notes to scale")
-      .fa.fa-lock
     .pr-sep
 
-    Select.pr-sel(v-help="'part.lane'", :modelValue="lane", :title="laneTip",
-      :choices="laneSel.choices", :labels="laneSel.labels",
-      :icons="laneSel.icons", iconOnly,
-      @update:modelValue="setPref('lane', $event)")
     select(v-help="'part.snap'", :value="snap",
       @change="setPref('snap', +$event.target.value)",
       title="Snap step (hold Alt to ignore it)")
@@ -2676,6 +2641,9 @@ export default {
       option(:value="0.1667") 1/16T
       option(:value="0.125") 1/32
       option(:value="0.0625") 1/64
+    button(v-help="'tool.lock'", @click="toggleLock", :class="{on: scaleLock}",
+      title="Snap notes to scale")
+      .fa.fa-lock
 
     //- What the gestures are, at the far end of the row that holds the
     //- settings they modify
@@ -2683,17 +2651,6 @@ export default {
       | ctrl = copy, shift = lock
 
   .pr-bar(v-help)
-    //- What steps the work comes first, as it does on the frame editor's bar.
-    //- These are the ROLL's own stack -- the whole session is one step on the
-    //- project's (see beforeUnmount).
-    button(v-help="'tool.undo'", :disabled="!hostUndoable",
-      :title="undoTitle", @click="hostUndo")
-      .fa.fa-undo
-    button(v-help="'tool.redo'", :disabled="!hostRedoable",
-      :title="redoTitle", @click="hostRedo")
-      .fa.fa-repeat
-    .pr-sep
-
     //- The commands, all of which act on the selection else the whole pattern
     template(v-for="(t, i) in tools", :key="i")
       .pr-sep(v-if="t.sep")
@@ -2701,6 +2658,8 @@ export default {
       button(v-else, v-help="`tool.${t.fn}`", @click="runTool(t)",
         :title="`${t.name} — ${t.hint} (${t.key ? 'Ctrl-' + t.key.toUpperCase() + ', ' : ''}${scope})`")
         | {{t.label}}
+    button(v-help="'tool.double'", @click="double",
+      title="Double the pattern") ×2
     .pr-sep
 
     button(v-help="'tool.fold'", @click="toggleFold", :class="{on: folded}",
@@ -2726,6 +2685,7 @@ export default {
     //- clip -- the pattern is the whole of what there is, and every one of
     //- these reads a list that is not there (see `banked`).
     template(v-if="banked")
+      span Banks:
       button(v-help="'part.banks'", @click="setBank(data.pattern - 1)",
         title="Previous bank") ‹
       span.pr-bank(v-help="'part.banks'") {{bankLabel}}
@@ -2736,7 +2696,7 @@ export default {
       button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
 
     span.pr-loop(v-help="'part.loop'",
-      title="The loop, in bars — drag the markers in the ruler")
+      title="The loop, in bars — drag its edges in the ruler")
       | ⟲ {{loopText}}
 
   .pr-room(v-help="'part.roll'", ref="room", :title="tip", tabindex="0",
@@ -2750,6 +2710,12 @@ export default {
     @keydown="onKeyDown")
     canvas(ref="canvas")
 
+    //- Which expression lane is open, down in the corner where the lane is
+    Select.pr-lane-sel(v-help="'part.lane'", :modelValue="lane",
+      :title="laneTip", :choices="laneSel.choices", :labels="laneSel.labels",
+      :icons="laneSel.icons", iconOnly, @contextmenu.stop, @dblclick.stop,
+      @update:modelValue="setPref('lane', $event)")
+
   //- What a time range can be done to, on the right button inside it
   PopupMenu(v-if="menuOn", ref="menu", label="Time", :menu="timeMenu",
     @select="onTimeMenu")
@@ -2757,15 +2723,6 @@ export default {
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @close="onCloseBrowser")
-
-  //- How a MIDI file's tracks map onto banks
-  dialog.pr-import(ref="importDlg", @cancel.prevent="closeImport")
-    .pr-import-body
-      p Import {{importData ? importData.tracks.length : 0}} MIDI track(s) into:
-      button(@click="applyImport('bank')") One bank per track
-      button(@click="applyImport('merge')") One new merged bank
-      button(@click="applyImport('replace')") Replace current bank
-      button.pr-cancel(@click="closeImport") Cancel
 </template>
 
 
@@ -2830,23 +2787,12 @@ export default {
     select
       padding 2px 4px
 
-    .pr-num
-      display flex
-      align-items center
-      gap 4px
-      color #aaa
-
-      input
-        width 3.5em
-        padding 2px 4px
-        text-align left           // Input.vue's own rule right-aligns it
-
     .pr-bank
       min-width 34px
       text-align center
 
-    // The three icon dropdowns: sized by their glyph, and to the height of the
-    // buttons beside them (see components/Select.vue)
+    // The tool dropdown: sized by its glyph, and to the height of the buttons
+    // beside it (see components/Select.vue)
     .pr-sel
       height 20px
 
@@ -2884,42 +2830,11 @@ export default {
       display block
       cursor inherit
 
-
-// The MIDI import dialog
-.pr-import
-  padding 0
-  color #e0e0e0
-  background #2e2e2e
-  border 1px solid #3a3a3a
-
-  &::backdrop
-    background rgba(0, 0, 0, 0.4)
-
-  .pr-import-body
-    display flex
-    flex-direction column
-    gap 6px
-    padding 16px
-    min-width 200px
-
-    p
-      margin 0 0 4px 0
+    .pr-lane-sel
+      position absolute
+      left 2px
+      bottom 2px
+      height 20px
       font-size 12px
-
-    button
-      font-size 12px
-      padding 6px 10px
-      text-align left
-      color #e0e0e0
-      background #3a3a3a
-      border none
-      border-radius 4px
-      cursor pointer
-
-      &:hover
-        background #4a4a4a
-
-    .pr-cancel
-      text-align center
-      margin-top 4px
+      cursor default
 </style>

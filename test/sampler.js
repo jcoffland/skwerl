@@ -238,6 +238,50 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 }
 
 
+// --- The document's loop ----------------------------------------------------
+// `start` and `end` are fractions of the loop a sample's document sets, one
+// time round at the song's tempo, and not of the whole file (Joseph,
+// 2026-09-24).  A quarter of the file from a quarter in: at 120bpm in 4/4 a bar
+// is two seconds, so a loop of N/4 frames is that many bars.
+{
+  const N    = 8000
+  const l    = tone(N)
+  const bars = N / 4 / RATE / 2
+  const play = async (start, end) => {
+    const d = await driver('Sampler', {speed: 1, start, end, mode: 'repitch',
+      play: 'trigger', gate: 1}, {rate: RATE})
+
+    d.ctx.bpm      = new Float32Array(BLOCK).fill(120)
+    d.ctx.barBeats = 4
+    d.comp.onEdit({data: {_window: sampleWindow([l, l]),
+      play: {from: N / 4 / RATE, bars}},
+      state: {waveform: {_index: 1}, position: {_index: 2}}})
+
+    return d.run(Math.ceil(N / BLOCK), () => 0,
+      b => d.ctx.frame = b * BLOCK)[0]
+  }
+
+  // How far `out` follows the file from `from`, and whether it is silent after
+  const follows = (out, from, n) => {
+    let worst = 0
+    for (let i = 1; i < n - 2; i++)
+      worst = Math.max(worst, Math.abs(out[i] - l[from + i]))
+    return worst
+  }
+  const quiet = (out, n) => out.slice(n + 2).every(v => !v)
+
+  const whole = await play(0, 1)
+  check('the whole range plays the loop, from where it starts',
+    follows(whole, N / 4, N / 4) < 1e-6, follows(whole, N / 4, N / 4))
+  check('...and stops where it ends', quiet(whole, N / 4))
+
+  const half = await play(0.5, 1)
+  check('`start` is a fraction of the loop, not of the file',
+    follows(half, N / 4 + N / 8, N / 8) < 1e-6 && quiet(half, N / 8),
+    follows(half, N / 4 + N / 8, N / 8))
+}
+
+
 // --- `spread` pans the grains ----------------------------------------------
 // A MONO sample through the granular mode: the two output channels can only
 // differ if something panned a grain, so the separation IS the measurement.

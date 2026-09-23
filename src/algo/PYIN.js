@@ -1,5 +1,7 @@
 import FFT from './FFT.js'
 
+const STEPS = 20        // thresholds a frame's candidates are scored over
+
 
 // pYIN with Viterbi Hidden Markov Model
 export default class PYIN {
@@ -14,51 +16,101 @@ export default class PYIN {
     this.pMove = 0.005   // Prob of a small pitch shift
     this.pJump = 0.005   // Prob of an octave/large jump
 
-    // FFT for O(N log N) Autocorrelation
-    // Size is maxP rounded up to power of 2
+    // FFT for O(N log N) correlation.  Size is twice maxP rounded up to a
+    // power of 2, so a window of half of it plus the longest lag still fits
+    // without wrapping (see getCMNDF).
     const size = 1 << Math.ceil(Math.log2(this.maxP * 2))
     this.fft   = new FFT(size)
+    this.win   = size >> 1
+    this.ar    = new Float32Array(size)    // the window's spectrum
+    this.ai    = new Float32Array(size)
   }
 
 
-  // Perform O(N log N) Difference Function using Wiener-Khinchin
+  // YIN's difference function as the paper states it: every lag compared over
+  // the SAME window of `win` samples,
+  //
+  //   d(tau) = sum_j (x_j - x_{j+tau})^2  =  e(0) + e(tau) - 2 c(tau)
+  //
+  // so the dip at a periodic signal's period is a true zero.  The cross term
+  // `c` is a zero-padded correlation through the FFT; the two energies are a
+  // running sum.
+  //
+  // It was the frame's circular AUTOcorrelation, which wraps: at a lag of tau
+  // the last tau products paired the frame's end with its start.  A pure
+  // 110Hz sine never dipped under the threshold and was not found at all, and
+  // what was found was up to 19 cents out (Joseph, 2026-09-24).
   getCMNDF(frame) {
-    const cmndf = new Float32Array(this.maxP)
+    const maxP  = this.maxP
+    const win   = this.win
+    const fft   = this.fft
+    const half  = fft.size >> 1
+    const {ar, ai} = this
+    const x     = i => i < frame.length ? frame[i] : 0
+    const cmndf = new Float32Array(maxP)
 
-    // Get Autocorrelation via FFT
-    // r(tau) = IFFT( |FFT(x)|^2 )
-    const r = this.fft.getAutocorrelation(frame)
-    const r0 = r[0]
+    // The window alone, then the whole frame; conj(A) B back through the
+    // inverse is c(tau) = sum over the window of x_j x_{j+tau}.  Nothing wraps:
+    // the window and the longest lag together fit in the transform.
+    fft.fft(frame.subarray(0, win), false)
+    ar.set(fft.real)
+    ai.set(fft.imag)
+    fft.fft(frame, false)
 
-    // Difference Function: d(tau) = r(0) + r(0) - 2 * r(tau)
-    const diff = new Float32Array(this.maxP)
-    for (let tau = 0; tau < this.maxP; tau++)
-      diff[tau] = r0 + r0 - 2 * r[tau]
+    for (let i = 0; i <= half; i++) {
+      const br = fft.real[i], bi = fft.imag[i]
+      fft.real[i] = ar[i] * br + ai[i] * bi
+      fft.imag[i] = ar[i] * bi - ai[i] * br
+    }
+
+    fft.ifft()
+    const c = fft.real
+
+    // e(0) is the window's energy; e(tau) slides one sample along per lag
+    let e0 = 0
+    for (let j = 0; j < win; j++) e0 += x(j) * x(j)
 
     // Cumulative Mean Normalized Difference Function
-    cmndf[0] = 1
+    let et  = e0
     let sum = 0
-    for (let tau = 1; tau < this.maxP; tau++) {
-      sum += diff[tau]
-      cmndf[tau] = diff[tau] / ((1 / tau) * sum || 1)
+    cmndf[0] = 1
+
+    for (let tau = 1; tau < maxP; tau++) {
+      et += x(tau + win - 1) ** 2 - x(tau - 1) ** 2
+
+      const d = Math.max(0, e0 + et - 2 * c[tau])
+      sum += d
+      cmndf[tau] = d / ((1 / tau) * sum || 1)
     }
 
     return cmndf
   }
 
 
-  // Extract pitch candidates (Emissions)
+  // Extract pitch candidates (Emissions), pYIN's way: for each threshold up to
+  // `threshold`, the FIRST dip under it is the one YIN would pick, and it takes
+  // that threshold's share.  A periodic signal dips as deep at every multiple
+  // of its period as at the period itself, so a dip scored by its own depth
+  // made each octave below as likely as the note -- the first dip is what says
+  // which one is the period.
   getCandidates(frame) {
     const cmndf = this.getCMNDF(frame)
     const cand  = [{f: 0, prob: 0.1}] // Null/Silence state
+    const dips  = []                  // local minima below threshold, by lag
 
     for (let tau = this.minP; tau < this.maxP - 1; tau++)
-      // Find local minima below threshold
       if (cmndf[tau] < this.threshold && cmndf[tau] < cmndf[tau - 1] &&
-          cmndf[tau] < cmndf[tau + 1]) {
-        let refined = this.interpolate(cmndf, tau)
-        cand.push({f: this.rate / refined, prob: 1.0 - cmndf[tau]})
-      }
+          cmndf[tau] < cmndf[tau + 1]) dips.push(tau)
+
+    const share = new Map
+
+    for (let k = 1; k <= STEPS; k++) {
+      const tau = dips.find(t => cmndf[t] < this.threshold * k / STEPS)
+      if (tau != undefined) share.set(tau, (share.get(tau) ?? 0) + 1 / STEPS)
+    }
+
+    for (const [tau, prob] of share)
+      cand.push({f: this.rate / this.interpolate(cmndf, tau), prob})
 
     return cand
   }

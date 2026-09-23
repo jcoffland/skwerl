@@ -3,9 +3,11 @@ import Canvas         from '../ui/Canvas.js'
 import drawWaveTable  from '../ui/WaveTableView.js'
 import preview        from '../engine/mediaPreview.js'
 import * as player    from '../engine/mediaAudio.js'
-import {KINDS}        from '../engine/MediaRegistry.js'
-import {sampleCurve}  from '../algo/CurveShape.js'
-import {docPoints}    from '../engine/frameDoc.js'
+import {KINDS, parse, isSampDoc} from '../engine/MediaRegistry.js'
+import {clipFrom}     from '../engine/clipKinds.js'
+import {barBeats}     from '../engine/MusicalTime.js'
+import {paintForMedia, clipSpec, drawClip} from '../ui/clipPaint.js'
+import {PHOSPHOR}     from '../ui/voiceColor.js'
 
 
 const KB = size => size < 1024 ? `${size} B`
@@ -36,7 +38,9 @@ export default {
 
 
   data() {
-    return {data: null, error: null, loading: false, seen: false,
+    // `clip` is the file as a LANE would hold it, for a kind a lane can hold --
+    // which is then drawn exactly as the lane draws it (see ui/clipPaint.drawClip)
+    return {data: null, clip: null, error: null, loading: false, seen: false,
       playing: false, pos: 0}
   },
 
@@ -47,6 +51,9 @@ export default {
       this.load()
     }},
     data() {this.$nextTick(() => this.draw())},
+    // ...and again when what the clip is drawn FROM arrives: a sample's picture
+    // is fetched on first sight (see clipPaint.clipArt)
+    spec() {this.$nextTick(() => this.draw())},
   },
 
 
@@ -85,7 +92,19 @@ export default {
     kindLabel() {return KINDS[this.item?.kind]?.label ?? this.item?.kind},
 
 
-    canPlay() {return this.transport && this.data?.type == 'wave'},
+    // Not a sample DOCUMENT: the player plays a file, and a document is a page
+    // of JSON naming one
+    canPlay() {
+      return this.transport && this.data?.type == 'wave' &&
+        !isSampDoc(parse(this.item?.uri ?? '')?.path)
+    },
+
+
+    // The clip as the lanes would draw it, one time round of it
+    spec() {
+      return this.clip && clipSpec(this.clip, {beats: barBeats(this.$root.timeSig),
+        bpm: this.$root.bpm, rate: this.$root.engine?.ctx?.sampleRate ?? 48000})
+    },
 
 
     // Whatever the canvas cannot say for itself
@@ -185,14 +204,15 @@ export default {
 
     async load() {
       const uri = this.item?.uri
-      this.data = this.error = null
+      this.data = this.clip = this.error = null
       if (!uri || !this.seen) return
 
       this.loading = true
 
       try {
         const data = await preview(uri)
-        if (this.item?.uri == uri) this.data = data
+        const clip = await this.clipOf(uri)
+        if (this.item?.uri == uri) {this.data = data; this.clip = clip}
 
       } catch (e) {
         if (this.item?.uri == uri) this.error = e.message
@@ -200,6 +220,21 @@ export default {
       } finally {
         if (this.item?.uri == uri) this.loading = false
       }
+    },
+
+
+    // The file as a lane would hold it -- read by its kind, as long as its
+    // kind says -- or null for a kind no lane holds (a wavetable, an EQ, a
+    // whole arrangement) and for a file its kind cannot read
+    async clipOf(uri) {
+      const song  = {beats: barBeats(this.$root.timeSig), bpm: this.$root.bpm}
+      const paint = paintForMedia(parse(uri).kind)
+      const load  = await paint?.read(uri, song)
+      if (!load) return null
+
+      const bars = await paint.barsOf(uri, load, song)
+
+      return clipFrom(paint.kind, load, bars)
     },
 
 
@@ -222,64 +257,45 @@ export default {
       cv.clear('#000')
       if (!cv.w || !cv.h) return
 
+      // Anything a lane can hold is drawn as the lane draws it
+      if (this.spec) return this.drawAsClip(cv)
+
       switch (this.data.type) {
       case 'wave':  return this.drawWave(cv)
       case 'wt':    return this.drawRow(cv)
-      case 'curve': return this.drawCurve(cv)
       case 'auto':  return this.drawAuto(cv)
-      case 'midi':  return this.drawMidi(cv)
-      case 'seq':   return this.drawSeq(cv)
       case 'eq':    return this.drawEq(cv)
       }
     },
 
 
-    // One row per bank, one cell per step.  Every step draws its cell, so the
-    // grid is there whether or not anything is on it -- a pattern of rests has
-    // to look like an empty beat and not like a preview that failed.  A struck
-    // step is filled by velocity, in both height and brightness, since either
-    // alone is hard to read at a few pixels a cell.
-    drawSeq(cv) {
+    // A curve, a pattern, a sequence, a sample: by its kind's painter, in the
+    // lanes' own colour, one time round of it
+    drawAsClip(cv) {
       const {ctx, w, h} = cv
-      const banks = this.data.banks
-      if (!banks.length) return
 
-      const m    = 3
-      const cols = this.data.steps
-      const cw   = (w - 2 * m) / cols
-      const rh   = (h - 2 * m) / banks.length
-      const gap  = 1.5 < cw ? Math.min(1, cw * 0.12) : 0
-      const cwg  = Math.max(0.5, cw - 2 * gap)
-
-      // Beat lines, so 8ths and 16ths are countable
-      const per = Math.max(1, Math.round(cols / 4))
-
-      banks.forEach((vels, row) => {
-        const y  = m + row * rh
-        const bh = Math.max(1, rh - 2)
-
-        for (let i = 0; i < vels.length; i++) {   // a shorter bank just stops
-          const x = m + i * cw + gap
-          const v = vels[i]
-
-          ctx.fillStyle = i % per ? '#1b252b' : '#243239'   // the cell it sits in
-          ctx.fillRect(x, y, cwg, bh)
-
-          if (!v) continue
-
-          const hv = Math.max(1, bh * (0.35 + 0.65 * v))
-          ctx.fillStyle = `rgba(92, 202, 203, ${0.45 + 0.55 * v})`
-          ctx.fillRect(x, y + bh - hv, cwg, hv)
-        }
-      })
+      this._buf = drawClip(ctx, this.spec, {x: 0, y: 2, w, h: h - 4},
+        {hue: PHOSPHOR.cyan, buf: this._buf})
+      this.drawHead(cv)
     },
 
 
-    // The curve, over a grid that says what the dB are.  Scaled to the setting
-    // rather than to a fixed range: a preset that only lifts the top by 2dB is a
-    // flat line on a ±27dB ruler, and a preview that cannot be told from another
-    // preview is not one.  The 0dB line is always the middle, so a boost and a
-    // cut still read as up and down.
+    // Where an audition has got to, over whatever is drawn
+    drawHead(cv) {
+      if (!this.playing) return
+
+      // Half-pixel, or a 1px line straddles two columns and greys out
+      const {ctx, w, h} = cv
+      const x = Math.round(this.pos * w) + 0.5
+
+      ctx.strokeStyle = '#fff'
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, h)
+      ctx.stroke()
+    },
+
+
     drawEq(cv) {
       const {ctx, w, h} = cv
       const db  = this.data.db
@@ -356,16 +372,7 @@ export default {
       }
 
       ctx.stroke()
-      if (!this.playing) return
-
-      // Half-pixel, or a 1px line straddles two columns and greys out
-      const x = Math.round(this.pos * w) + 0.5
-
-      ctx.strokeStyle = '#fff'
-      ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, h)
-      ctx.stroke()
+      this.drawHead(cv)
     },
 
 
@@ -418,53 +425,6 @@ export default {
           ctx.fillRect(c.at / end * w, i * rh + 1,
             Math.max(1, c.len / end * w - 1), Math.max(1, rh - 2))
       })
-    },
-
-
-    drawCurve(cv) {
-      const {ctx, w, h} = cv
-      // The file's polyline, which every curve file written here carries -- or
-      // the render of its document, for one that carries only that (see
-      // engine/mediaSave.SAVABLE.Curve)
-      const points = 1 < this.data.points?.length ?
-        this.data.points : docPoints(this.data)
-      if (points.length < 2) return
-
-      const m = 4
-      ctx.strokeStyle = '#5ccacb'
-      ctx.lineWidth   = 1.5
-      ctx.beginPath()
-
-      for (let i = 0; i < w; i++) {
-        const v = sampleCurve(points, i / (w - 1))
-        const y = h - m - v * (h - 2 * m)
-        i ? ctx.lineTo(i, y) : ctx.moveTo(i, y)
-      }
-
-      ctx.stroke()
-    },
-
-
-    drawMidi(cv) {
-      const {ctx, w, h} = cv
-      const {notes, beats, lo, hi} = this.data
-      if (!notes.length || !beats) return
-
-      // One row per semitone in use, with a little air above and below
-      const span = Math.max(1, hi - lo + 1)
-      const rh   = h / (span + 2)
-
-      ctx.fillStyle = '#00ccff'
-
-      for (const n of notes) {
-        const x = n.t / beats * w
-        const y = h - (n.note - lo + 1.5) * rh
-        ctx.globalAlpha = 0.35 + 0.65 * (n.vel ?? 1)
-        ctx.fillRect(x, y, Math.max(1, n.dur / beats * w - 0.5),
-          Math.max(1, rh - 0.5))
-      }
-
-      ctx.globalAlpha = 1
     },
   },
 }
