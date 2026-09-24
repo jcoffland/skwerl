@@ -6,6 +6,8 @@ import mediaHolder  from '../ui/mediaHolder.js'
 import docEditor, {docKeyOf} from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
 import registry, {parse, stemName, isAuto} from '../engine/MediaRegistry.js'
+import ComponentRegistry from '../engine/ComponentRegistry.js'
+import {stripData}  from '../engine/strips.js'
 import {saveMediaTo, saveWavTo} from '../engine/mediaSave.js'
 import {WAV, AUDIO} from '../engine/mediaFormats.js'
 import {sampOf, playLen, spbOf} from '../engine/sampDoc.js'
@@ -25,8 +27,8 @@ import {MAX_LANES} from '../audio/Lanes.js'
 import {typing} from '../ui/keys.js'
 import {isPrimary} from '../ui/pointer.js'
 import {stripDest, stripLabel, fmtOf} from '../ui/portDests.js'
-import Input        from './Input.vue'
 import PopupMenu    from './PopupMenu.vue'
+import helpStore, {helpAt} from '../help/panel.js'
 import PanelFile    from '../ui/PanelFile.vue'
 import PanelSteps   from '../ui/PanelSteps.vue'
 import PanelTools   from '../ui/PanelTools.vue'
@@ -45,6 +47,14 @@ import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
 // (see ui/curvePaint.paintClip, ui/LaneView.headerOf)
 const GAP   = 16
 const RULER = 30      // the shared ruler's row, as the grid template has it
+// The label column, in px: the canvas draws the labels in it (see `gutter`),
+// and the ruler's corner above is as wide, so the plot and the ruler line up
+const GUTTER = 84
+
+// ...and what each part of it explains.  Written out in full: the canvas draws
+// them, so there is no element to hang a `v-help` on (see onViewHelp).
+const GUTTER_HELP = {grip: 'ui/LanesEditor:part.grip',
+  label: 'ui/LanesEditor:part.label'}
 
 // The lane column's own margins: NONE.  The ruler above labels the shared axis
 // and the readout below is the stack's, so a lane is only its plot -- and the
@@ -131,7 +141,7 @@ const raw = o => JSON.parse(JSON.stringify(o))
 // draws its hold and one longer runs off the edge.
 export default {
   name:       'LanesEditor',
-  components: {TimeRuler, LaneView, Input, PanelFile, PanelSteps, PanelTools,
+  components: {TimeRuler, LaneView, PanelFile, PanelSteps, PanelTools,
     PopupMenu, Select},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:     [mediaHolder, editorKeys, docEditor],
@@ -168,6 +178,8 @@ export default {
       // A lane being dragged by its grip, and the row it would land on -- and
       // the order a drop WROTE, until the component's own catches up with it
       gripRow: null, dropRow: null, gripSel: 0, pendOrder: null,
+      // A Ctrl-drag of the grip COPIES the lane, to row `copyAt`
+      gripCopy: false, copyAt: null,
       // The clip a Bounce is asking where to write to, while the browser is up
       bouncing: null,
       // Where the timeline was left, restored on the way in (see setWin).  Held
@@ -229,9 +241,16 @@ export default {
     this.scrollTop = Math.max(0, +this.comp.data?.scrollTop || 0)
 
     // After the lanes are laid out: setting it against a box with nothing in it
-    // yet clamps to zero
+    // yet clamps to zero.  On the GRID, which is what scrolls the lanes --
+    // `scroll` is the timeline's bar under them, and restoring onto that left
+    // the canvas drawn scrolled over labels sitting at the top (Joseph,
+    // 2026-09-24).  Read back, since the grid may have clamped it.
     if (this.scrollTop) this.$nextTick(() => {
-      if (this.$refs.scroll) this.$refs.scroll.scrollTop = this.scrollTop
+      const g = this.$refs.grid
+      if (!g) return
+
+      g.scrollTop    = this.scrollTop
+      this.scrollTop = g.scrollTop
     })
 
     // Copy/cut/paste ride the clipboard's own events, which only arrive on the
@@ -266,7 +285,19 @@ export default {
     toolBar() {return makeTools()},
 
 
-    margins() {return LANE},
+    margins() {return {...LANE, l: GUTTER}},
+
+    // Every lane row, and as tall as what is on screen of them
+    canvasStyle() {
+      return {gridRow: `2 / span ${this.lanes}`, height: `${this.viewH}px`}
+    },
+
+
+    // A row a lane tall, gap included, and the label gutter beside them
+    gridStyle() {
+      return {gridAutoRows: `${this.laneH + this.gap}px`,
+        gridTemplateColumns: `${GUTTER}px 1fr`}
+    },
     // What keeps the ruler spanning exactly the plot below it: the lane's own
     // pad, since that is what the plot is inset by (see .auto-ruler)
     rulerPad() {return {padding: `0 ${PADX}px`}},
@@ -379,6 +410,17 @@ export default {
       if (g != null && d != null && g != d) {
         const out = [...at]
         out.splice(d, 0, ...out.splice(g, 1))
+
+        return out
+      }
+
+      // ...and a lane being COPIED, as the copy it would make: its slot a second
+      // time, where it would go, so the stack shows it -- contents and all --
+      // and makes room for it.  Rows here are the preview's, and nothing reads
+      // a slot through one to write: nothing is written until the drop.
+      if (g != null && this.gripCopy && this.copyAt != null) {
+        const out = [...at]
+        out.splice(this.copyAt, 0, at[g])
 
         return out
       }
@@ -551,6 +593,7 @@ export default {
         out.push({...spec,
           row:  lane,
           lane, at,                            // where its bag lives
+          off:  !!c.disabled,
           span: {start: (c.at * this.per - v.start) / spanOf(v),
             end: ((c.at + c.len) * this.per - v.start) / spanOf(v)},
           // The grid is the SONG's, so a position in the clip's own t goes out
@@ -571,6 +614,25 @@ export default {
 
       return this.order.map(slot =>
         sortClips((lanes[slot]?.clips ?? []).filter(c => c && 0 < c.len)))
+    },
+
+
+    // Which rows are switched off (see toggleLane)
+    offRows() {
+      const lanes = this.comp.data?.lanes ?? []
+      return this.order.map(slot => !!lanes[slot]?.disabled)
+    },
+
+
+    // The label column, drawn by the view beside its rows (see ui/LaneView,
+    // `gutter`): each lane's name, or what it drives where it has none, and
+    // whether it is selected, being dropped on, or switched off
+    gutter() {
+      const drop = this.gripCopy ? this.copyAt : this.dropRow
+
+      return {rows: Array.from({length: this.lanes}, (_, i) => ({
+        text: this.label(i), hint: this.laneName(i), on: this.sel == i,
+        drop: drop == i, off: this.offRows[i]}))}
     },
 
 
@@ -730,11 +792,17 @@ export default {
     // chopped -- baking a region into a file reference is not a thing -- and
     // "Edit the curve" on a note pattern is a lie (Joseph, 2026-09-20).
     clipMenu() {
-      const on = 0 <= (this.menuAt?.entry ?? -1)
-      const e  = on ? this.entry(this.menuAt.entry) : null
+      const on  = 0 <= (this.menuAt?.entry ?? -1)
+      const e   = on ? this.entry(this.menuAt.entry) : null
+      const row = this.menuAt?.row
       const k  = kindOf(this.clip(e?.lane, e?.at) ?? {})
 
       return on ? [
+        // Switched off, a clip is not played: the lane goes on past it as it
+        // goes past any gap (see audio/Lanes.js)
+        {type: 'check', name: 'clip-active', label: 'Active',
+          active: !this.clip(e.lane, e.at)?.disabled},
+        {type: 'separator'},
         {name: 'open',   label: 'Open into clip', icon: 'FolderOpen'},
         {name: 'save',   label: 'Save clip', icon: 'Save'},
         // ...and a sample rendered to a file of its own, the clip pointed at it
@@ -758,14 +826,24 @@ export default {
         {type: 'separator'},
         {name: 'delete', label: 'Delete clip', icon: 'Trash2'},
       ] : [
+        // ...and a whole lane, which is then zero on every port and greyed
+        // out, and nothing on it can be taken hold of but this
+        {type: 'check', name: 'lane-active', label: 'Active',
+          active: !this.rowOff(row)},
+        {type: 'separator'},
+        {name: 'rename-lane', label: 'Rename lane', icon: 'Pencil'},
+        {name: 'delete-lane', label: 'Delete lane', icon: 'Trash2',
+          disabled: this.lanes < 2},
+        {type: 'separator'},
         // One per kind rather than "a new clip" of whatever the toolbar is set
         // to: the menu is where you say what you want, and having to go and
         // change a picker first is not saying it (Joseph, 2026-09-20).
         ...kindList().map(kind => ({name: `new:${kind.kind}`,
-          label: `New ${kind.label.toLowerCase()}`, icon: 'Plus'})),
+          label: `New ${kind.label.toLowerCase()}`, icon: 'Plus',
+          disabled: this.rowOff(row)})),
         {type: 'separator'},
         {name: 'paste', label: 'Paste here', icon: 'ClipboardPaste',
-          disabled: !heldClip()},
+          disabled: !heldClip() || this.rowOff(row)},
       ]
     },
 
@@ -1036,10 +1114,76 @@ export default {
       // the toolbar's picker happens to be set to
       if (name.startsWith('new:'))
         return this.onNewClip({...at, kind: name.slice(4)})
+      if (name == 'clip-active') return this.toggleClips(at.entry)
+      if (name == 'lane-active') return this.toggleLane(at.row)
+      if (name == 'rename-lane') return this.renameLane(at.row)
+      if (name == 'delete-lane') return this.delLane(at.row)
       if (name == 'rename') return this.renameClip()
       if (name == 'cut' || name == 'copy') return this.copyClips(name == 'cut')
       if (name == 'paste')  return this.pasteClips(heldClip(), at)
     },
+
+
+    // A lane's name, from its menu: the label column is drawn, not typed into
+    async renameLane(row) {
+      const name = await this.$root.prompt({title: 'Rename lane', label: 'Name',
+        value: this.label(row) || this.laneName(row)})
+
+      if (name != null) this.setLabel(row, name)
+    },
+
+
+    // A press on the label column: the lane is selected, and on its grip the
+    // drag that reorders it starts (see onGripDown)
+    onGutter({part, row, event}) {
+      if (!isPrimary(event)) return
+
+      this.sel = row
+      if (part == 'grip') this.onGripDown(event, row)
+    },
+
+
+    // What the view says the pointer is over, for the help.  Its label column
+    // draws two parts that each have a section; anywhere else it is whatever
+    // the canvas sits in (see help/panel.helpAt).
+    onViewHelp(part) {
+      const ref = GUTTER_HELP[part]
+
+      if (!ref) helpAt(this.$refs.view?.$el)
+      else if (helpStore.follow) helpStore.show([{ref}])
+    },
+
+
+    // A lane switched on or off.  Off, it plays nothing and every port of it is
+    // zero (see audio/Lanes.js); the view greys it and takes no gesture on it
+    // (see ui/LaneView, `offRows`).
+    toggleLane(row) {
+      const path = ['data', 'lanes', this.slotAt(row), 'disabled']
+      const off  = this.rowOff(row)
+
+      this.hostEdit([['set', path, !off]], [['set', path, off]],
+        off ? 'enable lane' : 'disable lane')
+    },
+
+
+    // ...and clips: the picked ones, or the one under the pointer, all to the
+    // opposite of what THAT one is, as one step
+    toggleClips(entry) {
+      const on  = !this.bag(this.entry(entry).lane, this.entry(entry).at)
+        ?.disabled
+      const ops = this.pickedOr(entry).map(i => {
+        const e = this.entry(i)
+        return [[...this.lanePath(e.lane, e.at), 'disabled'],
+          !!this.bag(e.lane, e.at)?.disabled]
+      })
+
+      this.hostEdit(ops.map(([path]) => ['set', path, on]),
+        ops.map(([path, was]) => ['set', path, was]),
+        on ? 'disable clip' : 'enable clip')
+    },
+
+
+    rowOff(row) {return !!this.comp.data?.lanes?.[this.slotAt(row)]?.disabled},
 
 
     // A clip's name, which is what its strip shows.  Prompted rather than
@@ -1415,6 +1559,40 @@ export default {
     },
 
 
+    // A lane copied in at row boundary `at`: added the way any lane is -- the
+    // grid grows the component, and the new lane's ports come with it -- then
+    // given everything `row` holds, its clips and name and state.  One step to
+    // undo, both halves.
+    //
+    // Which slot the new lane takes is asked of the same splice the grid is
+    // about to make: the insert reaches the component by way of the worker, so
+    // reading it back here would read the lanes as they were (see strips.js).
+    duplicateLane(row, at) {
+      if (!this.canAddLanes) return this.$root.message('No room for another lane')
+
+      const klass = ComponentRegistry[this.comp.type]
+      const plan  = stripData(klass, this.comp, at, 0, 1)
+      const op    = key => plan?.patch.find(o => o[1][1] == key)?.[2]
+      const slot  = op('order')?.[at]
+      const lane  = this.comp.data?.lanes?.[this.slotAt(row)]
+      if (slot == undefined || !lane) return
+
+      this.clearWrites()
+      this.docCommit()      // structural: the project's, not this session's
+
+      this.$root.command('begin-block', 'duplicate lane')
+
+      if (this.$root.insStrip(this.compID, at)) {
+        const path = ['data', 'lanes', slot]
+        this.projEdit([['set', path, raw(lane)]],
+          [['set', path, op('lanes')[slot]]], 'duplicate lane')
+        this.sel = at
+      }
+
+      this.$root.command('end-block')
+    },
+
+
     // --- reordering ------------------------------------------------------------
     // A grip drag.  Reordering is a UI fact and nothing more: it permutes
     // `order` and leaves every port name, every wire and every buffer exactly
@@ -1422,8 +1600,13 @@ export default {
     onGripDown(e, row) {
       if (!isPrimary(e)) return
 
+      // Ctrl COPIES, as it does on the grid: the copy is shown where it would
+      // go, the rest of the stack making room for it (see `order`, onGripUp)
+      this.gripCopy = ctrlKey(e)
+      this.copyAt   = this.gripCopy ? row : null
+
       this.gripRow = row
-      this.dropRow = row
+      this.dropRow = this.gripCopy ? null : row
       this.gripSel = this.sel
       this.sel     = row
       e.target.setPointerCapture?.(e.pointerId)
@@ -1437,24 +1620,31 @@ export default {
     onGripMove(e) {
       if (this.gripRow == null) return
 
-      // Which row the pointer is over, off the labels themselves: they ARE the
-      // rows.  Worked out from the row height instead, it assumed the ruler
-      // above them was a lane tall -- it is not -- and every drop landed a row
-      // short of where it was let go (Joseph, 2026-09-23).
-      const rows = [...this.$el.querySelectorAll('.auto-label')]
-      if (!rows.length) return
+      // Which row the pointer is over, as the view that draws the rows counts
+      // them.  Worked out here from the row height instead, it assumed the
+      // ruler above them was a lane tall -- it is not -- and every drop landed a
+      // row short of where it was let go (Joseph, 2026-09-23).
+      const v = this.$refs.view
+      if (!v) return
 
-      let at = rows.findIndex(r => e.clientY < r.getBoundingClientRect().bottom)
-      if (at < 0) at = rows.length - 1
+      // The copy is one of the rows being shown, so it goes to whichever the
+      // pointer is over -- the one past the last included, which is the end
+      if (this.gripCopy) return this.copyAt = this.sel = v.laneAt(v.ey(e))
 
       // ...and the selection with it, since the lane in hand is drawn there
-      this.dropRow = this.sel = at
+      this.dropRow = this.sel = v.laneAt(v.ey(e))
     },
 
 
     // The drop: what the stack is SHOWING becomes the order
     onGripUp() {
       if (this.gripRow == null) return
+
+      if (this.gripCopy) {
+        const from = this.gripRow, at = this.copyAt
+        this.endGrip()
+        return this.duplicateLane(from, at)
+      }
 
       const next = [...this.order]
       const was  = [...this.savedOrder]
@@ -1479,7 +1669,8 @@ export default {
 
 
     endGrip() {
-      this.gripRow = this.dropRow = null
+      this.gripRow = this.dropRow = this.copyAt = null
+      this.gripCopy = false
       window.removeEventListener('keydown', this.onGripKey, true)
     },
 
@@ -1608,8 +1799,7 @@ export default {
 
 
     // Blank and unset are the same lane name, so clearing an empty one is not
-    // an edit -- Input hands back undefined for a field emptied, and `labels`
-    // holds '' for one never filled in
+    // an edit (see renameLane)
     setLabel(i, text) {
       const prev = this.label(i)
       if (prev === (text ?? '')) return
@@ -2155,8 +2345,7 @@ export default {
   .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
     @pointermove="onGridMove", @pointerup="onGridUp",
     @pointercancel="onGridUp", @lostpointercapture="onGridUp",
-    @scroll="onScroll($event.target.scrollTop)",
-    :style="{gridAutoRows: (laneH + gap) + 'px'}")
+    @scroll="onScroll($event.target.scrollTop)", :style="gridStyle")
     .auto-corner
     //- Padded at both ends by exactly what a lane's plot is inset by -- PADX,
     //- not the row gap it happens to be near -- so the ticks and the bar lines
@@ -2170,46 +2359,31 @@ export default {
         @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",
         @hover="hoverPos = $event; hoverV = null")
 
-    //- One label per lane down the left column...
-    //-
-    //- The shared Input, not a bare one: it keeps what is typed in its own
-    //- state and commits on blur as well as on Enter.  A bare input lost the
-    //- entry -- clicking away sets `sel` on the way past, and the re-render
-    //- that follows put the old value back before `change` could fire.
-    .auto-label(v-for="i in lanes", :key="i", v-help="'part.label'",
-      :class="{on: sel == i - 1, drop: dropRow == i - 1}",
-      @pointerdown="sel = i - 1")
-      //- The grip: drag it to REORDER, which permutes the order and renames
-      //- nothing (see audio/Lanes.js).  Right-click deletes the lane.
-      .auto-grip(v-help="'part.grip'", title="Drag to reorder",
-        @pointerdown.stop="onGripDown($event, i - 1)",
-        @pointermove.stop="onGripMove", @pointerup.stop="onGripUp",
-        @lostpointercapture="onGripUp",
-        @contextmenu.prevent.stop="delLane(i - 1)")
-        .fa.fa-bars
-      Input(multiline, :modelValue="label(i - 1)",
-        :placeholder="laneName(i - 1)", @change="setLabel(i - 1, $event)")
-
     //- One lane at a time, at the bottom (see addLane)
     .auto-add(:style="{gridRow: `${lanes + 2}`}")
       button(v-help="'tool.add'", @click="addLane", :disabled="!canAddLanes",
         title="Add a lane")
         .fa.fa-plus
 
-    //- ...and ONE canvas for all of them in the right, spanning every lane row.
-    //- It is the VIEWPORT and not the stack: it sticks below the ruler at the
-    //- height of what is on screen while its grid area scrolls past, because a
-    //- stack a hundred rows deep is taller than any canvas a browser will give
-    //- (see ui/LaneView.vue).
-    .auto-canvas(:style="{gridRow: `2 / span ${lanes}`, height: viewH + 'px'}")
-      LaneView(:lanes="laneSpecs", :rowCount="lanes", :tool="tool",
+    //- ONE canvas for every lane row, labels and all: the labels are its left
+    //- margin, drawn from the same scroll as the lanes, so the two cannot come
+    //- apart (see `gutter`).  It is the VIEWPORT and not the stack: it sticks
+    //- below the ruler at the height of what is on screen while its grid area
+    //- scrolls past, because a stack a hundred rows deep is taller than any
+    //- canvas a browser will give (see ui/LaneView.vue).  A grip drag captures
+    //- the pointer on it, so the drag's moves arrive here.
+    .auto-canvas(v-help, :style="canvasStyle",
+      @pointermove="onGripMove", @pointerup="onGripUp",
+      @lostpointercapture="onGripUp")
+      LaneView(ref="view", :lanes="laneSpecs", :rowCount="lanes",
+        :offRows="offRows", :gutter="gutter", :tool="tool",
         :margins="margins", :rowH="laneH",
         :gap="gap", :scrollTop="scrollTop", :handles="0.5", :snap="snap",
         :gridLines="gridLines", :loop="loopWin", :cursor="cursorAt",
         :head="headAt", :defaultPoints="flat", :valueFmt="entryFmt",
         @pick="onPick", @hover="onHover", :clipSnap="clipSnap",
         @clip="onClip", @clips="onClips", @newclip="onNewClip", @menu="onMenu",
-        @openclip="openCurve",
+        @openclip="openCurve", @gutter="onGutter", @help="onViewHelp",
         :ghost="ghostShown", @drop="onDrop", :minAt="barsAt(0)",
         @preview="onPreview", @change="onChange")
 
@@ -2221,7 +2395,9 @@ export default {
       @pointercancel="onBarUp", @lostpointercapture="onBarUp")
       .auto-thumb(:style="thumb")
 
-  PopupMenu(v-if="menuOn", ref="menu", label="Clip", :menu="clipMenu()",
+  //- Titled for what it is ON: a clip, or the lane under the pointer
+  PopupMenu(v-if="menuOn", ref="menu",
+    :label="0 <= (menuAt?.entry ?? -1) ? 'Clip' : 'Lane'", :menu="clipMenu()",
     @select="onMenuPick")
 
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
@@ -2292,8 +2468,7 @@ export default {
   .auto-grid
     flex 1
     min-height 0
-    display grid
-    grid-template-columns 7em 1fr
+    display grid                    // columns: the label gutter, then the lanes
     grid-template-rows 30px         // the shared ruler; lanes are what they are
     align-content start             // ...so they do not stretch to fill
     overflow-y auto
@@ -2374,55 +2549,12 @@ export default {
     font-size 11px
     padding 1px 2px
 
-  .auto-label
-    display flex
-    align-items top
-    padding 4px 0
-    border-right 1px solid #333
-    border-top 1px solid #222
-    background #141414
-    cursor pointer
-
-    &.on
-      background #1d2530
-
-    // The lane in hand, drawn where it would land -- the rest of the stack has
-    // already made room for it (see `order`)
-    &.drop
-      box-shadow inset 0 0 0 1px #4a9eff
-
-    // The reorder grip.  Its own cursor, and it swallows the press so dragging
-    // it does not also select the lane under it.
-    .auto-grip
-      flex none
-      width 14px
-      color #555
-      text-align center
-      cursor grab
-      user-select none
-
-      &:hover
-        color #aaa
-
-      &:active
-        cursor grabbing
-
-    textarea
-      flex 1
-      background transparent
-      border 0
-      color #ccc
-      text-align left
-      font-size 11px
-      outline none
-
-
   // One canvas over every lane row, pinned below the ruler while the rows
   // scroll past under it (see the template).  The line between two lanes is
   // drawn ON it, since there is no longer an element per lane to carry a border
   // (see ui/curvePaint.paintEdge).
   .auto-canvas
-    grid-column 2
+    grid-column 1 / span 2
     position sticky
     top 30px
     align-self start

@@ -1229,6 +1229,94 @@ console.log('\nONE lane, all three ports, all at once')
 }
 
 
+console.log('\na lane or a clip switched off')
+{
+  // Off, a lane plays nothing and every port of it is zero -- including the
+  // one it WAS playing into, whose buffer is reused block to block and would
+  // otherwise go on holding the last block written (Joseph, 2026-09-24)
+  const clips = [{at: 0, len: 8, bars: 8, points: [{t: 0, v: 0.6}, {t: 1, v: 0.6}]}]
+  const comp  = new Lanes()
+  const ctx   = makeCtx(48000, 1)
+  ctx.voices  = [{active: true, on: true}]
+  ctx.bps.fill(120 / 60 / 48000)
+  ctx.bpm.fill(120)
+  ctx.beat    = 1
+
+  const buf = {auto0: [new Float32Array(ctx.bps.length)],
+    note0: [[0, 1, 2, 3].map(() => new Float32Array(ctx.bps.length).fill(0.5))]}
+
+  comp.onEdit({data: {lanes: [lane(clips)], order: [0]}})
+  comp.process({}, buf, ctx)
+  const was = buf.auto0[0][0]
+
+  comp.onEdit({data: {lanes: [{...lane(clips), disabled: true}], order: [0]}})
+  comp.process({}, buf, ctx)
+
+  check('a lane playing is heard', Math.abs(was - 0.6) < 1e-6, `${was}`)
+  check('...and switched off its curve port is zero at once',
+    buf.auto0[0].every(v => !v))
+  check('...and so is a note port it was not even playing into',
+    buf.note0[0].every(l => l.every(v => !v)))
+
+  // A clip switched off is not there: the lane plays past it as it plays any
+  // gap, which is exactly the lane without it
+  const two  = [{at: 0, len: 2, bars: 2, points: RAMP},
+    {at: 4, len: 2, bars: 2, points: RAMP}]
+  const off  = run(new Lanes(), {lanes: [lane([{...two[0], disabled: true},
+    two[1]])], order: [0]}, 'auto0')
+  const want = expected([two[1]], off.length)
+  let worst = 0
+  for (let i = 0; i < off.length; i++)
+    worst = Math.max(worst, Math.abs(off[i] - want[i]))
+
+  check('a clip switched off plays as though it were not there', worst < 1e-6,
+    worst.toExponential(2))
+}
+
+
+console.log('\nan edit does not retrigger a note that is sounding')
+{
+  // Every edit rebuilt each note lane's voices fresh, so the note under the
+  // play head read as a new one and its gate went down and up again: a drag
+  // anywhere in the stack retriggered every held note, every frame (Joseph,
+  // 2026-09-24)
+  const long = {kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
+    notes: [{t: 0, dur: 16, note: 60, vel: 0.8}]}
+  const curve = {at: 0, len: 4, bars: 4, points: RAMP}
+  const data  = () => ({order: [0, 1], lanes: [lane([long]), lane([{...curve}])]})
+
+  const onsets = edit => {
+    const comp = new Lanes({nVoices: 1, nextSeed: () => 1})
+    const ctx  = makeCtx(48000, 1)
+    ctx.voices = [{active: true, on: true}]
+    ctx.bps.fill(120 / 60 / 48000)
+    ctx.bpm.fill(120)
+    ctx.pools = new Map([['note0', {voices: [{}]}]])
+    ctx.beat  = 0
+
+    const out = {note0: [[0, 1, 2, 3].map(() => new Float32Array(ctx.bps.length))],
+      auto1: [new Float32Array(ctx.bps.length)]}
+    let n = 0, was = 0
+
+    comp.onEdit({data: data()})
+    for (let b = 0; b < 200; b++) {
+      if (edit) comp.onEdit({data: data()})
+      comp.process({}, out, ctx)
+      for (const v of out.note0[0][GATE]) {
+        if (0 < v && !(0 < was)) n++
+        was = v
+      }
+      for (let i = 0; i < ctx.bps.length; i++) ctx.beat += ctx.bps[i]
+    }
+
+    return n
+  }
+
+  check('one held note is one onset, edits or not',
+    onsets(false) == 1 && onsets(true) == 1, `${onsets(false)} / ${onsets(true)}`)
+}
+
+
 console.log('\nthe curve DSP is the spine, sample for sample')
 {
   // The component against `clips.valueAt`, which is what Automation played

@@ -14,8 +14,8 @@ next channel.
 
 An unwired channel in the MIDDLE is drawn dimmed and skipped
 entirely -- a hole is an ordinary thing to be in.  Unwiring the last
-one gives it back, since a channel exists while something holds it: a
-wire, or a name typed on it.
+one gives it back, and its fader, pan, buttons and name with it: a
+channel exists while it is wired, and nothing else holds it.
 
 Deleting one from the middle is the component's own menu, over the
 channel it names, and every higher-numbered channel moves down a
@@ -80,4 +80,5 @@ does.
 
 ## state.label
 
-A name for the channel.  Empty, it shows its number.
+A name for the channel, typed in the panel -- the face only shows it.
+Empty, it shows what feeds the channel, or its number.

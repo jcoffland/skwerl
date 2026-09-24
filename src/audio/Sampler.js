@@ -1251,7 +1251,13 @@ export default class Sampler {
       const head     = voice.head
       const outs     = outputs.audio[vo]
       const gate     = inputs.note[vo][GATE]
-      const freq     = laneOr(inputs, FREQ, 'freq', vo)
+      // Frozen, a voice sounds with a note under it or not, and one with no
+      // note has no pitch -- which is the root, not the `freq` knob a note at
+      // rest falls back to.  It fell back, so a Voice Stack on the position's
+      // side left seven voices of eight playing nine semitones up (Joseph,
+      // 2026-09-24).
+      const freq     = frozen && gateConn ? inputs.note[vo][FREQ]
+        : laneOr(inputs, FREQ, 'freq', vo)
       const speed    = inputs.speed[vo]
       const pos      = inputs.position[vo]
       const grsize   = inputs.grsize[vo]
@@ -1263,6 +1269,8 @@ export default class Sampler {
 
       // Sample's root pitch, which `freq` shifts from
       const root = 440 * Math.pow(2, (inputs.root[vo] - 69) / 12)
+      // ...and the ratio a pitch is to it
+      const ratioOf = f => shift && (0 < f || !frozen) ? f / root : 1
 
       for (let s = 0; s < _BLOCK_; s++) {
         // Playback, over the loop
@@ -1278,7 +1286,7 @@ export default class Sampler {
 
         // Pitch ratio from the root note; the grains carry it in the granular
         // modes, which scan at `speed` alone
-        const ratio = shift ? freq[s] / root : 1
+        const ratio = ratioOf(freq[s])
 
         // Advance the play head.  Freeze takes it over; otherwise the play mode
         // says where a gated run starts, turns around and ends.  Its clock is
@@ -1373,7 +1381,7 @@ export default class Sampler {
       // moving inside one is read where the grid is laid down
       if (!spectral && voice.forming)
         this.formantPass(voice, outs, formant, this.formantPeriod(root,
-          shift ? freq[0] / root : 1, speed[0], repitch))
+          ratioOf(freq[0]), speed[0], repitch))
     }
   }
 }

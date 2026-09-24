@@ -282,6 +282,38 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 }
 
 
+// --- A frozen voice with no note plays at the root --------------------------
+// `position` wired holds the head, and a held head sounds whether or not a note
+// is under it.  A voice whose note input carries no pitch read at a ratio of
+// nothing -- one sample over and over -- and screeched (Joseph, 2026-09-24).
+// At the root is exactly what a note ON the root plays.
+{
+  const N    = 48000
+  const l    = tone(N, 220 / RATE)
+  const play = async hz => {
+    const d = await driver('Sampler', {mode: 'granular', play: 'loop', root: 60,
+      position: 0.5}, {rate: RATE})
+
+    d.inputs.position.connected = true
+    d.inputs.note.connected     = true
+    d.inputs.note[0][1].fill(hz)              // the note's pitch lane
+    d.comp.onEdit({data: {_window: sampleWindow([l, l])}, state: {waveform:
+      {_index: 1}, position: {_index: 2}}})
+
+    return d.run(100, () => 0, b => d.ctx.frame = b * BLOCK)[0]
+  }
+
+  const none = await play(0)
+  const root = await play(440 * Math.pow(2, (60 - 69) / 12))
+  let worst = 0
+  for (let i = 0; i < none.length; i++)
+    worst = Math.max(worst, Math.abs(none[i] - root[i]))
+
+  check('a frozen voice with no pitch plays what a note on its root does',
+    worst < 1e-5 && 0 < rms(root, 0, root.length), worst.toExponential(2))
+}
+
+
 // --- `spread` pans the grains ----------------------------------------------
 // A MONO sample through the granular mode: the two output channels can only
 // differ if something panned a grain, so the separation IS the measurement.

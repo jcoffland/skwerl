@@ -61,7 +61,8 @@ const STRIP_UI = [{
   l: i => i + 0.51, t: TOP + FADER + PAN + 0.1, w: 0.45, h: BUTTON,
 
 }, {
-  state: 'label', ui: 'text', data: 'labels', index: i => i,
+  // Typed in the panel; the face only shows it (see ui/TextCtrl.vue)
+  state: 'label', ui: 'text', data: 'labels', index: i => i, readonly: true,
   placeholder: i => `${i + 1}`,
   l: i => i + 0.04, t: TOP + FADER + PAN + BUTTON + 0.15, w: 0.92, h: 0.4,
 }]
@@ -87,7 +88,9 @@ export default class Console extends MixPan(STRIPS) {
       // How many channels there are, which is what decides the port set (see
       // engine/strips.js).  How wide a channel IS, and which wire reveals the
       // next, are layout and live on the face below.
-      grow: {count: 'strips', max: STRIPS},
+      // A channel is held by its wire alone: unwired, it goes, and its fader,
+      // pan, buttons and name go with it (see engine/strips.js).
+      grow: {count: 'strips', max: STRIPS, hold: 'wires'},
       data: {strips: 1, labels: []},
       // The master's fader, and one channel per strip: `#` is the strip index,
       // so `audio#` is `audio0`, `audio1`, ... up to the count (see

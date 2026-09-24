@@ -57,6 +57,10 @@ const mediaKey = c =>
   `${c.src}#${JSON.stringify(c.edits ?? [])}#${JSON.stringify(c.params ?? {})}`
 
 
+// A clip that plays: one with a length, and not switched off
+const playing = c => c && 0 < c.len && !c.disabled
+
+
 // A voice with nothing on it this sample.  Every lane of a note port has to be
 // written every sample: a buffer is reused block to block, so a lane left alone
 // holds whatever it last held (see engine/note.js).
@@ -140,6 +144,7 @@ const LANE_UI = [
     state: 'label', ui: 'text', data: (i, n, s) => ['lanes', s, 'name'],
     index: (i, n, s) => s, readonly: true,
     overlay: true, placeholder: i => `${i + 1}`,
+    dim: (i, n, s) => ['lanes', s, 'disabled'],     // greyed while it is off
     l: PAD + INSET, t: (i, n) => top(i, n) + PAD + INSET / 2, r: 0.25, h: TEXT,
   },
 ]
@@ -176,6 +181,7 @@ export default class Lanes {
     this.notes = []       // [{slot, clips, hold}]  -- ...and with note clips
     this.audio = []       // [{slot, clips}]        -- ...and with sample clips
     this.slots = []       // every lane's, for the ports that must be cleared
+    this.quiet = []       // ...and the curve and note ports nothing plays
 
     // The audio the fetch has handed over, by what was asked for (see
     // `mediaKey`).  It arrives as an edit ON THE CLIP, which is the right place
@@ -455,6 +461,14 @@ export default class Lanes {
     const data = config.data ?? {}
     const want = new Set()           // the audio still asked for anywhere
 
+    // What each note lane's voices were holding, carried across the rebuild.
+    // Built fresh, a note mid-way through read as a new one the next sample --
+    // so every edit anywhere in the stack, every frame of a drag, retriggered
+    // every note sounding on every lane: a buzz at the rate the pointer moved
+    // (Joseph, 2026-09-24).  `emit` knows the held note by its onset, which is
+    // what lets it survive the notes being laid out again (see noteSched.emit).
+    const held = new Map(this.notes.map(l => [l.slot, l]))
+
     this.lanes = []
     this.notes = []
     this.audio = []
@@ -462,11 +476,18 @@ export default class Lanes {
 
     for (const slot of this.slots) {
       const lane  = data.lanes[slot]
+      // A clip switched off is not there: the lane plays past it as it plays
+      // any gap (see `playing`)
       const clips = sortClips((lane.clips ?? [])
-        .filter(c => c && 0 < c.len && kindOf(c).out == 'auto')
+        .filter(c => playing(c) && kindOf(c).out == 'auto')
         .map(clampClip))
 
-      if (clips.length) this.lanes.push({slot, clips, ends: endValues(clips)})
+      // A lane switched OFF plays nothing and every port of it is zero.  Its
+      // audio is still asked for, so switching it back on is instant.
+      const on = !lane.disabled
+
+      if (on && clips.length)
+        this.lanes.push({slot, clips, ends: endValues(clips)})
 
       // ...and the NOTE clips, scheduled onto voices the same way a Piano Roll
       // schedules a pattern -- the same code, against this lane's own pool (see
@@ -477,7 +498,7 @@ export default class Lanes {
       // patterns rather than one long one.
       const nv  = Math.max(1, Math.round(lane.voices ?? this.nVoices))
       const own = sortClips((lane.clips ?? [])
-        .filter(c => c && 0 < c.len && kindOf(c).out == 'note')
+        .filter(c => playing(c) && kindOf(c).out == 'note')
         .map(clampClip))
 
       // The SAMPLE clips, which play a file the main thread decoded and handed
@@ -492,7 +513,7 @@ export default class Lanes {
         .map(c => this.heldAudio(clampClip(c)))
         .filter(c => {
           if (c.src) want.add(mediaKey(c))
-          return c._window?.length
+          return c._window?.length && !c.disabled
         }))
 
       // Each in a SampleWindow, which is what a Sampler plays out of -- so a
@@ -509,12 +530,14 @@ export default class Lanes {
       // of that file to play and what is done to each.  A clip that says
       // nothing a window does not reads the window itself (see
       // engine/SampleSource.js).
-      if (wav.length) this.audio.push({slot, clips: wav.map(c =>
+      if (on && wav.length) this.audio.push({slot, clips: wav.map(c =>
         ({clip: c,
           src: sourceFor(c, new SampleWindow(c._window), this.rate,
             c._frozen)}))})
 
-      if (!own.length) continue
+      if (!on || !own.length) continue
+
+      const was = held.get(slot)
 
       // Whatever each kind wants worked out once per edit.  What that IS is
       // the kind's business -- a note pattern lays its notes onto voices, a
@@ -527,10 +550,16 @@ export default class Lanes {
         // The state a kind carries between samples.  Both are held per LANE
         // rather than per clip: a glide and a step onset run across a clip
         // boundary exactly as they run across a repeat.
-        hold: Array.from({length: nv}, newHold),
-        step: newStep(),
+        hold: was?.hold.length == nv ? was.hold
+          : Array.from({length: nv}, newHold),
+        step: was?.step ?? newStep(),
       })
     }
+
+    const auto = new Set(this.lanes.map(l => `auto${l.slot}`))
+    const note = new Set(this.notes.map(l => `note${l.slot}`))
+    this.quiet = this.slots.flatMap(s => [`auto${s}`, `note${s}`])
+      .filter(port => !auto.has(port) && !note.has(port))
 
     // Audio nothing asks for any more: a clip deleted, or pointed somewhere
     // else.  Megabytes apiece, so it is not kept on the chance it comes back --
@@ -544,6 +573,20 @@ export default class Lanes {
   process(inputs, outputs, ctx) {
     const nv  = ctx.voices.length
     const bar = ctx.barBeats
+
+    // The curve and note ports nothing is playing, zeroed: a buffer is reused
+    // block to block, so a lane switched off -- or emptied -- went on putting
+    // out the last block it wrote (see playAudio, which does the same for its
+    // own ports).  A curve port is a number a sample; a note port is lanes.
+    for (const port of this.quiet) {
+      const out = outputs[port]
+      if (!out) continue
+
+      for (let vo = 0; vo < out.length; vo++)
+        if (Array.isArray(out[vo]))
+          for (let l = 0; l < out[vo].length; l++) out[vo][l].fill(0)
+        else out[vo].fill(REST)
+    }
 
     for (const lane of this.lanes) {
       const out = outputs[`auto${lane.slot}`]

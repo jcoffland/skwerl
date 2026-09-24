@@ -30,6 +30,9 @@ export default {
     list()  {return elValue(this.comp, {...this.ui, index: undefined}) ?? []},
     index() {return this.ui.index ?? 0},
 
+    // Greyed where `dim` names something true: a lane switched off
+    dim()   {return !!this.ui.dim && !!elValue(this.comp, {data: this.ui.dim})},
+
     // ...or the text ITSELF, where the element's path goes all the way to it: a
     // lane is named at `lanes[slot].name` rather than out of a list of names.
     // Indexed like a list, that read one letter of it -- every named lane's
@@ -84,7 +87,8 @@ export default {
 //- Two spans: the outer one centres the block in the box, the inner one is what
 //- wraps and clamps.  One element cannot do both -- the clamp needs
 //- `-webkit-box`, which is not a flex container.
-span.text-ctrl.text-read(v-if="ui.readonly", :class="{'text-over': ui.overlay}",
+span.text-ctrl.text-read(v-if="ui.readonly",
+  :class="{'text-over': ui.overlay, 'text-dim': dim}",
   :style="{fontSize: ui.fontSize}")
   span.text-clamp {{text || hint}}
 
@@ -112,8 +116,9 @@ input.text-ctrl(v-else, :value="text", :placeholder="hint",
   user-select text
   pointer-events auto
 
+  // A borrowed name reads like a typed one (see `text-read`)
   &::placeholder
-    color #555
+    color inherit
 
   &:focus
     border-color #4a9eff
@@ -165,6 +170,9 @@ input.text-ctrl(v-else, :value="text", :placeholder="hint",
       align-items flex-start
       color #fff
       text-shadow 0 0 2px #000, 0 0 2px #000
+
+    &.text-dim
+      opacity 0.4
 
       .text-clamp
         display block

@@ -105,3 +105,7 @@
 
 
 # Sampler
+
+
+# Console
+- Not shrinking when connections are removed.

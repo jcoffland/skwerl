@@ -72,7 +72,8 @@ export default {
         PanelCtrl(:port="s.enable")
         PanelCtrl(:port="s.solo")
 
-    PanelView.cn-name(v-if="s.label", :el="s.label")
+    //- The face only shows the name; here is where it is typed
+    PanelView.cn-name(v-if="s.label", :el="s.label", :ui="{readonly: false}")
     .cn-name.cn-main(v-else) MAIN
 </template>
 

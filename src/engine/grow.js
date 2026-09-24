@@ -23,6 +23,11 @@
 // revealed by patching it somewhere, not by feeding it.  Only which end of a
 // connection counts changes; everything else here is the same either way.
 //
+// `hold: 'wires'` makes a wire the only thing that holds a strip: a value set
+// on it or a name given it does not, and both are dropped with it (see
+// strips.js, stripsNeeded).  A console channel with nothing feeding it has
+// nothing worth keeping.
+//
 // `explicit: true` takes the wiring out of it: the count is changed by asking
 // (see Grid.insStrip and delStrip), never by reaching a port -- so there is no
 // spare, and a Beat Seq lane is added and deleted where it is edited.  Only the

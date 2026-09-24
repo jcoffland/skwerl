@@ -133,10 +133,14 @@ export const setChain = (node, at) =>
   at ? chains.set(node, at) : chains.delete(node)
 
 
-const onOver = e => {
+// What the help says for `el`: the nearest declaration at or above it.  What a
+// hover asks, and what a view that draws regions of its own asks when the
+// pointer leaves one of them -- `mouseover` fires once on the way into an
+// element, not again as the pointer moves about inside it (see LanesEditor).
+export const helpAt = el => {
   if (!store.follow) return          // it holds what it was given (see show)
 
-  const node = e.target?.closest?.('[data-help]')
+  const node = el?.closest?.('[data-help]')
   if (!node) return
 
   const at = chains.get(node)
@@ -147,6 +151,9 @@ const onOver = e => {
   const ref = node.dataset.help
   if (ref) store.show([{ref}], node.dataset.helpLabel)
 }
+
+
+const onOver = e => helpAt(e.target)
 
 
 export const installHover = () =>

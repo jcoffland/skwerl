@@ -16,7 +16,7 @@ import {sortClips} from '../engine/clips.js'
 import {bagKey}      from '../engine/MediaResolve.js'
 import {barBeats}    from '../engine/MusicalTime.js'
 import {clipSpec, drawClip} from './clipPaint.js'
-import {paintPlot}   from './curvePaint.js'
+import {paintPlot, OFF} from './curvePaint.js'
 
 import {clamp}       from '../engine/transport.js'
 
@@ -72,6 +72,7 @@ export default {
     clips:        {handler() {this.draw()}, deep: true},
     faceBars()    {this.draw()},
     lanes()       {this.draw()},
+    laneOff()     {this.draw()},
     bipolarOn()   {this.draw()},
     logTime()     {this.draw()},
     // Per-frame: blit the cached shape and draw the heads over it.  Watched on
@@ -157,7 +158,16 @@ export default {
 
       return this.clips.map(c => ({
         ...clipSpec(c, {...opts, key: bagKey(this.compID, c)}), row: 0,
-        span: {start: c.at / total, end: (c.at + c.len) / total}}))
+        span: {start: c.at / total, end: (c.at + c.len) / total},
+        off: !!c.disabled}))
+    },
+
+
+    // Whether the lane these clips are on is switched off: its bag is one step
+    // up the element's path from the list (see LanesEditor.toggleLane)
+    laneOff() {
+      return this.song &&
+        !!elValue(this.comp, {data: this.ui.data.slice(0, -1)})?.disabled
     },
 
 
@@ -388,6 +398,17 @@ export default {
           {hue: this.hue, bipolar: this.bipolarOn, buf: this._ys})
 
         ctx.restore()
+
+        if (s.off) {
+          ctx.fillStyle = OFF
+          ctx.fillRect(rect.x, 0, rect.w, h)
+        }
+      }
+
+      // ...and the whole lane, gaps and all
+      if (this.laneOff) {
+        ctx.fillStyle = OFF
+        ctx.fillRect(0, 0, w, h)
       }
     },
   },

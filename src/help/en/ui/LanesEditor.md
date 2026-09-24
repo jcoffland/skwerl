@@ -10,6 +10,8 @@ long whatever the song does around it.
 - **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
 - **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead.
 - **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
+- **Active**, in a clip's menu, switches that clip off and on -- the selected ones with it.  Off, it is greyed and the lane plays past it as it plays any gap.
+- **Active**, in the menu on empty lane space, switches the whole **lane** off and on.  Off, every one of its ports is zero, it is greyed on the face and here, and nothing on it can be moved or edited until it is switched back on from the same menu.
 - **Fit to length** makes a clip exactly one time round of what it plays: as long as its loop, starting at the loop's start.  Every kind -- a curve's window, a pattern, a sequence, a sample's loop.  A clip that grows overwrites what it grows onto, as any placement does; with several clips selected it fits them all.
 - **Bounce** renders a sample -- one time round of its loop, regions and effects and all -- to a `.wav`, and points the clip at that file with nothing done to it.  The lane plays exactly what it played before; what is gone is the editing, which is the point.
 - **Delete** removes every selected clip, or the selected points where points are what is selected.
@@ -35,6 +37,9 @@ the piano roll uses for the same five.
 What this LANE is called -- a clip has a name of its own, which its strip shows
 and its menu changes.  It is the name its output port takes, so naming a
 lane names the wire that comes off it.
+
+**Click** it to select the lane.  **Right-click** it for the lane's menu, which
+is where it is renamed -- and deleted, and switched off.
 
 Here and nowhere else: the face shows the name but does not take one, and
 shows what the lane DRIVES where it has not been given one.
@@ -69,7 +74,12 @@ Where the pointer is, and what the lane under it is worth there.
 Drag to REORDER the lane.  Only where it is drawn changes: the lane keeps its
 ports and every wire on them, so moving a lane moves what it drives with it.
 
-**Right-click** deletes the lane, and its ports with it.
+**Ctrl-drag** COPIES it instead: a line shows where the copy goes, and letting
+go puts a new lane there holding everything this one does -- with ports of its
+own and no wires yet.  **Esc** cancels either.
+
+**Right-click** opens the lane's menu, as its name does: rename it, delete it
+and its ports with it, or switch it off.
 
 ## tool.add
 

@@ -76,6 +76,92 @@ export function paintPlot(ctx, box) {
 // not a grip (Joseph, 2026-09-19).
 export const CLIP_BAR = 11        // what a header wants, in px
 
+// What a lane or a clip switched off is washed with: still there to read,
+// plainly not playing (see ui/LaneView, ui/Curve)
+export const OFF = 'rgba(24, 24, 24, 0.6)'
+
+// A lane's cell in the gutter beside the stack: the grip it is dragged by and
+// its name, wrapped to as many lines as the row has room for.  Drawn with the
+// rows and from the same scroll, so the two cannot come apart -- they were HTML
+// beside the canvas, which the browser scrolled a frame or more ahead of it
+// (Joseph, 2026-09-24).
+export const GRIP_W = 16          // the grip's share of the cell, in px
+
+export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip}) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(cell.x, cell.y, cell.w, cell.h)
+  ctx.clip()
+
+  ctx.fillStyle = on ? '#1d2530' : '#141414'
+  ctx.fillRect(cell.x, cell.y, cell.w, cell.h)
+  ctx.fillStyle = '#222'
+  ctx.fillRect(cell.x, cell.y, cell.w, 1)
+  ctx.fillStyle = '#333'
+  ctx.fillRect(cell.x + cell.w - 1, cell.y, 1, cell.h)
+
+  if (off) ctx.globalAlpha = 0.4
+
+  // The grip: three bars, as the icon it replaces
+  ctx.fillStyle = grip ? '#aaa' : '#555'
+  for (let k = 0; k < 3; k++)
+    ctx.fillRect(cell.x + 4, cell.y + 7 + 3 * k, 8, 1.5)
+
+  // The name, or what the lane drives where it has none -- drawn alike, since
+  // either is what the lane is called -- a line at a time
+  const x = cell.x + GRIP_W
+  const w = cell.w - GRIP_W - 4
+  const n = Math.max(1, Math.floor((cell.h - 8) / LINE_H))
+
+  ctx.font         = '11px sans-serif'
+  ctx.textBaseline = 'top'
+  ctx.fillStyle    = '#ccc'
+  wrapText(ctx, text || hint || '', w, n)
+    .forEach((line, k) => ctx.fillText(line, x, cell.y + 5 + LINE_H * k))
+  ctx.globalAlpha = 1
+
+  if (drop) {
+    ctx.strokeStyle = '#4a9eff'
+    ctx.lineWidth   = 1
+    ctx.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.w - 1, cell.h - 1)
+  }
+
+  ctx.restore()
+}
+
+const LINE_H = 13
+
+
+// `text` broken at spaces into at most `n` lines `w` px wide, the last one cut
+// short where the rest does not fit
+function wrapText(ctx, text, w, n) {
+  const out = []
+  let line  = ''
+
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word
+    if (!line || ctx.measureText(next).width <= w) line = next
+    else {
+      out.push(line)
+      line = word
+    }
+  }
+
+  if (line) out.push(line)
+  if (n < out.length) out.splice(n - 1, Infinity, out.slice(n - 1).join(' '))
+
+  return out.map(l => fitText(ctx, l, w))
+}
+
+
+// ...one line held to `w`, cut with an ellipsis where it is longer
+function fitText(ctx, s, w) {
+  if (ctx.measureText(s).width <= w) return s
+  while (s && w < ctx.measureText(s + '…').width) s = s.slice(0, -1)
+  return s + '…'
+}
+
+
 export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   const bar = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
 

@@ -20,7 +20,7 @@ const {applyStrips, stripEdit, stripWire, stripKeys} =
 // from here rather than from the schema builder (see engine/faces.js)
 const {configFor} = await import(join(WORK, 'engine/faces.js'))
 const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
-const {stripsNeeded, heldPorts, settleStrips, pendingGraph} =
+const {stripsNeeded, heldPorts, settleStrips, pendingGraph, stripsTo} =
   await import(join(WORK, 'engine/strips.js'))
 
 
@@ -259,6 +259,18 @@ console.log('\nwhat holds a strip')
   check('the count comes DOWN when the wire goes',
     needs('Console', {...CON, strips: 5}), 1)
 
+  // A console channel is held by its wire alone (grow `hold: 'wires'`)
+  const set = (data, port, value) => {
+    const cfg = configFor('Console', data)
+    cfg.inputs[port].value = value
+    return stripsNeeded(cfg, new Set())
+  }
+
+  check('a moved fader does not hold a channel',
+    set({...CON, strips: 4}, 'gain3', 20), 1)
+  check('...and nor does a name',
+    needs('Console', {strips: 4, labels: ['a', 'b', 'c', 'd']}), 1)
+
   // The other end of the wire: an Automation grows on a wired OUTPUT.  Only a
   // port that EXISTS can be named, which is the whole reach of a reference --
   // a wire to a port nothing declares was dropped long before this.
@@ -283,6 +295,26 @@ console.log('\nwhat holds a strip')
     stripsNeeded(configFor('BeatSeq'), new Set()), 0)
   check('and so is one that does not grow at all',
     stripsNeeded(configFor('Math'), new Set()), 0)
+}
+
+
+// ...and what it was set to goes with it: the names of the strips trimmed off,
+// and the values of the one left as the spare
+console.log('\nwhat an unwired channel leaves behind')
+{
+  const cfg = configFor('Console', {strips: 4, labels: ['a', 'b', 'c', 'd']})
+  cfg.inputs.gain1.value = 20
+  cfg.inputs.pan1.value  = -1
+  cfg.inputs.gain3.value = 20
+
+  const edit = stripsTo(cfg, 1)
+  Patch.apply(cfg, edit.patch)
+
+  check('one channel is left', growCount(cfg), 1)
+  check('the names above it are gone', cfg.data.labels, ['a'])
+  check('the spare is reset', [cfg.inputs.gain1.value, cfg.inputs.pan1.value],
+    [0, 0])
+  check('the rest are gone', 'gain3' in cfg.inputs, false)
 }
 
 

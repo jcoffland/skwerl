@@ -208,6 +208,18 @@ export function stripData(klass, config, at, remove = 0, insert = 0) {
   const inverse = [['set', path, config.data?.[g.count]]]
   const shift   = at < have - remove
 
+  // ...unless the strips are held by their wires alone, whose names go with
+  // them (see grow.js, `hold`)
+  if (!shift && g.hold == 'wires' && n < have)
+    for (const list of klass.stripLists ?? [])
+      for (const found of lists(config.data, list.at)) {
+        const was = found.at[found.key] ?? []
+        if (was.length <= n) continue
+
+        patch.push(['set', found.path, copy(was.slice(0, n))])
+        inverse.push(['set', found.path, copy(was)])
+      }
+
   if (shift)
     for (const list of klass.stripLists ?? [])
       for (const found of lists(config.data, list.at)) {
@@ -296,6 +308,9 @@ export function stripWire(klass, config, at, remove = 1) {
 // keeps that lane, because the curve is itself a reference.  Nothing has to be
 // corrected afterwards, because nothing drifts: the same walk answers on load,
 // after an edit, and after an undo.
+//
+// `hold: 'wires'` narrows that to the wires and the face: what a strip holds
+// or was set to is not a reference, and goes with it (see grow.js).
 //
 // `explicit` components are exempt.  Their count is a decision rather than a
 // consequence -- a Beat Seq lane is added by asking -- so nothing here moves it.
@@ -396,7 +411,8 @@ export function stripsNeeded(comp, held) {
   if (!hasStrips(klass) || !g || g.explicit) return 0
 
   const at = portStrips(klass, stripsFor(comp))
-  let top  = Math.max(dataTop(klass, comp), valueTop(comp, at))
+  let top  = g.hold == 'wires' ? -1 :
+    Math.max(dataTop(klass, comp), valueTop(comp, at))
 
   for (const port of held ?? []) top = Math.max(top, at.get(port) ?? -1)
 
@@ -528,17 +544,11 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
         for (const name of stripNames(klass, side, i)) port(now < was, side, name)
   }
 
-  // ...and the values the strips that moved carry with them
-  const from = sourceOf(ops)
-
-  for (let j = 0; ops.shift && j < ops.n; j++) {
-    const s = from(j)
-    if (s == j) continue      // stayed where it was, values and all
-
-    const to  = inputsOf(klass, j)
+  // Strip j's values taken from strip s, or its defaults where s is -1
+  const values = (j, s) => {
     const src = s < 0 ? null : inputsOf(klass, s)
 
-    to.forEach((name, k) => {
+    inputsOf(klass, j).forEach((name, k) => {
       const was  = comp.inputs?.[name]
       const take = src ? comp.inputs?.[src[k]] : next.inputs[name]
 
@@ -549,6 +559,18 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
       }
     })
   }
+
+  // ...and the values the strips that moved carry with them
+  const from = sourceOf(ops)
+
+  for (let j = 0; ops.shift && j < ops.n; j++) {
+    const s = from(j)
+    if (s != j) values(j, s)      // or stayed where it was, values and all
+  }
+
+  // A strip held by its wires alone leaves nothing behind: the one that is now
+  // the spare comes back as new (see grow.js, `hold`)
+  if (comp.grow.hold == 'wires' && ops.n < growCount(comp)) values(ops.n, -1)
 
   // The face is not in here.  It is a function of the count, which this patch
   // carries, so the UI lays it out again once the patch has landed -- on either

@@ -14,7 +14,8 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
 import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
   paintBand, paintCursor,
   paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
-  paintGaps, paintMarkers, CLIP_BAR, MARK_H, TICKS, SB} from './curvePaint.js'
+  paintGaps, paintMarkers, paintLabel, CLIP_BAR, MARK_H, TICKS, SB, OFF,
+  GRIP_W} from './curvePaint.js'
 import {paintOf, drawClip} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
@@ -187,6 +188,16 @@ export default {
     // shape runs over bars (see ui/curvePaint.paintLabels)
     timeFmt:    {type: Function, default: null},
     readonly:   {type: Boolean, default: false},
+    // Rows switched OFF, by row: greyed, and nothing on one can be taken hold
+    // of.  The right button still opens the menu, which is where one is
+    // switched back on.
+    offRows:    {type: Array, default: () => []},
+    // A column of lane LABELS in the left margin, one per row: `rows` of
+    // {text, hint, on, drop, off}.  Drawn with the rows and from the same
+    // scroll, so it cannot lag them; a press on it is the host's (`gutter`),
+    // the right button opens the lane's menu, and hovering it says which part
+    // of it the help should explain (`help`).
+    gutter:     {type: Object, default: null},
     // Where a CLIP may be put, in window units: the host's, since what a clip
     // snaps to is the grid and the other clips, and only the host knows either.
     // Called `(at, free)` -- `free` is Alt held, which turns the snap off for
@@ -234,7 +245,7 @@ export default {
 
 
   emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
-    'menu', 'drop', 'marker', 'update:logTime',
+    'menu', 'drop', 'marker', 'gutter', 'help', 'update:logTime',
     'update:snap', 'update:gridDiv', 'openclip'],
 
 
@@ -249,6 +260,9 @@ export default {
 
 
   watch: {
+    offRows: {handler() {this.wantDraw()}, deep: true},
+    gutter:  {handler() {this.wantDraw()}, deep: true},
+
     // An edit echoing back is one row; a window that moved is all of them.  An
     // empty answer means nothing this could account for, so the whole picture
     // is rebuilt rather than trusted (see echoed).
@@ -611,6 +625,41 @@ export default {
     span()     {return this.rows().span()},
     stack()    {return this.rows().box()},
     laneAt(y)  {return this.rows().at(y)},
+    rowOff(y)  {return !!this.offRows[this.laneAt(y)]},
+
+    // Which part of the label column `x` is on: its grip, its name, or neither
+    gutterAt(x) {
+      if (!this.gutter || x < 0 || this.margins.l <= x) return null
+      return x < GRIP_W ? 'grip' : 'label'
+    },
+
+
+    // The pointer over the label column: the grip lights, the cursor says what
+    // a press does, and the help is told which part it is on -- once, as that
+    // changes, since the canvas is one element and the help's own hover never
+    // fires again inside it (see help/panel.helpAt).  True where it handled it.
+    hoverGutter(x, y, e) {
+      const part = this.gutterAt(x)
+      const row  = part == 'grip' ? this.laneAt(y) : null
+
+      if (row !== this.gutterHot) {
+        this.gutterHot = row
+        this.wantDraw()
+      }
+
+      if (part !== this.gutterPart) {
+        this.gutterPart = part
+        this.$emit('help', part)
+      }
+
+      if (!part) return false
+
+      const c = this.$refs.canvas
+      const want = part == 'grip' ? (e?.buttons ? 'grabbing' : 'grab') : ''
+      if (c && c.style.cursor != want) c.style.cursor = want
+
+      return true
+    },
 
 
     // Which clips are selected.  The GRID's rules, because a clip is an object
@@ -1168,6 +1217,13 @@ export default {
         return this.capture(e)
       }
 
+      // The label column is the host's: which lane, and whether on its grip
+      const part = this.gutterAt(x)
+      if (part)
+        return this.$emit('gutter', {part, row: this.laneAt(y), event: e})
+
+      if (this.rowOff(y)) return               // switched off: inert
+
       // A clip waiting to be put down takes the press, and that is all the
       // press does: nothing is selected, nothing is drawn, nothing is dragged
       if (this.ghost && isPrimary(e)) {
@@ -1441,6 +1497,8 @@ export default {
       // has arrived on or left is part of the picture and does need one, but
       // only on the frame it changes (see hotTo).
       if (!d) {
+        if (this.hoverGutter(x, y, e)) return
+
         // The cursor is wanted in every view that has markers, not only in a
         // stack of clips (see cursorAtOf)
         if (this.markers?.length) this.cursorFor(li, x, y)
@@ -1729,6 +1787,9 @@ export default {
 
       const on = this.clipUnder(x, y)
       const t  = this.tool
+
+      // A lane or a clip switched off offers nothing, so the pointer says so
+      if (this.rowOff(y) || this.lanes[on]?.off) return ''
 
       // A tool's own glyph, so what the pointer shows is what the toolbar says
       // (see ui/toolCursor.js).  Draw is armed everywhere -- it draws OVER a
@@ -2105,6 +2166,8 @@ export default {
 
 
     onLeave() {
+      this.gutterPart = null
+      this.hoverGutter(-1, -1)
       this.hover = null
       this.$emit('hover', null, null, null)
       this.hotOff()             // whatever was lit, and the readout
@@ -2208,6 +2271,13 @@ export default {
       if (this.readonly) return
 
       const x = this.ex(e), y = this.ey(e)
+
+      // A lane switched off has one thing to offer: the menu that turns it on.
+      // Its label offers the same menu whether it is on or not.
+      if (this.rowOff(y) || this.gutterAt(x))
+        return this.$emit('menu', {entry: -1, row: this.laneAt(y),
+          at: this.atOf(Math.max(x, this.rows().span().x)), event: e})
+
       const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
       const i  = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
@@ -2238,6 +2308,7 @@ export default {
       if (this.readonly) return
 
       const x = this.ex(e), y = this.ey(e)
+      if (this.rowOff(y)) return
       const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
 
@@ -2944,9 +3015,26 @@ export default {
             paintClip(ctx, L, r, this.headerOf(li),
               {name: spec.name, on: this.clipPicked(li)})
           }
+
+          // ...and a clip switched off, header and all
+          if (spec.off) {
+            const top = this.headerOf(li)?.y ?? r.y
+
+            ctx.fillStyle = OFF
+            ctx.fillRect(r.x, top, r.w, r.y + r.h - top)
+          }
+        }
+
+        if (this.offRows[ri]) {
+          ctx.fillStyle = OFF
+          ctx.fillRect(row.x, row.y, row.w, row.h)
         }
 
         ctx.restore()
+
+        const g = this.gutter?.rows?.[ri]
+        if (g) paintLabel(ctx, {x: 0, y: row.y, w: this.margins.l, h: row.h},
+          {...g, grip: this.gutterHot == ri})
       }
 
       if (!all) return
