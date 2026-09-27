@@ -77,7 +77,9 @@ Removes the selected lane, and any wires on it.
 
 ## tool.fit
 
-Sizes the lanes so all of them are in the window.
+Shows the Lanes from its start to the end of its last clip, and sizes the lanes
+so all of them are in the window.  Zooming out reaches as far again past the
+end, for room to drag a clip into; it does not make the Lanes any longer.
 
 ## tool.zoom
 

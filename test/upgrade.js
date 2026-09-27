@@ -644,6 +644,43 @@ console.log('\nthe biquad filter that became the SVF')
 }
 
 
+console.log('\nthe first Reverb')
+{
+  // Retired for Freeverb, which has every port of it by name but `mode`
+  const project = {
+    version: '1.0',
+    components: {
+      verb: {type: 'Reverb', x: 2, y: 1, name: 'verb', inputs: {
+        mode: {value: 'hall'}, size: {value: 0.85}, decay: {value: 0.86},
+        pre: {value: 0.04}, damp: {value: 4200}, diff: {value: 0.75},
+        mod: {value: 0.3}, mix: {value: 1}}},
+      src: {type: 'Noise', x: 0, y: 0},
+      out: {type: 'AudioOut', x: 6, y: 0},
+    },
+    connections: [
+      {srcID: 'src', srcPort: 'signal', dstID: 'verb', dstPort: 'audio'},
+      {srcID: 'src', srcPort: 'signal', dstID: 'verb', dstPort: 'mode'},
+      {srcID: 'verb', srcPort: 'audio', dstID: 'out', dstPort: 'audio'},
+    ],
+  }
+
+  upgradeProject(project, 4)
+  const verb = project.components.verb
+  const ins  = verb.inputs
+
+  check('a Reverb is a Freeverb', verb.type == 'Freeverb', verb.type)
+  check('...where it was', verb.layout.x == 2 && verb.layout.y == 1)
+  check('...keeping every value it has a port for',
+    ins.size?.value == 0.85 && ins.decay?.value == 0.86 &&
+    ins.pre?.value == 0.04 && ins.damp?.value == 4200 &&
+    ins.diff?.value == 0.75 && ins.mod?.value == 0.3 && ins.mix?.value == 1)
+  check('...and its `mode` gone', ins.mode === undefined)
+  same('its wires kept, but the one into `mode`',
+    project.connections.map(c => `${c.dstID}.${c.dstPort}`),
+    ['verb.audio', 'out.audio'])
+}
+
+
 console.log('\na project that is already current')
 {
   const project = {

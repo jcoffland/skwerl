@@ -1897,3 +1897,40 @@ through its `len`, from the clip's start.
  - The open item *a multi-bank `.skwerl-seq` loads its FIRST bank only* is how
    it is meant to be: a file is a list of sequences, a Beat Seq takes them all
    as its patterns and a clip takes the first.
+
+
+## 2026-09-27 -- its own length, a play head, and one rule for every player
+
+A Lanes is as long as the end of its last clip on ANY lane, exact and not
+rounded (`clips.lanesEnd`), and plays over that as a Piano Roll plays its
+pattern -- one `PlayHead` for the whole stack (`Lanes.where`), read by the
+curve, note and sample paths in place of `ctx.beat`.
+
+ - **Inputs** `phase`, `gate`, `play` (`playInput('loop')`), as on the Piano
+   Roll.  Ungated, `loop` and `bounce` run off the song's beat 0, so a Lanes as
+   long as the song plays as it always did and a shorter one repeats; `trigger`
+   and `one-shot` wait for a gate.  A wired phase is the clock.  A note lane
+   counts the Lanes' own pass into its cycle, or a clip played once a time
+   round would come back at the same cycle.
+ - **Where the head is** goes out on `state.curve`, in bars or -1 where nothing
+   is playing (`Lanes.update`).  The face's lanes and the editor's lanes, ruler
+   and readout draw that, not the transport.
+ - **The face** draws every lane over the Lanes' length, lanes touching, with a
+   strip along the top of each clip in its lane's color.  Phase and gate are
+   ports on the left of the first lane, and `play` a select in a strip along
+   the foot (`FOOT`).  The lanes share out the footprint past it
+   (`grow.stripSpan`, `fill`), so an even count grows a cell for the strip and
+   an odd one fills its empty half row; `growHit` measures by the same share.
+ - **The panel** spans twice the length, so there is as much again to zoom out
+   over and drag a clip into; a clip dropped out there makes the Lanes longer.
+ - **One rule for every player** (Joseph): ungated, loop and bounce follow the
+   song, trigger and one-shot wait.  Curve and the Sampler used the voice's own
+   gate instead; they no longer do (`test/ungated.js`).  Nothing is upgraded, on
+   Joseph's word.  Almost nothing relied on it: the drum voices' envelopes are
+   gated through their compound's `note` face port (its `ref`s), so they play
+   as before.  What does change: nightbloom-2's thirteen `Song` one-shot
+   automation Curves, and sampler-test-2's ungated Sampler.  An ungated
+   Sampler loop runs on the transport's frames (`ctx.songTime`).
+ - A Lanes saved before it had inputs has no `inputs` key (a save drops an
+   empty one), which the engine read unguarded (`AudioComponent`, fixed).
+ - An existing Lanes whose last clip ends before the song does now repeats.

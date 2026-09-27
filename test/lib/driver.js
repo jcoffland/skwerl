@@ -78,10 +78,15 @@ export async function driver(name, values = {}, opts = {}) {
 
   // A lane named in `values` where the class takes a bundle: same rule as
   // `set` below, so a test says `{freq: 440}` whichever shape the class has
+  // -- and a note named is a note PLUGGED IN: a player with its note unwired
+  // waits or free-runs without looking at the lanes (see PlayHead's callers)
   for (const [port, val] of Object.entries(values)) {
     if (cfg.inputs[port] || !inputs.note) continue
     const lane = NOTE.indexOf(port)
-    if (0 <= lane) for (const v of inputs.note) v[lane].fill(val)
+    if (lane < 0) continue
+
+    for (const v of inputs.note) v[lane].fill(val)
+    inputs.note.connected = true
   }
 
   for (const [port, spec] of Object.entries(cfg.outputs))

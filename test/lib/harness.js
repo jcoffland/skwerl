@@ -47,6 +47,15 @@ const {default: SampleWindow} = await import(join(WORK, 'algo/SampleWindow.js'))
 export const sampleWindow = chans => SampleWindow.of(chans)
 
 
+// A Lanes' inputs as the engine hands them over: ungated, a loop runs off the
+// song's own beat (see audio/Lanes.where).  `held` wires the gate high from the
+// first sample, which with `trigger` plays the Lanes once from the top.
+const unwired = () => Object.assign([], {connected: false})
+export const lanesInputs = (play = 'loop', held = false) => ({phase: unwired(),
+  gate: held ? Object.assign([new Float32Array(128).fill(1)], {connected: true})
+    : unwired(), play})
+
+
 // Loaded from the BUILT tree in installGlobals, so the tests exercise the seed
 // source that ships rather than a copy of it here (see algo/seed.js)
 let seedSource

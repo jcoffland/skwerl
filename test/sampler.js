@@ -35,6 +35,25 @@ const {default: FastResample} = await import(join(WORK, 'algo/FastResample.js'))
 const {default: FFT} = await import(join(WORK, 'algo/FFT.js'))
 FFT.attach(await WebAssembly.compile(readFileSync(join(WORK, 'algo/pffft.wasm'))))
 
+// A Sampler with its note plugged in wherever a test holds a gate: a finite
+// mode waits for one, now that an unwired note no longer stands in (see
+// Sampler.process).  At the sample's own root, since a real note carries its
+// pitch with its gate and a gate alone would fall back to the `freq` knob --
+// A440 where the test names no root, the one pitch a float32 lane holds
+// exactly, so unity is exactly unity.  Not where the test plays a `freq` of
+// its own, which is the pitch it asked for.
+const {FREQ} = await import(join(WORK, 'engine/note.js'))
+const sampler = async (values, opts) => {
+  const d = await driver('Sampler', values, opts)
+  if (!d.inputs.note.connected || values.freq) return d
+
+  if (values.root == undefined) d.inputs.root.fill(69)
+  const hz = 440 * 2 ** (((values.root ?? 69) - 69) / 12)
+  for (const v of d.inputs.note) v[FREQ].fill(hz)
+
+  return d
+}
+
 const mib = b => (b / (1 << 20)).toFixed(2) + ' MiB'
 
 
@@ -210,7 +229,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const N = 8000
   const l = tone(N)
   const r = tone(N, 0.0071)
-  const d = await driver('Sampler', {speed: 1, start: 0, end: 1, mode: 'repitch',
+  const d = await sampler({speed: 1, start: 0, end: 1, mode: 'repitch',
     play: 'trigger', gate: 1}, {rate: RATE})
 
   d.comp.onEdit({data: {_window: sampleWindow([l, r])}, state: {waveform: {_index: 1},
@@ -248,7 +267,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const l    = tone(N)
   const bars = N / 4 / RATE / 2
   const play = async (start, end) => {
-    const d = await driver('Sampler', {speed: 1, start, end, mode: 'repitch',
+    const d = await sampler({speed: 1, start, end, mode: 'repitch',
       play: 'trigger', gate: 1}, {rate: RATE})
 
     d.ctx.bpm      = new Float32Array(BLOCK).fill(120)
@@ -291,7 +310,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const N    = 48000
   const l    = tone(N, 220 / RATE)
   const play = async hz => {
-    const d = await driver('Sampler', {mode: 'granular', play: 'loop', root: 60,
+    const d = await sampler({mode: 'granular', play: 'loop', root: 60,
       position: 0.5}, {rate: RATE})
 
     d.inputs.position.connected = true
@@ -328,7 +347,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   // the same places at either setting, nothing else here being random, so the
   // two runs line up sample for sample.
   const one = async spread => {
-    const d = await driver('Sampler', {mode: 'granular', play: 'trigger',
+    const d = await sampler({mode: 'granular', play: 'trigger',
       gate: 1, speed: 1, start: 0, end: 1, density: 1, grsize: 0.02, spread},
       {rate: RATE})
 
@@ -383,7 +402,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     (_, i) => Math.sin(2 * Math.PI * f * i / RATE))
 
   const play = async (values, src, blocks = 400) => {
-    const d = await driver('Sampler',
+    const d = await sampler(
       {play: 'loop', gate: 1, root: 60, ...values}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
@@ -454,7 +473,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const src = saw(C4)
 
   const play = async values => {
-    const d = await driver('Sampler',
+    const d = await sampler(
       {mode: 'stretch', play: 'loop', gate: 1, root: 60, density: 4,
         ...values}, {rate: RATE})
 
@@ -497,7 +516,8 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const bad = []
 
     for (const mode of ['repitch', 'granular', 'stretch', 'spectral']) {
-      const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+      // No root: at A440 a note is exactly unity (see `sampler`)
+      const d = await sampler({mode, play: 'loop', gate: 1,
         density: 4, speed: 2}, {rate: RATE})
 
       d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
@@ -540,7 +560,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   // Freeze: the head stops and a grain mode goes on sounding.  `stretch` at
   // speed 0 IS an oscillator -- one cycle of the sample, held.
   for (const mode of ['granular', 'stretch']) {
-    const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+    const d = await sampler({mode, play: 'loop', gate: 1, root: 60,
       speed: 0, start: 0.3, density: 4}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
@@ -568,7 +588,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     const fold   = e => ((e % (2 * RATE)) + 2 * RATE) % (2 * RATE)
 
     const headAt = async (mode, speed) => {
-      const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+      const d = await sampler({mode, play: 'loop', gate: 1, root: 60,
         speed, start: 0, end: 1}, {rate: RATE})
 
       d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
@@ -616,7 +636,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 
     for (const grsize of [0.05, 1]) {
       const play = async gate => {
-        const d = await driver('Sampler', {mode: 'granular', play: 'one-shot',
+        const d = await sampler({mode: 'granular', play: 'one-shot',
           root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
 
         d.comp.onEdit({data: {_window: sampleWindow([two, two])}})
@@ -664,7 +684,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       (_, i) => 2 * ((i * C4 / RATE) % 1) - 1)
 
     const play = async values => {
-      const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
+      const d = await sampler({mode: 'spectral', play: 'loop',
         gate: 1, root: 60, ...values}, {rate: RATE})
 
       d.comp.onEdit({data: {_window: sampleWindow([saw, saw])}})
@@ -729,7 +749,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       let moved = 0, drift = 0
 
       for (const st of [-7, 0, 7, 12]) {
-        const d = await driver('Sampler', {mode: 'spectral', play: 'loop',
+        const d = await sampler({mode: 'spectral', play: 'loop',
           gate: 1, root: note, formant: st}, {rate: RATE})
 
         d.comp.onEdit({data: {_window: sampleWindow([vow, vow])}})
@@ -774,7 +794,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       // absolute target would charge the warp for the meter's bias.  The same
       // baselining test/formant.js does.
       const vrun = async st => {
-        const d = await driver('Sampler', {mode: 'granular', play: 'loop',
+        const d = await sampler({mode: 'granular', play: 'loop',
           gate: 1, root: note, grsize: 0.05, density: 4, formant: st},
           {rate: RATE})
 
@@ -826,7 +846,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   // `pitchjit` is an interval and not a rate, so it cannot reverse a grain --
   // it used to, on 23.4% of grain-samples at speed 0.5
   {
-    const d = await driver('Sampler', {mode: 'granular', play: 'loop', gate: 1,
+    const d = await sampler({mode: 'granular', play: 'loop', gate: 1,
       speed: 0.5, pitchjit: 1, grsize: 0.02}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
@@ -856,7 +876,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 // A take with nowhere to flush to still records into its own window, and the
 // window is bounded by the flush lag rather than by the take
 {
-  const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
+  const d = await sampler({rec: 1, dub: 0, speed: 1, start: 0, end: 1,
     mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
   d.comp.onEdit({data: {}, state: {waveform: {_index: 1},
@@ -897,7 +917,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   const RUN = 8 * BLOCK
 
   const take = async dub => {
-    const d = await driver('Sampler', {rec: 1, dub, speed: 1, start: 0, end: 1,
+    const d = await sampler({rec: 1, dub, speed: 1, start: 0, end: 1,
       mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([l, r])}, state: {waveform: {_index: 1},
@@ -945,7 +965,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 {
   const N = 100000
   const l = tone(N)
-  const d = await driver('Sampler', {}, {rate: RATE})
+  const d = await sampler({}, {rate: RATE})
   const sent = []
   const cfg  = {data: {_window: sampleWindow([l, l])},
     state: {waveform: {_index: 1}, position: {_index: 2}}}
@@ -988,7 +1008,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 // high, start another one on the next block: eleven seconds gone, and the only
 // clue two warnings, the second of them wrong.  Writing pauses instead.
 {
-  const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
+  const d = await sampler({rec: 1, dub: 0, speed: 1, start: 0, end: 1,
     mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
   d.comp.onEdit({data: {}, state: {waveform: {_index: 1},
@@ -1033,7 +1053,7 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 {
   const {default: RingBuffer} = await import(join(WORK, 'engine/RingBuffer.js'))
 
-  const d = await driver('Sampler', {rec: 1, dub: 0, speed: 1, start: 0, end: 1,
+  const d = await sampler({rec: 1, dub: 0, speed: 1, start: 0, end: 1,
     mode: 'repitch', play: 'trigger', gate: 1}, {rate: RATE})
 
   d.comp.onEdit({data: {}, state: {waveform: {_index: 1},

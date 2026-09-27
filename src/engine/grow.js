@@ -164,6 +164,15 @@ export const stripsFor = comp => {
 }
 
 
+// How much of the grown axis one of `n` strips takes: its own `x`/`y`, or with
+// `fill` an equal share of what the footprint holds past `base` -- so the round
+// up to whole cells leaves no empty row at the end (see growSize).
+export function stripSpan(g, n) {
+  const s = g.x || g.y, base = g.base ?? 0
+  return g.fill && 0 < n ? (Math.ceil(base + n * s) - base) / n : s
+}
+
+
 // The footprint `n` strips need.  Only the axis it grows on is decided here; the
 // other is whatever the component already is.  Rounded up, since a strip may be
 // a fraction of a cell and a footprint is whole cells whatever is inside it: an
@@ -196,9 +205,10 @@ export function growHit(comp, at) {
 
   const box   = layoutOf(comp)
   const cells = g.x ? at.x * box.width : at.y * box.height
-  const i     = Math.floor(cells / (g.x || g.y))
+  const n     = growCount(comp)
+  const i     = Math.floor(cells / stripSpan(g, n))
 
-  return 0 <= i && i < growCount(comp) ? i : -1
+  return 0 <= i && i < n ? i : -1
 }
 
 

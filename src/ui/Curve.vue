@@ -12,7 +12,7 @@ import {marksOf}     from './voiceValues.js'
 import {destFmt, destOf} from './portDests.js'
 import {voicePen, elHue} from './voiceColor.js'
 import {elValue}     from '../components/uiElement.js'
-import {sortClips} from '../engine/clips.js'
+import {sortClips, lanesEnd} from '../engine/clips.js'
 import {bagKey}      from '../engine/MediaResolve.js'
 import {barBeats}    from '../engine/MusicalTime.js'
 import {clipSpec, drawClip} from './clipPaint.js'
@@ -107,19 +107,21 @@ export default {
     playheads() {
       if (!this.ui.song) return marksOf(this.heads)
 
-      // An Automation lane reads against the SONG: the face shows the whole
-      // arrangement with the lane's clips placed on it, so the head is where
-      // the transport is in that (see clips)
-      return [{value: clamp(this.$root.posBars / this.faceBars, 0, 1),
-        vo: 0, live: true}]
+      // A Lanes lane reads against the Lanes' own head, which it reports in
+      // bars -- or -1 where nothing is playing (see audio/Lanes.update)
+      const at = this.heads
+      return at == null || at < 0 ? []
+        : [{value: clamp(at / this.faceBars, 0, 1), vo: 0, live: true}]
     },
 
 
-    // What the face spans, in bars: the song, or far enough to show a clip that
-    // runs past its end -- shortening the song must not hide what is drawn
+    // What the face spans, in bars: the Lanes' length, which is the end of the
+    // last clip on ANY of its lanes, so every lane is drawn to one scale -- and
+    // the song's where there are no clips at all yet
     faceBars() {
-      const song = this.$root.songBars || 1
-      return Math.max(song, ...this.clips.map(c => c.at + c.len), 1)
+      if (!this.song) return 1
+      const lanes = elValue(this.comp, {data: this.ui.data.slice(0, -2)})
+      return lanesEnd(lanes) || this.$root.songBars || 1
     },
 
 

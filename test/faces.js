@@ -146,19 +146,20 @@ const eq = (name, got, want) =>
 
 // ---- what autoFace must NOT touch ----------------------------------------
 {
-  // A grown component's face IS its strips, laid out from the strip index by
-  // the class; there is nothing to make up for it
+  // A grown component's face is its strips, laid out from the strip index by
+  // the class -- and, on a Lanes, what it placed itself for its own inputs (the
+  // play select and the two ports).  There is nothing to make up for it.
   for (const type of ['Automation', 'Lanes']) {
-    check(`${type} declares nothing but strips`,
-      faceOf(type).ui.every(el =>
+    check(`${type} declares nothing but strips and its inputs`,
+      faceOf(type).ui.every(el => el.input ||
         Object.values(el).some(v => typeof v == 'function')))
 
-    // Every element is a strip's or a port's dot: nothing was invented for the
-    // gap where a base face would have been
+    // Every element is a strip's, a port's dot or one of those: nothing was
+    // invented for the gap where a base face would have been
     const cfg = configFor(type)
     check(`  and none is invented for it`,
       cfg.ui.length && cfg.ui.every(el => el.grow != undefined ||
-        el.ui == 'port'))
+        el.ui == 'port' || faceOf(type).ui.some(d => d.input && d.input == el.input)))
   }
 
   // A class that declares one keeps exactly it, with the ports it did not place

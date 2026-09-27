@@ -116,7 +116,7 @@ class AudioComponent {
       // stop and play is -- silently drops what is missing and the port comes
       // back in a mode the UI is not showing.
       for (let key of OWNED)
-        cfg[key] = config.inputs[port]?.[key]
+        cfg[key] = config.inputs?.[port]?.[key]
 
       // Normalize value.  A port cannot hold a value outside the range it
       // declares -- which is the CLASS's range, and the only one a built

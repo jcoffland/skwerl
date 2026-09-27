@@ -46,7 +46,9 @@ What follows the rising edge.
 - `bounce` -- forward then backward until the falling edge
 
 The run is measured from the gate edge and not from the song, so a loop
-follows the note rather than the bar.  Under a negative `speed` the
+follows the note rather than the bar.  With no `note` wired, `loop` and
+`bounce` run locked to the song instead, and `trigger` and `one-shot` wait for
+one.  Under a negative `speed` the
 first three run from `end` back towards `start`; `bounce` starts
 forward either way.
 

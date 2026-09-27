@@ -140,25 +140,19 @@ export default class Curve {
       this.rebase.fill(1)
     }
 
-    // An unwired gate is normalled per mode, as Beat Seq does it.  A loop has
-    // the song to run against, so it free-runs from beat 0 -- which is what
-    // keeps a long automation lane on the arrangement's own grid, whenever the
-    // component happened to be built.  A finite mode has nothing of its own to
-    // start it, so it falls back to the voice's gate and an envelope still
-    // needs nothing patched.  The absolute-time modes are out: their clock is
-    // the audio context's, whose zero is not the song's, so there is nothing
-    // there to lock to.
-    const free =
-      !gateConn && !hz && !sec && (play == 'loop' || play == 'bounce')
+    // An unwired gate is normalled per mode, as Beat Seq, the Piano Roll and
+    // Lanes do it (Joseph, 2026-09-27).  A loop free-runs from its clock's zero
+    // -- the song's beat 0, which is what keeps it on the arrangement's grid
+    // whenever the component happened to be built, or in Hz and Sec the audio
+    // clock's.  A finite mode has nothing to start it without a gate, so it
+    // waits: it no longer falls back to the voice's own.
+    const free = !gateConn && (play == 'loop' || play == 'bounce')
 
     for (let vo = 0; vo < nv; vo++) {
       const head = this.heads[vo]
 
-      // The voice's own gate stands in for an unwired one, so a voice going
-      // idle is the falling edge
       if (!ctx.voices[vo].active) {
         this.wasActive[vo] = false
-        if (!gateConn && !free) head.gate(0, play)
         continue
       }
 
@@ -213,7 +207,7 @@ export default class Curve {
 
         if (gateConn) head.gate(inputs.gate[vo][s], play, now, rate)
         else if (free) head.run(0, rate, now)
-        else head.gate(1, play, now, rate)
+        else head.playing = false
 
         head.at(now, rate, 1, play)
 

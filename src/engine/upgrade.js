@@ -40,9 +40,11 @@ import {barBeats, beatsFor} from './MusicalTime.js'
 // A retired component class, and what a project holding one gets instead:
 // `ref` for the library compound the class became, linked exactly as the
 // palette would drop a new one in, or `type` for another class.
-// `inputs`/`outputs` name the ports that moved, `values` what the replacement
-// has to be told to keep sounding the same, and `choices` how an enum's
-// values translate.  Anything not named keeps the name it had.
+// `inputs`/`outputs` name the ports that moved, `drop` the inputs the
+// replacement has no counterpart for (their values and their wires go),
+// `values` what the replacement has to be told to keep sounding the same, and
+// `choices` how an enum's values translate.  Anything not named keeps the name
+// it had.
 //
 // Oscillator and UniversalOscillator both became `default:Oscillator`, which
 // is PhaseGen + Waveshaper and does what either of them did.  The old
@@ -82,6 +84,13 @@ const RETIRED = {
   PVDRShift:  {type: 'PitchShift', values: {mode: 'pvdr'}},
 
   Filter: {type: 'FilterSVF', choices: {type: {bp12: 'bp', bp24: 'bp'}}},
+
+  // The first Reverb, retired for Freeverb.  Every port it had but one has a
+  // namesake there -- size, decay, pre, damp, diff, mod, mix, and the audio
+  // either side -- and a value outside Freeverb's range is held to it as the
+  // component is built.  Its `mode` (ambient, hall, spring, plate, reverse)
+  // has no counterpart and goes.
+  Reverb: {type: 'Freeverb', drop: ['mode']},
 
   // Gain Pan and Mix Pan 4 were one mixer at a fixed one channel and a fixed
   // four.  Every port keeps its name, so nothing is rewired -- what they need
@@ -497,6 +506,8 @@ function retire(config, spec) {
   if (x != undefined || y != undefined) out.layout = {x, y}
 
   for (const [name, cfg] of Object.entries(config.inputs || {})) {
+    if (spec.drop?.includes(name)) continue
+
     const to  = spec.inputs?.[name] ?? name
     const val = spec.choices?.[to]?.[cfg.value] ?? cfg.value
 

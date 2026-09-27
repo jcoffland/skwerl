@@ -25,7 +25,9 @@
 - Show file time on saved files in the lib.
 - When saving a new comp to the "default" lib, its position jumps to the top right.
 - When saving a lib comp its undo history is lost.  The history should stay with the comp in the library but *not* be copied when imported.
-- The project "Save" option in the context menu should be "Export" since that what we call saving to disk.
+- The project "Save" option in the context menu should be "Export" since that is what we call saving to disk.
+
+- Move the preview panel for all file types to the bottom of the libraries own left panel.  Show only the preview for samples and wavetables instead of the editor.  Double click opens the sample or wavetable editor in the panel and can be used to edit these outside of a project.  Same double-click edit for a library component.
 
 # Bugs
 - In alpine-dreams Clap's filter view does not react but Hat's does.
@@ -50,6 +52,8 @@
 - The media browser should have icons at the top like the library side panel does that filter what file types are displayed.  When opening a file the correct file types should be pre selected.
 - Show mod times and sizes and allow ordering.
 - Allow renaming
+- Project preview clips because the labels take up most of the space.  Remove the Component and Connections counts and labels.  Also, there's no need to show the file name twice.
+- When in open mode, import should just automatically open the imported file.
 
 # XYPad
 - Can't modulate button of XYPad.  Cannot find connection.  When hovering a connection over a UI element it should reveal it's modulation connection points.
@@ -109,14 +113,10 @@
 
 - Too much CPU.
 
-- Lanes length should be the length of it's furthest extent not the song length.  It should show this length in the face.  However, it should be possible to zoom out beyond the current length by some percent and to drag a clip indefinitely to the right.
-- Lanes needs gate, phase and play inputs.  Where play is an enum just like with PianoRoll.  By default, with no phase or gate connections, it follows the global transport looping if it is shorter than the song length but otherwise following the global phase.  I.e. it acts the same as it does today by default if it's length is also the song length.
+- Remove the grip icon on a lane.  Replace it with a [+] [-] toggle icon which collapses the lane down to a thin row.  Click drag anywhere else on the lane header allows dragging it.
+- Allow grouping lanes.  This requires being able to select multiple lanes with CTRL click or SHIFT drag.  The group has a name and setting it's color sets the color for all the lanes in the group.  The header for the lanes in the group are offset slightly to the right and vertical line down the left indicates their inclusion.  The [+] [-] collapse button on the group collapses the whole group.  A group can also be deactivated, deleted or moved as a whole.  The group has it's own context menu but individual lanes retain their own context menus.
 
 - Don't allow sweep draw of sequence in Lanes view.
-
-- Rename .skwerl-auto to .skwerl-lanes.  No conversion.
-- Add .skwerl-lanes preview.
-
 
 ## Sequence clip editor
 - In a sequence clip, velocity and length must use different color bars.  Must also match in seq editor.

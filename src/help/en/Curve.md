@@ -1,8 +1,8 @@
 A shape you draw, read against a clock: an envelope, an LFO, a sweep.
 
 Per voice: every note runs its own head through the shape, started by its own
-gate.  Movement that belongs to the arrangement, not a note, belongs in an
-Automation lane.
+gate.  Movement that belongs to the arrangement, not a note, belongs in a
+Lanes.
 
 Set `timebase` first: it decides what one pass spans, and `rate` and the
 picture are measured against it.
@@ -18,10 +18,10 @@ A product, not a mix: with nothing wired here `audio` is silent.
 
 A rising edge plays the shape from the top; after that it is `play`'s.
 
-Unwired it is normalled by mode: `loop` and `bounce` free-run from the song's
-own beat 0; `trigger` and `one-shot` fall back to the voice's own gate, so a
-per-voice envelope needs nothing here.  Under `Hz` and `Sec` the voice's gate
-starts it in every mode -- neither has the song's zero to lock to.
+Unwired it is normalled by mode, as on every player: `loop` and `bounce`
+free-run from the clock's zero -- the song's beat 0, or under `Hz` and `Sec` the
+audio clock's -- and `trigger` and `one-shot` wait.  An envelope needs its gate
+wired: the voice's own does not stand in for it.
 
 ## input.mute
 

@@ -11,7 +11,7 @@
 // transport position directly: a linear 0 -> 1 ramp means the output IS the
 // fraction of the lane's own length elapsed, so any drift shows up as a value.
 import {join} from 'path'
-import {installGlobals, makeCtx, WORK} from './lib/harness.js'
+import {installGlobals, makeCtx, WORK, lanesInputs} from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
 await installGlobals()
@@ -56,7 +56,9 @@ function setup(lanes = 1, clips = [one(ramp, 2)]) {
   const outputs = {}
   for (let i = 0; i < 16; i++) outputs[`auto${i}`] = [new Float32Array(BLOCK)]
 
-  return {ctx, aut, outputs, beat: 0}
+  // Played ONCE from the top, which is what a lane was when these were written:
+  // what it holds past its end is the question below (see 'the Lanes loops')
+  return {ctx, aut, outputs, beat: 0, inputs: lanesInputs('trigger', true)}
 }
 
 
@@ -65,7 +67,7 @@ function run(s, blocks) {
   const out = []
 
   for (let b = 0; b < blocks; b++) {
-    s.aut.process({}, s.outputs, s.ctx)
+    s.aut.process(s.inputs, s.outputs, s.ctx)
 
     for (let i = 0; i < BLOCK; i++) s.beat += BPS
 
@@ -154,6 +156,58 @@ console.log('\npast its end')
 
   check('holds the last value', near(out.at(-1).lane[0], 1))
   check('...and never wraps back', out.every(o => o.lane[0] <= 1))
+}
+
+console.log('\nthe Lanes loops at the end of its last clip')
+{
+  // Ungated, looping: one bar long, so beat 4 is its start again
+  const s = setup(1, [one(ramp, 1)])
+  s.inputs = lanesInputs()
+  const out = run(s, 1600)            // 8.5 beats, twice round
+  const at  = o => o.at % 4
+
+  check('it comes round to the start',
+    out.every(o => near(o.lane[0], at(o) / 4, 2e-3) || at(o) < 0.01))
+  check('...more than once', 8 < out.at(-1).at)
+}
+
+{
+  // Its length is the LAST clip's end on any lane: a short lane holds while a
+  // long one plays on
+  const s = setup(2, [one(ramp, 1), one(ramp, 2)])
+  s.inputs = lanesInputs()
+  const out = run(s, 1400)
+  const mid = out.find(o => 6 <= o.at)
+
+  check('a short lane holds until the longest one ends',
+    near(mid.lane[0], 1) && near(mid.lane[1], 0.75, 2e-3))
+}
+
+{
+  // A wired phase is the clock: at half the song's rate, half as far along
+  const s = setup(1, [one(ramp, 2)])
+  const phase = Object.assign([new Float32Array(BLOCK)], {connected: true})
+  s.inputs = {...lanesInputs(), phase}
+
+  const out = []
+  for (let b = 0; b < 1200; b++) {
+    for (let i = 0; i < BLOCK; i++) {
+      const beat = s.beat + (i + 1) * BPS
+      phase[0][i] = (beat / 2) % 1
+    }
+    out.push(...run(s, 1))
+  }
+
+  const mid = out.find(o => 4 <= o.at)
+  check('a wired phase is the clock', near(mid.lane[0], 0.25, 3e-3),
+    `${mid.lane[0].toFixed(4)}`)
+}
+
+{
+  // Ungated, trigger has nothing to start it
+  const s = setup(1, [one(ramp, 1)])
+  s.inputs = lanesInputs('trigger')
+  check('ungated, trigger waits', run(s, 200).every(o => o.lane[0] == 0))
 }
 
 console.log('\nlanes')
@@ -407,11 +461,15 @@ console.log('\nthe lane plays what the clips say')
   const clips = [[{at: 0, len: 1, bars: 1, points: ramp},
     {at: 2, len: 1, bars: 1, points: half}]]
 
-  const straight = run(setup(1, clips), 3200)
+  // Ungated, looping: the head is closed-form off the song's beat, which is the
+  // only way a seek can land exactly where playing got to
+  const loose = () => Object.assign(setup(1, clips), {inputs: lanesInputs()})
+
+  const straight = run(loose(), 3200)
   let worst = 0
 
   for (const k of [1, 40, 400, 1200, 2000, 3100]) {
-    const s = setup(1, clips)
+    const s = loose()
     s.beat = s.ctx.beat = straight[k - 1].at
 
     worst = Math.max(worst, Math.abs(run(s, 1)[0].lane[0] - straight[k].lane[0]))

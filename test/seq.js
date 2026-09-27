@@ -7,7 +7,7 @@
 //
 // Run test/build.sh first.
 import {join} from 'path'
-import {installGlobals, makeCtx, summarize, Engine, WORK} from './lib/harness.js'
+import {installGlobals, makeCtx, summarize, Engine, WORK, lanesInputs} from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
 
 await installGlobals()
@@ -377,8 +377,10 @@ console.log('\na seq clip loops its steps through its length')
     const hits = []
     let was = 0
 
+    // Played once from the top: what is after the clip is the question, and a
+    // Lanes loops at its end otherwise (see audio/Lanes.where)
     for (let b = 0; b < blocksFor(beats); b++) {
-      comp.process({}, out, ctx)
+      comp.process(lanesInputs('trigger', true), out, ctx)
       for (let i = 0; i < BLOCK; i++) {
         const g = out.note0[0][GATE][i]
         if (0 < g && !was)

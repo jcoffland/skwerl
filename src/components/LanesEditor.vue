@@ -15,7 +15,8 @@ import Patch        from '../engine/Patch.js'
 import {elValue, elDataPath} from './uiElement.js'
 import {MIN_LEN, sortClips, endValues, valueAt, place, moveTo, edgeTo, trimTo,
   fitClip,
-  chopTo, clipEnd, roomAt, offOf, barsOf} from '../engine/clips.js'
+  chopTo, clipEnd, roomAt, offOf, barsOf, lanesEnd} from '../engine/clips.js'
+import stateSub     from '../ui/stateSub.js'
 import {extractClips, parseClips, holdClip, heldClip}
   from '../engine/Clipboard.js'
 import {blankClip, clipFrom, kindList, kindOf, storedBars, KINDS}
@@ -185,7 +186,7 @@ export default {
   components: {TimeRuler, LaneView, PanelFile, PanelSteps, PanelTools,
     PopupMenu, Select},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
-  mixins:     [mediaHolder, editorKeys, docEditor],
+  mixins:     [mediaHolder, editorKeys, docEditor, stateSub],
   mediaKind:  'curve',
   mediaType:  'Curve',
 
@@ -225,7 +226,10 @@ export default {
       // through on every pointer event.
       hoverPos: null, hoverV: null, hoverLane: null,
       width: 600, left: 0,
-      zoomH: null, win: null, scrollTop: 0, viewH: 200}
+      zoomH: null, win: null, scrollTop: 0, viewH: 200,
+      // Where the Lanes' own head is, in bars, or -1 where it is not playing
+      // (see audio/Lanes.update)
+      head: -1}
   },
 
 
@@ -319,6 +323,10 @@ export default {
     // Cached, so it is one registry and not one per read; a COMPUTED because
     // `provide` reads it and that runs before `created`
     toolBar() {return makeTools()},
+
+    // What the head is published on: the lanes' own state, not a face element
+    // (see ui/stateSub.js, onMessage)
+    subIndexes() {return [this.comp.state?.curve?._index]},
 
 
     margins() {return {...LANE, l: GUTTER}},
@@ -558,21 +566,35 @@ export default {
     spans() {return this.laneBars.map(b => b * this.per)},
 
 
-    // The whole timeline: the song, or the longest lane where one runs past its
-    // end.  Shortening the song hides nothing -- the lane is still as long as it
-    // was drawn, and this is still long enough to show all of it.
+    // How long the Lanes is, in bars: the end of its last clip (see
+    // clips.lanesEnd), which is what it loops over
+    lanesBars() {
+      const lanes = this.comp.data?.lanes ?? []
+      return lanesEnd(this.order.map(s => lanes[s]))
+    },
+
+
+    // The whole timeline: twice the Lanes' length, so there is as much again
+    // past its end to zoom out over and drag a clip into -- and a clip dropped
+    // out there makes it longer, and the room with it.  The song's, while there
+    // are no clips to measure.
     total() {
-      return Math.max(this.$root.songLength || this.songBars * this.per,
-        ...this.spans, this.per)
+      return this.lanesBars ? 2 * this.lanesBars * this.per
+        : Math.max(this.$root.songLength || this.songBars * this.per, this.per)
     },
 
 
     // The slice on show.  Clamped here rather than where it is set, so a song
     // that grows or shrinks under an open dialog cannot leave the window outside
     // the timeline.
+    //
+    // With no window of its own it shows the Lanes and no more: from the start
+    // to the end of the last clip, which is what Fit asks for.  The room past
+    // that is only there to zoom out into (see total).
     view() {
       const total = this.total
-      const span  = Math.min(this.win ? this.win.end - this.win.start : total,
+      const fits  = this.lanesBars ? this.lanesBars * this.per : total
+      const span  = Math.min(this.win ? this.win.end - this.win.start : fits,
         total)
       const start = clamp(this.win?.start ?? 0, 0, total - span)
 
@@ -687,7 +709,11 @@ export default {
     // in the template: it depends on the transport position, which arrives ~47
     // times a second while playing (POS_BLOCKS in AudioProcessor), and one prop
     // that diffs is one repaint where N of them were N.
-    headAt() {return this.atWin(this.$root.pos)},
+    headAt() {return this.headPos == null ? null : this.atWin(this.headPos)},
+
+    // ...in the timeline's unit: the LANES' head and not the transport's, which
+    // runs on past a Lanes that has come round again (see audio/Lanes.where)
+    headPos() {return this.head < 0 ? null : this.head * this.per},
 
 
     // What the cursor is over that the ruler cannot work out for itself: the
@@ -752,15 +778,18 @@ export default {
 
     // The play head, always.  Where the cursor is has a readout of its own,
     // under the cursor (see TimeRuler.readout) -- so letting the mouse take this
-    // one over left nowhere showing where the transport actually is.
+    // one over left nowhere showing where the Lanes actually is.
     readout() {
-      const at = this.$root.pos
+      const at = this.headPos ?? 0
       return `${fmtBar(this.view, at)}   ${fmtTime(secondsAt(this.view, at))}`
     },
   },
 
 
   methods: {
+    onMessage(msg) {this.head = msg.data},
+
+
     label(i) {return this.comp.data?.lanes?.[this.slotAt(i)]?.name ?? ''},
 
 
@@ -2065,8 +2094,10 @@ export default {
       clearTimeout(this._winT)
       this._winT = null
 
-      if (this.win) this.setPref('win',
-        {start: this.win.start, end: this.win.end}, 'zoom')
+      // ...and none, where Fit took it away: skipped, the one stored came back
+      // on the way in
+      if (this.win || this.comp.data?.win) this.setPref('win',
+        this.win && {start: this.win.start, end: this.win.end}, 'zoom')
 
       this.setPref('scrollTop', Math.round(this.scrollTop), 'scroll')
     },
@@ -2215,9 +2246,11 @@ export default {
     barAt(e) {return this.barPos(e.clientX)},
 
 
-    // Both axes to the viewport: the whole timeline, and every lane at once
+    // Both axes to the viewport: the Lanes from its start to its last clip's
+    // end, and every lane at once
     fit() {
       this.win = null
+      this.keepView()
       this.setPref('laneH', clampH(this.viewH / this.lanes - GAP), 'fit lanes')
     },
 
@@ -2374,7 +2407,7 @@ export default {
     //- position over widths that differ by the difference, and the ruler runs
     //- ahead of the lanes by more the further right you look.
     .lane-ruler(ref="ruler", :style="rulerPad")
-      TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hoverPos",
+      TimeRuler(:view="view", :pos="headPos ?? -1", :loop="loop", :hover="hoverPos",
         :hoverLabel="hoverLabel", :snap="snap ? snapUnits : 0",
         @seek="$root.seek($event)",
         @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",

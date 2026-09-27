@@ -40,6 +40,13 @@ export const REST = 0
 
 export const clipEnd = c => c.at + c.len
 
+// How far a set of lane bags reaches, in bars: the end of the last clip on any
+// of them.  What a Lanes is as long as, and so what it loops over (see
+// audio/Lanes.js).  Holes and empty lanes reach nowhere.
+export const lanesEnd = lanes => (lanes ?? []).reduce((end, l) =>
+  (l?.clips ?? []).reduce((e, c) => c && 0 < c.len ? Math.max(e, clipEnd(c)) : e,
+    end), 0)
+
 // Positive remainder.  JS `%` takes the sign of the dividend, so a position
 // before a clip's content origin would wrap the wrong way.
 const mod = (x, n) => (x % n + n) % n

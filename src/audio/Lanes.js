@@ -1,5 +1,7 @@
 import {sortClips, clipAt, clipEnd, endValues, phaseOf, REST, clampClip,
-  spanOf as clipSpan, barsOf as clipBars} from '../engine/clips.js'
+  lanesEnd, spanOf as clipSpan, barsOf as clipBars} from '../engine/clips.js'
+import PlayHead, {playInput} from '../algo/PlayHead.js'
+import {stripSpan} from '../engine/grow.js'
 import SampleWindow from '../algo/SampleWindow.js'
 import {sourceFor} from '../engine/SampleSource.js'
 import {spbOf, sampOf, playLen} from '../engine/sampDoc.js'
@@ -70,16 +72,21 @@ const rest = (out, v, s) => {
 }
 
 // Face geometry, in cells.  A lane is half a cell tall, so two share a row and
-// a stack of them is half the footprint it would otherwise be; the odd one out
-// at the end of a row leaves the other half empty, and one lane on its own
-// takes the whole row rather than sitting in the top of it (see `row`).
+// a stack of them is half the footprint it would otherwise be -- and the lanes
+// share out whatever the round up to whole cells leaves, with the strip at the
+// foot that holds the `play` select, so there is no empty half row (see
+// grow.stripSpan).
 const LANE  = 0.5       // a lane's own row
+const FOOT  = 0.25      // the strip under the lanes, for the `play` select
 const PAD   = 0.03      // ...and how far a lane's plot is in from its ends
 const DOT   = 0.12      // a port, for centring it on its lane
 const TEXT  = 0.22      // the name, one line of it
 const INSET = 0.04      // ...and how far in from the plot's corner it sits
 
-const row = n => n < 2 ? 1 : LANE
+const GROW = {port: 'auto', side: 'output', y: LANE, base: FOOT, fill: true,
+  noun: 'lane'}
+
+const row = n => stripSpan(GROW, n)
 const top = (i, n) => i * row(n)
 
 // The three outputs, down the right-hand edge of the lane, in the order a
@@ -100,6 +107,12 @@ const outT = (k) => (i, n) =>
 // per lane rather than several (see engine/faces.js, stripEl, whose row and
 // key are two arguments for exactly this reason).
 const LANE_UI = [
+  // What starts it and what it plays against, as on a Piano Roll: on the left
+  // of the first lane, and the mode in the strip along the foot
+  {input: 'phase', ui: 'port', units: 'cells', l: -0.13, t: 0.04},
+  {input: 'gate',  ui: 'port', units: 'cells', l: -0.13, t: 0.04 + 1.4 * DOT},
+  {input: 'play',  ui: 'select', units: 'px', l: 0, w: 90, h: 20, b: 0},
+
   ...OUTS.map((o, k) => ({
     ui: 'port', output: o.port, units: 'cells', r: -0.13, t: outT(k),
   })),
@@ -209,6 +222,16 @@ export default class Lanes {
     // What the document's seconds are worth.  An edit arrives without a ctx and
     // a source is built there, so this is kept (see sourceFor).
     this.rate    = ctx?.rate || 48000
+
+    // Where the whole stack is playing, one head for every lane: in bars per
+    // sample, and whether it is playing at all there (see `where`)
+    this.head      = new PlayHead()
+    this.len       = 0              // beats: the end of the last clip
+    this.clock     = 0              // beats, from a wired phase input
+    this.phasePrev = 0
+    this.x         = new Float64Array(_BLOCK_)
+    this.on        = new Uint8Array(_BLOCK_)
+    this.pass      = new Float64Array(_BLOCK_)
   }
 
 
@@ -403,6 +426,16 @@ export default class Lanes {
         snap: true, laneH: 60,
       },
 
+      // Played as a Piano Roll plays its pattern, over the Lanes' own length --
+      // the end of its last clip (see algo/PlayHead.js, clips.lanesEnd).
+      // Ungated, a loop runs off the song's beat, so one as long as the song
+      // plays it straight through and a shorter one repeats.
+      inputs: {
+        phase: {type: 'signal'},
+        gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
+        play:  playInput('loop'),
+      },
+
       outputs: Object.fromEntries(OUTS.map(o => [o.port, {type: o.type}])),
 
       // What a lane's elements are called.  One name for every lane, not one
@@ -415,7 +448,7 @@ export default class Lanes {
         cat:    'envelope',
         width:  3,
         height: 1,          // one lane, a whole row; `grow` keeps this in step
-        grow:   {port: 'auto', side: 'output', y: LANE, noun: 'lane'},
+        grow:   GROW,
 
         // Lanes run the length of an arrangement, so the width is worth having;
         // the height is the lane count's, and the grip leaves a grown axis
@@ -442,6 +475,11 @@ export default class Lanes {
       this.barBeats = ctx.barBeats
       this.onEdit(config)
     }
+
+    // Where the head is, in bars, for the face and the editor to draw -- or -1
+    // where nothing is playing
+    const at = this.on[_BLOCK_ - 1] ? this.x[_BLOCK_ - 1] : -1
+    ctx.update(config.state.curve._index, at)
   }
 
 
@@ -479,6 +517,7 @@ export default class Lanes {
     this.notes = []
     this.audio = []
     this.slots = orderOf(data)
+    this.len   = lanesEnd(this.slots.map(s => data.lanes[s])) * this.barBeats
 
     for (const slot of this.slots) {
       const lane  = data.lanes[slot]
@@ -576,9 +615,52 @@ export default class Lanes {
   }
 
 
+  // Where the head is each sample of this block, in bars, as a Piano Roll's is
+  // (see PianoRoll.process): a wired phase is the clock, else the song's beat;
+  // a gate starts it, and ungated the looping modes run from the song's beat 0
+  // while trigger and one-shot wait for one.  `pass` is how many times round
+  // the Lanes it has been, which a note lane needs to tell a loop coming round
+  // from standing still (see playNotes).
+  where(inputs, ctx) {
+    const {phase, gate, play} = inputs
+    const head = this.head, len = this.len, bar = ctx.barBeats
+    let clock  = this.clock
+    let beat   = ctx.beat
+
+    if (!gate.connected) {
+      if (play == 'loop' || play == 'bounce') head.run(0, 1, ctx.beat)
+      else head.playing = false
+    }
+
+    for (let s = 0; s < _BLOCK_; s++) {
+      beat += ctx.bps[s]
+      let now
+
+      if (phase.connected) {
+        let d = phase[0][s] - this.phasePrev
+        if (d < -0.5) d += 1
+        else if (0.5 < d) d -= 1
+        this.phasePrev = phase[0][s]
+        now = clock += d
+      } else now = beat
+
+      if (gate.connected) head.gate(gate[0][s], play, now, 1)
+      head.at(now, 1, len, play)
+
+      this.x[s]    = head.pos / bar
+      this.on[s]   = head.playing && 0 < len ? 1 : 0
+      this.pass[s] = 0 < len ? Math.floor(head.e / len) : 0
+    }
+
+    this.clock = clock
+  }
+
+
   process(inputs, outputs, ctx) {
     const nv  = ctx.voices.length
     const bar = ctx.barBeats
+
+    this.where(inputs, ctx)
 
     // The curve and note ports nothing is playing, zeroed: a buffer is reused
     // block to block, so a lane switched off -- or emptied -- went on putting
@@ -600,7 +682,6 @@ export default class Lanes {
 
       const clips = lane.clips
       const ends  = lane.ends
-      let now     = ctx.beat
 
       // The REGION the position is in and where it stops being that region: a
       // clip, or the gap after one.  Looked up again only when the position
@@ -610,9 +691,9 @@ export default class Lanes {
       let clip = null, hold = REST
       let lo = 0, hi = -1
 
+      // Where the head has stopped, a lane holds what it was putting out there
       for (let s = 0; s < _BLOCK_; s++) {
-        now += ctx.bps[s]
-        const x = now / bar      // ...in BARS, which is what a clip is placed in
+        const x = this.x[s]      // ...in BARS, which is what a clip is placed in
 
         if (x < lo || hi <= x) {
           const j = clipAt(clips, x)
@@ -687,11 +768,10 @@ export default class Lanes {
 
       const list = lane.clips.map(e => e.clip)
       const buf  = this.chans ??= new Float32Array(8)
-      let now    = ctx.beat
 
       for (let s = 0; s < _BLOCK_; s++) {
-        now += ctx.bps[s]
-        const x = now / bar
+        if (!this.on[s]) continue
+        const x = this.x[s]
 
         const j = clipAt(list, x)
         if (j < 0) continue
@@ -758,13 +838,10 @@ export default class Lanes {
       const playing = this.playing ??= []
       playing.length = 0
 
-      let now = ctx.beat
-
       for (let s = 0; s < _BLOCK_; s++) {
-        now += ctx.bps[s]
-        const x = now / bar
+        const x = this.x[s]
 
-        const j = clipAt(lane.clips.map(e => e.clip), x)
+        const j = this.on[s] ? clipAt(lane.clips.map(e => e.clip), x) : -1
         const e = 0 <= j ? lane.clips[j] : null
 
         // Where in the pattern this sample is, as 0..1 of the content.
@@ -777,9 +854,11 @@ export default class Lanes {
 
         // Which pass over the content this is.  The region wraps, so an index
         // into it cannot tell a loop coming round from standing still (see
-        // algo/noteSched.stepAt).
-        const cycle = e
-          ? Math.floor((x - e.clip.at) / clipSpan(e.clip, bar)) : 0
+        // algo/noteSched.stepAt) -- and the whole Lanes wraps too, so its own
+        // pass is counted in, or a clip played once a time round would come
+        // back at the same cycle.
+        const cycle = e ? this.pass[s] * 65536 +
+          Math.floor((x - e.clip.at) / clipSpan(e.clip, bar)) : 0
 
         if (e) e.kind.play(e, ph, out, s, lane,
           {nv, cycle, beats: this.barBeats, bps: ctx.bps[s], rand: this.rand,

@@ -1236,17 +1236,24 @@ export default class Sampler {
     const shift    = inputs.note.connected || inputs.freq.connected
     const gateConn = inputs.note.connected
 
+    // An unwired gate is normalled per mode, as every player does it (see
+    // PianoRoll, Curve, Lanes -- Joseph, 2026-09-27): a loop free-runs locked
+    // to the song, on the transport's own frame count, and a finite mode waits
+    // for a note.  Onto that clock from the audio one, or back, a head starts
+    // over: an origin on one says nothing about where it is on the other.
+    const free = !gateConn && (play == 'loop' || play == 'bounce')
+    const song = ctx.songTime * ctx.rate
+
+    if (free != this.free) {
+      this.free = free
+      for (const v of this.voices) v.head.playing = false
+    }
+
     this.pin(inputs, ctx)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       const voice    = this.voices[vo]
-
-      // The voice's own gate stands in for an unwired one, so a voice going
-      // idle is the falling edge
-      if (!ctx.voices[vo].active) {
-        if (!gateConn) voice.head.gate(0, play)
-        continue
-      }
+      if (!ctx.voices[vo].active) continue
 
       const head     = voice.head
       const outs     = outputs.audio[vo]
@@ -1296,14 +1303,20 @@ export default class Sampler {
             this.ok(voice, this.clamp(start + pos[s] * len, start, len))
 
         else {
-          const now  = ctx.frame + s
+          const now  = (free ? song : ctx.frame) + s
           const rate = speed[s] * (repitch ? ratio : 1)
-          const lvl  = gateConn ? gate[s] : 1
 
           // The same edge PlayHead starts on, read before it is handed over
-          if (head.level <= 0 && 0 < lvl) this.newRun(voice)
+          if (gateConn) {
+            if (head.level <= 0 && 0 < gate[s]) this.newRun(voice)
+            head.gate(gate[s], play, now, rate)
 
-          head.gate(lvl, play, now, rate)
+          } else if (free) {
+            if (!head.playing) this.newRun(voice)
+            head.run(0, rate, now)
+
+          } else head.playing = false
+
           head.at(now, rate, len, play)
 
           // A loop came round, or a bounce turned: the pass that was playing is

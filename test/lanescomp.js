@@ -14,7 +14,7 @@
 //
 //   node test/lanescomp.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'
-import {installGlobals, makeCtx, Engine, WORK, sampleWindow}
+import {installGlobals, makeCtx, Engine, WORK, sampleWindow, lanesInputs}
   from './lib/harness.js'
 import {check, done} from './lib/check.js'
 
@@ -306,7 +306,7 @@ console.log('\neach row of the face shows its OWN lane')
   same('...and the previews show those lanes\' clips',
     of('curve').map(e => e.data[1]), [2, 0, 1])
   same('...with the ports they sit beside', of('port')
-    .filter(e => e.output.startsWith('auto')).sort((a, b) => a.grow - b.grow)
+    .filter(e => e.output?.startsWith('auto')).sort((a, b) => a.grow - b.grow)
     .map(e => e.output), ['auto2', 'auto0', 'auto1'])
   same('an unnamed lane is numbered by where it is drawn',
     of('text').map(e => e.placeholder), ['1', '2', '3'])
@@ -329,7 +329,8 @@ console.log('\nthe face never draws a row the ports do not have')
   const els = (cfg.ui ?? []).filter(e => e.ui == 'port')
 
   check('...and the face draws no element for it',
-    els.every(e => cfg.outputs[e.output]), els.map(e => e.output).join(' '))
+    els.every(e => e.input ? cfg.inputs[e.input] : cfg.outputs[e.output]),
+    els.map(e => e.output ?? e.input).join(' '))
 
   // ...and the file is put back in step on the way in, so a project does not
   // go on carrying the disagreement
@@ -1326,11 +1327,11 @@ console.log('\na lane or a clip switched off')
     note0: [[0, 1, 2, 3].map(() => new Float32Array(ctx.bps.length).fill(0.5))]}
 
   comp.onEdit({data: {lanes: [lane(clips)], order: [0]}})
-  comp.process({}, buf, ctx)
+  comp.process(lanesInputs(), buf, ctx)
   const was = buf.auto0[0][0]
 
   comp.onEdit({data: {lanes: [{...lane(clips), disabled: true}], order: [0]}})
-  comp.process({}, buf, ctx)
+  comp.process(lanesInputs(), buf, ctx)
 
   check('a lane playing is heard', Math.abs(was - 0.6) < 1e-6, `${was}`)
   check('...and switched off its curve port is zero at once',
@@ -1381,7 +1382,7 @@ console.log('\nan edit does not retrigger a note that is sounding')
     comp.onEdit({data: data()})
     for (let b = 0; b < 200; b++) {
       if (edit) comp.onEdit({data: data()})
-      comp.process({}, out, ctx)
+      comp.process(lanesInputs(), out, ctx)
       for (const v of out.note0[0][GATE]) {
         if (0 < v && !(0 < was)) n++
         was = v
@@ -1515,6 +1516,24 @@ console.log('\na whole stack saves in row order')
     SAVABLE.Lanes.ext == '.skwerl-lanes')
 }
 
+console.log('\na Lanes saved before it had inputs')
+{
+  // Saved with no `inputs` at all -- a save drops an empty one -- and added the
+  // way a load adds it, past the harness's filling-in
+  const e = new Engine()
+  await e.load({components: {}, connections: []})
+  let err = null
+
+  try {
+    e.graph.command('add-comp', {id: 'l', config: {type: 'Lanes', outputs: {},
+      state: {}, data: {lanes: [{name: '', clips: []}], order: [0]}}})
+  } catch (x) {err = x}
+
+  const l = e.graph.components.get('l')
+  check('it loads', !err && l, `${err}`)
+  check('...playing a loop, the default', l?.config.inputs.play.value == 'loop')
+}
+
 done('lanes-comp')
 
 
@@ -1536,7 +1555,7 @@ function run(comp, data, port) {
   ctx.beat  = 0
 
   for (let b = 0; b < 256; b++) {
-    comp.process({}, buf, ctx)
+    comp.process(lanesInputs(), buf, ctx)
     out.push(...buf[port][0])
     for (let i = 0; i < ctx.bps.length; i++) ctx.beat += ctx.bps[i]
   }
