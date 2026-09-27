@@ -43,4 +43,28 @@ export default {
 
 
   provide() {return {panelHost: this}},
+
+
+  // A panel is one visit in the history, whichever of its editors is showing:
+  // the Lanes panel swaps its lane editor for a clip's, and the clip's visit
+  // is then inside the panel's rather than beside it (see History.enter).
+  // Created, not mounted, so it is open before the editors inside it are.
+  created()       {this.enterVisit()},
+  beforeUnmount() {this.$root.leaveVisit(this.visit)},
+
+
+  watch: {
+    id() {
+      this.$root.leaveVisit(this.visit)
+      this.enterVisit()
+    },
+  },
+
+
+  methods: {
+    enterVisit() {
+      if (this.id) this.visit = this.$root.enterVisit(
+        this.$root.scopeOf(this.id, this.port), this.comp?.name || this.comp?.type)
+    },
+  },
 }

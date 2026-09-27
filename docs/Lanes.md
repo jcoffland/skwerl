@@ -164,7 +164,7 @@ and nothing else.  A clip gains one field:
     {kind, at, len, off, span, bars, name, ...payload}
 
     kind: 'curve'   points: [...]              as today
-          'seq'     seq: {...}                 a Beat Seq pattern
+          'seq'     seq: {steps, div, ...}     a Beat Seq pattern, its own loop
           'note'    notes: [...], len in beats a roll pattern
           'sample'  src, rate, gain, loop      a sample reference
 
@@ -1179,7 +1179,7 @@ one conversion and one number per kind:
     clipKinds.ClipKind.units(clip, ctx)    how long the content is in ITS units
       CurveClip   1                        it IS 0..1 of itself
       NoteClip    bars * ctx.beats         beats
-      SeqClip     seq.steps                steps
+      SeqClip     seq.steps                steps -- no region since 2026-09-26
       SampleClip  ctx.frames               the audio's own frames
 
     clips.regionOf(clip, units)            -> {from, to} in those units
@@ -1821,3 +1821,79 @@ does a sample's.  Notes outside the loop stay in the pattern and do not play.
    would move; Double copies the loop's notes in after it.
  - A painter's `read` is handed the song (`{beats, bpm}`), as `barsOf` is: a
    MIDI file's loop is a whole number of bars.
+
+
+## 2026-09-24 -- Active, the label column in the canvas, the retrigger
+
+ - **Active** (first item in both menus).  A LANE switched off
+   (`lanes[slot].disabled`) plays nothing and every port of it is zero; the
+   panel and the face grey it, it takes no gesture and shows no tool cursor,
+   and the right button still opens the lane menu to switch it back on.  A CLIP
+   switched off (`clip.disabled`) plays as though it were not there -- the lane
+   goes past it as past any gap -- and is greyed but still editable.  The voice
+   pool of a note lane is left alone, so toggling never rebuilds the graph.
+ - **Idle ports are zeroed every block** (`Lanes.quiet`).  A curve or note port
+   with nothing playing into it used to hold the last block it wrote -- a lane
+   emptied, or switched off, went on putting it out.
+ - **The labels and grips are drawn in the canvas** (`LaneView` `gutter` prop,
+   `curvePaint.paintLabel`).  As HTML beside the canvas the browser scrolled
+   them a frame or more ahead of the lanes.  Not editable inline: **Rename
+   lane…** and **Delete lane** are in the lane menu, which the right button
+   opens over the label or the grip.  The canvas reports which part is under
+   the pointer to the help (`help/panel.helpAt`), since `mouseover` fires once
+   on the way into it.  A set name and a borrowed one are drawn alike.
+ - **Scroll restore** went onto `$refs.scroll` (the timeline bar) instead of
+   the grid, so coming back to the panel drew the canvas scrolled over labels
+   at the top.
+ - **An edit retriggered every held note.**  `onEdit` rebuilt each note lane's
+   voice state fresh, so the note under the play head read as new -- every
+   preview frame of a drag, anywhere in the stack.  Measured on bass-grinder:
+   1269 onsets against 11.  The state is carried across now (`emit` keys a held
+   note by its onset).  Each edit still rebuilds every lane (~0.5ms, a few over
+   a block in 2800) -- rebuilding only the lane touched is not done.
+ - **Ctrl-drag the grip DUPLICATES** the lane: the stack previews the copy as a
+   row (its slot twice in `order`), Esc cancels, the drop adds a lane through
+   the grid and writes the original's bag into the new slot.  Its undo is the
+   PROJECT's today; Joseph wants it in the Lanes' own -- that is waiting on the
+   undo redesign (see the Open list).
+
+### Open, as of 2026-09-24
+
+ - **Undo redesign**, agreed in outline and not started: one history, entries
+   tagged by the document they touch, grouped per editor visit (the grid undoes
+   a visit in one step, the editor one change at a time); automatic saved
+   VERSIONS behind one file with a History menu; undo history not saved into
+   the project (it is 95% of bass-grinder).  The duplicate's undo scope waits on
+   it.  See memory `skwerl-undo-versions`.
+ - Everything in the 2026-09-23 list above that is not struck by this section.
+
+
+## 2026-09-26 -- a sequence is its own loop
+
+A seq clip holds the same sequence a Beat Seq does, `{steps, div, vels, lens}`,
+and `steps × div` IS its loop (see docs/BeatSeq_Clips.md).  The clip repeats it
+through its `len`, from the clip's start.
+
+ - **No play region.**  `off`, `span` and `bars` are gone from seq clips.
+   `SeqClip.contentBars(clip, beats)` is `loopBeats(seq) / beats`, so
+   `storesBars(seq)` is false and `clampClip` drops a span; `phased = false`, so
+   `offOf` is 0 and `clampClip` drops an `off` too.  A left trim starts the steps
+   again from the first, where the clip now starts.  The step editor has no loop
+   fields.
+ - **`beats`** is a trailing optional argument on `barsOf`, `spanOf`, `offOf`,
+   `phaseOf`, `intoOf`, `regionOf`, `regionTo`, `fitClip`, `stretches` and
+   `contentBars`: a sequence is measured in beats, and only the song knows a bar.
+ - **`chop`** writes out as many steps of the sequence's own size as the clip
+   covers, so what it plays becomes what it is.
+ - **Edited on the lane**, as a curve is: drag the step values, right-drag to
+   erase, double-click a step to put it back.  The header's **mode badge**
+   cycles what the body shows and edits (`ClipPaint.modes` -- Velocity,
+   Length), kept on the clip as `clip.mode`, a view setting with no undo step
+   (`LanesEditor.onMode`).  Double-click the header to open the full editor.
+ - **Upgrade** (`upgrade.fixSeqClips`): a clip saved without a `div` gets the
+   division nearest its old step, `bars × barBeats / steps`, and loses
+   `off`/`span`/`bars`.  A saved Beat Seq of more than one lane becomes a Lanes,
+   one song-long seq clip a lane, one voice wide (`upgrade.fixBeatSeq`).
+ - The open item *a multi-bank `.skwerl-seq` loads its FIRST bank only* is how
+   it is meant to be: a file is a list of sequences, a Beat Seq takes them all
+   as its patterns and a clip takes the first.

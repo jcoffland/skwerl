@@ -110,8 +110,8 @@ export default {
     },
 
 
-    // Fields of the bag, as one undoable edit.  Which stack it lands on is the
-    // host's scope and not this one's (see ui/docEditor.js).
+    // Fields of the bag, as one undoable edit.  Whose scope it lands in is the
+    // host's business and not this one's (see ui/docEditor.js).
     commit(next, desc) {
       const {patch, inverse} = bagPatch(this.own, this.dataPath(), next)
 
@@ -123,7 +123,13 @@ export default {
     // is what the project carries and what undo walks back, and both the worker
     // and the editor derive from it (see algo/waveEdit.compile)
     onEdit(desc) {
-      this.commit({edits: [...(this.own?.edits ?? []), desc]}, `${desc.op} sample`)
+      const at   = [...this.dataPath(), 'edits']
+      const list = this.own?.edits
+      const end  = [...at, list?.length]
+      const name = `${desc.op} sample`
+
+      if (list) this.hostEdit([['ins', end, desc]], [['del', end]], name)
+      else this.hostEdit([['set', at, [desc]]], [['set', at, null]], name)
     },
 
 
@@ -144,8 +150,11 @@ export default {
     // and those two are the older shape it was made from -- left behind they
     // would be a second account of the same thing, and the stale one.
     onDoc(doc, desc = 'sample regions') {
-      this.commit({regions: doc.regions, play: doc.play, slip: doc.slip ?? 0,
-        params: null, edits: null}, desc)
+      const next = {regions: doc.regions, play: doc.play, slip: doc.slip ?? 0}
+      for (const k of ['params', 'edits'])
+        if (this.own?.[k] != null) next[k] = null
+
+      this.commit(next, desc)
     },
 
 
@@ -154,11 +163,14 @@ export default {
     // goes to the worker so the project's transport follows the gesture, and
     // the real commit replaces it on the drop (see ui/editHost.hostPreview,
     // components/WaveEditor.audition).
+    //
+    // The fields whole, not what changed: the worker holds the last preview,
+    // not the bag, so a value dragged back to where it started must still go.
     onDocLive(doc) {
-      const {patch} = bagPatch(this.own, this.dataPath(),
-        {regions: doc.regions, play: doc.play, slip: doc.slip ?? 0})
-
-      this.hostPreview(patch)
+      const at = this.dataPath()
+      this.hostPreview([['set', [...at, 'regions'], doc.regions],
+        ['set', [...at, 'play'], doc.play],
+        ['set', [...at, 'slip'], doc.slip ?? 0]])
     },
 
 
@@ -183,29 +195,5 @@ export default {
       this.commit({src: uri, name: stemName(name || parse(uri)?.path || '')},
         'replace audio')
     },
-
-
-    // --- the session (see ui/docEditor.js) -------------------------------------
-    // What the sample IS, which is the whole of what an editing session moves:
-    // the file it came from, what has been done to it, and what it is set to.
-    // Nothing else in the bag is the editor's -- `history` least of all, and on
-    // a clip not one of the numbers that place it on the lane.
-    // `docExtra` is for a host whose session moves more than the sample: a clip
-    // editor sets the play region too, and that is the CLIP's and not the
-    // sample's -- a Sampler's bag has no such thing (see SampleClipEditor).
-    docFields() {
-      const {src = null, name = null, edits = null, params = null,
-        regions = null, play = null, slip = null} = this.own ?? {}
-
-      return JSON.parse(JSON.stringify(
-        {src, name, edits, params, regions, play, slip,
-          ...this.docExtra?.()}))
-    },
-
-
-    docOpen() {return this.docFields()},
-
-    // The one entry that stands for the session, against what it opened on
-    docExit(was) {return bagPatch(was, this.dataPath(), this.docFields())},
   },
 }

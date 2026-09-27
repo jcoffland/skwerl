@@ -1,10 +1,9 @@
-import registry, {KINDS, WT_EXT, AUTO_EXT, SAMP_EXT, format, parse, baseName,
+import registry, {KINDS, WT_EXT, SAMP_EXT, format, parse, baseName,
   stemName} from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream}  from './encode.js'
 import {transcode}     from './mediaTranscode.js'
 import {mediaSink, blobSink, fileSink} from './sink.js'
-import {bankOf, laneCount} from './seqData.js'
 import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
 import {wavFromDoc} from './wtWave.js'
@@ -57,20 +56,19 @@ export const SAVABLE = {
     data: comp => JSON.stringify(comp.data, null, 2) + '\n',
   },
 
-  // The whole stack: every lane, its clips and its name.  A clip on its own is
-  // a `.skwerl-curve` and always was -- this is the ARRANGEMENT of them, which
-  // no single curve can carry (Joseph, 2026-09-19).
-  //
-  // Lane for lane as it stands, holes included: a file that closed up its empty
-  // lanes would load back with its wiring one lane out.
-  Automation: {
-    kind: 'curve',
-    ext:  AUTO_EXT,
-    data: comp => JSON.stringify({auto: 1,
-      labels: comp.data?.labels ?? [],
-      lanes:  (comp.data?.clips ?? []).map(l => l ?? [])}, null, 2) + '\n',
-    // No `points` anywhere in it: a reader that finds none knows this is not a
-    // curve, and the preview asks the same question (see MediaPreview)
+  // The whole stack: every lane in ROW order, each as it is kept -- its clips,
+  // its name, its color.  A clip on its own is saved from its own menu; this
+  // is the ARRANGEMENT of them, which no single clip can carry (Joseph,
+  // 2026-09-19).  Slots are not written: a file says what the lanes are, and a
+  // load lays them into slots of its own (see LanesEditor.loadWhole).
+  Lanes: {
+    kind: 'lanes',
+    ext:  '.skwerl-lanes',
+    data: comp => {
+      const d = comp.data ?? {}
+      const lanes = (d.order ?? []).map(s => d.lanes?.[s]).filter(Boolean)
+      return JSON.stringify({lanes}, null, 2) + '\n'
+    },
   },
 
   // A frame document, which is not a component type at all: the view that holds
@@ -110,16 +108,14 @@ export const SAVABLE = {
   // Steps keep their own format rather than going out as MIDI: the step grid is
   // half of what a beat is, and a file of notes cannot carry it.
   //
-  // A file is a list of SEQUENCES, which is what a lane holds one of: the bank
-  // on show goes out a lane at a time, and a lane saved on its own goes out as
-  // a beat with one lane in it (see ui/BeatSeq.vue, mediaComp).  The other
-  // banks stay behind -- what is saved is what is on show.
+  // A file is a list of SEQUENCES, each with its own step size: a Beat Seq's
+  // patterns, every one of them, as the Piano Roll writes every bank -- and a
+  // seq clip goes out as a list of one (see ui/seqMedia.js, mediaComp).
   BeatSeq: {
     kind: 'seq',
     ext:  '.skwerl-seq',
-    data: comp => JSON.stringify({seq: 1, div: comp.data?.div,
-      patterns: bankOf(comp.data).seqs.slice(0, laneCount(comp.data))},
-    null, 2) + '\n',
+    data: comp => JSON.stringify({seq: 1, patterns: comp.data?.patterns ?? []},
+      null, 2) + '\n',
   },
 
   // The one kind whose settings are PORT VALUES rather than `config.data`, so
@@ -232,14 +228,8 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 // Which SAVABLE writes a type in the form the Type dropdown chose.  A wavetable
 // is the only kind with two, and its second is what the Export buttons on the
 // Distortion and wavetable panels used to write into the library.
-// An Automation writes the whole stack under either name: what it HAS is
-// lanes, and a component cannot write a shape it does not hold.  The extension
-// still follows the spec (see saveMediaTo), so picking Curve for one writes the
-// stack under `.skwerl-auto` rather than a mislabelled file.
 const FORMS = {
-  WaveDoc:    {wt: 'WaveDoc', wav: 'WaveDocWav'},
-  Automation: {curve: 'Automation', auto: 'Automation'},
-  Curve:      {curve: 'Curve', auto: 'Curve'},
+  WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'},
 }
 
 export const savableFor = (type, fmtID) =>
@@ -257,11 +247,11 @@ export async function saveMediaTo(comp, dest) {
   if (!spec) throw new Error(`Nothing to save from ${comp?.type}`)
 
   // The SPEC's extension wins over the one the dialog put on.  A kind can hold
-  // more than one file -- a curve and a whole Automation both live under
-  // `curve` -- and the dialog names them from the kind's FIRST extension, so a
-  // stack was being written as `.skwerl-curve` and then failing to load as one
-  // (Joseph, 2026-09-19).  Where the dialog offered the choice, `savableFor`
-  // resolved the spec from it and the two already agree.
+  // more than one file -- a sample document and the audio it names both live
+  // under `sample` -- and the dialog names them from the kind's FIRST
+  // extension, which wrote a whole stack as a `.skwerl-curve` once (Joseph,
+  // 2026-09-19).  Where the dialog offered the choice, `savableFor` resolved the
+  // spec from it and the two already agree.
   const path = withExt(dest.path, spec, KINDS[dest.kind]?.exts.map(ext => ({ext})))
 
   await registry.write(dest.kind, path, spec.data(comp), undefined, dest.source)
@@ -302,7 +292,8 @@ export async function saveStream(kind, path, blocks, {rate, channels, frames}) {
 }
 
 
-// A project is not a component, but it saves the same way
+// A project is not a component, but it saves the same way.  What it overwrites
+// is kept as a version (see MediaRegistry.write).
 export async function saveProject(uri, json) {
   const {source, kind, path} = parse(uri)
 

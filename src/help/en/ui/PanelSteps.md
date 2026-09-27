@@ -1,6 +1,5 @@
-Undo and Redo for what this panel is editing, which is not the project's own
-history: an editor keeps its own stack while it is open, and the whole session
-is one step on the project's.
+Undo and Redo for what this panel is editing: the project's history, narrowed
+to the changes made to it.  From the grid, one visit to the editor is one step.
 
 **Ctrl-Z** and **Ctrl-Y** reach these while the editor is focused.
 

@@ -91,13 +91,8 @@
 - The doubling function should be available for the regular curve editor.
 - Show the beats ticks in the bottom gutter as bar.beat.# format rather than floating point values.
 - X-axis should show actual time based on current BPM and timebase
-
-# Lanes
-- Dragging any of the 4 types from the lib to Lanes should work.  To make this practical the click drag from the lib must not immediately switch to the panel view of the item being clicked.
-
-
-- Don't record an undo when a clip move or resize is a net no-op.
-- A bounce and edit sample land in the global undo not the Lanes' undo as they should.
+- Env goes from -1 to 1.  Should be 0 to 1 by default.  Needs unipolar button.
+- If a voice ends in loop mode, it leaves the curve env stuck somewhere in the middle.
 
 
 # Piano Roll
@@ -105,7 +100,34 @@
 
 
 # Sampler
+- The "Stretch" tool should be called "Time".
+- The "Time" tool when, shifting the phase, shifts in the wrong direction.
 
 
-# Console
-- Not shrinking when connections are removed.
+# Lanes
+- Dragging any of the 4 types from the lib to Lanes should work.  To make this practical the click drag from the lib must not immediately switch to the panel view of the item being clicked.
+
+- Too much CPU.
+
+- Lanes length should be the length of it's furthest extent not the song length.  It should show this length in the face.  However, it should be possible to zoom out beyond the current length by some percent and to drag a clip indefinitely to the right.
+- Lanes needs gate, phase and play inputs.  Where play is an enum just like with PianoRoll.  By default, with no phase or gate connections, it follows the global transport looping if it is shorter than the song length but otherwise following the global phase.  I.e. it acts the same as it does today by default if it's length is also the song length.
+
+- Don't allow sweep draw of sequence in Lanes view.
+
+- Rename .skwerl-auto to .skwerl-lanes.  No conversion.
+- Add .skwerl-lanes preview.
+
+
+## Sequence clip editor
+- In a sequence clip, velocity and length must use different color bars.  Must also match in seq editor.
+- Put the Velocity/Length dropdown on the far right of the toolbar.
+
+
+# Bugs reported by agent
+- Beat Seq copy-drag. Lanes the drag passed over keep their auditioned values on the audio thread, after the commit and after Esc. The components agent confirmed the committed code does the same.
+- Esc in ChordGrid and VoiceSpread. The cancel sends a Vue proxy to the audio thread, which can't copy it, so the audition stays. That code is back to its committed version.
+- Esc in the frame editor doesn't revert, as before today.
+- The Wavetable panel's table load, which I rebuilt today as a provisional group.
+  -Undo, then redo, with the panel open loses the frame edit. Closing the panel afterwards leaves the component with no table.
+  - The entry is 1.4MB, because redo has to carry the whole loaded table.
+  - Undo leaves an empty eq key behind.

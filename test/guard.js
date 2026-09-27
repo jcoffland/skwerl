@@ -170,53 +170,5 @@ same('...nor is the undo stack',
     toRaw(live).pub.state.shape?.data?._levels === undefined)
 }
 
-// ---- opening a compound for editing ---------------------------------------
-//
-// THE one that was actually reported, three times over, and the one the hoist
-// had nothing to do with.  `App.makeSubGraph` used to ensure the sub-editor's
-// undo stacks existed by rebuilding the object from itself:
-//
-//   cfg.data.history = {undo: cfg.data.history?.undo || [], redo: ...}
-//
-// -- which reads each array back THROUGH the reactive config and nests the
-// proxy it gets in a fresh object.  From then on the compound could not be
-// structured-cloned, so a Ctrl-drag copy of it threw `[object Array] could not
-// be cloned` on every pointer move, and it took editing the compound once to
-// arm it.
-//
-// Mirrored here rather than called, since it is a method on a Vue component:
-// `test/proxy.js` does the same for App's echo routing and says so.
-{
-  const {reactive} = await import('vue')
-
-  const cfg = reactive({type: 'compound',
-    data: {graph: {components: {}, connections: []},
-      history: {undo: [], redo: []}}})
-
-  // As it is now: filled in place, nothing rebuilt from itself
-  cfg.data ??= {graph: {components: {}, connections: []}}
-  cfg.data.graph ??= {components: {}, connections: []}
-  cfg.data.history ??= {}
-  cfg.data.history.undo ??= []
-  cfg.data.history.redo ??= []
-
-  const at = proxyAt(toRaw(cfg), 'c0')
-  check('opening a compound leaves its history raw', !at, at ?? '')
-
-  let threw = null
-  try {structuredClone(toRaw(cfg))} catch (e) {threw = e.message}
-  check('  so a Ctrl-drag copy of it clones', !threw, threw ?? '')
-
-  // ...and the old form is what the guard now catches, which it did not while
-  // it was skipping `history` as "not really the graph"
-  const was = reactive({type: 'compound',
-    data: {graph: {}, history: {undo: [], redo: []}}})
-
-  was.data.history = {undo: was.data.history?.undo || [],
-    redo: was.data.history?.redo || []}
-
-  same('and the shape that caused it is named now',
-    proxyAt(toRaw(was), 'c0'), 'c0.data.history.undo')
-}
 
 done('guard')

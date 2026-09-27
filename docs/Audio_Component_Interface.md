@@ -371,20 +371,21 @@ is one of these: what it says on it is the instance's, not the class's.
 
 A face element addresses `data` the same way `controls` does: `data` is the key
 its settings live under -- or a PATH of keys, `'@key'` and all -- and `index`
-which entry of what that names.  A Beat Seq lane's steps live in whichever bank
-is on show, so its element says `data: ['banks', '@bank', 'seqs'], index: i`
+which entry of what that names.  A Beat Seq's steps live in whichever pattern
+is on show, so its element says `data: ['patterns', '@pattern']`, and a Lanes
+lane's clips are `data: ['lanes', s, 'clips'], index: 0`
 (`src/components/uiElement.js`, `elPath`).
 
 That is where the view READS, and so where it has to write.  There are two roots
 and a view must say which it means:
 
  - **the element's own subtree**, `elDataPath(comp, ui)` -- what the element
-   itself holds: a lane's pattern, a curve's points, a clip and its edits.
+   itself holds: a pattern's steps, a curve's points, a clip and its edits.
    `elListPath` is the same without the entry index, for the whole-array write a
    list needs (an entry that does not exist yet has nothing to invert).
- - **the component's own keys**, `['data', ...]` -- which bank is on show, the
-   list of lane names, the step size, an editor preference.  These belong to the
-   component and are shared by every element of it.
+ - **the component's own keys**, `['data', ...]` -- which pattern is on show,
+   the list of lane names, an editor preference.  These belong to the component
+   and are shared by every element of it.
 
 Both are paths into the `config.data` of the component the `edit` command
 ADDRESSES, because that is where a patch is applied from.  On a compound face
@@ -595,7 +596,7 @@ is not offered on one (`App.canEditFace`) and those faces stay in the class.
 ## Strips Created On Demand
 
 A component may hold a stack of the same thing -- an Automation's lanes, a
-console's strips, a Beat Seq's lanes -- and grow it.  Two halves:
+console's strips, a Lanes' lanes -- and grow it.  Two halves:
 
  - **`grow`** (`src/engine/grow.js`) decides how much of the face SHOWS and how
    big the footprint is.  The count lives in `config.data`, so it persists and
@@ -611,18 +612,21 @@ and the face says it the same way: an element mentioning the index is one
 element per strip, and everything else is drawn once.
 
 ```js
-grow: {count: 'lanes', explicit: true, max: 128, y: 1},
+grow: {count: 'lanes', max: 64},
 
-outputs: {'gate#': {type: 'signal'}},   // gate0, gate1, ... up to the count
+outputs: {'out#': {type: 'signal'}},   // out0, out1, ... up to the count
 
-ui: [{ui: 'port', output: 'gate#', units: 'cells', r: -0.13,
+ui: [{ui: 'port', output: 'out#', units: 'cells', r: -0.13,
   t: (i, n) => i * LANE + 0.1}],
 
 static get stripLists() {  // the config.data arrays with one entry per strip
   return [{at: ['labels'], blank: () => ''},
-    {at: ['banks', '*', 'seqs'], blank: BLANK_SEQ}]   // '*' = every bank
+    {at: ['clips'], blank: () => []}]
 }
 ```
+
+A `'*'` segment in `at` stands for every entry of the array before it, for a
+per-strip list held once per bank.
 
 An element is one per strip when it says so: a `#` in a name it BINDS
 (`input`/`output`/`state`), or a value computed from the index.  Nothing else is
@@ -697,13 +701,13 @@ Undo still restores it -- the push it inverts is a recorded move.
 
 Components that grow by reference hold one strip MORE than they count -- the
 spare, whose port is the reach for the next (`stripsFor`).  `explicit` takes all
-of this out: a Beat Seq holds exactly what it counts, `stripsNeeded` answers 0
-for one, and lanes are added by asking (`Grid.insStrip`, `Grid.delStrip`).
+of this out: a Lanes holds exactly what it counts, `stripsNeeded` answers 0 for
+one, and lanes are added by asking (`Grid.insStrip`, `Grid.delStrip`).
 
 Deleting one from the MIDDLE is a different thing from letting go of the top,
 and it is the only thing that renumbers.  The component's context menu offers
 `Delete <noun> N` for the strip the pointer is over (`growHit`, `grow.noun`),
-and the Automation and Beat Seq editors offer the same for the selected lane.
+and the Lanes editor offers the same for the selected lane.
 `Grid.delStrip` is the one path: it takes that strip's wires with it and moves
 the wires above it down.
 
@@ -777,7 +781,7 @@ a component may hold two of them.  Decorations are the exception: `panel`,
 and nothing to say about the component.
 
 An element's name is not per-instance.  Where a strip repeats the same element
-down a stack, all of them share one name -- a Beat Seq's `lane`, an
+down a stack, all of them share one name -- a Lanes' `curve` and `label`, an
 Automation's `label` and `curve` -- and which one an element shows is its `data`
 path's business, not its name's.  A per-strip name is for a per-strip SIGNAL:
 each Console channel's meter is its own live push from the worker, so each needs

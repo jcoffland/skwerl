@@ -52,6 +52,13 @@ export default class ComponentGraph {
   _resolveComp(id) {return this.graph.components[id]}
 
 
+  // ...and the graph a component is IN, with the key it has there and the
+  // path in front of that.  Flat here as well; the UI's nests (see
+  // CompGraphHistory._graphOf), and a wire in a compound names its ends by
+  // that key, not by path.
+  _graphOf(id) {return {graph: this.graph, key: id, base: ''}}
+
+
   reset() {
     const oldComps = this.graph.components
     const oldCons  = this.graph.connections
@@ -81,8 +88,9 @@ export default class ComponentGraph {
 
   addComponent(data) {
     const {id, config} = data
+    const {graph, key} = this._graphOf(id)
 
-    if (this.graph.components[id]) throw `Component ${id} exists.`
+    if (graph.components[key]) throw `Component ${id} exists.`
 
     // Upgrade compounds to the current face model (idempotent): control proxies
     // that drive an inner input become wireable external inputs.
@@ -90,21 +98,23 @@ export default class ComponentGraph {
 
     try {
       this.onAddComponent(id, config)
-      this.graph.components[id] = config
+      graph.components[key] = config
       this.onCommand('add-comp', data)
     } catch (e) {console.log('Failed to add component', id, config, e)}
   }
 
 
   delComponent(id) {
-    const comp = this.graph.components[id]
+    const {graph, key, base} = this._graphOf(id)
+    const comp = graph.components[key]
 
-    const remove = this.graph.connections.filter(
-      con => Connection.connectedTo(con, id))
+    const remove = graph.connections.filter(
+      con => Connection.connectedTo(con, key))
     if (remove.length) this.onCommand('begin-block', `delete ${comp.type}`)
-    for (const con of remove) this.delConnection(con)
+    for (const con of remove) this.delConnection(
+      {...con, srcID: base + con.srcID, dstID: base + con.dstID})
 
-    delete this.graph.components[id]
+    delete graph.components[key]
 
     this.onDelComponent(id, comp)
     this.onCommand('del-comp', id)
@@ -113,7 +123,7 @@ export default class ComponentGraph {
 
 
   // Resolved rather than looked up flat: a compound's face is resized from
-  // INSIDE it, where it answers to '' (see CompGraphHistory._resolveComp,
+  // INSIDE it, by its path (see CompGraphHistory._resolveComp,
   // App.resizeActiveFace).
   rszComponent(data) {
     const {id, width, height, oldWidth, oldHeight} = data
@@ -128,7 +138,7 @@ export default class ComponentGraph {
 
   movComponents(data) {
     for (const [id, pos] of Object.entries(data)) {
-      const comp = this.graph.components[id]
+      const comp = this._resolveComp(id)
       if (!comp) throw `Component ${id} not found.`
 
       moveTo(comp, pos.endX, pos.endY)
@@ -140,14 +150,17 @@ export default class ComponentGraph {
 
 
   addConnection(con) {
-    if (!Connection.valid(con) || !this.graph.components[con.srcID] ||
-      !this.graph.components[con.dstID] ||
-      !this.graph.components[con.srcID].outputs[con.srcPort] ||
-      !this.graph.components[con.dstID].inputs[con.dstPort])
+    const {graph, base} = this._graphOf(con.srcID ?? '')
+    const local = this.local(con, base)
+    const comps = graph?.components ?? {}
+
+    if (!Connection.valid(con) || !local || !comps[local.srcID] ||
+      !comps[local.dstID] || !comps[local.srcID].outputs[con.srcPort] ||
+      !comps[local.dstID].inputs[con.dstPort])
       return console.log('Attempt to add invalid connection', con)
 
     try {
-      this.graph.connections.push(con)
+      graph.connections.push(local)
       this.onAddConnection(con)
       this.onCommand('add-con', con)
     } catch (e) {console.log('Failed to add connection', con, e)}
@@ -155,13 +168,28 @@ export default class ComponentGraph {
 
 
   delConnection(con) {
-    if (!Connection.valid(con))
+    const {graph, base} = this._graphOf(con.srcID ?? '')
+    const local = this.local(con, base)
+
+    if (!Connection.valid(con) || !local)
       return console.log('Attempt to delete invalid connection', con)
 
-    this.graph.connections =
-      this.graph.connections.filter(c => !Connection.equals(c, con))
+    graph.connections =
+      graph.connections.filter(c => !Connection.equals(c, local))
     this.onDelConnection(con)
     this.onCommand('del-con', con)
+  }
+
+
+  // A wire as the graph holding it names it: both ends by their key there.
+  // Null where they are not in one graph.
+  local(con, base) {
+    if (!base) return con
+    const {srcID, dstID} = con
+    if (!srcID.startsWith(base) || !dstID.startsWith(base)) return null
+
+    return {...con, srcID: srcID.slice(base.length),
+      dstID: dstID.slice(base.length)}
   }
 
 

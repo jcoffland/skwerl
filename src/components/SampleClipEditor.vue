@@ -2,7 +2,7 @@
 import WaveEditor   from './WaveEditor.vue'
 import MediaGallery from './MediaGallery.vue'
 import editorKeys   from '../ui/editorKeys.js'
-import docEditor, {docKeyOf} from '../ui/docEditor.js'
+import docEditor    from '../ui/docEditor.js'
 import mediaHolder  from '../ui/mediaHolder.js'
 import sampleBag, {sampleFields} from '../ui/sampleBag.js'
 import {elValue}    from './uiElement.js'
@@ -51,11 +51,6 @@ export default {
     comp:   {type: Object},
     lane:   {type: Number, default: 0},     // the lane's SLOT
     at:     {type: Number, default: 0},     // which clip on it
-
-    // Where the clip lives, which the panel hands to every clip editor.  This
-    // one addresses its own through `ui`, as every element view does; declared
-    // so it does not fall through onto the root element as an attribute.
-    clipAt: {type: Array, default: null},
   },
 
   emits: ['close'],
@@ -113,35 +108,16 @@ export default {
     // document rather than this (see rebuild).
     empty() {return this.busy ? 'Loading…' : 'This sample is too long to edit here'},
 
-    // --- the session (see ui/docEditor.js) ------------------------------------
-    // A hundred trims and fades in the editor are a hundred entries here and
-    // ONE on the project, which is the rule every sub-editor follows.
-    //
-    // The session's stack lives on the COMPONENT's data, where the curve
-    // editor's does -- not on the clip.  A clip is written back whole by
-    // anything that moves one, and the stack went with it: the entries this
-    // editor pushed were gone by the time Ctrl-Z asked for them, which is
-    // undo doing nothing at all (Joseph, 2026-09-21).  It would also have been
-    // saved inside the clip, and copied with it.
-    docBag()   {return this.comp.data},
-
-    // ...so the stamp has to name the CLIP, since the bag no longer does: a
-    // stack belongs to one clip's session and must not survive opening another
-    docStamp() {return docKeyOf(`${this.dataPath().join('.')}#${this.editKey}`)},
-    docDesc()  {return 'edit sample'},
+    // --- the visit (see ui/docEditor.js) -------------------------------------
+    // A hundred trims and fades in the editor are a hundred steps here and ONE
+    // from the lanes, which is the rule every sub-editor follows.  Its scope is
+    // the clip, which is where every one of them lands (see sampleBag.commit).
+    docPath() {return this.dataPath()},
+    docDesc() {return 'edit sample'},
   },
 
 
   methods: {
-    // What this session moves beyond the sample itself: the clip's play region,
-    // which is set in here and has to come back out on the one entry the
-    // session leaves behind (see ui/sampleBag.docFields)
-    docExtra() {
-      const {off = null, span = null} = this.clip ?? {}
-      return {off, span}
-    },
-
-
     // The buffer the editor is open on: the file with this clip's own edits
     // replayed onto it.  Nothing loaded is an EMPTY document and not nothing --
     // the editor's own toolbar is the only way to load one.  Null is the one

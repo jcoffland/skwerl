@@ -13,9 +13,13 @@
 // one of them:
 //
 //   upgradeProject(project, bars)  a loaded .skwerl (see App.loadProject)
-//   upgradeGraph(graph)            any graph on its own: a library entry's
+//   upgradeGraph(graph, song)      any graph on its own: a library entry's
 //                                  internals (see Libraries.add)
-//   upgradeConfig(config)          one component, wherever it was found
+//   upgradeConfig(config, song)    one component, wherever it was found
+//
+// `song` is `{bars, beats}` -- how long the song is and how many beats a bar --
+// for the upgrades that need it.  Only a project can say, so everything else
+// is upgraded against 4/4 and LANE_BARS.
 //
 // The one upgrade that is not here is normalizeCompound (see Compound.js): a
 // compound's face model is brought up to date on every add rather than only on
@@ -24,13 +28,13 @@
 
 import {fixLaneBars, LANE_BARS} from './transport.js'
 import {clampClip}   from './clips.js'
-import {fixBeatSeqs} from './seqData.js'
+import {BLANK_SEQ, nearestDiv} from './seqData.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf, layoutFor} from './layout.js'
-import {barBeats}    from './MusicalTime.js'
+import {barBeats, beatsFor} from './MusicalTime.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -634,12 +638,143 @@ function fixRollLoops(config, beats = 4) {
 }
 
 
-// ...every roll in a project, compounds included, against its own signature
-function rollLoopsIn(components, beats) {
-  for (const config of Object.values(components || {})) {
-    if (config.data?.graph) rollLoopsIn(config.data.graph.components, beats)
-    fixRollLoops(config, beats)
+// A seq clip's step size was its clip's: `steps` spread over the content's
+// `bars`, the play region repeating whatever part of that `off` and `span`
+// marked out.  A sequence carries its own step size now and repeats all of it
+// (see clipKinds.SeqClip), so it gets the division nearest the step it had,
+// and loses the region.
+function fixSeqClips(config, beats = 4) {
+  if (config?.type != 'Lanes') return
+
+  for (const lane of config.data?.lanes ?? [])
+    for (const c of lane?.clips ?? []) {
+      if (c?.kind != 'seq' || !c.seq || c.seq.div) continue
+
+      const bars = 0 < c.bars ? c.bars : c.len
+      c.seq.div  = nearestDiv(bars * beats / Math.max(1, c.seq.steps | 0))
+      delete c.off
+      delete c.span
+      delete c.bars
+    }
+}
+
+
+// A Beat Seq was a stack of lanes, `{lanes, labels, div, bank, banks}` with a
+// bank holding one sequence per lane, `{seqs}`, and before that one lane,
+// `{patterns, pattern, div}`.  Either way the step size was the component's.
+// It is one lane now, its patterns each carrying their own step size (see
+// docs/BeatSeq_Clips.md), and what marks the old shape is the step size on the
+// component -- or a pattern without one, or the banks.
+const oldSeq = d => !!d && (Array.isArray(d.banks) || d.div != undefined ||
+  !!d.patterns?.some(p => !p?.div))
+
+
+// ...as {banks, bank, lanes, div}, whichever of the two it was.  No step size
+// at all is what a Beat Seq played without one: a 16th.
+function seqStack(d) {
+  const stack = Array.isArray(d.banks)
+  const banks = stack ? d.banks : (d.patterns ?? []).map(p => ({seqs: [p]}))
+  const bank  = Math.round((stack ? d.bank : d.pattern) || 0)
+
+  return {
+    banks: banks.length ? banks : [{seqs: []}],
+    bank:  Math.max(0, Math.min(banks.length - 1, bank)),
+    lanes: stack ? Math.max(1, Math.round(d.lanes ?? 1)) : 1,
+    div:   beatsFor(d.div) ? d.div : '1/16',
   }
+}
+
+
+// One old lane's sequence with the component's step size in it, where it has
+// none of its own.  A lane never written to had no bag, and played a blank
+// pattern.
+const seqIn = (s, div) => s ? {steps: s.steps ?? 16, div: s.div ?? div,
+  vels: s.vels ?? [], lens: s.lens ?? []} : {...BLANK_SEQ(), div}
+
+
+// What a saved Beat Seq's WIRES become, read before its data is upgraded.  One
+// lane's `note0` is its `note` -- as are the gate and velocity outputs it had
+// before lanes -- and `rate` went with the knob.  One that becomes a Lanes
+// keeps `note#`, which is the same name on a lane of the same slot, and loses
+// every input: a Lanes has none.
+function seqMoves(config) {
+  const d = config?.type == 'BeatSeq' && config.data
+  if (!oldSeq(d)) return null
+
+  return seqStack(d).lanes < 2
+    ? {outputs: {note0: 'note', gate: 'note', vel: 'note'}, drop: ['rate']}
+    : {drop: ['gate', 'phase', 'play', 'rate']}
+}
+
+
+// A saved Beat Seq in the one-lane shape, or -- where it had more lanes than
+// one -- the Lanes it becomes, in place.
+//
+// One lane keeps its banks: each bank's first sequence is a pattern, and the
+// bank on show is the pattern on show.  Its label goes, having no lane to name.
+//
+// More than one is a Lanes with a lane per lane, each named by its label and
+// holding ONE seq clip that spans the song -- a Beat Seq looped for ever, so
+// that is how it played.  Only the bank on show comes across.  Each lane is
+// held to one voice: a sequence sounds on voice 0 alone, and a Beat Seq was
+// voiceless, so a lane at the default width would run everything it drives
+// that many times over for nothing (see Lanes.polyPorts).
+const OPEN_BARS = 1024
+
+function fixBeatSeq(config, song) {
+  const d = config?.type == 'BeatSeq' && config.data
+  if (!oldSeq(d)) return config
+
+  const {banks, bank, lanes, div} = seqStack(d)
+
+  if (lanes < 2) {
+    const keep = {...d}
+    for (const key of ['lanes', 'labels', 'div', 'bank', 'banks', 'patterns',
+      'pattern', 'laneH', 'numer', 'denom', 'mod'])
+      delete keep[key]
+
+    config.data = {...keep, pattern: bank,
+      patterns: banks.map(b => seqIn(b?.seqs?.[0], div))}
+    delete config.inputs?.rate      // its wires went with it (see seqMoves)
+
+    return config
+  }
+
+  // A song with no end -- or none to go by, a library entry -- gets a clip far
+  // longer than any song: the Beat Seq it replaces never stopped
+  const len = song?.open || !(0 < song?.bars) ? OPEN_BARS : Math.ceil(song.bars)
+  const out = retire(config, {type: 'Lanes', data: () => ({
+    lanes: Array.from({length: lanes}, (_, i) => ({
+      name:   d.labels?.[i] ?? '',
+      voices: 1,
+      clips:  [{kind: 'seq', at: 0, len,
+        seq: seqIn(banks[bank].seqs?.[i], div)}],
+    })),
+    order: Array.from({length: lanes}, (_, i) => i),
+    snap: true, laneH: 60,
+  })})
+
+  delete out.inputs      // a Lanes has none, and a Beat Seq's are not its
+
+  return out
+}
+
+
+// A compound's face element on a Beat Seq the upgrade reshapes is REPORTED, not
+// rewritten: none is known, and what it should become depends on what it
+// showed.  Read before the compound's own graph is upgraded, as the old shape
+// is what says which leaves those are.
+function reportSeqFaces(config) {
+  const leaves = config?.data?.graph?.components ?? {}
+  const ids    = new Set(Object.keys(leaves).filter(id => seqMoves(leaves[id])))
+  if (!ids.size) return
+
+  for (const el of config.ui ?? [])
+    for (const ref of [el.ref ?? []].flat())
+      if (ids.has(ref?.id))
+        console.warn(`Upgrade: ${config.name || 'a compound'} shows Beat Seq ` +
+          `${ref.id} on its face (${el.ui ?? 'port'}), and a Beat Seq is one ` +
+          'lane now: check it')
 }
 
 
@@ -675,10 +810,11 @@ function fixLaneOrder(config) {
 // One component, wherever it was found -- a graph, or a command on the undo
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
-export function upgradeConfig(config) {
+export function upgradeConfig(config, song) {
   fixLayout(config)
-  upgradeGraph(config?.data?.graph)
-  upgradeHistory(config?.data?.history)
+  reportSeqFaces(config)
+  upgradeGraph(config?.data?.graph, song)
+  dropHistory(config)
   fixPitchShift(config)
   fixSamplerGrains(config)
   fixWidenerFreq(config)
@@ -689,26 +825,36 @@ export function upgradeConfig(config) {
   fixCurveDoc(config)
   fixLaneClips(config)
   fixLaneOrder(config)
-  fixRollLoops(config)
+  fixRollLoops(config, song?.beats)
+  fixSeqClips(config, song?.beats)
   fixMoogModes(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]
-  return spec ? retire(config, spec) : config
+  return spec ? retire(config, spec) : fixBeatSeq(config, song)
 }
 
 
-// An undo stack carries configs of its own, so a class retired in the graph is
-// still on it: undoing far enough back would otherwise add a component that no
-// longer exists, and it would go missing there instead.  A compound keeps its
-// own stack for its sub-editor, which is why this is per graph and not per
-// project.  Wires on a stack are left as they were -- an old port name simply
-// fails to connect (see ComponentGraph.addConnection).
-function upgradeHistory(history) {
-  for (const stack of [history?.undo, history?.redo])
-    for (const cmd of stack || [])
+// The session's undo, as it comes back after an update: what a step would put
+// back is a config like any other, and one saved before a class was retired
+// would add a component that no longer exists (see engine/History.js)
+export function upgradeSteps(undo) {
+  for (const e of undo?.entries ?? [])
+    for (const cmd of [...e.undo, ...e.redo ?? []])
       if (cmd[0] == 'add-comp' && cmd[1]?.config)
         cmd[1].config = upgradeConfig(cmd[1].config)
+      else if (cmd[0] == 'load') upgradeGraph(cmd[1])
+
+  return undo
+}
+
+
+// Undo stacks, where a file was saved with them: the project's, a compound's
+// for its sub-editor, a panel editor's session.  Undo is the session's now and
+// no file carries it (see docs/Undo_and_Versions.md), so what an old one holds
+// is dropped rather than upgraded -- it was most of the file.
+function dropHistory(config) {
+  if (config?.data) delete config.data.history
 }
 
 
@@ -716,7 +862,10 @@ function upgradeHistory(history) {
 // replaced by what took its place -- with the wires that name a moved port
 // renamed to follow.  A wire naming a port that went nowhere is left alone and
 // simply fails to connect (see ComponentGraph.addConnection).
-export function upgradeGraph(graph) {
+//
+// A Beat Seq in an old shape moves its ports the same way, retired or not, and
+// may DROP a wire outright (see seqMoves).
+export function upgradeGraph(graph, song) {
   if (!graph) return
 
   const retired = new Map
@@ -726,19 +875,28 @@ export function upgradeGraph(graph) {
     const ports = portMoves(config)
     if (ports) moved.set(id, ports)
 
-    const next = upgradeConfig(config)
+    // Before the upgrade, which is what takes the old shape away
+    const seq = seqMoves(config)
+    if (seq) retired.set(id, seq)
+
+    const next = upgradeConfig(config, song)
     if (next == config) continue
 
     graph.components[id] = next
-    retired.set(id, RETIRED[config.type])
+    retired.set(id, seq ?? RETIRED[config.type])
   }
 
   if (!retired.size && !moved.size) return
 
-  for (const con of graph.connections || []) {
+  // Two wires renamed onto one port are one: the second would replace the
+  // first anyway, so it is dropped rather than kept (see engine/note.js)
+  const seen = new Set()
+
+  graph.connections = (graph.connections || []).filter(con => {
     const src = retired.get(con.srcID)
     const dst = retired.get(con.dstID)
 
+    if (dst?.drop?.includes(con.dstPort)) return false
     if (src) con.srcPort = src.outputs?.[con.srcPort] ?? con.srcPort
     if (dst) con.dstPort = dst.inputs?.[con.dstPort] ?? con.dstPort
 
@@ -746,7 +904,13 @@ export function upgradeGraph(graph) {
     // only, which is all that has moved.
     const to = moved.get(con.dstID)
     if (to) con.dstPort = to[con.dstPort] ?? con.dstPort
-  }
+
+    const key = `${con.srcID}.${con.srcPort}>${con.dstID}.${con.dstPort}`
+    if (seen.has(key)) return false
+    seen.add(key)
+
+    return true
+  })
 }
 
 
@@ -759,12 +923,8 @@ export function upgradeProject(project, bars) {
   // (see transport.js, fixLaneBars)
   fixLaneBars(project.components, bars)
 
-  // A Beat Seq drawn before it had lanes is one lane, and its wires name the
-  // outputs it had then (see seqData.js, fixBeatSeqs)
-  fixBeatSeqs(project)
-
-  rollLoopsIn(project.components, barBeats(project.timeSig ?? '4/4'))
-
-  upgradeGraph(project)
-  upgradeHistory(project.history)
+  // `open`: no end at all, which a length in bars cannot say
+  upgradeGraph(project, {bars, beats: barBeats(project.timeSig ?? '4/4'),
+    open: !project.length})
+  delete project.history
 }

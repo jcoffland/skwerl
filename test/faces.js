@@ -148,7 +148,7 @@ const eq = (name, got, want) =>
 {
   // A grown component's face IS its strips, laid out from the strip index by
   // the class; there is nothing to make up for it
-  for (const type of ['Automation', 'BeatSeq']) {
+  for (const type of ['Automation', 'Lanes']) {
     check(`${type} declares nothing but strips`,
       faceOf(type).ui.every(el =>
         Object.values(el).some(v => typeof v == 'function')))
@@ -171,10 +171,10 @@ const eq = (name, got, want) =>
 
 // ---- a compound's internals ----------------------------------------------
 //
-// They never arrive through addComponent: they come nested inside the compound
-// and a sub-editor ADOPTS them where they lie.  With no face laid out for them
-// the editor drew blank components -- and with no port elements on those, no
-// wire had anywhere to land either (Joseph, 2026-09-06).
+// They never arrive through an addComponent of their own: they come nested
+// inside the compound, and the mirror holds them where they lie.  With no face
+// laid out for them the editor drew blank components -- and with no port
+// elements on those, no wire had anywhere to land either (Joseph, 2026-09-06).
 {
   const {default: CompGraphHistory} =
     await import(w('engine/CompGraphHistory.js'))
@@ -189,8 +189,7 @@ const eq = (name, got, want) =>
     type: 'compound', name: 'Voice', cat: 'utility', width: 3, height: 2,
     inputs: {}, outputs: {}, ui: [],
     data: {graph: {components: inner, connections: [
-      {srcID: 'osc', srcPort: 'phase', dstID: 'flt', dstPort: 'audio'}]},
-      history: {undo: [], redo: []}},
+      {srcID: 'osc', srcPort: 'phase', dstID: 'flt', dstPort: 'audio'}]}},
   }
 
   check('a leaf arrives with no face at all',

@@ -120,32 +120,40 @@ const {default: CompGraphHistory} =
 //
 // `rsz-comp`, which the worker sequences and ignores (AudioGraph.rszComponent)
 // and the UI applies from the echo.  A compound's own face is resized from
-// INSIDE it, where it answers to '' -- so this is the only box change that does
-// not name a component of the graph it arrives in (see App.resizeActiveFace).
+// INSIDE it, by the compound's path (see App.resizeActiveFace) -- and undone
+// from there, where the Ctrl-Z of the face just resized is pressed.
 {
   const face = {type: 'compound', layout: {x: 5, y: 6, width: 4, height: 3},
     inputs: {}, outputs: {}, state: {}, ui: [],
     data: {graph: {components: {f: configFor('FilterSVF')}, connections: []}}}
 
-  const sub = new CompGraphHistory(face.data.graph, true)
-  sub._self = face
+  const g = new CompGraphHistory()
+  g.command('add-comp', {id: 'face', config: face})
+  g.sink.clear()
+  const box  = () => g.graph.components.face.layout
+  const leaf = () => g.graph.components.face.data.graph.components.f.layout
 
-  sub.command('rsz-comp',
-    {id: '', width: 7, height: 5, oldWidth: 4, oldHeight: 3})
-  same('the face resizes from inside itself',
-    [face.layout.width, face.layout.height], [7, 5])
-  same('...and does not move', [face.layout.x, face.layout.y], [5, 6])
+  // Standing in the compound, as App.enterCompound opens it (see gridScope)
+  const inside = ['face/', 'face:']
+  const visit  = g.sink.enter(inside, 'face')
 
-  sub.undo((cmd, data) => sub.command(cmd, data))
-  same('...and undo puts the size back',
-    [face.layout.width, face.layout.height], [4, 3])
+  g.command('rsz-comp',
+    {id: 'face', width: 7, height: 5, oldWidth: 4, oldHeight: 3})
+  same('the face resizes from inside itself', [box().width, box().height],
+    [7, 5])
+  same('...and does not move', [box().x, box().y], [5, 6])
 
-  // A leaf is still addressed by name in the same graph
-  sub.command('rsz-comp', {id: 'f', width: 2, height: 2, oldWidth: 3,
+  g.sink.undo(inside)
+  same('...and undo inside it puts the size back',
+    [box().width, box().height], [4, 3])
+
+  // A leaf is addressed by its path, from the root mirror
+  g.command('rsz-comp', {id: 'face/f', width: 2, height: 2, oldWidth: 3,
     oldHeight: 2})
-  same('a leaf resizes by name',
-    [face.data.graph.components.f.layout.width,
-      face.data.graph.components.f.layout.height], [2, 2])
+  same('a leaf resizes by path', [leaf().width, leaf().height], [2, 2])
+  check('...and is a step of the compound', g.sink.canUndo(inside))
+
+  g.sink.leave(visit)
 }
 
 

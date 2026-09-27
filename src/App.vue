@@ -8,6 +8,7 @@ import AboutDialog      from './components/AboutDialog.vue'
 import panel            from './components/panelState.js'
 import help, {installHover} from './help/panel.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
+import History, {dataTag} from './engine/History.js'
 import AudioEngine      from './engine/AudioEngine.js'
 import CtrlMap          from './engine/CtrlMap.js'
 import SaveLibDialog    from './components/SaveLibDialog.vue'
@@ -18,6 +19,7 @@ import {typing}         from './ui/keys.js'
 import PromptDialog     from './components/PromptDialog.vue'
 import RenderDialog     from './components/RenderDialog.vue'
 import WorkspaceDialog  from './components/WorkspaceDialog.vue'
+import VersionsDialog   from './components/VersionsDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
@@ -41,7 +43,7 @@ import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
 import {DEFAULT_HEADROOM, DEFAULT_SOFT_CLIP, MIN_HEADROOM}
   from './engine/outputStage.js'
 import {barBeats, LANE_BARS} from './engine/transport.js'
-import {upgradeProject} from './engine/upgrade.js'
+import {upgradeProject, upgradeSteps} from './engine/upgrade.js'
 import AudioComponent   from './engine/AudioComponent.js'
 import {loadFaces}      from './engine/faces.js'
 import ComponentRegistry from './engine/ComponentRegistry.js'
@@ -100,7 +102,7 @@ const SEEK_HOLD = 150
 
 // The autosaved session, hidden from the project listing by its leading dot
 const SESSION  = '.session'
-const AUTOSAVE = 500   // ms
+const AUTOSAVE = 60e3  // ms: once a minute at most, and on hiding the tab
 
 
 // Scratch root a library component is edited under.  It lives in its own graph
@@ -125,6 +127,7 @@ export default {
     PromptDialog,
     RenderDialog,
     WorkspaceDialog,
+    VersionsDialog,
   },
 
 
@@ -146,7 +149,8 @@ export default {
       recSec:    0,          // automatic recording's elapsed time, for the bar
       recording: false,      // ...and whether it is actually running
       modified:  false,
-      undoState: {canUndo: false, canRedo: false},
+      histRev:   0,          // bumped on each change to a history (see docHistory)
+      keyScope:  null,       // the scope of the editor last pressed in, or none
       bpm:       DEFAULT_BPM,
       timeSig:   '4/4',
       headroom:  DEFAULT_HEADROOM,    // dB, project-wide
@@ -168,10 +172,10 @@ export default {
       libList:        [],   // [{name, builtin}] of the loaded libraries
       graph:          {components: {}, connections: []},
       libGraph:       {components: {}, connections: []},   // library-edit scratch
-      libEdit:        null, // {lib, name, dirty} while editing a library entry
+      libEdit:        null, // {lib, name} while editing a library entry
       classFace:      null, // {type, config} while laying out a CLASS's face
-      compoundStack:  [],   // open compound editors: [{id, name, mark}], deepest
-                            // last; `mark` is its history depth on the way in
+      compoundStack:  [],   // open compound editors: [{id, name, visit}], deepest
+                            // last; `visit` is its visit in the history
       uiEdit:         false,   // subgraph UI-edit mode: drag elements onto a face
       stats:          {},
       voiceStats:     null,  // per-component width and memory, by leaf path
@@ -207,16 +211,29 @@ export default {
     // accident (see editClassFace).
     // The compound being edited IS the library entry: one level deep with a
     // library edit open.  What is dirty there is the ENTRY against the
-    // library, so its own flag answers and this one stands aside.
+    // library, so its own history answers and this one stands aside.
     onLibRoot() {return !!this.libEdit && this.compoundStack.length == 1},
 
 
-    // Edits made in the open compound since it was entered
+    // Edits made in the open compound since it was entered, and not undone
     compoundDirty() {
       const frame = this.compoundStack[this.compoundStack.length - 1]
       if (!frame || this.onLibRoot) return false
 
-      return (this.activeCompound?.data?.history?.undo?.length ?? 0) != frame.mark
+      this.histRev
+      return this.historyOf(frame.visit).dirty(frame.visit.id)
+    },
+
+
+    // What the menu bar's Undo and Redo would do: the editor last pressed in,
+    // or the grid (see ui/editorKeys.claimKeys).  `any` is whether there is a
+    // history at all, which is what Wipe asks.
+    undoState() {
+      this.histRev
+      const h = this.docHistory(), scope = this.keyScope ?? this.gridScope()
+      return {canUndo: h.canUndo(scope), canRedo: h.canRedo(scope),
+        undoDesc: h.undoDesc(scope), redoDesc: h.redoDesc(scope),
+        any: !!h.entries.length}
     },
 
 
@@ -331,6 +348,17 @@ export default {
   },
 
 
+  // Before the first render: the menu bar reads the history (see undoState)
+  created() {
+    // One history per document: the project's, and a library entry's while
+    // it is being edited (see engine/History.js).  Each mirror records into
+    // its own, and a step goes out through `command` like anything else.
+    this._hist    = new History(this.command)
+    this._libHist = new History(this.command)
+    this._hist.onChange = this._libHist.onChange = () => this.histRev++
+  },
+
+
   mounted() {
     // Boxes waiting for their component's echo (see command, keepLayout).
     // Not reactive: nothing draws from it, and it holds the very objects the
@@ -356,8 +384,12 @@ export default {
     document.removeEventListener('visibilitychange', this.onHide)
     window.removeEventListener('wheel', this.onWheel, {capture: true})
     document.removeEventListener('contextmenu', this.onMenu, true)
-    clearTimeout(this._storeTimer)
     clearInterval(this._recInt)
+
+    // What the minute has not written yet (see storeProject).  In dev this is
+    // every reload of this module, which would otherwise come back to a
+    // session up to a minute old.
+    if (this._storeTimer) this.writeProject()
 
     // Hand the audio hardware back.  In dev this runs on every edit, and an
     // engine left running would take its context and worklet with it.
@@ -381,8 +413,11 @@ export default {
       await loadFaces()
 
       this._graph = new CompGraphHistory(this.graph)
+      this._graph.sink = this._hist
       this._graph.addListener(this.onGraphCommand)
       this._libGraph = new CompGraphHistory(this.libGraph)
+      this._libGraph.sink = this._libHist
+      this._libGraph.addListener(this.onLibCommand)
 
       // What a control reads to know the port its output drives.  The graph
       // itself, handed over once: it is deeply reactive and every command
@@ -568,9 +603,14 @@ export default {
       moveTo(config, 0, 0)
 
       this.jumpCompound(0)   // leave any open compound first
-      this.libEdit = {...ref, dirty: false}
+      this.libEdit = {...ref}
       this._openAfter = LIB_ID
+
+      // Not a step: the entry arriving is where its history starts
+      this._libHist.clear()
+      this.command('begin-transient')
       this.command('add-comp', {id: LIB_ID, config})
+      this.command('end-transient')
     },
 
 
@@ -597,9 +637,15 @@ export default {
 
     // Push a library change into the project at once, so every reference to the
     // slot shows the new face.  Returns how many instances moved.
+    //
+    // Not a step: undoing one would put back a face the library no longer has,
+    // and the re-add expands against the library as it is now anyway -- so it
+    // restored nothing and stored a whole face per instance to do it.
     relinkSlot(ref, except) {
       const cmds = relinkCommands(this.graph, ref, except)
+      this.command('begin-transient')
       for (const [cmd, data] of cmds) this.command(cmd, data)
+      this.command('end-transient')
 
       return cmds.filter(c => c[0] == 'add-comp').length
     },
@@ -626,6 +672,8 @@ export default {
     },
 
 
+    // The entry's history goes with it once the delete is home (see
+    // onLibCommand)
     closeLibEdit() {
       this.jumpCompound(0)
       this.libEdit = null
@@ -636,8 +684,9 @@ export default {
     // Leaving a library edit with unsaved work needs a decision.  False means
     // the user cancelled, so a caller can abort what it was leaving for.
     async askLibEdit() {
-      const {name, dirty} = this.libEdit
-      if (!dirty) {
+      // Whatever is still done is unsaved: an edit undone again is not
+      const {name} = this.libEdit
+      if (!this._libHist.entries.some(e => e.done)) {
         this.closeLibEdit()
         return true
       }
@@ -696,12 +745,19 @@ export default {
         this.resolveMedia()
 
         if (!this._graph._inLoad && !this._graph._transient) {
-          this.undoState = this._graph.undoState
           this.modified = true
           this.storeProject()
         }
         break
       }
+    },
+
+
+    // ...and the library entry's, whose history goes with it once its delete is
+    // home.  Cleared on the way out, the delete's own echo would be the first
+    // step of whatever entry is opened next.
+    onLibCommand(cmd, data) {
+      if (cmd == 'del-comp' && data == LIB_ID) this._libHist.clear()
     },
 
 
@@ -722,32 +778,21 @@ export default {
       if (cmd == 'del-comp') panel.releaseID(data)
       else if (cmd == 'reset') panel.releaseID()
 
-      // While a compound editor is open, worker echoes for that compound's
-      // path-keyed leaves route into its isolated sub-editor (see design).
-      if (this._subGraph && this.toSub(cmd, data)) {
-        data = this.stripPath(cmd, data)
-        this._subGraph.command(cmd, data)
-
-        if (!this._subGraph._inLoad && !this._subGraph._transient) {
-          if (this.libEdit) this.libEdit.dirty = true
-          else {
-            this.modified = true
-            this.storeProject()
-          }
+      if (cmd == 'end-visit') return this.historyOf(data).leave(data.id)
+      // A group kept is a change to the project even where nothing but local
+      // previews made it -- nothing else will have said so (see storeProject)
+      if (cmd == 'end-hold') {
+        if (data.commit && !data.lib) {
+          this.modified = true
+          this.storeProject()
         }
+        return this.historyOf(data).release(data.id, data.commit, data.desc)
+      }
 
-      } else this.rootHistory(cmd, data).command(cmd, data)
-
-      // A discard is finished when its last undo has come BACK, not when it was
-      // sent: only then is it safe to leave the compound and change what an
-      // echo would be routed by (see revertCompound).  After the routing above,
-      // so the sub-editor has the edit before the exit it releases.
-      if (cmd == 'end-undo') this._undone?.()
-
-      // Sub-editor commands never reach the root graph's listeners, so the
-      // media resolve there would miss them -- and the leaves are the same
-      // objects either way, addressed from the root by their full path.
-      this.resolveMedia()
+      // Wherever the editor is standing: a compound's leaves are addressed by
+      // their full path and nested in its config, and the one mirror holds
+      // them there (see CompGraphHistory._graphOf)
+      this.rootHistory(cmd, data).command(cmd, data)
 
       if (cmd == 'add-comp' && this._openAfter) this.onAdded(data.id)
     },
@@ -775,8 +820,8 @@ export default {
     //
     // The component is named by PATH, and the leaves of a compound are nested
     // inside it here, so the walk is the same one an edit takes (see
-    // CompGraphHistory._resolveComp).  A sub-editor holds the very same config
-    // objects, so writing them once reaches both views.
+    // CompGraphHistory._resolveComp).  The grid inside a compound draws the
+    // very same config objects, so writing them once reaches both views.
     onPorts(rows) {
       for (const {id, port, _index, _modIndex} of rows ?? []) {
         const comp = this.rootHistory('set-value', {id})._resolveComp?.(id)
@@ -786,6 +831,54 @@ export default {
         cfg._index = _index
         if (_modIndex != undefined) cfg._modIndex = _modIndex
       }
+    },
+
+
+    // The history being edited now, the one every Ctrl-Z steps
+    docHistory() {return this.libEdit ? this._libHist : this._hist},
+
+
+    // Visits and provisional groups are handed out as `{id, lib}`: which
+    // history they were opened in, since a library edit can open or close in
+    // between, and the two histories number theirs apart
+    historyOf(t) {return t?.lib ? this._libHist : this._hist},
+
+
+    // A provisional group in the history being edited: a gesture's changes,
+    // made one step or none by `releaseHold` (see History.hold).  Released by a
+    // marker through the worker, so it lands behind the gesture's own echoes.
+    holdIn(scope, desc, soft) {
+      return {id: this.docHistory().hold(scope, desc, soft), lib: !!this.libEdit}
+    },
+
+    releaseHold(h, commit, desc) {
+      if (h) this.command('end-hold', {...h, commit, desc})
+    },
+
+
+    // A visit ends behind whatever its editor sent on the way out: a marker
+    // through the worker, as an edit is, so an edit still on its way lands
+    // inside it (see onEngineCommand)
+    enterVisit(scope, label) {
+      return {id: this.docHistory().enter(scope, label), lib: !!this.libEdit}
+    },
+
+    leaveVisit(v) {if (v) this.command('end-visit', v)},
+
+
+    // What the grid undoes where it stands: everything, or the inside of the
+    // open compound -- its components and its own face, not where it sits
+    gridScope() {
+      const path = this.activePath()
+      return path ? [path + '/', path + ':'] : ['']
+    },
+
+
+    // A panel editor's: the component's config, from `path` down (see
+    // History.dataTag).  A compound's element names its published state.
+    scopeOf(id, port, path = []) {
+      const comp = this.rootHistory('edit', {id})._resolveComp(id)
+      return [dataTag(id, comp?.type == 'compound' ? port : undefined, path)]
     },
 
 
@@ -806,10 +899,10 @@ export default {
     activePath() {return this.compoundStack.map(s => s.id).join('/')},
 
 
-    // Main-grid structural commands: prefix + route to the active sub-editor
-    // when inside a compound, else drive the top graph.
+    // Main-grid structural commands: named by their path from the root when
+    // inside a compound, else as they are.
     onGridCommand(cmd, data) {
-      if (this._subGraph) this.subCommand(cmd, data)
+      if (this.compoundStack.length) this.subCommand(cmd, data)
       else this.command(cmd, data)
     },
 
@@ -916,7 +1009,7 @@ export default {
 
       this.command('begin-transient')
       for (const {id, patch} of ops)
-        this.command('edit', {id, patch, inverse: [], desc: 'sample length'})
+        this.command('edit', {id, patch, desc: 'sample length'})
       this.command('end-transient')
     },
 
@@ -926,7 +1019,7 @@ export default {
 
     // ...and a strip explicitly added or deleted, which for a component that
     // creates them takes its ports and its wires with it (see stripEdit.js)
-    insStrip(id, at) {return !!this.$refs.pane?.insStrip(id, at)},
+    insStrip(id, at, o) {return !!this.$refs.pane?.insStrip(id, at, o)},
     delStrip(id, at) {return !!this.$refs.pane?.delStrip(id, at)},
 
 
@@ -1102,6 +1195,54 @@ export default {
     },
 
 
+    // A file's History: an earlier save put back in front, the file it
+    // replaces kept as a version (see MediaRegistry.restore).  The project
+    // open is reopened from it.
+    //
+    // What Open asks is asked FIRST, before anything is listed: a Save there
+    // keeps a version, and the thinning that follows can take the very one a
+    // list shown before it would have offered.
+    async projectHistory(uri, name) {
+      const open = uri == this.projectURI
+      if (open && !(await this.askSaveProject() && await this.leaveLibEdit()))
+        return
+
+      const version = await this.$refs.versionsDialog.open(uri, name)
+      if (!version) return
+
+      try {await registry.restore(uri, version)}
+      catch (e) {return this.message(`Could not restore: ${e.message}`)}
+
+      if (open) {
+        this.modified = false
+        await this.openProjectMedia(uri)
+      }
+
+      this.message(`Restored ${name} as saved ${
+        new Date(version.stamp).toLocaleString()}`)
+    },
+
+
+    // ...and a library's, taken in again and its instances updated from it
+    async libHistory(lib) {
+      const uri     = libraries.uri(lib)
+      const version = await this.$refs.versionsDialog.open(uri, lib)
+      if (!version) return
+
+      try {
+        await registry.restore(uri, version)
+        await libraries.reload(lib)
+
+      } catch (e) {return this.message(`Could not restore: ${e.message}`)}
+
+      this.refreshLibs()
+      const n = this.relinkLibrary(lib)
+      this.message(`Restored ${lib} as saved ${
+        new Date(version.stamp).toLocaleString()}` +
+        (n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''))
+    },
+
+
     // ids a command targets, or null for id-less markers (block/undo/redo)
     cmdIds(cmd, data) {
       switch (cmd) {
@@ -1112,15 +1253,6 @@ export default {
       case 'mov-comps':                 return Object.keys(data)
       default:                          return null
       }
-    },
-
-
-    toSub(cmd, data) {
-      const ids = this.cmdIds(cmd, data)
-      if (!ids) return true   // markers -> the open sub-editor
-      const base = this.activePath()
-      // The compound's own id (== base) is a face edit -> its own sub-editor
-      return ids.some(id => id == base || id?.startsWith(base + '/'))
     },
 
 
@@ -1140,45 +1272,14 @@ export default {
     },
 
 
-    // '' is the sub-editor's own compound (a face self-edit): base <-> '' both ways
+    // '' is the open compound itself (a face self-edit)
     addPath(cmd, data) {
       const base = this.activePath()
       return this.mapPath(cmd, data, id => id === '' ? base : base + '/' + id)
     },
-    stripPath(cmd, data) {
-      const base = this.activePath()
-      return this.mapPath(cmd, data, id =>
-        id === base ? '' : (id?.startsWith(base + '/') ? id.slice(base.length + 1) : id))
-    },
 
 
     subCommand(cmd, data) {this.command(cmd, this.addPath(cmd, data))},
-
-
-    makeSubGraph() {
-      const cfg = this.activeCompound
-      this._subGraph = null
-
-      if (cfg) {
-        // Filled in place, never rebuilt from itself.  `{undo: cfg...undo}`
-        // reads the array back THROUGH the reactive config and nests the proxy
-        // it gets in a fresh object, where nothing unwraps it -- so the compound
-        // could no longer be structured-cloned, and a Ctrl-drag copy of it died
-        // with `[object Array] could not be cloned` (Joseph, 2026-09-17).  See
-        // engine/guardProxy.js; this is the shape, and it is invisible.
-        cfg.data ??= {graph: {components: {}, connections: []}}
-        cfg.data.graph ??= {components: {}, connections: []}
-        cfg.data.history ??= {}
-        cfg.data.history.undo ??= []
-        cfg.data.history.redo ??= []
-        this._subGraph = new CompGraphHistory(cfg.data.graph, true)
-        this._subGraph.history = cfg.data.history
-        this._subGraph._self = cfg // the compound's own config, for face self-edits
-      }
-
-      // Edits in here echo to this graph, not the project's (see CtrlMap.follow)
-      this._ctrlMap?.follow(this._subGraph)
-    },
 
 
     // Moving into a component editor -- a compound, or a library entry.  Both
@@ -1220,14 +1321,13 @@ export default {
 
       this.$refs.pane?.clearSelection()
 
-      // Where this compound's own history stood on the way in, which is the
-      // whole of what "unchanged" means for it: its stack lives on the config
-      // and survives leaving and coming back (see makeSubGraph), so a depth is
-      // the only thing that can tell this visit's edits from an earlier one's.
-      this.compoundStack.push({id, name: cfg.name ?? id,
-        mark: cfg.data?.history?.undo?.length ?? 0})
+      // A visit, in the one history: what the grid undoes as one step once
+      // it is left, and what "unchanged" means for it while it is open
+      const path  = [this.activePath(), id].filter(Boolean).join('/')
+      const name  = cfg.name ?? id
+      const visit = this.enterVisit([path + '/', path + ':'], name)
+      this.compoundStack.push({id, name, visit})
 
-      this.makeSubGraph()
       this.storeProject()   // remember where the breadcrumb is
     },
 
@@ -1243,9 +1343,9 @@ export default {
     // FaceModeBar.shown) -- and the band on the graph then picked elements
     // that no longer existed instead of components.
     jumpCompound(depth, store = true) {
-      this.compoundStack.splice(depth)
+      for (const frame of this.compoundStack.splice(depth))
+        this.leaveVisit(frame.visit)
       this.uiEdit = false
-      this.makeSubGraph()
       if (store) this.storeProject()
     },
 
@@ -1264,38 +1364,13 @@ export default {
     },
 
 
-    // Back to the state it was entered in.  Its history is isolated, so these
-    // are edits the project's own Ctrl+Z could never have reached anyway --
-    // there is nothing for a discard to leave behind.
-    //
-    // AWAITED, and that is not a detail.  An undo is SENT to the worker and
-    // comes back as an echo, and an echo is routed by where the editor is
-    // standing when it LANDS (see toSub, which reads activePath).  Leaving
-    // first points every one of them at the project graph, which has no
-    // `compound-5/Math-4` in it -- so the discard threw there and the edits it
-    // was undoing stayed exactly where they were.  The exit waits for the last
-    // `end-undo` to come home, the way opening a compound waits for its add
-    // (see onAdded).
+    // Back to the state it was entered in: this visit's changes undone.
+    // Awaited, so the compound is left once they have landed and not while
+    // they are still on their way.
     revertCompound() {
       const frame = this.compoundStack[this.compoundStack.length - 1]
-      const undo  = this.activeCompound?.data?.history?.undo
-      if (!frame || !undo || undo.length <= frame.mark) return Promise.resolve()
-
-      // Sent first and counted, so the echoes cannot outrun the promise: this
-      // is one synchronous block and nothing can come back inside it.
-      let pending = 0
-      while (frame.mark < undo.length) {
-        pending++
-        this._subGraph.undo(this.subCommand)
-      }
-
-      return new Promise(resolve => {
-        this._undone = () => {
-          if (--pending) return
-          this._undone = null
-          resolve()
-        }
-      })
+      return frame ? this.historyOf(frame.visit).undoVisit(frame.visit.id)
+        : Promise.resolve()
     },
 
 
@@ -1328,7 +1403,7 @@ export default {
 
 
     // Re-open the compound path a reload interrupted.  Only the ids are stored;
-    // the names and sub-editors come from the configs, as on a fresh drill-in.
+    // the names and visits come from the configs, as on a fresh drill-in.
     async restoreStack(ids) {
       for (const id of ids || []) {
         const depth = this.compoundStack.length
@@ -1346,10 +1421,9 @@ export default {
     async exitCompound() {await this.leaveTo(this.compoundStack.length - 1)},
 
 
-    // Dispatch a face edit (from FaceEditor) to the current compound.  Sent to
-    // the worker by flattened path; the echo routes back into this compound's
-    // sub-editor as a self-edit (id ''), so it applies to the compound config
-    // and lands in its isolated history -- undone by Ctrl+Z while inside it.
+    // Dispatch a face edit (from FaceEditor) to the current compound, by its
+    // path.  Tagged as the compound's own data, so it is a step of the visit
+    // inside it -- undone by Ctrl+Z there (see App.gridScope).
     editActiveCompound({patch, inverse, desc}) {
       // A CLASS's face is not part of the project: it is a file under
       // `src/faces`, so the same patch goes to the draft the editor is holding
@@ -1364,7 +1438,8 @@ export default {
         return
       }
 
-      if (this._subGraph) this.command('edit', {id: this.activePath(), patch, inverse, desc})
+      if (this.compoundStack.length)
+        this.command('edit', {id: this.activePath(), patch, inverse, desc})
     },
 
 
@@ -1394,7 +1469,7 @@ export default {
           inverse: [...(sized ? box(oldWidth, oldHeight) : []), ...inverse],
           desc})
 
-      if (!this._subGraph) return
+      if (!this.compoundStack.length) return
 
       const block = patch.length && sized
       if (block) this.command('begin-block', desc)
@@ -1464,7 +1539,7 @@ export default {
     // dragged is exactly what a component of that type shows: the file that
     // designs it, or the class's own `ui`, or the automatic layout.
     //
-    // Its own undo stack, like a compound's sub-editor: these edits are not the
+    // Its own undo stack: these edits are not the
     // project's, so they do not belong on the project's history -- undoing a
     // face nudge must not undo the component that was added before it.  `mark`
     // is the depth it was last written at, which is the whole of whether there
@@ -1993,7 +2068,6 @@ export default {
         loopEnd:     this.loopEnd,
         components:  this.graph.components,
         connections: this.graph.connections,
-        history:     this._graph.history,
       }
     },
 
@@ -2022,14 +2096,18 @@ export default {
 
     // Autosave.  Debounced because the store is async and a drag fires a
     // command per step, so an immediate write would queue behind itself.
+    // A minute after the first change, not after the last: editing without
+    // pause still saves every minute.  It writes the whole undo history, which
+    // is megabytes, so it cannot follow every command (Joseph, 2026-09-24).
+    // Hiding or closing the tab writes at once (see onHide).
     storeProject() {
-      clearTimeout(this._storeTimer)
-      this._storeTimer = setTimeout(() => this.writeProject(), AUTOSAVE)
+      this._storeTimer ??= setTimeout(() => this.writeProject(), AUTOSAVE)
     },
 
 
     async writeProject() {
       clearTimeout(this._storeTimer)
+      this._storeTimer = null
 
       const data = {
         name:     this.project,
@@ -2041,6 +2119,9 @@ export default {
         // Where the breadcrumb is, so a reload comes back to it.  A library
         // edit isn't a location in the project, so it stores none.
         stack:    this.libEdit ? [] : this.compoundStack.map(s => s.id),
+        // Undo survives a reload, and only a reload: no file carries it
+        // (see docs/Undo_and_Versions.md)
+        undo:     this._hist,
       }
 
       // write(), not put(): the session slot is the app's own and there is no
@@ -2067,6 +2148,7 @@ export default {
       this.restoring  = true
       this._restoreStack = data.stack   // re-opened once the load lands
       this.loadProject(data.project)
+      this._hist.load(upgradeSteps(data.undo))
     },
 
 
@@ -2074,14 +2156,12 @@ export default {
       console.log(`Loading project ${this.project}`)
 
       // Back to the top first.  An open compound's breadcrumb points into the
-      // project being replaced, and its own id would swallow the load's echoes
-      // (see toSub), leaving the pane on a subgraph that no longer exists.  A
-      // reload re-opens the stored path itself, once the load has landed.
+      // project being replaced, which would leave the pane on a subgraph that
+      // no longer exists.  A reload re-opens the stored path itself, once the
+      // load has landed -- and its undo after this (see restoreProject).
       this.jumpCompound(0, false)
 
-      if (project.history) this._graph.history = project.history
-      else this._graph.history = {}
-      this.undoState = this._graph.undoState
+      this._hist.clear()
 
       this.setBPM(project.bpm ?? DEFAULT_BPM, false)
       this.timeSig = project.timeSig ?? '4/4'
@@ -2332,8 +2412,10 @@ export default {
         switch (e.key) {
         case 'a': grid?.selectAll();      break
         case 'g': grid?.groupSelection(); break
-        case 'z': this.undo();        break
-        case 'y': this.redo();        break
+        // A key that got this far is the grid's: an editor with the keyboard
+        // takes its own (see ui/editorKeys.js)
+        case 'z': this.keyScope = null; this.undo(); break
+        case 'y': case 'Z': this.keyScope = null; this.redo(); break
         case 's': this.saveProject();    break
         case 'S': this.saveProjectAs();  break
         case 'n': this.newProject();  break
@@ -2401,21 +2483,39 @@ export default {
     // stays live behind the editor, so undo here has to go on meaning the
     // graph.  The face's own is reached from inside the editor, which takes the
     // keyboard while it is being worked in (see FaceEditor.onKeys).
-    undo() {
-      if (this._subGraph) this._subGraph.undo(this.subCommand)
-      else this._graph.undo(this.command)
+    undo() {return this.undoIn(this.keyScope ?? this.gridScope())},
+    redo() {return this.redoIn(this.keyScope ?? this.gridScope())},
+
+
+    // Where the keyboard is decides the scope (see ui/editorKeys.js).  A step
+    // that would drag later changes along asks first (see History.conflicts).
+    undoIn(scope) {
+      return this.docHistory().undo(scope, n => this.askMore('undo', n))
     },
 
 
-    redo() {
-      if (this._subGraph) this._subGraph.redo(this.subCommand)
-      else this._graph.redo(this.command)
+    redoIn(scope) {
+      return this.docHistory().redo(scope, n => this.askMore('redo', n))
+    },
+
+
+    async askMore(verb, n) {
+      const Verb = verb == 'undo' ? 'Undo' : 'Redo'
+      const what = `${n} ${verb == 'undo' ? 'later' : 'earlier'} change` +
+        (n == 1 ? '' : 's')
+
+      return await this.$refs.confirmDialog.open({
+        title:   `${Verb} more?`,
+        message: `${what} touched the same thing.  ` +
+          `${Verb} ${n == 1 ? 'it' : 'them'} too?`,
+        buttons: [{name: 'all', label: `${Verb} all`, accept: true},
+          {name: 'cancel', label: 'Cancel'}],
+      }) == 'all'
     },
 
 
     clearHistory() {
-      this._graph.clearHistory()
-      this.undoState = this._graph.undoState
+      this.docHistory().clear()
       this.storeProject()
     },
 
@@ -2450,7 +2550,10 @@ export default {
 .app
   MenuBar(@action="action", @msg="message")
 
+  //- A press anywhere gives the menu bar's Undo back to the grid, unless an
+  //- editor under it claims it again (see ui/editorKeys.claimKeys)
   GraphPane(ref="pane", :key="activePath()", :graph="activeGraph",
+    @pointerdown.capture="keyScope = null",
     :path="activePath()", :compound="activeCompound",
     :components="componentTypes", :classFace="classFace",
     @cmd="onGridCommand", @open-compound="openCompound",
@@ -2469,6 +2572,7 @@ export default {
   PromptDialog(ref="promptDialog")
   RenderDialog(ref="renderDialog")
   WorkspaceDialog(ref="workspaceDialog")
+  VersionsDialog(ref="versionsDialog")
 
   //- The one file dialog, for the things that belong to no editor (see
   //- openBrowser).  `pick` and `save` are the two answers it can give.

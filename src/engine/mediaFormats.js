@@ -17,16 +17,6 @@ const WAVETABLE = [
   {id: 'wav', ext: '.wav',       label: 'Serum Table'},
 ]
 
-// ...and the two a curve is.  One shape, or a whole Automation -- every lane
-// and every clip on it (see engine/mediaSave.SAVABLE.Automation).  The dropdown
-// is what makes the difference visible: the dialog names the file from the
-// chosen one, so the overwrite it warns about is the file that will be written
-// (Joseph, 2026-09-19).
-const CURVE = [
-  {id: 'curve', ext: '.skwerl-curve', label: 'Curve'},
-  {id: 'auto',  ext: '.skwerl-auto',  label: 'Automation'},
-]
-
 // A sample that is a DOCUMENT goes out as one: the file it reads and the
 // regions it plays of it, which is what a chopped-up break IS (see
 // engine/sampDoc.js).  The only form offered for one -- audio is what a Bounce
@@ -42,7 +32,6 @@ export const AUDIO = new Set(['sample', 'recording'])
 export async function saveFormats(kind, rate = 48000, channels = 2,
     doc = false) {
   if (kind == 'wavetable') return WAVETABLE
-  if (kind == 'curve')     return CURVE
 
   // A sample that is a DOCUMENT is saved as one, and only as one: it is a page
   // of JSON naming a file, and turning it into audio is a different act with a

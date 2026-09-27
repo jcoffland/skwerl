@@ -179,7 +179,8 @@ export default {
 
       if (t.type == 'lib') {
         const items = [{name: 'save-lib', label: 'Save Library…'}]
-        if (!t.lib.builtin) items.push({name: 'remove-lib', label: 'Remove Library'})
+        if (!t.lib.builtin) items.push({name: 'history', label: 'History…'},
+          {name: 'remove-lib', label: 'Remove Library'})
         return items
       }
 
@@ -192,7 +193,8 @@ export default {
         const items = [{name: 'export', label: `${this.verb('Save', n)}…`}]
         // One at a time: a rename is a name, and several items cannot share one
         if (n == 1 && canMove(t.item))
-          items.push({name: 'rename', label: 'Rename…'})
+          items.push({name: 'rename', label: 'Rename…'},
+            {name: 'history', label: 'History…'})
         if (mv)  items.push({name: 'move', label: `${this.verb('Move', mv)}…`})
         if (del) items.push({name: 'del-item', label: this.verb('Delete', del)})
         return items
@@ -674,6 +676,7 @@ export default {
       case 'delete':     this.delComponents(this.pickedComps); break
       case 'save-lib':   this.saveLib(t.lib.name);            break
       case 'remove-lib': this.removeLib(t.lib.name);          break
+      case 'history':    this.history(t);                     break
       case 'export':     this.exportItems(this.pickedItems);  break
       case 'del-item':   this.delItems(this.pickedItems);     break
       case 'rename':     this.renameItem(t.item);             break
@@ -682,6 +685,13 @@ export default {
       case 'ren-dir':    this.renameFolder(t);                break
       case 'del-dir':    this.delFolder(t);                   break
       }
+    },
+
+
+    // A project's or a library's saved versions (see App.projectHistory)
+    history(t) {
+      return t.type == 'lib' ? this.$root.libHistory(t.lib.name)
+        : this.$root.projectHistory(t.item.uri, t.item.name)
     },
 
 

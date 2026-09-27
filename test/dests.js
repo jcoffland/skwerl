@@ -252,12 +252,16 @@ console.log('\nan unwired output')
 
 console.log('\nnaming a strip after what it is wired to')
 {
-  // One rule over three shapes: an Automation lane, a Beat Seq lane and a
-  // Console strip are each a row with a name field and ports of its own.
+  // One rule over three shapes: an Automation lane, a Lanes lane and a Console
+  // strip are each a row with a name field and ports of its own.
   // Outward first, then inward -- which is what makes a mixer strip work.
   const {configFor}  = await import(join(WORK, 'engine/faces.js'))
   const {stripLabel} = await import(join(WORK, 'ui/portDests.js'))
-  const inst = (type, name) => ({...configFor(type), name})
+  const inst = (type, name, data) => ({...configFor(type, data), name})
+
+  // Four lanes, so the one left unwired below is really there
+  const four = {lanes: Array.from({length: 4}, () => ({name: '', clips: []})),
+    order: [0, 1, 2, 3]}
 
   const box = {type: 'compound', name: 'Sweet', ref: {lib: 'l', name: 'S'},
     x: 0, y: 0, state: {},
@@ -266,7 +270,7 @@ console.log('\nnaming a strip after what it is wired to')
       {ui: 'port', output: 'audio', ref: {id: 'f', port: 'audio'}}]}
 
   const g = {components: {
-    bs: inst('BeatSeq', 'Beat Seq'), co: inst('Console', 'Console'),
+    bs: inst('Lanes', 'Lanes', four), co: inst('Console', 'Console'),
     sp: {...box}, f: filt({mod: 0.316, modMode: 'offset'}),
   }, connections: [con('bs', 'note0', 'sp', 'gate'),
     con('sp', 'audio', 'co', 'audio0')]}

@@ -211,8 +211,7 @@ console.log('\nwhat the pointer is over')
 }
 
 
-// A lane out of the MIDDLE of an Automation: the same machinery a Beat Seq lane
-// is deleted by (see test/seq.js), on a component that grows by wiring
+// A lane out of the MIDDLE of an Automation, a component that grows by wiring
 console.log('\na lane out of the middle')
 {
   const cfg = {...Automation.config}
@@ -289,10 +288,10 @@ console.log('\nwhat holds a strip')
   check('...and a blank one does not',
     needs('Automation', {...AUT, labels: ['a', '']}), 1)
 
-  // A Beat Seq's lanes are its own to count: they are added by asking, so
-  // nothing here ever moves one
+  // A Lanes' lanes are its own to count: they are added by asking, so nothing
+  // here ever moves one
   check('an explicit component is exempt',
-    stripsNeeded(configFor('BeatSeq'), new Set()), 0)
+    stripsNeeded(configFor('Lanes'), new Set(['note3'])), 0)
   check('and so is one that does not grow at all',
     stripsNeeded(configFor('Math'), new Set()), 0)
 }

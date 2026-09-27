@@ -1,7 +1,7 @@
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf, layoutFor, moveTo} from './layout.js'
 import Patch             from './Patch.js'
-import {portSpec}        from './portConfig.js'
+import {portSpec, OWNED} from './portConfig.js'
 
 
 // Size of the grid canvas, in cells (GridPanZoom derives its pixel size from
@@ -42,10 +42,7 @@ export function newCompound() {
     inputs:  {},
     outputs: {},
     ui:      [],
-    data: {
-      graph:   {components: {}, connections: []},
-      history: {undo: [], redo: []},
-    },
+    data: {graph: {components: {}, connections: []}},
   }
 }
 
@@ -410,6 +407,21 @@ export function faceElements(compound, items) {
 }
 
 
+// A face declaration as it is AUTHORED, which is what undo puts back: a type,
+// and what the instance owns on an input -- a value, a depth, a mapping (see
+// CompoundMap.faceStrip).  The rest of what sits there is the leaf's own spec,
+// republished by the hoist as soon as the element is back.
+function authored(dir, cfg) {
+  if (dir == 'state') return {}
+
+  const decl = {type: cfg.type}
+  for (const key of OWNED)
+    if (cfg[key] !== undefined) decl[key] = JSON.parse(JSON.stringify(cfg[key]))
+
+  return decl
+}
+
+
 // Take face elements away, and with each of them the external name it declared
 // -- the exact reverse of faceElement, and what leaves that name free for the
 // next element on the same endpoint.  EVERY bound element, not only a port: a
@@ -418,10 +430,7 @@ export function faceElements(compound, items) {
 //
 // A CLASS element declares nothing -- it binds a port the class already has --
 // so nothing goes with it (see faceClassElement); `classFace` says which this
-// is.  What undo puts back is the declaration as it is AUTHORED, which is all
-// there ever was to it: the rest of what sits there is the leaf's own spec,
-// republished by the hoist as soon as the element is back, and a save keeps no
-// more than this either (see CompoundMap.faceStrip).
+// is.  What undo puts back is the declaration as it is authored (see above).
 //
 // `ui` entries go high-index-first so the earlier indexes stay valid, and the
 // inverse is the exact reverse of that, so undo puts them back where they were.
@@ -442,8 +451,8 @@ export function faceRemove(compound, indexes, classFace = false) {
 
     for (const {dir, name} of decls)
       if (!classFace && compound[dir]?.[name] != null)
-        add(['del', [dir, name]], ['set', [dir, name],
-          dir == 'state' ? {} : {type: compound[dir][name].type}])
+        add(['del', [dir, name]],
+          ['set', [dir, name], authored(dir, compound[dir][name])])
 
     add(['del', ['ui', index]], ['ins', ['ui', index], clone(el)])
   }
@@ -556,10 +565,10 @@ export function faceDecoration(compound, kind, pos) {
 // front.  `to` is 0 for the back and -1 for the front.
 //
 // Takes a LIST, and the selection keeps its own relative order inside the move
-// -- a group sent to the back is still stacked the way it was.  One whole-array
-// `set` rather than a del/ins per element: every index after a move shifts, so
-// ops written against the old ones stop meaning what they said half way
-// through applying them.
+// -- a group sent to the back is still stacked the way it was.  Every index
+// after a move shifts, so the elements all come out first, highest first, and
+// then go in where they land -- never a del and an ins in turn.  Undo is the
+// same the other way: out from where they landed, back in lowest first.
 export function faceReorder(compound, indexes, to) {
   const ui   = compound.ui || []
   const pick = new Set(indexes)
@@ -571,15 +580,38 @@ export function faceReorder(compound, indexes, to) {
   const next = to < 0 ? [...rest, ...move] : [...move, ...rest]
   if (next.every((el, i) => el === ui[i])) return null
 
-  const at = to < 0 ? rest.length : 0
+  const at      = to < 0 ? rest.length : 0
+  const patch   = []
+  const inverse = move.map(() => ['del', ['ui', at]])
+
+  for (let i = ui.length - 1; 0 <= i; i--)
+    if (pick.has(i)) patch.push(['del', ['ui', i]])
+
+  move.forEach((el, i) => patch.push(['ins', ['ui', at + i], el]))
+
+  for (let i = 0; i < ui.length; i++)
+    if (pick.has(i)) inverse.push(['ins', ['ui', i], ui[i]])
 
   return {
-    patch:   [['set', ['ui'], next]],
-    inverse: [['set', ['ui'], [...ui]]],
+    patch,
+    inverse,
     desc:    to < 0 ? 'bring to front' : 'send to back',
     indexes: move.map((_, i) => at + i),
   }
 }
+
+
+// The one binding `more[mi]` as it is written: that entry, not the list it is
+// in, unless there is no list yet
+const moreOp = (el, index, more, mi) => el.more
+  ? ['set', ['ui', index, 'more', mi], more[mi]]
+  : ['set', ['ui', index, 'more'], more]
+
+
+// ...and what undoes it: the entry it replaced, or the list where it had none
+const moreInv = (el, index, mi) => !el.more ? ['del', ['ui', index, 'more']]
+  : mi < el.more.length ? ['set', ['ui', index, 'more', mi], el.more[mi]]
+  : ['set', ['ui', index, 'more'], el.more]
 
 
 // Point one of an element's EXTRA bindings somewhere -- an XY pad's Y axis.
@@ -602,21 +634,21 @@ export function faceBind(compound, index, mi, ref, type) {
   const name = dedup(ref ? (ref.port ?? ref.id) : was?.input ?? 'axis', taken)
   more[mi] = ref ? {input: name, ref} : {input: name}
 
-  const patch   = [['set', ['ui', index, 'more'], more]]
-  const inverse = [['set', ['ui', index, 'more'], el.more]]
+  const patch   = [moreOp(el, index, more, mi)]
+  const inverse = [moreInv(el, index, mi)]
 
   if (ref) {
     const had = compound.inputs?.[name]
     patch.push(['set', ['inputs', name], {type: type ?? 'signal'}])
-    inverse.push(had ? ['set', ['inputs', name], {type: had.type}]
+    inverse.push(had ? ['set', ['inputs', name], authored('inputs', had)]
       : ['del', ['inputs', name]])
 
     // A name given up goes with it, so an axis moved does not leave a port
     // nothing on the face can reach
-    if (was?.input && was.input != name) {
-      const old = compound.inputs?.[was.input]
+    const old = was?.input && was.input != name && compound.inputs?.[was.input]
+    if (old) {
       patch.push(['del', ['inputs', was.input]])
-      if (old) inverse.push(['set', ['inputs', was.input], {type: old.type}])
+      inverse.push(['set', ['inputs', was.input], authored('inputs', old)])
     }
   }
 
@@ -631,8 +663,8 @@ export function faceBindName(compound, index, mi, name) {
   more[mi] = {...more[mi], input: name}
 
   return {
-    patch:   [['set', ['ui', index, 'more'], more]],
-    inverse: [['set', ['ui', index, 'more'], el.more]],
+    patch:   [moreOp(el, index, more, mi)],
+    inverse: [moreInv(el, index, mi)],
     desc:    `bind ${name}`,
   }
 }
@@ -645,12 +677,17 @@ const refValue = refs => refs.length == 1 ? refs[0] : refs
 // Point a face element at one more inner endpoint, or give one up.  Only an
 // external input fans out (see elRefs); the caller keeps the last target, since
 // an element with none is a port wired to nothing.
+//
+// A list of them is edited in place; a bare one is replaced, being one value.
 export function faceTarget(compound, index, ref) {
-  const el = compound.ui[index]
+  const el   = compound.ui[index]
+  const path = ['ui', index, 'ref']
+  const list = Array.isArray(el.ref)
 
   return {
-    patch:   [['set', ['ui', index, 'ref'], refValue([...elRefs(el), ref])]],
-    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    patch:   [list ? ['ins', [...path, el.ref.length], ref]
+      : ['set', path, refValue([...elRefs(el), ref])]],
+    inverse: [list ? ['del', [...path, el.ref.length]] : ['set', path, el.ref]],
     desc:    `add target ${ref.id}.${ref.port}`,
   }
 }
@@ -658,26 +695,28 @@ export function faceTarget(compound, index, ref) {
 
 export function faceTargetSet(compound, index, at, ref) {
   const el   = compound.ui[index]
-  const refs = elRefs(el)
-  const was  = refs[at]
+  const path = ['ui', index, 'ref']
+  const list = Array.isArray(el.ref)
+  const was  = elRefs(el)[at]
 
   return {
-    patch:   [['set', ['ui', index, 'ref'],
-      refValue(refs.map((r, i) => i == at ? ref : r))]],
-    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    patch:   [list ? ['set', [...path, at], ref] : ['set', path, ref]],
+    inverse: [list ? ['set', [...path, at], was] : ['set', path, el.ref]],
     desc:    `point ${was.id}.${was.port} at ${ref.id}.${ref.port}`,
   }
 }
 
 
 export function faceTargetDel(compound, index, at) {
-  const el   = compound.ui[index]
-  const refs = elRefs(el)
+  const el    = compound.ui[index]
+  const path  = ['ui', index, 'ref']
+  const refs  = elRefs(el)
+  const rest  = refs.filter((_, i) => i != at)
+  const whole = rest.length < 2
 
   return {
-    patch:   [['set', ['ui', index, 'ref'],
-      refValue(refs.filter((_, i) => i != at))]],
-    inverse: [['set', ['ui', index, 'ref'], el.ref]],
+    patch:   [whole ? ['set', path, refValue(rest)] : ['del', [...path, at]]],
+    inverse: [whole ? ['set', path, el.ref] : ['ins', [...path, at], refs[at]]],
     desc:    `remove target ${refs[at].id}.${refs[at].port}`,
   }
 }

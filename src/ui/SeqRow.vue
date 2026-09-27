@@ -14,13 +14,7 @@ const SEL_FILL = 'rgba(74, 158, 255, 0.15)'
 const SEL_EDGE = '#fff'
 
 
-// One lane of a beat: a bar per step, dragged with the mouse.
-//
-// The row is drawn over a SPAN rather than over its own length -- the span
-// being the longest lane in the stack -- so every lane puts a step of the same
-// size in the same place and the beats line up down the whole component.  A
-// lane shorter than the span simply stops: past its last step there is nothing
-// to draw and nothing to drag on.
+// One sequence of steps: a bar per step, dragged with the mouse.
 //
 // Where the values live is the host's business (see components/BeatSeqEditor.
 // vue): this hands back an array to commit and touches no command layer.  It is
@@ -28,18 +22,16 @@ const SEL_EDGE = '#fff'
 // the face just does not let go of `edit`.
 //
 // It owns the gestures it is the WHOLE of -- a plain paint, an erase, a
-// double-click -- and hands up the ones that are not.  A band spans lanes, a
-// range spans lanes, and a value written over the selection writes every lane
-// in it; a row that took the pointer for any of those would only ever see its
-// own row (see components/BeatSeqEditor.onSelect).
+// double-click -- and hands up the ones that work on the SELECTION: a band, a
+// range, a copy and a value written over the picked steps.  The selection, the
+// band and the clipboard are the host's (see BeatSeqEditor.onSelect).
 export default {
   name: 'SeqRow',
   emits: ['preview', 'commit', 'cancel', 'select'],
 
 
   props: {
-    seq:  {type: Object, required: true},   // {steps, vels, lens}
-    span: {type: Number, default: 0},       // columns across the width
+    seq:  {type: Object, required: true},   // {steps, div, vels, lens}
     mode: {type: String, default: 'vels'},  // the value array being edited
     head: {type: Number, default: -1},      // play position in steps, or -1
     perBeat: {type: Number, default: 4},    // steps to a beat
@@ -48,12 +40,11 @@ export default {
     // Whether a drag sweeps ACROSS columns or holds the one it began on.  A
     // mode the host shows on its toolbar, not a held key (see paintAt).
     sweep: {type: Boolean, default: false},
-    // The steps picked in THIS lane, as a Set, or null.  The host owns the
-    // selection: it spans lanes, so which cells are in it is not one row's
-    // business (see ui/seqPick.js and BeatSeqEditor).
+    // The steps picked, as a Set, or null.  The host owns the selection (see
+    // BeatSeqEditor).
     picked: {type: Object, default: null},
     // What to draw INSTEAD of `seq`'s arrays -- {vels, lens} -- while a drag
-    // the host is running has something to show for this lane.  A drag it owns
+    // the host is running has something to show.  A drag it owns
     // previews through the worker, which is audible but invisible: nothing
     // comes back to the UI until it is committed, so a Ctrl-drag showed the
     // block landing nowhere (Joseph, 2026-09-05).
@@ -71,7 +62,6 @@ export default {
 
   computed: {
     steps() {return Math.max(1, Math.round(this.seq.steps || 1))},
-    cols()  {return Math.max(this.steps, Math.round(this.span) || 0)},
     lane()  {return SEQ_MODES.find(m => m.key == this.mode) ?? SEQ_MODES[0]},
     vals()  {return this.seq[this.mode] ?? []},
   },
@@ -84,7 +74,6 @@ export default {
     picked() {this.redraw()},
     over()  {this.redraw()},
     mode()  {this.redraw()},
-    cols()  {this.redraw()},
     head()  {this.paint()},
   },
 
@@ -116,7 +105,7 @@ export default {
     },
 
 
-    barW()   {return this.$refs.canvas.width / this.cols},
+    barW()   {return this.$refs.canvas.width / this.steps},
     colAt(x) {return clamp(Math.floor(x / this.barW()), 0, this.steps - 1)},
     valAt(y) {return clamp(1 - y / this.$refs.canvas.height, 0, 1)},
 
@@ -130,7 +119,8 @@ export default {
 
       // Not this row's: Shift bands or extends, Ctrl toggles or copies, and a
       // press on a step already picked writes the whole selection.  All three
-      // span lanes, so the host takes the pointer instead (see the note above).
+      // work on the selection, so the host takes the pointer instead (see the
+      // note above).
       if (extend(e) || ctrlKey(e) || this.picked?.has(col))
         return this.$emit('select', e, col)
 
@@ -285,8 +275,7 @@ export default {
       if (at < 0) return
 
       // The step under the head, then the head itself: which step is sounding
-      // is what reads at a lane's height, and the line is what reads across
-      // the stack
+      // is what reads on a thumbnail, and the line is what reads at size
       const bw = this.barW()
       const x  = at * bw
 
@@ -298,19 +287,11 @@ export default {
 
 
     render(ctx, w, h) {
-      const bw   = w / this.cols
-      const gate = SEQ_MODES[0]              // the lane that says what sounds
-      const end  = this.steps * bw           // where this lane runs out
+      const bw   = w / this.steps
+      const gate = SEQ_MODES[0]              // the mode that says what sounds
 
       ctx.fillStyle = '#1e1e1e'
       ctx.fillRect(0, 0, w, h)
-
-      // Past the last step: the row is drawn to the span so the beats line up,
-      // and what is beyond this lane has to read as not being part of it
-      if (end < w) {
-        ctx.fillStyle = '#141414'
-        ctx.fillRect(end, 0, w - end, h)
-      }
 
       // Alternate bars, so the beat reads at any step count or zoom
       ctx.fillStyle = '#262626'
@@ -354,9 +335,9 @@ export default {
     },
 
 
-    // What a lane is drawn from: this row's own drag while it is writing one,
-    // then whatever the host's drag is showing for this lane, then what is
-    // committed (see the `over` prop)
+    // What a mode is drawn from: this row's own drag while it is writing one,
+    // then whatever the host's drag is showing, then what is committed (see
+    // the `over` prop)
     valsOf(key) {
       if (this.drag && key == this.mode) return this.drag.vals
       return this.over?.[key] ?? this.seq[key] ?? []

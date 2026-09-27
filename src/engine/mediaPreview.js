@@ -190,16 +190,17 @@ async function projectPreview(uri) {
 }
 
 
-// A bank per row, a cell per step, velocity as the cell's weight -- the shape a
-// sequence has.  Trimmed to what a small pane can show: past this many rows the
-// banks stop being legible anyway, and the count says what was left out.
+// A pattern per row, a cell per step, velocity as the cell's weight -- the
+// shape a sequence has.  Trimmed to what a small pane can show: past this many
+// rows the patterns stop being legible anyway, and the count says what was left
+// out.
 const SEQ_ROWS = 8
 
 async function seqPreview(uri) {
-  const d     = await registry.json(uri)
-  const all   = d.patterns ?? []
+  const d    = await registry.json(uri)
+  const all  = d.patterns ?? []
   // Magnitude: a Voice Spread's lane runs -1..1, and a cell has no sign to show
-  const banks = all.slice(0, SEQ_ROWS).map(p => {
+  const rows = all.slice(0, SEQ_ROWS).map(p => {
     const steps = Math.max(1, Math.round(+p.steps || 1))
     const vels  = new Array(steps)
 
@@ -208,11 +209,15 @@ async function seqPreview(uri) {
     return vels
   })
 
-  return {type: 'seq', banks, count: all.length,
-    steps: Math.max(1, ...banks.map(b => b.length)),
+  // The step size is each pattern's, and a file from before that has one for
+  // them all.  Named where they agree, so a mixed file says nothing wrong.
+  const divs = new Set(all.map(p => p.div ?? d.div))
+
+  return {type: 'seq', rows, count: all.length,
+    steps: Math.max(1, ...rows.map(r => r.length)),
     hits: all.reduce((n, p) =>
       n + (p.vels ?? []).filter(v => v).length, 0),
-    div: d.div}
+    div: divs.size == 1 ? [...divs][0] : undefined}
 }
 
 
@@ -248,16 +253,14 @@ async function make(uri, kind, path) {
   case 'recording': return audioPreview(uri)
   case 'curve':     {
     const d = await registry.json(uri)
-
-    // Two files live under this kind: one curve, and a whole Automation (see
-    // mediaSave.SAVABLE.Automation).  A reader tells them apart by what is in
-    // them -- a stack has lanes and no points, and read as a curve it drew as
-    // the identity, which is what an empty point list renders as.
-    if (Array.isArray(d?.lanes))
-      return {type: 'auto', lanes: d.lanes.map(l => (l ?? []).map(c =>
-        ({at: +c.at || 0, len: +c.len || 0})))}
-
     return {type: 'curve', points: d?.points ?? [], bars: d?.bars}
+  }
+  // A whole stack: where each lane's clips sit, and its color (see
+  // mediaSave.SAVABLE.Lanes)
+  case 'lanes':     {
+    const d = await registry.json(uri)
+    return {type: 'lanes', lanes: (d?.lanes ?? []).map(l => ({color: l?.color,
+      clips: (l?.clips ?? []).map(c => ({at: +c.at || 0, len: +c.len || 0}))}))}
   }
   case 'seq':       return seqPreview(uri)
   case 'eq':        return eqPreview(uri)

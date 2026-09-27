@@ -6,6 +6,7 @@ import FaceEditor       from './FaceEditor.vue'
 import CtrlMapPanel     from './CtrlMapPanel.vue'
 import ProjectPanel     from './ProjectPanel.vue'
 import ErrorPanel       from './ErrorPanel.vue'
+import HistoryPanel     from './HistoryPanel.vue'
 import PanelSlot        from '../ui/PanelSlot.vue'
 import panel            from './panelState.js'
 import {errorCount}     from '../engine/projectErrors.js'
@@ -20,7 +21,7 @@ import {errorCount}     from '../engine/projectErrors.js'
 // It owns no height of its own; the divider above it does.
 //
 // Panes with something to keep -- a canvas, a scroll position, a decoded clip,
-// a live subscription -- are hidden rather than unmounted.  The two that have
+// a live subscription -- are hidden rather than unmounted.  The ones that have
 // nothing to keep are built when their tab is picked, which is also what stops
 // the MIDI matrix re-rendering on every control message while out of sight.
 //
@@ -31,7 +32,7 @@ export default {
   name: 'BottomPanel',
 
   components: {ComponentPalette, Inspector, MediaPanel, FaceEditor,
-    CtrlMapPanel, ProjectPanel, ErrorPanel, PanelSlot},
+    CtrlMapPanel, ProjectPanel, ErrorPanel, HistoryPanel, PanelSlot},
 
   inject: {uiEdit: {default: false}},
   emits:  ['edit', 'rename-port', 'rename', 'msg',
@@ -66,7 +67,8 @@ export default {
         out.push({...panel.view, key: 'view', close: true})
 
       out.push({key: 'ctrl',    label: 'Controls', icon: 'fa-sliders'},
-        {key: 'project', label: 'Project', icon: 'fa-flag-checkered'})
+        {key: 'project', label: 'Project', icon: 'fa-flag-checkered'},
+        {key: 'history', label: 'History', icon: 'fa-history'})
 
       // Only while there is something wrong, and it goes away with the last of
       // it -- the store is derived from what the graph still asks for, not a
@@ -204,6 +206,7 @@ export default {
 
     CtrlMapPanel(v-if="tab == 'ctrl'")
     ProjectPanel(v-if="tab == 'project'")
+    HistoryPanel(v-if="tab == 'history'")
     ErrorPanel(v-if="tab == 'errors'")
 </template>
 

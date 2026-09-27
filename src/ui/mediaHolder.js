@@ -112,7 +112,9 @@ export default {
     async loadMediaList(uris) {
       const at   = this.mediaAt()
       const g    = this.comp?.grow
-      const desc = `load ${this.mediaKind}`
+      // Named for what was opened, not for what this holds: a lane holds curves,
+      // sequences and samples, and every one of them was "load curve"
+      const desc = `load ${parse(uris[0])?.kind ?? this.mediaKind}`
 
       // Every item read before anything is committed: the reads are async, and
       // a block held open across them would swallow whatever else happened

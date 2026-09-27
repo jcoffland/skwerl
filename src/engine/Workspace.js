@@ -1,5 +1,5 @@
 import registry, {KINDS} from './MediaRegistry.js'
-import {hidden, isDir}   from './mediaPath.js'
+import {hidden, isDir, isVersion} from './mediaPath.js'
 import {ZipWriter, ZipReader} from './zip.js'
 
 // Everything the library holds, in one file: every media kind -- projects and
@@ -29,12 +29,14 @@ const STORE_OVER = 64 << 20
 const store = () => registry.store()
 
 
-// The three groups the export dialog can turn off; everything else travels.
-// A dotted item is the app's own state, which is the autosaved session -- a
-// folder marker is dotted too, but it is part of the library it names.
+// The four groups the export dialog can turn off; everything else travels.
+// A dotted item is the app's own state -- a file's saved versions, or else the
+// autosaved session.  A folder marker is dotted too, but it is part of the
+// library it names.
 const groupOf = item =>
   item.kind == 'recording' ? 'recordings'
-    : hidden(item.path) && !isDir(item.path) ? 'session' : 'media'
+    : isVersion(item.path) ? 'versions'
+      : hidden(item.path) && !isDir(item.path) ? 'session' : 'media'
 
 
 const wanted = (items, opts) =>
@@ -79,8 +81,8 @@ async function contents() {
 // {media: {count, bytes}, ...} for the dialog, either side of the transfer
 export function summarize(items, prefs) {
   const zero = () => ({count: 0, bytes: 0})
-  const out  = {media: zero(), recordings: zero(), session: zero(),
-    settings: zero()}
+  const out  = {media: zero(), recordings: zero(), versions: zero(),
+    session: zero(), settings: zero()}
 
   for (const item of items) {
     const group = out[groupOf(item)]
@@ -106,8 +108,8 @@ export async function scan() {
 }
 
 
-// opts: {recordings, session, settings}.  Returns how many items were written;
-// the archive itself is whatever the sink was built to produce.
+// opts: {recordings, versions, session, settings}.  Returns how many items
+// were written; the archive itself is whatever the sink was built to produce.
 export async function exportSpace(sink, opts = {}, prog = null) {
   const {items, prefs} = await scan()
   const list = wanted(items, opts)
@@ -160,9 +162,10 @@ export async function readSpace(blob) {
 }
 
 
-// opts: {recordings, session, settings, replace}.  Replacing clears each kind
-// the file carries; the autosaved session survives it either way -- it is
-// hidden, so clear() does not see it, and only an imported one overwrites it.
+// opts: {recordings, versions, session, settings, replace}.  Replacing clears
+// each kind the file carries; the autosaved session survives it either way --
+// it is hidden, so clear() does not see it, and only an imported one
+// overwrites it.
 export async function importSpace(space, opts = {}, prog = null) {
   const list = wanted(space.items, opts)
 

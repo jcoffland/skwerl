@@ -159,6 +159,7 @@ console.log('\nwhere else one can be')
   const project = {
     components: {
       comp: {type: 'compound', data: {graph: inner, history: stack()}},
+      flt:  {type: 'FilterSVF', data: {history: stack()}},
     },
     connections: [],
     history: stack(),
@@ -170,13 +171,13 @@ console.log('\nwhere else one can be')
     inner.components.osc.ref?.name == 'Oscillator')
   same('...and the wires inside it', inner.connections.map(c => c.srcPort),
     ['signal'])
-  check('what the undo stack holds is upgraded too',
-    project.history.undo[0][1].config.ref?.name == 'Oscillator')
-  check('...including the stack a compound keeps for its own editor',
-    project.components.comp.data.history.undo[0][1].config.ref?.name
-      == 'Oscillator')
-  check('...and a command carrying no config is left alone',
-    project.history.undo[1][0] == 'mov-comps')
+  // Undo is the session's now and no file carries it, so a saved stack is
+  // dropped rather than upgraded (see upgrade.dropHistory)
+  check('the project\'s undo stack is dropped', !('history' in project))
+  check('...and the one a compound kept for its own editor',
+    !('history' in project.components.comp.data))
+  check('...and a panel editor\'s session',
+    !('history' in project.components.flt.data))
 }
 
 
@@ -195,10 +196,13 @@ console.log('\nthe upgrades that came before')
 
   upgradeProject(project, 16)
 
-  check('a Beat Seq drawn before lanes is one lane',
-    project.components.seq.data.banks?.[0].seqs[0].steps == 4)
-  same('...and its wires name lane 0',
-    project.connections.map(c => c.srcPort), ['note0'])
+  // Before lanes a Beat Seq was one lane, and it is one lane again: straight to
+  // the current shape, skipping the lane stack in between
+  same('a Beat Seq drawn before lanes is the one-lane shape',
+    project.components.seq.data,
+    {pattern: 0, patterns: [{steps: 4, div: '1/16', vels: [1], lens: []}]})
+  same('...and its gate names the one note out',
+    project.connections.map(c => c.srcPort), ['note'])
   // ...and that length is what the clip it becomes is made as: one clip at the
   // song's zero, as long as the lane was (see upgrade.fixLaneClips).  Read off
   // a LANES now -- an Automation is retired into one on the way in, and its
@@ -257,6 +261,203 @@ console.log('\nan Automation is a Lanes')
   upgradeProject(again, 16)
   check('running it twice changes nothing',
     JSON.stringify(again.components.a) == JSON.stringify(project.components.a))
+}
+
+
+console.log('\na Beat Seq of one lane')
+{
+  // The lane stack's shape, with one lane: banks of one sequence each and the
+  // step size on the component (see docs/BeatSeq_Clips.md)
+  const project = {
+    components: {
+      seq: {type: 'BeatSeq', name: 'Kick', layout: {x: 2, y: 3},
+        inputs: {play: {value: 'bounce'}},
+        data: {lanes: 1, labels: ['kick'], div: '1/8', bank: 1, laneH: 40,
+          banks: [{seqs: [{steps: 4, vels: [1]}]},
+            {seqs: [{steps: 8, vels: [1, 0, 1], lens: [0.5]}]}]}},
+      lfo: {type: 'Waveshaper'},
+      env: {type: 'ADSREnvelope'},
+    },
+    connections: [
+      {srcID: 'seq', srcPort: 'note0', dstID: 'env', dstPort: 'gate'},
+      {srcID: 'seq', srcPort: 'gate',  dstID: 'env', dstPort: 'gate'},
+      {srcID: 'seq', srcPort: 'vel',   dstID: 'env', dstPort: 'velocity'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'seq', dstPort: 'rate'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'seq', dstPort: 'phase'},
+    ],
+  }
+
+  upgradeProject(project, 16)
+  const c = project.components.seq
+
+  check('it stays a Beat Seq, where it sat and as named',
+    c.type == 'BeatSeq' && c.name == 'Kick' && c.layout.x == 2)
+  same('each bank`s sequence is a pattern, the step size in each',
+    c.data.patterns, [{steps: 4, div: '1/8', vels: [1], lens: []},
+      {steps: 8, div: '1/8', vels: [1, 0, 1], lens: [0.5]}])
+  check('the bank on show is the pattern on show', c.data.pattern == 1)
+  same('nothing of the lane stack is left', Object.keys(c.data).sort(),
+    ['pattern', 'patterns'])
+  check('what was set on its inputs stays', c.inputs.play.value == 'bounce')
+
+  // `note0`, and the gate and velocity from before lanes, are all `note` --
+  // and two wires onto one input are one
+  same('its outputs all name `note`, the duplicate gone',
+    project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
+    ['note->gate', 'note->velocity', 'signal->phase'])
+  check('...and what fed the rate knob is dropped',
+    !project.connections.some(c => c.dstPort == 'rate'))
+
+  const again = JSON.parse(JSON.stringify(project))
+  upgradeProject(again, 16)
+  check('running it twice changes nothing',
+    JSON.stringify(again) == JSON.stringify(project))
+
+  // A pattern that never had a step size of its own, nor its component, was a
+  // 16th -- as was a file with none
+  const bare = {type: 'BeatSeq',
+    data: {patterns: [{steps: 4, vels: [1]}], pattern: 0}}
+  upgradeConfig(bare)
+  check('no step size anywhere is a 16th', bare.data.patterns[0].div == '1/16')
+
+  // The new shape is what a Beat Seq is built with: nothing to do
+  const now = {type: 'BeatSeq', data: {pattern: 0,
+    patterns: [{steps: 3, div: '1/4T', vels: [1], lens: []}]}}
+  const was = JSON.stringify(now)
+  check('a Beat Seq saved since comes back as it was',
+    upgradeConfig(now) === now && JSON.stringify(now) == was)
+}
+
+
+console.log('\na Beat Seq of many lanes is a Lanes')
+{
+  const project = {
+    timeSig: '3/4',
+    components: {
+      bs: {type: 'BeatSeq', name: 'Drums', layout: {x: 5, y: 1},
+        inputs: {play: {value: 'bounce'}},
+        data: {lanes: 3, labels: ['kick', 'snare'], div: '1/8', bank: 1,
+          banks: [{seqs: [{steps: 2}]},
+            {seqs: [{steps: 4, vels: [1]}, {steps: 3, vels: [0, 1]}]}]}},
+      lfo: {type: 'Waveshaper'},
+      env: {type: 'ADSREnvelope'},
+    },
+    connections: [
+      {srcID: 'bs', srcPort: 'note0', dstID: 'env', dstPort: 'gate'},
+      {srcID: 'bs', srcPort: 'note2', dstID: 'env', dstPort: 'velocity'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'phase'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'gate'},
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'play'},
+    ],
+  }
+
+  project.length = 24
+  upgradeProject(project, 24)
+  const c = project.components.bs
+  const d = c.data
+
+  check('the class is a Lanes, where it sat and as named',
+    c.type == 'Lanes' && c.name == 'Drums' && c.layout.x == 5)
+  check('a lane per lane, in slot order', d.lanes.length == 3 &&
+    `${d.order}` == '0,1,2')
+  same('each named by its label', d.lanes.map(l => l.name),
+    ['kick', 'snare', ''])
+
+  // It looped for ever, so it is one clip over the whole song -- as long as
+  // the song in bars, whatever its bar is
+  check('one seq clip a lane, spanning the song',
+    d.lanes.every(l => l.clips.length == 1 && l.clips[0].kind == 'seq' &&
+      l.clips[0].at == 0 && l.clips[0].len == 24))
+  same('...holding the bank on show, the step size in each',
+    d.lanes.map(l => l.clips[0].seq),
+    [{steps: 4, div: '1/8', vels: [1], lens: []},
+      {steps: 3, div: '1/8', vels: [0, 1], lens: []},
+      {steps: 16, div: '1/8', vels: [], lens: []}])
+  check('...with no play region', d.lanes.every(l =>
+    !['off', 'span', 'bars'].some(k => k in l.clips[0])))
+
+  // A sequence sounds on voice 0 alone, and a Beat Seq was voiceless
+  check('every lane one voice wide', d.lanes.every(l => l.voices == 1))
+  check('nothing of the Beat Seq is left in its data',
+    !['labels', 'div', 'bank', 'banks'].some(k => k in d))
+  check('...nor its inputs, which a Lanes has none of', !c.inputs)
+
+  same('its note wires land on the lane of the same slot',
+    project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
+    ['note0->gate', 'note2->velocity'])
+
+  const again = JSON.parse(JSON.stringify(project))
+  upgradeProject(again, 24)
+  check('running it twice changes nothing',
+    JSON.stringify(again) == JSON.stringify(project))
+
+  // Inside a compound it is the same upgrade, wires and all.  A face element
+  // showing one is reported, not rewritten: none is known.
+  const box = {type: 'compound', name: 'Kit', inputs: {}, outputs: {}, ui: [],
+    data: {graph: {components: {
+      bs:  {type: 'BeatSeq', data: {lanes: 2, labels: ['a', 'b'], div: '1/16',
+        bank: 0, banks: [{seqs: [{steps: 4}, {steps: 8}]}]}},
+      env: {type: 'ADSREnvelope'},
+    }, connections: [
+      {srcID: 'bs', srcPort: 'note1', dstID: 'env', dstPort: 'gate'},
+      {srcID: 'env', srcPort: 'audio', dstID: 'bs', dstPort: 'gate'},
+    ]}}}
+
+  const inner = {components: {box}, connections: [], length: 8}
+  upgradeProject(inner, 8)
+  const g = inner.components.box.data.graph
+
+  check('a Beat Seq inside a compound becomes a Lanes too',
+    g.components.bs.type == 'Lanes' && g.components.bs.data.lanes.length == 2)
+  check('...its clips the song long', g.components.bs.data.lanes
+    .every(l => l.clips[0].len == 8))
+  same('...and its wires follow', g.connections.map(c =>
+    `${c.srcID}.${c.srcPort}->${c.dstID}.${c.dstPort}`), ['bs.note1->env.gate'])
+
+  // A song with no end: the Beat Seq never stopped, so neither do its lanes --
+  // not the 32 bars a song with no length is otherwise laid out as
+  const open = {components: {bs: {type: 'BeatSeq', data: {lanes: 2,
+    div: '1/16', bank: 0, banks: [{seqs: [{steps: 4}, {steps: 8}]}]}}},
+    connections: []}
+  upgradeProject(open, 32)
+  check('in a song with no end, far longer than any song',
+    open.components.bs.data.lanes.every(l => 32 < l.clips[0].len))
+}
+
+
+console.log('\nseq clips saved before a sequence had a step size')
+{
+  // A clip's step was its content's bars over its steps.  It gets the division
+  // nearest that, and the play region goes.
+  const project = {
+    timeSig: '3/4',
+    components: {ln: {type: 'Lanes', data: {order: [0], lanes: [{name: '',
+      clips: [
+        {kind: 'seq', at: 0, len: 4, bars: 2, off: 0.5, span: 1,
+          seq: {steps: 8, vels: [1]}},
+        {kind: 'seq', at: 4, len: 2, seq: {steps: 3, vels: [1]}},
+        {kind: 'seq', at: 6, len: 2, seq: {steps: 5, vels: [1]}},
+      ]}]}}},
+    connections: [],
+  }
+
+  upgradeProject(project, 16)
+  const [a, b, c] = project.components.ln.data.lanes[0].clips
+
+  // In 3/4: 2 bars over 8 steps is 3/4 of a beat, a dotted eighth; 2 bars (its
+  // `len`, with no `bars`) over 3 steps is a half; over 5 is 1.2 beats, and
+  // the nearest by ratio is a half-note triplet (4/3), not a quarter
+  same('the division nearest the step it had', [a, b, c].map(c => c.seq.div),
+    ['1/8D', '1/2', '1/2T'])
+  check('...and off, span and bars are gone', [a, b, c].every(c =>
+    !['off', 'span', 'bars'].some(k => k in c)))
+  check('where it sits and how long it plays stay',
+    a.at == 0 && a.len == 4 && b.at == 4 && b.len == 2)
+
+  const again = JSON.parse(JSON.stringify(project))
+  upgradeProject(again, 16)
+  check('running it twice changes nothing',
+    JSON.stringify(again) == JSON.stringify(project))
 }
 
 

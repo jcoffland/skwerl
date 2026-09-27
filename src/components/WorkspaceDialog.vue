@@ -7,7 +7,7 @@ import {scan, exportSpace, importSpace, EXT} from '../engine/Workspace.js'
 import {download}     from '../engine/mediaSave.js'
 
 // Both directions of a .skwerlspace: what is in this browser, or what is in a
-// file, as the same four rows.  Media always travels; the rest is the user's
+// file, as the same five rows.  Media always travels; the rest is the user's
 // call, because recordings are most of the size and the autosaved session is
 // this browser's open project, not their work.
 
@@ -15,6 +15,7 @@ const GROUPS = [
   {key: 'media', icon: 'database', unit: 'item',
     label: 'Projects, libraries & media', fixed: true},
   {key: 'recordings', icon: 'microphone', unit: 'clip', label: 'Recordings'},
+  {key: 'versions', icon: 'history', unit: 'version', label: 'Saved versions'},
   {key: 'session', icon: 'clock-o', unit: 'item', label: 'Autosaved session'},
   {key: 'settings', icon: 'cog', unit: 'setting',
     label: 'Settings & preferences'},

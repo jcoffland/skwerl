@@ -573,11 +573,11 @@ console.log('\nclips on the clipboard')
   check('anything else parses as nothing',
     parseClips('not json') === null && parseClips('{}') === null)
 
-  // An editor's undo stack must not ride along on a COMPONENT copy.  It is
-  // only valid for the document it was made against -- and a copy's document is
-  // identical, so the stamp matches and the stale-stack guard keeps it: Ctrl-Z
-  // in the pasted component's editor would rewind through edits made to the
-  // original (Joseph, 2026-09-19; a library entry already strips it).
+  // An editor's undo stack, which a config held in `data.history` before undo
+  // was the session's, must not ride along on a COMPONENT copy: Ctrl-Z in the
+  // pasted component's editor would rewind through edits made to the original
+  // (Joseph, 2026-09-19).  No config carries one now (see upgrade.dropHistory),
+  // but the copy still drops the key (see Clipboard.DROP).
   {
     const graph = {components: {a: {type: 'Lanes', data: {
       clips: [[{at: 0, len: 2, bars: 2, points: ramp}]],

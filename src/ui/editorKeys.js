@@ -30,12 +30,28 @@ export default {
     // `setTimeout` waiting on a hidden-for-a-tick measure that no longer
     // happens; see ui/elBox.js.)
     this.$nextTick(() => {
-      if (this.$el?.offsetParent) this.$el.focus({preventScroll: true})
+      if (!this.$el?.offsetParent) return
+      this.$el.focus({preventScroll: true})
+      this.claimKeys()
     })
   },
 
 
+  beforeUnmount() {
+    // By value: what the root holds is its reactive copy
+    if (this.$root.keyScope?.join() == this.undoScope?.join())
+      this.$root.keyScope = null
+  },
+
+
   methods: {
+    // ...and what the menu bar's Undo means, which is not a keystroke: the
+    // editor last pressed in, until the grid is (see App.keyScope).  One with
+    // a stack of its own that is not the document's -- a class face, a file
+    // in the wave editor -- has no scope, and the bar means the grid.
+    claimKeys() {this.$root.keyScope = this.undoScope ?? null},
+
+
     // Whether this editor's stack is what Ctrl-Z means right now.  It usually
     // is; the face editor is the exception, since a COMPOUND's face edits are
     // commands on its sub-editor's history, which App's undo already reaches.
@@ -66,6 +82,7 @@ export default {
     // a face is dragged, and what was last pressed is an element, which is not
     // something that can hold focus.
     takeFocus(e) {
+      this.claimKeys()
       if (ownsKeys(e.target)) return
       if (!this.$el.contains(document.activeElement) ||
           document.activeElement == document.body)

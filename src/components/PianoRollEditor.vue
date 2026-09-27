@@ -18,6 +18,7 @@ import {mix32}      from '../algo/seed.js'
 import {patternLen, notePattern} from '../engine/mediaDrop.js'
 import {edgeAt}     from '../ui/loopPaint.js'
 import {PAD}        from '../ui/waveSource.js'
+import Patch        from '../engine/Patch.js'
 import {MINDUR, SCALES} from '../engine/note.js'
 import PopupMenu    from './PopupMenu.vue'
 import Select       from './Select.vue'
@@ -52,26 +53,8 @@ const TRAVEL = 3
 // slack all after the notes (Joseph, 2026-09-24).
 const MAXPPB = 4000
 
-
-// A cheap key over the patterns, for deciding whether a stored history still
-// describes the notes that are actually there (see `mounted`).  FNV-1a, exactly
-// as the frame document keys its own (see engine/frameDoc.docKey).
-const fold = (h, v) => Math.imul(h ^ (v | 0), 0x01000193)
-
-function patKey(patterns) {
-  let h = 0x811c9dc5
-  const num = v => {h = fold(h, Math.round((+v || 0) * 1e6))}
-
-  for (const p of patterns ?? []) {
-    num(p?.play?.from); num(p?.play?.bars)
-    for (const n of p?.notes ?? []) {
-      num(n?.t); num(n?.dur); num(n?.note)
-      num(n?.vel); num(n?.pres); num(n?.glide)
-    }
-  }
-
-  return h
-}
+// How long the wheel rests before a velocity turn is one step (see wheelVel)
+const WHEEL_MS = 500
 
 
 // The Piano Roll editor: the roll at a size worth editing at, under a toolbar
@@ -89,15 +72,9 @@ export default {
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:    [mediaHolder, elBox, elemLeaf, rollDraw, editorKeys, docEditor],
   mediaKind: 'midi',
-  // How far back the roll's own stack reaches.  Higher than the frame editor's
-  // 100: an entry here is a handful of note ops, not a whole frame
-  // description, so the same room costs a fraction as much to carry.
-  histMax:   400,
 
   // The roll owns the scope, so it owns the step: a hundred note edits here are
-  // a hundred entries on the pattern and ONE on the project, pushed on the way
-  // out.  The same second scope the frame editor keeps, for the same reason --
-  // see ui/FrameEditor.vue and docs/Wavetable_Editor.md, Undo.
+  // a hundred steps in it and ONE from the grid (see ui/docEditor.js).
   //
   // Provided as well, so a view mounted inside would write through here rather
   // than around it (see ui/editHost.js).
@@ -114,12 +91,6 @@ export default {
     // path into `config.data` where it lives.  A Lanes note clip is one (see
     // ui/rollDraw.patPath).  Absent, it edits its own component.
     bag:    {type: Array, default: null},
-
-    // ...and where the CLIP lives, where a clip is what was opened.  The same
-    // place as `bag` here -- a note clip IS a pattern -- and asked separately
-    // because it is a different question: a seq clip's pattern sits one level
-    // inside its clip (see ui/panels/Lanes.vue).
-    clipAt: {type: Array, default: null},
   },
 
   emits: ['close'],
@@ -157,15 +128,15 @@ export default {
   // None of them reactive: `recPending` is note -> {beat, vel} while held,
   // `held` the notes down while stepping, and `pending`/`added` what a commit
   // has told the host but the echo has not brought back yet (see noteNow).
-  // The session's own bookkeeping -- what it undoes back to, whether anything
-  // has been done, the pending autosave -- is `docEditor`'s (see
-  // ui/docEditor.js).
+  // The visit and the pending autosave are `docEditor`'s (see ui/docEditor.js).
   created() {
     this.recPending = new Map()
     this.held       = new Set()
     this.pending    = new Map()      // index -> the fields a commit set
     this.added      = []             // ...the notes it wrote
     this.pendingList = null          // ...or the whole list it replaced
+    this.wheelHold   = undefined     // a velocity turn, held (see wheelVel)
+    this.wheelT      = 0
   },
 
 
@@ -244,14 +215,11 @@ export default {
     noteCount() {return this.pattern.notes.length},
 
 
-    // --- the pattern's own stack (see ui/docEditor.js) ------------------------
-    // Where the notes and the history live, and what says whether a stored
-    // history still describes the notes it was made against
-    docBag()   {return this.data},
-    docStamp() {
-      return patKey(this.bag ? [this.pattern] : this.data?.patterns)
-    },
-    docDesc()  {return 'edit notes'},
+    // --- the visit (see ui/docEditor.js) -------------------------------------
+    // Its own component, or the CLIP where it is opened on one, which is where
+    // every edit then lands (see rollDraw.patPath)
+    docPath() {return this.bag},
+    docDesc() {return 'edit notes'},
 
 
     // The loop in bars, which its two edges otherwise only imply
@@ -287,10 +255,9 @@ export default {
     // (see App.command and ui/editHost.js).  The notes changing IS that echo,
     // so what was being held for it can go.
     //
-    // The NOTES and not `data`: the session's undo stack lives in
-    // `data.history` and is pushed to SYNCHRONOUSLY by the very edit that took
-    // the hold (see ui/docEditor.js, hostEdit).  Watching the whole bag let go
-    // of it one line after it was taken, and the flash it exists to stop was
+    // The NOTES and not `data`: anything else written to the bag lets go of the
+    // hold early.  The roll's own undo stack did, when it was kept in `data`,
+    // one line after the hold was taken -- and the flash it exists to stop was
     // still there (Joseph, 2026-09-11).
     //
     // It draws as well as clearing: the mixin's own watcher runs first, so the
@@ -336,6 +303,7 @@ export default {
   unmounted() {
     this.$refs.room?.removeEventListener('wheel', this.onWheel)
     window.removeEventListener('keydown', this.onEscKey)
+    this.endWheel()
 
     const mh = this.$root.engine?.midiHandler
     if (this.recording) mh?.off('note', this.onRecMIDINote)
@@ -351,45 +319,20 @@ export default {
     },
 
 
-    // --- the session scope (see ui/docEditor.js) ------------------------------
-    // What one session undoes back TO, and what leaving lays down to say so.
-    // Which pattern is on show goes with the notes: switching bank mid-session
-    // is part of what the session did.
-    docOpen() {
-      const raw = v => JSON.parse(JSON.stringify(v ?? null))
-
-      // Opened on one bag there is no list and no "which one": the session is
-      // that pattern, and undoing back to it is one `set`.
-      if (!this.banked) return {one: raw(this.pattern)}
-
-      return raw({patterns: this.data.patterns, pattern: this.data.pattern})
-    },
-
-
-    docExit(was) {
-      const d   = this.data
-      const raw = v => JSON.parse(JSON.stringify(v ?? null))
-
-      if (!this.banked) return {
-        patch:   [['set', this.patPath, raw(this.pattern)]],
-        inverse: [['set', this.patPath, was.one]],
-      }
-
-      return {
-        patch:   [['set', ['data', 'patterns'], raw(d.patterns)],
-          ['set', ['data', 'pattern'], d.pattern]],
-        inverse: [['set', ['data', 'patterns'], was.patterns],
-          ['set', ['data', 'pattern'], was.pattern]],
-      }
-    },
-
-
+    // --- the visit (see ui/docEditor.js) -------------------------------------
     // A note is addressed by its index, and a step just rewrote the list
     docStep() {this.selected = new Set()},
 
+    // A wheel turn still held is committed inside the visit, not after it
+    docFlush() {this.endWheel()},
 
-    // Every change to the NOTES comes through here (see docEditor.hostEdit)
-    edit(patch, inverse, desc) {this.hostEdit(patch, inverse, desc)},
+
+    // Every change to the NOTES comes through here (see docEditor.hostEdit).  A
+    // wheel turn still being held is finished first: it is a step of its own.
+    edit(patch, inverse, desc) {
+      this.endWheel()
+      this.hostEdit(patch, inverse, desc)
+    },
 
 
     // ...and a SETTING, which is applied and persisted with no undo entry at
@@ -1127,13 +1070,16 @@ export default {
 
     // The notes and the loop as ONE step: every time op changes both, and an
     // undo that put the notes back but not the loop would leave the pattern a
-    // different shape than it started
+    // different shape than it started.  The notes as what changed in them --
+    // the ones past the range moved, the ones in it gone or copied -- against
+    // the list the host will have (see Patch.diff, notesNow).
     setRange(desc, notes, loop) {
       const path = this.notesPath
       const was  = this.notesNow().map(n => ({...n}))
       const [op, inv] = this.loopOps(loop)
 
-      this.edit([['set', path, notes], op], [['set', path, was], inv], desc)
+      this.edit([...Patch.diff(path, was, notes), op],
+        [['set', path, was], inv], desc)
 
       this.selected = new Set()
       this.draw()
@@ -1772,12 +1718,17 @@ export default {
     },
 
 
-    // ...and one that replaces the note list outright, for the commands that
-    // add or remove notes.  Whole-array, since indices move under them.
+    // ...and one that hands back the whole note list, for the commands that
+    // add or remove notes.  Written as the notes that changed, against the list
+    // the host will have: a cut is one note shortened and one inserted, not the
+    // pattern again (see Patch.diff).
     replace(desc, list) {
-      const path = this.notesPath
-      const was  = this.notesNow().map(n => ({...n}))
-      this.edit([['set', path, list]], [['set', path, was]], desc)
+      const path  = this.notesPath
+      const was   = this.notesNow().map(n => ({...n}))
+      const patch = Patch.diff(path, was, list)
+      if (!patch.length) return
+
+      this.edit(patch, [['set', path, was]], desc)
       this.pendingList = list                // ...until the echo (see noteNow)
       this.selected    = new Set()
     },
@@ -2032,8 +1983,8 @@ export default {
         if (from <= n.t && n.t < to) out.push({...n, t: n.t + by})
 
       const [op, inv] = this.loopOps({from, to: to + by})
-      this.edit([op, ['set', path, out]], [inv, ['set', path, notes]],
-        'double pattern')
+      this.edit([op, ...Patch.diff(path, notes, out)],
+        [inv, ['set', path, notes]], 'double pattern')
     },
 
 
@@ -2271,7 +2222,10 @@ export default {
 
 
     // Velocity by the wheel: the selection if the note under the pointer is in
-    // it, else that note alone -- the same rule the lane follows
+    // it, else that note alone -- the same rule the lane follows.
+    //
+    // A turn is ONE step however many notches it takes: held while it turns,
+    // and committed once it has stopped for WHEEL_MS (see History.hold).
     wheelVel(e) {
       const hit = this.hitTest(this.px(e), this.py(e))
       if (!hit) return
@@ -2291,7 +2245,20 @@ export default {
         this.hold(i, {vel})
       }
 
-      if (patch.length) this.edit(patch, inv, 'set velocity')
+      if (!patch.length) return
+
+      this.wheelHold ??= this.$root.holdIn(this.undoScope, 'set velocity')
+      this.hostEdit(patch, inv, 'set velocity')
+      clearTimeout(this.wheelT)
+      this.wheelT = setTimeout(this.endWheel, WHEEL_MS)
+    },
+
+
+    endWheel() {
+      if (this.wheelHold == undefined) return
+      clearTimeout(this.wheelT)
+      this.$root.releaseHold(this.wheelHold, true)
+      this.wheelHold = undefined
     },
 
 
@@ -2564,8 +2531,8 @@ export default {
 
 
 <template lang="pug">
-//- Focusable, so Ctrl-Z steps the pattern's own stack while the editor is being
-//- worked in (see ui/editorKeys.js)
+//- Focusable, so Ctrl-Z steps the pattern's own changes while the editor is
+//- being worked in (see ui/editorKeys.js)
 .pr-editor(tabindex="-1", @keydown="onRootKeys", @pointerdown="takeFocus")
   //- Two rows: what the pattern IS above, what is done TO it below.  One row
   //- of all of it ran off the end of any panel narrower than the graph.
@@ -2600,8 +2567,8 @@ export default {
     .pr-sep
 
     //- What steps the work comes first, as it does on the frame editor's bar.
-    //- These are the ROLL's own stack -- the whole session is one step on the
-    //- project's (see beforeUnmount).
+    //- These step the ROLL's own changes -- the whole visit is one step from
+    //- the grid (see ui/docEditor.js).
     button(v-help="'tool.undo'", :disabled="!hostUndoable",
       :title="undoTitle", @click="hostUndo")
       .fa.fa-undo

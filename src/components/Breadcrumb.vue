@@ -14,7 +14,7 @@ export default {
   // three compounds.
   props: {
     stack:   {type: Array,   default: () => []},   // [{id, name}]
-    libEdit: {type: Object,  default: null},       // {lib, name, dirty}
+    libEdit: {type: Object,  default: null},       // {lib, name}
   },
 
 

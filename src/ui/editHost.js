@@ -4,7 +4,7 @@
 // belongs to, undone with everything else. But the same views also draw a
 // document that is not in the graph at all -- a `.skwerl-wt` opened straight out
 // of the library, which has no component and no project behind it (see
-// components/WaveDocEditor.vue) -- and one opened in an editor with a session
+// components/WaveDocEditor.vue) -- and one opened in an editor with an undo
 // scope of its own (see ui/docEditor.js).
 //
 // So an editor that owns a document provides itself as `editHost`, and a view
@@ -48,7 +48,10 @@ export default {
 
 
   methods: {
-    // A committed, undoable edit
+    // A committed, undoable edit, and what undoes it: the state the gesture
+    // STARTED at, as a knob remembers its value on the first move -- by the
+    // commit an audition may have moved everything else.  A whole snapshot of
+    // what it touched is fine; only what differs is kept (see Patch.lean).
     hostEdit(patch, inverse, desc) {
       if (this.editHost) return this.editHost.hostEdit(patch, inverse, desc)
 

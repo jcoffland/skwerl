@@ -38,8 +38,8 @@ import {growCount, stripsFor} from './grow.js'
 // same block.
 
 // Every array a path names, as {path, at, key} -- `at[key]` is the array.  A
-// '*' segment stands for each entry of the array before it: one lane's seq
-// lives in every bank, so a lane's entry is one per bank rather than one.
+// '*' segment stands for each entry of the array before it: a strip whose
+// entry lives in every one of a list of banks has one per bank, not one.
 function lists(data, path, out = [], base = ['data']) {
   const walk = (at, i, prefix) => {
     if (!at) return
@@ -169,11 +169,10 @@ export function buildConfig(type, data) {
 
 
 // The `data` ops for a splice of the strips: `remove` of them at `at` replaced
-// by `insert` new ones.  The count, and one whole-array `set` per list the
-// class declares -- whole arrays rather than splices because an array may be
-// SHORTER than the count (a lane nobody has named has no label) and splicing
-// into a short array lands the entry at the wrong index.  Padding to the count
-// first is what makes the position mean what it says.
+// by `insert` new ones.  The count, and the same splice of each list the class
+// declares, as `del`s and `ins`es at `at`.  A list may be SHORTER than the
+// count (a lane nobody has named has no label), and what it lacks is blank: a
+// splice at or past its end moves nothing but blanks, so it is left alone.
 //
 // The lists are only touched when something ABOVE the splice has to move.  A
 // strip appended, or trimmed off the end, leaves them exactly as they are --
@@ -183,16 +182,21 @@ export function buildConfig(type, data) {
 //
 // Null when the count cannot move: a component at its maximum, or the last
 // strip there is.
-export function stripData(klass, config, at, remove = 0, insert = 0) {
+//
+// `fill`, where given, is what the new strips hold, for a class that keeps a
+// strip as one thing (Lanes); a copy then lands as one edit, instead of a blank
+// strip that flashes empty until the second edit fills it.
+export function stripData(klass, config, at, remove = 0, insert = 0, fill) {
   // A class may own this outright.  The count field and the per-strip lists
   // below describe a component whose strips ARE their positions; `Lanes` keeps
   // its lanes by slot and its order in a list of its own, so the splice it
   // wants is not a splice of either (see audio/Lanes.js, docs/Lanes.md).
   //
-  // Whatever comes back is `data` ops and nothing else -- `stripEdit` works out
-  // the ports from the data by rebuilding the config, so a class that says how
-  // its data moves has said the whole of it.
-  if (klass?.stripData) return klass.stripData(config, at, remove, insert)
+  // Whatever comes back is `data` ops and nothing else, `patch` and the
+  // `inverse` that undoes it from `config` as it stands -- `stripEdit` works
+  // out the ports from the data by rebuilding the config, so a class that says
+  // how its data moves has said the whole of it.
+  if (klass?.stripData) return klass.stripData(config, at, remove, insert, fill)
 
   const g    = config.grow
   const have = growCount(config)
@@ -203,35 +207,32 @@ export function stripData(klass, config, at, remove = 0, insert = 0) {
   const n = have - remove + insert
   if (n == have) return null
 
-  const path    = ['data', g.count]
-  const patch   = [['set', path, n]]
-  const inverse = [['set', path, config.data?.[g.count]]]
-  const shift   = at < have - remove
+  const path  = ['data', g.count]
+  const patch = [], inverse = []
+  const add   = (op, inv) => {patch.push(op); inverse.unshift(inv)}
+  const shift = at < have - remove
 
-  // ...unless the strips are held by their wires alone, whose names go with
-  // them (see grow.js, `hold`)
-  if (!shift && g.hold == 'wires' && n < have)
-    for (const list of klass.stripLists ?? [])
-      for (const found of lists(config.data, list.at)) {
-        const was = found.at[found.key] ?? []
-        if (was.length <= n) continue
+  add(['set', path, n], ['set', path, config.data?.[g.count]])
 
-        patch.push(['set', found.path, copy(was.slice(0, n))])
-        inverse.push(['set', found.path, copy(was)])
+  for (const list of klass.stripLists ?? [])
+    for (const found of lists(config.data, list.at)) {
+      const was = found.at[found.key] ?? []
+      const len = was.length
+      const del = (i, from = i) => add(['del', [...found.path, i]],
+        ['ins', [...found.path, i], copy(was[from])])
+
+      if (shift && at < len) {
+        for (let i = 0; i < Math.min(remove, len - at); i++) del(at, at + i)
+        for (let i = 0; i < insert; i++)
+          add(['ins', [...found.path, at], list.blank()],
+            ['del', [...found.path, at]])
       }
 
-  if (shift)
-    for (const list of klass.stripLists ?? [])
-      for (const found of lists(config.data, list.at)) {
-        const was  = found.at[found.key] ?? []
-        const next = copy(was)
-
-        while (next.length < have) next.push(list.blank())
-        next.splice(at, remove, ...Array.from({length: insert}, list.blank))
-
-        patch.push(['set', found.path, next])
-        inverse.push(['set', found.path, copy(was)])
-      }
+      // ...unless the strips are held by their wires alone, whose names go
+      // with them (see grow.js, `hold`)
+      if (!shift && n < have && g.hold == 'wires')
+        for (let i = len - 1; n <= i; i--) del(i)
+    }
 
   return {n, at, remove, insert, shift, patch, inverse}
 }
@@ -341,7 +342,7 @@ export function heldPorts(graph, faceUI) {
 
 // The highest strip `comp` holds data for, or -1 for none.  A hole is blank: an
 // array shorter than the count, or an entry never written, is a strip holding
-// nothing (see stripData, which pads only when something above it moves).
+// nothing (see stripData, which never pads one).
 function dataTop(klass, comp) {
   let top = -1
 
@@ -493,15 +494,16 @@ export const stripsTo = (comp, n) => {
 // The connections are the caller's (see stripWire and Grid.delStrip).  Null
 // when the count cannot move -- a component at its maximum, or the last strip
 // there is.
-export function stripEdit(comp, at, remove = 0, insert = 0) {
+export function stripEdit(comp, at, remove = 0, insert = 0, fill) {
   const klass = comp && ComponentRegistry[comp.type]
   if (!hasStrips(klass)) return null
 
-  const ops = stripData(klass, comp, at, remove, insert)
+  const ops = stripData(klass, comp, at, remove, insert, fill)
   if (!ops) return null
 
-  const patch   = [...ops.patch]
-  const inverse = [...ops.inverse]
+  // Undone last first -- a port's values before the port -- but the ports go
+  // back in the order they are declared in, which is the order they were in
+  const patch = [...ops.patch], inverse = [], ports = []
 
   // What the component would be with that data, built exactly as a freshly
   // loaded one is -- so a port added here is normalized the way the same port
@@ -520,10 +522,9 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
   // count-based walk took the top one's -- a lane that was still there lost
   // its outputs, and the deleted one's were left behind (Joseph, 2026-09-23).
   const port = (del, side, name) => {
-    patch.push(del ? ['del', [side, name]]
-      : ['set', [side, name], next[side][name]])
-    inverse.push(del ? ['set', [side, name], copy(comp[side]?.[name])]
-      : ['del', [side, name]])
+    const path = [side, name]
+    patch.push(del ? ['del', path] : ['set', path, next[side][name]])
+    ports.push(del ? ['set', path, copy(comp[side]?.[name])] : ['del', path])
   }
 
   if (klass.stripKeys) {
@@ -552,10 +553,14 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
       const was  = comp.inputs?.[name]
       const take = src ? comp.inputs?.[src[k]] : next.inputs[name]
 
+      const op = (v, key) => v?.[key] === undefined
+        ? ['del', ['inputs', name, key]]
+        : ['set', ['inputs', name, key], copy(v[key])]
+
       for (const key of OWNED) {
         if (was?.[key] === take?.[key]) continue
-        patch.push(['set', ['inputs', name, key], copy(take?.[key])])
-        inverse.push(['set', ['inputs', name, key], copy(was?.[key])])
+        patch.push(op(take, key))
+        inverse.push(op(was, key))
       }
     })
   }
@@ -576,5 +581,5 @@ export function stripEdit(comp, at, remove = 0, insert = 0) {
   // carries, so the UI lays it out again once the patch has landed -- on either
   // side of an undo, and without a stale layout riding the history (see
   // CompGraphHistory.onEdit).
-  return {patch, inverse, n: ops.n}
+  return {patch, inverse: [...inverse, ...ports, ...ops.inverse], n: ops.n}
 }

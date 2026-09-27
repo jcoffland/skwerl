@@ -123,13 +123,13 @@ export default {
       // A length only where the curve has one of its own (see mediaSave)
       case 'curve': return [`${d.points.length} points`,
         0 < d.bars ? `${+d.bars.toFixed(3)} bars` : ''].filter(Boolean)
-      case 'auto':  return [`${d.lanes.length} lane` +
+      case 'lanes': return [`${d.lanes.length} lane` +
         (d.lanes.length == 1 ? '' : 's'),
-      `${d.lanes.reduce((n, l) => n + l.length, 0)} clips`]
+      `${d.lanes.reduce((n, l) => n + l.clips.length, 0)} clips`]
       case 'midi':  return [`${d.notes.length} notes`,
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]
-      case 'seq':   return [`${d.count} bank${d.count == 1 ? '' : 's'}`,
+      case 'seq':   return [`${d.count} pattern${d.count == 1 ? '' : 's'}`,
         `${d.steps} steps`, d.div, `${d.hits} hits`].filter(Boolean)
       // Only what is set: a preset's whole point is that most of this is at
       // its default, and a row of zeroes says nothing
@@ -263,7 +263,7 @@ export default {
       switch (this.data.type) {
       case 'wave':  return this.drawWave(cv)
       case 'wt':    return this.drawRow(cv)
-      case 'auto':  return this.drawAuto(cv)
+      case 'lanes': return this.drawLanes(cv)
       case 'eq':    return this.drawEq(cv)
       }
     },
@@ -407,23 +407,24 @@ export default {
     },
 
 
-    // A whole Automation: its lanes stacked, and where the clips sit on each.
-    // A shape per clip would be a few pixels of squiggle; what says what this
-    // file IS is the arrangement of them.
-    drawAuto(cv) {
+    // A whole stack: a line per clip, where it sits, one row per lane in the
+    // lane's color.  A shape per clip would be a few pixels of squiggle; what
+    // says what this file IS is the arrangement of them.
+    drawLanes(cv) {
       const {ctx, w, h} = cv
       const lanes = this.data.lanes
       if (!lanes.length) return
 
-      const end = Math.max(1, ...lanes.flat().map(c => c.at + c.len))
+      const end = Math.max(1, ...lanes.flatMap(l => l.clips.map(c => c.at + c.len)))
       const rh  = h / lanes.length
+      const lw  = Math.max(1, Math.min(4, Math.round(rh / 3)))
 
-      ctx.fillStyle = '#5ccacb'
+      lanes.forEach(({color, clips}, i) => {
+        ctx.fillStyle = color ?? '#5ccacb'
+        const y = Math.round(i * rh + (rh - lw) / 2)
 
-      lanes.forEach((list, i) => {
-        for (const c of list)
-          ctx.fillRect(c.at / end * w, i * rh + 1,
-            Math.max(1, c.len / end * w - 1), Math.max(1, rh - 2))
+        for (const c of clips)
+          ctx.fillRect(c.at / end * w, y, Math.max(1, c.len / end * w - 1), lw)
       })
     },
   },

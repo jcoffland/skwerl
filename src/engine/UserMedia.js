@@ -1,4 +1,4 @@
-import {hidden, isDir, DIR} from './mediaPath.js'
+import {hidden, isDir, isVersion, DIR} from './mediaPath.js'
 
 // Everything the user owns lives in one IndexedDB database: wavetables,
 // samples, curves, MIDI, projects, component libraries and recordings.  Nothing
@@ -179,15 +179,25 @@ class UserMedia {
 
 
   // One complete item.  Replaces whatever was there, chunks included.
+  //
+  // All or nothing: a record that cannot be cloned throws out of `put` with
+  // the requests before it already queued, and a transaction left to itself
+  // commits them -- the data replaced under a record still describing the old.
   async put(kind, path, data, meta = {}) {
     const db = await this.open()
     const tx = db.transaction([ITEM, DATA, PREV], 'readwrite')
 
-    tx.objectStore(DATA).delete(chunkRange(kind, path))
-    tx.objectStore(DATA).put({kind, path, seq: 0, chunk: data})
-    tx.objectStore(PREV).delete([kind, path])
-    tx.objectStore(ITEM).put({kind, path, size: sizeOf(data),
-      mtime: Date.now(), meta, done: true})
+    try {
+      tx.objectStore(DATA).delete(chunkRange(kind, path))
+      tx.objectStore(DATA).put({kind, path, seq: 0, chunk: data})
+      tx.objectStore(PREV).delete([kind, path])
+      tx.objectStore(ITEM).put({kind, path, size: sizeOf(data),
+        mtime: Date.now(), meta, done: true})
+
+    } catch (e) {
+      tx.abort()
+      throw e
+    }
 
     await done(tx)
     this.invalidate(kind)
@@ -290,9 +300,13 @@ class UserMedia {
   }
 
 
+  // Everything a listing shows, and the versions of it, which would otherwise
+  // be left behind with nothing to be versions of
   async clear(kind) {
-    for (const item of (await this.scan(kind)).files)
-      await this.remove(kind, item.path)
+    for (const item of await this.all(kind))
+      if (item.done &&
+        (!hidden(item.path) || isDir(item.path) || isVersion(item.path)))
+        await this.remove(kind, item.path)
   }
 
 

@@ -176,9 +176,10 @@ console.log('\nwhat a class element asks for')
 
   // A port a strip created keys off the family's name, so one section
   // documents every lane (see strips.js)
-  const cfg = buildConfig('BeatSeq', {...registry.BeatSeq.config.data, lanes: 4})
+  const cfg = buildConfig('Lanes', {order: [0, 1, 2, 3],
+    lanes: Array.from({length: 4}, () => ({name: '', clips: []}))})
   same('a strip port asks for its base',
-    elHelp(cfg, {output: 'note3', ui: 'port'}), [{ref: 'BeatSeq:output.note'}])
+    elHelp(cfg, {output: 'note3', ui: 'port'}), [{ref: 'Lanes:output.note'}])
 }
 
 

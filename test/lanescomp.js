@@ -39,6 +39,7 @@ const {default: Random}   = await import(join(WORK, 'algo/Random.js'))
 const {paintOf, paintForMedia, BLANK, CURVE: CURVE_PAINT} =
   await import(join(WORK, 'ui/clipPaint.js'))
 const {notePattern}       = await import(join(WORK, 'engine/mediaDrop.js'))
+const {default: Patch}    = await import(join(WORK, 'engine/Patch.js'))
 
 const json = v => JSON.stringify(v)
 const same = (name, got, want) => check(name, json(got) == json(want), json(got))
@@ -123,6 +124,59 @@ console.log('\nadding, deleting and the free list')
 }
 
 
+// What goes into the history for a lane added or deleted.  The patch says which
+// SLOTS changed and nothing about the lanes around them; the inverse is the
+// lists as they were, whole, which the history keeps as what differs (see
+// Patch.lean) -- so a lane added to a full arrangement costs the history a few
+// bytes and not every other lane's clips twice (Joseph, 2026-09-24).
+console.log('\nwhat a lane added or deleted puts in the history')
+{
+  const clips = n => Array.from({length: n}, (_, i) =>
+    ({at: i, len: 1, bars: 1, points: RAMP}))
+  const full = data([lane(clips(40)), lane(clips(40)), lane(clips(40))])
+  const cfg  = {...Lanes.config, data: full}
+  // A deleted lane's own clips are what undoing it needs, and all it needs
+  const one = json(full.lanes[0]).length
+  const roundTrip = (name, {patch, inverse}, own = 0) => {
+    const root = {data: JSON.parse(json(full))}
+    Patch.apply(root, JSON.parse(json(patch)))
+    Patch.apply(root, JSON.parse(json(inverse)))
+    check(name, json(root.data) == json(full))
+
+    const kept = Patch.lean(patch, inverse)
+    check('...and the history keeps no other lane\'s content',
+      json(kept).length < own + 400,
+      `${json(kept).length} bytes of ${json(full).length}`)
+  }
+  const lanesOps = patch => patch.filter(op => op[1][1] == 'lanes')
+
+  const add = Lanes.stripData(cfg, 3, 0, 1)
+  same('adding a lane appends its one slot',
+    lanesOps(add.patch).map(([op, path]) => [op, path]),
+    [['ins', ['data', 'lanes', 3]]])
+  roundTrip('...and its inverse puts the data back exactly', add)
+
+  // A copy lands holding what it copies, in the one edit (LanesEditor.duplicateLane)
+  const dup = Lanes.stripData(cfg, 1, 0, 1, [full.lanes[0]])
+  const dupped = {data: JSON.parse(json(full))}
+  Patch.apply(dupped, JSON.parse(json(dup.patch)))
+  check('a filled lane is added holding what it was given',
+    json(dupped.data.lanes[dupped.data.order[1]]) == json(full.lanes[0]))
+
+  const mid = Lanes.stripData(cfg, 1, 1, 0)
+  same('deleting a middle lane writes its slot, and not the list',
+    lanesOps(mid.patch).map(([op, path]) => [op, path]),
+    [['set', ['data', 'lanes', 1]]])
+  roundTrip('...and its inverse puts the data back exactly', mid, one)
+
+  const end = Lanes.stripData(cfg, 2, 1, 0)
+  check('deleting the last slot takes it off the end',
+    lanesOps(end.patch).every(([op, path]) => op == 'del' && path[2] == 2),
+    json(lanesOps(end.patch)))
+  roundTrip('...and its inverse puts the data back exactly', end, one)
+}
+
+
 console.log('\nnotes are drawn inside the lines')
 {
   // A clip's frame is its rect's outermost pixels, so a note laid out to the
@@ -170,8 +224,8 @@ console.log('\nfit to length: one time round of the play loop, from the top')
       {len: 0.5, off: 0.5}],
     ['a note pattern',    {kind: 'note', at: 0, len: 4, off: 0.25, notes: [],
       play: {from: 2, bars: 1}}, {len: 1, off: undefined}],
-    ['a step sequence',   {kind: 'seq', at: 0, len: 2, bars: 1, seq: {steps: 16}},
-      {len: 1, off: undefined}],
+    ['a step sequence',   {kind: 'seq', at: 0, len: 2,
+      seq: {steps: 8, div: '1/8'}}, {len: 1, off: undefined}],
     ['a sample',          {kind: 'sample', at: 1, len: 2, off: 0.1, src: 'x:y',
       play: {from: 0.2, bars: 0.25}}, {len: 0.25, off: undefined}],
   ]
@@ -201,12 +255,14 @@ console.log('\ndeleting a lane takes ITS ports and wires, and nothing else')
   const d    = data([lane([]), lane([]), lane([]), lane([])])
   const comp = {...buildConfig('Lanes', d), type: 'Lanes', data: d}
   const edit = stripEdit(comp, 1, 1, 0)
-  const gone = edit.patch.filter(o => o[0] == 'del').map(o => o[1][1]).sort()
+  // A port deleted, as against a lane slot trimmed off the end of the data
+  const dels = patch => patch.filter(o => o[0] == 'del' && o[1][0] != 'data')
+  const gone = dels(edit.patch).map(o => o[1][1]).sort()
 
   same('the deleted lane\'s three ports go', gone,
     ['audio1', 'auto1', 'note1'])
   check('...and no other lane loses one',
-    !edit.patch.some(o => o[0] == 'del' && /[023]$/.test(o[1][1])))
+    !dels(edit.patch).some(o => /[023]$/.test(o[1][1])))
 
   const wire = stripWire(Lanes, comp, 1)
 
@@ -222,7 +278,7 @@ console.log('\ndeleting a lane takes ITS ports and wires, and nothing else')
   const redit = stripEdit(rc, 0, 1, 0)
 
   same('a row is deleted by the slot it shows, not by its number',
-    redit.patch.filter(o => o[0] == 'del').map(o => o[1][1]).sort(),
+    dels(redit.patch).map(o => o[1][1]).sort(),
     ['audio3', 'auto3', 'note3'])
   check('...and its wires are that slot\'s', stripWire(Lanes, rc, 0)('auto3')
     === null && stripWire(Lanes, rc, 0)('auto0') == 'auto0')
@@ -764,13 +820,12 @@ console.log('\nthe play region, in whatever units the content is authored in')
   // type but consistently").
   const CTX = {beats: 4, frames: 44100}
 
-  // Not a SAMPLE or a NOTE pattern, which have no play region of their own to
-  // convert: each loop is its content's, and the wave editor and the roll mark
-  // one out on the content they are already showing (see clipKinds.SampleClip
-  // and NoteClip).
+  // Not a SAMPLE, a NOTE pattern or a SEQUENCE, which have no play region of
+  // their own to convert: each loop is its content's -- a sequence's is its
+  // steps at its step size -- and the editors mark one out on the content they
+  // are already showing (see clipKinds.SampleClip, NoteClip and SeqClip).
   const held = {
     curve:  [{points: RAMP},                    1],
-    seq:    [{seq: {steps: 16}},               16],
   }
 
   for (const [kind, [payload, units]] of Object.entries(held)) {
@@ -797,6 +852,20 @@ console.log('\nthe play region, in whatever units the content is authored in')
     check(`...and it IS the phase the DSP plays`,
       Math.abs(offOf({...clip, ...set}) / 2 - 0.5) < 1e-9)
   }
+
+  // A sequence is still measured in steps, but has no window into them: its
+  // region is always the whole loop, and an `off` left on one names nothing it
+  // plays (see docs/BeatSeq_Clips.md)
+  const seq = {kind: 'seq', at: 0, len: 2, off: 0.5,
+    seq: {steps: 16, div: '1/16'}}
+  check('a seq clip is its steps long, in its own units',
+    kindOf(seq).units(seq, CTX) == 16)
+  check('...an offset on one has no phase', offOf(seq, 4) == 0)
+  same('...so its region is the whole of them', regionOf(seq, 16, 4),
+    {from: 0, to: 16})
+  const kept = clampClip({...seq, span: 0.25})
+  check('...and neither an offset nor a span survives a clamp',
+    !('off' in kept) && !('span' in kept), json(kept))
 
   // A region cannot be shortened out of existence, whatever the units
   const thin = regionTo({bars: 2, len: 2}, {from: 0, to: 0}, 16)
@@ -1162,24 +1231,35 @@ console.log('\nthe step pattern baked into itself')
   // `SEQ.chop` was written by eye and never exercised -- the curve and note
   // chops each took several attempts, so untested was not a safe place for it
   // to be (Joseph, 2026-09-20).
-  const seq = {steps: 2, vels: [1, 0], lens: [1, 1]}
+  //
+  // A sequence's loop is its steps at its step size, and the clip repeats it
+  // through its whole length (see clipKinds.SeqClip): two quarter-note steps
+  // are half a bar in 4/4.
+  const seq = {steps: 2, div: '1/4', vels: [1, 0], lens: [1, 0.5]}
 
-  // A clip twice as long as its pattern: chopping lays the repeat out flat, so
-  // what the clip PLAYS becomes what it IS
-  const two = chopTo({kind: 'seq', at: 0, len: 2, bars: 1, seq})
+  // A clip of two bars: chopping lays the four repeats out flat, so what the
+  // clip PLAYS becomes what it IS
+  const two = chopTo({kind: 'seq', at: 0, len: 2, seq})
 
-  check('a repeat is baked out into steps', two.seq.steps == 4, `${two.seq.steps}`)
-  same('...as the pattern played twice', [...two.seq.vels], [1, 0, 1, 0])
-  check('...and the clip stops repeating', two.bars == two.len)
+  check('a repeat is baked out into steps', two.seq.steps == 8, `${two.seq.steps}`)
+  same('...as the pattern played four times', [...two.seq.vels],
+    [1, 0, 1, 0, 1, 0, 1, 0])
+  same('...lengths and all', [...two.seq.lens], [1, 0.5, 1, 0.5, 1, 0.5, 1, 0.5])
+  check('...at the step size it had', two.seq.div == '1/4')
+  check('...and the clip stops repeating', barsOf(two, 4) == two.len,
+    `${barsOf(two, 4)}`)
 
-  // A region that starts part-way in comes out phase-correct
-  const off = chopTo({kind: 'seq', at: 0, len: 1, bars: 1, off: 0.5, seq})
-  same('an offset region is baked from where it starts',
-    [...off.seq.vels], [0, 1])
-  check('...and the offset is gone', off.off === undefined)
+  // A clip that stops part-way through a pass keeps the steps it reached
+  const cut = chopTo({kind: 'seq', at: 0, len: 0.75, seq})
+  same('a partial pass is baked as far as it plays', [...cut.seq.vels],
+    [1, 0, 1])
+
+  // ...in a bar of another size too: in 3/4 two bars are six quarter notes
+  const waltz = chopTo({kind: 'seq', at: 0, len: 2, seq}, 3)
+  check('...in whatever the bar is', waltz.seq.steps == 6, `${waltz.seq.steps}`)
 
   // Nothing to bake leaves the clip alone, as a sample reference does
-  const bare = {kind: 'seq', at: 0, len: 1, bars: 1, seq: {steps: 0}}
+  const bare = {kind: 'seq', at: 0, len: 1, seq: {steps: 0}}
   check('a pattern with no steps is left as it is', chopTo(bare) === bare)
 }
 
@@ -1422,6 +1502,19 @@ console.log('\n-- the block on a lane draws the DOCUMENT')
 }
 
 
+console.log('\na whole stack saves in row order')
+{
+  const {SAVABLE} = await import(join(WORK, 'engine/mediaSave.js'))
+  const a = {name: 'kick', color: '#DA0007', clips: [{kind: 'curve', at: 0, len: 1}]}
+  const b = {name: 'hat', clips: []}
+  const out = JSON.parse(SAVABLE.Lanes.data({data: {lanes: [a, null, b], order: [2, 0]}}))
+
+  check('...as its rows, no slots and no holes',
+    json(out.lanes) == json([b, a]), json(out))
+  check('...under its own kind', SAVABLE.Lanes.kind == 'lanes' &&
+    SAVABLE.Lanes.ext == '.skwerl-lanes')
+}
+
 done('lanes-comp')
 
 
@@ -1472,14 +1565,9 @@ function expected(clips, n) {
 }
 
 
-// A patch of whole-value sets, which is all stripData emits
+// A patch applied to a copy of `data`, as the mirror applies one to a config
 function apply(data, ops) {
-  const out = JSON.parse(JSON.stringify(data))
-
-  for (const [op, path, value] of ops) {
-    if (op != 'set') throw new Error(`unexpected op ${op}`)
-    out[path[1]] = value
-  }
-
-  return out
+  const root = {data: JSON.parse(JSON.stringify(data))}
+  Patch.apply(root, ops)
+  return root.data
 }

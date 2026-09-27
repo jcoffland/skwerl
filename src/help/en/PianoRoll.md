@@ -79,7 +79,7 @@ editor, which is where all of the below lives.
 - **Shift-click** adds a note to the selection and **Ctrl-click** takes one out; **Shift-drag** on empty grid marquees, adding to what is already picked.
 - **Right-click** a note deletes it, and the rest of the selection if it was in one.
 - **Escape** abandons a drag, then clears the selection; **Delete** deletes it, **Ctrl-A** takes all, **Ctrl-C/X/V** copy, cut and paste -- a paste lands where the pointer is.
-- **Ctrl-Z** and **Ctrl-Y** step the roll's own undo, as do the two buttons at the start of the second row.
+- **Ctrl-Z** and **Ctrl-Y** step the roll's changes, as do the two buttons at the start of the second row.
 - **Arrows** nudge a semitone or a snap step, an octave or a bar with Shift.
 - **Drag the key column** to audition; **double-click** it to select every note of that pitch.
 - **Alt-wheel** over a note is its velocity -- the selection's, if it is in one -- with Shift for fine steps.
@@ -131,11 +131,8 @@ notes in after it.
 darker, until the lock beside them is on -- with it on, an edited note lands on
 the nearest degree.
 
-**Undo.**  The roll keeps its own, so a hundred note edits step one at a time
-in here and count as a single step outside: closing the editor puts one entry
-on the project's stack, and undoing that takes the whole session back.  The
-history is kept with the pattern, so it survives closing the panel -- and is
-thrown away if the notes move while the editor is shut.
+**Undo.**  In here it steps this pattern's changes one at a time; from the grid,
+everything done in one visit to the editor is a single step.
 
 Settings are not on it.  The snap, the open lane, the fold, the scale and the
 channel change nothing about the pattern, so they persist without ever

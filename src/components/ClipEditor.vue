@@ -48,7 +48,6 @@ export default {
   mixins:     [mediaHolder, editorKeys, docEditor],
   mediaKind:  'curve',
   mediaType:  'Curve',
-  histMax:    100,
 
   provide() {return {editHost: this, panelTools: this.toolBar}},
 
@@ -57,11 +56,6 @@ export default {
     comp:   {type: Object},
     lane:   {type: Number, default: 0},
     at:     {type: Number, default: 0},     // which clip on it
-
-    // Where the clip lives, which the panel hands to every clip editor.  This
-    // one addresses its own through `ui`, as every element view does; declared
-    // so it does not fall through onto the root element as an attribute.
-    clipAt: {type: Array, default: null},
   },
 
   emits: ['close'],
@@ -166,10 +160,10 @@ export default {
         {beats: barBeats(this.$root.timeSig)})
     },
 
-    // --- the session (see ui/docEditor.js) ------------------------------------
-    docBag()   {return this.comp.data},
-    docStamp() {return JSON.stringify(this.clip ?? null).length},
-    docDesc()  {return 'edit curve'},
+    // --- the visit (see ui/docEditor.js) -------------------------------------
+    // The clip and nothing else, so Ctrl-Z here never reaches another lane's
+    docPath() {return this.path()},
+    docDesc() {return 'edit curve'},
 
     // Editor prefs, kept on the component as the stack's are
     snap()    {return this.comp.data?.snap ?? true},
@@ -189,14 +183,6 @@ export default {
 
   methods: {
     path() {return elDataPath(this.comp, this.ui)},
-
-    docOpen() {return raw(this.clip ?? null)},
-
-    docExit(was) {
-      const at = this.path()
-      return {patch: [['set', at, raw(this.clip ?? null)]],
-        inverse: [['set', at, was]]}
-    },
 
 
     // The units the lane this clip drives reads in, which is what its values
@@ -226,15 +212,25 @@ export default {
     },
 
 
-    set(next, desc) {
+    // A committed edit of the clip, undone to the clip as it was; the history
+    // keeps what changed in it (see Patch.lean)
+    set(next, desc, was = raw(this.clip)) {
       const at = this.path()
-      this.hostEdit([['set', at, next]], [['set', at, raw(this.clip)]], desc)
+      this.hostEdit([['set', at, next]], [['set', at, was]], desc)
     },
 
 
+    // ...and the points, whole, since the previews left the worker on the
+    // drag's last shape.  Undone to the shape the view had settled on, which
+    // counts an edit still on its way through the worker (see
+    // ui/LaneView.settled).
     onChange(list) {
-      if (list.length) this.set({...raw(this.clip), points: list[0].points},
-        'edit curve')
+      const e = list[0]
+      if (!e || !this.clip) return
+
+      const was = raw(this.clip)
+      this.set({...was, points: e.points}, 'edit curve',
+        {...was, points: e.prev ?? was.points})
     },
 
 

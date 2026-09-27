@@ -10,12 +10,10 @@ export const CLIP = 'skwerl-clip'
 // samples); they belong to the component they were allocated for, never to a
 // copy of it.
 //
-// `history` likewise, and for a sharper reason: an editor's undo stack lives in
-// `data.history` and is only valid for the document it was made against (see
-// ui/docEditor.js).  A copy's document is IDENTICAL, so the stamp matches and
-// the guard that drops a stale stack keeps this one -- and Ctrl-Z in the pasted
-// component's editor then rewinds through edits made to the original.  A
-// library entry already strips it for the same reason (see Libraries.add).
+// `history` likewise: where an editor's undo stack used to live, in
+// `data.history`, and a copy made by an older build still carries one.  Undo is
+// the project's now and no file keeps it (see engine/upgrade.dropHistory), so a
+// paste has no business bringing one in.
 const DROP = key => key.startsWith('_') || key == 'history'
 
 const clean = o => JSON.parse(JSON.stringify(o,

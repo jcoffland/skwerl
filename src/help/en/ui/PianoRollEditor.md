@@ -104,14 +104,14 @@ What a note's start and length snap to.  **Alt** ignores it for one gesture.
 
 ## tool.undo
 
-Steps this pattern's own history.  **Ctrl-Z** while the editor is focused.
+Steps this pattern's changes.  **Ctrl-Z** while the editor is focused.
 
-The whole editing session is one step on the project's history, so leaving the
-editor and undoing takes back everything done in here.
+From the grid, one visit to the editor is one step, so leaving it and undoing
+takes back everything done in here.
 
 ## tool.redo
 
-Forward again through this pattern's history.  **Ctrl-Y**.
+Forward again through this pattern's changes.  **Ctrl-Y**.
 
 ## tool.quantize
 

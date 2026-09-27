@@ -692,32 +692,13 @@ console.log('\nand the UI is left holding the port it has to drive')
   const e = await load(box({driven: false}))
 
   // The UI's copy: the enriched add-comp echo, structure-cloned as postMessage
-  // delivers it, and a sub-editor over the compound's own graph -- which is
-  // that same object, not a copy of it (see App.makeSubGraph)
+  // delivers it.  One mirror holds the lot, compound internals nested, and
+  // every echo lands on it by its full path (see CompGraphHistory._graphOf)
   const cfg  = JSON.parse(JSON.stringify(e.graph.graph.components.v))
   const root = new CompGraphHistory({components: {v: cfg}, connections: []}, true)
-  const sub  = new CompGraphHistory(cfg.data.graph, true)
-  sub._self  = cfg
 
-  // App.onEngineCommand: an echo for the open compound or one of its leaves
-  // goes to the sub-editor with the path taken off, and an id-less marker
-  // follows it there (see App.toSub, App.stripPath)
-  const strip = (d, fn) => {
-    if (typeof d == 'string') return fn(d)
-    const o = {...d}
-    for (const k of ['id', 'srcID', 'dstID']) if (k in o) o[k] = fn(o[k])
-    return o
-  }
-
-  e.graph.addListener((cmd, data) => {
-    data = data && JSON.parse(JSON.stringify(data))
-    const ids = cmd == 'del-comp' ? [data]
-      : data?.id != undefined ? [data.id] : [data?.srcID, data?.dstID]
-
-    if (data == undefined || ids.some(i => i == 'v' || i?.startsWith('v/')))
-      sub.command(cmd, data && strip(data, s => s.replace(/^v\/?/, '')))
-    else root.command(cmd, data)
-  })
+  e.graph.addListener((cmd, data) =>
+    root.command(cmd, data && JSON.parse(JSON.stringify(data))))
 
   const agree = what => {
     const w = facePort(e), u = cfg.inputs.freq
@@ -735,8 +716,10 @@ console.log('\nand the UI is left holding the port it has to drive')
   check('  the compound gaining nothing of its own',
     Object.keys(cfg.data.graph.components).join() == 'k,lfo',
     Object.keys(cfg.data.graph.components).join(' '))
-  same('  and no undo step for it', [root._undo.length, sub._undo.length],
-    [0, 1])                                    // the wire, and nothing else
+  same('  and one undo step for it', root.sink.entries.map(x => x.tags),
+    [['v/lfo@', 'v/k@']])                      // the wire, and nothing else
+  same('  held inside, under its local ids', cfg.data.graph.connections,
+    [{srcID: 'lfo', srcPort: 'x', dstID: 'k', dstPort: 'freq'}])
 
   e.graph.command('edit', {id: 'v', patch:
     [['set', ['ui', 0, 'min'], 100], ['set', ['ui', 0, 'max'], 2000]]})

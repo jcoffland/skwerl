@@ -1,6 +1,7 @@
 import disk from './MediaLibrary.js'
 import user from './UserMedia.js'
-import {baseName, isDir} from './mediaPath.js'
+import {baseName, isDir, hidden, versionPath, stampOf} from './mediaPath.js'
+import {thin} from './versions.js'
 import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
@@ -46,18 +47,11 @@ export const format = (source, kind, path) => `${source}:${kind}/${path}`
 // for, and only a reader cares which it got.
 export const WT_EXT = '.skwerl-wt'
 
-// A whole Automation -- every lane and every clip on it -- which lives under
-// the `curve` kind beside the single curves.  Same reason a wavetable and a
-// .wav share one: they are the same thing to go looking for, and only a reader
-// cares which it got (see engine/mediaSave.js).
-export const AUTO_EXT = '.skwerl-auto'
-
 // ...and a SAMPLE DOCUMENT, which lives under `sample` beside the audio files.
 // It holds no audio at all: it names one and says which stretches of it to
 // play and what to do to each (see engine/sampDoc.js).
 export const SAMP_EXT = '.skwerl-samp'
 
-export const isAuto    = path => !!path && path.endsWith(AUTO_EXT)
 export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
 export const isSampDoc = path => !!path && path.endsWith(SAMP_EXT)
 
@@ -257,14 +251,77 @@ class MediaRegistry {
 
   // ...and one nothing asked for: an autosave, a library persisting itself, a
   // project installing its own media.  There is no slot to defend.
-  write(kind, path, data, meta, source) {
+  //
+  // Both keep what they replace, for a kind that has versions: a save, a Save
+  // Library, an import over a project of the same name.  Never a hidden slot
+  // -- the autosaved session is the app's, not a file of anyone's.
+  async write(kind, path, data, meta, source) {
+    if (KINDS[kind]?.versions && !hidden(path))
+      await this.keep(kind, path, source)
+
     return this.writeStore(source).put(kind, path, data, meta)
   }
 
 
-  remove(uri) {
+  // A file's versions go with it (see keep)
+  async remove(uri) {
     const {source, kind, path} = parse(uri)
-    return this.writeStore(source).remove(kind, path)
+    const store = this.writeStore(source)
+
+    for (const v of await this.versions(uri)) await store.remove(kind, v.path)
+    return store.remove(kind, path)
+  }
+
+
+  // --- Versions ------------------------------------------------------------
+  // What a file was each time it was saved, newest first.  Hidden records of
+  // the same kind beside it (see mediaPath.versionPath), so one file is all a
+  // listing shows, and a folder moved or a workspace exported takes them along
+  // without being told.
+  async versions(uri) {
+    const {source, kind, path} = parse(uri)
+    const all = await this.store(source).all?.(kind) ?? []
+
+    return all.map(i => ({...i, stamp: stampOf(path, i.path)}))
+      .filter(i => i.done && i.stamp != undefined)
+      .sort((a, b) => b.stamp - a.stamp)
+  }
+
+
+  // Before a save overwrites: what stands there becomes a version, stamped
+  // with when it was saved, and the versions are thinned (see versions.thin).
+  async keep(kind, path, source) {
+    const store = this.writeStore(source)
+    const item  = await store.get(kind, path)
+    if (!item?.done) return
+
+    // One save, one version: a stamp already kept is this very save
+    const at = versionPath(path, item.mtime)
+    if (!await store.get(kind, at))
+      await store.put(kind, at, await store.load(kind, path), item.meta)
+
+    const all  = await this.versions(format(source ?? this.defaultSource,
+      kind, path))
+    const kept = new Set(thin(all.map(v => v.stamp)))
+
+    for (const v of all)
+      if (!kept.has(v.stamp)) await store.remove(kind, v.path)
+  }
+
+
+  // An old version copied to the front.  The file it replaces is kept first,
+  // so a restore destroys nothing -- restoring the wrong one is undone by
+  // restoring the one before.  Read before the keep, which may thin it away --
+  // and from the store, not off `version`, which a view may hand over as a
+  // proxy that IndexedDB cannot clone.
+  async restore(uri, version) {
+    const {source, kind, path} = parse(uri)
+    const store = this.writeStore(source)
+    const item  = await store.get(kind, version.path)
+    const data  = await store.load(kind, version.path)
+
+    await this.keep(kind, path, source)
+    await store.put(kind, path, data, item.meta)
   }
 
 
@@ -283,15 +340,18 @@ class MediaRegistry {
     if (dest == path) return uri
 
     const store = this.writeStore(source)
+    const to    = format(source, kind, dest)
 
     if (await this.exists(kind, dest, source)) {
       if (this.confirm && !await this.confirm(kind, dest)) return null
-      await store.remove(kind, dest)
+      await this.remove(to)
     }
 
+    for (const v of await this.versions(uri))
+      await store.move(kind, v.path, versionPath(dest, v.stamp))
     await store.move(kind, path, dest)
 
-    return format(source, kind, dest)
+    return to
   }
 
 
@@ -323,10 +383,11 @@ class MediaRegistry {
 
     if (taken.size && !await onClash?.([...taken])) return null
 
-    for (const job of jobs) {
-      if (taken.has(job.to)) await store.remove(kind, job.to)
-      await store.move(kind, job.from, job.to)
-    }
+    // All of what is replaced first, and its versions with it (see remove):
+    // left behind, they would read as the history of what took its place
+    for (const path of taken)
+      await this.remove(format(source ?? this.defaultSource, kind, path))
+    for (const job of jobs) await store.move(kind, job.from, job.to)
 
     return jobs.length
   }

@@ -27,11 +27,14 @@ export const isReferenced = kind => kind != 'project'
 // and the icon strip all walk this (Joseph, 2026-09-13).  Biggest first -- a
 // project holds libraries, a library holds the rest -- then what a patch is
 // made of, then the settings, then what the recorder leaves behind.
+//
+// `versions`: a write over one keeps what it replaced, so a file can be put
+// back the way it was saved (see MediaRegistry.keep).
 export const KINDS = {
   project:   {label: 'Projects',   disk: true,  exts: ['.skwerl'],
-    icon: 'fa-sitemap', text: true},
+    icon: 'fa-sitemap', text: true, versions: true},
   library:   {label: 'Libraries',  disk: true,  exts: ['.skwerl-lib'],
-    icon: 'fa-book', text: true},
+    icon: 'fa-book', text: true, versions: true},
   // Every container the app can decode, not just the one it writes.  A `.wav`
   // is what a sample is SAVED as, but an mp3 dropped in from the desktop is a
   // sample too.  A wav and a flac are read here, whole or a frame at a time
@@ -53,15 +56,14 @@ export const KINDS = {
   // reader tells them apart by the extension, not by the kind.
   wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
     icon: 'fa-area-chart'},
-  // Two files live here: one curve, and a whole Automation -- every lane and
-  // every clip on it.  The same arrangement a wavetable and a .wav have: they
-  // are the same thing to go looking for, and only a reader cares which it got
-  // (see engine/mediaSave.js, MediaRegistry.isAuto).
-  curve:     {label: 'Curves',     disk: true,
-    exts: ['.skwerl-curve', '.skwerl-auto'],
+  curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
     icon: 'fa-th', text: true},
+  // A whole Lanes: every lane in row order, each with its clips, its name and
+  // its color (see engine/mediaSave.SAVABLE.Lanes)
+  lanes:     {label: 'Lanes',      disk: true,  exts: ['.skwerl-lanes'],
+    icon: 'fa-bars', text: true},
   // No shipped side: what would be in one is the EQ's built-in presets, and
   // those are a module rather than files (see ui/eqPresets.js)
   eq:        {label: 'EQ Settings', disk: false, exts: ['.skwerl-eq'],

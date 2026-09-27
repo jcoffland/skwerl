@@ -31,12 +31,18 @@ const REP_CAP = 256
 // only recolored it would say nothing there.
 export const HOT = 2
 
-// How far a stacked row's plot is inset from its own top and bottom, in px:
-// enough to clear a point handle, so one at v 1 and one at v 0 on the next lane
-// down are two whole handles apart rather than touching (see Rows.plot)
+// How far a stacked row's plot is inset from its own top, below the gap, in px:
+// enough to clear a point handle, so one at v 1 and one at v 0 on the lane
+// above are two whole handles apart rather than touching (see Rows.plot)
 export const PAD = 6
 
-// ...and from its own ends, which every layout has: a point at t 0 or t 1 is
+// ...and from its bottom and its two ends: next to nothing, so a clip ends where
+// the next row's header begins and runs out to the edges of the window (Joseph,
+// 2026-09-27).  A curve holds its points clear of the edges itself, inside its
+// clip (see Lane `inset`).
+export const RIM = 2
+
+// ...and a single lane's plot from its own ends: a point at t 0 or t 1 is
 // centred on the edge of the plot, so with none of this the half of it outside
 // is clipped away with the row.  8px clears the ring a picked point wears
 // (HR + 2.5 + the stroke, see curvePaint.paintPoints).
@@ -69,6 +75,11 @@ const HPICK = 5
 //   snap/free/snapTo/gridDiv    where a dragged point may land
 //   handles   handle radius, RELATIVE: a lane a few dozen px tall wants smaller
 //             dots.  The reach above does not shrink with them.
+//   inset     whether its values are held a dot's radius clear of the rect's
+//             top and bottom, so a point at v 0 or v 1 touches the edge rather
+//             than being cut by it -- a curve in a stacked row, whose rect runs
+//             to the row's edges (see Rows.plot).  Only the curve's mapping
+//             moves: the rect is still what is framed and clipped.
 //   bezier    whether this lane has Bezier handles at all.  A stacked lane does
 //             not: a handle is an offset reaching up to a whole axis away, so on
 //             a short row it belongs outside the lane, which is nowhere.
@@ -81,9 +92,12 @@ const DEFAULTS = {
   axis: {start: 0, end: 1}, view: {t0: 0, t1: 1, v0: 0, v1: 1},
   // `points` is a curve's payload and `notes` a note pattern's.  A lane carries
   // whichever its kind reads -- the Lane itself does not know which, and only
-  // the painter for that kind ever looks (see ui/clipPaint.js).
-  points: [], notes: [], seq: null, peaks: null, logTime: false, snap: false, free: false, snapTo: null,
-  gridDiv: 16, gridBase: 1, handles: 1, bezier: false, selected: null,
+  // the painter for that kind ever looks (see ui/clipPaint.js) -- and `mode`
+  // which of its values that painter shows (see ClipPaint.modes).
+  points: [], notes: [], seq: null, peaks: null, mode: null, logTime: false,
+  snap: false, free: false, snapTo: null,
+  gridDiv: 16, gridBase: 1, handles: 1, inset: false, bezier: false,
+  selected: null,
   hotPoint: null, hotBend: null, repeat: false, loop: null,
 }
 
@@ -172,10 +186,10 @@ export class Rows {
   }
 
 
-  // Row i: what is PAINTED for that lane, half the gap either side of its plot
-  // included.  That space belongs to the lanes -- the background, the grid and
-  // the play head run through it, so the stack reads as one picture rather than
-  // a column of boxes, and a band select can start in it.
+  // Row i: what is PAINTED for that lane, the gap above its plot included.
+  // That space belongs to the lanes -- the background, the grid and the play
+  // head run through it, so the stack reads as one picture rather than a column
+  // of boxes, and a band select can start in it.
   row(i) {
     const a = this.area
     if (!this.rowH) return a
@@ -189,8 +203,8 @@ export class Rows {
   // area -- a grid line, the loop, the cursor -- or the picture would disagree
   // with the shapes drawn on it by the pad (see ui/LaneView.xAt).
   span() {
-    const a = this.area
-    return {x: a.x + PADX, w: Math.max(1, a.w - 2 * PADX)}
+    const a = this.area, px = this.rowH ? RIM : PADX
+    return {x: a.x + px, w: Math.max(1, a.w - 2 * px)}
   }
 
 
@@ -201,8 +215,7 @@ export class Rows {
     const r = this.row(i), s = this.span()
     if (!this.rowH) return {x: s.x, y: r.y, w: s.w, h: r.h}
 
-    return {x: s.x, y: r.y + this.gap / 2 + PAD, w: s.w,
-      h: this.rowH - 2 * PAD}
+    return {x: s.x, y: r.y + this.gap + PAD, w: s.w, h: this.rowH - PAD - RIM}
   }
 
 
@@ -289,6 +302,7 @@ export class Lane {
   constructor(spec) {
     Object.assign(this, DEFAULTS)
     for (const k in spec) if (spec[k] !== undefined) this[k] = spec[k]
+    this.pad = this.inset ? HR * this.handles : 0
   }
 
 
@@ -318,8 +332,8 @@ export class Lane {
 
 
   yOf(v) {
-    const r = this.rect, z = this.view
-    return r.y + (1 - (v - z.v0) / (z.v1 - z.v0)) * r.h
+    const r = this.rect, z = this.view, p = this.pad
+    return r.y + p + (1 - (v - z.v0) / (z.v1 - z.v0)) * (r.h - 2 * p)
   }
 
 
@@ -486,8 +500,8 @@ export class Lane {
   // Unclamped, and clamped into the shape's own range: a handle may be dragged
   // outside 0..1 and a POINT may not (see content)
   rawV(y) {
-    const r = this.rect, z = this.view
-    return z.v0 + (1 - (y - r.y) / r.h) * (z.v1 - z.v0)
+    const r = this.rect, z = this.view, p = this.pad
+    return z.v0 + (1 - (y - r.y - p) / (r.h - 2 * p)) * (z.v1 - z.v0)
   }
 
 
@@ -600,11 +614,12 @@ export class Lane {
     const z   = this.view
     const pts = this.points
     const zvw = z.v1 - z.v0
+    const y0  = r.y + this.pad, h = r.h - 2 * this.pad
 
     this.phases(ys)                    // in place: t per column, then its y
 
     for (let px = 0; px < ys.length; px++)
-      ys[px] = r.y + (1 - (sampleCurve(pts, ys[px]) - z.v0) / zvw) * r.h
+      ys[px] = y0 + (1 - (sampleCurve(pts, ys[px]) - z.v0) / zvw) * h
 
     return ys
   }

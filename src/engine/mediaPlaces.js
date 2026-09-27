@@ -30,9 +30,9 @@ export const PLACES = {
   impulse:    {kinds: ['sample', 'recording'], dir: 'reverbs/im'},
   // A LANE takes every kind of clip there is, so opening one offers all of
   // them: what lands is a clip of whatever the file was (see
-  // components/LanesEditor.mediaData, engine/clipKinds.js).  Curves first,
-  // which is what most lanes hold.
-  lanes:      {kinds: ['curve', 'seq', 'midi', 'sample', 'recording']},
+  // components/LanesEditor.mediaData, engine/clipKinds.js).  A whole stack
+  // first, which is what the editor's own Save writes and its Open replaces.
+  lanes:      {kinds: ['lanes', 'curve', 'seq', 'midi', 'sample', 'recording']},
   eq:         {kinds: ['eq']},
   project:    {kinds: ['project']},
   library:    {kinds: ['library']},

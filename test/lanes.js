@@ -10,7 +10,7 @@
 //
 //   node test/lanes.js
 import {Lane, Rows, contentOf, clipRect, sampleBuf, segAnchor, segMidVisible,
-  handleAt, HR, PAD, PADX, EPS} from '../src/ui/curveLane.js'
+  handleAt, HR, PAD, RIM, PADX, EPS} from '../src/ui/curveLane.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
@@ -571,20 +571,27 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   check('...and they are contiguous, which is what makes one picture',
     R.row(0).y === 0 && R.row(1).y === R.row(0).y + R.row(0).h)
 
-  // The plot is inset by half the gap and the pad, so two plots either side of a
-  // boundary are a whole handle clear of each other
+  // The plot is inset by the gap and the pad above and the rim below, so two
+  // plots either side of a boundary are a whole handle clear of each other
   const p0 = R.plot(0), p1 = R.plot(1)
   check('a plot is inset inside its row',
-    p0.y === 2 + PAD && p0.h === 60 - 2 * PAD)
+    p0.y === 4 + PAD && p0.h === 60 - PAD - RIM)
 
-  // ...and at either END, which is what keeps a point at t 0 or t 1 whole.  The
-  // ROW still runs the full width: the pad is painted lane, not margin.
+  // ...and by the rim at either END.  The ROW still runs the full width: the
+  // rim is painted lane, not margin.
   check('a plot is inset from the ends of its row too',
-    p0.x === AREA.x + PADX && p0.w === AREA.w - 2 * PADX)
+    p0.x === AREA.x + RIM && p0.w === AREA.w - 2 * RIM)
   check('...but the row it is drawn in is not',
     R.row(0).x === AREA.x && R.row(0).w === AREA.w)
-  check('...and a point at either end clears the row it is clipped to',
-    HR <= p0.x - R.row(0).x && HR <= R.row(0).x + R.row(0).w - (p0.x + p0.w))
+
+  // A curve holds its points a dot's radius clear of its rect's top and bottom
+  // instead, so a point at v 0 or v 1 touches the edge of the clip that clips it
+  const C = new Lane({rect: p0, handles: 0.5, inset: true})
+  check('an inset curve keeps a point whole at either end of its values',
+    C.yOf(1) - p0.y === HR / 2 && p0.y + p0.h - C.yOf(0) === HR / 2)
+  check('...and reads back what it draws', Math.abs(C.rawV(C.yOf(0.3)) - 0.3) < 1e-9)
+  check('...while one without the inset runs edge to edge',
+    new Lane({rect: p0}).yOf(1) === p0.y)
   check('every lane shares that span', R.span().x === p0.x && R.span().w === p0.w)
   check('...so a point at v 0 and one at v 1 below it stay two handles apart',
     2 * HR <= p1.y - (p0.y + p0.h),

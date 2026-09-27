@@ -34,7 +34,7 @@ const ITEMS = [
   {action: 'open-about',       icon: 'question-circle', label: 'About Skwerl'},
   {sep: true},
   {action: 'clear-history',    icon: 'eraser',      label: 'Wipe history',
-    dead: root => !root.undoState.canRedo && !root.undoState.canUndo},
+    dead: root => !root.undoState.any},
 ]
 
 

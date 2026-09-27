@@ -31,11 +31,11 @@ const SWITCH = ['bipolar', 'smooth']
 // undo history and out of localStorage) and an editor can only work on a document
 // the patch HOLDS.
 //
-// So opening takes up whatever is playing as `data.frames`, and it does that
-// TRANSIENTLY -- entering leaves no undo step and no trace at all: close the
-// panel without touching anything and the reference goes back.  The first real
-// edit is what commits, as one entry, on the way out (see FrameEditor's
-// `beforeUnmount`).
+// So opening takes up whatever is playing as `data.frames`, HELD -- a step on
+// its way to being one (see History.hold): close the panel without touching
+// anything and it is cancelled, leaving no undo step and the reference back.
+// The first real edit lands in it too and commits the two as ONE step, so
+// undoing that edit gives the reference back as well (see `take`).
 //
 // Which leaves one honest cost: taking up a 256-frame table is a megabyte of
 // base64 held while the panel is open, and committed to the project if anything
@@ -54,9 +54,9 @@ export default {
   panelIcon:  'fa-area-chart',
 
 
-  // `was` is what was referenced on the way in, so closing untouched can put it
-  // back and undoing a session can too (see `exit`)
-  data() {return {browsing: null, was: null}},
+  // Not reactive: `hold`, the step the take is held in until an edit commits
+  // it, and `taking`, a take on its way -- being read, or sent and not landed
+  data() {return {browsing: null}},
 
 
   mounted() {this.take()},
@@ -65,17 +65,34 @@ export default {
   // An edit reaches the graph as a worker ECHO, so opening a file is not settled
   // when the pick returns -- this is what takes the new table up, and it also
   // covers a table changed from anywhere else while the panel is open.
+  //
+  // ...and a step taken from anywhere can put the reference back: an undo past
+  // the edit that committed the frames, or an undo in this component while
+  // the take is still held, which cancels it (see History.settle).  No frames
+  // is that -- which the `src` watcher does not see when there was none, an
+  // embedded table or the built-in one -- and they are taken up again.
   watch: {
     'bag.src'() {this.take()},
+
+    // Frames gone, however: an undo past the commit, the take cancelled by an
+    // undo that came first, the reference put back.  Arrived: the take landed.
+    'bag.frames'(f) {
+      if (f?.length) this.taking = false
+      else this.take()
+    },
+
+    // Another component in the panel: this one's table goes back
+    id() {
+      this.release(false)
+      this.take()
+    },
   },
 
 
-  // Nothing was edited, so nothing should have changed.  FrameEditor's own exit
-  // entry is what commits a session that WAS edited, so this only ever undoes a
-  // materialize nobody used.
-  beforeUnmount() {
-    if (this.was && !this.$refs.frames?.dirty) this.put(this.was)
-  },
+  // Nothing was edited, so nothing should have changed.  An edit commits the
+  // take (see FrameEditor.hostEdit), so this only ever cancels a materialize
+  // nobody used.
+  beforeUnmount() {this.release(false)},
 
 
   computed: {
@@ -89,30 +106,6 @@ export default {
     // What is LOADED is drawn over the picture rather than named here: the
     // face's own view carries it in the top-left corner, and the panel shows
     // the same document (see ui/FrameDoc.vue, ui/Wavetable3D.vue).
-
-
-    // What undoing a whole editing session has to put back besides the frames:
-    // the reference this component was playing before the panel materialized it
-    // (see `take`).  Without it one undo would leave the frames inline -- the
-    // same sound, a much bigger project.
-    //
-    // And the frames CLEARED with it, which is the load-bearing half: `frames`
-    // wins over `src` (a component asked to edit its frames is no longer
-    // playing the file they came from), so restoring the reference while an
-    // inline document is still there restores nothing at all.  It comes after
-    // the editor's own op in the entry, so it is the one that lands (see
-    // FrameEditor.beforeUnmount).
-    exit() {
-      return this.was && {
-        patch:   [['set', ['data', 'src'], null],
-          ['set', ['data', 'table'], null]],
-        inverse: [['set', ['data', 'frames'], null],
-          ['set', ['data', 'src'], this.was.src],
-          ['set', ['data', 'table'], this.was.table]],
-      }
-    },
-
-
   },
 
 
@@ -132,8 +125,9 @@ export default {
     // element (or the face's own store), which is what lets this panel open on
     // the library Wavetable Osc (see panelHost and panels/index.panelFor).
     async take() {
-      const d = this.bag ?? {}
-      if (d.frames?.length) return
+      const bag = this.bag, d = bag ?? {}
+      if (d.frames?.length || this.taking) return
+      this.taking = true
 
       try {
         const doc = d.src ? await loadDoc(d.src)
@@ -141,27 +135,46 @@ export default {
             d.frameSize || 2048)
             : docFromSamples(defaultFrames(), SIZE)
 
-        // The panel may have moved to another component while that read was in
-        // flight
-        if (this.bag !== d) return
+        // Closed while that read was in flight: nothing to take up for
+        if (this.$.isUnmounted) return
 
-        this.was = {src: d.src ?? null, table: d.table ?? null}
-        this.put({frames: docOf(doc).frames})
+        // The panel may have moved to another component while that read was in
+        // flight, and that one is taken up instead
+        if (this.bag !== bag) {
+          this.taking = false
+          return this.take()
+        }
+
+        // Anything still held with the last take goes with it as one step: a
+        // table loaded from the face while that one was up
+        this.release(true)
+        // Soft: taking a table up is nothing the user did, so an undo before
+        // the first edit puts the reference back rather than stepping it
+        this.hold = this.$root.holdIn(
+          this.$root.scopeOf(this.id, this.port, ['data']), 'edit frames', true)
+
+        // Recorded, so the hold has what undoes it.  `src` and `frames` are the
+        // two ways to hold a table and never both -- whichever is taken up
+        // clears the other, so `wanted` has one answer and the worker one table
+        // (see MediaResolve).  Undoing puts back the reference, frames CLEARED,
+        // since `frames` wins over `src`.
+        const keys = ['src', 'table'].filter(k => d[k] != null)
+        this.hostEdit([['set', ['data', 'frames'], docOf(doc).frames],
+          ...keys.map(k => ['set', ['data', k], null])],
+        [['set', ['data', 'frames'], null],
+          ...keys.map(k => ['set', ['data', k], d[k]])], 'take frames')
 
       } catch (e) {
+        this.taking = false
         this.$root.message(`Could not read that table: ${e.message}`)
       }
     },
 
 
-    // Transient: it reaches the graph and the worker, so the table plays, and it
-    // leaves nothing on the project's stack.  `src` and `frames` are the two ways
-    // to hold a table and never both -- whichever is taken up clears the other,
-    // so `wanted` has one answer and the worker one table (see MediaResolve).
-    put({frames = null, src = null, table = null}) {
-      this.hostSet([['set', ['data', 'frames'], frames],
-        ['set', ['data', 'src'], src], ['set', ['data', 'table'], table]],
-      'frames')
+    // The take made one step with what landed in it since, or put back
+    release(commit) {
+      this.$root.releaseHold(this.hold, commit)
+      this.hold = undefined
     },
 
 
@@ -169,19 +182,22 @@ export default {
     // own folder icon too.  Undoable, because it is a real change to the patch --
     // and the watcher above takes it straight back up, so the editor goes on
     // showing the frames of whatever is playing.
+    //
+    // With a take still held it commits in the same step, so undoing it gives
+    // back the reference and not the frames taken up from it.
     onPick(files) {
       this.browsing = null
       const uri = files?.[0]?.uri
       if (!uri) return
 
       const d = this.bag ?? {}
-      this.was = null           // the reference IS what is wanted now
 
       this.hostEdit([['set', ['data', 'src'], uri],
         ['set', ['data', 'frames'], null], ['set', ['data', 'table'], null]],
       [['set', ['data', 'src'], d.src ?? null],
         ['set', ['data', 'frames'], d.frames ?? null],
         ['set', ['data', 'table'], d.table ?? null]], 'load wavetable')
+      this.release(true)
     },
 
 
@@ -210,7 +226,7 @@ export default {
 
 <template lang="pug">
 .wt-panel
-  FrameEditor(ref="frames", :exit="exit")
+  FrameEditor(ref="frames", @edited="release(true)")
     //- Open and Save lead the bar, as they do on every panel toolbar (see
     //- ui/PanelFile.vue)
     template(#file)

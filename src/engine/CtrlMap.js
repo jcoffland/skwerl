@@ -50,17 +50,6 @@ export default class CtrlMap {
   }
 
 
-  // Also trigger on an open compound's sub-editor graph: edits made in there
-  // echo to it rather than to the project graph, though what they change are
-  // the same nested configs `sync` walks.  Pass null when none is open.
-  follow(history) {
-    this.extra?.removeListener(this.listener)
-    this.extra = history
-    history?.addListener(this.listener)
-    this.sync()
-  }
-
-
   // A load fires one add-comp per component; sync once at the end instead.
   onCommand(cmd) {
     if (cmd == 'begin-load') return void (this.loading = true)

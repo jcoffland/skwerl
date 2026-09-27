@@ -16,9 +16,9 @@ import {elRef}     from './Compound.js'
 import {pubState}  from './CompoundMap.js'
 
 // A project references a media table by path rather than embedding it, and the
-// samples never travel through the command system either: the undo history is
-// part of the saved project, so a 1.4MB table in a patch is stored twice (with
-// its inverse) and blows the localStorage quota on the next autosave.
+// samples never travel through the command system either: an undo step keeps
+// what its edit replaced, and the history is held to a few MB (see History), so
+// a 1.4MB table in a patch would push out every other step.
 //
 // So `src` is all that persists, and this fetches the rest.  It also BUILDS
 // the band-limited pyramid here, on the main thread, and hands the worker the

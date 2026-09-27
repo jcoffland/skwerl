@@ -1,6 +1,7 @@
 import {sampleCurve, handleMode} from '../algo/CurveShape.js'
 import {voicePen, soloColor, accent, hotColor, NOTECOL} from './voiceColor.js'
 import {HR, CR, BR, HOT, handleAt, segAnchor, segMidVisible} from './curveLane.js'
+import {SEQ_MODES} from '../engine/seqData.js'
 
 // How a lane is DRAWN, and nothing else: every function here takes a context, a
 // rect and a lane, and paints one layer of the picture.
@@ -87,13 +88,24 @@ export const OFF = 'rgba(24, 24, 24, 0.6)'
 // (Joseph, 2026-09-24).
 export const GRIP_W = 16          // the grip's share of the cell, in px
 
-export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip}) {
+// A lane's COLOR, where it has one: '#rrggbb' mixed `a` of the way up from the
+// dark it is drawn over, so a pale one and a deep one both read as a tint and
+// not as a light switched on -- and the ink that reads on top of that
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const tintOf = (hex, a) => rgbOf(hex).map(c => Math.round(20 + (c - 20) * a))
+const css    = ([r, g, b]) => `rgb(${r}, ${g}, ${b})`
+const inkOn  = ([r, g, b]) => 140 < 0.299 * r + 0.587 * g + 0.114 * b
+  ? '#111' : '#eee'
+
+export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip, color}) {
+  const tint = color && tintOf(color, on ? 0.9 : 0.6)
+
   ctx.save()
   ctx.beginPath()
   ctx.rect(cell.x, cell.y, cell.w, cell.h)
   ctx.clip()
 
-  ctx.fillStyle = on ? '#1d2530' : '#141414'
+  ctx.fillStyle = tint ? css(tint) : on ? '#1d2530' : '#141414'
   ctx.fillRect(cell.x, cell.y, cell.w, cell.h)
   ctx.fillStyle = '#222'
   ctx.fillRect(cell.x, cell.y, cell.w, 1)
@@ -103,7 +115,7 @@ export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip}) {
   if (off) ctx.globalAlpha = 0.4
 
   // The grip: three bars, as the icon it replaces
-  ctx.fillStyle = grip ? '#aaa' : '#555'
+  ctx.fillStyle = tint ? inkOn(tint) : grip ? '#aaa' : '#555'
   for (let k = 0; k < 3; k++)
     ctx.fillRect(cell.x + 4, cell.y + 7 + 3 * k, 8, 1.5)
 
@@ -115,7 +127,7 @@ export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip}) {
 
   ctx.font         = '11px sans-serif'
   ctx.textBaseline = 'top'
-  ctx.fillStyle    = '#ccc'
+  ctx.fillStyle    = tint ? inkOn(tint) : '#ccc'
   wrapText(ctx, text || hint || '', w, n)
     .forEach((line, k) => ctx.fillText(line, x, cell.y + 5 + LINE_H * k))
   ctx.globalAlpha = 1
@@ -162,8 +174,21 @@ function fitText(ctx, s, w) {
 }
 
 
-export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
-  const bar = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
+// A clip's MODE badge, at the right of its header: the letter of what its body
+// shows and edits, clicked to cycle (see ui/clipPaint.ClipPaint.modes).  Held
+// clear of the header's right end, which is the trim's.  Null where the header
+// has no room for one beside a name.
+const BADGE_W = 12
+
+export const badgeOf = bar => 40 <= bar.w && 8 <= bar.h
+  ? {x: bar.x + bar.w - BADGE_W - 6, y: bar.y + 1, w: BADGE_W, h: bar.h - 2}
+  : null
+
+
+export function paintClip(ctx, lane, rect, head, {name, on, badge, color} = {}) {
+  const bar  = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
+  const bx   = badge ? badgeOf(bar) : null
+  const tint = color && tintOf(color, on ? 0.9 : 0.6)
 
   // Wherever the shape comes round INSIDE the clip -- the loop's own wrap and
   // the curve's, whichever of them is a jump (see curveLane.Lane.bounds).  The
@@ -179,15 +204,16 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   // whole height, header included, or it stops short of the one edge that says
   // which clip it belongs to.  Drawn before the header, it was painted over by
   // it and started below (Joseph, 2026-09-20).
-  ctx.fillStyle = on ? 'rgba(90, 150, 200, 0.55)' : 'rgba(255, 255, 255, 0.13)'
+  ctx.fillStyle = tint ? css(tint)
+    : on ? 'rgba(90, 150, 200, 0.55)' : 'rgba(255, 255, 255, 0.13)'
   ctx.fillRect(bar.x, bar.y, bar.w, bar.h)
 
   if (name && 24 < bar.w && 6 < bar.h) {
     ctx.save()
     ctx.beginPath()
-    ctx.rect(bar.x + 2, bar.y, bar.w - 4, bar.h)
+    ctx.rect(bar.x + 2, bar.y, (bx ? bx.x : bar.x + bar.w) - bar.x - 4, bar.h)
     ctx.clip()
-    ctx.fillStyle    = '#ddd'
+    ctx.fillStyle    = tint ? inkOn(tint) : '#ddd'
     ctx.font         = '9px sans-serif'
     ctx.textBaseline = 'middle'
     ctx.fillText(name, bar.x + 3, bar.y + bar.h / 2 + 0.5)
@@ -214,6 +240,17 @@ export function paintClip(ctx, lane, rect, head, {name, on} = {}) {
   ctx.setLineDash([3, 3])
   ctx.stroke()
   ctx.setLineDash([])
+
+  // Over the boundaries, which run the header's height
+  if (bx) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+    ctx.fillRect(bx.x, bx.y, bx.w, bx.h)
+    ctx.fillStyle    = '#ddd'
+    ctx.font         = '9px sans-serif'
+    ctx.textAlign    = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(badge, bx.x + bx.w / 2, bx.y + bx.h / 2 + 0.5)
+  }
 
   ctx.strokeStyle = on ? 'rgba(130, 190, 240, 0.9)' : 'rgba(255, 255, 255, 0.35)'
   ctx.strokeRect(Math.round(rect.x) + 0.5, Math.round(bar.y) + 0.5,
@@ -282,31 +319,73 @@ export function paintNotes(ctx, lane, rect, hue, beats) {
 }
 
 
-// A step pattern as a block on a lane: one bar per step that has a velocity,
-// as tall as that velocity.  The empty steps are left empty rather than drawn
-// at zero height, so the pattern reads as a rhythm and not as a solid bar.
+// A step pattern as a block on a lane: one bar per step that sounds, as tall as
+// the value the clip is SHOWING (see ClipPaint.modes) -- velocity, or another
+// value over a ghost of the velocity, since which steps sound at all is what
+// the rest is read against (see ui/SeqRow.render).  The empty steps are left
+// empty rather than drawn at zero height, so the pattern reads as a rhythm and
+// not as a solid bar.
 //
-// Drawn at its own t, so it is laid down once per REPETITION by the view and
-// the steps outside the play region are left out -- the same two rules a
-// curve's points follow, for the same reason (see paintPoints, LaneView).
+// Drawn at its own t, so it is laid down once per REPETITION by the view.  No
+// play region to leave steps out of: a sequence's steps ARE its loop (see
+// docs/BeatSeq_Clips.md).
 export function paintSteps(ctx, lane, rect, hue) {
   const seq = lane.seq
   const n   = Math.max(1, seq?.steps | 0)
   if (!seq?.vels?.length) return
 
+  const vels = seq.vels
+  const lens = seq.lens ?? []
+  const gate = SEQ_MODES[0]
+  const mode = SEQ_MODES.find(m => m.key == lane.mode) ?? gate
+  const w    = lane.xOf(1 / n) - lane.xOf(0)
+  const gap  = 3 <= w ? 1 : 0
+
+  // Velocity is as wide as the step's length; any other value a whole step
+  const bars = (vals, def, wide) => {
+    for (let i = 0; i < n; i++) {
+      const v = vals[i] ?? def
+      if (!(0 < v) || !(0 < vels[i])) continue
+
+      const x0 = lane.xOf(i / n)
+      const x1 = wide ? x0 + w - gap : lane.xOf((i + (lens[i] ?? 1)) / n)
+      const h  = Math.max(1, v * rect.h)
+      const bw = Math.max(1, Math.min(x1 - x0, w))
+
+      ctx.fillRect(x0, rect.y + rect.h - h, bw, h)
+    }
+  }
+
   ctx.fillStyle = soloColor(hue, 0.85)
 
-  for (let i = 0; i < n; i++) {
-    const v = seq.vels[i] || 0
-    if (!(0 < v) || !lane.inLoop(i / n)) continue
-
-    const x0 = lane.xOf(i / n)
-    const x1 = lane.xOf((i + (seq.lens?.[i] ?? 1)) / n)
-    const h  = Math.max(1, v * rect.h)
-
-    ctx.fillRect(x0, rect.y + rect.h - h, Math.max(1, Math.min(x1 - x0,
-      lane.xOf(1 / n) - lane.xOf(0))), h)
+  if (mode != gate) {
+    ctx.globalAlpha = 0.3
+    bars(vels, gate.default, false)
+    ctx.globalAlpha = 1
   }
+
+  bars(seq[mode.key] ?? [], mode.default, mode != gate)
+}
+
+
+// Where each step starts, faintly, on a clip whose steps are edited in place: a
+// rest draws nothing, so without these there is nothing to aim a click at.
+// Only while they are far enough apart to read as lines.
+export function paintStepLines(ctx, lane, rect) {
+  const n = Math.max(1, lane.seq?.steps | 0)
+  if (lane.xOf(1 / n) - lane.xOf(0) < 6) return
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
+  ctx.lineWidth   = 1
+  ctx.beginPath()
+
+  for (let i = 1; i < n; i++) {
+    const x = Math.round(lane.xOf(i / n)) + 0.5
+    ctx.moveTo(x, rect.y)
+    ctx.lineTo(x, rect.y + rect.h)
+  }
+
+  ctx.stroke()
 }
 
 

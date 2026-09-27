@@ -33,6 +33,7 @@ const {default: libraries, expandRefs} =
 const {hoistConfig, pubState} =
   await import(join(WORK, 'engine/CompoundMap.js'))
 const {default: RealFFT} = await import(join(WORK, 'algo/RealFFT.js'))
+const {upgradeProject}   = await import(join(WORK, 'engine/upgrade.js'))
 
 for (const f of ['default', 'drums'])
   libraries.add(JSON.parse(
@@ -288,7 +289,16 @@ console.log('\nthe demo project plays')
 {
   const proj = JSON.parse(
     readFileSync(join(ROOT, 'drum-demo.skwerl'), 'utf8'))
+
+  // Brought up to date as the app does on a load, against the song's length:
+  // its twelve-lane Beat Seq is a Lanes now, a song-long seq clip on each lane
+  // (see App.loadProject, upgrade.fixBeatSeq)
+  upgradeProject(proj, proj.length)
   const g = {components: proj.components, connections: proj.connections}
+
+  check('drum-demo: its twelve lanes are a Lanes',
+    proj.components.seq.type == 'Lanes' &&
+    proj.components.seq.data.lanes.length == 12)
 
   check('drum-demo: every library ref resolves',
     expandRefs({data: {graph: g}}))

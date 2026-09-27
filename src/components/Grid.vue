@@ -119,9 +119,9 @@ export default {
 
   // Where the pointer last was, in cells; a paste lands there.  The arrow move
   // waiting to be recorded (see nudgeSelection).  The button pressed this turn
-  // (see onMouseBtn).  And the settle's bookkeeping: how many command blocks and
-  // transient windows are open, the wiring changes waiting to be answered, and
-  // whether we are inside the answer.
+  // (see onMouseBtn).  And the settle's bookkeeping: how many command blocks
+  // are open, the wiring changes waiting to be answered, those a hold is
+  // keeping back (see hold), and whether we are inside the answer.
   //
   // None of it is reactive: nothing renders from any of it, and the positions a
   // nudge moves are the components' own.
@@ -131,7 +131,7 @@ export default {
     this._nudge      = null
     this._nudgeTimer = 0
     this.blockDepth  = 0
-    this.transient   = 0
+    this.held        = null
     this.pending     = []
     this.settling    = false
   },
@@ -300,6 +300,7 @@ export default {
 
   beforeUnmount() {
     this.commitNudge()   // don't lose a nudge that hasn't settled yet
+    this.abortAction()   // ...nor leave a gesture's group open behind it
     document.removeEventListener('keydown', this.onKeyDown)
     for (const t of CLIP_EVENTS) document.removeEventListener(t, this.onClipboard)
     for (const t of MOUSE_EVENTS)
@@ -313,8 +314,8 @@ export default {
 
 
     // Whatever was live is BACKED OUT, not merely forgotten: a connect drag
-    // cuts its wire transiently the moment it starts, so dropping the action
-    // without cancelling it lost the wire with nothing to put it back.
+    // cuts its wire the moment it starts, so dropping the action without
+    // cancelling it lost the wire with nothing to put it back.
     startAction(action, e) {
       this.commitNudge()   // it moves what a drag is about to move
       this.abortAction()
@@ -339,6 +340,31 @@ export default {
       this.action.onCancel()
       this.cancelAction()
       return true
+    },
+
+
+    // A gesture's changes, held to be one step or none (see History.hold): a
+    // connect drag cuts its wire live, to be heard, and puts it back if it is
+    // dropped where it was.  What its wiring does to the strips waits for the
+    // release -- a strip freed by the cut goes only if the cut is kept.
+    hold() {
+      this.held = []
+      return this.$root.holdIn(this.$root.gridScope())
+    },
+
+
+    // ...and let go: kept, what it held back is settled first, inside it, so
+    // one undo puts back the wire and its strip together
+    release(h, commit, desc) {
+      const held = this.held ?? []
+      this.held  = null
+
+      if (commit) {
+        this.pending.push(...held)
+        this.settle()
+      }
+
+      this.$root.releaseHold(h, commit, desc)
     },
 
 
@@ -769,13 +795,13 @@ export default {
 
     // A strip inserted.  It is the ports, the face and the footprint together,
     // and the footprint may move the neighbours: one block, so it is one step
-    // to undo.
-    insStrip(id, at, add = 1) {
-      const edit = stripEdit(this.components[id], at, 0, add)
+    // to undo.  `fill` is what it holds, where it is not blank (see stripData).
+    insStrip(id, at, {fill, desc} = {}) {
+      const edit = stripEdit(this.components[id], at, 0, fill?.length ?? 1, fill)
       if (!edit) return false
 
       this.command('begin-block',
-        `add ${this.components[id].grow.noun ?? 'strip'}`)
+        desc ?? `add ${this.components[id].grow.noun ?? 'strip'}`)
       const ok = this.resize(id, edit.n, edit)
       this.command('end-block')
 
@@ -801,17 +827,15 @@ export default {
       const cons = this.connections.filter(c =>
         to(c.srcID, c.srcPort) != c.srcPort || to(c.dstID, c.dstPort) != c.dstPort)
 
+      // ...and asked before any of them: a delete that cannot be made issues
+      // nothing at all
+      const size = this.sizeCmds(id, edit.n, edit)
+      if (!size) return false
+
       this.command('begin-block', `delete ${comp.grow.noun ?? 'strip'}`)
 
       for (const con of cons) this.command('del-con', con)
-
-      // ...and if the strip cannot go after all, its wires come back: a delete
-      // that fails is a delete that did nothing
-      if (!this.resize(id, edit.n, edit)) {
-        for (const con of cons) this.command('add-con', con)
-        this.command('end-block')
-        return false
-      }
+      for (const [cmd, data] of size) this.command(cmd, data)
 
       for (const con of cons) {
         const src = to(con.srcID, con.srcPort)
@@ -842,11 +866,10 @@ export default {
     //  - a reroute deletes before it adds, so settling in between drops the
     //    port the second half is about to wire, and the add is rejected for
     //    naming a port that no longer exists (ComponentGraph.addConnection).
-    //  - a live drag cuts its wire TRANSIENTLY, to be auditioned before it is
-    //    accepted.  Resizing on that leaves nothing to put back if the drag is
-    //    cancelled -- and nothing on the undo stack either, since a transient
-    //    edit is not recorded.  The disconnect still reaches the audio thread,
-    //    so the audition works; only the layout waits.
+    //  - a live drag cuts its wire inside a HOLD, to be auditioned before it
+    //    is accepted.  Resizing on that moves the layout under a drag that may
+    //    yet be put back.  The disconnect still reaches the audio thread, so
+    //    the audition works; only the layout waits (see release).
     //
     // So the changes are collected and answered as the outermost block closes,
     // from the wires as they WILL be -- the graph holds the state before the
@@ -855,7 +878,8 @@ export default {
       const pending = this.pending
       this.pending  = []
 
-      if (this.settling || this.transient || !pending.length) return
+      if (this.held) return this.held.push(...pending)
+      if (this.settling || !pending.length) return
 
       const graph = pendingGraph(
         {components: this.components, connections: this.graph.connections},
@@ -884,13 +908,22 @@ export default {
     // patch that gets it there; without one it is worked out here -- a settle
     // names a count and nothing else (see engine/strips.js).
     resize(id, n, edit) {
+      const cmds = this.sizeCmds(id, n, edit)
+      for (const [cmd, data] of cmds ?? []) this.command(cmd, data)
+      return !!cmds
+    },
+
+
+    // ...the commands that do it, none where there is nothing to do, and null
+    // where it cannot be done
+    sizeCmds(id, n, edit) {
       const comp = this.components[id]
-      if (!n) return true
+      if (!n) return []
 
       // Nothing this grid holds: a face element hoisted out of a compound
       // addresses the leaf inside it, whose footprint is the subgraph's
-      if (!comp?.grow) return false
-      if (n == growCount(comp)) return true
+      if (!comp?.grow) return null
+      if (n == growCount(comp)) return []
 
       // A class may refuse to LOSE a strip.  The grip is a size control, so a
       // Lanes will not let one carrying clips or wires be dragged away -- it
@@ -906,13 +939,13 @@ export default {
       if (!edit && n < growCount(comp) && klass?.canShrink &&
         !klass.canShrink(comp, n, heldPorts(this.graph)?.get(id))) {
         this.message('That lane is not empty')
-        return false
+        return null
       }
 
       // A component whose strips are built on demand needs its ports moved
       // with the count; one that declares them all needs only the count
       edit = edit ?? stripsTo(comp, n)
-      if (edit && edit.n != n) return false   // clamped: not the count asked for
+      if (edit && edit.n != n) return null   // clamped: not the count asked for
 
       const size  = growSize(comp, n)
       const box   = layoutOf(comp)
@@ -922,17 +955,17 @@ export default {
 
       if (!moves) {
         this.message('No room to grow')
-        return false
+        return null
       }
 
       const path = ['data', comp.grow.count]
-      this.command('edit', {id, desc: 'strips',
+      const cmds = [['edit', {id, desc: 'strips',
         patch:   edit?.patch   ?? [['set', path, n]],
-        inverse: edit?.inverse ?? [['set', path, comp.data[comp.grow.count]]]})
+        inverse: edit?.inverse ?? [['set', path, comp.data[comp.grow.count]]]}]]
 
       if (dx || dy)
-        this.command('rsz-comp', {id, ...size,
-          oldWidth: box.width, oldHeight: box.height})
+        cmds.push(['rsz-comp', {id, ...size,
+          oldWidth: box.width, oldHeight: box.height}])
 
       if (Object.keys(moves).length) {
         const at = {}
@@ -941,10 +974,10 @@ export default {
           at[cid] = {startX: was.x, startY: was.y, endX: pos.x, endY: pos.y}
         }
 
-        this.command('mov-comps', at)
+        cmds.push(['mov-comps', at])
       }
 
-      return true
+      return cmds
     },
 
 
@@ -1239,9 +1272,7 @@ export default {
       // A settle's own commands are the answer, not another question
       if (this.settling) return this.$emit('cmd', cmd, data)
 
-      if (cmd == 'begin-transient') this.transient++
-      else if (cmd == 'end-transient') this.transient--
-      else if (cmd == 'begin-block') this.blockDepth++
+      if (cmd == 'begin-block') this.blockDepth++
 
       const change = cmd == 'add-con' ? {add: data}
         : cmd == 'del-con'  ? {del:  data}

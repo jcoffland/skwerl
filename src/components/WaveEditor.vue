@@ -116,9 +116,9 @@ export default {
     RegionEdit,
     PanelSteps, Select},
 
-  // Whoever owns the scope owns the stack, and reporting to a host is exactly
+  // Whoever owns the scope owns the step, and reporting to a host is exactly
   // that: the samples here are the host's buffer and what is made here is a
-  // description of what to do to it, so its stack is the one the buttons and
+  // description of what to do to it, so its scope is the one the buttons and
   // Ctrl-Z step (see ui/WaveformPlot.vue and ui/editHost.js).
   inject: {editHost: {default: null}},
 
@@ -377,9 +377,9 @@ export default {
     room() {return this.sampDoc ? this.docLen * 2 : this.length},
     dirty()   {return this.stat.dirty},
 
-    // The host's stack where there is one, the document's own otherwise.  With
-    // a host the document is never edited at all -- every op is reported rather
-    // than applied -- so its stack stands empty and these read dead.
+    // The host's scope where there is one, the document's own stack otherwise.
+    // With a host the document is never edited at all -- every op is reported
+    // rather than applied -- so its stack stands empty and these read dead.
     canUndo()  {return this.editHost?.hostUndoable ?? this.stat.canUndo},
     canRedo()  {return this.editHost?.hostRedoable ?? this.stat.canRedo},
     undoDesc() {return this.editHost?.hostUndoDesc ?? this.stat.undoDesc},

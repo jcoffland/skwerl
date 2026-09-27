@@ -15,7 +15,8 @@
 //
 // Which is the whole of what this checks, from both ends: no edit leaves a
 // second shape anywhere (the file, an inverse, a preview), and an undo of one
-// moves what every reader reads.
+// moves what every reader reads -- a dragged one included, back to where the
+// drag started.
 //
 //   node test/curvedoc.js       (regenerate test/.work first: test/build.sh)
 import {installGlobals, WORK} from './lib/harness.js'
@@ -32,8 +33,10 @@ const {sampleCurve}    = await import(w('algo/CurveShape.js'))
 const {default: Patch} = await import(w('engine/Patch.js'))
 // The panel's own scope and the gesture snapshot are UI modules, which the work
 // tree does not mirror -- they are taken from src, as the app runs them
+const {default: editHost}  = await import('../src/ui/editHost.js')
 const {default: docEditor} = await import('../src/ui/docEditor.js')
 const {gestureSnap, gestureInverse} = await import('../src/ui/gestureSnap.js')
+const {appRoot}        = await import('./lib/appRoot.js')
 const {upgradeConfig}  = await import(w('engine/upgrade.js'))
 
 const json = v => JSON.stringify(v)
@@ -53,15 +56,14 @@ const curveCfg = () => ({type: 'Curve', x: 0, y: 0, data: {frames: drawn(RAMP)}}
 const uiGraph = () => {
   const g = new CompGraphHistory()
   g.command('add-comp', {id: 'crv', config: curveCfg()})
-  g.clearHistory()
+  g.sink.clear()
   return g
 }
 
 const dataOf = g => g.graph.components.crv.data
 
-// `undo` takes the callback its caller drives the graph with, so the default is
-// an unbound method and never the one to use (see App.undo)
-const step = (g, way) => g[way]((cmd, data) => g.command(cmd, data))
+// A step from the grid, which reaches everything
+const step = (g, way) => g.sink[way]([''])
 
 // What the FACE element commits for a drag, verbatim (see ui/Curve.vue
 // onChange/shapePath/shapeWas): the document, and an inverse that is the
@@ -210,11 +212,11 @@ console.log('\nwhat an older project becomes')
 
 
 // A drag in the PANEL, where the document is edited through the frame editor,
-// which is a scope of its own (see ui/docEditor.js).  The gesture is previewed
+// which is a visit of its own (see ui/docEditor.js).  The gesture is previewed
 // into the document as it is made, so every other view of it follows -- which is
 // what leaves a view building its inverse on release reading the shape it has
 // just drawn (see ui/gestureSnap.js).  Undo then set the shape to what it
-// already was: the stack stepped, the redo button lit, and nothing moved.
+// already was: the step was taken, the redo button lit, and nothing moved.
 console.log('\na drag, and the undo of it')
 {
   const g = uiGraph()
@@ -224,33 +226,23 @@ console.log('\na drag, and the undo of it')
   const host = {
     // `editHost` and `docScope` are what a Vue component computes; this one owns
     // the scope and has nothing outside it, which is what those two say
-    ...docEditor.methods, $options: {name: 'FrameEditor'}, editHost: null,
-    docScope: true,
-    $root: {command: (c, d) => g.command(c, d), modified: false,
-      storeProject() {}},
-    compID: 'crv', port: undefined, opened: null, dirty: false, store: null,
-    _snap: null,
-    get docBag() {return bag()},
-    get frames() {return docOf(bag()).frames},
-    get docStamp() {return json(this.frames)},
-    docDesc: 'edit curves',
-    docOpen() {return JSON.parse(json(this.frames))},
-    docExit(was) {
-      return {patch: [['set', ['data', 'frames'], JSON.parse(json(this.frames))]],
-        inverse: [['set', ['data', 'frames'], was]]}
-    },
-    // The two halves under test, verbatim from ui/FrameEditor.vue
-    docOps(patch, inverse) {
-      const inv = gestureInverse(inverse, this._snap)
+    ...editHost.methods, ...docEditor.methods, editHost: null, docScope: true,
+    $root: appRoot(g), editID: 'crv', editPort: undefined,
+    docDesc: 'edit curves', _snap: null,
+    get undoScope() {return docEditor.computed.undoScope.call(this)},
+    // The two halves under test, verbatim from ui/FrameEditor.vue, less the
+    // worker and the emit
+    hostEdit(patch, inverse, desc) {
+      editHost.methods.hostEdit.call(this, patch,
+        gestureInverse(inverse, this._snap), desc)
       this._snap = null
-      return [patch, inv]
     },
     hostPreview(patch) {
       this._snap ??= gestureSnap({data: bag()})
       Patch.apply({data: bag()}, patch)
     },
   }
-  host.docStack = docEditor.methods.docStack.bind(host)
+  docEditor.mounted.call(host)
 
   // The drag: previews on the way, then the commit -- whose inverse the VIEW
   // reads out of the document on release, which is the whole trap
@@ -260,22 +252,28 @@ console.log('\na drag, and the undo of it')
 
   same('the previews move the document, so every view follows',
     docPoints(bag()), DIP)
+  check('...and are no step', !g.sink.entries.length)
 
-  const at = ['data', 'frames', 0]
-  host.hostEdit([['set', at, {kind: 'spline', points: DIP}]],
+  const at   = ['data', 'frames', 0]
+  const dip  = {kind: 'spline', points: DIP}
+  host.hostEdit([['set', at, dip]],
     [['set', at, JSON.parse(json(docOf(bag()).frames[0]))]], 'draw curve')
 
+  const entries = g.sink.entries
   same('...and the commit lands', docPoints(bag()), DIP)
-  check('...on the editor\'s own stack', bag().history.undo.length == 1,
-    `${bag().history.undo.length} entries`)
+  check('...as one step, in the editor\'s visit',
+    entries.length == 1 && entries[0].visit == host.visit.id,
+    `${entries.length} entries`)
 
   // What the inverse has to be: where the gesture STARTED, not where it ended
+  // -- kept as what differs between the two (see Patch.lean)
   same('the inverse reaches back past the whole gesture',
-    bag().history.undo[0].inverse, [['set', at, drawn(RAMP)[0]]])
+    entries[0].undo.map(([, d]) => d.patch),
+    [Patch.diff(at, dip, drawn(RAMP)[0])])
 
   host.hostUndo()
   same('...so undoing the drag undoes it', docPoints(bag()), RAMP)
-  check('...and it is on the redo stack', bag().history.redo.length == 1)
+  check('...and it is there to redo', g.sink.canRedo(host.undoScope))
 
   host.hostRedo()
   same('...which puts it back', docPoints(bag()), DIP)
@@ -287,6 +285,8 @@ console.log('\na drag, and the undo of it')
   host.hostUndo()
   same('an edit that was never dragged undoes on its own inverse',
     docPoints(bag()), DIP)
+
+  docEditor.beforeUnmount.call(host)
 }
 
 

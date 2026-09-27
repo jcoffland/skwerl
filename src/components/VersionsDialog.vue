@@ -1,0 +1,110 @@
+<script>
+import Dialog   from './Dialog.vue'
+import registry from '../engine/MediaRegistry.js'
+
+
+const size = n =>
+  1e6 <= n ? `${(n / 1e6).toFixed(1)} MB`
+    : 1e3 <= n ? `${Math.round(n / 1e3)} KB` : `${n} B`
+
+// To the second: three saves in one minute are three versions
+const when = t => new Date(t).toLocaleString([],
+  {dateStyle: 'medium', timeStyle: 'medium'})
+
+
+// A file's saved versions, newest first, and the one to put back.  Resolves to
+// that version, or null.  Restoring is the caller's: what else has to happen
+// -- reopening the project, reloading the library -- depends on what it is.
+export default {
+  name:       'VersionsDialog',
+  components: {Dialog},
+
+
+  data() {
+    return {name: '', versions: [], pick: null, accepted: false}
+  },
+
+
+  methods: {
+    size, when,
+
+
+    async open(uri, name) {
+      this.name     = name
+      this.versions = await registry.versions(uri)
+      this.pick     = null
+      this.accepted = false
+
+      await this.$refs.dialog.open()
+
+      return this.accepted ? this.pick : null
+    },
+
+
+    close(accept = false) {
+      if (accept && !this.pick) return
+      this.accepted = accept
+      this.$refs.dialog.close()
+    },
+  },
+}
+</script>
+
+
+<template lang="pug">
+Dialog.versions-dialog(ref="dialog", icon="history",
+  :title="`History of ${name}`")
+  .versions-none(v-if="!versions.length") No earlier versions yet: one is kept
+    |  each time it is saved.
+
+  .versions-list(v-else)
+    .version(v-for="v in versions", :key="v.stamp",
+      :class="{picked: pick == v}", @click="pick = v",
+      @dblclick="pick = v; close(true)")
+      span.version-when {{when(v.stamp)}}
+      span.version-size {{size(v.size)}}
+
+  template(#footer)
+    button.cancel-button(@click="close(false)")
+      .fa.fa-times
+      label Cancel
+
+    button.accept-button(:inert="!pick", @click="close(true)")
+      .fa.fa-undo
+      label Restore
+</template>
+
+
+<style lang="stylus">
+.versions-dialog
+  .dialog-content
+    padding 12px 20px
+    min-width 320px
+
+  .versions-none
+    color #888
+    padding 8px 0
+
+  .versions-list
+    max-height 50vh
+    overflow-y auto
+    border 1px solid #3a3a3a
+    border-radius 3px
+
+  .version
+    display flex
+    justify-content space-between
+    gap 20px
+    padding 4px 8px
+    cursor pointer
+
+    &:hover
+      background #2a2a2a
+
+    &.picked
+      background #2d4a6b
+
+  .version-size
+    color #888
+    font-variant-numeric tabular-nums
+</style>

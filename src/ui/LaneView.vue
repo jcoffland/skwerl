@@ -5,6 +5,7 @@ import {makeTools, withHelp} from './panelTools.js'
 import {zAxis, thumbOf} from './curveZoom.js'
 import {PHOSPHOR}   from './voiceColor.js'
 import {typing}     from './keys.js'
+import {KINDS}      from '../engine/clipKinds.js'
 import {Lane, Rows, contentOf, clipRect, sampleBuf, HR, EPS}
   from './curveLane.js'
 import {sampleCurve} from '../algo/CurveShape.js'
@@ -14,8 +15,8 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
 import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
   paintBand, paintCursor,
   paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
-  paintGaps, paintMarkers, paintLabel, CLIP_BAR, MARK_H, TICKS, SB, OFF,
-  GRIP_W} from './curvePaint.js'
+  paintGaps, paintMarkers, paintLabel, badgeOf, CLIP_BAR, MARK_H, TICKS, SB,
+  OFF, GRIP_W} from './curvePaint.js'
 import {paintOf, drawClip} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
@@ -48,6 +49,11 @@ const EMPTY = new Set()
 // Wider than it looks: the frame is a hairline, and an edge that can only be
 // grabbed on its own pixel cannot be grabbed at all.
 const EDGE = 5
+
+// How soon and how near a second press on a step is the second half of a
+// double-click (see onDown)
+const DBL_MS = 500
+const DBL_PX = 4
 
 // The closest two markers may be brought, on the axis.  Not zero: a region of
 // no width is one nothing can be dragged back out of.
@@ -126,6 +132,10 @@ export default {
     //   kind       what the entry HOLDS, which decides how its body and its
     //              grabbable overlay are drawn (see ui/clipPaint.js).  Absent
     //              is a curve, which is what every host without clips means
+    //   color      its LANE's color, '#rrggbb', which tints its header -- or
+    //              absent, for the header every clip had before lanes had one
+    //   mode       which of its kind's values a clip shows and edits, by key:
+    //              what its header badge says (see ClipPaint.modes)
     //   snapTo     what this lane's time axis snaps to, where it is not the
     //              value grid's divisions (a lane on the song's bars)
     //   bezier     whether this lane has Bezier handles at all.  A stacked lane
@@ -193,7 +203,7 @@ export default {
     // switched back on.
     offRows:    {type: Array, default: () => []},
     // A column of lane LABELS in the left margin, one per row: `rows` of
-    // {text, hint, on, drop, off}.  Drawn with the rows and from the same
+    // {text, hint, on, drop, off, color}.  Drawn with the rows and from the same
     // scroll, so it cannot lag them; a press on it is the host's (`gutter`),
     // the right button opens the lane's menu, and hovering it says which part
     // of it the help should explain (`help`).
@@ -211,7 +221,7 @@ export default {
     // what a curve opened into a lane does, there being no drop position in a
     // file (see docs/Automation_Clips.md).
     ghost:      {type: Object, default: null},
-    // The earliest a clip waiting to be put down may land, in window units.
+    // The earliest a clip may land, be moved or be trimmed to, in window units.
     // The host's to say: the view has no idea where the arrangement starts in
     // a window it may have scrolled (see LanesEditor.barsAt).
     minAt:      {type: Number,  default: -Infinity},
@@ -241,12 +251,16 @@ export default {
     // The phosphor the shapes are drawn in, which is the HOST's: the same view
     // is a Curve's cyan and a Map's gold (see voiceColor.js)
     hue:        {type: Number,  default: PHOSPHOR.cyan},
+    // A sequence's steps painted on its clip, and the badge that picks what
+    // they show: only where a host writes them (see LanesEditor.onSteps).  A
+    // view that does not is left looking at what it cannot change.
+    editSteps:  {type: Boolean, default: false},
   },
 
 
   emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
     'menu', 'drop', 'marker', 'gutter', 'help', 'update:logTime',
-    'update:snap', 'update:gridDiv', 'openclip'],
+    'update:snap', 'update:gridDiv', 'openclip', 'steps', 'mode'],
 
 
   // What the TOOLBAR needs to know, and nothing else: whether the wheel has
@@ -318,11 +332,15 @@ export default {
     this.seenAx   = null       // ...and their axes, which a pan moves
     this.dirty    = null       // which rows are stale; null = all (see wantDraw)
     this.pendClip = null       // a committed clip placement, until it echoes back
+    this.pendCopy = null       // ...and a committed Ctrl-drag copy, likewise
     this.clipSel  = new Set    // which CLIPS are selected, by entry index
     this.seenSel  = null       // ...and the entries that was true of (see below)
     this.ghostAt  = null       // ...and where a clip waiting to be put down is
     this.cutAt    = null       // ...and where the Cut tool would cut
     this.pendMark = null       // a committed marker, until it echoes back
+    this.pendSeq  = new Map    // committed step values, likewise (see seqOf)
+    this.helpPart = null       // what the help was last told (see helpTo)
+    this.lastStep = null       // the last press on a step (see onDown)
     this.marks    = []         // what the overlay drew last frame (see paint)
   },
 
@@ -634,10 +652,8 @@ export default {
     },
 
 
-    // The pointer over the label column: the grip lights, the cursor says what
-    // a press does, and the help is told which part it is on -- once, as that
-    // changes, since the canvas is one element and the help's own hover never
-    // fires again inside it (see help/panel.helpAt).  True where it handled it.
+    // The pointer over the label column: the grip lights and the cursor says
+    // what a press does.  True where it handled it.
     hoverGutter(x, y, e) {
       const part = this.gutterAt(x)
       const row  = part == 'grip' ? this.laneAt(y) : null
@@ -647,11 +663,6 @@ export default {
         this.wantDraw()
       }
 
-      if (part !== this.gutterPart) {
-        this.gutterPart = part
-        this.$emit('help', part)
-      }
-
       if (!part) return false
 
       const c = this.$refs.canvas
@@ -659,6 +670,26 @@ export default {
       if (c && c.style.cursor != want) c.style.cursor = want
 
       return true
+    },
+
+
+    // Which part of the canvas the help should explain -- a part of the label
+    // column, a clip's mode badge, its steps, or null for the view at large --
+    // told once, as that changes, since the canvas is one element and the
+    // help's own hover never fires again inside it (see help/panel.helpAt)
+    helpTo(part) {
+      if (part === this.helpPart) return
+      this.helpPart = part
+      this.$emit('help', part)
+    },
+
+
+    // ...and which part of a clip that is
+    clipPart(x, y) {
+      const on = this.clipUnder(x, y)
+      if (this.onBadge(on, x, y)) return 'mode'
+
+      return this.stepsAt(on, x, y) ? 'steps' : null
     },
 
 
@@ -766,6 +797,78 @@ export default {
       const w = this.rows().row(this.rowIdx(i))
 
       return {x: r.x, y: w.y, w: r.w, h: Math.max(1, r.y - w.y)}
+    },
+
+
+    // What a gesture on entry `i`'s body edits in place (see
+    // ui/clipPaint.ClipPaint.edit): 'points' for a curve, which is every entry
+    // of a view without clips, 'steps' for a sequence, and null for a clip
+    // that only opens
+    editOf(i) {
+      const e = paintOf(this.lanes[i]?.kind).edit
+      return e == 'steps' && !this.editSteps ? null : e
+    },
+
+
+    // Whether its content has a phase to slide -- what the Time tool acts on.
+    // A sequence has none: its steps start with the clip (see clipKinds).
+    phasedOf(i) {return KINDS[this.lanes[i]?.kind]?.phased ?? true},
+
+
+    // Which of its values a clip shows and edits, as the mode itself
+    modeOf(i) {return paintOf(this.lanes[i]?.kind).modeOf(this.lanes[i])},
+
+
+    // What its header badge says, or null for a kind with nothing to cycle
+    badge(i) {
+      const m = this.editSteps && this.modeOf(i)
+
+      return m && 1 < paintOf(this.lanes[i]?.kind).modes.length
+        ? m.short ?? m.label[0] : null
+    },
+
+
+    // Whether the pointer is on that badge.  Not on a clip switched off, which
+    // offers nothing (see cursorAtOf).
+    onBadge(i, x, y) {
+      const b = 0 <= i && !this.lanes[i].off && this.badge(i) &&
+        badgeOf(this.headerOf(i))
+
+      return !!b && b.x <= x && x <= b.x + b.w && b.y <= y && y <= b.y + b.h
+    },
+
+
+    // Whether a press here paints a clip's STEPS: on its plot, under Pointer,
+    // on a clip and a lane that are switched on.  Its edges yield to them (see
+    // gripAt).
+    stepsAt(i, x, y) {
+      if (i < 0 || this.editOf(i) != 'steps' || this.tool != 'point' ||
+          this.lanes[i].off || this.rowOff(y)) return false
+
+      const r = this.entryOf(i)?.rect
+      return !!r && r.x <= x && x <= r.x + r.w && r.y <= y && y <= r.y + r.h
+    },
+
+
+    // The sequence entry `i` shows: the drag's working values while one is
+    // painting it, and what was committed until the echo brings it back -- the
+    // round trip `settled` holds a shape across (see commitSteps)
+    seqOf(i) {
+      const s = this.lanes[i]
+      const d = this.drag
+      if (!s?.seq) return s?.seq
+
+      if (d?.mode == 'steps' && d.lane === i) return {...s.seq, [d.key]: d.vals}
+
+      let out = s.seq
+      for (const [k, p] of this.pendSeq) {
+        if (p.lane !== s.lane || p.at !== s.at) continue
+
+        if (s.seq[p.key] !== p.was) this.pendSeq.delete(k)
+        else out = {...out, [p.key]: p.vals}
+      }
+
+      return out
     },
 
 
@@ -982,12 +1085,19 @@ export default {
         // The shape is the DRAG's working copy where there is one; everything
         // else a painter reads comes off the spec, which the host filled from
         // the kind (see clipKinds.ClipKind.view)
-        points: this.shape(i), notes: s.notes, seq: s.seq, peaks: s.peaks,
+        //
+        // Points only where points are what it edits: every clip carries a
+        // flat line for the gap after it (see clipPaint.clipSpec), and its two
+        // endpoints, drawn nowhere, took the presses meant for a sequence's
+        // steps or a pattern's block.
+        points: this.editOf(i) == 'points' ? this.shape(i) : [],
+        notes: s.notes, seq: this.seqOf(i), peaks: s.peaks, mode: s.mode,
         beats: s.beats, logTime: this.logTime && !rep,
         repeat: rep, loop, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
         gridBase: this.gridBase,
-        handles: this.handles, bezier: !!s.bezier,
+        handles: this.handles, inset: !!this.rowH && this.editOf(i) == 'points',
+        bezier: !!s.bezier,
         selected: this.selected?.lane === i ? this.selected.index : null,
         hotPoint: hot?.point, hotBend: hot?.bend})
     },
@@ -1196,7 +1306,17 @@ export default {
       // said with a `pointerdown` of its own.
       this.$emit('pick', this.entryAt(this.ex(e), this.ey(e)))
 
-      if (this.readonly || isRemove(e)) return
+      if (this.readonly) return
+
+      // The right button erases steps, and nothing else here: everywhere but
+      // on a sequence's steps it is the menu's (see onContext)
+      if (isRemove(e)) {
+        const x = this.ex(e), y = this.ey(e)
+        const on = this.clipUnder(x, y)
+
+        return this.stepsAt(on, x, y) && this.startSteps(e, on, x, y, true)
+      }
+
       // Held for the whole gesture: the snap is bypassed by the key that was
       // down when it STARTED, so letting go of Alt mid-drag does not suddenly
       // snap what is being placed (see Lane.snapT)
@@ -1267,6 +1387,9 @@ export default {
       const on   = this.clipUnder(x, y)
       const grip = this.gripAt(on, x, y)
 
+      // A clip's mode badge is a button, under every tool (see cycleMode)
+      if (this.onBadge(on, x, y)) return this.cycleMode(on)
+
       // A tool changes what the left button MEANS on the material, and nothing
       // else -- middle still pans, right still removes, Alt still ignores the
       // snap (see docs/Mouse_Input.md, Tools)
@@ -1278,7 +1401,7 @@ export default {
         // the clip itself does not move at all -- not its place on the lane,
         // not either of its edges (Joseph, 2026-09-19).  Which is the one thing
         // no other gesture does, and the reason the tool exists.
-        if (this.tool == 'time' && 0 <= on) {
+        if (this.tool == 'time' && 0 <= on && this.phasedOf(on)) {
           this.selectClips(new Set([on]))
           return this.startEdge(e, on, 'phase', x, y)
         }
@@ -1346,6 +1469,20 @@ export default {
 
         this.selected = {lane: li, index: null}
         return this.capture(e)
+      }
+
+      // A sequence's steps take a plain press, which writes the step under it
+      // (see startSteps).  The second press of a double-click is left to the
+      // double-click, which puts that step back (see onDblClick) -- on the same
+      // spot it could only write again what the first press wrote.
+      if (this.stepsAt(on, x, y) && !ctrlKey(e) && !extend(e)) {
+        const p = this.lastStep
+        this.lastStep = {t: e.timeStamp, x, y}
+
+        if (p && e.timeStamp - p.t < DBL_MS &&
+            Math.hypot(x - p.x, y - p.y) < DBL_PX) return
+
+        return this.startSteps(e, on, x, y, false)
       }
 
       // Ctrl COPIES what is dragged and TOGGLES what is clicked -- the pair the
@@ -1497,6 +1634,7 @@ export default {
       // has arrived on or left is part of the picture and does need one, but
       // only on the frame it changes (see hotTo).
       if (!d) {
+        this.helpTo(this.gutterAt(x) ?? this.clipPart(x, y))
         if (this.hoverGutter(x, y, e)) return
 
         // The cursor is wanted in every view that has markers, not only in a
@@ -1541,6 +1679,8 @@ export default {
       }
 
       if (d.mode == 'clip') return this.clipTo(d, x, y)
+
+      if (d.mode == 'steps') return this.stepsTo(d, x, y)
 
       if (d.mode == 'band') return this.bandTo(d, x, y)
 
@@ -1791,6 +1931,9 @@ export default {
       // A lane or a clip switched off offers nothing, so the pointer says so
       if (this.rowOff(y) || this.lanes[on]?.off) return ''
 
+      // The badge is a button, whatever the tool (see onDown)
+      if (this.onBadge(on, x, y)) return 'pointer'
+
       // A tool's own glyph, so what the pointer shows is what the toolbar says
       // (see ui/toolCursor.js).  Draw is armed everywhere -- it draws OVER a
       // clip as readily as beside one -- and the rest only where they have
@@ -1798,13 +1941,14 @@ export default {
       if (t == 'draw')  return CURSORS.draw
       if (t == 'erase') return 0 <= on ? CURSORS.erase : ''
       if (t == 'cut')   return 0 <= on ? CURSORS.cut : ''
-      if (t == 'time')  return 0 <= on ? CURSORS.time : ''
+      if (t == 'time')  return 0 <= on && this.phasedOf(on) ? CURSORS.time : ''
       if (on < 0) return ''
 
       const grip = this.gripAt(on, x, y)
 
       if (grip == 'l' || grip == 'r') return 'ew-resize'
       if (grip == 'move') return 'grab'
+      if (this.stepsAt(on, x, y)) return 'ns-resize'
 
       // The shape, which is what the press will take wherever it is under the
       // pointer -- including ON an edge, where it has just won the press from
@@ -1835,13 +1979,16 @@ export default {
     // taking every press (Joseph, 2026-09-20).  The name strip keeps its
     // priority: it is in the header, where there is no shape to be under it.
     //
+    // ...and to a sequence's steps, for the same reason: a step can only be
+    // edited on the plot, and the header takes the trim across the whole width.
+    //
     // One answer for the press and the cursor both, so the pointer cannot
     // promise a trim that the press will not perform.
     gripAt(on, x, y) {
       const grip = 0 <= on ? this.clipHit(on, x, y) : null
       if (!grip || grip == 'move') return grip
 
-      return this.onPoint(on, x, y) ? null : grip
+      return this.onPoint(on, x, y) || this.stepsAt(on, x, y) ? null : grip
     },
 
 
@@ -1921,7 +2068,7 @@ export default {
       }
 
       if (d.side == 'l') {
-        const at = Math.min(to, s.end - 1e-6)
+        const at = Math.max(this.minAt, Math.min(to, s.end - 1e-6))
         d.span   = {start: at, end: s.end}
         d.axis   = {start: a.start - (s.start - at) * d.cpw, end: a.end}
 
@@ -1935,8 +2082,11 @@ export default {
         // and taking the difference kept the grab offset and so landed the clip
         // wherever it was picked up, off the grid by that much every time
         // (Joseph, 2026-09-19).  Travel is raw; where it lands is snapped.
+        // Held at the lane's start, `minAt` -- not at 0, which in window units
+        // is the left edge of the VIEW: a clip running off it snapped inside on
+        // the first move and could not be moved left (Joseph, 2026-09-27).
         const dn = this.atOf(x) - d.at
-        const at = Math.max(0, this.snapClip(s.start + dn))
+        const at = Math.max(this.minAt, this.snapClip(s.start + dn))
 
         d.span = {start: at, end: at + (s.end - s.start)}
         d.row  = this.laneAt(y)
@@ -2055,6 +2205,107 @@ export default {
     },
 
 
+    // --- the steps -----------------------------------------------------------
+    // A clip's steps painted from the pointer: the left button writes the value
+    // under it and the right one the mode's default, across every step a drag
+    // crosses.  Heard as it goes, committed on release (see onUp).
+    startSteps(e, i, x, y, erase) {
+      e.preventDefault()
+
+      const m    = this.modeOf(i)
+      const seq  = this.seqOf(i)
+      if (!seq) return
+
+      const n    = Math.max(1, seq.steps | 0)
+      const orig = [...(seq[m.key] ?? [])]
+
+      this.drag = {mode: 'steps', lane: i, key: m.key, def: m.default, n,
+        erase, orig, vals: this.filled(orig, n, m.default), last: null,
+        works: new Map, origs: new Map}
+
+      this.capture(e)
+      this.stepsTo(this.drag, x, y)
+    },
+
+
+    // Holes filled up to the step count, and whatever lies past it kept:
+    // shrinking a pattern is not this gesture's to make destructive (see
+    // ui/SeqRow.onDown)
+    filled(vals, n, def) {
+      const out = [...vals]
+      for (let k = 0; k < n; k++) out[k] ??= def
+
+      return out
+    },
+
+
+    // Unfolded, so a drag across a repeat ramps THROUGH it rather than back
+    // over the whole sequence -- and written where it folds to, which is the
+    // one sequence every repeat shows.  Steps a fast drag skipped are ramped
+    // from the last value, so a diagonal draws a slope (see ui/SeqRow.paintAt).
+    stepsTo(d, x, y) {
+      const L  = this.laneOf(d.lane)
+      const r  = L.rect
+      const k  = Math.floor(L.rawT(clamp(x, r.x, r.x + r.w - 1)) * d.n)
+      const v  = d.erase ? d.def : L.vOf(y)
+      const m  = d.last == null ? 0 : Math.abs(k - d.last)
+      const at = j => (j % d.n + d.n) % d.n
+
+      if (!m) d.vals[at(k)] = v
+      else for (let j = 1; j <= m; j++)
+        d.vals[at(d.last + j * Math.sign(k - d.last))] =
+          d.lastV + (v - d.lastV) * j / m
+
+      d.last  = k
+      d.lastV = v
+
+      this.$emit('steps',
+        {entry: d.lane, key: d.key, vals: [...d.vals], live: true})
+      this.wantDraw([d.lane])
+    },
+
+
+    // A double-click puts ONE step back to its default, as on a bar grid (see
+    // ui/SeqRow.onDblClick).  Nothing to do is nothing done.
+    resetStep(i, x) {
+      const L   = this.laneOf(i)
+      const m   = this.modeOf(i)
+      const seq = this.seqOf(i)
+      const n   = Math.max(1, seq.steps | 0)
+      const k   = clamp(Math.floor(L.tOf(x) * n), 0, n - 1)
+      const was = [...(seq[m.key] ?? [])]
+
+      if ((was[k] ?? m.default) == m.default) return
+
+      const vals = this.filled(was, n, m.default)
+      vals[k] = m.default
+      this.commitSteps(i, m.key, vals, was)
+    },
+
+
+    // Committed WHOLE, over whatever the drag auditioned, with what the steps
+    // held before the gesture as the way back -- and held here until the echo
+    // lands, or the release flashes the old steps for a frame (see seqOf)
+    commitSteps(i, key, vals, was) {
+      const s = this.lanes[i]
+
+      this.pendSeq.set(`${s.lane}:${s.at}:${key}`,
+        {lane: s.lane, at: s.at, key, vals, was: s.seq?.[key]})
+      this.$emit('steps', {entry: i, key, vals: [...vals], prev: was})
+      this.wantDraw([i])
+    },
+
+
+    // The badge: the clip's next mode, round and back.  A view setting, so the
+    // host keeps it and no undo step is made (see ClipPaint.modes).
+    cycleMode(i) {
+      const ms = paintOf(this.lanes[i]?.kind).modes
+      const at = ms.indexOf(this.modeOf(i))
+
+      this.$emit('mode', {entry: i, mode: ms[(at + 1) % ms.length].key})
+    },
+
+
     // --- releasing -----------------------------------------------------------
     onUp() {
       const d = this.drag
@@ -2092,6 +2343,14 @@ export default {
         return this.wantPaint()
       }
 
+      // Steps: the audition has already been heard, so a release that changed
+      // nothing commits nothing
+      if (d.mode == 'steps') {
+        if (d.vals.some((v, k) => v != (d.orig[k] ?? d.def)))
+          this.commitSteps(d.lane, d.key, d.vals, d.orig)
+        return
+      }
+
       if (d.mode == 'range') {
         const at  = Math.min(d.from, d.to)
         const len = Math.abs(d.to - d.from)
@@ -2118,12 +2377,14 @@ export default {
         }
 
         if (d.moved) {
-          // A copy leaves the originals where they are, so there is nothing to
-          // hold: what comes back is a NEW clip and the prop will say so
-          if (!d.copy)
-            this.pendClip = {entry: d.clip, span: d.span, axis: d.axis,
-              row: d.row, group: d.group, dn: d.dn, drow: d.drow,
-              seen: this.lanes}
+          // A copy leaves the originals where they are, so what is held is the
+          // copy as it was drawn: dropped here, it vanished until the new clip
+          // came back (see the overlay)
+          const held = {entry: d.clip, span: d.span, axis: d.axis, row: d.row,
+            group: d.group, dn: d.dn, drow: d.drow, seen: this.lanes}
+
+          if (d.copy) this.pendCopy = held
+          else this.pendClip = held
 
           this.$emit('clip', {entry: d.clip, side: d.side, row: d.row,
             copy: d.copy, axis: d.axis,
@@ -2166,7 +2427,7 @@ export default {
 
 
     onLeave() {
-      this.gutterPart = null
+      this.helpPart = null
       this.hoverGutter(-1, -1)
       this.hover = null
       this.$emit('hover', null, null, null)
@@ -2181,6 +2442,11 @@ export default {
       const d = this.drag
       if (!d) return
       if (d.mode == 'band') this.pickSet(copyPicks(d.base))
+
+      // ...and steps back to what they held, which the audition replaced
+      if (d.mode == 'steps')
+        this.$emit('steps',
+          {entry: d.lane, key: d.key, vals: d.orig, live: true})
 
       if (d.works.size)
         this.$emit('preview', [...d.works.keys()].map(lane =>
@@ -2278,9 +2544,16 @@ export default {
         return this.$emit('menu', {entry: -1, row: this.laneAt(y),
           at: this.atOf(Math.max(x, this.rows().span().x)), event: e})
 
-      const li = this.entryAt(x, y)
-      const L  = this.laneOf(li)
-      const i  = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
+      // A sequence's steps take the right button to ERASE (see onDown), and its
+      // menu is its header's
+      if (this.stepsAt(this.clipUnder(x, y), x, y)) return
+
+      // Nothing under it at all -- a lane with no clips yet -- is the lane's
+      // menu.  Asked of the row: `entryAt` answers a row with nothing in it
+      // with the first entry of the view, which is some other lane's.
+      const li = this.inRow(this.laneAt(y)).length ? this.entryAt(x, y) : -1
+      const L  = 0 <= li && this.laneOf(li)
+      const i  = L ? L.hitHandle(x, y)?.index ?? L.hitPoint(x, y) : -1
 
       // The right button REMOVES what is under it, and on a point that is still
       // the whole of it.  Anywhere ELSE on a lane of clips it opens the clip's
@@ -2312,16 +2585,23 @@ export default {
       const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
 
-      // A clip OPENS.  Anywhere on it for every kind but a curve, whose body is
-      // where a double-click writes a point -- so there it is the header, which
-      // is the one part of a curve clip that is not curve (Joseph, 2026-09-22).
+      // A clip OPENS.  Anywhere on it for a kind that is not edited in place;
+      // a curve's body is where a double-click writes a point and a sequence's
+      // where it resets a step -- so there it is the header, which is the one
+      // part of either that is not content (Joseph, 2026-09-22).
       const ci = this.clipUnder(x, y)
 
       if (0 <= ci) {
-        const kind = this.lanes[ci]?.kind
+        const edit = this.editOf(ci)
         const head = y <= this.headerOf(ci).y + this.headerOf(ci).h
 
-        if (head || (kind && kind != 'curve')) return this.$emit('openclip', ci)
+        // The badge is a button: both presses have cycled it already
+        if (this.onBadge(ci, x, y)) return
+        if (head || !edit) return this.$emit('openclip', ci)
+
+        // ...and a sequence has no points to add, wherever it is pressed
+        if (edit == 'steps')
+          return this.stepsAt(ci, x, y) && this.resetStep(ci, x)
       }
 
       const i = L.hitHandle(x, y)?.index ?? L.hitPoint(x, y)
@@ -2821,19 +3101,23 @@ export default {
       // copies, following the pointer.  Both at once is the whole point --
       // seeing only the destination says nothing about what is being left
       // behind (Joseph, 2026-09-19).
-      if (d0?.mode == 'clip' && d0.copy && d0.moved) {
+      // ...and after the drop, until the new clips come back.
+      const cp = d0?.mode == 'clip' && d0.copy && d0.moved ? d0
+        : this.pendCopy?.seen === this.lanes ? this.pendCopy : null
+
+      if (cp) {
         ctx.save()
         ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
         ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
 
-        for (const i of d0.group) {
+        for (const i of cp.group) {
           const s0 = this.lanes[i]?.span
           if (!s0) continue
 
-          const to  = clamp((this.lanes[i].row ?? i) + (d0.drow || 0), 0,
+          const to  = clamp((this.lanes[i].row ?? i) + (cp.drow || 0), 0,
             this.nRows() - 1)
-          const x0  = this.xAt(s0.start + d0.dn)
-          const x1  = this.xAt(s0.end + d0.dn)
+          const x0  = this.xAt(s0.start + cp.dn)
+          const x1  = this.xAt(s0.end + cp.dn)
           const r   = this.ghostRect(to, x0, x1)
 
           this.paintGhost(ctx, r, this.lanes[i].name)
@@ -2896,9 +3180,8 @@ export default {
     // The picture, layer by layer (see ui/curvePaint.js).
     //
     // Per ROW, and only the rows that are BOTH on screen and stale.  The rows are
-    // contiguous -- each carries half the gap either side of its plot -- so
-    // drawing them in turn paints one continuous picture, and a point at v 0 or
-    // v 1 is drawn whole instead of sliced by a canvas edge that is no longer
+    // contiguous -- each carries the gap above its plot -- so drawing them in
+    // turn paints one continuous picture, and a point at v 0 or v 1 is drawn whole instead of sliced by a canvas edge that is no longer
     // there.  It also means one row can be rebuilt without touching the rest:
     // a row's own rect is everything its layers draw in.
     //
@@ -3012,8 +3295,8 @@ export default {
 
           if (spec.span) {
             ctx.restore()
-            paintClip(ctx, L, r, this.headerOf(li),
-              {name: spec.name, on: this.clipPicked(li)})
+            paintClip(ctx, L, r, this.headerOf(li), {name: spec.name,
+              on: this.clipPicked(li), badge: this.badge(li), color: spec.color})
           }
 
           // ...and a clip switched off, header and all

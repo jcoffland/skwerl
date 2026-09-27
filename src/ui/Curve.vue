@@ -159,16 +159,15 @@ export default {
       return this.clips.map(c => ({
         ...clipSpec(c, {...opts, key: bagKey(this.compID, c)}), row: 0,
         span: {start: c.at / total, end: (c.at + c.len) / total},
-        off: !!c.disabled}))
+        off: !!c.disabled, color: this.lane?.color}))
     },
 
 
-    // Whether the lane these clips are on is switched off: its bag is one step
-    // up the element's path from the list (see LanesEditor.toggleLane)
-    laneOff() {
-      return this.song &&
-        !!elValue(this.comp, {data: this.ui.data.slice(0, -1)})?.disabled
-    },
+    // The lane these clips are on: its bag is one step up the element's path
+    // from the list.  Whether it is switched off (see LanesEditor.toggleLane),
+    // and its color (see LanesEditor.editLane).
+    lane()    {return this.song ? elValue(this.comp, {data: this.ui.data.slice(0, -1)}) : null},
+    laneOff() {return !!this.lane?.disabled},
 
 
     // Whether the shape is read against a CLOCK.  Map draws the same kind of
@@ -380,18 +379,27 @@ export default {
     // the whole song, which is Automation's picture: a sample or a pattern has
     // no curve, so it drew as a line along the bottom, and a gap drew as the
     // value held over it (Joseph, 2026-09-23).
+    //
+    // Lanes sit with no gap between them, so what tells them apart is the strip
+    // along the top of each clip: its lane's color, or the grey a clip's name
+    // strip is in the editor where the lane has none (see curvePaint.paintClip).
     renderClips(ctx, w, h) {
+      const top = Math.max(2, Math.round(h * 0.12))
+
       for (const s of this.lanes) {
         const x0   = Math.round(s.span.start * w)
         const x1   = Math.round(s.span.end * w)
-        const rect = {x: x0, y: 1, w: Math.max(1, x1 - x0), h: h - 2}
+        const rect = {x: x0, y: top + 1, w: Math.max(1, x1 - x0), h: h - top - 2}
         // Behind it, the plot's own grey -- the panel's, by the panel's call --
         // so a clip reads as a block against the black between clips
-        paintPlot(ctx, {x: rect.x, y: 0, w: rect.w, h})
+        paintPlot(ctx, {x: rect.x, y: top, w: rect.w, h: h - top})
+
+        ctx.fillStyle = this.lane?.color ?? 'rgba(255, 255, 255, 0.13)'
+        ctx.fillRect(rect.x, 0, rect.w, top)
 
         ctx.save()
         ctx.beginPath()
-        ctx.rect(rect.x, 0, rect.w, h)
+        ctx.rect(rect.x, top, rect.w, h - top)
         ctx.clip()
 
         this._ys = drawClip(ctx, s, rect,

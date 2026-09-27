@@ -1,6 +1,6 @@
 import {shallowReactive} from 'vue'
 import {paintCurve, paintBends, paintPoints, paintHandles, paintNotes,
-  paintSteps, paintWave} from './curvePaint.js'
+  paintSteps, paintStepLines, paintWave} from './curvePaint.js'
 import {KINDS}       from '../engine/clipKinds.js'
 import registry      from '../engine/MediaRegistry.js'
 import preview       from '../engine/mediaPreview.js'
@@ -13,6 +13,7 @@ import {barsOf, offOf, spanOf} from '../engine/clips.js'
 import {Lane, sampleBuf} from './curveLane.js'
 import {docPoints}   from '../engine/frameDoc.js'
 import {midiPattern} from '../engine/mediaDrop.js'
+import {SEQ_MODES, seqsOf} from '../engine/seqData.js'
 
 // How a clip is DRAWN on a lane, and which editor opens it.  One class per
 // kind, keyed by the same name `engine/clipKinds.js` uses.
@@ -23,12 +24,14 @@ import {midiPattern} from '../engine/mediaDrop.js'
 // like is the UI's and needs the whole of curvePaint.  The kind NAME is the
 // join, and `test/lanescomp.js` checks it from both ends.
 //
-// Each answers four questions:
+// Each answers these questions:
 //
 //   view     the fields it draws FROM, read off a clip
 //   body     draw one pass of the clip's content into its rect
 //   overlay  ...and whatever of it can be grabbed, drawn once per REPETITION
 //   editor   the panel component that opens when the block is opened
+//   edit     what the lane edits in place, if anything: 'points' or 'steps'
+//   modes    which values its body can show and edit, cycled by its badge
 //
 // The split between body and overlay is the repetition, and the kind knows
 // which side it falls on: a curve's body repeats per PIXEL inside `samples`, so
@@ -80,6 +83,21 @@ export function clipArt(uri) {
 export class ClipPaint {
   static kind   = 'clip'
   static editor = null
+
+  // What a gesture on the block's body edits on the lane itself.  Null opens
+  // the editor instead, which is all a note or a sample offers there (see
+  // LaneView.onDblClick).
+  static edit = null
+
+  // The values the body can show and edit, as [{key, label, default}], and
+  // the clip's `mode` names the one on show -- a VIEW setting, never an undo
+  // step (see LanesEditor.onMode).  Two or more put a badge on the header that
+  // cycles them.  A note clip's velocity and pressure go here when it has them.
+  static modes = null
+
+  static modeOf(clip) {
+    return this.modes?.find(m => m.key == clip?.mode) ?? this.modes?.[0] ?? null
+  }
 
   // The fields `body`, `overlay` and `handles` read, as a flat bag.  `ctx` is
   // what the clip cannot say for itself: `beats` is how many beats a bar is,
@@ -148,6 +166,7 @@ export class CurvePaint extends ClipPaint {
   static kind   = 'curve'
   static editor = 'ClipEditor'
   static save   = 'Curve'
+  static edit   = 'points'
 
   static view(clip) {return {points: clip.points}}
 
@@ -224,23 +243,29 @@ export class NotePaint extends ClipPaint {
 
 // Steps as bars, tall by velocity -- what a drum lane looks like at a glance.
 // An overlay for the same reason a note is: a step is at its own t.
+//
+// Edited on the lane, a step at a time, in whichever of its modes it shows.
 export class SeqPaint extends ClipPaint {
   static kind   = 'seq'
   static editor = 'BeatSeqEditor'
+  static save   = 'BeatSeq'       // a `.skwerl-seq` of the one sequence
+  static edit   = 'steps'
+  static modes  = SEQ_MODES
+
+  static saveData(clip) {return {patterns: [clip.seq]}}
 
   static view(clip) {return {seq: clip.seq}}
 
   static overlay(ctx, {lane, rect, hue}) {paintSteps(ctx, lane, rect, hue)}
 
-  // A `.skwerl-seq` is a LIST of sequences, a lane at a time, and a clip holds
-  // one: the first (see engine/mediaSave.SAVABLE.BeatSeq).  Read as though the
-  // file were one bare sequence, every real one came back as nothing -- it could
-  // not be dropped on a lane at all (Joseph, 2026-09-23).  A bare one still reads.
-  static async read(uri) {
-    const json = await registry.json(uri)
-    const seq  = json?.patterns?.[0] ?? json
+  static handles(ctx, {lane, rect}) {paintStepLines(ctx, lane, rect)}
 
-    return 0 < seq?.steps ? {seq} : null
+  // A `.skwerl-seq` is a LIST of sequences, a Beat Seq's banks, and a clip
+  // holds one: the first, with the step size an older file kept for all of
+  // them (see engine/seqData.seqsOf).  A bare one still reads.
+  static async read(uri) {
+    const [seq] = seqsOf(await registry.json(uri))
+    return seq ? {seq} : null
   }
 }
 
@@ -427,7 +452,8 @@ export function drawClip(ctx, spec, rect, {hue, bipolar = false, logTime = false
     buf} = {}) {
   const lane  = new Lane({rect, view: FULL, axis: spec.axis ?? {start: 0, end: 1},
     points: spec.points, notes: spec.notes, seq: spec.seq, peaks: spec.peaks,
-    beats: spec.beats, repeat: spec.repeat, loop: spec.loop, logTime})
+    mode: spec.mode, beats: spec.beats, repeat: spec.repeat, loop: spec.loop,
+    logTime})
   const paint = paintOf(spec.kind)
   const arg   = {lane, rect, hue, bipolar}
 
@@ -469,13 +495,16 @@ const FULL = {t0: 0, t1: 1, v0: 0, v1: 1}
 // (see engine/MediaResolve.bagKey).  `rate` is what the file's frames are
 // counted in, which is the one thing a painter cannot work out for itself.
 export function clipSpec(c, {key, beats = 4, bpm = 120, rate = 48000} = {}) {
+  const paint = paintOf(c.kind)
   // How long ONE TIME ROUND of the content is, asked of the kind: a sample's
-  // is its document's loop and is not on the clip (see clips.barsOf)
-  const bars = barsOf(c)
-  const o    = offOf(c) / bars       // INTO the content -- see clips.offOf
+  // is its document's loop and is not on the clip, a sequence's is its steps
+  // at the song's bar (see clips.barsOf)
+  const bars  = barsOf(c, beats)
+  const o     = offOf(c, beats) / bars   // INTO the content -- see clips.offOf
   // What repeats is the REGION -- a window into the content -- so the axis
-  // runs in those units and the view folds into it (see curveLane.Lane.fold)
-  const reg  = spanOf(c) / bars
+  // runs in those units and the view folds into it (see curveLane.Lane.fold).
+  // A sequence has none: its steps are its loop.
+  const reg   = spanOf(c, beats) / bars
 
   return {
     // What it HOLDS, which is what draws it and what opens it.  Absent on a
@@ -483,8 +512,11 @@ export function clipSpec(c, {key, beats = 4, bpm = 120, rate = 48000} = {}) {
     kind:   c.kind,
     // ...and exactly the fields its painter reads.  ONE answer, shared with
     // the ghost, so a clip looks the same being dragged as it does once dropped
-    ...paintOf(c.kind).view(c, {beats, key, bpm, rate}),
+    ...paint.view(c, {beats, key, bpm, rate}),
     name:   c.name,
+    // Which value its body shows and edits (see ClipPaint.modes)
+    mode:   paint.modeOf(c)?.key,
+    bars,
     points: c.points ?? FLAT,
     loop:   {from: o, to: o + reg},
     axis:   {start: o, end: o + c.len / bars},

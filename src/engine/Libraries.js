@@ -9,7 +9,7 @@
 // values down to the inner ports.  Values only ever flow that way; the reverse
 // happens once, when a component is published to a library.
 
-import registry, {parse} from './MediaRegistry.js'
+import registry, {parse, format} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
 import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
@@ -157,10 +157,24 @@ class Libraries {
     const lib = this.libs[name]
     if (!lib || lib.builtin) return
 
+    const uri = this.uri(name)
     delete this.libs[name]
-    registry.store().remove(KIND, lib.file ?? name).catch(e =>
+    registry.remove(uri).catch(e =>
       console.log(`Could not remove library ${name}: ${e.message}`))
   }
+
+
+  // A user's own library read back from where it is kept, under the name it
+  // is loaded as: what a restored version is (see App.libHistory)
+  async reload(name) {
+    const lib = await registry.json(this.uri(name))
+    this.add({...lib, library: name}, false, this.libs[name].file)
+  }
+
+
+  // Where a user's own library is kept -- what its versions are listed and
+  // restored by (see MediaRegistry.versions)
+  uri(name) {return format('user', KIND, this.libs[name]?.file ?? name)}
 
 
   // A shipped library is writable in DEV, and editing one rewrites the file it
@@ -201,7 +215,6 @@ class Libraries {
     if (box.width || box.height)
       entry.layout = {width: box.width, height: box.height}
     else delete entry.layout
-    delete entry.data?.history
     stripMappings(entry)
     stripNested(entry.data?.graph)
 
@@ -244,7 +257,8 @@ class Libraries {
       if (lib.builtin) return await media.save(KIND, lib.file, json)
 
       // ...and one the user did not ask for, so no overwrite to confirm: the
-      // slot is this library and it already exists
+      // slot is this library and it already exists.  What it was is kept as a
+      // version, as a project's is (see MediaRegistry.write).
       await registry.write(KIND, lib.file ?? name, json)
       return true
 

@@ -37,7 +37,7 @@ node test/tools.js         # a view's tools on the panel toolbar; the curve zoom
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/blockdelay.js    # a declared cut in a feedback loop, and the implicit ones
 node test/fm4.js           # FM-4: the matrix, pitch invariance, sample-accurate feedback
-node test/seq.js           # Beat Seq lanes: the DSP, the strips, the old shape
+node test/seq.js           # Beat Seq: one lane, patterns, files, the seq clip loop
 node test/upgrade.js       # what an older project becomes on the way in
 node test/select.js        # the two switches: round robin, phase, port shapes
 node test/sampler.js      # the sample window: exact against the old flat reader
@@ -47,6 +47,8 @@ node test/declickref.js   # ...and its maths against slow reference implementati
 node test/convolve.js     # partitioned convolution against the direct sum
 node test/wtedit.js       # a frame edited while it plays: the spliced pyramid
 node test/curvedoc.js     # a curve has ONE stored shape: the edit, and the undo
+node test/history.js      # one undo history: scopes, visits, conflicts, compounds,
+                          # gestures held; Patch's lean and diff; slim deletes
 node test/unison.js       # the unison stack: pitch against pan, a moving count
 ```
 

@@ -7,6 +7,7 @@ import {kindOf, SampleClip} from '../engine/clipKinds.js'
 import {newHold, newStep} from '../algo/noteSched.js'
 import {ACTIVE} from '../engine/VoicePool.js'
 import Random    from '../algo/Random.js'
+import Patch     from '../engine/Patch.js'
 
 // Lanes: a stack of tracks, each a stretch of the arrangement with CLIPS on it
 // and three outputs of its own (see docs/Lanes.md).  It replaces Automation,
@@ -73,7 +74,7 @@ const rest = (out, v, s) => {
 // at the end of a row leaves the other half empty, and one lane on its own
 // takes the whole row rather than sitting in the top of it (see `row`).
 const LANE  = 0.5       // a lane's own row
-const PAD   = 0.03      // ...and what separates one lane's plot from the next
+const PAD   = 0.03      // ...and how far a lane's plot is in from its ends
 const DOT   = 0.12      // a port, for centring it on its lane
 const TEXT  = 0.22      // the name, one line of it
 const INSET = 0.04      // ...and how far in from the plot's corner it sits
@@ -123,8 +124,9 @@ const LANE_UI = [
     // sequence, a sample or a curve on one and it becomes a clip of that kind
     // (see components/LanesEditor.mediaData, engine/clipKinds.js)
     song: true, media: ['curve', 'seq', 'sample'],
-    l: PAD, t: (i, n) => top(i, n) + PAD, r: PAD,
-    h: (i, n) => row(n) - 2 * PAD,
+    // The whole row, no gap to the next: the lanes are told apart by the strip
+    // along the top of each, in its color (see ui/Curve.renderClips)
+    l: PAD, t: top, r: PAD, h: (i, n) => row(n),
   },
 
   {
@@ -145,7 +147,8 @@ const LANE_UI = [
     index: (i, n, s) => s, readonly: true,
     overlay: true, placeholder: i => `${i + 1}`,
     dim: (i, n, s) => ['lanes', s, 'disabled'],     // greyed while it is off
-    l: PAD + INSET, t: (i, n) => top(i, n) + PAD + INSET / 2, r: 0.25, h: TEXT,
+    l: PAD + INSET, t: (i, n) => top(i, n) + 2 * PAD + INSET / 2, r: 0.25,
+    h: TEXT,
   },
 ]
 
@@ -215,7 +218,7 @@ export default class Lanes {
 
 
   // The `data` ops for a splice of the ROWS: `remove` rows at `at` replaced by
-  // `insert` new lanes.  This is what the resize grip and the editor's own add
+  // `insert` new lanes -- blank, or what `fill` holds.  This is what the resize grip and the editor's own add
   // and delete both go through, so there is one statement of what adding and
   // removing a lane does (see engine/strips.js, stripData).
   //
@@ -223,7 +226,11 @@ export default class Lanes {
   // that IS the row order.  `lanes` is indexed by slot, so a new lane is
   // written at the lowest free one and a deleted lane's entry becomes a hole --
   // `null`, which costs no port and no buffer and is what the next add fills.
-  static stripData(config, at, remove = 0, insert = 0) {
+  // Written per slot, the ones that changed: the lanes are the whole of what
+  // this component holds, and a lane added is not every lane again.  Undone to
+  // both as they were, which the history keeps as what differs (see
+  // Patch.lean).
+  static stripData(config, at, remove = 0, insert = 0, fill) {
     const data  = config.data ?? {}
     const order = orderOf(data)
     const lanes = Array.isArray(data.lanes) ? [...data.lanes] : []
@@ -242,7 +249,7 @@ export default class Lanes {
       const slot = freeSlot(lanes)
       if (slot < 0) break
 
-      lanes[slot] = newLane()
+      lanes[slot] = fill?.[i] ?? newLane()
       born.push(slot)
     }
 
@@ -257,7 +264,7 @@ export default class Lanes {
       // moves when another comes or goes (see strips.stripEdit)
       n: next.length, at, remove: gone.length, insert: born.length,
       patch: [['set', ['data', 'order'], next],
-        ['set', ['data', 'lanes'], lanes]],
+        ...Patch.diff(['data', 'lanes'], data.lanes, lanes)],
       inverse: [['set', ['data', 'order'], copy(data.order)],
         ['set', ['data', 'lanes'], copy(data.lanes)]],
     }
@@ -400,8 +407,7 @@ export default class Lanes {
 
       // What a lane's elements are called.  One name for every lane, not one
       // per lane: they are the same thing repeated, and which lane an element
-      // shows is its `data` path's business (see audio/BeatSeq.js, same
-      // reason).
+      // shows is its `data` path's business (see uiElement.elPath).
       state: {label: {}, curve: {}},
 
       face: {
@@ -707,12 +713,12 @@ export default class Lanes {
         // and how far in the playhead is -- as 0..1 of one time round, so a
         // trimmed clip and a repeating one come through the same arithmetic as
         // a curve does (see clips.phaseOf, clips.barsOf).
-        const bars = clipBars(c)
+        const bars = clipBars(c, bar)
         const spb  = this.barBeats / (ctx.bpm[s] / 60)
 
         // Past the end of the audio it reads as silence, which is what a loop
         // longer than its audio should sound like (see SampleSource)
-        src.sampleAll(phaseOf(c, x) * bars * spb * ctx.rate, buf)
+        src.sampleAll(phaseOf(c, x, bar) * bars * spb * ctx.rate, buf)
 
         // ...and out to every channel the PORT has, from the ones the FILE has.
         // `sampleAll` writes as many as the window holds and no more, so a mono
@@ -765,13 +771,15 @@ export default class Lanes {
         // `phaseOf` answers that whatever the kind holds, so trims, regions and
         // repeats work the same for all of them -- and turning it back into a
         // POSITION is the kind's, because only the kind knows what its content
-        // is measured in.
-        const ph = e ? phaseOf(e.clip, x) : 0
+        // is measured in -- and `bar` is for a kind measured in beats, as a
+        // sequence's steps are.
+        const ph = e ? phaseOf(e.clip, x, bar) : 0
 
         // Which pass over the content this is.  The region wraps, so an index
         // into it cannot tell a loop coming round from standing still (see
         // algo/noteSched.stepAt).
-        const cycle = e ? Math.floor((x - e.clip.at) / clipSpan(e.clip)) : 0
+        const cycle = e
+          ? Math.floor((x - e.clip.at) / clipSpan(e.clip, bar)) : 0
 
         if (e) e.kind.play(e, ph, out, s, lane,
           {nv, cycle, beats: this.barBeats, bps: ctx.bps[s], rand: this.rand,

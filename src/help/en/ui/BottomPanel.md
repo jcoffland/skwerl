@@ -33,6 +33,10 @@ Every MIDI control the app has heard, and which knob each one drives.
 Media the project references that could not be loaded.  Only there while
 something is wrong, and it opens itself the first time that happens.
 
+## tab.history
+
+Every change to the project, newest first.  Click one to go back to just after it.
+
 ## tab.project
 
 Settings that belong to the project: the output stage, the song's length and

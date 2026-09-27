@@ -56,8 +56,8 @@ times a second: on anything fast it strobes single values rather than
 the path between them.
 
 **A Map's panel is a Curve's**, so the shape is authorable four ways -- bars,
-`f(x)`, drawn, or as a wavetable frame -- and has an undo history of its own,
-stepped by the toolbar's arrows or Ctrl-Z while you are in it.  What differs is
+`f(x)`, drawn, or as a wavetable frame -- and its changes undo one at a time,
+from the toolbar's arrows or Ctrl-Z while you are in it.  What differs is
 the bottom row: a Map has no time base, no rate and no play mode, so it shows
 `mix` and `+/-` and nothing else.
 

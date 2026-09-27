@@ -67,9 +67,9 @@ export const sortClips = clips =>
 // a phase offset and the region wraps around the shape's end, which is what
 // keeps a left-trimmed clip anchored in time (see trimTo, and the test that
 // says so).
-export const spanOf = c => {
-  const bars = barsOf(c)
-  const span = 0 < c.span ? c.span : bars
+export const spanOf = (c, beats) => {
+  const bars = barsOf(c, beats)
+  const span = 0 < c.span && kindOf(c).phased ? c.span : bars
 
   return Math.max(MIN_LEN, Math.min(span, bars))
 }
@@ -81,10 +81,17 @@ export const spanOf = c => {
 // curve's own length, and a view that took it literally drew an axis with no
 // curve under it -- a straight line on the lane while the DSP went on wrapping
 // and playing exactly the right thing (Joseph, 2026-09-20).
-export const offOf = c => {
-  const bars = barsOf(c)
-  return 0 < bars ? mod(c.off || 0, bars) : 0
+//
+// None at all for a kind whose content always starts at the clip's start: an
+// `off` left on one names nothing it plays (see clipKinds.ClipKind.phased).
+export const offOf = (c, beats) => {
+  const bars = barsOf(c, beats)
+  return 0 < bars ? mod(offRaw(c), bars) : 0
 }
+
+
+// ...unreduced, which is how `phaseOf` takes it
+const offRaw = c => kindOf(c).phased ? c.off || 0 : 0
 
 
 // --- the play region, in the content's own units ----------------------------
@@ -110,17 +117,21 @@ export const offOf = c => {
 // `len` is the fallback and not a default: a clip whose content has not
 // arrived yet is as long as it covers, so it draws and plays as one repetition
 // rather than as nothing at all.
-export const barsOf = c => {
-  const own = kindOf(c).contentBars(c)
+//
+// `beats` is the song's beats to a bar, for content measured in beats rather
+// than bars -- a sequence's loop is its steps at its step size.  Every reader
+// below that measures in bars takes it on to here.
+export const barsOf = (c, beats) => {
+  const own = kindOf(c).contentBars(c, beats)
 
   return 0 < own ? own : (0 < c?.len ? c.len : 1)
 }
 
-export function regionOf(c, units = 1) {
-  const per  = units / barsOf(c)
-  const from = offOf(c) * per
+export function regionOf(c, units = 1, beats) {
+  const per  = units / barsOf(c, beats)
+  const from = offOf(c, beats) * per
 
-  return {from, to: from + spanOf(c) * per}
+  return {from, to: from + spanOf(c, beats) * per}
 }
 
 
@@ -128,8 +139,8 @@ export function regionOf(c, units = 1) {
 // Nothing else moves -- not where the clip sits, not how much lane it covers,
 // not how long its content is (see components/ClipEditor.onMarker, which has
 // said so since the markers were four).
-export function regionTo(c, {from, to}, units = 1) {
-  const bars = barsOf(c)
+export function regionTo(c, {from, to}, units = 1, beats) {
+  const bars = barsOf(c, beats)
   const per  = bars / (0 < units ? units : 1)
   const off  = Math.max(0, Math.min(units, from)) * per
 
@@ -156,8 +167,9 @@ export function clampClip(c) {
   const out  = {...c, at: Math.max(0, c.at || 0), len}
 
   // The region is a window INTO the curve: an offset outside it names no part
-  // of the shape, and a window wider than the shape cannot be one either
-  const off = 0 < bars ? mod(c.off || 0, bars) : 0
+  // of the shape, and a window wider than the shape cannot be one either.  A
+  // kind whose content always starts at the clip's start keeps none at all.
+  const off = 0 < bars ? mod(offRaw(c), bars) : 0
 
   if (off) out.off = off
   else delete out.off
@@ -174,14 +186,14 @@ export function clampClip(c) {
 }
 
 
-export function phaseOf(c, x) {
-  const bars = barsOf(c)
+export function phaseOf(c, x, beats) {
+  const bars = barsOf(c, beats)
   if (!(0 < bars)) return 0
 
   // Where in the CURVE the region has reached, as 0..1 of it.  Twice round:
   // once to loop the region, once because a region starting late in the shape
   // runs off its end and back to the beginning.
-  return mod((c.off || 0) + intoOf(c, x), bars) / bars
+  return mod(offRaw(c) + intoOf(c, x, beats), bars) / bars
 }
 
 
@@ -191,7 +203,7 @@ export function phaseOf(c, x) {
 // TIME rather than a position in the content: a sample plays at its own rate
 // from the top of each repetition, so what it wants is how long this one has
 // been running (see audio/Lanes.playAudio).
-export const intoOf = (c, x) => mod(x - c.at, spanOf(c))
+export const intoOf = (c, x, beats) => mod(x - c.at, spanOf(c, beats))
 
 
 // The clip covering `x`, or -1.  A clip covers its start and not its end, so
@@ -346,8 +358,8 @@ export function place(clips, clip) {
 // the whole content -- a curve's shape, a sample's document loop (see
 // clipKinds.SampleClip.contentBars) -- and `off` is only a phase, which a trim
 // left behind, and which goes back to zero.
-export function fitClip(c) {
-  return clampClip({...c, len: spanOf(c), off: 0 < c.span ? c.off : 0})
+export function fitClip(c, beats) {
+  return clampClip({...c, len: spanOf(c, beats), off: 0 < c.span ? c.off : 0})
 }
 
 
@@ -372,9 +384,9 @@ export function fitClip(c) {
 // `end` is where the clip leaves off, as a phase -- the limit from INSIDE, so
 // one a whole number of periods long ends on the content's last value and not
 // on its first.
-export function stretches(clip) {
-  const bars = barsOf(clip)
-  const off  = clip.off || 0
+export function stretches(clip, beats) {
+  const bars = barsOf(clip, beats)
+  const off  = offRaw(clip)
   const list = []
 
   for (let x = 0; x < clip.len - EPS_T;) {
@@ -405,7 +417,7 @@ export function chopTo(clip, beats = 4) {
   // inherited `chop` hands back nothing -- a sample names a file, and there is
   // nowhere to write a region into a name (see clipKinds.ClipKind).  `beats`
   // is for a kind whose content is not in bars: a pattern's notes are in beats.
-  return kindOf(clip).chop(clip, {...stretches(clip), beats}) ?? clip
+  return kindOf(clip).chop(clip, {...stretches(clip, beats), beats}) ?? clip
 }
 
 

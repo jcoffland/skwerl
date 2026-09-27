@@ -20,6 +20,7 @@ await installGlobals()
 
 const {default: libraries, expandRefs} =
   await import(join(WORK, 'engine/Libraries.js'))
+const {upgradeProject} = await import(join(WORK, 'engine/upgrade.js'))
 
 for (const f of ['default', 'drums'])
   libraries.add(JSON.parse(
@@ -27,6 +28,9 @@ for (const f of ['default', 'drums'])
 
 const {out}  = workerData.setup
 const proj   = JSON.parse(readFileSync(join(ROOT, 'drum-demo.skwerl'), 'utf8'))
+
+// As the app loads it, and as drums.js renders the reference mix
+upgradeProject(proj, proj.length)
 const secs   = proj.length * 4 * 60 / proj.bpm
 const blocks = Math.ceil(secs * RATE / BLOCK)
 

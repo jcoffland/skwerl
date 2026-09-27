@@ -32,3 +32,20 @@ export const hidden = path => baseName(path).startsWith('.')
 // folder through a workspace export.
 export const DIR   = '.dir'
 export const isDir = path => path.endsWith(`/${DIR}`)
+
+// A saved file's earlier versions sit beside it under a dotted name, so they
+// are hidden like any other and one file is all a listing shows.  `stamp` is
+// when that version was saved.
+export const versionPath = (path, stamp) =>
+  joinPath(dirOf(path), `.${baseName(path)}~${stamp}`)
+
+// ...and the stamp back out of one, where it is a version of `path` at all.
+// Digits only, so "Song~2.skwerl" is not taken for a version of "Song".
+export function stampOf(path, v) {
+  const pre = versionPath(path, '')
+  const t   = v.startsWith(pre) ? v.slice(pre.length) : ''
+  return /^\d+$/.test(t) ? +t : undefined
+}
+
+// ...and whether a path is a version of anything
+export const isVersion = path => /^\.[^/]*~\d+$/.test(baseName(path))

@@ -11,6 +11,10 @@ import Dialog from './Dialog.vue'
 // checked}` back instead -- for a question with a mode as well as an answer
 // ("how long, and stretch it?").  Without it the answer is the bare string it
 // always was, so no existing caller changes.
+//
+// One that passes `color` gets a colour as well -- a chooser, and `palette`
+// under it as swatches, with a first one for none -- and `color` in what comes
+// back: a '#rrggbb', or null for none.  '' asks with none chosen.
 export default {
   name:       'PromptDialog',
   components: {Dialog},
@@ -20,7 +24,9 @@ export default {
     return {title: '', label: '', placeholder: '', value: '', accepted: false,
       // An optional tick beside the field, for a question that has one of
       // those: its label, or '' for no box at all (see open)
-      check: '', checked: false}
+      check: '', checked: false,
+      // ...and a colour, for one that asks for that: null for no field at all
+      color: null, palette: []}
   },
 
 
@@ -31,13 +37,15 @@ export default {
 
   methods: {
     async open({title, label = 'Name', value = '', placeholder = '',
-      check = '', checked = false}) {
+      check = '', checked = false, color = null, palette = []}) {
       this.title       = title
       this.label       = label
       this.placeholder = placeholder
       this.value       = value
       this.check       = check
       this.checked     = checked
+      this.color       = color
+      this.palette     = palette
       this.accepted    = false
 
       // Focused after the dialog is up, and the text selected so typing
@@ -48,10 +56,12 @@ export default {
 
       if (!this.accepted || !this.valid) return null
 
-      // The text alone where there is no tick, so every existing caller reads
-      // the same as it always did
-      return this.check
-        ? {value: this.value.trim(), checked: this.checked} : this.value.trim()
+      // The text alone where there is nothing else, so every existing caller
+      // reads the same as it always did
+      const text = this.value.trim()
+      if (!this.check && this.color == null) return text
+
+      return {value: text, checked: this.checked, color: this.color || null}
     },
 
 
@@ -75,6 +85,18 @@ Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
   .setting-group(v-if="check")
     label {{check}}
     input(type="checkbox", v-model="checked")
+
+  template(v-if="color != null")
+    .setting-group
+      label Color
+      input(type="color", :value="color || '#000000'",
+        @input="color = $event.target.value")
+
+    .prompt-swatches
+      .swatch.none(:class="{on: !color}", title="No color", @click="color = ''")
+      .swatch(v-for="c in palette", :key="c", :title="c",
+        :class="{on: color.toLowerCase() == c.toLowerCase()}",
+        :style="{background: c}", @click="color = c")
 
   template(#footer)
     button.cancel-button(@click="close(false)")
@@ -112,6 +134,12 @@ Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
       border 1px solid #3a3a3a
       padding 4px 6px
 
+    input[type=color]
+      justify-self start
+      width 48px
+      height 24px
+      padding 1px
+
     // Same accent the rest of the settings use (see FaceEditor.fe-check)
     input[type=checkbox]
       justify-self start
@@ -119,4 +147,27 @@ Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
       padding 0
       border none
       accent-color #cf0f76
+
+  // Under the chooser, the width of both columns
+  .prompt-swatches
+    grid-column 1 / -1
+    display flex
+    flex-wrap wrap
+    gap 4px
+
+    .swatch
+      width 18px
+      height 18px
+      border 1px solid #3a3a3a
+      border-radius 3px
+      cursor pointer
+
+      &.on
+        outline 2px solid #e0e0e0
+        outline-offset 1px
+
+      // None: a slash through an empty box
+      &.none
+        background linear-gradient(to top right, transparent 45%, #c44 45%,
+          #c44 55%, transparent 55%)
 </style>

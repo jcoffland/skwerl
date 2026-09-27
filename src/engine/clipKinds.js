@@ -1,6 +1,7 @@
 import {sampleCurve} from '../algo/CurveShape.js'
 import {slotsFor, activeAt, emit, stepAt} from '../algo/noteSched.js'
 import {GATE, FREQ, VEL, PRES} from './note.js'
+import {BLANK_SEQ, MAX_STEPS, stepBeats, loopBeats} from './seqData.js'
 
 // What a clip HOLDS, and everything that depends on what it holds.
 //
@@ -52,6 +53,11 @@ export class ClipKind {
   // LanesEditor.bounceClip)
   static canBounce = false
 
+  // Whether a clip keeps a PHASE into its content, `off`, so that trimming its
+  // left edge leaves the content where it was in time.  A sequence does not:
+  // its steps always start at the clip's start (see clips.clampClip).
+  static phased = true
+
 
   // --- what it holds ---------------------------------------------------------
   // A new, empty payload.  `opts` carries what the lane can offer -- the value
@@ -64,11 +70,13 @@ export class ClipKind {
 
   // How long ONE TIME ROUND of a clip's content is, in bars.  Stored on the
   // clip, for a kind whose content is AUTHORED: a curve is as long as it was
-  // drawn and only the drawing says so, and the same goes for a pattern and a
-  // sequence.  A kind whose content says it ITSELF overrides this and answers
-  // from the payload, so there is no second copy to drift (see SampleClip, and
-  // clips.barsOf, which is what asks).
-  static contentBars(clip) {return 0 < clip?.bars ? clip.bars : 0}
+  // drawn and only the drawing says so.  A kind whose content says it ITSELF
+  // overrides this and answers from the payload, so there is no second copy to
+  // drift (see SampleClip, SeqClip, and clips.barsOf, which is what asks).
+  //
+  // `beats` is the song's beats to a bar, for a kind whose content is measured
+  // in beats and not bars.
+  static contentBars(clip, beats = 4) {return 0 < clip?.bars ? clip.bars : 0}
 
 
   // ...and how long the CONTENT is in the units it is authored in: a curve is
@@ -284,17 +292,31 @@ export class NoteClip extends ClipKind {
 }
 
 
-// A step pattern: what a Beat Seq lane holds -- a row of steps with a velocity
-// and a length each and no pitch at all.  It feeds the note port, because a
-// trigger and a velocity IS a note as far as the wire is concerned.
+// A step sequence: what a Beat Seq holds -- a row of steps with a velocity and
+// a length each and no pitch at all.  It feeds the note port, because a trigger
+// and a velocity IS a note as far as the wire is concerned.
+//
+// Its LOOP is its steps at its step size, `steps × div`, and the clip repeats
+// it through its whole length.  No play region and no phase into it: nothing is
+// stored on the clip, so changing either IS changing how often the lane
+// repeats, and the steps always start at the clip's start (see
+// docs/BeatSeq_Clips.md).
 export class SeqClip extends ClipKind {
-  static kind  = 'seq'
-  static key   = 'seq'
-  static out   = 'note'
-  static media = 'seq'
-  static label = 'Sequence'
+  static kind   = 'seq'
+  static key    = 'seq'
+  static out    = 'note'
+  static media  = 'seq'
+  static label  = 'Sequence'
+  static phased = false
 
-  static blank() {return {seq: {steps: 16, vels: [], lens: []}}}
+  static blank() {return {seq: BLANK_SEQ()}}
+
+  static contentBars(clip, beats = 4) {
+    return clip?.seq ? loopBeats(clip.seq) / (0 < beats ? beats : 4) : 0
+  }
+
+  // A loaded sequence is a clip's payload whole, so the same answer
+  static barsOf(p, beats) {return SeqClip.contentBars(p, beats)}
 
   // A step pattern is its steps, which is what a step editor marks out in
   static units(clip) {return Math.max(1, clip?.seq?.steps | 0)}
@@ -303,9 +325,10 @@ export class SeqClip extends ClipKind {
   // A step pattern has no voices of its own: every step is the same trigger, so
   // it sounds on voice 0 and the rest of the lane's width sits at rest.
   //
-  // `cycle` is which pass over the pattern this is, which the caller counts --
-  // the region wraps, so the step index alone cannot tell a loop coming round
-  // from standing still (see algo/noteSched.stepAt).
+  // `at` is how far into the loop this sample is, as 0..1 of it.  `cycle` is
+  // which pass over the loop this is, which the caller counts -- the loop
+  // wraps, so the step index alone cannot tell it coming round from standing
+  // still (see algo/noteSched.stepAt).
   static play(e, at, out, s, st, {nv, cycle, playing}) {
     const seq = e.clip.seq
     const on  = stepAt(seq, at * (seq?.steps || 1), cycle, st.step)
@@ -321,26 +344,22 @@ export class SeqClip extends ClipKind {
   }
 
 
-  static chop(clip, {bars, list}) {
-    const seq = clip.seq
-    if (!seq?.steps) return null
+  // Its repeats written out as steps, so the clip's whole length is one pass:
+  // as many steps of its size as the clip covers, up to what a sequence holds.
+  static chop(clip, {beats = 4}) {
+    const seq   = clip.seq
+    const steps = seq?.steps | 0
+    if (!steps) return null
 
-    const per  = seq.steps / bars           // steps per bar of content
+    const n    = Math.round(clip.len * beats / stepBeats(seq))
     const vels = [], lens = []
 
-    for (const {phase, room} of list)
-      for (let i = 0; i < Math.round(room * per); i++) {
-        const at = Math.round(phase * per) + i
+    for (let i = 0; i < Math.max(1, Math.min(MAX_STEPS, n)); i++) {
+      vels.push(seq.vels?.[i % steps] ?? 0)
+      lens.push(seq.lens?.[i % steps] ?? 1)
+    }
 
-        vels.push(seq.vels?.[at % seq.steps] ?? 0)
-        lens.push(seq.lens?.[at % seq.steps] ?? 1)
-      }
-
-    const next = {...clip, bars: clip.len,
-      seq: {...seq, steps: vels.length || seq.steps, vels, lens}}
-    delete next.off
-
-    return next
+    return {...clip, seq: {...seq, steps: vels.length, vels, lens}}
   }
 }
 

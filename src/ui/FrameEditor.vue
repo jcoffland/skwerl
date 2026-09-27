@@ -8,12 +8,13 @@ import {makeTools}  from './panelTools.js'
 import BAR_TOOLS    from './barTools.js'
 import editorKeys   from './editorKeys.js'
 import docEditor    from './docEditor.js'
+import editHost     from './editHost.js'
 import {gestureSnap, gestureInverse} from './gestureSnap.js'
 import Patch        from '../engine/Patch.js'
 import {compile}    from '../algo/expr.js'
 import {compFam}    from './voiceColor.js'
 import {elPort, elData} from '../components/uiElement.js'
-import {docOf, insFrame, delFrame, asKind, posOf, docKey,
+import {docOf, frameOf, asKind, posOf,
   MAX_FRAMES, DEF_SRC, KINDS, KIND_LABEL} from '../engine/frameDoc.js'
 import {BASES, BASIS_LABEL, basisOf} from '../algo/harmBasis.js'
 import {frameLevelOp} from '../engine/MediaResolve.js'
@@ -60,8 +61,8 @@ let PAIR = 0.5
 // `editHost` and nothing else here.
 //
 // It is also an edit host ITSELF, which is what gives the in-patch document a
-// scope of its own: twenty edits here are twenty entries on the document and one
-// on the project, pushed on the way out (see ui/docEditor.js).
+// scope of its own: twenty edits here are twenty steps in it and one from the
+// grid (see ui/docEditor.js).
 
 
 export default {
@@ -69,6 +70,7 @@ export default {
   mixins:     [editorKeys, docEditor],
   components: {PanelView, PanelTools, PanelSteps, DropMenu, PanelDivider},
   inject:     {editHost: {default: null}, panelHost: {default: null}},
+  emits:      ['edited'],
 
   // The views ask rather than naming `$root.command`, and what answers is either
   // an editor that owns the document outright (the library's) or this, which owns
@@ -81,12 +83,6 @@ export default {
 
 
   props: {
-    // Extra ops for the entry pushed on the way out, as `{patch, inverse}`.  A
-    // host that had to CHANGE something to make a document editable puts putting
-    // it back here, so undoing the session undoes that too -- an oscillator
-    // materializes its referenced table, and one undo should give the reference
-    // back and not leave the frames inline (see panels/Wavetable.vue).
-    exit: {type: Object, default: null},
     // A document that can only ever have ONE frame, which is what a Curve and a
     // Map are: no waterfall to switch to, nothing to add and nothing to step
     // through, so none of that is offered.
@@ -103,7 +99,7 @@ export default {
 
   // Not reactive: a frame selection still on its way (see pick), and what the
   // document was before the gesture in progress (see ui/gestureSnap.js).  The
-  // session's own bookkeeping is `docEditor`'s.
+  // visit is `docEditor`'s.
   created() {this._pickT = this._snap = null},
 
 
@@ -167,27 +163,10 @@ export default {
     bagFrame() {return this.bag?.frame},
 
 
-    // --- the document's own stack ---------------------------------------------
+    // --- the visit (see ui/docEditor.js) -------------------------------------
     // Whoever owns the scope owns the step, which is the rule the whole app
-    // follows (see App.undo).  In a patch that is THIS: twenty edits here are
-    // twenty entries on the document and one on the project, pushed on the way
-    // out.
-    //
-    // The stack lives in `config.data`, exactly where a compound keeps its own
-    // (`cfg.data.history`), so leaving and coming back resumes where it left off.
-    // Mutated in place and never patched: it is not the shape, the worker never
-    // reads it, and a patch per keystroke carrying the whole history would be
-    // most of the project on every edit.
-    //
-    // Capped low.  A compound's entries are graph commands; these are whole frame
-    // descriptions, and a frozen frame is 5.5KB of base64 twice over -- so the
-    // ceiling is about what a project can afford to carry rather than about how
-    // far back anyone reaches.
-    // Where the document and its history live, and what says whether a stored
-    // history still describes the shapes it was made against (see ui/docEditor.js)
-    docBag()   {return this.bag},
-    docStamp() {return docKey(this.frames)},
-    docDesc()  {return 'edit curves'},
+    // follows (see App.undo).  In a patch that is THIS.
+    docDesc() {return 'edit curves'},
 
 
     // Through the document's own gate, so the editor draws what a consumer would
@@ -335,30 +314,7 @@ export default {
 
 
   methods: {
-    // --- the session scope (see ui/docEditor.js) ------------------------------
-    // What one session undoes back TO.  Captured on the first EDIT and not on
-    // mount, which is the mixin's business: a host may still be materializing
-    // the document when this mounts -- an oscillator's is read from a file,
-    // which is a promise -- and taken there this would be the one blank frame
-    // `docOf` stands in with, so undoing the session put that over the restored
-    // table (see panels/Wavetable.take).
-    docOpen() {return JSON.parse(JSON.stringify(this.frames))},
-
-
-    // The patch sets the frames to what they already are, so applying it changes
-    // nothing and only the INVERSE matters.  `exit` is whatever the host had to
-    // change to make the document editable at all (see the prop).
-    docExit(was) {
-      return {
-        patch:   [['set', ['data', 'frames'],
-          JSON.parse(JSON.stringify(this.frames))],
-        ...(this.exit?.patch ?? [])],
-        inverse: [['set', ['data', 'frames'], was],
-          ...(this.exit?.inverse ?? [])],
-      }
-    },
-
-
+    // --- the visit (see ui/docEditor.js) -------------------------------------
     // A frame selection still on its way commits now: closing must not lose
     // where the slider was left
     docFlush() {
@@ -369,19 +325,21 @@ export default {
     },
 
 
-    // The inverse a view built, with the values it read too late put right from
-    // before the gesture (see ui/gestureSnap.js).  The commit ends the gesture,
-    // so the snapshot goes with it.
-    docOps(patch, inverse) {
-      const inv = gestureInverse(inverse, this._snap)
+    // Every change to the document, and word of it to the host: the Wavetable
+    // panel commits the table it took up with the first one (see
+    // panels/Wavetable.vue).  The inverse a view built has the values it read
+    // too late put right from before the gesture (see ui/gestureSnap.js); the
+    // commit ends the gesture, so the snapshot goes with it.
+    hostEdit(patch, inverse, desc) {
+      editHost.methods.hostEdit.call(this, patch,
+        gestureInverse(inverse, this._snap), desc)
       this._snap = null
-
-      return [patch, inv]
+      this.$emit('edited')
     },
 
 
-    // The live shape a drag makes on its way, which is the worker alone
-    // whichever scope owns the commit.
+    // The live shape a drag makes on its way, heard by the worker and drawn by
+    // every view of the document.
     //
     // With the edited frame's band-limited levels, which is what makes the drag
     // AUDIBLE where the document is played through a pyramid rather than read as
@@ -424,7 +382,7 @@ export default {
       //
       // Which is what the commit's inverse has to be rescued from: this moves
       // the document under the view that is about to read it for one (see
-      // `docOps` and ui/gestureSnap.js).
+      // `hostEdit` and ui/gestureSnap.js).
       if (!this.bag) return
 
       this._snap ??= gestureSnap({data: this.bag})
@@ -432,20 +390,17 @@ export default {
     },
 
 
-    // Every op here writes a WHOLE description or the whole frame list.  That is
-    // what descriptions being small buys: undo carries them outright, so there is
-    // no delta op to invent (see docs/Wavetable_Editor.md, Undo).
-    setDoc(frames, at, desc, also = [], alsoBack = []) {
-      const patch   = [['set', ['data', 'frames'], frames], ...also]
-      const inverse = [['set', ['data', 'frames'],
-        JSON.parse(JSON.stringify(this.frames))], ...alsoBack]
+    // One frame in or out, over the list as `docOf` reads it -- laid down first
+    // where the bag holds none yet -- undone by the whole list it was.  Frame
+    // `at` goes on show, which is a setting and not part of the step, as
+    // picking one is (see pick).
+    setDoc(op, at, desc) {
+      const was = JSON.parse(JSON.stringify(this.frames))
+      const lay = this.bag?.frames?.length ? []
+        : [['set', ['data', 'frames'], was]]
 
-      if (at != undefined) {
-        patch.push(['set', ['data', 'frame'], at])
-        inverse.push(['set', ['data', 'frame'], this.at])
-      }
-
-      this.hostEdit(patch, inverse, desc)
+      this.hostEdit([...lay, op], [['set', ['data', 'frames'], was]], desc)
+      this.hostSet([['set', ['data', 'frame'], at]])
     },
 
 
@@ -480,23 +435,24 @@ export default {
     // A frame added is a COPY of the one before it unless a kind was asked for,
     // which is what the menu is: under a scanning index a blank frame is a hole
     // the sweep falls into, so a copy is the sensible default and anything else
-    // is a choice (see frameDoc.insFrame).
+    // is a choice.
     add(item) {
       if (this.full) return
 
       const made = item?.kind
         ? asKind(this.frame, item.kind, this.pos,
           this.bag?.eq || DEF_SRC, item.basis, this.at)
-        : undefined
+        : this.frame
+      const at   = this.at + 1
 
-      this.setDoc(insFrame(this.frames, this.at + 1, made), this.at + 1,
+      this.setDoc(['ins', ['data', 'frames', at], frameOf(made)], at,
         item?.kind ? `add ${item.label} frame` : 'add frame')
     },
 
 
     del() {
       if (this.count < 2) return
-      this.setDoc(delFrame(this.frames, this.at),
+      this.setDoc(['del', ['data', 'frames', this.at]],
         Math.min(this.at, this.count - 2), 'delete frame')
     },
 
@@ -584,12 +540,16 @@ export default {
     // fires its own `change` on the way out and one gesture is one undo step
     // rather than two.
     sweep() {
-      const src = this.$refs.eq?.value ?? this.src
-      const at  = ['data', 'eq']
+      const src  = this.$refs.eq?.value ?? this.src
+      const at   = ['data', 'eq']
+      const list = ['data', 'frames']
       if (!this.checkSrc(src)) return
 
-      this.setDoc(this.frames.map(() => ({kind: 'equation', src})), undefined,
-        'sweep equation', [['set', at, src]], [['set', at, this.bag?.eq]])
+      this.hostEdit(
+        [['set', list, this.frames.map(() => ({kind: 'equation', src}))],
+          ['set', at, src]],
+        [['set', list, JSON.parse(JSON.stringify(this.frames))],
+          ['set', at, this.bag?.eq]], 'sweep equation')
     },
 
 
@@ -616,7 +576,7 @@ export default {
 
 
 <template lang="pug">
-//- Focusable, so Ctrl-Z steps the document's own stack while the editor is
+//- Focusable, so Ctrl-Z steps the document's own changes while the editor is
 //- being worked in (see ui/editorKeys.js)
 .frame-editor(tabindex="-1", @keydown="onKeys", @pointerdown="takeFocus")
   //- ONE toolbar, and it opens with the run every panel toolbar opens with:

@@ -52,9 +52,8 @@ export default {
 //- panels/index.openPanel).  Without it Vue reuses one instance across two
 //- components of the same class -- the same `:is`, so it patches the props and
 //- nothing mounts or unmounts -- and a panel that keeps session state then
-//- carries the first component's into the second: the frame editor's `opened`
-//- shapes, which are what leaving it commits an inverse from (see
-//- ui/FrameEditor.beforeUnmount).
+//- carries the first component's into the second: an editor's history visit,
+//- which is entered on mount over one component's scope (see ui/docEditor.js).
 .panel-slot
   //- The floor is on the BOX, and the scroll is on what holds it: a minimum on
     the scroll container itself cannot scroll -- it just grows past whatever is

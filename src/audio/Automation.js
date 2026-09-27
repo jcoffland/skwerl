@@ -141,7 +141,7 @@ export default class Automation {
       // What a lane's two elements are called.  One name for every lane, not
       // one per lane: they are the same thing repeated, and which lane an
       // element shows is its `data` path's business, not its name's (see
-      // audio/BeatSeq.js, whose lanes share `lane` for the same reason).
+      // audio/Lanes.js, whose lanes share names for the same reason).
       state: {label: {}, curve: {}},
 
       // Its layout stays here rather than in a file: a lane's place is a

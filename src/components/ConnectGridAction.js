@@ -56,13 +56,12 @@ export default class ConnectGridAction extends GridAction {
     const snapPort = grid.snapPort
 
     // Cut the grabbed wire (or wires) live, the moment the drag begins -- not
-    // on release -- as a transient edit, so dropping them back where they were
-    // leaves the undo and redo stacks completely untouched
-    if (!this.cut && (this.wire || this.wires)) {
-      this.cut = true
-      grid.command('begin-transient')
+    // on release -- inside a hold, so wherever they are dropped is one step
+    // with the cut, and dropping them back where they were leaves no step at
+    // all (see Grid.hold)
+    if (!this.held && (this.wire || this.wires)) {
+      this.held = grid.hold()
       for (const w of this.wires ?? [this.wire]) grid.command('del-con', w)
-      grid.command('end-transient')
     }
 
     let pos = grid.mapScreenCoords(grid.nearest(e))
@@ -92,15 +91,7 @@ export default class ConnectGridAction extends GridAction {
 
   // Put a live-cut wire back, leaving no trace in the history.  A wire that was
   // never cut -- a new one dragged off an output -- needs nothing.
-  restore() {
-    const grid = this.grid
-    grid.command('begin-transient')
-    for (const w of this.wires ?? [this.wire]) grid.command('add-con', w)
-    grid.command('end-transient')
-  }
-
-
-  onCancel() {if (this.cut) this.restore()}
+  onCancel() {if (this.held) this.grid.release(this.held, false)}
 
 
   onEnd(e) {
@@ -116,7 +107,7 @@ export default class ConnectGridAction extends GridAction {
     // graph refuses in the console with nothing said on screen.
     const to = snap?.out ? null : snap
 
-    if (this.cut) return this.endReroute(to)
+    if (this.held) return this.endReroute(to)
 
     // New wire from a grabbed output; ignore an un-dragged input grab
     if (this.wire || !to) return
@@ -127,61 +118,51 @@ export default class ConnectGridAction extends GridAction {
 
 
   // Finish a fan-out move: every wire re-sourced from the output it was
-  // dropped on, or all of them gone.  One block, so it is one undo step.
+  // dropped on, or all of them gone.  One step with the cut, or none where
+  // they went back where they came from.
   endFanOut(snap) {
     const grid = this.grid
     const to   = snap?.out ? snap : null
     const w0   = this.wires[0]
+    const s    = this.wires.length == 1 ? '' : 's'
 
-    if (!this.cut) return                    // never dragged: nothing happened
+    if (!this.held) return                   // never dragged: nothing happened
 
-    // Dropped back where they came from: restore transiently, no trace
-    if (to && to.id == w0.srcID && to.port == w0.srcPort) return this.restore()
-
-    grid.command('begin-block',
-      to ? 'move connections' : 'disconnect')
-
-    for (const w of this.wires) grid.command('del-con', w)
+    // Dropped back where they came from
+    if (to && to.id == w0.srcID && to.port == w0.srcPort)
+      return grid.release(this.held, false)
 
     if (to) {
       for (const w of this.wires)
         grid.command('add-con',
           Connection.create(to.id, to.port, w.dstID, w.dstPort))
 
-      grid.message(`Moved ${this.wires.length} connection` +
-        (this.wires.length == 1 ? '' : 's'))
+      grid.message(`Moved ${this.wires.length} connection${s}`)
 
-    } else grid.message(`Removed ${this.wires.length} connection` +
-      (this.wires.length == 1 ? '' : 's'))
+    } else grid.message(`Removed ${this.wires.length} connection${s}`)
 
-    grid.command('end-block')
+    grid.release(this.held, true, to ? 'move connections' : 'disconnect')
   }
 
 
-  // Finish a live-cut reroute: put the wire back (no history), or record the
-  // detach/move as a single atomic step
+  // Finish a live-cut reroute: put the wire back, leaving no trace, or keep the
+  // cut and whatever it was moved to as one step.
+  //
+  // Unwiring a strip takes it away with it, unless something else still
+  // holds it -- a compound's face, or data it was drawn with (see
+  // Grid.settle).  That settle waits for the hold (see Grid.release), so one
+  // undo puts the wire and the strip back together.
   endReroute(snap) {
     const grid = this.grid
     const w    = this.wire
 
-    // Dropped back where it was: restore transiently, leaving no trace
     if (snap && snap.id == w.dstID && snap.port == w.dstPort)
-      return this.restore()
-
-    // The del-con re-records the (already-applied) cut so undo restores the
-    // original wire; a move then adds the new connection in the same block.
-    //
-    // Unwiring a strip takes it away with it, unless something else still
-    // holds it -- a compound's face, or data it was drawn with (see
-    // Grid.settle).  That settle rides in this block, so one undo puts the wire
-    // and the strip back together.
-    grid.command('begin-block', snap ? 'move connection' : 'disconnect')
-    grid.command('del-con', w)
+      return grid.release(this.held, false)
 
     if (snap) this.connectTo(snap)
     else grid.message('Connection removed')
 
-    grid.command('end-block')
+    grid.release(this.held, true, snap ? 'move connection' : 'disconnect')
   }
 
 

@@ -7,8 +7,10 @@ long whatever the song does around it.
 - **Drag** a clip's name strip to move it, along the lane or onto another one.
 - **Drag** either end to change how long it runs.  Past the end of its curve the shape repeats, and a dashed line marks every repeat.
 - Both snap to the grid AND to the edges of every other clip, on every lane.  **Alt** ignores the snap for one gesture.
+- **Double-click** a clip's name strip to open it full size.  A note pattern or a sample opens wherever it is double-clicked; on a curve that adds a point, and on a sequence it resets a step.
+- A sequence's steps are edited right on the lane, as a curve's points are.  The letter on its name strip says what they show; **click** it to switch.
 - **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
-- **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead.
+- **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead, and over a sequence's steps it erases them: there the menu is on the name strip.
 - **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
 - **Active**, in a clip's menu, switches that clip off and on -- the selected ones with it.  Off, it is greyed and the lane plays past it as it plays any gap.
 - **Active**, in the menu on empty lane space, switches the whole **lane** off and on.  Off, every one of its ports is zero, it is greyed on the face and here, and nothing on it can be moved or edited until it is switched back on from the same menu.
@@ -32,6 +34,20 @@ the length you want.  **Time** slides a clip's PHASE -- the curve moves inside
 it and the clip itself does not move at all.  `1`-`5` pick them, the same digits
 the piano roll uses for the same five.
 
+## part.steps
+
+- **Click** a step to set it to the height clicked, **drag** across to paint a run.
+- **Right-click** or **right-drag** to erase: a rest in Velocity, a whole step in Length.
+- **Double-click** a step to put it back.
+- Every repeat shows the same sequence, so editing any of them edits them all.
+- **Double-click** the name strip for the full step editor.
+- Its ends are taken on the name strip: below it, the steps take every press.
+
+## part.mode
+
+What the clip's steps show and edit: **V** velocity, **L** length.  **Click** to
+switch.  How the clip is looked at, so there is nothing to undo.
+
 ## part.label
 
 What this LANE is called -- a clip has a name of its own, which its strip shows
@@ -39,7 +55,9 @@ and its menu changes.  It is the name its output port takes, so naming a
 lane names the wire that comes off it.
 
 **Click** it to select the lane.  **Right-click** it for the lane's menu, which
-is where it is renamed -- and deleted, and switched off.
+is where it is renamed and colored (**Edit lane…**) -- and deleted, and switched
+off.  A lane's color tints this label and the name strip of every clip on it;
+**No color** leaves it grey.
 
 Here and nowhere else: the face shows the name but does not take one, and
 shows what the lane DRIVES where it has not been given one.
@@ -78,7 +96,7 @@ ports and every wire on them, so moving a lane moves what it drives with it.
 go puts a new lane there holding everything this one does -- with ports of its
 own and no wires yet.  **Esc** cancels either.
 
-**Right-click** opens the lane's menu, as its name does: rename it, delete it
+**Right-click** opens the lane's menu, as its name does: rename or color it, delete it
 and its ports with it, or switch it off.
 
 ## tool.add

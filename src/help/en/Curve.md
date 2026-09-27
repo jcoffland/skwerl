@@ -120,7 +120,7 @@ Saving is in the panel, where the editing is.
 - Drag the scrollbars or **middle-drag** to pan.
 - A handle dragged off the plot brings up the scrollbars: the shape keeps its scale and you scroll to reach it.
 - The magnifier on the toolbar fits the whole shape again; the eraser removes the selected points.
-- **Ctrl-Z** / **Ctrl-Y** step this shape's own history, not the graph's.
+- **Ctrl-Z** / **Ctrl-Y** step this shape's changes alone, not the graph's.
 - **Esc** abandons a drag and puts the audio back.
 
 The nearest point in reach wins a click, not the first one found: two points a
@@ -172,8 +172,8 @@ a polyline fitted to them -- cubics where they describe the shape in fewer
 handles, straight segments where they do not.  Well under a thousandth of the
 range either way.
 
-Undo and redo on that toolbar are the CURVE's own, not the project's: a session of
-shaping is as many steps as you took from inside and one step from outside.
+Undo and redo on that toolbar step the CURVE's changes alone: a visit of
+shaping is as many steps as you took from inside and one step from the grid.
 Opening the panel is not itself a step, and closing it untouched leaves nothing
 behind.
 

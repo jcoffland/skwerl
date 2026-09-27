@@ -107,7 +107,7 @@ computed, so nothing resolves for a control nobody is looking at.
 4. Other consumers: automation lanes, mod matrix, scope labels.
 
 Each ships alone.  A strip names itself after what it is wired to by one rule
-over all three shapes -- an Automation lane, a Beat Seq lane and a Console
+over all three shapes -- an Automation lane, a Lanes lane and a Console
 strip are each a row with a name field and ports of its own, so `stripLabel`
 serves them all and no editor works it out again.
 

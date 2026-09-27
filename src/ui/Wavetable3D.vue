@@ -185,8 +185,7 @@ export default {
 
 
     // One undoable edit, carrying the table's identity only.  The samples stay
-    // out of it: the undo history is saved with the project, so a patch
-    // holding a 1.4MB table would be stored twice and overrun localStorage.
+    // out of it: a patch holding a 1.4MB table puts it on the undo history.
     // MediaResolve refetches them whenever `src` changes -- and it resolves to
     // the table already auditioning, so the sound doesn't drop out.
     // A table at a time: the gallery selects several, this holds one

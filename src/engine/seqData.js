@@ -1,22 +1,20 @@
-// What a beat is made of, and the one place the shape it used to have is
-// understood.
-//
-// A Beat Seq is a stack of LANES, each a step pattern of its own length, and a
-// bank is one whole stack -- switch it and every lane changes together.  Before
-// lanes it was a single pattern per bank:
-//
-//   {patterns: [{steps, vels, lens}], pattern, div}         // was
-//   {lanes, labels, div, bank, banks: [{seqs: [{...}]}]}    // is
-//
-// so a bank's list of patterns became a list of banks each holding one lane.
-// The upgrade is here rather than in the component because the UI holds the
-// same bag the DSP does: a project is fixed on the way in (see fixBeatSeqs) so
-// both sides see one shape, and the component only falls back on this for data
-// arriving from somewhere else entirely.
+import {beatsFor, DIVISIONS} from './MusicalTime.js'
 
-export const BLANK_SEQ = () => ({steps: 16, vels: [], lens: []})
+// What a step sequence is: a Beat Seq's pattern and a seq clip's content alike,
+// one shape for both (see docs/BeatSeq_Clips.md).
+//
+//   {steps: 16, div: '1/16', vels: [], lens: []}
+//
+// `steps` and `div` are its loop: `steps` steps of `div` each, repeating.
+// `vels` are 0-1, 0 a rest; `lens` are 0-1 of a step, default 1 -- held right
+// up to the next onset.  Values past `steps` are kept, so shrinking a pattern
+// and growing it again loses nothing.
 
-// The value arrays a lane carries, and how each is drawn.  Velocity comes
+export const BLANK_SEQ = () => ({steps: 16, div: '1/16', vels: [], lens: []})
+
+export const MAX_STEPS = 1024
+
+// The value arrays a sequence carries, and how each is drawn.  Velocity comes
 // first, so it is what gates the rest: a step with no velocity is a rest, and a
 // rest has no length.
 export const SEQ_MODES = [
@@ -27,82 +25,45 @@ export const SEQ_MODES = [
 ]
 
 
-// The bank on show, and its lanes.  Never undefined: a bag with nothing in it
-// still has one blank lane, which is what an empty component draws.
-export function bankOf(data) {
-  const banks = data?.banks
-  const bank  = banks?.[data?.bank] ?? banks?.[0]
+// Beats a step.  A division this build does not know is a 16th, which is what
+// a Beat Seq played with none at all.
+export const stepBeats = seq => beatsFor(seq?.div) ?? 0.25
 
-  return bank?.seqs?.length ? bank : {seqs: [BLANK_SEQ()]}
+// ...and the loop, in beats
+export const loopBeats = seq => Math.max(1, seq?.steps | 0) * stepBeats(seq)
+
+
+// The division nearest a step of `beats`, for a step length that was never one
+// of them.  Nearest by RATIO: a 16th is as far from a 32nd as from an 8th.
+export function nearestDiv(beats) {
+  const far = div => Math.abs(Math.log(beatsFor(div) / beats))
+
+  return 0 < beats ? DIVISIONS.reduce((a, b) => far(b) < far(a) ? b : a)
+    : '1/16'
 }
 
 
-export const laneCount = data => Math.max(1, Math.round(data?.lanes ?? 1))
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+
+// A value array read from a file: anything unreadable falls back to the default
+const cleanVals = (a, def) => (Array.isArray(a) ? a : [])
+  .map(v => Number.isFinite(+v) ? clamp(+v, 0, 1) : def)
 
 
-// One lane of the bank on show, defaulted -- a lane whose bag was never written
-// is a blank pattern, not a hole
-export const seqOf = (data, i) => bankOf(data).seqs[i] ?? BLANK_SEQ()
+// A `.skwerl-seq` file's sequences, each one whole and safe to play.  A file
+// written before a sequence carried its own step size has one for the whole
+// file, and one with neither was a 16th.
+export function seqsOf(file) {
+  const div = beatsFor(file?.div) ? file.div : '1/16'
 
+  // ...or one bare sequence, which is what a file of one used to be
+  const list = Array.isArray(file?.patterns) ? file.patterns
+    : 0 < file?.steps ? [file] : []
 
-// The old shape read as the new one, or null when it already is the new one.
-// `patterns` is what says: banks of one lane each.
-export function upgradeSeqData(data) {
-  if (!data || data.banks || !Array.isArray(data.patterns)) return null
-
-  const patterns = data.patterns.length ? data.patterns : [BLANK_SEQ()]
-  const {pattern, patterns: _, ...rest} = data
-
-  return {
-    ...rest,
-    lanes:    1,
-    labels:   [],
-    bank:     Math.max(0, Math.min(patterns.length - 1, Math.round(pattern || 0))),
-    banks:    patterns.map(p => ({seqs: [{steps: p.steps, vels: p.vels ?? [],
-      lens: p.lens ?? []}]})),
-  }
-}
-
-
-// A project's Beat Seqs, brought to the lane model on the way in: the data, and
-// the wires, which named the outputs it had when there was only ever one lane.
-// `rate` went with the knob -- a step rate is what the phase input is for -- so
-// anything patched into it is dropped rather than left pointing at nothing.
-//
-// Walks compounds, since a Beat Seq inside one is a Beat Seq (see
-// engine/transport.js, fixLaneBars, which runs over the same tree).
-export function fixBeatSeqs(graph) {
-  if (!graph) return
-
-  const renamed = new Set()
-
-  for (const [id, config] of Object.entries(graph.components || {})) {
-    fixBeatSeqs(config.data?.graph)
-    if (config.type != 'BeatSeq') continue
-
-    const next = upgradeSeqData(config.data)
-    if (!next) continue
-
-    config.data = next
-    renamed.add(id)
-  }
-
-  if (!renamed.size) return
-
-  // A lane's gate and velocity are one `note` port now, so the two wires that
-  // named them land on the same one -- and the second would replace the first,
-  // so the duplicate is dropped rather than kept (see engine/note.js).
-  const PORT = {gate: 'note0', vel: 'note0'}
-  const seen = new Set()
-
-  graph.connections = (graph.connections || []).filter(con => {
-    if (renamed.has(con.dstID) && con.dstPort == 'rate') return false
-    if (renamed.has(con.srcID)) con.srcPort = PORT[con.srcPort] ?? con.srcPort
-
-    const key = `${con.srcID}.${con.srcPort}>${con.dstID}.${con.dstPort}`
-    if (seen.has(key)) return false
-    seen.add(key)
-
-    return true
-  })
+  return list.map(p => ({
+    steps: clamp(Math.round(+p?.steps || 1), 1, MAX_STEPS),
+    div:   beatsFor(p?.div) ? p.div : div,
+    vels:  cleanVals(p?.vels, 0),
+    lens:  cleanVals(p?.lens, 1),
+  }))
 }

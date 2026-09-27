@@ -4,7 +4,7 @@ import WaveView      from './WaveView.vue'
 import WaveEditor    from '../components/WaveEditor.vue'
 import liveInputs   from './liveInputs.js'
 import stateSub     from './stateSub.js'
-import docEditor, {docKeyOf} from './docEditor.js'
+import docEditor    from './docEditor.js'
 import MediaGallery from '../components/MediaGallery.vue'
 import elBox        from './elBox.js'
 import WaveFile     from '../algo/WaveFile.js'
@@ -86,7 +86,7 @@ export default {
     // What the component's buffer IS: the base it loaded, with its own edits
     // replayed onto it.  Rebuilt whenever either changes, which is how an edit
     // made in the editor comes back -- it is committed to the component, and
-    // the component hands back what that produced (see onEdit).
+    // the component hands back what that produced (see sampleBag.onEdit).
     editKey: {immediate: true, handler() {this.rebuild()}},
 
     // ...and what it plays out of that: redrawn from the audio already here
@@ -140,16 +140,15 @@ export default {
     },
 
 
-    // --- the sample's own session (see ui/docEditor.js) -----------------------
+    // --- the sample's own visit (see ui/docEditor.js) ------------------------
     // Only where this plot IS the editor.  A hundred trims and fades in there
-    // are a hundred entries on the sample and one on the project, which is the
-    // rule every other sub-editor follows; on a face the same commits -- a
-    // sample dropped on it, a take kept -- are the project's, and have to be
-    // undoable from the grid the moment they land.
+    // are a hundred steps in it and one from the grid, which is the rule every
+    // other sub-editor follows; on a face the same commits -- a sample dropped
+    // on it, a take kept -- are the grid's, one at a time.
+    //
+    // The whole component and not the bag: the play region the editor marks
+    // out is the component's start and end (see onLoopRange).
     docScope() {return this.roomy},
-
-    docBag()   {return this.own},
-    docStamp() {return docKeyOf(this.editKey)},
     docDesc()  {return 'edit sample'},
 
 
@@ -352,11 +351,6 @@ export default {
       this.busy        = false
       this.token++               // strand any audition still in flight
 
-      // Opening another sample ends the session: the edits and the values are
-      // dropped with `src` (see relinkFields), so what the stack holds describes
-      // a sample that is about to stop being loaded (see docEditor.docCommit)
-      this.docCommit()
-
       // Which fields go with `src`, and why, is shared with the wavetable views
       // and with the error panel that replaces a missing file (see
       // engine/relink.js).  The kind comes off the uri: a Sampler handed a
@@ -367,8 +361,8 @@ export default {
     },
 
 
-    // Where this element's bag lives, which is what the mixin commits into and
-    // what a session's one entry is written against (see ui/sampleBag.js)
+    // Where this element's bag lives, which is what the mixin commits into (see
+    // ui/sampleBag.js)
     dataPath() {return elDataPath(this.comp, this.ui)},
 
 
@@ -440,9 +434,6 @@ export default {
               sec: dump.channels[0].length / dump.rate})
         }
 
-        // A take replaces the sample, so it ends the session for the same
-        // reason opening one does (see load)
-        this.docCommit()
         this.commit({src: uri, name: 'recording', edits: [], params: {}},
           'keep recording')
 
@@ -546,20 +537,6 @@ export default {
     },
 
 
-    // An edit is appended to the list rather than applied to anything: that
-    // list is what the project carries and what undo walks back, and both the
-    // worker and the editor derive from it (see waveEdit.compile)
-    onEdit(desc) {
-      this.commit({edits: [...(this.own?.edits ?? []), desc]},
-        `${desc.op} sample`)
-    },
-
-
-    // A value moved, not an edit made: what arrives is the whole set as it now
-    // stands, so this replaces rather than appends
-    onParams(params) {this.commit({params}, 'sample settings')},
-
-
     // Only where the plot is editable at all: a readout has nothing more to
     // show, and a component still drags by it
     onOpen() {if (this.ui.edit) this.$emit('open')},
@@ -634,7 +611,7 @@ export default {
 //- so there is no column of generic controls beside it.
 .waveform-plot.el-stack(:class="{'wf-big': roomy}")
   //- The component's own buffer, editable.  What comes back is a description of
-  //- the edit, which the component keeps (see onEdit).
+  //- the edit, which the component keeps (see sampleBag.onEdit).
   //-
   //- ...and the play region, which is the two INPUTS this component marks its
   //- start and end with.  Dragged in here rather than on the face, where the

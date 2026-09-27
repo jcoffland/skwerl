@@ -1,18 +1,17 @@
 <script>
 import TimeRuler    from './TimeRuler.vue'
 import LaneView     from '../ui/LaneView.vue'
-import {PADX}       from '../ui/curveLane.js'
+import {RIM}        from '../ui/curveLane.js'
 import mediaHolder  from '../ui/mediaHolder.js'
-import docEditor, {docKeyOf} from '../ui/docEditor.js'
+import docEditor    from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
-import registry, {parse, stemName, isAuto} from '../engine/MediaRegistry.js'
-import ComponentRegistry from '../engine/ComponentRegistry.js'
-import {stripData}  from '../engine/strips.js'
+import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {saveMediaTo, saveWavTo} from '../engine/mediaSave.js'
 import {WAV, AUDIO} from '../engine/mediaFormats.js'
 import {sampOf, playLen, spbOf} from '../engine/sampDoc.js'
 import {renderLoop}  from '../engine/freeze.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
+import Patch        from '../engine/Patch.js'
 import {elValue, elDataPath} from './uiElement.js'
 import {MIN_LEN, sortClips, endValues, valueAt, place, moveTo, edgeTo, trimTo,
   fitClip,
@@ -45,27 +44,37 @@ import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
 // px between one lane's plot and the next -- and what a clip's HEADER is drawn
 // in, so it is as tall as a header needs rather than as thin as a separator
 // (see ui/curvePaint.paintClip, ui/LaneView.headerOf)
-const GAP   = 16
+const GAP   = 8
 const RULER = 30      // the shared ruler's row, as the grid template has it
 // The label column, in px: the canvas draws the labels in it (see `gutter`),
 // and the ruler's corner above is as wide, so the plot and the ruler line up
 const GUTTER = 84
 
-// ...and what each part of it explains.  Written out in full: the canvas draws
-// them, so there is no element to hang a `v-help` on (see onViewHelp).
-const GUTTER_HELP = {grip: 'ui/LanesEditor:part.grip',
-  label: 'ui/LanesEditor:part.label'}
+// ...and what each part of it explains, with the parts of a clip that have a
+// section of their own.  Written out in full: the canvas draws them, so there
+// is no element to hang a `v-help` on (see onViewHelp).
+const PART_HELP = {grip: 'ui/LanesEditor:part.grip',
+  label: 'ui/LanesEditor:part.label', mode: 'ui/LanesEditor:part.mode',
+  steps: 'ui/LanesEditor:part.steps'}
 
 // The lane column's own margins: NONE.  The ruler above labels the shared axis
 // and the readout below is the stack's, so a lane is only its plot -- and the
-// canvas insets each row from its own edges by enough to clear a point handle at
-// every end, which is what stops one at t 0 or v 0 being drawn as the half of
-// itself that fits (see ui/curveLane.PAD, PADX).
+// canvas insets each row's plot from its own edges, and a curve holds its points
+// clear of the top and bottom of its clip (see ui/curveLane.PAD, RIM).
 //
 // So the space at either end is the LANE's and not this column's: it is painted
 // as lane, a band select starts in it, and a press in it names that lane.  As a
 // margin it was canvas -- black, and dead to the pointer (Joseph, 2026-09-06).
 const LANE  = {l: 0, r: 0, t: 0, b: 0}
+
+// The swatches under the lane color chooser (see editLane): far enough apart
+// that neighbouring lanes can be told apart at a glance (Joseph, 2026-09-27)
+const LANE_COLORS = [
+  '#DA0007', '#8D39FF', '#018607', '#00AEC9', '#9AFD04', '#FF7FD2', '#6E004E',
+  '#FFA827', '#010099', '#887169', '#00493D', '#4F2500', '#00FED1', '#BEB8FF',
+  '#96B579', '#C300BB', '#1D67A4', '#230040', '#DFB3B4', '#FEF58E', '#4F425C',
+  '#A57D01', '#FC7464', '#3A836F', '#830005', '#A37CB5', '#2C4F00', '#A0E2FF',
+]
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -89,9 +98,7 @@ const MIN_BARS = 0.25
 // What the snap can land on: the bar, and the note divisions worth having on a
 // lane.  Held by NAME rather than as a number of beats, so `bar` follows the
 // signature while the divisions do not -- 1/4 is a quarter note in 7/8 as much
-// as in 4/4 (see MusicalTime.DIV_BEATS).  The full list runs 1/512 to 32/1,
-// which is a menu nobody can aim in; these are the ones an automation lane is
-// actually drawn on.
+// as in 4/4 (see MusicalTime.DIV_BEATS).
 const SNAPS = ['bar', '1/1', '1/2', '1/4', '1/4T', '1/8', '1/8D', '1/8T',
   '1/16', '1/16T', '1/32']
 
@@ -123,7 +130,41 @@ const FLAT = [{t: 0, v: 0}, {t: 1, v: 0}]
 const raw = o => JSON.parse(JSON.stringify(o))
 
 
-// Every Automation lane in one view, on one time axis.  That is the whole
+// The ops that turn a lane's clips `was` into `now`.  A clip `place` did not
+// touch is the same object in both, so those anchor the two lists and only
+// what lies between two of them is diffed: a clip trimmed is its new length,
+// and one moved past its neighbours is taken out and put back in, not a
+// rewrite of every clip it passed (see Patch.diff).  Last run first, so the
+// indices before it still hold.
+function clipOps(path, was, now) {
+  if (!Array.isArray(was)) return raw(Patch.diff(path, was, now))
+
+  // Where each kept clip is in both, in order, between the two ends
+  const at = [[-1, -1]]
+  for (const [i, c] of was.entries()) {
+    const j = now.indexOf(c)
+    if (at[at.length - 1][1] < j) at.push([i, j])
+  }
+  at.push([was.length, now.length])
+
+  const n   = path.length
+  const ops = []
+
+  for (let k = at.length - 1; 0 < k; k--) {
+    const [i0, j0] = at[k - 1], [i1, j1] = at[k]
+    // `delta`, not `diff`: a run said whole would be a set of the run's slice,
+    // which has no index to put it back at
+    const run = Patch.delta(path, was.slice(i0 + 1, i1), now.slice(j0 + 1, j1))
+
+    for (const [type, p, ...v] of run)
+      ops.push([type, [...path, p[n] + i0 + 1, ...p.slice(n + 1)], ...v])
+  }
+
+  return raw(ops)
+}
+
+
+// Every Lane in one view, on one time axis.  That is the whole
 // point of it: lanes are only worth anything against each other and against the
 // arrangement, so they share a ruler, a cursor, the play head and the loop
 // region -- all of them the transport's own (see engine/transport.js).
@@ -147,9 +188,6 @@ export default {
   mixins:     [mediaHolder, editorKeys, docEditor],
   mediaKind:  'curve',
   mediaType:  'Curve',
-  // An entry here is one lane's whole bag, so the stack is capped as the frame
-  // editor's is rather than as the roll's
-  histMax:    100,
 
   // A view inside writes through this rather than around it (see ui/editHost.js)
   // -- and puts its tools on the bar above rather than growing one of its own,
@@ -197,6 +235,10 @@ export default {
     // after is a move back to where it started, and a hold retired only by a
     // match would have come back to life for it (see `order`).
     orderKey() {this.pendOrder = null},
+    // The height a zoom stored has come back, so the live one can go.  Not
+    // before: dropped on the write, the lanes flashed back to the old height
+    // until the echo arrived (see zoom).
+    storedH() {if (!this._zoomT) this.zoomH = null},
   },
 
 
@@ -225,7 +267,7 @@ export default {
         if (e.target == this.$refs.ruler) {
           this.width = e.contentRect.width
           this.left  = this.$refs.ruler.getBoundingClientRect().left -
-            this.$refs.scroll.getBoundingClientRect().left + PADX
+            this.$refs.scroll.getBoundingClientRect().left + RIM
         } else this.viewH = Math.max(0, e.contentRect.height - RULER)
     })
     this.ro.observe(this.$refs.ruler)
@@ -245,13 +287,7 @@ export default {
     // `scroll` is the timeline's bar under them, and restoring onto that left
     // the canvas drawn scrolled over labels sitting at the top (Joseph,
     // 2026-09-24).  Read back, since the grid may have clamped it.
-    if (this.scrollTop) this.$nextTick(() => {
-      const g = this.$refs.grid
-      if (!g) return
-
-      g.scrollTop    = this.scrollTop
-      this.scrollTop = g.scrollTop
-    })
+    if (this.scrollTop) this.scrollTo(this.scrollTop)
 
     // Copy/cut/paste ride the clipboard's own events, which only arrive on the
     // document -- the guard is whether the keyboard is in THIS editor, so the
@@ -299,24 +335,13 @@ export default {
         gridTemplateColumns: `${GUTTER}px 1fr`}
     },
     // What keeps the ruler spanning exactly the plot below it: the lane's own
-    // pad, since that is what the plot is inset by (see .auto-ruler)
-    rulerPad() {return {padding: `0 ${PADX}px`}},
+    // pad, since that is what the plot is inset by (see .lane-ruler)
+    rulerPad() {return {padding: `0 ${RIM}px`}},
 
     flat()    {return FLAT},
     hue()     {return PHOSPHOR.cyan},
     minBars() {return MIN_BARS},
     maxBars() {return MAX_BARS},
-
-    // What a save is called before anything is typed: the CLIP's name where a
-    // clip is being written, and the component's where the stack is
-    // Which of the two forms this save writes, so the dialog names the file it
-    // is actually going to write (see components/MediaGallery.format)
-    mediaFormat() {
-      if (this.savingAll) return 'auto'
-
-      return kindOf(this.clip(this.sel, this.selClip) ?? {}).media ?? 'curve'
-    },
-
 
     // The clip on the pointer, with what its painter draws.  A computed, so the
     // picture follows whatever it is drawn from as that arrives -- the library's
@@ -363,15 +388,17 @@ export default {
     mediaFormats() {return this.bouncing ? [WAV] : null},
 
 
+    // What a save is called before anything is typed: the CLIP's name where a
+    // clip is being written, and the component's where the stack is
     mediaName() {
-      if (this.savingAll) return this.comp.name || 'Automation'
+      if (this.savingAll) return this.comp.name || 'Lanes'
       if (this.bouncing) {
         const {lane, at} = this.bouncing
         return `${this.clip(lane, at)?.name || 'sample'} bounce`
       }
 
       return this.clip(this.sel, this.selClip)?.name ||
-        this.comp.name || 'Automation'
+        this.comp.name || 'Lanes'
     },
 
 
@@ -386,15 +413,12 @@ export default {
     port() {return undefined},         // a class component ignores it
 
 
-    // --- the stack's own session (see ui/docEditor.js) ------------------------
-    // Every curve in the stack, and the names beside them: a lane is named for
-    // what it holds, so renaming it is part of the same session's work.
-    docBag()   {return this.comp.data},
-    docStamp() {return docKeyOf(this.comp.data?.lanes)},
-    docDesc()  {return 'edit lanes'},
+    // What a visit here is called in the history (see ui/docEditor.js).  Its
+    // scope is the whole component: the lanes, their order and their names.
+    docDesc() {return 'edit lanes'},
 
 
-    name() {return this.comp.name || 'Automation'},
+    name() {return this.comp.name || 'Lanes'},
     // The lanes on show, as ROWS.  A row is a position and a lane is a SLOT, and
     // `order` is the one place the mapping lives -- so reordering lanes permutes
     // that array and nothing else moves (see audio/Lanes.js, docs/Lanes.md).
@@ -489,7 +513,8 @@ export default {
 
     // How tall a lane is drawn: the live value while zooming, else what the
     // component holds
-    laneH() {return this.zoomH ?? clampH(this.comp.data?.laneH ?? LANE_H)},
+    laneH() {return this.zoomH ?? clampH(this.storedH ?? LANE_H)},
+    storedH() {return this.comp.data?.laneH},
     gap()   {return GAP},
     canShrink() {return MIN_H < this.laneH},
     canGrow()   {return this.laneH < MAX_H},
@@ -524,7 +549,7 @@ export default {
     // The selected lane's, which is the one the toolbar edits
     selBars() {
       const c = this.clip(this.sel, this.selClip)
-      return c ? barsOf(c) : this.songBars
+      return c ? barsOf(c, this.barBeats) : this.songBars
     },
 
 
@@ -587,13 +612,14 @@ export default {
         const spec = clipSpec(c, {beats: this.barBeats,
           key: bagKey(this.compID, c), bpm: this.$root.bpm,
           rate: this.$root.engine?.ctx?.sampleRate ?? 48000})
-        const bars = barsOf(c)
+        const bars = spec.bars
         const o    = spec.axis.start
 
         out.push({...spec,
           row:  lane,
           lane, at,                            // where its bag lives
           off:  !!c.disabled,
+          color: this.laneColors[lane],
           span: {start: (c.at * this.per - v.start) / spanOf(v),
             end: ((c.at + c.len) * this.per - v.start) / spanOf(v)},
           // The grid is the SONG's, so a position in the clip's own t goes out
@@ -617,6 +643,13 @@ export default {
     },
 
 
+    // Each row's color, or undefined for none (see editLane)
+    laneColors() {
+      const lanes = this.comp.data?.lanes ?? []
+      return this.order.map(slot => lanes[slot]?.color)
+    },
+
+
     // Which rows are switched off (see toggleLane)
     offRows() {
       const lanes = this.comp.data?.lanes ?? []
@@ -632,7 +665,7 @@ export default {
 
       return {rows: Array.from({length: this.lanes}, (_, i) => ({
         text: this.label(i), hint: this.laneName(i), on: this.sel == i,
-        drop: drop == i, off: this.offRows[i]}))}
+        drop: drop == i, off: this.offRows[i], color: this.laneColors[i]}))}
     },
 
 
@@ -747,11 +780,11 @@ export default {
 
     // The lane's name where it has not been given one: what it is wired to,
     // by the same rule a Beat Seq lane and a Console strip are named -- they
-    // are one shape and nothing about naming this one is Automation's (see
+    // are one shape and nothing about naming this one is Lanes' (see
     // portDests.stripLabel).
     //
     // A default rather than a value: what is typed is the lane's own and this
-    // must not overwrite it, so it goes in as the placeholder (see setLabel).
+    // must not overwrite it, so it goes in as the placeholder (see setLane).
     //
     // Asked by SLOT, like `dest`; numbered by ROW, like the face (see
     // audio/Lanes.LANE_UI).
@@ -831,7 +864,7 @@ export default {
         {type: 'check', name: 'lane-active', label: 'Active',
           active: !this.rowOff(row)},
         {type: 'separator'},
-        {name: 'rename-lane', label: 'Rename lane', icon: 'Pencil'},
+        {name: 'edit-lane', label: 'Edit lane…', icon: 'Pencil'},
         {name: 'delete-lane', label: 'Delete lane', icon: 'Trash2',
           disabled: this.lanes < 2},
         {type: 'separator'},
@@ -921,19 +954,8 @@ export default {
           ops.set(to, place(take(to), moveTo(clip, clip.at + this.dnBars(dn))))
         }
 
-      const patch = [], inverse = []
-
-      for (const [lane, val] of ops) {
-        const p = this.clipsAt(lane)
-        patch.push(['set', p, raw(val)])
-        inverse.push(['set', p, raw(this.laneClips[lane])])
-      }
-
-      this.clearWrites()
-
       const many = 1 < pairs.length
-      this.hostEdit(patch, inverse,
-        `${del ? 'delete' : 'move'} clip${many ? 's' : ''}`)
+      this.editClips(ops, `${del ? 'delete' : 'move'} clip${many ? 's' : ''}`)
     },
 
 
@@ -954,16 +976,7 @@ export default {
           moveTo(raw(clip), clip.at + this.dnBars(dn))))
       }
 
-      const patch = [], inverse = []
-
-      for (const [lane, val] of ops) {
-        const p = this.clipsAt(lane)
-        patch.push(['set', p, raw(val)])
-        inverse.push(['set', p, raw(this.laneClips[lane])])
-      }
-
-      this.hostEdit(patch, inverse,
-        `copy clip${1 < pairs.length ? 's' : ''}`)
+      this.editClips(ops, `copy clip${1 < pairs.length ? 's' : ''}`)
     },
 
 
@@ -990,7 +1003,7 @@ export default {
       // The Time tool slid the PHASE: the clip is where it was and the curve
       // inside it has moved.  `off` is that, in bars.
       if (side == 'phase') {
-        const bars = barsOf(was)
+        const bars = barsOf(was, this.barBeats)
 
         // Into the curve, never past it: the tool slides a window over a shape
         // that repeats, so dragging on comes round to the start again rather
@@ -998,7 +1011,7 @@ export default {
         // offset outside the curve's own limits, which is a lane drawing a
         // straight line (see clips.offOf, and the trim that got there first).
         return this.laneSet(e.lane,
-          {...was, off: offOf({...was, off: axis.start * bars})}, was,
+          {...was, off: offOf({...was, off: axis.start * bars})},
           'clip phase', e.at)
       }
 
@@ -1013,8 +1026,8 @@ export default {
       }
 
       // The lane it left and the lane it landed on, which are usually the same
-      // one.  Whole arrays: a clip list can grow, shrink or split in one move,
-      // and a patch op cannot create what is not there (see engine/Patch.js).
+      // one.  Whole lists: a clip list can grow, shrink or split in one move,
+      // and what reaches the history is what changed in them (see editClips).
       const ops = new Map([[from, rest]])
       if (to != from) ops.set(to, this.laneClips[to])
 
@@ -1022,20 +1035,43 @@ export default {
       // object, so this is also what says where it ended up
       if (next) ops.set(to, place(ops.get(to), next))
 
-      const patch = [], inverse = []
-
-      for (const [lane, val] of ops) {
-        const at = this.clipsAt(lane)
-        patch.push(['set', at, raw(val)])
-        inverse.push(['set', at, raw(this.laneClips[lane])])
-      }
-
-      this.clearWrites()
-
       this.sel     = to
       this.selClip = next ? Math.max(0, ops.get(to).indexOf(next)) : 0
-      this.hostEdit(patch, inverse,
+      this.editClips(ops,
         del ? 'delete clip' : side ? 'trim clip' : 'move clip')
+    },
+
+
+    // Each lane's clips made the list given for it, as [lane, list] pairs --
+    // written as the clips that changed and not the lists they are in (see
+    // Patch.diff).  `place` hands back a whole list, since a clip landing
+    // trims, splits or removes what it lands on, so a list is what these
+    // gestures know; the diff is what says which clips they touched.  Answers
+    // whether anything changed.
+    //
+    // Against what is STORED, so an index in an op is one there.  Every list
+    // written is sorted by `at` with no empties (see engine/clips.place), which
+    // is what lets a clip be addressed by its index in `laneClips` (see
+    // lanePath).
+    editClips(lists, desc) {
+      const lanes = this.comp.data?.lanes
+      const patch = [], inverse = []
+
+      for (const [i, next] of lists) {
+        const at  = this.clipsAt(i)
+        const was = lanes?.[this.slotAt(i)]?.clips
+        const ops = clipOps(at, was, next)
+        if (!ops.length) continue
+
+        patch.push(...ops)
+        inverse.push(['set', at, was && raw(was)])
+      }
+
+      if (!patch.length) return false
+
+      this.clearWrites()
+      this.hostEdit(patch, inverse, desc)
+      return true
     },
 
 
@@ -1059,14 +1095,11 @@ export default {
       const held = valueAt(list, b, endValues(list))
       const clip = blankClip(kind ?? this.newKind, b, len, {held})
 
-      const to   = this.clipsAt(row)
       const next = place(list, clip)
 
       this.sel     = row
       this.selClip = Math.max(0, next.indexOf(clip))
-      this.clearWrites()
-      this.hostEdit([['set', to, raw(next)]], [['set', to, raw(list)]],
-        'add clip')
+      this.editClips([[row, next]], 'add clip')
     },
 
 
@@ -1116,7 +1149,7 @@ export default {
         return this.onNewClip({...at, kind: name.slice(4)})
       if (name == 'clip-active') return this.toggleClips(at.entry)
       if (name == 'lane-active') return this.toggleLane(at.row)
-      if (name == 'rename-lane') return this.renameLane(at.row)
+      if (name == 'edit-lane') return this.editLane(at.row)
       if (name == 'delete-lane') return this.delLane(at.row)
       if (name == 'rename') return this.renameClip()
       if (name == 'cut' || name == 'copy') return this.copyClips(name == 'cut')
@@ -1124,12 +1157,15 @@ export default {
     },
 
 
-    // A lane's name, from its menu: the label column is drawn, not typed into
-    async renameLane(row) {
-      const name = await this.$root.prompt({title: 'Rename lane', label: 'Name',
-        value: this.label(row) || this.laneName(row)})
+    // A lane's name and color, from its menu: the label column is drawn, not
+    // typed into.  No color is a lane drawn as every lane was before they had
+    // one.
+    async editLane(row) {
+      const got = await this.$root.prompt({title: 'Edit lane', label: 'Name',
+        value: this.label(row) || this.laneName(row),
+        color: this.laneColors[row] ?? '', palette: LANE_COLORS})
 
-      if (name != null) this.setLabel(row, name)
+      if (got) this.setLane(row, {name: got.value, color: got.color})
     },
 
 
@@ -1144,10 +1180,10 @@ export default {
 
 
     // What the view says the pointer is over, for the help.  Its label column
-    // draws two parts that each have a section; anywhere else it is whatever
-    // the canvas sits in (see help/panel.helpAt).
+    // draws two parts that each have a section, and a clip two more; anywhere
+    // else it is whatever the canvas sits in (see help/panel.helpAt).
     onViewHelp(part) {
-      const ref = GUTTER_HELP[part]
+      const ref = PART_HELP[part]
 
       if (!ref) helpAt(this.$refs.view?.$el)
       else if (helpStore.follow) helpStore.show([{ref}])
@@ -1197,7 +1233,7 @@ export default {
         {title: 'Rename clip', label: 'Name', value: c.name ?? ''})
       if (name == null || name === (c.name ?? '')) return
 
-      this.laneSet(this.sel, {...c, name}, c, 'name clip', this.selClip)
+      this.laneSet(this.sel, {...c, name}, 'name clip', this.selClip)
     },
 
 
@@ -1216,7 +1252,7 @@ export default {
     // sample its document -- and not a curve whatever it holds, which is what
     // every clip was saved as (see ui/clipPaint.ClipPaint.save).
     mediaComp() {
-      if (this.savingAll) return {type: 'Automation', data: this.comp.data}
+      if (this.savingAll) return {type: 'Lanes', data: this.comp.data}
 
       const clip  = elValue(this.comp, this.ui)
       const paint = paintOf(clip?.kind)
@@ -1294,68 +1330,45 @@ export default {
     },
 
 
-    // A whole automation loaded over this one: every lane, its clips and its
-    // name.  Not an element load at all -- it replaces what the component
-    // holds -- so it goes around mediaData rather than through it.
-    // Whether a file is a whole stack rather than one curve.  Read rather than
-    // guessed: `registry.json` caches, so the load that follows costs nothing
-    // extra.
-    async isWholeFile(uri) {
-      try {
-        return Array.isArray((await registry.json(uri))?.lanes)
-
-      } catch (e) {return false}
-    },
-
-
+    // A whole set of lanes loaded over this one: every lane as the file keeps
+    // it, clips, name and color.  Not an element load at all -- it replaces
+    // what the component holds -- so it goes around mediaData rather than
+    // through it.
     async loadWhole(uri) {
       try {
-        const {lanes, labels} = await registry.json(uri)
+        const lanes = (await registry.json(uri))?.lanes
         if (!Array.isArray(lanes))
-          return this.$root.message('Not an automation file')
+          return this.$root.message('Not a lanes file')
 
-        const d     = this.comp.data
-        const patch = [], inverse = []
-        const set   = (key, val, was) => {
-          patch.push(['set', ['data', key], raw(val)])
-          inverse.push(['set', ['data', key], raw(was ?? null)])
-        }
+        // Slot i for lane i, and the order to match: a file says what the
+        // lanes ARE, and nothing about a slot it was never saved with
+        const bags = lanes.filter(Boolean).slice(0, MAX_LANES)
+        const d    = this.comp.data
 
-        // Into the lane bags, which is where a lane's clips and its name both
-        // live now.  Slot i for lane i, and the order to match: a file says
-        // what the lanes ARE, and nothing about a slot it was never saved with.
-        const bags = lanes.map((l, i) =>
-          ({name: labels?.[i] ?? '', clips: l ?? []}))
-
-        set('lanes', bags.slice(0, 64), d?.lanes)
-        set('order', bags.map((_, i) => i).slice(0, 64), d?.order)
-
-        this.hostEdit(patch, inverse, 'load automation')
+        this.clearWrites()
+        this.hostEdit(
+          [['set', ['data', 'lanes'], raw(bags)],
+            ['set', ['data', 'order'], bags.map((_, i) => i)]],
+          [['set', ['data', 'lanes'], raw(d?.lanes ?? null)],
+            ['set', ['data', 'order'], raw(d?.order ?? null)]], 'load lanes')
         this.$root.settleStrips()
-
-        return true
 
       } catch (e) {
         this.$root.message(`Could not load: ${e.message}`)
-        return true
       }
     },
 
 
-    // Open hands over whichever of the two the file is.  A whole automation
+    // Open hands over whichever of the two the file is.  A whole lane set
     // replaces the stack; a curve is a clip and lands the way a clip does.
     async onPickMedia(files) {
       this.browsing = null
 
-      // Which of the two this is, by its CONTENT and not only by its name: the
-      // extension says it first -- the path, since a uri is `source:kind/path`
-      // -- but a stack written before the extension was right is still a stack,
-      // and what makes it one is the lanes in it (Joseph, 2026-09-19).
+      // Which of the two this is, by its kind: a whole stack is a `lanes`
       const first = files[0]
       if (!first) return
 
-      if (isAuto(parse(first.uri).path) || await this.isWholeFile(first.uri))
-        return this.loadWhole(first.uri)
+      if (parse(first.uri).kind == 'lanes') return this.loadWhole(first.uri)
 
       // The clip menu's "Open into clip": into THAT clip, which is what it says.
       // It set `intoClip` and then placed a new one like any other Open.
@@ -1470,15 +1483,7 @@ export default {
         ops.set(lane, place(ops.get(lane) ?? this.laneClips[lane], put))
       }
 
-      const patch = [], inverse = []
-
-      for (const [lane, val] of ops) {
-        const p = this.clipsAt(lane)
-        patch.push(['set', p, raw(val)])
-        inverse.push(['set', p, raw(this.laneClips[lane])])
-      }
-
-      this.hostEdit(patch, inverse, 'paste clip')
+      this.editClips(ops, 'paste clip')
       this.$root.message(`Pasted ${clip.clips.length} clip` +
         (clip.clips.length == 1 ? '' : 's'))
     },
@@ -1503,15 +1508,11 @@ export default {
       const clip = {...load, at: Math.max(0, this.atBars(at)), len,
         ...storedBars(kindOf(load), len), name}
 
-      const to   = this.clipsAt(row)
-      const list = this.laneClips[row] ?? []
-      const next = place(list, clip)
+      const next = place(this.laneClips[row] ?? [], clip)
 
       this.sel     = row
       this.selClip = Math.max(0, next.indexOf(clip))
-      this.clearWrites()
-      this.hostEdit([['set', to, raw(next)]], [['set', to, raw(list)]],
-        'place clip')
+      this.editClips([[row, next]], 'place clip')
     },
 
 
@@ -1548,48 +1549,31 @@ export default {
     // taller, and the grid is what pushes its neighbours out of the way or says
     // there is no room (see Grid.insStrip, Grid.resize).  This used to write the
     // lane into the bag itself, so the box grew over whatever was below it
-    // (Joseph, 2026-09-23).  Structural, so the project's and not this
-    // session's (see docCommit).
+    // (Joseph, 2026-09-23).
     addLane() {
       if (!this.canAddLanes) return
-
       this.clearWrites()
-      this.docCommit()
       this.$root.insStrip(this.compID, this.lanes)
     },
 
 
     // A lane copied in at row boundary `at`: added the way any lane is -- the
-    // grid grows the component, and the new lane's ports come with it -- then
-    // given everything `row` holds, its clips and name and state.  One step to
-    // undo, both halves.
-    //
-    // Which slot the new lane takes is asked of the same splice the grid is
-    // about to make: the insert reaches the component by way of the worker, so
-    // reading it back here would read the lanes as they were (see strips.js).
+    // grid grows the component, and the new lane's ports come with it --
+    // holding everything `row` holds, its clips and name and state.  ONE edit:
+    // added blank and then filled, the new lane showed empty until the second
+    // echo landed (Joseph, 2026-09-27).  Answers whether it was made.
     duplicateLane(row, at) {
       if (!this.canAddLanes) return this.$root.message('No room for another lane')
 
-      const klass = ComponentRegistry[this.comp.type]
-      const plan  = stripData(klass, this.comp, at, 0, 1)
-      const op    = key => plan?.patch.find(o => o[1][1] == key)?.[2]
-      const slot  = op('order')?.[at]
-      const lane  = this.comp.data?.lanes?.[this.slotAt(row)]
-      if (slot == undefined || !lane) return
+      const lane = this.comp.data?.lanes?.[this.slotAt(row)]
+      if (!lane) return false
 
       this.clearWrites()
-      this.docCommit()      // structural: the project's, not this session's
+      const done = this.$root.insStrip(this.compID, at,
+        {fill: [raw(lane)], desc: 'duplicate lane'})
+      if (done) this.sel = at
 
-      this.$root.command('begin-block', 'duplicate lane')
-
-      if (this.$root.insStrip(this.compID, at)) {
-        const path = ['data', 'lanes', slot]
-        this.projEdit([['set', path, raw(lane)]],
-          [['set', path, op('lanes')[slot]]], 'duplicate lane')
-        this.sel = at
-      }
-
-      this.$root.command('end-block')
+      return done
     },
 
 
@@ -1640,10 +1624,14 @@ export default {
     onGripUp() {
       if (this.gripRow == null) return
 
+      // ...and a copy's too, held until the lane comes back, as a move's is
       if (this.gripCopy) {
         const from = this.gripRow, at = this.copyAt
+        const shown = [...this.order], was = this.savedOrder.join()
+
         this.endGrip()
-        return this.duplicateLane(from, at)
+        if (this.duplicateLane(from, at)) this.pendOrder = {order: shown, was}
+        return
       }
 
       const next = [...this.order]
@@ -1700,35 +1688,8 @@ export default {
     clipsAt(i) {return ['data', 'lanes', this.slotAt(i), 'clips']},
 
 
-    // What one session undoes back TO, and what leaving lays down to say so
-    // The lanes and their order, which between them are everything a session of
-    // this editor can change.  One bag rather than the three keys Automation
-    // kept, because a lane's name and its clips now live in the same place.
-    docOpen() {
-      const d = this.comp.data
-      return JSON.parse(JSON.stringify(
-        {lanes: d?.lanes ?? null, order: d?.order ?? null}))
-    },
-
-
-    docExit(was) {
-      const d   = this.comp.data
-      const now = JSON.parse(JSON.stringify(
-        {lanes: d?.lanes ?? null, order: d?.order ?? null}))
-
-      return {
-        patch: [['set', ['data', 'lanes'], now.lanes],
-          ['set', ['data', 'order'], now.order]],
-        inverse: [['set', ['data', 'lanes'], was.lanes],
-          ['set', ['data', 'order'], was.order]],
-      }
-    },
-
-
     // A clip's bag, detached from Vue's proxies so it can go to the worker.
-    // Undefined on a lane that has never been drawn on -- which is why edits
-    // replace the whole bag: a patch op cannot create one on the way past (see
-    // engine/Patch.js), and a lane starts with an empty clip list.
+    // Undefined on a lane that has never been drawn on.
     bag(i, k = 0) {
       const key  = `${i}:${k}`
       const pend = this.wrote.get(key)
@@ -1740,8 +1701,6 @@ export default {
       // captured an inverse from the state BEFORE the first one, and undoing it
       // undid them both (Joseph, 2026-09-19; the same trap as LaneView.settled).
       //
-      // Retired by the echo arriving, which is what makes it self-correcting:
-      // no watcher, and nothing to leak if an edit never lands.
       // Retired as soon as the config MOVES OFF what it held when the write
       // went out -- not when it matches what was written.  Matching is the
       // fragile test: a value that comes back with its keys in another order,
@@ -1793,27 +1752,45 @@ export default {
 
       if (!name || name === prev) return
 
-      patch.push(['set', [...elDataPath(this.comp, ui), 'name'], name])
-      inverse.push(['set', [...elDataPath(this.comp, ui), 'name'], prev])
+      const to = [...elDataPath(this.comp, ui), 'name']
+      patch.push(['set', to, name])
+      inverse.push(prev === undefined ? ['del', to] : ['set', to, prev])
     },
 
 
-    // Blank and unset are the same lane name, so clearing an empty one is not
-    // an edit (see renameLane)
-    setLabel(i, text) {
-      const prev = this.label(i)
-      if (prev === (text ?? '')) return
-      this.hostEditAt(['data', 'lanes', this.slotAt(i), 'name'], text, prev,
-        'name lane')
+    // Blank and unset are the same lane name, and null and unset the same
+    // color, so neither is an edit (see editLane).  Whatever changed, as one.
+    setLane(i, {name, color}) {
+      const at  = ['data', 'lanes', this.slotAt(i)]
+      const was = {name: this.label(i), color: this.laneColors[i] ?? null}
+      const patch = [], inverse = []
+
+      if (was.name !== (name ?? '')) {
+        patch.push(['set', [...at, 'name'], name])
+        inverse.push(['set', [...at, 'name'], was.name])
+      }
+      if (was.color !== color) {
+        patch.push(color ? ['set', [...at, 'color'], color] : ['del', [...at, 'color']])
+        inverse.push(was.color ? ['set', [...at, 'color'], was.color]
+          : ['del', [...at, 'color']])
+      }
+
+      if (patch.length) this.hostEdit(patch, inverse, 'edit lane')
     },
 
 
-    // Committed edit: the clip's whole bag (see bag)
-    laneSet(i, next, prev, desc, k = 0) {
-      const at = this.lanePath(i, k)
+    // Committed edit of one clip, as what changed in it (see Patch.diff): a
+    // phase slid is its `off`, not the whole clip.  One a lane never drawn on
+    // has not got yet is laid down whole.  Against the clip as last WRITTEN,
+    // which is where the edit lands (see bag).
+    laneSet(i, next, desc, k = 0) {
+      const at    = this.lanePath(i, k)
+      const prev  = this.bag(i, k)
+      const patch = Patch.diff(at, prev, raw(next))
+      if (!patch.length) return
 
       this.noteWrite(i, k, next)
-      this.hostEdit([['set', at, next]], [['set', at, prev]], desc)
+      this.hostEdit(patch, [['set', at, prev]], desc)
     },
 
 
@@ -1825,20 +1802,24 @@ export default {
     // Drawing on an empty lane is what MAKES its clip, and the clip is what
     // carries the length from then on: the song's own never touches it again
     // (see docs/Automation_Clips.md).
+    //
+    // The whole clip, as the previews sent it: the worker holds the drag's
+    // last shape and not the start.  What it undoes to is the points the view
+    // had settled on, which counts an edit still on its way through the
+    // worker, where the config may not yet (see ui/LaneView.settled).
     onChange(list) {
       const patch = [], inverse = []
 
-      for (const {lane: i, points} of list) {
+      for (const {lane: i, points, prev: was} of list) {
         const e    = this.entry(i)
         const at   = this.lanePath(e.lane, e.at)
         const prev = this.bag(e.lane, e.at)
 
         patch.push(['set', at, {...this.newClip(), ...prev, points}])
-        inverse.push(['set', at, prev])
+        inverse.push(['set', at, prev && {...prev, points: was ?? prev.points}])
       }
 
-      this.hostEdit(patch, inverse,
-        `edit lane${1 < patch.length ? 's' : ''}`)
+      this.hostEdit(patch, inverse, `edit lane${1 < list.length ? 's' : ''}`)
     },
 
 
@@ -1863,8 +1844,29 @@ export default {
       const bars = clamp(+text || 0, MIN_BARS, MAX_BARS)
       const prev = this.bag(this.sel, this.selClip) ?? this.newClip()
       if (bars == prev?.bars) return
-      this.laneSet(this.sel, {...prev, bars},
-        this.bag(this.sel, this.selClip), 'curve length', this.selClip)
+      this.laneSet(this.sel, {...prev, bars}, 'curve length', this.selClip)
+    },
+
+
+    // A clip's steps, painted on the lane (see ui/LaneView.startSteps): heard
+    // as the drag goes, then committed WHOLE at the path the audition wrote,
+    // with the steps from before the gesture as the way back
+    onSteps({entry, key, vals, prev, live}) {
+      const e  = this.entry(entry)
+      const at = [...this.lanePath(e.lane, e.at), 'seq', key]
+
+      if (live) return this.hostPreview([['set', at, vals]])
+      this.hostEdit([['set', at, vals]], [['set', at, prev]], 'edit steps')
+    },
+
+
+    // Which value a clip's body shows and edits.  How it is LOOKED at, so it is
+    // kept on the clip with no undo step (see ui/clipPaint.ClipPaint.modes).
+    onMode({entry, mode}) {
+      const e = this.entry(entry)
+
+      this.hostSetAt([...this.lanePath(e.lane, e.at), 'mode'], mode,
+        this.clip(e.lane, e.at)?.mode, 'clip mode')
     },
 
 
@@ -1927,7 +1929,7 @@ export default {
       if (JSON.stringify(next) == JSON.stringify(prev))
         return this.$root.message('Nothing to chop')
 
-      this.laneSet(e.lane, next, prev, 'chop clip', e.at)
+      this.laneSet(e.lane, next, 'chop clip', e.at)
     },
 
 
@@ -1943,26 +1945,20 @@ export default {
         byLane.set(lane, [...(byLane.get(lane) ?? []), at])
       }
 
-      const patch = [], inverse = []
+      const ops = new Map()
 
       for (const [lane, ats] of byLane) {
         const list = this.laneClips[lane] ?? []
-        const fit  = ats.map(k => fitClip(list[k])).sort((a, b) => a.at - b.at)
+        const fit  = ats.map(k => fitClip(list[k], this.barBeats))
+          .sort((a, b) => a.at - b.at)
         let next   = list.filter((c, k) => !ats.includes(k))
 
         for (const c of fit) next = place(next, c)
-        if (JSON.stringify(next) == JSON.stringify(list)) continue
-
-        const to = this.clipsAt(lane)
-        patch.push(['set', to, raw(next)])
-        inverse.push(['set', to, raw(list)])
+        ops.set(lane, next)
       }
 
       // Nothing to do is nothing done, as for Chop
-      if (!patch.length) return this.$root.message('Already fits')
-
-      this.clearWrites()
-      this.hostEdit(patch, inverse, 'fit clips')
+      if (!this.editClips(ops, 'fit clips')) this.$root.message('Already fits')
     },
 
 
@@ -1981,25 +1977,45 @@ export default {
         trimTo(was, was.at, b), trimTo(was, b, clipEnd(was)),
         ...list.slice(e.at + 1)].filter(Boolean)
 
-      const to = this.clipsAt(e.lane)
-      this.clearWrites()
-      this.hostEdit([['set', to, raw(next)]], [['set', to, raw(list)]],
-        'cut clip')
+      this.editClips([[e.lane, next]], 'cut clip')
     },
 
 
-    // Vertical zoom, `dir` notches up or down.  The height moves at once so the
+    // Vertical zoom, `dir` notches up or down, held at `y` px down the lanes on
+    // show: what is under it stays under it.  The height moves at once so the
     // wheel feels live, and one edit lands when it settles -- otherwise a single
     // gesture would fill the undo stack with a step per notch.
-    zoom(dir) {
-      const h = clampH(dir < 0 ? this.laneH / STEP : this.laneH * STEP)
+    zoom(dir, y = 0) {
+      const was = this.laneH
+      const h   = clampH(dir < 0 ? was / STEP : was * STEP)
+      if (h == was) return
+
       this.zoomH = h
+      this.scrollTo((this.scrollTop + y) * (h + GAP) / (was + GAP) - y)
       clearTimeout(this._zoomT)
 
       this._zoomT = setTimeout(() => {
-        this.zoomH = null
-        this.setPref('laneH', h, 'lane height')
+        this._zoomT = null
+        if (h == this.storedH) this.zoomH = null
+        else this.setPref('laneH', h, 'lane height')
       }, 350)
+    },
+
+
+    // The lanes scrolled to `top`, in the same render as whatever moved them:
+    // the canvas draws from this, and the grid is set to it once its rows are
+    // laid out -- against rows not there yet it clamps.  Read back, since the
+    // grid may have clamped it anyway.
+    scrollTo(top) {
+      this.scrollTop = Math.max(0, top)
+
+      this.$nextTick(() => {
+        const g = this.$refs.grid
+        if (!g) return
+
+        g.scrollTop    = this.scrollTop
+        this.scrollTop = g.scrollTop
+      })
     },
 
 
@@ -2014,7 +2030,7 @@ export default {
     // the left one and stretch it by the pair (see rulerPad).
     atX(e) {
       const r = this.$refs.ruler.getBoundingClientRect()
-      return posOf(this.view, clamp(e.clientX - r.left - PADX, 0, this.width),
+      return posOf(this.view, clamp(e.clientX - r.left - RIM, 0, this.width),
         this.width)
     },
 
@@ -2071,7 +2087,10 @@ export default {
       if (act == 'scroll' || act == 'value') return
       e.preventDefault()
 
-      if (act == 'zoomY') return this.zoom(wheelPx(e) < 0 ? 1 : -1)
+      if (act == 'zoomY') {
+        const y = e.clientY - this.$refs.grid.getBoundingClientRect().top - RULER
+        return this.zoom(wheelPx(e) < 0 ? 1 : -1, clamp(y, 0, this.viewH))
+      }
 
       const v    = this.view
       const span = spanOf(v)
@@ -2219,9 +2238,7 @@ export default {
     // lane happened to be SELECTED instead.
     delLane(row) {
       if (this.lanes < 2) return this.$root.message('The last lane stays')
-
       this.clearWrites()
-      this.docCommit()      // structural: the project's, not this session's
       this.$root.delStrip(this.compID, row)
     },
 
@@ -2280,20 +2297,19 @@ export default {
 
 
 <template lang="pug">
-//- Focusable, so Ctrl-Z steps the STACK's own session while the editor is being
+//- Focusable, so Ctrl-Z steps this editor's own changes while it is being
 //- worked in (see ui/editorKeys.js)
-.automation-editor(tabindex="-1", @keydown="onLaneKeys",
+.lanes-editor(tabindex="-1", @keydown="onLaneKeys",
   @pointerdown="takeFocus")
   //- Open and Save, then Undo and Redo, then this editor -- the run every panel
   //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
   //- lane, which is what its tooltips say.
-  .auto-bar.panel-bar(v-help)
+  .lane-bar.panel-bar(v-help)
     //- Save writes the WHOLE stack: what a lane's arrangement is worth keeping
     //- is the arrangement, and one clip is a curve you save from its own menu
-    //- (Joseph, 2026-09-19).  Open takes either and tells them apart by the
-    //- file (see onPickMedia).
-    PanelFile(:openTitle="`Open an automation or a curve`",
-      :saveTitle="`Save this automation to the library`",
+    //- Open takes either and tells them apart by the file (see onPickMedia).
+    PanelFile(:openTitle="`Open lane set or clip`",
+      :saveTitle="`Save these lanes to the library`",
       @open="intoClip = false; browsing = 'open'", @save="saveWhole")
     PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
       :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
@@ -2301,21 +2317,25 @@ export default {
     .pb-rule
     //- What the left button does, first: it governs every gesture on a lane,
     //- and its place in the list is the digit that picks it (ui/rollTools.js)
-    Select.auto-tool(v-help="'part.tool'", :modelValue="tool", :title="toolTip",
+    Select.lane-tool(v-help="'part.tool'", :modelValue="tool", :title="toolTip",
       :choices="toolSel.choices", :labels="toolSel.labels",
       :icons="toolSel.icons", :hints="toolSel.hints", iconOnly,
       @update:modelValue="setTool")
     .pb-rule
     button(v-help="'tool.snap'", :class="{on: snap}", @click="setSnap(!snap)",
       title="Snap to the grid (hold Alt to ignore it)")
-      MagnetIcon(:size="14")
-    select.auto-snap(v-help="'part.snap'", :value="snapDiv",
+      .fa.fa-lock
+    select.lane-snap(v-help="'part.snap'", :value="snapDiv",
       title="What the snap lands on",
       @change="setPref('snapDiv', $event.target.value, 'snap step')")
       option(v-for="d in snapDivs", :value="d") {{d}}
+    button(v-help="'tool.add'", @click="addLane", :disabled="!canAddLanes",
+      title="Add a lane at the bottom")
+      .fa.fa-plus
     button(v-help="'tool.del-lane'", @click="delLane(sel)",
       :title="`Delete lane ${sel + 1} and its wires`")
       Trash2Icon(:size="14")
+    .pb-rule
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit every lane to the window")
       .fa.fa-plus-square-o
@@ -2325,10 +2345,11 @@ export default {
     button.zoom(v-help="'tool.zoom'", @click="zoomIn", :disabled="!canGrow",
       title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
+    .pb-rule
     //- What the Draw tool MAKES.  Driven off the kind registry, so a kind added
     //- there is offered here with no second list to keep in step (see
     //- engine/clipKinds.kindList).
-    select.auto-kind(v-help="'tool.kind'", :value="newKind",
+    select.lane-kind(v-help="'tool.kind'", :value="newKind",
       title="What Draw makes",
       @change="setPref('newKind', $event.target.value)")
       option(v-for="k in kinds", :key="k.kind", :value="k.kind") {{k.label}}
@@ -2337,33 +2358,27 @@ export default {
     //- else can know what is selected (see ui/LaneView.tools)
     PanelTools
     //- Not a rule: it pushes the readout to the far end
-    .auto-sep
-    .auto-readout(v-help="'part.readout'") {{readout}}
+    .lane-sep
+    .lane-readout(v-help="'part.readout'") {{readout}}
 
   //- No row gap: the canvas runs from one plot to the next and paints the space
   //- between them itself, so the rows are as tall as the lane plus it
-  .auto-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
+  .lane-grid(ref="grid", @wheel="onWheel", @pointerdown="onGridDown",
     @pointermove="onGridMove", @pointerup="onGridUp",
     @pointercancel="onGridUp", @lostpointercapture="onGridUp",
     @scroll="onScroll($event.target.scrollTop)", :style="gridStyle")
-    .auto-corner
-    //- Padded at both ends by exactly what a lane's plot is inset by -- PADX,
+    .lane-corner
+    //- Padded at both ends by exactly what a lane's plot is inset by -- RIM,
     //- not the row gap it happens to be near -- so the ticks and the bar lines
     //- under them stay on the same x.  Padded by anything else the two map a
     //- position over widths that differ by the difference, and the ruler runs
     //- ahead of the lanes by more the further right you look.
-    .auto-ruler(ref="ruler", :style="rulerPad")
+    .lane-ruler(ref="ruler", :style="rulerPad")
       TimeRuler(:view="view", :pos="$root.pos", :loop="loop", :hover="hoverPos",
         :hoverLabel="hoverLabel", :snap="snap ? snapUnits : 0",
         @seek="$root.seek($event)",
         @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",
         @hover="hoverPos = $event; hoverV = null")
-
-    //- One lane at a time, at the bottom (see addLane)
-    .auto-add(:style="{gridRow: `${lanes + 2}`}")
-      button(v-help="'tool.add'", @click="addLane", :disabled="!canAddLanes",
-        title="Add a lane")
-        .fa.fa-plus
 
     //- ONE canvas for every lane row, labels and all: the labels are its left
     //- margin, drawn from the same scroll as the lanes, so the two cannot come
@@ -2372,10 +2387,10 @@ export default {
     //- scrolls past, because a stack a hundred rows deep is taller than any
     //- canvas a browser will give (see ui/LaneView.vue).  A grip drag captures
     //- the pointer on it, so the drag's moves arrive here.
-    .auto-canvas(v-help, :style="canvasStyle",
+    .lane-canvas(v-help, :style="canvasStyle",
       @pointermove="onGripMove", @pointerup="onGripUp",
       @lostpointercapture="onGripUp")
-      LaneView(ref="view", :lanes="laneSpecs", :rowCount="lanes",
+      LaneView(ref="view", :lanes="laneSpecs", :rowCount="lanes", editSteps,
         :offRows="offRows", :gutter="gutter", :tool="tool",
         :margins="margins", :rowH="laneH",
         :gap="gap", :scrollTop="scrollTop", :handles="0.5", :snap="snap",
@@ -2385,15 +2400,16 @@ export default {
         @clip="onClip", @clips="onClips", @newclip="onNewClip", @menu="onMenu",
         @openclip="openCurve", @gutter="onGutter", @help="onViewHelp",
         :ghost="ghostShown", @drop="onDrop", :minAt="barsAt(0)",
-        @preview="onPreview", @change="onChange")
+        @preview="onPreview", @change="onChange", @steps="onSteps",
+        @mode="onMode")
 
   //- Under the stack rather than in it, so it stays put while the lanes scroll
-  .auto-scroll(ref="scroll", @wheel="onWheel")
-    .auto-track(ref="track", :style="{marginLeft: left + 'px', width: width + 'px'}",
+  .lane-scroll(ref="scroll", @wheel="onWheel")
+    .lane-track(ref="track", :style="{marginLeft: left + 'px', width: width + 'px'}",
       title="Drag to scroll; Ctrl-wheel to zoom",
       @pointerdown="onBar", @pointermove="onBarMove", @pointerup="onBarUp",
       @pointercancel="onBarUp", @lostpointercapture="onBarUp")
-      .auto-thumb(:style="thumb")
+      .lane-thumb(:style="thumb")
 
   //- Titled for what it is ON: a clip, or the lane under the pointer
   PopupMenu(v-if="menuOn", ref="menu",
@@ -2411,7 +2427,7 @@ export default {
 <style lang="stylus">
 // A tab of the bottom panel: the toolbar, the lane stack, and the timeline's own
 // scroll bar under it
-.automation-editor
+.lanes-editor
   flex 1
   display flex
   flex-direction column
@@ -2420,13 +2436,13 @@ export default {
   outline none                    // focused for Ctrl-Z, not to be drawn round
 
   // Its own layout; the buttons on it are the bar's (see `.panel-bar`)
-  .auto-bar
+  .lane-bar
     gap 6px
     padding 4px 8px
     border-bottom 1px solid #333
 
     // Beside the snap button, being what it snaps TO
-    .auto-snap
+    .lane-snap
       flex none
       background #2e2e2e
       color #ccc
@@ -2437,7 +2453,7 @@ export default {
 
     // A lane's length, in bars.  Next to Reset lane, since both are the
     // selected lane's rather than the stack's.
-    .auto-bars
+    .lane-bars
       display flex
       align-items center
       gap 4px
@@ -2455,17 +2471,17 @@ export default {
         text-align left           // Input.vue's own rule right-aligns it
 
     // The gap that pushes the readout to the far end, not a rule (see .pb-rule)
-    .auto-sep
+    .lane-sep
       flex 1
 
-    .auto-readout
+    .lane-readout
       font-family monospace
       font-size 11px
       color #aaa
 
   // One column of labels and one of lanes, so every lane and the ruler above
   // them land on exactly the same x
-  .auto-grid
+  .lane-grid
     flex 1
     min-height 0
     display grid                    // columns: the label gutter, then the lanes
@@ -2475,20 +2491,20 @@ export default {
     background #000                 // under the last lane, and nowhere else
 
   // The horizontal scroll bar, lined up with the lanes above it
-  .auto-scroll
+  .lane-scroll
     flex none
     padding 3px 0
     background #111
     border-top 1px solid #333
 
-    .auto-track
+    .lane-track
       position relative
       height 10px
       background #0a0a0a
       border-radius 5px
       cursor pointer
 
-    .auto-thumb
+    .lane-thumb
       position absolute
       top 1px
       bottom 1px
@@ -2501,47 +2517,20 @@ export default {
   // The shared ruler stays put while the lanes scroll under it: a stack taller
   // than the panel is exactly when the timeline is most needed, and it was the
   // first thing to go off the top.  Opaque, since the lanes pass beneath it.
-  .auto-corner, .auto-ruler
+  .lane-corner, .lane-ruler
     height 30px
     position sticky
     top 0
     z-index 2
     background #141414
 
-  .auto-ruler
+  .lane-ruler
     border-bottom 1px solid #333
 
-  .auto-corner
+  .lane-corner
     border-right 1px solid #333
 
-  // The + at the foot of the label column, which is how a lane is added: a
-  // Lanes has three ports a lane, so there is no spare to reach for and it
-  // cannot grow by being wired (see docs/Lanes.md)
-  .auto-add
-    display flex
-    align-items center
-    justify-content center
-    border-right 1px solid #333
-    border-top 1px solid #222
-    background #141414
-
-    button
-      background none
-      border 1px solid #3a3a3a
-      border-radius 3px
-      color #888
-      padding 1px 10px
-      cursor pointer
-
-      &:hover:not(:disabled)
-        color #ddd
-        border-color #5a5a5a
-
-      &:disabled
-        opacity 0.4
-        cursor default
-
-  .auto-kind
+  .lane-kind
     background #1a1a1a
     color #ccc
     border 1px solid #3a3a3a
@@ -2553,7 +2542,7 @@ export default {
   // scroll past under it (see the template).  The line between two lanes is
   // drawn ON it, since there is no longer an element per lane to carry a border
   // (see ui/curvePaint.paintEdge).
-  .auto-canvas
+  .lane-canvas
     grid-column 1 / span 2
     position sticky
     top 30px

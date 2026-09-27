@@ -464,7 +464,11 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     return d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
   }
 
-  const at   = (buf, f) => dftMag(buf, 20000, 32768, f, RATE)
+  // Inside one pass at every speed: at 2 the loop comes round at 48000, and
+  // this saw is 523.25 periods long, so the turn is a quarter-period phase jump
+  // in the source itself.  A window across it measures the splice, not the
+  // stretch.
+  const at   = (buf, f) => dftMag(buf, 8192, 32768, f, RATE)
   const want = [1, 2, 3, 4].map(k => at(src, k * C4))
 
   let worst = 0, at2 = 0
@@ -482,8 +486,36 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
     }
   }
 
-  check('cycles holds the spectrum through a speed change',
+  check('stretch holds the spectrum through a speed change',
     worst < 0.5, `worst ${worst.toFixed(2)}dB at speed ${at2}`)
+
+  // A loop is the sample played again, so every pass is the first one, sample
+  // for sample.  Nothing carries over a turn: a grain or frame reading on round
+  // the end splices the tail onto the top, and the two ends of a sample have
+  // nothing to do with each other.
+  {
+    const bad = []
+
+    for (const mode of ['repitch', 'granular', 'stretch', 'spectral']) {
+      const d = await driver('Sampler', {mode, play: 'loop', gate: 1, root: 60,
+        density: 4, speed: 2}, {rate: RATE})
+
+      d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
+
+      const out  = d.run(1200, () => 0, b => d.ctx.frame = b * BLOCK)[0]
+      const pass = N / 2
+
+      let worst = 0
+      for (let k = 1; k < 3; k++)
+        for (let i = 0; i < pass; i++)
+          worst = Math.max(worst, Math.abs(out[k * pass + i] - out[i]))
+
+      if (worst) bad.push(`${mode} off by ${worst.toExponential(2)}`)
+    }
+
+    check('...and every pass of a loop is the first one', !bad.length,
+      bad.join('; '))
+  }
 
   // ...and the other half of it: `freq` moves the pitch while `speed` holds
   let off = 0
@@ -568,40 +600,50 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   // A new note starts the cloud over.  A grain left running from the last note
   // reads on from where THAT note was for as long as its window has left, so
   // the first thing a new note played was the old one's tail -- at `grsize` 1s,
-  // all of it.  Measured on a sample that is 200Hz for its first second and
-  // 900Hz after: note one runs into the 900Hz half, then note two starts at the
-  // top, and 900Hz in what note two plays is the fault.
+  // all of it.  Note one runs into the 900Hz half of a sample that is 200Hz for
+  // its first second, is released, and note two starts at the top.
+  //
+  // The oracle is the same note played first, by a fresh Sampler, sample for
+  // sample.  A spectrum is not one: a grain cloud's own modulation puts 900Hz
+  // energy in a pure 200Hz note, and a silent note two has no 900Hz either --
+  // which is how this used to pass.
   {
     const two = Float32Array.from({length: 2 * RATE}, (_, i) =>
       Math.sin(2 * Math.PI * (i < RATE ? 200 : 900) * i / RATE))
 
+    const at  = 540
     const bad = []
 
     for (const grsize of [0.05, 1]) {
-      const d = await driver('Sampler', {mode: 'granular', play: 'one-shot',
-        root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
+      const play = async gate => {
+        const d = await driver('Sampler', {mode: 'granular', play: 'one-shot',
+          root: 60, grsize, density: 8, speed: 1}, {rate: RATE})
 
-      d.comp.onEdit({data: {_window: sampleWindow([two, two])}})
-      d.inputs.note.connected = true
+        d.comp.onEdit({data: {_window: sampleWindow([two, two])}})
+        d.inputs.note.connected = true
+
+        return d.run(700, () => 0, b => {
+          d.ctx.frame = b * BLOCK
+          d.set('gate', gate(b) ? 1 : 0)
+        })[0].subarray(at * BLOCK)
+      }
 
       // Held to block 500 -- past the 900Hz boundary at sample 48000 -- then
       // released for 40 blocks, then a fresh note
-      const out = d.run(700, () => 0, b => {
-        d.ctx.frame = b * BLOCK
-        d.set('gate', (b < 500 || 540 <= b) ? 1 : 0)
-      })
+      const again = await play(b => b < 500 || at <= b)
+      const first = await play(b => at <= b)
 
-      const at    = 540 * BLOCK
-      const stale = dftMag(out[0], at, 4096, 900, RATE)
-      const fresh = dftMag(out[0], at, 4096, 200, RATE)
+      let worst = 0
+      for (let i = 0; i < first.length; i++)
+        worst = Math.max(worst, Math.abs(again[i] - first[i]))
 
-      if (stale > 0.1 * fresh)
-        bad.push(`grsize ${grsize}: 900Hz ${stale.toFixed(3)} vs ` +
-          `200Hz ${fresh.toFixed(3)}`)
+      if (worst || peak(first) < 0.5)
+        bad.push(`grsize ${grsize}: off by ${worst.toFixed(3)}, ` +
+          `peak ${peak(first).toFixed(3)}`)
     }
 
     check('a new note does not finish the last note\'s grains',
-      !bad.length, bad.length ? bad.join('; ') : 'clean at 50ms and 1s')
+      !bad.length, bad.length ? bad.join('; ') : 'exact at 50ms and 1s')
   }
 
   // --- Spectral ------------------------------------------------------------

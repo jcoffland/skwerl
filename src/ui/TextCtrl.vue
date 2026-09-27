@@ -1,5 +1,6 @@
 <script>
 import editHost from './editHost.js'
+import Patch    from '../engine/Patch.js'
 import {elValue, elListPath} from '../components/uiElement.js'
 import {elComp, stripLabel} from './portDests.js'
 
@@ -59,20 +60,23 @@ export default {
 
 
   methods: {
-    // Whole-array writes, as every other list in config.data is edited: the
-    // entry may not exist yet, and a patch on a missing index has nothing to
-    // invert.
+    // The entry that changed, the list grown to reach it and trailing blanks
+    // dropped -- laid down whole where there is none yet.  Or the text itself,
+    // where the element's path goes all the way to it (see `text`).
     commit(e) {
       const text = e.target.value.trim()
       if (text == this.text) return
 
       const path = elListPath(this.comp, this.ui)
+      if (typeof this.list == 'string')
+        return this.hostEditAt(path, text, this.list, 'name')
+
       const next = [...this.list]
       next[this.index] = text
       while (next.length && !next[next.length - 1]) next.pop()
 
-      this.hostEdit([['set', path, next]],
-        [['set', path, [...this.list]]], 'name')
+      this.hostEdit(Patch.diff(path, this.list.length ? this.list : undefined,
+        next), [['set', path, [...this.list]]], 'name')
     },
   }
 }

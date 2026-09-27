@@ -113,7 +113,7 @@ export default {
     newCompID(type)  {return this.$refs.grid.newCompID(type)},
     canPlace(bb)     {return this.$refs.grid.canPlaceComponent(bb)},
     settle()         {return this.$refs.grid?.settle()},
-    insStrip(id, at) {return this.$refs.grid.insStrip(id, at)},
+    insStrip(id, at, o) {return this.$refs.grid.insStrip(id, at, o)},
     delStrip(id, at) {return this.$refs.grid.delStrip(id, at)},
     snap()           {this.$refs.grid.snap()},
     selectAll()      {this.$refs.grid.selectAll()},

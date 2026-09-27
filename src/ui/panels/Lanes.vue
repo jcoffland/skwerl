@@ -46,10 +46,9 @@ const PAYLOAD = {seq: 'seq', note: 'notes'}
 // ...and it survives the panel being thrown away, per component, because
 // selecting another component and coming back must not decide whether you are
 // still in the clip you were editing.  It did: a component with no panel view
-// left this one MOUNTED, so the clip was still open and its session still had
-// the undo stack; one with a panel view remounted it, which closed the clip and
-// pushed the session's one entry onto the project.  Two ways back from the same
-// gesture (Joseph, 2026-09-22).
+// left this one MOUNTED, so the clip was still open; one with a panel view
+// remounted it, which closed the clip.  Two ways back from the same gesture
+// (Joseph, 2026-09-22).
 //
 // Not in `comp.data`: what is open is not part of the project, and saving it
 // would put a cursor position in the file.
@@ -96,8 +95,8 @@ export default {
     // it at the CLIP instead (see BeatSeqEditor.bag, rollDraw.patPath).
     //
     // A note clip IS a pattern -- `{notes, play}`, exactly a roll's -- so the
-    // roll is handed the clip itself; a seq clip keeps
-    // its pattern under `seq`, so that is what the step editor is handed.
+    // roll is handed the clip itself; a seq clip keeps its sequence under
+    // `seq`, so that is what the step editor is handed.
     bag() {
       const key = PAYLOAD[this.clip?.kind]
       if (!this.editing || key == undefined) return null
@@ -106,15 +105,6 @@ export default {
         this.editing.at]
 
       return key == 'notes' ? base : [...base, key]
-    },
-
-
-    // ...and where the CLIP ITSELF lives, which is not always the same place: a
-    // seq clip's editor is opened on the pattern under `seq`, and the play
-    // region is the clip's (see components/BeatSeqEditor.clipAt)
-    clipAt() {
-      return this.editing && this.clip
-        ? ['data', 'lanes', this.editing.lane, 'clips', this.editing.at] : null
     },
   },
 
@@ -156,8 +146,7 @@ export default {
 //- payload, which is what a seq or note editor is opened on.  An editor reads
 //- whichever of the two it declares.
 component(v-if="editor", :is="editor", :compID="id", :comp="comp",
-  :lane="editing.lane", :at="editing.at", :bag="bag", :clipAt="clipAt",
-  @close="onClose")
+  :lane="editing.lane", :at="editing.at", :bag="bag", @close="onClose")
 
 LanesEditor(v-else, :compID="id", :comp="comp", :lane="lane",
   @edit="onEdit")

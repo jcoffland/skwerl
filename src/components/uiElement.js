@@ -163,8 +163,8 @@ export const elData = (comp, ui) =>
 //
 // `data` may be a PATH of keys rather than one, and a '@key' segment in it is
 // an index read from the bag itself -- exactly as a component's `controls`
-// address one.  That is what reaches a Beat Seq lane, which lives inside
-// whichever bank is on show: ['banks', '@bank', 'seqs'].
+// address one.  That is what reaches a Beat Seq's steps, which are whichever
+// pattern is on show: ['patterns', '@pattern'].
 export const elPath = (ui, data) => {
   if (ui.data == undefined) return []
 

@@ -734,7 +734,7 @@ and `PianoRoll.vue` -- emits patches of exactly one shape:
 ```
 
 The path reaches wherever in `config.data` the element keeps what it draws --
-one lane of an Automation, one bank of a Beat Seq (`elDataPath`) -- but it
+one lane of an Automation, one pattern of a Beat Seq (`elDataPath`) -- but it
 starts at `data` and stays inside it.
 
 It never touches `inputs`, `outputs`, `ui`, the component set, or the

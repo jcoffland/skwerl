@@ -96,9 +96,9 @@ session is captured and kept in Recordings -- nothing has to be armed.
 
 Steps the project's own history: components, wires, values, faces.  **Ctrl-Z**.
 
-An editor that keeps a stack of its own -- the piano roll, the wave editor --
-takes the keyboard while it is being worked in, so Ctrl-Z there steps that
-instead.
+An editor -- the piano roll, the wave editor -- takes the keyboard while it is
+being worked in, so Ctrl-Z there steps only its own changes.  From here,
+everything done in one visit to an editor is one step.
 
 ## tool.redo
 
