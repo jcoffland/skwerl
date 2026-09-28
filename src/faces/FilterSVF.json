@@ -1,71 +1,17 @@
 {
- "name": "Filter SVF",
- "cat": "fx",
- "width": 3,
- "height": 3,
- "ui": [
-  {
-   "state": "response",
-   "ui": "filterview",
-   "l": 0,
-   "t": 0,
-   "w": 3,
-   "h": 1.5
-  },
-  {
-   "input": "freq",
-   "ui": "knob",
-   "l": 0,
-   "t": 1.6,
-   "w": 1.2,
-   "h": 1.35
-  },
-  {
-   "input": "res",
-   "ui": "knob",
-   "l": 1.3,
-   "t": 1.5,
-   "w": 0.6,
-   "h": 0.95
-  },
-  {
-   "input": "gain",
-   "ui": "knob",
-   "l": 1.9,
-   "t": 1.5,
-   "w": 0.6,
-   "h": 0.95
-  },
-  {
-   "input": "trim",
-   "ui": "knob",
-   "l": 2.5,
-   "t": 1.5,
-   "w": 0.6,
-   "h": 0.95
-  },
-  {
-   "input": "type",
-   "ui": "select",
-   "l": 1.2,
-   "r": 0,
-   "b": 0,
-   "h": 0.35,
-   "labels": {
-    "lp6": "Low-pass 6dB",
-    "lp12": "Low-pass 12dB",
-    "lp18": "Low-pass 18dB",
-    "lp24": "Low-pass 24dB",
-    "hp6": "High-pass 6dB",
-    "hp12": "High-pass 12dB",
-    "hp18": "High-pass 18dB",
-    "hp24": "High-pass 24dB",
-    "bp": "Band-pass",
-    "notch": "Notch",
-    "ls": "Low-shelf",
-    "hs": "High-shelf",
-    "bell": "Bell"
-   }
-  }
- ]
+  "name": "Filter SVF",
+  "cat": "fx",
+  "width": 3,
+  "height": 3,
+  "resize": null,
+  "ui": [
+    {"state":"response","ui":"filterview","l":0,"t":0,"w":225,"h":116,"units":"px"},
+    {"input":"freq","ui":"knob","l":0,"t":124,"w":91,"h":104,"units":"px"},
+    {"input":"res","ui":"knob","l":98,"t":116,"w":45,"h":73,"units":"px"},
+    {"input":"gain","ui":"knob","l":144,"t":116,"w":45,"h":73,"units":"px"},
+    {"input":"trim","ui":"knob","l":189,"t":116,"w":45,"h":73,"units":"px"},
+    {"input":"type","ui":"select","l":91,"r":0,"b":0,"h":27,"labels":{"lp6":"Low-pass 6dB","lp12":"Low-pass 12dB","lp18":"Low-pass 18dB","lp24":"Low-pass 24dB","hp6":"High-pass 6dB","hp12":"High-pass 12dB","hp18":"High-pass 18dB","hp24":"High-pass 24dB","bp":"Band-pass","notch":"Notch","ls":"Low-shelf","hs":"High-shelf","bell":"Bell"},"units":"px","w":76},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

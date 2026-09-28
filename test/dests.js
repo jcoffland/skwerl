@@ -252,8 +252,8 @@ console.log('\nan unwired output')
 
 console.log('\nnaming a strip after what it is wired to')
 {
-  // One rule over three shapes: an Automation lane, a Lanes lane and a Console
-  // strip are each a row with a name field and ports of its own.
+  // One rule over two shapes: a Lanes lane and a Console strip are each a row
+  // with a name field and ports of its own.
   // Outward first, then inward -- which is what makes a mixer strip work.
   const {configFor}  = await import(join(WORK, 'engine/faces.js'))
   const {stripLabel} = await import(join(WORK, 'ui/portDests.js'))
@@ -296,11 +296,11 @@ console.log('\nnaming a strip after what it is wired to')
   const knob = {...FREQ, value: 300, mod: 0.316, modMode: 'offset',
     label: 'Cutoff'}
   const g2 = {components: {
-    au: inst('Automation', 'Automation'),
+    au: inst('Lanes', 'Lanes', four),
     sp: {...box, inputs: {...box.inputs, cut: knob},
       ui: [...box.ui, {ui: 'knob', input: 'cut', label: 'Cutoff',
         ref: {id: 'f', port: 'freq'}}]},
-  }, connections: [con('au', 'out0', 'sp', 'cut')]}
+  }, connections: [con('au', 'auto0', 'sp', 'cut')]}
 
   use(g2)
   harvestGraph('sp', {...g2.components.sp, data: {graph: {components:
@@ -309,7 +309,7 @@ console.log('\nnaming a strip after what it is wired to')
   same('a lane on a control is named after it',
     stripLabel(g2.components.au, 'au', 0), 'Sweet Cutoff')
   check('  which is what the destination reports',
-    destsOf('au', 'out0')[0]?.ctrl, `${destsOf('au', 'out0')[0]?.ctrl}`)
+    destsOf('au', 'auto0')[0]?.ctrl, `${destsOf('au', 'auto0')[0]?.ctrl}`)
 }
 
 

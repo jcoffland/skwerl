@@ -14,7 +14,7 @@ const TIP = 'Drag the top strip to mark a loop region, its ends to resize it, ' 
 
 
 // The song's timeline: bar ticks, the loop region, the play head and a hover
-// readout.  Shared by the transport bar and the Automation editor, so the two
+// readout.  Shared by the transport bar and the Lanes editor, so the two
 // draw one ruler and share its gestures -- see engine/transport.js for the
 // model, which is in the song's own unit throughout.
 //
@@ -31,7 +31,7 @@ export default {
     loop:    {type: Object, default: () => ({on: false, start: 0, end: 0})},
     hover:   {type: Number, default: null},    // another view's hover, to echo
     // Appended to the hover readout: whatever the host has under the cursor
-    // that the timeline itself knows nothing about -- an Automation lane's value
+    // that the timeline itself knows nothing about -- a lane's value
     hoverLabel: {type: String, default: ''},
     margins: {type: Object, default: () => ({l: 0, r: 0})},
     // What a seek or a loop edit lands on, in song units: absent is the bar,

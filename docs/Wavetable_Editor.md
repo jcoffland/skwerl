@@ -1,5 +1,8 @@
 # Wavetable Editor
 
+> **Superseded for the Wavetable (2026-09-27):** an oscillator holds a reference to its table and edits it in a session on the file -- see docs/Wavetable_Refs.md.  What follows about taking a table up into the patch now describes Harmonic Distortion only.
+
+
 A plan, **and all of it is built** -- the document, the shared editor, both
 harmonic bases, the oscillator holding a document, Bezier handles, Curve as a
 consumer, and the per-frame pyramid that makes a drag on an oscillator's frame

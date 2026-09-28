@@ -11,6 +11,18 @@ in that place is where you come back to.
 - **Arrow keys** walk the grid.
 - **Ctrl** or **Shift** click to take several at once.
 - **Drag** a tile out onto a component or the grid behind this dialog.
+- **Right-click** for what can be done with what is selected: Load, Rename,
+  Export, Transcode and Delete.
+
+**Rename** is for your own projects only: everything else is found by its
+address, so a new name would lose it for whatever uses it.  **Delete** takes
+only your own, after asking.
+
+**Export** writes to the disk, and **Transcode** writes another copy into the
+library beside the original.  Audio and wavetables have more than one type, so
+both ask which: audio is encoded on the way, and a wavetable goes out as a
+Skwerl document or as a Serum `.wav` table.  Everything else is exported as it
+is held.
 
 Saving asks for a name instead, and the tiles are the slots there are to write
 over -- click one to save under it.
@@ -18,7 +30,7 @@ over -- click one to save under it.
 ## part.search
 
 Filters the whole library by name.  `kind:curve` filters by kind instead, which
-is the same thing the icon strip does.
+is the same thing the icon strip does.  The × at its end clears it.
 
 ## part.kinds
 
@@ -30,30 +42,39 @@ where more than one kind can be opened here.
 Source over kind over folders.  **Local** is your own library and is where
 saving goes; **Skwerl** is what shipped and is read-only.
 
-Selecting a folder shows everything under it, so picking a kind shows its whole
-library rather than the few files at its root.
+Selecting a folder shows what is in it: its own files, and its folders to
+double-click into.  Searching is what reaches across them.
 
 ## part.grid
 
-What is in the folder the tree has selected, or -- while searching -- what
-matched, wherever it lives.  Large folders show the first few hundred and say
+What is in the folder the tree has selected -- its folders first, then its
+files -- or, while searching, every file that matched, wherever it lives.
+Double-click a folder to go into it.  Large folders show the first few hundred and say
 so.
+
+## part.view
+
+Previews, or a list with every file's size and when it was last written, in
+columns.
+
+## part.list
+
+One row per file: its name, where it lives while searching, its size and when
+it was last written.
+
+## part.order
+
+What the tiles are ordered by -- name, when last written, or size -- and the
+arrow beside it turns it round.  Kept from one browse to the next.
 
 ## part.name
 
-What the file will be called.  The extension is the Type beside it, so there is
-no need to type one.
+What the file will be called, with no need to type an extension: a save
+writes the kind's own type -- WAV for audio, a Skwerl document for a
+wavetable -- and Export or Transcode makes the others.  Clicking a file saves
+over it, in its own type.
 
 A name already in this folder is asked about before anything is written over.
-
-## part.type
-
-Which format to write.  Only the kinds with more than one form show this: a
-wavetable saves as a Skwerl document, which keeps the descriptions behind the
-shapes, or as a `.wav` table, which keeps only the samples and is for other
-software to read.
-
-Selecting audio, this is also what Export and Transcode will encode as.
 
 ## tool.new-folder
 
@@ -61,18 +82,8 @@ Makes a folder under the one selected, in your own library.
 
 ## tool.import
 
-Brings files in from the disk, into the folder on show.  Dropping them on the
-library tree does the same.
+Brings files in from the disk, into the folder on show, and opens them as Load
+would.  Dropping them on the library tree imports without opening.
 
 Audio comes in as it is -- an MP3 is a sample like any other.  Transcode is
 what turns one into a WAV.
-
-## tool.export
-
-Writes what is selected out to the disk.  Audio is encoded as the Type says on
-the way out; everything else goes out exactly as it is held.
-
-## tool.transcode
-
-Writes another copy into the library, in the Type chosen, beside the original.
-Saving somewhere else is what Save is for.

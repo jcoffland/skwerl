@@ -6,6 +6,7 @@ import PanelTools from './PanelTools.vue'
 import {makeTools}           from './panelTools.js'
 import {leafPanel, hasPanel, viewFor} from './panels/registry.js'
 import {elPort, elLabel}     from '../components/uiElement.js'
+import panel                 from '../components/panelState.js'
 
 
 // The panel a component gets when its class has no file of its own: its views
@@ -20,7 +21,7 @@ import {elPort, elLabel}     from '../components/uiElement.js'
 // A class whose panel is genuinely different says so with a file, and that
 // wins: two views to arrange (StereoScope), controls that want a column rather
 // than a bar (Oscilloscope), a bar that is not just every control (Curve), a
-// layout that is not a view at all (Console, Automation).
+// layout that is not a view at all (Console, Lanes).
 //
 // A COMPOUND always gets this -- it can never have a file, having no class to
 // name one after -- and everything it has to offer is here or nowhere.  So the
@@ -108,6 +109,13 @@ export default {
   },
 
 
+  methods: {
+    // Another tab remounts what is in this one, so unsaved work in it is asked
+    // about first (see panelState.guard)
+    pick(at) {if (at !== this.tab?.at) panel.leave(() => this.sel = at)},
+  },
+
+
   provide() {return {panelTools: this.bar}},
 }
 </script>
@@ -122,7 +130,7 @@ export default {
   //- business, and the element answers for it wherever it is drawn
   .ps-tabs(v-if="1 < tabs.length", v-help="'part.tabs'")
     button.ps-tab(v-for="t in tabs", :key="t.at",
-      :class="{on: t.at === tab.at}", @click="sel = t.at") {{t.label}}
+      :class="{on: t.at === tab.at}", @click="pick(t.at)") {{t.label}}
 
   //- Whatever the view brought, in the two slots every panel toolbar has: its
   //- library pair leads, the rest follows (see ui/PanelTools.vue).  There is no

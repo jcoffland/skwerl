@@ -332,7 +332,9 @@ drop all address the selected clip through the existing machinery.
    number of repetitions in it changes.
  - **Dropping a library curve on empty lane space** makes a clip at the drop x,
    one curve long, named for the file.  Dropping several still fills forward
-   across lanes, as it does now.
+   across lanes, as it does now.  *(Gone 2026-09-29: a load is one item into
+   the element it lands on, and several dropped on a Lanes lane are placed end
+   to end along it -- see LanesEditor.onMedia.)*
  - `mediaAlso` names the **clip** instead of the lane.
 
 The face element (`ui/Curve.vue`, the small lane drawn on the component in the
@@ -770,6 +772,9 @@ units.
     element and `mediaHolder` included.  The one seam that had to be cut is
     `mediaHolder.mediaAt()`: a multi-item load fills forward from the element's
     own index, and an Automation's is now the clip rather than the lane.
+    *(2026-09-29: the fill-forward is gone, and `mediaAt`/`elAt` with it.  Their
+    override on the Lanes editor wrote every load into clip 0, so "Open into
+    clip" on a lane's second clip previewed that clip and committed the first.)*
  2. **Display.  DONE 2026-09-19.**  A LaneView entry gained `row` and `span`,
     `Lane` gained `repeat`, and the painter gained `paintClip` and `paintGaps`.
     Clips are visible with their names, frames, repeat dashes and held gaps, and

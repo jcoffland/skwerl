@@ -162,8 +162,9 @@ it); `clip.mode` (the badge) is stored on the clip, not undoable.
   unless the cut falls on a loop boundary -- asked, not answered.
 - A horizontal step zoom in the editor: the old zoom only set lane height and
   went with the lanes -- asked, not answered.
-- Dropping a `.skwerl-seq` onto a Lanes lane does nothing, on the panel (no
-  drop target) or the face (`Curve.vue` `mediaData` reads only curves).
+- Dropping a `.skwerl-seq` onto a Lanes lane on the FACE does nothing
+  (`Curve.vue` `mediaData` reads only curves).  The panel takes it, and every
+  other clip kind, since 2026-09-27 (see docs/Lanes.md).
 - Double-clicking a step on the lane records two steps: the first press's
   write, then the reset.
 - `BeatSeqEditor` builds a commit from what is committed, so a second commit

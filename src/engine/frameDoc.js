@@ -9,7 +9,7 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 // A frame document: N shapes, and nothing about what they are FOR.
 //
 // One frame is a distortion's transfer curve; N of them are a wavetable's
-// frames; one is also a Curve, a Map or an Automation lane.  They are the same
+// frames; one is also a Curve, a Map or a curve clip.  They are the same
 // object because `T_k(cos t) = cos kt`: substitute `x = cos t` and a transfer
 // curve IS a single-cycle waveform whose Fourier coefficients are its Chebyshev
 // bars, so a bar editor and a harmonic editor are the same editor.  That is a
@@ -220,7 +220,7 @@ export function frameOf(f) {
   if (f?.kind == 'equation') return {kind: 'equation', src: String(f.src ?? '')}
 
   // Drawn points, through the gate the format itself owns -- the same list a
-  // Curve, a Map and an Automation lane store, so a shape moves between them
+  // Curve, a Map and a curve clip store, so a shape moves between them
   // and a frame without being converted (see algo/CurveShape.js)
   if (f?.kind == 'spline') {
     const points = pointsOf(f.points)
@@ -396,7 +396,7 @@ export function frameHarm(f, m = 0, basis = 'cheb', at = 0) {
 
 
 // The frame as a plain curve's polyline: `t` and `v` in 0..1, which is the
-// format Curve, Map and Automation already store (see algo/CurveShape.js).
+// format Curve, Map and curve clips already store (see algo/CurveShape.js).
 //
 // Its own points where the frame is drawn -- exact, nothing fitted -- and the
 // fewest that describe its shape where it is not: CUBICS where they win on point

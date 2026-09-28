@@ -1,0 +1,217 @@
+<script>
+import WaveEditor   from './WaveEditor.vue'
+import MediaGallery from './MediaGallery.vue'
+import Patch        from '../engine/Patch.js'
+import sampleBag, {sampleFields} from '../ui/sampleBag.js'
+import {stemName}   from '../engine/MediaRegistry.js'
+
+
+// A sample document, opened straight out of the library with no project around
+// it (see engine/sampDoc.js).  The same wave editor a lane's sample clip opens,
+// on the same kind of bag (see SampleClipEditor.vue) -- what is here is only
+// what a file needs and a clip does not: reading one, saving one, and a dirty
+// flag.
+//
+// What differs is the SCOPE, as it does for a wavetable opened the same way
+// (see WaveDocEditor.vue): no component and no project stack, so this owns the
+// edits and Ctrl-Z in the editor means this document.
+export default {
+  name:       'SampDocEditor',
+  components: {WaveEditor, MediaGallery},
+  mixins:     [sampleBag],
+  emits:      ['msg'],
+
+  // The editor inside this one writes and steps through here, Ctrl-Z included
+  provide() {return {editHost: this}},
+
+
+  props: {
+    item: {type: Object, required: true},   // {uri, path, name}
+  },
+
+
+  data() {
+    return {
+      comp:     {data: null},
+      editing:  null,          // the buffer the editor is open on
+      undos:    [],
+      redos:    [],
+      dirty:    false,
+      browsing: null,
+      error:    null,
+    }
+  },
+
+
+  watch: {
+    'item.uri': {immediate: true, handler() {this.load()}},
+    // The file, its edits and its values -- anything the buffer is derived from
+    editKey() {this.rebuild()},
+  },
+
+
+  computed: {
+    own()  {return this.comp.data},
+    name() {return this.own?.name || stemName(this.item.path)},
+
+    hostDirty()    {return this.dirty},
+    hostUndoable() {return !!this.undos.length},
+    hostRedoable() {return !!this.redos.length},
+    hostUndoDesc() {return this.undos[this.undos.length - 1]?.desc ?? ''},
+    hostRedoDesc() {return this.redos[this.redos.length - 1]?.desc ?? ''},
+
+    // The browser's second accept: a REPLACE keeps the regions and effects an
+    // OPEN drops (see ui/sampleBag.replaceSrc)
+    replaceAlt() {return this.own?.regions?.length ? 'Replace audio' : ''},
+
+    empty() {
+      return this.error || (!this.own || this.busy ? 'Loading…'
+        : 'This sample is too long to edit here')
+    },
+  },
+
+
+  methods: {
+    dataPath() {return ['data']},
+
+
+    async load() {
+      this.undos = []
+      this.redos = []
+      this.dirty = false
+      this.error = null
+
+      const item = this.item
+
+      try {
+        const bag = await sampleFields(item.uri, item.name)
+        if (this.item.uri == item.uri) this.comp.data = bag
+
+      } catch (e) {
+        if (this.item.uri == item.uri) this.error = e.message
+      }
+    },
+
+
+    // The file with the document's edits replayed onto it (see sampleBag)
+    async rebuild() {
+      if (!this.own?.src) return this.editing = this.blank()
+
+      try {
+        const got = await this.sampleBuf()
+        this.editing = got ? {name: this.name, ...got} : null
+
+      } catch (e) {
+        this.error   = `Cannot show sample: ${e.message}`
+        this.editing = null
+      }
+    },
+
+
+    // --- the edit stack ------------------------------------------------------
+    hostEdit(patch, inverse, desc) {
+      Patch.apply(this.comp, patch)
+      this.undos.push({patch, inverse, desc})
+      this.redos = []
+      this.dirty = true
+    },
+
+
+    hostUndo() {
+      const e = this.undos.pop()
+      if (!e) return
+
+      Patch.apply(this.comp, e.inverse)
+      this.redos.push(e)
+      this.dirty = true
+    },
+
+
+    hostRedo() {
+      const e = this.redos.pop()
+      if (!e) return
+
+      Patch.apply(this.comp, e.patch)
+      this.undos.push(e)
+      this.dirty = true
+    },
+
+
+    // Opening a plain file starts the document over on it, where a document
+    // opened brings its own regions and loop
+    async onPickMedia(files, how) {
+      const f = files?.[0]
+      this.browsing = null
+      if (!f) return
+
+      if (how == 'alt') return this.replaceSrc(f.uri, f.name)
+
+      this.commit({regions: null, play: null, slip: 0,
+        ...await sampleFields(f.uri, f.name)}, 'load sample')
+    },
+
+
+    // --- saving --------------------------------------------------------------
+    // Over the file it was opened from, which is what Save means.  Written by the
+    // editor, which holds the document measured against its file (see
+    // WaveEditor.saveDoc); Save As is the editor's own Save.
+    save() {
+      return this.$refs.wave?.saveDoc({kind: 'sample', path: this.item.path,
+        source: 'user'}) ?? null
+    },
+
+
+    // False means stay, and the panel keeps this open (see MediaPanel)
+    async confirmLeave() {
+      if (!this.dirty) return true
+
+      const choice = await this.$root.$refs.confirmDialog.open({
+        title:   'Unsaved changes',
+        message: `Save the changes to “${this.name}”?`,
+        buttons: [{name: 'save', label: 'Save', accept: true},
+          {name: 'discard', label: 'Discard'},
+          {name: 'cancel', label: 'Cancel'}],
+      })
+
+      if (choice == 'save') return !!await this.save()
+
+      return choice == 'discard'
+    },
+  },
+}
+</script>
+
+
+<template lang="pug">
+.sd-editor
+  //- `report` is what makes the edits land on this document rather than on
+  //- one of the editor's own: it hands back what was done and waits to be given
+  //- the result (see WaveEditor)
+  WaveEditor(v-if="editing", ref="wave", :audio="editing",
+    :values="own?.params", :bag="own", report,
+    @edit="onEdit", @params="onParams", @doc="onDoc", @saved="dirty = false",
+    @browse="browsing = $event || 'open'", @msg="$emit('msg', $event)")
+
+  .sd-empty(v-else) {{empty}}
+
+  MediaGallery(v-if="browsing", :mode="browsing", place="sample",
+    :name="name", format="sample", :alt="replaceAlt",
+    @pick="onPickMedia", @close="browsing = null")
+</template>
+
+
+<style lang="stylus">
+.sd-editor
+  flex 1
+  display flex
+  flex-direction column
+  min-height 0
+  min-width 0
+
+  .sd-empty
+    flex 1
+    display flex
+    align-items center
+    justify-content center
+    color #555
+</style>

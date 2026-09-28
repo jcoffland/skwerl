@@ -261,7 +261,7 @@ export const destFmt = (compID, ui, port, fmts) =>
 
 
 // A strip's ports, from the families its class declares -- so nothing outside
-// has to write down that an Automation lane's output is `out#`
+// has to write down that a lane's outputs are `audio#`, `note#` and `auto#`
 const stripPorts = (comp, side, i) => {
   const klass = ComponentRegistry[comp?.type]
   return klass && i != undefined ? stripNames(klass, side, i) : []
@@ -284,9 +284,8 @@ export function stripDest(comp, id, i) {
 // ...and what it is CALLED for it, which is what a strip is named when it has
 // not been named by hand.
 //
-// One rule for all of them, because they are one shape: an Automation lane, a
-// Beat Seq lane and a Console strip are each a row with a name field and ports
-// of its own.  Nothing about naming one is special to its editor -- which is
+// One rule for all of them, because they are one shape: a Lanes lane and a
+// Console strip are each a row with a name field and ports of its own.  Nothing about naming one is special to its editor -- which is
 // the mistake this replaced, a copy of it living in LanesEditor.
 //
 // Outward first, then inward: a lane that DRIVES something is named after what

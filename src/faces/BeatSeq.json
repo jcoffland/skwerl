@@ -7,9 +7,9 @@
   "controls": [{"path":["patterns","@pattern","div"],"label":"Step","ui":"select","choices":["<divisions>"]}],
   "ui": [
     {"ui":"beatseq","state":"pattern","data":["patterns","@pattern"],"media":["seq"],"l":0,"t":0,"r":0,"b":22,"units":"px","w":120,"h":77},
-    {"input":"phase","ui":"port","color":"#888","units":"px","t":5,"l":-10,"w":8,"h":8},
-    {"input":"gate","ui":"port","color":"#888","units":"px","t":21,"l":-10,"w":8,"h":8},
-    {"output":"note","ui":"port","color":"#888","units":"px","t":5,"r":-10,"w":8,"h":8},
+    {"input":"phase","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"gate","ui":"port","color":"#888","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"output":"note","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8},
     {"input":"play","ui":"select","units":"px","l":0,"w":90,"h":20,"b":0}
   ]
 }

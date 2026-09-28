@@ -1,4 +1,5 @@
-import {PORT_PX} from '../engine/portConfig.js'
+import {PORT_PX, PORT_TOP, PORT_PITCH, PORT_EDGE} from '../engine/portConfig.js'
+import {GRID_SIZE, CHROME} from '../engine/layout.js'
 
 // What every port switch is made of: a column of dots at a fixed pitch with a
 // lamp beside each, the gate the two-way ones are driven by, and how a port of
@@ -6,50 +7,49 @@ import {PORT_PX} from '../engine/portConfig.js'
 //
 // Four components wear this face -- Input Select, Output Select, Input Switch
 // and Output Switch -- and they differ only in what a slot is worth and what
-// says it.  A selector GROWS, a block at a time, and its dots have to stay on
-// their own rows as it does, so it places them in cells; a two-way switch is
-// one cell whatever happens, so it places them in px, where the pitch is the
-// same number on any component (see UIView.dims, which squares the dot itself).
+// says it.  All four place them in px, the column every other component's
+// ports are in (see portConfig.PORT_PITCH), and a selector GROWS a block at a
+// time as its ports fill one (see stackGrow).
 
 
-// A stack in cells: a fifth of a block each, so five share one.  `dot` is what
-// a dot is worth for centring -- an approximation, since a port is a fixed 8px
-// square and a cell is not a fixed number of pixels.
-export const CELL_STACK =
-  {units: 'cells', pitch: 0.2, dot: 0.12, lamp: 0.1, edge: 0.13, inset: 0.1}
+// The column in px, where the dot's size is the one the renderer uses
+export const PX_STACK = {units: 'px', top: PORT_TOP, pitch: PORT_PITCH,
+  dot: PORT_PX, lamp: 7, edge: -PORT_EDGE, inset: 4}
 
-// ...and one in px, where the dot's size is the one the renderer uses
-export const PX_STACK =
-  {units: 'px', pitch: 18, dot: PORT_PX, lamp: 7, edge: 9, inset: 4}
+// How a selector's box grows, in cells.  A box `h` tall has `h * GRID_SIZE`
+// less the chrome to draw in, so a pitch per port and a base holding the
+// `fixed` ports above the spare and the spare's own dot add a block only when
+// the spare would hang off the bottom.
+export const stackGrow = fixed => ({y: PORT_PITCH / GRID_SIZE,
+  base: (PORT_TOP + fixed * PORT_PITCH + PORT_PX + CHROME.h) / GRID_SIZE})
 
 
-// The two element builders for a geometry.  `k` is the slot down the column and
-// may be a half, which is what puts a lone port between the two it chooses
-// between; `extra` is whatever the caller has to say about that dot alone.
+// The two element builders for a geometry.  `k` is the slot down the column;
+// `extra` is whatever the caller has to say about that dot alone.
 //
 // On a SELECTOR a slot belongs to a strip, so `k` and the lamp's index are
 // functions of the strip index and the face carries them through unevaluated
 // (see engine/faces.js, stripEl).
-export function portStack({units, pitch, dot, lamp, edge, inset}) {
+export function portStack({units, top, pitch, dot, lamp, edge, inset}) {
   const near = side => side == 'input' ? 'l' : 'r'
 
   // The slot's offset, which follows whichever `k` is: a number, or a strip's
   const at = (k, of) => typeof k == 'function' ? (i, n) => of(k(i, n)) : of(k)
 
   return {
-    // A port's dot, centred in its own slot
+    // A port's dot, at the top of its own slot
     dot: (side, name, k, extra) => ({
       ui: 'port', [side]: name, units,
       [near(side)]: -edge,
-      t: at(k, v => (v + 0.5) * pitch - dot / 2), ...extra,
+      t: at(k, v => top + v * pitch), ...extra,
     }),
 
-    // ...and its lamp, just inside the edge beside it: lit while that port is
-    // the one the switch is on (see ui/PortLED.vue)
+    // ...and its lamp, just inside the edge beside it and centred on it: lit
+    // while that port is the one the switch is on (see ui/PortLED.vue)
     led: (side, index, k) => ({
       ui: 'led', state: 'sel', index, units,
       [near(side)]: inset,
-      t: at(k, v => (v + 0.5) * pitch - lamp / 2), w: lamp, h: lamp,
+      t: at(k, v => top + v * pitch + (dot - lamp) / 2), w: lamp, h: lamp,
     }),
   }
 }

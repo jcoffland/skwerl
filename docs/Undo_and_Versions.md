@@ -65,19 +65,23 @@ the library file.  The autosave (`.session`) is not versioned.
 - one per day for the last month
 - one per month after that
 
-**History menu.**  A **History…** item on a project row and a user library row
-in the tree's context menu (`LibraryTree.menu`).  It opens a dialog listing the
-versions by date and size.  **Restore** copies the chosen version to the front,
-through the same save path, so the current file becomes a version too and
-nothing is destroyed.  If the restored project is the one open, it is reopened,
-asking about unsaved changes first the way Open does (`openProjectMedia`).
+**History menu.**  A **History…** item on a file's row in the tree's context
+menu (`LibraryTree.menu`).  It opens a dialog listing the versions by date and
+size.  **Open** opens the chosen version in the file's editor as unsaved work
+on the file, and writes nothing (`App.fileHistory`, Joseph, 2026-09-27).  A
+project replaces the one loaded, and only then is the loaded one asked about.
+A wavetable opens in the wavetable editor.  Saving it over the file is an
+ordinary save, so the current file becomes a version and nothing is destroyed.
+The version is read before anything is asked: a Save of the project open keeps
+a version, and the thinning after it could take the one picked.  A whole
+library has no editor, so it has no History; each component in it does.
 
 **Carried along.**  A rename, move or delete (`MediaRegistry.move`, `remove`)
 takes a file's versions with it, a folder's by being under it.  A workspace
 export carries them as a group of their own, "Saved versions".  A replacing
 import clears them with the files they belong to (`UserMedia.clear`).
 
-The storage half is `MediaRegistry.versions`, `keep` and `restore`, the
+The storage half is `MediaRegistry.versions`, `keep` and `versionURI`, the
 thinning is `engine/versions.js`, and `test/versions.js` covers both.
 
 **Cost.**  A version is a whole copy, including any recorded parts zipped into
@@ -147,7 +151,8 @@ is stored under its local ids.  The sub-editor's own `CompGraphHistory`, the
 `toSub`/`stripPath` routing and `CtrlMap.follow` are gone; every echo lands on
 the root mirror by its full path.  A library entry being edited has its own
 mirror and history (`_libGraph`, `_libHist`); the entry arriving is transient,
-so its history starts empty.
+so it is no step.  Its history is kept BESIDE the entry and picked up again
+when it is next opened -- see "A library entry's history" below.
 
 As built, a `set-value` is tagged `c5:inputs/<port>` and an `edit` on a
 compound's element `c5:state/<port>/...` (`History.dataTag`), so a panel
@@ -329,6 +334,43 @@ caller's to supply; recording only makes it small.
 A real rename command was proposed and not built: with slim deletes a rename
 (del + add) stores the component's data once, and a `ren-comp` would need the
 worker to re-key a component everywhere it is known.
+
+
+### A library entry's history -- 2026-09-27
+
+Joseph: the history stays with the entry in the library, but is never copied
+with it.  Two records per entry, in the user's own storage and never in the
+`.skwerl-lib` (`Libraries.putEntry`):
+
+- `library:<lib>/.<name>.undo` -- when it was last saved, a hash of what was
+  saved, and the undo history of the edit that saved it.  Save still closes the
+  editor; opening the entry again loads that history (`App.onAdded`), but only
+  while the hash still matches -- a restore, a publish from the grid or a hand
+  edit of the file leaves a history that no longer applies, and it is dropped.
+  "Unsaved" is the set of done steps differing from the set at open
+  (`App.libDirty`), since a reopened entry has done steps of its own.
+- `library:<lib>/.<name>~<stamp>` -- its saved versions, one per publish, what
+  it replaces stamped with when THAT was saved.  The same path form as a file's
+  versions, so `registry.versions`, `thin` and the Versions dialog work on it
+  unchanged; `MediaRegistry.addVersion` is `keep` without a stored front file.
+  **History…** on a component row opens one in the entry's editor as unsaved
+  work, with no history of its own (`App.entryHistory`), for any library that
+  can be written -- a shipped one in DEV included.
+
+Beside and not inside, so an Import, a drag copy or a Save to Library from the
+grid carries none of it.  Deleting an entry or removing its library drops both.
+
+The scratch root was `__lib`, and a saved move came back as a move of nothing:
+`mov-comps` is keyed BY id, and every serializer here drops `_`-keys as caches.
+With no ids left, `rootHistory` sent its echo to the project.  The root is `~lib`
+now, and a saved history is loaded only if every step in it addresses the entry
+(`App.ownsLib`).
+
+Known: publishing strips inner MIDI mappings, so a step that changed one does
+not replay exactly.  And an edit to an inner port the FACE exposes does not
+survive a save at all -- the face's own value is pushed inward when the entry is
+expanded again -- so its step reopens as done over a value it no longer holds.
+That second one is older than this: the edit was lost on save before, too.
 
 
 ### Open, as of 2026-09-26

@@ -2,6 +2,7 @@ import MixPan, {GAIN} from '../algo/MixPan.js'
 import {smooth}     from '../algo/util.js'
 import {hold}       from '../algo/meter.js'
 import {stripsFor}  from '../engine/grow.js'
+import {PORT_TOP, PORT_PITCH, PORT_EDGE} from '../engine/portConfig.js'
 
 // A mixing console: one strip per source, each a fader over its own meter, with
 // pan, mute, solo and a name.  It starts as one strip and a spare input, and
@@ -37,7 +38,7 @@ const STRIP_UI = [{
   // cells of its own column, which is what lets a strip keep its layout as the
   // box grows.
   ui: 'port', input: 'audio#', spare: true,
-  units: 'px', l: -10, t: i => i * 12 + 5,
+  units: 'px', l: PORT_EDGE, t: i => PORT_TOP + i * PORT_PITCH,
 
 }, {
   ui: 'meter', state: 'level#',

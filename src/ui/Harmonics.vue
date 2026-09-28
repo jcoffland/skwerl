@@ -71,6 +71,10 @@ export default {
     },
 
 
+    // ...and a drag abandoned: the worker back on what is committed
+    onCancel() {this.onPreview({amps: [...this.amps], phases: [...this.phases]})},
+
+
     // The compact face: the cycle, with the amplitude row as a strip beneath it.
     // Enough to see which harmonics are on and whether their phases are lined
     // up, which is what the face is read for.
@@ -132,7 +136,7 @@ export default {
 <template lang="pug">
 .harmonics.el-stack
   HarmonicsEditor.harmonics-view(v-if="roomy", :amps="amps", :phases="phases",
-    @preview="onPreview", @change="onChange")
+    @preview="onPreview", @change="onChange", @cancel="onCancel")
 
   canvas.harmonics-preview(v-else, ref="preview",
     title="Click to edit the harmonics")

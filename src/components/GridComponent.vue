@@ -54,6 +54,7 @@ export default {
     noMenu:     {type: Boolean,  default:  false},   // disable the context menu
     wired:      {type: Object,   default:  null},   // its wired input ports
     dragging:   {type: Boolean,  default:  false},  // the pointer is carrying it
+    moved:      {type: Object,   default:  null},   // where a drag has pushed it
   },
 
 
@@ -65,8 +66,11 @@ export default {
 
 
   computed: {
-    // Where this component sits and how big it is (see engine/layout.js)
-    at() {return layoutOf(this.comp)},
+    // Where this component sits and how big it is (see engine/layout.js) --
+    // or where a drag in progress has pushed it.  Beside the component and not
+    // a moved copy of it: a new `comp` is new to every face on it, and each
+    // redrew in full on every dragover the push lasted (see Grid.pushedOf).
+    at() {return this.moved ? {...layoutOf(this.comp), ...this.moved} : layoutOf(this.comp)},
 
     // Where what this component IS is written: its class, or the library entry
     // it stands for.  Titled by the name it shows, since that is what a reader

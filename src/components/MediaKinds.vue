@@ -71,4 +71,8 @@ export default {
     &.on
       color #000
       background #5ccacb
+
+    // Centred: a dialog gives every icon a right margin (see Dialog.vue)
+    .fa
+      margin 0
 </style>

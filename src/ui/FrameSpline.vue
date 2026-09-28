@@ -16,7 +16,7 @@ const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 // The `framespline` element: one frame of a document, DRAWN.
 //
 // Which is the reusable curve editor and nothing else -- the same one a Curve, a
-// Map and an Automation lane are edited with -- because a `spline` frame stores
+// Map and a curve clip are edited with -- because a `spline` frame stores
 // exactly the list those store: `t` and `v` in 0..1, read here on the -1..1 axis
 // (see algo/CurveShape.js).  So a shape moves between a lane and a frame without
 // being converted, and the two default handles are the identity transfer curve.
@@ -72,7 +72,7 @@ export default {
         {key: 'save', icon: 'floppy-o',
           title: 'Save this shape to the library',
           act: () => this.saveToLibrary()},
-        // The same verb an Automation clip has, and the same arithmetic: what
+        // The same verb a curve clip has, and the same arithmetic: what
         // reads the length from outside -- a clip's repeat boundary, a Curve's
         // time base -- then runs the shape twice in the span it ran once
         // (Joseph, 2026-09-20; see ui/curveEdit.doublePoints).
@@ -164,7 +164,7 @@ LaneView.frame-spline(v-bind="$attrs", :lanes="lanes", ownsView, bipolar,
   :timeAxis="false", scaleLabel="in → out", :hue="hue",
   :snap="snap", @update:snap="v => snap = v",
   :gridDiv="gridDiv", @update:gridDiv="v => gridDiv = v",
-  @preview="onPreview", @change="onChange")
+  @preview="onPreview", @change="onChange", @cancel="hostCancel")
 </template>
 
 

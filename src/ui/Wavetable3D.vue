@@ -221,10 +221,11 @@ export default {
   canvas(ref="canvas", @pointerdown="onDown", @click="onClick",
     :title="roomy ? 'Click to browse wavetables' : 'Click to open'")
   .wt-label {{name}}
-  //- How the table is changed, wherever this is drawn -- the same folder a
-  //- Sampler's plot carries, in the same corner (see WaveformPlot).  The whole
-  //- canvas used to be the button, which left no way to just look at the table.
-  .wt-tools(v-if="compID", @pointerdown.stop)
+  //- How the table is changed on the face -- the same folder a Sampler's plot
+  //- carries, in the same corner (see WaveformPlot).  The whole canvas used to be
+  //- the button, which left no way to just look at the table.  Not in the
+  //- panel, whose toolbar has Open (see panels/Wavetable.vue).
+  .wt-tools(v-if="compID && !roomy", @pointerdown.stop)
     i.fa.fa-folder-open(title="Browse wavetables",
       @click.stop="browsing = true")
   .wt-busy(v-if="busy")

@@ -1,16 +1,13 @@
 import PortSelect   from '../algo/PortSelect.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import {growCount}  from '../engine/grow.js'
-import {portStack, CELL_STACK} from '../algo/portSwitch.js'
+import {portStack, PX_STACK, stackGrow} from '../algo/portSwitch.js'
 
 const OUTS = 32
 
-// The face every port switch wears, in cells: a port takes a fifth of a block,
-// so five of them share one and the box grows a block at every fifth -- the
-// spare included, which is what `base` is.  The three inputs are one block's
-// worth on the other edge, so they never decide the size.
-const {dot, led} = portStack(CELL_STACK)
-const PORT = CELL_STACK.pitch    // a port's share of a block
+// The face every port switch wears.  The three inputs are on the other edge
+// and fit the smallest box, so they never decide the size.
+const {dot, led} = portStack(PX_STACK)
 
 
 // One input, N outputs: the input goes to whichever output the switch is on and
@@ -68,8 +65,7 @@ export default class OutputSelect {
 
         // The spare is one of the choices, so it is always there to be wired:
         // the box has to hold it as well as the count (see grow.js, growSize)
-        grow: {port: 'out', side: 'output', y: PORT, base: PORT,
-          noun: 'output'},
+        grow: {port: 'out', side: 'output', ...stackGrow(0), noun: 'output'},
 
         // The three fixed dots down the left, then one choice per strip on the
         // right: its own dot, and the lamp beside it that is lit while the

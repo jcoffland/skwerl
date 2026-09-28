@@ -1,23 +1,12 @@
 {
- "name": "Value",
- "cat": "display",
- "width": 1,
- "height": 1,
- "ui": [
-  {
-   "ui": "value",
-   "state": "value",
-   "fontSize": "10pt",
-   "l": 0,
-   "t": 0,
-   "h": 0.66
-  },
-  {
-   "ui": "select",
-   "input": "format",
-   "l": 0,
-   "t": 0.66,
-   "h": 0.25
-  }
- ]
+  "name": "Value",
+  "cat": "display",
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"ui":"value","state":"value","fontSize":"10pt","l":0,"t":0,"h":41,"units":"px","w":57},
+    {"ui":"select","input":"format","l":0,"t":41,"h":16,"units":"px","w":57},
+    {"input":"value","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8}
+  ]
 }

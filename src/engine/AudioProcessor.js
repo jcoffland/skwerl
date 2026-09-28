@@ -64,7 +64,7 @@ class AudioProcessor extends AudioWorkletProcessor {
       songTimed:  false,
       songTime:   0,
       // Beats in a bar, from the project's time signature.  What a length in
-      // bars is worth to a component that keeps one of its own (see Automation)
+      // bars is worth to a component that keeps one of its own (see Lanes)
       // -- the transport counts beats and nothing else, so a bar is only ever
       // this many of them.
       barBeats:   4,
@@ -128,6 +128,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
     this.msgIdx   = new MsgIndexMap
     this.warnedIdx = new Set          // indices already warned about (stale msgs)
+    this.resetOwed = false            // a RESET the ring had no room for
     this.graph   = new AudioGraph(this.msgIdx, this.ctx)
     this.graph.addListener((cmd, data) => this.onGraphCommand(cmd, data))
 
@@ -290,13 +291,22 @@ class AudioProcessor extends AudioWorkletProcessor {
       return
     case 'seek': return this.seek(data)
     case 'cmd':
-      if (data.cmd == 'reset' || data.cmd == 'load') {
-        this.msgIdx.reset()
-        this.warnedIdx.clear()
-        this.addSysIndices()
-      }
+      if (data.cmd == 'reset' || data.cmd == 'load') this.renumber()
       return this.graph.command(data.cmd, data.data)
     }
+  }
+
+
+  // Every index handed out again from 1, and the UI told so IN the ring, where
+  // it lands between the messages numbered the old way and the new.  Its
+  // mailboxes cache the last message per index and replay it to a new listener,
+  // so a Beat Seq given the number an Analyzer had was handed a spectrum as its
+  // play head.  Owed where the ring is full, and sent before anything else is.
+  renumber() {
+    this.msgIdx.reset()
+    this.warnedIdx.clear()
+    this.addSysIndices()
+    this.resetOwed = !this.writeQ.push(MsgType.RESET, 0, 0)
   }
 
 
@@ -513,6 +523,7 @@ class AudioProcessor extends AudioWorkletProcessor {
 
   process(inputs, outputs) {
     const start = Date.now()
+    if (this.resetOwed) this.resetOwed = !this.writeQ.push(MsgType.RESET, 0, 0)
 
     this.readMessages()
 

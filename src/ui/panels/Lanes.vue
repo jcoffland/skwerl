@@ -38,7 +38,7 @@ const PAYLOAD = {seq: 'seq', note: 'notes'}
 // ...and ONE clip's curve is the other view this panel has.  Two views and not
 // one with a mode: they edit different things over different axes and want
 // different toolbars, and jamming the curve editor into the stack left every
-// Automation control on the bar with no lanes under it (Joseph, 2026-09-19).
+// stack control on the bar with no lanes under it (Joseph, 2026-09-19).
 //
 // Which is up is the PANEL's state, not the editor's: an editor that owned it
 // would have to keep drawing itself while the other one was on show.

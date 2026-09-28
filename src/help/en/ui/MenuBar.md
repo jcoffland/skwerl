@@ -26,6 +26,20 @@ on that is the project Save writes to.  **Ctrl-Shift-S**.
 Getting a `.skwerl` on or off the disk is Import and Export in that same
 browser.
 
+## tool.revert-project
+
+Throws away everything since the last save and opens the project as it was
+saved.  Asked about first.
+
+## tool.import-project
+
+Loads a `.skwerl` from disk in place of the project loaded.  It is not put in
+the library, so it starts out unsaved: the first Save asks where it goes.
+
+## tool.export-project
+
+Writes the project loaded to a `.skwerl` on disk, media it holds included.
+
 ## tool.export-space
 
 Writes everything -- projects, libraries, media, recordings -- to one file, to
@@ -116,5 +130,5 @@ reading is what you are after.
 
 ## part.project
 
-The loaded project's name.  A dot after it means there are changes not written
-to the library yet.
+The loaded project's name.  The Save button beside undo is lit while there are
+changes not written to the library yet.

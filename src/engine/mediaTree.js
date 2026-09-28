@@ -13,7 +13,8 @@ import registry, {KINDS, SOURCES, tree} from './MediaRegistry.js'
 // itself.  A caller naming `library` in `filter.kinds` gets the FILES, which is
 // what a dialog opening or saving one wants.
 
-const count = node =>
+// Every file under a folder, at any depth
+export const count = node =>
   node.files.length + node.dirs.reduce((n, d) => n + count(d), 0)
 
 
@@ -21,13 +22,21 @@ export const sources = () =>
   Object.entries(SOURCES).map(([source, spec]) => ({source, label: spec.label}))
 
 
-export const kindsFor = source =>
-  Object.keys(KINDS)
-    .filter(kind => kind != 'library' && registry.carries(source, kind))
+// Libraries only where they are asked for as FILES: the left panel draws the
+// loaded ones itself (see LibraryTree.libRows), the browser lists the files
+export const kindsFor = (source, libraries = false) =>
+  Object.keys(KINDS).filter(kind =>
+    (libraries || kind != 'library') && registry.carries(source, kind))
 
 
 export const matches = (item, text) =>
   !text || `${item.kind} ${item.path}`.toLowerCase().includes(text)
+
+
+// How big an item is, as a row or a preview says it
+export const sizeText = size => size < 1024 ? `${size} B`
+  : size < 1048576 ? `${(size / 1024).toFixed(0)} KB`
+  : `${(size / 1048576).toFixed(1)} MB`
 
 
 // Folders then files, depth first.  The gallery takes `dirsOnly`: its tree
@@ -61,14 +70,14 @@ export function fileRows(base, files, depth, isOpen, dirsOnly) {
 // the browser is for one (see engine/mediaPlaces.js), and `kind` the one
 // narrowed to within it.
 export function kindRows(items, source, opts) {
-  const {filter, isOpen, depth = 1, dirsOnly} = opts
+  const {filter, isOpen, depth = 1, dirsOnly, libraries} = opts
   const out = []
 
   // An explicit set says what it wants, libraries included; without one the
   // default view is what applies
   const kinds = filter.kinds
     ? filter.kinds.filter(k => registry.carries(source, k))
-    : kindsFor(source)
+    : kindsFor(source, libraries)
 
   for (const kind of kinds) {
     if (filter.kind && filter.kind != kind) continue

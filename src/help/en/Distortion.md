@@ -303,7 +303,7 @@ is not a trade anyone would pick.
 `+` offers the same list: a new frame is a copy of this one unless you say what it
 should be.
 
-`draw` is the same editor a Curve, a Map and an Automation lane use, and a frame
+`draw` is the same editor a Curve, a Map and a curve clip use, and a frame
 in that mode stores the same shape they do: a `.skwerl-curve` dropped on the plot
 keeps its corners, where the same file dropped on the bars is analyzed into them.
 The two default handles are the identity, so a drawn frame starts at unity gain.

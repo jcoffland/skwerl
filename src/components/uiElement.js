@@ -159,7 +159,7 @@ export const elData = (comp, ui) =>
 // Where in that bag the element's own settings live, as an `edit` path.  A
 // class component keeps one bag and each element reads its part of it, so most
 // address the bag itself; `data` names a key within it and `index` an entry of
-// that key -- one lane of an Automation, one label of a Console.
+// that key -- one clip on a lane of a Lanes, one label of a Console.
 //
 // `data` may be a PATH of keys rather than one, and a '@key' segment in it is
 // an index read from the bag itself -- exactly as a component's `controls`

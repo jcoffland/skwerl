@@ -35,7 +35,7 @@ const {default: Patch} = await import(w('engine/Patch.js'))
 // tree does not mirror -- they are taken from src, as the app runs them
 const {default: editHost}  = await import('../src/ui/editHost.js')
 const {default: docEditor} = await import('../src/ui/docEditor.js')
-const {gestureSnap, gestureInverse} = await import('../src/ui/gestureSnap.js')
+const {gestureSnap, gestureInverse, restoreOps} = await import('../src/ui/gestureSnap.js')
 const {appRoot}        = await import('./lib/appRoot.js')
 const {upgradeConfig}  = await import(w('engine/upgrade.js'))
 
@@ -289,5 +289,21 @@ console.log('\na drag, and the undo of it')
   docEditor.beforeUnmount.call(host)
 }
 
+
+console.log('\nEsc puts back what the previews moved')
+{
+  // A host that applies its previews to the document in place, as the frame
+  // editor does: a drag moves the frame and adds a key, then is abandoned
+  const bag  = {frames: [{kind: 'spline', points: [{t: 0, v: 0}]}], _levels: 'big'}
+  const snap = gestureSnap({data: bag})
+
+  bag.frames = [{kind: 'spline', points: [{t: 0, v: 1}]}]
+  bag.added  = true
+  Patch.apply({data: bag}, restoreOps(snap.data, bag, ['data']))
+
+  check('the frame is what it was before the drag', bag.frames[0].points[0].v == 0)
+  check('...a key the drag added is gone', !('added' in bag))
+  check('...and a cache is left alone', bag._levels == 'big')
+}
 
 done('curvedoc')

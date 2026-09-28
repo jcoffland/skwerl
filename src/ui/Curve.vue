@@ -32,9 +32,9 @@ import {clamp}       from '../engine/transport.js'
 // puts them around this (see panels/Curve.vue).
 //
 // The element says where its shape lives (see uiElement.elValue), so the same
-// view draws a Curve's own and one lane of an Automation.  A lane declares
-// `song`: it runs on the transport rather than on a play head of its own, and
-// its whole stack is edited together (see components/LanesEditor.vue).
+// view draws a Curve's own and one lane of a Lanes.  A lane declares `song`:
+// it runs on the Lanes' one head rather than on a play head per voice, and its
+// whole stack is edited together (see components/LanesEditor.vue).
 export default {
   name:       'Curve',
   panel:      true,             // worth a panel of its own (see panels/index.js)
@@ -88,11 +88,11 @@ export default {
   computed: {
     name()            {return this.comp.name || 'Curve'},
     // The phosphor the face element asked for (see voiceColor.js): a Map reads
-    // gold where a Curve and an Automation lane read cyan
+    // gold where a Curve and a Lanes lane read cyan
     hue()             {return elHue(this.ui)},
     data()            {return elValue(this.comp, this.ui)},
     // The shape, rendered from the document that IS the shape.  A lane keeps its
-    // polyline (an Automation stores no document); everything else renders frame
+    // polyline (a curve clip stores no document); everything else renders frame
     // 0, which is a copy where it was drawn and a fit where it was authored as
     // bars or as an expression (see engine/frameDoc.docPoints).
     points() {
@@ -100,10 +100,10 @@ export default {
       return this.data ? docPoints(this.data) : []
     },
     // Where each sounding voice's head is, the newest last (see voiceValues).
-    // An Automation lane has no head of its own -- it runs over its own number
-    // of bars on the transport -- so that one shows the song's position in the
-    // lane's length instead.  Clamped: the whole shape is on this preview
-    // whatever its length, so there is nowhere off the end to put the line.
+    // A lane has no head per voice -- the whole Lanes runs one, in bars -- so
+    // that one shows the Lanes' head in the face's length instead.  Clamped:
+    // the whole shape is on this preview whatever its length, so there is
+    // nowhere off the end to put the line.
     playheads() {
       if (!this.ui.song) return marksOf(this.heads)
 
@@ -128,7 +128,7 @@ export default {
     // The lane's clips.  The element addresses ONE of them -- that is what a
     // load, a save and a drop act on -- but what it DRAWS is the whole lane, so
     // this reads the list the element's own path sits in (see
-    // audio/Automation.LANE_UI and uiElement.elPath).
+    // audio/Lanes.LANE_UI and uiElement.elPath).
     clips() {
       if (!this.song) return []
 
@@ -181,7 +181,7 @@ export default {
     timebase() {return this.leaf.inputs.timebase?.value ?? this.timebaseChoices[0]},
     rateVal()         {return this.live('rate', 1)},
     // No bipolar switch on the component means there is nothing to be bipolar
-    // about: an Automation lane is 0..1 and is drawn from the bottom
+    // about: a Lanes lane is 0..1 and is drawn from the bottom
     // What the y axis is worth where `env` goes: a curve is drawn over 0..1
     // whatever it drives, so the axis can only say 0..1 until it is told (see
     // ui/portDests.js).  Null where it drives nothing, which is the old axis.
@@ -196,7 +196,7 @@ export default {
       return !!this.leaf.inputs?.bipolar && 0.5 < this.live('bipolar', 1)
     },
     // Persisted editor prefs (config.data)
-    // An Automation lane: on the song's own axis, and edited with its siblings
+    // A Lanes lane: on the song's own axis, and edited with its siblings
     song()            {return !!this.ui.song},
     logTime()         {return this.data?.logTime ?? false},
     snap()            {return this.data?.snap ?? true},
@@ -205,11 +205,9 @@ export default {
 
     // The library pair, published to whatever toolbar is above -- which is the
     // one the panel already has, so a Curve gets an Open where a Wavetable has
-    // one (Joseph, 2026-09-02).  Only where there is a component to load into,
-    // and never for an Automation lane: its shape is one of a stack the dialog
-    // saves together.
+    // one (Joseph, 2026-09-02).  Only where there is a component to load into.
     tools() {
-      if (!this.roomy || !this.compID || this.song) return []
+      if (!this.roomy || !this.compID) return []
 
       return [
         // First on the bar, ahead of Undo and Redo, wherever this view is
@@ -246,24 +244,23 @@ export default {
     },
 
 
-    // Where the shape LIVES, and in what form.  A Curve and a Map store the
-    // one-frame document; an Automation lane stores the polyline, since a lane
-    // has no document (see audio/Automation.js).  A drag writes a DRAWN frame,
-    // which is what dragging an expression curve in the panel does to it too
-    // (see frameDoc.asKind) -- there is no polyline that stands for an equation.
+    // Where the shape LIVES, and in what form: the one-frame document a Curve
+    // and a Map store.  A drag writes a DRAWN frame, which is what dragging an
+    // expression curve in the panel does to it too (see frameDoc.asKind) --
+    // there is no polyline that stands for an equation.
     //
     // The whole `frames` array rather than entry 0: an array a patch can invert
     // whole, where an index that may not exist yet has nothing to put back (see
     // uiElement.elListPath).
-    shapePath() {return [...this.dataPath(), this.song ? 'points' : 'frames']},
-    shapeOf(points) {return this.song ? points : [{kind: 'spline', points}]},
+    shapePath() {return [...this.dataPath(), 'frames']},
+    shapeOf(points) {return [{kind: 'spline', points}]},
 
 
     // What the stored shape was, for an inverse.  The DOCUMENT and not the
     // render of it: a polyline on the undo stack is the same cache as a polyline
     // in the file, and it drifts the same way (Joseph, 2026-09-05).
     shapeWas() {
-      const at = this.song ? this.data?.points : this.data?.frames
+      const at = this.data?.frames
       return at ? JSON.parse(JSON.stringify(at)) : null
     },
 
@@ -289,7 +286,6 @@ export default {
     async mediaData(uri) {
       try {
         const {frames, points} = await registry.json(uri)
-        if (this.song) return points?.length ? {points} : null
         if (frames?.length) return {frames}
 
         return points?.length ? {frames: this.shapeOf(points)} : null
@@ -428,8 +424,8 @@ export default {
 
 <template lang="pug">
 .curve.el-stack
-  //- With room, the editor itself -- the same one the panel and the Automation
-  //- stack use.  The library pair goes at the far end of its bar: the shape is
+  //- With room, the editor itself -- the same one the panel and the Lanes
+  //- editor use.  The library pair goes at the far end of its bar: the shape is
   //- what this element owns, so loading and saving one belongs here, and the
   //- timing controls do not (see panels/Curve.vue).
   LaneView(v-if="roomy", :lanes="lanes", ownsView, :hue="hue",
@@ -455,7 +451,7 @@ export default {
       i.fa.fa-folder-open(title="Open a curve from the library",
         @click.stop="browsing = 'open'")
 
-  MediaGallery(v-if="browsing && !song", :mode="browsing", :place="mediaPlace",
+  MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>

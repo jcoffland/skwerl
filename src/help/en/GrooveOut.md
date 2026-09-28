@@ -11,7 +11,7 @@ seconds, replaces that position and this does not touch it -- except a
 Curve in `Song`, which is song-locked and ignores a wired clock, so
 the groove still moves it.
 
-An Automation lane, a Sync Phase and a Phase In do not move at all.
+A Lanes, a Sync Phase and a Phase In do not move at all.
 
 ## input.phase
 

@@ -6,7 +6,6 @@
 //   node test/grow.js       (regenerate test/.work first: test/build.sh)
 import {growShown, growCount, growSize, growIndex, growDim, growHit}
   from '../src/engine/grow.js'
-import Automation from '../src/audio/Automation.js'
 import {stripsFor} from '../src/engine/grow.js'
 import {join}      from 'path'
 import {WORK}      from './lib/harness.js'
@@ -22,6 +21,8 @@ const {configFor} = await import(join(WORK, 'engine/faces.js'))
 const {default: Patch} = await import(join(WORK, 'engine/Patch.js'))
 const {stripsNeeded, heldPorts, settleStrips, pendingGraph, stripsTo} =
   await import(join(WORK, 'engine/strips.js'))
+const {default: OutputSelect} = await import(join(WORK, 'audio/OutputSelect.js'))
+const {cellH} = await import(join(WORK, 'engine/layout.js'))
 
 
 // A console, as src/audio/Console.js declares itself: one cell per strip, plus
@@ -87,20 +88,16 @@ check('a port of another kind', growIndex(con(), 'gain2'), -1)
 check('not a strip port at all', growIndex(con(), 'freq'), -1)
 check('the bare name a strip`s are built on', growIndex(con(), 'audio'), -1)
 
-// An Automation, which grows on a wired OUTPUT: the same rules, read off the
-// other end of the wire
+// A component that grows on a wired OUTPUT: the same rules, read off the
+// other end of the wire.  Half a cell per strip so two share a row, and a width
+// the grip owns -- a fixture, so the machinery is tested on its own.
 console.log('\ngrowing on an output')
-// As src/audio/Automation.js declares itself: half a cell per lane so two share
-// a row, a width the grip owns, and a port on each lane that waits at the bottom
-// of the last one while it is the spare.  Mirrored rather than imported so the
-// machinery is tested on its own; `the real thing` below is what keeps the two
-// from drifting apart.
-const LANE = 0.5, PAD = 0.03, DOT = 0.12
+const HALF = 0.5
 
-const aut = (lanes = 1) => ({
-  layout: {width: 6, height: Math.ceil(lanes * LANE)},
-  grow: {count: 'lanes', port: 'out', side: 'output', max: 4, y: LANE},
-  data: {lanes},
+const aut = (strips = 1) => ({
+  layout: {width: 6, height: Math.ceil(strips * HALF)},
+  grow: {count: 'outs', port: 'out', side: 'output', max: 4, y: HALF},
+  data: {outs: strips},
 })
 
 console.log('\nwhat the count decides')
@@ -113,9 +110,9 @@ check('an unwired one is',
 check('the input side is not what it reads',
   growDim(aut(2), {ui: 'curve', grow: 0},
     {in: new Set(['out0']), out: new Set()}), true)
-check('two lanes to a row, downwards', growSize(aut(3), 3),
+check('two strips to a row, downwards', growSize(aut(3), 3),
   {width: 6, height: 2})
-check('one lane still takes a whole row', growSize(aut(1), 1),
+check('one strip still takes a whole row', growSize(aut(1), 1),
   {width: 6, height: 1})
 check('...and so does the second', growSize(aut(2), 2), {width: 6, height: 1})
 check('a resized width survives growing', growSize(
@@ -123,68 +120,64 @@ check('a resized width survives growing', growSize(
   {width: 11, height: 2})
 
 
-// Where a lane is drawn.  It is a function of the index and the COUNT, worked
-// out when the face is built rather than as it is rendered (see faces.js,
-// stripEl), so these read the built face and not the element.
+// Where a Lanes lane is drawn.  It is a function of the index and the COUNT,
+// worked out when the face is built rather than as it is rendered (see
+// faces.js, stripEl), so these read the built face and not the element.
 console.log('\nwhere a lane is drawn')
 {
-  const built = n => configFor('Automation',
-    {...Automation.config.data, lanes: n})
+  const LANE = 0.5, FOOT = 0.25    // as audio/Lanes.js lays its face out
+  const built = n => configFor('Lanes', {order: [...Array(n).keys()],
+    lanes: Array.from({length: n}, () => ({name: '', clips: []}))})
 
   const cfg   = built(1)
-  const el    = (c, ui, i) => c.ui.find(e => e.ui == ui && e.grow == i)
-  const port  = (c, i) => el(c, 'port', i)
-  const curve = (c, i) => el(c, 'curve', i)
+  const curve = (c, i) => c.ui.find(e => e.ui == 'curve' && e.grow == i)
+  const port  = (c, name) => c.ui.find(e => e.output == name)
+  const tall  = n => growSize(cfg, n).height
 
   check('half a cell per lane', cfg.grow.y, LANE)
-  check('as tall as its lanes need', [1, 2, 3, 16].map(
-    n => growSize(cfg, n).height), [1, 1, 2, 8])
+  check('as tall as its lanes and the foot need', [1, 2, 3, 16].map(tall),
+    [1, 2, 2, 9])
   check('...and no taller than that', cfg.resize.maxY,
     Math.ceil(cfg.grow.max * LANE))
 
-  // The spare's port is the next lane's, so it cannot be drawn on that lane --
-  // there isn't one.  It waits at the bottom of the last lane there IS, which
-  // is inside the box; on its own lane it would be half a cell below it, where
-  // the component clips it.
-  check('a lane`s own port is on its own lane', port(built(3), 1).t, 0.69)
-  check('the spare is at the bottom of the last lane',
-    port(built(3), 3).t, 1.35)
-  check('...which is inside the box',
-    port(built(3), 3).t < growSize(cfg, 3).height, true)
-  check('and it moves onto its own lane once that exists',
-    port(built(4), 3).t, 1.69)
+  // The lanes share out what the round up to whole cells leaves, with the foot
+  // under them, so there is no empty half row
+  check('one lane fills the row it is given', curve(built(1), 0).h, 1 - FOOT)
+  check('...and two share what two cells leave', curve(built(2), 0).h,
+    (2 - FOOT) / 2)
 
-  // Two lanes to a row, so the one lane there is has a whole row to itself and
-  // fills it -- and the spare waiting on it waits at the bottom of that row
-  check('one lane fills the row it is given', curve(built(1), 0).h, 0.94)
-  check('...and two share it', curve(built(2), 0).h, 0.44)
-  check('the spare waits at the bottom of the row', port(built(1), 1).t, 0.85)
-  check('...which is where it waits once two lanes share that row',
-    port(built(2), 2).t, 0.85)
-  check('lane 0`s own port does not move for it', port(built(1), 0).t, 0.19)
+  // A lane's outputs are px, from the top of its own lane, however tall the
+  // lane came out (see faces.stripEl, Lanes.outT)
+  const three = built(3)
+  const top   = curve(three, 1).t * cellH(tall(3))
+
+  check('a lane`s outputs start 4px into its own lane',
+    port(three, 'audio1').t, top + 4)
+  check('...12px apart', [port(three, 'note1').t, port(three, 'auto1').t],
+    [top + 16, top + 28])
 
   check('every lane is drawn inside the box', [1, 3, 16].every(n =>
-    curve(built(n), n - 1).t + curve(built(n), n - 1).h <=
-      growSize(cfg, n).height), true)
+    curve(built(n), n - 1).t + curve(built(n), n - 1).h <= tall(n)), true)
+  check('...and every output with it', [1, 3, 16].every(n =>
+    built(n).ui.filter(e => e.ui == 'port' && e.output)
+      .every(e => e.t + 8 <= tall(n) * cellH(tall(n)))), true)
 }
 
 
-// A lane is BUILT when it is counted, and one more so the spare has a port to
-// be reached by (see engine/strips.js).  That is the whole cost of a component:
-// what it holds, not what it could hold.
+// A lane is BUILT when it is asked for, and no spare: a Lanes grows by asking,
+// not by wiring, so there is no port to reach for (see strips.stripsFor).
+// That is the whole cost of a component: what it holds, not what it could.
 console.log('\nwhat a component holds')
 {
   const holds = n => {
-    const cfg = configFor('Automation', {...Automation.config.data, lanes: n})
+    const cfg = configFor('Lanes', {order: [...Array(n).keys()],
+      lanes: Array.from({length: n}, () => ({name: '', clips: []}))})
     return {outs: Object.keys(cfg.outputs).length,
       lanes: cfg.ui.filter(e => e.ui == 'curve').length}
   }
 
-  check('one lane, and the spare', holds(1), {outs: 2, lanes: 2})
-  check('three lanes, and the spare', holds(3), {outs: 4, lanes: 4})
-  check('at the maximum there is no spare left',
-    holds(Automation.config.grow.max),
-    {outs: Automation.config.grow.max, lanes: Automation.config.grow.max})
+  check('one lane, three outputs', holds(1), {outs: 3, lanes: 1})
+  check('three lanes, nine', holds(3), {outs: 9, lanes: 3})
 }
 
 
@@ -193,7 +186,7 @@ console.log('\nwhat a component holds')
 console.log('\nwhat the pointer is over')
 {
   const c = con(3)     // three strips of a cell each, past the master's own
-  const a = aut(4)     // four lanes of half a cell, two to a row
+  const a = aut(4)     // four strips of half a cell, two to a row
 
   // Three strips of a cell each from the left, the master past them: four
   // cells, so a channel is a quarter of the box
@@ -203,7 +196,7 @@ console.log('\nwhat the pointer is over')
     growHit(c, {x: 0.6, y: 0.5}), 2)
   check('the master past them is no channel',
     growHit(c, {x: 0.95, y: 0.5}), -1)
-  check('a lane is read down the box', growHit(a, {x: 0.5, y: 0.1}), 0)
+  check('a strip is read down the box', growHit(a, {x: 0.5, y: 0.1}), 0)
   check('...half a cell at a time', growHit(a, {x: 0.5, y: 0.3}), 1)
   check('...and the last one is the last one', growHit(a, {x: 0.5, y: 0.9}), 3)
   check('a component that does not grow has no strips to hit',
@@ -211,30 +204,20 @@ console.log('\nwhat the pointer is over')
 }
 
 
-// A lane out of the MIDDLE of an Automation, a component that grows by wiring
-console.log('\na lane out of the middle')
+// A strip out of the MIDDLE of an Output Select, a component that grows by
+// wiring its outputs
+console.log('\na strip out of the middle')
 {
-  const cfg = {...Automation.config}
-  cfg.data  = {lanes: 3, labels: ['a', 'b', 'c'],
-    clips: [[{at: 0, len: 1, bars: 1}], [{at: 0, len: 2, bars: 2}],
-      [{at: 0, len: 3, bars: 3}]], snap: true, laneH: 60}
-  // `applyStrips` takes the KEYS the strips are named by now, not a count --
-  // for a positional component like this one they are 0..n-1, which is what
-  // `stripKeys` hands back when the class does not say otherwise (see
-  // strips.stripKeys, and docs/Lanes.md for the class that does)
-  applyStrips(Automation, cfg, stripKeys(Automation, cfg))
+  const cfg = configFor('OutputSelect', {outs: 3})
 
-  const wire = stripWire(Automation, cfg, 1)
-  check('the deleted lane`s wire goes', wire('out1'), null)
+  const wire = stripWire(OutputSelect, cfg, 1)
+  check('the deleted output`s wire goes', wire('out1'), null)
   check('...and the one above it comes down', wire('out2'), 'out1')
 
-  Patch.apply(cfg, stripEdit({...cfg, type: 'Automation'}, 1, 1).patch)
+  Patch.apply(cfg, stripEdit(cfg, 1, 1).patch)
 
   check('the count comes down', growCount(cfg), 2)
-  check('...the clips close up',
-    cfg.data.clips.map(l => l[0]?.bars), [1, 3])
-  check('...and the names with them', cfg.data.labels, ['a', 'c'])
-  check('the top lane`s port is the one that goes',
+  check('the top output is the one that goes, bar the spare',
     Object.keys(cfg.outputs), ['out0', 'out1', 'out2'])
 }
 
@@ -247,7 +230,6 @@ console.log('\nwhat holds a strip')
     stripsNeeded(configFor(type, data), new Set(ports))
 
   const CON = {strips: 1, labels: []}
-  const AUT = {lanes: 1, labels: [], clips: []}
 
   check('nothing on it is one strip', needs('Console', CON), 1)
   check('a wire on the spare holds it', needs('Console', CON, 'audio1'), 2)
@@ -270,23 +252,11 @@ console.log('\nwhat holds a strip')
   check('...and nor does a name',
     needs('Console', {strips: 4, labels: ['a', 'b', 'c', 'd']}), 1)
 
-  // The other end of the wire: an Automation grows on a wired OUTPUT.  Only a
-  // port that EXISTS can be named, which is the whole reach of a reference --
-  // a wire to a port nothing declares was dropped long before this.
-  check('an output holds a lane',
-    needs('Automation', {...AUT, lanes: 3}, 'out2'), 3)
-
-  // ...and data holds one with no wire at all, which is what a clip dropped
-  // on a lane is.  An empty LIST is the blank here, so a lane with no clips on
-  // it holds nothing however far up the stack it sits.
-  check('a clip on a lane holds it',
-    needs('Automation', {...AUT, clips: [[], [], [{at: 0, len: 4}]]}), 3)
-  check('...but a lane with no clips holds nothing',
-    needs('Automation', {...AUT, clips: [[], [], []]}), 1)
-  check('a name typed on a lane holds it',
-    needs('Automation', {...AUT, labels: ['a', 'b']}), 2)
-  check('...and a blank one does not',
-    needs('Automation', {...AUT, labels: ['a', '']}), 1)
+  // The other end of the wire: an Output Select grows on a wired OUTPUT.  Only
+  // a port that EXISTS can be named, which is the whole reach of a reference
+  // -- a wire to a port nothing declares was dropped long before this.
+  check('an output holds a strip',
+    needs('OutputSelect', {outs: 3}, 'out2'), 3)
 
   // A Lanes' lanes are its own to count: they are added by asking, so nothing
   // here ever moves one

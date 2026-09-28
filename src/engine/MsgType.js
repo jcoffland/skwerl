@@ -4,6 +4,9 @@ const MsgType = Object.freeze({
   PULSE: 2,
   SUB:   3,
   UNSUB: 4,
+  // Every index renumbered: what the UI holds for one belongs to whatever had
+  // that number before (see AudioProcessor.renumber)
+  RESET: 5,
 })
 
 // For naming one in a log: what was dropped says as much as where it was going

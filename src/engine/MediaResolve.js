@@ -105,6 +105,33 @@ export function harvestMedia(id, config) {
 export function forgetHeld() {loaded.clear()}
 
 
+// A file written over: whatever was decoded from it, and every holder that was
+// sent it, is out of date.  Both caches are keyed by what was WANTED, which is
+// the uri and whatever is rendered from it after a `#` (see wanted), so they
+// are dropped by that and the next resolve sends the file again to everything
+// playing it -- the edit of a shared wavetable reaching every oscillator on it
+// (see docs/Wavetable_Refs.md).  Whether anything was, so a write nothing plays
+// costs no resolve.
+export function forgetUri(uri) {
+  const of = want => want == uri || !!want?.startsWith(`${uri}#`)
+  let hit  = false
+
+  for (const want of decoded.keys()) if (of(want)) hit = decoded.delete(want)
+  for (const [key, want] of loaded) if (of(want)) hit = loaded.delete(key)
+
+  return hit
+}
+
+
+// ...and ONE component, by id: what it was sent is forgotten, so the next
+// resolve sends it again -- the file it points at, over whatever an edit
+// session was auditioning on it (see components/WaveDocEditor.vue)
+export function forgetComp(cid) {
+  for (const key of loaded.keys())
+    if (key == cid || key.startsWith(`${cid}.`)) loaded.delete(key)
+}
+
+
 // A component that went away, or the whole graph replaced.  A new project has
 // no use for the last one's renders either (see engine/freeze.js).
 export function dropMedia(id) {
@@ -356,10 +383,7 @@ async function decode(data, engine, cid) {
   // what an oscillator needs to play a document it holds.  On the main thread,
   // like every other table: the pyramid is an FFT per level per frame, and that
   // on the audio thread is a dropout.
-  if (data.frames?.length) {
-    const table = new WaveTable(docSamples(data), RAW_SIZE)
-    return {_levels: table.levels, _size: table.size}
-  }
+  if (data.frames?.length) return docLevels(data)
 
   if (!data.src) {
     const table = WaveTable.fromBase64(data.table, data.frameSize || 2048)
@@ -408,6 +432,15 @@ async function decode(data, engine, cid) {
   return {_window: SampleWindow.of(channels),
     _frozen: freezeDoc(sampOf(data, {secs: channels[0].length / rate, rate}),
       channels, rate)}
+}
+
+
+// A frame document as what an oscillator plays: its descriptions rendered and
+// band limited.  Also what an edit session auditions a whole document with
+// (see components/WaveDocEditor.audition).
+export function docLevels(data) {
+  const table = new WaveTable(docSamples(data), RAW_SIZE)
+  return {_levels: table.levels, _size: table.size}
 }
 
 

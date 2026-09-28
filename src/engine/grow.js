@@ -14,13 +14,13 @@
 // how many cells each one adds -- which axis also decides which way the
 // neighbours are pushed (see makeRoom.js; a shrink pushes nothing back, and
 // what a grow pushed out stays out).  A fraction shares a cell between strips:
-// an Automation lane is 0.5, so two of them are a row.  `base` is what the
+// a Lanes lane is 0.5, so two of them are a row.  `base` is what the
 // component is before any of them, for the part that is always there: a
 // console's master strip, which is anchored to the far edge and so needs no
 // strip of its own.
 //
-// `side: 'output'` grows on a wired OUTPUT instead -- an Automation lane is
-// revealed by patching it somewhere, not by feeding it.  Only which end of a
+// `side: 'output'` grows on a wired OUTPUT instead -- an Output Select's output
+// is revealed by patching it somewhere, not by feeding it.  Only which end of a
 // connection counts changes; everything else here is the same either way.
 //
 // `hold: 'wires'` makes a wire the only thing that holds a strip: a value set
@@ -30,7 +30,7 @@
 //
 // `explicit: true` takes the wiring out of it: the count is changed by asking
 // (see Grid.insStrip and delStrip), never by reaching a port -- so there is no
-// spare, and a Beat Seq lane is added and deleted where it is edited.  Only the
+// spare, and a Lanes lane is added and deleted where it is edited.  Only the
 // footprint side of this file applies to one: what it holds is what shows.
 //
 // How many strips there ARE is not decided here.  A strip exists while
@@ -176,8 +176,8 @@ export function stripSpan(g, n) {
 // The footprint `n` strips need.  Only the axis it grows on is decided here; the
 // other is whatever the component already is.  Rounded up, since a strip may be
 // a fraction of a cell and a footprint is whole cells whatever is inside it: an
-// odd number of Automation lanes leaves half a row empty rather than half a lane
-// outside the box.
+// odd number of half-cell strips leaves half a row over rather than half of
+// one outside the box.
 export function growSize(comp, n) {
   const g    = comp.grow
   const base = g.base ?? 0

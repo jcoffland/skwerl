@@ -19,7 +19,7 @@
 // offset from the point -- and a segment with one on either end is a Bezier
 // rather than a warped line.  Both forms, side by side and for good: an
 // exponential bend is not a cubic Bezier, so converting the one into the other
-// would move every Curve, Map, Automation lane and envelope in every saved
+// would move every Curve, Map, curve clip and envelope in every saved
 // project by a little.  Which was the choice (Joseph, 2026-09-02) -- see
 // docs/Wavetable_Editor.md, and note that this is why there is no `upgrade.js`
 // entry for any of it.
@@ -29,7 +29,7 @@
 // disagree with the shape and nothing to migrate.
 
 // The most points one shape holds.  Raised from 128 (Joseph, 2026-09-19): an
-// Automation lane drawn over an arrangement runs out of points long before it
+// curve clip drawn over an arrangement runs out of points long before it
 // runs out of things to say, and the cap was a rendering cost rather than a
 // format limit.
 //
@@ -345,8 +345,8 @@ export function fitCurve(vAt, tol = 0.002, n = FIT_POINTS, max = 16) {
 // the exp form is out by 2.1e-6 and this by 9.7e-9.
 //
 // Why at all: a bent segment cost more than the whole rest of the lane put
-// together.  64 Automation lanes of two points each, measured end to end
-// through Automation.process (Joseph, 2026-09-19):
+// together.  64 lanes of two points each, measured end to end through the
+// Automation that Lanes replaced (Joseph, 2026-09-19):
 //
 //    straight            2.5% of a core
 //    bent, Math.exp      8.7%

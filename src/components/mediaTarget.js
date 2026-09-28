@@ -2,6 +2,13 @@ import {dragKinds, mediaURIs} from './mediaDrag.js'
 import {parse} from '../engine/MediaRegistry.js'
 import {MEDIA} from '../ui/uiKinds.js'
 
+// Which kinds a face entry takes, or null for one that takes none -- a knob, or
+// a display.  What the entry names, else what the kind of element takes
+// anywhere (see ui/uiKinds.js): a compound's face entry names nothing, and it
+// draws the same element.
+export const entryTakes = e => e?.media ?? (e?.ui && MEDIA[e.ui]) ?? null
+
+
 // An element that takes a media drag.  What a kind LANDS as belongs to the view
 // inside -- `onMediaDrop(uri, uris)` on it -- and what is here is only the
 // gesture: which kinds this element takes, whether the drag is one of them, and
@@ -20,15 +27,8 @@ export default {
 
 
   computed: {
-    // Which kinds this element takes, or null for one that takes none -- a
-    // knob, or a display.  What the entry names, else what the kind of element
-    // takes anywhere (see ui/uiKinds.js): a compound's face entry names
-    // nothing, and it draws the same element.  The element does the work
-    // through onMediaDrop(uri, uris) on the view.
-    accepts() {
-      const e = this.dropEntry
-      return e?.media ?? (e?.ui && MEDIA[e.ui]) ?? null
-    },
+    // The element does the work through onMediaDrop(uri, uris) on the view
+    accepts() {return entryTakes(this.dropEntry)},
   },
 
 

@@ -42,6 +42,12 @@ export function parse(uri) {
 
 export const format = (source, kind, path) => `${source}:${kind}/${path}`
 
+// One of a file's earlier versions, where it is read (see MediaRegistry.versions)
+export function versionURI(uri, version) {
+  const {source, kind} = parse(uri)
+  return format(source, kind, version.path)
+}
+
 // Which of the two wavetable formats a path is.  The extension and not the kind,
 // because both live under `wavetable` -- they are the same thing to go looking
 // for, and only a reader cares which it got.
@@ -288,6 +294,13 @@ class MediaRegistry {
   }
 
 
+  // ...and one of them gone for good
+  removeVersion(uri, version) {
+    const {source, kind} = parse(uri)
+    return this.writeStore(source).remove(kind, version.path)
+  }
+
+
   // Before a save overwrites: what stands there becomes a version, stamped
   // with when it was saved, and the versions are thinned (see versions.thin).
   async keep(kind, path, source) {
@@ -295,10 +308,22 @@ class MediaRegistry {
     const item  = await store.get(kind, path)
     if (!item?.done) return
 
+    await this.addVersion(kind, path, item.mtime,
+      () => store.load(kind, path), item.meta, source)
+  }
+
+
+  // A version of `path` as it was at `stamp`, and the versions thinned.  `read`
+  // gives the data, and is only asked when there is no version at that stamp
+  // yet.  Also for a document that is not a stored file of its own: a library
+  // entry lives in its library's (see Libraries.keepEntry).
+  async addVersion(kind, path, stamp, read, meta, source) {
+    const store = this.writeStore(source)
+
     // One save, one version: a stamp already kept is this very save
-    const at = versionPath(path, item.mtime)
+    const at = versionPath(path, stamp)
     if (!await store.get(kind, at))
-      await store.put(kind, at, await store.load(kind, path), item.meta)
+      await store.put(kind, at, await read(), meta)
 
     const all  = await this.versions(format(source ?? this.defaultSource,
       kind, path))
@@ -306,22 +331,6 @@ class MediaRegistry {
 
     for (const v of all)
       if (!kept.has(v.stamp)) await store.remove(kind, v.path)
-  }
-
-
-  // An old version copied to the front.  The file it replaces is kept first,
-  // so a restore destroys nothing -- restoring the wrong one is undone by
-  // restoring the one before.  Read before the keep, which may thin it away --
-  // and from the store, not off `version`, which a view may hand over as a
-  // proxy that IndexedDB cannot clone.
-  async restore(uri, version) {
-    const {source, kind, path} = parse(uri)
-    const store = this.writeStore(source)
-    const item  = await store.get(kind, version.path)
-    const data  = await store.load(kind, version.path)
-
-    await this.keep(kind, path, source)
-    await store.put(kind, path, data, item.meta)
   }
 
 

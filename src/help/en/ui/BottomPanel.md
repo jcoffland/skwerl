@@ -16,8 +16,8 @@ face.
 
 ## tab.media
 
-What the library has selected, to look at, hear or edit -- a sample, a curve, a
-pattern, a library component's face.
+A sample or a wavetable double-clicked in the library, open for editing.  Only
+there while one is open; close it to put it away.
 
 ## tab.face
 

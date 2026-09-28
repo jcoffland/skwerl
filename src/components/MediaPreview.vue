@@ -8,11 +8,7 @@ import {clipFrom}     from '../engine/clipKinds.js'
 import {barBeats}     from '../engine/MusicalTime.js'
 import {paintForMedia, clipSpec, drawClip} from '../ui/clipPaint.js'
 import {PHOSPHOR}     from '../ui/voiceColor.js'
-
-
-const KB = size => size < 1024 ? `${size} B`
-  : size < 1048576 ? `${(size / 1024).toFixed(0)} KB`
-  : `${(size / 1048576).toFixed(1)} MB`
+import {sizeText}     from '../engine/mediaTree.js'
 
 
 // What a media item looks like: a canvas for the kinds that draw as something,
@@ -34,6 +30,9 @@ export default {
     // Offer to play what can be played.  Not on a gallery tile: four hundred
     // play buttons is not a transport.
     transport: {type: Boolean, default: false},
+    // Say how big it is.  Not on a gallery tile: the browser's list is where
+    // the sizes are, a column of them rather than one per picture.
+    sized:  {type: Boolean, default: true},
   },
 
 
@@ -146,7 +145,7 @@ export default {
 
 
   methods: {
-    size(n) {return KB(n)},
+    size(n) {return sizeText(n)},
 
 
     // --- Auditioning ---------------------------------------------------------
@@ -440,7 +439,7 @@ export default {
     .mp-msg(v-if="loading") Loading…
     .mp-msg(v-else-if="error") {{error}}
     .mp-info(v-else-if="data && data.type == 'info'")
-      .mp-info-title {{data.title}}
+      .mp-info-title(v-if="data.title") {{data.title}}
       .mp-info-row(v-for="r in data.rows", :key="r[0]")
         span.mp-info-label {{r[0]}}
         span.mp-info-value {{r[1]}}
@@ -454,7 +453,7 @@ export default {
       span.mp-name(:title="item.path") {{item.name}}
       span.mp-dir(v-if="folder") {{folder}}
       span.mp-facts {{facts.join(' · ')}}
-      span.mp-size {{size(item.size)}}
+      span.mp-size(v-if="sized") {{size(item.size)}}
 </template>
 
 
@@ -495,8 +494,9 @@ export default {
       display flex
       gap 6px
 
+      // As wide as its words: a fixed column took most of a gallery tile
       .mp-info-label
-        width 90px
+        flex none
         color #888
 
       .mp-info-value

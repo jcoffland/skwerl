@@ -176,9 +176,7 @@ export function buildConfig(type, data) {
 //
 // The lists are only touched when something ABOVE the splice has to move.  A
 // strip appended, or trimmed off the end, leaves them exactly as they are --
-// which is what makes unwiring the top strip of an Automation and wiring it
-// again non-destructive: its curve was never taken out of the list, only the
-// count came down past it.
+// unless the strips are held by their wires alone (below).
 //
 // Null when the count cannot move: a component at its maximum, or the last
 // strip there is.
@@ -300,21 +298,20 @@ export function stripWire(klass, config, at, remove = 1) {
 //  - a compound's FACE naming one.  A hoisted lane has no internal wire at all,
 //    so without this every compound holding a strip component would collapse
 //    the moment it was opened (see Compound.elAllRefs).
-//  - DATA it holds: a `stripLists` entry that differs from `blank()`
 //  - a VALUE the user set on one of its ports -- a fader moved, a depth, a MIDI
 //    mapping.  A channel someone has set up is a channel in use.
 //
 // So the count FOLLOWS the references instead of watermarking them.  Unwiring
-// the top output of a switch takes it away again; a curve dropped into a lane
-// keeps that lane, because the curve is itself a reference.  Nothing has to be
+// the top output of a switch takes it away again; a fader moved keeps its
+// channel, because the value is itself a reference.  Nothing has to be
 // corrected afterwards, because nothing drifts: the same walk answers on load,
 // after an edit, and after an undo.
 //
-// `hold: 'wires'` narrows that to the wires and the face: what a strip holds
-// or was set to is not a reference, and goes with it (see grow.js).
+// `hold: 'wires'` narrows that to the wires and the face: what a strip was set
+// to is not a reference, and goes with it (see grow.js).
 //
 // `explicit` components are exempt.  Their count is a decision rather than a
-// consequence -- a Beat Seq lane is added by asking -- so nothing here moves it.
+// consequence -- a Lanes lane is added by asking -- so nothing here moves it.
 
 
 // Every port something in `graph` names, by component id.  `faceUI` is the face
@@ -340,37 +337,12 @@ export function heldPorts(graph, faceUI) {
 }
 
 
-// The highest strip `comp` holds data for, or -1 for none.  A hole is blank: an
-// array shorter than the count, or an entry never written, is a strip holding
-// nothing (see stripData, which never pads one).
-function dataTop(klass, comp) {
-  let top = -1
-
-  for (const list of klass.stripLists ?? []) {
-    const blank = JSON.stringify(list.blank())
-
-    for (const found of lists(comp.data, list.at)) {
-      const arr = found.at[found.key]
-      if (!Array.isArray(arr)) continue
-
-      for (let i = arr.length - 1; top < i; i--) {
-        if (arr[i] === undefined || JSON.stringify(arr[i]) == blank) continue
-        top = i
-        break
-      }
-    }
-  }
-
-  return top
-}
-
-
 // The highest strip carrying something the USER set on one of its ports, or -1.
 // A channel whose fader has been moved is a channel in use, wire or no wire: a
-// value is as much a reference as a curve dropped on a lane is.  Without this a
-// Mix Pan loaded with two of its four inputs wired would collapse to two and
-// take the other two's gain and pan with it (see stripEdit, which drops the
-// values of a strip that goes).
+// value is as much a reference as a wire is.  Without this a Mix Pan loaded
+// with two of its four inputs wired would collapse to two and take the other
+// two's gain and pan with it (see stripEdit, which drops the values of a strip
+// that goes).
 //
 // What a port arrives with is not the user's: a value equal to the default, no
 // depth and no mapping is a port nobody has touched.
@@ -412,8 +384,7 @@ export function stripsNeeded(comp, held) {
   if (!hasStrips(klass) || !g || g.explicit) return 0
 
   const at = portStrips(klass, stripsFor(comp))
-  let top  = g.hold == 'wires' ? -1 :
-    Math.max(dataTop(klass, comp), valueTop(comp, at))
+  let top  = g.hold == 'wires' ? -1 : valueTop(comp, at)
 
   for (const port of held ?? []) top = Math.max(top, at.get(port) ?? -1)
 

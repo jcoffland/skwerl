@@ -272,18 +272,19 @@ for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
   check(`${name}: the lamps are square`,
     leds.every(el => el.w == el.h && el.units == 'px'), '')
 
-  // The lone port sits between the two it switches between.  Which side each
-  // is on is the whole difference between the two components: `signal0`/
-  // `signal1` face the pair, `signal` faces the one.
+  // Which side each is on is the whole difference between the two components:
+  // `signal0`/`signal1` face the pair, `signal` faces the one.
   const named = n => ports.find(el => (el.input ?? el.output) == n)
   const pair  = [named('signal0'), named('signal1')]
-  const lone  = named('signal')
 
   check(`${name}: the pair are on the ${side} side`,
     pair.every(el => el[side] != undefined), '')
-  check(`${name}: the lone port is centred on the pair`,
-    lone.t == (pair[0].t + pair[1].t) / 2,
-    `${lone.t} vs ${(pair[0].t + pair[1].t) / 2}`)
+
+  // ...and each lamp is centred on the port it says is the one
+  const mid = el => el.t + (el.ui == 'port' ? PORT_PX : el.h) / 2
+  check(`${name}: each lamp is level with its port`,
+    leds.every(el => mid(el) == mid(pair[el.index])),
+    leds.map(el => `${mid(el)} vs ${mid(pair[el.index])}`).join(', '))
 }
 
 

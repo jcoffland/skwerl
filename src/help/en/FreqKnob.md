@@ -6,7 +6,7 @@ things make it the one to pick: the range is **0.1Hz** to **20kHz**
 on a log knob, so a rate or a cutoff is set where the ear puts it;
 and it is a SIGNAL, read every sample rather than once a block.
 
-An Automation lane is **0**..**1** and a raw wire arrives in the
+A lane's `auto` is **0**..**1** and a raw wire arrives in the
 destination's own units, so a lane into a frequency port parks at
 its minimum; a knob in front, with a mod depth, maps it onto the
 range.

@@ -36,8 +36,8 @@ the piano roll uses for the same five.
 
 ## part.steps
 
-- **Click** a step to set it to the height clicked, **drag** across to paint a run.
-- **Right-click** or **right-drag** to erase: a rest in Velocity, a whole step in Length.
+- **Click** a step to set it to the height clicked, and **drag** up or down to change it.  A drag stays on the step it started on; a run or a slope across steps is drawn in the editor, with its Sweep mode.
+- **Right-click** to erase a step: a rest in Velocity, a whole step in Length.
 - **Double-click** a step to put it back.
 - Every repeat shows the same sequence, so editing any of them edits them all.
 - **Double-click** the name strip for the full step editor.

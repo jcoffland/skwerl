@@ -22,10 +22,13 @@ outside the gallery writes to disk.
 else.  Getting a file in or out of Skwerl is one operation on the library, not
 a second save path bolted to whatever editor happens to be open.
 
-Two exceptions, both deliberate:
+Three exceptions, all deliberate:
 
  - **Workspace Import/Export** is always disk.  It is a backup of the whole
    store, so a store is the one thing it cannot go through.
+ - **Project Import/Export** on the main menu is disk too: the project that is
+   loaded, in or out, without going through the library (Joseph, 2026-09-27).
+   An imported project has no slot, so its first Save asks for one.
  - **Dev-server writes** -- a shipped library or a class face written back into
    `media/` -- are for developing Skwerl, not for using it (see
    `server/MediaServer.js`, `Libraries.store`).  They stay as they are.
@@ -375,7 +378,10 @@ so a reload goes on saving where it left off.  Then:
  - **Open** is the gallery in open mode.  It was a file input, which is why
    opening a project used to be the one thing in the app that could not see the
    library it was stored in.
- - Getting a `.skwerl` on or off the disk is Import/Export, like anything else.
+ - Getting a `.skwerl` on or off the disk is Import/Export, like anything else
+   -- and the main menu's Import/Export Project does it for the loaded one.
+ - **Revert** reopens the project's slot, dropping what changed since the last
+   save.  Dead while nothing has changed or there is no slot.
 
 
 ## What moved

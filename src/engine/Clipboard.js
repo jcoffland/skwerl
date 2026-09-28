@@ -53,9 +53,9 @@ export function parseClip(text) {
 }
 
 
-// --- curve clips ------------------------------------------------------------
-// The other thing this app copies, and a different payload entirely: an
-// Automation lane's clips, which are shapes on a timeline and not components on
+// --- clips ------------------------------------------------------------------
+// The other thing this app copies, and a different payload entirely: the
+// clips on a lane, which are shapes on a timeline and not components on
 // a graph (see docs/Automation_Clips.md).  Its own key, so neither can be
 // mistaken for the other -- `isClip` wants components and this wants clips.
 //

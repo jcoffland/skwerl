@@ -10,7 +10,9 @@ import {isPan, isRemove} from './pointer.js'
 // LaneView, the same split).
 //
 // Drag across either row to draw a run of bins, which is how a slope gets set
-// without twenty separate clicks.  Right-click a bin to zero it.
+// without twenty separate clicks.  Right-click a bin to zero it.  Esc abandons
+// a drag: the bins go back and `cancel` says so, for the host to put back what
+// it auditioned.
 //
 // The cycle at the top is drawn from the same algo the DSP builds its table
 // with, so it is the waveform that will actually sound -- including the
@@ -42,7 +44,7 @@ export default {
   },
 
 
-  emits: ['preview', 'change'],
+  emits: ['preview', 'change', 'cancel'],
 
 
   data() {return {hover: -1}},
@@ -73,8 +75,7 @@ export default {
   unmounted() {
     this.ro?.disconnect()
     if (this.raf) cancelAnimationFrame(this.raf)
-    window.removeEventListener('pointermove', this.onMove)
-    window.removeEventListener('pointerup', this.onUp)
+    this.unlisten()
   },
 
 
@@ -195,8 +196,31 @@ export default {
       this.drag = {row, zero: isRemove(e), last: -1}
       this.paint(x, y)
 
+      // Esc on the window, wherever the focus is: a drag owns it while it runs
+      // (see ui/BarGrid.onEscKey)
       window.addEventListener('pointermove', this.onMove)
       window.addEventListener('pointerup', this.onUp)
+      window.addEventListener('keydown', this.onEsc, true)
+    },
+
+
+    unlisten() {
+      window.removeEventListener('pointermove', this.onMove)
+      window.removeEventListener('pointerup', this.onUp)
+      window.removeEventListener('keydown', this.onEsc, true)
+    },
+
+
+    onEsc(e) {
+      if (e.key != 'Escape' || !this.drag) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      this.unlisten()
+      this.drag    = null
+      this.pending = null
+      this.$emit('cancel')
+      this.wantDraw()
     },
 
 
@@ -229,8 +253,7 @@ export default {
 
 
     onUp() {
-      window.removeEventListener('pointermove', this.onMove)
-      window.removeEventListener('pointerup', this.onUp)
+      this.unlisten()
       if (!this.drag) return
 
       this.drag = null

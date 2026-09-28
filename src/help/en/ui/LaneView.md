@@ -7,7 +7,7 @@ A shape as breakpoints, with a bend between each pair.  One lane on its own, or 
 - **Shift-click** to group points, or clips; **Shift-drag** empty space adds what the box covers to the group, where a plain drag would replace it.  Shift only ever ADDS -- taking one back out is Ctrl-click.
 - **Click** a point with nothing held to leave that one selected and no other.
 - **Ctrl-drag** a point copies it along the time axis, the whole group where the point is in one -- across every lane the group spans, exactly as Delete takes it, and as one step to undo.  The copies keep their values and their bends and go in where they are dropped.  **Ctrl-click** takes one point in or out of the group.
-- **Double-click** a point for Bezier handles, again to cycle what they do.  Not in an Automation lane: a handle reaches outside the row it would be drawn in, so a lane bends with the dot alone.
+- **Double-click** a point for Bezier handles, again to cycle what they do.  Not in a Lanes stack: a handle reaches outside the row it would be drawn in, so a lane bends with the dot alone.
 - **Double-click** the dot on a segment to straighten it.
 - **Right-click** a point to remove it.  On a handle it removes the point the handle belongs to, which is what was under the pointer before the handles appeared.
 - **Alt** ignores the snap for the whole gesture.

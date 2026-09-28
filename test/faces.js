@@ -149,7 +149,9 @@ const eq = (name, got, want) =>
   // A grown component's face is its strips, laid out from the strip index by
   // the class -- and, on a Lanes, what it placed itself for its own inputs (the
   // play select and the two ports).  There is nothing to make up for it.
-  for (const type of ['Automation', 'Lanes']) {
+  {
+    const type = 'Lanes'
+
     check(`${type} declares nothing but strips and its inputs`,
       faceOf(type).ui.every(el => el.input ||
         Object.values(el).some(v => typeof v == 'function')))
@@ -234,7 +236,7 @@ const eq = (name, got, want) =>
   const {default: CompGraphHistory} =
     await import(w('engine/CompGraphHistory.js'))
 
-  for (const type of ['FilterSVF', 'Console', 'Automation', 'MixPan', 'Node']) {
+  for (const type of ['FilterSVF', 'Console', 'Lanes', 'MixPan', 'Node']) {
     const was  = configFor(type)
     const sent = schemaOnly(JSON.parse(JSON.stringify(was)))
 

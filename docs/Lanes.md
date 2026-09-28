@@ -1934,3 +1934,24 @@ curve, note and sample paths in place of `ctx.beat`.
  - A Lanes saved before it had inputs has no `inputs` key (a save drops an
    empty one), which the engine read unguarded (`AudioComponent`, fixed).
  - An existing Lanes whose last clip ends before the song does now repeats.
+
+
+## 2026-09-27 -- library drags onto the panel's lanes
+
+Any of the four clip kinds -- curve, sequence, MIDI, sample (a recording is one:
+`SampleClip.takes`) -- dragged from the
+library onto a lane in the panel lands there as a clip, at the snapped position
+it was let go; several land end to end.  `LaneView` takes the drag for the kinds
+its host names (`mediaKinds`, from each clip kind's `media`), draws a line where
+it would land, and emits `media`; `LanesEditor.onMedia` makes the clips with the
+same `mediaData` Open uses, and `placeClips` puts them down -- shared with the
+click that places a ghost.  One undo step.  The face's lanes are unchanged.
+
+**...shown as the clips before the drop.**  A drag's uris cannot be read during
+dragover, so `mediaDrag.startMediaDrag` keeps them (`draggedURIs`).  The view
+emits `dragging` with them on each dragover, and null on leave -- which a drag
+cancelled with Esc does too.  `LanesEditor.onDragging` reads each set of files
+once (`dropClips`, the same as Open and the drop) into `dragged`, and they are
+drawn as the ghost, end to end.  `ghost` is a LIST now, Open's one clip
+included, with `span` worked out in `ghostShown`.  The drop places the clips
+already read.  The line marker is gone.

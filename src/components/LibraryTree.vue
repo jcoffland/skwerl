@@ -2,18 +2,23 @@
 import PopupMenu     from './PopupMenu.vue'
 import MediaGallery  from './MediaGallery.vue'
 import MediaKinds    from './MediaKinds.vue'
+import MediaPreview  from './MediaPreview.vue'
+import CompFace      from './CompFace.vue'
+import PanelDivider  from './PanelDivider.vue'
+import SearchBox     from './SearchBox.vue'
 import pickList      from './pickList.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
-import registry, {KINDS, isReferenced, parseQuery, parse, baseName, stemName,
-  dirOf, joinPath}
+import registry, {KINDS, isReferenced, parseQuery, parse, baseName, dirOf,
+  joinPath}
   from '../engine/MediaRegistry.js'
 import {sources, kindRows}           from '../engine/mediaTree.js'
 import {hideDragImage}  from './dragImage.js'
 import {startMediaDrag, dragKinds, mediaURIs} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
-import {ACCEPT, importFiles} from '../engine/mediaImport.js'
+import {importFiles}         from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
+import {canMove, renameMedia} from './mediaRename.js'
 import {compHelp}            from './uiElement.js'
 
 
@@ -23,23 +28,20 @@ import {compHelp}            from './uiElement.js'
 // has contents to show.  Dropping a library component on the grid inserts a
 // reference to it, not a copy.
 //
-// What is picked is previewed in the bottom panel's media tab, not here: a
-// column this narrow could show a waveform but not an editor for one (see
+// What is picked is previewed under the tree.  A double-click opens a sample
+// or a wavetable for editing in the bottom panel's media tab, since a column
+// this narrow can show a waveform but not an editor for one (see
 // MediaPanel.vue).
 //
 // Folders start closed: the media tree runs to thousands of files and only what
 // is open is rendered.  A search opens everything, but filters first.
-const OPEN_KEY = 'libOpen'
+const OPEN_KEY  = 'libOpen'
+const SPLIT_KEY = 'libSplit'    // the tree's share of the column
 
 // Media folders start closed -- the tree runs to thousands of files -- but the
 // component libraries are what this panel was for, so they start open.
 const OPEN_DEFAULT =
   {disk: 1, user: 1, 'disk/library': 1, 'user/library': 1}
-
-// What may be moved or renamed: the user's own, of a kind nothing holds the
-// address of -- which is projects and nothing else (see mediaKinds.js).  Every
-// other kind is referenced BY a project, so reorganising one breaks it.
-const canMove = item => item.source == 'user' && !isReferenced(item.kind)
 
 // Same one as the workspace dialog's, spelled the same so both are found at
 // once if there is ever a third
@@ -48,7 +50,8 @@ const plural = (n, unit) => `${n} ${unit}${n == 1 ? '' : 's'}`
 
 export default {
   name:       'LibraryTree',
-  components: {PopupMenu, MediaGallery, MediaKinds},
+  components: {PopupMenu, MediaGallery, MediaKinds, MediaPreview, CompFace,
+    PanelDivider, SearchBox},
   mixins:     [pickList],
 
 
@@ -59,13 +62,14 @@ export default {
       query:   '',
       open:    JSON.parse(localStorage.getItem(OPEN_KEY) ||
         JSON.stringify(OPEN_DEFAULT)),
-      browsing: null,         // the library browser's mode while it is up
+      browsing: null,         // the media browser's mode while it is up
       saving:  null,          // ...and which loaded library it would write
       target:  null,          // context menu subject
       cursorKey: null,        // row the arrow keys are on (see onKey)
       error:   null,
       overKey: null,          // branch a file drop would land in
       kindOnly: null,         // kind picked from the icon strip
+      split:   +localStorage.getItem(SPLIT_KEY) || 0.6,
     }
   },
 
@@ -77,11 +81,6 @@ export default {
 
 
   unmounted() {this.off?.()},
-
-
-  // Every pick reaches the media tab, and brings it to the front: looking at
-  // what you just clicked on is the whole reason for clicking on it
-  watch: {sel(sel) {if (sel) panel.showMedia(sel)}},
 
 
   computed: {
@@ -126,7 +125,7 @@ export default {
     },
 
 
-    // What the media tab shows, one or the other: the last row clicked.  A
+    // What the preview shows, one or the other: the last row clicked.  A
     // component entry is resolved against the loaded libraries here, since only
     // the tree knows the row was one.
     sel() {
@@ -169,18 +168,23 @@ export default {
       // A shipped entry is read-only: editing one could not be saved (see
       // Libraries.store), so it is not offered.  Drop it in a project and Save
       // to Library to make a copy of your own.
+      //
+      // Its saved versions wherever it can be written, a shipped one in DEV
+      // included (see Libraries.writable)
       if (t.type == 'comp') {
-        const n = this.pickedComps.length
-        if (t.builtin) return []
-        const items = n < 2 ? [{name: 'edit', label: 'Edit'}] : []
+        const n    = this.pickedComps.length
+        const hist = n < 2 && libraries.writable(t.comp.ref.lib)
+          ? [{name: 'history', label: 'History…'}] : []
+        if (t.builtin) return hist
+
+        const items = n < 2 ? [{name: 'edit', label: 'Edit'}, ...hist] : []
         items.push({name: 'delete', label: this.verb('Delete', n)})
         return items
       }
 
       if (t.type == 'lib') {
         const items = [{name: 'save-lib', label: 'Save Library…'}]
-        if (!t.lib.builtin) items.push({name: 'history', label: 'History…'},
-          {name: 'remove-lib', label: 'Remove Library'})
+        if (!t.lib.builtin) items.push({name: 'remove-lib', label: 'Remove Library'})
         return items
       }
 
@@ -190,7 +194,7 @@ export default {
         const n   = this.pickedItems.length
         const mv  = this.movable.length
         const del = this.pickedItems.filter(p => p.item.source == 'user').length
-        const items = [{name: 'export', label: `${this.verb('Save', n)}…`}]
+        const items = [{name: 'export', label: `${this.verb('Export', n)}…`}]
         // One at a time: a rename is a name, and several items cannot share one
         if (n == 1 && canMove(t.item))
           items.push({name: 'rename', label: 'Rename…'},
@@ -200,10 +204,14 @@ export default {
         return items
       }
 
-      // Folders are the user's own to make and unmake.  A component library
-      // is a container of components rather than files, so it has none.
+      // A component library is a container of components rather than files,
+      // so it has no folders -- what the Libraries row makes is a library
+      if (t.type == 'kind' && t.kind == 'library')
+        return [{name: 'new-lib', label: 'New Library…'}]
+
+      // Folders are the user's own to make and unmake
       if (t.type == 'kind' || t.type == 'dir') {
-        if (t.source != 'user' || t.kind == 'library') return []
+        if (t.source != 'user') return []
 
         const items = [{name: 'new-dir', label: 'New Folder…'}]
         // Renaming a folder re-addresses everything in it, so it is offered
@@ -266,6 +274,12 @@ export default {
     toggle(key) {
       this.open[key] = !this.open[key]
       localStorage.setItem(OPEN_KEY, JSON.stringify(this.open))
+    },
+
+
+    setSplit(f) {
+      this.split = f
+      localStorage.setItem(SPLIT_KEY, f)
     },
 
 
@@ -385,12 +399,13 @@ export default {
 
 
     // --- Keyboard ------------------------------------------------------------
-    // The tree takes the keyboard when it is pressed in, so the arrows are
-    // about the cursor here rather than about the grid's selection or a panel
-    // editor's (see ui/editorKeys.js, Grid.takeFocus).  It is focusable at all
-    // only for that, so there is no ring around it and no place in the tab
-    // order.
-    takeFocus() {this.$refs.tree?.focus({preventScroll: true})},
+    // The tree takes the keyboard when it or its preview is pressed in, so the
+    // arrows and Delete are about the cursor here rather than about the grid's
+    // selection or a panel editor's (see ui/editorKeys.js, Grid.takeFocus).
+    // The two share one focusable box: a press on the preview otherwise left
+    // nothing focused, and the grid answers the keys then.  Focusable only for
+    // that, so there is no ring around it and no place in the tab order.
+    takeFocus() {this.$refs.keys?.focus({preventScroll: true})},
 
 
     // Up and down move the cursor over EVERY row -- a folder is something the
@@ -443,7 +458,24 @@ export default {
         if (this.isOpen(up.key)) this.toggle(up.key)
         return
       }
+
+      // What is picked, as the menu's Delete would -- and never the grid's
+      // selection behind it, whoever else is listening
+      case 'Delete': case 'Backspace':
+        e.preventDefault()
+        e.stopPropagation()
+        return this.delPicked()
       }
+    },
+
+
+    // Shipped entries and shipped media are read-only, so only the rest goes
+    // (see menu).  Components and items are asked about separately: they are
+    // deleted from different places.
+    async delPicked() {
+      const comps = this.pickedComps.filter(p => !p.builtin)
+      if (comps.length) await this.delComponents(comps)
+      if (this.pickedItems.length) await this.delItems(this.pickedItems)
     },
 
 
@@ -474,26 +506,18 @@ export default {
       this.$nextTick(() => this.$refs.tree
         ?.querySelector(`.lt-row[data-key="${CSS.escape(row.key)}"]`)
         ?.scrollIntoView({block: 'nearest'}))
-
-      // Whatever the pick brings up in the media tab focuses ITSELF when it
-      // opens -- a wavetable gets a whole editor (see ui/editorKeys.js) -- so
-      // the keyboard is taken back once it has: the arrows belong to whoever is
-      // driving, and that is this tree.  After the frame, not the tick: the
-      // editor claims it from a `nextTick` of its own.
-      requestAnimationFrame(() => this.takeFocus())
     },
 
 
-    // A component opens for editing, a project opens as the project; anything
-    // that plays, plays.  What qualifies is the media tab's business -- it holds
-    // the transport -- so this only asks.
+    // A component opens for editing, a project opens as the project, and a
+    // sample or a wavetable opens in its editor in the media tab
     onDblClick(row) {
       if (row.type == 'comp') return this.$root.editLibComponent(row.comp)
       if (row.type != 'item') return
       if (row.item.kind == 'project')
         return this.$root.openProjectMedia(row.item.uri)
 
-      panel.playMedia()
+      panel.openMedia(row.item)
     },
 
 
@@ -507,7 +531,7 @@ export default {
     // A drag off a row that is already picked takes the whole selection with
     // it; off one that is not, that row becomes the selection.  Components go
     // one at a time: the grid previews a single pending component under the
-    // cursor (see onDragStart), where a media item has nothing to preview.
+    // cursor (see onDragStart).
     onRowDrag(e, row) {
       if (!this.isPicked(row)) this.pickOnly(row)
       if (row.type == 'comp') return this.onDragStart(e, row.comp)
@@ -624,16 +648,6 @@ export default {
     },
 
 
-    pickFiles() {
-      const input  = document.createElement('input')
-      input.type   = 'file'
-      input.accept = ACCEPT
-      input.multiple = true
-      input.onchange = () => this.importInto([...input.files])
-      input.click()
-    },
-
-
     async importInto(files, kind = null, dir = '') {
       if (!files.length) return
 
@@ -682,16 +696,17 @@ export default {
       case 'rename':     this.renameItem(t.item);             break
       case 'move':       this.moving = this.movable;          break
       case 'new-dir':    this.newFolder(t);                   break
+      case 'new-lib':    this.newLib();                       break
       case 'ren-dir':    this.renameFolder(t);                break
       case 'del-dir':    this.delFolder(t);                   break
       }
     },
 
 
-    // A project's or a library's saved versions (see App.projectHistory)
+    // A file's or one component's saved versions (see App.fileHistory)
     history(t) {
-      return t.type == 'lib' ? this.$root.libHistory(t.lib.name)
-        : this.$root.projectHistory(t.item.uri, t.item.name)
+      if (t.type == 'comp') return this.$root.entryHistory(t.comp.ref)
+      this.$root.fileHistory(t.item)
     },
 
 
@@ -832,20 +847,13 @@ export default {
     },
 
 
-    // The name only, in the folder it is already in.  The EXTENSION is kept:
-    // it is what the file's format is, which a rename is not the place to
-    // change -- saving under another Type is (see engine/mediaFormats.js).
+    // See mediaRename.js
     async renameItem(item) {
-      const ext  = item.path.slice(stemName(item.path).length)
-      const name = await this.$root.prompt(
-        {title: 'Rename', label: 'Name', value: stemName(item.path)})
-      if (!name) return
-
-      const dest = joinPath(dirOf(item.path), name.replace(/\//g, '-') + ext)
-      if (dest == item.path) return
+      let dest
 
       try {
-        if (!await registry.move(item.uri, dest)) return
+        dest = await renameMedia(item, opts => this.$root.prompt(opts))
+        if (!dest) return
 
       } catch (e) {return this.message(`Could not rename: ${e.message}`)}
 
@@ -915,19 +923,39 @@ export default {
     },
 
 
-    // From the library, like everything else.  It was a file input, which made
-    // this the one place a `.skwerl-lib` could be reached at all -- a library
-    // file sitting in the tree could not be opened, and one on the disk could
-    // not be kept.  Getting one in off the disk is the browser's own Import
-    // now (see docs/File_Access.md).
-    openLib() {this.browsing = 'library'},
-
-
-    async onOpenLib(files) {
+    // The whole media library, in the browser.  What Load does is decided by
+    // what was loaded: a project opens, a library file is loaded, a sample or a
+    // wavetable opens in its editor, and anything else is shown in the tree.
+    // It is also the way in off the disk, through the browser's own Import
+    // (see docs/File_Access.md).
+    async onPick(files) {
       this.browsing = null
-      const uri = files?.[0]?.uri
-      if (!uri) return
+      const item = files?.[0]
+      if (!item) return
 
+      if (item.kind == 'project') return this.$root.openProjectMedia(item.uri)
+      if (item.kind == 'library') return this.openLib(item.uri)
+      if (!panel.openMedia(item)) this.reveal(item)
+    },
+
+
+    // Open down to an item and put the cursor on it, with nothing filtering
+    // it out of sight
+    reveal(item) {
+      this.query    = ''
+      this.kindOnly = null
+      this.open[item.source] = true
+      this.showRow(item.path, item.kind, item.source)
+
+      this.$nextTick(() => {
+        const row = this.rows.find(r => r.key == item.uri)
+        if (row) this.moveCursor(row)
+      })
+    },
+
+
+    // A library file, loaded in place of one of the same name
+    async openLib(uri) {
       try {
         const lib = await registry.json(uri)
 
@@ -950,7 +978,7 @@ export default {
     // built-in library's file as well, which this cannot.
     saveLib(name) {
       this.saving = name
-      this.browsing = 'library'
+      this.browsing = 'save'
     },
 
 
@@ -988,17 +1016,12 @@ export default {
 <template lang="pug">
 .library-tree(v-help)
   .lt-header
-    span.lt-title Library
+    span.lt-title Media
     .lt-actions
-      .fa.fa-upload(v-help="'tool.import'", title="Import files…",
-        @click="pickFiles")
-      .fa.fa-plus(v-help="'tool.new-lib'", title="New library", @click="newLib")
-      .fa.fa-folder-open(v-help="'tool.open-lib'", title="Open library",
-        @click="openLib")
-      .fa.fa-refresh(v-help="'tool.reload'", title="Rescan media",
-        @click="reload")
+      .fa.fa-folder-open(v-help="'tool.browse'", title="Open the media browser",
+        @click="browsing = 'open'")
 
-  input.lt-search(v-help="'part.search'", v-model="query", spellcheck="false",
+  SearchBox.lt-search(v-help="'part.search'", v-model="query",
     placeholder="search — name, or kind:curve")
 
   //- The same strip the gallery draws, so filtering the library looks and
@@ -1006,25 +1029,41 @@ export default {
   //- where v-help is WRITTEN, so naming it here keeps it this file's.
   MediaKinds.lt-kinds(v-help="'part.kinds'", v-model="kindOnly")
 
-  .lt-tree(ref="tree", tabindex="-1", :class="{files: overKey != null}",
-    @pointerdown="takeFocus", @keydown="onKey",
-    @dragenter="onDragOver", @dragover="onDragOver",
-    @dragleave="onDragLeave", @drop="onDrop")
-    .lt-error(v-if="error") {{error}}
-    .lt-empty(v-else-if="!rows.length") Nothing here
+  .lt-split(ref="keys", tabindex="-1", @pointerdown="takeFocus",
+    @keydown="onKey")
+    .lt-tree(ref="tree", :class="{files: overKey != null}",
+      :style="{flexBasis: `${split * 100}%`}",
+      @dragenter="onDragOver", @dragover="onDragOver",
+      @dragleave="onDragLeave", @drop="onDrop")
+      .lt-error(v-if="error") {{error}}
+      .lt-empty(v-else-if="!rows.length") Nothing here
 
-    .lt-row(v-for="row in rows", :key="row.key", :data-key="row.key",
-      :class="rowClass(row)", v-help="rowHelp(row)",
-      :style="{paddingLeft: `${6 + row.depth * 12}px`}",
-      :draggable="canDrag(row)",
-      @click="onRow(row, $event)", @dblclick="onDblClick(row)",
-      @contextmenu.prevent.stop="openMenu($event, row)",
-      @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")
-      span.lt-arrow(v-if="isBranch(row)") {{isOpen(row.key) ? '▾' : '▸'}}
-      .fa.lt-icon(v-if="row.icon", :class="row.icon")
-      span.lt-label {{row.label}}
-      span.lt-tag(v-if="row.type == 'lib' && row.lib.builtin") built-in
-      span.lt-count(v-if="row.count != null") {{row.count}}
+      .lt-row(v-for="row in rows", :key="row.key", :data-key="row.key",
+        :class="rowClass(row)", v-help="rowHelp(row)",
+        :style="{paddingLeft: `${6 + row.depth * 12}px`}",
+        :draggable="canDrag(row)",
+        @click="onRow(row, $event)", @dblclick="onDblClick(row)",
+        @contextmenu.prevent.stop="openMenu($event, row)",
+        @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")
+        span.lt-arrow(v-if="isBranch(row)") {{isOpen(row.key) ? '▾' : '▸'}}
+        .fa.lt-icon(v-if="row.icon", :class="row.icon")
+        span.lt-label {{row.label}}
+        span.lt-tag(v-if="row.type == 'lib' && row.lib.builtin") built-in
+        span.lt-count(v-if="row.count != null") {{row.count}}
+
+    PanelDivider(:frac="split", @update:frac="setSplit")
+
+    //- What is picked, looked at.  A library entry is the component itself,
+    //- drawn inert, with a live layer over it to catch the double-click that
+    //- opens it: `inert` does not dispatch events at all, so a handler on an
+    //- ancestor would never hear a press on the face.
+    .lt-preview
+      template(v-if="sel?.comp")
+        CompFace(:key="`${sel.comp.ref.lib}/${sel.comp.ref.name}`",
+          :comp="sel.comp", inert)
+        .lt-open(title="Double-click to edit this library component",
+          @dblclick="$root.editLibComponent(sel.comp)")
+      MediaPreview(v-else, :item="sel?.item ?? null", transport)
 
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 
@@ -1033,10 +1072,10 @@ export default {
   MediaGallery(v-if="moving", mode="folder", :kind="moving[0].item.kind",
     :title="moveTitle", @folder="onMoveTo", @close="moving = null")
 
-  //- ...and the same one again for a library file, opening or saving one
-  MediaGallery(v-if="browsing", :mode="saving ? 'save' : 'open'",
-    place="library", :name="saving ?? ''", @pick="onOpenLib", @save="onSaveLib",
-    @close="browsing = null; saving = null")
+  //- ...and the same one again, for the whole library or saving a library file
+  MediaGallery(v-if="browsing", :mode="browsing",
+    :place="saving ? 'library' : null", :name="saving ?? ''", @pick="onPick",
+    @save="onSaveLib", @close="browsing = null; saving = null")
 </template>
 
 
@@ -1081,24 +1120,31 @@ export default {
     color #ccc
     font-size 9pt
 
-    &::placeholder
+    input::placeholder
       color #555
 
   // The strip itself is MediaKinds.vue; this is only where it sits
   .lt-kinds
     margin 2px 6px 4px
 
-  .lt-tree
+  .lt-split
     flex 1
-    overflow auto
-    padding 4px 0
-    font-size 9pt
-    user-select none     // else a Shift-click drags a text selection with it
+    display flex
+    flex-direction column
+    min-height 0
 
     // Focusable to take the arrow keys (see takeFocus); the list is not a
     // control, so there is nothing to draw a ring around
     &:focus, &:focus-visible
       outline none
+
+  .lt-tree
+    flex 0 0 auto
+    min-height 0
+    overflow auto
+    padding 4px 0
+    font-size 9pt
+    user-select none     // else a Shift-click drags a text selection with it
 
     // A file from the desktop is over the tree
     &.files
@@ -1190,5 +1236,16 @@ export default {
 
       &:active
         cursor grabbing
+
+  .lt-preview
+    position relative
+    flex 1
+    display flex
+    min-height 0
+    min-width 0
+
+    .lt-open
+      position absolute
+      inset 0
 
 </style>

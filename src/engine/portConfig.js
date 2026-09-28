@@ -264,6 +264,12 @@ export function specOver(el) {
 // it is tall.
 export const PORT_PX = 8
 
+// ...and a column of them: the first 4px down, each one 12px under the last,
+// and 10px out past the edge it is on
+export const PORT_TOP   = 4
+export const PORT_PITCH = 12
+export const PORT_EDGE  = -10
+
 
 // A name carrying the strip index, and what it means with the index in it or
 // taken out.  `audio#` is the FAMILY a class declares; `audio2` is strip 2's
@@ -317,8 +323,8 @@ const defaultPortUI = (type, name, index, input) => {
     ui:    'port',
     color: defaultPortColor(type),
     units: 'px',
-    t:     index * 16 + 5,
-    [input ? 'l' : 'r']: -10,
+    t:     PORT_TOP + index * PORT_PITCH,
+    [input ? 'l' : 'r']: PORT_EDGE,
   }
 }
 

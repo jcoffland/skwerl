@@ -34,6 +34,27 @@ export const INSTANCE_KEYS = ['disabled', 'name']
 const KIND = 'library'
 
 
+// What is kept beside an entry, in the user's own storage and never in the
+// library file: its saved versions, `<lib>/.<name>~<stamp>`, and a record of
+// its last save, `<lib>/.<name>.undo` -- when, a hash of what was saved, and
+// the undo history of the edit that saved it.  Beside and not inside, so a
+// copy of the entry -- an Import, a drag, a Save to Library from the grid --
+// carries none of it (see docs/Undo_and_Versions.md).
+const part     = s => String(s).replace(/\//g, '-')
+const entryAt  = (lib, name) => `${part(lib)}/${part(name)}`
+const undoAt   = (lib, name) => `${part(lib)}/.${part(name)}.undo`
+
+// Which saved entry a record belongs to.  An undo history is only good against
+// the state it ends in, and the entry can change without it: restored,
+// published over from the grid, or its file edited by hand.
+const hashOf = s => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++)
+    h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+
 // A control mapping belongs to a setup, not to a component; a published entry
 // drops them -- its own face inputs included -- so every instance starts
 // unmapped.
@@ -158,22 +179,14 @@ class Libraries {
     if (!lib || lib.builtin) return
 
     const uri = this.uri(name)
+    for (const entry of Object.keys(lib.components)) this.dropEntry(name, entry)
     delete this.libs[name]
     registry.remove(uri).catch(e =>
       console.log(`Could not remove library ${name}: ${e.message}`))
   }
 
 
-  // A user's own library read back from where it is kept, under the name it
-  // is loaded as: what a restored version is (see App.libHistory)
-  async reload(name) {
-    const lib = await registry.json(this.uri(name))
-    this.add({...lib, library: name}, false, this.libs[name].file)
-  }
-
-
-  // Where a user's own library is kept -- what its versions are listed and
-  // restored by (see MediaRegistry.versions)
+  // Where a user's own library is kept
   uri(name) {return format('user', KIND, this.libs[name]?.file ?? name)}
 
 
@@ -194,7 +207,11 @@ class Libraries {
   // Returns the write, so the caller can wait for it: what links a component to
   // a slot takes its internals out of the project, and doing that before the
   // slot is durable is how a component gets lost (see App.saveToLibrary).
-  publish(lib, name, config) {
+  //
+  // `undo` is the edit's history, serialized, where it came from editing the
+  // entry itself (see App.saveLibEdit): it is what opening the entry again
+  // resumes.
+  publish(lib, name, config, undo = null) {
     if (!this.writable(lib))
       throw new Error(`Library "${lib}" is read-only`)
 
@@ -218,14 +235,87 @@ class Libraries {
     stripMappings(entry)
     stripNested(entry.data?.graph)
 
+    return this.putEntry(lib, name, entry, undo)
+  }
+
+
+  // An entry written into its slot, what it replaces kept as a version first
+  // and the save recorded.  Only once the library is durable: a version or a
+  // history of a save that did not happen would be one of nothing.
+  async putEntry(lib, name, entry, undo = null) {
+    const was = this.libs[lib].components[name]
     this.libs[lib].components[name] = entry
-    return this.store(lib)
+
+    const wrote = await this.store(lib)
+    if (!wrote) return wrote
+
+    try {
+      if (was) await this.keepEntry(lib, name, was)
+
+      const hash = hashOf(JSON.stringify(entry))
+      await registry.write(KIND, undoAt(lib, name),
+        `{"saved":${Date.now()},"hash":${hash},"undo":${undo ?? 'null'}}`)
+
+    } catch (e) {console.log(`Could not keep ${name}'s history: ${e.message}`)}
+
+    return wrote
+  }
+
+
+  // Its saved versions are listed and restored by this (see MediaRegistry)
+  entryURI(lib, name) {return format('user', KIND, entryAt(lib, name))}
+
+
+  async record(lib, name) {
+    try {
+      return JSON.parse(await registry.store().load(KIND, undoAt(lib, name)))
+    } catch (e) {return null}
+  }
+
+
+  // What an entry was, stamped with when it was saved.  An entry saved before
+  // there were records has no time of its own, so it is stamped as it goes.
+  async keepEntry(lib, name, entry) {
+    const stamp = (await this.record(lib, name))?.saved ?? Date.now()
+
+    await registry.addVersion(KIND, entryAt(lib, name), stamp,
+      () => JSON.stringify(entry), undefined, 'user')
+  }
+
+
+  // The history the entry was last saved with, while it is still the entry
+  // that save left
+  async undoOf(lib, name) {
+    const rec   = await this.record(lib, name)
+    const entry = this.libs[lib]?.components[name]
+
+    return rec?.undo && entry && rec.hash == hashOf(JSON.stringify(entry))
+      ? rec.undo : null
+  }
+
+
+  // A saved version as the tree shows an entry (see entries), to be opened in
+  // the editor -- which is where it can be saved back (see App.entryHistory)
+  async versionOf(lib, name, version) {
+    const entry = clean(JSON.parse(await registry.store().load(KIND, version.path)))
+    normalizeCompound(entry)
+    return {...hoistConfig(entry), ref: {lib, name}}
+  }
+
+
+  // ...and all of what is kept beside one, when it goes
+  async dropEntry(lib, name) {
+    try {
+      await registry.remove(this.entryURI(lib, name))
+      await registry.store().remove(KIND, undoAt(lib, name))
+    } catch (e) {console.log(`Could not drop ${name}'s history: ${e.message}`)}
   }
 
 
   delComponent(lib, name) {
     if (!this.writable(lib)) return false
     delete this.libs[lib].components[name]
+    this.dropEntry(lib, name)
     return this.store(lib)
   }
 
@@ -553,6 +643,11 @@ export function linkCommands(graph, id, ref) {
 
   for (const key of INSTANCE_KEYS)
     if (key != 'name' && old[key] != undefined) config[key] = old[key]
+
+  // Where it sits is the instance's and stays; how big it is is the entry's
+  // now, so a resize of the entry reaches it (see expandRefs)
+  const {x, y} = layoutOf(old)
+  if (x != undefined) config.layout = {x, y}
 
   return replaceCommands(graph, id, config, 'link to library')
 }

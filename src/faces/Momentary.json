@@ -1,33 +1,11 @@
 {
- "name": "Momentary",
- "width": 1,
- "height": 1,
- "controls": [
-  {
-   "path": [
-    "label"
-   ],
-   "label": "Text",
-   "ui": "text"
-  }
- ],
- "ui": [
-  {
-   "ui": "button",
-   "input": "button",
-   "hold": true,
-   "boxed": true,
-   "w": 1,
-   "h": 0.85,
-   "t": 0.075
-  },
-  {
-   "ui": "port",
-   "output": "signal",
-   "units": "cells",
-   "r": -0.13,
-   "t": 0,
-   "b": 0
-  }
- ]
+  "name": "Momentary",
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "controls": [{"path":["label"],"label":"Text","ui":"text"}],
+  "ui": [
+    {"ui":"button","input":"button","hold":true,"boxed":true,"w":57,"h":53,"t":5,"units":"px"},
+    {"ui":"port","output":"signal","units":"px","r":-10,"t":4,"color":"#888","w":8,"h":8}
+  ]
 }

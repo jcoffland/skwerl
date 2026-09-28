@@ -41,7 +41,7 @@ import {check, done} from './lib/check.js'
   check('...and dropping it takes only that group',
     bar.list.length == 1 && bar.list[0].icon == 'folder-open')
 
-  // A view with nothing to offer just now -- a Curve on a lane of an Automation
+  // A view with nothing to offer just now -- a Curve on a lane of a Lanes
   // stack -- publishes an empty list rather than not publishing
   bar.set('30:media', null)
   check('an empty group is not a hole', bar.list.length == 0)

@@ -1,5 +1,7 @@
 import MixPan, {GAIN} from '../algo/MixPan.js'
 import {stripsFor}    from '../engine/grow.js'
+import {cellH}        from '../engine/layout.js'
+import {PORT_PX, PORT_TOP, PORT_EDGE} from '../engine/portConfig.js'
 
 // Audio channels into one, each with its own gain, pan, mute and solo.  It
 // starts as one strip and a spare input, and wiring the spare reveals the next
@@ -14,24 +16,21 @@ import {stripsFor}    from '../engine/grow.js'
 
 const STRIPS = 32
 
-// Face geometry, in cells.  A channel is a whole row of its own.
-const PAD = 0.03    // what separates a dot from the edge below it
-const DOT = 0.12    // a port, for centring it on its row
-
 
 // How strip `i` is drawn.  `#` is the strip index and the strip is one cell
 // tall, so every place on it steps a whole cell (see engine/faces.js, stripEl).
 const STRIP_UI = [{
-  // Centred on its own row, so which port feeds which channel is never in
-  // doubt.  In cells, not the px a default port dot uses: a channel is a row,
-  // and cells are what keep the dot on its row at any count.
+  // At the top of its own row, as the first port of any component is, so
+  // which port feeds which channel is never in doubt.  In px like every other
+  // port, so the row is converted: the box is `n` cells tall, one per channel.
   //
   // Past the count it is the SPARE, whose row does not exist yet, so it waits
   // at the bottom of the last one -- visible, and where the channel it would
   // add is about to appear.  Drawn on its own row it would be a cell below the
-  // box, where the component clips it (see audio/Automation.js, same problem).
-  ui: 'port', input: 'audio#', spare: true, units: 'cells', l: -0.13,
-  t: (i, n) => i < n ? i + (1 - DOT) / 2 : i - PAD - DOT,
+  // box, where the component clips it.
+  ui: 'port', input: 'audio#', spare: true, units: 'px', l: PORT_EDGE,
+  t: (i, n) => i < n ? PORT_TOP + i * cellH(n)
+    : n * cellH(n) - PORT_TOP - PORT_PX,
 
 }, {
   ui: 'knob', input: 'gain#', marker: 0, l: 0, t: i => i, h: 0.75,

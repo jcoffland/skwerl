@@ -63,7 +63,7 @@ the bottom row: a Map has no time base, no rate and no play mode, so it shows
 
 The folder loads a `.skwerl-curve` -- in the corner of the thumbnail on the
 face, on the toolbar in the panel, where the disk saves one.  A curve saved from
-either goes to the other, and to an Automation lane.
+either goes to the other, and onto a lane of a Lanes.
 
 In a panel this is the editor; on the grid it is the thumbnail, whatever size
 the component is made.

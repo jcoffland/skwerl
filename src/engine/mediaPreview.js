@@ -25,7 +25,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 5
+const VERSION = 6
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -171,21 +171,19 @@ async function midiPreview(uri) {
 const info = (title, rows) => ({type: 'info', title, rows})
 
 
-// A saved project names itself in `project`; the autosaved session puts the
-// whole project there instead, under its own `name`.
+// No title: a project is named after its file, and the preview's own footer
+// already says that.  The autosaved session puts the whole project under
+// `project` rather than the name a saved one keeps there.
 //
 // Read through the container: one carrying a recording is a zip, and reading
 // that as text is a parse error where a fact sheet should be.
 async function projectPreview(uri) {
-  const raw  = (await unpackProject(await registry.raw(uri))).project
-  const d    = typeof raw.project == 'object' ? raw.project : raw
-  const name = typeof d.project == 'string' ? d.project : raw.name
+  const raw = (await unpackProject(await registry.raw(uri))).project
+  const d   = typeof raw.project == 'object' ? raw.project : raw
 
-  return info(name || 'Project', [
+  return info(null, [
     ['Author', d.author || '—'],
     ['Tempo', `${d.bpm ?? 120} BPM`],
-    ['Components', Object.keys(d.components || {}).length],
-    ['Connections', (d.connections || []).length],
   ])
 }
 

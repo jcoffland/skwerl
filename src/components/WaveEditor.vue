@@ -175,7 +175,7 @@ export default {
   // dropped both -- which read as the play region refusing to be moved
   // (Joseph, 2026-09-22).
   emits: ['msg', 'edit', 'params', 'browse', 'loop-range', 'doc', 'live',
-    'back', 'root'],
+    'back', 'root', 'saved'],
 
 
   data() {
@@ -375,7 +375,8 @@ export default {
     // to hold silence at its end (see WaveView.max, which gives the axis the
     // same room)
     room() {return this.sampDoc ? this.docLen * 2 : this.length},
-    dirty()   {return this.stat.dirty},
+    // The host's, where it owns the document (see SampDocEditor)
+    dirty()   {return this.editHost?.hostDirty ?? this.stat.dirty},
 
     // The host's scope where there is one, the document's own stack otherwise.
     // With a host the document is never edited at all -- every op is reported
@@ -2912,9 +2913,11 @@ export default {
       this.browsing = null
 
       try {
-        return this.settleSave(
-          await saveMediaTo({type: 'SampleDoc', data: sampFile(this.sampDoc)},
-            dest))
+        const uri = await saveMediaTo(
+          {type: 'SampleDoc', data: sampFile(this.sampDoc)}, dest)
+        this.$emit('saved', uri)
+
+        return this.settleSave(uri)
 
       } catch (e) {
         this.$emit('msg', `Could not save: ${e.message}`)

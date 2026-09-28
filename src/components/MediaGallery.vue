@@ -3,16 +3,20 @@ import MediaPreview   from './MediaPreview.vue'
 import MediaKinds     from './MediaKinds.vue'
 import ProgressDialog from './ProgressDialog.vue'
 import Dialog         from './Dialog.vue'
+import PopupMenu      from './PopupMenu.vue'
+import SearchBox      from './SearchBox.vue'
 import pickList       from './pickList.js'
-import registry, {KINDS, parseQuery, parse, joinPath, stemName, dirOf}
-  from '../engine/MediaRegistry.js'
+import registry, {KINDS, parseQuery, parse, format, joinPath, stemName, dirOf,
+  isSampDoc, tree} from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {placeOf, recall, recallKind, remember} from '../engine/mediaPlaces.js'
 import {saveFormats, formatOf, withExt, AUDIO} from '../engine/mediaFormats.js'
+import {sizeText, count} from '../engine/mediaTree.js'
 import {startMediaDrag} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {exportMedia, transcodeMedia} from '../engine/mediaSave.js'
 import {importFiles, ACCEPT} from '../engine/mediaImport.js'
+import {canMove, renameMedia} from './mediaRename.js'
 
 
 // The one file dialog.  Opening, saving and picking a folder are the same three
@@ -47,10 +51,34 @@ const STEPS = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}
 // A folder or a search can hold thousands of items; each tile costs a decode
 const LIMIT = 400
 
+// What the grid can be ordered by.  Ties go by name, so the order is stable.
+const byName = (a, b) =>
+  a.name.localeCompare(b.name, undefined, {numeric: true})
+const ORDERS = {
+  name:  {label: 'Name',     cmp: byName},
+  mtime: {label: 'Modified', cmp: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0)},
+  size:  {label: 'Size',     cmp: (a, b) => (a.size ?? 0) - (b.size ?? 0)},
+}
+
+// ...and how it was last ordered and drawn, which is how you browse rather
+// than something about any one place
+const ORDER_KEY = 'mediaOrder'
+const keptOrder = () => {
+  try {return JSON.parse(localStorage.getItem(ORDER_KEY)) || {}}
+  catch (e) {return {}}
+}
+
+// Which forms a file can be turned into, where it has more than one: audio is
+// encoded, a wavetable written as the other of its two (see mediaSave).  A
+// sample DOCUMENT is not audio -- it names some.
+const convertOf = f => f.kind == 'wavetable' ? 'wavetable'
+  : AUDIO.has(f.kind) && !isSampDoc(f.path) ? 'audio' : null
+
 
 export default {
   name:       'MediaGallery',
-  components: {MediaPreview, MediaKinds, ProgressDialog, Dialog},
+  components: {MediaPreview, MediaKinds, ProgressDialog, Dialog, PopupMenu,
+    SearchBox},
   mixins:     [pickList],
 
 
@@ -94,6 +122,8 @@ export default {
 
 
   data() {
+    const kept = keptOrder()
+
     return {
       items:    [],
       node:     null,     // what the grid shows: a kind or a folder
@@ -109,6 +139,10 @@ export default {
       busy:     false,    // a dialog of our own is up over this one
       working:  false,    // ...or an encode is running
       useAlt:   false,    // ...and whether Load means the caller's other thing
+      orders:   ORDERS,
+      order:    ORDERS[kept.by] ? kept.by : 'name',
+      desc:     !!kept.desc,
+      list:     kept.view == 'list',   // rows with sizes, or previews
     }
   },
 
@@ -156,10 +190,10 @@ export default {
 
     heading() {
       if (this.title) return this.title
-      if (this.saving) return 'Save to Library'
+      if (this.saving) return 'Save file'
       const one = this.spot.kinds.length == 1 && KINDS[this.spot.kinds[0]]
 
-      return one ? one.label : 'Library'
+      return one ? one.label : 'Media Browser'
     },
 
 
@@ -204,7 +238,7 @@ export default {
         if (this.writeOnly && !registry.store(source).writable) continue
 
         const kids = kindRows(this.items, source,
-          {filter: q, isOpen: this.isOpen, dirsOnly: true})
+          {filter: q, isOpen: this.isOpen, dirsOnly: true, libraries: true})
         if (!kids.length) continue
 
         out.push({key: source, depth: 0, type: 'source', label, source})
@@ -218,15 +252,35 @@ export default {
     // A search spans the library -- what the place offers of it -- otherwise
     // show what the tree has selected
     files() {
-      if (!this.searching) return (this.node?.files ?? []).slice(0, LIMIT)
-
       const kind = this.kindOnly ?? this.query.kind
+      const all  = !this.searching ? this.node?.files ?? []
+        : this.shown.filter(i => matches(i, this.query.text) &&
+          (!kind || i.kind == kind) &&
+          (!this.placeKinds || this.placeKinds.includes(i.kind)) &&
+          (!this.writeOnly || registry.writable(i.uri)))
 
-      return this.shown.filter(i => matches(i, this.query.text) &&
-        (!kind || i.kind == kind) &&
-        (!this.placeKinds || this.placeKinds.includes(i.kind)) &&
-        (!this.writeOnly || registry.writable(i.uri))).slice(0, LIMIT)
+      // Ordered before the cap, so the newest are the ones shown when there
+      // are more than fit.  A copy: the node's list is the tree's own.
+      const cmp  = ORDERS[this.order].cmp
+      const sign = this.desc ? -1 : 1
+
+      return [...all].sort((a, b) => sign * (cmp(a, b) || byName(a, b)))
+        .slice(0, LIMIT)
     },
+
+
+    // The folders in the one on show, first and by name whatever the files are
+    // ordered by: they have no size or time of their own to order by.  None
+    // while searching, which lists files wherever they are.
+    dirs() {
+      if (this.searching) return []
+      return [...this.node?.dirs ?? []].sort(byName)
+    },
+
+
+    // Whether there is a parent to go back up to: not at a kind's root, which
+    // is the top of what the grid navigates, and not while searching
+    up() {return !this.searching && !!this.node?.path},
 
 
     // Say so when there is more here than the gallery will show
@@ -266,27 +320,47 @@ export default {
 
 
     // --- Formats -------------------------------------------------------------
+    // What a save writes: the caller's form where it names one, else the
+    // kind's first.  There is no choosing it here -- another form is Export's
+    // and Transcode's (see engine/mediaFormats.js).
     fmt() {return this.fmts.find(f => f.id == this.fmtID) ?? this.fmts[0]},
 
 
-    // The Type dropdown is drawn only where there is a choice: one form is the
-    // usual case and a select with one option in it is furniture
-    typed() {return 1 < this.fmts.length},
-
-
-    // Export and Transcode ask what to write, so they need every picked item to
-    // be the same sort of thing -- and only audio can be turned into anything
-    // else at all (see engine/mediaTranscode.js)
-    audioPicks() {
-      return !!this.picks.length && this.picks.every(f => AUDIO.has(f.kind))
+    // Export and Transcode ask what to write, so every picked item has to be
+    // the same sort of thing, and one that has more than one form
+    convert() {
+      const to = this.picks.length ? convertOf(this.picks[0]) : null
+      return to && this.picks.every(f => convertOf(f) == to) ? to : null
     },
 
 
-    // A transcode that would write what is already there is a copy under
-    // another name, which is not what the button means
-    canTranscode() {
-      return this.audioPicks && this.typed &&
-        this.picks.some(f => !f.path.toLowerCase().endsWith(this.fmt?.ext))
+    // One at a time, and only what nothing holds the address of
+    canRename() {return this.picks.length == 1 && canMove(this.picks[0])},
+
+
+    // What a file offers, all of it acting on the whole selection.  None where
+    // choosing a folder: the grid there only shows what is in it.
+    menu() {
+      const n    = this.picks.length
+      const verb = (word, k) => k < 2 ? word : `${word} ${k}`
+      const del  = this.picks.filter(f => f.source == 'user').length
+      const out  = []
+
+      if (!n || this.folders) return out
+      if (!this.saving) out.push({name: 'load', label: 'Load'})
+      if (this.canRename) out.push({name: 'rename', label: 'Rename…'})
+      out.push({name: 'export', label: `${verb('Export', n)}…`})
+      if (this.convert)
+        out.push({name: 'transcode', label: `${verb('Transcode', n)}…`})
+      if (del) out.push({name: 'delete', label: verb('Delete', del)})
+
+      return out
+    },
+
+
+    menuLabel() {
+      const n = this.picks.length
+      return n < 2 ? this.picks[0]?.name : `${n} selected`
     },
 
 
@@ -303,36 +377,59 @@ export default {
 
 
   watch: {
+    order() {this.keepOrder()},
+    desc()  {this.keepOrder()},
+    list()  {this.keepOrder()},
+
     // The kind on show decides what can be written, so the Type list follows
     // the tree rather than the caller
     'node.kind': {immediate: true, handler() {this.loadFormats()}},
 
-    // Selecting in open mode is also choosing what an export would act on
-    picks() {if (!this.saving) this.loadFormats()},
+    // A kind picked that the folder on show is not: go to the first place
+    // that has some, rather than leave the grid on a folder filtered away
+    kindOnly(kind) {if (kind && this.node?.kind != kind) this.first()},
   },
 
 
   methods: {
     isOpen(key)   {return this.searching || !!this.open[key]},
+
+
+    keepOrder() {
+      localStorage.setItem(ORDER_KEY, JSON.stringify({by: this.order,
+        desc: this.desc, view: this.list ? 'list' : 'grid'}))
+    },
+
+
+    size(n)     {return sizeText(n ?? 0)},
+    inside(d)   {
+      const n = count(d)
+      return `${n} item${n == 1 ? '' : 's'}`
+    },
+    kindIcon(f) {return KINDS[f.kind]?.icon},
+    stamp(t) {
+      return t ? new Date(t).toLocaleString(undefined,
+        {dateStyle: 'short', timeStyle: 'short'}) : ''
+    },
+
     pickKey(file) {return file.uri},
 
 
-    // Everything under a node, so picking a kind shows its whole library
-    // rather than the handful of files that happen to sit at its root
+    // What is IN a folder: its own files, and its folders to go into.  A
+    // search is what reaches across them (see files).
     under(row) {
       const {kind, source} = row
+      const node = row.type == 'kind' ? tree(row.files) : row.dir
 
-      if (row.type == 'kind') return {kind, source, path: '', files: row.files}
-
-      const files = []
-      const walk  = node => {
-        files.push(...node.files)
-        node.dirs.forEach(walk)
-      }
-      walk(row.dir)
-
-      return {kind, source, path: row.dir.path, files}
+      return {kind, source, path: node.path, files: node.files,
+        dirs: node.dirs}
     },
+
+
+    // Into a folder shown in the grid, as picking its row in the tree does --
+    // or back out of this one, to its parent
+    openDir(dir) {this.showDir(this.node.source, this.node.kind, dir.path)},
+    openUp()     {this.openDir({path: dirOf(this.node.path)})},
 
 
     // Where this browser opens.  The first of these that resolves:
@@ -378,7 +475,7 @@ export default {
     },
 
 
-    // Anything at all: the first branch with files in it.  Choosing a folder,
+    // Anything at all: the first branch with something in it.  Choosing a folder,
     // an empty one is as good a place to land as any -- it may be the very one
     // just made.
     first() {
@@ -386,7 +483,7 @@ export default {
         if (row.type != 'kind' && row.type != 'dir') continue
 
         const node = this.under(row)
-        if (node.files.length || this.writeOnly)
+        if (node.files.length || node.dirs.length || this.writeOnly)
           return this.select(node, row.key)
       }
     },
@@ -437,10 +534,10 @@ export default {
 
 
     onKey(e) {
-      // A dialog of ours is up -- a prompt, or the progress an encode reports
-      // into -- and the keys are its own
-      if (this.busy || this.working) return
-      if (e.target.tagName == 'INPUT' && e.key != 'Escape') return
+      // A dialog of ours is up -- a prompt, the progress an encode reports
+      // into, the file menu -- and the keys are its own
+      if (this.busy || this.working || this.$refs.menu?.isOpen()) return
+      if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.key != 'Escape') return
 
       if (e.key == 'Escape') {
         e.preventDefault()
@@ -474,14 +571,16 @@ export default {
       const next = at < 0 ? (0 < step ? 0 : files.length - 1) : at + step
 
       this.choose(files[Math.max(0, Math.min(files.length - 1, next))])
-      this.$nextTick(() => this.$el.querySelector('.mg-card.selected')
+      this.$nextTick(() => this.$el.querySelector('.mg-item.selected')
         ?.scrollIntoView({block: 'nearest'}))
     },
 
 
     columns() {
+      if (this.list) return 1
+
       const grid = this.$el.querySelector('.mg-grid')
-      const card = grid?.querySelector('.mg-card')
+      const card = grid?.querySelector('.mg-item')
       if (!grid || !card) return 1
       return Math.max(1, Math.round(grid.clientWidth / card.offsetWidth))
     },
@@ -555,14 +654,10 @@ export default {
       if (!kind) return
 
       const list = this.formats ?? await saveFormats(kind, 48000, 2, this.doc)
-      this.fmts  = list
-
-      // In open mode the selection says what Export would be acting on, so the
-      // format it already IS is the one offered: a plain copy costs no encode
-      const at   = !this.saving && this.picks[0]?.path
       const want = this.format && list.find(f => f.id == this.format)
 
-      this.fmtID = (want ?? (at ? formatOf(list, at) : list[0]))?.id ?? null
+      this.fmts  = list
+      this.fmtID = (want ?? list[0])?.id ?? null
     },
 
 
@@ -660,35 +755,135 @@ export default {
 
         this.error = errors.length ? errors.join('; ') : null
         await this.reload(added[0])
+
+        // What was brought in to open is opened: Import is only offered here
+        // in open mode, and choosing it a second time is a step for nothing
+        const got = added.map(uri => this.items.find(i => i.uri == uri))
+          .filter(Boolean)
+        if (got.length) this.$emit('pick', got, this.useAlt ? 'alt' : '')
       }
 
       inp.click()
     },
 
 
-    // Out to disk, encoding on the way where a format was chosen.  The only
+    // Only the user's own: what shipped is read-only.  One question for the
+    // lot, named where it is one thing.
+    async onDelete() {
+      const del = this.picks.filter(f => f.source == 'user')
+      const msg = del.length == 1 ? `Delete “${del[0].name}”?`
+        : `Delete ${del.length} items?`
+      if (!del.length || !await this.ask('Delete', msg, 'Delete')) return
+
+      try {
+        for (const f of del) await registry.remove(f.uri)
+      } catch (e) {this.error = `Could not delete: ${e.message}`}
+
+      this.dropPicks(del)
+      await this.fetch()
+      this.refreshNode()
+    },
+
+
+    // Under another name, in the same folder (see mediaRename.js).  `busy` hands
+    // the prompt the keyboard, as it does for New Folder.
+    async onRename() {
+      const file = this.picks[0]
+      if (!this.canRename) return
+
+      this.busy = true
+      let dest
+
+      try {dest = await renameMedia(file, opts => this.$root.prompt(opts))}
+      catch (e) {this.error = `Could not rename: ${e.message}`}
+      finally {this.busy = false}
+
+      if (!dest) return
+
+      this.error = null
+      await this.fetch()
+      this.refreshNode()
+
+      const uri = format(file.source, file.kind, dest)
+      this.pickOnly(this.items.find(i => i.uri == uri) ?? null)
+    },
+
+
+    // --- The file menu -------------------------------------------------------
+    // Right-clicking outside the selection replaces it, so what the menu offers
+    // is always what is highlighted -- and saving, a tile is a slot, so picking
+    // one aims the save at it as a click does
+    openMenu(e, file) {
+      if (this.folders) return
+
+      if (!this.isPicked(file))
+        if (this.saving) this.useSlot(file)
+        else this.pickOnly(file)
+
+      this.$refs.menu.open(e)
+    },
+
+
+    onMenu(item) {
+      switch (item.name) {
+      case 'load':      return this.load()
+      case 'rename':    return this.onRename()
+      case 'export':    return this.onExport()
+      case 'transcode': return this.onTranscode()
+      case 'delete':    return this.onDelete()
+      }
+    },
+
+
+    // Which form to write, a button each (see ConfirmDialog).  The list is the
+    // PICKS' kind's, not the tree's: a search shows files of any kind.
+    // `except` leaves out what every one of them already is.
+    async askFormat(title, except = false) {
+      const all  = await saveFormats(this.picks[0].kind)
+      const list = except ? all.filter(f => !this.picks.every(p =>
+        formatOf(all, p.path).id == f.id)) : all
+      if (!list.length) return null
+
+      this.busy = true
+      const id  = await this.$root.$refs.confirmDialog.open({title,
+        message: 'Write it as which type?',
+        buttons: [...list.map(f => ({name: f.id, label: f.label})),
+          {name: '', label: 'Cancel'}]})
+      this.busy = false
+
+      return list.find(f => f.id == id) ?? null
+    },
+
+
+    // Out to disk, encoding on the way where a form was chosen.  The only
     // door to the disk there is now: the wave editor's own file picker is gone
     // and this is what replaced it (see docs/File_Access.md).
-    onExport() {
-      const fmt  = this.audioPicks && this.typed ? this.fmt : null
+    async onExport() {
+      let fmt = null
+      if (this.convert && !(fmt = await this.askFormat('Export'))) return
+
       const pick = this.picks.length == 1
+      const all  = fmt && await saveFormats(this.picks[0].kind)
 
       // Already that format, so there is nothing to encode: the bytes the
-      // library holds are the bytes that land
+      // library holds are the bytes that land.  By id: each list is built anew.
       return this.run('Exporting', (file, opts) =>
         exportMedia(file.uri,
-          !fmt || formatOf(this.fmts, file.path) == fmt ? null : fmt,
+          !fmt || formatOf(all, file.path).id == fmt.id ? null : fmt,
           {...opts, pick}))
     },
 
 
-    // ...and the same encode back into the library: another copy of this audio
-    // in another form.  Beside the original, which is what a transcode means --
-    // somewhere else is a Save.
-    onTranscode() {
-      const fmt = this.fmt
+    // ...and the same back into the library: another copy in another form.
+    // Beside the original, which is what a transcode means -- somewhere else is
+    // a Save.
+    async onTranscode() {
+      const fmt = this.convert && await this.askFormat('Transcode', true)
+      if (!fmt) return
 
       return this.run('Transcoding', async (file, opts) => {
+        if (file.path.toLowerCase().endsWith(fmt.ext)) return
+
         const path = stemName(file.path) + fmt.ext
         const dest = {source: registry.defaultSource, kind: file.kind,
           path: joinPath(this.folder(file), path)}
@@ -776,15 +971,15 @@ Dialog.media-gallery(ref="dialog", v-help)
     h2
       .fa(:class="saving ? 'fa-floppy-o' : 'fa-folder-open'")
       span {{heading}}
-    input.mg-filter(v-help="'part.search'", v-model="filter",
-      placeholder="search…", spellcheck="false")
+    //- Only where the place takes more than one kind: with one there is
+    //- nothing to choose between (see MediaKinds.vue)
+    MediaKinds.mg-kinds(v-if="strip", v-help="'part.kinds'",
+      :kinds="strip", v-model="kindOnly")
+    SearchBox.mg-filter(v-help="'part.search'", v-model="filter",
+      placeholder="search…")
 
   .mg-body
     .mg-tree(v-help="'part.tree'")
-      //- Only where the place takes more than one kind: with one there is
-      //- nothing to choose between (see MediaKinds.vue)
-      MediaKinds.mg-kinds(v-if="strip", v-help="'part.kinds'",
-        :kinds="strip", v-model="kindOnly")
 
       .mg-row(v-for="row in rows", :key="row.key",
         :class="[row.type, {on: nodeKey == row.key}]",
@@ -804,19 +999,72 @@ Dialog.media-gallery(ref="dialog", v-help)
           span.mg-num ({{node ? node.files.length : 0}})
         span.mg-capped(v-if="capped") showing the first {{files.length}}
 
+        .mg-view(v-help="'part.view'")
+          .fa.fa-th(:class="{on: !list}", title="Previews",
+            @click="list = false")
+          .fa.fa-list(:class="{on: list}", title="List", @click="list = true")
+
+        .mg-order(v-help="'part.order'")
+          select(v-model="order", title="What the tiles are ordered by")
+            option(v-for="(o, key) in orders", :key="key", :value="key")
+              | {{o.label}}
+          .fa(:class="desc ? 'fa-sort-amount-desc' : 'fa-sort-amount-asc'",
+            :title="desc ? 'Descending' : 'Ascending'", @click="desc = !desc")
+
       //- The scroller and the grid are separate elements on purpose: a grid
       //- that is also the flex/overflow box ends up sizing its rows to the
       //- space available instead of scrolling
       .mg-scroll.scroller
-        .mg-grid(v-help="'part.grid'")
+        //- One set of items drawn two ways: previews, or rows whose columns
+        //- line up because every row takes the same template
+        .mg-grid(v-help="list ? 'part.list' : 'part.grid'",
+          :class="{list, searching}")
           .mg-msg(v-if="loading") Loading…
           .mg-msg(v-else-if="error") {{error}}
-          .mg-msg(v-else-if="!files.length") Nothing here
-          .mg-card(v-for="f in files", :key="f.uri", :draggable="canDrag(f)",
+          .mg-msg(v-else-if="!files.length && !dirs.length && !up") Nothing here
+          template(v-else-if="list")
+            .mg-head
+              span
+              span Name
+              span(v-if="searching") Folder
+              span.mg-num Size
+              span Modified
+          //- Folders open on a double-click, as a file loads on one.  The way
+          //- back up comes first, below the kind's own root only.
+          .mg-item.mg-folder(v-if="up", title="Up to the parent folder",
+            @dblclick="openUp")
+            template(v-if="list")
+              .fa.fa-level-up
+              span.mg-file ..
+              span
+              span
+            template(v-else)
+              .fa.fa-level-up.mg-big
+              span.mg-file ..
+
+          .mg-item.mg-folder(v-for="d in dirs", :key="d.path",
+            :title="d.path", @dblclick="openDir(d)")
+            template(v-if="list")
+              .fa.fa-folder
+              span.mg-file {{d.name}}
+              span.mg-num {{inside(d)}}
+              span
+            template(v-else)
+              .fa.fa-folder.mg-big
+              span.mg-file {{d.name}}
+
+          .mg-item(v-for="f in files", :key="f.uri", :draggable="canDrag(f)",
             :class="{selected: isPicked(f)}",
             @click="saving ? useSlot(f) : choose(f, $event)",
-            @dblclick="loadOne(f)", @dragstart="onDrag($event, f)")
-            MediaPreview(:item="f", lazy,
+            @dblclick="loadOne(f)", @dragstart="onDrag($event, f)",
+            @contextmenu.prevent.stop="openMenu($event, f)")
+            template(v-if="list")
+              .fa(:class="kindIcon(f)")
+              span.mg-file {{f.name}}
+              span.mg-dir(v-if="searching") {{folder(f)}}
+              span.mg-num {{size(f.size)}}
+              span {{stamp(f.mtime)}}
+            MediaPreview(v-else, :item="f", lazy, :sized="false",
               :folder="searching ? folder(f) : ''")
 
   template(#footer)
@@ -829,24 +1077,12 @@ Dialog.media-gallery(ref="dialog", v-help)
         spellcheck="false", placeholder="name", @keyup.enter="commitSave")
     span.mg-sel(v-else) {{footing}}
 
-    //- One dropdown for both directions: what a save writes, and what an
-    //- export or a transcode turns the selection into (see mediaFormats.js)
-    select.mg-type(v-help="'part.type'",
-      v-if="typed && (saving || audioPicks)", v-model="fmtID")
-      option(v-for="f in fmts", :key="f.id", :value="f.id") {{f.label}}
-
     button.cancel-button(v-help="'tool.new-folder'", :inert="!canWrite()",
       @click="newFolder",
       title="Make a folder under the one selected") New Folder…
-    template(v-if="mode == 'open'")
-      button.cancel-button(v-help="'tool.import'", @click="onImport",
-        title="Import a file from disk into the library") Import…
-      button.cancel-button(v-help="'tool.export'",
-        :inert="!picks.length || working", @click="onExport",
-        title="Write the selected items out to disk") Export…
-      button.cancel-button(v-help="'tool.transcode'", v-if="canTranscode",
-        :inert="working", @click="onTranscode",
-        title="Write another copy into the library, in this format") Transcode
+    button.cancel-button(v-if="mode == 'open'", v-help="'tool.import'",
+      @click="onImport",
+      title="Import files from disk into the library and open them") Import…
     button.cancel-button(@click="cancel") Cancel
     button.accept-button(v-if="folders", :inert="!canWrite()",
       @click="moveHere") Move Here
@@ -860,6 +1096,7 @@ Dialog.media-gallery(ref="dialog", v-help)
       button.accept-button(:inert="!picks.length", @click="load") Load
 
   ProgressDialog(ref="progress")
+  PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 </template>
 
 
@@ -890,6 +1127,16 @@ Dialog.media-gallery(ref="dialog", v-help)
   width 220px
   margin-right 16px
 
+// Beside the search it narrows along with.  Room of its own around each icon:
+// in the left panel the strip is stretched across the column, here nothing
+// stretches it.
+.mg-kinds
+  margin-right 10px
+  gap 4px
+
+  :deep(.mk-kind)
+    padding 4px 7px
+
 .mg-body
   display flex
   flex 1
@@ -903,13 +1150,6 @@ Dialog.media-gallery(ref="dialog", v-help)
   border-right 1px solid #333
   padding 4px 0
   flex-shrink 0
-
-  .mg-kinds
-    margin 0 6px 4px
-    position sticky
-    top 0
-    background #111
-    z-index 1
 
   .mg-row
     display flex
@@ -980,8 +1220,38 @@ Dialog.media-gallery(ref="dialog", v-help)
     color #555
 
   .mg-capped
-    margin-left auto
     color #a80
+
+  .mg-view
+    display flex
+    gap 8px
+
+    .fa
+      cursor pointer
+
+      &.on
+        color #5ccacb
+
+  .mg-view
+    margin-left auto
+
+  .mg-order
+    display flex
+    align-items center
+    gap 6px
+
+    select
+      background #1a1a1a
+      border 1px solid #3a3a3a
+      border-radius 3px
+      color #ccc
+      font-size 11px
+
+    .fa
+      cursor pointer
+
+      &:hover
+        color #fff
 
 // Scroll container only: no grid, no flex children to negotiate with
 .mg-scroll
@@ -1004,7 +1274,7 @@ Dialog.media-gallery(ref="dialog", v-help)
     font-size 12px
     padding 12px
 
-  .mg-card
+  .mg-item
     display flex
     background #0a0a0a
     border 1px solid #333
@@ -1024,6 +1294,86 @@ Dialog.media-gallery(ref="dialog", v-help)
 
       .mp-name
         flex 1 0 100%
+
+  // A folder, as a tile: its name under a folder where a preview would be
+  &:not(.list) .mg-folder
+    flex-direction column
+    align-items center
+    justify-content center
+    gap 8px
+    color #999
+    font-size 12px
+
+    .mg-big
+      font-size 48px
+      margin 0
+      color #5ccacb99
+
+    .mg-file
+      max-width 90%
+      overflow hidden
+      text-overflow ellipsis
+      white-space nowrap
+
+  // A table: every row on the one template, so the columns line up whatever
+  // the file.  The folder column is there only while searching, where a
+  // result can come from anywhere.
+  &.list
+    display flex
+    flex-direction column
+    gap 0
+
+    .mg-item, .mg-head
+      display grid
+      grid-template-columns 14px minmax(0, 1fr) 6em 11em
+      align-items center
+      gap 10px
+      padding 3px 8px
+      font-size 12px
+      white-space nowrap
+
+    &.searching .mg-item, &.searching .mg-head
+      grid-template-columns 14px minmax(0, 1fr) minmax(0, 14em) 6em 11em
+
+    .mg-head
+      position sticky
+      top 0
+      z-index 1
+      background #111
+      color #777
+      border-bottom 1px solid #2a2a2a
+
+    .mg-item
+      background none
+      border 0
+      border-radius 0
+      color #bbb
+
+      // Every other row, folders counted in, so a line is easy to follow
+      // across to its size and time
+      &:nth-child(even of .mg-item):not(.selected):not(:hover)
+        background #161616
+
+      &:hover
+        background #1c1c1c
+
+      &.selected
+        background #00ccff33
+        color #fff
+
+      .fa
+        font-size 10px
+        opacity 0.7
+
+    .mg-file, .mg-dir
+      overflow hidden
+      text-overflow ellipsis
+
+    .mg-dir
+      color #678
+
+    .mg-num
+      text-align right
 
 // The caller's switch on what Load means, beside it
 .mg-alt
@@ -1053,14 +1403,6 @@ Dialog.media-gallery(ref="dialog", v-help)
 .mg-name
   flex 1
   min-width 0
-  background #1a1a1a
-  border 1px solid #3a3a3a
-  border-radius 3px
-  color #e0e0e0
-  font-size 12px
-  padding 4px 6px
-
-.mg-type
   background #1a1a1a
   border 1px solid #3a3a3a
   border-radius 3px

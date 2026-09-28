@@ -1,143 +1,28 @@
 {
- "cat": "fx",
- "width": 5,
- "height": 3,
- "resize": {
-  "minX": 5,
-  "maxX": 20,
-  "minY": 3,
-  "maxY": 12
- },
- "ui": [
-  {
-   "ui": "waveform",
-   "state": "waveform",
-   "media": [
-    "sample",
-    "recording"
-   ],
-   "browse": "sample",
-   "save": "sample",
-   "edit": true,
-   "range": [
-    "start",
-    "end"
-   ],
-   "record": "rec",
-   "markers": [
-    {
-     "state": "position",
-     "vertical": true,
-     "color": "#bbb"
-    },
-    {
-     "input": "start"
-    },
-    {
-     "input": "end"
-    }
-   ],
-   "l": 0.75,
-   "t": 0,
-   "r": 0.75,
-   "b": 0.5
-  },
-  {
-   "ui": "knob",
-   "input": "speed",
-   "l": 0,
-   "t": 0,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "knob",
-   "input": "spread",
-   "l": 0,
-   "t": 0.75,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "knob",
-   "input": "formant",
-   "l": 0,
-   "t": 1.5,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "number",
-   "input": "root",
-   "align": "center",
-   "l": -0.2,
-   "b": 0,
-   "w": 0.75,
-   "h": 0.5
-  },
-  {
-   "ui": "knob",
-   "input": "grsize",
-   "r": 0,
-   "t": 0,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "knob",
-   "input": "density",
-   "r": 0,
-   "t": 0.75,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "knob",
-   "input": "jitter",
-   "r": 0,
-   "t": 1.5,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "knob",
-   "input": "pitchjit",
-   "r": 0,
-   "t": 2.25,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "ui": "select",
-   "input": "mode",
-   "l": 0.5,
-   "b": 0,
-   "h": 0.5
-  },
-  {
-   "ui": "select",
-   "input": "play",
-   "l": 1.55,
-   "b": 0,
-   "h": 0.5
-  },
-  {
-   "ui": "button",
-   "input": "rec",
-   "icon": "record",
-   "label": "REC",
-   "l": 2.5,
-   "b": 0,
-   "h": 0.5
-  },
-  {
-   "ui": "button",
-   "input": "dub",
-   "icon": "dub",
-   "label": "DUB",
-   "l": 3.3,
-   "b": 0,
-   "h": 0.5
-  }
- ]
+  "cat": "fx",
+  "width": 5,
+  "height": 3,
+  "resize": {"minX":5,"maxX":20,"minY":3,"maxY":12},
+  "ui": [
+    {"ui":"waveform","state":"waveform","media":["sample","recording"],"browse":"sample","save":"sample","edit":true,"range":["start","end"],"record":"rec","markers":[{"state":"position","vertical":true,"color":"#bbb"},{"input":"start"},{"input":"end"}],"l":60,"t":0,"r":60,"b":39,"units":"px","w":79,"h":77},
+    {"ui":"knob","input":"speed","l":0,"t":0,"w":60,"h":58,"units":"px"},
+    {"ui":"knob","input":"spread","l":0,"t":58,"w":60,"h":58,"units":"px"},
+    {"ui":"knob","input":"formant","l":0,"t":116,"w":60,"h":58,"units":"px"},
+    {"ui":"number","input":"root","align":"center","l":-16,"b":0,"w":60,"h":39,"units":"px"},
+    {"ui":"knob","input":"grsize","r":0,"t":0,"w":60,"h":58,"units":"px"},
+    {"ui":"knob","input":"density","r":0,"t":58,"w":60,"h":58,"units":"px"},
+    {"ui":"knob","input":"jitter","r":0,"t":116,"w":60,"h":58,"units":"px"},
+    {"ui":"knob","input":"pitchjit","r":0,"t":174,"w":60,"h":58,"units":"px"},
+    {"ui":"select","input":"mode","l":40,"b":0,"h":39,"units":"px","w":79},
+    {"ui":"select","input":"play","l":123,"b":0,"h":39,"units":"px","w":79},
+    {"ui":"button","input":"rec","icon":"record","label":"REC","l":199,"b":0,"h":39,"units":"px","w":79},
+    {"ui":"button","input":"dub","icon":"dub","label":"DUB","l":262,"b":0,"h":39,"units":"px","w":79},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"note","ui":"port","color":"#f0abfc","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"input":"window","ui":"port","color":"#888","units":"px","t":28,"l":-10,"w":8,"h":8},
+    {"input":"position","ui":"port","color":"#888","units":"px","t":40,"l":-10,"w":8,"h":8},
+    {"input":"start","ui":"port","color":"#888","units":"px","t":52,"l":-10,"w":8,"h":8},
+    {"input":"end","ui":"port","color":"#888","units":"px","t":64,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

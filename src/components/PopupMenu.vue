@@ -56,6 +56,10 @@ export default {
     },
 
 
+    // For a host whose own keys would otherwise answer first (see MediaGallery)
+    isOpen() {return !!this.$refs.popup?.isOpen},
+
+
     // Hovering a row with children opens them beside it -- flipped when there is
     // no room on the right, lifted back up when a long list runs off the bottom.
     // Any other row closes whatever was open.

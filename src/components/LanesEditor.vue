@@ -210,7 +210,7 @@ export default {
   // `win` the slice of the timeline on show, or null for the whole of it
   data() {
     return {sel: this.lane, selClip: 0, menuOn: false, menuAt: null,
-      savingAll: false, ghost: null, picked: [],
+      savingAll: false, ghost: null, dragged: null, picked: [],
       // Whether the browser was opened INTO a clip (the clip menu) or for the
       // lane at large (the toolbar).  The two offer different things.
       intoClip: false,
@@ -252,6 +252,7 @@ export default {
     this.wrote = new Map      // clip writes the config has not echoed back yet
     this.bar = null; this.barID = null; this.barRaf = null
     this.pan = null; this.panID = null     // the middle-drag pan
+    this.carried = null        // a library drag's clips, loading (see onDragging)
   },
 
 
@@ -346,24 +347,37 @@ export default {
     // pad, since that is what the plot is inset by (see .lane-ruler)
     rulerPad() {return {padding: `0 ${RIM}px`}},
 
+    // What a library drag may drop onto a lane: whatever a clip can be made of,
+    // which each kind of clip names (see clipKinds.ClipKind.takes)
+    dropKinds() {return [...new Set(Object.values(KINDS).flatMap(k => k.takes))]},
+
     flat()    {return FLAT},
     hue()     {return PHOSPHOR.cyan},
     minBars() {return MIN_BARS},
     maxBars() {return MAX_BARS},
 
-    // The clip on the pointer, with what its painter draws.  A computed, so the
-    // picture follows whatever it is drawn from as that arrives -- the library's
+    // The clips on the pointer -- the one Open put there, or what a library drag
+    // carries -- with what their painter draws.  A computed, so the picture
+    // follows whatever it is drawn from as that arrives -- the library's
     // picture of a sample is fetched on first sight (see clipPaint.clipArt).
     //
     // `view` BESIDE the payload and not folded into it: a sample's peaks are
     // megabytes of file, and `onDrop` writes the payload into the clip -- so a
     // peak array folded in goes into the project and the undo stack with it.
+    //
+    // `span` in WINDOW units, which is what the view places things in -- a
+    // length in bars handed over drew a ghost as wide as the bar count.  The
+    // clip's LEN, which is how much lane it covers: `bars` is a content length,
+    // and a kind that derives its own does not carry one.
     ghostShown() {
-      const g = this.ghost
-      if (!g) return null
+      const list = this.dragged ?? (this.ghost && [this.ghost])
+      if (!list) return null
 
-      return {...g, view: paintOf(g.kind).view(g, {beats: this.barBeats,
-        bpm: this.$root.bpm, rate: this.$root.engine?.ctx?.sampleRate ?? 48000})}
+      const song = {beats: this.barBeats, bpm: this.$root.bpm,
+        rate: this.$root.engine?.ctx?.sampleRate ?? 48000}
+
+      return list.map(g => ({...g, span: g.len * this.per / spanOf(this.view),
+        view: paintOf(g.kind).view(g, song)}))
     },
 
 
@@ -412,11 +426,7 @@ export default {
 
     // The bag mediaHolder browses and saves: the selected CLIP's, addressed
     // exactly as the face element addresses one -- the lane in `data`, the clip
-    // in `index` (see uiElement.elPath, audio/Automation.LANE_UI).
-    //
-    // Clip 0 until there is a way to pick another (see
-    // docs/Automation_Clips.md, Build order): every lane a converted project
-    // holds has exactly one, and nothing here can yet make a second.
+    // in `index` (see uiElement.elPath, audio/Lanes.LANE_UI).
     ui()   {return this.clipUI(this.sel, this.selClip)},
     port() {return undefined},         // a class component ignores it
 
@@ -1407,21 +1417,14 @@ export default {
       // goes -- so it follows the pointer, snapping, until a click puts it down
       // (Joseph, 2026-09-19).  Dropping one FROM the library still lands where
       // it was dropped, that gesture having a position of its own.
-      const one = await this.mediaData(files[0].uri, false)
-      if (!one) return
-
-      // In WINDOW units, which is what the view places things in -- a length
-      // in bars handed over here drew a ghost as wide as the bar count.  The
-      // clip's LEN, which is how much lane it covers: `bars` is a content
-      // length, and a kind that derives its own does not carry one
-      const len = 0 < one.len ? one.len : 1
-
       // No `view` here: what a painter reads is worked out, and for a sample it
       // is the library's picture of the file, which has not arrived yet the
       // first time -- worked out once, here, the ghost was an empty box for
       // good (Joseph, 2026-09-23).  See `ghostShown`.
-      this.ghost = {...one, name: stemName(parse(files[0].uri).path),
-        span: len * this.per / spanOf(this.view)}
+      const [one] = await this.dropClips([files[0].uri])
+      if (!one) return
+
+      this.ghost = one
       this.$root.message('Click to place the clip')
     },
 
@@ -1533,15 +1536,67 @@ export default {
       // Naming `points` here is what placed a dragged sample as a flat curve
       // carrying the sample's name (Joseph, 2026-09-20).  What the ghost was
       // DRAWN from goes no further -- it is worked out from the payload.
-      const {span, name, bars, ...load} = g
-      const clip = {...load, at: Math.max(0, this.atBars(at)), len,
-        ...storedBars(kindOf(load), len), name}
+      const {name, bars, ...load} = g
+      this.placeClips(row, at, [{...load, len, ...storedBars(kindOf(load), len),
+        name}], 'place clip')
+    },
 
-      const next = place(this.laneClips[row] ?? [], clip)
+
+    // Library items dragged onto a lane, put down where they were let go -- one
+    // after another along it where there are several, each as long as its file
+    // says, which is what Open followed by a click makes of one (see onPickMedia)
+    async onMedia({uris, row, at}) {
+      const clips = await (this.dragOf(uris) ?? this.dropClips(uris))
+      this.onDragging(null)
+
+      if (clips.length)
+        this.placeClips(row, at, clips, `drop clip${1 < clips.length ? 's' : ''}`)
+    },
+
+
+    // ...and on the way there, shown as those clips: read once for each set of
+    // files carried, the view asking on every dragover.  Null is the drag gone:
+    // left, dropped, or cancelled.
+    onDragging(uris) {
+      if (!uris?.length) this.carried = this.dragged = null
+      if (!uris?.length || this.dragOf(uris)) return
+
+      const load = this.dropClips(uris)
+      this.carried = {key: uris.join('\n'), load}
+      load.then(clips => {
+        if (this.carried?.load == load) this.dragged = clips.length ? clips : null
+      })
+    },
+
+
+    dragOf(uris) {return this.carried?.key == uris.join('\n') ? this.carried.load : null},
+
+
+    // Library files as clips, named for their files; what does not read is left out
+    async dropClips(uris) {
+      return (await Promise.all(uris.map(async uri => {
+        const clip = await this.mediaData(uri, false)
+        return clip && {...clip, name: stemName(parse(uri).path)}
+      }))).filter(Boolean)
+    },
+
+
+    // Clips laid on lane `row` from `at`, in window units, end to end -- each
+    // overwriting what it lands on, as any placed clip does (see clips.place) --
+    // and the first of them selected
+    placeClips(row, at, clips, desc) {
+      let list = this.laneClips[row] ?? [], b = Math.max(0, this.atBars(at))
+      const first = clips[0] && {...clips[0], at: b}
+
+      for (const c of clips) {
+        const clip = c == clips[0] ? first : {...c, at: b}
+        list = place(list, clip)
+        b   += clip.len
+      }
 
       this.sel     = row
-      this.selClip = Math.max(0, next.indexOf(clip))
-      this.editClips([[row, next]], 'place clip')
+      this.selClip = Math.max(0, list.indexOf(first))
+      this.editClips([[row, list]], desc)
     },
 
 
@@ -1753,18 +1808,9 @@ export default {
     clearWrites() {this.wrote.clear()},
 
 
-    // Several curves dropped at once fill forward across LANES, as they always
-    // have -- a second clip on one lane needs somewhere to put it, which is
-    // phase 3 (see docs/Automation_Clips.md).  `mediaAt` is the entry the run
-    // counts from and `elAt` is where each lands, and they have to agree.
-    mediaAt() {return this.sel},
-    elAt(n)  {return this.clipUI(this.sel + n)},
-
-
     // A loaded curve names the CLIP it lands in.  A lane of them is unreadable
     // without names, and the file's own is the only name a curve has -- the
-    // contents hold none (see mediaSave.SAVABLE.Curve).  Loading several names
-    // each clip it fills, since they land where the drop never mentioned.
+    // contents hold none (see mediaSave.SAVABLE.Curve).
     //
     // It overwrites a name already there: the clip now holds a different curve,
     // so a name describing the old one would be worse than none.
@@ -1774,10 +1820,10 @@ export default {
     mediaAlso(ui, uri, patch, inverse) {
       if (!uri) return
 
-      const lane = ui.data?.[1] ?? 0
-      const at   = ui.index ?? 0
+      // Read through the element, which names its lane by SLOT: `clip()`
+      // takes a row
       const name = stemName(parse(uri).path)
-      const prev = this.clip(lane, at)?.name
+      const prev = elValue(this.comp, ui)?.name
 
       if (!name || name === prev) return
 
@@ -2434,7 +2480,8 @@ export default {
         @openclip="openCurve", @gutter="onGutter", @help="onViewHelp",
         :ghost="ghostShown", @drop="onDrop", :minAt="barsAt(0)",
         @preview="onPreview", @change="onChange", @steps="onSteps",
-        @mode="onMode")
+        @mode="onMode", :mediaKinds="dropKinds", @media="onMedia",
+        @dragging="onDragging")
 
   //- Under the stack rather than in it, so it stays put while the lanes scroll
   .lane-scroll(ref="scroll", @wheel="onWheel")

@@ -538,9 +538,8 @@ export function paintEdge(ctx, row) {
 // It has to LOOK different: the plot is drawn edge to edge through a clamped `t`,
 // so out there it is a flat hold in exactly the colour and weight of real curve
 // -- and a click lands on t=1 rather than adding a point.  Without this it reads
-// as curve that refuses to be edited.  (An Automation lane extends itself to
-// cover the song, so this is mostly a shortened song, or a lane deliberately left
-// short.)
+// as curve that refuses to be edited.  (A lane of clips never gets this: what
+// it puts out past a clip is the gaps' answer -- see LaneView.renderScene.)
 // Out to the ROW's edges and not the plot's: the pad at either end of a row is
 // further past the curve still, so leaving it clear would draw a stripe of live
 // lane where there is none (see curveLane.PADX).

@@ -45,7 +45,7 @@ export default {
 
 
     // What this strip is wired to, where it has not been named by hand.  The
-    // same rule an Automation lane is named by in its panel: they are one shape
+    // same rule a Lanes lane is named by in its editor: they are one shape
     // (see stripLabel).
     //
     // Ahead of the element's own `placeholder`, which is the fallback for a
@@ -87,7 +87,7 @@ export default {
 //- `readonly`: a LABEL, not a field.  The name is typed in the editor that owns
 //- the strip, and the face only says what it is -- so the two sources of that
 //- name have to read the same, which a placeholder cannot do (see the style,
-//- and audio/Automation.js).
+//- and audio/Lanes.js).
 //- Two spans: the outer one centres the block in the box, the inner one is what
 //- wraps and clamps.  One element cannot do both -- the clamp needs
 //- `-webkit-box`, which is not a flex container.

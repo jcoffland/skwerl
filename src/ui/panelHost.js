@@ -15,7 +15,7 @@ export default {
     id:   {type: String, default: ''},
     comp: {type: Object, required: true},
     // Which of its elements was clicked, for a panel where that is a choice
-    // and not decoration: an Automation opens on the lane that was picked.
+    // and not decoration: a Lanes opens on the lane that was picked.
     ui:   {type: Object, default: null},
 
     // Drawn INSIDE another component's panel: the leaf panel a compound's

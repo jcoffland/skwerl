@@ -90,7 +90,8 @@ export default {
 
 <template lang="pug">
 HarmonicsEditor.frame-harm(:amps="bins.amps", :phases="bins.phases",
-  :wave="false", bare, :hue="hue", @preview="onPreview", @change="onChange")
+  :wave="false", bare, :hue="hue", @preview="onPreview", @change="onChange",
+  @cancel="hostCancel")
 </template>
 
 

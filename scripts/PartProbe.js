@@ -54,7 +54,7 @@ const clone   = o => JSON.parse(JSON.stringify(o))
 
 // Whatever the project's parts feed, plus whatever they feed it through.  A
 // part is kept with everything it is wired to that is not another part.
-// `--chain` extends it: a song with a bus compressor, a third Automation or a
+// `--chain` extends it: a song with a bus compressor, a third Lanes or a
 // knob between a lane and its target has more of these, and leaving one out
 // severs the path to the output -- the part then measures silence and reads as
 // broken rather than as unprobed.

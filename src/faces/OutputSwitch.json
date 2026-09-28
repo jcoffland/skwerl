@@ -8,22 +8,22 @@
    "ui": "port",
    "input": "gate",
    "units": "px",
-   "l": -9,
-   "t": 5
+   "l": -10,
+   "t": 4
   },
   {
    "ui": "port",
    "input": "signal",
    "units": "px",
-   "l": -9,
-   "t": 32
+   "l": -10,
+   "t": 16
   },
   {
    "ui": "port",
    "output": "signal0",
    "units": "px",
-   "r": -9,
-   "t": 23
+   "r": -10,
+   "t": 4
   },
   {
    "ui": "led",
@@ -31,7 +31,7 @@
    "index": 0,
    "units": "px",
    "r": 4,
-   "t": 23.5,
+   "t": 4.5,
    "w": 7,
    "h": 7
   },
@@ -39,8 +39,8 @@
    "ui": "port",
    "output": "signal1",
    "units": "px",
-   "r": -9,
-   "t": 41
+   "r": -10,
+   "t": 16
   },
   {
    "ui": "led",
@@ -48,7 +48,7 @@
    "index": 1,
    "units": "px",
    "r": 4,
-   "t": 41.5,
+   "t": 16.5,
    "w": 7,
    "h": 7
   }

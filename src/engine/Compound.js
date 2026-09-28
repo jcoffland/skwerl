@@ -1,7 +1,9 @@
 import ComponentRegistry from './ComponentRegistry.js'
-import {layoutOf, layoutFor, moveTo} from './layout.js'
+import {layoutOf, layoutFor, moveTo, sizeTo, GRID_SIZE, CHROME}
+  from './layout.js'
 import Patch             from './Patch.js'
-import {portSpec, OWNED} from './portConfig.js'
+import {portSpec, OWNED, PORT_PX, PORT_TOP, PORT_PITCH, PORT_EDGE}
+  from './portConfig.js'
 
 
 // Size of the grid canvas, in cells (GridPanZoom derives its pixel size from
@@ -11,20 +13,8 @@ import {portSpec, OWNED} from './portConfig.js'
 export const GRID_CELLS  = {x: 192, y: 128}
 export const GRID_CENTER = {x: GRID_CELLS.x / 2, y: GRID_CELLS.y / 2}
 
-// Pixels per cell.  Face elements may be positioned in px, which UIView does
-// NOT scale by the grid size, so every view of a component must render at this
-// size and scale the result -- rendering at another gridSize puts the face
-// elements and the body at different scales.
-export const GRID_SIZE = 85
-
-
-// Pixels per grid cell inside a component's UI box: its grid footprint less the
-// chrome (header and padding).  Face elements in grid units are laid out
-// against this, so converting them to px uses the same numbers.
-export const uiCell = (comp, gridSize = GRID_SIZE) => ({
-  w: (layoutOf(comp).width  * gridSize - 28) / layoutOf(comp).width,
-  h: (layoutOf(comp).height * gridSize - 23) / layoutOf(comp).height,
-})
+// Pixels per cell, and per cell of a component's UI box (see engine/layout.js)
+export {GRID_SIZE, uiCell} from './layout.js'
 
 
 // A compound is a classless component: its external face (inputs/outputs/ui)
@@ -227,12 +217,13 @@ export function buildCompound(graph, ids) {
 
   // External ports for the boundary connections
   const boundary = []
-  let idx = 0
+  const count    = {in: 0, out: 0}
 
-  // Plain px placement (like a grid component): inputs down the left edge,
-  // outputs down the right edge; the user drags them where they want.
-  const place = out => ({units: 'px', w: 8, h: 8,
-    l: out ? layoutOf(compound).width * 85 - 40 : 4, t: 20 + idx++ * 16})
+  // The column every component's ports are in (see portConfig.PORT_PITCH):
+  // inputs down the left edge, outputs down the right, each side counted on
+  // its own.  The user drags them where they want.
+  const place = out => ({units: 'px', [out ? 'r' : 'l']: PORT_EDGE,
+    t: PORT_TOP + count[out ? 'out' : 'in']++ * PORT_PITCH})
 
   const addPort = (innerId, innerPort, out) => {
     const dir  = out ? 'outputs' : 'inputs'
@@ -273,6 +264,13 @@ export function buildCompound(graph, ids) {
     }
     boundary.push({srcID: cid, srcPort: name, dstID: con.dstID, dstPort: con.dstPort})
   }
+
+  // ...and tall enough to hold the longer column
+  const n = Math.max(count.in, count.out)
+  const bottom = PORT_TOP + (n - 1) * PORT_PITCH + PORT_PX
+  let height = 1
+  while (height * GRID_SIZE - CHROME.h < bottom) height++
+  sizeTo(compound, layoutOf(compound).width, height)
 
   return {cid, compound, boundary, delIds: ids}
 }

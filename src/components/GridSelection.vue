@@ -1,4 +1,7 @@
 <script>
+import panel from './panelState.js'
+
+
 export default {
   name: 'GridSelection',
 
@@ -18,8 +21,11 @@ export default {
     // Always a block, even for one: deleting a component takes its wires with
     // it, and a wire is what holds a strip somewhere else -- so the settle that
     // follows has to undo with the delete (see Grid.settle).
-    deleteSelection() {
-      if (this.selection.size) {
+    //
+    // ...and asked about first where one of them is in the panel holding unsaved
+    // work, which Cancel keeps (see panelState.spare)
+    async deleteSelection() {
+      if (this.selection.size && await panel.spare(this.selection)) {
         const many = 1 < this.selection.size
         this.command('begin-block',
           many ? 'delete components' : 'delete component')

@@ -63,7 +63,6 @@ export default class GamepadHandler {
   constructor() {
     this.timer     = null
     this.values    = new Map()    // control id -> value, this poll
-    this.slots     = new Map()    // control id -> which pad it came from
     this.detected  = new Map()    // control id -> mode
     this.mapped    = new Map()    // control id -> Map(cb -> PadMapping)
     this.names     = new Map()    // device id -> friendly name
@@ -177,21 +176,20 @@ export default class GamepadHandler {
   // id and drive the same mapping.  `index` would tell them apart and is slot
   // order, which changes when they are plugged in the other way round -- and a
   // saved mapping that moves to another knob on a reconnect is worse than two
-  // pads that agree.  A Gamepad In picks its pad by SLOT and so is unaffected.
+  // pads that agree.
   sample(pad, kind, index, v) {
     const id    = controlID(pad.id, kind, index)
     const old   = this.values.get(id)
     const first = old == undefined
 
     this.values.set(id, v)
-    this.slots.set(id, pad.index)
     if (!this.detected.has(id)) this.detected.set(id, padMode(kind))
 
     if (first || Math.abs(v - old) < EPS) return
 
     const mode = this.detected.get(id)
     this.lastMoved = {id, mode}
-    this.listeners.control.forEach(cb => cb(id, mode, v, pad.index))
+    this.listeners.control.forEach(cb => cb(id, mode, v))
   }
 
 

@@ -22,26 +22,42 @@ export default class DragGridAction extends GridAction {
   moved   = false
 
 
-  constructor(grid, isNew, id) {
+  // `tmpls` for a new drag carrying its own, where a palette drag's is the
+  // grid's pending component (see Grid.carryMedia)
+  constructor(grid, isNew, id, tmpls) {
     super(grid)
     this.isNew = isNew
     this.id    = id        // the component grabbed, for a copy drag
+    this.tmpls = tmpls
   }
 
 
+  // Several stack down from the pointer a cell apart, as a library drop lays
+  // them (see App.onMediaDrop)
   onNew(tmpl) {
     if (!tmpl) return this.grid.cancelAction()
 
-    const comp = this.createComponent(tmpl)
-    const id   = this.newCompID(comp.type)
-    comp._xOff = Math.round(-layoutOf(comp).width  / 2)
-    comp._yOff = Math.round(-layoutOf(comp).height / 2)
+    const comps = {}
+    let y
 
-    this.components = {[id]: comp}
+    for (const t of [].concat(tmpl)) {
+      const comp = this.createComponent(t)
+      const {width, height} = layoutOf(comp)
+      comp._xOff = Math.round(-width / 2)
+      comp._yOff = y ?? Math.round(-height / 2)
+      y = comp._yOff + height + 1
+
+      comps[this.newCompID(comp.type, comps)] = comp
+    }
+
+    this.components = comps
   }
 
 
-  newCompID(type) {return this.grid.newCompID(type)}
+  // ...clear of the ones already taken for this drag
+  newCompID(type, taken) {
+    return this.grid.newCompID(type, id => !!this.grid.components[id] || !!taken[id])
+  }
 
 
   // Guarded because this is where a proxy in the graph SURFACES: the clone
@@ -97,7 +113,7 @@ export default class DragGridAction extends GridAction {
     const grid = this.grid
 
     if (this.isNew) {
-      this.onNew(grid.pendingComp)
+      this.onNew(this.tmpls ?? grid.pendingComp)
       grid.pendingComp = null
 
     } else this.from = grid.cellAt(e)   // where it was grabbed (see onCopy)

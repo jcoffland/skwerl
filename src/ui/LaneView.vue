@@ -21,6 +21,9 @@ import {paintOf, drawClip} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
 import {CURSORS}   from './toolCursor.js'
+import {dragKinds, mediaURIs, draggedURIs, previewing}
+  from '../components/mediaDrag.js'
+import {parse}     from '../engine/MediaRegistry.js'
 
 // Default margins, for a view that is one lane filling its box: the axis labels
 // go in them.  A stack passes its own -- the ruler and the readouts are the
@@ -37,7 +40,7 @@ const GRID_PX  = 9
 const LABEL_PX = 46
 
 // Wheel zoom: exponential in wheel distance, held at the pointer.  The rate and
-// the deltaMode normalization are the Automation editor's, so one notch means
+// the deltaMode normalization are the Lanes editor's, so one notch means
 // the same everywhere (see components/LanesEditor.vue); the window
 // arithmetic is in ui/curveZoom.js.
 const ZOOM = 0.002
@@ -74,7 +77,7 @@ const sameAxis = (a, b) =>
 // One or more breakpoint lanes, on one shared axis, on ONE canvas.
 //
 // Which is the whole point of it.  A Curve, a Map and a transfer curve are this
-// with a single lane filling its box; an Automation is this with N of them
+// with a single lane filling its box; a Lanes is this with N of them
 // stacked under a ruler -- and it is the same component, so there is one
 // implementation of the gestures, the selection and the drawing rather than one
 // per host (see ui/curveLane.js, ui/curveEdit.js, ui/curvePaint.js).
@@ -164,7 +167,7 @@ export default {
 
     // --- the shared axis, all in window units (0..1 across the plot) ---------
     // Vertical grid lines as [{at, major}].  Null derives them from `gridDiv`,
-    // which is fractions of the lane's own span -- an Automation lane is on the
+    // which is fractions of the lane's own span -- a Lanes lane is on the
     // song's bars instead, and those are the host's to place.
     gridLines: {type: Array,  default: null},
     loop:      {type: Object, default: null},   // {on, start, end}
@@ -216,11 +219,16 @@ export default {
     // What the left button does on a clip: the host's tool (see ui/rollTools
     // CLIP_MODES).  'point' is what every other view has and never changes.
     tool:       {type: String, default: 'point'},
-    // A clip waiting to be PUT somewhere: {len, bars, points, name}.  It
-    // follows the pointer, snapping, and the next click deposits it -- which is
-    // what a curve opened into a lane does, there being no drop position in a
-    // file (see docs/Automation_Clips.md).
-    ghost:      {type: Object, default: null},
+    // Clips waiting to be PUT somewhere, end to end: [{span, name, kind,
+    // view}].  They follow the pointer, snapping, and the next click deposits
+    // them -- which is what a curve opened into a lane does, there being no drop
+    // position in a file (see docs/Automation_Clips.md).  A library drag shows
+    // what it carries the same way (see onMediaOver).
+    ghost:      {type: Array, default: null},
+    // Which kinds of library item a drag may drop onto a lane, to land where it
+    // was let go (see `media`).  None by default: only a host with clips to
+    // make of them takes any.
+    mediaKinds: {type: Array, default: null},
     // The earliest a clip may land, be moved or be trimmed to, in window units.
     // The host's to say: the view has no idea where the arrangement starts in
     // a window it may have scrolled (see LanesEditor.barsAt).
@@ -260,7 +268,8 @@ export default {
 
   emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
     'menu', 'drop', 'marker', 'gutter', 'help', 'update:logTime',
-    'update:snap', 'update:gridDiv', 'openclip', 'steps', 'mode'],
+    'update:snap', 'update:gridDiv', 'openclip', 'steps', 'mode', 'cancel',
+    'media', 'dragging'],
 
 
   // What the TOOLBAR needs to know, and nothing else: whether the wheel has
@@ -2137,6 +2146,55 @@ export default {
     },
 
 
+    // --- a library drag ------------------------------------------------------
+    // One of the kinds the host takes, dropped where it lands the way a clip
+    // opened from the library is put down (see ghostAtOf): the host makes the
+    // clips, since only it knows what a file becomes (see `media`).
+    takesMedia(e) {
+      return !!this.mediaKinds && dragKinds(e).some(k => this.mediaKinds.includes(k))
+    },
+
+
+    takenOf(uris) {return uris.filter(u => this.mediaKinds.includes(parse(u).kind))},
+
+
+    // ...shown as the clips it would put down, before the drop: the host is told
+    // what is being carried, on every dragover, and hands the clips back as
+    // `ghost` (see LanesEditor.onDragging)
+    onMediaOver(e) {
+      if (!this.takesMedia(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'copy'
+
+      this.ghostAt = this.ghostAtOf(this.ex(e), this.ey(e), e)
+      this.$emit('dragging', this.takenOf(draggedURIs()))
+      if (this.ghost) previewing()
+      this.wantPaint()
+    },
+
+
+    // Esc as well: a cancelled drag leaves its target (HTML drag and drop)
+    onMediaLeave() {
+      this.ghostAt = null
+      this.$emit('dragging', null)
+      this.wantPaint()
+    },
+
+
+    onMediaDrop(e) {
+      if (!this.takesMedia(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      const at   = this.ghostAtOf(this.ex(e), this.ey(e), e)
+      const uris = this.takenOf(mediaURIs(e))
+      this.ghostAt = null
+
+      if (uris.length) this.$emit('media', {uris, ...at})
+    },
+
+
     // The run again, laid where the pointer is -- in EVERY lane it spans, so a
     // selection banded across four lanes copies as the one thing it looks like.
     //
@@ -2207,8 +2265,8 @@ export default {
 
     // --- the steps -----------------------------------------------------------
     // A clip's steps painted from the pointer: the left button writes the value
-    // under it and the right one the mode's default, across every step a drag
-    // crosses.  Heard as it goes, committed on release (see onUp).
+    // under it and the right one the mode's default, on the step the press
+    // landed on.  Heard as it goes, committed on release (see onUp).
     startSteps(e, i, x, y, erase) {
       e.preventDefault()
 
@@ -2220,7 +2278,7 @@ export default {
       const orig = [...(seq[m.key] ?? [])]
 
       this.drag = {mode: 'steps', lane: i, key: m.key, def: m.default, n,
-        erase, orig, vals: this.filled(orig, n, m.default), last: null,
+        erase, orig, vals: this.filled(orig, n, m.default),
         works: new Map, origs: new Map}
 
       this.capture(e)
@@ -2239,25 +2297,18 @@ export default {
     },
 
 
-    // Unfolded, so a drag across a repeat ramps THROUGH it rather than back
-    // over the whole sequence -- and written where it folds to, which is the
-    // one sequence every repeat shows.  Steps a fast drag skipped are ramped
-    // from the last value, so a diagonal draws a slope (see ui/SeqRow.paintAt).
+    // The drag holds the step it BEGAN on, as the seq editor's does with Sweep
+    // off: setting one step is a vertical gesture, and a hand that strays
+    // sideways must not rewrite its neighbours.  There is no Sweep here -- a
+    // run or a slope is drawn in the editor (Joseph, 2026-09-27; see
+    // ui/SeqRow.paintAt).  Written where it folds to, which is the one sequence
+    // every repeat shows.
     stepsTo(d, x, y) {
-      const L  = this.laneOf(d.lane)
-      const r  = L.rect
-      const k  = Math.floor(L.rawT(clamp(x, r.x, r.x + r.w - 1)) * d.n)
-      const v  = d.erase ? d.def : L.vOf(y)
-      const m  = d.last == null ? 0 : Math.abs(k - d.last)
-      const at = j => (j % d.n + d.n) % d.n
+      const L = this.laneOf(d.lane)
+      const r = L.rect
 
-      if (!m) d.vals[at(k)] = v
-      else for (let j = 1; j <= m; j++)
-        d.vals[at(d.last + j * Math.sign(k - d.last))] =
-          d.lastV + (v - d.lastV) * j / m
-
-      d.last  = k
-      d.lastV = v
+      d.k ??= Math.floor(L.rawT(clamp(x, r.x, r.x + r.w - 1)) * d.n)
+      d.vals[(d.k % d.n + d.n) % d.n] = d.erase ? d.def : L.vOf(y)
 
       this.$emit('steps',
         {entry: d.lane, key: d.key, vals: [...d.vals], live: true})
@@ -2448,9 +2499,14 @@ export default {
         this.$emit('steps',
           {entry: d.lane, key: d.key, vals: d.orig, live: true})
 
-      if (d.works.size)
+      // ...and the shapes it was dragging, as the prop has them -- and word that
+      // it was abandoned, for a host whose prop the previews moved (see
+      // editHost.hostCancel)
+      if (d.works.size) {
         this.$emit('preview', [...d.works.keys()].map(lane =>
           ({lane, points: clonePoints(this.settled(lane))})))
+        this.$emit('cancel')
+      }
 
       this.endDrag()
 
@@ -3127,8 +3183,8 @@ export default {
         ctx.restore()
       }
 
-      // A clip waiting to be put down, where it would land.  On the OVERLAY:
-      // it follows the pointer, and the cached picture must not be rebuilt for
+      // Clips waiting to be put down, where they would land.  On the OVERLAY:
+      // they follow the pointer, and the cached picture must not be rebuilt for
       // something that is not in the document yet.
       const g = this.ghost && this.ghostAt
 
@@ -3137,13 +3193,15 @@ export default {
         // is: it was being handed over in bars and added to a window position,
         // which drew the ghost as wide as the number of bars happened to be
         // (Joseph, 2026-09-19).
-        const x0 = this.xAt(g.at)
-        const x1 = this.xAt(g.at + (this.ghost.span ?? 0))
-        const r  = this.ghostRect(g.row, x0, x1)
+        let at = g.at
 
-        this.paintGhost(ctx, r, this.ghost.name,
-          {kind: this.ghost.kind, ...(this.ghost.view ?? {})})
-        next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
+        for (const c of this.ghost) {
+          const x0 = this.xAt(at)
+          const r  = this.ghostRect(g.row, x0, this.xAt(at += c.span ?? 0))
+
+          this.paintGhost(ctx, r, c.name, {kind: c.kind, ...(c.view ?? {})})
+          next.push(this.clip({x: r.x - 2, y: r.y - 2, w: r.w + 5, h: r.h + 5}))
+        }
       }
 
       // picture it made moving the mouse rebuild every row on screen.
@@ -3480,6 +3538,9 @@ export default {
     @lostpointercapture="onUp",
     @dblclick="onDblClick",
     @wheel="onWheel",
+    @dragover="onMediaOver",
+    @dragleave="onMediaLeave",
+    @drop="onMediaDrop",
     @contextmenu="onContext")
 </template>
 

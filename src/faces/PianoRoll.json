@@ -7,9 +7,9 @@
   "controls": [{"path":["scale"],"label":"Scale","ui":"select","choices":["<scales>"]},{"path":["root"],"label":"Root","ui":"select","choices":["<notes>"]},{"path":["scaleLock"],"label":"Snap to Scale","ui":"toggle"},{"path":["channel"],"label":"Channel","ui":"select","choices":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],"labels":{"0":"Omni","1":"Ch1","2":"Ch2","3":"Ch3","4":"Ch4","5":"Ch5","6":"Ch6","7":"Ch7","8":"Ch8","9":"Ch9","10":"Ch10","11":"Ch11","12":"Ch12","13":"Ch13","14":"Ch14","15":"Ch15","16":"Ch16"}}],
   "ui": [
     {"ui":"pianoroll","state":"pattern","media":["midi"],"l":0,"t":0,"r":0,"b":22,"units":"px","w":80,"h":77},
-    {"input":"phase","ui":"port","color":"#888","units":"px","t":5,"l":-10,"w":8,"h":8},
-    {"input":"gate","ui":"port","color":"#888","units":"px","t":21,"l":-10,"w":8,"h":8},
-    {"output":"note","ui":"port","color":"#888","units":"px","t":5,"r":-10,"w":8,"h":8},
+    {"input":"phase","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"gate","ui":"port","color":"#888","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"output":"note","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8},
     {"input":"play","ui":"select","units":"px","l":0,"w":90,"h":20,"b":0}
   ]
 }

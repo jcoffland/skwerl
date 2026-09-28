@@ -128,7 +128,7 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   check('...and `free` ignores it for one gesture',
     lane({snap: true, gridDiv: 4, free: true}).snapT(0.3) === 0.3)
 
-  // A host's own step wins: an Automation lane is on the song's bars, not on
+  // A host's own step wins: a Lanes lane is on the song's bars, not on
   // fractions of its own span
   check('a host snap replaces the grid',
     lane({snap: true, snapTo: t => 0.42}).snapT(0.3) === 0.42)
@@ -389,8 +389,7 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   check('...so clamped to that, the copies stay inside the curve',
     far.copies.every(p => 0 < p.t && p.t < 1))
 
-  // A copy across lanes.  The usual case by far is lanes of the SAME length --
-  // an Automation's are, unless one has been given its own bar count -- and
+  // A copy across lanes.  The simple case is lanes of the SAME length, and
   // there the window delta is just the delta: every lane moves by the same t.
   const twin  = [{t: 0, v: 1}, {t: 0.6, v: 0}, {t: 1, v: 1}]
   const same  = new Map([[0, [1]], [1, [1]]])

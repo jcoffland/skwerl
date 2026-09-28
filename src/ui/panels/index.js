@@ -54,8 +54,8 @@ export function openPanel({id, comp, ui}) {
   if (!view) return false
 
   // The element goes with it: it is the tab the panel opens on, and a class
-  // panel that cares which of its elements was clicked reads it too -- an
-  // Automation opens on the lane you picked.
+  // panel that cares which of its elements was clicked reads it too -- a
+  // Lanes opens on the lane you picked.
   //
   // The icon names what is being shown, so it comes from the resolved panel
   // where there is one -- the leaf's own file on a compound face included --

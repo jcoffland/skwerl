@@ -309,7 +309,7 @@ export default {
 
 
     // Ctrl-wheel zooms at the pointer and Shift-wheel pans, which is how the
-    // Automation editor and the piano roll both read.  Frozen is no obstacle:
+    // Lanes editor and the piano roll both read.  Frozen is no obstacle:
     // the capture is still there to be re-drawn over a new window.
     // The wheel SCROLLS the window and Ctrl zooms it (see
     // docs/Mouse_Input.md).  Panning was on Shift, which is the cross axis

@@ -10,13 +10,14 @@ import HistoryPanel     from './HistoryPanel.vue'
 import PanelSlot        from '../ui/PanelSlot.vue'
 import panel            from './panelState.js'
 import {errorCount}     from '../engine/projectErrors.js'
+import {KINDS, stemName} from '../engine/MediaRegistry.js'
 
 
 // The tabbed panel across the bottom of the graph column.  Everything that used
 // to be a dialog or a strip of its own lives here: the component palette, the
-// inspector for what is selected, the library's preview, a compound's face, the
-// MIDI mappings, the project's settings -- and whatever component view has
-// claimed it (see panelState.js).
+// inspector for what is selected, a library item open for editing, a
+// compound's face, the MIDI mappings, the project's settings -- and whatever
+// component view has claimed it (see panelState.js).
 //
 // It owns no height of its own; the divider above it does.
 //
@@ -57,8 +58,13 @@ export default {
       const out = [
         {key: 'palette',   label: 'Palette',   icon: 'fa-th'},
         {key: 'inspector', label: 'Inspector', icon: 'fa-info-circle'},
-        {key: 'media',     label: 'Media',     icon: 'fa-folder-open-o'},
       ]
+
+      // A library item opened for editing, for as long as it is open
+      const open = panel.media.open
+      if (open)
+        out.push({key: 'media', label: stemName(open.path), close: true,
+          icon: KINDS[open.kind]?.icon ?? 'fa-folder-open-o'})
 
       if (this.compound || this.classFace)
         out.push({key: 'face', label: 'Face', icon: 'fa-id-card-o'})
@@ -145,6 +151,12 @@ export default {
     },
 
 
+    onClose(key) {
+      if (key == 'media') panel.closeMedia()
+      else panel.release(panel.view.key)
+    },
+
+
     applyTab() {
       // A panel already open about what IS selected stays: it is the more
       // specific view of the same thing, and the press that selected it claimed
@@ -171,10 +183,9 @@ export default {
       @click="onTab(t.key)")
       .fa(:class="t.icon")
       span {{t.label}}
-      //- A component's own view is the one tab you can put away: the rest are
-      //- the panel's and are always there to come back to
-      .fa.fa-times.bp-close(v-if="t.close",
-        @click.stop="panel.release(panel.view.key)")
+      //- A component's own view and an open library item are the tabs you can
+      //- put away: the rest are the panel's and are always there to come back to
+      .fa.fa-times.bp-close(v-if="t.close", @click.stop="onClose(t.key)")
 
   .bp-body
     ComponentPalette(ref="palette", v-show="tab == 'palette'",

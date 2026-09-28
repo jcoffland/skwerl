@@ -9,7 +9,7 @@ import BAR_TOOLS    from './barTools.js'
 import editorKeys   from './editorKeys.js'
 import docEditor    from './docEditor.js'
 import editHost     from './editHost.js'
-import {gestureSnap, gestureInverse} from './gestureSnap.js'
+import {gestureSnap, gestureInverse, restoreOps} from './gestureSnap.js'
 import Patch        from '../engine/Patch.js'
 import {compile}    from '../algo/expr.js'
 import {compFam}    from './voiceColor.js'
@@ -70,7 +70,7 @@ export default {
   mixins:     [editorKeys, docEditor],
   components: {PanelView, PanelTools, PanelSteps, DropMenu, PanelDivider},
   inject:     {editHost: {default: null}, panelHost: {default: null}},
-  emits:      ['edited'],
+  emits:      ['edited', 'update:editing'],
 
   // The views ask rather than naming `$root.command`, and what answers is either
   // an editor that owns the document outright (the library's) or this, which owns
@@ -87,6 +87,14 @@ export default {
     // Map are: no waterfall to switch to, nothing to add and nothing to step
     // through, so none of that is offered.
     single: {type: Boolean, default: false},
+
+    // Whether its frames are being EDITED -- the frame view and its tools -- or
+    // the whole document is on show, which is all it does otherwise.  The
+    // pencil says which.  A host that has something to start and end with it
+    // (the Wavetable panel's session on a file, see panels/Wavetable.vue) holds
+    // it here and is asked by `update:editing`; left null the pencil is this
+    // editor's own switch, and nothing hangs on it.
+    editing: {type: Boolean, default: null},
   },
 
 
@@ -94,7 +102,10 @@ export default {
   // frame selection applied locally while its commit is still in flight (see
   // pick).  Panel state rather than the document's: none of it decides anything
   // about the shapes and none of it belongs on an undo stack.
-  data() {return {view: this.single ? 'frame' : 'wave', sel: null, frac: PAIR}},
+  data() {
+    return {view: this.single || this.editing ? 'frame' : 'wave', sel: null,
+      frac: PAIR}
+  },
 
 
   // Not reactive: a frame selection still on its way (see pick), and what the
@@ -107,6 +118,8 @@ export default {
     // The committed frame caught up -- or something else moved it, an undo most
     // of all -- so the local override lets go (see pick)
     bagFrame() {if (!this._pickT) this.sel = null},
+
+    editing(on) {if (on != null) this.view = on ? 'frame' : 'wave'},
   },
 
 
@@ -314,6 +327,14 @@ export default {
 
 
   methods: {
+    // The pencil: the host's to decide where it holds `editing`, this editor's
+    // own view otherwise
+    toggleEdit() {
+      if (this.editing != null) this.$emit('update:editing', !this.editing)
+      else this.view = this.view == 'frame' ? 'wave' : 'frame'
+    },
+
+
     // --- the visit (see ui/docEditor.js) -------------------------------------
     // A frame selection still on its way commits now: closing must not lose
     // where the slider was left
@@ -387,6 +408,22 @@ export default {
 
       this._snap ??= gestureSnap({data: this.bag})
       Patch.apply({data: this.bag}, patch)
+    },
+
+
+    // A gesture abandoned (Esc): the previews moved the document itself, so the
+    // view's own put-back sends the shape it was dragging.  The document goes
+    // back to what it was before the gesture, here and on the worker, through
+    // the same path a preview takes -- which is what snapshots, so it is cleared
+    // after.
+    hostCancel() {
+      if (this.editHost) return this.editHost.hostCancel?.()
+
+      const snap = this._snap?.data
+      if (!snap || !this.bag) return
+
+      this.hostPreview(restoreOps(snap, this.bag, ['data']))
+      this._snap = null
     },
 
 
@@ -597,19 +634,24 @@ export default {
     //- are (see ui/panelTools.js, which reserves the same slot for it).
     slot(name="file")
     PanelTools(lead)
-    PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
-      :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
-      @undo="hostUndo", @redo="hostRedo")
+    //- Not while the host holds editing OFF: nothing here edits then, so there
+    //- is nothing to step (see panels/Wavetable.vue)
+    template(v-if="editing !== false")
+      PanelSteps(:undoable="hostUndoable", :redoable="hostRedoable",
+        :undoDesc="hostUndoDesc", :redoDesc="hostRedoDesc",
+        @undo="hostUndo", @redo="hostRedo")
 
-    span.pb-rule
+      span.pb-rule
 
     slot(name="tools")
 
-    template(v-if="!single")
-      button.fe-btn(v-help="'tool.wave'", :class="{on: view == 'wave'}",
-        title="The whole document", @click="view = 'wave'") Wave
-      button.fe-btn(v-help="'tool.frame'", :class="{on: view == 'frame'}",
-        title="Edit one frame", @click="view = 'frame'") Frame
+    //- Not where the host holds editing ON: that editor IS the edit, with its own
+    //- way out (see components/WaveDocEditor.vue)
+    button(v-if="!single && editing !== true", v-help="'tool.edit'",
+      :class="{on: view == 'frame'}",
+      :title="view == 'frame' ? 'Cancel editing' : 'Edit the frames'",
+      @click="toggleEdit")
+      i.fa.fa-pencil
 
     template(v-if="view == 'frame'")
       template(v-if="!single")
@@ -620,7 +662,7 @@ export default {
           :items="addMenu", @select="add")
         button(v-help="'tool.del'", :disabled="count < 2",
           title="Delete this frame", @click="del")
-          i.fa.fa-times
+          i.fa.fa-minus
 
       span.pb-rule
 
@@ -643,8 +685,6 @@ export default {
         button.fe-btn(v-if="sweeps", v-help="'tool.sweep'",
           title="Put this expression on every frame",
           @mousedown="keepFocus", @click="sweep") → all
-
-    span.pb-rule
 
     //- ...and whatever the views inside are offering
     PanelTools

@@ -22,11 +22,13 @@ export default class MsgQueue {
   // process(), where nothing catches, and losing a state update is not worth
   // losing the worklet over.  The UI checks before it gets here (see
   // AudioEngine.sendMsg), so a refusal is a bug in a component's ctx.update.
+  // A RESET is about no index at all, and goes as 0.
   push(type, index, data, length = data?.length) {
     if (this.read) throw TypeError('Cannot write to read end of queue')
     if (type < 0 || 1 << 8 < type) throw TypeError('Message type out of range')
     if (1 << 30 < index) throw TypeError('Message index out of range')
-    if (!Number.isInteger(index) || index < 1) return false
+    if (type != MsgType.RESET && !(Number.isInteger(index) && 1 <= index))
+      return false
 
     const isBlock  = type == MsgType.BLOCK
     const totalLen = 9 + (isBlock ? length : 0)

@@ -14,9 +14,8 @@ import {parse, stemName} from './MediaRegistry.js'
 // no longer loaded.
 const DROPS = {
   // OPENING a file means play that file, whether or not this component was
-  // holding frames or a table of its own.  The pencil means the other thing --
-  // take up what is playing -- and between them there is no third state and
-  // nothing to cancel.
+  // holding frames or a table of its own -- a reference is the one way a table
+  // is held now, and the pencil edits the FILE (see docs/Wavetable_Refs.md).
   wavetable: {table: null, frames: null},
 
   // Keeping the values is worse than keeping the edits: a clip saved with its

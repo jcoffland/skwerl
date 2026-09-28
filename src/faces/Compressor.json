@@ -1,129 +1,25 @@
 {
- "cat": "fx",
- "width": 3,
- "height": 3,
- "ui": [
-  {
-   "ui": "compressor",
-   "state": "vis",
-   "l": 0,
-   "t": 0,
-   "w": 2.25,
-   "h": 1.25
-  },
-  {
-   "input": "thresh",
-   "ui": "knob",
-   "l": 0,
-   "t": 1.5,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "ratio",
-   "ui": "knob",
-   "l": 0.75,
-   "t": 1.5,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "knee",
-   "ui": "knob",
-   "l": 1.5,
-   "t": 1.5,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "makeup",
-   "ui": "knob",
-   "l": 2.25,
-   "t": 0,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "mix",
-   "ui": "knob",
-   "l": 2.25,
-   "t": 0.75,
-   "h": 0.75,
-   "w": 0.75
-  },
-  {
-   "input": "midSide",
-   "ui": "button",
-   "icon": "stereo",
-   "title": "Compress mid & side bands separately",
-   "l": 0.1,
-   "t": 1.25,
-   "w": 0.5,
-   "h": 0.25
-  },
-  {
-   "input": "link",
-   "ui": "button",
-   "icon": "link",
-   "title": "Compress both L/R or M/S channels the same",
-   "l": 0.6,
-   "t": 1.25,
-   "w": 0.5,
-   "h": 0.25
-  },
-  {
-   "input": "feedback",
-   "ui": "button",
-   "icon": "undo",
-   "title": "Use lookahead feedback",
-   "l": 1,
-   "t": 1.25,
-   "w": 0.5,
-   "h": 0.25
-  },
-  {
-   "input": "auto",
-   "ui": "button",
-   "label": "AutoR",
-   "title": "Automatically adjust the release timing",
-   "l": 1.6,
-   "t": 1.25,
-   "w": 0.5,
-   "h": 0.25
-  },
-  {
-   "input": "attack",
-   "ui": "knob",
-   "l": 0,
-   "t": 2.25,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "hold",
-   "ui": "knob",
-   "l": 0.75,
-   "t": 2.25,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "release",
-   "ui": "knob",
-   "l": 1.5,
-   "t": 2.25,
-   "w": 0.75,
-   "h": 0.75
-  },
-  {
-   "input": "look",
-   "ui": "knob",
-   "label": "Lookahead",
-   "title": "Lookahead buffer",
-   "l": 2.25,
-   "t": 1.875,
-   "w": 0.75,
-   "h": 0.75
-  }
- ]
+  "cat": "fx",
+  "width": 3,
+  "height": 3,
+  "resize": null,
+  "ui": [
+    {"ui":"compressor","state":"vis","l":0,"t":0,"w":170,"h":97,"units":"px"},
+    {"input":"thresh","ui":"knob","l":0,"t":116,"w":57,"h":58,"units":"px"},
+    {"input":"ratio","ui":"knob","l":57,"t":116,"w":57,"h":58,"units":"px"},
+    {"input":"knee","ui":"knob","l":114,"t":116,"w":57,"h":58,"units":"px"},
+    {"input":"makeup","ui":"knob","l":170,"t":0,"w":57,"h":58,"units":"px"},
+    {"input":"mix","ui":"knob","l":170,"t":58,"h":58,"w":57,"units":"px"},
+    {"input":"midSide","ui":"button","icon":"stereo","title":"Compress mid & side bands separately","l":8,"t":97,"w":38,"h":19,"units":"px"},
+    {"input":"link","ui":"button","icon":"link","title":"Compress both L/R or M/S channels the same","l":45,"t":97,"w":38,"h":19,"units":"px"},
+    {"input":"feedback","ui":"button","icon":"undo","title":"Use lookahead feedback","l":76,"t":97,"w":38,"h":19,"units":"px"},
+    {"input":"auto","ui":"button","label":"AutoR","title":"Automatically adjust the release timing","l":121,"t":97,"w":38,"h":19,"units":"px"},
+    {"input":"attack","ui":"knob","l":0,"t":174,"w":57,"h":58,"units":"px"},
+    {"input":"hold","ui":"knob","l":57,"t":174,"w":57,"h":58,"units":"px"},
+    {"input":"release","ui":"knob","l":114,"t":174,"w":57,"h":58,"units":"px"},
+    {"input":"look","ui":"knob","label":"Lookahead","title":"Lookahead buffer","l":170,"t":145,"w":57,"h":58,"units":"px"},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"side","ui":"port","color":"#4ade80","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

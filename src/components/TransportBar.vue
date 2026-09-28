@@ -6,7 +6,7 @@ import {barBeats, barPulses, viewRange, fmtBar, fmtTime, secondsAt}
 
 // The song's timeline in the toolbar: where the transport is, where it loops,
 // and what bar any of that is.  It holds nothing of its own -- the position and
-// the region live on the root, so the same numbers drive the Automation editor's
+// the region live on the root, so the same region drives the Lanes editor's
 // ruler and this one (see engine/transport.js).
 export default {
   name:       'TransportBar',

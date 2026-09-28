@@ -1,10 +1,9 @@
 {
- "width": 1,
- "height": 1,
- "ui": [
-  {
-   "ui": "knob",
-   "input": "value"
-  }
- ]
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"ui":"knob","input":"value","units":"px","w":57,"h":62},
+    {"output":"value","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

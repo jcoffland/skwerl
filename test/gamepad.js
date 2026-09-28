@@ -13,18 +13,15 @@
 //    and a `rel` mapping integrates it all day.
 //  - A mapping's MODE decides how a position becomes a 0..1, and `rel` is what
 //    lets a spring-return stick leave a knob where it was put.
-//  - A Gamepad In is a WIRE: what CtrlMap pushes into a port is what leaves on
-//    the matching output, and it goes to the pad the component asks for.
 //
 //   test/build.sh && node test/gamepad.js
 import {join} from 'path'
-import {installGlobals, Engine, WORK} from './lib/harness.js'
+import {installGlobals, WORK} from './lib/harness.js'
 import {cond as check, done} from './lib/check.js'
 
 await installGlobals()
 
 const {default: GamepadHandler} = await import(join(WORK, 'engine/GamepadHandler.js'))
-const {default: CtrlMap}        = await import(join(WORK, 'engine/CtrlMap.js'))
 
 const near = (a, b, tol = 1e-4) => Math.abs(a - b) < tol
 
@@ -157,41 +154,6 @@ console.log('\na mapping mode is how a position becomes a value')
   const held = drive('rel', [...new Array(20).fill(1), ...new Array(50).fill(0)],
     0.01)
   check(near(held, 0.2), '...and stays where it was left', `${held}`)
-}
-
-
-console.log('\na Gamepad In is a wire')
-{
-  const e = new Engine({rate: 48000})
-
-  await e.load({
-    components: {
-      g: {type: 'GamepadIn', x: 0, y: 0, inputs: {rx: {value: -0.6}}},
-      out: {type: 'AudioOut', x: 4, y: 0},
-    },
-    connections: [{srcID: 'g', srcPort: 'rx', dstID: 'out', dstPort: 'audio'}],
-  })
-
-  const buf = e.run(20)[0]
-  check(near(buf[buf.length - 1], -0.6), 'a port value reaches its output',
-    `${buf[buf.length - 1]}`)
-}
-
-
-console.log('\n...driven by slot, and by the standard name')
-{
-  const sent = []
-  const map  = Object.create(CtrlMap.prototype)
-
-  map.engine = {sendMsg: (type, index, value) => sent.push([index, value])}
-  map.pads   = [{inputs: {pad: {value: 2}, rx: {_index: 7}}}]
-
-  map._drivePad(`${DEV}-ax-2`, 0.5, 1)          // slot 1 is pad 2, axis 2 is rx
-  check(sent.length == 1 && sent[0][0] == 7 && sent[0][1] == 0.5,
-    'the named port is driven', JSON.stringify(sent))
-
-  map._drivePad(`${DEV}-ax-2`, 0.9, 0)          // ...and pad 1 is not this one
-  check(sent.length == 1, 'another slot is not', JSON.stringify(sent))
 }
 
 

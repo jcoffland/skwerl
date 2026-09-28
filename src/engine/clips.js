@@ -218,7 +218,7 @@ export const intoOf = (c, x, beats) => mod(x - c.at, spanOf(c, beats))
 //
 // Linear: a lane holds a handful of clips, and the DSP does not ask per sample
 // anyway -- it asks again when the position leaves the clip it is in (see
-// audio/Automation.js).
+// audio/Lanes.js).
 export function clipAt(clips, x) {
   for (let i = 0; i < clips.length; i++) {
     if (x < clips[i].at) return -1              // sorted: nothing further can

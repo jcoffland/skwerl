@@ -2,8 +2,8 @@
 //
 // The standard mapping (`Gamepad.mapping == 'standard'`) fixes what every index
 // means, so they are named rather than numbered here: `btn3` says nothing about
-// which one your thumb is on and `y` says all of it.  These are the names a
-// Gamepad In carries as ports and the mapping panel shows.
+// which one your thumb is on and `y` says all of it.  These are the names the
+// mapping panel shows.
 export const PAD_AXES = ['lx', 'ly', 'rx', 'ry']
 
 export const PAD_BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt',

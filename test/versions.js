@@ -1,13 +1,14 @@
 // Saved versions: a file's earlier saves kept beside it under a hidden name,
-// thinned by age, carried by a rename and dropped by a delete, and put back
-// by a restore that keeps what it replaces (see docs/Undo_and_Versions.md).
+// thinned by age, carried by a rename and dropped by a delete, and read back
+// to be opened and saved over the file, which keeps what it replaces (see
+// docs/Undo_and_Versions.md).
 //
 // IndexedDB is not in Node, so the store's own reads and writes are stubbed;
 // what runs is every line of policy over them.
 //
 //   node test/versions.js
 import user     from '../src/engine/UserMedia.js'
-import registry from '../src/engine/MediaRegistry.js'
+import registry, {versionURI} from '../src/engine/MediaRegistry.js'
 import {versionPath, stampOf, isVersion, hidden}
   from '../src/engine/mediaPath.js'
 import {thin}   from '../src/engine/versions.js'
@@ -91,8 +92,8 @@ console.log('thinning')
 }
 
 
-// --- Keep, restore, move, remove --------------------------------------------
-console.log('keep and restore')
+// --- Keep, open, move, remove -----------------------------------------------
+console.log('keep and open')
 
 {
   const items = fakeStore()
@@ -112,15 +113,25 @@ console.log('keep and restore')
   same('...listed nowhere', (await registry.list(
     {source: 'user', kind: 'project'})).map(i => i.path), ['songs/Song.skwerl'])
 
-  await registry.restore(uri, vs[0])
-  same('a restore puts it in front', items.get('songs/Song.skwerl').data, 'one')
+  // History's Open reads the version, and nothing is written until a Save
+  same('a version reads back', await registry.raw(versionURI(uri, vs[0])), 'one')
+  same('...and leaves the file be', items.get('songs/Song.skwerl').data, 'two')
+
+  now += 10e3
+  await registry.write('project', 'songs/Song.skwerl', 'one')
   vs = await registry.versions(uri)
-  same('...and keeps what it replaced', vs.map(v => v.data), ['two', 'one'])
+  same('saved over the file, it keeps what it replaced', vs.map(v => v.data),
+    ['two', 'one'])
+
+  await registry.removeVersion(uri, vs[0])
+  same('a version deleted is gone', (await registry.versions(uri))
+    .map(v => v.data), ['one'])
+  same('...and the file with it is not', items.get('songs/Song.skwerl').data, 'one')
 
   await user.put('project', 'songs/.session', 'session')
   const moved = await registry.move(uri, 'Tune.skwerl')
   same('a rename takes the versions', (await registry.versions(moved))
-    .map(v => v.data), ['two', 'one'])
+    .map(v => v.data), ['one'])
   same('...and leaves none behind', (await registry.versions(uri)).length, 0)
 
   await registry.remove(moved)

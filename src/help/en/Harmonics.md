@@ -53,7 +53,7 @@ The bins in three panes: the wave, then amplitude, then phase, the two bin rows
 **32** across.  On the grid it is the cycle with the amplitude row beneath and a
 click opens the panel; in a panel it is the editor.
 
-- **Drag** along a row to draw a run of bins; **right-drag** clears them.
+- **Drag** along a row to draw a run of bins; **right-drag** clears them.  **Esc** mid-drag puts them back.
 - **Phase** runs **+/-180 degrees** from a centre line; an untouched bin is a tick on it.
 - **Odd** harmonics are drawn brighter.
 - The buttons write a starting series: `sine`, `sub` (harmonics 1, 3 and 5), `square`, `saw`, `triangle` and `clear`.

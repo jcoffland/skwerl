@@ -1,87 +1,22 @@
 {
- "cat": "display",
- "width": 5,
- "height": 4,
- "resize": {
-  "minX": 2,
-  "maxX": 20,
-  "minY": 4,
-  "maxY": 12
- },
- "ui": [
-  {
-   "state": "waveform",
-   "ui": "scopeview",
-   "l": 0,
-   "t": 0,
-   "b": 0,
-   "r": 0.7
-  },
-  {
-   "input": "trigtype",
-   "ui": "select",
-   "r": -0.1,
-   "t": 0,
-   "h": 0.25,
-   "w": 0.75
-  },
-  {
-   "input": "time",
-   "ui": "knob",
-   "r": -0.1,
-   "t": 0.3,
-   "h": 0.65,
-   "w": 0.65
-  },
-  {
-   "input": "hold",
-   "ui": "knob",
-   "r": -0.1,
-   "t": 0.95,
-   "h": 0.65,
-   "w": 0.65
-  },
-  {
-   "input": "level",
-   "ui": "knob",
-   "r": -0.1,
-   "t": 1.6,
-   "h": 0.65,
-   "w": 0.65
-  },
-  {
-   "input": "offset",
-   "ui": "knob",
-   "r": -0.1,
-   "t": 2.25,
-   "h": 0.65,
-   "w": 0.65
-  },
-  {
-   "input": "scale",
-   "ui": "knob",
-   "r": -0.1,
-   "t": 2.9,
-   "h": 0.65,
-   "w": 0.65
-  },
-  {
-   "input": "sum",
-   "ui": "button",
-   "icon": "sum",
-   "r": 0,
-   "b": 0,
-   "h": 0.4,
-   "w": 0.3
-  },
-  {
-   "input": "freeze",
-   "ui": "button",
-   "icon": "Snowflake",
-   "r": 0.3,
-   "b": 0,
-   "h": 0.4,
-   "w": 0.3
-  }
- ]
+  "cat": "display",
+  "width": 5,
+  "height": 4,
+  "resize": {"minX":2,"maxX":20,"minY":4,"maxY":12},
+  "ui": [
+    {"state":"waveform","ui":"scopeview","l":0,"t":0,"b":0,"r":56,"units":"px","w":79,"h":79},
+    {"input":"trigtype","ui":"select","r":-8,"t":0,"h":20,"w":60,"units":"px"},
+    {"input":"time","ui":"knob","r":-8,"t":24,"h":52,"w":52,"units":"px"},
+    {"input":"hold","ui":"knob","r":-8,"t":75,"h":52,"w":52,"units":"px"},
+    {"input":"level","ui":"knob","r":-8,"t":127,"h":52,"w":52,"units":"px"},
+    {"input":"offset","ui":"knob","r":-8,"t":178,"h":52,"w":52,"units":"px"},
+    {"input":"scale","ui":"knob","r":-8,"t":230,"h":52,"w":52,"units":"px"},
+    {"input":"sum","ui":"button","icon":"sum","r":0,"b":0,"h":32,"w":24,"units":"px"},
+    {"input":"freeze","ui":"button","icon":"Snowflake","r":24,"b":0,"h":32,"w":24,"units":"px"},
+    {"input":"trigger","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"input0","ui":"port","color":"#4ade80","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"input":"input1","ui":"port","color":"#4ade80","units":"px","t":28,"l":-10,"w":8,"h":8},
+    {"input":"input2","ui":"port","color":"#4ade80","units":"px","t":40,"l":-10,"w":8,"h":8},
+    {"input":"input3","ui":"port","color":"#4ade80","units":"px","t":52,"l":-10,"w":8,"h":8}
+  ]
 }

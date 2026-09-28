@@ -105,6 +105,13 @@ export default {
     },
 
 
+    // ...and a gesture abandoned: the view has sent back what it believes was
+    // there, which is right where only the worker moved.  A host that applies
+    // its previews to the document itself has moved that too, and puts it back
+    // from before the gesture (see ui/FrameEditor.hostCancel).
+    hostCancel() {this.editHost?.hostCancel?.()},
+
+
     // One value at one path, which is what almost every caller of the two above
     // wants.  Where that path is stays the view's business (see
     // uiElement.elDataPath); nothing is written when it is already what it was.

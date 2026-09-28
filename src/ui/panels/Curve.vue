@@ -31,9 +31,9 @@ import elemLeaf    from '../elemLeaf.js'
 // polyline alone and an undo put back whichever the edit had touched (Joseph,
 // 2026-09-05).
 //
-// An Automation LANE still reaches none of this: a lane stores its polyline,
+// A lane's curve CLIP still reaches none of this: a clip stores its polyline,
 // which is the user's own input and not a render of anything, and it keeps its
-// stack editor over `data.curves[n]`.
+// own editor over `data.lanes[s].clips[n]` (see components/ClipEditor.vue).
 export default {
   name:       'CurvePanel',
   components: {PanelCtrl, FrameEditor, Select},

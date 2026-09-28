@@ -35,6 +35,29 @@ export const layoutFor = comp => comp.layout ??= {}
 export const copyLayout = comp => ({...layoutOf(comp)})
 
 
+// Pixels per cell.  Face elements may be positioned in px, which UIView does
+// NOT scale by the grid size, so every view of a component must render at this
+// size and scale the result -- rendering at another gridSize puts the face
+// elements and the body at different scales.
+export const GRID_SIZE = 85
+
+
+// Pixels per grid cell inside a component's UI box: its grid footprint less the
+// chrome (header and padding).  Face elements in grid units are laid out
+// against this, so converting them to px uses the same numbers.
+export const CHROME = {w: 28, h: 23}
+
+export const cellW = (width, gridSize = GRID_SIZE) =>
+  (width * gridSize - CHROME.w) / width
+export const cellH = (height, gridSize = GRID_SIZE) =>
+  (height * gridSize - CHROME.h) / height
+
+export const uiCell = (comp, gridSize = GRID_SIZE) => ({
+  w: cellW(layoutOf(comp).width,  gridSize),
+  h: cellH(layoutOf(comp).height, gridSize),
+})
+
+
 // Move: a delta in cells, applied to wherever it sits now.  An unplaced
 // component is at the origin, which is what a fresh one is until it is dropped.
 export function moveTo(comp, x, y) {

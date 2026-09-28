@@ -34,9 +34,8 @@
    "ui": "port",
    "output": "signal",
    "units": "px",
-   "r": -7,
-   "t": 0,
-   "b": 0,
+   "r": -10,
+   "t": 4,
    "color": "#888",
    "w": 8,
    "h": 8

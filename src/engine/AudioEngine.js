@@ -28,6 +28,17 @@ const FADE = 0.08   // s, either side of the transport
 const isIndex = i => Number.isInteger(i) && 0 < i
 
 
+// A value with its arrays and plain objects copied, so it can be posted: a
+// view auditions what it read off reactive state, and a Vue proxy cannot be
+// cloned -- the audition was lost without a word, and a cancel left the drag
+// playing.  A proxy reports its target's prototype, so it is walked like the
+// object it wraps.  Anything else goes as it is: typed arrays, which Vue never
+// wraps, and a take's ring buffer (see onTake).
+const plain = v => Array.isArray(v) ? v.map(plain)
+  : v && Object.getPrototypeOf(v) == Object.prototype
+    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v
+
+
 // What a command carries, with every class face taken out of it (see
 // faces.schemaOnly)
 const withoutLayout = (cmd, data) => {
@@ -300,6 +311,14 @@ export default class AudioEngine {
       const msg = this.readQ.pop(this.block)
       if (!msg) break
 
+      // Everything read before it, and everything cached, is for a number that
+      // now names something else (see AudioProcessor.renumber)
+      if (msg.type == MsgType.RESET) {
+        msgs.clear()
+        for (const mailbox of Object.values(this.msgs)) delete mailbox.msg
+        continue
+      }
+
       if (msg.type == MsgType.BLOCK) {
         const data = new Float32Array(this.block.buffer, 0, msg.length / 4)
         msg.data   = new Float32Array(data) // Store a copy
@@ -545,7 +564,7 @@ export default class AudioEngine {
   // Song position, in that same unit
   seek(pos)                   {this.post('seek', pos)}
   previewNote(id, note)       {this.post('comp-note', {id, note})}
-  previewEdit(id, patch, port) {this.post('comp-edit', {id, patch, port})}
+  previewEdit(id, patch, port) {this.post('comp-edit', {id, patch: plain(patch), port})}
   mapMIDI(state, cb)          {return this.midiHandler.map(state, cb)}
   learnMIDI(cb, onBound)      {return this.midiHandler.learn(cb, onBound)}
   cancelLearnMIDI()           {this.midiHandler.cancelLearn()}

@@ -28,7 +28,7 @@ const raw   = o => JSON.parse(JSON.stringify(o))
 //
 // A separate view from the lane stack and not a mode of it (Joseph,
 // 2026-09-19): the two edit different things over different axes and want
-// different toolbars, and sharing one left every Automation control on the bar
+// different toolbars, and sharing one left every stack control on the bar
 // with no lanes under it to act on.  The panel shows whichever is being worked
 // on (see ui/panels/Lanes.vue).
 //

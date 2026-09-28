@@ -1745,13 +1745,14 @@ export default {
       ?.getBoundingClientRect()},
 
 
-    // Face-space px under the pointer, which is what a drop stores
+    // Face-space px under the pointer, which is what a drop stores.  Off the
+    // face is as good as on it: the paper round it is part of the layout.
     dropPos(e) {
       const cr = this.faceRect()
       if (!cr) return null
       const z = this.zoom
-      return {x: Math.max(0, Math.round((e.clientX - cr.left) / z)),
-        y: Math.max(0, Math.round((e.clientY - cr.top) / z))}
+      return {x: Math.round((e.clientX - cr.left) / z),
+        y: Math.round((e.clientY - cr.top) / z)}
     },
 
 
@@ -1763,23 +1764,24 @@ export default {
     },
 
 
-    // Is the pointer over the FACE?  The stage the drop is bound to is bigger
-    // than it -- graph paper all round -- so a drop out there is a drag that
-    // missed, and the ghost has to say so before it is let go of.
-    onFace(e) {
-      const cr = this.faceRect()
-      return !!cr && cr.left <= e.clientX && e.clientX <= cr.right &&
-        cr.top <= e.clientY && e.clientY <= cr.bottom
+    // Is the pointer over the STAGE -- the face and the graph paper all round
+    // it?  An element may be put anywhere on that: sized to fit afterwards, or
+    // left off the face altogether, where the component does not show it.
+    onStage(e) {
+      const r = this.$el.querySelector('.fe-stage')?.getBoundingClientRect()
+      return !!r && r.left <= e.clientX && e.clientX <= r.right &&
+        r.top <= e.clientY && e.clientY <= r.bottom
     },
 
 
-    // Where to draw the ghost: over the face, exactly where the drop will put
+    // Where to draw the ghost: over the stage, exactly where the drop will put
     // the element (so it snaps to what it will become); anywhere else, on the
     // pointer, so it's visible from the moment the drag leaves the grid element.
     onDocDrag(e) {
       const cr = this.faceRect()
 
-      if (!this.onFace(e)) return this.dragPos = {left: e.clientX, top: e.clientY}
+      if (!cr || !this.onStage(e))
+        return this.dragPos = {left: e.clientX, top: e.clientY}
 
       const p = this.dropPos(e)
       this.dragPos =
@@ -1794,10 +1796,9 @@ export default {
       e.preventDefault()
       this.dragPos = null
 
-      // Dropped short of the face: discarded, the way letting go anywhere else
-      // discards it.  The stage is graph paper well past the face's edges, and
-      // an element landed out there is one nothing can reach again.
-      if (!this.editing || !this.onFace(e)) return
+      // Anywhere on the stage, the paper round the face included: what is
+      // placed there is still in reach, and moved or sized onto the face later
+      if (!this.editing || !this.onStage(e)) return
       const raw  = e.dataTransfer?.getData('application/x-face-el')
       const area = this.stageArea()
       if (!raw || !this.compound || !area) return

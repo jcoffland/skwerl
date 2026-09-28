@@ -20,7 +20,7 @@ const {default: OutputSelect} = await import(join(WORK, 'audio/OutputSelect.js')
 const {configFor}      = await import(join(WORK, 'engine/faces.js'))
 const {stripsNeeded}   = await import(join(WORK, 'engine/strips.js'))
 // The face all four port switches wear, and the one place its pitch lives
-const {CELL_STACK}     = await import(join(WORK, 'algo/portSwitch.js'))
+const {PX_STACK}       = await import(join(WORK, 'algo/portSwitch.js'))
 const {growSize, growCount, growShown, stripsFor} =
   await import(join(WORK, 'engine/grow.js'))
 const {PORT_PX} = await import(join(WORK, 'engine/portConfig.js'))
@@ -263,35 +263,34 @@ console.log('\nthe port stack')
     return growSize(cfg, growCount(cfg)).height
   }
 
-  // How many ports share a block is the stack's to say, so it is read off that
-  // rather than written down here: a literal is exactly what went stale when a
-  // port stopped being a quarter of one.
-  const per = Math.round(1 / CELL_STACK.pitch)
-
   // What a box has to hold: the count, the ports above it, and the spare -- it
   // is what the next port is wired to, so it needs a slot whether or not there
-  // is a strip under it yet.  The Input Select's own two (`gate` and `phase`)
-  // sit above its inputs; the Output Select's three inputs are on the other
-  // edge and never decide the size.
-  const want = (fixed, counts) =>
-    counts.map(n => Math.max(1, Math.ceil((fixed + 1 + n) / per)))
+  // is a strip under it yet -- and not a block more than that.
+  // The Input Select's own two (`gate` and `phase`) sit above its inputs; the
+  // Output Select's three inputs are on the other edge and never decide the
+  // size.  Worked in px, off the column the ports are really drawn in.
+  const want = (fixed, counts) => counts.map(n => {
+    const bottom = PX_STACK.top + (fixed + n) * PX_STACK.pitch + PORT_PX
+    let h = 1
+    while (h * GRID_SIZE - 23 < bottom) h++
+    return h
+  })
 
-  const INS  = [1, 2, 3, 4, 5, 6]
-  const OUTS = [1, 2, 3, 4, 5, 8]
+  const COUNTS = [1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 24, 32]
 
-  same(`N to 1 takes a block per ${per} ports, the spare among them`,
-    INS.map(n => blocks('InputSelect', 'ins', n)), want(2, INS))
+  same('N to 1 grows a block only when the spare would hang off it',
+    COUNTS.map(n => blocks('InputSelect', 'ins', n)), want(2, COUNTS))
   same('...and 1 to N has nothing above its own',
-    OUTS.map(n => blocks('OutputSelect', 'outs', n)), want(0, OUTS))
+    COUNTS.map(n => blocks('OutputSelect', 'outs', n)), want(0, COUNTS))
 
   const cfg = configFor('InputSelect', {ins: 2})
   const at  = name => cfg.ui.find(e => e.input == name || e.output == name)
 
   check('the ports are one slot of the stack apart',
-    Math.abs(at('in1').t - at('in0').t - CELL_STACK.pitch) < 1e-9,
+    Math.abs(at('in1').t - at('in0').t - PX_STACK.pitch) < 1e-9,
     `${at('in1').t - at('in0').t}`)
-  check('...in cells, so they follow the grid',
-    at('in0').units == 'cells', at('in0').units)
+  check('...in px, the column every other port is in',
+    at('in0').units == 'px', at('in0').units)
   // A port is a fixed square wherever it is placed (see UIView.dims), so what
   // has to fit is that, not whatever the element says
   const box  = {...cfg, height: growSize(cfg, 2).height}

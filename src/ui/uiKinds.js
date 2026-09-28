@@ -103,11 +103,11 @@ export default {
 
 // What a kind of element takes from the library, for the kinds that take
 // anything (see components/mediaTarget.js).  It follows the kind of element and
-// not the class: a curve takes a curve whether it is drawn on a Curve, an
-// Automation lane or a Map.  A class may still name `media` on the entry to
-// narrow it, but it does not have to -- and a COMPOUND's face cannot, since the
-// FaceEditor writes the entry and has no field for it, which is why a table
-// dropped on a library Wavetable Osc used to be refused.
+// not the class: a curve takes a curve whether it is drawn on a Curve or a
+// Map.  A class may still name `media` on the entry to narrow it, but it does
+// not have to -- and a COMPOUND's face cannot, since the FaceEditor writes the
+// entry and has no field for it, which is why a table dropped on a library
+// Wavetable Osc used to be refused.
 export const MEDIA = {
   curve:     ['curve'],
   // A bar row IS a curve, only stored as the harmonics it comes to: a curve

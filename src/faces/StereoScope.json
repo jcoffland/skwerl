@@ -1,38 +1,11 @@
 {
- "cat": "display",
- "width": 2,
- "height": 2,
- "resize": {
-  "minX": 1,
-  "maxX": 20,
-  "minY": 1,
-  "maxY": 20
- },
- "ui": [
-  {
-   "ui": "goniometer",
-   "state": "audio",
-   "title": "Stereo Lissajous plot",
-   "l": 0,
-   "t": 0,
-   "r": 0,
-   "b": 0.25
-  },
-  {
-   "ui": "barMeter",
-   "state": "corr",
-   "labels": [
-    "-1",
-    "0",
-    "+1"
-   ],
-   "min": -1,
-   "max": 1,
-   "title": "Stereo correlation",
-   "l": 0,
-   "b": 0,
-   "r": 0,
-   "h": 0.25
-  }
- ]
+  "cat": "display",
+  "width": 2,
+  "height": 2,
+  "resize": {"minX":1,"maxX":20,"minY":1,"maxY":20},
+  "ui": [
+    {"ui":"goniometer","state":"audio","title":"Stereo Lissajous plot","l":0,"t":0,"r":0,"b":18,"units":"px","w":71,"h":74},
+    {"ui":"barMeter","state":"corr","labels":["-1","0","+1"],"min":-1,"max":1,"title":"Stereo correlation","l":0,"b":0,"r":0,"h":18,"units":"px","w":71},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10,"w":8,"h":8}
+  ]
 }

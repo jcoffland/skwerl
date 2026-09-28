@@ -8,9 +8,9 @@
 //  - The free list is DERIVED -- a new lane takes the lowest slot not in use --
 //    so a hole is filled rather than growing the slot numbers for ever, and
 //    there is no second copy of it to disagree with the lanes themselves.
-//  - The curve DSP is Automation's, unchanged: same gaps, same repeats, same
-//    answer at a seek.  If this drifts from test/automation.js the two
-//    components have stopped being the same thing for curves.
+//  - The curve DSP is the one Automation had, unchanged: same gaps, same
+//    repeats, same answer at a seek.  If this drifts from test/automation.js
+//    the component has stopped agreeing with the clip spine.
 //
 //   node test/lanescomp.js       (regenerate test/.work first: test/build.sh)
 import {join} from 'path'

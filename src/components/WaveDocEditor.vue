@@ -1,16 +1,15 @@
 <script>
-import DropMenu    from './DropMenu.vue'
-import FrameEditor from '../ui/FrameEditor.vue'
+import FrameEditor  from '../ui/FrameEditor.vue'
+import MediaGallery from './MediaGallery.vue'
 import Patch       from '../engine/Patch.js'
-import {SAVABLE}   from '../engine/mediaSave.js'
-import registry, {format, isWaveDoc, stemName, WT_EXT}
-  from '../engine/MediaRegistry.js'
+import {saveMediaTo} from '../engine/mediaSave.js'
+import {parse, stemName} from '../engine/MediaRegistry.js'
 import {docOf, docFile, blankFrame, DEF_SRC} from '../engine/frameDoc.js'
-import {loadDoc}   from '../engine/wtWave.js'
-import {gestureSnap, gestureInverse} from '../ui/gestureSnap.js'
-
-const KIND = 'wavetable'
-
+import {loadDoc, docFromSamples} from '../engine/wtWave.js'
+import WaveTable, {defaultFrames, SIZE} from '../algo/WaveTable.js'
+import {docLevels, forgetComp, frameLevelOp} from '../engine/MediaResolve.js'
+import panel       from './panelState.js'
+import {gestureSnap, gestureInverse, restoreOps} from '../ui/gestureSnap.js'
 
 // Any wavetable, opened straight out of the library with no project around it --
 // a `.skwerl-wt` as the descriptions it holds, a `.wav` as one `raw` frame per
@@ -35,10 +34,24 @@ const KIND = 'wavetable'
 // Nothing else on it is read -- no graph, no audio -- which is why `state` and
 // `inputs` are empty rather than pretended.  Provided as `panelHost` for the same
 // reason a panel does: that is what says which component the views are OF.
+//
+// ...or a SESSION on the table a Wavetable plays, opened by its panel's pencil
+// (see docs/Wavetable_Refs.md).  Then `bag` is the component's and `audition`
+// names it: the document is whatever it plays -- its file, an inline copy an
+// older project holds, or the built-in table -- and every change is heard on
+// that component as it is made, without the project holding any of it.  Saving
+// writes the file, which every component playing it then hears (see
+// MediaResolve.forgetUri), and `saved` says where it went so the component can
+// be pointed at it.
+//
+// Save is the media browser, always, at the file's own folder and name: keep
+// both and it goes over the file, change either and it is a new one.  The [X]
+// ends the edit -- the session, or the editor in the media tab -- asking first
+// about anything unsaved.
 export default {
   name:       'WaveDocEditor',
-  components: {DropMenu, FrameEditor},
-  emits:      ['msg'],
+  components: {FrameEditor, MediaGallery},
+  emits:      ['msg', 'saved', 'done'],
 
   // The views ask for both rather than naming `$root.command`, which is what lets
   // one editor write into a patch and into this (see ui/editHost.js)
@@ -46,7 +59,11 @@ export default {
 
 
   props: {
-    item: {type: Object, required: true},   // {uri, path, name}
+    // {uri, path, name}, and `version` {stamp, doc} for one of its earlier
+    // saves, opened as unsaved work on the file (see App.fileHistory)
+    item:     {type: Object, default: null},
+    bag:      {type: Object, default: null},  // ...or a component's table
+    audition: {type: Object, default: null},  // {id, port}: heard there
   },
 
 
@@ -64,35 +81,43 @@ export default {
       dirty: false,
       busy:  '',
       error: null,
+      saving: false,        // the browser is up, asking where
     }
   },
 
 
   computed: {
     id()   {return ''},          // no graph, so nothing addresses this one
-    name() {return stemName(this.item?.path ?? '') || 'Wavetable'},
+    src()  {return this.item?.uri ?? this.bag?.src ?? null},
+    name() {return stemName(parse(this.src ?? '')?.path ?? '') || 'Wavetable'},
+
 
     hostUndoable() {return !!this.undos.length},
     hostRedoable() {return !!this.redos.length},
     // What a step would do, so the button can say it
     hostUndoDesc() {return this.undos[this.undos.length - 1]?.desc ?? ''},
     hostRedoDesc() {return this.redos[this.redos.length - 1]?.desc ?? ''},
-
-
-    fileMenu() {
-      return [
-        {label: 'Save',     icon: 'fa-floppy-o', hotkey: 'Ctrl-S',
-          disabled: !this.dirty},
-        {label: 'Save As…', icon: 'fa-files-o',  act: 'as'},
-        {type: 'separator'},
-        {label: 'Export .wav…', icon: 'fa-download', act: 'wav'},
-      ]
-    },
   },
 
 
   watch: {
-    'item.uri': {immediate: true, handler() {this.load()}},
+    src: {immediate: true, handler() {this.load()}},
+
+    // A session with unsaved work is asked about before the panel it is in
+    // lets go of it (see panelState.guard)
+    dirty(on) {
+      if (!this.audition) return
+      if (on) panel.guard = this._guard ??= () => this.confirmLeave()
+      else this.unguard()
+    },
+  },
+
+
+  // A session closed with the panel: asked first where there was work to lose,
+  // and the component back on its file where it was discarded
+  unmounted() {
+    this.unguard()
+    if (this.audition && this.dirty) this.revert()
   },
 
 
@@ -103,19 +128,26 @@ export default {
       this.dirty = false
       this.error = null
 
-      const item = this.item
-      if (!item?.uri) return
+      const src = this.src
+      const bag = this.bag ?? {}
+      if (!src && !this.audition) return
 
       try {
-        const doc = await loadDoc(item.uri)
+        const doc = this.item?.version?.doc
+          ?? (src ? await loadDoc(src)
+            : bag.frames?.length ? {frames: bag.frames}
+              : bag.table ? docFromSamples(WaveTable.decodeBase64(bag.table),
+                bag.frameSize || 2048)
+                : docFromSamples(defaultFrames(), SIZE))
 
         // The selection may have moved on while that read was in flight
-        if (this.item?.uri != item.uri) return
+        if (this.src != src) return
 
         this.comp.data = {...docOf(doc), frame: 0, eq: DEF_SRC}
+        this.dirty     = !!this.item?.version
 
       } catch (e) {
-        if (this.item?.uri == item.uri) this.error = e.message
+        if (this.src == src) this.error = e.message
       }
     },
 
@@ -132,6 +164,7 @@ export default {
       this._snap = null
       this.redos = []
       this.dirty = true
+      this.hear(patch)
     },
 
 
@@ -144,6 +177,48 @@ export default {
     hostPreview(patch) {
       this._snap ??= gestureSnap(this.comp)
       Patch.apply(this.comp, patch)
+      this.hear(patch)
+    },
+
+
+    // ...and one abandoned, which puts the document back to before it
+    hostCancel() {
+      if (!this._snap) return
+      Patch.apply(this.comp, restoreOps(this._snap, this.comp, []))
+      this._snap = null
+      this.hear()
+    },
+
+
+    // The document as it now is, heard on the component a session is on.  A
+    // change to ONE frame goes as that frame, which is the cheap path a drag
+    // takes (see MediaResolve.frameLevelOp); anything else -- a frame added or
+    // taken away, several at once, an undo -- as the whole table.
+    hear(patch) {
+      if (!this.audition) return
+
+      const frames = this.comp.data.frames
+      const at     = new Set(patch?.map(([, p]) =>
+        p[1] == 'frames' && Number.isInteger(p[2]) ? p[2] : -1))
+      const one    = at.size == 1 && !at.has(-1) && [...at][0] < frames.length
+
+      const ops = one
+        ? [frameLevelOp(frames[[...at][0]], [...at][0], frames.length)]
+        : [...Object.entries(docLevels(this.comp.data))
+          .map(([k, v]) => ['set', ['data', k], v]), ['set', ['data', '_frame'], null]]
+
+      this.$root.engine?.previewEdit(this.audition.id, ops, this.audition.port)
+    },
+
+
+    unguard() {if (panel.guard && panel.guard == this._guard) panel.guard = null},
+
+
+    // ...and the component back on its file, as it was before the session: what
+    // it was sent is forgotten, and the resolve sends it again
+    revert() {
+      forgetComp(this.audition.id)
+      this.$root.resolveMedia()
     },
 
 
@@ -159,6 +234,7 @@ export default {
       Patch.apply(this.comp, e.inverse)
       this.redos.push(e)
       this.dirty = true
+      this.hear(e.inverse)
     },
 
 
@@ -169,69 +245,58 @@ export default {
       Patch.apply(this.comp, e.patch)
       this.undos.push(e)
       this.dirty = true
+      this.hear(e.patch)
     },
 
 
     // --- saving ---------------------------------------------------------------
-    onFile(item) {
-      switch (item.act) {
-      case 'as':  return this.saveAs('WaveDoc', WT_EXT, 'Save Wave Doc')
-      case 'wav': return this.saveAs('WaveDocWav', '.wav', 'Export Wavetable')
-      }
-
-      return this.save()
-    },
-
-
-    // Over the file it was opened from, which is what Save means.  A `.wav` opened
-    // for editing saves as a document instead: its shapes are `raw` frames now and
-    // writing them back as samples would keep throwing the descriptions away.
-    async save() {
-      const path = isWaveDoc(this.item.path)
-        ? this.item.path : `${stemName(this.item.path)}${WT_EXT}`
-
-      return this.write(path, 'WaveDoc')
-    },
-
-
-    async saveAs(type, ext, title) {
-      const name = await this.$root.prompt({title, value: this.name})
-      if (!name) return null
-
-      return this.write(name.endsWith(ext) ? name : name + ext, type,
-        ext == WT_EXT)
+    // The browser, and what it said: the uri written, or null for none.  A
+    // promise, so leaving can wait on a Save it asked for (see confirmLeave).
+    save() {
+      this.saving = true
+      return new Promise(r => this._saved = r)
     },
 
 
     // Written through the same table a component's Save goes through, so a
     // document written from here and one written from a patch are the same file
-    // (see engine/mediaSave.js).
+    // (see engine/mediaSave.js).  The browser has already asked about anything it
+    // replaces.  A write says so to everything listening, and every component
+    // playing the file is sent it again (see App, MediaResolve.forgetUri).
     //
-    // `clean` is false for the .wav export: that is a copy in another format, and
-    // the document it came from is still unsaved.
-    async write(path, type, clean = true) {
-      this.busy = 'Saving'
+    // A `.wav` is a COPY in another format: the document it came from is still
+    // unsaved, and nothing is pointed at samples that lost its descriptions.
+    async onSave(dest) {
+      this.saving = false
+      this.busy   = 'Saving'
+      let uri = null
 
       try {
-        const body = SAVABLE[type].data({type, data: docFile(this.comp.data)})
+        uri = await saveMediaTo({type: 'WaveDoc', data: docFile(this.comp.data)},
+          dest)
+        this.$emit('msg', `Saved ${stemName(parse(uri).path)}`)
 
-        // Falsy means the overwrite was declined, and then nothing was saved --
-        // so the dirty flag has to stay up (see MediaRegistry.put)
-        if (!await registry.put(KIND, path, body)) return null
-
-        if (clean) this.dirty = false
-        this.$emit('msg', `Saved ${path}`)
-
-        return format('user', KIND, path)
+        if (dest.format?.id != 'wav') {
+          this.dirty = false
+          if (uri != this.src) this.$emit('saved', uri)
+        }
 
       } catch (e) {
         this.error = e.message
         this.$emit('msg', `Could not save: ${e.message}`)
-        return null
 
       } finally {
         this.busy = ''
+        this._saved?.(uri)
+        this._saved = null
       }
+    },
+
+
+    onSaveClose() {
+      this.saving = false
+      this._saved?.(null)
+      this._saved = null
     },
 
 
@@ -252,6 +317,21 @@ export default {
 
       return choice == 'discard'
     },
+
+
+    // The [X]: the session ended, or the editor closed.  Asked about unsaved
+    // changes either way; the media tab asks by itself as it closes, and on the
+    // way out a discarded session's component goes back to its file.
+    async leave() {
+      if (!this.audition) return this.$emit('done')
+
+      const dirty = this.dirty
+      if (!await this.confirmLeave()) return
+
+      if (dirty && this.dirty) this.revert()
+      this.dirty = false
+      this.$emit('done')
+    },
   },
 
 }
@@ -262,16 +342,21 @@ export default {
 .wd-editor
   .wd-msg(v-if="error") {{error}}
 
-  FrameEditor
-    //- Leads the bar, where Open and Save lead every other panel toolbar (see
-    //- ui/PanelFile.vue).  A MENU rather than the pair: there is nothing to open
-    //- -- this document was opened from the library to get here -- and three
-    //- ways to write it out, which is more than two buttons can say.
+  //- Always editing: the pencil is for a view that only shows a table, and
+  //- this one IS the edit (see ui/FrameEditor.vue, `editing`)
+  FrameEditor(:editing="true")
+    //- Save and the [X] lead the bar, where Open and Save lead every other panel
+    //- toolbar (see ui/PanelFile.vue).  Nothing to open: this document was opened
+    //- to get here.
     template(#file)
-      DropMenu(label="File", :items="fileMenu", @select="onFile")
+      button(v-help="'tool.save'", :disabled="!!busy",
+        title="Save to the library", @click="save")
+        i.fa.fa-floppy-o
+      button(v-help="'tool.close'", title="Done editing", @click="leave")
+        i.fa.fa-times
 
-    template(#tools)
-      span.wd-name(:class="{dirty}") {{name}}{{dirty ? ' •' : ''}}
+  MediaGallery(v-if="saving", mode="save", place="wavetable", :src="src",
+    :name="name", @save="onSave", @close="onSaveClose")
 </template>
 
 
@@ -282,18 +367,6 @@ export default {
   flex-direction column
   min-height 0
   min-width 0
-
-  .wd-name
-    flex none
-    color #ccc
-    font-size 12px
-    max-width 220px
-    overflow hidden
-    text-overflow ellipsis
-    white-space nowrap
-
-    &.dirty
-      color #ffaa00
 
   .wd-msg
     flex none

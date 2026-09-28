@@ -44,6 +44,10 @@ export class ClipKind {
   static media = null      // the library kind it loads, saves and previews as
   static label = 'Clip'
 
+  // ...and every library kind it can be made of, which is that one unless the
+  // kind says otherwise: a recording is a sample too (see SampleClip)
+  static get takes() {return this.media ? [this.media] : []}
+
   // Whether its play region can be baked into its content.  A sample cannot: it
   // names a file, and there is nowhere to write a region into a name.
   static canChop = true
@@ -378,6 +382,7 @@ export class SampleClip extends ClipKind {
   static key     = 'src'
   static out     = 'audio'
   static media   = 'sample'
+  static takes   = ['sample', 'recording']
   static label   = 'Sample'
   static canChop = false
   static canBounce = true

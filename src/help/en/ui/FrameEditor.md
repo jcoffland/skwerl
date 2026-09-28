@@ -2,13 +2,12 @@ One shape, or a run of up to 256 of them, and the same editor for both.  A
 frame is authored one way -- drawn, harmonics, an equation -- and how it is
 authored is what the bar says.
 
-## tool.wave
+## tool.edit
 
-The whole document at once: every frame, as the surface they make.
-
-## tool.frame
-
-One frame, with its plot beside the bars that describe it.
+Edits the frames: one frame at a time, with its plot beside the bars that
+describe it.  Off, the whole document is on show at once, every frame as the
+surface they make.  On a Wavetable this edits the FILE the oscillator plays,
+and every oscillator playing it hears the change once it is saved.
 
 ## tool.add
 

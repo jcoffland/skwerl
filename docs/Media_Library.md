@@ -288,9 +288,20 @@ An element that declines a drop lets it through to the grid, where the ordinary
 placement rules apply, so dropping a curve on a wavetable is a miss rather than
 an error.
 
-A media item has to be read before the component around it can be built, so
-there is nothing to preview under the cursor the way a palette drag has -- the
-drop itself places it, and the cursor shows `copy`.
+A media item has to be read before the component around it can be built.  The
+grid reads the dragged items on the first dragover that brings them
+(`Grid.carryMedia`, `App.mediaComps`).  It then carries what they build as a
+palette drag is carried: previewed under the cursor, several stacked, parting
+what is in the way (`DragGridAction`).  Over a component whose face takes one of
+the kinds, the preview backs out and that face gets the drop.  This is judged by
+the layout before any push.  A drop that beats the reads is placed by
+`App.onMediaDrop`, as before (2026-09-27).
+
+The browser's drag image is fixed when the drag starts, so it is hidden.
+`mediaDrag.startMediaDrag` puts a box of the items' names under the pointer
+instead.  A target drawing its own preview of the drop hides the box for that
+dragover (`previewing()`): the grid, and a Lanes panel's ghost clips.  The URIs
+are kept (`draggedURIs`), because `getData()` cannot read them until the drop.
 
 Element drops are handled in `UIView.vue`, which already dispatches per element
 type and knows the `compID`/`port` an edit needs; the element itself does the

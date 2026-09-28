@@ -549,9 +549,9 @@ export const paintOf = kind =>
 
 
 // The painter for a LIBRARY kind, or null -- which is what a lane asks when a
-// file is dropped on it.  The engine's half says which media each kind is, so
-// that mapping is written once (see engine/clipKinds.ClipKind.media).
+// file is dropped on it.  The engine's half says which media each kind is made
+// of, so that mapping is written once (see engine/clipKinds.ClipKind.takes).
 export const paintForMedia = media => {
-  const k = Object.values(KINDS).find(k => k.media == media)
+  const k = Object.values(KINDS).find(k => k.takes.includes(media))
   return k ? paintOf(k.kind) : null
 }

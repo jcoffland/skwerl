@@ -189,7 +189,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
 
 
 // --- drawn points -------------------------------------------------------------
-// The mode that stores exactly what a Curve, a Map and an Automation lane store,
+// The mode that stores exactly what a Curve, a Map and a curve clip store,
 // so a shape moves between a lane and a frame without being converted.  Those are
 // 0..1 both ways and this axis is -1..1, which is the whole of the difference --
 // and which makes the two default handles the identity transfer curve.
@@ -285,7 +285,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
 // --- Bezier handles, beside the exponential bend ------------------------------
 // Both forms live in one format for good: an exponential bend is not a cubic
 // Bezier, so converting the one into the other would move every Curve, Map,
-// Automation lane and envelope in every saved project.  What is checked here is
+// curve clip and envelope in every saved project.  What is checked here is
 // that carrying both costs the OLD form nothing, and that the new one cannot
 // author a shape that is not a function.
 {

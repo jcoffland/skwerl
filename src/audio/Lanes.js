@@ -1,7 +1,9 @@
 import {sortClips, clipAt, clipEnd, endValues, phaseOf, REST, clampClip,
   lanesEnd, spanOf as clipSpan, barsOf as clipBars} from '../engine/clips.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
-import {stripSpan} from '../engine/grow.js'
+import {stripSpan, growSize} from '../engine/grow.js'
+import {cellH}     from '../engine/layout.js'
+import {PORT_TOP, PORT_PITCH, PORT_EDGE} from '../engine/portConfig.js'
 import SampleWindow from '../algo/SampleWindow.js'
 import {sourceFor} from '../engine/SampleSource.js'
 import {spbOf, sampOf, playLen} from '../engine/sampDoc.js'
@@ -79,7 +81,6 @@ const rest = (out, v, s) => {
 const LANE  = 0.5       // a lane's own row
 const FOOT  = 0.25      // the strip under the lanes, for the `play` select
 const PAD   = 0.03      // ...and how far a lane's plot is in from its ends
-const DOT   = 0.12      // a port, for centring it on its lane
 const TEXT  = 0.22      // the name, one line of it
 const INSET = 0.04      // ...and how far in from the plot's corner it sits
 
@@ -90,16 +91,17 @@ const row = n => stripSpan(GROW, n)
 const top = (i, n) => i * row(n)
 
 // The three outputs, down the right-hand edge of the lane, in the order a
-// signal chain reads them.  Evenly spaced over whatever height the lane has, so
-// one lane on its own spreads them over a whole cell and a stack shares half.
+// signal chain reads them.  In px like every other port, from the top of the
+// lane at the usual pitch -- so the lane is converted, at the height the count
+// grows the box to.
 const OUTS = [
   {port: 'audio#', type: 'audio'},
   {port: 'note#',  type: 'note'},
   {port: 'auto#',  type: 'signal'},
 ]
 
-const outT = (k) => (i, n) =>
-  top(i, n) + (row(n) - OUTS.length * DOT) / 2 + k * DOT
+const topPx = (i, n) => top(i, n) * cellH(growSize({grow: GROW}, n).height)
+const outT  = k => (i, n) => topPx(i, n) + PORT_TOP + k * PORT_PITCH
 
 
 // How one lane is drawn.  `#` is the lane's SLOT and every place on it is a
@@ -109,21 +111,22 @@ const outT = (k) => (i, n) =>
 const LANE_UI = [
   // What starts it and what it plays against, as on a Piano Roll: on the left
   // of the first lane, and the mode in the strip along the foot
-  {input: 'phase', ui: 'port', units: 'cells', l: -0.13, t: 0.04},
-  {input: 'gate',  ui: 'port', units: 'cells', l: -0.13, t: 0.04 + 1.4 * DOT},
+  {input: 'phase', ui: 'port', units: 'px', l: PORT_EDGE, t: PORT_TOP},
+  {input: 'gate',  ui: 'port', units: 'px', l: PORT_EDGE,
+    t: PORT_TOP + PORT_PITCH},
   {input: 'play',  ui: 'select', units: 'px', l: 0, w: 90, h: 20, b: 0},
 
   ...OUTS.map((o, k) => ({
-    ui: 'port', output: o.port, units: 'cells', r: -0.13, t: outT(k),
+    ui: 'port', output: o.port, units: 'px', r: PORT_EDGE, t: outT(k),
   })),
 
   {
-    // `song` puts the transport's position on it rather than a play head's, and
-    // `media` lets a library curve be dropped on one lane.  Addressed as one
-    // CLIP -- the lane's list and an index into it -- so what this element holds
-    // is a bag of points exactly as a Curve's is, and every mechanism that
-    // reads or writes an element's bag goes on working without knowing a lane
-    // holds several (see ui/mediaHolder.js, uiElement.elPath).
+    // `song` draws it against the Lanes' own head, in bars, rather than a
+    // head per voice (see ui/Curve.playheads).
+    // Addressed as one CLIP -- the lane's list and an index into it -- so what
+    // this element holds is a bag of points exactly as a Curve's is, and every
+    // mechanism that reads or writes an element's bag goes on working without
+    // knowing a lane holds several (see ui/mediaHolder.js, uiElement.elPath).
     //
     // The whole width of the face: the name is laid OVER it rather than taking
     // a column of its own beside it, since an arrangement is what the width is
@@ -133,10 +136,11 @@ const LANE_UI = [
     // `i` is the row, which is only where it is drawn (see faces.stripEl).
     state: 'curve', ui: 'curve', data: (i, n, s) => ['lanes', s, 'clips'],
     index: 0,
-    // ANY kind a clip can be, since a lane takes all of them -- drop a
-    // sequence, a sample or a curve on one and it becomes a clip of that kind
-    // (see components/LanesEditor.mediaData, engine/clipKinds.js)
-    song: true, media: ['curve', 'seq', 'sample'],
+    // No drops on the face: clips are placed in the panel (Joseph,
+    // 2026-09-27; see LanesEditor.onMedia).  Empty rather than absent, since
+    // absent falls back to what a `curve` element takes (see
+    // components/mediaTarget.entryTakes).
+    song: true, media: [],
     // The whole row, no gap to the next: the lanes are told apart by the strip
     // along the top of each, in its color (see ui/Curve.renderClips)
     l: PAD, t: top, r: PAD, h: (i, n) => row(n),

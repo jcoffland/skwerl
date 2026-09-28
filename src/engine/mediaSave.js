@@ -6,7 +6,7 @@ import {transcode}     from './mediaTranscode.js'
 import {mediaSink, blobSink, fileSink} from './sink.js'
 import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
-import {wavFromDoc} from './wtWave.js'
+import {wavFromDoc, loadDoc} from './wtWave.js'
 import {withExt}    from './mediaFormats.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
@@ -16,7 +16,7 @@ import {withExt}    from './mediaFormats.js'
 // Component type -> what it saves as
 export const SAVABLE = {
   // `bars` is how long the shape is, and only the kind of curve that has a
-  // length of its own writes one -- an Automation lane (see audio/Automation.js).
+  // length of its own writes one -- a curve clip (see engine/clipKinds.js).
   // A Curve component's shape is one cycle of whatever its time base says, so
   // the length is the patch's business and not the file's.
   // The DOCUMENT where the shape is one, so a curve authored as an expression
@@ -25,7 +25,7 @@ export const SAVABLE = {
   // for the same reason a wavetable file carries it (see frameDoc.docFile), and
   // derived on the way out so the two cannot disagree in the file either.
   //
-  // An Automation LANE has no document: its polyline is the user's own input
+  // A curve CLIP has no document: its polyline is the user's own input
   // rather than a render of anything, so that is what it writes.
   Curve: {
     kind: 'curve',
@@ -190,6 +190,17 @@ async function diskSink(name, fmt, pick) {
 }
 
 
+// A wavetable in the other of its two forms: the one document, written the way
+// `fmt` keeps it -- its descriptions, or a Serum table of samples (see
+// mediaFormats.WAVETABLE).  What a wavetable's Export and Transcode write,
+// where audio is encoded.
+async function wavetableAs(uri, fmt) {
+  const data = docOf(await loadDoc(uri))
+
+  return savableFor('WaveDoc', fmt.id).data({type: 'WaveDoc', data})
+}
+
+
 // The other direction from mediaImport: a library item written out to disk.
 //
 // Without a format the bytes the library holds are the bytes that land.  With
@@ -197,11 +208,13 @@ async function diskSink(name, fmt, pick) {
 // becomes an AAC, and since the wave editor's own file picker went, the only
 // place it does (see mediaTranscode.js, docs/File_Access.md).
 export async function exportMedia(uri, fmt = null, opts = {}) {
-  const path = parse(uri).path
+  const {kind, path} = parse(uri)
 
   if (!fmt) return download(baseName(path), await registry.raw(uri))
 
   const name = stemName(path) + fmt.ext
+  if (kind == 'wavetable') return download(name, await wavetableAs(uri, fmt))
+
   const sink = await diskSink(name, fmt, opts.pick)
 
   await transcode(uri, fmt.id, sink, opts)
@@ -216,6 +229,13 @@ export async function exportMedia(uri, fmt = null, opts = {}) {
 // same audio in another form, not somewhere else.  Chunked, so a twelve hour
 // take needs nowhere to fit (see sink.mediaSink).
 export async function transcodeMedia(uri, dest, fmt, opts = {}) {
+  if (parse(uri).kind == 'wavetable') {
+    await registry.write(dest.kind, dest.path, await wavetableAs(uri, fmt),
+      undefined, dest.source)
+
+    return format(dest.source ?? 'user', dest.kind, dest.path)
+  }
+
   const sink = mediaSink(dest.kind, dest.path,
     {mime: fmt.mime || 'audio/wav'}, dest.source)
 
@@ -225,7 +245,7 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 }
 
 
-// Which SAVABLE writes a type in the form the Type dropdown chose.  A wavetable
+// Which SAVABLE writes a type in the form chosen.  A wavetable
 // is the only kind with two, and its second is what the Export buttons on the
 // Distortion and wavetable panels used to write into the library.
 const FORMS = {

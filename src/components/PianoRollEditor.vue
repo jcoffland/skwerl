@@ -2002,12 +2002,8 @@ export default {
     // Load and save both go through the library, which is also where getting a
     // file on or off the disk lives (see MediaGallery's Import/Export)
     //
-    // The list load is the mixin's, and a MIDI file is not a bag of data keys:
-    // its tracks land on banks, so a pick comes back here one file at a time
-    // (see ui/mediaHolder.js)
-    loadMediaList(uris) {return this.loadMedia(uris[0])},
-
-
+    // A MIDI file is not a bag of data keys: its tracks land on banks, so the
+    // load is this view's own rather than the mixin's (see ui/mediaHolder.js)
     async loadMedia(uri) {
       let tracks
 

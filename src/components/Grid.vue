@@ -18,7 +18,9 @@ import ComponentRegistry from '../engine/ComponentRegistry.js'
 import panel             from './panelState.js'
 import {openPanel}       from '../ui/panels/index.js'
 import {modalOpen}       from './Dialog.vue'
-import {dragKind, mediaURIs} from './mediaDrag.js'
+import {dragKind, dragKinds, mediaURIs, draggedURIs, previewing}
+  from './mediaDrag.js'
+import {entryTakes}       from './mediaTarget.js'
 import {buildCompound, ungroupCompound, renameCommands, GRID_CELLS}
   from '../engine/Compound.js'
 import {replaceCommands} from '../engine/Libraries.js'
@@ -134,6 +136,7 @@ export default {
     this.held        = null
     this.pending     = []
     this.settling    = false
+    this.carried     = null   // a library drag's components (see carryMedia)
   },
 
 
@@ -313,6 +316,12 @@ export default {
     cancelAction() {this.action = null},
 
 
+    // Where a drag in progress has pushed `id` to, if it has.  The grid draws
+    // it from its own config with this beside it: `components` has a moved
+    // COPY, which is right for everything that asks where things are.
+    pushedOf(id) {return this.action?.pushed?.[id]},
+
+
     // Whatever was live is BACKED OUT, not merely forgotten: a connect drag
     // cuts its wire the moment it starts, so dropping the action without
     // cancelling it lost the wire with nothing to put it back.
@@ -436,7 +445,7 @@ export default {
       // counts as much, since a component whose body is all canvas has views
       // that take the press for themselves.  And which of its ELEMENTS, so
       // pressing one opens what THAT is a view of where the class has no panel
-      // of its own (an Automation opens on the lane you pressed).
+      // of its own (a Lanes opens on the lane you pressed).
       const el   = e.target.closest('[data-ui-index]')
       const onIt = !!e.target.closest('.component-body, .component-header')
       const at   = el ? +el.dataset.uiIndex : -1
@@ -616,15 +625,24 @@ export default {
     onDocDrag(e) {this.dragPos = {x: e.clientX, y: e.clientY}},
 
 
-    // A media item builds its own component, which needs the item read first,
-    // so there is nothing to preview under the cursor -- the drop places it.
+    // A media item builds its own component, which needs the item read first:
+    // carried, it lands as a palette drop does, and one that beat the reads is
+    // placed by App (see carryMedia).
     onDrop(e) {
       if (!dragKind(e)) return this.endAction(e)
-
       e.preventDefault()
-      const {x, y} = this.getRelativeCoords(e)
-      this.$emit('media-drop', {uris: mediaURIs(e),
-        x: Math.round(x / this.gridSize), y: Math.round(y / this.gridSize)})
+
+      if (this.actionType == 'drag') {
+        for (const m of this.carried?.errors ?? []) this.message(m)
+        this.endAction(e)
+
+      } else {
+        const {x, y} = this.getRelativeCoords(e)
+        this.$emit('media-drop', {uris: mediaURIs(e),
+          x: Math.round(x / this.gridSize), y: Math.round(y / this.gridSize)})
+      }
+
+      this.endCarry()
     },
 
 
@@ -645,11 +663,73 @@ export default {
 
 
     onDragOver(e) {
-      if (dragKind(e)) return this.acceptDrag(e, 'copy')
+      if (dragKind(e)) {
+        this.acceptDrag(e, 'copy')
+        return this.carryMedia(e)
+      }
 
       this.acceptDrag(e, 'copy')
       if (!this.action) this.startAction(new DragGridAction(this, true), e)
       if (this.actionType == 'drag') this.action.onMove(e)
+    },
+
+
+    // A library drag, carried as the components it builds -- read once for each
+    // set of files, on the first dragover that brings them -- and then as a
+    // palette drag is, parting what is in the way (see DragGridAction).
+    //
+    // ...except over a component whose face takes what is carried: that face
+    // gets the drop, as it did before anything was carried (Joseph).  Decided
+    // by where the components ARE, not where they have been pushed: the one
+    // being aimed at is pushed away from the pointer before it can get there.
+    carryMedia(e) {
+      if (this.faceTakes(e)) return this.abortAction()
+
+      const uris = draggedURIs(), key = uris.join('\n')
+
+      if (this.carried?.key != key) {
+        const c = this.carried = {key}
+        this.$root.mediaComps(uris).then(r => Object.assign(c, r))
+        document.addEventListener('dragover', this.onCarryAway, true)
+        document.addEventListener('dragend', this.endCarry, true)
+      }
+
+      const built = this.carried.built
+      if (!built?.length) return
+
+      if (this.actionType != 'drag')
+        this.startAction(new DragGridAction(this, true, null,
+          built.map(b => b.config)), e)
+
+      this.action.onMove(e)
+      previewing()
+    },
+
+
+    faceTakes(e) {
+      const kinds = dragKinds(e), g = this.gridSize
+      const {x, y} = this.getRelativeCoords(e)
+
+      return Object.values(this.graph.components).some(c => {
+        const b = layoutOf(c)
+        return b.x * g <= x && x < (b.x + b.width) * g &&
+          b.y * g <= y && y < (b.y + b.height) * g &&
+          c.ui?.some(el => entryTakes(el)?.some(k => kinds.includes(k)))
+      })
+    },
+
+
+    // ...backed out as soon as the pointer is off the grid, so what it would
+    // build is not left standing there while the drag goes on elsewhere
+    onCarryAway(e) {if (!this.$el.contains(e.target)) this.abortAction()},
+
+
+    // Dropped, or cancelled with Esc
+    endCarry() {
+      document.removeEventListener('dragover', this.onCarryAway, true)
+      document.removeEventListener('dragend', this.endCarry, true)
+      this.carried = null
+      this.abortAction()
     },
 
 
@@ -1222,8 +1302,11 @@ export default {
 
 
     // Pack the current selection into a new compound (see buildCompound).
-    groupSelection() {
-      if (!this.selection.size) return
+    //
+    // The selection goes out of the graph and into the compound, so a panel on
+    // one of them holding unsaved work is asked about first (see panelState.spare)
+    async groupSelection() {
+      if (!this.selection.size || !await panel.spare(this.selection)) return
       const {cid, compound, boundary, delIds} =
         buildCompound(this.graph, [...this.selection])
 
@@ -1238,7 +1321,11 @@ export default {
 
 
     // Dissolve a compound back into this graph (see ungroupCompound).
-    ungroup(id) {
+    //
+    // ...and the compound goes, as does anything under it, so the same question
+    async ungroup(id) {
+      if (!await panel.spare([id])) return
+
       for (const [cmd, data] of ungroupCompound(this.graph, id))
         this.command(cmd, data)
       this.clearSelection()
@@ -1247,11 +1334,15 @@ export default {
 
 
     // Rename a component's identifier (see renameCommands).
-    rename(oldId, newId) {
+    //
+    // Renaming is a delete and an add under the new name, so a panel on it holding
+    // unsaved work is asked about first (see panelState.spare)
+    async rename(oldId, newId) {
       const comps = this.graph.components
       if (!comps[oldId] || newId == oldId) return
       if (!newId || comps[newId])
         return this.message(`Name "${newId}" already in use`)
+      if (!await panel.spare([oldId])) return
 
       for (const [cmd, data] of renameCommands(this.graph, oldId, newId))
         this.command(cmd, data)
@@ -1361,8 +1452,10 @@ export default {
       .selection-box(v-if="actionType == 'select'", :style="action.style")
 
       GridComponent(v-for="(comp, id) in components", :key="id", :id="id",
-        :comp="comp", :gridSize="gridSize", :isSelected="isSelected(id)",
+        :comp="pushedOf(id) ? graph.components[id] : comp",
+        :moved="pushedOf(id)", :gridSize="gridSize", :isSelected="isSelected(id)",
         :wired="wired[id]", :dragging="!!dragIds?.has(id)",
+        :inert="!graph.components?.[id]",
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @del-strip="delStrip($event.id, $event.at)",

@@ -1,7 +1,7 @@
 <script>
 import panelHost   from './panelHost.js'
 import {panelFor}  from './panels/index.js'
-import {elPort}    from '../components/uiElement.js'
+import {slotKey}   from '../components/panelState.js'
 
 
 // What the bottom panel draws for whatever claimed it.
@@ -40,8 +40,9 @@ export default {
     // where the element names one, and the kind of view otherwise.  Two knobs
     // on one component are both `knob`, so without the port a config panel
     // opened over another was the same instance holding the first port's
-    // mirrors (see panels/index.openPanel).
-    subject() {return (this.ui && elPort(this.ui)) ?? this.ui?.ui},
+    // mirrors (see panels/index.openPanel).  The store asks by the same key
+    // whether a claim replaces what is here (see panelState.claim).
+    drawn() {return slotKey({id: this.id, ui: this.ui, kind: this.kind})},
   },
 }
 </script>
@@ -60,7 +61,7 @@ export default {
     above it, and the bottom panel clips (Joseph, 2026-09-10).  Same shape the
     generic panel has, where `.panel-stack` scrolls and `.ps-body` floors.
   .ps-fit(:style="floor")
-    component(v-if="view", :is="view", :key="id + ':' + subject",
+    component(v-if="view", :is="view", :key="drawn",
       :id="id", :comp="comp", :ui="ui")
 </template>
 

@@ -24,25 +24,34 @@
 //
 // Snapshot on the first preview and not on every one -- a drag undoes to where
 // it started, not to the previous mouse position -- and cleared by the commit,
-// so the next gesture takes its own.  A gesture abandoned without a commit keeps
-// it, which is right: the document holds a shape that was never committed, so
-// the next inverse has to reach back past it.
+// so the next gesture takes its own.  A gesture abandoned without a commit puts
+// the document back from it (see restoreOps) and clears it too.
 
 
 // A deep copy of what a patch is applied to, without what is not part of the
 // document: the editor's own undo stack, and the caches a leaf hangs off its
 // data (`_levels` alone is megabytes).  The same rule the hoist follows (see
 // engine/CompoundMap.ownData).
+const kept = k => k != 'history' && !k.startsWith('_')
+
 export function gestureSnap(root) {
   if (root == null || typeof root != 'object') return root
   if (Array.isArray(root)) return root.map(gestureSnap)
 
   const out = {}
-  for (const k in root)
-    if (k != 'history' && !k.startsWith('_')) out[k] = gestureSnap(root[k])
+  for (const k in root) if (kept(k)) out[k] = gestureSnap(root[k])
 
   return out
 }
+
+
+// The ops that put `now` back to `snap`, key by key under `at`: what an
+// abandoned gesture leaves behind, where the host applied its previews to the
+// document itself (see editHost.hostCancel).  A key the previews added goes.
+export const restoreOps = (snap, now, at) => [
+  ...Object.keys(snap).map(k => ['set', [...at, k], snap[k]]),
+  ...Object.keys(now ?? {}).filter(k => kept(k) && !(k in snap))
+    .map(k => ['del', [...at, k]])]
 
 
 const valueAt = (root, path) =>

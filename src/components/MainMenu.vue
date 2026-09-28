@@ -21,10 +21,14 @@ const ITEMS = [
     hotkey: 'Ctrl-S', dead: root => !root.modified},
   {action: 'save-project-as',  icon: 'book',        label: 'Save As…',
     hotkey: 'Ctrl-Shift-S'},
+  // Back to what was last saved, which only a saved project has
+  {action: 'revert-project',   icon: 'history',     label: 'Revert',
+    dead: root => !root.modified || !root.projectURI},
   {sep: true},
-  // The one pair that is always a FILE.  Everything else opens and saves in the
-  // library, and getting one project on or off the disk is the browser's own
-  // Import and Export (see docs/File_Access.md).
+  // The pairs that are always a FILE.  Everything else opens and saves in the
+  // library (see docs/File_Access.md).
+  {action: 'import-project',   icon: 'upload',      label: 'Import Project…'},
+  {action: 'export-project',   icon: 'download',    label: 'Export Project…'},
   {action: 'export-space',     icon: 'download',    label: 'Export Workspace…'},
   {action: 'import-space',     icon: 'upload',      label: 'Import Workspace…'},
   {sep: true},

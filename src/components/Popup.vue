@@ -10,6 +10,10 @@ export default {
       isOpen: false,
       top:    0,
       left:   0,
+      // Where it is drawn: the body, or the modal dialog it was opened from.
+      // A modal draws in the top layer and makes the rest of the page inert,
+      // so a menu on the body would open behind it and take no clicks.
+      host:   'body',
     }
   },
 
@@ -31,6 +35,7 @@ export default {
       x = x ?? e.clientX
       y = y ?? e.clientY
 
+      this.host   = e?.target?.closest?.('dialog[open]') ?? 'body'
       this.isOpen = true
       await this.$nextTick()
 
@@ -63,7 +68,7 @@ export default {
 
 
 <template lang="pug">
-teleport(to="body")
+teleport(:to="host")
   .popup(ref="popup", v-show="isOpen", :style="style", v-bind="$attrs",
       @pointerdown.stop)
     slot

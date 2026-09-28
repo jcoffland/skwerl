@@ -1,55 +1,12 @@
 {
- "name": "Voice Spread",
- "cat": "voice",
- "width": 2,
- "height": 1,
- "controls": [
-  {
-   "path": [
-    "mode"
-   ],
-   "label": "Mode",
-   "ui": "select",
-   "labels": {
-    "free": "Free",
-    "even": "Even",
-    "octaves": "Octaves",
-    "harmonic": "Harmonic",
-    "primes": "Primes",
-    "golden": "Golden",
-    "random": "Random",
-    "stretch": "Random Wide"
-   },
-   "choices": [
-    "free",
-    "even",
-    "octaves",
-    "harmonic",
-    "primes",
-    "golden",
-    "random",
-    "stretch"
-   ]
-  },
-  {
-   "path": [
-    "bipolar"
-   ],
-   "label": "Bipolar",
-   "ui": "toggle"
-  }
- ],
- "ui": [
-  {
-   "state": "spread",
-   "ui": "spread",
-   "media": [
-    "seq"
-   ],
-   "l": 0,
-   "t": 0,
-   "r": 0,
-   "b": 0
-  }
- ]
+  "name": "Voice Spread",
+  "cat": "voice",
+  "width": 2,
+  "height": 1,
+  "resize": null,
+  "controls": [{"path":["mode"],"label":"Mode","ui":"select","labels":{"free":"Free","even":"Even","octaves":"Octaves","harmonic":"Harmonic","primes":"Primes","golden":"Golden","random":"Random","stretch":"Random Wide"},"choices":["free","even","octaves","harmonic","primes","golden","random","stretch"]},{"path":["bipolar"],"label":"Bipolar","ui":"toggle"}],
+  "ui": [
+    {"state":"spread","ui":"spread","media":["seq"],"l":0,"t":0,"r":0,"b":0,"units":"px","w":71,"h":62},
+    {"output":"signal","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

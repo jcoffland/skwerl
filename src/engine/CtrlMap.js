@@ -1,7 +1,6 @@
 import MsgType                   from './MsgType.js'
 import {toPercent, fromPercent}  from './portScale.js'
 import {SOURCES, mappedPorts}    from './portConfig.js'
-import {padNames, parseControl}  from './pad.js'
 
 
 // How long a mapped control must be still before its move becomes one undo step
@@ -39,13 +38,10 @@ export default class CtrlMap {
     this.history  = history
     this.command  = command
     this.mapped   = new Map()     // `<path>.<port>.<source>` -> entry
-    this.pads     = []            // the Gamepad In components, as configs
     this.loading  = false
     this.listener = cmd => this.onCommand(cmd)
-    this.onPad    = (id, mode, value, slot) => this._drivePad(id, value, slot)
 
     history.addListener(this.listener)
-    engine.padHandler?.on('control', this.onPad)
     this.sync()
   }
 
@@ -62,13 +58,10 @@ export default class CtrlMap {
   sync() {
     const seen  = new Set()
     const ports = new Set()
-    const pads  = []
 
     const walk = (comps, prefix) => {
       for (const [id, comp] of Object.entries(comps || {})) {
         const path = prefix ? `${prefix}/${id}` : id
-
-        if (comp.type == 'GamepadIn') pads.push(comp)
 
         // A compound's face is walked like anything else, and a face port a
         // mapping was made ON is where that mapping lives.  Reaching the same
@@ -86,7 +79,6 @@ export default class CtrlMap {
     }
 
     walk(this.history.graph?.components, '')
-    this.pads = pads
 
     for (const key of [...this.mapped.keys()])
       if (!seen.has(key)) this._drop(key)
@@ -94,7 +86,6 @@ export default class CtrlMap {
 
 
   destroy() {
-    this.engine.padHandler?.off('control', this.onPad)
     for (const key of [...this.mapped.keys()]) this._drop(key)
   }
 
@@ -152,21 +143,5 @@ export default class CtrlMap {
         this.command('set-value',
           {id: path, port, start: entry.start, end: cfg.value})
     }, COMMIT_MS)
-  }
-
-
-  // A Gamepad In's ports, driven straight to the worker the way a button press
-  // is (see ui/ButtonCtrl.vue, `hold`): where a stick is standing belongs
-  // neither in the project file nor on the undo stack.
-  //
-  // By SLOT rather than by device, since two pads of one model share an id.
-  _drivePad(id, value, slot) {
-    const {kind, index} = parseControl(id)
-    const port = padNames(kind)[index]
-    if (!port) return
-
-    for (const comp of this.pads)
-      if ((comp.inputs?.pad?.value ?? 1) == slot + 1)
-        this.engine.sendMsg(MsgType.VALUE, comp.inputs[port]?._index, value)
   }
 }

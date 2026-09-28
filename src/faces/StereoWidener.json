@@ -1,46 +1,15 @@
 {
- "name": "Stereo Widener",
- "cat": "fx",
- "width": 3,
- "height": 2,
- "resize": {
-  "minX": 2,
-  "minY": 1,
-  "maxX": 16,
-  "maxY": 10
- },
- "ui": [
-  {
-   "state": "field",
-   "ui": "widthview",
-   "l": 0,
-   "r": 0,
-   "t": 0,
-   "b": 0.85
-  },
-  {
-   "input": "width",
-   "ui": "knob",
-   "l": 0,
-   "b": 0,
-   "w": 1,
-   "h": 0.8
-  },
-  {
-   "input": "decorr",
-   "ui": "knob",
-   "l": 1,
-   "b": 0,
-   "w": 1,
-   "h": 0.8
-  },
-  {
-   "input": "freq",
-   "ui": "knob",
-   "l": 2,
-   "b": 0,
-   "w": 1,
-   "h": 0.8
-  }
- ]
+  "name": "Stereo Widener",
+  "cat": "fx",
+  "width": 3,
+  "height": 2,
+  "resize": {"minX":2,"minY":1,"maxX":16,"maxY":10},
+  "ui": [
+    {"state":"field","ui":"widthview","l":0,"r":0,"t":0,"b":62,"units":"px","w":76,"h":74},
+    {"input":"width","ui":"knob","l":0,"b":0,"w":76,"h":59,"units":"px"},
+    {"input":"decorr","ui":"knob","l":76,"b":0,"w":76,"h":59,"units":"px"},
+    {"input":"freq","ui":"knob","l":151,"b":0,"w":76,"h":59,"units":"px"},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

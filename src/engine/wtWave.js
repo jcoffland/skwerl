@@ -54,10 +54,11 @@ export function docFromWav(bytes) {
 // comes from the PATH and never from the kind -- both live under `wavetable`,
 // which is what makes the library show them together (see MediaRegistry) -- so
 // this is the one place that tells them apart for a reader, as MediaResolve is
-// for the audio side.
-export async function loadDoc(uri) {
+// for the audio side.  `at` is where it is read, where that is not the file:
+// one of its versions (see MediaRegistry.versionURI).
+export async function loadDoc(uri, at = uri) {
   return isWaveDoc(parse(uri).path)
-    ? await registry.json(uri) : docFromWav(await registry.bytes(uri))
+    ? await registry.json(at) : docFromWav(await registry.bytes(at))
 }
 
 

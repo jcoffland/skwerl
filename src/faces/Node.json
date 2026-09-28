@@ -1,7 +1,11 @@
 {
- "name": "Node",
- "cat": "utility",
- "width": 1,
- "height": 1,
- "ui": []
+  "name": "Node",
+  "cat": "utility",
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"input":"in","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"output":"out","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

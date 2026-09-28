@@ -55,7 +55,7 @@ export const KINDS = {
   // document, which is what a shape is KEPT as (see engine/frameDoc.js).  A
   // reader tells them apart by the extension, not by the kind.
   wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
-    icon: 'fa-area-chart'},
+    icon: 'fa-area-chart', versions: true},
   curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],

@@ -1,13 +1,12 @@
 {
- "name": "Voice Stack",
- "cat": "voice",
- "width": 1,
- "height": 1,
- "ui": [
-  {
-   "ui": "number",
-   "input": "stack",
-   "align": "center"
-  }
- ]
+  "name": "Voice Stack",
+  "cat": "voice",
+  "width": 1,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"ui":"number","input":"stack","align":"center","units":"px","w":57,"h":62},
+    {"input":"signal","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"output":"signal","ui":"port","color":"#888","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
 }

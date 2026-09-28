@@ -1,42 +1,16 @@
 {
- "name": "Sync Phase",
- "cat": "oscillator",
- "width": 2,
- "height": 1,
- "ui": [
-  {
-   "input": "rate",
-   "ui": "knob",
-   "l": 0,
-   "t": 0,
-   "w": 0.5,
-   "h": 1
-  },
-  {
-   "input": "stereo",
-   "ui": "knob",
-   "r": 0,
-   "t": 0,
-   "w": 0.5,
-   "h": 1
-  },
-  {
-   "input": "sync",
-   "ui": "button",
-   "icon": "unlock",
-   "onIcon": "lock",
-   "l": 0.55,
-   "t": 0.04,
-   "w": 0.9,
-   "h": 0.34
-  },
-  {
-   "input": "div",
-   "ui": "select",
-   "l": 0.5,
-   "b": 0.1,
-   "w": 1,
-   "h": 1
-  }
- ]
+  "name": "Sync Phase",
+  "cat": "oscillator",
+  "width": 2,
+  "height": 1,
+  "resize": null,
+  "ui": [
+    {"input":"rate","ui":"knob","l":0,"t":0,"w":36,"h":62,"units":"px"},
+    {"input":"stereo","ui":"knob","r":0,"t":0,"w":36,"h":62,"units":"px"},
+    {"input":"sync","ui":"button","icon":"unlock","onIcon":"lock","l":56,"t":1,"w":30,"h":21,"units":"px"},
+    {"input":"div","ui":"select","l":39,"b":18,"w":65,"h":20,"units":"px"},
+    {"input":"reset","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"output":"phase","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8},
+    {"output":"gate","ui":"port","color":"#888","units":"px","t":16,"r":-10,"w":8,"h":8}
+  ]
 }

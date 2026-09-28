@@ -30,7 +30,7 @@ export default class ResizeGridAction extends GridAction {
     const resize = comp.resize
     // An axis a growing component grows on belongs to the count, not the grip:
     // growSize puts it back anyway (see engine/grow.js), so the grip only moves
-    // the other one -- an Automation is as wide as you like, as tall as it has
+    // the other one -- a Lanes is as wide as you like, as tall as it has
     // lanes.
     const grow   = comp.grow
     const held   = clampSize(resize, newW, newH)

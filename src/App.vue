@@ -25,12 +25,16 @@ import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import renderSong       from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
-import registry, {parse, format, baseName} from './engine/MediaRegistry.js'
+import registry, {parse, format, baseName, KINDS, versionURI}
+  from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
-import {SAVABLE, saveMediaTo, saveProject} from './engine/mediaSave.js'
+import {SAVABLE, saveMediaTo, saveProject, download}
+  from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
-import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld}
+import {loadDoc}                         from './engine/wtWave.js'
+import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld,
+  forgetUri}
   from './engine/MediaResolve.js'
 import {watchGraph, harvestGraph, dropGraph} from './ui/portDests.js'
 import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
@@ -102,13 +106,17 @@ const SEEK_HOLD = 150
 
 // The autosaved session, hidden from the project listing by its leading dot
 const SESSION  = '.session'
-const AUTOSAVE = 60e3  // ms: once a minute at most, and on hiding the tab
+const AUTOSAVE = 500   // ms: twice a second at most, and on hiding the tab
 
 
 // Scratch root a library component is edited under.  It lives in its own graph
 // so it never reaches the project, but it still goes through the engine, so its
 // controls get the message indexes they need.
-const LIB_ID = '__lib'
+//
+// Not `_`-anything: a leading underscore marks a cache key, and every
+// serializer here drops those -- which, for a move, whose data is KEYED by id,
+// dropped the whole move from a saved history (Joseph, 2026-09-27).
+const LIB_ID = '~lib'
 
 
 export default {
@@ -339,7 +347,7 @@ export default {
     // A length in bars is sent in beats, so how many beats a bar holds is part
     // of it.  One in time does not care -- but the meter still goes down, since
     // it is what a length in bars is worth to a component holding one of its
-    // own (see audio/Automation.js).
+    // own (see audio/Lanes.js).
     timeSig() {
       if (this.length && !this.timedLength)
         this.setSong(this.length, this.lengthUnit, this.loop)
@@ -356,6 +364,11 @@ export default {
     this._hist    = new History(this.command)
     this._libHist = new History(this.command)
     this._hist.onChange = this._libHist.onChange = () => this.histRev++
+
+    // The entry's steps done when it was opened or last saved: what "unsaved"
+    // is measured against, now that an entry reopens with its history (see
+    // libDirty)
+    this._libSaved = new Set
   },
 
 
@@ -380,6 +393,7 @@ export default {
 
   beforeUnmount() {
     registry.confirm = null
+    this._offMedia?.()
     document.removeEventListener('keydown', this.onKeyDown)
     document.removeEventListener('visibilitychange', this.onHide)
     window.removeEventListener('wheel', this.onWheel, {capture: true})
@@ -474,6 +488,11 @@ export default {
         forgetHeld()
         this.resolveMedia()
       }
+      // ...and a file written over is news to everything playing it: a shared
+      // wavetable saved is heard on every oscillator it is on
+      this._offMedia = registry.onChange((source, kind, path) => {
+        if (kind && forgetUri(format(source, kind, path))) this.resolveMedia()
+      })
       // Per component CPU, while the toolbar toggle is on
       this.engine.onBreaks  = rows => this.onBreaks(rows)
       this.engine.onCPUIds  = ids => this._cpuIds = ids
@@ -533,7 +552,44 @@ export default {
     onAdded(id) {
       if (this._openAfter != id) return
       this._openAfter = null
+
+      // A library entry's saved history, once the delete of the one before it
+      // has come home and cleared the stack (see onLibCommand)
+      if (id == LIB_ID) {
+        if (this.ownsLib(this._libUndo))
+          this._libHist.load(upgradeSteps(this._libUndo))
+        this._libUndo  = null
+        this._libSaved = this.libDone()
+      }
+
       this.openCompound(id)
+    },
+
+
+    // Whether a saved history is the entry's alone: every step in it addresses
+    // the entry.  One naming anything else -- or nothing, which is what a move
+    // saved under the old root came back as -- would land on the project
+    // instead (see rootHistory).
+    ownsLib(undo) {
+      const mine = id => id == LIB_ID || id?.startsWith(LIB_ID + '/')
+
+      return !!undo?.entries?.length && undo.entries.every(e =>
+        [...e.undo ?? [], ...e.redo ?? []].every(([cmd, data]) => {
+          const ids = this.cmdIds(cmd, data)
+          return !ids || !!ids.length && ids.every(mine)
+        }))
+    },
+
+
+    // The entry's steps that are done, and whether they differ from the ones
+    // it was opened with: a step undone and redone is where it was, a step
+    // undone past it is not
+    libDone() {return new Set(this._libHist.entries.filter(e => e.done))},
+
+    libDirty() {
+      if (this.libEdit?.stamp) return true   // a version: not what is saved
+      const now = this.libDone(), was = this._libSaved
+      return now.size != was.size || [...now].some(e => !was.has(e))
     },
 
 
@@ -572,9 +628,13 @@ export default {
     // Tree "Edit": open the library component itself, under its own scratch
     // root, so the project is untouched until it is explicitly saved.
     //
+    // `stamp` for one of its earlier saves (see entryHistory): unsaved work on
+    // the entry from the start, and with no history -- the entry's own is of
+    // what it is now, and undoing it here would walk the version into that.
+    //
     // Taken from a snapshot, because the dialogs below are awaited before it is
     // used and the tree hands over the live entry.
-    async editLibComponent(comp) {
+    async editLibComponent(comp, stamp) {
       const ref    = {...comp.ref}
       const config = deepRaw(comp)
 
@@ -589,8 +649,8 @@ export default {
         return this.message(`${ref.lib} is built-in and cannot be changed`)
 
       // Already on it -- back to its root, and its work is left alone
-      if (this.libEdit?.lib == ref.lib && this.libEdit.name == ref.name)
-        return this.jumpCompound(0)
+      if (this.libEdit?.lib == ref.lib && this.libEdit.name == ref.name &&
+        !stamp && !this.libEdit.stamp) return this.jumpCompound(0)
 
       // Another entry is switched away from, not refused: this is the way in
       // from a linked compound INSIDE the one being edited, so refusing it left
@@ -602,11 +662,15 @@ export default {
       delete config.ref
       moveTo(config, 0, 0)
 
+      // What it was last saved with, taken up once it has arrived (see onAdded)
+      this._libUndo = stamp ? null : await libraries.undoOf(ref.lib, ref.name)
+
       this.jumpCompound(0)   // leave any open compound first
-      this.libEdit = {...ref}
+      this.libEdit = {...ref, stamp}
       this._openAfter = LIB_ID
 
-      // Not a step: the entry arriving is where its history starts
+      // Not a step: the entry arriving is where its history starts, or picks
+      // up again
       this._libHist.clear()
       this.command('begin-transient')
       this.command('add-comp', {id: LIB_ID, config})
@@ -619,8 +683,10 @@ export default {
     async saveLibEdit() {
       const {lib, name} = this.libEdit
 
-      const wrote =
-        await libraries.publish(lib, name, this.libGraph.components[LIB_ID])
+      // Its history goes with it -- beside the entry, not in it (see
+      // Libraries.putEntry) -- serialized as the session slot's is
+      const wrote = await libraries.publish(lib, name,
+        this.libGraph.components[LIB_ID], serializeJSON(this._libHist))
       if (!wrote) {
         this.message(`Could not save to ${lib}`)
         return false
@@ -684,9 +750,8 @@ export default {
     // Leaving a library edit with unsaved work needs a decision.  False means
     // the user cancelled, so a caller can abort what it was leaving for.
     async askLibEdit() {
-      // Whatever is still done is unsaved: an edit undone again is not
       const {name} = this.libEdit
-      if (!this._libHist.entries.some(e => e.done)) {
+      if (!this.libDirty()) {
         this.closeLibEdit()
         return true
       }
@@ -916,42 +981,16 @@ export default {
     // it, stacked down from the cursor and undone as one step.  A project is
     // not a component -- it replaces what is loaded -- so it only means
     // anything dropped on its own.
+    //
+    // Mostly the drag gets here first: the grid reads the items as they come
+    // over it and carries what they build, the way a palette drag is carried
+    // (see Grid.carryMedia).  This is a drop that beat the reads, and a project.
     async onMediaDrop({uris, x, y}) {
-      const items = uris.map(uri => ({uri, kind: parse(uri).kind}))
+      if (uris.length == 1 && parse(uris[0]).kind == 'project')
+        return this.openProjectMedia(uris[0])
 
-      if (items.length == 1 && items[0].kind == 'project')
-        return this.openProjectMedia(items[0].uri)
-
-      const drop = items.filter(i => i.kind != 'project')
-      if (drop.length < items.length)
-        this.message('Drop a project on its own to open it')
-
-      // Every item read before anything is committed: the reads are async, and
-      // a block held open across them would swallow whatever else happened
-      const built = []
-
-      for (const {uri, kind} of drop) {
-        const type = DROP_COMP[kind]
-        const tmpl = type && this.engine.components.find(c => c.type == type)
-        if (!tmpl) {this.message(`Nothing holds a ${kind}`); continue}
-
-        try {
-          // Built from the class rather than from the palette's template: what
-          // the item holds may decide the port set and the footprint both -- a
-          // file of four sequences is a four lane Beat Seq (see strips.js)
-          const data   = {...tmpl.data, ...await mediaData(uri)}
-          const config = deepRaw(configFor(type, data))
-
-          // ...and the kinds whose settings are port values and not data
-          await mediaValues(uri, config)
-
-          built.push({type, config})
-
-        } catch (e) {
-          this.message(`Could not load: ${e.message}`)
-        }
-      }
-
+      const {built, errors} = await this.mediaComps(uris)
+      for (const m of errors) this.message(m)
       if (!built.length) return
 
       const many = 1 < built.length
@@ -979,6 +1018,45 @@ export default {
       const short = built.length - added
       this.message((added == 1 ? `Added ${last}` : `Added ${added} components`) +
         (short ? ` -- no room for ${short} more` : ''))
+    },
+
+
+    // The component each library item builds, every one read before anything
+    // is committed: the reads are async, and a block held open across them
+    // would swallow whatever else happened.  What could not be built says why,
+    // for the caller to tell -- a drag passing over the grid tells nobody.
+    async mediaComps(uris) {
+      const built = [], errors = []
+
+      for (const uri of uris) {
+        const kind = parse(uri).kind
+        if (kind == 'project') {
+          errors.push('Drop a project on its own to open it')
+          continue
+        }
+
+        const type = DROP_COMP[kind]
+        const tmpl = type && this.engine.components.find(c => c.type == type)
+        if (!tmpl) {errors.push(`Nothing holds a ${kind}`); continue}
+
+        try {
+          // Built from the class rather than from the palette's template: what
+          // the item holds may decide the port set and the footprint both -- a
+          // file of four sequences is a four lane Beat Seq (see strips.js)
+          const data   = {...tmpl.data, ...await mediaData(uri)}
+          const config = deepRaw(configFor(type, data))
+
+          // ...and the kinds whose settings are port values and not data
+          await mediaValues(uri, config)
+
+          built.push({type, config})
+
+        } catch (e) {
+          errors.push(`Could not load: ${e.message}`)
+        }
+      }
+
+      return {built, errors}
     },
 
 
@@ -1158,7 +1236,12 @@ export default {
 
     // Replacing the project with unsaved work in it needs a decision.  False
     // means the user cancelled, so a caller drops what it was leaving for.
+    //
+    // ...and so does the work that is not the project's: a wavetable session in
+    // the panel, which is a file and which the project's own Save knows nothing
+    // of.  Asked first, so a Cancel there replaces nothing (see panelState.spare).
     async askSaveProject() {
+      if (!await panel.spare()) return false
       if (!this.modified) return true
 
       const choice = await this.$refs.confirmDialog.open({
@@ -1172,6 +1255,59 @@ export default {
       if (choice == 'save') return !!await this.saveProjectNow()
 
       return choice == 'discard'
+    },
+
+
+    // Throw away what changed since the last save.  Asked once, here: the open
+    // would otherwise ask whether to SAVE it, which is the opposite question.
+    async revertProject() {
+      if (!this.modified || !this.projectURI) return
+      if (!await this.confirm({title: 'Revert', label: 'Revert',
+        message: `Discard the changes to “${this.project}”?`})) return
+
+      this.modified = false
+      await this.openProjectMedia(this.projectURI)
+    },
+
+
+    // From the disk, in place of what is loaded -- and not into the library:
+    // like a new project, it has no slot until the first Save asks for one
+    importProject() {
+      const input  = document.createElement('input')
+      input.type   = 'file'
+      input.accept = KINDS.project.exts.join()
+
+      input.onchange = async () => {
+        const file = input.files[0]
+        if (!file || !await this.askSaveProject()) return
+        if (!await this.leaveLibEdit()) return
+
+        try {
+          const {project, parts} = await unpackProject(file)
+          if (parts.size) await installParts(parts)
+
+          this.project    = projectName(file.name)
+          this.projectURI = null
+          this.loadProject(project)
+          // Not in the library yet, so there is something to save
+          this.modified = true
+          this.message(`Imported ${file.name}`)
+
+        } catch (e) {this.message(`Cannot read ${file.name}: ${e.message}`)}
+      }
+
+      input.click()
+    },
+
+
+    // To the disk, packed exactly as Save packs it into the library
+    async exportProject() {
+      try {
+        const data = this.getProject()
+        download(this.project + KINDS.project.exts[0], await packProject(
+          serializeJSON(data, 2), await collectParts(data)))
+
+      } catch (e) {this.message(`Could not export: ${e.message}`)}
     },
 
 
@@ -1195,51 +1331,48 @@ export default {
     },
 
 
-    // A file's History: an earlier save put back in front, the file it
-    // replaces kept as a version (see MediaRegistry.restore).  The project
-    // open is reopened from it.
+    // A file's History: an earlier save opened in what edits the file, as
+    // unsaved work on it -- nothing is written.  Keeping it is a Save like any
+    // other, which keeps what it replaces as a version (Joseph, 2026-09-27).
     //
-    // What Open asks is asked FIRST, before anything is listed: a Save there
-    // keeps a version, and the thinning that follows can take the very one a
-    // list shown before it would have offered.
-    async projectHistory(uri, name) {
-      const open = uri == this.projectURI
-      if (open && !(await this.askSaveProject() && await this.leaveLibEdit()))
-        return
-
-      const version = await this.$refs.versionsDialog.open(uri, name)
+    // Nothing is asked until a version is picked, since the list replaces
+    // nothing.  The version is READ before anything is asked: a Save there
+    // keeps a version, and the thinning after it can take the very one picked.
+    async fileHistory(item) {
+      const version = await this.$refs.versionsDialog.open(item.uri, item.name)
       if (!version) return
 
-      try {await registry.restore(uri, version)}
-      catch (e) {return this.message(`Could not restore: ${e.message}`)}
+      const at   = versionURI(item.uri, version)
+      const when = new Date(version.stamp).toLocaleString()
 
-      if (open) {
-        this.modified = false
-        await this.openProjectMedia(uri)
-      }
+      try {
+        if (item.kind != 'project')
+          return panel.openMedia({...item,
+            version: {stamp: version.stamp, doc: await loadDoc(item.uri, at)}})
 
-      this.message(`Restored ${name} as saved ${
-        new Date(version.stamp).toLocaleString()}`)
+        const {project, parts} = await unpackProject(await registry.raw(at))
+        if (!await this.askSaveProject() || !await this.leaveLibEdit()) return
+        if (parts.size) await installParts(parts)
+
+        this.project    = projectName(parse(item.uri).path)
+        this.projectURI = item.uri
+        this.loadProject(project)
+        this.modified   = true
+        this.message(`Opened ${this.project} as saved ${when}`)
+
+      } catch (e) {this.message(`Could not open: ${e.message}`)}
     },
 
 
-    // ...and a library's, taken in again and its instances updated from it
-    async libHistory(lib) {
-      const uri     = libraries.uri(lib)
-      const version = await this.$refs.versionsDialog.open(uri, lib)
+    // ...and one library entry's, in the entry's editor
+    async entryHistory(ref) {
+      const version = await this.$refs.versionsDialog.open(
+        libraries.entryURI(ref.lib, ref.name), ref.name)
       if (!version) return
 
-      try {
-        await registry.restore(uri, version)
-        await libraries.reload(lib)
-
-      } catch (e) {return this.message(`Could not restore: ${e.message}`)}
-
-      this.refreshLibs()
-      const n = this.relinkLibrary(lib)
-      this.message(`Restored ${lib} as saved ${
-        new Date(version.stamp).toLocaleString()}` +
-        (n ? ` — updated ${n} instance${n == 1 ? '' : 's'}` : ''))
+      try {this.editLibComponent(
+        await libraries.versionOf(ref.lib, ref.name, version), version.stamp)}
+      catch (e) {this.message(`Could not open: ${e.message}`)}
     },
 
 
@@ -1297,6 +1430,7 @@ export default {
     // caller does nothing at all in that case -- half a move is worse than none.
     async enterEditor() {
       if (!await this.askClassFace()) return false
+      if (!await panel.spare()) return false
 
       this.classFace = null
       this.uiEdit    = false
@@ -1550,6 +1684,7 @@ export default {
 
       if (this.classFace?.type == type) return panel.setTab('face')
       if (!await this.askClassFace()) return
+      if (!await panel.spare()) return
 
       // Takes the Face tab's one subject, so a panel view of something else
       // goes with it -- the same rule entering a component editor follows
@@ -2096,10 +2231,11 @@ export default {
 
     // Autosave.  Debounced because the store is async and a drag fires a
     // command per step, so an immediate write would queue behind itself.
-    // A minute after the first change, not after the last: editing without
-    // pause still saves every minute.  It writes the whole undo history, which
-    // is megabytes, so it cannot follow every command (Joseph, 2026-09-24).
-    // Hiding or closing the tab writes at once (see onHide).
+    // After the first change, not after the last: editing without pause still
+    // saves.  It was a minute, while the undo history ran to megabytes, and a
+    // reload inside that minute lost the work -- the write on hiding the tab is
+    // async and a reload cuts it off.  The history is small now, so half a
+    // second (Joseph, 2026-09-27).
     storeProject() {
       this._storeTimer ??= setTimeout(() => this.writeProject(), AUTOSAVE)
     },
@@ -2528,6 +2664,9 @@ export default {
       case 'open-project':  return this.openProject()
       case 'save-project':  return this.saveProject()
       case 'save-project-as': return this.saveProjectAs()
+      case 'revert-project': return this.revertProject()
+      case 'import-project': return this.importProject()
+      case 'export-project': return this.exportProject()
       case 'open-settings': return this.openSettings()
       case 'render-song':   return this.renderSong()
       case 'cancel-render': return this.cancelRender()

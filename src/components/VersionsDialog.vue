@@ -12,9 +12,11 @@ const when = t => new Date(t).toLocaleString([],
   {dateStyle: 'medium', timeStyle: 'medium'})
 
 
-// A file's saved versions, newest first, and the one to put back.  Resolves to
-// that version, or null.  Restoring is the caller's: what else has to happen
-// -- reopening the project, reloading the library -- depends on what it is.
+// A file's saved versions, newest first, and the one to open.  Resolves to that
+// version, or null.  One can be deleted here too, which is final.
+//  Opening is the caller's, in whatever edits the file.
+// Nothing is put back from here: a version opened is saved over the file, or
+// not, as any other work is (Joseph, 2026-09-27).
 export default {
   name:       'VersionsDialog',
   components: {Dialog},
@@ -30,6 +32,7 @@ export default {
 
 
     async open(uri, name) {
+      this.uri      = uri
       this.name     = name
       this.versions = await registry.versions(uri)
       this.pick     = null
@@ -38,6 +41,17 @@ export default {
       await this.$refs.dialog.open()
 
       return this.accepted ? this.pick : null
+    },
+
+
+    async remove() {
+      if (!this.pick) return
+
+      try {await registry.removeVersion(this.uri, this.pick)}
+      catch (e) {return this.$root.message(`Could not delete: ${e.message}`)}
+
+      this.versions = this.versions.filter(v => v != this.pick)
+      this.pick     = null
     },
 
 
@@ -69,9 +83,13 @@ Dialog.versions-dialog(ref="dialog", icon="history",
       .fa.fa-times
       label Cancel
 
+    button.cancel-button(:inert="!pick", @click="remove")
+      .fa.fa-trash
+      label Delete
+
     button.accept-button(:inert="!pick", @click="close(true)")
-      .fa.fa-undo
-      label Restore
+      .fa.fa-folder-open
+      label Open
 </template>
 
 

@@ -48,7 +48,7 @@ const {default: registry} = await import(join(WORK, 'engine/ComponentRegistry.js
 
 // What one component could say, and what it does say.  A strip's ports are
 // counted once, under the name its family shares: one section documents every
-// lane of an Automation, and the class declares that family itself (see
+// lane of a Lanes, and the class declares that family itself (see
 // specKey).
 const report = (who, config) => {
   const keys = new Set(helpKeys(config))
