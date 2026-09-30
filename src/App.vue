@@ -793,6 +793,7 @@ export default {
 
         // Media tables are stored by path, so fetch what the project referenced
         this.resolveMedia()
+        this._loaded = true   // what autosave waits for (see writeProject)
 
         if (this.restoring) {
           this.restoring = false
@@ -2245,6 +2246,12 @@ export default {
       clearTimeout(this._storeTimer)
       this._storeTimer = null
 
+      // Not before a project has loaded (see onGraphCommand, restoreProject).
+      // A reload fires onHide with nobody touching anything, and one landing
+      // while the restore is still under way would store the empty graph over
+      // the session it had yet to read.
+      if (!this._loaded) return
+
       const data = {
         name:     this.project,
         // Which slot Save writes to, so a reload goes on saving where the
@@ -2275,8 +2282,13 @@ export default {
     async restoreProject() {
       let data
 
+      // Nothing stored yet is nothing to lose.  A session that would not read
+      // still is, so autosave stays off until a project is loaded over it.
       try {data = JSON.parse(await registry.store().load('project', SESSION))}
-      catch (e) {return}   // nothing stored yet
+      catch (e) {
+        this._loaded = !await registry.exists('project', SESSION)
+        return
+      }
 
       this.project    = data.name
       this.projectURI = data.uri ?? null

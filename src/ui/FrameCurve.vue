@@ -1,5 +1,5 @@
 <script>
-import Canvas      from './Canvas.js'
+import Canvas, {rescaling}      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
 import elBox       from './elBox.js'
 import framePos    from './framePos.js'
@@ -31,7 +31,7 @@ const PTS = 256      // points drawn; the table behind it holds LUT of them
 // a box that changed has no draw coming to correct it.
 export default {
   name:   'FrameCurve',
-  mixins: [curveAxes, elBox, framePos],
+  mixins: [curveAxes, elBox, framePos, rescaling()],
 
 
   props: {

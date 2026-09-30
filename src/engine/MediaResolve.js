@@ -186,6 +186,16 @@ export const sentSamples = cid => sent.get(cid) ?? null
 // typed array, and a deep proxy over one would be read a pixel at a time.
 const drawn = shallowReactive(new Map())
 
+// ...at a column per DRAW_SPAN samples, so a clip zoomed in on a stretch of a
+// long file still has a column or more a pixel: the library's 512 across the
+// whole file drew a vocal as a row of blocks (Joseph, 2026-09-30).  Capped,
+// since a pixel takes the extremes of every column it covers one by one (see
+// ui/curvePaint.paintWave).
+const DRAW_SPAN = 64
+const DRAW_MAX  = 1 << 16
+const drawCols  = len =>
+  Math.max(512, Math.min(DRAW_MAX, Math.ceil(len / DRAW_SPAN)))
+
 export const sentPeaks = key => drawn.get(key) ?? null
 
 // How a nested bag is keyed, for a view that wants to ask about one: by WHAT IT
@@ -509,7 +519,7 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
 
   if (chans) {
     sent.set(key, chans)
-    if (nested) drawn.set(key, peaks(chans))
+    if (nested) drawn.set(key, peaks(chans, drawCols(chans[0]?.length ?? 0)))
 
   } else {
     sent.delete(key)

@@ -449,9 +449,10 @@ console.log('\nwhat is dragged is what lands')
 
   // Exactly what each publishes.  A sample's is looked up from its `src` and is
   // null with no library behind it, so the FIELD is what is checked here and
-  // the value is what the browser shows.
+  // the value is what the browser shows -- its envelope, and its audio for a
+  // lane zoomed in past that.
   const FIELDS = {curve: ['points'], note: ['notes', 'beats'], seq: ['seq'],
-    sample: ['peaks']}
+    sample: ['peaks', 'audio']}
 
   for (const [kind, payload] of Object.entries(held)) {
     const clip = {kind, at: 0, len: 2, bars: 2, ...payload}
@@ -1339,6 +1340,15 @@ console.log('\na lane or a clip switched off')
   check('...and so is a note port it was not even playing into',
     buf.note0[0].every(l => l.every(v => !v)))
 
+  // ...and so is a lane whose GROUP is off, though it is on itself
+  comp.onEdit({data: {lanes: [lane(clips)], order: [0]}})
+  comp.process(lanesInputs(), buf, ctx)
+  comp.onEdit({data: {lanes: [{...lane(clips), group: 1}], order: [0],
+    groups: {1: {name: 'G', disabled: true}}}})
+  comp.process(lanesInputs(), buf, ctx)
+  check('...and a lane in a group switched off is quiet too',
+    buf.auto0[0].every(v => !v))
+
   // A clip switched off is not there: the lane plays past it as it plays any
   // gap, which is exactly the lane without it
   const two  = [{at: 0, len: 2, bars: 2, points: RAMP},
@@ -1500,6 +1510,59 @@ console.log('\n-- the block on a lane draws the DOCUMENT')
   check('...which is more than it was', drawn[(COLS - 1) * 2 + 1] <=
     norm[(COLS - 1) * 2 + 1])
   check('...and what follows it is drawn', !!gap[COLS + 4])
+
+  // An inverted region's gain is negative, which swaps its extremes: drawn as
+  // they came, its columns had nothing in them
+  const inv = docPeaks({...clip,
+    regions: [{at: 0, from: 1, to: 2, fx: {invert: true}}]}, file, 2)
+
+  check('an inverted region is drawn', inv[0] < 0 && 0 < inv[1] &&
+    Math.abs(inv[1] - drawn[1]) < 1e-6, `${inv[0]}, ${inv[1]}`)
+
+  // Zoomed in past the envelope the picture reads the SAMPLES, through the
+  // document exactly as the player does (see clipPaint.DocAudio): 16 frames
+  // at 8 a second, a ramp so the frame a read came from is its value
+  const {DocAudio} = await import(join(WORK, 'ui/clipPaint.js'))
+  const RATE = 8
+  const ramp = Float32Array.from({length: 16}, (_, i) => i / 16)
+  const read = (fx, at = 0.5 * 8, chans = [ramp]) => new DocAudio({...clip,
+    regions: [{at: 0, from: 1, to: 2, fx}]}, chans, RATE).valueAt(at)
+  const near = (a, b) => Math.abs(a - b) < 1e-6
+  const plain = new DocAudio({kind: 'sample'}, [ramp], RATE)
+
+  check('a file as it is, frame for frame', plain.over == 16 &&
+    near(plain.valueAt(5), ramp[5]) && near(plain.frameAt(0.5), 8))
+  check('...between two frames, between their samples',
+    near(plain.valueAt(5.5), (ramp[5] + ramp[6]) / 2))
+  check('...and mono, the channels summed as the envelope sums them',
+    near(new DocAudio({kind: 'sample'}, [ramp, new Float32Array(16)], RATE)
+      .valueAt(5), ramp[5] / 2))
+
+  const tail = new DocAudio(clip, [ramp], RATE)
+  check('a region reads the file where it says', tail.over == 8 &&
+    near(tail.valueAt(0), ramp[8]) && near(tail.valueAt(tail.frameAt(0.5)),
+      ramp[12]), `${tail.valueAt(0)}`)
+  check('...reversed, down from the frame before its end',
+    near(read({reverse: true}, 0), ramp[15]))
+  check('...with its gain', near(read({gain: -6}), ramp[12] * 10 ** (-6 / 20)))
+  check('...inverted', near(read({invert: true}), -ramp[12]))
+  check('...and nothing where no region is', new DocAudio({...clip,
+    regions: [{at: 0.5, from: 1, to: 1.5}]}, [ramp], RATE).valueAt(1) === 0)
+
+  const ext = tail.range(0, 0.5, [0, 0])
+  check('the extremes of a stretch are of every frame in it',
+    ext[0] === 0 && near(ext[1], ramp[11]), `${ext}`)
+
+  // How finely the envelope resolves, in the document's frames: a FILE column,
+  // not the picture's -- which spread one over several where a clip plays a
+  // stretch of the file, and drew each as a block
+  check('the envelope resolves a file column',
+    new DocAudio({kind: 'sample'}, [ramp], RATE, 1, 4).grain == 4 &&
+    new DocAudio(clip, [ramp], RATE, 1, 4).grain == 4,
+    `${new DocAudio(clip, [ramp], RATE, 1, 4).grain}`)
+  check('...more of the document\'s where a region is stretched out',
+    new DocAudio({...clip, regions: [{at: 0, from: 1, to: 2,
+      fx: {stretch: 2}}]}, [ramp], RATE, 1, 4).grain == 8)
 }
 
 

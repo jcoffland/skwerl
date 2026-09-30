@@ -1,9 +1,10 @@
 <script>
-import Canvas from '../ui/Canvas.js'
+import Canvas, {rescaling} from '../ui/Canvas.js'
 
 
 export default {
   name: 'LevelMeter',
+  mixins: [rescaling()],
 
 
   props: {

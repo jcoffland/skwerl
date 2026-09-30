@@ -1,5 +1,6 @@
 <script>
 import drawWaveTable from './WaveTableView.js'
+import {rescaling} from './Canvas.js'
 import elBox         from './elBox.js'
 import liveInputs    from './liveInputs.js'
 import {elHue}       from './voiceColor.js'
@@ -31,7 +32,7 @@ import {docPreview}  from '../engine/frameDoc.js'
 // so a box that changed has no draw coming to correct it.
 export default {
   name:       'FrameDoc',
-  mixins:     [elBox, liveInputs],
+  mixins:     [elBox, liveInputs, rescaling()],
   liveInputs: ['index'],
 
 

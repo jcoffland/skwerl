@@ -2,6 +2,7 @@
 import {cycle, binsOf, PRESETS, MAX_HARM} from '../algo/Harmonics.js'
 import {soloColor, PHOSPHOR} from './voiceColor.js'
 import {isPan, isRemove} from './pointer.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 // Reusable harmonic bin editor: an amplitude row, a phase row, and the cycle
 // they add up to.  Operates purely on `{amps, phases}` arrays and owns no engine
@@ -31,6 +32,7 @@ const clamp  = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 export default {
   name: 'HarmonicsEditor',
+  mixins: [rescaling('resize')],
 
 
   props: {
@@ -142,11 +144,12 @@ export default {
     resize() {
       const c = this.$refs.canvas
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {w, h, scale} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-      this.w = w
-      this.h = h
+
+      this.scale = scale
+      this.w     = w
+      this.h     = h
       this.draw()
     },
 
@@ -392,6 +395,7 @@ export default {
       if (!c || !this.w) return
       const ctx = c.getContext('2d')
       const p   = this.panes()
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
 
       ctx.clearRect(0, 0, this.w, this.h)
       ctx.fillStyle = '#000'

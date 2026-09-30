@@ -7,6 +7,7 @@ import portGesture  from './portGesture.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor, accent} from './voiceColor.js'
 import {wheelAct, wheelPx, fine, isPrimary, NOTCH} from './pointer.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 const DBTOP = 30
 const DBBOT = -30
@@ -31,7 +32,7 @@ export default {
   name:      'FormantView',
   panel:     true,
   panelIcon: 'fa-comment',
-  mixins:     [voiceDraw, freqAxes, portGesture],
+  mixins:     [voiceDraw, freqAxes, portGesture, rescaling()],
   gestureLabel: 'formant',
 
   // What the DSP used, per voice, rather than what the knobs say
@@ -138,8 +139,8 @@ export default {
       // Resolved here rather than held as a pixel: the canvas is measured per
       // draw, so a stored position would be read back against whatever size
       // the next one happened to be
-      this.read = {f: this.xToFreq(at.x, c.width),
-        db: this.yToDb(at.y, c.height)}
+      this.read = {f: this.xToFreq(at.x, c.clientWidth),
+        db: this.yToDb(at.y, c.clientHeight)}
 
       const d = this.drag
       if (!d) return
@@ -148,10 +149,10 @@ export default {
       // A ratio on the frequency axis IS a semitone count, which is what
       // `shift` is in
       this.send('shift', this.leaf.inputs.shift.value + 12 *
-        Math.log2(this.xToFreq(at.x, c.width) / this.xToFreq(d.x, c.width)))
+        Math.log2(this.xToFreq(at.x, c.clientWidth) / this.xToFreq(d.x, c.clientWidth)))
 
       this.send('depth', this.leaf.inputs.depth.value +
-        this.yToDb(at.y, c.height) - this.yToDb(d.y, c.height))
+        this.yToDb(at.y, c.clientHeight) - this.yToDb(d.y, c.clientHeight))
 
       this.redraw()
     },
@@ -221,10 +222,8 @@ export default {
     draw() {
       const c = this.$refs.canvas
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-      const ctx = c.getContext('2d')
 
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#161616'

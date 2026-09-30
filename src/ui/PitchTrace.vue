@@ -1,5 +1,5 @@
 <script>
-import Canvas       from './Canvas.js'
+import Canvas, {rescaling}       from './Canvas.js'
 import {voiceColor} from './voiceColor.js'
 import {NOTE_NAMES} from '../engine/note.js'
 import {CUSTOM, noteFlags} from '../algo/quantize.js'
@@ -34,7 +34,7 @@ export default {
   name:      'PitchTrace',
   panel:     true,
   panelIcon: 'fa-music',
-  mixins: [elBox, elemLeaf, stateSub],
+  mixins: [elBox, elemLeaf, stateSub, rescaling()],
 
 
   props: {

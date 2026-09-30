@@ -1,6 +1,7 @@
 <script>
 import {SEQ_MODES} from '../engine/seqData.js'
 import {isPrimary, isRemove, extend, ctrlKey} from './pointer.js'
+import {fitCanvas, Scene, paintBox, rescaling} from './Canvas.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
@@ -27,6 +28,7 @@ const SEL_EDGE = '#fff'
 // band and the clipboard are the host's (see BeatSeqEditor.onSelect).
 export default {
   name: 'SeqRow',
+  mixins: [rescaling('redraw')],
   emits: ['preview', 'commit', 'cancel', 'select'],
 
 
@@ -54,9 +56,13 @@ export default {
 
   // Neither is reactive: the canvas is drawn imperatively, and a reactive proxy
   // of the drag's value array cannot be postMessage'd to the worker
+  // `cw`, `ch` and `scale` are the canvas in CSS px and its bitmap's (see
+  // redraw)
   created() {
     this.drag  = null
-    this.scene = null
+    this.scene = new Scene
+    this.cw = this.ch = 0
+    this.scale = 1
   },
 
 
@@ -89,25 +95,23 @@ export default {
 
 
   methods: {
-    // Client coords to canvas-buffer coords: the grid may be CSS-scaled by the
-    // pan/zoom, so the displayed rect is not the buffer
+    // Client coords to the CSS px everything is drawn in: the grid may be
+    // CSS-scaled by the pan/zoom, so the displayed rect is not the canvas
     px(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientX - r.left) * (c.width / r.width)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientX - r.left) * (this.cw / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientY - r.top) * (c.height / r.height)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientY - r.top) * (this.ch / r.height)
     },
 
 
-    barW()   {return this.$refs.canvas.width / this.steps},
+    barW()   {return this.cw / this.steps},
     colAt(x) {return clamp(Math.floor(x / this.barW()), 0, this.steps - 1)},
-    valAt(y) {return clamp(1 - y / this.$refs.canvas.height, 0, 1)},
+    valAt(y) {return clamp(1 - y / this.ch, 0, 1)},
 
 
     onDown(e) {
@@ -250,26 +254,26 @@ export default {
     redraw() {
       const el = this.$refs.canvas
       if (!el) return
-      const w = el.clientWidth, h = el.clientHeight
+      // Drawn in CSS px on a bitmap at the display's resolution, `w` by `h`
+      // (see ui/Canvas.fitCanvas)
+      const {w, h, scale} = fitCanvas(el)
       if (!w || !h) return
-      if (el.width != w)  el.width  = w
-      if (el.height != h) el.height = h
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
-      if (s.width != w)  s.width  = w
-      if (s.height != h) s.height = h
+      this.scale = scale
+      this.cw    = w
+      this.ch    = h
 
-      this.render(s.getContext('2d'), w, h)
+      this.render(this.scene.begin(el, this.scale).ctx, w, h)
       this.paint()
     },
 
 
     paint() {
       const el = this.$refs.canvas
-      if (!el || !this.scene) return
+      if (!el?.width || this.scene.el.width != el.width) return
       const ctx = el.getContext('2d')
-      ctx.drawImage(this.scene, 0, 0)
+      this.scene.blit(ctx)
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
 
       const at = this.head
       if (at < 0) return
@@ -280,9 +284,9 @@ export default {
       const x  = at * bw
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.12)'
-      ctx.fillRect(Math.floor(at) * bw, 0, Math.max(1, bw), el.height)
+      ctx.fillRect(Math.floor(at) * bw, 0, Math.max(1, bw), this.ch)
       ctx.strokeStyle = '#fff'
-      this.line(ctx, x, 0, x, el.height)
+      this.line(ctx, x, 0, x, this.ch)
     },
 
 
@@ -358,10 +362,10 @@ export default {
         if (!v || (sounds && !sounds[i])) continue
         const x  = i * bw + pad
         const bh = Math.max(1, v * (h - 2))
-        ctx.fillStyle = lane.color
-        ctx.fillRect(x, h - bh, barW, bh)
-        ctx.fillStyle = lane.cap
-        ctx.fillRect(x, h - bh, barW, Math.min(2, bh))   // cap, for readability
+
+        // On the pixel grid, with a plain border where a lighter cap along the
+        // top read as a raised edge (see ui/Canvas.paintBox)
+        paintBox(ctx, {x, y: h - bh, w: barW, h: bh}, lane.color, lane.edge)
       }
 
       ctx.globalAlpha = 1

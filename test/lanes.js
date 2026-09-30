@@ -9,13 +9,15 @@
 // a drag must not quietly drop.
 //
 //   node test/lanes.js
-import {Lane, Rows, contentOf, clipRect, sampleBuf, segAnchor, segMidVisible,
+import {Lane, Rows, contentOf, sampleBuf, segAnchor, segMidVisible,
   handleAt, HR, PAD, RIM, PADX, EPS} from '../src/ui/curveLane.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
   follow, freshHandles, setMode, cycleHandles, fitHandles}
   from '../src/ui/curveEdit.js'
 import {sampleCurve, handleMode, SMAX} from '../src/algo/CurveShape.js'
+import {paintWave} from '../src/ui/curvePaint.js'
+import {clipRect} from '../src/ui/Canvas.js'
 import {phaseOf, spanOf, offOf, clampClip, edgeTo} from '../src/engine/clips.js'
 import {check, done} from './lib/check.js'
 
@@ -633,6 +635,31 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
     rows({scrollTop: 63}).visible(1)[0] === 0,
     'culling a row with a pixel showing is a row that flickers')
 
+  // Rows of their own heights: a folded lane, a group's band over a folded
+  // group whose lanes are not drawn, and a band over an open one
+  const sizes = [{}, {h: 8}, {h: 0, head: 16}, {h: 0}, {head: 16}, {}]
+  const V = new Rows({area: AREA, rowH: 60, gap: 4, count: 6,
+    layout: Rows.layout(sizes, 60, 4)})
+  check('a folded row is its gap and its own height',
+    V.row(1).y === 64 && V.row(1).h === 12 && V.plot(1).h === 0)
+  check('...a row not drawn is 0 tall, under its band',
+    V.row(2).h === 0 && V.band(2).y === 76 && V.band(2).h === 16 &&
+    V.row(3).h === 0)
+  check('...and a band pushes its row down',
+    V.band(4).y === 92 && V.row(4).y === 108 && V.row(5).y === 172)
+  check('a band names its own row, never one not drawn',
+    V.at(80) === 2 && V.bandAt(80) === 2 && V.at(95) === 4 &&
+    V.bandAt(95) === 4 && V.bandAt(110) === -1)
+  check('...and the rows under it name themselves',
+    V.at(64) === 1 && V.at(75) === 1 && V.at(110) === 4 && V.at(999) === 5)
+  check('the rows shown skip those not drawn',
+    JSON.stringify(V.visible(300)) === '[0,1,2,4,5]')
+  check('...and the box is all of them', V.box().h === 236)
+  const E = new Rows({area: AREA, rowH: 60, gap: 4, count: 3,
+    layout: Rows.layout([{}, {h: 0, head: 16}, {h: 0}], 60, 4)})
+  check('past a folded group at the end, the band answers',
+    E.at(999) === 1)
+
   // The other layout: one lane, filling the area
   const F = new Rows({area: AREA, count: 1})
   check('rowH 0 is ONE row filling the area',
@@ -772,6 +799,11 @@ console.log('\nthe repeat boundary lands where the shape comes round')
   agrees('an offset off the grid keeps its boundaries',
     {at: 0, len: 9, bars: 3, off: 1.5, span: 3, points: RAMP})
 
+  // bass-grinder-2's ADSREnvelope Decay: a whole-curve loop whose `off` is a
+  // rounding error short of the curve's start
+  agrees('a region starting a rounding error short of the curve is marked',
+    {at: 16, len: 8, bars: 1, span: 1, off: 0.9999999999999982, points: RAMP})
+
   check('a clip that does not repeat has no boundary at all',
     clipLane(C).bounds(0).length === 0)
 }
@@ -822,6 +854,74 @@ console.log('\na clip longer than its content repeats what is DRAWN in it')
   check('a clip that does not repeat sweeps it once', mono)
   check('...end to end', near(os[0], 0) && near(os[os.length - 1], 1, 0.01),
     `${os[0]}..${os[os.length - 1]}`)
+}
+
+
+// --- zoomed out past what the pixels can follow ------------------------------
+// A kick every beat, zoomed out, drew as slowed down, stretched and reversed
+// kicks: each column showed the content at ONE phase, the one at its edge, and
+// the phase at every column's edge walks through the content at a stride the
+// zoom sets (Joseph, 2026-09-29).  Every column has to show all it covers.
+console.log('\nzoomed out, a column shows everything it covers')
+{
+  // A kick: a spike that decays, as interleaved min/max pairs
+  const cols  = 200
+  const peaks = new Float32Array(cols * 2)
+  for (let i = 0; i < cols; i++) {
+    peaks[i * 2]     = -Math.exp(-i / 12)
+    peaks[i * 2 + 1] =  Math.exp(-i / 12)
+  }
+
+  // What a column covers, read densely off the fold -- the oracle
+  const truth = (L, px) => {
+    let hi = 0
+    for (let k = 0; k < 400; k++) {
+      const t = L.fold(L.uAt(px + k / 400))
+      hi = Math.max(hi, peaks[Math.min(cols - 1, Math.floor(t * cols)) * 2 + 1])
+    }
+    return hi
+  }
+
+  // What paintWave drew, back from the rects it filled
+  const drawn = L => {
+    const hs = [], mid = RECT.y + RECT.h / 2
+    paintWave({fillRect: (x, y) => hs.push((mid - y) / (RECT.h / 2))}, L, RECT,
+      0, sampleBuf(RECT.w))
+    return hs
+  }
+
+  for (const per of [0.25, 0.9, 1.5]) {
+    const L  = lane({axis: {start: 0, end: RECT.w * per}, repeat: true,
+      loop: {from: 0, to: 1}, peaks})
+    const hs = drawn(L)
+    let worst = 0
+    for (let px = 0; px < RECT.w; px++)
+      worst = Math.max(worst, Math.abs(hs[px] - truth(L, px)))
+
+    check(`a wave at ${per} of a time round a column is drawn as what it covers`,
+      worst < 0.02, worst)
+  }
+
+  // ...and a curve's line gets the range it sweeps
+  const saw = [{t: 0, v: 1}, {t: 0.2, v: 0}, {t: 1, v: 0}]
+  const L   = lane({points: saw, axis: {start: 0, end: RECT.w * 0.9},
+    repeat: true, loop: {from: 0, to: 1}})
+  const top = new Float64Array(RECT.w + 1), bot = new Float64Array(RECT.w + 1)
+  L.envelope(top, bot)
+
+  let worst = 0
+  for (let px = 1; px < RECT.w; px++) {
+    let hi = -Infinity, lo = Infinity
+    for (let k = 0; k < 4000; k++) {
+      const v = sampleCurve(saw, L.fold(L.uAt(px - 0.5 + k / 4000)))
+      hi = Math.max(hi, v)
+      lo = Math.min(lo, v)
+    }
+    worst = Math.max(worst, Math.abs(top[px] - L.yOf(hi)),
+      Math.abs(bot[px] - L.yOf(lo)))
+  }
+  check('a curve at 0.9 of a time round a column is the range it covers',
+    worst < 1, `${worst}px`)
 }
 
 

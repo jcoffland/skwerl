@@ -32,11 +32,19 @@ export const clock = (sec, frac = true) => {
 export const PAD = 1 / 32
 
 
+// How wide a view may be: no narrower than the source resolves, no wider than
+// all of it with the overhang either side
+export function clampSpan(span, source, extent = 0) {
+  const len = extent || source?.length || 0
+  return Math.min(Math.max(span, source.minSpan), len / (1 - 2 * PAD))
+}
+
+
 export function clampView(start, end, source, extent = 0) {
   const len = extent || source?.length || 0
   if (!len) return {start: 0, end: 0}
 
-  const span = Math.min(Math.max(end - start, source.minSpan), len / (1 - 2 * PAD))
+  const span = clampSpan(end - start, source, extent)
   const over = span * PAD
   start = Math.max(-over, Math.min(start, len - span + over))
 

@@ -14,7 +14,9 @@ import Dialog from './Dialog.vue'
 //
 // One that passes `color` gets a colour as well -- a chooser, and `palette`
 // under it as swatches, with a first one for none -- and `color` in what comes
-// back: a '#rrggbb', or null for none.  '' asks with none chosen.
+// back: a '#rrggbb', or null for none.  '' asks with none chosen.  With a
+// `label` of '' as well, there is no text at all: a colour for several lanes
+// has no one name to ask for.
 export default {
   name:       'PromptDialog',
   components: {Dialog},
@@ -31,7 +33,7 @@ export default {
 
 
   computed: {
-    valid() {return !!this.value.trim()},
+    valid() {return !this.label || !!this.value.trim()},
   },
 
 
@@ -77,7 +79,7 @@ export default {
 
 <template lang="pug">
 Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
-  .setting-group
+  .setting-group(v-if="label")
     label {{label}}
     input(ref="input", type="text", v-model="value", spellcheck="false",
       :placeholder="placeholder", @keyup.enter="close(true)")

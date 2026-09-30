@@ -1,5 +1,5 @@
 <script>
-import Canvas      from './Canvas.js'
+import Canvas, {rescaling}      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
 import elBox        from './elBox.js'
 import liveInputs  from './liveInputs.js'
@@ -49,7 +49,7 @@ export default {
   // follow it -- the bitmap stayed the size it was last drawn at and the
   // browser SCALED it, which is a blurry picture that never re-rules its axes
   // (Joseph, 2026-09-10).  Same reason FrameDoc has one.
-  mixins:     [elBox, curveAxes, liveInputs, stateSub],
+  mixins:     [elBox, curveAxes, liveInputs, stateSub, rescaling()],
   liveInputs: ['bias'],
 
 

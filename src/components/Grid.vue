@@ -892,7 +892,8 @@ export default {
     // A strip out of the middle, its wires with it.  The ones above it come
     // down a place, so their wires move with them rather than being left
     // pointing at the strip that took their name (see strips.js).  All of it is
-    // one undo step.
+    // one undo step -- and so is a LIST of rows, on a component that names its
+    // strips by key (see strips.stripEdit).
     delStrip(id, at) {
       const comp = this.components[id]
       const edit = stripEdit(comp, at, 1)
@@ -912,7 +913,9 @@ export default {
       const size = this.sizeCmds(id, edit.n, edit)
       if (!size) return false
 
-      this.command('begin-block', `delete ${comp.grow.noun ?? 'strip'}`)
+      const noun = comp.grow.noun ?? 'strip'
+      const n    = [at].flat().length
+      this.command('begin-block', `delete ${n == 1 ? noun : `${n} ${noun}s`}`)
 
       for (const con of cons) this.command('del-con', con)
       for (const [cmd, data] of size) this.command(cmd, data)

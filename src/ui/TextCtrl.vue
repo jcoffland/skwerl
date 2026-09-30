@@ -31,8 +31,11 @@ export default {
     list()  {return elValue(this.comp, {...this.ui, index: undefined}) ?? []},
     index() {return this.ui.index ?? 0},
 
-    // Greyed where `dim` names something true: a lane switched off
-    dim()   {return !!this.ui.dim && !!elValue(this.comp, {data: this.ui.dim})},
+    // Greyed where any path in `dim` names something true: a lane switched
+    // off, or its group
+    dim() {
+      return !!this.ui.dim?.some(at => elValue(this.comp, {data: at}))
+    },
 
     // ...or the text ITSELF, where the element's path goes all the way to it: a
     // lane is named at `lanes[slot].name` rather than out of a list of names.

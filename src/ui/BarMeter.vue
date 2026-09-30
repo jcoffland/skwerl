@@ -1,12 +1,12 @@
 <script>
-import Canvas   from './Canvas.js'
+import Canvas, {rescaling} from './Canvas.js'
 import stateSub from './stateSub.js'
 import elBox from './elBox.js'
 
 
 export default {
   name:   'BarMeter',
-  mixins: [elBox, stateSub],
+  mixins: [elBox, stateSub, rescaling()],
 
 
   props: {
@@ -15,10 +15,7 @@ export default {
   },
 
 
-  mounted() {
-    this.canvas = new Canvas(this.$refs.canvas, true)
-    this.draw()
-  },
+  mounted() {this.draw()},
 
 
   methods: {
@@ -61,8 +58,9 @@ export default {
     // sits at zero, which for a correlation meter is the middle and for a
     // unipolar one is the bottom: in both, where nothing is.
     draw() {
-      const canvas = this.canvas
-      if (!canvas) return
+      const el = this.$refs.canvas
+      if (!el?.clientWidth || !el.clientHeight) return
+      const canvas = new Canvas(el, true)
 
       this.drawMeter(canvas.ctx, this.data?.[0] ?? 0, this.ui.labels ?? [],
         canvas.w, canvas.h)

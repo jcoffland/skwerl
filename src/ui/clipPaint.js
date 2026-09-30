@@ -14,6 +14,7 @@ import {Lane, sampleBuf} from './curveLane.js'
 import {docPoints}   from '../engine/frameDoc.js'
 import {midiPattern} from '../engine/mediaDrop.js'
 import {SEQ_MODES, seqsOf} from '../engine/seqData.js'
+import T             from './laneTheme.js'
 
 // How a clip is DRAWN on a lane, and which editor opens it.  One class per
 // kind, keyed by the same name `engine/clipKinds.js` uses.
@@ -108,7 +109,7 @@ export class ClipPaint {
   // across the clip and folds its own repeats per pixel, `overlay` is drawn at
   // its own t and so once per repetition (see LaneView).
   static body(ctx, {rect}) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
+    ctx.fillStyle = T.clipBody
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h)
   }
 
@@ -173,7 +174,10 @@ export class CurvePaint extends ClipPaint {
   static body(ctx, args) {
     ClipPaint.body(ctx, args)
     const {lane, rect, hue, bipolar, buf} = args
-    paintCurve(ctx, lane, rect, lane.samples(buf), hue, bipolar)
+    const top = new Float64Array(buf.length), bot = new Float64Array(buf.length)
+
+    lane.envelope(top, bot)
+    paintCurve(ctx, lane, rect, lane.samples(buf), hue, bipolar, top, bot)
   }
 
   static handles(ctx, {lane, hue, picked}) {
@@ -307,6 +311,134 @@ const peakWin = (file, full) => ({
 })
 
 
+const clampCol = (j, cols) => Math.max(0, Math.min(cols - 1, j))
+
+
+// A clip's AUDIO as it plays, for a picture too fine for the envelope: the
+// samples themselves, over 0..1 of one time round -- the axis the envelope is
+// drawn on (see docPeaks, curvePaint.paintWave).  The document is laid over
+// the file at the audio's own rate, exactly as the player lays it (see
+// SampleSource.regionsOf), so a sample is drawn where it sounds.  Mono, as the
+// envelope is.  Zoomed in, the envelope's columns were blocks however fine
+// they were made (Joseph, 2026-09-30).
+//
+// `cols` is how many columns the file's envelope has, which says how finely it
+// resolves the audio: `grain` is that in the document's frames -- not the
+// picture's columns, which spread a file's column over several where a clip
+// plays a stretch of it, and drew each as a block (Joseph, 2026-09-30).
+export class DocAudio {
+  constructor(clip, chans, rate, spb = 1, cols = 0) {
+    const len = chans[0].length
+
+    this.chans = chans
+    this.len   = len
+    this.cur   = 0                    // the last region a read started from
+
+    if (!clip?.regions?.length) {
+      this.rs    = null               // the file, as it is
+      this.from  = 0
+      this.over  = len
+      this.grain = 0 < cols ? len / cols : Infinity
+      return
+    }
+
+    const doc = sampOf(clip, {secs: len / rate, rate, spb})
+    this.rs   = regionsOf(doc, rate, winOf(chans)).sort((a, b) => a.d0 - b.d0)
+    this.from = playOf(doc).from * rate
+    this.over = Math.max(1, barsOf(clip) * (0 < spb ? spb : 1) * rate)
+
+    // The furthest any region up to each ends, so a read can tell how far back
+    // a region under it can be
+    let end = -Infinity
+    this.ends = this.rs.map(r => end = Math.max(end, r.d1))
+
+    // ...and a file column at the slowest a region reads the file, or one of
+    // the picture's where that is coarser
+    const step  = Math.min(1, ...this.rs.map(r => r.step))
+    this.grain  = 0 < cols
+      ? Math.max(this.over, len / step) / cols : Infinity
+  }
+
+
+  // Where `u` of one time round is, in the document's frames
+  frameAt(u) {return this.from + u * this.over}
+
+
+  // What plays at document frame `at`: the file read where each region under
+  // it reads it, with that region's gain -- 0 where none is.  More than one
+  // only where they cross under a fade, and those add, as they do in the
+  // player (see SampleSource.fileAt, gain).  Found from the last read, since
+  // a picture reads forwards.
+  valueAt(at) {
+    const rs = this.rs
+    if (!rs) return 0 <= at && at < this.len ? this.sample(at) : 0
+
+    let i = rs[this.cur]?.d0 <= at ? this.cur : 0
+    while (i + 1 < rs.length && rs[i + 1].d0 <= at) i++
+    this.cur = i
+
+    let v = 0
+    for (let k = i; 0 <= k && at < this.ends[k]; k--) {
+      const r = rs[k]
+      if (at < r.d0 || r.d1 <= at) continue
+
+      const into = (at - r.d0) * r.step
+      const g    = r.fade
+        ? r.level * fadeGain(at - r.d0, r.d1 - r.d0, r.fade) : r.level
+
+      v += this.sample(r.rev ? r.to - 1 - into : r.from + into) * g
+    }
+
+    return v
+  }
+
+
+  // The file at frame `f`, mono, between the two frames either side of it
+  sample(f) {
+    const i = Math.floor(f), k = f - i
+    let a = 0, b = 0
+
+    for (const ch of this.chans) {
+      a += ch[i] ?? 0
+      b += ch[i + 1] ?? 0
+    }
+
+    return (a + (b - a) * k) / this.chans.length
+  }
+
+
+  // ...and the extremes of every frame from `u0` to `u1` of one time round,
+  // into `out` -- which starts at [0, 0], as an envelope's column does
+  range(u0, u1, out) {
+    const a = this.frameAt(u0), b = this.frameAt(u1)
+
+    for (let at = Math.floor(a); at < Math.max(b, a + 1); at++) {
+      const v = this.valueAt(at)
+      if (v < out[0]) out[0] = v
+      if (out[1] < v) out[1] = v
+    }
+
+    return out
+  }
+}
+
+
+// The audio as a window `regionsOf` can measure a normalize against: its
+// channels, and the peak over a run of one (see SampleSource.level)
+const winOf = chans => ({
+  chans: chans.length,
+
+  peak(ch, from, n) {
+    const c = chans[ch], end = Math.min(c.length, from + n)
+    let top = 0
+
+    for (let i = Math.max(0, Math.floor(from)); i < end; i++)
+      top = Math.max(top, Math.abs(c[i]))
+
+    return top
+  },
+})
+
 export function docPeaks(clip, file, secs, spb = 1) {
   if (!file || !clip?.regions?.length || !(0 < secs)) return file
 
@@ -329,22 +461,39 @@ export function docPeaks(clip, file, secs, spb = 1) {
   // the lane has to show (Joseph, 2026-09-22).
   const over = Math.max(1, Math.round(barsOf(clip) * (0 < spb ? spb : 1) * rate))
 
+  // Where in the FILE audio `at` of region `r` lands, as a share of it --
+  // which is the axis the file's own envelope is indexed on
+  const fileAt = (r, at) =>
+    (r.rev ? r.to - (at - r.d0) * r.step : r.from + (at - r.d0) * r.step) / full
+
   for (let i = 0; i < cols; i++) {
     // How far through one time round this column is, as audio
     const at = from + (i + 0.5) / cols * over
     const r  = rs.find(x => x.d0 <= at && at < x.d1)
     if (!r) continue
 
-    // Where in the FILE that lands, as a share of it -- which is the axis the
-    // file's own envelope is indexed on
-    const f = (r.rev ? r.to - (at - r.d0) * r.step
-      : r.from + (at - r.d0) * r.step) / full
-    const j = Math.max(0, Math.min(cols - 1, Math.floor(f * cols)))
-    const g = r.fade
+    // The extremes of every column of the file this one covers, not of the
+    // one under its middle: covering several, that dropped all but one, and
+    // covering a part of one, it repeated it -- blocks (Joseph, 2026-09-30)
+    const h  = over / cols / 2
+    const f0 = fileAt(r, Math.max(r.d0, at - h))
+    const f1 = fileAt(r, Math.min(r.d1, at + h))
+    const a  = clampCol(Math.floor(Math.min(f0, f1) * cols), cols)
+    const b  = Math.max(a + 1,
+      Math.min(cols, Math.ceil(Math.max(f0, f1) * cols)))
+    const g  = r.fade
       ? r.level * fadeGain(at - r.d0, r.d1 - r.d0, r.fade) : r.level
+    let lo = 0, hi = 0
 
-    out[i * 2]     = file[j * 2] * g
-    out[i * 2 + 1] = file[j * 2 + 1] * g
+    for (let j = a; j < b; j++) {
+      if (file[j * 2] < lo)     lo = file[j * 2]
+      if (hi < file[j * 2 + 1]) hi = file[j * 2 + 1]
+    }
+
+    // ...times the region's gain, which is negative for an inverted one and
+    // swaps them: drawn as they came, its column had nothing in it
+    out[i * 2]     = Math.min(lo * g, hi * g)
+    out[i * 2 + 1] = Math.max(lo * g, hi * g)
   }
 
   return out
@@ -370,15 +519,21 @@ export class SamplePaint extends ClipPaint {
   // for it, and what it will play when it lands is that file (see clipArt).
   static view(clip, {key, rate = 48000, beats = 4, bpm = 120} = {}) {
     const art  = clipArt(clip.src)
-    const file = sentPeaks(key) ?? art?.peaks ?? null
-    const sent = sentSamples(key)?.[0]?.length ?? 0
+    const file  = sentPeaks(key) ?? art?.peaks ?? null
+    const chans = sentSamples(key)
+    const sent  = chans?.[0]?.length ?? 0
+    const spb   = spbOf(bpm, beats)
 
     // How long that file is, from whichever of the two it came from: without
     // it the document cannot be laid over the file, and a clip on the pointer
     // -- which has sent nothing -- drew the raw file, or nothing at all
     const secs = sent ? sent / rate : art?.sec ?? 0
 
-    return {peaks: docPeaks(clip, file, secs, spbOf(bpm, beats))}
+    // ...and the samples themselves, where they were sent, for a lane zoomed
+    // in past what the envelope can show
+    return {peaks: docPeaks(clip, file, secs, spb),
+      audio: sent ? new DocAudio(clip, chans, rate, spb, file?.length >> 1)
+        : null}
   }
 
   // A BODY, since a waveform repeats per pixel inside the fold exactly as a
@@ -386,7 +541,7 @@ export class SamplePaint extends ClipPaint {
   // exists to hold the answers to
   static body(ctx, args) {
     ClipPaint.body(ctx, args)
-    paintWave(ctx, args.lane, args.rect, args.hue, args.buf)
+    paintWave(ctx, args.lane, args.rect, args.hue)
   }
 
   // What opening the file gives any sample holder: for audio the uri IS the
@@ -452,8 +607,8 @@ export function drawClip(ctx, spec, rect, {hue, bipolar = false, logTime = false
     buf} = {}) {
   const lane  = new Lane({rect, view: FULL, axis: spec.axis ?? {start: 0, end: 1},
     points: spec.points, notes: spec.notes, seq: spec.seq, peaks: spec.peaks,
-    mode: spec.mode, beats: spec.beats, repeat: spec.repeat, loop: spec.loop,
-    logTime})
+    audio: spec.audio, mode: spec.mode, beats: spec.beats, repeat: spec.repeat,
+    loop: spec.loop, logTime})
   const paint = paintOf(spec.kind)
   const arg   = {lane, rect, hue, bipolar}
 

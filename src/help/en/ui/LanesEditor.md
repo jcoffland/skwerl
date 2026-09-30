@@ -13,7 +13,7 @@ long whatever the song does around it.
 - **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead, and over a sequence's steps it erases them: there the menu is on the name strip.
 - **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
 - **Active**, in a clip's menu, switches that clip off and on -- the selected ones with it.  Off, it is greyed and the lane plays past it as it plays any gap.
-- **Active**, in the menu on empty lane space, switches the whole **lane** off and on.  Off, every one of its ports is zero, it is greyed on the face and here, and nothing on it can be moved or edited until it is switched back on from the same menu.
+- **Active**, in the menu on empty lane space, switches the whole **lane** off and on -- every picked lane with it.  Off, every one of its ports is zero, it is greyed on the face and here, and nothing on it can be moved or edited until it is switched back on from the same menu.
 - **Fit to length** makes a clip exactly one time round of what it plays: as long as its loop, starting at the loop's start.  Every kind -- a curve's window, a pattern, a sequence, a sample's loop.  A clip that grows overwrites what it grows onto, as any placement does; with several clips selected it fits them all.
 - **Bounce** renders a sample -- one time round of its loop, regions and effects and all -- to a `.wav`, and points the clip at that file with nothing done to it.  The lane plays exactly what it played before; what is gone is the editing, which is the point.
 - **Delete** removes every selected clip, or the selected points where points are what is selected.
@@ -54,13 +54,31 @@ What this LANE is called -- a clip has a name of its own, which its strip shows
 and its menu changes.  It is the name its output port takes, so naming a
 lane names the wire that comes off it.
 
-**Click** it to select the lane.  **Right-click** it for the lane's menu, which
-is where it is renamed and colored (**Edit lane…**) -- and deleted, and switched
-off.  A lane's color tints this label and the name strip of every clip on it;
-**No color** leaves it grey.
+- **Click** it to pick the lane, **Ctrl-click** to add it to the picked lanes or take it out, **Shift-drag** down the labels to add every lane it passes over.
+- **Drag** it to move the lane -- every picked lane, where it is one of them, which close up together where they land.  Only where they are drawn changes: a lane keeps its ports and every wire on them.
+- Dropped among a group's lanes, a lane joins the group.  Just below a group's last lane it joins when the pointer is over the indent and stays out of it left of that; over a group's band it goes above the group.
+- **Ctrl-drag** COPIES the lane instead, into the place it is shown: a new lane holding everything this one does, with ports of its own and no wires yet.
+- **Esc** cancels any of these.
+- **Right-click** it for the lane's menu -- every picked lane's, where it is one of them.  **Edit lane…** renames and colors it (several lanes get a color only), **Group lanes…** makes a group of them, **Remove from group** takes them out of theirs, and **Active** and **Delete** do what they say, all as one step to undo.
+
+A lane's color tints this label and the name strip of every clip on it; **No
+color** leaves it grey.
 
 Here and nowhere else: the face shows the name but does not take one, and
 shows what the lane DRIVES where it has not been given one.
+
+## part.group
+
+A GROUP of lanes: its name, in its color, over the lanes in it and down their
+left side -- they are indented onto it.  Down the side is the group too.
+
+- **Click** the box to fold the group down to this band, which then shows its lanes in little -- a line per clip -- and again to open it.  Folding changes only how the stack is drawn, so there is nothing to undo.
+- **Click** the band to pick every lane in the group; **Ctrl-click** adds them to the picked lanes or takes them out.
+- **Drag** it to move the whole group.  It goes between other lanes and groups, never into one: past one once its leading edge is past that one's middle.
+- **Right-click** it for the group's menu.  **Active** switches the whole group off and on -- each lane in it keeps its own Active, which counts again once the group is back on.  **Edit group…** names it and sets its color, which colors every lane in it too.  **Ungroup** leaves the lanes where they are, in no group; **Delete group** removes the lanes with it, their ports and their wires.
+
+A group is made from the lane menu (**Group lanes…**) and goes when its last
+lane leaves it.
 
 ## tool.snap
 
@@ -70,10 +88,6 @@ Points, the play head and the loop region all land on the grid beside it.
 ## part.snap
 
 What that grid is: the bar, or a note division of it.
-
-## tool.del-lane
-
-Removes the selected lane, and any wires on it.
 
 ## tool.fit
 
@@ -89,26 +103,30 @@ Taller or shorter lanes.  **Ctrl-Shift-wheel** does the same.
 
 Where the pointer is, and what the lane under it is worth there.
 
-## part.grip
+## part.fold
 
-Drag to REORDER the lane.  Only where it is drawn changes: the lane keeps its
-ports and every wire on them, so moving a lane moves what it drives with it.
+**Click** it to fold the lane down to a thin row of its clips' name strips, and
+again to open it.  A folded lane's clips can still be picked and moved by their
+strips; what is in them is edited once the lane is open again.  Folding changes
+only how the stack is drawn, so there is nothing to undo.
 
-**Ctrl-drag** COPIES it instead: a line shows where the copy goes, and letting
-go puts a new lane there holding everything this one does -- with ports of its
-own and no wires yet.  **Esc** cancels either.
-
-**Right-click** opens the lane's menu, as its name does: rename or color it, delete it
-and its ports with it, or switch it off.
-
-## tool.add
+## part.add
 
 Adds a lane at the bottom.  The component grows to fit it, pushing whatever is
 below it out of the way -- or, where nothing can move, says there is no room.
+A lane is deleted from its menu.
+
+## part.all
+
+The two boxes above the labels: **−** folds every lane and every group, **+**
+opens them all again.
+Like folding one, it changes only how the stack is drawn, so there is nothing
+to undo.
 
 ## tool.kind
 
 What the **Draw** tool makes: a curve, a sequence, a note pattern or a sample.
+It is on the toolbar while Draw is the tool.
 
 The clip menu on empty lane offers all four by name as well, which is the way
 round that does not need this set first.

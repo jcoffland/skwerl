@@ -29,24 +29,30 @@ input, textarea
 
 // One scrollbar everywhere, rather than per pane: anything that scrolls gets
 // this without asking.  A pane wanting no bar at all still says so itself (see
-// ComponentPalette), which outranks this.
+// ComponentPalette), which outranks this.  Its look is these values, so a bar
+// drawn by hand -- the Lanes timeline's -- reads the same ones.
+:root
+  --scroll-size: 6px
+  --scroll-thumb: #555
+  --scroll-thumb-hot: #888
+
 *
   scrollbar-width thin
-  scrollbar-color #555 transparent
+  scrollbar-color var(--scroll-thumb) transparent
 
   &::-webkit-scrollbar
-    width 6px
-    height 6px    // horizontal bars, e.g. the face editor
+    width var(--scroll-size)
+    height var(--scroll-size)    // horizontal bars, e.g. the face editor
 
   &::-webkit-scrollbar-track
     background transparent
 
   &::-webkit-scrollbar-thumb
-    background-color #555
+    background-color var(--scroll-thumb)
     border-radius 10px
 
     &:hover
-      background-color #888
+      background-color var(--scroll-thumb-hot)
 
 
 // Graph paper behind a face, wherever one is drawn on its own: the Inspector,

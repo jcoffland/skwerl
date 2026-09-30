@@ -1,5 +1,6 @@
 <script>
 import drawWaveTable    from './WaveTableView.js'
+import {rescaling} from './Canvas.js'
 import elBox           from './elBox.js'
 import stateSub        from './stateSub.js'
 import editHost        from './editHost.js'
@@ -36,7 +37,7 @@ export default {
   // The view does not spin -- it is drawn from one fixed angle -- whatever the
   // comment here used to say.
   emits:      ['open'],
-  mixins:     [voiceDraw, elBox, stateSub, editHost],
+  mixins:     [voiceDraw, elBox, stateSub, editHost, rescaling()],
   liveInputs: ['bipolar'],
   components: {MediaGallery},
 

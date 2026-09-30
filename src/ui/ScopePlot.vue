@@ -1,5 +1,5 @@
 <script>
-import Canvas       from './Canvas.js'
+import Canvas, {rescaling}       from './Canvas.js'
 import stateSub     from './stateSub.js'
 import {voiceHue}   from './voiceColor.js'
 import elBox from './elBox.js'
@@ -33,7 +33,7 @@ const TICK_PX   = 1     // ...and never below a pixel
 
 export default {
   name:      'ScopePlot',
-  mixins:    [elBox, stateSub],
+  mixins:    [elBox, stateSub, rescaling()],
   panel:     true,
   panelIcon: 'fa-area-chart',
 

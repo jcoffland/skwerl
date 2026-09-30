@@ -33,15 +33,15 @@ export default {
     },
 
 
-    // Client coords -> canvas-buffer coords.  Not `offsetX`: on the grid the
-    // component is CSS-scaled by the pan/zoom, so the displayed rect and the
-    // bitmap differ (see BarGrid.px).
+    // Client coords -> the CSS px everything is drawn in.  Not `offsetX`: on
+    // the grid the component is CSS-scaled by the pan/zoom, so the displayed
+    // rect and the canvas differ (see BarGrid.px).
     at(e) {
       const c   = this.$refs.canvas
       const box = c.getBoundingClientRect()
 
-      return {x: (e.clientX - box.left) / box.width * c.width,
-        y: (e.clientY - box.top) / box.height * c.height}
+      return {x: (e.clientX - box.left) / box.width * c.clientWidth,
+        y: (e.clientY - box.top) / box.height * c.clientHeight}
     },
 
 

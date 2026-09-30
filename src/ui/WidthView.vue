@@ -5,6 +5,7 @@ import freqAxes, {F_LINES}      from './freqAxes.js'
 import voiceDraw                from './voiceDraw.js'
 import {voiceColor}             from './voiceColor.js'
 import elBox from './elBox.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 // The display rate, and svfMag's reasoning for having one: a response is a
 // function of f/rate, and a picture drawn at one rate against a filter running
@@ -48,7 +49,7 @@ export default {
   name:      'WidthView',
   panel:     true,
   panelIcon: 'fa-arrows-h',
-  mixins:     [elBox, voiceDraw, freqAxes],
+  mixins:     [elBox, voiceDraw, freqAxes, rescaling()],
   liveInputs: ['width', 'decorr', 'freq'],   // what the DSP used, not the knob
 
   inject: {panelHost: {default: null}},
@@ -235,10 +236,8 @@ export default {
     draw() {
       const c = this.$refs.canvas
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-      const ctx = c.getContext('2d')
 
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#161616'
@@ -258,8 +257,8 @@ export default {
       const c = this.$refs.canvas
 
       const at = this.at(e)
-      this.read = {f: this.xToFreq(at.x, c.width),
-        w: this.yToW(at.y, c.height)}
+      this.read = {f: this.xToFreq(at.x, c.clientWidth),
+        w: this.yToW(at.y, c.clientHeight)}
     },
   },
 }

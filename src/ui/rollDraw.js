@@ -5,6 +5,7 @@ import stateSub   from './stateSub.js'
 import {NOTECOL}  from './voiceColor.js'   // note fill: plain, selected
 import {NoteClip} from '../engine/clipKinds.js'
 import {paintLoop} from './loopPaint.js'
+import {fitCanvas, Scene, snapPx, paintBox, rescaling} from './Canvas.js'
 
 // What the thumbnail and the editor share: the pattern, the scale, the view
 // mapping and the whole rendering of a piano roll onto a canvas.  The face
@@ -68,7 +69,7 @@ function faceKeys() {
 
 
 export default {
-  mixins: [stateSub],                        // the playhead push (see onMessage)
+  mixins: [stateSub, rescaling()],           // the playhead push (see onMessage)
   data() {return {playhead: 0}},             // beats into the pattern
 
 
@@ -76,10 +77,13 @@ export default {
   //  - scene:  the cached scene, blitted every animation frame
   //  - fitted: the thumbnail's own view, rebuilt on every draw (see v())
   //  - lastBox: the grid it was last drawn at, for the rescale (see rescale)
+  //  - cw, ch, scale: the canvas in CSS px, and its bitmap's (see draw)
   created() {
-    this.scene   = null
+    this.scene   = new Scene
     this.fitted  = null
     this.lastBox = null
+    this.cw = this.ch = 0
+    this.scale   = 1
   },
 
 
@@ -182,15 +186,19 @@ export default {
 
     // Coordinate mapping.  The grid hangs below the ruler; folded, a pitch is
     // where its ROW is, and a pitch with no row is nowhere (NaN draws nothing).
+    //
+    // The SCROLL is on a whole bitmap pixel, what it shifts everything by: by a
+    // fraction, what is drawn on a whole pixel and what is not move apart as
+    // the roll goes by (see ui/Canvas.snapPx)
     beatToX(b) {
       const v = this.v()
-      return this.keyW + (b - v.scrollX) * v.pxPerBeat
+      return this.keyW + b * v.pxPerBeat - this.panX()
     },
 
     noteToY(n) {
       const v = this.v()
       const f = this.foldIndex
-      if (!f) return this.rulerH + (v.topNote - n) * v.rowH
+      if (!f) return this.rulerH + this.panY() - n * v.rowH
       const i = f.get(n)
       return i == undefined ? NaN
         : this.rulerH + (i - (this.foldTop ?? 0)) * v.rowH
@@ -198,11 +206,11 @@ export default {
 
     // The other way round is only ever asked by the pointer, which is the
     // editor's, so these two read the editor's own fields
-    xToBeat(x) {return this.scrollX + (x - this.keyW) / this.pxPerBeat},
+    xToBeat(x) {return (x - this.keyW + this.panX()) / this.pxPerBeat},
 
     yToNote(y) {
       const fold = this.foldRows
-      if (!fold) return Math.ceil(this.topNote - (y - this.rulerH) / this.rowH)
+      if (!fold) return Math.ceil(this.yToNoteF(y))
       const i = Math.floor((y - this.rulerH) / this.rowH) + (this.foldTop ?? 0)
       return fold[clamp(i, 0, fold.length - 1)]
     },
@@ -211,23 +219,26 @@ export default {
     // ...and the same two unrounded, which is what a zoom anchors on: the row
     // a press landed IN is an integer, but the point the pointer is holding
     // still is somewhere inside it, and rounding it makes the view creep
-    yToNoteF(y) {return this.topNote - (y - this.rulerH) / this.rowH},
+    yToNoteF(y) {return (this.panY() - y + this.rulerH) / this.rowH},
     yToRowF(y) {return (this.foldTop ?? 0) + (y - this.rulerH) / this.rowH},
 
 
-    // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
-    // (pan/zoom), so the displayed rect differs from the drawing buffer.
+    // ...and the two offsets, in px (see beatToX)
+    panX() {const v = this.v(); return snapPx(v.scrollX * v.pxPerBeat, this.scale)},
+    panY() {const v = this.v(); return snapPx(v.topNote * v.rowH, this.scale)},
+
+
+    // Map client coords to the CSS px everything is drawn in.  The grid may be
+    // CSS-scaled (pan/zoom), so the displayed rect differs from the canvas.
     px(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientX - r.left) * (c.width / r.width)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientX - r.left) * (this.cw / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientY - r.top) * (c.height / r.height)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientY - r.top) * (this.ch / r.height)
     },
 
 
@@ -235,10 +246,7 @@ export default {
     gridH(h) {return this.v().laneOn ? h - LANEH : h},
 
 
-    laneTop() {
-      const c = this.$refs.canvas
-      return c ? this.gridH(c.height) : 0
-    },
+    laneTop() {return this.gridH(this.ch)},
 
 
     noteName(n) {return noteName(n)},
@@ -347,11 +355,14 @@ export default {
       const el = this.$refs.canvas
       if (!el) return
 
-      const w = el.clientWidth
-      const h = el.clientHeight
+      // Drawn in CSS px on a bitmap at the display's resolution, `w` by `h`
+      // (see ui/Canvas.fitCanvas)
+      const {w, h, scale} = fitCanvas(el)
       if (!w || !h) return
-      if (el.width  != w) el.width  = w
-      if (el.height != h) el.height = h
+
+      this.scale = scale
+      this.cw    = w
+      this.ch    = h
 
       // A thumbnail is fitted to its own box every time; an editor keeps the
       // view the user put it in, scaled with the box and clamped to what is
@@ -362,12 +373,7 @@ export default {
         this.clampView(w, h)
       } else this.fitted = this.fitView(w, h)
 
-      let sc = this.scene
-      if (!sc) sc = this.scene = document.createElement('canvas')
-      if (sc.width  != w) sc.width  = w
-      if (sc.height != h) sc.height = h
-
-      this.renderScene(sc.getContext('2d'), w, h)
+      this.renderScene(this.scene.begin(el, this.scale).ctx, w, h)
       this.paint()
     },
 
@@ -398,25 +404,28 @@ export default {
 
 
     paintOn(el) {
-      const scene = el && this.scene
-      if (!scene) return
+      if (!el?.width || this.scene.el.width != el.width) return
       const ctx  = el.getContext('2d')
-      const gh   = this.gridH(el.height)
+      const gh   = this.gridH(this.ch)
       const rowH = this.v().rowH
-      ctx.drawImage(scene, 0, 0)
+
+      this.scene.blit(ctx)
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
 
       // Currently-sounding keys highlight (scene holds only the base keys), in
       // the notes' own colour
-      ctx.fillStyle = NOTECOL[0]
       for (const n of this.litNotes()) {
         const y = this.noteToY(n)
-        if (this.rulerH <= y + rowH && y < gh)
+        if (this.rulerH <= y + rowH && y < gh) {
+          ctx.fillStyle = NOTECOL[0]
           ctx.fillRect(0, y + 0.5, this.keyW - 1, rowH - 1)
+          this.keyName(ctx, n, y, rowH, '#000')
+        }
       }
 
       if (this.playhead) {
         const x = this.beatToX(this.playhead)
-        if (this.keyW <= x && x <= el.width) {
+        if (this.keyW <= x && x <= this.cw) {
           ctx.strokeStyle = '#fff'
           this.line(ctx, x, this.rulerH, x, gh)
         }
@@ -460,20 +469,21 @@ export default {
 
       this.drawRuler(ctx, w)
 
-      // The loop, as a wave editor draws a sample's (see ui/loopPaint.js).
-      // In the editor only: on the face it is a line nothing can take hold of.
-      if (this.editing) {
-        const lp = this.loopNow()
-        paintLoop(ctx, [this.beatToX(lp.from), this.beatToX(lp.to)],
-          {x0: this.keyW, x1: w, top: 0, h: gh, hover: this.loopHover()})
-      }
-
       // Notes
       for (let i = 0, n = this.noteTotal(); i < n; i++)
         this.drawNote(ctx, w, rowH, ppb, this.noteRect(i))
 
       // The editor's drag feedback: create preview, ghost copies, marquee
       this.drawOverlays?.(ctx, w, rowH, ppb)
+
+      // The loop, as a wave editor draws a sample's (see ui/loopPaint.js), over
+      // the notes.  In the editor only: on the face it is a line nothing can
+      // take hold of.
+      if (this.editing) {
+        const lp = this.loopNow()
+        paintLoop(ctx, [this.beatToX(lp.from), this.beatToX(lp.to)],
+          {x0: this.keyW, x1: w, top: 0, h: gh, hover: this.loopHover()})
+      }
 
       this.drawKeys(ctx, gh)
       if (v.laneOn) this.drawLane(ctx, w, h)
@@ -553,19 +563,20 @@ export default {
       const xx = Math.max(this.keyW, x)
       const nh = Math.max(1, rowH - 2)       // the preview's rows can be thin
 
+      // On the pixel grid, border and all (see ui/Canvas.paintBox)
+      const box = {x: xx, y: y + 1, w: x + nw - xx, h: nh}
+
       // Velocity is the brightness, so the mix reads without opening the lane
       ctx.globalAlpha = 0.35 + 0.65 * (r.vel ?? 0.8)
       // Off the selected scale (imported notes, or a scale changed under them)
-      ctx.fillStyle = (this.inScale(r.note) ? NOTECOL : NOTEOFF)[r.sel ? 1 : 0]
-      ctx.fillRect(xx, y + 1, x + nw - xx, nh)
+      paintBox(ctx, box, (this.inScale(r.note) ? NOTECOL : NOTEOFF)[r.sel ? 1 : 0])
       ctx.globalAlpha = 1
       if (2 < nh) {
         // A note that may not sound is drawn broken.  Not by its alpha, which
         // already says how hard it was struck (see the fill above).
         const may = (r.chance ?? 1) < 1
         if (may) ctx.setLineDash([3, 2])
-        ctx.strokeStyle = r.sel ? '#fff' : may ? '#6fa8dc' : '#1a4a80'
-        ctx.strokeRect(xx + 0.5, y + 1.5, x + nw - xx - 1, nh - 1)
+        paintBox(ctx, box, null, r.sel ? '#fff' : may ? '#6fa8dc' : '#111')
         if (may) ctx.setLineDash([])
       }
 
@@ -598,7 +609,6 @@ export default {
 
       ctx.fillStyle    = '#000'
       ctx.fillRect(0, 0, this.keyW, h)
-      ctx.textBaseline = 'middle'
 
       for (const {n, y} of this.visibleRows(h)) {
         ctx.fillStyle = isBlack(n) ? '#1a1a1a' : '#e6e6e6'
@@ -610,16 +620,22 @@ export default {
           ctx.fillRect(this.keyW - 5, y + 1.5, 3, rowH - 2)
         }
 
-        if (rowH >= 8) {
-          ctx.fillStyle = isBlack(n) ? '#999' : '#555'
-          ctx.font      = KEYFONT
-          ctx.fillText(noteName(n), KEYX, y + rowH / 2)
-        }
+        this.keyName(ctx, n, y, rowH, isBlack(n) ? '#999' : '#555')
       }
 
-      ctx.textBaseline = 'alphabetic'
-      ctx.strokeStyle  = '#000'
+      ctx.strokeStyle = '#000'
       this.line(ctx, this.keyW, 0, this.keyW, h)
+    },
+
+
+    // A key's name, on the key or on its lit fill (see paintOn)
+    keyName(ctx, n, y, rowH, color) {
+      if (rowH < 8) return
+      ctx.fillStyle    = color
+      ctx.font         = KEYFONT
+      ctx.textBaseline = 'middle'
+      ctx.fillText(noteName(n), KEYX, y + rowH / 2)
+      ctx.textBaseline = 'alphabetic'
     },
 
 

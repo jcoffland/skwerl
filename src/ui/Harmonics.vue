@@ -3,6 +3,7 @@ import {cycle, binsOf, MAX_HARM} from '../algo/Harmonics.js'
 import HarmonicsEditor from './HarmonicsEditor.vue'
 import elBox           from './elBox.js'
 import editHost        from './editHost.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 
 
@@ -20,7 +21,7 @@ export default {
   panel:      true,
   panelIcon:  'fa-bar-chart',
   components: {HarmonicsEditor},
-  mixins:     [elBox, editHost],
+  mixins:     [elBox, editHost, rescaling()],
 
 
   props: {
@@ -81,11 +82,8 @@ export default {
     draw() {
       const c = this.$refs.preview
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-
-      const ctx = c.getContext('2d')
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, w, h)

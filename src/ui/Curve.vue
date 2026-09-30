@@ -11,7 +11,8 @@ import viewTools     from './panelTools.js'
 import {marksOf}     from './voiceValues.js'
 import {destFmt, destOf} from './portDests.js'
 import {voicePen, elHue} from './voiceColor.js'
-import {elValue}     from '../components/uiElement.js'
+import {elValue, elData} from '../components/uiElement.js'
+import {laneOff}     from '../engine/laneGroups.js'
 import {sortClips, lanesEnd} from '../engine/clips.js'
 import {bagKey}      from '../engine/MediaResolve.js'
 import {barBeats}    from '../engine/MusicalTime.js'
@@ -19,6 +20,8 @@ import {clipSpec, drawClip} from './clipPaint.js'
 import {paintPlot, OFF} from './curvePaint.js'
 
 import {clamp}       from '../engine/transport.js'
+import {fitCanvas, Scene, rescaling} from './Canvas.js'
+import T             from './laneTheme.js'
 
 
 // The `curve` face element: the shape, and nothing about the component around
@@ -40,7 +43,8 @@ export default {
   panel:      true,             // worth a panel of its own (see panels/index.js)
   panelIcon:  'fa-line-chart',
   components: {LaneView},
-  mixins:     [liveInputs, mediaHolder, elBox, viewTools, stateSub],
+  mixins:     [liveInputs, mediaHolder, elBox, viewTools, stateSub,
+    rescaling()],
   liveInputs: ['rate', 'bipolar'],
   mediaKind:  'curve',
   mediaType:  'Curve',
@@ -166,10 +170,10 @@ export default {
 
 
     // The lane these clips are on: its bag is one step up the element's path
-    // from the list.  Whether it is switched off (see LanesEditor.toggleLane),
+    // from the list.  Whether it is switched off (see LanesEditor.toggleLanes),
     // and its color (see LanesEditor.editLane).
     lane()    {return this.song ? elValue(this.comp, {data: this.ui.data.slice(0, -1)}) : null},
-    laneOff() {return !!this.lane?.disabled},
+    laneOff() {return laneOff(elData(this.comp, this.ui), this.lane)},
 
 
     // Whether the shape is read against a CLOCK.  Map draws the same kind of
@@ -311,15 +315,17 @@ export default {
     draw() {
       const c = this.$refs.preview
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      // Drawn in CSS px on a bitmap at the display's resolution, `w` by `h`
+      // (see ui/Canvas.fitCanvas)
+      const {w, h, scale} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
-      if (s.width != w || s.height != h) {s.width = w; s.height = h}
+      this.scale = scale
+      this.cw    = w
+      this.ch    = h
 
-      this.renderScene(s.getContext('2d'), w, h)
+      this.scene ??= new Scene
+      this.renderScene(this.scene.begin(c, this.scale).ctx, w, h)
       this.paint()
     },
 
@@ -328,20 +334,21 @@ export default {
     // run every update frame.
     paint() {
       const c = this.$refs.preview
-      if (!c || !this.scene) return
+      if (!c?.width || this.scene?.el.width != c.width) return
       const ctx = c.getContext('2d')
-      ctx.drawImage(this.scene, 0, 0)
+      this.scene.blit(ctx)
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
 
       // One line per voice, each at its own head: every voice runs the curve on
       // its own gate, so a chord is several notes at several points in it
       for (const m of this.playheads) {
         const t = this.logTime ? timeWarp(m.value) : m.value
-        const x = Math.round(t * c.width) + 0.5
+        const x = Math.round(t * this.cw) + 0.5
 
         voicePen(ctx, m.vo, m.live, this.hue)
         ctx.beginPath()
         ctx.moveTo(x, 0)
-        ctx.lineTo(x, c.height)
+        ctx.lineTo(x, this.ch)
         ctx.stroke()
       }
     },
@@ -349,11 +356,11 @@ export default {
 
     renderScene(ctx, w, h) {
       ctx.clearRect(0, 0, w, h)
-      ctx.fillStyle = '#000'
+      ctx.fillStyle = T.face
       ctx.fillRect(0, 0, w, h)
 
       if (this.bipolarOn) {
-        ctx.strokeStyle = '#333'
+        ctx.strokeStyle = T.faceZero
         ctx.beginPath()
         ctx.moveTo(0, h / 2)
         ctx.lineTo(w, h / 2)
@@ -392,7 +399,7 @@ export default {
         // so a clip reads as a block against the black between clips
         paintPlot(ctx, {x: rect.x, y: top, w: rect.w, h: h - top})
 
-        ctx.fillStyle = this.lane?.color ?? 'rgba(255, 255, 255, 0.13)'
+        ctx.fillStyle = this.lane?.color ?? T.clipHead
         ctx.fillRect(rect.x, 0, rect.w, top)
 
         ctx.save()

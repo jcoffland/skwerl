@@ -1,10 +1,11 @@
 <script>
-import Canvas       from './Canvas.js'
+import Canvas, {rescaling}       from './Canvas.js'
 import voiceDraw    from './voiceDraw.js'
 import portGesture  from './portGesture.js'
-import {voiceColor, soloColor, hotColor} from './voiceColor.js'
+import {voiceColor, soloColor} from './voiceColor.js'
 import stateSub     from './stateSub.js'
-import {HR, HOT}    from './curveLane.js'
+import {HR}        from './curveLane.js'
+import {paintDot}  from './curvePaint.js'
 import {isPrimary}  from './pointer.js'
 
 const IDLE    = 0
@@ -46,7 +47,7 @@ export default {
   name:      'Envelope',
   panel:     true,
   panelIcon: 'fa-bar-chart',
-  mixins:     [voiceDraw, stateSub, portGesture],
+  mixins:     [voiceDraw, stateSub, portGesture, rescaling()],
   gestureLabel: 'envelope',
   liveInputs: ['attack', 'decay', 'sustain', 'release'],
 
@@ -173,17 +174,12 @@ export default {
       // Handles, on the shape being played -- one set of them is a reading, and
       // sixteen is a smear.  Drawn as the curve editor draws a point, because
       // that is what they are: the same thing to take hold of, lit the same way
-      // under the pointer (see curvePaint.paintPoints).
+      // under the pointer (see curvePaint.paintDot).
       if (!live) return
 
-      for (const hd of HANDLES) {
-        const hot = hd.time == this.hover
-
-        ctx.fillStyle = hot ? hotColor(this.hue) : soloColor(this.hue)
-        ctx.beginPath()
-        ctx.arc(pts[hd.i].x, pts[hd.i].y, hot ? HR + HOT : HR, 0, Math.PI * 2)
-        ctx.fill()
-      }
+      for (const hd of HANDLES)
+        paintDot(ctx, pts[hd.i].x, pts[hd.i].y, HR, soloColor(this.hue), this.hue,
+          hd.time == this.hover)
     },
 
 
@@ -226,8 +222,8 @@ export default {
       const c   = this.$refs.canvas
       const box = c.getBoundingClientRect()
 
-      return {x: (e.clientX - box.left) / box.width * c.width - MARGIN,
-        y: (e.clientY - box.top) / box.height * c.height - MARGIN}
+      return {x: (e.clientX - box.left) / box.width * c.clientWidth - MARGIN,
+        y: (e.clientY - box.top) / box.height * c.clientHeight - MARGIN}
     },
 
 

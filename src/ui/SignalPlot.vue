@@ -1,5 +1,5 @@
 <script>
-import Canvas       from './Canvas.js'
+import Canvas, {rescaling}       from './Canvas.js'
 import stateSub     from './stateSub.js'
 import {voicePen, soloColor, elHue} from './voiceColor.js'
 import elBox from './elBox.js'
@@ -17,7 +17,7 @@ const HEAD = 3
 // filter response do (see VoicePlot).
 export default {
   name:      'SignalPlot',
-  mixins:    [elBox, stateSub],
+  mixins:    [elBox, stateSub, rescaling()],
   panel:     true,
   panelIcon: 'fa-line-chart',
 

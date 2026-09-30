@@ -79,23 +79,27 @@
 - Env goes from -1 to 1.  Should be 0 to 1 by default.  Needs unipolar button.
 - If a voice ends in loop mode, it leaves the curve env stuck somewhere in the middle.
 
-
+# Curve editor
+- Control points on edges are cutoff.
+- Control point circles are too big.
+- The curve editor is referred to as a "lane(s) editor" throughout the code.  It should be called "curve editor" consistently.
 
 # Piano Roll
 - Seems to use too much CPU
+
+- Notes and movements snap to grid regardless of snap button state.
 
 
 # Sampler
 - The "Stretch" tool should be called "Time".
 - The "Time" tool when, shifting the phase, shifts in the wrong direction.
 - Show the name of the audio file superimposed on the face's wave view in the top left.
-- Pitch envelope instead of just flat pitch adjustment.
+- Allow drawing a pitch envelope  instead of just flat pitch adjustment.
+- Put toolbar on two levels so it fits better.
 
 # Lanes
 - Too much CPU.
 
-- Remove the grip icon on a lane.  Replace it with a [+] [-] toggle icon which collapses the lane down to a thin row.  Click drag anywhere else on the lane header allows dragging it.
-- Allow grouping lanes.  This requires being able to select multiple lanes with CTRL click or SHIFT drag.  The group has a name and setting it's color sets the color for all the lanes in the group.  The header for the lanes in the group are offset slightly to the right and vertical line down the left indicates their inclusion.  The [+] [-] collapse button on the group collapses the whole group.  A group can also be deactivated, deleted or moved as a whole.  The group has it's own context menu but individual lanes retain their own context menus.
 
 ## Sequence clip editor
 - Allow editing both sequence event's velocity and length at the same time.  Velocity colors the bar along it's height showing a dimmer color above the velocity setting, length is the width.  Remove the velocity/length modes from the toolbar and lane clip view.

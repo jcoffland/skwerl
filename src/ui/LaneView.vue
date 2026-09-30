@@ -6,8 +6,11 @@ import {zAxis, thumbOf} from './curveZoom.js'
 import {PHOSPHOR}   from './voiceColor.js'
 import {typing}     from './keys.js'
 import {KINDS}      from '../engine/clipKinds.js'
-import {Lane, Rows, contentOf, clipRect, sampleBuf, HR, EPS}
+import {Lane, Rows, contentOf, sampleBuf, HR, EPS}
   from './curveLane.js'
+import {fitCanvas, Scene, devRect, snapPx, paintBox, rescaling} from './Canvas.js'
+import {Timeline, TIP} from './timeline.js'
+import T          from './laneTheme.js'
 import {sampleCurve} from '../algo/CurveShape.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
@@ -15,8 +18,9 @@ import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
 import {paintPlot, paintEdge, paintHold, paintLoop, paintGrid, paintZero,
   paintBand, paintCursor,
   paintHead, paintBars, paintLabels, paintScale, paintHover, paintClip,
-  paintGaps, paintMarkers, paintLabel, badgeOf, CLIP_BAR, MARK_H, TICKS, SB,
-  OFF, GRIP_W} from './curvePaint.js'
+  paintGaps, paintMarkers, paintLabel, paintGroup, paintStrips, badgeOf,
+  paintAdd, paintAllFolds, addBox, allBoxes, ADD_H, CLIP_BAR, MARK_H,
+  TICKS, SB, OFF, FOLD_W} from './curvePaint.js'
 import {paintOf, drawClip} from './clipPaint.js'
 import {wheelAct, wheelPx, freeform, isPrimary, isPan, isRemove,
   extend, ctrlKey} from './pointer.js'
@@ -57,6 +61,11 @@ const EDGE = 5
 // double-click (see onDown)
 const DBL_MS = 500
 const DBL_PX = 4
+
+// The label column's buttons (see gutterAt), and what each says it does
+const BUTTONS = new Set(['add', 'foldAll', 'openAll'])
+const TIPS    = {add: 'Add a lane at the bottom',
+  foldAll: 'Fold every lane and group', openAll: 'Open every lane and group'}
 
 // The closest two markers may be brought, on the axis.  Not zero: a region of
 // no width is one nothing can be dragged back out of.
@@ -103,6 +112,7 @@ const sameAxis = (a, b) =>
 // lengths line up (see the `lanes` prop).
 export default {
   name:       'LaneView',
+  mixins:     [rescaling('resize')],
   components: {PanelTools},
   inject:     {panelTools: {default: null}},
 
@@ -161,6 +171,10 @@ export default {
     // is the other layout entirely: one lane, filling the box.
     rowH:      {type: Number, default: 0},
     gap:       {type: Number, default: 0},
+    // Rows of their own heights, by row: `{h, head}` -- `h` that row's `rowH`,
+    // 0 for one not drawn, and `head` the px of a band above it that no plot
+    // owns (see ui/curveLane.Rows.layout).  Null is every row `rowH` tall.
+    rowSizes:  {type: Array, default: null},
     // How far the host has scrolled its spacer.  The canvas stays put (it is the
     // viewport) and the rows move under it.
     scrollTop: {type: Number, default: 0},
@@ -173,6 +187,16 @@ export default {
     loop:      {type: Object, default: null},   // {on, start, end}
     cursor:    {type: Number, default: null},   // another surface's pointer
     head:      {type: Number, default: null},   // the transport's play head
+    // A TIMELINE across the top margin, pinned while the rows scroll under it:
+    // {view, loop, snap} in the song's own units (see ui/timeline.js).  On this
+    // canvas, so the head and the cursor through it are the lanes' own lines
+    // -- on a canvas of its own it was a second pixel grid, and the head across
+    // the two never quite lined up (Joseph, 2026-09-30).  Its gestures come
+    // out as `ruler` (name, value).
+    ruler:     {type: Object, default: null},
+    // ...and what its readout says of the cursor: {at, label}, the song
+    // position and what the host has under it
+    readout:   {type: Object, default: null},
     // One {value, vo, live} per sounding VOICE -- each runs the curve on its own
     // gate, so a chord is several notes at several points in it (see
     // ui/voiceValues.js).  The fill layout's alone: a stacked lane runs on the
@@ -206,10 +230,15 @@ export default {
     // switched back on.
     offRows:    {type: Array, default: () => []},
     // A column of lane LABELS in the left margin, one per row: `rows` of
-    // {text, hint, on, drop, off, color}.  Drawn with the rows and from the same
-    // scroll, so it cannot lag them; a press on it is the host's (`gutter`),
-    // the right button opens the lane's menu, and hovering it says which part
-    // of it the help should explain (`help`).
+    // {text, hint, on, drop, off, color, folded, indent, group, band}, `group`
+    // the {color, on} of the group's header it is indented onto, `band`
+    // what the row's band says ({text, color, folded, on, off, drop, n}), `n`
+    // the rows from this one that it draws in little.  `add` ({off}) puts a
+    // button under the last label, and `all` the fold-all pair in the corner
+    // above them (see gutterAt).  Drawn
+    // with the rows and from the same scroll, so it cannot lag them; a press on
+    // it is the host's (`gutter`), the right button opens the lane's menu, and
+    // hovering it says which part of it the help should explain (`help`).
     gutter:     {type: Object, default: null},
     // Where a CLIP may be put, in window units: the host's, since what a clip
     // snaps to is the grid and the other clips, and only the host knows either.
@@ -269,7 +298,7 @@ export default {
   emits: ['preview', 'change', 'hover', 'pick', 'clips', 'clip', 'newclip',
     'menu', 'drop', 'marker', 'gutter', 'help', 'update:logTime',
     'update:snap', 'update:gridDiv', 'openclip', 'steps', 'mode', 'cancel',
-    'media', 'dragging'],
+    'media', 'dragging', 'ruler'],
 
 
   // What the TOOLBAR needs to know, and nothing else: whether the wheel has
@@ -285,6 +314,7 @@ export default {
   watch: {
     offRows: {handler() {this.wantDraw()}, deep: true},
     gutter:  {handler() {this.wantDraw()}, deep: true},
+    rowSizes: {handler() {this.wantDraw()}, deep: true},
 
     // An edit echoing back is one row; a window that moved is all of them.  An
     // empty answer means nothing this could account for, so the whole picture
@@ -313,6 +343,8 @@ export default {
     cursor()     {this.wantPaint()},   // per-frame: blit the cache, then these
     head()       {this.wantPaint()},
     playheads()  {this.wantPaint()},
+    ruler:       {handler() {this.wantDraw()}, deep: true},
+    readout:     {handler() {this.wantPaint()}, deep: true},
 
     // ...and the tools onto whatever bar they belong on.  Keyed so they sit
     // left of what a host's own views add (see ui/panelTools.js).
@@ -326,6 +358,9 @@ export default {
   // and the zoom window -- everything here redraws by hand.
   created() {
     this.pending  = new Map    // lane -> the shape the host has been told
+    this.cw = this.ch = 0      // the canvas in CSS px, and its bitmap's scale
+    this.scale    = 1          // (see resize)
+    this.scene    = new Scene  // the picture between frames (see draw)
     this.raf      = null
     this.want     = null
     this._ys      = null
@@ -351,6 +386,8 @@ export default {
     this.helpPart = null       // what the help was last told (see helpTo)
     this.lastStep = null       // the last press on a step (see onDown)
     this.marks    = []         // what the overlay drew last frame (see paint)
+    this.tl       = new Timeline((name, v) => this.$emit('ruler', name, v))
+    this.inTL     = false      // a gesture on the timeline is under way
   },
 
 
@@ -369,6 +406,11 @@ export default {
 
 
   computed: {
+    // Where each row starts, worked out once per change of sizes rather than
+    // on every read of the rows (see rows)
+    rowLayout() {return Rows.layout(this.rowSizes, this.rowH, this.gap)},
+
+
     // What the entries ARE, as the clips they name.  The clip selection is held
     // as indexes into them, and an index only means anything while the list
     // still names the same clips in the same order (see selectClips).
@@ -407,7 +449,7 @@ export default {
         own && this.timeAxis && {key: 'log-time', icon: 'line-chart',
           title: 'Logarithmic time display', on: () => this.logTime,
           act: () => this.$emit('update:logTime', !this.logTime)},
-        own && {key: 'snap', icon: 'plus-square-o', title: 'Snap to grid',
+        own && {key: 'snap', icon: 'lock', title: 'Snap to grid',
           on: () => this.snap,
           act: () => this.$emit('update:snap', !this.snap)},
         own && {key: 'grid', choices: div, title: 'Grid size',
@@ -478,7 +520,6 @@ export default {
     // less whatever the scrollbars take.  Inside the plot rather than outside,
     // so nothing about those margins changes when a zoom appears.
     area() {
-      const c = this.$refs.canvas
       const m = this.margins
 
       // The scrollbars' room is reserved WHENEVER they can appear, not only
@@ -488,8 +529,8 @@ export default {
       const sb = this.ownsView ? SB : 0
 
       return {x: m.l, y: m.t,
-        w: c.width  - m.l - m.r - sb,
-        h: c.height - m.t - m.b - sb}
+        w: this.cw - m.l - m.r - sb,
+        h: this.ch - m.t - m.b - sb}
     },
 
 
@@ -499,7 +540,8 @@ export default {
     // does is against one snapshot.
     rows() {
       return new Rows({area: this.area(), rowH: this.rowH, gap: this.gap,
-        count: this.nRows(), scrollTop: this.scrollTop})
+        count: this.nRows(), scrollTop: snapPx(this.scrollTop, this.scale),
+        layout: this.rowLayout, scale: this.scale})
     },
 
 
@@ -633,8 +675,11 @@ export default {
 
       if (!s) return {rect: p, axis: this.lanes[i]?.axis}
 
+      // Its edges on the pixel grid the plot is on (see curveLane.Rows.onGrid),
+      // and its axis the slice of the shape that rect shows
       const x0 = this.xAt(s.start), x1 = this.xAt(s.end)
-      const cx = Math.max(x0, p.x), cw = Math.min(x1, p.x + p.w) - cx
+      const cx = Math.max(snapPx(x0, this.scale), p.x)
+      const cw = Math.min(snapPx(x1, this.scale), p.x + p.w) - cx
 
       if (cw <= 0 || x1 <= x0) return null
 
@@ -654,28 +699,66 @@ export default {
     laneAt(y)  {return this.rows().at(y)},
     rowOff(y)  {return !!this.offRows[this.laneAt(y)]},
 
-    // Which part of the label column `x` is on: its grip, its name, or neither
-    gutterAt(x) {
-      if (!this.gutter || x < 0 || this.margins.l <= x) return null
-      return x < GRIP_W ? 'grip' : 'label'
+    // Which part of the label column a point is on: a lane's fold box or the
+    // rest of its label, a band's fold box or the rest of it, or none of them.
+    // A member's box is indented as its label is, and the indent is its
+    // group's header, which runs down beside its lanes (Joseph, 2026-09-29).
+    //
+    // ...and its buttons: the pair in the corner above it, and the one under
+    // the last label.  Anywhere else there is none of them.
+    gutterAt(x, y) {
+      const g = this.gutter, w = this.margins.l
+      if (!g || x < 0 || w <= x) return null
+
+      const on = r => r.x <= x && x < r.x + r.w && r.y <= y && y < r.y + r.h
+      if (y < this.margins.t)
+        return g.all && allBoxes(this.cornerCell()).find(on)?.part || null
+
+      const b = this.stack()
+      if (b.y + b.h <= y)
+        return g.add && on(addBox(this.addCell())) ? 'add' : null
+
+      const band = this.rows().bandAt(y)
+      if (0 <= band) return x < FOLD_W ? 'gfold' : 'group'
+
+      const x0 = this.gutter.rows?.[this.laneAt(y)]?.indent ?? 0
+      return x < x0 ? 'group' : x < x0 + FOLD_W ? 'fold' : 'label'
     },
 
 
-    // The pointer over the label column: the grip lights and the cursor says
+    // Where the label column's buttons go: the corner above it, and the row
+    // under its last label
+    cornerCell() {return {x: 0, y: 0, w: this.margins.l, h: this.margins.t}},
+
+    addCell() {
+      const b = this.stack()
+      return {x: 0, y: b.y + b.h, w: this.margins.l, h: ADD_H}
+    },
+
+
+    // A press on the timeline under a band: nothing there is any lane's
+    inBand(y) {return 0 <= this.rows().bandAt(y)},
+
+
+    // The pointer over the label column: a fold box lights and the cursor says
     // what a press does.  True where it handled it.
     hoverGutter(x, y, e) {
-      const part = this.gutterAt(x)
-      const row  = part == 'grip' ? this.laneAt(y) : null
+      const part = this.gutterAt(x, y)
+      const fold = part == 'fold' || part == 'gfold'
+      const btn  = fold || BUTTONS.has(part)
+      const hot  = fold ? `${part}:${this.laneAt(y)}` : btn ? part : null
+      const c    = this.$refs.canvas
 
-      if (row !== this.gutterHot) {
-        this.gutterHot = row
+      if (hot !== this.gutterHot) {
+        this.gutterHot = hot
         this.wantDraw()
       }
 
+      const tip = TIPS[part] ?? ''
+      if (c && c.title != tip) c.title = tip
       if (!part) return false
 
-      const c = this.$refs.canvas
-      const want = part == 'grip' ? (e?.buttons ? 'grabbing' : 'grab') : ''
+      const want = btn ? 'pointer' : e?.buttons ? 'grabbing' : 'grab'
       if (c && c.style.cursor != want) c.style.cursor = want
 
       return true
@@ -995,7 +1078,7 @@ export default {
 
       return out
     },
-    visible()  {return this.rows().visible(this.$refs.canvas.height)},
+    visible()  {return this.rows().visible(this.ch)},
 
 
     // What a row is putting out where no clip is: between them, and past the
@@ -1025,7 +1108,10 @@ export default {
         out.push({x0: this.xAt(prev.s.end), x1: row.x + row.w,
           v: this.endValue(prev.i)})
 
-      return out
+      // ...but not where that is zero, which is only a line along the bottom
+      // (or the middle) of the lane saying nothing (Joseph, 2026-09-29)
+      const zero = this.bipolar ? 0.5 : 0
+      return out.filter(g => 1e-6 < Math.abs(g.v - zero))
     },
 
 
@@ -1046,7 +1132,9 @@ export default {
     // rows are not the things to iterate (see inRow).
     visibleEntries() {
       const out = []
-      for (const r of this.visible()) out.push(...this.inRow(r))
+      // ...drawn, and not just shown for a band over them
+      for (const r of this.visible())
+        if (this.rows().row(r).h) out.push(...this.inRow(r))
 
       return out
     },
@@ -1100,7 +1188,8 @@ export default {
         // endpoints, drawn nowhere, took the presses meant for a sequence's
         // steps or a pattern's block.
         points: this.editOf(i) == 'points' ? this.shape(i) : [],
-        notes: s.notes, seq: this.seqOf(i), peaks: s.peaks, mode: s.mode,
+        notes: s.notes, seq: this.seqOf(i), peaks: s.peaks, audio: s.audio,
+        mode: s.mode,
         beats: s.beats, logTime: this.logTime && !rep,
         repeat: rep, loop, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
@@ -1179,28 +1268,29 @@ export default {
     // Client -> canvas-buffer coords (rect may be CSS-scaled)
     ex(e) {
       const c = this.$refs.canvas, r = c.getBoundingClientRect()
-      return (e.clientX - r.left) * (c.width / r.width)
+      return (e.clientX - r.left) * (this.cw / r.width)
     },
 
 
     ey(e) {
       const c = this.$refs.canvas, r = c.getBoundingClientRect()
-      return (e.clientY - r.top) * (c.height / r.height)
+      return (e.clientY - r.top) * (this.ch / r.height)
     },
 
 
     // Synchronous, alone among these: setting a canvas's width CLEARS it, so
     // waiting a frame to draw is a frame of blank canvas.  Everything else is
     // queued (see wantDraw).
+    //
+    // Everything is drawn in CSS px, `cw` by `ch`, on a bitmap at the display's
+    // resolution (see ui/Canvas.fitCanvas) -- and again when that moves.  The
+    // canvas's own box, which the layout gives what the toolbar leaves.
     resize() {
-      const c = this.$refs.canvas
-      const w = this.$refs.root.clientWidth
-      // Never below zero: the toolbar is measured out of the root's height, and
-      // while the view is collapsed it is the taller of the two
-      const h = Math.max(0, this.$refs.root.clientHeight -
-        (this.$refs.bar?.clientHeight ?? 0))
+      const {w, h, scale} = fitCanvas(this.$refs.canvas)
 
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
+      this.scale = scale
+      this.cw    = w
+      this.ch    = h
 
       this.dirty = null       // a new box or new margins: all of it is stale
       this.draw()
@@ -1309,11 +1399,16 @@ export default {
     // --- pressing ------------------------------------------------------------
     onDown(e) {
       this.$refs.root.focus()
+      if (this.inRuler(this.ex(e), this.ey(e)))
+        return isPrimary(e) && this.downTL(e)
+
       // Which lane the press landed in, for a host whose own toolbar acts on one
       // of them.  Before the guards and on ANY button, since it is only saying
       // where the pointer is -- which is what the element each lane used to have
-      // said with a `pointerdown` of its own.
-      this.$emit('pick', this.entryAt(this.ex(e), this.ey(e)))
+      // said with a `pointerdown` of its own.  Not on the label column, whose
+      // presses are the host's to make a pick of (see `gutter`).
+      if (!this.gutterAt(this.ex(e), this.ey(e)))
+        this.$emit('pick', this.entryAt(this.ex(e), this.ey(e)))
 
       if (this.readonly) return
 
@@ -1346,12 +1441,12 @@ export default {
         return this.capture(e)
       }
 
-      // The label column is the host's: which lane, and whether on its grip
-      const part = this.gutterAt(x)
+      // The label column is the host's: which lane or band, and which part
+      const part = this.gutterAt(x, y)
       if (part)
         return this.$emit('gutter', {part, row: this.laneAt(y), event: e})
 
-      if (this.rowOff(y)) return               // switched off: inert
+      if (this.rowOff(y) || this.inBand(y)) return   // switched off: inert
 
       // A clip waiting to be put down takes the press, and that is all the
       // press does: nothing is selected, nothing is drawn, nothing is dragged
@@ -1480,6 +1575,10 @@ export default {
         return this.capture(e)
       }
 
+      // A lane folded to its clips' headers has no body to work on: past them,
+      // a press bands
+      if (this.flatAt(y)) return this.bandFrom(e, x, y)
+
       // A sequence's steps take a plain press, which writes the step under it
       // (see startSteps).  The second press of a double-click is left to the
       // double-click, which puts that step back (see onDblClick) -- on the same
@@ -1565,9 +1664,73 @@ export default {
       // From nothing rather than from what is picked: Shift is what adds to a
       // selection, so a plain band replaces one -- which `pickClear` above has
       // already done.
+      this.bandFrom(e, x, y)
+    },
+
+
+    bandFrom(e, x, y) {
       this.drag = {mode: 'band', x0: x, y0: y, x1: x, y1: y,
         base: new Map, clips: new Set, works: new Map, origs: new Map}
       this.capture(e)
+    },
+
+
+    // Whether the row at `y` has no plot to work on: folded, or a band
+    flatAt(y) {return !this.rows().plot(this.laneAt(y)).h},
+
+
+    // The last row anything is drawn for: its label closes the column (see
+    // curvePaint.paintLabel) -- or, where its lanes are folded away, its band
+    lastRow() {
+      const R = this.rows()
+      for (let i = this.nRows() - 1; 0 <= i; i--)
+        if (R.row(i).h || R.band(i)) return i
+
+      return -1
+    },
+
+
+    // The row whose band draws row `r` in little, or -1 (see `gutter`)
+    bandOf(r) {
+      const rows = this.gutter?.rows
+
+      for (let k = r; 0 <= k; k--) {
+        const n = rows?.[k]?.band?.n
+        if (n) return r < k + n ? k : -1
+      }
+
+      return -1
+    },
+
+
+    // Rows `ri` .. `ri + n` in little, in the band over them: a line per clip
+    // where it is on the timeline, so a folded group still says what is in it
+    // (see ui/curvePaint.paintStrips)
+    paintMembers(ctx, band, ri, n) {
+      const s    = this.span()
+      const rows = []
+
+      for (let r = ri; r < ri + n; r++) {
+        const spans = []
+
+        for (const li of this.inRow(r)) {
+          const sp = this.dragSpan(li) ?? this.lanes[li]?.span
+          if (!sp) continue
+
+          const x0 = Math.max(s.x, this.xAt(sp.start))
+          const x1 = Math.min(s.x + s.w, this.xAt(sp.end))
+          if (x0 < x1) spans.push({x0, x1, off: this.lanes[li].off || this.offRows[r]})
+        }
+
+        rows.push({color: this.lanes[this.inRow(r)[0]]?.color, spans})
+      }
+
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(s.x, band.y, s.w, band.h)
+      ctx.clip()
+      paintStrips(ctx, {x: s.x, y: band.y + 2, w: s.w, h: band.h - 4}, rows)
+      ctx.restore()
     },
 
 
@@ -1619,6 +1782,7 @@ export default {
     onMove(e) {
       const x = this.ex(e), y = this.ey(e)
       const d = this.drag
+      if (this.inTL || !d && this.inRuler(x, y)) return this.moveTL(e, x, y)
 
       // Read every move, not settled at the press: Alt turns the snap off and
       // on again mid-drag, which is how it works everywhere else and what makes
@@ -1636,14 +1800,19 @@ export default {
       // snaps are the ones the gesture itself uses, so Alt frees the readout
       // with everything else.
       this.hover = {t: L.snapT(L.tOf(x)), v: L.vOf(y), lane: li} // while dragging
-      this.$emit('hover', this.snapClipAt(x, e), this.hover.v, li)
+
+      // ...but not from the label column, which is on no lane's axis: it read
+      // as bar 1 over the labels, and put the cursor at the start of the lanes
+      if (!d && this.gutter && x < this.margins.l)
+        this.$emit('hover', null, null, null)
+      else this.$emit('hover', this.snapClipAt(x, e), this.hover.v, li)
 
       // No drag: only the readout moved, which is an overlay -- this used to
       // rebuild every row on screen on every pointer move.  A dot the pointer
       // has arrived on or left is part of the picture and does need one, but
       // only on the frame it changes (see hotTo).
       if (!d) {
-        this.helpTo(this.gutterAt(x) ?? this.clipPart(x, y))
+        this.helpTo(this.gutterAt(x, y) ?? this.clipPart(x, y))
         if (this.hoverGutter(x, y, e)) return
 
         // The cursor is wanted in every view that has markers, not only in a
@@ -1904,7 +2073,7 @@ export default {
     // from a ghost that is not there, as a flat line along its bottom.
     paintGhost(ctx, r, name, spec = null) {
       ctx.save()
-      ctx.fillStyle = 'rgba(90, 150, 200, 0.25)'
+      ctx.fillStyle = T.ghost
       ctx.fillRect(r.x, r.y, r.w, r.h)
 
       if (spec && 2 < r.w)
@@ -1937,8 +2106,9 @@ export default {
       const on = this.clipUnder(x, y)
       const t  = this.tool
 
-      // A lane or a clip switched off offers nothing, so the pointer says so
-      if (this.rowOff(y) || this.lanes[on]?.off) return ''
+      // A lane or a clip switched off offers nothing, so the pointer says so,
+      // and nor does a band
+      if (this.rowOff(y) || this.lanes[on]?.off || this.inBand(y)) return ''
 
       // The badge is a button, whatever the tool (see onDown)
       if (this.onBadge(on, x, y)) return 'pointer'
@@ -1959,12 +2129,10 @@ export default {
       if (grip == 'move') return 'grab'
       if (this.stepsAt(on, x, y)) return 'ns-resize'
 
-      // The shape, which is what the press will take wherever it is under the
-      // pointer -- including ON an edge, where it has just won the press from
-      // the trim.  Without this the pointer fell back to the plain arrow there,
-      // so the one place the two actions overlap was the one place nothing said
-      // which of them you were about to get (Joseph, 2026-09-20).
-      return this.onPoint(on, x, y) ? 'move' : ''
+      // The shape keeps the plain arrow (Joseph, 2026-09-29) -- ON an edge too,
+      // where a point has won the press from the trim (see gripAt), and the
+      // arrow in place of the resize one is what says so
+      return ''
     },
 
 
@@ -2151,7 +2319,8 @@ export default {
     // opened from the library is put down (see ghostAtOf): the host makes the
     // clips, since only it knows what a file becomes (see `media`).
     takesMedia(e) {
-      return !!this.mediaKinds && dragKinds(e).some(k => this.mediaKinds.includes(k))
+      return !!this.mediaKinds && !this.inRuler(this.ex(e), this.ey(e)) &&
+        dragKinds(e).some(k => this.mediaKinds.includes(k))
     },
 
 
@@ -2359,6 +2528,8 @@ export default {
 
     // --- releasing -----------------------------------------------------------
     onUp() {
+      if (this.inTL) return this.upTL()
+
       const d = this.drag
       if (!d) return
       this.endDrag()
@@ -2478,6 +2649,7 @@ export default {
 
 
     onLeave() {
+      if (this.inTL) return
       this.helpPart = null
       this.hoverGutter(-1, -1)
       this.hover = null
@@ -2592,12 +2764,17 @@ export default {
       e.preventDefault()
       if (this.readonly) return
 
+      // The timeline and the label column's buttons have no menu
       const x = this.ex(e), y = this.ey(e)
+      const at = this.gutterAt(x, y)
+      if (this.inRuler(x, y) || BUTTONS.has(at)) return
 
       // A lane switched off has one thing to offer: the menu that turns it on.
-      // Its label offers the same menu whether it is on or not.
-      if (this.rowOff(y) || this.gutterAt(x))
-        return this.$emit('menu', {entry: -1, row: this.laneAt(y),
+      // Its label offers the same menu whether it is on or not, and a band its
+      // group's wherever it is pressed.
+      const part = at ?? (this.inBand(y) ? 'group' : null)
+      if (this.rowOff(y) || part)
+        return this.$emit('menu', {entry: -1, row: this.laneAt(y), part,
           at: this.atOf(Math.max(x, this.rows().span().x)), event: e})
 
       // A sequence's steps take the right button to ERASE (see onDown), and its
@@ -2608,7 +2785,7 @@ export default {
       // menu.  Asked of the row: `entryAt` answers a row with nothing in it
       // with the first entry of the view, which is some other lane's.
       const li = this.inRow(this.laneAt(y)).length ? this.entryAt(x, y) : -1
-      const L  = 0 <= li && this.laneOf(li)
+      const L  = 0 <= li && !this.flatAt(y) && this.laneOf(li)
       const i  = L ? L.hitHandle(x, y)?.index ?? L.hitPoint(x, y) : -1
 
       // The right button REMOVES what is under it, and on a point that is still
@@ -2634,10 +2811,11 @@ export default {
     // The point is tried before the curve, since a point sits ON the line it
     // belongs to and the bend handle is the thing between two of them.
     onDblClick(e) {
+      const x = this.ex(e), y = this.ey(e)
+      if (this.inRuler(x, y)) return this.timeline().double(x, y, e)
       if (this.readonly) return
 
-      const x = this.ex(e), y = this.ey(e)
-      if (this.rowOff(y)) return
+      if (this.rowOff(y) || this.inBand(y)) return
       const li = this.entryAt(x, y)
       const L  = this.laneOf(li)
 
@@ -2653,7 +2831,7 @@ export default {
 
         // The badge is a button: both presses have cycled it already
         if (this.onBadge(ci, x, y)) return
-        if (head || !edit) return this.$emit('openclip', ci)
+        if (head || !edit || this.flatAt(y)) return this.$emit('openclip', ci)
 
         // ...and a sequence has no points to add, wherever it is pressed
         if (edit == 'steps')
@@ -2987,26 +3165,27 @@ export default {
       // observer fires again when there is.
       if (!c || !c.width || !c.height) return
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
-
       // A resized cache holds nothing, so everything is stale whatever the
       // damage said
-      if (s.width != c.width || s.height != c.height) {
-        s.width  = c.width
-        s.height = c.height
-        this.dirty = null
-      }
+      const {ctx: sctx, fresh} = this.scene.begin(c, this.scale)
+      if (fresh) this.dirty = null
 
       const rows = this.dirty
       this.dirty = new Set
 
-      this.renderScene(s.getContext('2d'), rows)
+      // A row in a group is drawn in little on its band too, so the band's row
+      // is rebuilt with it
+      for (const r of rows ?? []) if (0 <= this.bandOf(r)) rows.add(this.bandOf(r))
+
+      this.renderScene(sctx, rows)
 
       // Put back exactly what the rebuild touched and nothing else: a one-row
       // edit is one row's blit, not the whole viewport's.  `rows` holds ROW
-      // indices, not entries -- wantDraw converts on the way in.
-      this.paint(rows && [...rows].map(i => this.clip(this.rows().row(i))))
+      // indices, not entries -- wantDraw converts on the way in.  A row's band
+      // is its region as well.
+      const R = this.rows()
+      this.paint(rows && [...rows].flatMap(i => [R.row(i), R.band(i)])
+        .filter(Boolean).map(r => this.clip(r)))
     },
 
 
@@ -3023,18 +3202,18 @@ export default {
     // so there is no frame on which any of it is blank.
     paint(regions) {
       const c = this.$refs.canvas
-      if (!c || !this.scene) return
+      if (!c?.width || !c.height) return
 
+      // The picture put back pixel for pixel, then the marks over it in CSS px
       const ctx = c.getContext('2d')
-
-      if (!regions) {
-        ctx.clearRect(0, 0, c.width, c.height)
-        ctx.drawImage(this.scene, 0, 0)
-      } else for (const r of [...regions, ...this.marks])
-        if (r) this.restore(ctx, r)
+      this.scene.blit(ctx, regions && [...regions, ...this.marks])
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
 
       const box  = this.stack()
       const next = []
+
+      ctx.save()
+      this.clipRows(ctx)
 
       // Clipped like the picture, and for the same reason: zoomed in, a head or
       // a cursor outside the window would draw over the axis labels
@@ -3125,8 +3304,8 @@ export default {
         const x1  = this.xAt(Math.max(d0.from, d0.to))
 
         ctx.save()
-        ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
-        ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
+        ctx.fillStyle   = T.ghost
+        ctx.strokeStyle = T.ghostFrame
         ctx.fillRect(x0, row.y, Math.max(1, x1 - x0), row.h)
         ctx.strokeRect(Math.round(x0) + 0.5, Math.round(row.y) + 0.5,
           Math.max(1, Math.round(x1 - x0)) - 1, Math.round(row.h) - 1)
@@ -3141,7 +3320,7 @@ export default {
         const x   = Math.round(this.xAt(this.cutAt.at)) + 0.5
 
         ctx.save()
-        ctx.strokeStyle = 'rgba(255, 180, 120, 0.95)'
+        ctx.strokeStyle = T.cut
         ctx.lineWidth   = 1
         ctx.setLineDash([4, 3])
         ctx.beginPath()
@@ -3163,8 +3342,8 @@ export default {
 
       if (cp) {
         ctx.save()
-        ctx.strokeStyle = 'rgba(130, 190, 240, 0.9)'
-        ctx.fillStyle   = 'rgba(90, 150, 200, 0.25)'
+        ctx.strokeStyle = T.ghostFrame
+        ctx.fillStyle   = T.ghost
 
         for (const i of cp.group) {
           const s0 = this.lanes[i]?.span
@@ -3209,16 +3388,98 @@ export default {
         next.push(this.clip(
           paintHover(ctx, this.area(), this.margins, this.hoverText())))
 
+      ctx.restore()
+      if (this.ruler) this.paintTL(ctx, next)
+
       this.marks = next.filter(Boolean)
     },
 
 
-    // Put the cached picture back in one rect.  Cleared first: the cache is
-    // transparent past the last row, and drawing over stale pixels would
-    // composite rather than replace.
-    restore(ctx, r) {
-      ctx.clearRect(r.x, r.y, r.w, r.h)
-      ctx.drawImage(this.scene, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+    // Everything of the lanes' is under the timeline, where there is one: a
+    // row scrolled up behind it is still in the stack, and its picture and its
+    // marks would land on the ruler
+    clipRows(ctx) {
+      if (!this.ruler) return
+
+      const t = this.margins.t
+      ctx.beginPath()
+      ctx.rect(0, t, this.cw, this.ch - t)
+      ctx.clip()
+    },
+
+
+    // --- the timeline across the top (see `ruler`) ---------------------------
+    // Over the rows' own axis, so a bar on it is the same x as in every lane
+    timeline() {
+      const a = this.area(), r = this.ruler
+
+      return Object.assign(this.tl, {box: {x: a.x, y: 0, w: a.w,
+        h: this.margins.t}, span: this.rows().span(), view: r.view,
+        loop: r.loop, snap: r.snap})
+    },
+
+
+    inRuler(x, y) {
+      return !!this.ruler && y < this.margins.t && this.margins.l <= x
+    },
+
+
+    // A press on it: the pointer is held, so the gesture's moves come here
+    // wherever they go
+    downTL(e) {
+      this.capture(e)
+      this.inTL = true
+      this.timeline().down(this.ex(e), this.ey(e), e)
+    },
+
+
+    // The pointer over it: whatever of the lanes' it lit let go, and the
+    // ruler's own pointer and tip
+    moveTL(e, x, y) {
+      const c      = this.$refs.canvas
+      const cursor = this.timeline().move(x, y, e)
+
+      this.hoverGutter(-1, -1)
+      this.hotOff()
+      this.helpTo('ruler')
+      if (cursor && c.style.cursor != cursor) c.style.cursor = cursor
+      if (c.title != TIP) c.title = TIP
+    },
+
+
+    upTL() {
+      this.$refs.canvas.releasePointerCapture?.(this.dragId)
+      this.dragId = null
+      this.inTL   = false
+      this.tl.up()
+    },
+
+
+    // Its part of the cursor and the head -- the lanes' own lines, carried on
+    // up to the loop strip -- and the head's flag and the readout over them
+    paintTL(ctx, next) {
+      const tl = this.timeline(), b = tl.box, top = tl.top()
+      const up = {y: top, h: b.y + b.h - top}
+
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(b.x, b.y, b.w, b.h)
+      ctx.clip()
+
+      if (this.cursor != null) {
+        const x = this.xAt(this.cursor), r = this.readout
+
+        paintCursor(ctx, up, x)
+        next.push(this.markAt(x, up))
+        if (r) next.push(this.clip(tl.paintReadout(ctx, x, r.at, r.label)))
+      }
+
+      if (Number.isFinite(this.head)) {
+        const x = paintHead(ctx, up, this.xAt(this.head), 0, true, this.hue, true)
+        next.push(this.markAt(x, up), this.clip(tl.paintFlag(ctx, x)))
+      }
+
+      ctx.restore()
     },
 
 
@@ -3229,10 +3490,8 @@ export default {
     },
 
 
-    clip(r) {
-      const c = this.$refs.canvas
-      return clipRect(r, c.width, c.height)
-    },
+    // A rect in CSS px as the bitmap rect it touches (see ui/Canvas.devRect)
+    clip(r) {return devRect(this.$refs.canvas, r, this.scale)},
 
 
     // The picture, layer by layer (see ui/curvePaint.js).
@@ -3247,12 +3506,25 @@ export default {
     // scrollbars, the axis labels, the scale -- belongs to the view rather than
     // to any lane, so it only has to be redrawn when the whole picture is.
     renderScene(ctx, rows) {
-      const c    = this.$refs.canvas
       const all  = !rows
       const vis  = this.visible()
       const todo = all ? vis : vis.filter(i => rows.has(i))
 
-      if (all) ctx.clearRect(0, 0, c.width, c.height)
+      // A stack is its own colour below its last row, and its label column the
+      // column's: what shows where there are no more lanes (Joseph, 2026-09-29)
+      if (all) {
+        ctx.clearRect(0, 0, this.cw, this.ch)
+
+        if (this.rowH) {
+          paintBox(ctx, {x: 0, y: 0, w: this.cw, h: this.ch}, T.plot)
+          if (this.gutter)
+            paintBox(ctx, {x: 0, y: 0, w: this.margins.l, h: this.ch}, T.gutter)
+        }
+
+        if (this.ruler) this.timeline().paint(ctx)
+        if (this.gutter?.all)
+          paintAllFolds(ctx, this.cornerCell(), this.gutterHot)
+      }
       if (!todo.length && !all) return
 
       // Mapped ONCE for the whole stack: a shared axis means these land on the
@@ -3267,9 +3539,34 @@ export default {
       // A ROW at a time, and the entries in it after: the background, the grid
       // and the loop are the ROW's and are painted once, or the second entry in
       // a row would clear the first one off it.
+      const last = this.lastRow()
+
+      ctx.save()
+      this.clipRows(ctx)
+
       for (const ri of todo) {
         const row = this.rows().row(ri)
         const on  = this.inRow(ri)
+        const g   = this.gutter?.rows?.[ri]
+
+        // A band over the row: its own background, its lanes in little, and
+        // its group's label
+        const band = this.rows().band(ri)
+        if (band) {
+          paintPlot(ctx, band)
+          paintEdge(ctx, band)
+          if (g?.band?.n) this.paintMembers(ctx, band, ri, g.band.n)
+          if (g?.band?.off) {
+            ctx.fillStyle = OFF
+            ctx.fillRect(band.x, band.y, band.w, band.h)
+          }
+
+          if (g?.band) paintGroup(ctx, {x: 0, y: band.y, w: this.margins.l,
+            h: band.h}, {...g.band, hot: this.gutterHot == `gfold:${ri}`,
+            last: ri == last && !row.h})
+        }
+
+        if (!row.h) continue                   // only its band is drawn
 
         ctx.save()
         ctx.beginPath()
@@ -3325,8 +3622,9 @@ export default {
           // kind and gets the curve painter, which is what it has always had.
           const paint = paintOf(spec.kind)
 
+          // A row folded to its clips' headers has no body to draw
           this._ys = sampleBuf(r.w, this._ys)
-          paint.body(ctx, {lane: L, rect: r, hue: this.hue,
+          if (r.h) paint.body(ctx, {lane: L, rect: r, hue: this.hue,
             bipolar: this.bipolar, buf: this._ys, beats: spec.beats})
 
           // Once per REPETITION: a curve repeats per pixel inside `samples`,
@@ -3340,7 +3638,7 @@ export default {
           // landed a fraction of the way along (Joseph, 2026-09-20).
           const x0 = L.xOf(0)
 
-          for (const k of (L.repeat ? L.reps(6) : [0])) {
+          for (const k of (!r.h ? [] : L.repeat ? L.reps(6) : [0])) {
             const arg = {lane: L, rect: r, hue: this.hue,
               picked: this.picked.get(li)}
 
@@ -3373,11 +3671,16 @@ export default {
 
         ctx.restore()
 
-        const g = this.gutter?.rows?.[ri]
         if (g) paintLabel(ctx, {x: 0, y: row.y, w: this.margins.l, h: row.h},
-          {...g, grip: this.gutterHot == ri})
+          {...g, hot: this.gutterHot == `fold:${ri}`, last: ri == last})
       }
 
+      // ...and under the last label, the button that adds another
+      const add = this.gutter?.add
+      if (all && add)
+        paintAdd(ctx, this.addCell(), this.gutterHot == 'add', add.off)
+
+      ctx.restore()
       if (!all) return
 
       paintBars(ctx, this.bars(), a => this.barRect(a), a => this.thumb(a))
@@ -3393,7 +3696,7 @@ export default {
         paintLabels(ctx, L0, this.area(), this.margins, this.axisText,
           this.timeFmt, this.ownsView ? SB : 0,
           this.logTime ? null : this.gridTs(L0, LABEL_PX))
-        paintScale(ctx, c.height, this.scaleLabel)
+        paintScale(ctx, this.ch, this.scaleLabel)
       }
     },
 

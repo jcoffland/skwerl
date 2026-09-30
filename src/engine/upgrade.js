@@ -28,6 +28,7 @@
 
 import {fixLaneBars, LANE_BARS} from './transport.js'
 import {clampClip}   from './clips.js'
+import {groupOrder}  from './laneGroups.js'
 import {BLANK_SEQ, nearestDiv} from './seqData.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
@@ -815,6 +816,20 @@ function fixLaneOrder(config) {
   d.lanes.forEach((lane, s) => {if (lane && !seen.has(s)) order.push(s)})
 
   d.order = order.length ? order : d.lanes.map((_, i) => i).filter(i => d.lanes[i])
+
+  // ...and its groups: a lane in a group that is not there is in none, a group
+  // with no lanes goes, and each one's members are drawn together
+  const used = new Set
+  for (const lane of d.lanes) {
+    if (lane?.group == undefined) continue
+    if (d.groups?.[lane.group]) used.add(String(lane.group))
+    else delete lane.group
+  }
+
+  for (const g of Object.keys(d.groups ?? {})) if (!used.has(g)) delete d.groups[g]
+  if (d.groups && !Object.keys(d.groups).length) delete d.groups
+
+  d.order = groupOrder(d.order, d.lanes)
 }
 
 

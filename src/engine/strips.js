@@ -257,7 +257,8 @@ const sourceOf = ({at, remove, insert}) => j =>
 // The other half of the delete.  A strip is named by its position, so what the
 // patch takes off the top the connections have to be given back that many
 // strips down, or every wire above the hole ends up on the strip that took its
-// name (see Grid.delStrip).
+// name (see Grid.delStrip).  `at` may be a LIST of rows for a class that names
+// its strips by key (see stripEdit).
 export function stripWire(klass, config, at, remove = 1) {
   // ...unless the class names its strips by KEY, which is a name kept for
   // life: the strips going take their own ports' wires with them and nothing
@@ -266,7 +267,9 @@ export function stripWire(klass, config, at, remove = 1) {
   // ports -- one of which no longer existed, which is the console full of
   // errors (Joseph, 2026-09-23).
   if (klass?.stripKeys) {
-    const gone = new Set(stripKeys(klass, config).slice(at, at + remove)
+    const keys = stripKeys(klass, config)
+    const gone = new Set((Array.isArray(at) ? keys.filter((_, i) => at.includes(i))
+      : keys.slice(at, at + remove))
       .flatMap(k => SIDES.flatMap(side => stripNames(klass, side, k))))
 
     return port => gone.has(port) ? null : port
@@ -465,9 +468,15 @@ export const stripsTo = (comp, n) => {
 // The connections are the caller's (see stripWire and Grid.delStrip).  Null
 // when the count cannot move -- a component at its maximum, or the last strip
 // there is.
+//
+// `at` may instead be a LIST of rows to delete, wherever they are, on a class
+// that names its strips by key and says how its own data moves (Lanes): one
+// edit, where one delete after another would each be worked out from a config
+// the last had not reached yet.
 export function stripEdit(comp, at, remove = 0, insert = 0, fill) {
   const klass = comp && ComponentRegistry[comp.type]
   if (!hasStrips(klass)) return null
+  if (Array.isArray(at) && !(klass.stripKeys && klass.stripData)) return null
 
   const ops = stripData(klass, comp, at, remove, insert, fill)
   if (!ops) return null

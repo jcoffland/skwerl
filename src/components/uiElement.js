@@ -164,12 +164,15 @@ export const elData = (comp, ui) =>
 // `data` may be a PATH of keys rather than one, and a '@key' segment in it is
 // an index read from the bag itself -- exactly as a component's `controls`
 // address one.  That is what reaches a Beat Seq's steps, which are whichever
-// pattern is on show: ['patterns', '@pattern'].
+// pattern is on show: ['patterns', '@pattern'].  A segment that is itself a
+// path is the same, reached further in: a lane's group is
+// ['groups', ['lanes', s, 'group']].
 export const elPath = (ui, data) => {
   if (ui.data == undefined) return []
 
   const at = [ui.data].flat().map(key =>
-    typeof key == 'string' && key[0] == '@' ? data?.[key.slice(1)] ?? 0 : key)
+    typeof key == 'string' && key[0] == '@' ? data?.[key.slice(1)] ?? 0
+    : Array.isArray(key) ? key.reduce((at, k) => at?.[k], data) : key)
 
   return ui.index == undefined ? at : [...at, ui.index]
 }

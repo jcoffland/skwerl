@@ -425,6 +425,33 @@ console.log('\na Beat Seq of many lanes is a Lanes')
 }
 
 
+console.log('\nlane groups held apart, or naming nothing')
+{
+  // Group 1's lanes are at rows 0 and 2, lane 3 names a group that is not
+  // there, and group 7 has no lanes
+  const lane = group => ({name: '', clips: [], ...(group ? {group} : {})})
+  const project = {
+    components: {ln: {type: 'Lanes', data: {order: [0, 1, 2, 3],
+      lanes: [lane(1), lane(), lane(1), lane(5)],
+      groups: {1: {name: 'Drums'}, 7: {name: 'Empty'}}}}},
+    connections: [],
+  }
+
+  upgradeProject(project, 16)
+  const d = project.components.ln.data
+
+  same('a group\'s lanes are drawn together, at its first', d.order, [0, 2, 1, 3])
+  check('...a lane in a group that is not there is in none',
+    !('group' in d.lanes[3]))
+  same('...and a group with no lanes goes', Object.keys(d.groups), ['1'])
+
+  const again = JSON.parse(JSON.stringify(project))
+  upgradeProject(again, 16)
+  check('running it twice changes nothing',
+    JSON.stringify(again) == JSON.stringify(project))
+}
+
+
 console.log('\nseq clips saved before a sequence had a step size')
 {
   // A clip's step was its content's bars over its steps.  It gets the division

@@ -9,6 +9,7 @@ import stateSub    from './stateSub.js'
 import {voiceColor} from './voiceColor.js'
 import {wheelAct, wheelPx, fine, isPrimary, NOTCH} from './pointer.js'
 import elBox from './elBox.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 const DBTOP = 27          // ...so a band maxed at +24dB still has its dot inside
 const DBBOT = -27
@@ -52,7 +53,8 @@ export default {
   name:      'EQView',
   panel:     true,
   panelIcon: 'fa-sliders',
-  mixins:     [elBox, voiceDraw, freqAxes, portGesture, eqApply, stateSub],
+  mixins:     [elBox, voiceDraw, freqAxes, portGesture, eqApply, stateSub,
+    rescaling()],
   gestureLabel: 'EQ band',
 
 
@@ -333,8 +335,8 @@ export default {
 
       // The dot is drawn at the SHIFTED frequency, so what the port is set to
       // is where the pointer is with the shift taken back off
-      this.send(`freq${d.i}`, this.xToFreq(at.x, c.width) / d.shift)
-      if (d.gain) this.send(`gain${d.i}`, this.yToDb(at.y, c.height))
+      this.send(`freq${d.i}`, this.xToFreq(at.x, c.clientWidth) / d.shift)
+      if (d.gain) this.send(`gain${d.i}`, this.yToDb(at.y, c.clientHeight))
 
       this.draw()
     },
@@ -522,11 +524,8 @@ export default {
       const c = this.$refs.canvas
       if (!c) return
 
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-
-      const ctx = c.getContext('2d')
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#161616'
       ctx.fillRect(0, 0, w, h)

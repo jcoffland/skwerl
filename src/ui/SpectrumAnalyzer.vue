@@ -1,5 +1,5 @@
 <script>
-import Canvas from './Canvas.js'
+import Canvas, {rescaling} from './Canvas.js'
 import stateSub from './stateSub.js'
 import {borrowFall, returnFall} from './fallCache.js'
 
@@ -13,7 +13,7 @@ const HIST = 256
 
 export default {
   name:      'SpectrumAnalyzer',
-  mixins:    [stateSub],
+  mixins:    [stateSub, rescaling()],
   panel:     true,
   panelIcon: 'fa-signal',
 

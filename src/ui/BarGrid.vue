@@ -1,6 +1,7 @@
 <script>
 import elBox   from './elBox.js'
 import {isPrimary, isRemove} from './pointer.js'
+import {fitCanvas, Scene, rescaling} from './Canvas.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
@@ -21,7 +22,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // array to commit.  Nothing here touches the command layer.
 export default {
   name:   'BarGrid',
-  mixins: [elBox],
+  mixins: [elBox, rescaling('redraw')],
   emits:  ['preview', 'commit', 'cancel'],
 
 
@@ -45,9 +46,14 @@ export default {
   // Neither is reactive: nothing renders from them (the canvas is drawn
   // imperatively), and a reactive proxy of the drag's value array cannot be
   // postMessage'd to the worker.
+  //
+  // `cw`, `ch` and `scale` are the canvas in CSS px and its bitmap's (see
+  // redraw).
   created() {
     this.drag  = null
-    this.scene = null
+    this.scene = new Scene
+    this.cw = this.ch = 0
+    this.scale = 1
   },
 
 
@@ -81,30 +87,28 @@ export default {
     noop() {},
 
 
-    // Map client coords to canvas-buffer coords.  The grid may be CSS-scaled
-    // (pan/zoom), so the displayed rect differs from the buffer.
+    // Map client coords to the CSS px everything is drawn in.  The grid may be
+    // CSS-scaled (pan/zoom), so the displayed rect differs from the canvas.
     px(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientX - r.left) * (c.width / r.width)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientX - r.left) * (this.cw / r.width)
     },
 
 
     py(e) {
-      const c = this.$refs.canvas
-      const r = c.getBoundingClientRect()
-      return (e.clientY - r.top) * (c.height / r.height)
+      const r = this.$refs.canvas.getBoundingClientRect()
+      return (e.clientY - r.top) * (this.ch / r.height)
     },
 
 
-    barW()    {return this.$refs.canvas.width / this.cols},
+    barW()    {return this.cw / this.cols},
     colAt(x)  {return clamp(Math.floor(x / this.barW()), 0, this.cols - 1)},
 
 
     // The canvas height spans `range`, top first
     valAt(y) {
       const [lo, hi] = this.range
-      return clamp(hi - (hi - lo) * y / this.$refs.canvas.height, lo, hi)
+      return clamp(hi - (hi - lo) * y / this.ch, lo, hi)
     },
 
 
@@ -253,18 +257,17 @@ export default {
       const el = this.$refs.canvas
       if (!el) return
 
-      const w = el.clientWidth
-      const h = el.clientHeight
+      // Drawn in CSS px on a bitmap at the display's resolution, `w` by `h`
+      // (see ui/Canvas.fitCanvas)
+      const {w, h, scale} = fitCanvas(el)
       if (!w || !h) return
-      if (el.width  != w) el.width  = w
-      if (el.height != h) el.height = h
 
-      let s = this.scene
-      if (!s) s = this.scene = document.createElement('canvas')
-      if (s.width  != w) s.width  = w
-      if (s.height != h) s.height = h
+      this.scale = scale
+      this.cw    = w
+      this.ch    = h
 
-      this.render(s.getContext('2d'), w, h, this.drag?.vals ?? null)
+      this.render(this.scene.begin(el, this.scale).ctx, w, h,
+        this.drag?.vals ?? null)
       this.repaint()
     },
 
@@ -273,11 +276,12 @@ export default {
     // enough to run every animation frame.
     repaint() {
       const el = this.$refs.canvas
-      if (!el || !this.scene) return
+      if (!el?.width || this.scene.el.width != el.width) return
 
       const ctx = el.getContext('2d')
-      ctx.drawImage(this.scene, 0, 0)
-      this.overlay?.(ctx, el.width, el.height)
+      this.scene.blit(ctx)
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
+      this.overlay?.(ctx, this.cw, this.ch)
     },
   },
 }

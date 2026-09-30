@@ -1,5 +1,5 @@
 <script>
-import Canvas     from './Canvas.js'
+import Canvas, {rescaling}     from './Canvas.js'
 import liveInputs from './liveInputs.js'
 import elBox      from './elBox.js'
 import stateSub   from './stateSub.js'
@@ -65,7 +65,7 @@ export default {
   name:         'ScopeView',
   panel:        true,
   panelIcon:    'fa-area-chart',
-  mixins:       [liveInputs, elBox, stateSub],
+  mixins:       [liveInputs, elBox, stateSub, rescaling()],
   liveInputs:   ['time', 'offset', 'scale', 'level'],
 
 

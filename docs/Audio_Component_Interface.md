@@ -374,7 +374,9 @@ its settings live under -- or a PATH of keys, `'@key'` and all -- and `index`
 which entry of what that names.  A Beat Seq's steps live in whichever pattern
 is on show, so its element says `data: ['patterns', '@pattern']`, and a Lanes
 lane's clips are `data: ['lanes', s, 'clips'], index: 0`
-(`src/components/uiElement.js`, `elPath`).
+(`src/components/uiElement.js`, `elPath`).  A segment that is itself a path is
+the same thing reached further in: the key is whatever that path holds, so a
+lane's group is `['groups', ['lanes', s, 'group']]`.
 
 That is where the view READS, and so where it has to write.  There are two roots
 and a view must say which it means:
@@ -709,7 +711,10 @@ and it is the only thing that renumbers.  The component's context menu offers
 `Delete <noun> N` for the strip the pointer is over (`growHit`, `grow.noun`),
 and the Lanes editor offers the same for the selected lane.
 `Grid.delStrip` is the one path: it takes that strip's wires with it and moves
-the wires above it down.
+the wires above it down.  A class that names its strips by KEY and moves its
+own data (`stripKeys` and `stripData`, as Lanes does) may be handed a LIST of
+rows instead, deleted wherever they are as one edit -- two deletes in a row
+would each be worked out from a config the first had not reached yet.
 
 Both sides build the same port set from the count.  The worker builds one from
 the `data` a project arrives with (`buildConfig`); the UI builds the patch that

@@ -1,11 +1,14 @@
 <script>
 import {GRID_CELLS, GRID_SIZE} from '../engine/Compound.js'
 import {wheelAct, wheelPx, NOTCH} from '../ui/pointer.js'
+import {rescaled} from '../ui/Canvas.js'
 
 
 // How far one wheel notch scrolls the view (px), and how much it zooms
 const PAN  = 90
 const ZOOM = 0.1
+// How long the zoom holds still before the faces are drawn again at it
+const RESCALE_MS = 150
 
 
 export default {
@@ -29,6 +32,16 @@ export default {
     }
   },
 
+  // The canvases on the faces are drawn at the zoom (see ui/Canvas.scaleOf),
+  // so they are told when it settles -- once, not per notch of the wheel
+  watch: {
+    zoom() {
+      clearTimeout(this._rescaleT)
+      this._rescaleT = setTimeout(rescaled, RESCALE_MS)
+    },
+  },
+
+
   computed: {
     contentBounds()  {},
     scaledGridSize() {return this.gridSize * this.zoom},
@@ -46,7 +59,20 @@ export default {
   },
 
 
-  mounted() {this.snap()},
+  // A snap asked for while the viewport has no area -- the bottom panel taking
+  // all of it -- is made once it has one.  Made then, it fitted the graph into
+  // nothing: a zoom of 0, which no later resize undid (Joseph, 2026-09-29).
+  mounted() {
+    this.ro = new ResizeObserver(() => {if (this.snapWait) this.snap()})
+    this.ro.observe(this.container)
+    this.snap()
+  },
+
+
+  unmounted() {
+    this.ro?.disconnect()
+    clearTimeout(this._rescaleT)
+  },
 
 
   methods: {
@@ -60,6 +86,9 @@ export default {
     snap() {
       const cont = this.container
       if (!cont) return
+
+      this.snapWait = !cont.clientWidth || !cont.clientHeight
+      if (this.snapWait) return
 
       let zoom    = 1
       let centerX = this.width  / 2

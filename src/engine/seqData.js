@@ -19,9 +19,9 @@ export const MAX_STEPS = 1024
 // rest has no length.
 export const SEQ_MODES = [
   {key: 'vels', label: 'Velocity', default: 0,
-    color: '#4a9eff', cap: '#cfe6ff'},
+    color: '#4a9eff', edge: '#111'},
   {key: 'lens', label: 'Length',   default: 1,
-    color: '#4ad07a', cap: '#d2f0dd'},
+    color: '#4ad07a', edge: '#111'},
 ]
 
 

@@ -1955,3 +1955,112 @@ once (`dropClips`, the same as Open and the drop) into `dragged`, and they are
 drawn as the ghost, end to end.  `ghost` is a LIST now, Open's one clip
 included, with `span` worked out in `ghostShown`.  The drop places the clips
 already read.  The line marker is gone.
+
+
+## 2026-09-29 -- folding, picking lanes, groups
+
+The grip is gone.  A lane's label has a **[−]/[+] box** that folds it, and the
+rest of the label is what picks and drags it.  Lanes can be **grouped**.  The
+forks Joseph picked:
+
+ - A **folded lane** is a thin row of its clips' name strips: they pick and move
+   by them, their bodies are not drawn or edited.  A **group** has a band of
+   its own over its first lane, empty on the timeline; folded, the band is all
+   that is drawn.  Folding is a view setting -- saved, no undo step.
+ - **No nesting.**  A group is `data.groups[id] = {name, color, disabled,
+   folded}` and each lane in it says `lanes[slot].group = id`; `order` stays a
+   flat list (`grow.count`, the face, `mediaSave` and the upgrade all read it as
+   one), and a group's lanes sit together in it -- every writer keeps them so,
+   and `upgrade.fixLaneOrder` pulls scattered ones back together, drops a `group`
+   that names nothing, and drops a group with no lanes.
+ - **Group off is its own flag**, so each lane keeps its own Active
+   (`engine/laneGroups.laneOff`, read by the DSP, the face and the editor).
+   The face's label `dim` is a LIST of paths now, and `uiElement.elPath` takes a
+   segment that is itself a path (`['groups', ['lanes', s, 'group'],
+   'disabled']`).  Otherwise the face ignores groups and folding.
+ - **At a group's last lane the pointer's x decides** whether a drop joins it:
+   over the indent it does, left of it it does not.  Among a group's lanes a
+   drop always joins; over its band's top half it goes above the group -- a
+   lane shown first in a group has the band over it, so that is tested before
+   the lanes in hand are.  A whole group dragged over another goes to the side
+   of that one's MIDDLE its leading edge is on: the edge it is being pulled
+   toward, where it would be carried from where it was taken (`leadOf`).
+   "Before it", and led by the pointer, it had to be dragged its own height
+   and all of the other group before it moved, then jumped (2026-09-29).
+ - **A lane command acts on the pick** where the lane asked of is in it --
+   Active, Edit (several lanes get a color only: `PromptDialog` with `label: ''`
+   has no text field), Delete, Group, Remove from group -- one step each.
+
+**Rows of their own heights.**  `curveLane.Rows` takes `layout` (from
+`Rows.layout(sizes)`, each `{h, head}`): a row's own `rowH`, 0 for one not
+drawn, and a BAND above it no plot owns.  `at(y)` never answers a row that is
+not drawn except by its band; `visible` shows such a row for its band only;
+`bandAt(y)`.  Without a layout it is the uniform arithmetic it always was
+(test/lanes.js).  The editor's grid spacer is one row of the total height.
+
+**The drag** (`LanesEditor.onLaneDown` .. `dropLanes`) is `laneDrag`: the lanes
+in hand, the gap they go into in what is LEFT of the stack, and the group they
+land in.  `order` and `rowGroups` show it before the drop, `pendOrder` holds
+both until `layoutKey` (the order and every lane's group) moves.  A press that
+does not travel 4px is a click.
+
+**Several lanes deleted is ONE strip edit.**  Two `delStrip`s in a row are each
+worked out from a config the first has not reached yet -- the second's `order`
+would put the first lane back.  So `Grid.delStrip(id, at)` takes a LIST of rows
+(Joseph's pick over a contiguous count), accepted only by a class that names
+its strips by key and moves its own data: `Lanes.stripData` drops those rows,
+`strips.stripWire` takes the keys at them, and `stripData` also deletes a group
+the delete leaves empty -- so a single delete, a pick and a group delete all
+clean up the same way.
+
+Traps:
+
+ - **LaneView emitted `pick` for a press on the label column** -- which moved
+   `sel`, so the host saw a Ctrl-click's lane already selected and the toggle
+   took it straight back out.  The label column is the host's to pick from.
+ - **`sel` is a ROW.**  The preview moves rows under it, so a mid-drag
+   highlight sat on the wrong lane; it follows the pressed lane now.  The pick
+   (`lanePick`, by slot) counts only while it holds `sel`'s lane, which is what
+   keeps a clip click or an undo from leaving the two disagreeing.
+ - **A patch cannot `set` a key under something that is not there.**
+   `Patch.parent` walks into `undefined` and throws -- in the worker, where the
+   probe saw nothing.  The first group sets `data.groups` whole.
+
+## 2026-09-30 -- the ruler on the lanes' canvas
+
+The timeline across the top was a `TimeRuler` of its own over the `LaneView`:
+two canvases, two pixel grids, and the play head across them sat a pixel apart
+(and a frame apart while playing) however identically the two drew it.  Now:
+
+ - **`ui/timeline.js`** (`Timeline`) is the ruler -- ticks, labels, loop strip,
+   the head's flag, the readout, and every gesture -- in a rect of whatever
+   canvas the host has, its gestures out through one `emit(name, value)`.
+   `TimeRuler.vue` is a shell over it for the transport bar.
+ - **`LaneView` takes `ruler` ({view, loop, snap}) and `readout` ({at,
+   label})**: the ruler is its top margin, pinned while the rows scroll under
+   it (rows, labels and overlays are clipped below it, `clipRows`), and the head
+   and cursor are ONE line each from the loop strip down (`paintTL`).  Its
+   gestures come out as `ruler` (name, value); `LanesEditor.onRuler`.
+ - The editor's canvas spans the ruler's grid row, sticky at 0, and `width` /
+   `left` / `atX` are measured off it less the labels and the pads.
+
+**Sample clips to the sample** (2026-09-30).  The envelope a clip is drawn
+from was 512 columns across the whole file, and `docPeaks` took ONE of them per
+column of the picture -- a vocal zoomed in was a row of blocks.  Now the audio
+sent to the worker is enveloped at a column per 64 frames (`MediaResolve`,
+capped at 2^16), `docPeaks` takes the extremes of every file column a column
+covers (and an inverted region no longer draws empty), and short of four
+FILE columns a pixel (`DocAudio.grain`, and at most 1024 frames -- the picture's
+columns spread a file column over several, which drew blocks in between)
+`paintWave` reads the samples themselves through
+`clipPaint.DocAudio` -- the document laid over the file at the audio's own rate,
+as `SampleSource` lays it: extremes of the frames a pixel covers, and past a
+frame a pixel a line through them, filled to the middle, with a dot on each
+sample 4px apart.  The Lanes zoom stops at 10 ms across (`MIN_SECS`), not a
+beat.
+
+### Open, as of 2026-09-29
+
+ - A multi-clip drag moves clips by a ROW DELTA, which can put some into the
+   hidden lanes of a folded group.  Still correct data, not visible there.
+ - Ungrouping the last group leaves `groups: {}` until the next load.

@@ -1,7 +1,9 @@
 import {sampleCurve, handleMode} from '../algo/CurveShape.js'
-import {voicePen, soloColor, accent, hotColor, NOTECOL} from './voiceColor.js'
-import {HR, CR, BR, HOT, handleAt, segAnchor, segMidVisible} from './curveLane.js'
+import {voicePen} from './voiceColor.js'
+import T          from './laneTheme.js'
+import {HR, CR, BR, handleAt, segAnchor, segMidVisible} from './curveLane.js'
 import {SEQ_MODES} from '../engine/seqData.js'
+import {paintBox, paintVLine} from './Canvas.js'
 
 // How a lane is DRAWN, and nothing else: every function here takes a context, a
 // rect and a lane, and paints one layer of the picture.
@@ -56,7 +58,7 @@ const READOUT = 200
 // The plot's own background.  Over the BOX rather than the rect: in a stack the
 // space between two lanes belongs to the lanes, so the picture runs through it.
 export function paintPlot(ctx, box) {
-  ctx.fillStyle = '#161616'
+  ctx.fillStyle = T.plot
   ctx.fillRect(box.x, box.y, box.w, box.h)
 }
 
@@ -79,14 +81,14 @@ export const CLIP_BAR = 11        // what a header wants, in px
 
 // What a lane or a clip switched off is washed with: still there to read,
 // plainly not playing (see ui/LaneView, ui/Curve)
-export const OFF = 'rgba(24, 24, 24, 0.6)'
+export const OFF = T.off
 
-// A lane's cell in the gutter beside the stack: the grip it is dragged by and
-// its name, wrapped to as many lines as the row has room for.  Drawn with the
-// rows and from the same scroll, so the two cannot come apart -- they were HTML
+// A lane's cell in the gutter beside the stack: the box that folds it and its
+// name, wrapped to as many lines as the row has room for.  Drawn with the rows
+// and from the same scroll, so the two cannot come apart -- they were HTML
 // beside the canvas, which the browser scrolled a frame or more ahead of it
-// (Joseph, 2026-09-24).
-export const GRIP_W = 16          // the grip's share of the cell, in px
+// (Joseph, 2026-09-24).  A lane in a group is indented by `indent`.
+export const FOLD_W = 16          // the fold box's share of the cell, in px
 
 // A lane's COLOR, where it has one: '#rrggbb' mixed `a` of the way up from the
 // dark it is drawn over, so a pale one and a deep one both read as a tint and
@@ -95,53 +97,211 @@ const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 const tintOf = (hex, a) => rgbOf(hex).map(c => Math.round(20 + (c - 20) * a))
 const css    = ([r, g, b]) => `rgb(${r}, ${g}, ${b})`
 const inkOn  = ([r, g, b]) => 140 < 0.299 * r + 0.587 * g + 0.114 * b
-  ? '#111' : '#eee'
+  ? T.inkDark : T.inkLight
 
-export function paintLabel(ctx, cell, {text, hint, on, drop, off, grip, color}) {
-  const tint = color && tintOf(color, on ? 0.9 : 0.6)
+export function paintLabel(ctx, full, {text, hint, on, drop, off, hot, color,
+  folded, indent = 0, group, last}) {
+  const tint = color && tintOf(color, on ? T.labelTintOn : T.labelTint)
 
+  // A lane in a group is its whole cell indented, flush with the group's band
+  // on the right, and sits on the group's header, which runs down the indent
+  // to its last lane (Joseph, 2026-09-29)
+  const cell = {x: full.x + indent, y: full.y, w: full.w - indent, h: full.h}
+  if (indent) paintBox(ctx, {...full, w: indent},
+    fillOf(groupTint(group), group?.on), T.labelEdge, last ? 'lb' : 'l')
+
+  labelCell(ctx, cell, tint, on, last)
+  if (off) ctx.globalAlpha = 0.4
+
+  // The name, or what the lane drives where it has none -- drawn alike, since
+  // either is what the lane is called
+  const name = text || hint || ''
+  const fold = tint ? inkOn(tint) : hot ? T.foldHot : T.fold
+  const ink  = tint ? inkOn(tint) : T.labelInk
+
+  // Folded, the row is its clips' headers, which shrink with the lane: one
+  // line down its middle, in what font it has room for
+  if (folded) paintLine(ctx, cell, true, name, lineFont(cell.h), fold, ink)
+  else {
+    paintFold(ctx, cell.x + 4, cell.y + 5, false, fold)
+
+    // ...a line at a time
+    const n = Math.max(1, Math.floor((cell.h - 8) / LINE_H))
+
+    ctx.font         = '11px sans-serif'
+    ctx.textBaseline = 'top'
+    ctx.fillStyle    = ink
+    wrapText(ctx, name, cell.w - FOLD_W - 4, n).forEach((line, k) =>
+      ctx.fillText(line, cell.x + FOLD_W, cell.y + 5 + LINE_H * k))
+  }
+
+  endCell(ctx, cell, drop)
+}
+
+
+// A stack of lanes in little: a row per lane, a line per clip where it sits,
+// in its lane's color -- `rows` of {color, spans: [{x0, x1, off}]} in px.  A
+// shape per clip would be a few pixels of squiggle; what says what the stack
+// IS is the arrangement.  The library's picture of a Lanes, and a group's band
+// (see components/MediaPreview, ui/LaneView).
+export function paintStrips(ctx, rect, rows) {
+  const rh = rect.h / Math.max(1, rows.length)
+  const lw = Math.max(1, Math.min(4, Math.round(rh / 3)))
+
+  rows.forEach(({color, spans}, i) => {
+    const y = Math.round(rect.y + i * rh + (rh - lw) / 2)
+    ctx.fillStyle = color ?? T.strip
+
+    for (const s of spans) {
+      ctx.globalAlpha = s.off ? 0.35 : 1
+      ctx.fillRect(s.x0, y, Math.max(1, s.x1 - s.x0 - 1), lw)
+    }
+  })
+
+  ctx.globalAlpha = 1
+}
+
+
+// ...and a GROUP's, in the band over its first lane: its fold box and its
+// name, in its color
+export function paintGroup(ctx, cell, {text, on, drop, off, hot, color,
+  folded, last}) {
+  const tint = groupTint({color, on})
+
+  labelCell(ctx, cell, tint, on, last)
+  if (off) ctx.globalAlpha = 0.4
+
+  const ink = tint ? inkOn(tint) : hot ? T.foldHot : T.groupInk
+  paintLine(ctx, cell, folded, text || 'Group', 'bold 11px sans-serif',
+    ink, ink)
+
+  endCell(ctx, cell, drop)
+}
+
+
+// A group's color as its header is tinted with, and as its lanes sit on it
+const groupTint = g =>
+  g?.color && tintOf(g.color, g.on ? T.labelTintOn : T.groupTint)
+
+
+// A cell's background and its border -- one plain one, where a dark top and a
+// lighter right read as a bevel (see Canvas.paintBox) -- clipped to it until
+// endCell.  The `last` cell in the column closes it along its bottom.
+function labelCell(ctx, cell, tint, on, last) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(cell.x, cell.y, cell.w, cell.h)
   ctx.clip()
 
-  ctx.fillStyle = tint ? css(tint) : on ? '#1d2530' : '#141414'
-  ctx.fillRect(cell.x, cell.y, cell.w, cell.h)
-  ctx.fillStyle = '#222'
-  ctx.fillRect(cell.x, cell.y, cell.w, 1)
-  ctx.fillStyle = '#333'
-  ctx.fillRect(cell.x + cell.w - 1, cell.y, 1, cell.h)
+  // Its top and sides: the cell below it draws the line under it, so two
+  // stacked cells have one between them and not two
+  paintBox(ctx, cell, fillOf(tint, on), T.labelEdge, last ? 'trbl' : 'trl')
+}
 
-  if (off) ctx.globalAlpha = 0.4
 
-  // The grip: three bars, as the icon it replaces
-  ctx.fillStyle = tint ? inkOn(tint) : grip ? '#aaa' : '#555'
-  for (let k = 0; k < 3; k++)
-    ctx.fillRect(cell.x + 4, cell.y + 7 + 3 * k, 8, 1.5)
+const fillOf = (tint, on) => tint ? css(tint) : on ? T.labelOn : T.label
 
-  // The name, or what the lane drives where it has none -- drawn alike, since
-  // either is what the lane is called -- a line at a time
-  const x = cell.x + GRIP_W
-  const w = cell.w - GRIP_W - 4
-  const n = Math.max(1, Math.floor((cell.h - 8) / LINE_H))
 
-  ctx.font         = '11px sans-serif'
-  ctx.textBaseline = 'top'
-  ctx.fillStyle    = tint ? inkOn(tint) : '#ccc'
-  wrapText(ctx, text || hint || '', w, n)
-    .forEach((line, k) => ctx.fillText(line, x, cell.y + 5 + LINE_H * k))
+// A cell that is one line: its fold box and `text` down its middle
+function paintLine(ctx, cell, folded, text, font, fold, ink) {
+  paintFold(ctx, cell.x + 4, cell.y + (cell.h - 9) / 2, folded, fold)
+
+  ctx.font         = font
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle    = ink
+  ctx.fillText(wrapText(ctx, text, cell.w - FOLD_W - 4, 1)[0] ?? '',
+    cell.x + FOLD_W, cell.y + cell.h / 2 + 1)
+}
+
+
+function endCell(ctx, cell, drop) {
   ctx.globalAlpha = 1
-
-  if (drop) {
-    ctx.strokeStyle = '#4a9eff'
-    ctx.lineWidth   = 1
-    ctx.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.w - 1, cell.h - 1)
-  }
-
+  if (drop) paintBox(ctx, cell, null, T.drop)
   ctx.restore()
 }
 
+
+// The label column's own buttons: under the last label, one that adds a lane;
+// in the corner above them all, one that folds every lane and group and one
+// that opens them, each in a rounded box (Joseph, 2026-09-30).  Where each is
+// comes from here for drawing it and for what a press is on (see
+// ui/LaneView.gutterAt); `hot` is the part under the pointer.
+export const ADD_H = 18           // the add button's row, under the last label
+const BTN     = 17                // the add button's square, in px...
+const SIGN    = 9                 // ...and the + in it
+const ALL_BTN  = 15               // the corner's pair, a bit smaller...
+const ALL_SIGN = 7
+const BTN_GAP  = 6                // ...and between them
+
+// The add button's square, centred in its row
+export function addBox(cell) {
+  return {part: 'add', x: Math.round(cell.x + (cell.w - BTN) / 2),
+    y: Math.round(cell.y + (cell.h - BTN) / 2), w: BTN, h: BTN}
+}
+
+// ...and the corner's pair, - and +, centred in the corner
+export function allBoxes(cell) {
+  const s = ALL_BTN
+  const x = Math.round(cell.x + (cell.w - 2 * s - BTN_GAP) / 2)
+  const y = Math.round(cell.y + (cell.h - s) / 2)
+
+  return [{part: 'foldAll', x, y, w: s, h: s},
+    {part: 'openAll', x: x + s + BTN_GAP, y, w: s, h: s}]
+}
+
+
+export function paintAdd(ctx, cell, hot, off) {
+  const r = addBox(cell)
+
+  if (off) ctx.globalAlpha = 0.4
+  paintSign(ctx, r, SIGN, true, hot && !off ? T.foldHot : T.fold)
+  ctx.globalAlpha = 1
+}
+
+
+export function paintAllFolds(ctx, cell, hot) {
+  for (const r of allBoxes(cell)) {
+    const ink = hot == r.part ? T.foldHot : T.fold
+
+    ctx.strokeStyle = ink
+    ctx.lineWidth   = 1
+    ctx.beginPath()
+    ctx.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3)
+    ctx.stroke()
+    paintSign(ctx, r, ALL_SIGN, r.part == 'openAll', ink)
+  }
+}
+
+
+// A + or a - `n` px across, in the middle of the square `r`: both odd, so the
+// sign has a middle pixel and lands on whole ones
+function paintSign(ctx, r, n, plus, ink) {
+  const x = r.x + (r.w - n) / 2, y = r.y + (r.h - n) / 2
+  const m = (n - 1) / 2
+
+  ctx.fillStyle = ink
+  ctx.fillRect(x, y + m, n, 1)
+  if (plus) ctx.fillRect(x + m, y, 1, n)
+}
+
+
+// - open, + folded, in the 9px square at `x, y` -- with no box round it
+// (Joseph, 2026-09-29)
+function paintFold(ctx, x, y, folded, ink) {
+  x = Math.round(x)
+  y = Math.round(y)
+
+  ctx.fillStyle = ink
+  ctx.fillRect(x + 2, y + 4, 5, 1)
+  if (folded) ctx.fillRect(x + 4, y + 2, 1, 5)
+}
+
+
 const LINE_H = 13
+
+// The font a line `h` px tall has room for: 11px down to 8
+const lineFont = h =>
+  `${Math.max(8, Math.min(11, Math.floor(h) - 2))}px sans-serif`
 
 
 // `text` broken at spaces into at most `n` lines `w` px wide, the last one cut
@@ -188,32 +348,35 @@ export const badgeOf = bar => 40 <= bar.w && 8 <= bar.h
 export function paintClip(ctx, lane, rect, head, {name, on, badge, color} = {}) {
   const bar  = head ?? {x: rect.x, y: rect.y, w: rect.w, h: 0}
   const bx   = badge ? badgeOf(bar) : null
-  const tint = color && tintOf(color, on ? 0.9 : 0.6)
+  const tint = color && tintOf(color, on ? T.clipTintOn : T.clipTint)
 
   // Wherever the shape comes round INSIDE the clip -- the loop's own wrap and
   // the curve's, whichever of them is a jump (see curveLane.Lane.bounds).  The
   // edges are the frame's, which is why nothing is drawn at either end.
   const bounds = lane?.bounds(6) ?? []     // none for a clip that is not placed
 
+  // The frame reaches a pixel past the clip's end, so a clip starting where
+  // this one stops draws its left edge on this one's right: one line between
+  // the two and not two (Joseph, 2026-09-29)
+  const box = {x: rect.x, y: bar.y, w: rect.w + 1, h: rect.y + rect.h - bar.y}
+
   ctx.save()
   ctx.beginPath()
-  ctx.rect(rect.x, bar.y, rect.w, rect.y + rect.h - bar.y)
+  ctx.rect(box.x, box.y, box.w, box.h)
   ctx.clip()
 
-  // The header first, and the boundary over it: the line has to run the clip's
-  // whole height, header included, or it stops short of the one edge that says
-  // which clip it belongs to.  Drawn before the header, it was painted over by
-  // it and started below (Joseph, 2026-09-20).
-  ctx.fillStyle = tint ? css(tint)
-    : on ? 'rgba(90, 150, 200, 0.55)' : 'rgba(255, 255, 255, 0.13)'
-  ctx.fillRect(bar.x, bar.y, bar.w, bar.h)
+  // The header first, and the boundaries below it: over the header a line
+  // crosses the name and the badge (Joseph, 2026-09-29).
+  // On the pixel grid the frame round it is on
+  paintBox(ctx, bar, tint ? css(tint)
+    : on ? T.clipHeadOn : T.clipHead)
 
   if (name && 24 < bar.w && 6 < bar.h) {
     ctx.save()
     ctx.beginPath()
     ctx.rect(bar.x + 2, bar.y, (bx ? bx.x : bar.x + bar.w) - bar.x - 4, bar.h)
     ctx.clip()
-    ctx.fillStyle    = tint ? inkOn(tint) : '#ddd'
+    ctx.fillStyle    = tint ? inkOn(tint) : T.clipName
     ctx.font         = '9px sans-serif'
     ctx.textBaseline = 'middle'
     ctx.fillText(name, bar.x + 3, bar.y + bar.h / 2 + 0.5)
@@ -223,7 +386,7 @@ export function paintClip(ctx, lane, rect, head, {name, on, badge, color} = {}) 
   ctx.beginPath()
   for (const u of bounds) {
     const x = Math.round(lane.xOf(u)) + 0.5
-    ctx.moveTo(x, bar.y)
+    ctx.moveTo(x, rect.y)
     ctx.lineTo(x, rect.y + rect.h)
   }
 
@@ -232,29 +395,28 @@ export function paintClip(ctx, lane, rect, head, {name, on, badge, color} = {}) 
   // phosphor line is the same colour as the line, so the boundary disappeared
   // exactly where the curve crossed it, which is where it is worth reading.
   ctx.lineWidth   = 1
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'
+  ctx.strokeStyle = T.repeat
   ctx.setLineDash([])
   ctx.stroke()
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+  ctx.strokeStyle = T.repeatDash
   ctx.setLineDash([3, 3])
   ctx.stroke()
   ctx.setLineDash([])
 
-  // Over the boundaries, which run the header's height
+  // The mode badge, on the header
   if (bx) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+    ctx.fillStyle = T.badge
     ctx.fillRect(bx.x, bx.y, bx.w, bx.h)
-    ctx.fillStyle    = '#ddd'
+    ctx.fillStyle    = T.badgeInk
     ctx.font         = '9px sans-serif'
     ctx.textAlign    = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(badge, bx.x + bx.w / 2, bx.y + bx.h / 2 + 0.5)
   }
 
-  ctx.strokeStyle = on ? 'rgba(130, 190, 240, 0.9)' : 'rgba(255, 255, 255, 0.35)'
-  ctx.strokeRect(Math.round(rect.x) + 0.5, Math.round(bar.y) + 0.5,
-    Math.round(rect.w) - 1, Math.round(rect.y + rect.h - bar.y) - 1)
+  // The frame round the whole of it: header and body (Joseph, 2026-09-29)
+  paintBox(ctx, box, null, T.clipFrame)
 
   ctx.restore()
 }
@@ -302,7 +464,7 @@ export function paintNotes(ctx, lane, rect, hue, beats) {
 
   // The piano roll's own blue, so a pattern is the same colour on a lane as in
   // the editor it is opened in
-  ctx.fillStyle = NOTECOL[0]
+  ctx.fillStyle = T.notes
 
   for (const n of notes) {
     if (!lane.inLoop(n.t / beats)) continue
@@ -356,7 +518,7 @@ export function paintSteps(ctx, lane, rect, hue) {
     }
   }
 
-  ctx.fillStyle = soloColor(hue, 0.85)
+  ctx.fillStyle = T.steps(hue)
 
   if (mode != gate) {
     ctx.globalAlpha = 0.3
@@ -375,7 +537,7 @@ export function paintStepLines(ctx, lane, rect) {
   const n = Math.max(1, lane.seq?.steps | 0)
   if (lane.xOf(1 / n) - lane.xOf(0) < 6) return
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
+  ctx.strokeStyle = T.stepLines
   ctx.lineWidth   = 1
   ctx.beginPath()
 
@@ -407,35 +569,126 @@ export function paintStepLines(ctx, lane, rect) {
 // a column covers the stretch between its own position and the next -- so what
 // it shows is the extreme over that stretch, not one sample out of the middle
 // of it.  A column that spans a repeat boundary wraps, and takes the near side.
-export function paintWave(ctx, lane, rect, hue, buf) {
+// Each column the extremes of EVERYTHING it covers (see curveLane.Lane.cover),
+// so a sample repeated faster than the pixels can follow stays itself, smaller,
+// and becomes a solid band once one time round is less than a pixel.
+//
+// Zoomed in past the envelope -- a pixel covering less than what one of its
+// columns resolves (see clipPaint.DocAudio.grain) -- the extremes are of the
+// SAMPLES the pixel covers, and past one sample a
+// pixel it is a line through them, with a dot on each once they are far enough
+// apart to see (Joseph, 2026-09-30).  From `lane.audio`, where the audio was
+// sent (see clipPaint.DocAudio); the envelope alone where it was not.
+// Short of this many of the envelope's columns a pixel, the frames themselves
+// are read: a column taken whole at a pixel's edge reaches past it, and over
+// only one or two that reach IS the picture -- spikes a pixel apart.  No more
+// than FINE_MAX frames a pixel, though, which is the cost of a long file.
+const FINE_COLS = 4
+const FINE_MAX  = 1024
+
+export function paintWave(ctx, lane, rect, hue) {
   const pk   = lane.peaks
   const cols = (pk?.length ?? 0) >> 1          // interleaved min/max PAIRS
-  if (cols < 2 || !buf?.length) return
+  const au   = lane.audio
+  if (cols < 2 && !au) return
 
-  const ts  = lane.phases(buf)
-  const w   = Math.min(rect.w, ts.length)
-  const mid = rect.y + rect.h / 2
-  const amp = rect.h / 2
-  ctx.fillStyle = soloColor(hue, 0.7)
+  // How many frames of one time round a pixel covers: the axis is in time
+  // rounds (see clipPaint.clipSpec)
+  const fpp = au ? Math.abs(lane.uAt(1) - lane.uAt(0)) * au.over : Infinity
+  if (fpp < 1) return paintSamples(ctx, lane, rect, hue, 1 / fpp)
 
-  for (let px = 0; px < w; px++) {
-    const t0 = ts[px]
-    const t1 = px + 1 < w ? ts[px + 1] : t0
-    const a  = Math.max(0, Math.min(cols - 1, Math.floor(t0 * cols)))
-    const b  = t1 < t0 ? a
-      : Math.max(a, Math.min(cols - 1, Math.floor(t1 * cols)))
+  const fine = cols < 2 || au && fpp < Math.max(au.grain,
+    Math.min(FINE_COLS * au.grain, FINE_MAX))
+  const mid  = rect.y + rect.h / 2
+  const amp  = rect.h / 2
+  let whole  = null
+  ctx.fillStyle = T.wave(hue)
 
-    let lo = 0, hi = 0
-    for (let i = a; i <= b; i++) {
-      if (pk[i * 2] < lo)     lo = pk[i * 2]
-      if (hi < pk[i * 2 + 1]) hi = pk[i * 2 + 1]
+  // The extremes over intervals of 0..1 of the content
+  const range = ivs => {
+    const out = [0, 0]
+
+    for (const [p0, p1] of ivs) {
+      const a = Math.min(cols - 1, Math.floor(p0 * cols))
+      const b = Math.min(cols, Math.max(a + 1, Math.ceil(p1 * cols)))
+
+      for (let i = a; i < b; i++) {
+        if (pk[i * 2] < out[0])     out[0] = pk[i * 2]
+        if (out[1] < pk[i * 2 + 1]) out[1] = pk[i * 2 + 1]
+      }
     }
+
+    return out
+  }
+
+  // ...or of the frames themselves, where a column is wider than a pixel
+  const frames = ivs => {
+    const out = [0, 0]
+    for (const [p0, p1] of ivs) au.range(p0, p1, out)
+    return out
+  }
+
+  const ext = fine ? frames : range
+
+  for (let px = 0; px < rect.w; px++) {
+    const cov = lane.cover(px, px + 1)
+    const [lo, hi] = cov ? ext(cov) : whole ??= ext(lane.round())
 
     const y0 = mid - hi * amp
     const y1 = mid - lo * amp
 
     ctx.fillRect(rect.x + px, y0, 1, Math.max(0.5, y1 - y0))
   }
+}
+
+
+// ...zoomed in so far that a frame is `ppf` pixels: a line through what plays
+// at every pixel -- which, the samples being at most a pixel apart, is the
+// line through the samples -- filled to the middle, as the columns are from
+// it, so the one turns into the other without a seam.  And a dot on each
+// sample once they are DOT_PX apart.  Folded as the columns are, so a
+// repeating clip repeats.
+const DOT_PX = 4
+
+function paintSamples(ctx, lane, rect, hue, ppf) {
+  const au   = lane.audio
+  const mid  = rect.y + rect.h / 2, amp = rect.h / 2
+  const at   = px => au.frameAt(lane.fold(lane.uAt(px)))
+  const y    = v => mid - v * amp
+  const line = new Path2D
+
+  for (let px = 0; px <= rect.w; px++) {
+    const v = au.valueAt(at(px))
+    if (px) line.lineTo(rect.x + px, y(v))
+    else line.moveTo(rect.x, y(v))
+  }
+
+  const fill = new Path2D(line)
+  fill.lineTo(rect.x + rect.w, mid)
+  fill.lineTo(rect.x, mid)
+
+  ctx.save()
+  ctx.strokeStyle = ctx.fillStyle = T.wave(hue)
+  ctx.lineWidth   = 1
+  ctx.fill(fill)
+  ctx.stroke(line)
+  if (DOT_PX <= ppf) {
+    ctx.fillStyle = T.point(hue)
+
+    // Where a whole frame falls between two pixels: a frame further on, and
+    // not a fold back to the start of the time round
+    for (let px = 0; px < rect.w; px++) {
+      const f0 = at(px), f1 = at(px + 1), f = Math.ceil(f0)
+      if (f1 <= f0 || f1 <= f) continue
+
+      ctx.beginPath()
+      ctx.arc(rect.x + px + (f - f0) / (f1 - f0), y(au.valueAt(f)), 1.5, 0,
+        2 * Math.PI)
+      ctx.fill()
+    }
+  }
+
+  ctx.restore()
 }
 
 
@@ -447,7 +700,7 @@ export function paintGaps(ctx, lane, row, gaps) {
   if (!gaps?.length) return
 
   ctx.save()
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'
+  ctx.strokeStyle = T.gap
   ctx.lineWidth   = 1
   ctx.setLineDash([2, 2])
   ctx.beginPath()
@@ -525,7 +778,7 @@ export function paintMarkers(ctx, lane, rect, marks) {
 export function paintEdge(ctx, row) {
   const y = Math.round(row.y) + 0.5
 
-  ctx.strokeStyle = '#222'
+  ctx.strokeStyle = T.rowEdge
   ctx.lineWidth   = 1
   ctx.beginPath()
   ctx.moveTo(row.x, y)
@@ -551,7 +804,7 @@ export function paintHold(ctx, lane, box) {
   const c0 = 0 < a.end   ? lane.xOf(0) : rx
   const c1 = a.start < 1 ? lane.xOf(1) : box.x
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'
+  ctx.fillStyle = T.hold
   if (a.start < 0) ctx.fillRect(box.x, box.y, c0 - box.x, box.h)
   if (1 < a.end)   ctx.fillRect(c1, box.y, rx - c1, box.h)
 }
@@ -560,7 +813,7 @@ export function paintHold(ctx, lane, box) {
 // The looped region, the width of the plot -- what shows the alignment when lanes
 // are stacked under one ruler
 export function paintLoop(ctx, box, x0, x1) {
-  ctx.fillStyle = 'rgba(255, 204, 51, 0.09)'
+  ctx.fillStyle = T.loop
   ctx.fillRect(x0, box.y, x1 - x0, box.h)
 }
 
@@ -571,7 +824,7 @@ export function paintLoop(ctx, box, x0, x1) {
 // stopping short of it would draw the pad as something other than the lane.
 export function paintGrid(ctx, box, xs, ys) {
   for (const major of [false, true]) {
-    ctx.strokeStyle = major ? '#3a3a3a' : '#242424'
+    ctx.strokeStyle = major ? T.gridMajor : T.grid
     ctx.lineWidth   = 1
     ctx.beginPath()
 
@@ -595,7 +848,7 @@ export function paintGrid(ctx, box, xs, ys) {
 // Zero line (mid) emphasized in bipolar mode.  The width of the box, as the
 // value grid is: it is a value, and the pad is at the same one (see paintGrid).
 export function paintZero(ctx, lane, box) {
-  ctx.strokeStyle = '#556'
+  ctx.strokeStyle = T.zero
   ctx.beginPath()
   ctx.moveTo(box.x, lane.yOf(0.5))
   ctx.lineTo(box.x + box.w, lane.yOf(0.5))
@@ -610,35 +863,58 @@ export function paintZero(ctx, lane, box) {
 // pixel, per lane, on every frame of a drag: dragging the horizontal scroll bar
 // redraws every lane, so a stack of them was producing garbage by the megabyte
 // and stuttering on the collections.
-export function paintCurve(ctx, lane, rect, ys, hue, bipolar) {
+// `ys` is the curve at each column and `top`/`bot` the most and least of it
+// over what the column covers (see curveLane.Lane.envelope).  The line goes
+// through `ys`; a column holding more of the curve than the line crosses there
+// gets a bar from one extreme to the other -- so a shape repeated faster than
+// the pixels can follow is drawn as the range it sweeps, not sampled into
+// slower copies of itself.
+export function paintCurve(ctx, lane, rect, ys, hue, bipolar, top, bot) {
   const n = ys.length - 1
 
-  // Filled area between the curve and zero (bottom, or centre if bipolar)
+  // Filled area between the curve and zero (bottom, or centre if bipolar), out
+  // to whichever extreme of a column is further from it
   const yBase = lane.yOf(bipolar ? 0.5 : 0)
+  const far   = px => !top ? ys[px]
+    : Math.abs(bot[px] - yBase) < Math.abs(top[px] - yBase) ? top[px] : bot[px]
+
   ctx.beginPath()
   ctx.moveTo(rect.x, yBase)
-  for (let px = 0; px <= n; px++) ctx.lineTo(rect.x + px, ys[px])
+  for (let px = 0; px <= n; px++) ctx.lineTo(rect.x + px, far(px))
   ctx.lineTo(rect.x + rect.w, yBase)
   ctx.closePath()
-  ctx.fillStyle = soloColor(hue, 0.18)
+  ctx.fillStyle = T.fill(hue)
   ctx.fill()
 
-  ctx.strokeStyle = soloColor(hue)
+  ctx.strokeStyle = T.line(hue)
   ctx.lineWidth   = 1.5
   ctx.lineJoin    = 'round'
   ctx.beginPath()
   ctx.moveTo(rect.x, ys[0])
   for (let px = 1; px <= n; px++) ctx.lineTo(rect.x + px, ys[px])
+
+  // What the line crosses at a column runs half way to either neighbour
+  for (let px = 0; top && px <= n; px++) {
+    const l = (ys[Math.max(0, px - 1)] + ys[px]) / 2
+    const r = (ys[Math.min(n, px + 1)] + ys[px]) / 2
+
+    if (Math.min(l, r, ys[px]) - 1 <= top[px] &&
+      bot[px] <= Math.max(l, r, ys[px]) + 1) continue
+
+    ctx.moveTo(rect.x + px, top[px])
+    ctx.lineTo(rect.x + px, bot[px])
+  }
+
   ctx.stroke()
 }
 
 
 // Curvature handles, in the family's accent: they sit ON the curve, so they have
-// to be the one thing there that is not its color
+// to be the one thing there that is not its color.  Outlined and lit as a
+// point is (see paintPoints).
 export function paintBends(ctx, lane, hue) {
   const pts = lane.points
   const r   = CR * lane.handles
-  ctx.fillStyle = accent(hue)
 
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1]
@@ -647,38 +923,38 @@ export function paintBends(ctx, lane, hue) {
     if (!segMidVisible(a, b) || !lane.inLoop(a.t)) continue
 
     const tm = segAnchor(a, b)
-    ctx.beginPath()
-    ctx.arc(lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)),
-      i === lane.hotBend ? r + HOT : r, 0, 7)
-    ctx.fill()
+    paintDot(ctx, lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)), r, T.bend(hue),
+      hue, i === lane.hotBend)
   }
 }
 
 
+// One dot that can be taken hold of: filled, outlined in the line's color, and
+// black -- not bigger, not ringed -- where the pointer is on it or it is
+// selected (Joseph, 2026-09-29).  A curve's points and bends, and an
+// envelope's handles.
+export function paintDot(ctx, x, y, r, fill, hue, on) {
+  ctx.fillStyle   = on ? T.dotOn : fill
+  ctx.strokeStyle = T.line(hue)
+  ctx.lineWidth   = 1
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, 7)
+  ctx.fill()
+  ctx.stroke()
+}
+
+
 // Points, the grouped ones ringed and the one under the pointer lit
+// As dots, lit where the pointer is on one or it is selected (see paintDot)
 export function paintPoints(ctx, lane, hue, picked) {
   const pts = lane.points
+  const r   = HR * lane.handles
 
   for (let i = 0; i < pts.length; i++) {
     if (!lane.inLoop(pts[i].t)) continue
 
-    const px = lane.xOf(pts[i].t), py = lane.yOf(pts[i].v)
-    const hot = i === lane.hotPoint
-    const r   = HR * lane.handles + (hot ? HOT : 0)
-
-    ctx.fillStyle = i === lane.selected ? '#fff'
-      : hot ? hotColor(hue) : soloColor(hue)
-    ctx.beginPath()
-    ctx.arc(px, py, r, 0, 7)
-    ctx.fill()
-
-    if (picked?.has(i)) {
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth   = 1.5
-      ctx.beginPath()
-      ctx.arc(px, py, r + 2.5, 0, 7)
-      ctx.stroke()
-    }
+    paintDot(ctx, lane.xOf(pts[i].t), lane.yOf(pts[i].v), r, T.point(hue), hue,
+      i === lane.hotPoint || i === lane.selected || picked?.has(i))
   }
 }
 
@@ -695,7 +971,7 @@ export function paintHandles(ctx, lane, hue) {
   if (!mode || !lane.inLoop(sel.t)) return null
 
   const px = lane.xOf(sel.t), py = lane.yOf(sel.v)
-  ctx.strokeStyle = ctx.fillStyle = soloColor(hue, 1, 75)
+  ctx.strokeStyle = ctx.fillStyle = T.handle(hue)
   ctx.lineWidth   = 1
 
   for (const side of ['out', 'in']) {
@@ -726,8 +1002,8 @@ export function paintBand(ctx, d, hue) {
   const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1)
   const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0)
 
-  ctx.fillStyle   = soloColor(hue, 0.08)
-  ctx.strokeStyle = soloColor(hue, 0.5)
+  ctx.fillStyle   = T.band(hue)
+  ctx.strokeStyle = T.bandEdge(hue)
   ctx.lineWidth   = 1
   ctx.fillRect(x, y, w, h)
   ctx.strokeRect(x + 0.5, y + 0.5, w, h)
@@ -736,23 +1012,21 @@ export function paintBand(ctx, d, hue) {
 
 // Another surface's cursor, so a stack of lanes shows one line down all of them
 export function paintCursor(ctx, box, x) {
-  ctx.strokeStyle = '#666'
+  ctx.strokeStyle = T.cursor
   ctx.lineWidth   = 1
   line(ctx, x, box)
 }
 
 
-// The TRANSPORT's head is white, the same line the ruler draws over the lanes (see
-// TimeRuler.paint): a single head handed in by a host is that head, and in the
-// phosphor family it read as one more curve in the lane.  Per-voice heads keep the
-// family -- saying which voice is their whole job.
+// The TRANSPORT's head is white, the same line the ruler carries on up through
+// the timeline (see ui/timeline.js): a single head handed in by a host is that
+// head, and in the phosphor family it read as one more curve in the lane.
+// Per-voice heads keep the family -- saying which voice is their whole job.
+// The transport's hands back where it landed across, its middle.
 export function paintHead(ctx, box, x, vo, live, hue, transport = false) {
-  if (transport) {
-    ctx.strokeStyle = '#fff'
-    ctx.lineWidth   = 1.5
-    ctx.lineJoin    = 'round'
-  } else voicePen(ctx, vo, live, hue)
+  if (transport) return paintVLine(ctx, x, box.y, box.y + box.h, T.head)
 
+  voicePen(ctx, vo, live, hue)
   line(ctx, x, box)
 }
 
@@ -775,10 +1049,10 @@ export function paintBars(ctx, bars, rectOf, thumbOf) {
     const b = rectOf(axis)
     const t = thumbOf(axis)
 
-    ctx.fillStyle = '#141414'
+    ctx.fillStyle = T.bar
     ctx.fillRect(b.x, b.y, b.w, b.h)
 
-    ctx.fillStyle = '#4a4a4a'
+    ctx.fillStyle = T.thumb
     if (axis == 'h')
       ctx.fillRect(b.x + t.at * b.w + 1, b.y + 2, t.len * b.w - 2, b.h - 4)
     else
@@ -809,7 +1083,7 @@ export function paintBars(ctx, bars, rectOf, thumbOf) {
 export function paintLabels(ctx, lane, rect, margins, fmt, timeFmt, gut = 0,
   timeTs = null) {
   ctx.font      = FONT
-  ctx.fillStyle = '#888'
+  ctx.fillStyle = T.axisText
 
   // Over what the view actually SHOWS, so a zoom subdivides rather than losing
   // the marks one by one (see axisTicks)
@@ -860,7 +1134,7 @@ export function paintScale(ctx, h, text) {
   if (!text) return
 
   ctx.font       = FONT
-  ctx.fillStyle  = '#aaa'
+  ctx.fillStyle  = T.scaleText
   ctx.textAlign  = 'left'
   ctx.fillText(text, 2, h - 4)
   ctx.textAlign  = 'left'
@@ -882,7 +1156,7 @@ export function paintHover(ctx, area, margins, text) {
   if (!text) return box
 
   ctx.font      = FONT
-  ctx.fillStyle = '#888'
+  ctx.fillStyle = T.hoverText
   ctx.textAlign = 'right'
   ctx.fillText(text, right - 3, area.y + 11)
   ctx.textAlign = 'left'

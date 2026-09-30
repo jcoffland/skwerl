@@ -2445,7 +2445,7 @@ export default {
       // hang over at each end (see clampView)
       const c = this.$refs.canvas
       if (!c) return
-      const gw = c.width - KEYW
+      const gw = c.clientWidth - KEYW
       this.pxPerBeat = this.ppbOf(gw * (1 - 2 * PAD) / (maxB - minB))
       this.scrollX   = (minB + maxB - gw / this.pxPerBeat) / 2
 
@@ -2478,7 +2478,7 @@ export default {
     // Beats across the grid
     span() {
       const c = this.$refs.canvas
-      return ((c?.width ?? 0) - KEYW) / this.pxPerBeat
+      return ((c?.clientWidth ?? 0) - KEYW) / this.pxPerBeat
     },
 
 
@@ -2496,7 +2496,7 @@ export default {
     // A zoom, held to what the roll may show
     ppbOf(ppb) {
       const c = this.$refs.canvas
-      return clamp(ppb, ((c?.width ?? 0) - KEYW) / this.mostBeats(), MAXPPB)
+      return clamp(ppb, ((c?.clientWidth ?? 0) - KEYW) / this.mostBeats(), MAXPPB)
     },
 
 

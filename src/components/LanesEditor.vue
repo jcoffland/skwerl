@@ -1,7 +1,9 @@
 <script>
-import TimeRuler    from './TimeRuler.vue'
 import LaneView     from '../ui/LaneView.vue'
-import {RIM}        from '../ui/curveLane.js'
+import {RIM, PAD, Rows} from '../ui/curveLane.js'
+import {FOLD_W, ADD_H} from '../ui/curvePaint.js'
+import {laneOff}    from '../engine/laneGroups.js'
+import T            from '../ui/laneTheme.js'
 import mediaHolder  from '../ui/mediaHolder.js'
 import docEditor    from '../ui/docEditor.js'
 import editorKeys   from '../ui/editorKeys.js'
@@ -31,11 +33,10 @@ import PopupMenu    from './PopupMenu.vue'
 import helpStore, {helpAt} from '../help/panel.js'
 import PanelFile    from '../ui/PanelFile.vue'
 import PanelSteps   from '../ui/PanelSteps.vue'
-import PanelTools   from '../ui/PanelTools.vue'
 import {makeTools}  from '../ui/panelTools.js'
 import {CLIP_MODES, CLIP_SEL} from '../ui/rollTools.js'
 import Select       from './Select.vue'
-import {wheelAct, wheelPx, isPan, ctrlKey} from '../ui/pointer.js'
+import {wheelAct, wheelPx, isPan, ctrlKey, extend} from '../ui/pointer.js'
 import {PHOSPHOR}  from '../ui/voiceColor.js'
 import {MAX_BARS, beatsFor} from '../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
@@ -50,11 +51,26 @@ const RULER = 30      // the shared ruler's row, as the grid template has it
 // The label column, in px: the canvas draws the labels in it (see `gutter`),
 // and the ruler's corner above is as wide, so the plot and the ruler line up
 const GUTTER = 84
+// A lane folded to its clips' headers is its gap and this, which leaves its
+// plot 0 tall (see ui/curveLane.Rows.plot); a group's band is BAND_H over its
+// first lane, and its lanes' labels are indented by INDENT
+const FOLD_H = PAD + RIM
+const BAND_H = 16
+const INDENT = 8
+// How far a press on a label travels before it is a drag, in px
+const DRAG_PX = 4
+// The widest the timeline bar's content is made, in px: well under what a
+// browser will scroll
+const HBAR_MAX = 1e7
 
 // ...and what each part of it explains, with the parts of a clip that have a
 // section of their own.  Written out in full: the canvas draws them, so there
 // is no element to hang a `v-help` on (see onViewHelp).
-const PART_HELP = {grip: 'ui/LanesEditor:part.grip',
+const PART_HELP = {fold: 'ui/LanesEditor:part.fold',
+  gfold: 'ui/LanesEditor:part.group', group: 'ui/LanesEditor:part.group',
+  add: 'ui/LanesEditor:part.add', foldAll: 'ui/LanesEditor:part.all',
+  openAll: 'ui/LanesEditor:part.all',
+  ruler: 'ui/TransportBar:part.ruler',
   label: 'ui/LanesEditor:part.label', mode: 'ui/LanesEditor:part.mode',
   steps: 'ui/LanesEditor:part.steps'}
 
@@ -68,14 +84,6 @@ const PART_HELP = {grip: 'ui/LanesEditor:part.grip',
 // margin it was canvas -- black, and dead to the pointer (Joseph, 2026-09-06).
 const LANE  = {l: 0, r: 0, t: 0, b: 0}
 
-// The swatches under the lane color chooser (see editLane): far enough apart
-// that neighbouring lanes can be told apart at a glance (Joseph, 2026-09-27)
-const LANE_COLORS = [
-  '#DA0007', '#8D39FF', '#018607', '#00AEC9', '#9AFD04', '#FF7FD2', '#6E004E',
-  '#FFA827', '#010099', '#887169', '#00493D', '#4F2500', '#00FED1', '#BEB8FF',
-  '#96B579', '#C300BB', '#1D67A4', '#230040', '#DFB3B4', '#FEF58E', '#4F425C',
-  '#A57D01', '#FC7464', '#3A836F', '#830005', '#A37CB5', '#2C4F00', '#A0E2FF',
-]
 
 // Lane height, in px.  Kept in config.data like the Curve editor's own prefs,
 // so it survives closing and reload.
@@ -91,6 +99,12 @@ const STEP   = 1.25
 
 const clampH = h => Math.max(MIN_H, Math.min(MAX_H, Math.round(h)))
 
+// The row gap -- which is where a clip's header is drawn -- at lane height `h`:
+// GAP at the default and up, and in proportion below it.  A header is the gap
+// and the plot's PAD, which does not shrink, so it shrinks less than the lane
+// does (Joseph, 2026-09-29): 9px at MIN_H against 14px.
+const gapFor = h => Math.min(GAP, Math.round(GAP * h / LANE_H))
+
 // How long a lane's curve may be told it is.  The floor is a quarter of a bar
 // rather than a bar: a lane can be as short as makes sense to draw on, and a
 // length of 0 would be a curve with nowhere to happen.
@@ -104,11 +118,13 @@ const SNAPS = ['bar', '1/1', '1/2', '1/4', '1/4T', '1/8', '1/8D', '1/8T',
   '1/16', '1/16T', '1/32']
 
 // Horizontal zoom: how hard a notch of the wheel pulls, and the narrowest window
-// worth showing -- past a beat on screen there is nothing left to aim at.  A
-// notch doubles or halves what is on show, which is what it takes to get from a
-// whole arrangement down to a bar without a dozen turns of the wheel.
-const ZOOM      = 0.007
-const MIN_BEATS = 1
+// worth showing, in SECONDS -- a sample's single samples a pixel or two apart.
+// It was a beat, which at 147 BPM was 23 samples a pixel and as close as a
+// sample clip could be looked at (Joseph, 2026-09-30).  A notch doubles or
+// halves what is on show, which is what it takes to get from a whole
+// arrangement down to a bar without a dozen turns of the wheel.
+const ZOOM     = 0.007
+const MIN_SECS = 0.01
 
 // ...and how far a notch pans: a fifth of what is on show, whatever the zoom.  A
 // page at a time is too far to follow and a pixel at a time never gets anywhere.
@@ -129,6 +145,9 @@ const FLAT = [{t: 0, v: 0}, {t: 1, v: 0}]
 // reactive state and patched straight back carries them (see
 // docs/Compound_Config.md, and the proxy guard on the graph)
 const raw = o => JSON.parse(JSON.stringify(o))
+
+// The op that makes `at` hold `v`, or takes it away for none
+const setOp = (at, v) => v == undefined ? ['del', at] : ['set', at, v]
 
 
 // The ops that turn a lane's clips `was` into `now`.  A clip `place` did not
@@ -183,7 +202,7 @@ function clipOps(path, was, now) {
 // draws its hold and one longer runs off the edge.
 export default {
   name:       'LanesEditor',
-  components: {TimeRuler, LaneView, PanelFile, PanelSteps, PanelTools,
+  components: {LaneView, PanelFile, PanelSteps,
     PopupMenu, Select},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in
   mixins:     [mediaHolder, editorKeys, docEditor, stateSub],
@@ -193,7 +212,9 @@ export default {
   // A view inside writes through this rather than around it (see ui/editHost.js)
   // -- and puts its tools on the bar above rather than growing one of its own,
   // which is the same arrangement every panel has (see ui/panelTools.js).  The
-  // lane view publishes what only it can know: what is SELECTED (its eraser).
+  // lane view publishes what only it can know: what is SELECTED (its eraser)
+  // -- which this bar does not show, Delete being the eraser here (Joseph,
+  // 2026-09-30).  Provided all the same, or the view grows a bar of its own.
   provide() {return {editHost: this, panelTools: this.toolBar}},
 
   emits: ['edit'],
@@ -214,11 +235,13 @@ export default {
       // Whether the browser was opened INTO a clip (the clip menu) or for the
       // lane at large (the toolbar).  The two offer different things.
       intoClip: false,
-      // A lane being dragged by its grip, and the row it would land on -- and
-      // the order a drop WROTE, until the component's own catches up with it
-      gripRow: null, dropRow: null, gripSel: 0, pendOrder: null,
-      // A Ctrl-drag of the grip COPIES the lane, to row `copyAt`
-      gripCopy: false, copyAt: null,
+      // The lanes picked in the label column, by SLOT -- while `sel` is one of
+      // them (see pickedSlots)
+      lanePick: new Set,
+      // A press on a lane's label or a group's band, and once it has travelled
+      // the lanes in hand and where they would land (see onLaneDown) -- and
+      // what a drop WROTE, until the component's own catches up with it
+      laneDrag: null, pendOrder: null,
       // The clip a Bounce is asking where to write to, while the browser is up
       bouncing: null,
       // Where the timeline was left, restored on the way in (see setWin).  Held
@@ -238,7 +261,9 @@ export default {
     // any move and not on arriving at what was written: an undo straight
     // after is a move back to where it started, and a hold retired only by a
     // match would have come back to life for it (see `order`).
-    orderKey() {this.pendOrder = null},
+    layoutKey() {this.pendOrder = null},
+    hbarAt()    {this.syncBar()},
+    hbarW()     {this.syncBar()},
     // The height a zoom stored has come back, so the live one can go.  Not
     // before: dropped on the write, the lanes flashed back to the old height
     // until the echo arrived (see zoom).
@@ -246,36 +271,35 @@ export default {
   },
 
 
-  // Not reactive: the scroll bar drag in progress, on which pointer, and the
-  // frame its next window move is waiting on (see onBarMove)
+  // Not reactive: where the timeline bar was last put (see syncBar)
   created() {
     this.wrote = new Map      // clip writes the config has not echoed back yet
-    this.bar = null; this.barID = null; this.barRaf = null
+    this.hbarTo = 0
     this.pan = null; this.panID = null     // the middle-drag pan
     this.carried = null        // a library drag's clips, loading (see onDragging)
   },
 
 
   mounted() {
-    // The ruler, not the grid: it spans exactly what a lane does, so it is what
-    // says how wide the plot is -- for the tick spacing, and for turning a
-    // pointer or a wheel into a position on the timeline.  The stack's own
-    // scroll bar takes room from it, so the bar below matches it by measuring
-    // rather than by sharing the grid's columns -- its CONTENT, which is where
-    // the plot starts and how wide it is (see LANE).
+    // The canvas, not the grid: less the labels and a lane's pad either end it
+    // spans exactly what a lane does, so it is what says how wide the plot is
+    // -- for the tick spacing, and for turning a pointer or a wheel into a
+    // position on the timeline.  The stack's own scroll bar takes room from
+    // it, so the bar below matches it by measuring rather than by sharing the
+    // grid's columns (see LANE).
     // ...and the grid, for how tall the canvas is.  It is the VIEWPORT: the rows
     // scroll under it rather than it being as tall as all of them, since a stack
     // a hundred rows deep is past the largest canvas a browser will give (see
     // ui/LaneView.vue).
     this.ro = new ResizeObserver(entries => {
       for (const e of entries)
-        if (e.target == this.$refs.ruler) {
-          this.width = e.contentRect.width
-          this.left  = this.$refs.ruler.getBoundingClientRect().left -
-            this.$refs.scroll.getBoundingClientRect().left + RIM
+        if (e.target == this.$refs.box) {
+          this.width = e.contentRect.width - GUTTER - 2 * RIM
+          this.left  = this.$refs.box.getBoundingClientRect().left -
+            this.$refs.scroll.getBoundingClientRect().left + GUTTER + RIM
         } else this.viewH = Math.max(0, e.contentRect.height - RULER)
     })
-    this.ro.observe(this.$refs.ruler)
+    this.ro.observe(this.$refs.box)
     this.ro.observe(this.$refs.grid)
 
     // Back where it was left, both ways: the slice of the timeline and how far
@@ -293,6 +317,7 @@ export default {
     // the canvas drawn scrolled over labels sitting at the top (Joseph,
     // 2026-09-24).  Read back, since the grid may have clamped it.
     if (this.scrollTop) this.scrollTo(this.scrollTop)
+    this.syncBar()
 
     // Copy/cut/paste ride the clipboard's own events, which only arrive on the
     // document -- the guard is whether the keyboard is in THIS editor, so the
@@ -315,8 +340,7 @@ export default {
     clearTimeout(this._winT)
     this.ro?.disconnect()
     clearTimeout(this._zoomT)
-    cancelAnimationFrame(this.barRaf)
-    window.removeEventListener('keydown', this.onGripKey, true)
+    window.removeEventListener('keydown', this.onLaneKey, true)
   },
 
 
@@ -330,22 +354,37 @@ export default {
     subIndexes() {return [this.comp.state?.curve?._index]},
 
 
-    margins() {return {...LANE, l: GUTTER}},
+    // ...with the labels down the left, and the timeline across the top: on
+    // the lanes' canvas, pinned while they scroll under it (see ui/LaneView,
+    // `ruler`)
+    margins() {return {...LANE, l: GUTTER, t: RULER}},
 
     // Every lane row, and as tall as what is on screen of them
     canvasStyle() {
-      return {gridRow: `2 / span ${this.lanes}`, height: `${this.viewH}px`}
+      return {gridRow: '1 / 3', height: `${this.viewH + RULER}px`}
     },
 
 
-    // A row a lane tall, gap included, and the label gutter beside them
+    // ONE row as tall as every lane together, and the label gutter beside it
     gridStyle() {
-      return {gridAutoRows: `${this.laneH + this.gap}px`,
+      return {gridAutoRows: `${this.stackH}px`,
         gridTemplateColumns: `${GUTTER}px 1fr`}
     },
-    // What keeps the ruler spanning exactly the plot below it: the lane's own
-    // pad, since that is what the plot is inset by (see .lane-ruler)
-    rulerPad() {return {padding: `0 ${RIM}px`}},
+
+
+    // How tall each row is, and all of them together (see sizesAt)
+    rowSizes() {return this.sizesAt(this.laneH)},
+    stackH()   {return this.stackAt(this.laneH)},
+    // The timeline across the top of the canvas, and what its readout says of
+    // the cursor (see ui/timeline.js)
+    rulerOf() {
+      return {view: this.view, loop: this.loop,
+        snap: this.snap ? this.snapUnits : 0}
+    },
+    rulerRead() {
+      return this.hoverPos == null ? null
+        : {at: this.hoverPos, label: this.hoverLabel}
+    },
 
     // What a library drag may drop onto a lane: whatever a clip can be made of,
     // which each kind of clip names (see clipKinds.ClipKind.takes)
@@ -442,27 +481,21 @@ export default {
     // that array and nothing else moves (see audio/Lanes.js, docs/Lanes.md).
     order() {
       const at = this.savedOrder
-      const g  = this.gripRow, d = this.dropRow
+      const d  = this.laneDrag
 
-      // ...with the lane in hand where it WOULD land, while one is being
+      // ...with the lanes in hand where they WOULD land, while they are being
       // dragged: the labels, the names and the clips all read rows through
       // here, so the whole stack shows the move before it is made, and Esc
       // puts it back by forgetting it (Joseph, 2026-09-23).  Nothing is
-      // written until the drop (see onGripUp).
-      if (g != null && d != null && g != d) {
-        const out = [...at]
-        out.splice(d, 0, ...out.splice(g, 1))
-
-        return out
-      }
-
-      // ...and a lane being COPIED, as the copy it would make: its slot a second
-      // time, where it would go, so the stack shows it -- contents and all --
-      // and makes room for it.  Rows here are the preview's, and nothing reads
-      // a slot through one to write: nothing is written until the drop.
-      if (g != null && this.gripCopy && this.copyAt != null) {
-        const out = [...at]
-        out.splice(this.copyAt, 0, at[g])
+      // written until the drop (see onLaneUp).
+      //
+      // A lane being COPIED is shown as the copy it would make: its slot a
+      // second time, where it would go, so the stack shows it -- contents and
+      // all -- and makes room for it.  Rows here are the preview's, and nothing
+      // reads a slot through one to write: nothing is written until the drop.
+      if (d?.gap != null) {
+        const out = this.restOf(d)
+        out.splice(d.gap, 0, ...d.slots)
 
         return out
       }
@@ -476,10 +509,53 @@ export default {
       // was made: once it has moved, it is the answer.
       const p = this.pendOrder
 
-      return p && at.join() == p.was ? p.order : at
+      return p && this.layoutKey == p.was ? p.order : at
     },
 
-    orderKey() {return this.savedOrder.join()},
+    // What a drop can change, as one value: the order, and each lane's group
+    layoutKey() {
+      const lanes = this.comp.data?.lanes
+      return this.savedOrder.map(s => `${s}:${lanes[s].group ?? ''}`).join()
+    },
+
+    // The groups there are, by id (see engine/laneGroups.js)
+    groups() {return this.comp.data?.groups ?? {}},
+
+    // Each row's group, or undefined -- the one the lanes in hand would land
+    // in while they are dragged, and what a drop wrote until it comes back
+    rowGroups() {
+      const d     = this.laneDrag
+      const p     = this.pendOrder
+      const lanes = this.comp.data?.lanes ?? []
+      const real  = g => this.groups[g] ? g : undefined
+
+      if (d?.gap != null)
+        return this.order.map((s, i) =>
+          real(this.inHand(d, i) ? d.into : lanes[s]?.group))
+
+      if (p && this.layoutKey == p.was) return p.groups
+
+      return this.order.map(s => real(lanes[s]?.group))
+    },
+
+    // The group whose band the menu was opened on, or undefined
+    menuGroup() {
+      const at = this.menuAt
+      return at?.part == 'group' || at?.part == 'gfold'
+        ? this.rowGroups[at.row] : undefined
+    },
+
+    menuTitle() {
+      if (this.menuGroup != undefined) return 'Group'
+      return 0 <= (this.menuAt?.entry ?? -1) ? 'Clip' : 'Lane'
+    },
+
+    // The lanes picked, by slot: `sel`'s alone where it is not among them --
+    // a lane selected some other way, by a clip on it or by an undo
+    pickedSlots() {
+      const s = this.slotAt(this.sel)
+      return this.lanePick.has(s) ? this.lanePick : new Set([s])
+    },
 
     // ...and the order as it IS, which is what a reorder is committed against
     savedOrder() {
@@ -533,7 +609,7 @@ export default {
     // component holds
     laneH() {return this.zoomH ?? clampH(this.storedH ?? LANE_H)},
     storedH() {return this.comp.data?.laneH},
-    gap()   {return GAP},
+    gap()   {return gapFor(this.laneH)},
     canShrink() {return MIN_H < this.laneH},
     canGrow()   {return this.laneH < MAX_H},
 
@@ -550,7 +626,7 @@ export default {
 
 
     per()     {return unitsPerBar(this.unit)},
-    minSpan() {return MIN_BEATS * unitsPerBeat(this.unit)},
+    minSpan() {return MIN_SECS / secondsAt(this.unit, 1)},
 
 
     // How long each lane's curve is, in bars.  The curve itself says, and only a
@@ -682,22 +758,46 @@ export default {
     },
 
 
-    // Which rows are switched off (see toggleLane)
+    // Which rows are switched off, by themselves or by their group (see
+    // toggleLanes)
     offRows() {
-      const lanes = this.comp.data?.lanes ?? []
-      return this.order.map(slot => !!lanes[slot]?.disabled)
+      const d = this.comp.data
+      return this.order.map(slot => laneOff(d, d?.lanes?.[slot]))
     },
 
 
     // The label column, drawn by the view beside its rows (see ui/LaneView,
     // `gutter`): each lane's name, or what it drives where it has none, and
-    // whether it is selected, being dropped on, or switched off
+    // whether it is picked, in hand, switched off or folded -- and indented,
+    // on its group's header, in a group, whose band is over the first of them
     gutter() {
-      const drop = this.gripCopy ? this.copyAt : this.dropRow
+      const d     = this.laneDrag
+      const gs    = this.rowGroups
+      const lanes = this.comp.data?.lanes ?? []
+      const held  = i => d?.gap != null && this.inHand(d, i)
+      const picks = this.pickedSlots
+      // The groups with a lane not picked: the rest are picked whole
+      const part  = new Set(gs.filter((g, k) => !picks.has(this.order[k])))
+      // How many rows from `i` are in its group, which its band draws in
+      // little -- folded, and only then, since open they are there to see
+      const run   = i => {
+        let k = i
+        while (gs[k] == gs[i]) k++
+        return k - i
+      }
 
-      return {rows: Array.from({length: this.lanes}, (_, i) => ({
-        text: this.label(i), hint: this.laneName(i), on: this.sel == i,
-        drop: drop == i, off: this.offRows[i], color: this.laneColors[i]}))}
+      return {rows: this.order.map((slot, i) => {
+        const g = gs[i], G = this.groups[g]
+        const on = !part.has(g)
+
+        return {text: this.label(i), hint: this.laneName(i),
+          on: picks.has(slot), drop: held(i), off: this.offRows[i],
+          color: this.laneColors[i], folded: !!lanes[slot]?.folded,
+          indent: G ? INDENT : 0, group: G && {color: G.color, on},
+          band: G && gs[i - 1] != g ? {text: G.name, color: G.color,
+            folded: !!G.folded, off: !!G.disabled, drop: held(i) && d.band,
+            n: G.folded ? run(i) : 0, on} : null}
+      }), add: {off: !this.canAddLanes}, all: true}
     },
 
 
@@ -774,21 +874,28 @@ export default {
     },
 
 
-    // The scroll bar's thumb: where the window is on the whole timeline, and how
-    // much of it is on show.  Kept grabbable at a deep zoom, where its true
-    // width would be a fraction of a pixel.
-    thumb() {
-      const v = this.view
-      const w = Math.max(spanOf(v) / this.total * 100, 2)
-
-      return {left: `${Math.min(v.start / this.total * 100, 100 - w)}%`,
-        width: `${w}%`}
+    // The timeline bar's content: the whole timeline at the zoom on show, so
+    // its thumb is the window -- held under what a browser will scroll, past
+    // which the bar only moves more finely than a pixel (see onHBar)
+    hbarW() {
+      return Math.min(HBAR_MAX,
+        this.width * this.total / Math.max(1e-9, spanOf(this.view)))
     },
+
+    // ...and where it is scrolled to for the window on show
+    hbarAt() {
+      const span = spanOf(this.view)
+      const room = this.total - span
+      return 0 < room ? this.view.start / room * (this.hbarW - this.width) : 0
+    },
+
+    // The theme's colours the stylesheet paints with (see ui/laneTheme.js)
+    themeVars() {return {'--plot': T.plot}},
 
 
     // The play head, always.  Where the cursor is has a readout of its own,
-    // under the cursor (see TimeRuler.readout) -- so letting the mouse take this
-    // one over left nowhere showing where the Lanes actually is.
+    // under the cursor (see ui/timeline.paintReadout) -- so letting the mouse
+    // take this one over left nowhere showing where the Lanes actually is.
     readout() {
       const at = this.headPos ?? 0
       return `${fmtBar(this.view, at)}   ${fmtTime(secondsAt(this.view, at))}`
@@ -869,6 +976,13 @@ export default {
       const row = this.menuAt?.row
       const k  = kindOf(this.clip(e?.lane, e?.at) ?? {})
 
+      if (this.menuGroup != undefined) return this.groupMenu(this.menuGroup)
+
+      // A lane's commands act on every lane picked, where it is one of them
+      const rows = row == undefined ? [] : this.rowsOr(row)
+      const n    = rows.length
+      const many = 1 < n
+
       return on ? [
         // Switched off, a clip is not played: the lane goes on past it as it
         // goes past any gap (see audio/Lanes.js)
@@ -901,11 +1015,17 @@ export default {
         // ...and a whole lane, which is then zero on every port and greyed
         // out, and nothing on it can be taken hold of but this
         {type: 'check', name: 'lane-active', label: 'Active',
-          active: !this.rowOff(row)},
+          active: !this.ownOff(row)},
         {type: 'separator'},
-        {name: 'edit-lane', label: 'Edit lane…', icon: 'Pencil'},
-        {name: 'delete-lane', label: 'Delete lane', icon: 'Trash2',
-          disabled: this.lanes < 2},
+        {name: 'edit-lane', label: many ? `Edit ${n} lanes…` : 'Edit lane…',
+          icon: 'Pencil'},
+        {name: 'delete-lane', label: many ? `Delete ${n} lanes` : 'Delete lane',
+          icon: 'Trash2', disabled: this.lanes <= n},
+        {type: 'separator'},
+        {name: 'group-lanes', label: many ? `Group ${n} lanes…` : 'Group lane…',
+          icon: 'Group'},
+        {name: 'leave-group', label: 'Remove from group', icon: 'Ungroup',
+          disabled: !rows.some(r => this.groupOf(this.slotAt(r)) != undefined)},
         {type: 'separator'},
         // One per kind rather than "a new clip" of whatever the toolbar is set
         // to: the menu is where you say what you want, and having to go and
@@ -916,6 +1036,23 @@ export default {
         {type: 'separator'},
         {name: 'paste', label: 'Paste here', icon: 'ClipboardPaste',
           disabled: !heldClip() || this.rowOff(row)},
+      ]
+    },
+
+
+    // ...and a group's, on its band
+    groupMenu(g) {
+      const n = this.membersOf(g).length
+
+      return [
+        {type: 'check', name: 'group-active', label: 'Active',
+          active: !this.groups[g]?.disabled},
+        {type: 'separator'},
+        {name: 'edit-group', label: 'Edit group…', icon: 'Pencil'},
+        {name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'},
+        {type: 'separator'},
+        {name: 'delete-group', label: `Delete group and ${n} lane${1 < n ? 's' : ''}`,
+          icon: 'Trash2', disabled: this.lanes <= n},
       ]
     },
 
@@ -1187,9 +1324,17 @@ export default {
       if (name.startsWith('new:'))
         return this.onNewClip({...at, kind: name.slice(4)})
       if (name == 'clip-active') return this.toggleClips(at.entry)
-      if (name == 'lane-active') return this.toggleLane(at.row)
+      if (name == 'lane-active') return this.toggleLanes(at.row)
       if (name == 'edit-lane') return this.editLane(at.row)
-      if (name == 'delete-lane') return this.delLane(at.row)
+      if (name == 'delete-lane') return this.delLanes(this.rowsOr(at.row))
+      if (name == 'group-lanes') return this.groupLanes(at.row)
+      if (name == 'leave-group') return this.leaveGroup(at.row)
+
+      const g = this.menuGroup
+      if (name == 'group-active') return this.toggleGroup(g)
+      if (name == 'edit-group')   return this.editGroup(g)
+      if (name == 'ungroup')      return this.ungroup(g)
+      if (name == 'delete-group') return this.delGroup(g)
       if (name == 'rename') return this.renameClip()
       if (name == 'cut' || name == 'copy') return this.copyClips(name == 'cut')
       if (name == 'paste')  return this.pasteClips(heldClip(), at)
@@ -1198,23 +1343,88 @@ export default {
 
     // A lane's name and color, from its menu: the label column is drawn, not
     // typed into.  No color is a lane drawn as every lane was before they had
-    // one.
+    // one.  Several picked lanes have no one name, so they are given a color.
     async editLane(row) {
-      const got = await this.$root.prompt({title: 'Edit lane', label: 'Name',
-        value: this.label(row) || this.laneName(row),
-        color: this.laneColors[row] ?? '', palette: LANE_COLORS})
+      const rows = this.rowsOr(row)
+      const one  = rows.length == 1
+      const got  = await this.$root.prompt({
+        title: one ? 'Edit lane' : `Edit ${rows.length} lanes`,
+        label: one ? 'Name' : '', value: one ? this.label(row) || this.laneName(row) : '',
+        color: this.laneColors[row] ?? '', palette: T.palette})
 
-      if (got) this.setLane(row, {name: got.value, color: got.color})
+      if (!got) return
+      if (one) return this.setLane(row, {name: got.value, color: got.color})
+
+      const [patch, inverse] = this.colorOps(rows.map(r => this.slotAt(r)),
+        got.color)
+      if (patch.length) this.hostEdit(patch, inverse, 'edit lanes')
     },
 
 
-    // A press on the label column: the lane is selected, and on its grip the
-    // drag that reorders it starts (see onGripDown)
+    // Lanes `slots` given `color`, or none: the ops, and the ops that undo them
+    colorOps(slots, color) {
+      const lanes = this.comp.data?.lanes ?? []
+      const patch = [], inverse = []
+
+      for (const s of slots) {
+        const at  = ['data', 'lanes', s, 'color']
+        const was = lanes[s]?.color ?? null
+        if (was == color) continue
+
+        patch.push(setOp(at, color))
+        inverse.push(setOp(at, was))
+      }
+
+      return [patch, inverse]
+    },
+
+
+    // A press on the label column: a fold box folds its lane or its group, and
+    // anywhere else on a label or a band picks, or drags (see onLaneDown)
     onGutter({part, row, event}) {
       if (!isPrimary(event)) return
 
-      this.sel = row
-      if (part == 'grip') this.onGripDown(event, row)
+      if (part == 'add')     return this.addLane()
+      if (part == 'foldAll') return this.foldAll(true)
+      if (part == 'openAll') return this.foldAll(false)
+      if (part == 'fold')  return this.foldLane(row)
+      if (part == 'gfold') return this.foldGroup(this.rowGroups[row])
+      this.onLaneDown(event, row, part == 'group')
+    },
+
+
+    // Folded, a lane is its clips' headers; a group, its band.  How the stack is
+    // LOOKED at, so no undo step (see ui/editHost.js).
+    foldLane(row) {
+      const slot = this.slotAt(row)
+      const was  = !!this.comp.data?.lanes?.[slot]?.folded
+
+      this.hostSetAt(['data', 'lanes', slot, 'folded'], !was, was,
+        was ? 'unfold lane' : 'fold lane')
+    },
+
+
+    // ...and every lane and every group at once, one way: the corner's pair
+    foldAll(fold) {
+      const lanes = this.comp.data?.lanes ?? []
+      const at    = (key, id) => ['set', ['data', key, id, 'folded'], fold]
+
+      const patch = [
+        ...this.order.filter(s => !!lanes[s]?.folded != fold)
+          .map(s => at('lanes', s)),
+        ...Object.keys(this.groups).filter(g => !!this.groups[g].folded != fold)
+          .map(g => at('groups', g))]
+
+      if (patch.length) this.hostSet(patch, fold ? 'fold all' : 'open all')
+    },
+
+
+    foldGroup(g) {
+      const was = !!this.groups[g]?.folded
+      if (!this.groups[g]) return
+
+      this.hostSetAt(['data', 'groups', g, 'folded'], !was, was,
+        was ? 'unfold group' : 'fold group')
     },
 
 
@@ -1229,15 +1439,29 @@ export default {
     },
 
 
-    // A lane switched on or off.  Off, it plays nothing and every port of it is
-    // zero (see audio/Lanes.js); the view greys it and takes no gesture on it
-    // (see ui/LaneView, `offRows`).
-    toggleLane(row) {
-      const path = ['data', 'lanes', this.slotAt(row), 'disabled']
-      const off  = this.rowOff(row)
+    // A lane switched on or off -- or every lane picked, to the opposite of
+    // what THIS one is, as one step.  Off, it plays nothing and every port of
+    // it is zero (see audio/Lanes.js); the view greys it and takes no gesture
+    // on it (see ui/LaneView, `offRows`).
+    toggleLanes(row) {
+      const off  = this.ownOff(row)
+      const rows = this.rowsOr(row)
+      const path = r => ['data', 'lanes', this.slotAt(r), 'disabled']
 
-      this.hostEdit([['set', path, !off]], [['set', path, off]],
-        off ? 'enable lane' : 'disable lane')
+      this.hostEdit(rows.map(r => ['set', path(r), !off]),
+        rows.map(r => ['set', path(r), this.ownOff(r)]),
+        `${off ? 'enable' : 'disable'} lane${1 < rows.length ? 's' : ''}`)
+    },
+
+
+    // What a lane command acts on, as rows: every lane picked where the one it
+    // was asked of is among them, else that one alone -- as a clip's does (see
+    // pickedOr)
+    rowsOr(row) {
+      const picks = this.pickedSlots
+      if (!picks.has(this.slotAt(row))) return [row]
+
+      return this.order.flatMap((s, i) => picks.has(s) ? [i] : [])
     },
 
 
@@ -1258,7 +1482,10 @@ export default {
     },
 
 
-    rowOff(row) {return !!this.comp.data?.lanes?.[this.slotAt(row)]?.disabled},
+    // Whether a row is switched off, by itself or by its group -- and by
+    // itself alone, which is what its Active says
+    rowOff(row) {return !!this.offRows[row]},
+    ownOff(row) {return !!this.comp.data?.lanes?.[this.slotAt(row)]?.disabled},
 
 
     // A clip's name, which is what its strip shows.  Prompted rather than
@@ -1643,107 +1870,316 @@ export default {
 
     // A lane copied in at row boundary `at`: added the way any lane is -- the
     // grid grows the component, and the new lane's ports come with it --
-    // holding everything `row` holds, its clips and name and state.  ONE edit:
-    // added blank and then filled, the new lane showed empty until the second
-    // echo landed (Joseph, 2026-09-27).  Answers whether it was made.
-    duplicateLane(row, at) {
+    // holding everything `row` holds, its clips and name and state -- in
+    // `group`, or none.  ONE edit: added blank and then filled, the new lane
+    // showed empty until the second echo landed (Joseph, 2026-09-27).  Answers
+    // whether it was made.
+    duplicateLane(row, at, group) {
       if (!this.canAddLanes) return this.$root.message('No room for another lane')
 
       const lane = this.comp.data?.lanes?.[this.slotAt(row)]
       if (!lane) return false
 
+      const bag = raw(lane)
+      if (group == undefined) delete bag.group
+      else bag.group = group
+
       this.clearWrites()
       const done = this.$root.insStrip(this.compID, at,
-        {fill: [raw(lane)], desc: 'duplicate lane'})
+        {fill: [bag], desc: 'duplicate lane'})
       if (done) this.sel = at
 
       return done
     },
 
 
-    // --- reordering ------------------------------------------------------------
-    // A grip drag.  Reordering is a UI fact and nothing more: it permutes
-    // `order` and leaves every port name, every wire and every buffer exactly
-    // where it was (see docs/Lanes.md).
-    onGripDown(e, row) {
-      if (!isPrimary(e)) return
+    // --- picking, reordering, grouping ------------------------------------
+    // A press on a label or a band.  Reordering is a UI fact and nothing more:
+    // it permutes `order` and leaves every port name, every wire and every
+    // buffer exactly where it was (see docs/Lanes.md).  Which it was -- a pick
+    // or a drag -- is settled by whether the pointer travels, and Ctrl COPIES
+    // what is dragged and TOGGLES what is clicked, as on the grid.  Shift
+    // SWEEPS, adding every lane from the press to the pointer.
+    onLaneDown(e, row, band) {
+      const v = this.$refs.view, gs = this.rowGroups
+      const d = this.laneDrag = {row, band, slot: this.slotAt(row),
+        group: band ? gs[row] : undefined,
+        // How far down its group a group is taken hold of (see leadOf)
+        grab: band ? v.ey(e) - v.rows().band(gs.indexOf(gs[row])).y : 0,
+        x0: e.clientX, y0: e.clientY, ctrl: ctrlKey(e), shift: extend(e),
+        base: new Set(this.pickedSlots), sel: this.sel,
+        slots: null, gap: null, into: undefined, copy: false}
 
-      // Ctrl COPIES, as it does on the grid: the copy is shown where it would
-      // go, the rest of the stack making room for it (see `order`, onGripUp)
-      this.gripCopy = ctrlKey(e)
-      this.copyAt   = this.gripCopy ? row : null
-
-      this.gripRow = row
-      this.dropRow = this.gripCopy ? null : row
-      this.gripSel = this.sel
-      this.sel     = row
       e.target.setPointerCapture?.(e.pointerId)
+      if (d.shift) this.sweep(d, row)
 
-      // Esc wherever the keyboard is: the grip swallows the press, so this
+      // Esc wherever the keyboard is: the label swallows the press, so this
       // editor may not have focus to hear it
-      window.addEventListener('keydown', this.onGripKey, true)
+      window.addEventListener('keydown', this.onLaneKey, true)
     },
 
 
-    onGripMove(e) {
-      if (this.gripRow == null) return
+    onLaneMove(e) {
+      const d = this.laneDrag
+      const v = this.$refs.view
+      if (!d || !v) return
 
       // Which row the pointer is over, as the view that draws the rows counts
       // them.  Worked out here from the row height instead, it assumed the
       // ruler above them was a lane tall -- it is not -- and every drop landed a
       // row short of where it was let go (Joseph, 2026-09-23).
-      const v = this.$refs.view
-      if (!v) return
+      const y = v.ey(e)
+      if (d.shift) return this.sweep(d, v.laneAt(y))
 
-      // The copy is one of the rows being shown, so it goes to whichever the
-      // pointer is over -- the one past the last included, which is the end
-      if (this.gripCopy) return this.copyAt = this.sel = v.laneAt(v.ey(e))
-
-      // ...and the selection with it, since the lane in hand is drawn there
-      this.dropRow = this.sel = v.laneAt(v.ey(e))
-    },
-
-
-    // The drop: what the stack is SHOWING becomes the order
-    onGripUp() {
-      if (this.gripRow == null) return
-
-      // ...and a copy's too, held until the lane comes back, as a move's is
-      if (this.gripCopy) {
-        const from = this.gripRow, at = this.copyAt
-        const shown = [...this.order], was = this.savedOrder.join()
-
-        this.endGrip()
-        if (this.duplicateLane(from, at)) this.pendOrder = {order: shown, was}
-        return
+      if (!d.slots) {
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_PX) return
+        this.liftLanes(d)
       }
 
-      const next = [...this.order]
-      const was  = [...this.savedOrder]
+      const at = this.dropAt(d, v.ex(e), d.band ? this.leadOf(d, y) : y)
+      if (at) Object.assign(d, at)
 
-      this.endGrip()
-      if (next.every((s, k) => s == was[k])) return
-
-      this.pendOrder = {order: next, was: was.join()}
-      this.hostEditAt(['data', 'order'], next, was, 'reorder lanes')
+      // ...and the selection with them, since `sel` is a ROW: the lane pressed,
+      // or the copy
+      this.sel = d.gap + (d.copy ? 0 : d.slots.indexOf(d.slot))
     },
 
 
-    // Esc: the lane goes back where it was, and so does the selection
-    onGripKey(e) {
+    // The drop: what the stack is SHOWING becomes the order, and each lane in
+    // hand is in the group it is shown in
+    onLaneUp() {
+      const d = this.laneDrag
+      if (!d) return
+
+      const shown = [...this.order], groups = [...this.rowGroups]
+      this.endLaneDrag()
+
+      if (d.shift) return
+      if (!d.slots) return this.clickLane(d)
+      if (d.copy) return this.dropCopy(d, shown, groups)
+      this.dropLanes(d, shown, groups)
+    },
+
+
+    // Esc: the lanes go back where they were, and so do the picks
+    onLaneKey(e) {
       if (e.key != 'Escape') return
 
       e.preventDefault()
       e.stopPropagation()
-      this.sel = this.gripSel
-      this.endGrip()
+      this.lanePick = this.laneDrag?.base ?? this.lanePick
+      this.sel      = this.laneDrag?.sel ?? this.sel
+      this.endLaneDrag()
     },
 
 
-    endGrip() {
-      this.gripRow = this.dropRow = this.copyAt = null
-      this.gripCopy = false
-      window.removeEventListener('keydown', this.onGripKey, true)
+    endLaneDrag() {
+      this.laneDrag = null
+      window.removeEventListener('keydown', this.onLaneKey, true)
+    },
+
+
+    // A click: the lane, or every lane of the group, is what is picked -- or,
+    // with Ctrl, goes in or out of the pick
+    clickLane(d) {
+      const slots = d.band ? this.membersOf(d.group) : [d.slot]
+
+      if (!d.ctrl) {
+        this.lanePick = new Set(slots)
+        return this.sel = d.row
+      }
+
+      const next = new Set(this.pickedSlots)
+      const had  = slots.every(s => next.has(s))
+
+      for (const s of slots)
+        if (had) next.delete(s)
+        else next.add(s)
+
+      if (!next.size) return               // something is always picked
+
+      this.lanePick = next
+      this.sel      = had ? this.order.findIndex(s => next.has(s)) : d.row
+    },
+
+
+    // Every lane from the press to `row` added to what was picked before it,
+    // and a band's whole group
+    sweep(d, row) {
+      const lo    = Math.min(d.row, row), hi = Math.max(d.row, row)
+      const slots = this.order.slice(lo, hi + 1)
+      if (d.band) slots.push(...this.membersOf(d.group))
+
+      this.lanePick = new Set([...d.base, ...slots])
+      this.sel      = row
+    },
+
+
+    // The press has travelled: what is in hand.  A band carries its group; a
+    // Ctrl-drag a copy of the lane pressed; anything else every lane picked,
+    // or the one pressed where it is not among them.  They start where they
+    // were, the first of them marking the place.
+    liftLanes(d) {
+      if (d.band) d.slots = this.membersOf(d.group)
+      else if (d.ctrl) {
+        d.copy  = true
+        d.slots = [d.slot]
+      } else {
+        if (!this.pickedSlots.has(d.slot)) {
+          this.lanePick = new Set([d.slot])
+          this.sel      = d.row
+        }
+        d.slots = this.savedOrder.filter(s => this.pickedSlots.has(s))
+      }
+
+      const rest = this.restOf(d)
+      const g    = d.band ? d.group : this.groupOf(d.slot)
+
+      d.gap  = this.savedOrder.indexOf(d.slots[0])
+      d.into = d.band || d.copy || this.fits(rest, d.gap, g) ? g : undefined
+    },
+
+
+    // Where a group in hand is led from, for a pointer at `y`: whichever edge
+    // of it the pointer is pulling it toward, where that would be if the group
+    // went with the pointer from where it was taken hold of.  From the pointer
+    // itself, a group taken by its band went nowhere until it had been dragged
+    // its own height down (Joseph, 2026-09-29).
+    leadOf(d, y) {
+      const R   = this.$refs.view.rows()
+      const top = R.band(d.gap).y
+      const end = R.row(d.gap + d.slots.length - 1)
+      const at  = y - d.grab
+
+      return at < top ? at : at + end.y + end.h - top
+    },
+
+
+    // What is left of the stack with the lanes in hand taken out -- all of it
+    // for a copy, whose original stays -- as a new array
+    restOf(d) {
+      return d.copy ? [...this.savedOrder]
+        : this.savedOrder.filter(s => !d.slots.includes(s))
+    },
+
+
+    // Whether row `i` of what is shown is one of the lanes in hand
+    inHand(d, i) {return d.gap <= i && i < d.gap + d.slots.length},
+
+
+    // A slot's group, where it names one there is
+    groupOf(slot) {
+      const g = this.comp.data?.lanes?.[slot]?.group
+      return this.groups[g] ? g : undefined
+    },
+
+
+    // The lanes of group `g`, by slot, in order
+    membersOf(g) {return this.savedOrder.filter(s => this.groupOf(s) == g)},
+
+
+    // Whether lanes put at `gap` in `rest` can be in group `g`: next to one of
+    // its lanes, or where none of its lanes is left behind -- the lanes in hand
+    // being all of it
+    fits(rest, gap, g) {
+      if (g == undefined) return false
+
+      const is = s => this.groupOf(s) == g
+      return is(rest[gap - 1]) || is(rest[gap]) || !rest.some(is)
+    },
+
+
+    // Where the lanes in hand would land for a pointer at `x, y` on the view,
+    // as {gap, into}: the gap in what is left of the stack, and the group they
+    // would be in.  Null where they stay as they are.
+    //
+    // Above a row's middle is before it and below is after, but a GROUP'S
+    // edges are two places at one gap: over its band is before it, and under
+    // its band is in it.  At its END the pointer's x decides -- left of the
+    // indent is out of it -- since nothing else can tell the two apart.  A
+    // folded group is never dropped into, and a group dragged over another
+    // goes before it above that one's middle and after it below.
+    dropAt(d, x, y) {
+      const R    = this.$refs.view.rows()
+      const rest = this.restOf(d)
+      const n    = d.slots.length
+      const r    = R.at(y)
+      const grp  = s => this.groupOf(s)
+      const open = g => g != undefined && !this.groups[g].folded
+      const join = FOLD_W <= x
+      const band = R.bandAt(y) == r
+      const box  = band ? R.band(r) : R.row(r)
+      const low  = box.y + box.h / 2 < y
+
+      // Over the lanes in hand: they stay, but at the end of a group the x
+      // still says whether they are in it.  Shown FIRST in a group they are
+      // under its band, which is in it -- and the band's top half is above
+      // it.  Read as the lanes, a lane coming up from below was put straight
+      // into the group above, and could not get past the band at all (Joseph,
+      // 2026-09-29).
+      if (this.inHand(d, r)) {
+        if (band) return d.band || low ? null : {gap: d.gap, into: undefined}
+
+        const ga = grp(rest[d.gap - 1]), gb = grp(rest[d.gap])
+        if (d.band || !open(ga) || ga == gb || d.into != undefined &&
+          d.into == gb) return null
+        return {into: join ? ga : undefined}
+      }
+
+      const k = r < d.gap ? r : r - n
+      const g = grp(rest[k])
+      let at
+
+      if (band && !low) at = {gap: k, into: undefined}
+      else if (band && !open(g))
+        at = {gap: k + rest.filter(s => grp(s) == g).length, into: undefined}
+      else if (band) at = {gap: k, into: g}
+      else if (!low) {
+        const ga = grp(rest[k - 1])
+        at = {gap: k, into: g ?? (open(ga) && join ? ga : undefined)}
+      } else {
+        const gb = grp(rest[k + 1])
+        at = {gap: k + 1, into: g != undefined && (gb == g || join) ? g : undefined}
+      }
+
+      if (!d.band) return at
+      if (at.into == undefined) return {gap: at.gap, into: d.group}
+
+      // A whole group goes between groups, never into one: to the side of its
+      // middle the pointer is on.  Always before it, dragging one down into
+      // another left it where it was until the pointer was past all of that
+      // one, and then it jumped the lot (Joseph, 2026-09-29).
+      const i0  = rest.findIndex(s => grp(s) == at.into)
+      const m   = rest.filter(s => grp(s) == at.into).length
+      const row = j => j < d.gap ? j : j + n          // a row of `rest`, shown
+      const top = (R.band(row(i0)) ?? R.row(row(i0))).y
+      const end = R.row(row(i0 + m - 1))
+
+      return {gap: y < (top + end.y + end.h) / 2 ? i0 : i0 + m, into: d.group}
+    },
+
+
+    // A move: the order the stack shows, each lane carried into the group it
+    // was let go in or out of every one, and a group it left with no lanes
+    // gone -- one step
+    dropLanes(d, shown, groups) {
+      const patch = [], inverse = []
+      this.moveOps(patch, inverse, shown, d.band ? [] : d.slots, d.into)
+
+      this.sel = shown.indexOf(d.slot)
+      if (!patch.length) return
+
+      this.pendOrder = {order: shown, groups, was: this.layoutKey}
+      this.hostEdit(patch, inverse,
+        d.band ? 'move group' : 1 < d.slots.length ? 'move lanes' : 'move lane')
+    },
+
+
+    // ...and a copy, held until the lane comes back, as a move's is
+    dropCopy(d, shown, groups) {
+      const was = this.layoutKey
+      if (this.duplicateLane(d.row, d.gap, d.into))
+        this.pendOrder = {order: shown, groups, was}
     },
 
 
@@ -1845,9 +2281,8 @@ export default {
         inverse.push(['set', [...at, 'name'], was.name])
       }
       if (was.color !== color) {
-        patch.push(color ? ['set', [...at, 'color'], color] : ['del', [...at, 'color']])
-        inverse.push(was.color ? ['set', [...at, 'color'], was.color]
-          : ['del', [...at, 'color']])
+        patch.push(setOp([...at, 'color'], color))
+        inverse.push(setOp([...at, 'color'], was.color))
       }
 
       if (patch.length) this.hostEdit(patch, inverse, 'edit lane')
@@ -1961,6 +2396,19 @@ export default {
     onCommit() {this.$root.setLoop(this.$root.loopStart, this.$root.loopEnd)},
 
 
+    // What the timeline across the top was asked (see ui/timeline.js)
+    onRuler(name, v) {
+      if (name == 'seek') this.$root.seek(v)
+      else if (name == 'play') this.$root.playFrom(v)
+      else if (name == 'loop') this.onLoop(v)
+      else if (name == 'commit') this.onCommit()
+      else if (name == 'hover') {
+        this.hoverPos = v
+        this.hoverV   = null
+      }
+    },
+
+
     // An editor pref on the component: how tall the lanes are and whether the
     // grid snaps say how the stack is WORKED ON and nothing about the curves in
     // it, so they persist without an undo entry (see ui/editHost.js)
@@ -2066,7 +2514,7 @@ export default {
       if (h == was) return
 
       this.zoomH = h
-      this.scrollTo((this.scrollTop + y) * (h + GAP) / (was + GAP) - y)
+      this.scrollTo(this.rescroll(this.scrollTop + y, was, h) - y)
       clearTimeout(this._zoomT)
 
       this._zoomT = setTimeout(() => {
@@ -2074,6 +2522,44 @@ export default {
         if (h == this.storedH) this.zoomH = null
         else this.setPref('laneH', h, 'lane height')
       }, 350)
+    },
+
+
+    // Where `at` px down the stack is with lanes `h` tall instead of `was`: as
+    // far through the same row
+    rescroll(at, was, h) {
+      const [a, b] = [was, h].map(x =>
+        Rows.layout(this.sizesAt(x), x, gapFor(x)).tops)
+      let i = 0
+      while (i < a.length - 2 && a[i + 1] <= at) i++
+
+      const f = a[i + 1] - a[i] ? (at - a[i]) / (a[i + 1] - a[i]) : 0
+      return b[i] + f * (b[i + 1] - b[i])
+    },
+
+
+    // How tall the whole stack is with lanes `h` tall, and the button under it
+    // that adds another
+    stackAt(h) {
+      return Rows.layout(this.sizesAt(h), h, gapFor(h)).tops.at(-1) + ADD_H
+    },
+
+
+    // How tall each row is with lanes `h` tall: a folded lane is its clips'
+    // headers, a folded group's lanes are not drawn at all, and a group's first
+    // lane has the group's band over it (see ui/curveLane.Rows.layout).  `open`
+    // for a row that is lane-tall.
+    sizesAt(h) {
+      const gs    = this.rowGroups
+      const lanes = this.comp.data?.lanes ?? []
+
+      return this.order.map((s, i) => {
+        const G    = this.groups[gs[i]]
+        const open = !G?.folded && !lanes[s]?.folded
+
+        return {h: G?.folded ? 0 : open ? h : FOLD_H, open,
+          head: G && gs[i - 1] != gs[i] ? BAND_H : 0}
+      })
     },
 
 
@@ -2099,14 +2585,13 @@ export default {
 
 
     // Where a pointer is on the timeline, in the song's own unit.  Measured off
-    // the ruler, since that is the element spanning exactly what a lane does --
-    // but over its CONTENT and from where that STARTS: the box carries the lane's
-    // pad at either end, so mapping over it would both offset every position by
-    // the left one and stretch it by the pair (see rulerPad).
+    // the canvas -- but over its TIMELINE and from where that STARTS: the box
+    // takes in the labels, and a lane's pad at either end, so mapping over it
+    // would both offset every position and stretch it by the pads.
     atX(e) {
-      const r = this.$refs.ruler.getBoundingClientRect()
-      return posOf(this.view, clamp(e.clientX - r.left - RIM, 0, this.width),
-        this.width)
+      const r = this.$refs.box.getBoundingClientRect()
+      return posOf(this.view,
+        clamp(e.clientX - r.left - GUTTER - RIM, 0, this.width), this.width)
     },
 
 
@@ -2188,10 +2673,6 @@ export default {
     },
 
 
-    // The scroll bar under the lanes.  Dragging the thumb moves the window and a
-    // press anywhere else on the track brings it there, which is what a scroll
-    // bar does; the width of the thumb is the zoom, and the wheel is what
-    // changes that.
     // Middle-drag pans the timeline from anywhere in the grid, as it does on
     // every other surface with a view to move (see docs/Mouse_Input.md).  It
     // was the scroll bar or Shift-wheel and nothing else.
@@ -2227,69 +2708,31 @@ export default {
     },
 
 
-    onBar(e) {
-      const at = this.barAt(e)
-      const v  = this.view
-      const on = v.start <= at && at <= v.end
+    // The timeline bar moved: the window follows -- unless it is only the bar
+    // catching up with a window moved some other way (see syncBar)
+    onHBar(e) {
+      const el = e.target, at = el.scrollLeft
+      if (Math.abs(at - this.hbarTo) < 1) return
+      this.hbarTo = at
 
-      // Grabbed where it was taken hold of; brought to the middle of the window
-      // where the press was somewhere else on the track
-      // The track neither moves nor resizes during the drag, so its rect is
-      // taken once.  Read per move it was a forced layout right after Vue had
-      // written the thumb's style -- read, write, read, hundreds of times a
-      // second, which is layout thrashing and exactly what a jerky drag is.
-      this.bar = {grab: on ? at - v.start : spanOf(v) / 2,
-        rect: this.$refs.track.getBoundingClientRect()}
-      this.$refs.track.setPointerCapture(e.pointerId)
-      this.barID = e.pointerId
-      // The press itself lands now rather than a frame later
-      this.bar.x = e.clientX
-      this.applyBar()
+      const span = spanOf(this.view)
+      const room = el.scrollWidth - el.clientWidth
+      const from = 0 < room ? at / room * (this.total - span) : 0
+      this.setWin(from, from + span)
     },
 
 
-    // Coalesced to one window move per FRAME.  A pointermove arrives as often
-    // as the mouse polls -- 125 Hz, and ten times that on a gaming one -- and
-    // every one of them used to move the window, which re-renders this dialog
-    // and re-props every lane in it.  The display cannot show more than one of
-    // those a frame, so the rest was work nobody ever saw.
-    onBarMove(e) {
-      if (!this.bar) return
-      this.bar.x = e.clientX
-      if (this.barRaf) return
+    // ...and the other way: a zoom, a pan, Fit.  After the render, since the
+    // content it scrolls over may have just changed width.
+    syncBar() {
+      this.$nextTick(() => {
+        const el = this.$refs.hbar
+        if (!el) return
 
-      this.barRaf = requestAnimationFrame(() => {
-        this.barRaf = null
-        if (this.bar) this.applyBar()
+        el.scrollLeft = this.hbarAt
+        this.hbarTo   = el.scrollLeft
       })
     },
-
-
-    applyBar() {
-      const at = this.barPos(this.bar.x) - this.bar.grab
-      this.setWin(at, at + spanOf(this.view))
-    },
-
-
-    onBarUp() {
-      if (this.barID != null)
-        this.$refs.track.releasePointerCapture?.(this.barID)
-      cancelAnimationFrame(this.barRaf)
-      this.barRaf = null
-      this.barID  = null
-      this.bar    = null
-    },
-
-
-    // Where a client x sits on the whole timeline.  Off the rect the drag took
-    // at the start where there is one, so a move costs no layout.
-    barPos(x) {
-      const r = this.bar?.rect ?? this.$refs.track.getBoundingClientRect()
-      return clamp(x - r.left, 0, r.width) / r.width * this.total
-    },
-
-
-    barAt(e) {return this.barPos(e.clientX)},
 
 
     // Both axes to the viewport: the Lanes from its start to its last clip's
@@ -2297,7 +2740,18 @@ export default {
     fit() {
       this.win = null
       this.keepView()
-      this.setPref('laneH', clampH(this.viewH / this.lanes - GAP), 'fit lanes')
+      // ...the tallest lanes whose stack, what is folded and every gap
+      // included, is no taller than the view.  Searched for rather than solved:
+      // the gap moves with the height (see gapFor), and a height rounded up
+      // overshoots by up to half a pixel a lane, which is a scroll bar.
+      let lo = MIN_H, hi = MAX_H
+      while (lo < hi) {
+        const h = (lo + hi + 1) >> 1
+        if (this.stackAt(h) <= this.viewH) lo = h
+        else hi = h - 1
+      }
+
+      this.setPref('laneH', lo, 'fit lanes')
     },
 
 
@@ -2307,18 +2761,174 @@ export default {
     },
 
 
-    // A lane out of the stack, its wires with it, through the grid for the same
-    // reason a lane goes IN through it (see addLane, Grid.delStrip).  Only that
-    // lane's wires: every other lane keeps its ports, since a lane is named by
-    // the slot it holds for life (see strips.stripWire).
+    // Lanes out of the stack -- the one asked of, or every one picked -- their
+    // wires with them, through the grid for the same reason a lane goes IN
+    // through it (see addLane, Grid.delStrip).  Only their own wires: every
+    // other lane keeps its ports, since a lane is named by the slot it holds for
+    // life (see strips.stripWire).  One step, however many there are, and a
+    // group left with none of its lanes goes too (see audio/Lanes.stripData).
     //
     // There were two of these.  The second silently replaced the first, so the
     // grip's right-click -- which passed the row it was on -- deleted whatever
     // lane happened to be SELECTED instead.
-    delLane(row) {
-      if (this.lanes < 2) return this.$root.message('The last lane stays')
+    delLanes(rows) {
+      if (this.lanes <= rows.length) return this.$root.message('The last lane stays')
+
       this.clearWrites()
-      this.$root.delStrip(this.compID, row)
+      if (this.$root.delStrip(this.compID, rows)) this.lanePick = new Set
+    },
+
+
+    // --- groups --------------------------------------------------------------
+    // A group is its lanes next to each other and an entry in `groups` (see
+    // engine/laneGroups.js).  Everything here writes both, as one step.
+
+    // The lanes picked made a group, named and colored as it is made: next to
+    // each other where the first of them was, out of any group they were in,
+    // and never splitting one they were not in.  Its color, if it has one, is
+    // theirs.
+    async groupLanes(row) {
+      const data  = this.comp.data
+      const slots = this.rowsOr(row).map(r => this.slotAt(r))
+      let id = 1
+      while (data.groups?.[id]) id++
+
+      const got = await this.$root.prompt({title: 'Group lanes', label: 'Name',
+        value: `Group ${id}`, color: '', palette: T.palette})
+      if (!got) return
+
+      const was  = this.savedOrder
+      const rest = was.filter(s => !slots.includes(s))
+      const same = k => this.groupOf(rest[k - 1]) != undefined &&
+        this.groupOf(rest[k - 1]) == this.groupOf(rest[k])
+      let gap = was.indexOf(slots[0])
+      while (gap < rest.length && same(gap)) gap++
+
+      const next = [...rest]
+      next.splice(gap, 0, ...slots)
+
+      // A color chosen is theirs too; none leaves them the colors they have
+      const [patch, inverse] = got.color ? this.colorOps(slots, got.color)
+        : [[], []]
+      const group = {name: got.value, ...(got.color ? {color: got.color} : {})}
+
+      // ...into `groups`, or AS it for the first: a patch cannot set a key of
+      // something that is not there
+      const at = data.groups ? ['data', 'groups', id] : ['data', 'groups']
+      patch.push(['set', at, data.groups ? group : {[id]: group}])
+      inverse.push(['del', at])
+      this.moveOps(patch, inverse, next, slots, id)
+
+      this.hostEdit(patch, inverse, 'group lanes')
+    },
+
+
+    // The lanes picked, or the one asked of, out of their groups: after what is
+    // left of each, so that stays together
+    leaveGroup(row) {
+      const out = new Set(this.rowsOr(row).map(r => this.slotAt(r))
+        .filter(s => this.groupOf(s) != undefined))
+      if (!out.size) return
+
+      const was  = this.savedOrder
+      const g    = s => this.groupOf(s)
+      const next = []
+
+      for (const s of was) {
+        const left = was.filter(t => !out.has(t) && g(t) == g(s))
+        if (out.has(s) && left.length) continue
+
+        next.push(s)
+        if (!out.has(s) && g(s) != undefined && left.at(-1) == s)
+          next.push(...was.filter(t => out.has(t) && g(t) == g(s)))
+      }
+
+      const patch = [], inverse = []
+      this.moveOps(patch, inverse, next, [...out], undefined)
+      this.hostEdit(patch, inverse, 'remove from group')
+    },
+
+
+    // The ops that take the stack to order `next` with lanes `slots` in group
+    // `into` (or none), and drop any group that leaves with no lanes -- onto
+    // `patch` and `inverse`
+    moveOps(patch, inverse, next, slots, into) {
+      const data  = this.comp.data
+      const lanes = data.lanes
+      const was   = this.savedOrder
+
+      if (next.join() != was.join()) {
+        patch.push(['set', ['data', 'order'], next])
+        inverse.push(['set', ['data', 'order'], [...was]])
+      }
+
+      for (const s of slots) {
+        const had = lanes[s]?.group
+        if (had == into) continue
+
+        const at = ['data', 'lanes', s, 'group']
+        patch.push(setOp(at, into))
+        inverse.push(setOp(at, had))
+      }
+
+      const left = new Set(was.map(s =>
+        String(slots.includes(s) ? into : lanes[s]?.group)))
+
+      for (const g of Object.keys(data.groups ?? {}))
+        if (!left.has(g)) {
+          patch.push(['del', ['data', 'groups', g]])
+          inverse.push(['set', ['data', 'groups', g], raw(data.groups[g])])
+        }
+    },
+
+
+    // A group switched on or off.  Its own flag: each lane in it keeps its own
+    // too, so switching the group back on leaves them as they were.
+    toggleGroup(g) {
+      const path = ['data', 'groups', g, 'disabled']
+      const off  = !!this.groups[g]?.disabled
+
+      this.hostEdit([['set', path, !off]], [['set', path, off]],
+        off ? 'enable group' : 'disable group')
+    },
+
+
+    // A group's name and color, and the color written to every lane in it
+    async editGroup(g) {
+      const G   = this.groups[g]
+      const got = G && await this.$root.prompt({title: 'Edit group',
+        label: 'Name', value: G.name ?? '', color: G.color ?? '',
+        palette: T.palette})
+      if (!got) return
+
+      const at = ['data', 'groups', g]
+      const [patch, inverse] = this.colorOps(this.membersOf(g), got.color)
+
+      if (got.value != G.name) {
+        patch.push(['set', [...at, 'name'], got.value])
+        inverse.push(setOp([...at, 'name'], G.name))
+      }
+      if (got.color != (G.color ?? null)) {
+        patch.push(setOp([...at, 'color'], got.color))
+        inverse.push(setOp([...at, 'color'], G.color))
+      }
+
+      if (patch.length) this.hostEdit(patch, inverse, 'edit group')
+    },
+
+
+    // The group gone and its lanes left where they are, in none
+    ungroup(g) {
+      const patch = [], inverse = []
+      this.moveOps(patch, inverse, this.savedOrder, this.membersOf(g), undefined)
+      this.hostEdit(patch, inverse, 'ungroup')
+    },
+
+
+    // ...and gone with its lanes
+    delGroup(g) {
+      const slots = this.membersOf(g)
+      this.delLanes(this.order.flatMap((s, i) => slots.includes(s) ? [i] : []))
     },
 
 
@@ -2379,7 +2989,7 @@ export default {
 //- Focusable, so Ctrl-Z steps this editor's own changes while it is being
 //- worked in (see ui/editorKeys.js)
 .lanes-editor(tabindex="-1", @keydown="onLaneKeys",
-  @pointerdown="takeFocus")
+  @pointerdown="takeFocus", :style="themeVars")
   //- Open and Save, then Undo and Redo, then this editor -- the run every panel
   //- toolbar opens with (see ui/PanelFile.vue).  The pair acts on the SELECTED
   //- lane, which is what its tooltips say.
@@ -2408,12 +3018,6 @@ export default {
       title="What the snap lands on",
       @change="setPref('snapDiv', $event.target.value, 'snap step')")
       option(v-for="d in snapDivs", :value="d") {{d}}
-    button(v-help="'tool.add'", @click="addLane", :disabled="!canAddLanes",
-      title="Add a lane at the bottom")
-      .fa.fa-plus
-    button(v-help="'tool.del-lane'", @click="delLane(sel)",
-      :title="`Delete lane ${sel + 1} and its wires`")
-      Trash2Icon(:size="14")
     .pb-rule
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit every lane to the window")
@@ -2424,18 +3028,15 @@ export default {
     button.zoom(v-help="'tool.zoom'", @click="zoomIn", :disabled="!canGrow",
       title="Taller lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-plus
-    .pb-rule
-    //- What the Draw tool MAKES.  Driven off the kind registry, so a kind added
-    //- there is offered here with no second list to keep in step (see
-    //- engine/clipKinds.kindList).
-    select.lane-kind(v-help="'tool.kind'", :value="newKind",
-      title="What Draw makes",
-      @change="setPref('newKind', $event.target.value)")
-      option(v-for="k in kinds", :key="k.kind", :value="k.kind") {{k.label}}
-
-    //- What the lane view publishes, which is the selection's own tool: nothing
-    //- else can know what is selected (see ui/LaneView.tools)
-    PanelTools
+    //- What the Draw tool MAKES, while it is the tool.  Driven off the kind
+    //- registry, so a kind added there is offered here with no second list to
+    //- keep in step (see engine/clipKinds.kindList).
+    template(v-if="tool == 'draw'")
+      .pb-rule
+      select.lane-kind(v-help="'tool.kind'", :value="newKind",
+        title="What Draw makes",
+        @change="setPref('newKind', $event.target.value)")
+        option(v-for="k in kinds", :key="k.kind", :value="k.kind") {{k.label}}
     //- Not a rule: it pushes the readout to the far end
     .lane-sep
     .lane-readout(v-help="'part.readout'") {{readout}}
@@ -2446,35 +3047,24 @@ export default {
     @pointermove="onGridMove", @pointerup="onGridUp",
     @pointercancel="onGridUp", @lostpointercapture="onGridUp",
     @scroll="onScroll($event.target.scrollTop)", :style="gridStyle")
-    .lane-corner
-    //- Padded at both ends by exactly what a lane's plot is inset by -- RIM,
-    //- not the row gap it happens to be near -- so the ticks and the bar lines
-    //- under them stay on the same x.  Padded by anything else the two map a
-    //- position over widths that differ by the difference, and the ruler runs
-    //- ahead of the lanes by more the further right you look.
-    .lane-ruler(ref="ruler", :style="rulerPad")
-      TimeRuler(:view="view", :pos="headPos ?? -1", :loop="loop", :hover="hoverPos",
-        :hoverLabel="hoverLabel", :snap="snap ? snapUnits : 0",
-        @seek="$root.seek($event)",
-        @play="$root.playFrom($event)", @loop="onLoop", @commit="onCommit",
-        @hover="hoverPos = $event; hoverV = null")
-
     //- ONE canvas for every lane row, labels and all: the labels are its left
     //- margin, drawn from the same scroll as the lanes, so the two cannot come
-    //- apart (see `gutter`).  It is the VIEWPORT and not the stack: it sticks
-    //- below the ruler at the height of what is on screen while its grid area
-    //- scrolls past, because a stack a hundred rows deep is taller than any
-    //- canvas a browser will give (see ui/LaneView.vue).  A grip drag captures
-    //- the pointer on it, so the drag's moves arrive here.
-    .lane-canvas(v-help, :style="canvasStyle",
-      @pointermove="onGripMove", @pointerup="onGripUp",
-      @lostpointercapture="onGripUp")
+    //- apart (see `gutter`) -- and the timeline across the top, whose head and
+    //- cursor are the lanes' own lines.  It is the VIEWPORT and not the stack:
+    //- it sticks at the top at the height of what is on screen while its grid
+    //- area scrolls past, because a stack a hundred rows deep is taller than
+    //- any canvas a browser will give (see ui/LaneView.vue).  A label drag
+    //- captures the pointer on it, so the drag's moves arrive here.
+    .lane-canvas(ref="box", v-help, :style="canvasStyle",
+      @pointermove="onLaneMove", @pointerup="onLaneUp",
+      @lostpointercapture="onLaneUp")
       LaneView(ref="view", :lanes="laneSpecs", :rowCount="lanes", editSteps,
         :offRows="offRows", :gutter="gutter", :tool="tool",
-        :margins="margins", :rowH="laneH",
+        :margins="margins", :rowH="laneH", :rowSizes="rowSizes",
         :gap="gap", :scrollTop="scrollTop", :handles="0.5", :snap="snap",
         :gridLines="gridLines", :loop="loopWin", :cursor="cursorAt",
         :head="headAt", :defaultPoints="flat", :valueFmt="entryFmt",
+        :ruler="rulerOf", :readout="rulerRead", @ruler="onRuler",
         @pick="onPick", @hover="onHover", :clipSnap="clipSnap",
         @clip="onClip", @clips="onClips", @newclip="onNewClip", @menu="onMenu",
         @openclip="openCurve", @gutter="onGutter", @help="onViewHelp",
@@ -2483,17 +3073,19 @@ export default {
         @mode="onMode", :mediaKinds="dropKinds", @media="onMedia",
         @dragging="onDragging")
 
-  //- Under the stack rather than in it, so it stays put while the lanes scroll
+  //- Under the stack rather than in it, so it stays put while the lanes scroll.
+  //- A NATIVE bar, so it is every other scroll bar in the app, the stack's own
+  //- beside it included (see onHBar): its content is the whole timeline at the
+  //- zoom on show.
   .lane-scroll(ref="scroll", @wheel="onWheel")
-    .lane-track(ref="track", :style="{marginLeft: left + 'px', width: width + 'px'}",
-      title="Drag to scroll; Ctrl-wheel to zoom",
-      @pointerdown="onBar", @pointermove="onBarMove", @pointerup="onBarUp",
-      @pointercancel="onBarUp", @lostpointercapture="onBarUp")
-      .lane-thumb(:style="thumb")
+    .lane-scroll-pad(:style="{width: left + 'px'}")
+    .lane-hbar(ref="hbar", :style="{width: width + 'px'}",
+      title="Scroll the timeline; Ctrl-wheel to zoom", @scroll="onHBar")
+      .lane-hbar-span(:style="{width: hbarW + 'px'}")
 
   //- Titled for what it is ON: a clip, or the lane under the pointer
   PopupMenu(v-if="menuOn", ref="menu",
-    :label="0 <= (menuAt?.entry ?? -1) ? 'Clip' : 'Lane'", :menu="clipMenu()",
+    :label="menuTitle", :menu="clipMenu()",
     @select="onMenuPick")
 
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
@@ -2565,50 +3157,30 @@ export default {
     flex 1
     min-height 0
     display grid                    // columns: the label gutter, then the lanes
-    grid-template-rows 30px         // the shared ruler; lanes are what they are
+    grid-template-rows 30px         // the timeline; lanes are what they are
     align-content start             // ...so they do not stretch to fill
     overflow-y auto
     background #000                 // under the last lane, and nowhere else
 
   // The horizontal scroll bar, lined up with the lanes above it
+  // -- a native one, on the black the stack's own sits on
   .lane-scroll
     flex none
-    padding 3px 0
-    background #111
-    border-top 1px solid #333
+    display flex
+    background #000
 
-    .lane-track
-      position relative
-      height 10px
-      background #0a0a0a
-      border-radius 5px
-      cursor pointer
+    // Under the labels, the column's own colour
+    .lane-scroll-pad
+      flex none
+      background var(--plot)
 
-    .lane-thumb
-      position absolute
-      top 1px
-      bottom 1px
-      background #3d3d3d
-      border-radius 4px
+    .lane-hbar
+      flex none
+      overflow-x scroll
+      overflow-y hidden
 
-      &:hover
-        background #4d4d4d
-
-  // The shared ruler stays put while the lanes scroll under it: a stack taller
-  // than the panel is exactly when the timeline is most needed, and it was the
-  // first thing to go off the top.  Opaque, since the lanes pass beneath it.
-  .lane-corner, .lane-ruler
-    height 30px
-    position sticky
-    top 0
-    z-index 2
-    background #141414
-
-  .lane-ruler
-    border-bottom 1px solid #333
-
-  .lane-corner
-    border-right 1px solid #333
+    .lane-hbar-span
+      height 1px
 
   .lane-kind
     background #1a1a1a
@@ -2618,14 +3190,14 @@ export default {
     font-size 11px
     padding 1px 2px
 
-  // One canvas over every lane row, pinned below the ruler while the rows
+  // One canvas over the timeline and every lane row, pinned while the rows
   // scroll past under it (see the template).  The line between two lanes is
   // drawn ON it, since there is no longer an element per lane to carry a border
   // (see ui/curvePaint.paintEdge).
   .lane-canvas
     grid-column 1 / span 2
     position sticky
-    top 30px
+    top 0
     align-self start
     min-height 0
     min-width 0

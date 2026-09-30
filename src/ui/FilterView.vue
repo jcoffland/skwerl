@@ -7,6 +7,7 @@ import portGesture  from './portGesture.js'
 import voiceDraw    from './voiceDraw.js'
 import {voiceColor} from './voiceColor.js'
 import {wheelAct, wheelPx, fine, isPrimary, NOTCH} from './pointer.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 const DBTOP = 18
 const DBBOT = -42
@@ -34,7 +35,7 @@ export default {
   name:      'FilterView',
   panel:     true,
   panelIcon: 'fa-filter',
-  mixins:     [voiceDraw, freqAxes, portGesture],
+  mixins:     [voiceDraw, freqAxes, portGesture, rescaling()],
   gestureLabel: 'filter',
   liveInputs: ['freq', 'res', 'gain'],   // plot what the DSP used, not the knob
 
@@ -115,19 +116,19 @@ export default {
       // The readout is resolved here rather than held as a pixel: the canvas is
       // measured per draw, so a stored position would be read back against
       // whatever size the next one happened to be
-      this.read = {f: this.xToFreq(at.x, c.width),
-        db: this.yToDb(at.y, c.height)}
+      this.read = {f: this.xToFreq(at.x, c.clientWidth),
+        db: this.yToDb(at.y, c.clientHeight)}
 
       const d = this.drag
       if (!d) return
       this.drag = at
 
       this.send('freq', this.leaf.inputs.freq.value *
-        this.xToFreq(at.x, c.width) / this.xToFreq(d.x, c.width))
+        this.xToFreq(at.x, c.clientWidth) / this.xToFreq(d.x, c.clientWidth))
 
       if (this.hasGain)
         this.send('gain', this.leaf.inputs.gain.value +
-          this.yToDb(at.y, c.height) - this.yToDb(d.y, c.height))
+          this.yToDb(at.y, c.clientHeight) - this.yToDb(d.y, c.clientHeight))
 
       this.redraw()
     },
@@ -209,10 +210,8 @@ export default {
     draw() {
       const c = this.$refs.canvas
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-      const ctx = c.getContext('2d')
 
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#161616'

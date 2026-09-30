@@ -1,4 +1,5 @@
 import {sampleCurve, timeWarp, timeUnwarp} from '../algo/CurveShape.js'
+import {snapPx} from './Canvas.js'
 
 // One lane's geometry: everything that maps between a shape and the pixels it is
 // drawn in, and everything that answers "what is under the pointer".
@@ -94,7 +95,8 @@ const DEFAULTS = {
   // whichever its kind reads -- the Lane itself does not know which, and only
   // the painter for that kind ever looks (see ui/clipPaint.js) -- and `mode`
   // which of its values that painter shows (see ClipPaint.modes).
-  points: [], notes: [], seq: null, peaks: null, mode: null, logTime: false,
+  points: [], notes: [], seq: null, peaks: null, audio: null, mode: null,
+  logTime: false,
   snap: false, free: false, snapTo: null,
   gridDiv: 16, gridBase: 1, handles: 1, inset: false, bezier: false,
   selected: null,
@@ -105,6 +107,46 @@ const DEFAULTS = {
 // Positive remainder: JS `%` takes the sign of its left operand, so a position
 // before a repeating shape's origin would wrap the wrong way
 const wrap1 = t => t - Math.floor(t)
+
+
+// [a, b] of the content, which may run past its end, as intervals of 0..1.
+// A sliver past an end is rounding and not the next time round: a column
+// ending on a kick's start took that kick's attack (7.000000000000001).
+const TINY = 1e-9
+
+const inContent = (a, b) => b <= 1 + TINY ? [[a, Math.min(b, 1)]]
+  : a < 1 ? [[a, 1], [0, b - 1]] : [[a - 1, b - 1]]
+
+
+// The least and greatest a curve takes over intervals `ivs` of 0..1, as
+// [lo, hi]: the ends of each, every point inside, and a Bezier segment sampled
+// along, since it can overshoot its ends -- a bend never does
+const BEZ_N = 8
+
+function extentOf(pts, ivs) {
+  const out  = [Infinity, -Infinity]
+  const take = v => {
+    if (v < out[0]) out[0] = v
+    if (out[1] < v) out[1] = v
+  }
+
+  for (const [p0, p1] of ivs) {
+    take(sampleCurve(pts, p0))
+    take(sampleCurve(pts, p1))
+
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1]
+      if (p0 < a.t && a.t < p1) take(a.v)
+      if (!b || !(a.out || b.in) || p1 <= a.t || b.t <= p0) continue
+
+      const t0 = Math.max(p0, a.t), t1 = Math.min(p1, b.t)
+      for (let k = 1; k < BEZ_N; k++)
+        take(sampleCurve(pts, t0 + (t1 - t0) * k / BEZ_N))
+    }
+  }
+
+  return out
+}
 
 
 // Where a handle sits on the axis, which is its point plus its offset
@@ -176,25 +218,89 @@ export function contentOf(pts, selected, bezier) {
 // a single-lane view -- a Curve, a Map, a transfer curve -- and it is the same
 // class so that nothing above has to ask which layout it is in.
 export class Rows {
-  constructor({area, rowH = 0, gap = 0, count = 1, scrollTop = 0}) {
-    this.area  = area
-    this.rowH  = rowH
-    this.gap   = gap
-    this.count = count
-    this.top   = scrollTop
-    this.pitch = rowH + gap
+  // `layout` is rows of their OWN heights (see Rows.layout), null for every row
+  // `rowH` tall.  `scale` is the canvas's bitmap px per CSS px, which puts every
+  // edge these answer on the pixel grid (see onGrid); none leaves them as they
+  // fall.
+  constructor({area, rowH = 0, gap = 0, count = 1, scrollTop = 0,
+    layout = null, scale = 0}) {
+    this.area   = area
+    this.rowH   = rowH
+    this.gap    = gap
+    this.count  = count
+    this.top    = scrollTop
+    this.pitch  = rowH + gap
+    this.layout = rowH ? layout : null
+    this.scale  = scale
   }
+
+
+  // A rect with its edges on whole bitmap pixels.  Everything drawn from these
+  // rows -- a row, its plot, a clip on it and the frame round that -- takes
+  // its edges from here, so no two of them can round a shared edge two ways:
+  // a curve showed a pixel past its clip's frame, and a line between two rows
+  // sat a pixel off at some widths (Joseph, 2026-09-29).
+  onGrid(r) {
+    const s = this.scale
+    if (!s) return r
+
+    const x0 = snapPx(r.x, s), y0 = snapPx(r.y, s)
+    return {x: x0, y: y0, w: snapPx(r.x + r.w, s) - x0,
+      h: snapPx(r.y + r.h, s) - y0}
+  }
+
+
+  // Rows of their own heights: each `{h, head}`, `h` its `rowH` -- 0 for a row
+  // not drawn at all, whose gap goes with it -- and `head` the px of a BAND
+  // above its gap, which belongs to no plot (a group's header).  Worked out
+  // once, since a Rows is built per read (see ui/LaneView.rows).
+  static layout(sizes, rowH, gap) {
+    if (!sizes) return null
+
+    const tops = [0], h = [], head = []
+    for (const s of sizes) {
+      const rh = s?.h ?? rowH, bh = s?.head ?? 0
+
+      h.push(rh)
+      head.push(bh)
+      tops.push(tops[tops.length - 1] + bh + (rh ? gap + rh : 0))
+    }
+
+    return {tops, h, head}
+  }
+
+
+  // Row i's own `rowH`, and how far down the stack it starts, its band included
+  rh(i)  {return this.layout ? this.layout.h[i] ?? 0 : this.rowH}
+  top0(i) {return this.layout ? this.layout.tops[i] : i * this.pitch}
 
 
   // Row i: what is PAINTED for that lane, the gap above its plot included.
   // That space belongs to the lanes -- the background, the grid and the play
   // head run through it, so the stack reads as one picture rather than a column
-  // of boxes, and a band select can start in it.
-  row(i) {
+  // of boxes, and a band select can start in it.  A row not drawn is 0 tall.
+  row(i) {return this.onGrid(this.rawRow(i))}
+
+  rawRow(i) {
     const a = this.area
     if (!this.rowH) return a
 
-    return {x: a.x, y: a.y + i * this.pitch - this.top, w: a.w, h: this.pitch}
+    const L = this.layout
+    if (!L) return {x: a.x, y: a.y + i * this.pitch - this.top, w: a.w,
+      h: this.pitch}
+
+    const h = L.h[i] ? this.gap + L.h[i] : 0
+    return {x: a.x, y: a.y + L.tops[i] + L.head[i] - this.top, w: a.w, h}
+  }
+
+
+  // ...and the band above it, or null where it has none
+  band(i) {
+    const a = this.area, bh = this.layout?.head[i]
+    if (!bh) return null
+
+    return this.onGrid({x: a.x, y: a.y + this.layout.tops[i] - this.top,
+      w: a.w, h: bh})
   }
 
 
@@ -210,41 +316,80 @@ export class Rows {
 
   // ...and its PLOT, which is what 0..1 maps over.  Inset from the row on every
   // side, so nothing can be drawn or dragged into the space between two lanes or
-  // past either end of the axis: it is margin that is painted, not axis.
+  // past either end of the axis: it is margin that is painted, not axis.  A row
+  // too short for one -- folded to its clips' headers -- has a plot 0 tall.
   plot(i) {
-    const r = this.row(i), s = this.span()
-    if (!this.rowH) return {x: s.x, y: r.y, w: s.w, h: r.h}
+    const r = this.rawRow(i), s = this.span()
+    if (!this.rowH) return this.onGrid({x: s.x, y: r.y, w: s.w, h: r.h})
+    if (!r.h) return this.onGrid({x: s.x, y: r.y, w: s.w, h: 0})
 
-    return {x: s.x, y: r.y + this.gap + PAD, w: s.w, h: this.rowH - PAD - RIM}
+    return this.onGrid({x: s.x, y: r.y + this.gap + PAD, w: s.w,
+      h: Math.max(0, this.rh(i) - PAD - RIM)})
   }
 
 
   // Which row a y is in.  The whole ROW answers, half-gaps included: a press in
   // the space between two plots belongs to one of them, and the row is what says
   // which.  Clamped, so a press in the margin above or below the stack still
-  // names a lane rather than nothing.
+  // names a lane rather than nothing.  A band is its row's; a row not drawn is
+  // never the answer, except by its band.
   at(y) {
     if (!this.rowH) return 0
 
-    return clamp(Math.floor((y - this.area.y + this.top) / this.pitch), 0,
-      this.count - 1)
+    const yy = y - this.area.y + this.top
+    const L  = this.layout
+    if (!L) return clamp(Math.floor(yy / this.pitch), 0, this.count - 1)
+
+    // The last row starting at or above it -- which skips every row with no
+    // height, since the next starts where it does -- then back off the end
+    // past any that are not drawn
+    let lo = 0, hi = this.count - 1
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1
+      if (L.tops[m] <= yy) lo = m
+      else hi = m - 1
+    }
+
+    while (lo && L.tops[lo] == L.tops[lo + 1]) lo--
+
+    return lo
+  }
+
+
+  // The row whose band `y` is in, or -1
+  bandAt(y) {
+    if (!this.layout) return -1
+
+    const i = this.at(y), b = this.band(i)
+    return b && b.y <= y && y < b.y + b.h ? i : -1
   }
 
 
   // The rows a canvas `h` px tall actually shows.  This is the saving a canvas
   // per lane could never have: those repaint whether they are scrolled into view
-  // or not, and a stack can be a hundred rows deep.
+  // or not, and a stack can be a hundred rows deep.  A row not drawn is shown
+  // only for its band.
   visible(h) {
     if (!this.rowH) return this.count ? [0] : []
 
     // `ceil - 1` and not `ceil`: a row whose TOP is at exactly y + h has no
     // pixel on screen, so ceil alone drew one extra row every frame
     const y   = this.top - this.area.y
-    const lo  = Math.max(0, Math.floor(y / this.pitch))
-    const hi  = Math.min(this.count - 1, Math.ceil((y + h) / this.pitch) - 1)
     const out = []
+    const L   = this.layout
 
-    for (let i = lo; i <= hi; i++) out.push(i)
+    if (!L) {
+      const lo = Math.max(0, Math.floor(y / this.pitch))
+      const hi = Math.min(this.count - 1, Math.ceil((y + h) / this.pitch) - 1)
+
+      for (let i = lo; i <= hi; i++) out.push(i)
+      return out
+    }
+
+    for (let i = this.at(this.area.y); i < this.count; i++) {
+      if (y + h <= L.tops[i]) break
+      if (y < L.tops[i + 1] && L.tops[i] < L.tops[i + 1]) out.push(i)
+    }
 
     return out
   }
@@ -257,27 +402,9 @@ export class Rows {
     const a = this.area
     if (!this.rowH) return a
 
-    return {x: a.x, y: a.y - this.top, w: a.w, h: this.count * this.pitch}
+    const h = this.layout ? this.layout.tops[this.count] : this.count * this.pitch
+    return {x: a.x, y: a.y - this.top, w: a.w, h}
   }
-}
-
-
-// A rect held inside a `w` x `h` canvas, snapped out to whole pixels -- or null
-// where none of it is inside at all.
-//
-// Load-bearing for the overlay, which puts the cached picture back one rect at a
-// time instead of blitting the lot (see ui/LaneView.paint).  `drawImage` with a
-// source rect reaching outside the image draws NOTHING rather than clipping
-// itself, so an unclamped rect at the edge of the canvas leaves whatever the
-// last frame drew there on screen -- a play head that smears as it reaches the
-// end.  Snapped OUT, never in: a half pixel left behind is the same smear.
-export function clipRect(r, w, h) {
-  const x0 = Math.max(0, Math.floor(r.x))
-  const y0 = Math.max(0, Math.floor(r.y))
-  const x1 = Math.min(w, Math.ceil(r.x + r.w))
-  const y1 = Math.min(h, Math.ceil(r.y + r.h))
-
-  return x0 < x1 && y0 < y1 ? {x: x0, y: y0, w: x1 - x0, h: y1 - y0} : null
 }
 
 
@@ -476,9 +603,14 @@ export class Lane {
     // Whether the loop coming round is a JUMP.  The shape phase it leaves is
     // the limit from BELOW, which is 1 and not 0 where the region ends exactly
     // on the end of the curve -- reading it as 0 said a clip repeating its
-    // whole curve had no boundaries at all.
+    // whole curve had no boundaries at all.  The phase it ENTERS at is the
+    // limit from above, 0 and not 1 where the region starts a rounding error
+    // short of the curve's start: an `off` of 0.9999999999999982 read as
+    // leaving at 1 and entering at 1, and a clip repeating 74 times showed no
+    // boundary at all (Joseph, 2026-09-29).
     const leave = wrap1(from + w) < EPS ? 1 : wrap1(from + w)
-    const jumps = EPS < Math.abs(leave - wrap1(from))
+    const enter = 1 - wrap1(from) < EPS ? 0 : wrap1(from)
+    const jumps = EPS < Math.abs(leave - enter)
 
     const last = this.repeat ? Math.ceil((a.end - from) / w) : 0
 
@@ -632,19 +764,68 @@ export class Lane {
   // (Joseph, 2026-09-20 -- which is what a sample clip did, while its five
   // repeat lines were drawn correctly around it).
   phases(ts) {
-    const r    = this.rect
-    const a    = this.axis
-    const z    = this.view
-    const n    = ts.length - 1
-    const span = a.end - a.start
-    const warp = this.logTime
-    const ztw  = z.t1 - z.t0
-
-    for (let px = 0; px <= n; px++) {
-      const u = a.start + (z.t0 + (px / r.w) * ztw) * span
-      ts[px] = this.fold(warp ? timeUnwarp(u) : u)
-    }
+    const n = ts.length - 1
+    for (let px = 0; px <= n; px++) ts[px] = this.fold(this.uAt(px))
 
     return ts
+  }
+
+
+  // Where pixel `px` of the rect is on the axis, unwarped
+  uAt(px) {
+    const a = this.axis, z = this.view
+    const u = a.start + (z.t0 + px / this.rect.w * (z.t1 - z.t0)) * (a.end - a.start)
+
+    return this.logTime ? timeUnwarp(u) : u
+  }
+
+
+  // One whole time round of what plays, as intervals of 0..1 of the content
+  round() {
+    const from = this.loop ? this.loop.from : 0
+    return inContent(from, from + this.period())
+  }
+
+
+  // What pixels `x0` to `x1` of the rect cover of the content, as intervals of
+  // 0..1 of it: one, or more where what plays comes round inside them -- or
+  // null for a whole time round or more (see `round`).
+  //
+  // What a picture of the content has to take its extremes over.  One value
+  // per pixel is the content sampled at a stride the zoom sets: a kick every
+  // beat, zoomed out, drew as kicks slowed down, stretched and reversed
+  // (Joseph, 2026-09-29; see curvePaint.paintWave, envelope).
+  cover(x0, x1) {
+    const u0 = this.uAt(x0), u1 = this.uAt(x1)
+    if (!this.repeat) return [[this.fold(u0), this.fold(u1)]]
+
+    const from = this.loop ? this.loop.from : 0
+    const w    = this.period()
+    if (w <= u1 - u0) return null
+
+    const q0 = wrap1((u0 - from) / w) * w, q1 = q0 + u1 - u0
+
+    return q1 <= w * (1 + TINY) ? inContent(from + q0, from + Math.min(q1, w))
+      : [...inContent(from + q0, from + w), ...inContent(from, from + q1 - w)]
+  }
+
+
+  // The curve's least and greatest over what each pixel column covers, as the
+  // y of each: the greatest into `top`, the least into `bot`, one per column
+  // of `samples` and centred on it -- inside the rect, whose edges are the
+  // clip's.  A column covering one value of the curve is that value; one
+  // covering a stretch of it shows all of it.
+  envelope(top, bot) {
+    const w = this.rect.w
+    let whole = null
+
+    for (let px = 0; px < top.length; px++) {
+      const cov = this.cover(Math.max(0, px - 0.5), Math.min(w, px + 0.5))
+      const [lo, hi] = cov ? extentOf(this.points, cov)
+        : whole ??= extentOf(this.points, this.round())
+
+      top[px] = this.yOf(hi)
+      bot[px] = this.yOf(lo)
+    }
   }
 }

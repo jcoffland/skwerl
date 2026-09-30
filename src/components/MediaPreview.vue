@@ -1,5 +1,5 @@
 <script>
-import Canvas         from '../ui/Canvas.js'
+import Canvas, {rescaling}         from '../ui/Canvas.js'
 import drawWaveTable  from '../ui/WaveTableView.js'
 import preview        from '../engine/mediaPreview.js'
 import * as player    from '../engine/mediaAudio.js'
@@ -8,6 +8,7 @@ import {clipFrom}     from '../engine/clipKinds.js'
 import {barBeats}     from '../engine/MusicalTime.js'
 import {paintForMedia, clipSpec, drawClip} from '../ui/clipPaint.js'
 import {PHOSPHOR}     from '../ui/voiceColor.js'
+import {paintStrips}  from '../ui/curvePaint.js'
 import {sizeText}     from '../engine/mediaTree.js'
 
 
@@ -19,6 +20,7 @@ import {sizeText}     from '../engine/mediaTree.js'
 // means rendering the component itself, which is the panel's job.
 export default {
   name: 'MediaPreview',
+  mixins: [rescaling()],
 
 
   props: {
@@ -406,25 +408,19 @@ export default {
     },
 
 
-    // A whole stack: a line per clip, where it sits, one row per lane in the
-    // lane's color.  A shape per clip would be a few pixels of squiggle; what
-    // says what this file IS is the arrangement of them.
+    // A whole stack, as the stack itself draws a group: a line per clip,
+    // where it sits, one row per lane in the lane's color (see
+    // ui/curvePaint.paintStrips)
     drawLanes(cv) {
       const {ctx, w, h} = cv
       const lanes = this.data.lanes
       if (!lanes.length) return
 
       const end = Math.max(1, ...lanes.flatMap(l => l.clips.map(c => c.at + c.len)))
-      const rh  = h / lanes.length
-      const lw  = Math.max(1, Math.min(4, Math.round(rh / 3)))
 
-      lanes.forEach(({color, clips}, i) => {
-        ctx.fillStyle = color ?? '#5ccacb'
-        const y = Math.round(i * rh + (rh - lw) / 2)
-
-        for (const c of clips)
-          ctx.fillRect(c.at / end * w, y, Math.max(1, c.len / end * w - 1), lw)
-      })
+      paintStrips(ctx, {x: 0, y: 0, w, h}, lanes.map(({color, clips}) =>
+        ({color, spans: clips.map(c =>
+          ({x0: c.at / end * w, x1: (c.at + c.len) / end * w}))})))
     },
   },
 }

@@ -11,6 +11,7 @@ import {voiceColor, soloColor, accent} from './voiceColor.js'
 import {toPercent, fromPercent} from '../engine/portScale.js'
 import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
 import {isPrimary, ctrlKey} from './pointer.js'
+import {fitCanvas, rescaling} from './Canvas.js'
 
 const PAD = 2      // px kept clear of the edges, so a dot at 0 or 1 is whole
 const DOT = 3.5
@@ -66,7 +67,7 @@ export default {
   // the list of ways to show a port (see FaceEditor.viewsFor and kindsFor).
   binds:     3,
   components: {PopupMenu},
-  mixins:     [voiceDraw, portGesture],
+  mixins:     [voiceDraw, portGesture, rescaling()],
   gestureLabel: 'xy pad',
 
 
@@ -569,10 +570,8 @@ export default {
     draw() {
       const c = this.$refs.canvas
       if (!c) return
-      const w = c.clientWidth, h = c.clientHeight
+      const {ctx, w, h} = fitCanvas(c)
       if (!w || !h) return
-      if (c.width != w || c.height != h) {c.width = w; c.height = h}
-      const ctx = c.getContext('2d')
 
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = '#161616'

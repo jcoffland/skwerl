@@ -12,6 +12,7 @@ import {newHold, newStep} from '../algo/noteSched.js'
 import {ACTIVE} from '../engine/VoicePool.js'
 import Random    from '../algo/Random.js'
 import Patch     from '../engine/Patch.js'
+import {laneOff} from '../engine/laneGroups.js'
 
 // Lanes: a stack of tracks, each a stretch of the arrangement with CLIPS on it
 // and three outputs of its own (see docs/Lanes.md).  It replaces Automation,
@@ -163,7 +164,9 @@ const LANE_UI = [
     state: 'label', ui: 'text', data: (i, n, s) => ['lanes', s, 'name'],
     index: (i, n, s) => s, readonly: true,
     overlay: true, placeholder: i => `${i + 1}`,
-    dim: (i, n, s) => ['lanes', s, 'disabled'],     // greyed while it is off
+    // Greyed while it is off, or its group is
+    dim: (i, n, s) => [['lanes', s, 'disabled'],
+      ['groups', ['lanes', s, 'group'], 'disabled']],
     l: PAD + INSET, t: (i, n) => top(i, n) + 2 * PAD + INSET / 2, r: 0.25,
     h: TEXT,
   },
@@ -245,9 +248,12 @@ export default class Lanes {
 
 
   // The `data` ops for a splice of the ROWS: `remove` rows at `at` replaced by
-  // `insert` new lanes -- blank, or what `fill` holds.  This is what the resize grip and the editor's own add
-  // and delete both go through, so there is one statement of what adding and
-  // removing a lane does (see engine/strips.js, stripData).
+  // `insert` new lanes -- blank, or what `fill` holds -- or, where `at` is a
+  // LIST of rows, those rows deleted, wherever they are.  This is what the
+  // resize grip and the editor's own add and delete both go through, so there
+  // is one statement of what adding and removing a lane does (see
+  // engine/strips.js, stripData).  A group a delete leaves with no lanes goes
+  // with them.
   //
   // Two arrays move, and they say different things.  `order` is spliced, since
   // that IS the row order.  `lanes` is indexed by slot, so a new lane is
@@ -261,13 +267,18 @@ export default class Lanes {
     const data  = config.data ?? {}
     const order = orderOf(data)
     const lanes = Array.isArray(data.lanes) ? [...data.lanes] : []
+    const rows  = Array.isArray(at) ? at : null
+
+    if (rows) [at, remove, insert] = [Math.min(...rows), rows.length, 0]
 
     remove = Math.max(0, Math.min(remove, order.length - 1))
     insert = Math.max(0, Math.min(insert, LANES - order.length + remove))
     if (!remove && !insert) return null
+    if (rows && remove < rows.length) return null     // the last lane stays
 
-    const next = [...order]
-    const gone = next.splice(at, remove)
+    const next = rows ? order.filter((_, r) => !rows.includes(r)) : [...order]
+    const gone = rows ? order.filter((_, r) => rows.includes(r))
+      : next.splice(at, remove)
 
     for (const slot of gone) lanes[slot] = null
 
@@ -286,14 +297,19 @@ export default class Lanes {
     // tail of nulls in the file for lanes nobody remembers
     while (lanes.length && !lanes[lanes.length - 1]) lanes.pop()
 
+    const empty = Object.keys(data.groups ?? {})
+      .filter(g => !next.some(s => lanes[s]?.group == g))
+
     return {
       // No `shift`: a lane is named by its slot, so nothing a lane carries
       // moves when another comes or goes (see strips.stripEdit)
       n: next.length, at, remove: gone.length, insert: born.length,
       patch: [['set', ['data', 'order'], next],
-        ...Patch.diff(['data', 'lanes'], data.lanes, lanes)],
+        ...Patch.diff(['data', 'lanes'], data.lanes, lanes),
+        ...empty.map(g => ['del', ['data', 'groups', g]])],
       inverse: [['set', ['data', 'order'], copy(data.order)],
-        ['set', ['data', 'lanes'], copy(data.lanes)]],
+        ['set', ['data', 'lanes'], copy(data.lanes)],
+        ...empty.map(g => ['set', ['data', 'groups', g], copy(data.groups[g])])],
     }
   }
 
@@ -531,9 +547,10 @@ export default class Lanes {
         .filter(c => playing(c) && kindOf(c).out == 'auto')
         .map(clampClip))
 
-      // A lane switched OFF plays nothing and every port of it is zero.  Its
-      // audio is still asked for, so switching it back on is instant.
-      const on = !lane.disabled
+      // A lane switched OFF plays nothing and every port of it is zero -- by
+      // itself or by its group.  Its audio is still asked for, so switching it
+      // back on is instant.
+      const on = !laneOff(data, lane)
 
       if (on && clips.length)
         this.lanes.push({slot, clips, ends: endValues(clips)})

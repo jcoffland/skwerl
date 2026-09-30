@@ -1,6 +1,6 @@
 <script>
-import Canvas               from './Canvas.js'
-import {clock, clampView}   from './waveSource.js'
+import Canvas, {rescaling}               from './Canvas.js'
+import {clock, clampView, clampSpan} from './waveSource.js'
 import {curveAt, fadeGain}  from '../algo/waveParams.js'
 import {wheelAct, wheelPx, NOTCH, ctrlKey, isPan, extend, isRemove}
   from './pointer.js'
@@ -81,6 +81,7 @@ const ZOOM = 0.002
 
 export default {
   name: 'WaveView',
+  mixins: [rescaling()],
 
   props: {
     source: {type: Object, default: null},    // see waveSource.js
@@ -353,10 +354,10 @@ export default {
     // against -- the fades, the markers, the region frames.  Said once, so a
     // handle is drawn where it is grabbed.
     plotH() {
-      return (this.$refs.canvas?.height ?? 0) - this.plotY - this.footY
+      return (this.$refs.canvas?.clientHeight ?? 0) - this.plotY - this.footY
     },
     plotW() {
-      return Math.max(1, (this.$refs.canvas?.width ?? 1) - this.left())
+      return Math.max(1, (this.$refs.canvas?.clientWidth ?? 1) - this.left())
     },
 
 
@@ -372,10 +373,10 @@ export default {
     },
 
 
+    // The pointer in the CSS px everything is drawn in (see Canvas.fitCanvas)
     localX(e) {
-      const el = this.$refs.canvas
-      return (e.clientX - el.getBoundingClientRect().left) *
-        (el.width / el.clientWidth)
+      const el = this.$refs.canvas, r = el.getBoundingClientRect()
+      return (e.clientX - r.left) * (el.clientWidth / r.width)
     },
 
 
@@ -1249,9 +1250,8 @@ export default {
 
 
     localY(e) {
-      const el = this.$refs.canvas
-      return (e.clientY - el.getBoundingClientRect().top) *
-        (el.height / el.clientHeight)
+      const el = this.$refs.canvas, r = el.getBoundingClientRect()
+      return (e.clientY - r.top) * (el.clientHeight / r.height)
     },
 
 
@@ -1460,7 +1460,7 @@ export default {
 
       if (drag.pan) {
         const span = drag.view.end - drag.view.start
-        const by   = (drag.x - x) / this.$refs.canvas.width * span
+        const by   = (drag.x - x) / this.$refs.canvas.clientWidth * span
 
         return this.$emit('update:view',
           clampView(drag.view.start + by, drag.view.end + by, this.source, this.max))
@@ -1682,8 +1682,13 @@ export default {
           clampView(start + by, end + by, this.source, this.max))
       }
 
+      // The span it gets, clamped BEFORE the window is placed round the
+      // pointer: clamped after, the start went where a zoom would have put it
+      // and the width stayed, so at the limit the wheel panned toward the
+      // pointer (Joseph, 2026-09-30)
       const at   = this.xToSample(this.localX(e))
-      const next = span * Math.exp(wheelPx(e) * ZOOM)
+      const next = clampSpan(span * Math.exp(wheelPx(e) * ZOOM), this.source,
+        this.max)
       const frac = (at - start) / span
 
       this.$emit('update:view',

@@ -1,12 +1,12 @@
 <script>
-import Canvas   from './Canvas.js'
+import Canvas, {rescaling, scaleOf} from './Canvas.js'
 import stateSub from './stateSub.js'
 import elBox from './elBox.js'
 
 
 export default {
   name:      'Goniometer',
-  mixins:    [elBox, stateSub],
+  mixins:    [elBox, stateSub, rescaling()],
   panel:     true,
   panelIcon: 'fa-circle-o',
 
@@ -79,7 +79,11 @@ export default {
       const el = this.$refs.canvas
       if (!el?.clientWidth || !el.clientHeight) return null
 
-      if (this.canvas?.w != el.clientWidth || this.canvas?.h != el.clientHeight)
+      // ...or its scale (see Canvas.scaleOf)
+      // ...within the half pixel a fitted size may sit off the box by
+      const c = this.canvas
+      if (!c || 1 < Math.abs(c.w - el.clientWidth) ||
+        1 < Math.abs(c.h - el.clientHeight) || c.scale != scaleOf(el))
         this.canvas = new Canvas(el, true)
 
       return this.canvas
