@@ -5,6 +5,7 @@ import framePos        from './framePos.js'
 import {elHue}          from './voiceColor.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {frameOf, frameHarm} from '../engine/frameDoc.js'
+import {FOUR_OPS}     from '../algo/harmBasis.js'
 
 const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 
@@ -75,6 +76,15 @@ export default {
 
 
     onChange(bins) {this.edit(bins, 'edit harmonics')},
+
+
+    // The frame editor's transforms, by the names the bar row answers to
+    // (see ui/barTools.js, FrameEditor.onBarTool)
+    flipY()  {this.edit(FOUR_OPS.flipY(this.bins), 'flip polarity')},
+    flipX()  {this.edit(FOUR_OPS.flipX(this.bins), 'flip curve')},
+    odd()    {this.edit(FOUR_OPS.odd(this.bins), 'odd harmonics')},
+    even()   {this.edit(FOUR_OPS.even(this.bins), 'even harmonics')},
+    smooth() {this.edit(FOUR_OPS.smooth(this.bins), 'smooth curve')},
 
 
     // Live, worker-only while dragging (no undo entry)

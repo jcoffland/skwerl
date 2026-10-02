@@ -176,7 +176,7 @@ function streamer(fmt, sink, rate, channels, frames) {
 //
 // `blocks` is an async iterator of {chans, from, len} -- decoded a piece at a
 // time from the original file for a paged clip, or handed straight out of
-// memory for one that is held (see waveStream).  What comes back off the
+// memory for one that is held (see sampleStream).  What comes back off the
 // encoder goes to the sink and is gone.
 //
 // This is what removes the limit on how much can be exported at once: the

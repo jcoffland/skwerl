@@ -1,13 +1,13 @@
 import SampleWindow, {chansOf} from '../algo/SampleWindow.js'
 import {sourceFor} from '../engine/SampleSource.js'
-import {playOf}    from '../engine/sampDoc.js'
+import {playOf}    from '../engine/sampleDoc.js'
 import STFTStretch  from '../algo/STFTStretch.js'
 import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import RingBuffer   from '../engine/RingBuffer.js'
 import {FREQ, GATE, laneOr} from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
-import {HEAD, BLOCK, blockLen} from '../engine/waveBlock.js'
+import {HEAD, BLOCK, blockLen} from '../engine/sampleBlock.js'
 
 // `gate` starts playback and `play` says what follows (see PlayHead).  An
 // unwired gate falls back to the voice's own, so a sample plays on its note
@@ -28,7 +28,7 @@ import {HEAD, BLOCK, blockLen} from '../engine/waveBlock.js'
 
 // Seconds of audio requested ahead of a streaming head.  The same depth the
 // wave editor's ring holds, and for the same reason: a read that takes its time
-// has to be absorbed rather than heard (see WaveFeed).
+// has to be absorbed rather than heard (see PagedFeed).
 const LEAD = 1
 
 // The window a take is recorded into: 64 pages of 8192 samples, 11s at 48k and
@@ -237,7 +237,7 @@ export default class Sampler {
   // AudioEngine.dump).  Copied, since these are the live playback buffers.  A
   // window that is not all here has nothing to hand over: what a long sample or
   // a long take IS lives on disk, and is streamed from there instead (see
-  // engine/waveStream.js, streamStore).
+  // engine/sampleStream.js, streamStore).
   dump() {
     const win = this.src
     if (!win?.length || !win.held) return null
@@ -318,7 +318,7 @@ export default class Sampler {
 
   // --- The envelope the plot draws -------------------------------------------
   // 1024 columns of signed extreme, stretched across the plot's whole width
-  // (see ui/waveSource.js, EnvelopeSource) -- so what is sent always spans the
+  // (see ui/kinds/sample/samplePeaks.js, EnvelopeSource) -- so what is sent always spans the
   // buffer, whatever its length.
   //
   // Accumulated as the audio arrives, with the bucket doubling when it runs out
@@ -497,7 +497,7 @@ export default class Sampler {
 
 
   // The take down the ring, headed with where it belongs so the writer needs no
-  // counter of its own (see waveBlock.js, WaveFeed).
+  // counter of its own (see sampleBlock.js, PagedFeed).
   //
   // Read out of the WINDOW rather than gathered in the record loop, because the
   // window is what holds the take: a flush that fell behind -- a full ring, or
@@ -542,7 +542,7 @@ export default class Sampler {
     if (take.ring.space() < len) return false
 
     // The one that says the take is over, so the writer finishes rather than
-    // waiting on audio that is not coming (see WaveFeed.finish)
+    // waiting on audio that is not coming (see PagedFeed.finish)
     take.block.fill(0)
     take.block[0] = take.run
     take.block[3] = 1
@@ -742,8 +742,8 @@ export default class Sampler {
   // together where grains smear it -- and what smears a drum hit where grains
   // keep it.  The two are worth having for opposite material.
   //
-  // Same machinery as the wave editor's stretch and as WavePlayer, and the same
-  // arithmetic driven from the same end as WavePlayer's: the synthesis hop is
+  // Same machinery as the wave editor's stretch and as SamplePlayer, and the same
+  // arithmetic driven from the same end as SamplePlayer's: the synthesis hop is
   // fixed, because the block always wants the same number of samples, and the
   // ANALYSIS hop moves instead.
   //
@@ -882,7 +882,7 @@ export default class Sampler {
   // The vocoder's ring is primed by running it over the audio about to play and
   // throwing that away: an overlap-add divides by the window energy that has
   // landed, so the first frames out are a ramp and not the sample (see
-  // WavePlayer.seek, which does the same on a seek).
+  // SamplePlayer.seek, which does the same on a seek).
   stftStart(voice, speed, ratio, dir, start, len, form, f0) {
     if (!voice.stft) {
       voice.stft = Array.from({length: _CHS_},
@@ -1135,7 +1135,7 @@ export default class Sampler {
 
   update(config, ctx) {
     // A paged sample is not scanned: its envelope is on disk beside its pages
-    // and the UI draws from there (see ui/clipSource.js)
+    // and the UI draws from there (see ui/kinds/sample/clipSource.js)
     if (this.dirty && !this.envOff) {
       this.dirty = false
       this.envSend(config, ctx)
@@ -1306,18 +1306,10 @@ export default class Sampler {
           const now  = (free ? song : ctx.frame) + s
           const rate = speed[s] * (repitch ? ratio : 1)
 
-          // The same edge PlayHead starts on, read before it is handed over
-          if (gateConn) {
-            if (head.level <= 0 && 0 < gate[s]) this.newRun(voice)
-            head.gate(gate[s], play, now, rate)
-
-          } else if (free) {
-            if (!head.playing) this.newRun(voice)
-            head.run(0, rate, now)
-
-          } else head.playing = false
-
-          head.at(now, rate, len, play)
+          // Gated, or normalled per mode as every player is (see
+          // algo/PlayHead.step) -- and a run that starts, starts the cloud
+          if (head.step(gateConn ? gate[s] : null, play, now, rate, len))
+            this.newRun(voice)
 
           // A loop came round, or a bounce turned: the pass that was playing is
           // over and the cloud starts the next one whole (see `respawn`)
@@ -1381,7 +1373,7 @@ export default class Sampler {
       //
       // Once on, on until the run ends: PSOLA has its own priming and latency,
       // so dropping in and out as the knob crosses centre would splice the
-      // audio each way.  The same argument WavePlayer makes for not leaving its
+      // audio each way.  The same argument SamplePlayer makes for not leaving its
       // straight read once it has left it.
       if (!spectral && !voice.forming)
         for (let s = 0; s < _BLOCK_; s++)

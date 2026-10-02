@@ -10,10 +10,10 @@ import {GATE, FREQ, VEL, PRES} from '../engine/note.js'
 //   emit       what a voice's note lane holds this sample -- the gate's rising
 //              edge, the glide ramp, and the two things rolled per onset
 //
-// A Piano Roll drives them over its own pattern and its play modes; a Lanes
-// lane drives them over the note clips on it, against a pool of its own (see
-// docs/Lanes.md).  Both get the same answer for the same notes, because it is
-// the same code and not a second copy of it.
+// A Piano Roll and a Beat Seq drive them over their own patterns and their play
+// modes; a Lanes lane drives them over the note and sequence clips on it,
+// against a pool of its own (see docs/Lanes.md).  All get the same answer for
+// the same notes, because it is the same code and not a second copy of it.
 //
 // Nothing here knows about clips, play heads, gates or the transport: it is
 // given a position in beats and told to write one sample.
@@ -41,7 +41,12 @@ export const newHold = () => ({
 // is no candidate at all: there would be nothing left of it.  Where none of
 // them is (a chord bigger than the voice count) the note that does not fit is
 // the one dropped, rather than both being lost.
-export function slotsFor(notes, len, maxVoices) {
+//
+// `pitched` false is a SEQUENCE's events, which have no pitch: their freq lane
+// rests at 0, and 0 Hz is not a pitch but the absence of one, which is what a
+// drum reads it as (see engine/note.laneOr).  On one voice, an event starting
+// inside another cuts it short -- the overlap is the later one's.
+export function slotsFor(notes, len, maxVoices, pitched = true) {
   const slots    = []
   const voiceEnd = []
   const voiceOn  = []   // each voice's first onset: what the wrap brings back
@@ -49,7 +54,7 @@ export function slotsFor(notes, len, maxVoices) {
   // A note with no pitch is not a note: `noteFreq` of one is NaN, and a NaN on
   // the freq lane is a NaN in the bus (see docs, the NaN trap)
   const list = (notes ?? [])
-    .filter(n => 0 < n.dur && isFinite(n.note))
+    .filter(n => 0 < n.dur && (!pitched || isFinite(n.note)))
     .slice()
     .sort((a, b) => a.t - b.t)
 
@@ -91,7 +96,7 @@ export function slotsFor(notes, len, maxVoices) {
     slot.push({
       t:    n.t,
       end,
-      freq:  noteFreq(n.note),
+      freq:  pitched ? noteFreq(n.note) : 0,
       vel:   n.vel ?? 0.8,
       pres:  n.pres ?? 0,
       glide: (n.glide ?? 0) * n.dur,   // portamento time, in beats
@@ -178,67 +183,4 @@ export function emit(out, v, s, on, hold, bps, rand) {
   out[v][PRES][s] = hold.pres
 
   return sounding
-}
-
-
-// --- steps ------------------------------------------------------------------
-// A Beat Seq pattern is the other thing a lane can play: a row of steps, each
-// with a velocity and a length, and no pitch at all -- what a drum wants off
-// one is the trigger and how hard (see engine/note.js).
-//
-// The ONSET rule is what is worth sharing, and it is not obvious.  "A new step"
-// cannot be `step != last`: a one-step pattern, a loop wrap and a bounce
-// turnaround all re-enter the step they were already on, and each has to
-// retrigger.  So the caller supplies a CYCLE as well -- a count that changes
-// when the pattern comes round, whatever the step index does -- and the pair is
-// what decides an onset.
-//
-// Where that count comes from is the caller's, because the two callers measure
-// it differently: a Beat Seq reads its play head's UNWRAPPED position, and a
-// Lanes lane counts the repetitions of the clip's region (see audio/BeatSeq.js,
-// audio/Lanes.js).
-
-// Samples the gate is forced low at each step onset, so two identical steps
-// running together still read as two to a downstream envelope.
-//
-// ONE, which is what a Beat Seq has always used.  The first cut of this file
-// invented 2 -- moving the component onto it would have changed the gate timing
-// of every drum pattern in every project, silently (Joseph, 2026-09-20).
-export const GAP = 1
-
-// `cycle` starts at 0 and not -1, which is what Beat Seq's own reset uses: a
-// pattern that begins on pass 0 of step 0 must still arm it.
-export const newStep = () => ({step: -1, cycle: 0, gap: 0, vel: 0, len: 1})
-
-
-// One sample of a step pattern.  `pos` is where it has reached IN STEPS and
-// `cycle` which pass over it this is; `st` carries what the last sample left.
-//
-// Returns the GATE, 0 or 1, and leaves the velocity on `st.vel` -- the caller
-// places both, because one writes into a scratch buffer it copies to the active
-// voices and the other writes a voice's note lane directly.
-//
-// The gap is spent whether or not anything is playing, so a pattern that starts
-// mid-step does not owe the silence later.
-export function stepAt(seq, pos, cycle, st) {
-  const steps = Math.max(1, seq?.steps | 0)
-  const step  = Math.min(steps - 1, Math.floor(pos))
-
-  if (step != st.step || cycle != st.cycle) {
-    st.step  = step
-    st.cycle = cycle
-    st.gap   = GAP
-    st.vel   = seq?.vels?.[step] || 0
-    st.len   = seq?.lens?.[step] ?? 1
-  }
-
-  if (0 < st.gap) {
-    st.gap--
-    return 0
-  }
-
-  // Held for the step's length, so a short step ends before the next onset.
-  // `pos - step` and not the fraction of `pos`: past the last step the index is
-  // clamped and the two stop being the same number.
-  return 0 < st.vel && pos - step < st.len ? 1 : 0
 }

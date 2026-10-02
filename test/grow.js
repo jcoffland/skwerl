@@ -130,7 +130,7 @@ console.log('\nwhere a lane is drawn')
     lanes: Array.from({length: n}, () => ({name: '', clips: []}))})
 
   const cfg   = built(1)
-  const curve = (c, i) => c.ui.find(e => e.ui == 'curve' && e.grow == i)
+  const curve = (c, i) => c.ui.find(e => e.ui == 'lanes' && e.grow == i)
   const port  = (c, name) => c.ui.find(e => e.output == name)
   const tall  = n => growSize(cfg, n).height
 
@@ -173,7 +173,7 @@ console.log('\nwhat a component holds')
     const cfg = configFor('Lanes', {order: [...Array(n).keys()],
       lanes: Array.from({length: n}, () => ({name: '', clips: []}))})
     return {outs: Object.keys(cfg.outputs).length,
-      lanes: cfg.ui.filter(e => e.ui == 'curve').length}
+      lanes: cfg.ui.filter(e => e.ui == 'lanes').length}
   }
 
   check('one lane, three outputs', holds(1), {outs: 3, lanes: 1})

@@ -30,5 +30,20 @@ export default {
 
       return {i, n, m: posOf(i, n)}
     },
+
+
+    // Whether what the frame comes out as is 0..1 rather than -1..1: a Curve or
+    // a Map with `bipolar` off.  The frame itself is -1..1 either way and the
+    // component rescales it, so this only says how a view LABELS it (Joseph,
+    // 2026-10-01).  A component with no such port -- a distortion -- is -1..1.
+    unipolar() {
+      const b = this.comp?.inputs?.bipolar
+      return !!b && !(0.5 < (b.value ?? b.default))
+    },
+
+    // ...and the same of what goes IN, which is the signal on a Map or a
+    // distortion and time on a Curve: a Curve reads its shape 0..1 across
+    // whatever it is set to, a Map takes -1..1 where it is bipolar
+    xBipolar() {return !this.comp?.inputs?.timebase && !this.unipolar},
   },
 }

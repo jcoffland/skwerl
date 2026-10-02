@@ -27,9 +27,10 @@
 // editor, and it has to be current whichever it came from.
 
 import {fixLaneBars, LANE_BARS} from './transport.js'
-import {clampClip}   from './clips.js'
+import {clampClip, idClips} from './clips.js'
 import {groupOrder}  from './laneGroups.js'
-import {BLANK_SEQ, nearestDiv} from './seqData.js'
+import {BLANK_STEPS, nearestDiv, stepBeats, isSteps, stepsToEvents}
+  from './seqSteps.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf}    from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
@@ -401,6 +402,19 @@ function fixXYPad(config) {
 }
 
 
+// A Lanes lane was a `curve` element flagged `song`, which the curve face drew
+// as a lane of clips.  It has a face of its own now, a `lanes` element (see
+// ui/lanes/LanesFace.vue).  The class face is built in code; this is for a
+// compound's stored face that shows one.
+function fixLaneFaces(config) {
+  for (const el of config?.ui || [])
+    if (el.ui == 'curve' && el.song) {
+      el.ui = 'lanes'
+      delete el.song
+    }
+}
+
+
 // The Stereo Widener's `freq` set the comb's delay and now sets the corner of
 // the highpass on its side, which is a different job over a different range:
 // 200..8000 became 20..2000.  Anything above the new maximum could only have
@@ -629,7 +643,7 @@ function fixLaneClips(config) {
 
 // A Piano Roll's pattern was {len, notes}, `len` in beats, looping over a span
 // its `start` and `end` inputs set as fractions of it.  A pattern is a note
-// clip's content now and plays its own loop (see clipKinds.NoteClip), so `len`
+// clip's content now and plays its own loop (see NoteKind), so `len`
 // becomes that loop, from the top, and the two inputs go.  No saved project
 // wired them or moved them off 0 and 1.
 //
@@ -653,7 +667,7 @@ function fixRollLoops(config, beats = 4) {
 // A seq clip's step size was its clip's: `steps` spread over the content's
 // `bars`, the play region repeating whatever part of that `off` and `span`
 // marked out.  A sequence carries its own step size now and repeats all of it
-// (see clipKinds.SeqClip), so it gets the division nearest the step it had,
+// (see SeqKind), so it gets the division nearest the step it had,
 // and loses the region.
 function fixSeqClips(config, beats = 4) {
   if (config?.type != 'Lanes') return
@@ -676,9 +690,10 @@ function fixSeqClips(config, beats = 4) {
 // `{patterns, pattern, div}`.  Either way the step size was the component's.
 // It is one lane now, its patterns each carrying their own step size (see
 // docs/BeatSeq_Clips.md), and what marks the old shape is the step size on the
-// component -- or a pattern without one, or the banks.
+// component -- or a pattern of steps without one, or the banks.  A pattern of
+// events has none and is the newest shape of all (see fixSeqEvents).
 const oldSeq = d => !!d && (Array.isArray(d.banks) || d.div != undefined ||
-  !!d.patterns?.some(p => !p?.div))
+  !!d.patterns?.some(p => isSteps(p) && !p.div))
 
 
 // ...as {banks, bank, lanes, div}, whichever of the two it was.  No step size
@@ -701,7 +716,7 @@ function seqStack(d) {
 // none of its own.  A lane never written to had no bag, and played a blank
 // pattern.
 const seqIn = (s, div) => s ? {steps: s.steps ?? 16, div: s.div ?? div,
-  vels: s.vels ?? [], lens: s.lens ?? []} : {...BLANK_SEQ(), div}
+  vels: s.vels ?? [], lens: s.lens ?? []} : {...BLANK_STEPS(), div}
 
 
 // What a saved Beat Seq's WIRES become, read before its data is upgraded.  One
@@ -772,6 +787,47 @@ function fixBeatSeq(config, song) {
 }
 
 
+// A sequence was a row of steps, {steps, div, vels, lens}: a Beat Seq's
+// patterns, and a seq clip's `seq`.  It is events now, a one-row piano roll's
+// pattern on the clip itself, as a note clip's is (see engine/kinds/SeqKind.js):
+// each step with a velocity an event as long as its length, the loop the steps
+// at their size (see engine/seqSteps.js).  What stays is what is HEARD.
+//
+// The step size becomes the editor's snap -- the pattern on show's, or the
+// first clip's -- and a clip's view mode and the step editor's sweep go, there
+// being one view and no sweep.  `beats` is the song's bar, which says how many
+// bars the steps loop over.
+function fixSeqEvents(config, beats = 4) {
+  const d = config?.data
+  if (!d) return
+
+  const snap = p => ((d.prefs ??= {}).seq ??= {}).snap ??= stepBeats(p)
+
+  if (config.type == 'BeatSeq' && Array.isArray(d.patterns)) {
+    const on = d.patterns[d.pattern ?? 0] ?? d.patterns[0]
+    if (isSteps(on)) snap(on)
+
+    d.patterns = d.patterns.map(p => isSteps(p) ? stepsToEvents(p, beats) : p)
+  }
+
+  if (config.type == 'Lanes')
+    for (const lane of d.lanes ?? [])
+      for (const c of lane?.clips ?? []) {
+        if (c?.kind != 'seq') continue
+
+        if (isSteps(c.seq)) {
+          snap(c.seq)
+          Object.assign(c, stepsToEvents(c.seq, beats))
+        }
+
+        delete c.seq
+        delete c.mode
+      }
+
+  if (d.prefs?.seq) delete d.prefs.seq.sweep
+}
+
+
 // A compound's face element on a Beat Seq the upgrade reshapes is REPORTED, not
 // rewritten: none is known, and what it should become depends on what it
 // showed.  Read before the compound's own graph is upgraded, as the old shape
@@ -833,6 +889,38 @@ function fixLaneOrder(config) {
 }
 
 
+// Editor settings live under the kind they are for, on whichever component
+// hosts the editor: `data.prefs.<kind>` (see ui/editor/prefs.js).  They were
+// loose in `data`, where a Lanes' own `snap` was also its clip editors' -- the
+// roll read the stack's `true` as a snap of one beat.  Moved where they are
+// set, and never over one already there.
+const PREFS = {
+  PianoRoll: {note: ['scale', 'root', 'scaleLock', 'channel', 'snap', 'lane',
+    'fold']},
+  BeatSeq:   {seq: ['sweep']},
+  Curve:     {curve: ['logTime', 'snap', 'gridDiv']},
+  Map:       {curve: ['logTime', 'snap', 'gridDiv']},
+  // ...and the curve clip editor's, less the `snap` it shared with the stack
+  Lanes:     {curve: [['curveGrid', 'gridDiv'], 'logTime']},
+}
+
+function fixEditorPrefs(config) {
+  const d    = config?.data
+  const want = PREFS[config?.type]
+  if (!d || !want) return
+
+  for (const [kind, keys] of Object.entries(want))
+    for (const k of keys) {
+      const [from, key] = Array.isArray(k) ? k : [k, k]
+      if (!(from in d)) continue
+
+      const to = (d.prefs ??= {})[kind] ??= {}
+      to[key] ??= d[from]
+      delete d[from]
+    }
+}
+
+
 // One component, wherever it was found -- a graph, or a command on the undo
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
@@ -848,16 +936,27 @@ export function upgradeConfig(config, song) {
   fixGrownFaces(config)
   fixFaceWrites(config)
   fixXYPad(config)
+  fixLaneFaces(config)
   fixCurveDoc(config)
   fixLaneClips(config)
   fixLaneOrder(config)
   fixRollLoops(config, song?.beats)
   fixSeqClips(config, song?.beats)
+  fixEditorPrefs(config)
   fixMoogModes(config)
   renamePorts(config)
 
   const spec = RETIRED[config?.type]
-  return spec ? retire(config, spec) : fixBeatSeq(config, song)
+  const out  = spec ? retire(config, spec) : fixBeatSeq(config, song)
+
+  // After the Beat Seq's own: one of several lanes has just become a Lanes of
+  // seq clips, still in steps
+  fixSeqEvents(out, song?.beats)
+
+  // ...and every clip of a Lanes named, which none was before 2026-10-01 (see
+  // clips.withIds).  Last, so a clip the upgrades above made is named too.
+  if (out?.type == 'Lanes' && out.data) idClips(out.data)
+  return out
 }
 
 

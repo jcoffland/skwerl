@@ -1,6 +1,6 @@
 // Every named import, against what the module actually exports.
 //
-//   node test/tools/impcheck.mjs src/components/ClipEditor.vue ...
+//   node test/tools/impcheck.mjs src/ui/kinds/curve/CurveEditor.vue ...
 //
 // Same blind spot as refcheck: an import added to the wrong file, or never
 // added at all, is a runtime ReferenceError and a clean build.

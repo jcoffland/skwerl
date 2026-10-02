@@ -14,7 +14,7 @@ import elemLeaf from './elemLeaf.js'
 //
 // A view lists the ports it draws in its own `liveInputs` option.  A view whose
 // ports aren't fixed overrides the `livePorts` computed instead (see
-// WaveformPlot's markers).  Numeric inputs only: an enum's `_actual` is a
+// SampleFace's markers).  Numeric inputs only: an enum's `_actual` is a
 // choice string, which the message queue can't carry.
 //
 // A port reaches the UI only where the component itself does -- a linked

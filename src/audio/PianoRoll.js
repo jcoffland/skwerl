@@ -1,10 +1,9 @@
 import {ACTIVE}                        from '../engine/VoicePool.js'
-import {GATE, FREQ, VEL, PRES}         from '../engine/note.js'
-import {activeAt, emit, newHold, noteFreq}
-  from '../algo/noteSched.js'
+import {activeAt, emit, newHold}       from '../algo/noteSched.js'
+import Audition                        from '../engine/Audition.js'
 import Random                          from '../algo/Random.js'
-import PlayHead, {playInput}           from '../algo/PlayHead.js'
-import {NoteClip}                      from '../engine/clipKinds.js'
+import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
+import {NoteKind}                      from '../engine/kinds/NoteKind.js'
 
 // Inspector choices: 0 = omni + the 16 channels.  The scales and the pitch
 // classes are named sets (see engine/enums.js)
@@ -31,6 +30,7 @@ export default class PianoRoll {
     this.maxVoices = ctx.nVoices || ctx.voices.length
     this.nSlots    = ctx.voices.length
     this.head      = new PlayHead
+    this.clock     = new PlayClock       // beats, from a wired phase input
     // A stream of this roll's own, from the engine's seed source -- not
     // `Math.random`, which every component in the patch would be drawing from
     // at once (see algo/seed.js).  NOT reset with the rest: a reset is a
@@ -68,7 +68,7 @@ export default class PianoRoll {
 
       // Persistent, edited via the `edit` command.  A pattern is a note clip's
       // content: its notes and the loop it plays, `play: {from, bars}` with
-      // `from` in beats (see engine/clipKinds.NoteClip).  Each note
+      // `from` in beats (see NoteKind).  Each note
       // is {t, dur} in beats, note 0-127, vel/pres 0-1, glide 0-1 (portamento
       // from the previous pitch, as a fraction of the note's dur), chance 0-1
       // (how likely it is to sound, rolled per pass) and range 0-1 (how far
@@ -76,16 +76,19 @@ export default class PianoRoll {
       data: {
         patterns:  [{notes: [], play: {from: 0, bars: 4}}],
         pattern:   0,
-        scale:     'Chromatic',   // UI-only: scale-view highlighting/snap
-        root:      0,
-        scaleLock: true,
-        channel:   0,             // UI-only: 0 = omni, 1-16 record/export filter
         // Editor settings, kept here so they survive closing the panel and are
-        // one setting however many places draw the roll (cf. Beat Seq's `div`)
-        snap:      0.25,          // the grid an edit lands on, in beats
-        // the open expression lane: '' vel pres glide chance range
-        lane:      '',
-        fold:      false,         // show only the pitches that have notes
+        // one setting however many places draw the roll -- under the kind, as
+        // every host of a note editor keeps them (see ui/editor/prefs.js)
+        prefs: {note: {
+          scale:     'Chromatic', // UI-only: scale-view highlighting/snap
+          root:      0,
+          scaleLock: true,
+          channel:   0,           // UI-only: 0 = omni, 1-16 record/export filter
+          snap:      0.25,        // the grid an edit lands on, in beats
+          // the open expression lane: '' vel pres glide chance range
+          lane:      '',
+          fold:      false,       // show only the pitches that have notes
+        }},
       },
 
       // The one data setting that is not an editing pref: which channel to
@@ -93,7 +96,7 @@ export default class PianoRoll {
       // editor's toolbar is for what is done to the notes.  The inspector is
       // where a `controls` entry is reached (see components/CompControls.vue).
       controls: [
-        {path: ['channel'], label: 'MIDI channel', ui: 'select',
+        {path: ['prefs', 'note', 'channel'], label: 'MIDI channel', ui: 'select',
           choices: Object.keys(CHANNELS).map(Number), labels: CHANNELS},
       ],
     }
@@ -106,10 +109,8 @@ export default class PianoRoll {
     this.len          = 0           // the loop, in beats
     this.from         = 0           // ...and where it starts
     this.pos          = 0           // beats into the loop
-    this.clock        = 0           // beats, from a wired phase input
-    this.phasePrev    = 0           // last clock phase, for delta integration
-    this.previewNotes = new Map()   // note -> voice, currently auditioned
-    this.previewQueue = []          // pending {n, on} from onNote
+    this.clock.reset()
+    this.audition     = new Audition  // notes held from the editor
     // Per SLOT, not per note: `process` walks every voice the pool carries,
     // the release headroom and the preview's spares included
     this.playing     = new Array(this.nSlots).fill(false)
@@ -141,7 +142,7 @@ export default class PianoRoll {
   //
   // Which voice each note is given, so no voice ever holds two at once.  The
   // algorithm is shared: a Lanes lane assigns its clips' notes exactly the same
-  // way, against a pool of its own (see algo/noteSched.js, clipKinds.NoteClip).
+  // way, against a pool of its own (see algo/noteSched.js, NoteKind).
   onEdit(config) {
     const {patterns, pattern} = config.data
     this.pat = patterns[pattern]
@@ -151,8 +152,8 @@ export default class PianoRoll {
 
   // ...against a bar of `beats`
   layout(beats) {
-    const {from} = NoteClip.loop(this.pat, beats)
-    const prep   = this.pat ? NoteClip.prepare(this.pat, this.maxVoices, beats)
+    const {from} = NoteKind.loop(this.pat, beats)
+    const prep   = this.pat ? NoteKind.prepare(this.pat, {nv: this.maxVoices, beats})
       : {slots: [], len: 0}
 
     this.slots = prep.slots
@@ -188,33 +189,16 @@ export default class PianoRoll {
     const playing   = this.playing
     playing.fill(false)
 
-    // Ungated, the looping modes free-run from the song's own beat 0; trigger
-    // and one-shot have nothing to start them, so they sit idle
-    if (!gateConn) {
-      if (play == 'loop' || play == 'bounce') head.run(0, 1, ctx.beat)
-      else head.playing = false
-    }
+    let beat = ctx.beat
 
-    let clock = this.clock
-    let beat  = ctx.beat
-
+    // The clock -- a wired phase, else the song's beat with the groove in it --
+    // and the head on it, gated or free-running (see algo/PlayHead.step)
     for (let s = 0; s < _BLOCK_; s++) {
       beat += ctx.bps[s]
-      let now
+      const now = this.clock.now(clockConn ? phase[0][s] : undefined,
+        beat + ctx.grooveOut[s])
 
-      // A wired clock is a per-beat phase with no absolute position, so its
-      // beats are accumulated here; ctx.beat is the song's own count, which is
-      // what an ungated pattern locks to
-      if (clockConn) {
-        let d = phase[0][s] - this.phasePrev
-        if (d < -0.5) d += 1
-        else if (0.5 < d) d -= 1
-        this.phasePrev = phase[0][s]
-        now = clock += d
-      } else now = beat + ctx.grooveOut[s]
-
-      if (gateConn) head.gate(gateIn[0][s], play, now, 1)
-      head.at(now, 1, len, play)
+      head.step(gateConn ? gateIn[0][s] : null, play, now, 1, len)
       this.pos = head.pos
 
       for (let v = 0; v < nv; v++) {
@@ -226,9 +210,8 @@ export default class PianoRoll {
       }
     }
 
-    this.clock = clock
     this.updateVoices(ctx, nv, playing)
-    this.preview(outputs, ctx, nv, playing)
+    this.audition.write(outputs.note, ctx.voices, nv, playing)
   }
 
 
@@ -237,45 +220,7 @@ export default class PianoRoll {
   // (n >= 0 = note on, negative = all notes off).
   onNote(v) {
     if (typeof v == 'number') v = {n: v, on: v >= 0}
-    this.previewQueue.push(v)
-  }
-
-
-  // Audition held notes (draw/record/key) on spare voices, polyphonically
-  preview(outputs, ctx, nv, playing) {
-    const pn = this.previewNotes
-
-    for (const req of this.previewQueue) {
-      if (req.n < 0) pn.clear()
-      else if (req.on) {
-        if (!pn.has(req.n)) pn.set(req.n, this.spareVoice(nv, playing))
-      } else pn.delete(req.n)
-    }
-    this.previewQueue.length = 0
-
-    for (const [n, v] of pn) {
-      const note = outputs.note[v]
-      note[GATE].fill(1)
-      note[FREQ].fill(noteFreq(n))
-      note[VEL].fill(0.8)
-      note[PRES].fill(0)
-      ctx.voices[v].state = ACTIVE
-      ctx.voices[v].live  = true
-    }
-  }
-
-
-  // Highest voice not used by the sequencer this block nor another preview note
-  spareVoice(nv, playing) {
-    for (let v = nv - 1; 0 <= v; v--)
-      if (!playing[v] && !this.previewHas(v)) return v
-    return nv - 1
-  }
-
-
-  previewHas(v) {
-    for (const pv of this.previewNotes.values()) if (pv == v) return true
-    return false
+    this.audition.push(v)
   }
 
 

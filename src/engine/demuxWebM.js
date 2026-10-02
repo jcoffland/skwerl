@@ -135,7 +135,7 @@ export default async function demuxWebM(reader) {
   // Only as far as the first Cluster: everything that describes the file is
   // ahead of the audio, and walking every cluster of a twelve hour recording
   // to find out what codec it is would be a pass over the whole of it.  Where
-  // a seek can land is what the import writes down as it goes (see WaveCache).
+  // a seek can land is what the import writes down as it goes (see SampleCache).
   for await (const el of walk(reader, seg.body, seg.end)) {
     if (el.id == ID.CLUSTER) {first = el.at; break}
 

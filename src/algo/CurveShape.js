@@ -457,7 +457,7 @@ function bezAt(a, b, t, span) {
 // walk from the front arrived at and so what every shape in every saved project
 // was authored against.  The tie matters -- a copied run may land exactly on an
 // existing point, and taking the last of the two is what makes that pair read as
-// a step (see ui/curveEdit.copyRun).
+// a step (see ui/kinds/curve/curveEdit.copyRun).
 //
 // Sorted input is assumed, as it always was: `pointsOf` sorts, and so does every
 // edit that can reorder one.

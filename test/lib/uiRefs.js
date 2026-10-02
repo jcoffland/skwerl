@@ -17,18 +17,24 @@ import {readdirSync, readFileSync, statSync} from 'fs'
 import {join} from 'path'
 
 const ABS  = /'(ui\/[\w./-]+:[\w.#-]*)'/g       // a ref written out in full
-const LIT  = /v-help="'([^':]*)'"/g             // ...or relative to the area
+const LIT  = /v-help="([^"]*)"/g                // ...or relative to the area,
+const ARM  = /(?:^|[?:]\s*)'([^':]*)'/g         //    the value or an arm of ?:
 const BARE = /v-help[,)\s]/                     // ...or the area's own text
 const DYN  = /v-help="[^"]*`([a-z]+)\.\$\{/g    // ...or a kind, built from one
 const KEY  = /\bkey:\s*'([\w-]+)'/g             // a tool, which becomes a ref
 const FN   = /\bfn:\s*'([^']+)'/g               // ...or a command, by its method
 const AREA = /^\s*helpArea:\s*'([^']+)'/m
 const NAME = /^\s*name:\s*'([^']+)'/m
+const EXT  = /^\s*extends:\s*(\w+)/m             // a template it inherits
+const MIX  = /^\s*mixins:\s*\[([^\]]*)\]/m        // ...or mixins it takes
+const IMP  = /^import\s+(\w+)\s+from\s+'\.[^']*\/(\w+)\.js'/gm
 
 
 export function collectUIRefs(src) {
   const areas  = {}
   const areaOf = area => areas[area] ??= {keys: new Set, kinds: new Set}
+  const heirs  = []
+  const keysOf = {}, mixers = []
 
   const read = path => {
     const text = readFileSync(path, 'utf8')
@@ -48,15 +54,32 @@ export function collectUIRefs(src) {
     // showing `v-help="'tool.snap'"` is not a tool asking for a section.
     if (path.includes('/help/')) return
 
-    for (const [, key]  of text.matchAll(LIT)) areaOf(own).keys.add(key)
+    // A component that extends another renders its template under its OWN
+    // area, so every ref the parent declares is one it declares too
+    const ext = EXT.exec(text)?.[1]
+    if (ext) heirs.push([own, ext])
+
+    for (const [, val]  of text.matchAll(LIT))
+      for (const [, key] of val.matchAll(ARM)) areaOf(own).keys.add(key)
     for (const [, kind] of text.matchAll(DYN)) areaOf(own).kinds.add(kind)
     if (BARE.test(text)) areaOf(own).keys.add('')
 
     // A view that publishes tools: its keys are turned into refs for it, so
     // the descriptor list is where those refs are written (see panelTools.js)
-    if (text.includes('panelTools.js'))
+    // -- and the keys of a local mixin it takes are its too, the tools being
+    // published under the VIEW's name (see ui/frameMedia.js)
+    keysOf[path.split('/').pop().replace(/\.\w+$/, '')] =
+      [...text.matchAll(KEY)].map(([, key]) => key)
+
+    if (text.includes('panelTools.js')) {
       for (const [, key] of text.matchAll(KEY))
         areaOf(own).keys.add(`tool.${key}`)
+
+      const files = Object.fromEntries([...text.matchAll(IMP)]
+        .map(([, name, file]) => [name, file]))
+      for (const name of MIX.exec(text)?.[1].split(/[\s,]+/) ?? [])
+        if (files[name]) mixers.push([own, files[name]])
+    }
   }
 
   const walk = dir => {
@@ -70,10 +93,19 @@ export function collectUIRefs(src) {
   walk(src)
 
   // The roll's commands are named by the method each one applies, and the
-  // editor builds their refs from it (see components/PianoRollEditor.vue)
-  const roll = readFileSync(join(src, 'ui/rollTools.js'), 'utf8')
+  // editor builds their refs from it (see ui/kinds/note/NoteEditor.vue)
+  const roll = readFileSync(join(src, 'ui/kinds/note/noteTools.js'), 'utf8')
   for (const [, fn] of roll.matchAll(FN))
-    areaOf('PianoRollEditor').keys.add(`tool.${fn}`)
+    areaOf('NoteEditor').keys.add(`tool.${fn}`)
+
+  for (const [own, file] of mixers)
+    for (const key of keysOf[file] ?? []) areaOf(own).keys.add(`tool.${key}`)
+
+  for (const [own, ext] of heirs) {
+    const to = areaOf(own), from = areas[ext]
+    for (const k of from?.keys ?? []) to.keys.add(k)
+    for (const k of from?.kinds ?? []) to.kinds.add(k)
+  }
 
   return areas
 }

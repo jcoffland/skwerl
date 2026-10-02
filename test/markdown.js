@@ -57,6 +57,23 @@ console.log('\nMarkdown: the code\'s indent is not the text\'s')
 }
 
 
+console.log('\nMarkdown: a list item wrapped in its source')
+{
+  const src = '- one\n  more\n- two\nflush'
+  is('soft wraps it into the item', renderMarkdown(src, true),
+    '<ul><li>one more</li><li>two flush</li></ul>')
+  is('hard keeps the break', renderMarkdown(src),
+    '<ul><li>one<br>more</li><li>two<br>flush</li></ul>')
+  is('it is still one list when nested',
+    renderMarkdown('- one\n  - two\n    more\n- three', true),
+    '<ul><li>one</li><ul><li>two more</li></ul><li>three</li></ul>')
+  is('a blank line ends it', renderMarkdown('- one\n\nmore', true),
+    '<ul><li>one</li></ul><p>more</p>')
+  is('a heading ends it', renderMarkdown('- one\n## two', true),
+    '<ul><li>one</li></ul><h2>two</h2>')
+}
+
+
 console.log('\nMarkdown: what the help text uses')
 {
   is('bold', renderMarkdown('**20c** of it', true),

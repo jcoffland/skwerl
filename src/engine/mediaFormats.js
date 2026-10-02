@@ -20,7 +20,7 @@ const WAVETABLE = [
 
 // A sample that is a DOCUMENT goes out as one: the file it reads and the
 // regions it plays of it, which is what a chopped-up break IS (see
-// engine/sampDoc.js).  The only form offered for one -- audio is what a Bounce
+// engine/sampleDoc.js).  The only form offered for one -- audio is what a Bounce
 // makes (see saveFormats).
 export const SAMP = {id: 'samp', ext: SAMP_EXT, label: 'Skwerl Sample'}
 
@@ -36,7 +36,7 @@ export async function saveFormats(kind, rate = 48000, channels = 2,
 
   // A sample that is a DOCUMENT is saved as one, and only as one: it is a page
   // of JSON naming a file, and turning it into audio is a different act with a
-  // name of its own (see WaveEditor.bounce).  Offered the encodings as well, a
+  // name of its own (see SampleEditor.bounce).  Offered the encodings as well, a
   // save of a clip's regions could quietly become a render of them (Joseph,
   // 2026-09-23).
   if (AUDIO.has(kind)) {

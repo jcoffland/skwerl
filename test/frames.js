@@ -12,7 +12,7 @@ import {FORMAT, MAX_FRAMES, RAW_SIZE, DEF_SRC, KIND_LABEL, KINDS, ampsOf,
   blankFrame, frameOf, docOf, frameCount, posOf, renderFrame, frameHarm, asKind,
   insFrame, delFrame, docPreview, docFile, docKinds, docKey, rawOf}
   from '../src/engine/frameDoc.js'
-import {BASES, BASIS_LABEL, phasesOf, renderBasis, analyzeBasis}
+import {BASES, BASIS_LABEL, phasesOf, renderBasis, analyzeBasis, FOUR_OPS}
   from '../src/algo/harmBasis.js'
 import {framePoints} from '../src/engine/frameDoc.js'
 import {docFromWav, wavFromDoc, docSamples} from '../src/engine/wtWave.js'
@@ -394,7 +394,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
 
     // The gate is also what the editor's own Load goes through now, so a file
     // it saved comes back with its handles: mapping the fields by hand dropped
-    // every one of them (see ui/LaneView.normalize)
+    // every one of them (see algo/CurveShape.pointsOf)
     const saved = JSON.parse(JSON.stringify([
       {t: 0, v: 0.2, c: 0.3, out: {t: 0.2, v: 0.1}},
       {t: 0.5, v: 0.8, out: {t: 0.1, v: 0}, in: {t: -0.1, v: 0}, mode: 'sym'},
@@ -1042,12 +1042,46 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
 
   // The same array, shortened in place: a drag edits a working copy through
   // `splice`, so the identity stays and the remembered index can point past the
-  // end (see ui/curveEdit.removeAt)
+  // end (see ui/kinds/curve/curveEdit.removeAt)
   const live = even(40)
   segAt(live, 0.97)                   // leave the hint near the end
   live.splice(3)                      // ...now a 3-point shape
   check('...after the array is edited in place',
     segAt(live, 0.97) == walk(live, 0.97) && agree(live, probes(live)))
+}
+
+
+console.log('\nthe bar row\'s transforms on a Fourier frame')
+{
+  // Checked against what each one IS in the waveform, not against the
+  // arithmetic: flipping is -y, mirroring is the cycle played backwards, and
+  // the other three keep the phases and act on the amplitudes as Chebyshev's
+  // do (Joseph, 2026-10-01)
+  const each   = f => Array.from({length: MAX_HARM}, (_, k) => f(k))
+  const amps   = each(k => k < 7 ? 1 / (k + 1) : 0)
+  const phases = each(k => (k * 0.137) % 1)
+  const bins   = {amps, phases}
+  const wave   = b => renderBasis('four', b.amps, b.phases, new Float32Array(LUT))
+  const base   = wave(bins)
+  const n      = base.length
+  const err    = (a, f) =>
+    a.reduce((e, v, i) => Math.max(e, Math.abs(v - f(i))), 0)
+
+  check('flip polarity is -y', err(wave(FOUR_OPS.flipY(bins)),
+    i => -base[i]) < 1e-4)
+  check('mirror plays the cycle backwards', err(wave(FOUR_OPS.flipX(bins)),
+    i => base[n - 1 - i]) < 1e-4)
+
+  const odd = FOUR_OPS.odd(bins).amps, even = FOUR_OPS.even(bins).amps
+  check('odd keeps harmonics 1, 3, 5 ...', odd[0] == 1 && odd[1] == 0 &&
+    near(odd[2], 1 / 3, 1e-6))
+  check('even keeps 2, 4, 6 ...', even[0] == 0 && near(even[1], 0.5, 1e-6))
+  check('...and what comes out is plain arrays, as a frame stores them',
+    Object.values(FOUR_OPS).every(op => Array.isArray(op(bins).amps) &&
+      Array.isArray(op(bins).phases)))
+  check('soften weighs the tail down and leaves the phases',
+    FOUR_OPS.smooth(bins).amps[6] < amps[6] &&
+    near(FOUR_OPS.smooth(bins).phases[3], phases[3], 1e-6))
 }
 
 

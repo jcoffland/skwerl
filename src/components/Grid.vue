@@ -406,7 +406,7 @@ export default {
       // The arrows move what is selected -- but only while the grid HOLDS the
       // keyboard: a panel editor has its own selection and its own arrows, and
       // so does a face being laid out on top of this one (see
-      // PianoRollEditor.onKeys, FaceEditor.onKeyDown, ui/editorKeys.js).
+      // NoteEditor.onKeys, FaceEditor.onKeyDown, ui/editorKeys.js).
       if (dir && !typing(e.target) && this.answersKeys()) {
         e.preventDefault()
         this.nudgeSelection(dir[0], dir[1])

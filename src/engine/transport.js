@@ -42,8 +42,10 @@ export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // Nearest step, a bar unless the caller has a grid of its own -- an Automation
 // editor snaps to whatever note division its bar is set to, in the song's unit.
 // Callers pass the raw position through instead when Alt is held, which is how
-// snap is dropped everywhere else (see the Curve editor).
-export const snapPos = (v, pos, q = unitsPerBar(v)) => Math.round(pos / q) * q
+// snap is dropped everywhere else (see the Curve editor).  `round` is
+// Math.floor for what is WRITTEN, which lands in the step it is written in.
+export const snapPos = (v, pos, q = unitsPerBar(v), round = Math.round) =>
+  round(pos / q) * q
 
 
 // m:ss.mmm
@@ -76,13 +78,18 @@ export function fmtBar(v, pos) {
 // What the ruler can fit: labels every `step` bars -- the smallest power of two
 // that keeps them `minPx` apart -- plus bar and beat lines while those are far
 // enough apart to read as lines rather than as fill.
-export function ticks(v, w, minPx = 46) {
-  const bar = unitsPerBar(v) / spanOf(v) * w      // px per bar
-  let step  = 1
-  while (bar * step < minPx) step *= 2
+export const ticks = (v, w, minPx) =>
+  tickStep(unitsPerBar(v) / spanOf(v) * w, v.pulses || v.beats, minPx)
 
-  // Beat lines are the counted pulses, so a bar of 6/8 gets six and not three
-  return {step, bars: 8 <= bar, beats: 8 <= bar / (v.pulses || v.beats)}
+
+// ...from how many px a bar is and how many beats are counted in one, which is
+// all an editor's ruler has (see editor/chrome.paintRuler).  Beat lines are the
+// counted pulses, so a bar of 6/8 gets six and not three.
+export function tickStep(bar, pulses, minPx = 46) {
+  let step = 1
+  while (0 < bar && bar * step < minPx) step *= 2
+
+  return {step, bars: 8 <= bar, beats: 8 <= bar / pulses}
 }
 
 

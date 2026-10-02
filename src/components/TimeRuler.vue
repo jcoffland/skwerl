@@ -1,12 +1,12 @@
 <script>
-import {Timeline, TIP} from '../ui/timeline.js'
+import {Timeline, TIP} from '../ui/editor/timeline.js'
 import {fitCanvas, Scene, rescaling} from '../ui/Canvas.js'
-import {paintHead, paintCursor} from '../ui/curvePaint.js'
+import {paintHead, paintCursor} from '../ui/editor/chrome.js'
 
 
 // The song's timeline on a canvas of its own: the transport bar's.  Everything
-// it draws and every gesture on it is ui/timeline.js, which the Lanes draws at
-// the top of its own canvas instead (see ui/LaneView, `ruler`).
+// it draws and every gesture on it is ui/editor/timeline.js, which the Lanes draws at
+// the top of its own canvas instead (see ui/lanes/LaneStack, `ruler`).
 //
 // It owns no state: the position, the loop and the view all come in as props
 // and every gesture leaves as an event, so the host decides what a seek or a
@@ -139,7 +139,7 @@ export default {
 
 
     // A redraw, or a repaint of what moves, on the next frame -- which is when
-    // a view of lanes draws theirs (see ui/LaneView.queue)
+    // a view of lanes draws theirs (see ui/lanes/LaneStack.queue)
     want(what) {
       if (this.wanted != 'draw') this.wanted = what
       this.raf ??= requestAnimationFrame(() => {
@@ -164,7 +164,7 @@ export default {
 
     // Blit the ruler, then the cursor, the head and the readout over it -- the
     // only parts that move every frame.  The lines are the ones the lanes draw
-    // (see ui/curvePaint).
+    // (see ui/editor/chrome.js).
     paint() {
       const c = this.$refs.canvas
       if (!c?.width || this.scene.el.width != c.width) return

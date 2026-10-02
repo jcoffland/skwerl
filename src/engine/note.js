@@ -77,7 +77,7 @@ export const NOTE_MATCH_DELTA = 0.1
 
 // The shortest a written note is allowed to get, in beats: what an Alt-resize
 // stops at, and the floor every edit that trims one respects (see
-// algo/timeRange.js and components/PianoRollEditor.vue).  Shorter than this it
+// algo/timeRange.js and ui/kinds/note/NoteEditor.vue).  Shorter than this it
 // is a click with a pitch, not a note.
 export const MINDUR = 1 / 64
 

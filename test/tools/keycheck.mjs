@@ -1,6 +1,6 @@
 // Two entries under one KEY of one object literal.
 //
-//   node test/tools/keycheck.mjs src/components/WaveEditor.vue ...
+//   node test/tools/keycheck.mjs src/ui/kinds/sample/SampleEditor.vue ...
 //
 // The second wins and the first is simply not there -- no warning, no build
 // error.  A `watch:` with two handlers for one property, a `methods:` with two

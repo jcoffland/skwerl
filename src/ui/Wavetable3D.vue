@@ -223,7 +223,7 @@ export default {
     :title="roomy ? 'Click to browse wavetables' : 'Click to open'")
   .wt-label {{name}}
   //- How the table is changed on the face -- the same folder a Sampler's plot
-  //- carries, in the same corner (see WaveformPlot).  The whole canvas used to be
+  //- carries, in the same corner (see SampleFace).  The whole canvas used to be
   //- the button, which left no way to just look at the table.  Not in the
   //- panel, whose toolbar has Open (see panels/Wavetable.vue).
   .wt-tools(v-if="compID && !roomy", @pointerdown.stop)

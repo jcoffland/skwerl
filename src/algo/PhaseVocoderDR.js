@@ -104,7 +104,7 @@ export default class PhaseVocoderDR {
     // amount forwards and backwards, so tgrad came out as `stationary * i`
     // alone and every partial was dragged onto its nearest bin centre.  At
     // 2048/48k that is 23.4Hz apart, and 440Hz came back as 445.3 -- a fifth
-    // of a semitone sharp, whatever the stretch ratio (see test/wavedoc.js).
+    // of a semitone sharp, whatever the stretch ratio (see test/samplebuffer.js).
     const expectPrev = 2 * Math.PI * hopAPrev / size
     const expectNext = 2 * Math.PI * hopA     / size
     const stationary = 2 * Math.PI * hopS     / size

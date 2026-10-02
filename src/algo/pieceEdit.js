@@ -2,10 +2,10 @@ import PieceList, {SILENCE, piece} from './PieceList.js'
 
 // What the editor's buttons do to a clip that is described rather than held.
 //
-// The counterpart of waveEdit.js, and shorter for one reason: nothing here
+// The counterpart of sampleEdit.js, and shorter for one reason: nothing here
 // produces samples.  Where that one hands a splice the audio it wants -- a
 // reversed copy, a faded copy -- this hands it PIECES, and what they mean is
-// worked out when something finally reads them (see waveStream, PagedSource).
+// worked out when something finally reads them (see sampleStream, PagedSource).
 //
 // So the ops that survive are the ones expressible as extents:
 //
@@ -14,7 +14,7 @@ import PieceList, {SILENCE, piece} from './PieceList.js'
 // The ones that are not are the ones that resynthesise -- a fade, a stretch, a
 // pitch shift, a resample.  Those are not missing: a fade, a gain, a stretch
 // and a shift are values the whole clip is SET to rather than edits made to a
-// region (see waveParams.js), and that is where they live for a paged clip.
+// region (see sampleParams.js), and that is where they live for a paged clip.
 // What is gone is applying one to a region in the middle, which for a twelve
 // hour recording is not what the tools are for.
 
@@ -141,7 +141,7 @@ export function normalizeOp(list, at, len, level, targetDb = -0.3) {
 }
 
 
-// Every op the editor can ask for, by the same descriptions waveEdit takes --
+// Every op the editor can ask for, by the same descriptions sampleEdit takes --
 // so the toolbar says `{op: 'reverse'}` and does not know which kind of
 // document it is talking to
 export function compile(list, e, ctx = {}) {

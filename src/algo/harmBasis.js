@@ -1,5 +1,5 @@
 import {coefsOf, render as renderCheb, analyze as analyzeCheb, readLut,
-  MAX_HARM} from './Chebyshev.js'
+  oddOnly, evenOnly, fejer, MAX_HARM} from './Chebyshev.js'
 
 // The two harmonic bases a frame may be authored in: render a bag of
 // coefficients across the axis, and analyze a table back into one.
@@ -144,4 +144,29 @@ export function analyzeBasis(basis, lut) {
   }
 
   return {basis: 'four', amps, phases}
+}
+
+
+// --- Fourier transforms ------------------------------------------------------
+// Five of the bar row's transforms on a Fourier frame, exact as those are (see
+// algo/Chebyshev.js).  Bin k is harmonic k + 1, as a Chebyshev coefficient is,
+// so odd, even and soften are the same arithmetic on the amplitudes.  Flipping
+// and mirroring are phase: y -> -y is half a turn, and u -> 1 - u takes
+// sin(2 pi (k+1) u + 2 pi p) to the same with p -> 1/2 - p.  Bend has no
+// counterpart here: a warp of the cycle is phase distortion, and lossy
+// (Joseph, 2026-10-01).
+//
+// Plain arrays out, as a frame stores them: a typed array goes into a config as
+// an object with no length, and reads back as no bins at all.
+const turn = p => p - Math.floor(p)
+const amps = b => coefsOf(b.amps)
+const phs  = b => phasesOf(b.phases)
+const bins = (a, p) => ({amps: [...a], phases: [...p]})
+
+export const FOUR_OPS = {
+  flipY:  b => bins(amps(b), phs(b).map(p => turn(p + 0.5))),
+  flipX:  b => bins(amps(b), phs(b).map(p => turn(0.5 - p))),
+  odd:    b => bins(oddOnly(amps(b)), phs(b)),
+  even:   b => bins(evenOnly(amps(b)), phs(b)),
+  smooth: b => bins(fejer(amps(b), 0.5), phs(b)),
 }

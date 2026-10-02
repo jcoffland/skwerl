@@ -2,9 +2,9 @@
 // renders in ONE file.
 //
 // The runner already runs the 80 test files in parallel, so nothing here is
-// about the suite: it is about the long pole inside a single file.  drums.js
-// re-renders the demo once per mixer strip, and file-level parallelism cannot
-// touch that because it is all one process.
+// about the suite: it is about the long pole inside a single file.  string.js
+// runs six 396-render frequency scans, and file-level parallelism cannot touch
+// that because it is all one process.
 //
 // Jobs are dealt round robin and each worker returns its own results paired
 // with the job that produced them, so the caller does not depend on the order

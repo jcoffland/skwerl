@@ -59,6 +59,29 @@ export default class PlayHead {
   }
 
 
+  // One sample of a player: the gate, then the head moved to `now`.  A gate's
+  // rising edge starts it -- `gate` null where none is wired -- and ungated, the
+  // looping modes run from the clock's zero, locked to the song, while trigger
+  // and one-shot have nothing to start them and sit idle (Joseph, 2026-09-27).
+  // Every player normals its gate this way, which is why it is here and not in
+  // each of them.  True where a run STARTED, for a player that begins each
+  // one clean (see Sampler.newRun).
+  step(gate, mode, now, rate, span) {
+    let began = false
+
+    if (gate != null) {
+      began = this.level <= 0 && 0 < gate
+      this.gate(gate, mode, now, rate)
+    } else if (mode == 'loop' || mode == 'bounce') {
+      began = !this.playing
+      this.run(0, rate, now)
+    } else this.playing = false
+
+    this.at(now, rate, span, mode)
+    return began
+  }
+
+
   // `now` and `rate` are only read on a rising edge, so a caller with nothing
   // to start (a voice going inactive, say) can leave them out.
   gate(level, mode, now, rate) {
@@ -187,5 +210,32 @@ export default class PlayHead {
     if (this.rev ? d <= 0 : span <= d) this.playing = false
 
     return d < 0 ? 0 : span < d ? span : d
+  }
+}
+
+
+// The clock a player reads its head against, where a PHASE is wired: a
+// per-beat ramp with no absolute position, so its beats are counted up from
+// its deltas -- a wrap either way being one beat, and a ramp running backwards
+// running the head backwards.  Unwired it is `beat`, the song's own count,
+// which is what an ungated loop locks to.  The Piano Roll, Beat Seq, Lanes
+// and Curve each had a copy of this (see docs/Clip_Kinds.md, DSP).
+export class PlayClock {
+  constructor() {this.reset()}
+
+  reset() {
+    this.clock = 0       // beats counted from the wired phase
+    this.prev  = 0       // ...and its last value, for the delta
+  }
+
+  now(phase, beat) {
+    if (phase === undefined) return beat
+
+    let d = phase - this.prev
+    if (d < -0.5) d += 1
+    else if (0.5 < d) d -= 1
+    this.prev = phase
+
+    return this.clock += d
   }
 }

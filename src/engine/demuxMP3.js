@@ -3,7 +3,7 @@
 // There is no index in an mp3 and nothing says how long one is: the file is a
 // run of frames, each with a header saying how long IT is.  So the frames are
 // walked, and where each one starts is what the seek index is built out of
-// (see WaveCache) -- which is exact, unlike scaling a byte offset by a bitrate
+// (see SampleCache) -- which is exact, unlike scaling a byte offset by a bitrate
 // that a VBR file does not have.
 //
 // A decoder cannot start cleanly on any frame either.  Layer III carries part

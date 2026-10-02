@@ -55,11 +55,11 @@ export const WT_EXT = '.skwerl-wt'
 
 // ...and a SAMPLE DOCUMENT, which lives under `sample` beside the audio files.
 // It holds no audio at all: it names one and says which stretches of it to
-// play and what to do to each (see engine/sampDoc.js).
+// play and what to do to each (see engine/sampleDoc.js).
 export const SAMP_EXT = '.skwerl-samp'
 
 export const isWaveDoc = path => !!path && path.endsWith(WT_EXT)
-export const isSampDoc = path => !!path && path.endsWith(SAMP_EXT)
+export const isSampleDoc = path => !!path && path.endsWith(SAMP_EXT)
 
 
 // `kind:curve growl` -- either half may be missing

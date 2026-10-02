@@ -16,7 +16,7 @@ import {withExt}    from './mediaFormats.js'
 // Component type -> what it saves as
 export const SAVABLE = {
   // `bars` is how long the shape is, and only the kind of curve that has a
-  // length of its own writes one -- a curve clip (see engine/clipKinds.js).
+  // length of its own writes one -- a curve clip (see engine/kinds/).
   // A Curve component's shape is one cycle of whatever its time base says, so
   // the length is the patch's business and not the file's.
   // The DOCUMENT where the shape is one, so a curve authored as an expression
@@ -47,9 +47,9 @@ export const SAVABLE = {
   // saved off the Lanes menu write the same file: the menu was sending every
   // clip out as a curve.
   //
-  // Handed the FILE already, trimmed by `sampDoc.sampFile`, rather than making
+  // Handed the FILE already, trimmed by `sampleDoc.sampFile`, rather than making
   // it here: that module is the DSP's, and this one is imported where nothing
-  // else of it is -- a project pack, a Node test (see ui/clipPaint.saveData).
+  // else of it is -- a project pack, a Node test (see ui/kinds/ClipUI.saveData).
   SampleDoc: {
     kind: 'sample',
     ext:  SAMP_EXT,
@@ -102,15 +102,15 @@ export const SAVABLE = {
     ext:  '.mid',
     // Every bank, as the component's own Save does; channel 0 is "no channel"
     data: comp => new Blob([MIDIFile.write(comp.data?.patterns ?? [],
-      comp.data?.channel ? comp.data.channel - 1 : 0)]),
+      comp.data?.prefs?.note?.channel ? comp.data.prefs.note.channel - 1 : 0)]),
   },
 
-  // Steps keep their own format rather than going out as MIDI: the step grid is
-  // half of what a beat is, and a file of notes cannot carry it.
+  // A sequence keeps its own format rather than going out as MIDI: its events
+  // have no pitch, and a file of notes would have to invent one.
   //
-  // A file is a list of SEQUENCES, each with its own step size: a Beat Seq's
-  // patterns, every one of them, as the Piano Roll writes every bank -- and a
-  // seq clip goes out as a list of one (see ui/seqMedia.js, mediaComp).
+  // A file is a list of SEQUENCES: a Beat Seq's patterns, every one of them, as
+  // the Piano Roll writes every bank -- and a seq clip goes out as a list of
+  // one (see ui/kinds/seq/SeqUI.saveData).
   BeatSeq: {
     kind: 'seq',
     ext:  '.skwerl-seq',
@@ -135,20 +135,20 @@ export const SAVABLE = {
   get EQ4() {return SAVABLE.EQ},
 
 
-  // One bank, one lane, a voice where a step would be -- which is what makes a
-  // spread and a beat interchangeable.  The mode rides along so another spread
-  // gets the formula back rather than a frozen copy of its bars.
+  // A spread of its own: one value per voice, and the mode, so another spread
+  // gets the formula back rather than a frozen copy of its bars.  It was a
+  // `.skwerl-seq`, a bar where a step would be, and a sequence is events now
+  // (see engine/kinds/SeqKind.js); one of those still opens in a spread (see
+  // ui/VoiceSpread.mediaData).
   //
   // A fixed mode stores no values, so what is written is the formula alone
-  // unless the face fills them in first (see ui/VoiceSpread.js, mediaComp) --
-  // which is exact for another spread, and an empty pattern for anything else.
+  // unless the face fills them in first (see ui/VoiceSpread.js, mediaComp).
   VoiceSpread: {
-    kind: 'seq',
-    ext:  '.skwerl-seq',
-    data: comp => JSON.stringify({seq: 1, mode: comp.data?.mode,
-      bipolar: comp.data?.bipolar,
-      patterns: [{steps: (comp.data?.values ?? []).length,
-        vels: comp.data?.values ?? []}]}, null, 2) + '\n',
+    kind: 'spread',
+    ext:  '.skwerl-spread',
+    data: comp => JSON.stringify({spread: 1, mode: comp.data?.mode,
+      bipolar: comp.data?.bipolar, values: comp.data?.values ?? []},
+    null, 2) + '\n',
   },
 }
 
@@ -301,7 +301,7 @@ export async function saveWavTo(dest, chans, rate) {
 // paged path is that no part of it is ever assembled (see engine/sink.js).
 //
 // `blocks` is an async iterator of {chans, from, len}, the same shape an export
-// takes (see encodeStream, waveStream.streamStore).
+// takes (see encodeStream, sampleStream.streamStore).
 export async function saveStream(kind, path, blocks, {rate, channels, frames}) {
   const meta = {mime: 'audio/wav', rate, channels, sec: frames / rate}
 

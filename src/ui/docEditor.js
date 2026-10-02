@@ -55,7 +55,7 @@ export default {
     // Whether this instance owns a scope at all.  An editor is an editor, so
     // this is usually yes -- but a view that is the editor in a panel and a
     // picture on a face is only the one of them where there is room for it (see
-    // ui/WaveformPlot.vue).  Where it is not, its steps are the grid's.
+    // ui/kinds/sample/SampleFace.vue).  Where it is not, its steps are the grid's.
     docScope() {return true},
 
     // ...and where its document is: all of the component, unless it says less

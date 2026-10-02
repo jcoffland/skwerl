@@ -28,7 +28,7 @@ await installGlobals()
 const {default: SampleSource, sourceFor, regionsOf} =
   await import(join(WORK, 'engine/SampleSource.js'))
 const {default: SampleWindow} = await import(join(WORK, 'algo/SampleWindow.js'))
-const {playSecs, playLen} = await import(join(WORK, 'engine/sampDoc.js'))
+const {playSecs, playLen} = await import(join(WORK, 'engine/sampleDoc.js'))
 
 const RATE = 48000
 const SECS = 2
@@ -285,7 +285,7 @@ console.log('\n-- residency is asked in doc positions')
 
 console.log('\n-- a region that has to be rendered')
 {
-  const {freezeKey, freezing} = await import(join(WORK, 'engine/sampDoc.js'))
+  const {freezeKey, freezing} = await import(join(WORK, 'engine/sampleDoc.js'))
   const {freezeDoc} = await import(join(WORK, 'engine/freeze.js'))
 
   // A vocoder stretch: the reader cannot do it, so it is rendered once
@@ -341,7 +341,7 @@ console.log('\n-- a region that has to be rendered')
 // is not this object's business: what a bar is worth changes with the tempo,
 // the tempo is a signal that can move inside a block, and a source built
 // against one cached tempo played every other one at the wrong length (Joseph,
-// 2026-09-23).  See engine/sampDoc.js, and audio/Lanes, which converts.
+// 2026-09-23).  See engine/sampleDoc.js, and audio/Lanes, which converts.
 console.log('\n-- the reader has no tempo in it')
 {
   // half a second along, reading the second quarter of the file

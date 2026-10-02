@@ -18,8 +18,8 @@ set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 # --test-timeout, because a hung test is otherwise a hung suite with no output
-# naming it.  Nothing here legitimately runs for two minutes; drums.js is the
-# longest at ~57s.  Node has no default timeout of its own.
+# naming it.  Nothing here legitimately runs for two minutes; fdn.js is the
+# longest at ~9s.  Node has no default timeout of its own.
 TIMEOUT=${SKWERL_TEST_TIMEOUT:-120000}
 
 "$root/test/build.sh" > /dev/null

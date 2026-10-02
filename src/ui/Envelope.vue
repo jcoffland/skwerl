@@ -4,8 +4,8 @@ import voiceDraw    from './voiceDraw.js'
 import portGesture  from './portGesture.js'
 import {voiceColor, soloColor} from './voiceColor.js'
 import stateSub     from './stateSub.js'
-import {HR}        from './curveLane.js'
-import {paintDot}  from './curvePaint.js'
+import {HR} from './kinds/Lane.js'
+import {paintDot} from './kinds/curve/CurveUI.js'
 import {isPrimary}  from './pointer.js'
 
 const IDLE    = 0
@@ -28,7 +28,7 @@ const HANDLES = [
 
 // How far off a handle a press still takes it, on top of its radius: a fixed
 // reach, so a handle on a face-sized plot is no harder to catch than one in the
-// panel (as the curve editor's is -- see curveLane.js)
+// panel (as the curve editor's is -- see kinds/Lane.js)
 const GRAB = HR + 4
 
 
@@ -174,7 +174,7 @@ export default {
       // Handles, on the shape being played -- one set of them is a reading, and
       // sixteen is a smear.  Drawn as the curve editor draws a point, because
       // that is what they are: the same thing to take hold of, lit the same way
-      // under the pointer (see curvePaint.paintDot).
+      // under the pointer (see CurveUI.paintDot).
       if (!live) return
 
       for (const hd of HANDLES)

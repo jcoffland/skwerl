@@ -41,7 +41,7 @@ export default {
   methods: {
     // The plot's own gallery.  A loader here would be a second copy of
     // browsing, auditioning and committing a sample, so the toolbar drives the
-    // view it is a toolbar FOR (see WaveformPlot.browse).
+    // view it is a toolbar FOR (see SampleFace.browse).
     browse() {this.$refs.plot?.$refs?.view?.browse()},
   },
 }

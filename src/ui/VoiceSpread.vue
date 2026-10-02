@@ -24,7 +24,7 @@ export default {
   panelIcon:  'fa-sliders',
   components: {BarGrid, PanelFile},
   mixins:     [mediaHolder],
-  mediaKind:  'seq',
+  mediaKind:  'spread',
   inheritAttrs: false,                       // teleport root; forwarded below
 
 
@@ -133,18 +133,19 @@ export default {
     onCancel() {this.preview(this.spread.values ?? [], this.spread.mode)},
 
 
-    // What a library sequence replaces.  A file written by another spread
-    // carries its mode; anything else is a pattern, and a pattern is values.
+    // What a library spread replaces, with its mode -- or a `.skwerl-seq` one
+    // was saved as before spreads had files of their own, a bar where a step
+    // would be (see engine/mediaSave.SAVABLE.VoiceSpread)
     async mediaData(uri) {
       let file
 
       try {file = await registry.json(uri)}
       catch (e) {
-        this.$root.message(`Could not read sequence: ${e.message}`)
+        this.$root.message(`Could not read spread: ${e.message}`)
         return null
       }
 
-      const vals = file.patterns?.[0]?.vels
+      const vals = file.values ?? file.patterns?.[0]?.vels
       if (!Array.isArray(vals)) {
         this.$root.message('No values in that file')
         return null

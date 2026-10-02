@@ -14,7 +14,7 @@ import {demux}    from './demux.js'
 // What comes out are blocks of float samples in order, each with the token
 // needed to start reading again from it.  An import writes one of those tokens
 // down every few seconds and hands it back later to decode a region for an
-// export (see WaveCache).
+// export (see SampleCache).
 //
 // Resuming is not sample exact and is not meant to be: a decoder started in
 // the middle of a stream takes a few frames to be right, so what is asked for
@@ -117,7 +117,7 @@ async function openFLAC(reader) {
 
   // An encoder writing into a pipe cannot go back and say how long the file
   // turned out, and zero here would send a twelve hour one down the path that
-  // holds the whole thing (see WaveCache.clipSeconds).  So it is estimated from
+  // holds the whole thing (see SampleCache.clipSeconds).  So it is estimated from
   // what the first frame compressed to, which is what the rest will compress to
   let length = info.samples
 

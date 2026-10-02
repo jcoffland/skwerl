@@ -74,7 +74,7 @@ async function handle(msg) {
       feeds.set(cid, new SampleFeed({win, store}))
     }
 
-    // A take: a store of its own -- the master, so float32 (see wavePage.js) --
+    // A take: a store of its own -- the master, so float32 (see samplePage.js) --
     // and the ring the audio thread pushes it down
     if (msg.take) {
       const {cid, key, ring, rate, channels, page, window, run} = msg.take

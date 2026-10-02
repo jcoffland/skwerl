@@ -11,8 +11,9 @@
 //    were not drawn at all.
 //
 //   node test/wave.js       (regenerate test/.work first: test/build.sh)
-import {ChannelSource, EnvelopeSource, clampView, PAD}
-  from '../src/ui/waveSource.js'
+import {ChannelSource, EnvelopeSource, clampView}
+  from '../src/ui/kinds/sample/samplePeaks.js'
+import {PAD} from '../src/ui/editor/Axis.js'
 import Sampler from './.work/audio/Sampler.js'
 import {sampleWindow} from './lib/harness.js'
 import {check, done} from './lib/check.js'

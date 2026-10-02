@@ -2,7 +2,7 @@
 //
 // What it is FOR is chopping a sample up: the boundaries a break should be cut
 // on, so each hit becomes a region of its own with its own effects (see
-// components/WaveEditor.detect).  That is a narrower job than onset detection
+// ui/kinds/sample/SampleEditor.detect).  That is a narrower job than onset detection
 // in general, and it decides the design:
 //
 //  - It runs on the MAIN THREAD over a whole file, so it is one pass of

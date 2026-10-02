@@ -3,16 +3,16 @@ import PieceList, {piece} from '../algo/PieceList.js'
 // The document for a clip that lives on disk: a piece list over the pages, and
 // the values the clip is set to.
 //
-// It is the same shape as WaveDoc from the editor's side -- a length, an undo
+// It is the same shape as SampleBuffer from the editor's side -- a length, an undo
 // stack, `params` on it so that moving a fade is something Ctrl-Z takes back --
 // and holds no samples at all.  What edits it is pieceEdit.js; what reads it is
-// whatever needs to make a sound (see PagedSource, WaveFeed, waveStream).
+// whatever needs to make a sound (see PagedSource, PagedFeed, sampleStream).
 
 export const BASE = 'base'
 
 
 export default class PagedDoc extends PieceList {
-  // `params` is stored as given.  What the defaults are is waveParams'
+  // `params` is stored as given.  What the defaults are is sampleParams'
   // business and the editor fills them in when it reads them back -- there is
   // no reason for a document over a list of extents to pull in a vocoder.
   constructor(store, params = null) {

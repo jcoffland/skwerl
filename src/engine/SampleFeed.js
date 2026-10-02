@@ -1,4 +1,4 @@
-import {HEAD, BLOCK} from './waveBlock.js'
+import {HEAD, BLOCK} from './sampleBlock.js'
 
 // One Sampler's window, kept filled, and one Sampler's take, written down.
 //
@@ -7,7 +7,7 @@ import {HEAD, BLOCK} from './waveBlock.js'
 // acknowledge -- this reads what it wants and puts it there (see
 // SampleWindow.want).  A take comes back down a ring in blocks that say where
 // they belong, which is the shape the wave editor's transport already uses (see
-// waveBlock.js).
+// sampleBlock.js).
 //
 // Nothing here knows about workers, so the same object runs in one and in a
 // test (see SampleServer, test/window.js).

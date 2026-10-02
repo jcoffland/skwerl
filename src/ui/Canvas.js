@@ -304,7 +304,7 @@ export default class Canvas {
 
 
   // Over the whole canvas, or over box {x, y, w, h} for a view whose centre is
-  // not the canvas centre -- a wave lane under a ruler, say (see WaveView)
+  // not the canvas centre -- a wave lane under a ruler, say (see SampleView)
   drawGrid(rows, cols, color = '#444', box = null) {
     const ctx = this.ctx
     const {x: bx, y: by, w, h} = box ?? {x: 0, y: 0, w: this.w, h: this.h}

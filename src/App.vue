@@ -280,7 +280,7 @@ export default {
 
 
     // Where the transport is, in bars: what a curve holding a length of its own
-    // is read against (see ui/Curve.vue)
+    // is read against (see ui/kinds/curve/CurveFace.vue)
     posBars() {
       const beats = this.timedLength ? this.pos * this.bpm / 60 : this.pos
       return beats / barBeats(this.timeSig)

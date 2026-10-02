@@ -45,7 +45,7 @@ export async function putPart(name, blob, meta = {}) {
 
 // ...and one written as it is read, for a take too long to hold: its pages are
 // on disk already and the wav is built from them in chunks (see mediaSave.
-// saveStream, waveStream.streamStore)
+// saveStream, sampleStream.streamStore)
 export function putPartStream(name, blocks, info) {
   return saveStream(KIND, name, blocks, info)
 }

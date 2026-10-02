@@ -13,7 +13,7 @@
 //
 // The streaming side is checked against the whole-file decode, and then the
 // part everything downstream rests on: that a block's token is somewhere the
-// file really can be picked up again, exactly (see engine/WaveCache.js).
+// file really can be picked up again, exactly (see engine/SampleCache.js).
 //
 //   test/media.sh && node test/flac.js
 import {readFileSync, existsSync} from 'fs'
@@ -148,7 +148,7 @@ for (const file of ['t.flac', 'n.flac', 't24.flac']) {
 //
 // Zero there would be read as "no time at all", and a long file would go down
 // the path that holds the whole thing rather than the one that pages it (see
-// WaveCache.clipSeconds).  So it is estimated, and what is checked is that the
+// SampleCache.clipSeconds).  So it is estimated, and what is checked is that the
 // estimate is close and that every sample still comes out.
 if (has('stream.flac')) {
   const bytes = readFileSync(join(media, 'stream.flac'))

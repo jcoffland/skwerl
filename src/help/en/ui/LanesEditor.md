@@ -1,27 +1,33 @@
-A stack of lanes, each a stretch of the arrangement with curve **clips** on it.
-Several to a lane, never overlapping, each as long as it was made -- and a
-clip's length lives in the clip, not in the song: a two-bar shape stays two bars
-long whatever the song does around it.
+A stack of lanes, each a stretch of the arrangement with **clips** on it.
+Several to a lane, each as long as it was made -- and a clip's length lives in
+the clip, not in the song: a two-bar shape stays two bars long whatever the song
+does around it.
 
 - **Double-click** empty lane space to make a clip there.  It takes the room up to the next one, and starts flat at whatever the lane is already holding.
 - **Drag** a clip's name strip to move it, along the lane or onto another one.
 - **Drag** either end to change how long it runs.  Past the end of its curve the shape repeats, and a dashed line marks every repeat.
 - Both snap to the grid AND to the edges of every other clip, on every lane.  **Alt** ignores the snap for one gesture.
-- **Double-click** a clip's name strip to open it full size.  A note pattern or a sample opens wherever it is double-clicked; on a curve that adds a point, and on a sequence it resets a step.
-- A sequence's steps are edited right on the lane, as a curve's points are.  The letter on its name strip says what they show; **click** it to switch.
-- **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.
-- **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point it removes that point instead, and over a sequence's steps it erases them: there the menu is on the name strip.
+- **Double-click** a clip's name strip to open it full size.  A sample opens wherever it is double-clicked; on a curve, a pattern or a sequence it writes a point, a note or an event.
+- A curve's points, a pattern's notes and a sequence's events are edited right on the lane, with their editor's own gestures: **drag** one to move it, an end to resize it, **Shift** and **Ctrl** as there.  A sequence's events are as tall as they are struck.
+- **Click** a clip to select it, **Ctrl-click** to add or remove one -- across lanes as well, the same rules the graph uses.  A drag on any selected clip moves all of them.  **Ctrl-click** on a point, a note or an event picks that instead and leaves the clips selected as they were.
+- **Left** and **Right** move the selected clips one grid step, **Shift** one bar.
+- **Ctrl-C**, **Ctrl-X** and **Ctrl-V** copy, cut and paste the selected clips.  A paste follows the pointer, the clips keeping their places against each other, until a click puts it down; **Esc** lets go of it.
+- **Right-click** a clip for its menu: edit its curve full size, open one into it, save it, rename, clear, chop to size, cut, copy, paste, delete.  Over a point, a note or an event it removes that instead.  **New** and **Paste** from a menu follow the pointer as a paste does.
 - **Save clip** on a sample writes its `.skwerl-samp`: the file it names and the regions it plays of it, as a page of JSON.  No audio goes into it.
 - **Active**, in a clip's menu, switches that clip off and on -- the selected ones with it.  Off, it is greyed and the lane plays past it as it plays any gap.
 - **Active**, in the menu on empty lane space, switches the whole **lane** off and on -- every picked lane with it.  Off, every one of its ports is zero, it is greyed on the face and here, and nothing on it can be moved or edited until it is switched back on from the same menu.
-- **Fit to length** makes a clip exactly one time round of what it plays: as long as its loop, starting at the loop's start.  Every kind -- a curve's window, a pattern, a sequence, a sample's loop.  A clip that grows overwrites what it grows onto, as any placement does; with several clips selected it fits them all.
+- **Fit to length** makes a clip exactly one time round of what it plays: as long as its loop, starting at the loop's start.  Every kind -- a curve's window, a pattern, a sequence, a sample's loop.  A clip that grows goes over what it grows onto, as any placement does; with several clips selected it fits them all.
 - **Bounce** renders a sample -- one time round of its loop, regions and effects and all -- to a `.wav`, and points the clip at that file with nothing done to it.  The lane plays exactly what it played before; what is gone is the editing, which is the point.
-- **Delete** removes every selected clip, or the selected points where points are what is selected.
+- **Delete** removes every selected clip, or the selected points, notes or events where those are what is selected.
 - Between clips the lane holds the last value it put out, drawn as the flat dashed line it is.  Before the first clip it puts out zero.
 
-A clip dropped on another **overwrites** what it lands on -- and one dropped
-into the middle of another splits it in two.  Making a clip is the exception: it
-never overwrites, it only takes the room that is free.
+Clips may **overlap**: one moved, pasted or dropped onto another goes over it
+and nothing under it is cut.  Where two overlap, the one that starts later is
+the one heard and the one a click takes -- of two starting together, the one put
+there last -- and an earlier one carries on past a shorter one on top of it.
+Move the top one away and the other is whole again.  A header is lighter for
+every clip stacked under it, and a clip being dragged is drawn over everything.
+A clip made by a double-click only takes the room that is free.
 
 The bar acts on the SELECTED clip -- click one to select it.
 
@@ -34,20 +40,6 @@ the length you want.  **Time** slides a clip's PHASE -- the curve moves inside
 it and the clip itself does not move at all.  `1`-`5` pick them, the same digits
 the piano roll uses for the same five.
 
-## part.steps
-
-- **Click** a step to set it to the height clicked, and **drag** up or down to change it.  A drag stays on the step it started on; a run or a slope across steps is drawn in the editor, with its Sweep mode.
-- **Right-click** to erase a step: a rest in Velocity, a whole step in Length.
-- **Double-click** a step to put it back.
-- Every repeat shows the same sequence, so editing any of them edits them all.
-- **Double-click** the name strip for the full step editor.
-- Its ends are taken on the name strip: below it, the steps take every press.
-
-## part.mode
-
-What the clip's steps show and edit: **V** velocity, **L** length.  **Click** to
-switch.  How the clip is looked at, so there is nothing to undo.
-
 ## part.label
 
 What this LANE is called -- a clip has a name of its own, which its strip shows
@@ -59,7 +51,7 @@ lane names the wire that comes off it.
 - Dropped among a group's lanes, a lane joins the group.  Just below a group's last lane it joins when the pointer is over the indent and stays out of it left of that; over a group's band it goes above the group.
 - **Ctrl-drag** COPIES the lane instead, into the place it is shown: a new lane holding everything this one does, with ports of its own and no wires yet.
 - **Esc** cancels any of these.
-- **Right-click** it for the lane's menu -- every picked lane's, where it is one of them.  **Edit lane…** renames and colors it (several lanes get a color only), **Group lanes…** makes a group of them, **Remove from group** takes them out of theirs, and **Active** and **Delete** do what they say, all as one step to undo.
+- **Right-click** it for the lane's menu -- every picked lane's, where it is one of them; a lane that is not is picked first.  **Edit lane…** renames and colors it (several lanes get a color only), **Group lanes…** makes a group of them, **Remove from group** takes them out of theirs, and **Active** and **Delete** do what they say, all as one step to undo.
 
 A lane's color tints this label and the name strip of every clip on it; **No
 color** leaves it grey.
@@ -75,7 +67,7 @@ left side -- they are indented onto it.  Down the side is the group too.
 - **Click** the box to fold the group down to this band, which then shows its lanes in little -- a line per clip -- and again to open it.  Folding changes only how the stack is drawn, so there is nothing to undo.
 - **Click** the band to pick every lane in the group; **Ctrl-click** adds them to the picked lanes or takes them out.
 - **Drag** it to move the whole group.  It goes between other lanes and groups, never into one: past one once its leading edge is past that one's middle.
-- **Right-click** it for the group's menu.  **Active** switches the whole group off and on -- each lane in it keeps its own Active, which counts again once the group is back on.  **Edit group…** names it and sets its color, which colors every lane in it too.  **Ungroup** leaves the lanes where they are, in no group; **Delete group** removes the lanes with it, their ports and their wires.
+- **Right-click** it for the group's menu, picking the group first where it is not picked.  **Active** switches the whole group off and on -- each lane in it keeps its own Active, which counts again once the group is back on.  **Edit group…** names it and sets its color, which colors every lane in it too.  **Ungroup** leaves the lanes where they are, in no group; **Delete group** removes the lanes with it, their ports and their wires -- and every picked lane, where more are picked than the group.
 
 A group is made from the lane menu (**Group lanes…**) and goes when its last
 lane leaves it.

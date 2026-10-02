@@ -132,9 +132,7 @@ Tests: `test/seq.js` rewritten for the one lane (clock, step size, play modes,
 gate and phase, patterns, face, files, the clip's loop, a running graph);
 `test/upgrade.js` has the three upgrades; `test/lanescomp.js` has the seq
 region and chop under the new loop; `test/faces.js`, `help.js`, `dests.js` and
-`grow.js` use Lanes where they used the Beat Seq as a strip component; and
-`test/drums.js` upgrades drum-demo as the app does, so its twelve lanes play as
-a Lanes.
+`grow.js` use Lanes where they used the Beat Seq as a strip component.
 
 Checked in a headless browser the same day: the Beat Seq's editor and banks,
 a seq clip edited on the lane and in the editor, playback with no worklet
@@ -171,5 +169,3 @@ it); `clip.mode` (the badge) is stored on the clip, not undoable.
   sent before the first one's echo (two quick pastes) is built on stale state.
 - Lanes has no `gate`/`phase`/`play` inputs yet, so a converted Beat Seq's
   wires into them are dropped; it also ignores the groove a Beat Seq followed.
-- `tools/MakeDrumDemo.js` and the song makers still write the old shape (it is
-  upgraded on load).

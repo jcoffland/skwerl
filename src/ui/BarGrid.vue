@@ -9,7 +9,7 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // A bar per column, dragged with the mouse: the frame under the Voice Spread
 // and the Chord Grid.  A Beat Seq lane is the same gesture over its own canvas,
 // since a stack of lanes shares one frame rather than each carrying one (see
-// ui/SeqRow.vue).
+// ui/kinds/seq/SeqRow.vue).
 //
 // One canvas, at whatever size it is given: a read-only preview in a grid cell,
 // and the editor -- toolbar, drag, right-button erase -- wherever there is room
@@ -40,7 +40,17 @@ export default {
 
   // Whether a drag sweeps across the columns it crosses.  Panel state, not the
   // document's: it decides what the next gesture writes, not what is stored.
+  // A frame editor keeps it on its own toolbar, for every kind of bars it
+  // shows, and this grid then has no toggle of its own (see FrameEditor).
+  inject: {barSweep: {default: null}},
   data() {return {sweep: false}},
+  computed: {
+    ownSweep() {return !this.barSweep},
+    // ...and a toolbar only where something is on it
+    hasBar() {
+      return this.ownSweep || !!this.$slots.tools || !!this.$slots.toolbar
+    },
+  },
 
 
   // Neither is reactive: nothing renders from them (the canvas is drawn
@@ -149,7 +159,8 @@ export default {
     // 2026-09-02; see docs/Mouse_Input.md).
     paintAt(x, y) {
       const d   = this.drag
-      const col = this.sweep ? this.colAt(x) : d.start
+      const col = (this.ownSweep ? this.sweep : this.barSweep())
+        ? this.colAt(x) : d.start
       const val = d.erase ? this.fill : this.valAt(y)
       // Columns skipped by a fast drag are ramped from the last value, so a
       // diagonal gesture draws a slope rather than a row of gaps
@@ -305,7 +316,7 @@ export default {
   //- Only where there is something in it: a host that puts the transforms on
   //- its own toolbar leaves both slots empty, and an empty 18px strip inside the
   //- grid is 18px of the editor gone (see panels/Distortion.vue)
-  .bg-toolbar.panel-bar(v-if="roomy", @pointerdown.stop="noop",
+  .bg-toolbar.panel-bar(v-if="roomy && hasBar", @pointerdown.stop="noop",
     @wheel.stop="noop")
     //- The host's file pair leads, as it leads every panel toolbar (see
     //- ui/PanelFile.vue).  It used to sit at the far end as two bare icons.
@@ -313,7 +324,8 @@ export default {
     //- Only where there is a pair to fence off: three of the four hosts put
     //- nothing in that slot (see ui/ChordBars.vue, HarmBars, ChordGrid)
     span.pb-rule(v-if="$slots.tools")
-    button.bg-sweep(:class="{on: sweep}", @click="sweep = !sweep",
+    button.bg-sweep(v-if="ownSweep", :class="{on: sweep}",
+      @click="sweep = !sweep",
       title="Draw across the columns a drag crosses, ramping any it skips")
       | sweep
     slot(name="toolbar")
@@ -391,7 +403,7 @@ export default {
       &:hover
         background #444
 
-      // A toggle that is on, as everywhere else (see ui/Curve.vue)
+      // A toggle that is on, as everywhere else (see ui/kinds/curve/CurveFace.vue)
       &.on
         background #00ccff
         border-color #00ccff

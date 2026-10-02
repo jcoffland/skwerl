@@ -1,5 +1,5 @@
 // A lane, and what an edit to one DOES: the two pure halves of the breakpoint
-// curve editor (see ui/curveLane.js and ui/curveEdit.js).
+// curve editor (see ui/kinds/Lane.js and ui/kinds/curve/curveEdit.js).
 //
 // Worth a test of its own because both used to be methods on a Vue component,
 // where the only way to exercise them was to drive a canvas with a mouse.  They
@@ -9,17 +9,23 @@
 // a drag must not quietly drop.
 //
 //   node test/lanes.js
-import {Lane, Rows, contentOf, sampleBuf, segAnchor, segMidVisible,
-  handleAt, HR, PAD, RIM, PADX, EPS} from '../src/ui/curveLane.js'
+import {Lane, contentOf, sampleBuf, segAnchor, segMidVisible, handleAt, HR, EPS}
+  from '../src/ui/kinds/Lane.js'
+import {Rows, PAD, RIM, PADX} from '../src/ui/lanes/rows.js'
 import {clonePoints, insertPoint, movePoint, removeAt, removeSet, groupBounds,
   applyGroup, runOf, copyBounds, copyRun, setBend, straighten, setHandle,
-  follow, freshHandles, setMode, cycleHandles, fitHandles}
-  from '../src/ui/curveEdit.js'
+  follow, freshHandles, setMode, cycleHandles, fitHandles, hitPoint, hitCurve,
+  hitHandle} from '../src/ui/kinds/curve/curveEdit.js'
 import {sampleCurve, handleMode, SMAX} from '../src/algo/CurveShape.js'
-import {paintWave} from '../src/ui/curvePaint.js'
 import {clipRect} from '../src/ui/Canvas.js'
-import {phaseOf, spanOf, offOf, clampClip, edgeTo} from '../src/engine/clips.js'
 import {check, done} from './lib/check.js'
+import {join} from 'path'
+import {installGlobals, WORK} from './lib/harness.js'
+
+await installGlobals()
+const {paintWave} = await import(join(WORK, 'ui/kinds/sample/SampleUI.js'))
+const {phaseOf, spanOf, offOf, clampClip, edgeTo} =
+  await import(join(WORK, 'engine/clips.js'))
 
 const near  = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
 const RECT  = {x: 40, y: 10, w: 400, h: 200}
@@ -142,9 +148,9 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   const pts = [{t: 0, v: 0}, {t: 0.5, v: 0.5}, {t: 1, v: 1}]
   const L   = lane({points: pts})
 
-  check('a press on a point finds it', L.hitPoint(L.xOf(0.5), L.yOf(0.5)) === 1)
+  check('a press on a point finds it', hitPoint(L, L.xOf(0.5), L.yOf(0.5)) === 1)
   check('...and one nowhere near finds nothing',
-    L.hitPoint(L.xOf(0.25), L.yOf(0.9)) < 0)
+    hitPoint(L, L.xOf(0.25), L.yOf(0.9)) < 0)
 
   // The documented trap: first-in-array-order let an earlier point shadow a
   // later one anywhere their discs overlap, which made the later one
@@ -153,7 +159,7 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   const T     = lane({points: tight})
   const gap   = T.xOf(0.006) - T.xOf(0)
   check('overlapping points: the NEAREST wins, not the first',
-    gap < HR * 2 && T.hitPoint(T.xOf(0.006), T.yOf(0.5)) === 1,
+    gap < HR * 2 && hitPoint(T, T.xOf(0.006), T.yOf(0.5)) === 1,
     `${gap.toFixed(1)}px apart, inside one handle`)
 }
 
@@ -168,7 +174,7 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
   check('...and slides with the skew',
     segAnchor({t: 0, v: 0, s: 0.5}, {t: 1, v: 1}) === 0.75)
   check('a press on the bend dot finds its segment',
-    L.hitCurve(L.xOf(tm), L.yOf(sampleCurve(pts, tm))) === 0)
+    hitCurve(L, L.xOf(tm), L.yOf(sampleCurve(pts, tm))) === 0)
 
   // A flat segment has no bend to show, and a Bezier one's shape is in its own
   // handles -- a `c` dot there is a control that draws and cannot be dragged
@@ -188,12 +194,13 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
 
   const B = lane({points: pts, bezier: true, selected: 0})
   check('a press on a handle finds it',
-    B.hitHandle(B.xOf(at.t), B.yOf(at.v))?.side == 'out')
+    hitHandle(B, B.xOf(at.t), B.yOf(at.v))?.side == 'out')
   check('...only on the SELECTED point, since only those are drawn',
-    lane({points: pts, bezier: true, selected: 1})
-      .hitHandle(B.xOf(at.t), B.yOf(at.v)) === null)
+    hitHandle(lane({points: pts, bezier: true, selected: 1}),
+      B.xOf(at.t), B.yOf(at.v)) === null)
   check('...and never in a lane with no Bezier at all',
-    lane({points: pts, selected: 0}).hitHandle(B.xOf(at.t), B.yOf(at.v)) === null)
+    hitHandle(lane({points: pts, selected: 0}), B.xOf(at.t), B.yOf(at.v)) ===
+      null)
 }
 
 

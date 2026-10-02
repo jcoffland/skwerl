@@ -1,5 +1,5 @@
 // Playing a clip that is on disk: a worker filling a ring, and the worklet
-// popping blocks out of it (see WaveFeed, WavePreview).
+// popping blocks out of it (see PagedFeed, SamplePreview).
 //
 // Both real classes, over a real ring.  What is checked is the thing that is
 // hard to get right -- that a seek cannot be heard as the audio it interrupted.
@@ -13,21 +13,21 @@ import {installGlobals, WORK} from './lib/harness.js'
 import {join} from 'path'
 import {check, done} from './lib/check.js'
 
-// Before WavePreview: it extends AudioWorkletProcessor, which the shim is what
+// Before SamplePreview: it extends AudioWorkletProcessor, which the shim is what
 // puts in place (see workletShim.js)
 const {worklet} = await import(join(WORK, 'engine/workletShim.js'))
 
 await installGlobals()
 
 const {default: PageStore}  = await import(join(WORK, 'engine/PageStore.js'))
-const {default: WaveFeed}   = await import(join(WORK, 'engine/WaveFeed.js'))
+const {default: PagedFeed}   = await import(join(WORK, 'engine/PagedFeed.js'))
 const {default: RingBuffer} = await import(join(WORK, 'engine/RingBuffer.js'))
-const {RING, BLOCK}         = await import(join(WORK, 'engine/waveBlock.js'))
+const {RING, BLOCK}         = await import(join(WORK, 'engine/sampleBlock.js'))
 const {PeakBuilder, BUCKET} = await import(join(WORK, 'algo/peaks.js'))
 
-await import(join(WORK, 'engine/WavePreview.js'))
+await import(join(WORK, 'engine/SamplePreview.js'))
 
-const WavePreview = worklet.klass
+const SamplePreview = worklet.klass
 
 // --- A clip on "disk" -------------------------------------------------------
 const RATE = 48000
@@ -55,8 +55,8 @@ for (let i = 0; i * PAGE < N; i++)
 // --- The two ends of the ring -----------------------------------------------
 const ring = new RingBuffer(RingBuffer.allocate(RING, Float32Array),
   Float32Array)
-const feed = new WaveFeed(store, ring)
-const node = new WavePreview({processorOptions: {}})
+const feed = new PagedFeed(store, ring)
+const node = new SamplePreview({processorOptions: {}})
 
 node.port.onmessage({data: {ring: {buffer: ring.buf.buffer, channels: 2}}})
 node.port.onmessage({data: {playing: true}})

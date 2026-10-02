@@ -4,9 +4,11 @@ import App         from './App.vue'
 import formatters  from './formatters.js'
 import icons       from './icons.js'
 import vHelp       from './help/vHelp.js'
+import {applyTheme} from './ui/theme.js'
 
 
 const main = async () => {
+  applyTheme()                     // the colours, for CSS too (see ui/theme.js)
   const app = createApp(App)
   const ctx = app.config.globalProperties
   ctx.$fmts = formatters

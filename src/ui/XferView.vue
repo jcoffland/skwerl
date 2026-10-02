@@ -84,7 +84,7 @@ export default {
     // The library pair.  On the toolbar above in a PANEL, and drawn in the
     // corner of the view itself on the face, where there is no toolbar -- the
     // same folder a wavetable and a sample plot carry there (see Wavetable3D,
-    // WaveformPlot).  One gallery either way, and it AUDITIONS: a document is
+    // SampleFace).  One gallery either way, and it AUDITIONS: a document is
     // heard in the patch as the selection moves and put back if nothing is
     // picked (see ui/mediaHolder.js).
     onFace() {return !this.panelHost},
@@ -137,14 +137,14 @@ export default {
 
 <template lang="pug">
 //- A root of its own, so the folder icon has somewhere to be: the half being
-//- shown fills it and it fills whatever box it was given (see ui/Curve.vue,
+//- shown fills it and it fills whatever box it was given (see ui/kinds/curve/CurveFace.vue,
 //- which is laid out the same way).  `el-stack` because it lays out its own
 //- child -- `.el-box` centres one at its content size instead.
 .xfer-view.el-stack
   component(:is="view", :key="view.name", :compID="compID", :comp="comp",
     :port="port", :config="config", :ui="forView")
 
-  //- Open alone: saving belongs in the panel, with the disk (see ui/Curve.vue)
+  //- Open alone: saving belongs in the panel, with the disk (see ui/kinds/curve/CurveFace.vue)
   .xv-tools(v-if="compID && onFace", @pointerdown.stop)
     i.fa.fa-folder-open(title="Open a wavetable or document",
       @click.stop="browsing = 'open'")

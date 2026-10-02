@@ -2,7 +2,7 @@
 //
 // Two callers, one arithmetic.  A clip held in memory builds this in one pass
 // over arrays it already has; a clip held in pages builds it as the pages go
-// past on their way to disk and never has all of it at once (see WaveCache).
+// past on their way to disk and never has all of it at once (see SampleCache).
 // Both end up with the same levels, so the view has one drawing path.
 //
 // A level is one min and one max per `spp` samples, per channel.  Level zero

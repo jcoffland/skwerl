@@ -150,7 +150,7 @@ export default {
 <style lang="stylus" scoped>
 $on   = #4a9eff
 $byp  = #e8a33d
-$root = #ffd700
+$root = var(--key-root)
 
 .note-mask
   display flex

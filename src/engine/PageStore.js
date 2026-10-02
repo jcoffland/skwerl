@@ -1,4 +1,4 @@
-import {decodePage, encodePage} from '../algo/wavePage.js'
+import {decodePage, encodePage} from '../algo/samplePage.js'
 import {packLevel, unpackLevel, BUCKET} from '../algo/peaks.js'
 
 // A clip on disk, in pages.
@@ -8,7 +8,7 @@ import {packLevel, unpackLevel, BUCKET} from '../algo/peaks.js'
 // transport need them.  What is kept beside the pages is a peak envelope --
 // drawing the whole of a long clip must not mean reading the whole of it --
 // and an index back into the source, so a region can be decoded again at full
-// resolution without decoding everything before it (see WaveCache).
+// resolution without decoding everything before it (see SampleCache).
 //
 // The backend is injected: IndexedDB in the browser (see idbPages.js), a Map
 // in a test.  Nothing here knows which, and OPFS would be a third.
@@ -48,7 +48,7 @@ export const coarseBy = (buckets, max = COARSE_MAX) => {
 
 
 export default class PageStore {
-  // `meta` as written by WaveCache: rate, channels, length, bucket, coarseSpp,
+  // `meta` as written by SampleCache: rate, channels, length, bucket, coarseSpp,
   // source and the seek index
   constructor(backend, meta) {
     this.backend = backend
@@ -69,7 +69,7 @@ export default class PageStore {
   get length()   {return this.meta.length}
 
   // 16 for a cache built from a file, 32 for a recording -- which has no file
-  // to be a cache of (see wavePage.js)
+  // to be a cache of (see samplePage.js)
   get bits()     {return this.meta.bits ?? 16}
   get bucket()   {return this.meta.bucket ?? BUCKET}
   get buckets()  {return Math.ceil(this.length / this.bucket)}
@@ -141,7 +141,7 @@ export default class PageStore {
 
 
   // Written last: a store is only usable once every page of it is there, so
-  // this is what an interrupted import leaves out (see WaveCache.build)
+  // this is what an interrupted import leaves out (see SampleCache.build)
   finish(meta) {
     this.meta = {...this.meta, ...meta, done: true}
 

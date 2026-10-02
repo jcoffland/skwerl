@@ -84,8 +84,11 @@ export default {
         ctx.font      = '9px sans-serif'
         ctx.fillStyle = '#888'
         ctx.textAlign = 'right'
-        for (const t of TICKS)
-          ctx.fillText((t * this.top).toFixed(1), r.x - 4, this.yOf(t) + 3)
+        // ...in what the component puts out, which is 0..1 where it is
+        // unipolar (see framePos.unipolar)
+        const u = this.unipolar
+        for (const t of TICKS) ctx.fillText((u ? (t * this.top + 1) / 2
+          : t * this.top).toFixed(u ? 2 : 1), r.x - 4, this.yOf(t) + 3)
         ctx.textAlign = 'left'
       }
     },

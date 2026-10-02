@@ -144,7 +144,7 @@ check('a list over a whole source is that source',
     l.pieces.length == 1, `${l.pieces.length} pieces`)
 
   // Twice is both, not the second one: this is an EDIT, not a value the clip
-  // is set to (see waveParams.js for the ones that are)
+  // is set to (see sampleParams.js for the ones that are)
   l.do(edit.gainOp(l, 0, N, -6), 'gain')
   check('...and two gains are the two of them',
     Math.abs(resolve(l)[500] - base[500] * g * g) < 1e-3)

@@ -1,6 +1,6 @@
 // A COMPUTED called as a method, or a METHOD read as a truth.
 //
-//   node test/tools/kindcheck.mjs src/components/WaveEditor.vue ...
+//   node test/tools/kindcheck.mjs src/ui/kinds/sample/SampleEditor.vue ...
 //
 // Vue puts both on the instance under their own names, so neither mistake is a
 // syntax error and neither is caught by a build:

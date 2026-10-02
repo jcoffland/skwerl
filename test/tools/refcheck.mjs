@@ -1,6 +1,6 @@
 // Every `this.x(...)` a .vue file calls, against what it declares.
 //
-//   node test/tools/refcheck.mjs src/ui/LaneView.vue ...
+//   node test/tools/refcheck.mjs src/ui/lanes/LaneView.vue ...
 //
 // Catches the one class of bug neither the bundler nor any test sees: a Vue
 // component resolves its own names at RUNTIME, so a call to a method that was

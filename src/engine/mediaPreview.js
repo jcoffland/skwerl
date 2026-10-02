@@ -1,4 +1,4 @@
-import registry, {parse, format, isWaveDoc, isSampDoc} from './MediaRegistry.js'
+import registry, {parse, format, isWaveDoc, isSampleDoc} from './MediaRegistry.js'
 import {unpackProject} from './projectFile.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
@@ -7,6 +7,7 @@ import WaveTable from '../algo/WaveTable.js'
 import MIDIFile  from '../algo/MIDIFile.js'
 import {eqCurve} from './eqCurve.js'
 import {docPreview, docKinds, frameCount} from './frameDoc.js'
+import {SeqKind}   from './kinds/SeqKind.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -100,7 +101,7 @@ async function decoded(uri) {
 // module is imported where none of that is -- a Node test, a project pack.
 async function sampPreview(uri) {
   const [{parseSamp, extentOf}, {default: SampleSource},
-    {default: SampleWindow}] = await Promise.all([import('./sampDoc.js'),
+    {default: SampleWindow}] = await Promise.all([import('./sampleDoc.js'),
     import('./SampleSource.js'), import('../algo/SampleWindow.js')])
 
   const doc = parseSamp(await registry.json(uri))
@@ -188,34 +189,22 @@ async function projectPreview(uri) {
 }
 
 
-// A pattern per row, a cell per step, velocity as the cell's weight -- the
-// shape a sequence has.  Trimmed to what a small pane can show: past this many
-// rows the patterns stop being legible anyway, and the count says what was left
-// out.
-const SEQ_ROWS = 8
-
+// A sequence file's patterns: how many, how many hits in all, and the loop the
+// first one plays.  The picture is the first pattern as a clip, drawn by the
+// kind's painter (see components/MediaPreview.drawAsClip).
 async function seqPreview(uri) {
-  const d    = await registry.json(uri)
-  const all  = d.patterns ?? []
-  // Magnitude: a Voice Spread's lane runs -1..1, and a cell has no sign to show
-  const rows = all.slice(0, SEQ_ROWS).map(p => {
-    const steps = Math.max(1, Math.round(+p.steps || 1))
-    const vels  = new Array(steps)
+  const all = SeqKind.patternsOf(await registry.json(uri))
 
-    for (let i = 0; i < steps; i++) vels[i] = Math.min(1, Math.abs(+p.vels?.[i] || 0))
+  return {type: 'seq', count: all.length, bars: all[0]?.play.bars ?? 0,
+    hits: all.reduce((n, p) => n + p.notes.length, 0)}
+}
 
-    return vels
-  })
 
-  // The step size is each pattern's, and a file from before that has one for
-  // them all.  Named where they agree, so a mixed file says nothing wrong.
-  const divs = new Set(all.map(p => p.div ?? d.div))
-
-  return {type: 'seq', rows, count: all.length,
-    steps: Math.max(1, ...rows.map(r => r.length)),
-    hits: all.reduce((n, p) =>
-      n + (p.vels ?? []).filter(v => v).length, 0),
-    div: divs.size == 1 ? [...divs][0] : undefined}
+// A Voice Spread's: its mode, and how many voices it has values for
+async function spreadPreview(uri) {
+  const d = await registry.json(uri)
+  return info('Spread', [['Mode', d?.mode ?? 'free'],
+    ['Voices', (d?.values ?? []).length]])
 }
 
 
@@ -247,7 +236,7 @@ async function libraryPreview(uri) {
 async function make(uri, kind, path) {
   switch (kind) {
   case 'wavetable': return isWaveDoc(path) ? wtPreview(uri) : tablePreview(uri)
-  case 'sample':    return isSampDoc(path) ? sampPreview(uri) : audioPreview(uri)
+  case 'sample':    return isSampleDoc(path) ? sampPreview(uri) : audioPreview(uri)
   case 'recording': return audioPreview(uri)
   case 'curve':     {
     const d = await registry.json(uri)
@@ -261,6 +250,7 @@ async function make(uri, kind, path) {
       clips: (l?.clips ?? []).map(c => ({at: +c.at || 0, len: +c.len || 0}))}))}
   }
   case 'seq':       return seqPreview(uri)
+  case 'spread':    return spreadPreview(uri)
   case 'eq':        return eqPreview(uri)
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)

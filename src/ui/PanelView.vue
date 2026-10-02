@@ -108,7 +108,7 @@ export default {
   //-
   //- Out of flow, so it can never feed back into the size it came from: a canvas
   //- whose bitmap comes from its box, inside a box that came from its contents,
-  //- walks off the screen (see ui/Curve.vue, which did).
+  //- walks off the screen (see ui/kinds/curve/CurveFace.vue, which did).
   //- `ref` so a panel with a toolbar of its own can drive the view it is a
   //- toolbar FOR, rather than growing a second copy of what the view already
   //- does (see panels/ConvolutionReverb.vue, whose open button is the plot's)

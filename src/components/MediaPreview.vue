@@ -3,12 +3,13 @@ import Canvas, {rescaling}         from '../ui/Canvas.js'
 import drawWaveTable  from '../ui/WaveTableView.js'
 import preview        from '../engine/mediaPreview.js'
 import * as player    from '../engine/mediaAudio.js'
-import {KINDS, parse, isSampDoc} from '../engine/MediaRegistry.js'
-import {clipFrom}     from '../engine/clipKinds.js'
+import {KINDS, parse, isSampleDoc} from '../engine/MediaRegistry.js'
+import {clipFrom} from '../engine/kinds/index.js'
 import {barBeats}     from '../engine/MusicalTime.js'
-import {paintForMedia, clipSpec, drawClip} from '../ui/clipPaint.js'
+import {uiForMedia, clipSpec, drawClip}    from '../ui/kinds/index.js'
 import {PHOSPHOR}     from '../ui/voiceColor.js'
-import {paintStrips}  from '../ui/curvePaint.js'
+import T              from '../ui/theme.js'
+import {paintStrips} from '../ui/lanes/lanePaint.js'
 import {sizeText}     from '../engine/mediaTree.js'
 
 
@@ -40,7 +41,7 @@ export default {
 
   data() {
     // `clip` is the file as a LANE would hold it, for a kind a lane can hold --
-    // which is then drawn exactly as the lane draws it (see ui/clipPaint.drawClip)
+    // which is then drawn exactly as the lane draws it (see ui/kinds/index.drawClip)
     return {data: null, clip: null, error: null, loading: false, seen: false,
       playing: false, pos: 0}
   },
@@ -53,7 +54,7 @@ export default {
     }},
     data() {this.$nextTick(() => this.draw())},
     // ...and again when what the clip is drawn FROM arrives: a sample's picture
-    // is fetched on first sight (see clipPaint.clipArt)
+    // is fetched on first sight (see SampleUI.clipArt)
     spec() {this.$nextTick(() => this.draw())},
   },
 
@@ -97,7 +98,7 @@ export default {
     // of JSON naming one
     canPlay() {
       return this.transport && this.data?.type == 'wave' &&
-        !isSampDoc(parse(this.item?.uri ?? '')?.path)
+        !isSampleDoc(parse(this.item?.uri ?? '')?.path)
     },
 
 
@@ -131,7 +132,7 @@ export default {
         `${d.tracks} track${d.tracks == 1 ? '' : 's'}`,
         `${d.beats.toFixed(0)} beats`]
       case 'seq':   return [`${d.count} pattern${d.count == 1 ? '' : 's'}`,
-        `${d.steps} steps`, d.div, `${d.hits} hits`].filter(Boolean)
+        `${+d.bars.toFixed(3)} bars`, `${d.hits} hits`]
       // Only what is set: a preset's whole point is that most of this is at
       // its default, and a row of zeroes says nothing
       case 'eq':    return [`${d.bands} band${d.bands == 1 ? '' : 's'}`,
@@ -229,7 +230,7 @@ export default {
     // whole arrangement) and for a file its kind cannot read
     async clipOf(uri) {
       const song  = {beats: barBeats(this.$root.timeSig), bpm: this.$root.bpm}
-      const paint = paintForMedia(parse(uri).kind)
+      const paint = uiForMedia(parse(uri).kind)
       const load  = await paint?.read(uri, song)
       if (!load) return null
 
@@ -255,7 +256,7 @@ export default {
         return drawWaveTable(canvas, this.data, {maxRows: 28, margin: 0.03})
 
       const cv = new Canvas(canvas)
-      cv.clear('#000')
+      cv.clear(T.canvasBg)
       if (!cv.w || !cv.h) return
 
       // Anything a lane can hold is drawn as the lane draws it
@@ -289,7 +290,7 @@ export default {
       const {ctx, w, h} = cv
       const x = Math.round(this.pos * w) + 0.5
 
-      ctx.strokeStyle = '#fff'
+      ctx.strokeStyle = T.head
       ctx.beginPath()
       ctx.moveTo(x, 0)
       ctx.lineTo(x, h)
@@ -309,7 +310,7 @@ export default {
 
       // A line per 6dB while they are far enough apart to read as separate
       const step = span <= 6 ? 3 : span <= 15 ? 6 : 12
-      ctx.strokeStyle = '#1b252b'
+      ctx.strokeStyle = T.previewGrid
       ctx.lineWidth   = 1
       ctx.beginPath()
 
@@ -321,7 +322,7 @@ export default {
 
       ctx.stroke()
 
-      ctx.strokeStyle = '#2f4149'
+      ctx.strokeStyle = T.previewGridMajor
       ctx.beginPath()
       ctx.moveTo(m, y(0))
       ctx.lineTo(w - m, y(0))
@@ -334,7 +335,7 @@ export default {
       for (let i = 0; i < db.length; i++) ctx.lineTo(x(i), y(db[i]))
       ctx.lineTo(x(db.length - 1), y(0))
       ctx.closePath()
-      ctx.fillStyle = 'rgba(92, 202, 203, 0.16)'
+      ctx.fillStyle = T.previewFill
       ctx.fill()
 
       ctx.beginPath()
@@ -344,7 +345,7 @@ export default {
         else ctx.moveTo(px, py)
       }
 
-      ctx.strokeStyle = '#5ccacb'
+      ctx.strokeStyle = T.previewLine
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
       ctx.stroke()
@@ -357,13 +358,13 @@ export default {
       const cols = p.length / 2
       const mid  = h / 2
 
-      ctx.strokeStyle = '#2a3a44'
+      ctx.strokeStyle = T.zero
       ctx.beginPath()
       ctx.moveTo(0, mid)
       ctx.lineTo(w, mid)
       ctx.stroke()
 
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = T.point(PHOSPHOR.cyan)
       ctx.beginPath()
 
       for (let i = 0; i < cols; i++) {
@@ -389,13 +390,13 @@ export default {
       const xs = px => m + px * (w - 2 * m) / (n - 1)
       const ys = v  => h / 2 - v * (h / 2 - m)
 
-      ctx.strokeStyle = '#2a2a2a'
+      ctx.strokeStyle = T.grid
       ctx.beginPath()
       ctx.moveTo(m, Math.round(h / 2) + 0.5)
       ctx.lineTo(w - m, Math.round(h / 2) + 0.5)
       ctx.stroke()
 
-      ctx.strokeStyle = '#00ccff'
+      ctx.strokeStyle = T.point(PHOSPHOR.cyan)
       ctx.lineWidth   = 1.5
       ctx.lineJoin    = 'round'
       ctx.beginPath()
@@ -410,7 +411,7 @@ export default {
 
     // A whole stack, as the stack itself draws a group: a line per clip,
     // where it sits, one row per lane in the lane's color (see
-    // ui/curvePaint.paintStrips)
+    // ui/lanes/lanePaint.paintStrips)
     drawLanes(cv) {
       const {ctx, w, h} = cv
       const lanes = this.data.lanes
@@ -465,7 +466,7 @@ export default {
   gap 4px
 
   .mp-empty, .mp-msg
-    color #666
+    color var(--bar-dim)
     font-size 9pt
 
   .mp-canvas
@@ -483,7 +484,7 @@ export default {
     font-size 9pt
 
     .mp-info-title
-      color #5ccacb
+      color var(--strip)
       margin-bottom 4px
 
     .mp-info-row
@@ -493,10 +494,10 @@ export default {
       // As wide as its words: a fixed column took most of a gallery tile
       .mp-info-label
         flex none
-        color #888
+        color var(--bar-label)
 
       .mp-info-value
-        color #ccc
+        color var(--bar-ink)
         overflow hidden
         text-overflow ellipsis
         white-space nowrap
@@ -507,24 +508,24 @@ export default {
     display flex
     gap 6px
     font-size 8pt
-    color #888
+    color var(--bar-dim)
 
     .mp-play
       flex-shrink 0
-      color #5ccacb
+      color var(--strip)
       cursor pointer
 
       &:hover
-        color #fff
+        color var(--face-tool-hot)
 
     .mp-name
-      color #ccc
+      color var(--bar-ink)
       overflow hidden
       text-overflow ellipsis
       white-space nowrap
 
     .mp-dir
-      color #567
+      color var(--preview-dir)
       overflow hidden
       text-overflow ellipsis
       white-space nowrap

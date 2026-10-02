@@ -16,7 +16,7 @@ import demuxOgg   from './demuxOgg.js'
 // reading again there: a byte offset in an mp3, a sample number in an mp4, the
 // start of a cluster or a page in the other two.  Nothing outside looks at it
 // -- the import writes one down every few seconds and hands it back later (see
-// WaveCache) -- so a container can be addressed however suits it.
+// SampleCache) -- so a container can be addressed however suits it.
 //
 // Timestamps run from zero at whatever `packets` was resumed from, not from
 // the start of the file.  A decoder wants them going up evenly; where in the

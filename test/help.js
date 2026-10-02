@@ -109,30 +109,6 @@ console.log('\nhelp files name what they document')
 }
 
 
-// A list item is ONE source line: renderMarkdown closes the list on anything
-// that is not another item, so a wrapped bullet turns the rest of the sentence
-// into a paragraph and the bullets either side into two lists.  Easy to write,
-// invisible until it is rendered, so it is checked here.
-console.log('\na list item fits on one line')
-{
-  const ITEM = /^(\s*)([-*+]|\d+[.)])\s+/
-  let wrapped = 0
-
-  for (const {who, path} of files) {
-    const lines = readFileSync(path, 'utf8').split('\n')
-
-    for (let i = 0; i < lines.length - 1; i++) {
-      const next = lines[i + 1]
-      if (!ITEM.test(lines[i]) || !next.trim() || ITEM.test(next)) continue
-      wrapped++
-      check(`${who}:${i + 2}`, false, `wraps: ${next.trim().slice(0, 40)}...`)
-    }
-  }
-
-  if (!wrapped) check(`no wrapped bullets in ${files.length} files`, true)
-}
-
-
 // Every ref the UI declares, read back out of the source (see test/lib/uiRefs.js)
 const areas = collectUIRefs(join(ROOT, 'src'))
 

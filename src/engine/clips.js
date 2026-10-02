@@ -1,4 +1,4 @@
-import {kindOf, storesBars} from './clipKinds.js'
+import {kindOf, storesBars} from './kinds/index.js'
 
 // A lane is a stretch of the arrangement that CLIPS live on -- several to a
 // lane, never overlapping, each with a length of its own (see
@@ -11,7 +11,7 @@ import {kindOf, storesBars} from './clipKinds.js'
 // long it runs, which window of its content plays and how that window repeats
 // are the same questions whatever it holds, and a curve, a sequence, a note
 // pattern and a sample all answer them the same way.  The two questions that do
-// depend on the content are asked of `engine/clipKinds.js`, which is the only
+// depend on the content are asked of `engine/kinds/`, which is the only
 // place a kind is switched on.
 //
 // A clip:
@@ -52,10 +52,81 @@ export const lanesEnd = lanes => (lanes ?? []).reduce((end, l) =>
 const mod = (x, n) => (x % n + n) % n
 
 
-// Sorted by start.  Stable where two share one, which cannot happen in a list
-// `place` maintains but can in one a file handed over.
+// Sorted by start, and STABLE: two that share one stay in the order they are
+// stored, which is the order they were placed in -- `insert` puts a clip last
+// -- so of two starting together the last placed is on top (see layered).
 export const sortClips = clips =>
   clips.slice().sort((a, b) => a.at - b.at)
+
+
+// --- ids ---------------------------------------------------------------------
+// A clip is named by an ID, not by where it is: its place in its lane's list
+// moves whenever a clip before it is added, moved or cut, and everything that
+// held a clip by its place -- the selection, the picks, a pending write, the
+// gestures inside it, the audio fetched for it -- went to another clip when it
+// did (Joseph, 2026-10-01).  Ids are small numbers, `clipSeq` on the Lanes is
+// the next, and a number is never handed out twice, as a sample's regions are
+// (see sampleDoc.js).
+//
+// Lists of clips about to be written to `data`, as [slot, clips], each clip
+// with an id of its own.  A clip already in `data` keeps its id; so does one
+// carrying an id nothing else holds -- a clip moved or edited.  A clip with
+// none, or one whose id another clip already holds -- a copy, a paste, the
+// second half of a split -- takes the next.  Clips that are given one are new
+// objects; the rest are the ones handed in.  `ids` maps each clip handed in to
+// the id it has now, for a caller selecting what it just made.
+export function withIds(data, lists) {
+  const lanes   = data?.lanes ?? []
+  const written = new Set(lists.map(([s]) => s))
+  const had     = new Set
+  const taken   = new Set
+  let   seq     = Math.max(1, data?.clipSeq || 1)
+
+  lanes.forEach((lane, s) => (lane?.clips ?? []).forEach(c => {
+    if (!(0 < c?.id)) return
+    seq = Math.max(seq, c.id + 1)
+    if (written.has(s)) had.add(c)
+    else taken.add(c.id)
+  }))
+  for (const [, list] of lists)
+    for (const c of list) if (0 < c?.id) seq = Math.max(seq, c.id + 1)
+
+  // The clips that were there keep their ids first, so a copy of one is what
+  // gives way to it rather than the other way about
+  const ids  = new Map
+  const keep = c => {
+    if (!(0 < c?.id) || taken.has(c.id)) return false
+    taken.add(c.id)
+    ids.set(c, c.id)
+    return true
+  }
+
+  for (const [, list] of lists) for (const c of list) if (had.has(c)) keep(c)
+  for (const [, list] of lists) for (const c of list) if (!ids.has(c)) keep(c)
+
+  const out = lists.map(([s, list]) => [s, list.map(c => {
+    if (!c || ids.has(c)) return c
+    const id = seq++
+    ids.set(c, id)
+    return {...c, id}
+  })])
+
+  return {lists: out, seq, ids}
+}
+
+
+// ...and a whole Lanes' data given ids where its clips have none -- one loaded
+// from a file, or written before there were ids (see upgrade.js)
+export function idClips(data) {
+  const lanes = data?.lanes ?? []
+  const {lists, seq} = withIds(data, lanes.flatMap((l, s) =>
+    l?.clips ? [[s, l.clips]] : []))
+
+  for (const [s, list] of lists) lanes[s].clips = list
+  if (lists.length) data.clipSeq = seq
+
+  return data
+}
 
 
 // How far through its curve clip `c` is at position `x`, as 0..1.
@@ -76,7 +147,7 @@ export const sortClips = clips =>
 // says so).
 export const spanOf = (c, beats) => {
   const bars = barsOf(c, beats)
-  const span = 0 < c.span && kindOf(c).phased ? c.span : bars
+  const span = 0 < c.span ? c.span : bars
 
   return Math.max(MIN_LEN, Math.min(span, bars))
 }
@@ -88,9 +159,6 @@ export const spanOf = (c, beats) => {
 // curve's own length, and a view that took it literally drew an axis with no
 // curve under it -- a straight line on the lane while the DSP went on wrapping
 // and playing exactly the right thing (Joseph, 2026-09-20).
-//
-// None at all for a kind whose content always starts at the clip's start: an
-// `off` left on one names nothing it plays (see clipKinds.ClipKind.phased).
 export const offOf = (c, beats) => {
   const bars = barsOf(c, beats)
   return 0 < bars ? mod(offRaw(c), bars) : 0
@@ -98,17 +166,17 @@ export const offOf = (c, beats) => {
 
 
 // ...unreduced, which is how `phaseOf` takes it
-const offRaw = c => kindOf(c).phased ? c.off || 0 : 0
+const offRaw = c => c.off || 0
 
 
 // --- the play region, in the content's own units ----------------------------
 // `off` and `span` are in BARS of the content, which is what the placement and
 // the DSP want and what no editor marks a region out in: a curve editor has t
-// over 0..1, a piano roll has beats, a step editor has steps, a wave editor has
-// frames.  Every one of those is LINEAR in the phase -- the content is the thing
-// the phase runs over, by definition -- so the conversion is this pair, written
+// over 0..1, a piano roll and a sequence have beats, a wave editor has frames.
+// Every one of those is LINEAR in the phase -- the content is the thing the
+// phase runs over, by definition -- so the conversion is this pair, written
 // once, and a kind says only how many of its own units the content is (see
-// clipKinds.ClipKind.units).
+// ClipKind.units).
 //
 // Which is what stops this being four conversions in four editors, one of them
 // written wrong (Joseph, 2026-09-20).
@@ -126,8 +194,7 @@ const offRaw = c => kindOf(c).phased ? c.off || 0 : 0
 // rather than as nothing at all.
 //
 // `beats` is the song's beats to a bar, for content measured in beats rather
-// than bars -- a sequence's loop is its steps at its step size.  Every reader
-// below that measures in bars takes it on to here.
+// than bars.  Every reader below that measures in bars takes it on to here.
 export const barsOf = (c, beats) => {
   const own = kindOf(c).contentBars(c, beats)
 
@@ -144,7 +211,7 @@ export function regionOf(c, units = 1, beats) {
 
 // ...and back: the two fields that put the region THERE, for a caller to commit.
 // Nothing else moves -- not where the clip sits, not how much lane it covers,
-// not how long its content is (see components/ClipEditor.onMarker, which has
+// not how long its content is (see ui/kinds/curve/CurveEditor.onMarker, which has
 // said so since the markers were four).
 export function regionTo(c, {from, to}, units = 1, beats) {
   const bars = barsOf(c, beats)
@@ -174,8 +241,7 @@ export function clampClip(c) {
   const out  = {...c, at: Math.max(0, c.at || 0), len}
 
   // The region is a window INTO the curve: an offset outside it names no part
-  // of the shape, and a window wider than the shape cannot be one either.  A
-  // kind whose content always starts at the clip's start keeps none at all.
+  // of the shape, and a window wider than the shape cannot be one either
   const off = 0 < bars ? mod(offRaw(c), bars) : 0
 
   if (off) out.off = off
@@ -248,17 +314,23 @@ export function endValues(clips) {
 // past.  A held value carried forward would have to be reset on a seek, would
 // be wrong after a loop jump, and would make an offline render depend on how it
 // was reached; this way all three are the same answer.
+//
+// Over the clips as they PLAY, overlaps settled (see layered): `clips` sorted.
 export function valueAt(clips, x, ends) {
   if (!clips.length) return REST
 
-  const i = clipAt(clips, x)
-  if (0 <= i) return kindOf(clips[i]).valueAt(clips[i], phaseOf(clips[i], x))
+  const list = layered(clips)
+  const i    = clipAt(list, x)
+  if (0 <= i) {
+    const c = clips[list[i][LAYER]]
+    return kindOf(c).valueAt(c, phaseOf(c, x))
+  }
 
   // In a gap, or before the first clip: the one that ended last
   let prev = -1
-  for (let k = 0; k < clips.length && clips[k].at <= x; k++) prev = k
+  for (let k = 0; k < list.length && list[k].at <= x; k++) prev = k
 
-  return prev < 0 ? REST : (ends ?? endValues(clips))[prev]
+  return prev < 0 ? REST : (ends ?? endValues(clips))[list[prev][LAYER]]
 }
 
 
@@ -319,11 +391,10 @@ export function trimTo(clip, start, end) {
 }
 
 
-// `clip` onto the lane, OVERWRITING what it lands on -- which is what a move, a
-// paste and a drop all do, as they do in Bitwig and in Live (Joseph,
-// 2026-09-19).  Clamping into the nearest gap instead loses nothing, but it
-// puts the clip somewhere other than where it was let go, which is worse to
-// work with than an undo away.
+// `clip` onto the lane, OVERWRITING what it lands on.  No longer what a move, a
+// paste or a drop does -- clips may overlap, and those just add (see `insert`)
+// -- but what PLAYING overlapping clips comes to: each laid over what is under
+// it (see layered).
 //
 // Four things can happen to a clip already there: nothing, a trim from one
 // side, deletion, or -- where the landing span is wholly inside it -- a SPLIT,
@@ -363,7 +434,7 @@ export function place(clips, clip) {
 // them.  A clip with a window of its own (`span`) loops [off, off + span] of its
 // content, so its loop STARTS at `off` and that stays.  Without one, its loop is
 // the whole content -- a curve's shape, a sample's document loop (see
-// clipKinds.SampleClip.contentBars) -- and `off` is only a phase, which a trim
+// SampleKind.contentBars) -- and `off` is only a phase, which a trim
 // left behind, and which goes back to zero.
 export function fitClip(c, beats) {
   return clampClip({...c, len: spanOf(c, beats), off: 0 < c.span ? c.off : 0})
@@ -386,7 +457,7 @@ export function fitClip(c, beats) {
 // ends of it in the clip's own 0..1.
 //
 // Pure placement, so every kind that can bake its repeats in walks this same
-// list and only what is done PER stretch is the kind's (see clipKinds.chop).
+// list and only what is done PER stretch is the kind's (see ClipKind.chop).
 //
 // `end` is where the clip leaves off, as a phase -- the limit from INSIDE, so
 // one a whole number of periods long ends on the content's last value and not
@@ -422,15 +493,38 @@ export function chopTo(clip, beats = 4) {
 
   // A kind that cannot bake its region in says so with `canChop`, and its
   // inherited `chop` hands back nothing -- a sample names a file, and there is
-  // nowhere to write a region into a name (see clipKinds.ClipKind).  `beats`
+  // nowhere to write a region into a name (see ClipKind).  `beats`
   // is for a kind whose content is not in bars: a pattern's notes are in beats.
   return kindOf(clip).chop(clip, {...stretches(clip, beats), beats}) ?? clip
 }
 
 
 // A stretch of time too short to be worth emitting.  Not the same idea as
-// clipKinds' EPS_T, which is about two POINTS too close together to be two.
+// engine/kinds' EPS_T, which is about two POINTS too close together to be two.
 const EPS_T = 1e-6
+
+
+// `clip` added to the lane where it is, over whatever it overlaps.  Nothing
+// under it is cut or deleted: where two overlap, the later start plays and is
+// the one a click takes, and of two starting together the one placed last
+// (Joseph, 2026-10-01).  Moving it away shows the other whole again.
+export const insert = (clips, clip) => sortClips([...clips, clip])
+
+
+// What a lane PLAYS: its clips, sorted, laid down in that order, each over
+// what is under it -- so where two overlap the later start holds the stretch,
+// and an earlier clip picks up again past a shorter one on top of it, its
+// phase kept (see place, trimTo).  A piece names the clip it is part of by
+// its index in `clips` as LAYER.  Clips that do not overlap come back as they
+// are, one piece each.
+export const LAYER = Symbol('layer')
+
+export function layered(clips) {
+  let out = []
+  clips.forEach((c, k) => out = place(out, {...c, [LAYER]: k}))
+
+  return out
+}
 
 
 // Room for a NEW clip at `x`, up to `want` bars: the space to the next clip and

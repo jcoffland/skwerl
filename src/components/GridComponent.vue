@@ -7,7 +7,7 @@ import ButtonCtrl       from '../ui/ButtonCtrl.vue'
 import SelectCtrl       from '../ui/SelectCtrl.vue'
 import SignalPlot       from '../ui/SignalPlot.vue'
 import SpectrumAnalyzer from '../ui/SpectrumAnalyzer.vue'
-import WaveformPlot     from '../ui/WaveformPlot.vue'
+import SampleFace       from '../ui/kinds/sample/SampleFace.vue'
 import {uiCell}         from '../engine/Compound.js'
 import {growShown, growDim, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
@@ -41,7 +41,7 @@ export default {
     GridPort,
     PopupMenu, UIView,
     KnobCtrl, ButtonCtrl,  SelectCtrl,
-    SignalPlot, SpectrumAnalyzer, WaveformPlot
+    SignalPlot, SpectrumAnalyzer, SampleFace
   },
 
 

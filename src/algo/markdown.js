@@ -67,6 +67,7 @@ const ALIGN = {':-': 'left', ':-:': 'center', '-:': 'right'}
 
 // Block structure.  Lists nest by indent (2 spaces per level); a run of plain
 // lines is one paragraph, its line breaks kept so the text reads as written.
+// Plain lines right after a list item continue that item, as a paragraph's do.
 //
 // `soft` wraps that run instead, which is Markdown's own rule and what prose
 // wants: a paragraph wrapped to fit the SOURCE should not come out broken at
@@ -78,14 +79,22 @@ export const renderMarkdown = (src, soft = false) => {
   const out   = []
   const lists = []                    // open list tags, outermost first
   let para    = []
+  let item    = null                  // the open list item's lines
+  const join  = lines => lines.join(soft ? ' ' : '<br>')
+
+  const closeItem = () => {
+    if (item) out.push(`<li>${join(item)}</li>`)
+    item = null
+  }
 
   const closeLists = (depth = 0) => {
+    closeItem()
     while (depth < lists.length) out.push(`</${lists.pop()}>`)
   }
 
   const closePara = () => {
     if (!para.length) return
-    out.push(`<p>${para.join(soft ? ' ' : '<br>')}</p>`)
+    out.push(`<p>${join(para)}</p>`)
     para = []
   }
 
@@ -170,9 +179,11 @@ export const renderMarkdown = (src, soft = false) => {
         out.push(`<${tag}>`)
       }
 
-      out.push(`<li>${inline(m[3])}</li>`)
+      item = [inline(m[3])]
       continue
     }
+
+    if (item) {item.push(inline(line.trim())); continue}
 
     closeLists()
     para.push(inline(line.trim()))

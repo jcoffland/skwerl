@@ -1011,3 +1011,54 @@ Four things that only showed up under review, each worth not rediscovering:
    happened to be equal: a fresh pair over unequal spans is collinear without
    being mirrored, so it read as `smooth` and the cycle skipped past.  The
    cycle is a list now, and each step conforms the handles to what was chosen.
+
+**Joseph's Map & Curve pass** (2026-10-01).
+
+- Axis labels follow the component's `bipolar` (`framePos.unipolar`): 0..1
+  where it is off, on the drawn view and on the bars/f(x) plot.  A component
+  with no such port (a distortion) is -1..1.
+- A Curve starts unipolar (`bipolar` default 0, as a Map).  Every saved Curve
+  carries its own value (221 checked), so nothing saved changes.
+- The fine grid was drawn and invisible: `grid` was an opaque grey one step
+  over the plot once PLOT went to #222.  `grid`/`gridMajor` are translucent
+  white now, the same contrast over any plot.
+- The drawn view is pointer-only (`CurveCanvas.pointerOnly`); a clip's editor
+  keeps its tools.
+- The mode is a `Select` like the tool menu, a glyph each; the bars pane only
+  in the two bars modes; the Chebyshev transforms are buttons; the bars' sweep
+  is one broom toggle on this bar (`barSweep`, injected into BarGrid and
+  HarmonicsEditor, which now holds to its first bin with it off).
+- Open and Save in every mode (`ui/frameMedia.js`, on FrameSpline and
+  FrameCurve): a file holds the frame as it is, with its points; points alone
+  open drawn; the frame is replaced, not merged.  None where the host owns the
+  file (`fileHosted`).  `test/lib/uiRefs` follows a publishing view's mixins.
+- One rule after Undo/Redo for a single frame.
+- Found on the way: a PanelTools `sep` replaced its tool (FrameSpline's 2x
+  never showed); a keyed remount's unmount dropped its successor's tools
+  (`drop` now checks the group is its own); HarmonicsEditor dropped its working
+  copy when its own preview came back, and the next move painted into null.
+- Fourier frames take five of the bar row's transforms (`harmBasis.FOUR_OPS`,
+  on FrameHarm): flip is half a turn on every phase, mirror is p -> 1/2 - p,
+  odd/even/soften are Chebyshev's own on the amplitudes.  Bend stays
+  Chebyshev's (`barTools` `cheb`): on a cycle it would be phase distortion, and
+  lossy.  test/frames checks each against the WAVE it should make.  First cut
+  returned Float32Arrays, which a config stores as length-less objects: the
+  frame read back as the identity.
+- 2x is the canvas's now, before Reset (`CurveCanvas.shapeTools`), with its
+  help still FrameSpline's (`withHelp` keeps a ref already set).
+
+- The f(x) and bars plots kept -1..1 labels: FrameCurve draws imperatively
+  and only redrew on its LUT, and the port's value can arrive after the first
+  draw.  It redraws on `unipolar` too.  And the INPUT axis: a Map's (and a
+  distortion's) is -1..1 where bipolar, a Curve's is time and always 0..1
+  (`framePos.xBipolar`, the drawn view's `timeFmt`).
+- A sample (`raw`) frame showed an empty mode menu: nothing converts to
+  samples, so `raw` was no choice.  It is one now where the frame is one.
+- A drawn frame came up wide and shrank for seconds: FrameSpline's root lacked
+  `el-stack`, so `.el-box > *` centred it, `.cc-room` took its width from the
+  canvas, and at device scale 2 the canvas lost 2px a frame (917 -> 783
+  measured with the class pulled live).  The same bug letterboxed the drawn
+  plot into a "square" at scale 1.
+- In a wavetable the frame has Open (a library curve REPLACES this frame, his
+  pick) but not Save, which is the table's.  WaveDocEditor's [X] is a back
+  chevron leading the bar (`tool.back`), as a clip editor's.

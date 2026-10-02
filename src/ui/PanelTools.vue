@@ -51,19 +51,21 @@ export default {
 
 
 <template lang="pug">
+//- A `sep` is a rule BEFORE the tool, where there is one: drawn instead of it,
+//- the tool was lost -- a spline frame's 2x never showed (Joseph, 2026-10-01)
 template(v-for="(t, i) in list", :key="i")
   span.pb-rule(v-if="t.sep")
 
   //- Where the tool's help lives, worked out from its key by whoever published
   //- it (see ui/panelTools.js).  `?? null` and not a bare miss: an unkeyed tool
   //- must fall through to the bar rather than claim a section of this file.
-  Select.pt-sel(v-else-if="t.choices", v-help="t.help ?? null",
+  Select.pt-sel(v-if="t.choices", v-help="t.help ?? null",
     :modelValue="state(t, 'value')", :class="{'pt-icons': t.iconOnly}",
     :choices="t.choices", :labels="t.labels", :title="t.title",
     :icons="t.icons", :hints="t.hints", :iconOnly="!!t.iconOnly",
     @update:modelValue="t.act")
 
-  button(v-else, v-help="t.help ?? null", :title="t.title",
+  button(v-else-if="t.act", v-help="t.help ?? null", :title="t.title",
     :class="{on: state(t, 'on'), off: state(t, 'off')}", @click="onTool(t)")
     i.fa(v-if="t.icon", :class="`fa-${t.icon}`")
     template(v-if="t.label") {{t.label}}

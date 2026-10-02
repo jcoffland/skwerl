@@ -4,7 +4,7 @@ import {PeakSink, BUCKET} from '../algo/peaks.js'
 // Audio into a page store, as it arrives.
 //
 // Two things push into this and neither holds what it is writing: an import
-// decoding a file it is too long to keep (see WaveCache.writeCache), and a
+// decoding a file it is too long to keep (see SampleCache.writeCache), and a
 // Sampler recording a take, whose audio exists only in the moment it is pushed
 // (see SampleServer).  Pages of samples, an envelope to draw and an index back
 // into the source all go out as it goes, so memory stays flat whether this runs
@@ -14,13 +14,13 @@ import {PeakSink, BUCKET} from '../algo/peaks.js'
 // -- so `mark` is what puts an entry in it and a recorder never calls it.
 
 // Seconds between index entries.  Every one costs a few dozen bytes and buys
-// that much less decoding on a seek (see WaveCache).
+// that much less decoding on a seek (see SampleCache).
 const INDEX_EVERY = 5
 
 
 export default class CacheWriter {
   // `bits` of 32 makes the pages the master rather than a cache, which is what
-  // a recording needs (see wavePage.js)
+  // a recording needs (see samplePage.js)
   constructor(backend, {rate, channels, page = PAGE, chunk = PEAK_CHUNK,
       bits = 16}) {
     this.store = new PageStore(backend, {rate, channels, length: 0,

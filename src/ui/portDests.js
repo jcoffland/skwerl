@@ -255,7 +255,7 @@ export const fmtOf = (d, fmts) => {
 
 
 // ...for what an element's output lands on, which is what a single-lane view
-// wants (see ui/Curve.vue)
+// wants (see ui/kinds/curve/CurveFace.vue)
 export const destFmt = (compID, ui, port, fmts) =>
   fmtOf(destOf(compID, ui, port), fmts)
 

@@ -7,8 +7,8 @@ import {fitCanvas, rescaling} from './Canvas.js'
 // Reusable harmonic bin editor: an amplitude row, a phase row, and the cycle
 // they add up to.  Operates purely on `{amps, phases}` arrays and owns no engine
 // state -- it emits `preview` while a drag is live and `change` when one is
-// committed, so a host persists and undoes however it likes (see Curve/
-// LaneView, the same split).
+// committed, so a host persists and undoes however it likes (see
+// ui/kinds/curve/CurveCanvas.vue, the same split).
 //
 // Drag across either row to draw a run of bins, which is how a slope gets set
 // without twenty separate clicks.  Right-click a bin to zero it.  Esc abandons
@@ -49,12 +49,18 @@ export default {
   emits: ['preview', 'change', 'cancel'],
 
 
+  // A frame editor's sweep toggle, where there is one: off, a drag holds to
+  // the bin it started on, as the Chebyshev row's does (see BarGrid).  It
+  // always swept before, and still does with nothing to say otherwise.
+  inject: {barSweep: {default: null}},
+
   data() {return {hover: -1}},
 
 
   watch: {
-    amps:   {handler() {this.pending = null; this.wantDraw()}, deep: true},
-    phases: {handler() {this.pending = null; this.wantDraw()}, deep: true},
+    // A drag's own preview comes back through these too (see settled)
+    amps:   {handler() {this.settled()}, deep: true},
+    phases: {handler() {this.settled()}, deep: true},
     wave()  {this.wantDraw()},
   },
 
@@ -95,7 +101,7 @@ export default {
     // padded to MAX_HARM so a short stored bag draws as the zeros it means.
     // A method, not a computed, so it re-reads the non-reactive drag state
     // every draw -- a cached computed would freeze the bins mid-drag (the same
-    // trap LaneView.shape() documents).
+    // trap LaneStack.shape() documents).
     bins() {
       return this.pending ?? binsOf({amps: this.amps, phases: this.phases})
     },
@@ -227,11 +233,22 @@ export default {
     },
 
 
+    // The bins have changed under the view: the working copy goes, unless a
+    // drag is still writing it -- its own preview arrives this way, and
+    // dropping the copy then left the next move painting into null (Joseph,
+    // 2026-10-01)
+    settled() {
+      if (!this.drag) this.pending = null
+      this.wantDraw()
+    },
+
+
     // Every bin between the last position and this one, so a fast drag does not
     // skip any -- the run is the gesture
     paint(x, y) {
       const d = this.drag
-      const b = this.binAt(x)
+      const b = d.last < 0 || (this.barSweep?.() ?? true) ? this.binAt(x)
+        : d.last
       const v = d.zero ? 0 : this.valueAt(d.row, y)
       const from = d.last < 0 ? b : d.last
       const step = b < from ? -1 : 1

@@ -3,6 +3,7 @@ import PanelView    from './PanelView.vue'
 import PanelTools   from './PanelTools.vue'
 import PanelSteps   from './PanelSteps.vue'
 import DropMenu     from '../components/DropMenu.vue'
+import Select       from '../components/Select.vue'
 import PanelDivider from '../components/PanelDivider.vue'
 import {makeTools}  from './panelTools.js'
 import BAR_TOOLS    from './barTools.js'
@@ -30,6 +31,11 @@ const FRAME = {spline: 'spline'}
 // cosine-only one, an amplitude and a phase row for the other (see
 // algo/harmBasis.js)
 const BARS  = {cheb: 'harmbars', four: 'harmbins'}
+
+// A mode as one key, the bars' basis in it, and the glyph that names it
+const keyOf      = m => m.kind == 'harm' ? `harm:${m.basis}` : m.kind
+const MODE_ICONS = {'harm:cheb': 'bar-chart', 'harm:four': 'signal',
+  equation: 'superscript', spline: 'pencil', raw: 'file-audio-o'}
 
 // The frame/bars split, remembered for the session so every editor opens where
 // the last one was left
@@ -68,7 +74,8 @@ let PAIR = 0.5
 export default {
   name:       'FrameEditor',
   mixins:     [editorKeys, docEditor],
-  components: {PanelView, PanelTools, PanelSteps, DropMenu, PanelDivider},
+  components: {PanelView, PanelTools, PanelSteps, DropMenu, Select,
+    PanelDivider},
   inject:     {editHost: {default: null}, panelHost: {default: null}},
   emits:      ['edited', 'update:editing'],
 
@@ -79,7 +86,15 @@ export default {
   // And this ONE toolbar is where the views inside put their own tools -- the
   // curve editor's snap and grid, a view's library pair -- so there is one bar
   // whatever is being edited in it (see ui/panelTools.js).
-  provide() {return {editHost: this, panelTools: this.bar}},
+  //
+  // ...and whether the host owns the file, in which case a view brings no Open
+  // and Save of its own (see ui/frameMedia.js, the `file` slot); and the bar
+  // rows' sweep, one toggle on this bar for both kinds of bars (see
+  // ui/BarGrid.vue, ui/HarmonicsEditor.vue)
+  provide() {
+    return {editHost: this, panelTools: this.bar,
+      fileHosted: !!this.$slots.file, barSweep: () => this.sweeping}
+  },
 
 
   props: {
@@ -104,7 +119,7 @@ export default {
   // about the shapes and none of it belongs on an undo stack.
   data() {
     return {view: this.single || this.editing ? 'frame' : 'wave', sel: null,
-      frac: PAIR}
+      frac: PAIR, sweeping: false}
   },
 
 
@@ -128,7 +143,7 @@ export default {
   computed: {
     // The toolbar the views inside put their tools on.  A computed because
     // `provide` reads it and that runs before `created`, and cached because
-    // nothing reactive is in it (see ui/LaneView.vue, which does the same).
+    // nothing reactive is in it (see ui/kinds/curve/CurveCanvas.vue, which does the same).
     bar() {return makeTools()},
 
 
@@ -247,13 +262,6 @@ export default {
     },
 
 
-    // ...marked with the one it is in
-    convertMenu() {
-      return this.modes.map(m => ({...m,
-        icon: this.kind == m.kind && (m.kind != 'harm' || this.basis == m.basis)
-          ? 'fa-check' : 'fa-fw'}))
-    },
-
 
     // ...and the same list is what a frame ADDED is offered, since a new frame
     // has to be something.  A copy of the one before it is the default and the
@@ -315,11 +323,32 @@ export default {
     // frame, and seven buttons on a toolbar read as seven modes.  Closed forms in
     // the Chebyshev coefficients, so they are offered in that basis only (see
     // ui/barTools.js).
+    // The modes as the tool menu has its tools: a glyph each, named in the list
+    // (Joseph, 2026-10-01).  Picking one is a conversion, as it always was.
+    modeKey() {return keyOf(this)},
+
+    // The choices, and samples where the frame IS samples: nothing converts to them (see
+    // `modes`), but a frame from a .wav is one, and the menu showed nothing at
+    // all for it (Joseph, 2026-10-01)
+    modeSel() {
+      const list = this.kind != 'raw' ? this.modes
+        : [...this.modes, {kind: 'raw', label: KIND_LABEL.raw}]
+      const by   = f => Object.fromEntries(list.map(m => [keyOf(m), f(m)]))
+
+      return {choices: list.map(keyOf), labels: by(m => m.label),
+        icons: by(m => MODE_ICONS[keyOf(m)] ?? 'circle-o')}
+    },
+
+    // Only beside what HAS bars to show: a drawn frame and an expression are
+    // their curve, and the bars beside them were a Chebyshev reading of it
+    hasBars() {return this.kind == 'harm'},
+
     toolMenu() {
-      return this.kind == 'harm' && this.basis == 'cheb'
-        ? BAR_TOOLS.map(t => t.sep ? {type: 'separator'}
+      if (this.kind != 'harm') return []
+
+      return BAR_TOOLS.filter(t => this.basis == 'cheb' || !t.cheb)
+        .map(t => t.sep ? {type: 'separator'}
           : {label: t.name, glyph: t.label, fn: t.fn})
-        : []
     },
 
 
@@ -604,6 +633,9 @@ export default {
     onBarTool(t) {this.$refs.bars?.$refs.view?.[t.fn]?.()},
 
 
+    convertTo(key) {this.convert(this.modes.find(m => keyOf(m) == key))},
+
+
     setFrac(f) {this.frac = PAIR = f},
 
 
@@ -654,26 +686,42 @@ export default {
       i.fa.fa-pencil
 
     template(v-if="view == 'frame'")
+      //- One rule after Undo and Redo, and a second only where the frame's own
+      //- run comes first -- with one frame there is none, and two rules met
+      //- (Joseph, 2026-10-01)
       template(v-if="!single")
-        span.pb-rule
-
         DropMenu(v-help="'tool.add'", icon="fa-plus",
           title="Add a frame after this one",
           :items="addMenu", @select="add")
         button(v-help="'tool.del'", :disabled="count < 2",
           title="Delete this frame", @click="del")
-          i.fa.fa-minus
+          i.fa.fa-trash
 
-      span.pb-rule
+        span.pb-rule
 
-      //- How this frame is authored, and what changing it costs: every switch is
-      //- a conversion, so it is a menu and its entries say what they are
-      DropMenu(v-help="'tool.convert'", :label="modeLabel",
-        title="Convert this frame",
-        :items="convertMenu", @select="convert")
-      DropMenu(v-help="'tool.curve'", v-if="toolMenu.length", label="Curve",
-        title="Transform this frame's harmonics", :items="toolMenu",
-        @select="onBarTool")
+      //- How this frame is authored, as the tool menu picks a tool.  Every
+      //- switch is a CONVERSION, and its entries say what they become.
+      Select.fe-mode(v-help="'tool.convert'", :modelValue="modeKey",
+        :choices="modeSel.choices", :labels="modeSel.labels",
+        :icons="modeSel.icons", iconOnly,
+        :title="`${modeLabel} -- convert this frame`",
+        @update:modelValue="convertTo")
+
+      //- A drag across the bars sets every one it crosses; off, it holds to
+      //- the one it started on
+      button(v-if="hasBars", v-help="'tool.sweep-bars'",
+        :class="{on: sweeping}", @click="sweeping = !sweeping",
+        title="Sweep: a drag sets every bar it crosses")
+        BrushCleaningIcon(:size="14")
+
+      //- The harmonics' own transforms, a button each and not a menu: there
+      //- are seven, and each is one press (Joseph, 2026-10-01)
+      template(v-if="toolMenu.length")
+        span.pb-rule
+        template(v-for="(t, i) in toolMenu", :key="i")
+          span.pb-rule(v-if="t.type == 'separator'")
+          button.fe-op(v-else, v-help="'tool.curve'", :title="t.label",
+            @click="onBarTool(t)") {{t.glyph}}
 
       //- x is the input, -1..1; m is where this frame sits in the document
       template(v-if="kind == 'equation'")
@@ -702,7 +750,7 @@ export default {
   //- worth having on screen at once.  The split starts even and the divider says
   //- where it goes.
   .fe-pair(v-else)
-    .fe-half(:style="{flexBasis: frac * 100 + '%'}")
+    .fe-half(:style="{flexBasis: hasBars ? frac * 100 + '%' : '100%'}")
       PanelView.fe-vis(:key="'frame-' + kind", :el="frameEl")
       //- Which frame, UNDER the plot it selects for: it is a position in a run
       //- of up to 256, and the number is on the plot already (see
@@ -711,8 +759,9 @@ export default {
         type="range", min="0", :max="count - 1", step="1", :value="at",
         title="Which frame is being edited",
         @input="pick(+$event.target.value)")
-    PanelDivider(axis="v", :frac="frac", @update:frac="setFrac")
-    PanelView.fe-bars(ref="bars", :key="'bars-' + basis", :el="barsEl")
+    template(v-if="hasBars")
+      PanelDivider(axis="v", :frac="frac", @update:frac="setFrac")
+      PanelView.fe-bars(ref="bars", :key="'bars-' + basis", :el="barsEl")
 </template>
 
 

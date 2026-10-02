@@ -12,7 +12,7 @@ file.  Every oscillator playing the file hears the change; one saved to a new
 file from a Wavetable's panel plays that file from then on.  Saving as `.wav` is
 an export copy and leaves the changes unsaved.
 
-## tool.close
+## tool.back
 
 Done editing.  Asks whether to save first where there are changes; Discard puts
 the oscillator back on the file as it was.

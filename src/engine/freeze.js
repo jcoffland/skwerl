@@ -1,5 +1,5 @@
-import {freezing, fxOf, readOf, stretchOf, framesOf, playSecs} from './sampDoc.js'
-import {renderParams} from '../algo/waveParams.js'
+import {freezing, fxOf, readOf, stretchOf, framesOf, playSecs} from './sampleDoc.js'
+import {renderParams} from '../algo/sampleParams.js'
 import SampleWindow from '../algo/SampleWindow.js'
 import SampleSource from './SampleSource.js'
 
@@ -9,14 +9,14 @@ import SampleSource from './SampleSource.js'
 // multiply, so both happen where the sample is read.  A vocoder is an FFT per
 // frame and a pitch shift that holds its length is a vocoder however the
 // stretch is done -- those are rendered once, here, on the main thread, and
-// what a player reads for that region is the result (see sampDoc.needsFreeze,
+// what a player reads for that region is the result (see sampleDoc.needsFreeze,
 // engine/SampleSource.js).
 //
 // What comes out is the region at its FINAL LENGTH, so a reader maps document
 // time onto it one for one.  Only the resynthesis is baked in: the gain, the
 // fades, the phase and the reverse stay where they were, at read time, so
 // moving any of them costs nothing and a render is not thrown away (see
-// sampDoc.freezeKey).
+// sampleDoc.freezeKey).
 //
 // Keyed and cached, because the same region is rendered again on every fetch
 // of the same document -- and a vocoder over a few seconds is not something to
@@ -62,7 +62,7 @@ export function freezeDoc(doc, chans, rate) {
 
 
 // One region, through the same renderer the whole clip used to go through, so
-// a stretch sounds the same as it always did (see waveParams.renderParams)
+// a stretch sounds the same as it always did (see sampleParams.renderParams)
 function render(r, chans, rate) {
   const from = Math.max(0, framesOf(r.from, rate))
   const to   = Math.min(chans[0]?.length ?? 0, framesOf(r.to, rate))

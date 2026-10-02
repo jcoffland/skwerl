@@ -7,7 +7,7 @@ import PopupMenu      from './PopupMenu.vue'
 import SearchBox      from './SearchBox.vue'
 import pickList       from './pickList.js'
 import registry, {KINDS, parseQuery, parse, format, joinPath, stemName, dirOf,
-  isSampDoc, tree} from '../engine/MediaRegistry.js'
+  isSampleDoc, tree} from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {placeOf, recall, recallKind, remember} from '../engine/mediaPlaces.js'
 import {saveFormats, formatOf, withExt, AUDIO} from '../engine/mediaFormats.js'
@@ -72,7 +72,7 @@ const keptOrder = () => {
 // encoded, a wavetable written as the other of its two (see mediaSave).  A
 // sample DOCUMENT is not audio -- it names some.
 const convertOf = f => f.kind == 'wavetable' ? 'wavetable'
-  : AUDIO.has(f.kind) && !isSampDoc(f.path) ? 'audio' : null
+  : AUDIO.has(f.kind) && !isSampleDoc(f.path) ? 'audio' : null
 
 
 export default {

@@ -1,12 +1,12 @@
 import {sampOf, playOf, extentOf, fxOf, isPlain, lenOf, framesOf, needsFreeze,
-  freezeKey} from './sampDoc.js'
+  freezeKey} from './sampleDoc.js'
 import SampleWindow from '../algo/SampleWindow.js'
-import {fadeGain} from '../algo/waveParams.js'
+import {fadeGain} from '../algo/sampleParams.js'
 
 // What a player READS: a sample document, as a buffer it does not have.
 //
 // A document names a file and says which stretches of it to play, where each
-// one sits and what is done to it (see engine/sampDoc.js).  This turns that
+// one sits and what is done to it (see engine/sampleDoc.js).  This turns that
 // into the one question a player asks -- "what is the sample at this position"
 // -- so the grain loop, the lane and the transport go on reading exactly as
 // they read a window, and nothing downstream knows there is a document.
@@ -57,7 +57,7 @@ export function sourceFor(bag, win, rate, frozen = null) {
 //
 //   id       the region's own, carried through so that a view can name one
 //            back to the editor.  NOT its place in this list, which is the
-//            time order and moves (see sampDoc's header)
+//            time order and moves (see sampleDoc's header)
 //   d0, d1   where it sits on the document, in doc frames from the document's
 //            own zero.  A stretched region covers more of those than the audio
 //            it reads
@@ -107,7 +107,7 @@ export default class SampleSource {
   // it sits are seconds -- and how long one time round of the loop is is the
   // only musical number there is.  That one belongs to whoever is playing this,
   // because it is worth a different number of frames at every tempo and the
-  // tempo can move while a note is held (see sampDoc's header, audio/Lanes).
+  // tempo can move while a note is held (see sampleDoc's header, audio/Lanes).
   //
   // So `length` here is how much AUDIO there is to read, not how long the loop
   // is.  A reader asks for a position and gets what is there, or silence past
@@ -176,7 +176,7 @@ export default class SampleSource {
   // frame there belongs to whatever comes next: read from `to` and the first
   // sample of a reversed region is off the end of the file, which is silence.
   // The document says the same thing in seconds, where there is no such frame
-  // to step back over (see sampDoc.readAt).
+  // to step back over (see sampleDoc.readAt).
   fileAt(r, pos) {
     const into = (pos + this.from - r.d0) * r.step
 
@@ -333,7 +333,7 @@ const TAP = new Float32Array(_CHS_)
 //
 // The peak comes from the window rather than from the document, because it is a
 // property of the AUDIO and the audio under a region is the one thing about a
-// document that changes (see sampDoc.FX).  A window that is not all here
+// document that changes (see sampleDoc.FX).  A window that is not all here
 // answers what it can see, which is the honest answer and not a scan of twelve
 // hours.
 function level(fx, win, slip, rate, r) {

@@ -65,7 +65,7 @@ const dataOf = g => g.graph.components.crv.data
 // A step from the grid, which reaches everything
 const step = (g, way) => g.sink[way]([''])
 
-// What the FACE element commits for a drag, verbatim (see ui/Curve.vue
+// What the FACE element commits for a drag, verbatim (see ui/kinds/curve/CurveFace.vue
 // onChange/shapePath/shapeWas): the document, and an inverse that is the
 // document as it was -- never the polyline either way
 const faceEdit = (g, points) => {
@@ -155,8 +155,11 @@ console.log('\nan authored frame survives an edit that is not a drag')
     `${at(1).toFixed(3)}`)
 
   // An editor pref is not the shape, and must not touch it
-  g.command('edit', {id: 'crv', patch: [['set', ['data', 'snap'], false]],
-    inverse: [['set', ['data', 'snap'], true]], desc: 'snap'})
+  // ...as the editor writes one where none has been set yet (see
+  // ui/editor/prefs.js)
+  g.command('edit', {id: 'crv',
+    patch: [['set', ['data', 'prefs'], {curve: {snap: false}}]],
+    inverse: [['del', ['data', 'prefs']]], desc: 'snap'})
   same('...and a pref edit leaves it alone', dataOf(g).frames, expr)
 
   step(g, 'undo')
@@ -170,7 +173,7 @@ console.log('\nwhat an older project becomes')
   const old = upgradeConfig({type: 'Curve', data: {points: DIP, snap: true}})
   same('a stored polyline becomes a drawn frame', old.data.frames, drawn(DIP))
   check('...and stops being stored', old.data.points === undefined)
-  check('...with the editor prefs kept', old.data.snap === true)
+  check('...with the editor prefs kept', old.data.prefs?.curve?.snap === true)
   same('...and the shape unchanged', docPoints(old.data), DIP)
 
   // Opened in the panel once and never edited on the face: the two agree, so
@@ -206,8 +209,9 @@ console.log('\nwhat an older project becomes')
   const lane = upgradeConfig(
     {type: 'Automation', data: {curves: [{points: DIP, bars: 2}]}})
   check('the lane is a Lanes lane now', lane.type == 'Lanes')
+  // ...named, as every clip of a Lanes is (see engine/clips.withIds)
   same('a clip keeps its polyline',
-    lane.data.lanes[0].clips, [{at: 0, len: 2, bars: 2, points: DIP}])
+    lane.data.lanes[0].clips, [{at: 0, len: 2, bars: 2, points: DIP, id: 1}])
 }
 
 

@@ -70,8 +70,9 @@ export function extractClips(picked) {
   const at   = Math.min(...picked.map(c => c.clip.at))
   const lane = Math.min(...picked.map(c => c.lane))
 
+  // ...and no id: a pasted clip is a new one (see clips.withIds)
   return {[CLIPS]: 1, clips: picked.map(c =>
-    ({...clean(c.clip), at: c.clip.at - at, lane: c.lane - lane}))}
+    ({...clean(c.clip), id: undefined, at: c.clip.at - at, lane: c.lane - lane}))}
 }
 
 

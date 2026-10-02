@@ -1,10 +1,10 @@
-A row of steps on a clock, each with a velocity and a gate length, played
-as a note: when it fires and how hard, never what note -- pitch is a Piano
-Roll's job.
+A row of events on a clock, each with a velocity, a length, a pressure, a
+chance and a range, played as a note: when it fires and how hard, never what
+note -- pitch is a Piano Roll's job.  A piano roll with one row, and edited as
+one.
 
-A pattern loops over its own steps at its own step size, so a 12-step
-pattern of 16ths repeats every three beats.  For several drums on one grid,
-use a Lanes with a sequence clip on each lane.
+A pattern loops over its own loop, in bars.  For several drums on one grid, use
+a Lanes with a sequence clip on each lane.
 
 ## input.phase
 
@@ -39,22 +39,20 @@ the transport's grid whatever its length.
 
 The pattern as a note, on one wire: wire it straight into a drum.
 
-The GATE is **1** while the step sounds and **0** between, and it drops for a
-single sample at every onset, so a row of full-length steps retriggers a
-downstream envelope instead of reading as one long note.  A step with no
-velocity never rises, and neither does one whose Length is **0**.
+The GATE is **1** while an event sounds and **0** between, and it drops for a
+single sample at every onset, so events end to end retrigger a downstream
+envelope instead of reading as one long note.  So does every time round the
+loop: one event filling the whole loop still retriggers.
 
-VELOCITY is the step's, **0** to **1**, held for the whole step.  There is no
-pitch: `Note Join` puts one with a pitch from somewhere else.
+VELOCITY is the event's, **0** to **1**, held for the whole event, and PRESSURE
+likewise.  An event whose chance roll fails never rises.  There is no pitch:
+`Note Join` puts one with a pitch from somewhere else.
 
 ## state.pattern
 
-The pattern on show, a bar per step, its height the velocity.  On the grid it
-is a picture; a click opens the editor, where the steps, the step size, the
-length and the banks are set.
-
-**Step**, in the inspector, is the step size of the pattern on show.  Each bank
-is a pattern with a step size of its own.
+The pattern on show, a bar per event, its height the velocity.  On the grid it
+is a picture; a click opens the editor, where the events, the loop and the
+banks are set.
 
 A sequence file dropped on it replaces every bank with the patterns in the
 file, the first on show.  Saved, it writes every bank.

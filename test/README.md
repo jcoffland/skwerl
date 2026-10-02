@@ -19,7 +19,6 @@ node test/tools/bench.js HEAD    # wall-clock, both trees
 node test/tools/ports.js [Comp]  # list real port names
 node test/song.js          # Curve's time bases: the song's, and absolute Sec
 node test/choke.js         # `mute`: what a choke silences, and what it releases
-node test/drums.js         # the drum library: level, band, choke, face, demo
 node test/render.js        # the graph a render is handed: library refs expanded
 node test/picks.js         # plain/Ctrl/Shift click selection in the library
 node test/folders.js       # library folders, and what `recent` means for a take
@@ -33,7 +32,9 @@ node test/echo.js          # Echo's note-division times, against Delay's seconds
 node test/sync.js          # Sync Phase: the grid it locks to, and a modulated rate
 node test/face.js          # what a compound publishes on its face, both sides
 node test/facelayout.js    # face anchors, and the align/distribute tools
-node test/tools.js         # a view's tools on the panel toolbar; the curve zoom
+node test/tools.js         # a view's tools on the panel toolbar; a bar's thumb
+node test/itemedit.js      # the editor gestures, on notes and on a curve's points
+node test/axis.js          # one axis of an editor's view: zoom, pan, fit, clamp
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/blockdelay.js    # a declared cut in a feedback loop, and the implicit ones
 node test/fm4.js           # FM-4: the matrix, pitch invariance, sample-accurate feedback
@@ -118,8 +119,8 @@ It is a workaround for a platform bug, not a tuning knob, so leave it be.  The
 symptom to recognise if it ever comes back: all of a test's output present, exit
 code set, process alive at 0% CPU.  `eu-stack -p <pid>` names it in one line.
 
-Belt and braces, `suite.sh` also passes `--test-timeout` (120s; `drums.js` is
-the longest real test at ~18s), because node has no default one and a hung test
+Belt and braces, `suite.sh` also passes `--test-timeout` (120s; `fdn.js` is
+the longest real test at ~9s), because node has no default one and a hung test
 is otherwise a hung suite with nothing naming it.  Raise it for a single run
 with `SKWERL_TEST_TIMEOUT=300000 npm test`.
 
@@ -137,17 +138,14 @@ clock is simply the slowest file, so only the long poles are worth touching --
 anything already finishing inside their shadow is free.
 
 `lib/pool.js` is for a file whose own work is many independent renders, which
-file-level parallelism cannot help with because it is all one process.  Three
-files use it: `drums.js` (one whole-song render per mixer strip, 57s -> 9s),
-`string.js` (six 396-render frequency scans in one block, 15.5s -> 3.3s) and
-`fdn.js` (three 31-second frozen-network holds).
+file-level parallelism cannot help with because it is all one process.  Two
+files use it: `string.js` (six 396-render frequency scans in one block, 15.5s ->
+3.3s) and `fdn.js` (three 31-second frozen-network holds).
 
 **A worker is not free: it re-imports the engine and re-parses the libraries,
-about 2.5s of CPU each.**  Widening `drums.js`'s pool from 6 to 13 takes its own
-CPU from 66s to 87s -- and is still the right call, because it is the suite's
-long pole and the whole run is 19s at width 6 against 14s at width 13.  Measure
-the suite, not the file: for anything that is *not* the long pole, the extra CPU
-is pure loss, since it steals cores from the files that are.
+about 2.5s of CPU each.**  Widening a pool is only worth it for the suite's long
+pole.  Measure the suite, not the file: for anything that is *not* the long
+pole, the extra CPU is pure loss, since it steals cores from the files that are.
 
 Splitting a slow file in two is the cheaper move where the halves are already
 independent -- `verb.js` was 15s until Freeverb, the FDN and the Schroeder

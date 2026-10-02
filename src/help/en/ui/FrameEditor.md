@@ -21,16 +21,23 @@ shape.
 
 ## tool.convert
 
-Authors this frame another way.  Every switch converts what is already there,
-so a drawn shape read as harmonics keeps the sound and gains the bars -- but a
-conversion is not a two-way trip, and going back does not recover what the
-first one dropped.
+How this frame is authored: **bars** by Chebyshev or by Fourier, **f(x)**, or
+**draw**.  Every switch converts what is already there, so a drawn shape read as
+harmonics keeps the sound and gains the bars -- but a conversion is not a
+two-way trip, and going back does not recover what the first one dropped.
 
 ## tool.curve
 
 Transforms this frame's harmonics -- flip, mirror, odd or even only, soften,
-bend.  Each is a closed form in the coefficients, so none of them loses
-anything.
+and in Chebyshev bend.  Flip, mirror, odd, even and soften are exact in both
+kinds of bars.  Bend warps the curve and reads it back as bars, which can lose
+what does not fit.
+
+## tool.sweep-bars
+
+**On**, a drag across the bars sets every one it crosses, ramping any it
+skips.  **Off**, a drag holds to the bar it started on, so a hand that strays
+sideways does not change its neighbours.
 
 ## part.equation
 

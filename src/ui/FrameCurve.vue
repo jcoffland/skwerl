@@ -3,6 +3,8 @@ import Canvas, {rescaling}      from './Canvas.js'
 import curveAxes   from './curveAxes.js'
 import elBox       from './elBox.js'
 import framePos    from './framePos.js'
+import frameMedia  from './frameMedia.js'
+import viewTools   from './panelTools.js'
 import {soloColor, elHue} from './voiceColor.js'
 import {elValue} from '../components/uiElement.js'
 import {frameOf, renderFrame, KIND_LABEL} from '../engine/frameDoc.js'
@@ -31,7 +33,10 @@ const PTS = 256      // points drawn; the table behind it holds LUT of them
 // a box that changed has no draw coming to correct it.
 export default {
   name:   'FrameCurve',
-  mixins: [curveAxes, elBox, framePos, rescaling()],
+  mixins: [curveAxes, elBox, framePos, rescaling(), frameMedia, viewTools],
+  // Open and Save first on the bar above, as the drawn view has them (see
+  // ui/frameMedia.js)
+  toolKey: '00:frame-media',
 
 
   props: {
@@ -51,6 +56,8 @@ export default {
 
     which() {return this.framePos.i + 1},
 
+    tools() {return this.fileTools},
+
     lut() {
       return renderFrame(this.frame, this.framePos.m, undefined, this.framePos.i)
     },
@@ -59,6 +66,8 @@ export default {
 
   watch: {
     lut() {this.draw()},
+    // ...and the labels, which say 0..1 or -1..1 as the component reads it
+    unipolar() {this.draw()},
   },
 
 
@@ -108,6 +117,10 @@ export default {
 <template lang="pug">
 .frame-curve.el-stack
   canvas(ref="canvas")
+  teleport(to="body")
+    MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+      :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
+      @audition="onAuditionMedia", @close="onCloseBrowser")
 </template>
 
 

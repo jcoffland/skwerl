@@ -33,7 +33,7 @@ import elemLeaf    from '../elemLeaf.js'
 //
 // A lane's curve CLIP still reaches none of this: a clip stores its polyline,
 // which is the user's own input and not a render of anything, and it keeps its
-// own editor over `data.lanes[s].clips[n]` (see components/ClipEditor.vue).
+// own editor over `data.lanes[s].clips[n]` (see ui/kinds/curve/CurveEditor.vue).
 export default {
   name:       'CurvePanel',
   components: {PanelCtrl, FrameEditor, Select},

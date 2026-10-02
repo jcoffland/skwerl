@@ -43,7 +43,7 @@ export const KINDS = {
   // of them into a wav is Transcode (see mediaTranscode.js).
   // `.skwerl-samp` is here for the same reason `.skwerl-wt` is under wavetable:
   // it is the same thing to go looking for.  It holds no audio -- it names a
-  // file and says which stretches of it to play (see engine/sampDoc.js).
+  // file and says which stretches of it to play (see engine/sampleDoc.js).
   sample:    {label: 'Samples',    disk: true,
     exts: ['.wav', '.flac', '.mp3', '.m4a', '.mp4', '.ogg', '.oga', '.webm',
       '.skwerl-samp'],
@@ -60,6 +60,9 @@ export const KINDS = {
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],
     icon: 'fa-th', text: true},
+  // A Voice Spread's bars: one value per voice (see engine/mediaSave.SAVABLE)
+  spread:    {label: 'Spreads',    disk: false, exts: ['.skwerl-spread'],
+    icon: 'fa-sliders', text: true},
   // A whole Lanes: every lane in row order, each with its clips, its name and
   // its color (see engine/mediaSave.SAVABLE.Lanes)
   lanes:     {label: 'Lanes',      disk: true,  exts: ['.skwerl-lanes'],

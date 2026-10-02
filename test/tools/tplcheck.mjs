@@ -1,6 +1,6 @@
 // Every name a TEMPLATE binds, against what its script declares.
 //
-//   node test/tools/tplcheck.mjs src/components/WaveEditor.vue ...
+//   node test/tools/tplcheck.mjs src/ui/kinds/sample/SampleEditor.vue ...
 //   test/check.sh                                (every .vue there is)
 //
 // The sibling of refcheck, which reads the other half: that one checks what the

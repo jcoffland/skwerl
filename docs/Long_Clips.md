@@ -33,7 +33,7 @@ it is and a sample file does not say.
 `ChannelSource` for the view, the whole clip handed to the worklet.  Everything
 is editable.
 
-**Paged.** `WaveCache` decodes the source once into a `PageStore`; the document
+**Paged.** `SampleCache` decodes the source once into a `PageStore`; the document
 becomes a `PagedDoc` — a list of extents over those pages — the view draws from
 a `PagedSource`, and the transport plays through a ring a worker fills.  It is
 still edited; what is off is the two tools that have to *produce* samples, a
@@ -162,9 +162,9 @@ The audio thread cannot read a page: IndexedDB is asynchronous and a worklet
 that waits has already missed its deadline.
 
 ```
-WaveFeed      reads ahead of the playhead, fills a ring  (in WaveFeeder, a worker)
-waveBlock.js  what goes down the ring
-WavePreview   pops blocks, fades, reports where it is    (the worklet)
+PagedFeed      reads ahead of the playhead, fills a ring  (in PagedFeeder, a worker)
+sampleBlock.js  what goes down the ring
+SamplePreview   pops blocks, fades, reports where it is    (the worklet)
 ```
 
 What goes into the ring is **blocks**, not a stream of samples, and each
@@ -217,7 +217,7 @@ few hundred randomized edits settle at a few dozen pieces.
 What is gone is the ops that resynthesise — a fade, a stretch, a pitch shift
 over a region.  Those are not missing so much as relocated: a fade, a gain, a
 stretch and a shift are values the whole clip is SET to rather than edits made
-to a region (`waveParams.js`), and that is where they live for a paged clip.
+to a region (`sampleParams.js`), and that is where they live for a paged clip.
 
 Three things then read the list, and each maps view positions to the original's
 through `spans(from, to)`:
@@ -225,12 +225,12 @@ through `spans(from, to)`:
 | | reads |
 |---|---|
 | `PagedSource` | peak tiles, for the column |
-| `WaveFeed` | int16 pages, for the ring |
-| `waveStream` | the original file, at full resolution |
+| `PagedFeed` | int16 pages, for the ring |
+| `sampleStream` | the original file, at full resolution |
 
 ## Streaming out
 
-Nothing assembles the export, in either direction.  `waveStream` walks the
+Nothing assembles the export, in either direction.  `sampleStream` walks the
 piece list and decodes each stretch again from the source; `encodeStream` feeds
 the encoder and hands each packet straight to a sink.
 
@@ -317,7 +317,7 @@ all at once with nothing evicting anything.
    reverse, any scrub -- is in a pinned slot, and there is no prefetch heuristic
    to be wrong.  This is what nearly every musical use is.
  - **A region that does not fit is streamed**, with a second of lookahead per
-   voice, the same depth `WaveFeed` uses.  A loop's turn is a jump, so where it
+   voice, the same depth `PagedFeed` uses.  A loop's turn is a jump, so where it
    lands is asked for too.
  - **Everything else is clamped into what is resident** (`Sampler.ok`) rather
    than allowed to miss.  Over twelve hours that bounds grain jitter to the
@@ -407,7 +407,7 @@ Its own edit list.  A Sampler's edits are replayed onto decoded channels, and
 paged there is nothing to replay them onto -- reading a piece list per sample is
 not what a grain cloud should be doing.  The region ports are the trim, and
 loading a long sample with edits already on it says so in the console.  The
-piece list is ready for it if it is ever wanted; `WaveFeed` already reads one.
+piece list is ready for it if it is ever wanted; `PagedFeed` already reads one.
 
 ## What is not done
 

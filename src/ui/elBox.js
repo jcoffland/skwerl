@@ -12,7 +12,7 @@
 // The test is exact: a `panelHost` is provided by every panel and by nothing
 // else -- which is also what makes a COMPOUND work, since a compound can have no
 // panel file and its panel is the generic one (see panels/index.js and
-// ui/PianoRoll.vue, which decided it this way first).
+// ui/kinds/note/NoteFace.vue, which decided it this way first).
 //
 // The OBSERVER half is for a view whose data arrives ONCE -- an Oscillator
 // publishes its cycle only when the waveform changes -- and whose box then

@@ -1013,7 +1013,7 @@ not the DSP ever got the audio, so it cannot be believed.
 
 So `SamplePaint.view` reads **`MediaResolve.sentPeaks(key)`** -- the envelope of
 the very arrays that went to the worker, edits and values already applied by
-`waveParams.derive`.  What you see is what is played, and an empty block means
+`sampleParams.derive`.  What you see is what is played, and an empty block means
 the audio never got there, which is worth being able to see.  The key is the
 holder key the fetch already tracks the bag under, `cid#data.lanes.N.clips.M`;
 `bagKey(cid, at)` states it once and `LanesEditor.laneSpecs` hands it to the
@@ -1378,7 +1378,7 @@ bars, so the scale never goes blank.
 the editor's snap reads it, the way every other editor here does it.  Both
 pairs of markers go through one `snapRange`.
 
-**The tools are a dropdown.**  `WAVE_MODES` beside the other tool tables, a
+**The tools are a dropdown.**  `SAMPLE_MODES` beside the other tool tables, a
 `Select` drawn from it, and 1-5 pick them -- the same control and the same
 digits as the curve editor and the roll.
 
@@ -2059,8 +2059,181 @@ frame a pixel a line through them, filled to the middle, with a dot on each
 sample 4px apart.  The Lanes zoom stops at 10 ms across (`MIN_SECS`), not a
 beat.
 
+**Lanes deleted under a sample's fetch; the selection kept by slot**
+(2026-10-01).
+
+- A sample clip's audio was written to the path its clip had when the fetch
+  STARTED, a lane slot and a clip index.  Lanes deleted or put back in between
+  and it landed on a null lane (`reading 'clips'` in the worker), past the end
+  of a list (`setting '_levels'`), or on a clip that was now another.  The bag
+  is found again when the audio is ready (`MediaResolve.nestBag`); lanescomp
+  checks it.
+- `sel` was a ROW, and the lane picks -- slots -- are trusted only while
+  `sel`'s lane is among them.  Grouping, leaving a group or an undo moved lanes
+  and left `sel` on whatever landed in its row, so the picks fell back to that
+  one lane: the menu counted the wrong lanes and Delete took them.  The lane
+  selected is now `selSlot`; `sel` is its row, computed.  A drop and a copy set
+  the slot, their rows being in an order not yet echoed back; `delLanes` rows
+  its lanes in the order the component holds.  Not reproduced: Delete greyed
+  out with fewer than every lane picked.
+
+**Clips have ids** (2026-10-01).  A clip was its place in its lane's sorted
+list, which moves whenever a clip before it is added, moved or cut -- and the
+selection, the picks, pending writes, the gestures inside a clip and the audio
+fetched for one all held it by that place.  Now each clip has `id`, a small
+number from the Lanes' `clipSeq`, never handed out twice (as a sample's regions
+are):
+
+- `engine/clips.withIds(data, [[slot, clips]])` names the clips about to be
+  written: one already there keeps its id, as does one moved or edited; a copy,
+  a paste, the second half of a split and a clip with none take the next.
+  `LanesEditor.editClips` runs every list it writes through it and answers the
+  ids it gave, so a caller selects what it made.  `Lanes.stripData` names a
+  duplicated lane's clips; `idClips` numbers a whole Lanes (the upgrade, a
+  loaded `.skwerl-lanes`); the clipboard copies carry no id.
+- The editor: `selId` (computed `selClip`), `pickedIds` (computed `picked`),
+  pending writes, and the menu's clip, all by id.  `clipUI` finds a clip's STORED
+  index through the clip itself, not its sorted place.  A clip with no id yet
+  (an old library entry) is called `@slot:at`, a string no id can equal.
+- The stack: `clipSel` by id, no longer dropped when the entries renumber; every
+  ItemEdit is handed the clip ID as its entry key (`idOf`/`atId`), so its picks,
+  focus and held echo stay on the clip; `echoed` compares by id.
+- lanescomp checks the rules; browser: a clip deleted before a picked one leaves
+  the stack's selection, the editor's picks and selected clip, and a gesture's
+  picks on the same clip; a Ctrl-copy takes the next id.
+
+## 2026-10-01 -- Joseph's test pass: menus, Ctrl-click, paste, arrows
+
+- **Right-click picks first.**  A lane, or a group by its band or strip, that
+  is not in the pick is picked before its menu opens (`menuPick`), so what the
+  menu acts on is what is lit.  The group menu's Delete is the group's own
+  where the pick IS the group, and "Delete N lanes" on the whole pick where it
+  is more.  The strip beside a grouped lane is the GROUP's (`gutterAt` says
+  'group'), which is why the same selection gave three different menus.
+- **Clip and content picked apart.**  Ctrl on a point/note/event toggles it and
+  keeps the clip pick (it used to clear it); Ctrl on a clip's empty body
+  toggles the clip, settled on release against the pick as it was at the press
+  (a band's jitter may already have added it).  Copy/Cut act on picked clips
+  only -- the fallback to the clip last touched inside is gone, with `entryOn`.
+- **Carried clips.**  Open, Paste (menu and Ctrl-V) and the menu's New all
+  `carry` clips on the pointer until a click; `putGhost` is what the click
+  commits (`placeOpened`, `putClips`, `onNewClip`).  A pasted clip's `off`
+  keeps its row and bars against the first.  Esc lets go.
+- **Left/Right** move the picked clips one snap step (`nudgeClips`, through
+  `onClipGroup`), held at the start; **Shift** a bar.
+- A put-down ghost is held drawn (`pendGhost`, retired by the next `lanes`)
+  until the clips echo back: it went on the click and the old clips showed
+  for a frame.  A put that commits nothing (no room) answers false and the
+  view lets go (`letGo`).  A library DROP still has the gap.
+- **Ctrl-click bumped into a copy, then stuck lit.**  `clipTo` counted any
+  move as travel, so a 1px bump was a copy drag; the copy landed on its own
+  original, changed nothing, no echo came, and `pendCopy` (drawn over the
+  whole clips) held until something else redrew.  Now a clip drag ignores
+  travel up to `TRAVEL` (3px, as ItemEdit), and `editClips` calls the view's
+  `letGo` whenever a commit changes nothing -- which releases `pendGhost`,
+  `pendClip` and `pendCopy` alike.
+- PopupMenu items take a `key`, drawn dim at the right: "Paste  Ctrl-V".
+- **Fit fills the view.**  Measured = drawn all along; the slack was one
+  shared WHOLE-pixel lane height, whose next pixel overshot by a pixel a lane
+  (16px with a group).  Fit now searches a fractional height (stored to 1/100)
+  and `gapFor` is unrounded, so the stack grows smoothly; every row is put on
+  the pixel grid where it is drawn (`Rows.onGrid`).  Zoom still steps in whole
+  pixels.  Slack under the + row: at most 0.11px in five layouts.
+- Browser-checked with real input (CDP): all of the above.
+
+## 2026-10-01 -- clips may overlap
+
+Joseph: a MIDI file opened into a note clip grew it under its neighbours
+(Open-into-clip never went through `place`), and moving it then deleted them.
+His call: overlaps are allowed, nothing is cut or deleted by a placement, and
+the LATER START plays and is what a click takes; of two starting together,
+the one placed LAST (his follow-up -- first written as the newer id).
+Double-click still only fills the gap (`roomAt`); no flatten command for now.
+
+- `clips.insert` replaces `place` for every editor placement: move, Ctrl-copy,
+  paste, Open, a library drop, Fit, the arrows.  A Ctrl-copy that goes nowhere
+  is not made (a twin hidden under its original).
+- `clips.layered` is what a lane PLAYS: the sorted clips folded through
+  `place`, each piece tagged with its clip's index (`LAYER`).  `place` keeps a
+  piece's phase, so an earlier clip picks up again past a shorter one on top.
+  `audio/Lanes` looks positions up in that and plays the ORIGINAL clip's entry
+  (one `prepare` per clip); a piece that ends at a gap is its clip's own end,
+  so the gap still holds that clip's end value.  `valueAt` goes through it too.
+- Ties: `sortClips` is a STABLE sort on `at` and `insert` appends, so stored
+  order is placement order and the last placed is on top.  Checked through
+  real editor writes (the clip moved last takes the click, both ways round);
+  the curve test's tie has the later-placed clip holding the OLDER id.
+- The stack: `clipUnder` takes the LAST clip covering a point (as `entryAt`
+  already did); a clip starting short of what is drawn before it repaints the
+  row's ground over its rect, header included, so nothing under it shows.  The
+  gap lines were already overlap-safe (latest end wins).
+- lanescomp: curves against a NAIVE statement of the rule (not the layering),
+  over 6.5 bars, edges excused from float drift -- and a mutation that skips
+  the layering fails it; note clips (covered note skipped, later ones resume);
+  sample clips (the earlier file resumes where it would have been).  The `run`
+  helper took a block count: at 256 blocks the old "gaps included" check never
+  reached its gap.
+- Browser: overlap drawn with the top clip covering; clicks pick the top one.
+- A clip being dragged (or let go of and not yet echoed: `heldClips`) is drawn
+  last on its row, over everything.
+- Stacked headers: under a clip's header the earlier headers' FILLS are laid
+  back down (no names), its own goes over them -- a colored one at
+  `clipStack` 0.6 so the colors mix -- and `clipWash` once per layer under it
+  (`overOf` counts them per stretch).  Mixing alone said nothing: a lane's
+  clips share one color.
+
+## 2026-10-01 -- a drag inside a clip crashed (clip ids regression)
+
+`LaneStack.onMove` took the dragging ItemEdit's `drag.i` as an ENTRY index;
+since clips have ids it is the clip's ID.  A clip whose id ran past the entry
+list sent `laneOf` to no entry, whose undefined id met `x?.i === i` with `x`
+null -- true -- and read `.work` / `.k` off null (note and curve drags in
+Joseph's 26-entry project).  Now `atId(c.drag.i)`; and `ItemEdit.shown`,
+`isPicked`, `selEdge` and `CurveEdit.drawn` no longer match an undefined key
+against a missing drag/focus/hot.  Browser: an event dragged in clip 12 of 12
+entries, no errors.
+
+## 2026-10-01 -- selected clip border; a note's resize and the lock
+
+- A selected clip's frame is `clipFrameOn`, the selected-note blue (`PICKED`
+  in theme.js, shared with `noteOn`).  An unselected clip butted on a selected
+  one's end leaves out its left side, which would draw black over the blue.
+- `noteEdit.resized` rounded both ends to `host.snap` whatever the lane's lock
+  said (moves already went through the map's `snapT`, which honors it).  Now
+  through the same `snapT`: the song's grid on a lane, Alt free, none with the
+  lock off; in the roll it is the same rounding it was.  Browser: lock off, a
+  move and a resize both land off the grid; lock on, both snap.
+- The full-size note editor had NO grid lock: the lock after the snap step was
+  the SCALE lock ("Snap notes to scale"), which read as one.  Now that button
+  is the grid lock (`snapOn` pref, default on; off, `snapTo` is Alt held), and
+  the scale lock is a music-note button beside the Scale menus.  SeqEditor
+  inherits the grid lock (it has no scale).  Help `tool.snap` in both.
+
+## 2026-10-01 -- a selected clip on top
+
+`LaneStack.onTop` is the one draw order: the lane's (later start over
+earlier, last placed over first), then selected clips over unselected, then
+what is being dragged over all.  The row painter draws in it and `clipUnder`
+takes the last covering clip in it, so a press takes what is seen.  Playback
+is unchanged -- the later start still plays where a selected earlier clip is
+drawn over it.
+
 ### Open, as of 2026-09-29
 
+ - (2026-10-01) A lane's SLOT is reused by the next lane added after one is
+   deleted; anything holding a slot across a delete and an add can reach the
+   new lane.  Clips have ids now; lanes do not.
+ - (2026-10-01) Joseph saw a lane he had not deleted disappear while deleting
+   lanes and putting them back.  Not reproduced: the data round trip is exact
+   (104 multi-lane deletes undone) and the worker crashes it came with are
+   fixed.  He is retesting.
+ - (2026-10-01) Delete greyed out with fewer than every lane picked: reported,
+   not reproduced.
+
+ - (2026-10-01) A clip wholly covered by a later one can only be reached by a
+   band or by moving what covers it.
+ - (2026-10-01) A library DROP still leaves a frame between the ghost going
+   and the clips arriving (Paste/Open/New are held, see pendGhost).
  - A multi-clip drag moves clips by a ROW DELTA, which can put some into the
    hidden lanes of a folded group.  Still correct data, not visible there.
  - Ungrouping the last group leaves `groups: {}` until the next load.

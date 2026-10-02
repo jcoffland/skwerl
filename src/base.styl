@@ -167,7 +167,7 @@ input, textarea
   flex none
   display flex
   align-items center
-  background #111
+  background var(--bar-bg)
 
   button
     flex none
@@ -175,9 +175,9 @@ input, textarea
     align-items center
     justify-content center
     gap 4px
-    background #2e2e2e
-    color #ccc
-    border 1px solid #444
+    background var(--button)
+    color var(--bar-ink)
+    border 1px solid var(--button-edge)
     border-radius 3px
     padding 3px 8px
     font-size 13px
@@ -192,17 +192,17 @@ input, textarea
     min-width 28px
 
     &:hover:not(:disabled)
-      background #3a3a3a
+      background var(--button-hot)
 
     &.on
-      background #10242c
-      border-color #00ccff
-      color #9ef
+      background var(--button-on)
+      border-color var(--button-on-edge)
+      color var(--button-on-ink)
 
     &:disabled, &.off
       opacity 0.35
       cursor default
-      background #2e2e2e
+      background var(--button)
 
   // Between groups: what the bar is made of is legible without one, but the
   // leading Open/Save/Undo/Redo run is a different KIND of thing from the
@@ -213,7 +213,7 @@ input, textarea
     align-self stretch
     min-height 16px
     margin 0 2px
-    background #333
+    background var(--bar-rule)
 
 
 // A button in the CORNER of the thing it acts on, rather than on a bar above it

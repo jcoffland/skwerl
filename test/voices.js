@@ -2057,19 +2057,19 @@ console.log('\na voice domain per note output')
   check('...and neither is on the other`s output',
     !a.includes(392) && !b.includes(262))
 
-  // A step pattern is the other thing that feeds a note port -- a trigger and a
-  // velocity, no pitch (see algo/noteSched.stepEmit)
+  // A sequence is the other thing that feeds a note port -- a trigger and a
+  // velocity, no pitch (see engine/kinds/SeqKind.js)
   // AWAITED.  Handing `check` the promise passes on truthiness alone and never
   // looks at a buffer -- which is exactly what it did the first time.
-  check('a step pattern triggers on the same port', await seqGate())
+  check('a sequence triggers on the same port', await seqGate())
 
   async function seqGate() {
     const g = new Engine()
 
     await g.load({components: {
       l: {type: 'Lanes', x: 0, y: 0, data: {lanes: [{name: 's', clips: [
-        {kind: 'seq', at: 0, len: 4, bars: 4,
-          seq: {steps: 4, vels: [1, 0, 1, 0], lens: [1, 1, 1, 1]}}]}],
+        {kind: 'seq', at: 0, len: 4, bars: 4, play: {from: 0, bars: 0.25},
+          notes: [{t: 0, dur: 0.25, vel: 1}, {t: 0.5, dur: 0.25, vel: 1}]}]}],
         order: [0], snap: true, laneH: 60}},
       p: {type: 'PhaseGen', x: 4, y: 0},
       w: {type: 'Waveshaper', x: 8, y: 0},
@@ -2080,7 +2080,7 @@ console.log('\na voice domain per note output')
         {srcID: 'w', srcPort: 'signal', dstID: 'o', dstPort: 'audio'}],
     })
 
-    // Long enough for the head to cross a step boundary at 120bpm
+    // Long enough for the head to reach an event at 120bpm
     for (let b = 0; b < 400; b++) {
       await g.run(1)
       const buf = g.graph.components.get('l').outputs.note0

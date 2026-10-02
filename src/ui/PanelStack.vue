@@ -53,7 +53,7 @@ export default {
 
   computed: {
     // A computed, because `provide` reads it and that runs before `created` (see
-    // ui/LaneView.vue)
+    // ui/kinds/curve/CurveCanvas.vue)
     bar() {return makeTools()},
 
 

@@ -197,10 +197,12 @@ console.log('\nthe upgrades that came before')
   upgradeProject(project, 16)
 
   // Before lanes a Beat Seq was one lane, and it is one lane again: straight to
-  // the current shape, skipping the lane stack in between
+  // the current shape, skipping the lane stack in between -- and its steps the
+  // events they played (see upgrade.fixSeqEvents)
   same('a Beat Seq drawn before lanes is the one-lane shape',
     project.components.seq.data,
-    {pattern: 0, patterns: [{steps: 4, div: '1/16', vels: [1], lens: []}]})
+    {pattern: 0, patterns: [{notes: [{t: 0, dur: 0.25, vel: 1}],
+      play: {from: 0, bars: 0.25}}], prefs: {seq: {snap: 0.25}}})
   same('...and its gate names the one note out',
     project.connections.map(c => c.srcPort), ['note'])
   // ...and that length is what the clip it becomes is made as: one clip at the
@@ -292,12 +294,15 @@ console.log('\na Beat Seq of one lane')
 
   check('it stays a Beat Seq, where it sat and as named',
     c.type == 'BeatSeq' && c.name == 'Kick' && c.layout.x == 2)
-  same('each bank`s sequence is a pattern, the step size in each',
-    c.data.patterns, [{steps: 4, div: '1/8', vels: [1], lens: []},
-      {steps: 8, div: '1/8', vels: [1, 0, 1], lens: [0.5]}])
+  same('each bank`s sequence is a pattern, played at the step size',
+    c.data.patterns, [
+      {notes: [{t: 0, dur: 0.5, vel: 1}], play: {from: 0, bars: 0.5}},
+      {notes: [{t: 0, dur: 0.25, vel: 1}, {t: 1, dur: 0.5, vel: 1}],
+        play: {from: 0, bars: 1}}])
+  check('...which is the editor`s snap', c.data.prefs.seq.snap == 0.5)
   check('the bank on show is the pattern on show', c.data.pattern == 1)
   same('nothing of the lane stack is left', Object.keys(c.data).sort(),
-    ['pattern', 'patterns'])
+    ['pattern', 'patterns', 'prefs'])
   check('what was set on its inputs stays', c.inputs.play.value == 'bounce')
 
   // `note0`, and the gate and velocity from before lanes, are all `note` --
@@ -318,11 +323,12 @@ console.log('\na Beat Seq of one lane')
   const bare = {type: 'BeatSeq',
     data: {patterns: [{steps: 4, vels: [1]}], pattern: 0}}
   upgradeConfig(bare)
-  check('no step size anywhere is a 16th', bare.data.patterns[0].div == '1/16')
+  check('no step size anywhere is a 16th',
+    bare.data.patterns[0].notes[0].dur == 0.25, JSON.stringify(bare.data))
 
   // The new shape is what a Beat Seq is built with: nothing to do
   const now = {type: 'BeatSeq', data: {pattern: 0,
-    patterns: [{steps: 3, div: '1/4T', vels: [1], lens: []}]}}
+    patterns: [{notes: [{t: 0, dur: 1 / 3, vel: 1}], play: {from: 0, bars: 1}}]}}
   const was = JSON.stringify(now)
   check('a Beat Seq saved since comes back as it was',
     upgradeConfig(now) === now && JSON.stringify(now) == was)
@@ -368,11 +374,13 @@ console.log('\na Beat Seq of many lanes is a Lanes')
   check('one seq clip a lane, spanning the song',
     d.lanes.every(l => l.clips.length == 1 && l.clips[0].kind == 'seq' &&
       l.clips[0].at == 0 && l.clips[0].len == 24))
-  same('...holding the bank on show, the step size in each',
-    d.lanes.map(l => l.clips[0].seq),
-    [{steps: 4, div: '1/8', vels: [1], lens: []},
-      {steps: 3, div: '1/8', vels: [0, 1], lens: []},
-      {steps: 16, div: '1/8', vels: [], lens: []}])
+  // ...as the events its steps played, looping over their bars of 3/4
+  same('...holding the bank on show, played at the step size',
+    d.lanes.map(l => [l.clips[0].notes, l.clips[0].play]),
+    [[[{t: 0, dur: 0.5, vel: 1}], {from: 0, bars: 2 / 3}],
+      [[{t: 0.5, dur: 0.5, vel: 1}], {from: 0, bars: 0.5}],
+      [[], {from: 0, bars: 8 / 3}]])
+  check('...and the steps gone', d.lanes.every(l => !('seq' in l.clips[0])))
   check('...with no play region', d.lanes.every(l =>
     !['off', 'span', 'bars'].some(k => k in l.clips[0])))
 
@@ -473,9 +481,10 @@ console.log('\nseq clips saved before a sequence had a step size')
 
   // In 3/4: 2 bars over 8 steps is 3/4 of a beat, a dotted eighth; 2 bars (its
   // `len`, with no `bars`) over 3 steps is a half; over 5 is 1.2 beats, and
-  // the nearest by ratio is a half-note triplet (4/3), not a quarter
-  same('the division nearest the step it had', [a, b, c].map(c => c.seq.div),
-    ['1/8D', '1/2', '1/2T'])
+  // the nearest by ratio is a half-note triplet (4/3), not a quarter -- each
+  // step an event that long now (see upgrade.fixSeqEvents)
+  same('the division nearest the step it had',
+    [a, b, c].map(c => +c.notes[0].dur.toFixed(3)), [0.75, 2, 1.333])
   check('...and off, span and bars are gone', [a, b, c].every(c =>
     !['off', 'span', 'bars'].some(k => k in c)))
   check('where it sits and how long it plays stay',
@@ -911,6 +920,43 @@ console.log('\nthe piano roll whose loop was two inputs')
   upgradeProject(p, 16)
   same('...and in 3/4 a bar is three beats',
     p.components.pr.data.patterns.map(p => p.play.bars), [8 / 3, 4])
+}
+
+
+console.log('\neditor settings under the kind they are for')
+{
+  // A Lanes' `snap` was also its clip editors': the roll read the stack's
+  // `true` as a snap of one beat (see ui/editor/prefs.js)
+  const roll = {type: 'PianoRoll', data: {patterns: [], pattern: 0,
+    scale: 'Major', root: 2, channel: 3, snap: 0.5, lane: 'vel'}}
+  const lanes = {type: 'Lanes', data: {lanes: [], order: [], snap: false,
+    curveGrid: 8, logTime: true}}
+  const seq = {type: 'BeatSeq', data: {patterns: [], pattern: 0, sweep: true}}
+
+  for (const c of [roll, lanes, seq]) upgradeConfig(c)
+
+  same('a roll keeps its own, under `note`', roll.data.prefs,
+    {note: {scale: 'Major', root: 2, channel: 3, snap: 0.5, lane: 'vel'}})
+  check('...and none of them loose', !('scale' in roll.data) &&
+    !('channel' in roll.data) && !('snap' in roll.data))
+  same('a Lanes keeps its curve editor\'s, under `curve`', lanes.data.prefs,
+    {curve: {gridDiv: 8, logTime: true}})
+  check('...and its own snap where it was', lanes.data.snap === false)
+  // ...where a Beat Seq's sweep went, and then went altogether: a sequence is
+  // events, and has no steps to sweep across (see upgrade.fixSeqEvents)
+  same('a Beat Seq`s sweep is gone', seq.data.prefs, {seq: {}})
+
+  const twice = JSON.stringify([roll, lanes, seq])
+  for (const c of [roll, lanes, seq]) upgradeConfig(c)
+  check('running it again changes nothing',
+    JSON.stringify([roll, lanes, seq]) == twice)
+
+  // One already moved is not overwritten by a stray old key
+  const both = {type: 'Curve', data: {frames: [], snap: false,
+    prefs: {curve: {snap: true}}}}
+  upgradeConfig(both)
+  check('a setting already moved wins over a stray one',
+    both.data.prefs.curve.snap === true && !('snap' in both.data))
 }
 
 

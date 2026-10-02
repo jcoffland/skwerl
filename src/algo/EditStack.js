@@ -1,7 +1,7 @@
 // An undo stack, and what counts as one edit.
 //
 // Two documents use it and they hold nothing alike: one owns the samples and
-// rewrites them (WaveDoc), the other owns a list of extents over samples it
+// rewrites them (SampleBuffer), the other owns a list of extents over samples it
 // never touches (PieceList).  What they share is the shape -- applying an op
 // hands back the op that undoes it, a list of them is applied and undone
 // together, and a save is a count you compare against.

@@ -4,7 +4,7 @@ import {MINDUR} from '../engine/note.js'
 // it do -- which is every other command a piano roll has.  Deleting time closes
 // the gap up, inserting it opens one, duplicating it repeats what is inside,
 // and all three move whatever comes AFTER the range (see
-// components/PianoRollEditor.vue, which owns the range, the length and the
+// ui/kinds/note/NoteEditor.vue, which owns the range, the length and the
 // undo step; what is here is only the arithmetic).
 //
 // A note is `{t, dur, note, ...}`: only `t` and `dur` are read, everything else

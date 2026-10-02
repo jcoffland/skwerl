@@ -33,7 +33,7 @@ already (see `algo/PieceList.js`, `algo/pieceEdit.js`).
 
 What it could not express is the resynthesising four -- fade, stretch, pitch,
 resample -- so those live as one set of values for the WHOLE document
-(`algo/waveParams.js`), and a paged clip is refused them entirely
+(`algo/sampleParams.js`), and a paged clip is refused them entirely
 (`MediaResolve.decode`).  That refusal is the seam, not a fact about long files.
 
 So: the piece list becomes the only model, the effects move onto the piece, and
@@ -77,7 +77,7 @@ for.  Frames are what a READER works in, and `framesOf` is the one place the
 two meet.
 
 The one unit that converts rather than carrying over: a fade's `len` was FRAMES
-of the rendered buffer in `waveParams` and is seconds here, so converting an
+of the rendered buffer in `sampleParams` and is seconds here, so converting an
 old bag needs the rate and drops the fade where it has none.  480 read as
 seconds is eight minutes.
 
@@ -107,7 +107,7 @@ file.
 | gain          | read time           | a multiply                              |
 | invert        | read time           | a sign                                  |
 | normalize     | read time           | a gain, from the store's peak envelope  |
-| fade in / out | read time           | `waveParams.curveAt` over the position  |
+| fade in / out | read time           | `sampleParams.curveAt` over the position  |
 | reverse       | read time           | the index runs the other way            |
 | pitch/stretch, `resample` | read time | `FastResample.lagrange4`, which the Sampler already reads through |
 | pitch/stretch, vocoder    | frozen    | rendered once into a store of its own   |
@@ -205,7 +205,7 @@ formats in one bucket is how `wavetable` and `curve` already work: they are the
 same thing to go looking for, and only a reader cares which it got.
 
 It is a text file, the document above, and it is what Save means in the wave
-editor.  Saving audio is Export, which is `waveStream` walking the pieces and
+editor.  Saving audio is Export, which is `sampleStream` walking the pieces and
 decoding each stretch again from the source at full resolution -- which is
 already written.
 
@@ -222,17 +222,17 @@ The second is what `PieceList` has always been able to do and what
 
 ## What goes
 
- - `algo/waveEdit.js` -- the destructive ops.  Erase and trim are region edits,
+ - `algo/sampleEdit.js` -- the destructive ops.  Erase and trim are region edits,
    silence is a gap, reverse and invert and normalize and gain are fields on a
    region.  Nothing is left that rewrites a buffer.
- - The held branch of `MediaResolve.decode`, `waveParams.derive`,
+ - The held branch of `MediaResolve.decode`, `sampleParams.derive`,
    `renderParams`, and `_samples` as a thing that crosses to the worker.
  - `sampleBag.editKey` rebuilding a buffer on every edit: the editor draws from
    the store's envelope, so an edit redraws without decoding anything.
 
 `WaveDoc` stays where a buffer genuinely IS the document -- the wavetable
-editor, the previews (`wtWave.js`, `FrameEditor`, `XferView`, `WavePreview`).
-`waveParams` stays as the vocabulary: the fade curve, the algo list, the dB
+editor, the previews (`wtWave.js`, `FrameEditor`, `XferView`, `SamplePreview`).
+`sampleParams` stays as the vocabulary: the fade curve, the algo list, the dB
 helpers.  Its values move onto a region.
 
 **Old edits are dropped.**  A bag carrying `edits` loads as one region over the
@@ -254,8 +254,8 @@ A take still writes a recording and resets the document to one region over it.
 
 ## Phases
 
- 1. **The document.**  BUILT 2026-09-22: `engine/sampDoc.js`, the extension
-    registered, and `test/sampdoc.js` over the arithmetic -- placement, the
+ 1. **The document.**  BUILT 2026-09-22: `engine/sampleDoc.js`, the extension
+    registered, and `test/sampledoc.js` over the arithmetic -- placement, the
     stretch that makes doc seconds and file seconds different numbers, reading
     backwards, `slip`, gaps, the overlap rule, the conversion, and the file
     round trip.  Nothing calls it yet: no UI, no audio, and `upgrade.js` does
@@ -421,7 +421,7 @@ A take still writes a recording and resets the document to one region over it.
     something to aim at -- which is how a clip on a lane has always drawn.
 
     NOT enforced yet: that regions may not overlap except under a fade.
-    `sampDoc.crossfaded` and `overlapsIn` say which pairs break the rule and
+    `sampleDoc.crossfaded` and `overlapsIn` say which pairs break the rule and
     the reader sums them either way, but nothing refuses a drop that would --
     so a copy dropped on top of its original plays twice.
 
@@ -444,7 +444,7 @@ A take still writes a recording and resets the document to one region over it.
     **The stretch tool takes the region's own grips.**  An edge STRETCHES
     instead of trimming -- the same stretch of file, taking longer or less long
     -- and the middle slides the audio under the region without moving it or
-    changing its length (`sampDoc.stretchTo`, `slipAt`).  The middle is
+    changing its length (`sampleDoc.stretchTo`, `slipAt`).  The middle is
     grabbable anywhere in the region with that tool in hand, since that is where
     a tool is dragged; with the pointer it is the header alone.  A slide is in
     the file's own seconds, so a stretched region slides by what it READS: 4800
@@ -507,7 +507,7 @@ next one to hand out.  Nothing reuses a number: a region deleted takes its name
 with it.  A split keeps the head's and names the tail; a copy, a paste and a
 repeat all arrive with no id and are named on the way in.
 
-Every edit in `sampDoc` takes an id.  So do `picks`, `picked`, the view's
+Every edit in `sampleDoc` takes an id.  So do `picks`, `picked`, the view's
 `pick`/`picks`, `barAt`, `regionAt`, and the three events a drag emits.
 
 The list is sorted by time, so an INDEX names whatever is currently in that
@@ -531,7 +531,7 @@ and the pointer belongs to the regions.
 One stretch of the toolbar belongs to whatever tool is in hand.  With the range
 tool it holds Delete, Collapse, Trim, Copy, Cut, Paste, Repeat, Reverse, Flip
 phase, Normalize and Info; otherwise the same commands aimed at the selected
-regions.  Every range op is a pure function in `sampDoc` -- `copyIn`,
+regions.  Every range op is a pure function in `sampleDoc` -- `copyIn`,
 `pasteIn`, `collapseIn`, `repeatIn`, `fxIn` -- and each cuts at the range's
 edges first, so what is acted on is what was marked out and not the region that
 happened to reach into it.
@@ -989,7 +989,7 @@ is not.
 
 ### Where it lives now
 
- - `sampDoc.js` -- the format, and every edit on it, in seconds.  `spb` survives
+ - `sampleDoc.js` -- the format, and every edit on it, in seconds.  `spb` survives
    in exactly one place: `normalize`, to invent a loop length for a document
    that has never had one.  `playSecs(doc, spb)` is what the loop is worth, and
    is asked for with a tempo rather than holding one.
@@ -1096,7 +1096,7 @@ Collected here because the log below buries them in the phase they came up in.
    always had.  Its regions PLAY through the reader like any other -- that is
    phase 3 -- but the wave editor cannot chop one, because what it draws there
    is a `PagedDoc` and not a document.  The last place the old model stands.
- - **Overlap is not enforced.**  `sampDoc.crossfaded` and `overlapsIn` say which
+ - **Overlap is not enforced.**  `sampleDoc.crossfaded` and `overlapsIn` say which
    pairs break the rule -- may not overlap except under a fade -- and the reader
    sums them either way, so a copy dropped on its original plays twice.  What
    should happen on such a drop (refuse it, slide it clear, fade it) is a
@@ -1167,7 +1167,7 @@ browser opened on the whole of `lanes`, so the form it offered was whichever
 folder it landed on.  Which writer a clip is saved by is now its kind's
 (`clipPaint.ClipPaint.save`/`saveData`), and a clip save opens on its own kind.
 One writer for a document (`mediaSave.SAVABLE.SampleDoc`), used by the sample
-editor too.  It is handed the file ready-made: making it needs `sampDoc`, which
+editor too.  It is handed the file ready-made: making it needs `sampleDoc`, which
 is the DSP's, and `mediaSave` is loaded where none of that is.  Note and
 sequence clips have no writer that takes a clip, and are refused rather than
 written as curves.
@@ -1220,3 +1220,22 @@ ghost a payload with no length (a bar-long clip went down); and "Open into clip"
 never loaded into the clip -- it set `intoClip`, which only chose where the
 browser opened, and then placed a new one.  `mediaData` takes `into` from its
 caller now, and Open into clip loads.
+
+**Joseph's test pass** (2026-10-01).
+
+- On a lane the wave turns from columns into the line through the samples at
+  4 frames a pixel (`LINE_FPP`), not 1: columns a few frames wide read as
+  bars.  Between 1 and 4 the line goes through every frame between two pixels,
+  so nothing between them is skipped.
+- The Sampler face names its file over the top left of the readout
+  (`SampleFace.fileName`, the bag's name else the file's stem).
+- The "Stretch" tool is "Time" (its id stays `stretch`: a stored tool choice).
+- The Time tool's slide moved the WINDOW into the file with the pointer, which
+  moves forward audio against it -- right only for a reversed region, which
+  reads the window backwards.  `SampleEditor.slid` sends the window the other
+  way for a forward region; `sampleDoc.slipAt` still moves the window by what
+  it is given.
+- The editor's toolbar is two rows: files, tool, play/loop and snapping, with
+  the name and readout, above; the tool's own commands, chopping, measure, fit
+  and layout below.
+- Loop was `fa-repeat`, the same glyph as Redo; it is Lucide's `Repeat`.

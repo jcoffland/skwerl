@@ -1,11 +1,10 @@
 <script>
-import LaneView     from './LaneView.vue'
-import mediaHolder  from './mediaHolder.js'
+import CurveCanvas  from './kinds/curve/CurveCanvas.vue'
+import frameMedia   from './frameMedia.js'
 import framePos     from './framePos.js'
-import viewTools    from './panelTools.js'
-import registry     from '../engine/MediaRegistry.js'
+import viewTools, {withHelp} from './panelTools.js'
 import {pointsOf}   from '../algo/CurveShape.js'
-import {doublePoints} from './curveEdit.js'
+import {doublePoints} from './kinds/curve/curveEdit.js'
 import {elHue}      from './voiceColor.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {frameOf, framePoints} from '../engine/frameDoc.js'
@@ -32,10 +31,8 @@ const raw = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o))
 // in, amplitude out.
 export default {
   name:       'FrameSpline',
-  components: {LaneView},
-  mixins:     [mediaHolder, framePos, viewTools],
-  mediaKind:  'curve',
-  mediaType:  'Curve',
+  components: {CurveCanvas},
+  mixins:     [frameMedia, framePos, viewTools],
   // Where its tools go on the bar above (see ui/panelTools.js)
   toolKey:    '00:spline-media',
   inheritAttrs: false,                     // teleport root; forwarded below
@@ -61,25 +58,25 @@ export default {
     // The library pair, on whatever toolbar is above.  Published rather than
     // handed to the curve editor's own bar, because that bar only exists where
     // there is no toolbar above it (see ui/panelTools.js).
-    tools() {
-      return [
-        // First on the bar, ahead of Undo and Redo, wherever this view is
-        // drawn -- the leading run is reserved for it (see ui/PanelTools.vue).
-        // No separator: it opens the bar rather than closing it.
-        {key: 'open', icon: 'folder-open',
-          title: 'Open a curve from the library',
-          act: () => this.browsing = 'open'},
-        {key: 'save', icon: 'floppy-o',
-          title: 'Save this shape to the library',
-          act: () => this.saveToLibrary()},
-        // The same verb a curve clip has, and the same arithmetic: what
-        // reads the length from outside -- a clip's repeat boundary, a Curve's
-        // time base -- then runs the shape twice in the span it ran once
-        // (Joseph, 2026-09-20; see ui/curveEdit.doublePoints).
-        {key: 'double', label: '2x', sep: true,
-          title: 'The shape again after itself, in the same span',
-          act: () => this.double()},
-      ]
+    //
+    // First on the bar, ahead of Undo and Redo, wherever this view is drawn --
+    // the leading run is reserved for it (see ui/PanelTools.vue).
+    tools() {return this.fileTools},
+
+    // The input axis in what goes in: -1..1 where that is bipolar (see
+    // framePos.xBipolar)
+    xFmt() {return this.xBipolar ? t => (t * 2 - 1).toFixed(2) : null},
+
+    // The same verb a curve clip has, and the same arithmetic: what reads the
+    // length from outside -- a clip's repeat boundary, a Curve's time base --
+    // then runs the shape twice in the span it ran once (Joseph, 2026-09-20;
+    // see ui/kinds/curve/curveEdit.doublePoints).  With the editor's own
+    // commands on the shape, before Reset, and not with the files (Joseph,
+    // 2026-10-01).  Documented here, so its ref is made here.
+    shapeTools() {
+      return withHelp(this, [{key: 'double', label: '2x',
+        title: 'The shape again after itself, in the same span',
+        act: () => this.double()}])
     },
 
 
@@ -92,9 +89,6 @@ export default {
     },
 
 
-    // One lane, with the room for Bezier handles that a stacked one has not
-    // (see ui/LaneView.vue)
-    lanes() {return [{points: this.points, bezier: true}]},
   },
 
 
@@ -102,20 +96,18 @@ export default {
     splineFrame(points) {return {kind: 'spline', points}},
 
 
-    // Committed edit: the whole FRAME, so one drag is one undo step -- and so
-    // that a frame authored another way becomes a drawn one, with its old
-    // description as the inverse.
-    //
-    // One lane, so one entry: the view reports every lane an edit touched, which
-    // is what makes a cross-lane edit a single undo step in a stack (see
-    // ui/LaneView.commitAll).
+    // The shape again after itself, in the same span (see
+    // ui/kinds/curve/curveEdit.doublePoints)
     double() {
       const pts = pointsOf(doublePoints(this.points))
-      if (pts) this.onChange([{points: pts}], 'double shape')
+      if (pts) this.onChange({points: pts, desc: 'double shape'})
     },
 
 
-    onChange([{points}], desc = 'draw curve') {
+    // Committed edit: the whole FRAME, so one drag is one undo step -- and so
+    // that a frame authored another way becomes a drawn one, with its old
+    // description as the inverse
+    onChange({points, desc = 'draw curve'}) {
       const at = elDataPath(this.comp, this.ui)
 
       this.hostEdit([['set', at, this.splineFrame(points)]],
@@ -124,31 +116,10 @@ export default {
 
 
     // Live, worker-only while dragging (no undo entry)
-    onPreview([{points}]) {
+    onPreview(points) {
       this.hostPreview([['set', elDataPath(this.comp, this.ui),
         this.splineFrame(points)]])
     },
-
-
-    // A `.skwerl-curve` landing on a frame, which in this mode is EXACT: the file
-    // holds the same list the frame does, so nothing is analyzed and no corner is
-    // rounded off.  That is the difference from dropping one on the bar row (see
-    // ui/HarmBars.vue).
-    async mediaData(uri) {
-      try {
-        const points = pointsOf((await registry.json(uri)).points)
-        return points ? this.splineFrame(points) : null
-
-      } catch (e) {
-        this.$root.message(`Could not load curve: ${e.message}`)
-        return null
-      }
-    },
-
-
-    // ...and out again as an ordinary curve file, so a shape drawn here can be
-    // dropped on a Curve or a Map
-    mediaComp() {return {type: 'Curve', data: {points: this.points}}},
   },
 }
 </script>
@@ -160,8 +131,13 @@ teleport(to="body")
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
 
-LaneView.frame-spline(v-bind="$attrs", :lanes="lanes", ownsView, bipolar,
-  :timeAxis="false", scaleLabel="in → out", :hue="hue",
+//- `el-stack`: it lays out its own bar and canvas, and centred as a control is,
+//- the canvas sized the box it was then fitted to -- it came up wide and shrank
+//- for seconds (Joseph, 2026-10-01; see base.styl `.el-stack`)
+CurveCanvas.frame-spline.el-stack(v-bind="$attrs", :points="points",
+  :bipolar="!unipolar", pointerOnly, :shapeTools="shapeTools",
+  :timeFmt="xFmt",
+  :timed="false", scaleLabel="", :hue="hue",
   :snap="snap", @update:snap="v => snap = v",
   :gridDiv="gridDiv", @update:gridDiv="v => gridDiv = v",
   @preview="onPreview", @change="onChange", @cancel="hostCancel")

@@ -13,21 +13,22 @@ import SelectCtrl       from './SelectCtrl.vue'
 import SignalPlot       from './SignalPlot.vue'
 import ScopePlot        from './ScopePlot.vue'
 import SpectrumAnalyzer from './SpectrumAnalyzer.vue'
-import WaveformPlot     from './WaveformPlot.vue'
+import SampleFace       from './kinds/sample/SampleFace.vue'
 import ScopeView        from './ScopeView.vue'
 import CompressorView   from './CompressorView.vue'
 import Goniometer       from './Goniometer.vue'
 import Envelope         from './Envelope.vue'
 import ValueDisplay     from './ValueDisplay.vue'
-import PianoRoll        from './PianoRoll.vue'
+import NoteFace         from './kinds/note/NoteFace.vue'
 import PitchTrace       from './PitchTrace.vue'
 import NoteMask         from './NoteMask.vue'
 import ChordGrid        from './ChordGrid.vue'
 import ChordBars        from './ChordBars.vue'
-import BeatSeq          from './BeatSeq.vue'
+import SeqFace          from './kinds/seq/SeqFace.vue'
 import VoiceSpread      from './VoiceSpread.vue'
 import PortLED          from './PortLED.vue'
-import Curve            from './Curve.vue'
+import CurveFace        from './kinds/curve/CurveFace.vue'
+import LanesFace        from './lanes/LanesFace.vue'
 import Harmonics        from './Harmonics.vue'
 import HarmBars         from './HarmBars.vue'
 import XferView         from './XferView.vue'
@@ -60,7 +61,7 @@ export default {
   scope:      ScopePlot,
   scopeview:  ScopeView,
   fft:        SpectrumAnalyzer,
-  waveform:   WaveformPlot,
+  waveform:   SampleFace,
   compressor: CompressorView,
   goniometer: Goniometer,
   knob:       KnobCtrl,
@@ -76,14 +77,15 @@ export default {
   panel:      Panel,
   envelope:   Envelope,
   value:      ValueDisplay,
-  pianoroll:  PianoRoll,
+  pianoroll:  NoteFace,
   pitchtrace: PitchTrace,
   notemask:   NoteMask,
   chordgrid:  ChordGrid,
   chordbars:  ChordBars,
-  beatseq:    BeatSeq,
+  beatseq:    SeqFace,
   spread:     VoiceSpread,
-  curve:      Curve,
+  curve:      CurveFace,
+  lanes:      LanesFace,
   harmonics:  Harmonics,
   harmbars:   HarmBars,
   harmbins:   FrameHarm,
@@ -117,7 +119,7 @@ export const MEDIA = {
   // holds, so that drop keeps the shape exactly (see ui/FrameSpline.vue)
   spline:    ['curve'],
   eq:        ['eq'],
-  spread:    ['seq'],
+  spread:    ['spread', 'seq'],
   beatseq:   ['seq'],
   pianoroll: ['midi'],
   wavetable: ['wavetable'],

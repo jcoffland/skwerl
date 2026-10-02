@@ -1,9 +1,9 @@
 <script>
-import WaveEditor    from './WaveEditor.vue'
+import SampleEditor  from '../ui/kinds/sample/SampleEditor.vue'
 import WaveDocEditor from './WaveDocEditor.vue'
-import SampDocEditor from './SampDocEditor.vue'
+import SampleDocEditor from '../ui/kinds/sample/SampleDocEditor.vue'
 import panel         from './panelState.js'
-import {stemName, isSampDoc} from '../engine/MediaRegistry.js'
+import {stemName, isSampleDoc} from '../engine/MediaRegistry.js'
 
 
 // The library item opened for editing, at panel size, with no project around
@@ -12,7 +12,7 @@ import {stemName, isSampDoc} from '../engine/MediaRegistry.js'
 // the library's own column (see LibraryTree.vue).
 export default {
   name:       'MediaPanel',
-  components: {WaveEditor, WaveDocEditor, SampDocEditor},
+  components: {SampleEditor, WaveDocEditor, SampleDocEditor},
   emits:      ['msg'],
 
 
@@ -21,7 +21,7 @@ export default {
 
   computed: {
     shown() {return panel.media.open},
-    doc()   {return isSampDoc(this.shown?.path)},
+    doc()   {return isSampleDoc(this.shown?.path)},
 
     // A sample DOCUMENT is a page of JSON naming audio rather than audio:
     // handed to the wave editor as a clip, it tried to decode it and showed
@@ -31,7 +31,7 @@ export default {
     // The uri, not the bytes.  The editor decides for itself whether the clip
     // is short enough to decode into memory, and reading a twelve hour
     // recording in here to find out would be the very thing it is avoiding
-    // (see WaveEditor.seconds).
+    // (see SampleEditor.seconds).
     clip() {
       const item = this.shown
       return {name: stemName(item.path), uri: item.uri, sec: item.meta?.sec ?? 0}
@@ -63,10 +63,10 @@ export default {
 <template lang="pug">
 .media-panel(v-help)
   template(v-if="shown")
-    WaveEditor(v-if="audio", ref="editor", :key="shown.uri", :clip="clip",
+    SampleEditor(v-if="audio", ref="editor", :key="shown.uri", :clip="clip",
       @msg="$emit('msg', $event)")
 
-    SampDocEditor(v-else-if="doc", ref="editor", :key="shown.uri",
+    SampleDocEditor(v-else-if="doc", ref="editor", :key="shown.uri",
       :item="shown", @msg="$emit('msg', $event)")
 
     //- A frame document is authored here rather than looked at

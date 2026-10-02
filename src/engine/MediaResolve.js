@@ -4,10 +4,10 @@ import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
 import {docSamples} from './wtWave.js'
 import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
-import {clipSeconds} from './WaveCache.js'
+import {clipSeconds} from './SampleCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
 import SampleWindow, {chansOf} from '../algo/SampleWindow.js'
-import {droppedEdits, sampOf, freezing} from './sampDoc.js'
+import {droppedEdits, sampOf, freezing} from './sampleDoc.js'
 import {freezeDoc, forgetFrozen} from './freeze.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {peaks} from './mediaPreview.js'
@@ -179,7 +179,7 @@ export const sentSamples = cid => sent.get(cid) ?? null
 // the audio never reached the DSP, and that is worth being able to see.
 //
 // Only for a NESTED bag.  Every other holder is a component, and a component's
-// views draw from the file themselves (see ui/sampleBag.js, WaveformPlot).
+// views draw from the file themselves (see ui/kinds/sample/sampleBag.js, SampleFace).
 //
 // Reactive because a canvas is not: the write brings back every view holding
 // that key, through whatever computed built it.  Shallow -- the envelope is a
@@ -190,7 +190,7 @@ const drawn = shallowReactive(new Map())
 // long file still has a column or more a pixel: the library's 512 across the
 // whole file drew a vocal as a row of blocks (Joseph, 2026-09-30).  Capped,
 // since a pixel takes the extremes of every column it covers one by one (see
-// ui/curvePaint.paintWave).
+// ui/kinds/sample/SampleUI.paintWave).
 const DRAW_SPAN = 64
 const DRAW_MAX  = 1 << 16
 const drawCols  = len =>
@@ -255,7 +255,7 @@ export default async function resolveMedia(graph, engine, path = '',
   // config.  `['data']` for a component's own bag, which is every holder there
   // was until a Lanes clip -- one of those is a bag nested inside `data`, and
   // the only thing that differs about it is how deep it sits (see mediaBags).
-  const request = (cid, port, data, at) => {
+  const request = (cid, port, data, at, comp) => {
     if (data && bags.has(data)) return
     if (data) bags.add(data)
 
@@ -268,7 +268,7 @@ export default async function resolveMedia(graph, engine, path = '',
     //
     // Two clips on one file are then one holder, which is what they should
     // always have been: one decode, one envelope, both written.
-    if (at) return nestBag(cid, data, at)
+    if (at) return nestBag(cid, data, comp)
 
     const key = port == undefined ? cid : `${cid}.${port}`
     live.add(key)
@@ -283,14 +283,23 @@ export default async function resolveMedia(graph, engine, path = '',
   }
 
 
-  const nestBag = (cid, data, at) => {
+  const nestBag = (cid, data, comp) => {
     const want = wanted(data)
     const key  = bagKey(cid, data)
-    const hit  = nest.get(key)
 
-    if (hit) return hit.ats.push(at)
+    // Two clips on one file are one holder, and the lookup below finds both
+    if (nest.has(key)) return
 
-    nest.set(key, {cid, want, data, ats: [at]})
+    // ...and where it IS is asked again when the audio is ready, of the
+    // component's data as it is then.  The path here is a lane's slot and a
+    // clip's place in its list, and a decode takes long enough for lanes to be
+    // deleted and put back under it: written where it was, it landed on a
+    // lane that was gone, or a clip that was now another (Joseph, 2026-10-01).
+    // `comp` answers the component as it is then, by its id in its graph
+    const ats = () => ComponentRegistry[comp()?.type]?.mediaBags?.(comp())
+      .filter(b => bagKey(cid, b.data) == key).map(b => b.at) ?? []
+
+    nest.set(key, {cid, want, data, ats})
   }
 
   const walk = (graph, path) => {
@@ -310,7 +319,7 @@ export default async function resolveMedia(graph, engine, path = '',
       // keeps one per sample clip, several lanes deep, which no walk over
       // components and face elements could find (see audio/Lanes.mediaBags).
       for (const b of ComponentRegistry[comp.type]?.mediaBags?.(comp) ?? [])
-        request(cid, undefined, b.data, b.at)
+        request(cid, undefined, b.data, b.at, () => graph.components?.[id])
 
       walk(comp.data?.graph, cid)
 
@@ -477,6 +486,11 @@ const decodeOnce = (data, engine, cid, want) => {
 // Hand a component its media, or clear it back to the default.  `held` is set
 // either way, so an unavailable file falls back instead of refetching on every
 // command; nothing here is persisted, so a reload retries.
+//
+// `ats` is where it goes: [null] for the component's own bag, or for one nested
+// in its data a function answering where every bag that wants this is NOW --
+// asked after the decode, which an edit may have moved them under (see
+// nestBag).
 async function load(data, key, want, engine, cid, port, held, ats = [null]) {
   const values = {...CLEAR}
 
@@ -487,7 +501,7 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
   // A sample carrying the destructive edit list an older Skwerl kept is loaded
   // WITHOUT it: those were ops on a buffer that is not rendered any more, and
   // nothing here could replay them onto a file it no longer writes to (see
-  // engine/sampDoc.sampOf).  The values carry over exactly; the edits are the
+  // engine/sampleDoc.sampOf).  The values carry over exactly; the edits are the
   // loss, so it is said out loud rather than left to be noticed (Joseph,
   // 2026-09-22).
   const lost = droppedEdits(data)
@@ -510,7 +524,8 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
       console.log(`Media ${want} unavailable: ${e.message}`)
     }
 
-  const nested = ats[0] != null
+  const nested = typeof ats == 'function'
+  if (nested) ats = ats()
 
   // What went over, for the side that needs the audio rather than a note of
   // which sample it was.  Views into the window's own memory: nothing is copied

@@ -111,15 +111,15 @@ chord is one press of several keys, and the cue moves on when the last of them
 is let go.  The arrows move the cue by a step -- right for a rest, left to take
 one back.
 
-**Vel, Press, Glide, Chance and Vel range** each open a lane of bars along the
+**Vel, Press, Glide, Chance and Vel range** each open a row of bars along the
 bottom.  A drag sets the whole selection, or the note under the pointer; a
-double-click restores the lane's resting value -- **0.8** for velocity, **1**
+double-click restores the row's resting value -- **0.8** for velocity, **1**
 for chance, **0** for the rest.  Glide is a fraction of the note's length.
 
 **Chance** is how likely a note is to sound, rolled afresh on every pass -- so
 a looping pattern varies instead of repeating.  A note that may not play is
 drawn with a broken outline.  **Vel range** is how far its velocity may wander
-either side of what the Vel lane says, rolled at the same moment.  Both are
+either side of what the Vel row says, rolled at the same moment.  Both are
 per note and neither is stored in what plays, so a render is not the same twice.
 
 **The loop** is what plays: the stretch between the two amber flags in the
@@ -134,7 +134,7 @@ the nearest degree.
 **Undo.**  In here it steps this pattern's changes one at a time; from the grid,
 everything done in one visit to the editor is a single step.
 
-Settings are not on it.  The snap, the open lane, the fold, the scale and the
+Settings are not on it.  The snap, the open expression row, the fold, the scale and the
 channel change nothing about the pattern, so they persist without ever
 appearing in an undo.
 

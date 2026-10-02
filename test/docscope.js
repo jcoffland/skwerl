@@ -51,9 +51,9 @@ const dataOf = g => g.graph.components.smp.data
 const ops    = g => dataOf(g).edits.map(e => e.op)
 
 
-// The two halves a Vue component merges, as WaveformPlot merges them: the view's
+// The two halves a Vue component merges, as SampleFace merges them: the view's
 // own surface and the session over it, with what Vue would compute taken from
-// the mixin itself (see ui/WaveformPlot.vue)
+// the mixin itself (see ui/kinds/sample/SampleFace.vue)
 const holder = (g, docScope) => {
   const h = {
     ...editHost.methods, ...docEditor.methods,
@@ -72,7 +72,7 @@ const unmount = h => docEditor.beforeUnmount.call(h)
 
 
 // What the editor reports: one more entry on the list the component replays onto
-// its base (see ui/WaveformPlot.onEdit, ui/sampleBag.js)
+// its base (see ui/kinds/sample/SampleFace.onEdit, ui/kinds/sample/sampleBag.js)
 const edit = (h, g, op) => {
   const {patch, inverse} =
     bagPatch(dataOf(g), AT, {edits: [...dataOf(g).edits, {op}]})

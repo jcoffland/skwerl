@@ -55,9 +55,7 @@ export default class MapCurve {
       // audio/Curve.js and engine/frameDoc.docPoints)
       data: {
         frames:  [{kind: 'spline', points: [{t: 0, v: 0}, {t: 1, v: 1}]}],
-        logTime: false,
-        snap:    true,
-        gridDiv: 16,
+        prefs:   {curve: {logTime: false, snap: true, gridDiv: 16}},
       },
 
     }

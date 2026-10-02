@@ -121,6 +121,7 @@ Popup.popup-menu(ref="popup")
         CheckIcon.icon(v-if="item.type == 'check' && item.active")
         Icon.icon(v-else-if="item.icon", :ui="item")
         label {{item.label}}
+        span.pm-key(v-if="item.key") {{item.key}}
         span.pm-arrow(v-if="item.items") ▸
 
   .pm-list.pm-sub(v-if="subItems.length", ref="sub", :style="subStyle")
@@ -191,6 +192,12 @@ Popup.popup-menu(ref="popup")
     > label
       flex 1
       margin-left 16px
+
+    // The key that does the same, dimmed at the right
+    .pm-key
+      margin-left 16px
+      font-size 11px
+      opacity 0.6
 
     .pm-arrow
       margin-left 8px

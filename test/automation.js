@@ -22,7 +22,7 @@ const {valueAt, endValues, trimTo, edgeTo, moveTo, place, clipAt, phaseOf,
   chopTo, spanOf, roomAt, MIN_LEN, clampClip, offOf, stretches}
   = await import(join(WORK, 'engine/clips.js'))
 const {kindOf, KINDS, CURVE, UNKNOWN} =
-  await import(join(WORK, 'engine/clipKinds.js'))
+  await import(join(WORK, 'engine/kinds/index.js'))
 const {extractClips, parseClips, isClip, parseClip, extract}
   = await import(join(WORK, 'engine/Clipboard.js'))
 
@@ -327,13 +327,13 @@ console.log('\nclips on a lane')
 
 console.log('\nwhat a clip holds is the kind\'s, where it sits is not')
 {
-  // The seam the four kinds share (see docs/Lanes.md, engine/clipKinds.js).
+  // The seam the four kinds share (see docs/Lanes.md, engine/kinds/).
   // A clip with no kind is a curve -- which is what every clip ever written is,
   // so nothing already saved needs converting.
   check('no kind is a curve', kindOf({points: ramp}) === KINDS.curve)
   // ...but a kind this build does not have is UNKNOWN, not a curve.  It still
   // resolves, so the clip draws and can be moved and deleted; it feeds no port,
-  // so nothing guesses what it would sound like (see clipKinds.UNKNOWN)
+  // so nothing guesses what it would sound like (see engine/kinds/index.UNKNOWN)
   check('an unheard-of kind resolves without becoming a curve',
     kindOf({kind: 'trombone'}) === UNKNOWN)
   check('...and plays nowhere', UNKNOWN.out === null && CURVE.out === 'auto')

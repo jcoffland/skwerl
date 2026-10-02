@@ -2,7 +2,7 @@ import SampleWindow from '../algo/SampleWindow.js'
 import RingBuffer   from './RingBuffer.js'
 import PageStore    from './PageStore.js'
 import {idbPages}   from './idbPages.js'
-import {cacheOf, buildCache} from './WaveCache.js'
+import {cacheOf, buildCache} from './SampleCache.js'
 import {TAKE_PAGE}  from '../audio/Sampler.js'
 
 // The main thread's half of a Sampler's audio: what it is given to read, and
@@ -10,7 +10,7 @@ import {TAKE_PAGE}  from '../audio/Sampler.js'
 //
 // Two things arrive here.  A sample too long to hold becomes a WINDOW over its
 // page cache -- the same cache the wave editor builds, keyed by uri, so
-// opening a clip in one leaves the other's already made (see WaveCache).  And
+// opening a clip in one leaves the other's already made (see SampleCache).  And
 // a Sampler that starts recording announces a TAKE: it allocates the window
 // itself so the first sample after the button is kept, and this attaches a
 // store and a ring to flush it into (see Sampler.startTake).

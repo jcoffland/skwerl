@@ -10,9 +10,9 @@
 //
 //   node test/pages.js       (regenerate test/.work first: test/build.sh)
 import PageStore, {coarseBy} from './.work/engine/PageStore.js'
-import {encodePage, decodePage} from './.work/algo/wavePage.js'
+import {encodePage, decodePage} from './.work/algo/samplePage.js'
 import {PeakBuilder, decimate, BUCKET} from './.work/algo/peaks.js'
-import {PagedSource, ChannelSource} from '../src/ui/waveSource.js'
+import {PagedSource, ChannelSource} from '../src/ui/kinds/sample/samplePeaks.js'
 import PagedDoc from './.work/engine/PagedDoc.js'
 import {check, done} from './lib/check.js'
 
@@ -33,7 +33,7 @@ function memBackend() {
 }
 
 
-// Everything the real import does, minus the decoder (see WaveCache.build).
+// Everything the real import does, minus the decoder (see SampleCache.build).
 //
 // Cut small on purpose: at the shipped sizes a page is 65536 samples and a
 // peak chunk covers five minutes, so a clip short enough to build here would

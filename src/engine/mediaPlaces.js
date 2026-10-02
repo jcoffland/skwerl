@@ -23,6 +23,8 @@ export const PLACES = {
   wavetable:  {kinds: ['wavetable']},
   curve:      {kinds: ['curve']},
   seq:        {kinds: ['seq']},
+  // A spread's own, and a sequence saved off one before it had them
+  spread:     {kinds: ['spread', 'seq']},
   midi:       {kinds: ['midi']},
   // A Sampler takes either, and the cloud will address the two differently --
   // which is why the kind is in the uri at all (see docs/Media_Library.md)
@@ -30,7 +32,7 @@ export const PLACES = {
   impulse:    {kinds: ['sample', 'recording'], dir: 'reverbs/im'},
   // A LANE takes every kind of clip there is, so opening one offers all of
   // them: what lands is a clip of whatever the file was (see
-  // components/LanesEditor.mediaData, engine/clipKinds.js).  A whole stack
+  // ui/lanes/LanesEditor.mediaData, engine/kinds/).  A whole stack
   // first, which is what the editor's own Save writes and its Open replaces.
   lanes:      {kinds: ['lanes', 'curve', 'seq', 'midi', 'sample', 'recording']},
   eq:         {kinds: ['eq']},

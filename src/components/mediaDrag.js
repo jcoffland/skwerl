@@ -14,7 +14,7 @@ import {stemName}      from '../engine/mediaPath.js'
 const MEDIA = 'media'
 
 // ...and the uris themselves, for a target that shows what it would get before
-// the drop (see ui/LaneView.onMediaOver).  Left as they are after the drag: a
+// the drop (see ui/lanes/LaneStack.onMediaOver).  Left as they are after the drag: a
 // media drag is always started here, so no other drag ever reads them.
 let dragged = []
 

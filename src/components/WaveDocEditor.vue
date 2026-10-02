@@ -27,7 +27,7 @@ import {gestureSnap, gestureInverse, restoreOps} from '../ui/gestureSnap.js'
 // therefore the standalone case that doc describes: its own stack, a dirty flag,
 // and a save-or-discard gate on the way out -- the same contract the wave editor
 // has, because the panel asks both of them the same question (see MediaPanel and
-// WaveEditor.confirmLeave).
+// SampleEditor.confirmLeave).
 //
 // The editor's views address `config.data`, so what they are handed is a config:
 // there is no component behind this one, so it makes one (see uiElement.elValue).
@@ -319,7 +319,7 @@ export default {
     },
 
 
-    // The [X]: the session ended, or the editor closed.  Asked about unsaved
+    // Back: the session ended, or the editor closed.  Asked about unsaved
     // changes either way; the media tab asks by itself as it closes, and on the
     // way out a discarded session's component goes back to its file.
     async leave() {
@@ -345,15 +345,16 @@ export default {
   //- Always editing: the pencil is for a view that only shows a table, and
   //- this one IS the edit (see ui/FrameEditor.vue, `editing`)
   FrameEditor(:editing="true")
-    //- Save and the [X] lead the bar, where Open and Save lead every other panel
-    //- toolbar (see ui/PanelFile.vue).  Nothing to open: this document was opened
-    //- to get here.
+    //- Back, then Save, lead the bar, as back leads a clip's editor and Open and
+    //- Save every other panel toolbar (see ui/editor/EditorBar.vue,
+    //- ui/PanelFile.vue).  It was an [X] after Save (Joseph, 2026-10-01).
+    //- Nothing to open: this document was opened to get here.
     template(#file)
+      button(v-help="'tool.back'", title="Done editing", @click="leave")
+        i.fa.fa-chevron-left
       button(v-help="'tool.save'", :disabled="!!busy",
         title="Save to the library", @click="save")
         i.fa.fa-floppy-o
-      button(v-help="'tool.close'", title="Done editing", @click="leave")
-        i.fa.fa-times
 
   MediaGallery(v-if="saving", mode="save", place="wavetable", :src="src",
     :name="name", @save="onSave", @close="onSaveClose")

@@ -2,7 +2,7 @@ import EditStack from './EditStack.js'
 
 // A clip described rather than held.
 //
-// WaveDoc rewrites the samples: a cut allocates a new buffer and copies what is
+// SampleBuffer rewrites the samples: a cut allocates a new buffer and copies what is
 // left into it.  At half an hour that is a third of a gigabyte moved per edit,
 // and at twelve hours there is no buffer to move at all -- the audio is on
 // disk, in int16 pages, and the thing that must not be written to is the very
@@ -26,7 +26,7 @@ import EditStack from './EditStack.js'
 // Nothing here knows what a source IS.  `src` is a name, and who resolves it
 // decides: the pages for drawing and monitoring, the original file for an
 // export at full resolution, an array in memory for something pasted in (see
-// PagedDoc, waveStream).
+// PagedDoc, sampleStream).
 
 export const SILENCE = 'silence'
 

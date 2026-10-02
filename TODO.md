@@ -1,5 +1,6 @@
 # Engine
 - Save to cloud
+- MIDI generation via sand boxed JS programs
 
 # Audio Components
 + Step Quantizer
@@ -16,6 +17,7 @@
 
 # Sampler
 - Sample banks
+- Allow drawing a pitch envelope instead of just flat pitch adjustment.
 
 # Delay
 - Add keep pitch feature.
@@ -42,18 +44,14 @@
 - Can't set x/y defaults for xypad on face.
 - Modulation of X/Y via the a compound face, does not seem to work.  May not work directly either.  Dot position does not update.
 
+# BitCrush
+- Add a visualization of the transform.
+
 # Wavetable Osc
 - Phase knob clicks.
 
-# Grid
-- If the page is loaded with the bottom panel fully expanded, then lowering the bottom panel shows a blank grid because the snap fails when the grid is hidden.  This is confusing.  We need to track that the grid has not yet been snapped and snap it when the panel edge moves.  The snap should happen when the user either lets go of the panel edge or after they double click or hit the down arrow.  But not while dragging.
-
 # MIDI In
 - MIDI In channel should be in Inspector only like Piano Roll.  Should also have Omni mode.
-
-# BeatSeq
-- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.  ** Maybe this should be via "bus" input, updating Piano Roll too **
-- Show hover coords in top right in toolbar.
 
 # Reverb
 - Convolution reverb needs a default.
@@ -68,40 +66,53 @@
 - Add "Active" checkbox to Inspector
 - Icon in top-left does nothing.  Some comps have it other don't
 
-
 # Face editor
 - Allow coloring labels, icons, ctrls, frames in the face editor.  Color chooser offers a base color pallet but also color selection from a color space or explicit RGBA hex.
 
-# Curve
-- The doubling function should be available for the regular curve editor.
-- Show the beats ticks in the bottom gutter as bar.beat.# format rather than floating point values.
-- X-axis should show actual time based on current BPM and timebase
-- Env goes from -1 to 1.  Should be 0 to 1 by default.  Needs unipolar button.
-- If a voice ends in loop mode, it leaves the curve env stuck somewhere in the middle.
-
-# Curve editor
-- Control points on edges are cutoff.
-- Control point circles are too big.
-- The curve editor is referred to as a "lane(s) editor" throughout the code.  It should be called "curve editor" consistently.
-
 # Piano Roll
 - Seems to use too much CPU
-
-- Notes and movements snap to grid regardless of snap button state.
-
-
-# Sampler
-- The "Stretch" tool should be called "Time".
-- The "Time" tool when, shifting the phase, shifts in the wrong direction.
-- Show the name of the audio file superimposed on the face's wave view in the top left.
-- Allow drawing a pitch envelope  instead of just flat pitch adjustment.
-- Put toolbar on two levels so it fits better.
 
 # Lanes
 - Too much CPU.
 
 
-## Sequence clip editor
+
+
+# Lanes & Clips Refactor Review
+## Lanes
+### Face
+### Toolbar
+### Lane editing
+### Mouse and keyboard
+
+## Note clips
+### Lane View
+### PianoRoll Face
+### Toolbar
+### Mouse and keyboard
+
+## Sample clips
+### Lane View
+### Sampler Face
+### Toolbar
+### Mouse and keyboard
+
+
+## Curve clips
+- Control points on edges are cutoff.
+- Control point circles are too big.
+
+### Lane View
+### Curve Face
+### Toolbar
+### Mouse and keyboard
+# Map, Curve & Wavetable Frame editors
+
+
+## Sequence clips
+- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.  ** Maybe this should be via "bus" input, updating Piano Roll too **
+- Show hover coords in top right in toolbar.
+
 - Allow editing both sequence event's velocity and length at the same time.  Velocity colors the bar along it's height showing a dimmer color above the velocity setting, length is the width.  Remove the velocity/length modes from the toolbar and lane clip view.
 - Allow a seq event's length to be greater or shorter than the grid size.  Snap to grid works the same but ALT allows free placement.  Overlapping cuts the overlapped events.
 - Add a randomize dialog that opens on the "random" button.  It has the following options:
@@ -109,3 +120,8 @@
   - Length:   Random, grid   (Default grid)
   "keep" only randomizes already existing events.
   "on/off" randomly sets
+
+### Lane View
+### BeatSeq Face
+### Toolbar
+### Mouse and keyboard

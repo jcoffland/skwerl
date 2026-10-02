@@ -12,13 +12,16 @@
 //
 // `label` is the glyph, `name` the two words beside it: a menu of sentences is a
 // menu nobody reads, and a menu of glyphs alone is a puzzle.
+//
+// A Fourier frame has all but the bends (see algo/harmBasis.FOUR_OPS); `cheb`
+// marks what is Chebyshev's alone.
 export default [
   {label: '±y',   name: 'Flip polarity', fn: 'flipY'},
   {label: '±x',   name: 'Mirror x',      fn: 'flipX'},
   {label: 'odd',  name: 'Odd only',      fn: 'odd'},
   {label: 'even', name: 'Even only',     fn: 'even'},
   {label: '∿',    name: 'Soften',        fn: 'smooth'},
-  {sep: true},
-  {label: '◀', name: 'Bend toward -1', fn: 'left'},
-  {label: '▶', name: 'Bend toward +1', fn: 'right'},
+  {sep: true, cheb: true},
+  {label: '◀', name: 'Bend toward -1', fn: 'left',  cheb: true},
+  {label: '▶', name: 'Bend toward +1', fn: 'right', cheb: true},
 ]

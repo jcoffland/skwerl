@@ -239,5 +239,5 @@ old shape is simply gone.
 
 What is NOT migrated: the library GENERATORS still emit the four-port shape,
 since what they build is a graph in the old vocabulary.  Re-run the tool after
-any of them -- `test/drums.js` and friends fail loudly if you forget.
+any of them.
 
